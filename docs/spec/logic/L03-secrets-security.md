@@ -81,6 +81,9 @@ from a `ui` form are unowned until the owner command claims them (§5.4).
 
 In memory only: path grants (§5.8), the redactor automaton (§5.6), the data key and the row-MAC key.
 
+Outside `koda.db`: the **guardrail anchor** of §5.14 (macOS: a Keychain item written by main; other
+platforms: the sealed `kernel_meta` value `guardrail.anchor`, L02 §2.2).
+
 Audit records are `events` rows with `audit = 1` (L02 §2.2); the list is §5.12.
 
 ## 3. Contract
@@ -131,7 +134,8 @@ renderer cannot answer it.
 | `redactor.redact(text)` → `{ text, hits }`                              | logs, events, L08 §5.3 step 7 | §5.6                                                                                                                                |
 | `redactor.containsSecret(text)` → boolean                               | L11 `remember`                | true if a known value or a pattern matches                                                                                          |
 | `redactor.prime(scopeId, values)` / `release(scopeId)`                  | L23 (page life), L15, L22     | adds exact values for one scope (a browser page, a child's stderr); released when the scope ends                                    |
-| `vault.rowMac(table, canonicalBytes)` / `verifyRowMac`                  | L09, L10, this doc            | §5.14                                                                                                                               |
+| `vault.rowMac(table, key, canonicalBytes, tx)` / `verifyRowMac`         | L05, L09, L10, L16, L26       | §5.14: signs inside the caller's transaction, bumps the guardrail epoch, records the row version; refused while not `unlocked` except for the narrowing writes of §5.14 |
+| `COVERED_ROWS` registry (`core/secrets/covered-rows.ts`)                | L02 (import, restore), owners | §5.14: the single list of covered tables, their canonical columns, defaults, `narrower` order and sanitize action                   |
 | `net.guardedFetch(consumer, url, { etag?, lastModified?, sessionId? })` | L03, L08, L13, L14            | §5.11; returns `304` without a body when the conditional request matches (L13)                                                      |
 | `paths.grant(paths, clientId)` / `paths.redeem(token)`                  | L01 bridge, L14               | §5.8                                                                                                                                |
 
@@ -141,8 +145,12 @@ Domain events (all `audit = 1`): `secret.created`, `secret.updated`, `secret.del
 `secret.revealed`, `secret.copied`, `secret.origin_mismatch`, `vault.setup`, `vault.unlocked`,
 `vault.unlock_failed`, `vault.recovery_changed`, `vault.rekeyed`, `vault.reset`, `folder.trusted`,
 `folder.untrusted`, `secure_form.requested`, `secure_form.submitted`, `secure_form.cancelled`,
-`media.host_added`, `media.host_removed`, `row_mac.invalid { table, id }` (also an inbox item,
-L25). Payloads hold ids, kinds, labels and origins, never values.
+`media.host_added`, `media.host_removed`, `row_mac.invalid { table, id, cause, action, found }`
+(also an inbox item, L25; `cause` = `unsigned` \| `bad_mac` \| `replayed` \| `inserted` \| `deleted`,
+`action` = `reset` \| `deleted`, `found` = the covered columns as they were found, §5.14),
+`guardrails.anchor_unconfirmed` (§5.14), `vault.host_key_mismatch { hostId }` (§5.1.1, emitted on
+the desktop when the host reports it). Payloads hold ids, kinds, labels and origins, never secret
+values.
 
 Consumed: `run.completed`/`run.failed`/`run.cancelled` (expire the run's pending forms).
 
@@ -176,6 +184,7 @@ Consumed: `run.completed`/`run.failed`/`run.cancelled` (expire the run's pending
 | `path.grant_invalid`           | no        | unknown, expired or reused path grant (§5.8)                           |
 | `vault.key_file_insecure`      | no        | host `vault.key` has the wrong owner, mode, DACL or file type (§5.1.1) |
 | `secret.kind_not_host_allowed` | no        | "Allow on hosts" asked for a kind other than `login` (§5.3)            |
+| `vault.host_key_mismatch`      | yes       | a host vault entry fails authentication under every key file (§5.1.1) |
 
 Path denials (denylist, outside scope, races) use L09's codes (L09 §5.9).
 
@@ -232,7 +241,7 @@ can be lost, so paired devices render the block with "Enter this on your compute
 | untrusted | `folders.trust` (user, local)                  | trusted                                           |
 | trusted   | `folders.untrust`                              | untrusted (tools and config reading stop at once) |
 | trusted   | project config hash differs from `config_hash` | trusted, config pending re-consent (§5.13)        |
-| trusted   | row MAC invalid at load (§5.14)                | untrusted (row ignored, `row_mac.invalid`)        |
+| trusted   | row MAC invalid, unsigned or replayed (§5.14)  | untrusted (row deleted, `row_mac.invalid`)        |
 
 ## 5. Rules and limits
 
@@ -274,17 +283,20 @@ headless Linux or Windows server usually has no unlocked key store for a service
 offers, for that case only, a vault wrapped by a key file. L24b §5.33.3 owns the protocol (what is
 pushed, scopes, deletion); this section owns the cryptography and the threat statement.
 
-- **Key file.** `~/.koda/n/<ns>/vault.key`: 32 bytes from `crypto.randomBytes`, created by the host
-  Core with `O_CREAT | O_EXCL` and mode 0600 inside the 0700 namespace directory (Windows: a DACL
-  granting only the host user and SYSTEM, inheritance off). Never sent over the link, never in the
-  database, a log, an event, a backup or a crash report. At every load the Core checks owner, mode
-  (or DACL) and that it is a regular file, not a link; any other state fails with
+- **Key file.** `~/.koda/n/<ns>/vault.key`: the bytes `koda-hv1` ‖ `key_id` (16 random bytes) ‖
+  key (32 bytes from `crypto.randomBytes`), created by the host Core with `O_CREAT | O_EXCL` and
+  mode 0600 inside the 0700 namespace directory (Windows: a DACL granting only the host user and
+  SYSTEM, inheritance off), then `fsync` of the file and of the directory. Never sent over the link,
+  never in the database, a log, an event, a backup or a crash report. At every load the Core checks
+  owner, mode (or DACL) and that it is a regular file, not a link; any other state fails with
   `vault.key_file_insecure` and the host vault stays locked (runs of installed automations are
-  held `credentials`, L00 §5) until the user re-enables autonomy, which creates a fresh key and has the desktop
-  push the credentials again.
-- **Entries.** `host_vault` rows hold `AES-256-GCM(key, value)` with a random 12-byte nonce and
-  AAD = `koda-host-vault-v1|<ns>|<ref>|<kind>`, so entries cannot be moved between refs, kinds or
-  namespaces. Values are primed into the host Core's redactor at load like any secret (§5.6).
+  held `credentials`, L00 §5) until the user re-enables autonomy, which creates a fresh key and
+  has the desktop re-establish the credentials (L24b §5.33.3).
+- **Entries.** `host_vault` rows hold `key_id` and `AES-256-GCM(key, value)` with a random 12-byte
+  nonce and AAD = `koda-host-vault-v1|<ns>|<ref>|<kind>|<key_id>`, so entries cannot be moved
+  between refs, kinds, namespaces or keys. The host database's `kernel_meta` key
+  `hostVault.currentKeyId` names the key every entry is expected under. Values are primed into the
+  host Core's redactor at load like any secret (§5.6).
 - **Scope.** A credential is handed to a run only if the run's installed automation id is in the
   entry's scope (L24b §5.33.3); every use is an audit row on the host, synced back.
 - **What it protects and what it does not.** Protected: the credentials against other non-admin
@@ -301,8 +313,26 @@ pushed, scopes, deletion); this section owns the cryptography and the threat sta
 - **Removal.** Disabling autonomy, `hosts.forget` and `hosts.archive` delete the `host_vault` rows
   and overwrite and unlink the key file (L24b §5.33.3, §5.23); a host that is unreachable then gets
   it as owed work, and the desktop shows "credentials still stored on <host>" until acknowledged.
-- **Rotation.** `hostlink.autonomy.set { rotateKey: true }` (L24b §5.33.3) creates a new key,
-  re-encrypts every entry in one transaction and replaces the file atomically.
+- **Rotation (crash-safe, core4#15).** `hostlink.autonomy.set { rotateKey: true }` (L24b §5.33.3)
+  runs three steps, each durable before the next: (1) write the new key to `vault.key.next`
+  (`O_CREAT | O_EXCL`, 0600 or the DACL above, `fsync` file and directory); (2) one transaction
+  re-encrypts every entry under the new key with its `key_id` and sets `hostVault.currentKeyId`;
+  (3) rename `vault.key.next` over `vault.key` and `fsync` the directory. **Load** reads
+  `vault.key` and, when present, `vault.key.next` (both pass the file checks) and decrypts each
+  entry with the key whose `key_id` it carries. A crash after (1) leaves entries under the old key
+  and `currentKeyId` old: load deletes `vault.key.next`. A crash after (2) leaves entries and
+  `currentKeyId` new and the new key only in `.next`: load finishes step 3. So every crash point
+  boots readable.
+- **Key mismatch** (a key file lost or replaced, a host database restored from a backup taken under
+  another key, a crash the steps above cannot explain). An entry that fails GCM authentication
+  under every key file present gives `vault.host_key_mismatch`: the host Core deletes that entry,
+  holds runs that need it `credentials`, and records an owed `vault.host_key_mismatch { refs }`
+  report that the desktop receives in the reconnect sequence (L24b §5.28). The desktop then
+  re-establishes each listed ref without asking the user: credentials it holds itself (provider and
+  MCP secrets, integration tokens of accounts not authorised for the host) are pushed again with
+  `hostlink.vault.put`; a host OAuth grant (L16 §5.11, which the desktop does not hold) becomes
+  `needs_reauthorize` with an inbox item. Until then the host card shows "Credentials need to be
+  sent again to <host>" and the next link does it.
 
 ### 5.2 Recovery, backup, re-key
 
@@ -368,11 +398,24 @@ ref: SecretRef, hint: string | null })[]`. New entries default to `secret` when 
   host browsers only when its `allow_on_hosts` flag is on. The switch is set by
   `secrets.setAllowOnHosts`, local-only (never from a device, never by an agent), and turning it
   on first shows the risk text `computer.vault_on_host_risk` ("A host that is compromised can keep
-  this password. Turn this on only for hosts you control.") through `os.confirm`. With it on, a
-  host run's `browser_fill_secret` may receive the value for one fill (L24b §5.20,
-  `hostlink.runs.credentials` with `kind: 'vault-fill'`, 30 s), after the desktop has checked the
-  reported origin against `allowed_origins`; with it off the tool fails `computer.secret_not_on_host`
-  (L23). Changing it writes `secret.updated` (audit) with `{ allowOnHosts }`. Default off; a vault
+  this password. Turn this on only for hosts you control.") through `os.confirm`. With it off, a
+  host run's `browser_fill_secret` fails `computer.secret_not_on_host` (L23). With it on, the fill
+  follows one protocol (R79, edge4#5; L24b §3.2 owns the procedure, L23 §5.9 the approval card):
+  1. the host Core can only **request** a fill, with `home.vault.requestFill { rootRunId, runId,
+     callId, secretRef, frameOrigin, field }`; it never asks for a credential any other way;
+  2. the desktop decides it with its own rules: the run's bundle grants `secretRef`, the entry is
+     `login` with `allow_on_hosts = 1`, `frameOrigin` matches `allowed_origins` (§5.4 rule 5),
+     and the desktop's L09 gives `ask` for every fill (L23 §5.9); the approval is created **on the
+     desktop** (not a proxied host approval) and shows the origin the desktop checked;
+  3. on Allow, the desktop sends exactly one field value through `hostlink.runs.credentials`
+     (`kind: 'vault-fill'`, valid 30 s): `username` or `password` as stored, and for a TOTP field
+     the **current code** computed on the desktop, never the seed;
+  4. the host keeps the value in memory, primed into its redactor for that page until the page
+     navigates or closes, then drops it; the desktop primes its own redactor with the same value for
+     that mirror session (`redactor.prime(mirrorScope)`, released when the host reports the page
+     closed or after 24 h), so a snapshot pulled into the mirror shows `[filled:password]`;
+  5. link down → the request fails `computer.secret_not_on_host` with the take-over offer (L23).
+  Changing the switch writes `secret.updated` (audit) with `{ allowOnHosts }`. Default off; a vault
   reset orphans the entry and clears it.
 - **`token` entries** (`owner_kind = 'computer'`, one per purpose, `owner_id` = the purpose key,
   e.g. `wayland-portal`). L23 writes the RemoteDesktop portal's restore token here after the
@@ -669,37 +712,118 @@ Where no sandbox confines a process Koda started (Windows with `allowUnsandboxed
 shell is unmediated, `full-access`), that process can open `koda.db` and widen its own permissions
 (core#28). Rows whose only purpose is to widen access therefore carry a MAC. This is **tamper
 evidence**, not a boundary (core3#7): it is meaningful on macOS, where the Keychain ACL keeps the
-wrapped key from other processes of the user; on Windows (DPAPI) and Linux (secret service) any
-process of the same user, including an approved unsandboxed command, can unwrap the vault key and
-compute valid MACs. The `guardrails.unsandboxed.ack` text (L09 §5.10) states this residual.
+wrapped key and the anchor below from other processes of the user; on Windows (DPAPI) and Linux
+(secret service) any process of the same user, including an approved unsandboxed command, can
+unwrap the vault key, compute valid MACs and rewrite the anchor. The `guardrails.unsandboxed.ack`
+text (L09 §5.10) states this residual.
 
-- `mac = <vk_id>:base64(HMAC-SHA256(rowMacKey, table ‖ canonical row bytes))`, where the canonical
-  bytes are the owner-defined columns in a fixed order. Computed in the same transaction as the
-  write, through `vault.rowMac`.
-- Covered rows: `trusted_folders` (this doc); `guardrail_rules`, `egress_hosts`, `budgets` and
-  `guardrail_state` (L09 §5.19, which also keeps signed row counts so deletions are detected); the
-  `perm_*` columns of `agents` (`perm_mac`, L10); `integration_grants` (L16); the `guardrails.*` rows of
-  `settings` (L09 §2.5, L26); `runtime_full_access_acks` (L05 §2.5). Owners add their
-  `mac` column and define the canonical columns and the default of each covered column.
-- Verified when loaded into memory and on every read the guardrail decision uses. A row whose MAC
-  fails is ignored (treated as absent or as its default, which never widens access), reported once
-  as `row_mac.invalid` (audit, inbox) — for L09's rows as `guardrails.integrity_failed`, with the
-  fallbacks and review flow of L09 §5.19 — and kept for inspection.
-- While the vault is not `unlocked`, MACs cannot be verified: covered rows that widen access are
-  not applied (rules ignored, modes capped at `ask`, folders untrusted) until unlock.
+**Covered-row registry (core4#3).** `core/secrets/covered-rows.ts` exports `COVERED_ROWS`, the single
+list of covered tables. Each owner registers its entry from its own module (wired in
+`core/api/compose.ts`): `{ table, owner, key, columns (canonical order), kind, defaults, narrower,
+sanitize }`. `kind = 'default'` rows have a compiled-in default for every covered column;
+`kind = 'grant'` rows grant something by existing. `narrower(column, a, b)` returns the value that
+allows less (owner-defined order: mode `plan` < `ask` < `auto-edit` < `full-access`, a flag 0 before
+1, `ask_first` 1 before 0, `reply_in_place` 0 before 1, a lower budget limit, kill switch engaged,
+`allow_unsandboxed` 0, a longer denylist).
 
-**Lifecycle.** A MAC is only ever computed over a value Koda itself wrote or reset; nothing is
-re-signed as it stands after its key became unknown.
+| Table / rows                                   | Owner                  | Kind      | Reset action (import, foreign restore, vault reset, row found unsigned or failing)                   |
+| ---------------------------------------------- | ---------------------- | --------- | ---------------------------------------------------------------------------------------------------- |
+| `trusted_folders`                              | §5.13                  | `grant`   | deleted                                                                                              |
+| `guardrail_rules`                              | L09 §2.1               | `grant`   | deleted                                                                                              |
+| `egress_hosts`                                 | L09 §2.4               | `grant`   | user and approval rows deleted; `default` rows reset to the compiled list                            |
+| `unsandboxed_targets`                          | L09 §2.4               | `grant`   | deleted                                                                                              |
+| `runtime_full_access_acks`                     | L05 §2.5               | `grant`   | deleted                                                                                              |
+| `budgets`                                      | L09 §2.3               | `default` | seeded rows set to the narrower of found and seeded; per-agent rows deleted (the seeded row applies) |
+| `guardrail_state`                              | L09 §2.4               | `default` | narrower of found and default per column; `epoch` and `row_versions` rebuilt                         |
+| `agents` covered columns (`perm_mac`)          | L10 §2                 | `default` | narrower of found and default per column (L10 "Covered columns and their defaults")                  |
+| `integration_grants`                           | L16 §2.2               | `default` | narrower of found and `access = 'off'`, `ask_first = 1`, `reply_in_place = 0`                        |
+| `settings` rows `guardrails.*`                 | L26 §2.1, L09 §2.5     | `default` | narrower of found and the registry default                                                           |
 
-| Event                                                             | Covered rows                                                                                                                                                                           | Signed when                                           |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Seed (migration, before any vault key or before unlock)           | written with `mac` = `unsigned`; read as their seeded defaults (an `unsigned` row never widens beyond its default)                                                                     | at the first unlock, which signs the seeded values    |
-| Normal write (an owner's command)                                 | written and signed in the same transaction                                                                                                                                             | at once                                               |
-| Import (`import.sanitize`, L02 §5.10)                             | every covered column is reset to its default (rules and egress user rows dropped, grants to defaults, budgets to the seeded rows, `guardrail_state` to defaults) and marked `unsigned` | at the first unlock after the import                  |
-| Restore of a backup whose `vault_keys` this machine cannot unwrap | same as import (the archive's MACs are under an unknown key)                                                                                                                           | at the first unlock after the restore                 |
-| Restore on the same machine and account                           | unchanged; MACs verify under the restored key                                                                                                                                          | —                                                     |
-| Vault reset (§5.2)                                                | returned to defaults and marked `unsigned`, never re-signed as found                                                                                                                   | at the reset's unlock                                 |
-| Re-key (§5.2)                                                     | re-signed in the re-key batches after verifying under the old key; a row that fails verification is not re-signed (it stays failed for review)                                         | in the batch; a retired key id is accepted until done |
+Reset by the same sanitize step but not MAC-covered, because each only gates a widening the user
+re-consents to elsewhere: `runtime_disclosures` (L05 §2.4, deleted) and the user rows of
+`media_allowlist` (§2, emptied). L02 §5.10's `import.sanitize` and L02 §5.8's foreign restore iterate
+this registry and add only their own non-guardrail steps (MCP, skills, automations, hosts). A static
+test fails when a table with a `mac` (or `perm_mac`) column is not registered, or a registered entry
+lacks `defaults` (for `default`) or a sanitize action.
+
+**MAC.** `mac = <vk_id>:<ver>:base64(HMAC-SHA256(rowMacKey, table ‖ 0x00 ‖ key bytes ‖ 0x00 ‖ ver ‖
+0x00 ‖ canonical row bytes))`, where the canonical bytes are the owner's columns in the registered
+order and `ver` is the guardrail epoch of the write (below). Computed in the same transaction as the
+write, through `vault.rowMac`. The literal `unsigned` marks a row Koda wrote while it could not sign.
+
+**Freshness (R74, core4#2).** A valid MAC alone does not stop a process from writing back rows it
+copied while they were wider (an acknowledgement before its revocation, an allow rule since deleted,
+an agent row before its mode was lowered). So:
+
+- There is one monotonic **guardrail epoch**. Every covered insert, update and delete increments it
+  in its transaction; a written row's `ver` is the new epoch.
+- `guardrail_state` (L09 §2.4) holds, under its own MAC, `epoch` and `row_versions` = for each
+  covered table `{ key: ver }` of every live row (this replaces the earlier signed row counts).
+- The vault keeps the **anchor** `{ epoch, stateHash, pending? }` outside `koda.db`, where
+  `stateHash` = SHA-256 of `guardrail_state`'s canonical bytes. It is the highest version seen for
+  every table and the exact set of live versions. macOS: a Keychain generic-password item
+  `dev.koda.guardrail-anchor.<instance.id>`, created and written only by main through the bridge
+  calls `vault.anchorRead` / `vault.anchorWrite` (L01 §3.6), so its ACL admits only Koda. Windows,
+  Linux and a headless Core: the `kernel_meta` value `guardrail.anchor`, AES-256-GCM under the data
+  key with AAD `koda-anchor-v1|<instance.id>`; it adds nothing against a process that can unwrap the
+  data key, which on those platforms is any process of the user (stated residual, T15).
+- **Write protocol** (crash-safe): (1) anchor ← `{ epoch: E, stateHash: H, pending: { epoch: E+1,
+  stateHash: H′ } }`; (2) commit the transaction; (3) anchor ← `{ epoch: E+1, stateHash: H′ }`.
+  Covered writes are serialised on the writer (L02 §5.3); steps 1 and 3 are bridge calls of ≤ 5 ms
+  (macOS) or a row write in the same database (elsewhere). If main does not answer step 1 within
+  2 s the write fails `vault.locked` and nothing is committed.
+- **Verification at load** (cache build and `vault.unlocked`): `guardrail_state`'s MAC verifies and
+  its hash equals the anchor's `stateHash` (or `pending.stateHash`, which finishes step 3); every
+  covered row's MAC verifies and its `(key, ver)` equals the entry in `row_versions`. A key in
+  `row_versions` with no row is a **deleted** row; a row whose key is absent is an **inserted** row;
+  a row whose `ver` is lower than recorded is a **replayed** row. A `guardrail_state` that does not
+  match the anchor fails every covered table at once.
+
+**Unlock never signs a row as found (R74, core4#1).** No path signs a value wider than its compiled
+default unless a person chose it through the owner's local-desktop command:
+
+1. **Writes while not `unlocked`.** A command that would write a covered row while the vault is not
+   `unlocked` fails `vault.locked`, except a **narrowing** of a `default` row (the owner's `narrower`
+   gives the new value for every changed column): engaging the kill switch, lowering a mode,
+   turning a flag or a grant off, raising `ask_first`, and creating an agent whose covered columns
+   are the defaults. A narrowing is stored with `mac = 'unsigned'` and kept in the Core's memory
+   with the row bytes it wrote; at unlock it is signed as a normal write when the stored bytes
+   still equal them. A `grant` row is never written while locked (L05 `acknowledgeFullAccess`,
+   L09 rules, L03 trust all fail `vault.locked`). Seed rows written by migrations before any vault
+   key are unsigned defaults.
+2. **Unsigned or failing rows.** At unlock, and whenever verification fails later, each `unsigned`
+   row not covered by item 1's memory and each row that fails (bad MAC, replayed, inserted) is
+   **reset**: `default` rows take, column by column, the narrower of the found value and the
+   compiled default and are signed; `grant` rows are deleted. A deleted row of a `default` table is
+   re-created at its default; a deleted `grant` row stays deleted.
+3. **Report.** Every reset writes `row_mac.invalid { table, id, cause, action, found }` (audit,
+   inbox; L09's tables also `guardrails.integrity_failed`). `found` keeps the covered values as they
+   were found, so the user can see them. A reset whose found values were already equal to or
+   narrower than the default (a seed, an attacker's narrowing) is reported at `debug` only and
+   caps nothing. Every other reset, and every deleted row, caps every effective mode at `ask`
+   until the user reviews it (L09 §5.19), because the lost signed value may have been narrower than
+   the default (a longer denylist, a lower mode, an `ask` rule).
+4. **Review never re-signs found values.** `guardrails.reviewIntegrity` (L09 §3.2) shows each reset
+   row with its `found` values and offers "Set again", which opens the owner's normal editor
+   prefilled; saving is a normal local-desktop write, signed as such. There is no "accept".
+
+While the vault is not `unlocked` the decision cache reads every `default` row as the narrower of
+its stored value and its default, applies no `grant` row, and caps every effective mode at `ask`
+(L09 §5.19).
+
+**Lifecycle.**
+
+| Event                                                                   | Covered rows                                                                                                                                                                                                                                                                                                                                            | Signed when                                                           |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Seed (migration, before any vault key or before unlock)                 | written with their defaults and `mac = 'unsigned'`                                                                                                                                                                                                                                                                                                      | at the first unlock (item 2: the narrower of a default and itself)    |
+| Normal write (an owner's command)                                       | written and signed in the same transaction; epoch, `row_versions` and anchor per the write protocol                                                                                                                                                                                                                                                     | at once                                                               |
+| Narrowing while locked                                                  | item 1                                                                                                                                                                                                                                                                                                                                                  | at unlock, or reset by item 2 after a restart                         |
+| Import (`import.sanitize`, L02 §5.10)                                   | registry reset actions applied to the archive's rows, all left `unsigned`; `runtime_disclosures` deleted, `media_allowlist` user rows removed                                                                                                                                                                                                          | at the first unlock after the import (no cap: values ≤ defaults)      |
+| Restore of a backup whose `vault_keys` this machine cannot unwrap       | same as import (the archive's MACs are under an unknown key)                                                                                                                                                                                                                                                                                            | at the first unlock after the restore                                 |
+| Restore on the same machine and account                                 | the backup's rows verify under the key but are older than the anchor. Before the swap, L02 §5.8 lists the covered rows of the backup that allow more than the current ones (rules, acknowledgements, trusted folders, unsandboxed targets, modes, flags and grants above the current values) in the native confirm; on Yes they are re-versioned and re-signed in the sealing step as a local-desktop write and the anchor advances; rows that fail their MAC follow import | at the restore                                                        |
+| Vault reset (§5.2)                                                      | registry reset actions, `unsigned`; never re-signed as found                                                                                                                                                                                                                                                                                            | at the reset's unlock                                                 |
+| Re-key (§5.2)                                                           | re-signed in the re-key batches with the same `ver` after verifying under the old key; a row that fails follows item 2                                                                                                                                                                                                                                 | in the batch; a retired key id is accepted until done                 |
+| Anchor unreadable (macOS: the Keychain item denied or missing, e.g. after a signature change, R31) | rows are verified by MAC only; every effective mode is capped at `ask` and `guardrails.anchor_unconfirmed` lists the covered rows that allow more than their defaults; "Confirm these permissions" (local-desktop, native confirm) writes a new anchor at the current epoch, the user having seen the list | at the confirmation (the anchor; rows keep their MACs)                |
 
 ## 6. Failure and recovery
 
@@ -717,9 +841,13 @@ re-signed as it stands after its key became unknown.
 | Secret ref used for another origin or agent   | tool error `secret.origin_mismatch` / `secret.wrong_agent`; audit event                            | none (by design)                                               |
 | Image host unreachable                        | placeholder "Couldn't load image"                                                                  | retry on click                                                 |
 | Preview blocked by SSRF guard                 | link shows without preview                                                                         | none                                                           |
-| Row MAC invalid                               | inbox item naming the table; the row has no effect                                                 | re-create the rule, trust or mode from the UI                  |
+| Row MAC invalid, row unsigned, replayed, inserted or deleted | inbox item naming the table and the found values; the row is reset or deleted (§5.14) and modes are capped at `ask` until reviewed | review, then "Set again" through the owner's editor |
+| Guardrail anchor unreadable (macOS)           | "Koda can't confirm your permissions weren't rolled back"; modes capped at `ask`                   | review the list and confirm (§5.14 lifecycle)                  |
+| Covered write while main does not answer the anchor call | the command fails `vault.locked`                                                        | retried by the user; main is restarted by the supervisor      |
 | Re-key interrupted                            | nothing visible; mixed key ids remain readable                                                     | re-key resumes at next boot                                    |
 | Host `vault.key` wrong owner, mode or type    | host row shows `vault.key_file_insecure`; runs of its installed automations are held `credentials` | re-enable "Run on its own" (new key, credentials pushed again) |
+| Host crash during key rotation                | nothing; load picks the key by `key_id` (§5.1.1)                                                   | load finishes or rolls back the rotation                       |
+| Host entry fails under every key file         | `vault.host_key_mismatch` on the host card; runs needing it held `credentials`                     | the desktop re-pushes what it holds at the next link; host OAuth grants ask to re-authorise |
 
 ## 7. Security — threat model
 
@@ -739,7 +867,7 @@ re-signed as it stands after its key became unknown.
 | T12 | Malicious import archive                                                           | filesystem, DB, code execution           | L02 §5.10: path, link and size checks, schema-hash check, `import.sanitize` disables everything that runs or widens access                                                                                                                                                                            | imported transcripts, memory and instructions are trusted afterwards                                                                                                             |
 | T13 | Malicious project config (`.mcp.json`, scripts)                                    | code execution                           | folder trust + disabled-until-reviewed (§5.13, L15)                                                                                                                                                                                                                                                   | user approving without reading                                                                                                                                                   |
 | T14 | Other local OS user                                                                | data dir                                 | 0700/0600 modes                                                                                                                                                                                                                                                                                       | administrators                                                                                                                                                                   |
-| T15 | A process running as the same OS user                                              | everything                               | for processes Koda starts unsandboxed: row MAC as tamper evidence (§5.14), signed row counts (L09 §5.19) and L09's one-time acknowledgement before `full-access` or `applies_unattended` on unsandboxed targets; writer waits on foreign locks (L02 §5.2)                                             | full for malware the user runs; such a process can read the DB and transcripts; on Windows and Linux it can also unwrap the key and re-sign rows (stated in the acknowledgement) |
+| T15 | A process running as the same OS user                                              | everything                               | for processes Koda starts unsandboxed: row MAC as tamper evidence (§5.14), per-row versions with the anchor outside `koda.db` (replays and deletions detected), unlock never signing a value above its default, and L09's per-target acknowledgement before `full-access` or `applies_unattended` on unsandboxed targets; writer waits on foreign locks (L02 §5.2)                                             | full for malware the user runs; such a process can read the DB and transcripts; on Windows and Linux it can also unwrap the key, re-sign rows and rewrite the anchor (stated in the acknowledgement) |
 | T16 | Secret leaks into logs/events/crash files                                          | secrets                                  | redactor (§5.6) primed at unlock, `sensitive` procedures, lint + scan test                                                                                                                                                                                                                            | transformed secrets                                                                                                                                                              |
 | T17 | Remote device or web page abusing the API                                          | everything                               | principals and access tags (L01 §5.9), reveal and Secure Form submit never remote; server auth in L24                                                                                                                                                                                                 | see L24                                                                                                                                                                          |
 | T18 | Compromised dependency (npm)                                                       | everything                               | lockfile, pinned versions, `onlyBuiltDependencies`, review of native deps (L29)                                                                                                                                                                                                                       | supply-chain compromise of a pinned version                                                                                                                                      |
@@ -747,7 +875,7 @@ re-signed as it stands after its key became unknown.
 | T20 | Agent-rendered block used as a network beacon                                      | transcript content                       | §5.10: remote resources only for allow-listed hosts; `render_block` with a URL is class `network`                                                                                                                                                                                                     | allow-listed hosts that log requests                                                                                                                                             |
 | T21 | Dropped or picked file paths forged by a compromised renderer                      | user files                               | path grants (§5.8)                                                                                                                                                                                                                                                                                    | none known                                                                                                                                                                       |
 | T22 | Someone with the host user's or an administrator's access reads the host vault     | credentials pushed to an autonomous host | second, opt-in credential store outside the desktop vault (§5.1.1, L24b §5.33.3): opt-in per host with the risk stated, key file 0600 / user-only DACL checked at every load, AAD binding, per-automation scope, audit, removal on disable/forget; nothing on §5.5's never-passed list is ever pushed | full for that account and for administrators; accepted at opt-in                                                                                                                 |
-| T23 | A compromised host keeps a website password filled into a host browser             | `login` entries with "Allow on hosts"    | off by default, local-only switch with `computer.vault_on_host_risk` (§5.3), one value per fill with a 30 s expiry, origin checked on the host and again on the desktop (L24b §5.20)                                                                                                                  | full for an entry the user allowed on a host the attacker controls                                                                                                               |
+| T23 | A compromised host keeps a website password filled into a host browser             | `login` entries with "Allow on hosts"    | off by default, local-only switch with `computer.vault_on_host_risk` (§5.3); the host can only request a fill (`home.vault.requestFill`), the desktop checks grant, switch and frame origin and asks on the desktop; one field value per fill with a 30 s expiry; TOTP as the current code, never the seed                                                                                                                  | full for the one value of an approved fill on a host the attacker controls                                                                                                       |
 
 ## 8. Performance
 
@@ -841,8 +969,9 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     it fails `secret.origin_mismatch` and fills nothing.
 25. A git `fetch` to an SSH remote spawns with `SSH_AUTH_SOCK` and `GIT_SSH_COMMAND` containing
     `BatchMode=yes`; an agent shell spawned in the same run has neither.
-26. A `guardrail_rules` row inserted by a foreign connection without a valid MAC is ignored by the
-    guardrail decision and produces one `row_mac.invalid` event; the same for `trusted_folders`.
+26. A `guardrail_rules` row inserted by a foreign connection without a valid MAC is deleted before
+    any decision uses it and produces one `row_mac.invalid` event (`cause = 'inserted'`,
+    `action = 'deleted'`); the same for `trusted_folders`.
 27. `koda:grant-dropped-files` with a path not obtained from a dropped `File` cannot be redeemed: a
     token is single-use, bound to its client and rejected after 10 min with `path.grant_invalid`.
 28. Headless `koda-core vault init --key-file` is refused (unknown option); `vault init` creates a
@@ -851,12 +980,18 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 29. On an unsigned macOS build, a fake keychain that denies access after an update leads to the
     `unreadable` screen with Try again, recovery and reset; the real OS prompt is checked by hand on
     each unsigned release (`manual`, `macos-ci` for the fake).
-30. Row-MAC lifecycle (core3#7): a fresh database before the first unlock applies the seeded
-    budgets and no allow rule, and after unlock every seeded row verifies; importing an archive
-    whose `guardrail_rules` contain an allow rule and whose `integration_grants` say `write`,
+30. Row-MAC lifecycle (core3#7, core4#1): a fresh database before the first unlock applies the
+    seeded budgets and no allow rule, and after unlock every seeded row verifies with no inbox
+    item; an `agents` row edited by a foreign connection to `perm_mode = 'full-access'`,
+    `perm_send = 1`, `perm_mac = 'unsigned'` boots, after unlock, as `ask` and `perm_send = 0`,
+    signed, with one `row_mac.invalid` audit event carrying the found values and every effective
+    mode capped at `ask` until review; an `unsigned` `guardrail_rules` or `runtime_full_access_acks`
+    row is deleted at unlock; `agents.update` raising a mode while the vault is `locked` fails
+    `vault.locked`, and lowering it succeeds and is signed at unlock; importing an archive whose
+    `guardrail_rules` contain an allow rule and whose `integration_grants` say `write`,
     `ask_first = 0` yields no rule, default grants and, after unlock, valid MACs on the defaults
-    only; restoring a backup made on another machine behaves as the import; `vault.reset` leaves
-    covered rows at defaults, not re-signed as found.
+    only with no cap; restoring a backup made on another machine behaves as the import;
+    `vault.reset` leaves covered rows at defaults, not re-signed as found.
 31. Host vault (R62): enabling autonomy on a fake host creates `vault.key` with mode 0600; an entry
     written under ref A does not decrypt when its row is copied to ref B or another namespace; a run
     of automation X gets an entry scoped to X and not one scoped only to Y; making the key file
@@ -864,8 +999,8 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     `vault.key_file_insecure` and holds the next run of an installed automation `credentials`; disabling autonomy removes the
     rows and the file. The Windows DACL check runs on `windows-ci`.
 32. A `guardrails.*` setting row and a `runtime_full_access_acks` row changed by a foreign
-    connection without a valid MAC are ignored (setting at its default, acknowledgement absent) and
-    each produces one `row_mac.invalid` event.
+    connection without a valid MAC are reset (setting at the narrower of found and default,
+    acknowledgement deleted) and each produces one `row_mac.invalid` event.
 
 33. "Allow on hosts": `secrets.setAllowOnHosts` from a `device:` principal fails `rpc.forbidden`;
     on an `api-key` entry it fails `secret.kind_not_host_allowed`; on a `login` entry it shows the
@@ -877,20 +1012,62 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 35. The `koda-frame:` response header and the device renderer's frame meta element are both equal
     to `frameCsp(domains)` for the same declared domains; with none, the text contains
     `connect-src 'none'`.
+36. Freshness (core4#2, R74): copy a `runtime_full_access_acks` row and `guardrail_state` (with
+    their MACs), revoke the acknowledgement, then write the copies back with a foreign connection:
+    at the next load the acknowledgement is detected as `replayed` (anchor `stateHash` and
+    `row_versions` mismatch), deleted, and covers nothing; the same with an allow rule deleted since
+    the copy and with an `agents` row whose mode was lowered since. Deleting an `ask` rule row with
+    a foreign connection is reported `deleted` and caps every mode at `ask`. `[macos-ci]` runs the
+    same with the Keychain anchor (fake keychain on `linux-ci`).
+37. Anchor crash safety: fault injection after write-protocol step 1 and after step 2 both boot
+    with no integrity failure; a restart after step 1 alone leaves the previous rows valid.
+38. Registry (core4#3): the static test lists every table with a `mac` or `perm_mac` column and
+    fails when one is missing from `COVERED_ROWS`; `import.sanitize` on a fixture archive with a
+    `runtime_full_access_acks` row, an accepted `runtime_disclosures` row, an `unsandboxed_targets`
+    row and a widened `guardrails.denylistExtra` produces no acknowledgement, no disclosure, no
+    target, the default setting, no `guardrails.integrity_failed` cap after unlock, and
+    `guardrails.reviewIntegrity` offers no option to accept a found value.
+39. Same-machine restore of a backup taken before an allow rule was deleted shows that rule in the
+    native confirm; with No nothing changes; with Yes the rule is restored, signed with a new
+    version, and the next load reports nothing.
+40. Host vault rotation (core4#15): crash injection after step 1, step 2 and step 3 each boots with
+    every entry readable; an entry whose key file is gone gives `vault.host_key_mismatch`, holds the
+    next run of its installed automation `credentials`, and after the fake desktop links the entry
+    is pushed again with no user action, while a host OAuth grant becomes `needs_reauthorize`.
+41. Host vault fill (R79, edge4#5): a fake host's `home.vault.requestFill` for an entry without
+    "Allow on hosts" fails `computer.secret_not_on_host`; with it, a `frameOrigin` outside
+    `allowed_origins` fails `secret.origin_mismatch` without an approval; a matching one creates an
+    approval on the desktop and, on Allow, one `hostlink.runs.credentials` message with one field;
+    a TOTP field sends a 6-digit code and the seed canary never appears in any link message; a
+    mirrored snapshot of the filled page holds `[filled:password]`.
 
 ## 11. Open contract additions
 
 Requests other documents made of this one are applied: L13 `knowledge-link` row, L15 MCP App
 frames, MCP temp dirs and the one frame CSP, L20 git and sign-in terminal rows, L23 "Allow on
-hosts" and the Wayland restore token, L24 `remote.relay_room_key` and the frame CSP constant, L24b
-host vault threat row, L09 row MACs (§5.3, §5.5, §5.10, §5.11, §5.14, §7). The requests this
-document made of L10, L16, L24b and L26 are satisfied there.
+hosts" and the Wayland restore token (§5.3), L24 `remote.relay_room_key` and the frame CSP constant,
+L24b host vault threat row and the vault-fill protocol (§5.3, R79), L09 row MACs (§5.3, §5.5,
+§5.10, §5.11, §5.14, §7). Round 6 (R74, core4#1–3, #15): unlock never signs as found, per-row
+versions and the anchor, the covered-row registry, crash-safe host key rotation. Open:
+
+1. **L01 §3.6** carries `vault.anchorRead` / `vault.anchorWrite` (applied in L01 this round); the
+   macOS Keychain access needs a minimal N-API addon in main (`koda-keychain`, generic-password
+   create/read/update for one service name, macOS only), which L29 builds and signs with the app.
+   Owner: L29 (cross-document request recorded with the coordinator).
+2. **Owners' registry entries.** L10 (`agents` covered columns), L16 (`integration_grants`, with
+   the new `reply_in_place` column, L09 §5.4) and L26 (`guardrails.*` rows) each register their
+   `COVERED_ROWS` entry with `narrower`; their tables keep the `mac` text column, whose value now
+   embeds `ver` (§5.14 "MAC"), so no column is added. Owner: L10, L16, L26.
+3. **L24b** carries the owed `vault.host_key_mismatch` report in the reconnect sequence (§5.28) and
+   `home.vault.requestFill` (§3.2). Owner: L24b.
 
 ### Contracts (coordinator, at the owning milestone)
 
-- Error codes `vault.key_file_insecure` (M10) and `secret.kind_not_host_allowed` (M9) (§3.3);
-  procedure `secrets.setAllowOnHosts` and `allowOnHosts` in `secrets.list` (M9); secret kind
-  `token` and owner kind `computer` (M9).
+- Error codes `vault.key_file_insecure` and `vault.host_key_mismatch` (M10) and
+  `secret.kind_not_host_allowed` (M9) (§3.3); procedure `secrets.setAllowOnHosts` and
+  `allowOnHosts` in `secrets.list` (M9); secret kind `token` and owner kind `computer` (M9).
 - `src/contracts/security/frame-csp.ts` with `frameCsp` and `ARTIFACT_CSP` (§5.10), M4.
+- Events `row_mac.invalid` (new payload), `guardrails.anchor_unconfirmed`,
+  `vault.host_key_mismatch` in L18 §2.6 (M1, M10).
 - Strings in `en.json`/`pt-BR.json`: `guardrails.unsandboxed.ack` states the Windows/Linux
-  residual (T15); `computer.vault_on_host_risk` (§5.3).
+  residual (T15); `computer.vault_on_host_risk` (§5.3); `guardrails.anchor_unconfirmed.*`.

@@ -551,3 +551,21 @@ device:<id> | host:<id> | webhook`) desde o M0. Servidor HTTP/WS: bind em loopba
   continua até uma rodada não devolver achado bloqueante nem importante.
 - As decisões ficam registradas em `docs/spec/logic/RECONCILIATION.md` (R58 em diante) e em ADRs
   quando forem estruturais.
+
+## 10. Diretriz do dono (2026-12-11): fechar a spec até a revisão 06 e iniciar a implementação
+
+- A revisão adversarial da spec termina, no máximo, na **revisão 06**. Até lá todos os pontos
+  levantados são resolvidos e nenhuma rodada pode terminar com achado bloqueante em aberto.
+- Sequência: correção da revisão 04 → passada de consistência → revisão 05 → correção → revisão 06 →
+  correção. O que a revisão 06 ainda apontar é corrigido e **conferido ponto a ponto** por um
+  verificador (o achado foi fechado? a correção criou contradição?), sem abrir uma nova rodada ampla.
+- Para convergir sem cortar funcionalidade (§9 continua valendo): a partir da revisão 05 nenhuma
+  capacidade nova é desenhada na spec; correções fecham o desenho existente. Onde uma área não
+  estabilizar (hosts remotos é a candidata), simplifica-se o **mecanismo** — menos estados, um único
+  dono, um único protocolo — mantendo a funcionalidade.
+- Fechada a spec: o plano é consolidado (este documento + `RECONCILIATION.md` + índice de L00 §7),
+  os contratos do M1 são congelados e a implementação começa com o time de agentes (Opus 5.5,
+  esforço medium, um worktree por módulo, fila de merge serial, revisão e adversarial por marco),
+  na ordem M1 → M11 do §5.
+- Achados que só dependem de fato externo a verificar no marco dono (`m5-verify`, spike do M6,
+  medidas do M4) não bloqueiam o início: ficam listados no marco, com o critério de verificação.

@@ -98,15 +98,17 @@ number).
 | `max_runs_per_hour`           | INTEGER | no   | 20                                | 1–200                                                                                                                                                               |
 | `host_id`                     | TEXT    | yes  |                                   | execution target (§5.13)                                                                                                                                            |
 | `runs_on_host`                | INTEGER | no   | 0                                 | 1 = the user asked for it to be installed on and fired by that host (R62, §5.13); `local-desktop` only; the install state is L24b's `host_installs` row (L24b §4.8) |
-| `rev`                         | INTEGER | no   | 1                                 | revision of the definition; +1 on every edit of a field the host copy holds (§5.13.2); L24b sends it as `rev_wanted`                                                |
+| `host_lease_days`             | INTEGER | yes  | 30                                | lease of the install (R78), chosen at `installOnHost`: 1–365 days, NULL = "until I change it"; the host stops firing when it has not reconciled for that long (§5.13.4) |
+| `rev`                         | INTEGER | no   | 1                                 | revision of the definition; +1 on every edit of a field the host copy holds (§5.13.2), `handoff_after` and an agent prompt edit included; L24b sends it with the install |
 | `run_conversation_id`         | TEXT    | yes  |                                   | hidden conversation holding run sessions (§5.8)                                                                                                                     |
 | `enabled`                     | INTEGER | no   | 1                                 |                                                                                                                                                                     |
 | `paused_reason`               | TEXT    | yes  |                                   | `user·failures·agent-missing·agent-archived·needs-confirmation·integration·secret·import`                                                                           |
+| `paused_on`                   | TEXT    | yes  |                                   | `desktop·host:<hst_id>`: where the pause was decided; `host:` only for an auto-pause the host reported (§5.13.4)                                                   |
 | `author_kind`                 | TEXT    | no   | `'user'`                          | `user·agent`; `agent` only for routines written by routine tools (§5.15)                                                                                            |
 | `author_run_id`               | TEXT    | yes  |                                   | run whose agent made the last provenance write (§5.15)                                                                                                              |
 | `origin_mode_cap`             | TEXT    | yes  |                                   | effective mode of that run; caps runs of an agent-written routine                                                                                                   |
 | `chain_depth`                 | INTEGER | no   | 0                                 | 0 for user-written; agent-written = author run's `chain_depth` + 1 (§5.15)                                                                                          |
-| `handoff_after`               | INTEGER | yes  |                                   | runs created before it are never used as a handoff source ("Start fresh", §5.8)                                                                                     |
+| `handoff_after`               | INTEGER | yes  |                                   | runs created before it are never used as a handoff source ("Start fresh" and `confirmAuthor`, §5.8, §5.15); copied to a host install (§5.13.2)                      |
 | `consecutive_failures`        | INTEGER | no   | 0                                 |                                                                                                                                                                     |
 | `last_scheduled_at`           | INTEGER | yes  |                                   | watermark: never fire at or before it; set to now on create, enable and `cron`/`tz` change                                                                          |
 | `next_run_at`                 | INTEGER | yes  |                                   | projection for schedules                                                                                                                                            |
@@ -148,10 +150,13 @@ yes (§4.4).
 | `origin`                   | TEXT    | no   | `local·host` (default `local`): `host` for runs a host fired on its own and synced back (§5.13)                                                                                                                   |
 | `host_id`                  | TEXT    | yes  | the host that fired it (`origin = 'host'`) or ran it (a desktop-fired run targeting a host)                                                                                                                       |
 | `delivered_at`             | INTEGER | yes  | when the destination received the result; for host-fired runs, at sync (§5.13.4)                                                                                                                                  |
+| `occurrence_key`           | TEXT    | yes  | side-independent key of what fired it (R78): `s:<scheduled_at>`, `e:<source>:<dedup key>` or `w:<delivery id>`; set on desktop and host runs alike, so a host run of an occurrence the desktop also ran is detected at sync (§5.13.3) |
+| `dup_of_run_id`            | TEXT    | yes  | for a host run stored as a duplicate (`trigger_ref = 'host-dup:<arn>'`): the desktop run of the same `occurrence_key`                                                                                           |
 
 Constraints: UNIQUE `(automation_id, scheduled_at)` where `scheduled_at` not null; UNIQUE
 `(automation_id, local_occurrence)` where `local_occurrence` not null; UNIQUE `(automation_id,
-trigger_ref)` where `trigger_ref` not null. Index `(automation_id, created_at DESC)`, `(status)`
+trigger_ref)` where `trigger_ref` not null. Index `(automation_id, occurrence_key)` where not null,
+`(automation_id, created_at DESC)`, `(status)`
 where status in (`queued`,`prechecking`,`running`). Tokens and cost are not stored here: they are
 summed from the L21 ledger by `automation_run_id`.
 
@@ -161,12 +166,15 @@ summed from the L21 ledger by `automation_run_id`.
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | `webhook_deliveries`  | `automation_id`, `delivery_id` TEXT, `received_at` INTEGER, `outcome` TEXT `accepted·filtered`, `status_code` INTEGER, `size` INTEGER, `expires_at` INTEGER                                                                                                                                                                                                               | PK `(automation_id, delivery_id)`; kept 7 days (`github` scheme: 90 days)                                                    |
 | `event_polls`         | `source` TEXT, `account_id` TEXT, `resource` TEXT (e.g. `repo:<rep_id>`, `linear-team:<id>`), `etag` TEXT, `last_modified` TEXT, `watermark` TEXT, `cursor` TEXT (opaque vendor cursor, §5.7.2), `mode` TEXT `primary·reconcile`, `interval_s` INTEGER, `next_poll_at` INTEGER, `failures` INTEGER, `last_error` TEXT                                                     | PK `(source, account_id, resource)`                                                                                          |
-| `event_subscriptions` | `id` TEXT `evs_`, `source`, `account_id` FK CASCADE, `resource` TEXT, `token` TEXT (32 random bytes base64url, UNIQUE), `secret_ref` TEXT (`secret://`), `scheme` TEXT (§5.5), `registration` TEXT `koda·manual`, `vendor_hook_id` TEXT null, `state` TEXT (§4.5), `reachability` TEXT `tunnel·relay`, `last_delivery_at`, `last_verified_at`, `last_error`, `created_at` | UNIQUE `(source, account_id, resource)`; one per watched resource, shared by every trigger and task link (L17) that needs it |
-| `event_items`         | `source`, `account_id`, `item_id` TEXT (vendor id), `fields` TEXT JSON (state, assignee, substatus), `change_seq` INTEGER, `updated_at` INTEGER                                                                                                                                                                                                                           | PK `(source, account_id, item_id)`; rows unseen for 90 days pruned                                                           |
+| `event_subscriptions` | `id` TEXT `evs_`, `source`, `account_id` FK CASCADE, `resource` TEXT, `receiver` TEXT `desktop·host:<hst_id>` (R82), `token` TEXT (32 random bytes base64url, UNIQUE), `secret_ref` TEXT (`secret://`), `scheme` TEXT (§5.5), `registration` TEXT `koda·manual`, `vendor_hook_id` TEXT null, `state` TEXT (§4.5), `reachability` TEXT `tunnel·relay·host`, `last_delivery_at`, `last_verified_at`, `last_error`, `created_at` | UNIQUE `(source, account_id, resource, receiver)`; the `desktop` row is shared by every desktop trigger and task link (L17) on the resource; a `host:` row by the automations installed on that host (§5.13.3) |
+| `event_items`         | `source`, `account_id`, `item_id` TEXT (vendor id), `fields` TEXT JSON (state, assignee, substatus), `vendor_version` TEXT null (the vendor's own version of the observation, §5.7.3 item diff), `change_seq` INTEGER, `updated_at` INTEGER                                                                                                                                         | PK `(source, account_id, item_id)`; rows unseen for 90 days pruned                                                           |
 | `event_keys`          | `source` TEXT, `account_id` TEXT, `dedup_key` TEXT, `event_id` TEXT (`evt_`), `via` TEXT `poll·webhook·stream·host`, `seen_at` INTEGER                                                                                                                                                                                                                                    | PK `(source, account_id, dedup_key)`; kept 30 days (longer than any vendor's retry window)                                   |
+| `automation_handled_keys` | `automation_id` FK CASCADE, `dedup_key` TEXT, `host_id` TEXT, `at` INTEGER: events a host already handled for an installed automation, merged from `AutomationIntakeV1` at reconcile (§5.13.3)                                                                                                                                                                    | PK `(automation_id, dedup_key)`; kept 30 days                                                                                |
 | `bridge_pairings`     | `account_id` FK CASCADE, `external_user_id` TEXT, `label` TEXT ≤ 80, `is_owner` INTEGER, `paired_at` INTEGER                                                                                                                                                                                                                                                              | PK `(account_id, external_user_id)`; max 20 per account                                                                      |
 | `bridge_codes`        | `account_id`, `code_hash` TEXT, `expires_at` INTEGER, `is_owner` INTEGER                                                                                                                                                                                                                                                                                                  | PK `account_id` (one open code per account)                                                                                  |
-| `bridge_chats`        | `account_id`, `chat_id` TEXT, `conversation_id` FK CASCADE, `dropped_count` INTEGER                                                                                                                                                                                                                                                                                       | PK `(account_id, chat_id)`                                                                                                   |
+| `bridge_chats`        | `account_id`, `chat_id` TEXT, `external_user_id` TEXT (the paired sender), `conversation_id` FK CASCADE, `rate_window_start` INTEGER, `rate_count` INTEGER, `slowdown_notice_at` INTEGER null                                                                                                                                                                            | PK `(account_id, chat_id, external_user_id)`: one conversation per account, chat and sender (R80, §5.14)                   |
+| `bridge_drops`        | `account_id`, `chat_id` TEXT, `reason` TEXT `unpaired·kill-switch·rate`, `dropped_count` INTEGER, `last_notice_at` INTEGER null                                                                                                                                                                                                                                           | PK `(account_id, chat_id, reason)`                                                                                           |
+| `bridge_settings`     | `account_id` PK FK CASCADE, `transcribe_voice` INTEGER 0 (R80; set only at `local-desktop` after the statement of L14 §5.11), `transcribe_ack_at` INTEGER null, `sender_hourly_limit` INTEGER 30 (1–300), `sender_queue_limit` INTEGER 5 (1–20)                                                                                                                         | one row per bridge account                                                                                                   |
 
 A `webhook_deliveries` row reserves its delivery id: it is written only for the outcomes `accepted`
 and `filtered` (§4.3). Rejected, duplicate and kill-switch answers are counted in the structured log
@@ -175,7 +183,9 @@ delivery is judged afresh (work3#10).
 
 `event_keys` is the single deduplication point of the integration intake (§5.7.3): an occurrence
 seen by a poll, by a webhook delivery and by a host on its own maps to one key and becomes one
-`integration.event_received` event.
+`integration.event_received` event. `automation_handled_keys` adds, per automation, the events a
+host already ran or filtered for it while it was installed there, so the desktop never fires them
+again after a hand-over (§5.13.3, R82).
 
 ### 2.4 `events` (domain events)
 
@@ -396,7 +406,7 @@ Session events (`session_events`, per-session `seq`: `run.state_changed`, `step.
 | `integration.event_received`       | L18 §5.7.3  | yes       | `{ source, accountId, name, dedupKey, resource, via: poll·webhook·stream·host, payloadBlobId, fields }` ⁴       | triggers, task-sync                                                  |
 | `integration.events_failing`       | L18 §5.7.5  | yes       | `{ source, accountId, resource, path: poll·webhook, code, since }`                                              | inbox                                                                |
 | `integration.events_recovered`     | L18 §5.7.5  | bus       | `{ source, accountId, resource, path }`                                                                         | L22                                                                  |
-| `event_subscription.changed`       | L18 §4.5    | yes       | `{ subscriptionId, source, accountId, from, to, code? }`                                                        | inbox (`to = failing`), L22                                          |
+| `event_subscription.changed`       | L18 §4.5    | yes       | `{ subscriptionId, source, accountId, receiver, from, to, code? }`                                              | inbox (`to = failing`), L22                                          |
 | `task.created`                     | L17 §3.5    | yes       | `{ taskId, actor }`                                                                                             | search, triggers                                                     |
 | `task.updated`                     | L17 §3.5    | yes       | `{ taskId, actor }`                                                                                             | search                                                               |
 | `task.status_changed`              | L17 §3.5    | yes       | `{ taskId, fromStateId, toStateId, via?, actor }`                                                               | search, activity, triggers                                           |
@@ -406,13 +416,13 @@ Session events (`session_events`, per-session `seq`: `run.state_changed`, `step.
 | `task.routing_failed`              | L17 §3.5    | yes       | `{ taskId, runId?, reason }`                                                                                    | inbox                                                                |
 | `task.external_linked`             | L17 §3.5    | yes       | `{ taskId, source, externalRef, linkId? }`                                                                      | search                                                               |
 | `task.sync_conflict`               | L17 §3.5    | yes       | `{ taskId, linkId, field, kept: upstream·koda }`                                                                | inbox                                                                |
-| `task.push_pending`                | L17 §3.5    | yes       | `{ taskId, linkId, outboxId, reason: tainted·agent_comment }`                                                   | inbox, needs-you                                                     |
-| `task.push_resolved`               | L17 §3.5    | yes       | `{ taskId, linkId, outboxId, outcome: sent·dropped·conflict, expired }`                                         | needs-you, inbox (`outcome = dropped` with `expired`)                |
+| `task.push_pending`                | L17 §3.5    | yes       | `{ taskId, linkId, outboxId, field, reason: held_text·other_issue·agent_comment }`                              | inbox, needs-you                                                     |
+| `task.push_resolved`               | L17 §3.5    | yes       | `{ taskId, linkId, outboxId, outcome: sent·dropped·conflict·replaced, expired }`                                | needs-you, inbox (`outcome = dropped` with `expired`)                |
 | `task_source.changed`              | L17 §3.5    | yes       | `{ linkId, source, accountId, from, to, reason? }`                                                              | inbox (`to = disconnected`), L22                                     |
 | `automation.created`               | L18 §3.4    | yes       | `{ automationId, ownerKind, author: user·agent, authorRunId? }`                                                 | search, inbox (`author = agent`), activity (`author = agent`)        |
 | `automation.updated`               | L18 §3.4    | yes       | `{ automationId, ownerKind, author: user·agent, authorRunId? }`                                                 | search, inbox (`author = agent`), activity (`author = agent`)        |
 | `automation.deleted`               | L18 §3.4    | yes       | `{ automationId, ownerKind }`                                                                                   | search                                                               |
-| `automation.paused`                | L18 §3.4    | yes       | `{ automationId, ownerKind, reason }`                                                                           | inbox                                                                |
+| `automation.paused`                | L18 §3.4    | yes       | `{ automationId, ownerKind, reason, pausedOn }` (`pausedOn`: `desktop` or `host:<id>`, §5.13.4)                 | inbox                                                                |
 | `automation.run_started`           | L18 §3.4    | yes       | `{ automationId, ownerKind, automationRunId }`                                                                  | —                                                                    |
 | `automation.run_finished`          | L18 §3.4    | yes       | `{ automationId, ownerKind, automationRunId, status }`                                                          | inbox, activity (routines)                                           |
 | `automation.run_failed`            | L18 §3.4    | yes       | `{ automationId, ownerKind, automationRunId, code }`                                                            | inbox, triggers                                                      |
@@ -420,9 +430,10 @@ Session events (`session_events`, per-session `seq`: `run.state_changed`, `step.
 | `automation.listener_failed`       | L18 §3.4    | yes       | `{ port?, code }`                                                                                               | inbox                                                                |
 | `webhook.received`                 | L18 §3.4    | yes       | `{ automationId, deliveryId, size }`                                                                            | triggers                                                             |
 | `automation.host_runs_synced`      | L18 §5.13.4 | yes       | `{ hostId, automationIds, runCount, oldCount }` (`oldCount` = runs older than 7 days delivered to history only) | L22, inbox (`oldCount > 0`)                                          |
-| `bridge.message_dropped`           | L18 §3.4    | yes       | `{ accountId, count }`                                                                                          | —                                                                    |
-| `worker.started`                   | L19 §3.4    | yes       | `{ workerId, runId, rootRunId, depth, agentId? }`                                                               | —                                                                    |
-| `worker.finished`                  | L19 §3.4    | yes       | as above                                                                                                        | —                                                                    |
+| `bridge.message_dropped`           | L18 §3.4    | yes       | `{ accountId, chatId, reason: unpaired·kill-switch·rate, count }`                                               | —                                                                    |
+| `worker.started`                   | L19 §3.4    | yes       | `{ workerId, runId, rootRunId, depth, agentId?, detached? }` (`detached`: a replayed host delegation, L19 §5.4) | —                                                                    |
+| `worker.finished`                  | L19 §3.4    | yes       | as above                                                                                                        | inbox (`detached`)                                                   |
+| `worker.deferred_waiting`          | L19 §3.4    | yes       | `{ hostId, callId, rootRunId, agentId?, recordedAt }` (a deferred `delegate` too old to start by itself)       | inbox                                                                |
 | `worker.failed`                    | L19 §3.4    | yes       | as above                                                                                                        | inbox (depth 1)                                                      |
 | `worker.cancelled`                 | L19 §3.4    | yes       | as above                                                                                                        | —                                                                    |
 | `channel.member_added`             | L19 §3.4    | yes       | `{ conversationId, agentId }`                                                                                   | search                                                               |
@@ -459,7 +470,7 @@ Session events (`session_events`, per-session `seq`: `run.state_changed`, `step.
 | `ports.changed`                    | L20 §3.6    | bus       | `{ worktreeId?, hostId?, ports[] }`                                                                             | L22                                                                  |
 | `usage_alert.triggered`            | L21 §3      | yes       | `{ providerId, credentialId, windowKey, used, threshold }`                                                      | inbox                                                                |
 | `usage.recorded`                   | L21 §3      | bus       | `{ usageEventId, runId?, rootRunId?, agentId?, billedMicro, equivalentMicro }`                                  | L07, L09, L10, L22                                                   |
-| `usage.mirror_flagged`             | L21 §5.12   | yes       | `{ hostId, runId, usageEventId, reason: model_not_in_bundle }`                                                  | inbox                                                                |
+| `usage.mirror_flagged`             | L21 §5.12   | yes       | `{ hostId, runId, usageEventId, reason: model_not_in_bundle·cost_mismatch }`                                    | inbox                                                                |
 | `sync_job.changed`                 | each owner  | bus       | `{ id }` (row owners: L13, L18, L20, L24b; L22 §2.1)                                                            | L22                                                                  |
 | `computer.session_started`         | L23 §3.3    | yes       | L23 §3.3                                                                                                        | —                                                                    |
 | `computer.session_ended`           | L23 §3.3    | yes       | L23 §3.3                                                                                                        | —                                                                    |
@@ -500,6 +511,8 @@ Session events (`session_events`, per-session `seq`: `run.state_changed`, `step.
 | `host.mirror_state_changed`        | L24b §3.3   | yes       | `{ sessionId, from, to, reason? }` (`reason` on `detached`, e.g. a foreign id in a page, edge3#5)               | inbox (`to = detached`)                                              |
 | `host.autonomy_changed`            | L24b §3.3   | yes audit | `{ hostId, enabled, bootService }`                                                                              | L18 (§4.4), L22                                                      |
 | `host.automation_install_changed`  | L24b §4.8   | yes       | `{ hostId, automationId, from, to }`                                                                            | L18 (§4.4), L22, inbox (`uninstall_owed` or `installing` > 24 h)     |
+| `host.deferred_write_failed`       | L24b §5.19  | yes       | `{ hostId, callId, runId, rootRunId, service, code }` (a deferred home write that failed or was denied on replay, R77) | inbox, needs-you                                               |
+| `host.deferred_write_resolved`     | L24b §5.19  | yes       | `{ hostId, callId, outcome: applied·discarded }`                                                                | inbox, needs-you                                                     |
 | `host.runtime_installed`           | L24b §5.34  | bus       | `{ hostId, kind, version }`                                                                                     | L22                                                                  |
 | `host.platform_detected`           | L24b §5.29  | bus       | `{ hostId, platform, driver }`                                                                                  | L22                                                                  |
 | `inbox.item_created`               | L25 §3.4    | bus       | `{ itemId, kind }`                                                                                              | L24 (escalation)                                                     |
@@ -584,8 +597,9 @@ shows `billedUsd`; the run detail adds "≈ $x at API prices" from `equivalentUs
 `webhook` = `{ url, reachability: 'local'·'tunnel'·'relay'·'host', scheme }`; the secret is not
 included. `Automation` also carries `eventDelivery: { mode, active: 'poll'·'webhook', latencyKey }`
 (the path in use now and the key of its expected latency, §5.7.1) and, when `hostId` is set,
-`hostInstall: { state, revInstalled, revWanted, desktopFires, lastHostRunAt }` (from L24b's
-`host_installs` row and the newest synced run).
+`hostInstall: { state, revInstalled, revWanted, desktopFires, lastHostRunAt, desired: 'installed'·'paused'·'removed', desiredReason?, observed?, controlOwed, leaseDays, leaseEndsAt? }`
+(from L24b's `host_installs` row, the last reconcile and the newest synced run; `controlOwed` = the
+desktop's desired state has not reached the host yet, §5.13.4).
 
 `runsOnHost` is no longer set through `automations.update`: `installOnHost` and `uninstallFromHost`
 set it and drive L24b §4.8 (§4.4).
@@ -596,10 +610,10 @@ set it and drive L24b §4.8 (§4.4).
 | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `automations.create` / `routines.create` | the draft: name, description, agentId, prompt, trigger `{ kind, cron, tz, missed, catchUpMax, overlap, source, accountId, event, scope, delivery, filter, scheme, payloadIsRequest }`, destination, modelId, maxRunSeconds, skipIfUnchanged, hostId?, precheck? | R; `accessFor` (L01 §3.2): L when `payloadIsRequest` or `confirmAuthor` is set | `automation.invalid_cron`, `automation.invalid_tz`, `automation.unknown_event`, `automation.invalid_filter`, `automation.limit_reached`, `automation.max_time_range`, `rpc.forbidden` (`payloadIsRequest` from a device) |
 | `automations.update` / `routines.update` | `{ id, patch }`; the patch may also carry `resetHandoff: true` (§5.8) and, for routines, `confirmAuthor: true` (§5.15)                                                                                                                                          | R; `accessFor` (L01 §3.2): L when `payloadIsRequest` or `confirmAuthor` is set | same; `rpc.forbidden` (`confirmAuthor` from a device)                                                                                                                                                                    |
-| `automations.setEnabled`                 | `{ id, enabled }`                                                                                                                                                                                                                                               | R                                                                              | `automation.agent_missing`, `agent.archived`, `automation.needs_confirmation`                                                                                                                                            |
+| `automations.setEnabled`                 | `{ id, enabled }`; for an automation installed on a host it sets the desired state that reconciles with the host (§5.13.4) and returns `{ controlOwed }` | R                                                                              | `automation.agent_missing`, `agent.archived`, `automation.needs_confirmation`                                                                                                                                            |
 | `automations.duplicate`                  | `{ id, name }` (copy is disabled, new webhook token and secret)                                                                                                                                                                                                 | R                                                                              |                                                                                                                                                                                                                          |
 | `automations.delete` / `routines.delete` | `{ id }`                                                                                                                                                                                                                                                        | A                                                                              |                                                                                                                                                                                                                          |
-| `automations.runNow`                     | `{ id, payload? (≤ 64 KB JSON, event/webhook only) }`                                                                                                                                                                                                           | R                                                                              | `automation.already_running`, `automation.rate_limited`, `automation.disabled_agent`, `agent.archived`, `guardrail.killed`                                                                                               |
+| `automations.runNow`                     | `{ id, payload? (≤ 64 KB JSON, event/webhook only) }`; for an automation installed on a host, dispatched to that host while linked (§5.13.4) | R                                                                              | `automation.already_running`, `automation.rate_limited`, `automation.disabled_agent`, `agent.archived`, `guardrail.killed`, `host.offline` (installed on a host whose link is down, §5.13.4) |
 | `automations.test`                       | `{ id }`: a run with cause `test`, destination forced to none, last stored payload or the catalogue sample                                                                                                                                                      | R                                                                              | same                                                                                                                                                                                                                     |
 | `automations.cancelRun`                  | `{ runId }`                                                                                                                                                                                                                                                     | R                                                                              | `automation.run_not_active`                                                                                                                                                                                              |
 | `automations.setPrecheck`                | `{ id, argv: string[]·null, cwd? }`                                                                                                                                                                                                                             | L                                                                              | `automation.precheck_invalid`                                                                                                                                                                                            |
@@ -611,10 +625,12 @@ set it and drive L24b §4.8 (§4.4).
 | `eventSubscriptions.setSecret`           | `{ id, secretFormId }` (the vendor's signing secret when the vendor generates it, 16–256 chars, Secure Form, L03)                                                                                                                                               | L                                                                              | `automation.subscription_not_found`                                                                                                                                                                                      |
 | `eventSubscriptions.verify`              | `{ id }`: asks the vendor for a test delivery where its API offers one (§5.16), else waits up to 10 min for the first signed delivery                                                                                                                           | R                                                                              | `automation.subscription_unverified`                                                                                                                                                                                     |
 | `eventSubscriptions.remove`              | `{ id }`: deletes the vendor webhook when Koda registered it; triggers fall back to polling                                                                                                                                                                     | A                                                                              |                                                                                                                                                                                                                          |
-| `automations.installOnHost`              | `{ id, hostId, copyKnowledge?: boolean }` (sets `runs_on_host`, creates L24b's `host_installs` row, §4.4)                                                                                                                                                       | L                                                                              | `automation.host_not_autonomous`, `automation.not_installable` (`params.reason`, §5.13.1), `host.offline`                                                                                                                |
+| `automations.installOnHost`              | `{ id, hostId, copyKnowledge?: boolean, leaseDays?: number \| null }` (sets `runs_on_host` and `host_lease_days`, default 30, `null` = until changed; creates L24b's `host_installs` row, §4.4) | L | `automation.host_not_autonomous`, `automation.not_installable` (`params.reason`, §5.13.1), `host.offline` |
+| `automations.setHostLease` | `{ id, leaseDays: number \| null }` (changes the desired state; reaches the host at the next reconcile, §5.13.4) | L | `automation.not_installed` |
 | `automations.uninstallFromHost`          | `{ id }` (clears `runs_on_host`; the row becomes `uninstall_owed`; "Take over now" is L24b's `hosts.takeOverAutomation`)                                                                                                                                        | L                                                                              | `automation.not_installed`                                                                                                                                                                                               |
 | `bridge.startPairing`                    | `{ accountId, isOwner }` → `{ code, expiresAt }`                                                                                                                                                                                                                | L                                                                              | `bridge.not_a_bridge`                                                                                                                                                                                                    |
 | `bridge.unpair`                          | `{ accountId, externalUserId }`                                                                                                                                                                                                                                 | R                                                                              | `bridge.not_paired`                                                                                                                                                                                                      |
+| `bridge.setSettings` | `{ accountId, transcribeVoice?, acknowledge?, senderHourlyLimit?, senderQueueLimit? }` (turning `transcribeVoice` on needs `acknowledge: true` after the statement of L14 §5.11) | L | `bridge.not_a_bridge`, `bridge.transcription_unavailable` |
 
 ### 3.3 Streams
 
@@ -645,19 +661,29 @@ automation is deleted. Routines are not indexed.
 | enabled                       | `cron` or `tz` changed                                             | enabled; `last_scheduled_at = now`, `next_run_at` recomputed, same transaction                                                                                                                 | user                        |
 | enabled                       | toggle off                                                         | paused (`user`)                                                                                                                                                                                | user (local, device)        |
 | enabled                       | `consecutive_failures` reaches 5 (range 2–20 via `autoPauseAfter`) | paused (`failures`) + inbox `failed`                                                                                                                                                           | system                      |
+| enabled                       | a host reconcile reports the host's auto-pause of this installed automation (§5.13.4) | paused (`failures`, `paused_on = 'host:<id>'`) + inbox `failed`; the host's failure count is adopted | system (host report) |
+| enabled                       | an agent edits the prompt, the trigger or the filter of a routine whose trigger is event or webhook (§5.15) | paused (`needs-confirmation`); an existing webhook token and secret are kept, but the listener answers 404 for them until confirmed; `rev` + 1 | agent (routine tool) |
 | enabled                       | agent deleted                                                      | paused (`agent-missing`)                                                                                                                                                                       | system                      |
 | enabled                       | agent archived (L10 §4.1)                                          | paused (`agent-archived`); an active run was already cancelled by the archive (L10)                                                                                                            | system                      |
 | paused (`agent-archived`)     | agent unarchived                                                   | enabled as for "toggle on" below; rows paused for any other reason keep it, so each automation and routine returns to its state before the archive                                             | system                      |
 | paused (`needs-confirmation`) | toggle on                                                          | refused `automation.needs_confirmation`                                                                                                                                                        |                             |
-| paused (`needs-confirmation`) | `confirmAuthor` at `local-desktop` (§5.15)                         | enabled as for "toggle on"; agent provenance cleared; webhook token and secret generated                                                                                                       | user (local)                |
+| paused (`needs-confirmation`) | `confirmAuthor` at `local-desktop` (§5.15)                         | enabled as for "toggle on"; agent provenance cleared; `handoff_after = now` (the user has just reviewed the prompt, so no earlier run seeds the next); webhook token and secret generated when none exist | user (local)                |
 | paused (`agent-archived`)     | toggle on                                                          | refused `agent.archived`                                                                                                                                                                       |                             |
 | enabled                       | event account expired or disconnected                              | paused (`integration`)                                                                                                                                                                         | system                      |
 | enabled                       | webhook secret unreadable (L03 recovery)                           | paused (`secret`)                                                                                                                                                                              | system                      |
-| enabled                       | workspace import (`import.sanitize`, L02 §5.10)                    | paused (`import`)                                                                                                                                                                              | system                      |
+| enabled                       | workspace import (`import.sanitize`, L02 §5.10), or a routine created by an agent import (L10 §5.9) | paused (`import`)                                                                                                                                                              | system                      |
 | paused (any)                  | toggle on, cause resolved                                          | enabled; `consecutive_failures = 0`; `last_scheduled_at = now` and `next_run_at` recomputed in one transaction, so the paused period is never replayed, also after a restart                   | user                        |
 | paused (`agent-missing`)      | toggle on with no agent                                            | refused `automation.agent_missing`                                                                                                                                                             |                             |
 | paused (`import`)             | toggle on                                                          | enabled as above; only from `local-desktop`, after the editor has shown the precheck command and the "treat the payload as the request" flag that came with the imported workspace (L02 §5.10) | user (local)                |
 | any                           | delete                                                             | gone; active run cancelled; history deleted; webhook secret removed with `secrets.deleteOwned` (L03); `automation.deleted`                                                                     | user (approval when remote) |
+
+**Installed on a host** (§5.13.4, R78). Every transition above also sets the install's desired
+state (`installed` when enabled, `paused` with the pause reason, `removed` on delete), which the
+desktop reconciles with the host through L24b; until the host confirms it the automation shows
+`controlOwed`. A pause decided on either side wins: the desktop's pause is owed to the host, and a
+host's auto-pause is adopted by the desktop (row above). Re-enabling is only the desktop's: a host
+never moves a paused install back to enabled, and "toggle on" of an installed automation is the
+desktop row above, owed to the host like a pause.
 
 ### 4.2 Automation run
 
@@ -715,26 +741,29 @@ is replaced by "at least one enabled trigger or task link needs this event" (oth
 nothing stored), and step 11 writes the `event_keys` row and the `integration.event_received` event
 in one transaction.
 
-### 4.4 Host installation (R62)
+### 4.4 Host installation (R62, R78)
 
-L24b §4.8 owns the install state machine (`host_installs`: `installing`, `installed`, `update_owed`,
-`uninstall_owed`, `desktop`) and its "Desktop fires" rule (R71). This engine reads it:
+L24b §4.8 owns the install record (`install_id`, `generation`, the desired state the desktop holds,
+the observed state the host reports, owed removals and host tombstones) and its "Desktop fires"
+rule (R71, R78). This engine reads only that column and never restates the states:
 
-| L24b state                                         | Desktop scheduler, poller, listener                                                                                        | Host                                    |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| no row, or `desktop`                               | fire (§5.1, §5.7)                                                                                                          | does not have it                        |
-| `installing`                                       | hold: an occurrence or event that falls due is not fired; the host fires it after the ack if §5.2 says so (`resume_after`) | fires after acknowledging               |
-| `installed`, `update_owed`                         | skip                                                                                                                       | fires (older revision while owed)       |
-| `uninstall_owed`                                   | skip                                                                                                                       | may fire until it applies the uninstall |
-| `desktop` with `forced_at` (after "Take over now") | fire; a host run for the same occurrence syncs as a duplicate (§5.13.3)                                                    | may fire until it reconnects            |
+| L24b §4.8 "Desktop fires"                                     | Desktop scheduler, poller, listener                                                                                             | Host                                                        |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| yes (no install record, or the record is back on the desktop) | fire (§5.1, §5.7)                                                                                                               | does not have it, or a tombstone for it                     |
+| hold (install sent, not yet confirmed)                        | an occurrence or event that falls due is not fired; the host fires it after confirming if §5.2 says so (`resume_after`)         | fires after confirming                                      |
+| no (installed, update or removal owed)                        | skip; the run is the host's                                                                                                      | fires while its desired state is `installed` and its lease runs |
+| yes after "Take over now" (removal still owed)                | fire; a host run for the same `occurrence_key` syncs as a duplicate (§5.13.3)                                                  | may fire until it reconnects and reconciles                 |
 
-L18's inputs to that machine: `installOnHost` (checks of §5.13.1) creates the row in `installing`
-with `rev_wanted = rev` and `resume_after = last_scheduled_at`; an edit of a copied field (§5.13.2)
-bumps `rev`, which L24b sends as an update; `uninstallFromHost`, deleting the automation, the
-agent's deletion or archive, and `host.autonomy_changed` with `enabled = false` move it to
-`uninstall_owed`. When the row reaches `desktop` after an acknowledged uninstall, the desktop takes
-`last_scheduled_at = max(desktop, host's answer)` and the intake state of §5.13.3 before it fires
-again.
+L18's inputs to the install record, each a change of the **desired state** that L24b reconciles in
+both directions at reconnect step 3 (L24b §5.28) through one call: `installOnHost` (checks of
+§5.13.1) creates it with `resume_after = last_scheduled_at`; an edit of a copied field (§5.13.2)
+bumps `rev`; every pause and enable of §4.1 (user, `failures`, `needs-confirmation`, `integration`,
+`secret`, `import`, and the agent's pause and archive, L10 §4.1) sets `paused` with its reason or
+`installed`; `setHostLease` changes the lease; `uninstallFromHost`, deleting the automation, the
+agent's deletion, and `host.autonomy_changed` with `enabled = false` set `removed`. When the record
+returns to the desktop after the host confirmed the removal, the desktop takes
+`last_scheduled_at = max(desktop, host's answer)` and adopts the `AutomationIntakeV1` of §5.13.3 in
+the same transaction, before it fires again.
 
 ### 4.5 Event subscription (`event_subscriptions.state`)
 
@@ -748,6 +777,7 @@ again.
 | `failing`  | a valid delivery arrives, or `verify` succeeds                                                                                                         | `verified`                                                                                                  | system       |
 | any        | account expired or removed                                                                                                                             | `failing` (`integrations.account_expired`); on `integration.account_reconnected` → `pending` and re-verified | system       |
 | any        | `eventSubscriptions.remove`, or no trigger or task link needs it for 7 days                                                                            | removed (vendor hook deleted when Koda registered it)                                                       | user, system |
+| any (`host:` receiver) | the last automation installed on that host that needs it is removed and the host confirmed the removal (§5.13.3)                                     | removed (vendor hook deleted when Koda registered it); the `desktop` row is untouched                         | system       |
 
 Every change emits `event_subscription.changed`.
 
@@ -837,14 +867,17 @@ address of a tunnel the user points at this listener, such as Tailscale Funnel o
 Tunnel; `reachability: 'tunnel'`), else `http://127.0.0.1:<port>` with `reachability: 'local'`.
 The remote server's address (`remote.publicOrigin`, L24) is not reused. A user without a tunnel may
 opt in to **relay ingress** (setting `automations.relayWebhooks`, off): the L24 relay then accepts
-`POST https://<relay>/w/<room>/<token>` and forwards the request bytes and headers over the room's
-channel to this listener, which runs every check of §4.3 itself (`reachability: 'relay'`). The
+`POST https://<relay>/w/<roomId>/<path>`, where `<path>` is one of the two path families below
+(`hooks/<webhook_token>` or `events/<subscription_token>`; L24 §5.8.1 owns the grammar, the rule
+that the relay forwards only paths this Core announced, and the ingress limits), and forwards the
+request bytes and headers over the room's channel to this listener, which runs every check of §4.3 itself (`reachability: 'relay'`). The
 switch states the risk (key `automations.relay_webhooks_risk`): the relay operator can read webhook
 bodies in transit, and while this computer is off the relay answers 503 so the vendor retries.
 Signatures are verified on the desktop, so the relay can neither forge nor alter a delivery.
 Two path families exist: `/hooks/<webhook_token>` for webhook triggers (one automation each) and
-`/events/<subscription_token>` for integration event subscriptions (§5.7, one per watched resource,
-shared by triggers and task links). The token makes the URL unguessable; the secret authenticates
+`/events/<subscription_token>` for integration event subscriptions (§5.7, one per watched resource
+and receiver; the desktop's is shared by its triggers and task links). The Core announces its live
+paths to the relay whenever this set changes (L24 §5.8.1). The token makes the URL unguessable; the secret authenticates
 the body. Signature schemes:
 
 | Scheme                         | Headers                                                                        | Signed bytes                                                                                                          | Replay window                                         | Delivery id                                                                      |
@@ -895,9 +928,12 @@ offending column. Filters apply to event and webhook triggers.
 
 ### 5.7 Event triggers and the integration intake
 
-Every external event reaches Koda through one **intake** per `(source, account, resource)`, shared
-by every trigger and every L17 task link that needs it, so one Linear team watched by three
-automations and a two-way task link is polled once and registered as one vendor webhook. MCP tools
+Every external event reaches Koda through one **intake** per `(source, account, resource)` on each
+receiver, shared by every trigger and every L17 task link of that receiver that needs it, so one
+Linear team watched by three automations and a two-way task link is polled once and registered as
+one vendor webhook. A host that fires installed automations on its own (§5.13) is a second
+receiver with its own intake for them; a vendor hook is never re-pointed from one receiver to the
+other (R82). MCP tools
 are not used as an event source: they have no change feed and their output has no stable schema
 (finding 30). The intake calls the vendor's own REST or GraphQL API with an API-capable credential
 of the L16 account (§5.7.1) and receives the vendor's webhooks when a reachable address exists
@@ -953,7 +989,17 @@ against the m5-verify record):
 | `datadog`, `cloudflare`, `huggingface`, `supabase`, `zapier` | the vendor's outgoing webhook with a custom secret header, `standard` or `koda` scheme set up by the user (manual) | none (these vendors have no change list)                                          | — (signature only)              |
 
 L16 §5.13 lists, per integration, the credential and the m5-verify facts (signature header, test
-vector, retry window, retention, cursor field); every vendor detail above is gated by that record.
+vector, retry window, retention, cursor field, version field); every vendor detail above is gated by
+that record.
+
+**Vendor version of an observation** (`event_items.vendor_version`, used by the item diff of
+§5.7.3): GitHub and GitLab use L20's ordering; Linear the issue's `updatedAt` (ms) together with the
+newest issue-history entry id; Jira the issue's `fields.updated` together with the highest
+`changelog` history id; ClickUp `date_updated`; PagerDuty the incident's `last_status_change_at`;
+Asana, Notion, Intercom, HubSpot and Shopify their modification timestamp; Sentry and the
+remaining sources give none for a status (`vendor_version` null). Sources whose events are only
+creations, messages or immutable vendor events (Slack, Gmail, Stripe, Discord, YouTube) have no item
+diff.
 
 Integrations with no vendor event mechanism reachable by Koda (Figma, Docker, MongoDB and Redis,
 which are local MCP servers holding their own connection) get change detection through a schedule
@@ -1025,10 +1071,19 @@ requested only by L17 two-way sync and Koda-registered webhooks, each listed in 
    | `issue.changed` (Linear, Jira; internal, read by L17's `task-sync`, any field)    | `issue:<vendor id>:changed:<vendor updatedAt>`                   |
 
 3. **Item diff.** Change events are derived by comparing the observed fields (state, assignee,
-   substatus) with the last stored ones in `event_items` (§2.3) inside the write transaction: a change
-   increments `change_seq` and yields one event; observing the same values again — the poll after the
-   webhook, or a late webhook after the poll — yields nothing. Rapid A → B → A changes seen only by a
-   poll yield no event; the webhook path sees each.
+   substatus) with the last stored ones in `event_items` (§2.3) inside the write transaction, in this
+   order (work4#14):
+   1. **Older than stored.** When both the observation and the stored row carry a vendor version
+      (§5.7.1) and the observation's is lower, it is dropped before the diff: no event, no change
+      to the row. A vendor retry or a delayed webhook carrying an earlier state therefore never
+      moves the item backwards.
+   2. **No version to compare.** When the source gives none and a webhook observation differs from
+      a row stored by a poll less than one poll interval ago, the intake does not emit; it re-reads
+      the item through the poll API once (counted in the poll budget) and diffs that read instead.
+   3. **Diff.** A change increments `change_seq`, stores the vendor version and yields one event;
+      observing the same values again — the poll after the webhook, or a late webhook after the
+      poll — yields nothing. Rapid A → B → A changes seen only by a poll yield no event; the webhook
+      path sees each.
 4. `INSERT OR IGNORE` into `event_keys`; only when the row is new are the payload blob and
    `integration.event_received` written, in the same transaction. GitHub and GitLab items are handed
    to L20 (`EventSource.ingest`), which applies its own key and emits the forge events of §2.6.
