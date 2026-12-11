@@ -2,9 +2,14 @@ import { KodaError } from '@koda/contracts/errors';
 import type { Role } from '@koda/contracts/entities/model';
 import type { ProviderBrand } from '@koda/contracts/entities/provider';
 import type { Model as LegacyModel } from '@/domain';
-import { fail } from './kernel';
 import { catalogueEntries, modelRow } from './providers-seed';
-import type { MockConnection, MockModel, MockProviders } from './providers-state';
+import type {
+  MockConnection,
+  MockCredential,
+  MockModel,
+  MockProviders,
+  ScriptedOutcome,
+} from './providers-state';
 import type { MockState } from './state';
 
 /** L04 §5.12 caps. */
@@ -150,32 +155,19 @@ export function unpin(state: MockState, credentialIds: readonly string[]): `agt_
   return agents.map((agent) => agent.id);
 }
 
-/** L04 §7: `http` only for loopback, RFC 1918, `.local` and 100.64.0.0/10 hosts. */
-export function isPrivateHost(host: string): boolean {
-  const name = host.replace(/^\[|\]$/g, '').toLowerCase();
-  if (name === 'localhost' || name === '::1' || name.endsWith('.local')) return true;
-  const parts = name.split('.').map(Number);
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part))) return false;
-  const [a = 0, b = 0] = parts;
-  return (
-    a === 127 ||
-    a === 10 ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 100 && b >= 64 && b <= 127)
-  );
-}
+/** The latency the mock reports for a successful test (M2 breakdown §3 R-a). */
+export const MOCK_TEST_LATENCY_MS = 420;
 
-/** A base URL as stored: `http(s)` only, no userinfo (`provider.invalid_url`). */
-export function checkBaseUrl(value: unknown): string {
-  if (typeof value !== 'string') fail('provider.invalid_url');
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    fail('provider.invalid_url', value);
+/** §4.1: auth → `error`; a transient failure leaves an `ok` credential `ok`. */
+export function applyTest(credential: MockCredential, outcome: ScriptedOutcome, at: string): void {
+  credential.lastTestedAt = at;
+  if (outcome === 'ok') {
+    credential.status = 'ok';
+    credential.lastError = null;
+    credential.latencyMs = MOCK_TEST_LATENCY_MS;
+    return;
   }
-  if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username || url.password)
-    fail('provider.invalid_url', value);
-  return value;
+  const code = outcome === 'auth' ? 'provider.auth_failed' : 'provider.timeout';
+  if (outcome === 'auth' || credential.status !== 'ok') credential.status = 'error';
+  credential.lastError = code;
 }

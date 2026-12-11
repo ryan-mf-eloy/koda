@@ -55,7 +55,7 @@ for (const leg of LEGS) {
         skip = true;
         return;
       }
-      backend = await leg.factory('fresh');
+      backend = await leg.factory('empty');
       client = backend.client;
       await client.vault.setup({
         method: 'passphrase',
@@ -160,9 +160,11 @@ for (const leg of LEGS) {
       const openrouter = (await client.providers.list({})).find((p) => p.brand === 'openrouter');
       const found = await client.providers.discoverLocal({});
       expect(Array.isArray(found.value.found)).toBe(true);
-      // Real leg: the passing test of the saved key started openai's first sync in the background
-      // (L04 §5.4 "on connect"); the fake server lists two models. The mock syncs nothing.
-      const expected = leg.name === 'real' ? ['fake-model', 'fake-model-mini'] : [];
+      // The system test after the key save passed, so openai's first sync ran (L04 §4.1, §5.4
+      // "on connect"; in the background on the real leg). The real leg's listing is the fake
+      // server's two models; the mock's is its catalogue fixture for the brand.
+      const catalogue = (await client.providers.catalogue({ brand: 'openai' })).map((m) => m.slug);
+      const expected = leg.name === 'real' ? ['fake-model', 'fake-model-mini'] : catalogue.sort();
       await expect
         .poll(async () => (await client.providers.models({})).map((m) => m.slug).sort())
         .toEqual(expected);

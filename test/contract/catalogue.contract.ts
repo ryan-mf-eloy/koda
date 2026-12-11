@@ -24,7 +24,7 @@ for (const leg of LEGS) {
       return backend;
     };
     beforeAll(async () => {
-      backend = await leg.factory('fresh');
+      backend = await leg.factory('empty');
     }, 30_000);
     afterAll(async () => {
       await backend?.close();

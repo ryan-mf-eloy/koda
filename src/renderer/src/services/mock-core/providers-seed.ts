@@ -106,6 +106,39 @@ export function catalogueKeyOf(brand: ProviderBrand, slug: string): string | nul
   return provider ? `${provider}/${slug}` : null;
 }
 
+/**
+ * The profile a catalogue key resolves to without a model row: the fixture's entry for that key,
+ * or a text-only skeleton named after the slug (the real Core's merge of an unknown key).
+ */
+export function catalogueProfile(catalogueKey: string): ModelProfile {
+  for (const brand of SEEDED_BRANDS) {
+    const entry = catalogueEntries(brand).find(
+      (model) => catalogueKeyOf(brand, model.slug) === catalogueKey,
+    );
+    if (entry) return profileOf(entry, 'native');
+  }
+  const slug = catalogueKey.slice(catalogueKey.indexOf('/') + 1) || catalogueKey;
+  return profileOf(
+    {
+      id: slug,
+      providerId: '',
+      name: slug,
+      slug,
+      contextWindow: 0,
+      inputPricePerMTok: null,
+      outputPricePerMTok: null,
+      capabilities: [],
+      enabled: false,
+      tier: 'balanced',
+      efforts: [],
+      available: true,
+      profileSource: 'catalogue',
+      kind: 'chat',
+    },
+    'native',
+  );
+}
+
 export function modelRow(
   connectionId: ConnectionId,
   brand: ProviderBrand,

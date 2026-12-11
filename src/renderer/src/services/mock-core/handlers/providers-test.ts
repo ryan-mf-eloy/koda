@@ -2,13 +2,11 @@ import { KodaError } from '@koda/contracts/errors';
 import type { ProviderBrand } from '@koda/contracts/entities/provider';
 import { BRANDS } from '@koda/contracts/providers/brands';
 import { fail, optionalKey, record, result, str } from '../kernel';
-import { syncConnection } from '../providers-ops';
-import type { MockCredential, ScriptedOutcome } from '../providers-state';
+import { MOCK_TEST_LATENCY_MS, applyTest, syncConnection } from '../providers-ops';
+import type { ScriptedOutcome } from '../providers-state';
 import { listedCount } from './providers';
 import type { MockContext, MockHandlers } from './types';
 
-/** The latency the mock reports for a successful test (M2 breakdown §3 R-a). */
-export const MOCK_TEST_LATENCY_MS = 420;
 /** Mock clock steps between two `providers.pullProgress` frames. */
 export const MOCK_PULL_STEP_MS = 400;
 const PULL_BYTES = 4_000_000_000;
@@ -37,26 +35,12 @@ function outcomeResult(
   return { ok: true, latencyMs: MOCK_TEST_LATENCY_MS, models: listedCount(ctx, brand) };
 }
 
-/** §4.1: auth → `error`; a transient failure leaves an `ok` credential `ok`. */
-function applyTest(ctx: MockContext, credential: MockCredential, outcome: ScriptedOutcome): void {
-  credential.lastTestedAt = ctx.kernel.iso();
-  if (outcome === 'ok') {
-    credential.status = 'ok';
-    credential.lastError = null;
-    credential.latencyMs = MOCK_TEST_LATENCY_MS;
-    return;
-  }
-  const code = outcome === 'auth' ? 'provider.auth_failed' : 'provider.timeout';
-  if (outcome === 'auth' || credential.status !== 'ok') credential.status = 'error';
-  credential.lastError = code;
-}
-
 function test(input: Record<string, unknown>, ctx: MockContext) {
   const providers = ctx.state.providers;
   if (typeof input.credentialId === 'string') {
     const credential = providers.credential(input.credentialId);
     const connection = providers.connection(credential.connectionId);
-    applyTest(ctx, credential, credential.outcome);
+    applyTest(credential, credential.outcome, ctx.kernel.iso());
     const value = outcomeResult(ctx, connection.brand, credential.outcome);
     return result(value, providers.touch(connection.id));
   }
@@ -114,7 +98,11 @@ function jobsOf(ctx: MockContext): Map<string, PullJob> {
 function pullModel(input: Record<string, unknown>, ctx: MockContext) {
   const providers = ctx.state.providers;
   const connection = providers.connection(input.connectionId);
-  if (connection.brand !== 'ollama') fail('provider.not_local');
+  // As the real Core: an Ollama connection whose default credential is `local` (L04 §3, §5.7).
+  const credential = connection.defaultCredentialId
+    ? providers.credentials.find((row) => row.id === connection.defaultCredentialId)
+    : undefined;
+  if (connection.brand !== 'ollama' || credential?.kind !== 'local') fail('provider.not_local');
   const slug = str(input, 'slug').trim();
   const jobId = ctx.kernel.newId('job');
   jobsOf(ctx).set(jobId, { connectionId: connection.id, slug, startedAt: ctx.kernel.now() });

@@ -44,7 +44,7 @@ for (const leg of LEGS) {
     const client = (): KodaClient => ready().client;
 
     beforeAll(async () => {
-      backend = await leg.factory('fresh');
+      backend = await leg.factory('empty');
     }, 30_000);
     afterAll(async () => {
       await backend?.close();

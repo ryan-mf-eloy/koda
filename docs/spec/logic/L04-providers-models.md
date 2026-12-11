@@ -350,6 +350,15 @@ network codes of the download (`provider.unreachable`, `provider.timeout`, …) 
 cannot be reached; it fetches nothing and answers zero counts when network catalogue refresh is
 off (§5.3).
 
+Where this table is silent the real Core is the reference, and the web mock Core matches it
+(contract suite, L28 §5.4; settled at the M2 renderer merge): `pullModel` needs an `ollama`
+connection whose default credential is `local` (else `provider.not_local`, also for a seeded row
+not connected yet); `setModelOverride` accepts a catalogue key no connection lists yet (the patch
+merges over the catalogue entry, or over an empty profile for an unknown key) and fails
+`provider.override_invalid` only when the merged profile breaks §2.6; `addCredential` answers the
+saved row as `untested`, then runs the system test of §4.1, and a passing test of a connection
+never synced starts its first sync (§5.4 "on connect").
+
 `allowCrossing` on `setFallback` (and the agent's equivalent, L10) is the consent of §5.9; it is
 `local-only` because it lets a run be billed or sent to another provider. For the same reason a
 `fast` or `title` default is set only at `local-desktop` (§5.8), and a device's change of the `chat`

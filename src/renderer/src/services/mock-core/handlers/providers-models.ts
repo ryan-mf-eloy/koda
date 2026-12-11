@@ -4,7 +4,7 @@ import type { ProviderBrand } from '@koda/contracts/entities/provider';
 import { roundEffort, EFFORT_LADDER } from '../../effort';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import { LIMITS, limitReached } from '../providers-ops';
-import { catalogueEntries, modelRow } from '../providers-seed';
+import { catalogueEntries, catalogueProfile, modelRow } from '../providers-seed';
 import { defaultEffortOf, type ConnectionId, type MockModel } from '../providers-state';
 import type { MockContext, MockHandlers } from './types';
 
@@ -66,11 +66,11 @@ function setModelOverride(input: Record<string, unknown>, ctx: MockContext) {
   const providers = ctx.state.providers;
   const key = str(input, 'catalogueKey');
   const rows = providers.models.filter((row) => row.catalogueKey === key);
-  const first = rows[0];
-  if (!first) fail('provider.override_invalid', key);
   const patch = record(input.patch) as Partial<ModelProfile>;
   const empty = Object.keys(patch).length === 0;
-  const merged: ModelProfile = { ...first.profile, ...(empty ? {} : patch) };
+  // Like the real Core, an override may name a catalogue key no connection lists yet (§2.4).
+  const base = rows[0]?.profile ?? catalogueProfile(key);
+  const merged: ModelProfile = { ...base, ...(empty ? {} : patch) };
   if (patch.efforts && patch.defaultEffort === undefined)
     merged.defaultEffort = defaultEffortOf(merged.efforts);
   if (!validProfile(merged)) fail('provider.override_invalid', key);
@@ -116,8 +116,8 @@ export const providerModelHandlers: MockHandlers = {
   'providers.resolveEffort': (input, ctx) => {
     const saved = effort(input.effort);
     const row = ctx.state.providers.models.find((candidate) => candidate.id === input.modelId);
-    // An unknown model has no profile to round against: the level is kept (errors: none).
-    if (!row) return { effective: saved, adjusted: false };
+    // L04 §3: no errors; a model without a row has no known control, like one without levels.
+    if (!row) return { effective: null, adjusted: false };
     const effective = roundEffort(saved, row.profile.efforts);
     return { effective, adjusted: effective !== null && effective !== saved };
   },

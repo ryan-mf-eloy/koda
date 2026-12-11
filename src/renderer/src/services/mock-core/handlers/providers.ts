@@ -4,15 +4,15 @@ import { BRANDS } from '@koda/contracts/providers/brands';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import {
   LIMITS,
-  checkBaseUrl,
+  applyTest,
   fillDefaults,
-  isPrivateHost,
   limitReached,
   pinnedAgents,
   reresolveDefaults,
   syncConnection,
   unpin,
 } from '../providers-ops';
+import { assertKeyAllowed, checkBaseUrl } from '../provider-urls';
 import { catalogueEntries } from '../providers-seed';
 import type { CredentialId, MockConnection, MockCredential } from '../providers-state';
 import type { MockContext, MockHandler, MockHandlers } from './types';
@@ -127,12 +127,7 @@ function addCredential(input: Record<string, unknown>, ctx: MockContext) {
   if (existing.length >= LIMITS.credentials) limitReached('credentials');
   const label = str(input, 'label').trim();
   if (existing.some((row) => sameName(row.label, label))) fail('provider.label_taken');
-  if (
-    kind === 'api-key' &&
-    connection.baseUrl?.startsWith('http:') &&
-    !isPrivateHost(new URL(connection.baseUrl).hostname)
-  )
-    fail('provider.insecure_url');
+  if (kind === 'api-key' && connection.baseUrl !== null) assertKeyAllowed(connection.baseUrl);
   const secret = kind === 'api-key' ? claimForm(ctx, input.secretFormId) : null;
   const credential: MockCredential = {
     id: ctx.kernel.newId('crd') as CredentialId,
@@ -149,13 +144,21 @@ function addCredential(input: Record<string, unknown>, ctx: MockContext) {
     outcome: secret?.outcome ?? 'ok',
   };
   providers.credentials.push(credential);
-  if (existing.length === 0) {
-    connection.defaultCredentialId = credential.id;
-    // First connect: sync and enable (§5.4), then fill null chat/coding defaults (§5.8).
+  if (existing.length === 0) connection.defaultCredentialId = credential.id;
+  // The answer is the saved row (`untested`); then the system test after a key save runs, as the
+  // real Core's background task does (L04 §4.1), and a passing test of a connection never synced
+  // starts its first sync (§5.4 "on connect") and fills null chat/coding defaults (§5.8).
+  const view = providers.credentialView(credential, connection);
+  applyTest(credential, credential.outcome, ctx.kernel.iso());
+  if (
+    credential.outcome === 'ok' &&
+    connection.modelsSyncedAt === null &&
+    connection.defaultCredentialId === credential.id
+  ) {
     syncConnection(providers, connection, ctx.kernel.now());
     fillDefaults(providers, connection.id);
   }
-  return result(providers.credentialView(credential, connection), providers.touch(connection.id));
+  return result(view, providers.touch(connection.id));
 }
 
 function updateCredential(input: Record<string, unknown>, ctx: MockContext) {

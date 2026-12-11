@@ -40,10 +40,13 @@ export interface ContractBackend {
 
 /**
  * `fresh`: the backend as it starts (the mock's default fixtures, or an empty real Core).
+ * `empty`: a backend with nothing in it on both legs: the mock's `?seed=empty` (which equals a
+ * fresh real Core, M2 breakdown §3 R-a) or an empty real Core. Suites that assert a fresh
+ * install's state (the seeded provider rows, empty defaults) use it.
  * `team`: an empty backend seeded with the onboarding starter team through public procedures
  * (`seed.ts`), so both legs start from the same state (L28 §5.4).
  */
-export type BackendState = 'fresh' | 'team';
+export type BackendState = 'fresh' | 'empty' | 'team';
 
 export type TransportFactory = (state?: BackendState) => Promise<ContractBackend>;
 
@@ -69,7 +72,7 @@ export async function loadMockCore(): Promise<MockCoreModule> {
 /** (a) The in-memory mock Core of the web build, frozen clock; empty when seeded by the suite. */
 export const mockTransport: TransportFactory = async (state = 'fresh') => {
   const mock = await loadMockCore();
-  const params = new URLSearchParams(state === 'team' ? 'live=off&seed=empty' : 'live=off');
+  const params = new URLSearchParams(state === 'fresh' ? 'live=off' : 'live=off&seed=empty');
   const core = mock.createMockCore({ params });
   const { client, calls } = validatingClient(core.client);
   if (state === 'team') await seedTeam(client);

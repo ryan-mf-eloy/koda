@@ -257,4 +257,84 @@ describe('mock providers.* (L04 §3)', () => {
       mock.client.providers.pullModel({ connectionId: seededConnectionId('openai'), slug: 'x' }),
     ).rejects.toMatchObject({ code: 'provider.not_local' });
   });
+
+  it('matches the real Core where L04 §3 is silent: pull needs a local default credential', async () => {
+    const { client } = core();
+    await expect(
+      client.providers.pullModel({ connectionId: seededConnectionId('ollama'), slug: 'x' }),
+    ).rejects.toMatchObject({ code: 'provider.not_local' });
+  });
+
+  it('L04 §3: resolveEffort of a model without a row answers null, not the saved level', async () => {
+    const { client } = core();
+    expect(
+      await client.providers.resolveEffort({ modelId: 'prv_unknown:model', effort: 'high' }),
+    ).toEqual({ effective: null, adjusted: false });
+  });
+
+  it('L04 §7: never-allowed hosts are invalid_url, a public http URL with a key insecure_url', async () => {
+    const { client } = core();
+    for (const baseUrl of [
+      'http://169.254.169.254',
+      'http://[::ffff:a9fe:a9fe]/v1',
+      'http://0.0.0.0:8080',
+      'http://metadata.google.internal',
+      'https://user:pw@example.com',
+    ])
+      await expect(
+        client.providers.addConnection({ kind: 'custom', name: baseUrl, baseUrl }),
+      ).rejects.toMatchObject({ code: 'provider.invalid_url' });
+    const lan = await client.providers.addConnection({
+      kind: 'custom',
+      name: 'LAN',
+      baseUrl: 'http://192.168.1.20:11434/v1/',
+    });
+    expect(lan.value.baseUrl).toBe('http://192.168.1.20:11434/v1');
+    const pub = await client.providers.addConnection({
+      kind: 'custom',
+      name: 'Public',
+      baseUrl: 'http://api.example.com/v1',
+    });
+    await expect(
+      client.providers.addCredential({
+        connectionId: pub.value.id,
+        kind: 'api-key',
+        label: 'K',
+        secretFormId: await typedKey(client, 'sk-proj-0123456789abcdef'),
+      }),
+    ).rejects.toMatchObject({ code: 'provider.insecure_url' });
+  });
+
+  it('L04 §4.1: a saved key answers untested, then the system test sets ok or error', async () => {
+    const { client } = core();
+    const saved = await client.providers.addCredential({
+      connectionId: seededConnectionId('xai'),
+      kind: 'api-key',
+      label: 'Wrong',
+      secretFormId: await typedKey(client, 'xai-invalid-0123456789abcdef'),
+    });
+    expect(saved.value.status).toBe('untested');
+    const row = (await client.providers.list({})).find((p) => p.brand === 'xai');
+    expect(row?.credentials[0]).toMatchObject({
+      status: 'error',
+      lastError: 'provider.auth_failed',
+    });
+    // A failing test starts no first sync (§5.4 "on connect" follows a passing test).
+    expect(row?.models).toEqual([]);
+  });
+
+  it('setModelOverride accepts a catalogue key no connection lists yet (as the real Core)', async () => {
+    const { client } = core();
+    const set = await client.providers.setModelOverride({
+      catalogueKey: 'anthropic/claude-haiku-4-5',
+      patch: { contextWindow: 150_000 },
+    });
+    expect(set.value.contextWindow).toBe(150_000);
+    await expect(
+      client.providers.setModelOverride({
+        catalogueKey: 'anthropic/claude-haiku-4-5',
+        patch: { efforts: ['high'], defaultEffort: 'low' },
+      }),
+    ).rejects.toMatchObject({ code: 'provider.override_invalid' });
+  });
 });

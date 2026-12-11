@@ -1,3 +1,5 @@
+import { readdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { meta } from '@koda/contracts/rpc';
@@ -11,12 +13,16 @@ import { LEGS, type ContractBackend } from './transport';
  * scanned for the key bytes; the only call allowed to carry them is `secrets.submitRequested`'s
  * input, the form submit itself.
  *
- * Mock leg only: the real leg needs the fake provider server (package D) and a principal allowed
- * to submit local-only secrets over dev attach, neither of which this suite has yet.
+ * Both legs: the real leg's test build reaches the fake provider server for every brand
+ * (`KODA_TEST_PROVIDER_BASE`, L28 §5.3), which answers the wrong key's test with a scripted 401.
+ * On the real leg the scan also covers every file of the data directory (database, WAL, logs)
+ * and the fake server's recorded requests, where the key may appear only as the auth header
+ * (breakdown §4.1 rule 2).
  */
 
 const CANARY = 'sk-ant-api03-KODACANARY7f3a9c1e5b';
 const BAD = 'sk-invalid-KODACANARY000000000';
+const PASSPHRASE = 'correct horse battery staple';
 
 type Step = <T>(path: string, run: () => Promise<T>) => Promise<T | undefined>;
 
@@ -43,8 +49,16 @@ async function typed(client: KodaClient, step: Step, value: string): Promise<str
   return form.value.requestId;
 }
 
+/** What the real leg scripts on the fake provider server before a step (no-ops on the mock). */
+interface Hooks {
+  /** The next model listing answers 401 (the wrong key's draft test). */
+  denyNextListing(): void;
+  /** The next catalogue download answers 304 (the fake's default `api.json` is refused). */
+  catalogueUnchanged(): void;
+}
+
 /** One pass over every providers procedure, starting from an empty Core. */
-async function script(client: KodaClient, step: Step): Promise<void> {
+async function script(client: KodaClient, step: Step, hooks: Hooks): Promise<void> {
   const cancelled = await step('secrets.createForm', () =>
     client.secrets.createForm({
       purposeKey: 'providers.add_key',
@@ -64,6 +78,7 @@ async function script(client: KodaClient, step: Step): Promise<void> {
   await step('providers.catalogue', () => client.providers.catalogue({ brand: 'anthropic' }));
 
   const bad = await typed(client, step, BAD);
+  hooks.denyNextListing();
   if (bad)
     await step('providers.test', () =>
       client.providers.test({ draft: { brand: 'anthropic', kind: 'api-key', secretFormId: bad } }),
@@ -161,6 +176,7 @@ async function script(client: KodaClient, step: Step): Promise<void> {
       rule: { currency: 'USD', base: { input: 3_000_000, output: 15_000_000 } },
     }),
   );
+  hooks.catalogueUnchanged();
   await step('providers.refreshCatalogue', () => client.providers.refreshCatalogue({}));
   await step('providers.refreshUsage', () =>
     client.providers.refreshUsage({ connectionId: anthropic.id }),
@@ -182,6 +198,10 @@ async function script(client: KodaClient, step: Step): Promise<void> {
     );
   }
   await step('providers.discoverLocal', () => client.providers.discoverLocal({}));
+  // A pull needs a connected local server (the connection's default credential is `local`).
+  await step('providers.addCredential', () =>
+    client.providers.addCredential({ connectionId: ollama.id, kind: 'local', label: 'Local' }),
+  );
   const pull = await step('providers.pullModel', () =>
     client.providers.pullModel({ connectionId: ollama.id, slug: 'gemma4:4b' }),
   );
@@ -194,13 +214,14 @@ async function script(client: KodaClient, step: Step): Promise<void> {
 }
 
 for (const leg of LEGS) {
-  describe.skipIf(!leg.enabled || leg.name !== 'mock')(
+  describe.skipIf(!leg.enabled)(
     `providers canary on the ${leg.name} Core (L04 AC 1, L26 AC 10)`,
     () => {
       let backend: ContractBackend | undefined;
       const failures: string[] = [];
       beforeAll(async () => {
         backend = await leg.factory('team');
+        await backend.client.vault.setup({ method: 'passphrase', passphrase: PASSPHRASE });
         const step: Step = async (path, run) => {
           try {
             return await run();
@@ -209,8 +230,16 @@ for (const leg of LEGS) {
             return undefined;
           }
         };
-        await script(backend.client, step);
-      }, 30_000);
+        const provider = backend.provider;
+        await script(backend.client, step, {
+          denyNextListing: () =>
+            provider?.script('GET', '/v1/models', {
+              status: 401,
+              json: { error: { message: 'invalid x-api-key' } },
+            }),
+          catalogueUnchanged: () => provider?.script('GET', '/api.json', { status: 304 }),
+        });
+      }, 60_000);
       afterAll(async () => {
         await backend?.close();
         backend = undefined;
@@ -245,8 +274,37 @@ for (const leg of LEGS) {
         }
       });
 
+      // The real leg has a data directory and a vendor to scan; the mock has neither.
+      if (leg.name === 'real')
+        it('L04 AC 1: the data directory and the vendor requests hold no key outside the auth header', async () => {
+          const { dataDir, provider } = backend ?? {};
+          if (!dataDir || !provider)
+            throw new Error('the real leg has a data dir and a fake server');
+          for (const file of await filesUnder(dataDir)) {
+            const bytes = await readFile(file);
+            expect(bytes.includes('KODACANARY'), file).toBe(false);
+          }
+          for (const request of provider.requests) {
+            const { authorization, 'x-api-key': apiKey, ...rest } = request.headers;
+            expect(JSON.stringify([request.path, request.body, rest])).not.toContain('KODACANARY');
+            for (const header of [authorization, apiKey]) {
+              if (typeof header === 'string' && header.includes('KODACANARY'))
+                expect(header.replace(/^Bearer /, '')).toMatch(
+                  /^sk-(ant-api03|invalid)-KODACANARY/,
+                );
+            }
+          }
+        });
+
       it('L04 AC 2: a wrong key tests as auth_failed inside the result, never thrown', () => {
-        const tests = (backend?.calls ?? []).filter((call) => call.path === 'providers.test');
+        // The two draft tests of the script (the real leg's team seed also tests its Ollama).
+        const tests = (backend?.calls ?? []).filter(
+          (call) =>
+            call.path === 'providers.test' &&
+            typeof call.input === 'object' &&
+            call.input !== null &&
+            'draft' in call.input,
+        );
         const outcomes = tests.map(
           (call) =>
             (call.output as { value: { ok: boolean; error?: { code: string } } } | undefined)
@@ -257,6 +315,17 @@ for (const leg of LEGS) {
       });
     },
   );
+}
+
+/** Every file under `dir`, recursively. */
+async function filesUnder(dir: string): Promise<string[]> {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const nested = await Promise.all(
+    entries.map((entry) =>
+      entry.isDirectory() ? filesUnder(join(dir, entry.name)) : [join(dir, entry.name)],
+    ),
+  );
+  return nested.flat();
 }
 
 /** Feed topics written after `after` (the L28 §5.4 behaviour cases read state and feed). */
@@ -305,6 +374,15 @@ async function connected(client: KodaClient) {
     label: 'Work key',
     secretFormId: form.value.requestId,
   });
+  // The system test and the first sync after a key save run in the background on the real Core
+  // (L04 §4.1, §5.4): wait for their outcome, which the mock applies at once.
+  await expect
+    .poll(async () => {
+      const row = (await client.providers.list({})).find((r) => r.id === anthropic.id);
+      return row?.status === 'connected' && row.models.length > 0;
+    })
+    .toBe(true);
+  await expect.poll(async () => (await client.providers.defaults({})).chat).not.toBeNull();
   return { connectionId: anthropic.id, credentialId: credential.value.id };
 }
 
@@ -349,19 +427,17 @@ const SCENARIOS: Record<string, (client: KodaClient) => Promise<void>> = {
 };
 
 for (const leg of LEGS) {
-  describe.skipIf(!leg.enabled || leg.name !== 'mock')(
-    `providers behaviour on the ${leg.name} Core (L28 §5.4)`,
-    () => {
-      for (const [command, scenario] of Object.entries(SCENARIOS)) {
-        it(`L30 AC 2: ${command}`, async () => {
-          const backend = await leg.factory('team');
-          try {
-            await scenario(backend.client);
-          } finally {
-            await backend.close();
-          }
-        });
-      }
-    },
-  );
+  describe.skipIf(!leg.enabled)(`providers behaviour on the ${leg.name} Core (L28 §5.4)`, () => {
+    for (const [command, scenario] of Object.entries(SCENARIOS)) {
+      it(`L30 AC 2: ${command}`, async () => {
+        const backend = await leg.factory('team');
+        await backend.client.vault.setup({ method: 'passphrase', passphrase: PASSPHRASE });
+        try {
+          await scenario(backend.client);
+        } finally {
+          await backend.close();
+        }
+      });
+    }
+  });
 }
