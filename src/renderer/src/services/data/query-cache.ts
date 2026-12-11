@@ -1,0 +1,413 @@
+import { toKodaError } from '@koda/contracts/errors';
+import { topicsOf, type ProcedurePath } from '../procedures';
+import type { Timers } from '../transport/types';
+import { isPage, snapshotOf, type CacheEntry, type Page, type PendingPatch } from './entry';
+import { queryKey } from './keys';
+import { isEntityTopicOf, itemMatches, parseEntryTopics, type FeedItem } from './topic-match';
+
+/** What the cache needs from the data layer. */
+export interface CacheHost {
+  /** Calls a query once the connection is ready; rejects with a `KodaError`. */
+  call(path: ProcedurePath, input: unknown): Promise<unknown>;
+  /** `false` when the connection is ready and `hello.capabilities` lacks the procedure. */
+  isAvailable(path: ProcedurePath): boolean;
+  timers: Timers;
+}
+
+/** L30 §2.1 and §5.4 rule 8 numbers. */
+export const CACHE_LIMITS = {
+  maxEntries: 500,
+  gcAfterMs: 5 * 60_000,
+  refetchDebounceMs: 50,
+  retryDelaysMs: [500, 1_000, 2_000],
+  maxPagesRefetched: 10,
+  resyncConcurrency: 6,
+} as const;
+
+/**
+ * The renderer's query cache (L30 §2.1, §5.6): one entry per `(path, input)`, shared by every
+ * subscriber, invalidated by change-feed topics, patched by optimistic commands.
+ */
+export class QueryCache {
+  private readonly entries = new Map<string, CacheEntry>();
+  private patchIds = 0;
+
+  constructor(private readonly host: CacheHost) {}
+
+  get size(): number {
+    return this.entries.size;
+  }
+
+  peek(key: string): CacheEntry | undefined {
+    return this.entries.get(key);
+  }
+
+  all(): CacheEntry[] {
+    return [...this.entries.values()];
+  }
+
+  entry(path: ProcedurePath, input: unknown): CacheEntry {
+    const key = queryKey(path, input);
+    const found = this.entries.get(key);
+    if (found) return found;
+    const entry: CacheEntry = {
+      key,
+      path,
+      input,
+      topics: parseEntryTopics(topicsOf(path, input)),
+      status: 'loading',
+      data: undefined,
+      error: undefined,
+      stale: false,
+      fetchedAt: 0,
+      subscribers: 0,
+      releasedAt: this.host.timers.now(),
+      pages: [],
+      pending: [],
+      requestSeq: 0,
+      inflight: false,
+      serverVersion: 0,
+      lastUsed: this.host.timers.now(),
+      attempt: 0,
+      retryTimer: undefined,
+      refetchTimer: undefined,
+      listeners: new Set(),
+      snapshot: {
+        status: 'loading',
+        data: undefined,
+        error: undefined,
+        refetching: false,
+        pages: [],
+      },
+    };
+    this.entries.set(key, entry);
+    this.sweep();
+    return entry;
+  }
+
+  /** A mounted hook starts using the entry; fetches it when missing or stale. */
+  subscribe(path: ProcedurePath, input: unknown, listener: () => void): () => void {
+    const entry = this.entry(path, input);
+    entry.subscribers += 1;
+    entry.releasedAt = null;
+    entry.lastUsed = this.host.timers.now();
+    entry.listeners.add(listener);
+    this.ensureFresh(entry);
+    return () => {
+      entry.listeners.delete(listener);
+      entry.subscribers = Math.max(0, entry.subscribers - 1);
+      if (entry.subscribers === 0) entry.releasedAt = this.host.timers.now();
+    };
+  }
+
+  /** Fetches the entry if it has no value yet or is stale (and is not fetching). */
+  ensureFresh(entry: CacheEntry): void {
+    if (!this.host.isAvailable(entry.path)) {
+      if (entry.status !== 'unavailable') {
+        entry.status = 'unavailable';
+        this.notify(entry);
+      }
+      return;
+    }
+    if (entry.status === 'unavailable') entry.status = 'loading';
+    if (entry.inflight) return;
+    if (entry.status === 'loading' || entry.stale) void this.fetch(entry);
+  }
+
+  /** Fills the cache without a subscriber (L30 §3 `prefetch`). */
+  prefetch(path: ProcedurePath, input: unknown): Promise<void> {
+    const entry = this.entry(path, input);
+    if (!this.host.isAvailable(path)) return Promise.resolve();
+    return this.fetch(entry);
+  }
+
+  /** Writes a server value (L30 §5.8 `seedCache`). */
+  seed(path: ProcedurePath, input: unknown, value: unknown): void {
+    this.write(this.entry(path, input), value);
+  }
+
+  refetch(key: string): Promise<void> {
+    const entry = this.entries.get(key);
+    return entry ? this.fetch(entry) : Promise.resolve();
+  }
+
+  /** Loads the page after the last one of a paged entry. */
+  async fetchNext(key: string): Promise<void> {
+    const entry = this.entries.get(key);
+    const last = entry?.pages.at(-1);
+    if (!entry || !last?.nextCursor || entry.inflight) return;
+    const seq = ++entry.requestSeq;
+    entry.inflight = true;
+    this.notify(entry);
+    try {
+      const page = await this.host.call(entry.path, withCursor(entry.input, last.nextCursor));
+      if (seq !== entry.requestSeq || !isPage(page)) return;
+      entry.pages = [...entry.pages, page];
+      entry.serverVersion += 1;
+    } catch (error) {
+      if (seq === entry.requestSeq) entry.error = toKodaError(error);
+    } finally {
+      if (seq === entry.requestSeq) entry.inflight = false;
+      this.notify(entry);
+    }
+  }
+
+  fetch(entry: CacheEntry): Promise<void> {
+    const seq = ++entry.requestSeq;
+    entry.inflight = true;
+    if (entry.retryTimer !== undefined) this.host.timers.clearTimeout(entry.retryTimer);
+    entry.retryTimer = undefined;
+    this.notify(entry);
+    const pageCount = entry.pages.length;
+    const load =
+      pageCount > 1 && pageCount <= CACHE_LIMITS.maxPagesRefetched
+        ? this.loadPages(entry, pageCount)
+        : this.host.call(entry.path, entry.input);
+    return load.then(
+      (value) => {
+        if (seq !== entry.requestSeq) return;
+        entry.inflight = false;
+        entry.attempt = 0;
+        if (Array.isArray(value) && value.every(isPage) && pageCount > 1) {
+          this.writePages(entry, value as Page[]);
+        } else {
+          this.write(entry, value);
+        }
+      },
+      (error: unknown) => {
+        if (seq !== entry.requestSeq) return;
+        entry.inflight = false;
+        const failure = toKodaError(error);
+        const delay = CACHE_LIMITS.retryDelaysMs[entry.attempt];
+        if (failure.retryable && delay !== undefined) {
+          entry.attempt += 1;
+          entry.retryTimer = this.host.timers.setTimeout(() => {
+            entry.retryTimer = undefined;
+            void this.fetch(entry);
+          }, delay);
+          return;
+        }
+        entry.attempt = 0;
+        entry.status = 'error';
+        entry.error = failure;
+        this.notify(entry);
+      },
+    );
+  }
+
+  /** Every page up to `count`, in order; resolves the list. */
+  private async loadPages(entry: CacheEntry, count: number): Promise<Page[]> {
+    const pages: Page[] = [];
+    let cursor: string | null | undefined;
+    for (let i = 0; i < count; i += 1) {
+      const input = i === 0 ? entry.input : withCursor(entry.input, cursor ?? '');
+      const page = await this.host.call(entry.path, input);
+      if (!isPage(page)) break;
+      pages.push(page);
+      cursor = page.nextCursor;
+      if (!cursor) break;
+    }
+    return pages;
+  }
+
+  private write(entry: CacheEntry, value: unknown): void {
+    entry.data = value;
+    entry.pages = isPage(value) ? [value] : [];
+    this.committed(entry);
+  }
+
+  private writePages(entry: CacheEntry, pages: Page[]): void {
+    entry.pages = pages;
+    entry.data = pages[0];
+    this.committed(entry);
+  }
+
+  private committed(entry: CacheEntry): void {
+    entry.status = 'ready';
+    entry.error = undefined;
+    entry.stale = false;
+    entry.fetchedAt = this.host.timers.now();
+    entry.serverVersion += 1;
+    this.notify(entry);
+  }
+
+  /** A feed item marks matching entries stale; mounted ones refetch after 50 ms (L30 §5.6). */
+  applyFeedItem(item: FeedItem): void {
+    for (const entry of this.entries.values()) {
+      if (!entry.topics.some((topic) => itemMatches(topic, item))) continue;
+      if (item.op === 'delete' && entry.topics.some((topic) => isEntityTopicOf(topic, item))) {
+        entry.requestSeq += 1;
+        entry.inflight = false;
+        this.write(entry, undefined);
+        continue;
+      }
+      this.invalidate(entry);
+    }
+  }
+
+  /** Marks one entry stale and schedules its refetch when it has subscribers. */
+  invalidate(entry: CacheEntry): void {
+    entry.stale = true;
+    if (entry.subscribers === 0 || entry.refetchTimer !== undefined) return;
+    entry.refetchTimer = this.host.timers.setTimeout(() => {
+      entry.refetchTimer = undefined;
+      if (entry.subscribers > 0) this.ensureFresh(entry);
+    }, CACHE_LIMITS.refetchDebounceMs);
+  }
+
+  /** Entries whose topics include the collection topic `collection` (command confirm, §5.4). */
+  invalidateCollection(collection: string): void {
+    for (const entry of this.entries.values()) {
+      if (entry.topics.some((t) => t.form === 'collection' && t.collection === collection)) {
+        this.invalidate(entry);
+      }
+    }
+  }
+
+  /**
+   * Resync (L30 §5.5 step 4): every entry stale; mounted ones refetched most recently used first
+   * with at most 6 requests in flight; the rest dropped.
+   */
+  async resync(): Promise<void> {
+    const mounted: CacheEntry[] = [];
+    for (const entry of [...this.entries.values()]) {
+      entry.stale = true;
+      if (entry.subscribers > 0) mounted.push(entry);
+      else this.remove(entry);
+    }
+    mounted.sort((a, b) => b.lastUsed - a.lastUsed);
+    const queue = mounted.filter((entry) => this.host.isAvailable(entry.path));
+    const worker = async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) await this.fetch(next);
+    };
+    await Promise.all(Array.from({ length: CACHE_LIMITS.resyncConcurrency }, worker));
+  }
+
+  /** Re-checks every mounted entry against new capabilities (after hello). */
+  recheckAvailability(): void {
+    for (const entry of this.entries.values()) {
+      if (entry.subscribers > 0 || entry.status === 'unavailable') this.ensureFresh(entry);
+    }
+  }
+
+  /** Drops everything (a different data set, L30 §5.5 step 1). */
+  clear(): void {
+    for (const entry of [...this.entries.values()]) this.remove(entry);
+  }
+
+  /**
+   * The confirmed value of a command replaces every cached copy of the entity (L30 §5.4 rule 4):
+   * entries whose value is the entity, list rows with its id, and `{ conversation }` details.
+   */
+  replaceEntity(value: unknown): void {
+    const id = idOf(value);
+    if (id === undefined) return;
+    for (const entry of this.entries.values()) {
+      const next = replaceIn(entry.data, id, value);
+      if (next === entry.data) continue;
+      entry.data = next;
+      if (entry.pages.length > 0)
+        entry.pages = entry.pages.map((page) => replaceIn(page, id, value) as Page);
+      this.notify(entry);
+    }
+  }
+
+  /** Applies an optimistic update to an existing entry (L30 §5.4 rule 2). */
+  patch(key: string, update: (previous: unknown) => unknown): PendingPatch | undefined {
+    const entry = this.entries.get(key);
+    if (!entry || entry.status !== 'ready') return undefined;
+    const patch: PendingPatch = {
+      id: ++this.patchIds,
+      key,
+      previous: entry.data,
+      version: entry.serverVersion,
+    };
+    entry.pending.push(patch);
+    entry.data = update(entry.data);
+    if (entry.pages.length > 0 && isPage(entry.data))
+      entry.pages = [entry.data, ...entry.pages.slice(1)];
+    this.notify(entry);
+    return patch;
+  }
+
+  /** The command is confirmed: the patch stops being pending. */
+  settle(patch: PendingPatch): void {
+    const entry = this.entries.get(patch.key);
+    if (entry) entry.pending = entry.pending.filter((p) => p.id !== patch.id);
+  }
+
+  /**
+   * Restores the value before the patch, unless newer server data overwrote the entry since; then
+   * the entry is refetched instead (L30 §4.2).
+   */
+  rollback(patch: PendingPatch): void {
+    const entry = this.entries.get(patch.key);
+    if (!entry) return;
+    this.settle(patch);
+    if (entry.serverVersion === patch.version) {
+      entry.data = patch.previous;
+      if (entry.pages.length > 0 && isPage(entry.data))
+        entry.pages = [entry.data, ...entry.pages.slice(1)];
+      this.notify(entry);
+    } else {
+      this.invalidate(entry);
+    }
+  }
+
+  /** Drops released entries after 5 min and keeps at most 500 (LRU among released). */
+  sweep(): void {
+    const now = this.host.timers.now();
+    for (const entry of [...this.entries.values()]) {
+      if (
+        entry.subscribers === 0 &&
+        entry.releasedAt !== null &&
+        now - entry.releasedAt >= CACHE_LIMITS.gcAfterMs
+      ) {
+        this.remove(entry);
+      }
+    }
+    if (this.entries.size <= CACHE_LIMITS.maxEntries) return;
+    const released = [...this.entries.values()]
+      .filter((entry) => entry.subscribers === 0)
+      .sort((a, b) => a.lastUsed - b.lastUsed);
+    for (const entry of released) {
+      if (this.entries.size <= CACHE_LIMITS.maxEntries) break;
+      this.remove(entry);
+    }
+  }
+
+  private remove(entry: CacheEntry): void {
+    if (entry.retryTimer !== undefined) this.host.timers.clearTimeout(entry.retryTimer);
+    if (entry.refetchTimer !== undefined) this.host.timers.clearTimeout(entry.refetchTimer);
+    entry.requestSeq += 1;
+    this.entries.delete(entry.key);
+  }
+
+  notify(entry: CacheEntry): void {
+    entry.snapshot = snapshotOf(entry);
+    for (const listener of [...entry.listeners]) listener();
+  }
+}
+
+function withCursor(input: unknown, cursor: string): unknown {
+  return { ...(typeof input === 'object' && input !== null ? input : {}), cursor };
+}
+
+function idOf(value: unknown): string | undefined {
+  const id = (value as { id?: unknown } | null)?.id;
+  return typeof value === 'object' && typeof id === 'string' ? id : undefined;
+}
+
+function replaceIn(data: unknown, id: string, value: unknown): unknown {
+  if (typeof data !== 'object' || data === null) return data;
+  if (idOf(data) === id) return value;
+  const record = data as Record<string, unknown>;
+  if (Array.isArray(record['items'])) {
+    const items = record['items'] as unknown[];
+    const index = items.findIndex((item) => idOf(item) === id);
+    if (index < 0) return data;
+    return { ...record, items: items.map((item, i) => (i === index ? value : item)) };
+  }
+  if (idOf(record['conversation']) === id) return { ...record, conversation: value };
+  return data;
+}
