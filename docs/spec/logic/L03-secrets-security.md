@@ -1119,8 +1119,8 @@ overlay row deleted by another process keeps its effect until the next restart).
 | T20 | Agent-rendered block used as a network beacon                                      | transcript content                       | §5.10: remote resources only for allow-listed hosts; `render_block` with a URL is class `network`                                                                                                                                                                                                                                                                  | allow-listed hosts that log requests                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | T21 | Dropped or picked file paths forged by a compromised renderer                      | user files                               | path grants (§5.8) for every command that takes a user path: L14 `uploads.fromPaths`, L02 `storage.export`, `storage.inspectImport` (then `archiveId` for `storage.import` / `storage.importAgents`), L13 `knowledge.addFolder` / `knowledge.addRepo`, L10 `agents.importStage`, L12 `skills.importStage` | none known                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | T22 | Someone with the host user's or an administrator's access reads the host vault     | credentials pushed to an autonomous host | second, opt-in credential store outside the desktop vault (§5.1.1, L24b §5.33.3): opt-in per host with the risk stated, key file 0600 / user-only DACL checked at every load, AAD binding, per-automation scope, audit, removal on disable/forget; nothing on §5.5's never-passed list is ever pushed                                                              | full for that account and for administrators; accepted at opt-in                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| T24 | A server-supplied URL opens a local file, a share or a protocol handler            | user's machine                           | one external-URL allow-list for every URL opened in the OS browser (§5.12): `https:`, `http:` only on loopback for server-supplied URLs; checked by the owner and again by main | a hostile `https:` page the user then interacts with in the browser |
 | T23 | A compromised host keeps a website password filled into a host browser             | `login` entries with "Allow on hosts"    | off by default, local-only switch with `computer.vault_on_host_risk` (§5.3); the host can only request a fill (`home.vault.requestFill`), the desktop checks grant, switch and frame origin and asks on the desktop; one field value per fill with a 30 s expiry; TOTP as the current code, never the seed                                                         | full for the one value of an approved fill on a host the attacker controls                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| T24 | A server-supplied URL opens a local file, a share or a protocol handler            | user's machine                           | one external-URL allow-list for every URL opened in the OS browser (§5.12): `https:`, `http:` only on loopback for server-supplied URLs; checked by the owner and again by main | a hostile `https:` page the user then interacts with in the browser |
 
 ## 8. Performance
 
@@ -1165,14 +1165,21 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
    the fake now allowing unlocks it; entering the recovery passphrase unlocks it; `vault.reset`
    marks every secret `orphaned`.
 5. `vault.rekey` interrupted after the first batch (fault injection) leaves all secrets readable
-   and all MAC'd rows valid; the next boot finishes it and retires the old key.
+   and all MAC'd rows valid; the next boot finishes it and retires the old key. In passphrase
+   mode, `vault.rekey { passphrase }` then a restart unlocks with the same passphrase; without
+   `passphrase` it fails `rpc.invalid_input` and with a wrong one `vault.wrong_passphrase`, changing
+   nothing. With a recovery wrap set, `vault.rekey` without `recoveryPassphrase` or `dropRecovery`
+   fails `rpc.invalid_input`; with it, the vault later unlocks by recovery passphrase from
+   `unreadable`; with `dropRecovery`, `vault.status.recoverySet` is false. Off macOS the anchor
+   decrypts under the new key after the old key is retired (storage-secrets #5, #12).
 6. `secrets.reveal` from a `device:` principal fails with `rpc.forbidden`; for an OAuth token it
    fails with `secret.not_revealable`; a successful reveal writes a `secret.revealed` audit event
    with no value; a sixth reveal in a minute fails with `rpc.rate_limited`.
 7. Reveal does not return a value when the native confirm (fake) answers no. The real Touch ID
    prompt is checked by hand (`manual`).
 8. A Secure Form submission stores the values as secrets, the run receives only refs, and a search
-   of `session_events`, `events` and logs for the values finds nothing.
+   of every table of `koda.db`, of a backup taken afterwards and of the logs for the values finds
+   nothing (see #46).
 9. Two concurrent `secrets.submitRequested` calls: exactly one succeeds, the other gets
    `secure_form.answered`; the same call from a `device:` principal fails `rpc.forbidden`.
 10. A shell tool spawned with `AWS_SECRET_ACCESS_KEY`, `GITHUB_TOKEN`, `SSH_AUTH_SOCK` and
@@ -1187,12 +1194,22 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 14. Shared with L08 (core#14): a markdown image, a `render_block` card with an `og:image`, and a
     link block to a non-allow-listed host render the placeholder, and the Core makes no network
     request (fake `net.guardedFetch` records none) until "Load once" or "Show preview" is clicked;
-    the `render_block` call is classified `network`.
+    the `render_block` call is classified `network`. An allow-listed fixture host answering 302 to
+    another host produces no second request and the placeholder naming the new host; a URL on a
+    `default` row is fetched without its query string and one outside the row's path prefix gets
+    the placeholder (storage-secrets #8).
 15. An HTML artifact running `fetch('https://example.com')` fails; `window.parent.document` access
-    throws; `top.location = …` is blocked.
+    throws; `top.location = …` is blocked. Electron e2e with a packet spy (storage-secrets #7): an
+    artifact and an MCP App frame that create an `RTCPeerConnection` with a STUN URL, and one that
+    carries a `<link rel="dns-prefetch">` and a `preconnect` hint, cause no DNS query and no packet;
+    in both frames `typeof RTCPeerConnection` is `'undefined'`; the device renderer's `srcdoc` frame
+    starts with `FRAME_BOOTSTRAP` (text comparison).
 16. `links.preview` rejects `http://127.0.0.1`, `http://169.254.169.254`, `http://[::1]`, a host
     resolving to `10.0.0.5`, and a public URL redirecting to a private address; each consumer of
-    §5.11 applies its own redirect count, timeout and size cap.
+    §5.11 applies its own redirect count, timeout and size cap. Hosts resolving to
+    `[64:ff9b::a00:5]`, `[2002:a00:5::]`, `192.0.0.8`, `198.18.0.1` and `240.0.0.1` are refused;
+    with a fake `HTTPS_PROXY` the proxy receives `CONNECT <checked IP>:443` with the name as SNI, and
+    a proxy that refuses IP targets makes the fetch fail `net.ssrf_blocked` (storage-secrets #16).
 17. `web_fetch` to `http://127.0.0.1:<p>` succeeds when `p` is held by a shell job of the same
     session, and fails `net.ssrf_blocked` for a port held by another session, by Koda's remote
     server, or by no Koda-started process.
@@ -1242,7 +1259,9 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     written under ref A does not decrypt when its row is copied to ref B or another namespace; a run
     of automation X gets an entry scoped to X and not one scoped only to Y; making the key file
     group-readable (or replacing it with a symlink) makes the next load fail with
-    `vault.key_file_insecure` and holds the next run of an installed automation `credentials`; disabling autonomy removes the
+    `vault.key_file_insecure` and holds the next run of an installed automation `credentials`; while
+    in that state a `hostlink.vault.put` is refused with `vault.key_file_insecure`, nothing is stored
+    and the link is not dropped (hosts-b #5); disabling autonomy removes the
     rows and the file. The Windows DACL check runs on `windows-ci`.
 32. A `guardrails.*` setting row and a `runtime_full_access_acks` row changed by a foreign
     connection without a valid MAC are reset (setting at the narrower of found and default,
@@ -1266,7 +1285,12 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     a foreign connection is reported `deleted` and caps every mode at `ask`. `[macos-ci]` runs the
     same with the Keychain anchor (fake keychain on `linux-ci`).
 37. Anchor crash safety: fault injection after write-protocol step 1 and after step 2 both boot
-    with no integrity failure; a restart after step 1 alone leaves the previous rows valid.
+    with no integrity failure; a restart after step 1 alone leaves the previous rows valid. With a
+    fake bridge that answers `vault.anchorWrite` after 50 ms (storage-secrets #3), an
+    `approvals.answer` with "Always allow" calls `prepareCovered` before its `db.write`, the
+    `db.write` callback never awaits (driver spy), and another command's write issued during the
+    50 ms commits outside the covered transaction; a ticket whose stored epoch changed makes
+    `rowMac` fail `db.conflict` and the command's retry succeeds.
 38. Registry (core4#3): the static test lists every table with a `mac` or `perm_mac` column and
     fails when one is missing from `COVERED_ROWS`; `import.sanitize` on a fixture archive with a
     `runtime_full_access_acks` row, an accepted `runtime_disclosures` row, an `unsandboxed_targets`
@@ -1308,10 +1332,79 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     deletes the `allow` rule, and caps nothing after unlock. A fresh `win32` database has no
     `unsandboxed_targets` row, decides the local target as `allow_unsandboxed = 1`, and its first
     unlock produces no report.
-45. `mcp-oauth` (edge5#8): a fixture MCP server whose protected-resource metadata names
-    `https://169.254.169.254/` as its authorization server fails with `net.ssrf_blocked` and no
-    request leaves; an `http://` or port-8443 metadata URL and a redirect are refused; a loopback
-    server whose metadata URLs share its user-configured origin is not blocked.
+45. `mcp-oauth` (edge5#8, storage-secrets #11, integrations #7): a fixture MCP server whose
+    protected-resource metadata names `https://169.254.169.254/` as its authorization server fails
+    with `net.ssrf_blocked`, no request leaves and no confirmation is offered; an `http://`
+    metadata URL and a redirect are refused; a loopback server whose metadata URLs share its
+    user-configured origin is not blocked. An authorization server on port 8443 and one on a private
+    address send nothing before the confirmation and stop at L15's issuer-confirmation step; after
+    `mcp.confirmAuthIssuer` the flow completes and the origin is stored on that server only (a
+    second server with the same issuer is still refused).
+46. Sensitive procedures (storage-secrets #1, BLOCKER): `secrets.reveal`, `secrets.copy`,
+    `vault.setup`, `vault.unlock`, `vault.setRecoveryPassphrase`, `vault.rekey`, `secrets.set` and
+    `secrets.submitRequested`, each called with an `idempotencyKey`, leave no `idempotency_keys`
+    row; a repeat with the same key is executed (or refused by its own rule, `secure_form.answered`,
+    `db.conflict`), never replayed. Afterwards a byte scan of every table of `koda.db`, of its WAL
+    and of a backup taken then finds neither the fixture values nor the SHA-256 of the canonical
+    input of any of these calls. A static test fails when a procedure whose Zod input or output
+    contains a field typed as a secret value or passphrase is not marked `sensitive`.
+47. Vault never left uninitialised (storage-secrets #2): a fresh desktop database with a secure fake
+    backend and no secret stored reaches `unlocked` at boot, trusts a folder and creates an allow
+    rule; the same after `storage.import`; with a `basic_text` fake, `folders.trust` fails
+    `vault.unavailable`; `vault.setup { method: 'safe-storage' }` after the boot step is a no-op.
+48. Restore branches (storage-secrets #4): a restore chosen from the migration-failure dialog with a
+    locked passphrase vault takes the foreign branch: it boots with no allow rule, the backup's
+    `ask` rules kept, no cap, no `row_mac.invalid`, and `storage.lastImportReport` with
+    `source = 'restore'` lists the reset grants; the same with an unreadable current database.
+    With the vault unlocked and every row verified, every covered row of the backup gets a new
+    version, not only the wider ones.
+49. Revocation overlay (storage-secrets #13): with a passphrase vault locked, `folders.untrust`
+    succeeds, the folder is untrusted at once, and after unlock the row is gone with no
+    `row_mac.invalid`; deleting an allow rule and an MCP sync dropping a tool row while main does
+    not answer the anchor call behave the same; deleting the overlay row with a foreign connection
+    before unlock restores only the row as it was signed.
+50. Anchor unreadable (storage-secrets #12): off macOS, a deleted `guardrail.anchor` value and a
+    seed whose fake anchor write fails both reach the "Anchor unreadable" row (cap at `ask`); the
+    confirmation shows the "stricter settings may have been removed" text even with an empty list.
+51. External-URL allow-list (integrations #6): `isOpenableExternalUrl` refuses `file:///tmp/x`,
+    `smb://h/s`, `javascript:alert(1)`, `data:…`, a custom scheme, `https://u:p@h/` and, for
+    `server`, `http://example.com`; it accepts `https://h/` and `http://127.0.0.1:8080/` for
+    `server`, and also `http://example.com` and `mailto:` for `link`. A fixture authorization server
+    whose `authorization_endpoint` is `file:///tmp/x` fails the flow and the fake main receives no
+    `os.openExternal` call; main's `os.openExternal` refuses a disallowed URL sent directly with
+    `net.blocked_scheme`.
+52. Vault contract (storage-secrets #19): `vault.reset` from `unlocked` and `vault.setup` from
+    `locked` fail `vault.invalid_state`; `vault.setup { passphrase }` from `unlocked` re-wraps the
+    key (same `keyCreatedAt`, secrets still readable, the new passphrase unlocks after restart);
+    a covered write with the fake bridge silent fails `vault.locked` with
+    `reason = 'anchor_unavailable'`; after five failed unlocks and a restart the sixth attempt is
+    still delayed; a reset leaves orphaned rows with a zero-length `ciphertext` and the new
+    `key_id`; a `secrets` row whose AEAD fails under its key reads as `status = 'unreadable'`.
+53. Environment (storage-secrets #18, core-runtimes-tools #1): the static test of §5.5 passes and
+    fails for an unlisted name added to a fixture spawn; a Koda git call spawns with `GIT_ASKPASS`
+    present and empty and without `SSH_ASKPASS`; a browser driver spawn has
+    `PLAYWRIGHT_BROWSERS_PATH`.
+54. Redaction (storage-secrets #22, core-runtimes-tools #11): a `login` entry's password echoed by a
+    tool is replaced, its user name and its JSON text are not primed; a shell call that prints a
+    vault value split across two output chunks shows `[secret:<label>]` in the live delta, the
+    ring file and `shellJobs.output`; a `row_mac.invalid` for `guardrail_state` with 5 000 covered
+    rows fits in 16 KiB.
+55. Frames and navigation (storage-secrets #15): a `koda-frame:` and a `koda-artifact:` iframe
+    load (first navigation allowed) and a second navigation of either is prevented; an MCP App
+    frame's `https:` request to a host in its allowed connect list reaches the fake server, and the
+    same request to an unlisted host, to an IP literal or from an artifact frame is cancelled.
+56. `push` consumer (code-remote-release #14): a send to a device endpoint resolving to loopback or
+    to `10.0.0.5` fails `net.ssrf_blocked`; a redirect is not followed; a response over 4 KiB is cut.
+57. Path grants (storage-secrets #20, agents-data #20): `storage.export`, `storage.inspectImport`,
+    `knowledge.addFolder`, `knowledge.addRepo`, `agents.importStage` and `skills.importStage` given
+    a plain path fail `rpc.invalid_input`, and given a forged or reused token fail
+    `path.grant_invalid`; `storage.import` with an `archiveId` minted for another client fails
+    `path.grant_invalid`.
+58. Topics (storage-secrets #23): `vault.unlock` publishes `vault` and, with an orphaned provider
+    secret re-entered, `providers`; a client subscribed to `vault` sees `folders.trust` and
+    `media.addHost`.
+59. Locked vault and `ask` rules (guardrails #14): with the vault locked, an `ask` rule on a `read`
+    tool asks, an `allow` rule on the same tool does not apply, and modes stay capped at `ask`.
 
 ## 11. Open contract additions
 
@@ -1329,7 +1422,42 @@ carries the owed `vault.host_key_mismatch` report and L24b §3.2 `home.vault.req
 sealing step that writes the anchor with a `reset` marker, `row_versions` never rebuilt from rows as
 found, `unsandboxed_targets` and `tool_definitions` as `default` entries, kept `ask` rules and lower
 per-agent budgets, the uncovered decision inputs in T15, and the `mcp-oauth` consumer (L15 §5.8
-applies it). Nothing is open.
+applies it). Round 8 (review 06): sensitive procedures never stored in `idempotency_keys` (§3), the
+vault created at first boot (§4.1), the split write port (§3.1, §5.14), restore branches,
+revocation overlay, platform-neutral anchor residual and outcomes (§5.14), re-key and change of
+passphrase (§3, §5.2), the frame bootstrap and renderer session rows (§5.8, §5.10), redirect and
+path-prefix rules of the image proxy (§2, §5.10, §5.11), the SSRF address, proxy, header and `push`
+rows, confirmed authorization-server origins (§5.11), the external-URL allow-list (§5.12), the
+environment additions (§5.5), streaming redaction (§5.6), path grants for every user path (§5.8,
+T21). Requests to other documents are listed below; they are open until their owners apply them:
+
+- **L01 §3.2 / §5.10** (storage-secrets #1, core-runtimes-tools #16): §3.2 `sensitive` row ends
+  "…; never persisted outside the vault: no `idempotency_keys` row is written for it (L03 §3)".
+  §5.10 adds after "The Core stores `(key, principal, procedure, input_hash, result)` in the
+  command's transaction": "except for a procedure tagged `sensitive`, for which no row is written
+  and a key sent with it is ignored; such a procedure is safe to repeat by its own rule (L03 §3).
+  `input_hash` is an HMAC-SHA256 of the canonical input under a 32-byte key drawn at boot and held
+  in memory only (L02 §2.2), so a row of an earlier boot never matches and is pruned."
+- **L30 §5.4 rule 1**: append "… except a procedure whose metadata is `sensitive` (L01 §3.2): for it
+  `runCommand` sends no `idempotencyKey` and never retries it automatically, also not after
+  `hello`; the user repeats it."
+- **L01 §3.6**: `os.openExternal { url, source: 'server' | 'link' }` checks
+  `isOpenableExternalUrl` (L03 §5.12) and refuses anything else with `net.blocked_scheme`
+  (integrations #6); add `vault.anchorDelete { instanceId }` (macOS only; storage-secrets #21).
+- **L01 §11 and L00 §7**: the row MAC (with `guardrail_narrowings`, `tool_definitions.mac`) is M3.
+- **L15 §5.8, §5.11; L16 §5.10**: check `authorization_endpoint`, URL elicitations and
+  `verification_uri` with `isOpenableExternalUrl(url, 'server')` (L03 §5.12); §5.8 implements the
+  confirmed authorization-server origins of L03 §5.11 with `oauth_allowed_origins_json`.
+- **L14 §5.9, L15 §5.13, L24 §5.12**: prepend `FRAME_BOOTSTRAP` (L03 §5.10) and link to it.
+- **L24 §5.10**: sends go through `net.guardedFetch('push', …)` (L03 §5.11).
+- **L20 `code.trustProject`**: errors gain `vault.locked`, `vault.unavailable` (§5.14 item 1).
+- **L26 §4.1**: the silent `vault.setup` of onboarding step 2 is a no-op on a secure backend; the
+  "I'll do this later" text says permissions cannot be granted until a passphrase is chosen
+  (`unavailable`).
+- **L08 §3.3, §5.6**: live deltas, ring-file writes and `shellJobs.output` go through
+  `redactor.stream` (§3.1).
+- **L09 §5.19**: "applies no `allow` rule and no other grant row; `ask` rules apply, verified or
+  not"; revocation overlays are treated as absent (§5.14 item 1).
 
 ### Contracts (coordinator, at the owning milestone)
 
@@ -1337,7 +1465,15 @@ applies it). Nothing is open.
   `secret.kind_not_host_allowed` (M9) (§3.3); procedure `secrets.setAllowOnHosts` and
   `allowOnHosts` in `secrets.list` (M9); secret kind `token` and owner kind `computer` (M9).
 - `src/contracts/security/frame-csp.ts` with `frameCsp` and `ARTIFACT_CSP` (§5.10), M4.
-- Schema (M7): table `guardrail_narrowings` (§2); `tool_definitions.mac` (L08 §2.1).
+- Schema (M3, with the row MAC): table `guardrail_narrowings` (§2); `tool_definitions.mac` (L08
+  §2.1). Schema (M1): `media_allowlist.path_prefix` (§2).
+- Error code `vault.invalid_state` and `params.reason` of `vault.locked` (§3.3), M1;
+  `vault.rekey` input (§3), M1.
+- `src/contracts/security/external-url.ts` with `isOpenableExternalUrl` (§5.12), M1;
+  `FRAME_BOOTSTRAP` in `frame-csp.ts` (§5.10), M4.
+- Strings: `media.always_load_host_wide`, `vault.rekey.drop_recovery`,
+  `storage.restore.permissions_reset`, `guardrails.anchor_unconfirmed.stricter_removed`,
+  `mcp.oauth.private_issuer_risk` (L15).
 - Events `row_mac.invalid` (new payload), `guardrails.anchor_unconfirmed`,
   `vault.host_key_mismatch` in L18 §2.6 (M1, M10).
 - Strings in `en.json`/`pt-BR.json`: `guardrails.unsandboxed.ack` states the Windows/Linux

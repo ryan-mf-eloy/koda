@@ -77,9 +77,9 @@ Rows older than 24 h are deleted by the daily job.
 | Column       | Type    | Null | Default | Notes                                         |
 | ------------ | ------- | ---- | ------- | --------------------------------------------- |
 | `device_id`  | TEXT    | no   | —       | PK, FK `remote_devices.id` ON DELETE CASCADE  |
-| `endpoint`   | TEXT    | no   | —       | Web Push endpoint URL                         |
-| `p256dh`     | BLOB    | no   | —       | subscription key                              |
-| `auth`       | BLOB    | no   | —       | subscription secret                           |
+| `endpoint`   | TEXT    | no   | —       | Web Push endpoint URL, `https:` only (§5.10)  |
+| `p256dh`     | BLOB    | no   | —       | subscription key, 65 bytes (§5.10)            |
+| `auth`       | BLOB    | no   | —       | subscription secret, 16 bytes (§5.10)         |
 | `created_at` | INTEGER | no   | —       |                                               |
 | `last_ok_at` | INTEGER | yes  | NULL    |                                               |
 | `fail_count` | INTEGER | no   | 0       | 410/404 from the push service deletes the row |
@@ -94,6 +94,10 @@ lift them.
 | `subject` | TEXT    | no   | —       | PK; `src:<address>` or `pairing` (global); never a loopback |
 | `until`   | INTEGER | no   | —       |                                                             |
 | `reason`  | TEXT    | no   | —       | `handshake_failures` \| `pairing_failures`                  |
+
+**In-memory state (never persisted, round 8).** Per device: `verifiedUntil` (§5.9) and the
+remote-input grants `(deviceId, terminalId, until)` of §3.4. Both are lost on a Core restart, which
+therefore starts every opt-in device locked and ends every grant.
 
 ### 2.5 Vault entries (L03)
 
@@ -132,10 +136,11 @@ only delivers (§5.10).
 | `remote.pairing.registerWebauthn`          | command (over the encrypted channel) | same input → `{ ok }`; stored on the pairing until approval                                                                        | `pairing`, after claim and before approval                                                                     | `remote.webauthn_invalid`, `remote.pairing_invalid`                                                                              |
 | `remote.devices.allowWebauthnRegistration` | command                              | `{ id }` → view; opens a one-use 5-min window for that device (§5.9)                                                               | local-only                                                                                                     | `remote.device_not_found`, `remote.webauthn_exists`                                                                              |
 | `remote.devices.clearWebauthn`             | command                              | `{ id }` → view; deletes the credential and sets `confirm_on_device = 0`                                                           | local-only                                                                                                     | `remote.device_not_found`                                                                                                        |
-| `remote.verify`                            | command                              | `{ challengeId, assertion }` → `{ ok, verifiedUntil }` (§5.9)                                                                      | remote-allowed (self, `confirm_on_device = 1`)                                                                 | `remote.verification_failed`                                                                                                     |
-| `remote.push.subscribe`                    | command                              | `{ endpoint, p256dh, auth }` → `{ ok }`                                                                                            | remote-allowed (self)                                                                                          | `remote.push_invalid`                                                                                                            |
+| `remote.verify`                            | command                              | `{ challengeId, assertion }` → `{ ok, verifiedUntil }` (§5.9)                                                                      | remote-allowed (self, `confirm_on_device = 1`)                                                                 | `remote.verification_failed`, `remote.desktop_confirm_only`                                                                      |
+| `remote.push.subscribe`                    | command                              | `{ endpoint, p256dh, auth }` → `{ ok }`; checks of §5.10                                                                           | remote-allowed (self)                                                                                          | `remote.push_invalid`                                                                                                            |
 | `remote.push.unsubscribe`                  | command                              | `{}` → `{ ok }`                                                                                                                    | remote-allowed (self)                                                                                          | —                                                                                                                                |
 | `remote.push.test`                         | command                              | `{ deviceId }` → `{ delivered: boolean }`                                                                                          | local-only                                                                                                     | —                                                                                                                                |
+| `remote.endInputGrant`                     | command                              | `{ terminalId, deviceId? }` → `{ ended: number }`; "Stop remote input" (§3.4); without `deviceId` ends every grant on the terminal | local-only                                                                                                     | —                                                                                                                                |
 
 `DeviceView = { id, name, platform, scopes, state, notifications, confirmOnDevice,
 webauthnRegistered, pairedAt, lastSeenAt, lastSource, expiresAt, current: boolean }`.
@@ -143,7 +148,11 @@ webauthnRegistered, pairedAt, lastSeenAt, lastSource, expiresAt, current: boolea
 Port offered to other modules (`core/remote/ports.ts`): `RemotePush.push({ itemId, titleKey,
 titleParams, href }) → { delivered: number }` (L25 calls it; §5.10), `RemoteVerify.check(deviceId,
 approvalId, userVerification) → boolean` (L09 calls it, §5.9) and
-`RemoteDevices.revokeAll() → { revoked: number }` (used by "Delete all data", L26 §5.6).
+`RemoteDevices.revokeAll() → { revoked: number }` (used by "Delete all data", L26 §5.6),
+`RemoteInput.grantFor(deviceId, terminalId) → { until } | null` and
+`RemoteInput.listForTerminal(terminalId) → { deviceId, deviceName, until }[]` (L20 calls them, §3.4),
+and `RemoteDevices.sealRestore(currentDb | null, nextDb) → { revoked: number }` (L02 §4.4 sealing
+calls it on a restore, §5.13).
 
 ### 3.2 Domain events
 
@@ -162,7 +171,9 @@ reason), `remote.connection_opened`, `remote.connection_closed`, `remote.push_se
 `remote.tls_required`, `remote.port_in_use`, `remote.tailscale_unavailable`,
 `remote.invalid_origin`, `remote.relay_unreachable`, `remote.disabled`, `remote.pairing_locked`,
 `remote.pairing_invalid`, `remote.pairing_expired`, `remote.rate_limited`,
-`remote.device_not_found`, `remote.device_revoked`, `remote.push_invalid`. A `device:` principal
+`remote.device_not_found`, `remote.device_revoked`, `remote.push_invalid` (an endpoint that is
+not `https:`, a key of the wrong length, or an endpoint the SSRF guard refuses, §5.10).
+`remote.verification_required` carries `params: { challengeId, challenge }` (§5.9). A `device:` principal
 calling a `local-only` procedure gets L01's `rpc.forbidden` with `params.reason = 'local_only'`
 (L01 §5.9; R33 retired `remote.local_only`). Approval expiry, "already answered" and answering an
 approval the device may not answer are L09's (`approval.expired`, `approval.already_resolved`,
@@ -182,7 +193,18 @@ before the handler runs; the check is table-driven and covered by a matrix test 
 
 **Desktop-confirm only.** For `code.createTerminal` and `code.writeTerminal` (L20), on-device
 confirmation is never offered: the `remote_call` approval is answerable at `local-desktop` only, and
-a device attempting `remote.verify` for it gets `remote.desktop_confirm_only`. A run a device starts
+a device answering it gets `remote.desktop_confirm_only` from `approvals.answer` (the assertion
+travels there, §5.9; `remote.verify` with a challenge of such an approval gets the same code).
+`code.createTerminal` is one approval per call.
+
+**Remote-input grant (round 8).** Allowing a device's `code.writeTerminal` `remote_call` at the
+desktop creates an in-memory grant `(deviceId, terminalId)` valid for 8 h; later writes from that
+device to that terminal run without parking while the grant lives. The grant ends earlier when the
+terminal exits or is restarted (L20 §4.3, same `trm_` id, new shell), the device is revoked or
+expires (§4.3), the Core restarts (never persisted, §2.4), or the user chooses "Stop remote input"
+on the terminal header (`remote.endInputGrant`), which shows the device name while a grant is live
+(L20 `TerminalView.remoteInput`). Nothing else creates or extends a grant; a denied or expired
+approval creates none. A run a device starts
 is attended for approval expiry and its effective mode is capped at `auto-edit` (L09 §5.1, §5.14;
 R47), so no device call runs at `full-access`; setting `full-access` itself is local-only (L06,
 L09).
@@ -242,8 +264,8 @@ authenticates it as the new device.
 | `expired`     | rejected (4401, reason `expired`) | —                   | `active`        | `revoked`                |
 | `revoked`     | rejected (4401, terminal)         | —                   | —               | —                        |
 
-Expiry and revoke close the device's open connections within 1 s; revoke also deletes its push
-subscription. An expired device keeps its key, scopes and subscription (no push is sent to it) so
+Expiry and revoke close the device's open connections within 1 s and end its remote-input grants
+(§3.4); revoke also deletes its push subscription. An expired device keeps its key, scopes and subscription (no push is sent to it) so
 renewal needs no re-pairing.
 
 ### 4.4 Connection
@@ -441,7 +463,10 @@ from then on chats, answers approvals and receives push notifications from anywh
 - **Verified and unverified streams (edge5#7).** The room id is not a secret, so a slot cap applied
   before any handshake could be held by strangers. The Core sends the control frame
   `{ type: 'stream-verified', streamId }` on the core socket once that stream's Noise handshake
-  (§5.5) completes with an `active` device key. The relay keeps two pools per room: **verified**
+  (§5.5) completes with an `active` device key, and also for the stream whose static key equals the
+  `claimed_public_key` of the one `claimed` pairing (its token was proven, §5.4): at most one such
+  pairing stream at a time (a newer one replaces it), and it counts in the verified pool, so the
+  device keeps its socket while the user compares the SAS or answers the biometric prompt. The relay keeps two pools per room: **verified**
   streams (≤ 4; the cap that bounds a room's paired traffic) and **unverified** streams (≤ 4, each
   closed by the relay 5 s after it opened unless the Core verified it; when the pool is full a new
   socket evicts the oldest unverified one). A stream moves from the unverified to the verified pool
@@ -478,10 +503,13 @@ For a user without a tunnel, the relay can receive vendor webhooks for L18 (sett
   `<token>` = 43 characters of base64url without padding (32 random bytes, L18 §2), no query
   string, no trailing slash, no percent-encoding. Anything else is `404`.
 - **Endpoint.** Checks run in this order, each answering before anything later is counted:
-  method not `POST` → `405`; path not matching the grammar, unlisted room, room without `ingress`,
-  or `SHA-256(<path>)` not in the room's announced set → `404` (not forwarded, not counted against
-  any limit, logged only as a count); a room whose Core is not attached → `503` with
-  `Retry-After: 60`, so the vendor retries later; over a limit (below) → `429` with `Retry-After`.
+  (1) method not `POST` → `405`; (2) path not matching the grammar, or an unlisted room → `404`;
+  (3) a listed room whose Core is not attached → `503` with `Retry-After: 60` for every
+  grammar-valid path (the relay holds no flag or path set then), not forwarded, at most 30 such
+  answers per second per room (beyond that the connection is closed without an answer), so the
+  vendor retries later instead of disabling the hook; (4) room without `ingress`, or
+  `SHA-256(<path>)` not in the room's announced set → `404` (not forwarded, not counted against any
+  limit, logged only as a count); (5) over a limit (below) → `429` with `Retry-After`.
 - **Forwarding.** The relay sends the request on the core socket as frames of type `ingress`
   (distinct from device stream frames, so a delivery can never be read as an RPC frame):
   `{ ingressId, method, path, headers, bodyChunk, last }`. Headers are an allow-list (`content-type`,
@@ -516,8 +544,16 @@ For a user without a tunnel, the relay can receive vendor webhooks for L18 (sett
   `approvals.answer({ approvalId, answer, userVerification: { challengeId, assertion } })` (L09
   §5.8). L09 hands it to this module's port `RemoteVerify.check(deviceId, approvalId,
 userVerification)`, which checks the signature against `webauthn_public_key`, the RP ID hash of
-  the device's origin, the UV flag and a signature counter that increased (or is 0 on both sides).
-  Other devices cannot answer it.
+  the device's origin, the UV flag and a signature counter that increased (or is 0 on both sides),
+  and, in `clientDataJSON`: `challenge` equals the challenge issued for that `challengeId`, that
+  challenge is unused and unexpired (single use, 2 min; consumed by the first check, pass or fail),
+  `type` is `webauthn.get`, and `origin` equals the device row's `origin`. With synced passkeys the
+  counter stays 0, so the single-use challenge is the replay defence. Other devices cannot answer
+  it.
+- **How the device gets the challenge.** The `remote_call` approval view sent to the device that
+  made the call carries `deviceChallenge: { challengeId, challenge, expiresAt }`; when it expires or
+  is consumed the Core issues a new one and the view is refreshed (L09 `approval` topic). For idle
+  re-verification the challenge travels in the refusal (below).
 - When the `remote_call` approval expires (L09: 10 min) the parked call fails with
   `remote.call_expired`; when it is denied, with `remote.call_denied`. Neither is retried.
 - **Enabling it (R53, edge3#19).** A credential is registered only (a) during pairing, with
@@ -535,10 +571,14 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
   After registration the desktop turns on "Confirm on this device with biometrics" (local-only).
   If the browser does not offer WebAuthn on the device's origin (for example in `lan` mode with a
   certificate exception), the option stays unavailable and the device is desktop-confirm only.
-- **Idle re-verification.** For a device with `confirm_on_device = 1`, a connection that has been
-  idle for 15 min must pass `remote.verify` again before any command other than `remote.verify`
-  runs (`remote.verification_required`); the PWA shows a lock screen. Devices without the opt-in
-  cannot confirm anything themselves, so they carry no lock.
+- **Idle re-verification (per device, round 8).** The state is per device, in memory:
+  `verifiedUntil` (§2.4). For a device with `confirm_on_device = 1`, a command other than
+  `remote.verify` is refused with `remote.verification_required { challengeId, challenge }` (single
+  use, 2 min) unless `now < verifiedUntil`; a successful `remote.verify` or a biometric
+  `approvals.answer` sets `verifiedUntil = now + 15 min`, and each accepted command extends it to
+  `now + 15 min`. Every connection of the device reads the same value: a new connection inherits it
+  and never resets it, and a Core restart starts the device locked. The PWA shows a lock screen.
+  Devices without the opt-in cannot confirm anything themselves, so they carry no lock.
 - The answering principal is recorded on the approval and in the event log; a device answer that
   loses the race gets `approval.already_resolved` and shows who answered.
 
@@ -552,6 +592,13 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
   ciphertext, size and timing. The service worker shows a localized notification from the key and
   opens `href` on tap; content is fetched over the encrypted channel.
 - 404/410 from the push service deletes the subscription.
+- **Endpoint checks (round 8).** The endpoint comes from a device, not from the user's
+  configuration. `remote.push.subscribe` refuses with `remote.push_invalid` unless `endpoint` parses
+  as an `https:` URL, `p256dh` is 65 bytes and `auth` is 16 bytes. Every send goes through
+  `net.guardedFetch('push', …)` (L03 §5.11 consumer row: no redirects, 10 s, 4 KiB response), so an
+  endpoint resolving to a loopback, private, link-local or metadata address is refused; at subscribe
+  the Core resolves the host once and refuses such an endpoint with `remote.push_invalid`, and a send
+  the guard refuses later deletes the subscription as a 404 would.
 
 ### 5.11 Sleep, wake and keep awake
 
@@ -576,6 +623,19 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
   `mcp.appToolCall` with scope `chat` and L15 §5.13's rules (same server, gesture, tainted). The
   residual (a browser cannot cancel a frame's self-navigation) is stated on the Labs row and in
   §7. "Open on your computer" stays available.
+- **Network side channels.** The frame content is prefixed with L03 §5.10's single exported
+  bootstrap (beside `frameCsp` and `ARTIFACT_CSP`) that removes the WebRTC constructors, as on the
+  desktop; the PWA's own DNS resolution is the residual of §7 and L03 T4.
+
+### 5.13 Backup restore and devices (round 8)
+
+A revocation is a security action that a restore must not undo. L02 §4.4's restore sealing calls
+`RemoteDevices.sealRestore` on `koda.db.next`: every `remote_devices` row of the backup whose id is
+absent from the current database, or `revoked` there, is set `revoked` in `koda.db.next`
+(`revoked_at = now`, event `remote.device_revoked` with reason `restore` after the swap) and its
+push subscription is deleted; when the current database cannot be read, every device of the backup
+is revoked. `remote_pairings` is emptied. The restore confirmation states the count ("N devices will
+have to be paired again", key `remote.restore_revokes`, param `count`).
 
 ## 6. Failure and recovery
 
@@ -594,6 +654,9 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
 | Relay shell and Core contract majors differ     | the shell refuses to connect and shows "Update the relay" or "Update Koda on your computer" (§5.8)                                                                                                | update the older side                                           |
 | Core restarts                                   | PWA reconnects, resubscribes with `after: changeSeq` (L01); `resync` → refetch                                                                                                                    | automatic                                                       |
 | Push endpoint returns 404/410                   | subscription deleted                                                                                                                                                                              | PWA resubscribes on next open                                   |
+| Opt-in device idle 15 min or Core restarted     | `remote.verification_required` with a challenge; PWA lock screen                                                                                                                                  | biometric `remote.verify`                                       |
+| Relay ingress while the Core is detached        | vendor gets `503` with `Retry-After: 60` (§5.8.1)                                                                                                                                                 | vendor retries                                                  |
+| Device registers an invalid push endpoint       | `remote.push_invalid`; no subscription stored                                                                                                                                                     | PWA shows "Notifications unavailable"                           |
 | WebAuthn assertion fails or credential lost     | `remote.verification_failed`; approval stays pending for the desktop                                                                                                                              | answer on the desktop; re-register the credential               |
 | Clock skew on the device                        | not relevant: no timestamps are trusted from devices                                                                                                                                              | —                                                               |
 
@@ -605,7 +668,7 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
 | DNS rebinding                                               | Host allow-list (`421`)                                                                                                                                                                                                       | none known                                                                                                                                     |
 | Attacker on the LAN/Wi-Fi                                   | TLS required off loopback; encrypted channel; device key                                                                                                                                                                      | `lan` mode relies on the user's fingerprint check                                                                                              |
 | Attacker brute-forces pairing tokens                        | 256-bit token, 5-min lifetime, single use, rate limit, global lockout, SAS confirmation on the desktop                                                                                                                        | none known                                                                                                                                     |
-| Stolen or unlocked phone                                    | `approve` not granted by default; `remote_call` approvals need the desktop unless biometric opt-in; desktop-confirm-only calls; 30-day expiry; revoke from desktop; 15-min idle lock on opt-in devices                        | until revoked or expired, the holder can chat and answer tool approvals within the granted scopes                                              |
+| Stolen or unlocked phone                                    | `approve` not granted by default; `remote_call` approvals need the desktop unless biometric opt-in; desktop-confirm-only calls; 30-day expiry; revoke from desktop; 15-min idle lock per device (survives reconnects, §5.9); remote-input grant ≤ 8 h, ended by revoke, expiry, restart or "Stop remote input" (§3.4) | until revoked or expired, the holder can chat and answer tool approvals within the granted scopes                                              |
 | Malicious relay operator                                    | E2E encryption with keys from the QR; room key never in URLs; the shell is the relay release's own static bundle, never Core-supplied (R51)                                                                                   | an operator who modifies the relay can ship modified JavaScript that defeats E2E — stated in Settings when `relay` is chosen; traffic analysis |
 | Strangers using a relay as a room host or phishing host     | only room ids passed with `--room` are served; no Core can upload files to the relay (§5.8)                                                                                                                                   | —                                                                                                                                              |
 | Device holder replaces the biometric credential             | registration only during pairing or in a desktop-opened one-use window; refused while one exists; clearing is local-only and turns confirmation off (§5.9, R53)                                                               | attestation `none` cannot prove a platform authenticator                                                                                       |
@@ -613,6 +676,9 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
 | Compromised device JS (XSS)                                 | strict CSP, no `unsafe-inline`, no third-party code, Markdown sanitised (L03); HTML artifacts and MCP Apps only in opaque-origin `srcdoc` frames with a meta CSP (§5.12)                                                      | —                                                                                                                                              |
 | Remote privilege escalation through RPC                     | per-procedure tags checked before handlers; matrix test                                                                                                                                                                       | —                                                                                                                                              |
 | Secret exfiltration or injection via remote                 | reveal, export and Secure Form submission are local-only (R14); a device may only cancel a Secure Form                                                                                                                        | —                                                                                                                                              |
+| Device registers an internal push endpoint (SSRF)           | `https:` only, key lengths, `net.guardedFetch('push')` with no redirects (§5.10) | —                                                                                                                                              |
+| Restore brings back a revoked device                        | restore sealing revokes devices absent or revoked in the current database and empties pairings (§5.13) | a device paired after the backup is absent after the restore and pairs again |
+| Replay of a captured WebAuthn assertion                     | single-use 2-min challenge checked in `clientDataJSON` with `type` and `origin` (§5.9) | —                                                                                                                                              |
 | Push service learns content                                 | RFC 8291 encryption; payload limited to item id, key, agent name, route                                                                                                                                                       | push service sees timing and size                                                                                                              |
 | Replay of captured frames                                   | Noise implicit nonces, ephemeral keys, origin in the prologue                                                                                                                                                                 | —                                                                                                                                              |
 | Unauthenticated flooding through a tunnel or relay          | per-source limits only where a real source exists; per-room limit; loopback never blocked; known device keys never locked out                                                                                                 | a flood can slow pairing for 15 min                                                                                                            |
@@ -628,8 +694,8 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
   ≤ 20 per second per stream for token deltas.
 - The server costs 0 CPU when no client is connected (no timers besides the daily certificate
   check and, in `relay` mode, the relay ping).
-- The PWA shell is precached by the service worker; a warm open renders the inbox from cache in
-  ≤ 1 s and then syncs (L27).
+- The PWA shell is precached by the service worker; a warm open renders the shell from the
+  precache in ≤ 1 s and the inbox once connected (L27 B20).
 - Blob chunks stream at ≥ 2 MiB/s on a LAN; the PWA blob LRU is 64 MiB.
 
 ## 9. UI mapping
@@ -680,8 +746,10 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
     counter or for another device's call fails; for `code.writeTerminal` the attempt gets
     `remote.desktop_confirm_only`. A `remote_call` left unanswered for 10 min (fake clock) fails the
     parked call with `remote.call_expired`.
-15. An opt-in device idle for 15 min (fake clock) gets `remote.verification_required` on its next
-    command until it verifies.
+15. An opt-in device idle for 15 min (fake clock) gets `remote.verification_required` with
+    `{ challengeId, challenge }` on its next command until it verifies; after 15 idle minutes a new
+    connection of that device is still locked; after a Core restart the device is locked; a
+    challenge used once, or after 2 min, fails `remote.verify`.
 16. `secrets.reveal` and `secrets.submitRequested` (L03) from any device return `rpc.forbidden`
     (`local_only`); `secrets.cancelRequested` from a device with `chat` succeeds.
 17. "Always allow" answered from a device lets the action run once and leaves a pending rule that
@@ -705,7 +773,7 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
 24. Playwright mobile emulation of the real `pwa` bundle (direct `tunnel`-style origin, test CA)
     pairs, stores its key wrapped in IndexedDB, reloads, and reconnects with the stored key.
 25. A device fetches an image attachment through chunked blob reads and renders it from an object
-    URL; an HTML artifact renders only inside an opaque-origin `srcdoc` frame (§5.12, criterion 33).
+    URL; an HTML artifact renders only inside an opaque-origin `srcdoc` frame (§5.12, criterion 34).
 26. A PWA whose shell `buildId` differs from the handshake's `coreBuildId` reloads with the new
     service worker before its first call.
 27. With `remote.keepAwake` on and the server listening, main holds an app-suspension blocker; with
@@ -746,7 +814,30 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
     each closed by the relay within 5 s of opening, and a fifth evicts the oldest; while strangers
     reopen sockets continuously, a paired fake device connects, receives `stream-verified` at the
     relay, and answers a pending approval; with four verified streams live, a fifth stream is closed
-    by the relay when the Core verifies it. `linux-ci`
+    by the relay when the Core verifies it; a claimed pairing stream (SAS shown, not yet approved)
+    receives `stream-verified` and stays open for 60 s (fake clock) on the relay. `linux-ci`
+36. Remote-input grant (round 8): after the desktop allows a device's first `code.writeTerminal`, a
+    second write from that device to that terminal within 8 h runs without an approval; after the
+    terminal's Restart, the device's revocation, a Core restart, 8 h (fake clock) or
+    `remote.endInputGrant`, the next write parks again; `code.createTerminal` parks on every call; a
+    device answering the `remote_call` of either gets `remote.desktop_confirm_only` from
+    `approvals.answer`.
+37. WebAuthn replay: one valid assertion submitted twice (the second time with the same
+    `challengeId`) is accepted once and refused once with `remote.verification_failed`; an assertion
+    whose `clientDataJSON.type` is `webauthn.create`, or whose `origin` differs from the device's,
+    fails; the `remote_call` approval view of the calling device carries `deviceChallenge`, and a new
+    one after the first is consumed.
+38. Relay ingress while detached: with the Core detached, `POST /w/A/hooks/<t>` for any
+    grammar-valid token answers `503` with `Retry-After: 60` (not `404`); a 31st such request in
+    one second gets no answer; an unlisted room still gets `404`. `linux-ci`
+39. Push endpoint: `remote.push.subscribe` with `http://…`, a `p256dh` of 64 bytes or an `auth` of
+    15 bytes returns `remote.push_invalid`; an endpoint on `127.0.0.1`, `10.0.0.5` or `169.254.169.254`
+    returns `remote.push_invalid` and nothing is stored; a stored endpoint answering 302 is not
+    followed.
+40. Restore (round 8): a backup taken before a device was revoked, restored, leaves that device
+    `revoked` and its key is refused (4401); a device paired after the backup does not exist after
+    the restore; `remote_pairings` is empty; the confirmation shows the count; with an unreadable
+    current database every restored device is `revoked`.
 
 Not verifiable on Linux CI (manual checklist, L28): `tailscale serve` against a real tailnet, iOS
 Safari PWA install and push, WebAuthn with a real platform authenticator.
@@ -756,13 +847,32 @@ Safari PWA install and push, WebAuthn with a real platform authenticator.
 Applied: L18 §11 (relay ingress, §5.8.1) and L15 §11 (device rendering of MCP Apps, §5.12). The
 requests this document made of L00 (`pairing` principal, §4.2), L03 (`remote.relay_room_key`,
 §5.3; the one exported `frameCsp`, §5.10), L14 (`blobs.read`, §3.1, R43), L18 and L26 (webhook
-listener keys, L18 §5.5, L26 §5.1) are satisfied there. Nothing is open.
+listener keys, L18 §5.5, L26 §5.1) are satisfied there.
+
+Open (round 8):
+
+- **L03 §5.11:** consumer row `push` — Web Push sends of §5.10: `https` only, any port, no
+  redirects, 10 s, response ≤ 4 KiB; the endpoint is device-supplied, so no exemption.
+- **L03 §5.10:** the single frame bootstrap (WebRTC constructors removed) is exported beside
+  `frameCsp`/`ARTIFACT_CSP` and prepended by the PWA's `srcdoc` renderer too (§5.12).
+- **L09 §5.8:** `approvals.answer` on a desktop-confirm-only `remote_call` from a device returns
+  `remote.desktop_confirm_only` (L24 §3.4); the `remote_call` approval view for the calling device
+  carries `deviceChallenge { challengeId, challenge, expiresAt }` (L24 §5.9); a biometric answer
+  sets the device's `verifiedUntil` through `RemoteVerify.check`.
+- **L00 §4.2:** the `pairing` principal may call `remote.pairing.claim`,
+  `remote.pairing.registerWebauthn` and `remote.pairing.result`.
+- **L02 §4.4:** restore sealing step 7 calls `RemoteDevices.sealRestore` (L24 §5.13); the restore
+  confirmation shows `remote.restore_revokes { count }`.
+- **L20 §3.5:** `TerminalView.remoteInput?: { deviceId, deviceName, until }[]` and the "Stop remote
+  input" action (done in L20).
 
 ### Contracts (coordinator, at the owning milestone)
 
 - Relay frame type `ingress` and the attach flag `ingress` in `packages/relay`'s protocol types;
   (Round 6, edge4#14) attach field `ingressPaths` and the control frame `ingress-paths`; (round 7,
-  edge5#7) the control frame `stream-verified { streamId }`;
+  edge5#7) the control frame `stream-verified { streamId }`; (round 8) `stream-verified` also for
+  the claimed pairing stream; procedure `remote.endInputGrant`; error params of
+  `remote.verification_required`; message key `remote.restore_revokes`;
   `mcp.appToolCall` remote-allowed with scope `chat` (L15 §11).
 
 ### Other documents
