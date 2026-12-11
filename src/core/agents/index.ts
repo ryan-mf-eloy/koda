@@ -9,6 +9,7 @@ export {
   settingsOverDb,
   unknownModels,
 } from './defaults';
+export { modelRefsOverDb } from './model-refs';
 export { nodeAgentFs } from './node-fs';
 export { STARTERS } from './seeds/starters';
 export type * from './ports';
