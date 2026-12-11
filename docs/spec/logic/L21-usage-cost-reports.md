@@ -710,17 +710,12 @@ equivalentUsd }; projected: { billedUsd, equivalentUsd } }`.
 View and contract type changes are in §9.1 (R18); error codes are in §6 (R17). Resolved here: R1,
 R3 (budget table and commands removed), R5, R22, R29 (ledger part), and the §11 requests of L06,
 L07, L09, L10, L11, L14, L17, L18, L19, L20. Resolved in the Round 3 pass: L09 (`budgets`, its
-state, events and basis, L09 §2.3, §5.13), L06 (`root_run_id`, run attribution, `storage` hold),
-L18 (catalogue rows), L25 (inbox kind), L26 (`usage.retentionDays`). Still open, each with its
-owner:
+state and events, L09 §2.3, §5.13), L06 (run attribution and the `storage` hold, L06 §3, §4.2), L05
+(`usage.reported` fields, L05 §3), L24b (§5.17 delivery to `mirror`), L02 (table catalogue, read-only
+worker connection, generated columns), L18 (catalogue rows), L25 (inbox kind), L26
+(`usage.retentionDays`). Still open:
 
-1. **L09 §5.13** — the basis text names L21 columns that do not exist and splits differently:
+1. **L09 §5.13** — the basis text names a column that does not exist and splits differently:
    `billable_micro` is `billed_micro` (§2.1), and `equivalent_micro` holds only the subscription
-   share, so basis `equivalent` = `billedMicro + equivalentMicro` of `spend` (§5.4). Owner: L09.
-2. **L05** — `usage.reported` carries `reportKind: 'per-call' | 'per-turn' | 'cumulative'`,
-   `threadRef` (cumulative), `calls?`, and one report per model for multi-model turns (work#8).
-3. **L24b** — delivers host ledger rows to `mirror(hostId, rows)` after a cursor and supplies the
-   mirror-session mapping §5.12 checks (R29).
-4. **L02** — catalogue (R20): drop `budgets` from L21's tables; add `usage_cumulative` and
-   `usage_alert_state`; the plan catalogue is L04's; read-only worker connection for reports and
-   generated stored columns in the chosen SQLite driver.
+   share, so basis `billable` = `billedMicro` and basis `equivalent` = `billedMicro +
+   equivalentMicro` of `spend` (§5.4). Owner: L09.

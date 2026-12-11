@@ -158,7 +158,7 @@ switch is engaged with L09's `guardrails.engageKillSwitch`; L22 has no command f
 
 Consumed — session events (L06): `run.state_changed`, `step.started`; domain events in the L18 §2.6
 catalogue or declared bus-only by their owner: `needs_you.changed` (L25), `usage.recorded` (L21),
-`usage_window.updated` (L04), `worktree.head_changed`, `checks.failed`, `checks.passed`,
+`usage_window.updated` (L04), `worktree.head_changed`, `checks.updated`, `checks.completed`,
 `terminal.exited`, `ports.changed` (L20), `host.status_changed` (L24b), `sync_job.changed` (owners,
 §5.6), `guardrails.kill_engaged`, `guardrails.kill_released` (L09); change-feed topics `inbox`,
 `guardrails`, `remote`, `terminal:<id>`. Emitted: none (the stream is the output).
@@ -200,7 +200,7 @@ as unknown, except in `background`, where > 45 s is stale).
 | `todayCostUsd`                           | `usage.today().billedMicro` — money charged to API keys                                                                          | `usage.recorded`                                                                    | ≤ 1 / s                    | `null` when every API row today is unpriced; partial when `unpricedRequests > 0`                         |
 | `todayEquivalentUsd`                     | `usage.today().equivalentMicro` — subscription work at API prices                                                                | `usage.recorded`                                                                    | ≤ 1 / s                    | `null` when every subscription row today is unpriced                                                     |
 | `branch`, `worktreeId`                   | focused worktree (§5.2) → its HEAD ref (L20); detached HEAD → short SHA                                                          | focus change, `worktree.head_changed` (L20 watches the worktree's `HEAD` file)      | push                       | absent when nothing is focused                                                                           |
-| `ci`                                     | L20 checks for the focused worktree's HEAD commit on its forge                                                                   | `checks.failed`, `checks.passed`, `worktree.head_changed` (L20 polls while pending) | push                       | `unknown` when the forge is unreachable or not signed in; absent when the repo has no forge or no checks |
+| `ci`                                     | L20 checks for the focused worktree's HEAD commit on its forge                                                                   | `checks.updated`, `checks.completed`, `worktree.head_changed` (L20 polls while pending) | push                       | `unknown` when the forge is unreachable or not signed in; absent when the repo has no forge or no checks |
 | `terminals`                              | L20 PTY registry: live PTYs on all hosts                                                                                         | topic `terminal:<id>`, `terminal.exited`                                            | push                       | —                                                                                                        |
 | `ports`                                  | §5.4: L20 port detection plus L24b forwarded ports                                                                               | `ports.changed`, `host.status_changed`                                              | push                       | `null` when L20 reports its probe unavailable                                                            |
 | `memoryBytes`, `cpuPercent`, `processes` | §5.3                                                                                                                             | sampler (§4.1)                                                                      | 15 s, 2 s with Memory open | `null` until the first sample or when the probe fails twice in a row                                     |
@@ -451,16 +451,9 @@ runtime`) and a PTY grandchild (`owner = terminal`), `memoryBytes` = Σ RSS of E
 View and contract type changes are in §9.1 (R18); error codes in §6 (R17). Resolved here: L01's
 request (latest-value semantics, `os.appMetrics`), L09 (kill switch and sandbox fields), L13 (sync
 counts knowledge jobs), L20 (ports, branch, CI and terminals come from L20; forge sync job), L24
-(remote item), and the pid roles (L06 `processes.owner`). Still open, each with its owner:
-
-1. **L25** (work#21) — the `needs_you` projection with `needsYou.count`, `needsYou.list` and the
-   event `needs_you.changed`; L22 assumes these names and must follow L25 if it chooses others.
-2. **L01** (R25) — a main → Core event for OS network online/offline (`net.isOnline()` and changes),
-   used by §4.2.
-3. **L20** — the bus-only event `worktree.head_changed { worktreeId, head }` (HEAD file watch), a
-   pending state for checks of the HEAD commit, and `ports.changed` entries carrying `pid`,
-   `worktreeId` and an "unavailable" state.
-4. **L13, L18, L20, L24b** (work#42) — each registers and updates its `sync_jobs` rows with the ids
-   of §5.6 and emits `sync_job.changed`.
-5. **L24** — the device scope table lists `status.*` as `remote-allowed` with the redaction of §3.2,
-   and exposes the server state and connected-device count the `remote` field copies.
+(remote item), and the pid roles (L06 `processes.owner`). Resolved in the Round 3 pass: L25
+(`needsYou.count`, `needsYou.list`, `needs_you.changed`, R45), L01 (`network.changed`, L01 §3),
+L20 (`worktree.head_changed`, `checks.updated` with `pending`/`running`, `ports.changed` with `pid`,
+`worktreeId` and `unavailable`, L20 §3.6), L13, L18, L20 and L24b (`sync_jobs` rows and
+`sync_job.changed`), L24 (`status.*` under scope `read`, L24 §5; server state and connection count
+from `remote.status`). Nothing else is open.
