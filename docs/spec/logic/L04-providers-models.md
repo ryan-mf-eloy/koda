@@ -918,7 +918,11 @@ with `active = 0` and flipped in one transaction after validation.
   travel in clear text; **never** link-local (`169.254.0.0/16`, `fe80::/10`), the cloud metadata
   addresses or `0.0.0.0/8`, including in IPv4-mapped or NAT64 form; no userinfo in the URL; the
   socket is pinned to the checked address, so DNS rebinding cannot change it between check and
-  connect.
+  connect. An IPv6 form that embeds an IPv4 address through a translator (NAT64, 6to4, Teredo,
+  IPv4-compatible) uses the embedded address only to refuse: it never counts as loopback or
+  private, so a key never goes over `http` to it and discovery never probes it (only IPv4-mapped
+  `::ffff:a.b.c.d`, the machine's own IPv4 stack, is classified as its IPv4 address). IPv6 ULA
+  (`fc00::/7`) counts as private like RFC 1918.
 - Egress allow-list: provider calls reach only the compiled hosts of `providers/brands.ts` (each
   brand's API host and `models.dev`), the hosts of user-configured base URLs, and the loopback
   discovery targets; any other host is refused before DNS. A compiled host must resolve to global

@@ -119,15 +119,25 @@ export function classifyIPv4(bytes: number[]): AddressClass {
 
 /** The IPv4 address an IPv6 form carries, if any (mapped, compatible, NAT64, 6to4, Teredo). */
 export function embeddedIPv4(g: number[]): number[] | undefined {
+  return embedded(g)?.v4;
+}
+
+/**
+ * The embedded IPv4 and whether the form is IPv4-mapped (`::ffff:a.b.c.d`, this host's own IPv4
+ * stack) rather than translated (compatible, NAT64, 6to4, Teredo: through a translator, maybe on
+ * another machine).
+ */
+function embedded(g: number[]): { v4: number[]; mapped: boolean } | undefined {
   const v4 = (hi: number, lo: number) => [hi >> 8, hi & 0xff, lo >> 8, lo & 0xff];
   const zero = (from: number, to: number) => g.slice(from, to).every((x) => x === 0);
   const [g0 = 0, g1 = 0, g2 = 0, , , g5 = 0, g6 = 0, g7 = 0] = g;
-  if (zero(0, 5) && g5 === 0xffff) return v4(g6, g7); // ::ffff:0:0/96, IPv4-mapped
-  if (zero(0, 6) && (g6 !== 0 || g7 > 1)) return v4(g6, g7); // ::a.b.c.d, IPv4-compatible
-  if (g0 === 0x64 && g1 === 0xff9b && zero(2, 6)) return v4(g6, g7); // 64:ff9b::/96, NAT64
-  if (g0 === 0x64 && g1 === 0xff9b && g2 === 1) return v4(g6, g7); // 64:ff9b:1::/48, local NAT64
-  if (g0 === 0x2002) return v4(g1, g2); // 2002::/16, 6to4
-  if (g0 === 0x2001 && g1 === 0) return v4(g6 ^ 0xffff, g7 ^ 0xffff); // 2001::/32, Teredo client
+  if (zero(0, 5) && g5 === 0xffff) return { v4: v4(g6, g7), mapped: true }; // ::ffff:0:0/96
+  const translated = (bytes: number[]) => ({ v4: bytes, mapped: false });
+  if (zero(0, 6) && (g6 !== 0 || g7 > 1)) return translated(v4(g6, g7)); // ::a.b.c.d, compatible
+  if (g0 === 0x64 && g1 === 0xff9b && zero(2, 6)) return translated(v4(g6, g7)); // NAT64 /96
+  if (g0 === 0x64 && g1 === 0xff9b && g2 === 1) return translated(v4(g6, g7)); // local NAT64
+  if (g0 === 0x2002) return translated(v4(g1, g2)); // 2002::/16, 6to4
+  if (g0 === 0x2001 && g1 === 0) return translated(v4(g6 ^ 0xffff, g7 ^ 0xffff)); // Teredo
   return undefined;
 }
 
@@ -135,8 +145,14 @@ const METADATA_V6_GROUPS = METADATA_V6.map((m) => parseIPv6(m)?.join(':'));
 
 export function classifyIPv6(g: number[]): AddressClass {
   if (METADATA_V6_GROUPS.includes(g.join(':'))) return 'metadata';
-  const v4 = embeddedIPv4(g);
-  if (v4) return classifyIPv4(v4);
+  const inner = embedded(g);
+  if (inner) {
+    const cls = classifyIPv4(inner.v4);
+    // A translated form uses the embedded address only to deny (L04 §7): it is never local
+    // (no cleartext key, no discovery); a global one stays global (a DNS64 answer for a vendor).
+    if (inner.mapped || NEVER_ALLOWED.has(cls) || cls === 'global') return cls;
+    return 'special';
+  }
   const [g0 = 0, g1 = 0] = g;
   if (g.every((x) => x === 0)) return 'unspecified';
   if (zeroBefore(g, 7) && g[7] === 1) return 'loopback';
