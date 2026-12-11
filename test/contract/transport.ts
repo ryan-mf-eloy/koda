@@ -91,13 +91,15 @@ const DEV_ORIGIN = 'http://localhost:5173';
 
 /**
  * The real leg runs with `KODA_CONTRACT_REAL=1` (`pnpm test:contract:real`, the `contract-real`
- * Vitest project), and then requires the headless Core build (`out/main/core-cli.js`): a missing
+ * Vitest project), and then requires the headless Core test build (`out/main/core-cli.js`): a missing
  * build fails the suite rather than skipping the leg. The first message is the token as a text
  * frame.
  */
 export const REAL_CORE_LEG = process.env['KODA_CONTRACT_REAL'] === '1';
 if (REAL_CORE_LEG && !existsSync(CORE_CLI)) {
-  throw new Error(`KODA_CONTRACT_REAL=1 needs ${CORE_CLI}: run \`pnpm build\` first`);
+  throw new Error(
+    `KODA_CONTRACT_REAL=1 needs ${CORE_CLI}: run \`pnpm test:contract:real\` (it builds with --mode test)`,
+  );
 }
 
 async function freePort(): Promise<number> {

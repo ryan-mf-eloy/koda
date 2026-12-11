@@ -74,6 +74,40 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm contract:top-commands --check
-      - run: pnpm build
-      - run: pnpm build:web
-      - run: pnpm exec vitest run --project contract-real
+      # Mock leg alone, then both legs: `test:contract:real` builds the Core with `--mode test`,
+      # so the spawned Core honours KODA_TEST_PROVIDER_BASE and the providers, catalogue and
+      # model-policy suites run their network cases against the fake provider server (L28 §5.3).
+      - run: pnpm test:contract
+      - run: pnpm test:contract:real
+
+  # Real-provider smoke (L28 §5.8): opt-in, manual runs only, with repository secrets; never on
+  # pull requests (forks get no secrets) and never on push.
+  smoke:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REF: ${{ github.head_ref || github.ref_name }}
+        run: |
+          git clone --depth 1 --branch "$REF" "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" .
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test:smoke
+        env:
+          KODA_SMOKE_ANTHROPIC_KEY: ${{ secrets.KODA_SMOKE_ANTHROPIC_KEY }}
+          KODA_SMOKE_OPENAI_KEY: ${{ secrets.KODA_SMOKE_OPENAI_KEY }}
+          KODA_SMOKE_GOOGLE_KEY: ${{ secrets.KODA_SMOKE_GOOGLE_KEY }}
+          KODA_SMOKE_XAI_KEY: ${{ secrets.KODA_SMOKE_XAI_KEY }}
+          KODA_SMOKE_OPENROUTER_KEY: ${{ secrets.KODA_SMOKE_OPENROUTER_KEY }}
+          KODA_SMOKE_MISTRAL_KEY: ${{ secrets.KODA_SMOKE_MISTRAL_KEY }}
+          KODA_SMOKE_DEEPSEEK_KEY: ${{ secrets.KODA_SMOKE_DEEPSEEK_KEY }}

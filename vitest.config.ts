@@ -12,7 +12,7 @@ const define = testHooksDefine(true);
  * contract-package and Electron-main (pure parts) tests in plain Node, in forked processes because of the native SQLite driver.
  * `contract` runs the contract suites of `test/contract/**` (L28 §5.4) the same way, mock leg
  * only (`pnpm test:contract`); `contract-real` runs them with the real-Core leg as well
- * (`pnpm test:contract:real`, after a build). `pnpm test` leaves both out. `node` and `contract`
+ * (`pnpm test:contract:real`, after a test build). `pnpm test` leaves both out. `node` and `contract`
  * load the egress guard (`test/setup/egress-guard.ts`); `smoke` (real vendors, opt-in) does not.
  */
 export default defineConfig({
@@ -69,7 +69,8 @@ export default defineConfig({
           include: ['test/contract/**/*.contract.ts'],
           setupFiles: [egressGuard],
           pool: 'forks',
-          // The real-Core leg (L28 §5.4): needs `pnpm build` (`pnpm test:contract:real` runs it).
+          // The real-Core leg (L28 §5.4): needs the test build (`electron-vite build --mode test`,
+          // which `pnpm test:contract:real` runs) so the Core honours KODA_TEST_PROVIDER_BASE.
           env: { KODA_CONTRACT_REAL: '1' },
         },
       },
