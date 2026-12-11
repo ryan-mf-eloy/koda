@@ -1,4 +1,4 @@
-import type { CancelTimer, Clock, Logger } from '../kernel';
+import { isKodaError, type CancelTimer, type Clock, type Logger } from '../kernel';
 import type { KernelMeta } from '../db';
 import type { CatalogueSettings } from './ports';
 import { failuresToday, utcDay } from './refresh';
@@ -33,7 +33,8 @@ export function createRefreshScheduler(deps: {
 
   const regular = async () => (await deps.settings.refreshHours()) * HOUR;
 
-  const untilNextDay = (now: number) => Date.parse(`${utcDay(now)}T00:00:00.000Z`) + 24 * HOUR - now;
+  const untilNextDay = (now: number) =>
+    Date.parse(`${utcDay(now)}T00:00:00.000Z`) + 24 * HOUR - now;
 
   const schedule = (ms: number) => {
     if (stopped) return;
@@ -41,19 +42,33 @@ export function createRefreshScheduler(deps: {
     cancel = clock.setTimer(ms, () => void tick());
   };
 
-  const tick = async () => {
-    let delay: number;
+  const nextDelay = async (): Promise<number> => {
     try {
       await deps.refresh();
-      delay = await regular();
+      return await regular();
     } catch {
+      if (stopped) return RETRY_DELAY_MS;
       const now = clock.now();
-      delay =
-        failuresToday(meta, now) < MAX_FAILURES_PER_DAY
-          ? RETRY_DELAY_MS
-          : Math.max(await regular(), untilNextDay(now));
+      return failuresToday(meta, now) < MAX_FAILURES_PER_DAY
+        ? RETRY_DELAY_MS
+        : Math.max(await regular(), untilNextDay(now));
     }
-    schedule(delay);
+  };
+
+  const tick = async () => {
+    // A tick that outlives `stop()` (the Core closing mid-refresh) schedules nothing and never
+    // throws: there is no caller to receive the rejection.
+    try {
+      const delay = await nextDelay();
+      schedule(delay);
+    } catch (error) {
+      if (!stopped) {
+        deps.logger.warn('catalogue refresh schedule failed', {
+          code: isKodaError(error) ? error.code : 'core.internal',
+        });
+        schedule(RETRY_DELAY_MS);
+      }
+    }
   };
 
   return {

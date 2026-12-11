@@ -28,12 +28,17 @@ export interface CatalogueApi {
     effective: EffortLevel | null;
     adjusted: boolean;
   };
-  setModelOverride(input: { catalogueKey: string; patch: ModelProfilePatch }): CommandResult<ModelProfile>;
+  setModelOverride(input: {
+    catalogueKey: string;
+    patch: ModelProfilePatch;
+  }): CommandResult<ModelProfile>;
   setPriceOverride(input: {
     catalogueKey: string;
     rule: PriceRule;
   }): CommandResult<{ id: Id<'prr'>; version: number }>;
-  refreshCatalogue(input: object): Promise<CommandResult<{ changedModels: number; newPriceVersions: number }>>;
+  refreshCatalogue(
+    input: object,
+  ): Promise<CommandResult<{ changedModels: number; newPriceVersions: number }>>;
 }
 
 const slugOfKey = (key: string) => key.slice(key.indexOf('/') + 1);
@@ -42,7 +47,10 @@ const providerOfKey = (key: string) => key.slice(0, key.indexOf('/'));
 /** A row's profile as merged now (overrides and refreshes since its sync show at once). */
 export function rowProfile(reader: CatalogueReader, row: ModelRowInfo): MergedProfile {
   if (row.catalogueKey === null && !row.reported) {
-    const source = row.profileSource === 'local-server' || row.profileSource === 'runtime' ? row.profileSource : 'inferred';
+    const source =
+      row.profileSource === 'local-server' || row.profileSource === 'runtime'
+        ? row.profileSource
+        : 'inferred';
     const sources: ProfileSources = {};
     for (const key of Object.keys(row.profile)) sources[key as keyof ModelProfile] = source;
     return { profile: row.profile, sources, profileSource: row.profileSource };
@@ -104,7 +112,10 @@ export function createCatalogueApi(deps: {
       return { ...merged.profile, price, sources: merged.sources };
     },
     resolveEffort({ modelId, effort }) {
-      return resolveEffort(effort, rowProfile(reader, row(modelId)).profile.efforts);
+      // L04 §3: no errors. A model without a row has no known control, like one without levels.
+      const found = directory.model(modelId);
+      if (!found) return { effective: null, adjusted: false };
+      return resolveEffort(effort, rowProfile(reader, found).profile.efforts);
     },
     setModelOverride({ catalogueKey, patch }) {
       const request = {
@@ -125,14 +136,21 @@ export function createCatalogueApi(deps: {
     },
     setPriceOverride({ catalogueKey, rule }) {
       const tiers = rule.tiers ?? [];
-      const ascending = tiers.every((tier, i) => i === 0 || (tiers[i - 1]?.aboveTokens ?? 0) < tier.aboveTokens);
+      const ascending = tiers.every(
+        (tier, i) => i === 0 || (tiers[i - 1]?.aboveTokens ?? 0) < tier.aboveTokens,
+      );
       if (!ascending || !PriceRuleSchema.safeParse(rule).success) {
-        throw new KodaError('provider.override_invalid', { detail: 'tiers must ascend by aboveTokens' });
+        throw new KodaError('provider.override_invalid', {
+          detail: 'tiers must ascend by aboveTokens',
+        });
       }
       const { ref, changeSeq } = db.write((tx) => {
         const added = priceRules.append(tx, catalogueKey, 'user', rule);
         tx.afterCommit(() =>
-          deps.domainBus.emit('price_rule.added', { priceRuleId: added.id, version: added.version }),
+          deps.domainBus.emit('price_rule.added', {
+            priceRuleId: added.id,
+            version: added.version,
+          }),
         );
         return {
           ref: added,
