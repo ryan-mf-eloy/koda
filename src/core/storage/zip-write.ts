@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { crc32 } from 'node:zlib';
@@ -22,6 +23,13 @@ export interface ZipSource {
   file?: string;
   bytes?: Uint8Array;
   mode?: number;
+}
+
+/** What was actually written for one entry: its name, SHA-256 and size. */
+export interface ZipWritten {
+  name: string;
+  sha256: string;
+  bytes: number;
 }
 
 interface Written {
@@ -71,37 +79,51 @@ function centralEntry(w: Written): Buffer {
   return Buffer.concat([h, w.name]);
 }
 
-/** Writes `entries` to `dest` (created exclusively), fsyncs it and returns its size. */
-export async function writeZip(dest: string, entries: Iterable<ZipSource>): Promise<number> {
+/**
+ * Writes `entries` to `dest` (created exclusively), fsyncs it and returns its size. `last`, when
+ * given, builds one more entry from the hashes and sizes of the bytes just written, so a manifest
+ * describes exactly what the archive holds even if a source file changed meanwhile.
+ */
+export async function writeZip(
+  dest: string,
+  entries: Iterable<ZipSource>,
+  last?: (written: readonly ZipWritten[]) => ZipSource,
+): Promise<number> {
   const file = await open(dest, 'wx', 0o600);
   const written: Written[] = [];
+  const hashed: ZipWritten[] = [];
   let offset = 0;
   const put = async (bytes: Uint8Array) => {
     await file.write(bytes);
     offset += bytes.byteLength;
   };
-  try {
-    for (const entry of entries) {
-      if (written.length >= MAX_ENTRIES) {
-        throw new KodaError('core.internal', { detail: 'archive over 65535 entries (no ZIP64)' });
-      }
-      const name = Buffer.from(entry.name, 'utf8');
-      const w: Written = { name, crc: 0, size: 0, offset, mode: entry.mode ?? 0o100644 };
-      await put(localHeader(name));
-      const chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array> = entry.file
-        ? (createReadStream(entry.file) as AsyncIterable<Uint8Array>)
-        : [entry.bytes ?? new Uint8Array()];
-      for await (const chunk of chunks) {
-        w.crc = crc32(chunk, w.crc);
-        w.size += chunk.byteLength;
-        await put(chunk);
-      }
-      if (w.size > U32 || offset > U32) {
-        throw new KodaError('core.internal', { detail: 'archive over 4 GiB (no ZIP64)' });
-      }
-      await put(descriptor(w));
-      written.push(w);
+  const writeEntry = async (entry: ZipSource) => {
+    if (written.length >= MAX_ENTRIES) {
+      throw new KodaError('core.internal', { detail: 'archive over 65535 entries (no ZIP64)' });
     }
+    const name = Buffer.from(entry.name, 'utf8');
+    const w: Written = { name, crc: 0, size: 0, offset, mode: entry.mode ?? 0o100644 };
+    await put(localHeader(name));
+    const hash = createHash('sha256');
+    const chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array> = entry.file
+      ? (createReadStream(entry.file) as AsyncIterable<Uint8Array>)
+      : [entry.bytes ?? new Uint8Array()];
+    for await (const chunk of chunks) {
+      w.crc = crc32(chunk, w.crc);
+      w.size += chunk.byteLength;
+      hash.update(chunk);
+      await put(chunk);
+    }
+    if (w.size > U32 || offset > U32) {
+      throw new KodaError('core.internal', { detail: 'archive over 4 GiB (no ZIP64)' });
+    }
+    await put(descriptor(w));
+    written.push(w);
+    hashed.push({ name: entry.name, sha256: hash.digest('hex'), bytes: w.size });
+  };
+  try {
+    for (const entry of entries) await writeEntry(entry);
+    if (last) await writeEntry(last(hashed));
     const cdStart = offset;
     for (const w of written) await put(centralEntry(w));
     const eocd = Buffer.alloc(22);

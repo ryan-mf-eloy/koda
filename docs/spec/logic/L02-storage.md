@@ -838,7 +838,10 @@ the Delete action of each row of the Backups list). Settings → Privacy & data 
   MIT; reason: bounded memory and no native code). Entries: `manifest.json`
   (`{ format: 1, appVersion, contractVersion, schemaHead, createdAt, counts, entries: { path,
 sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-slug>/…` when
-  `includeWorkspaceFiles`.
+  `includeWorkspaceFiles`. The writer hashes each entry from the bytes it writes and adds
+  `manifest.json` last, built from those hashes, so a file that changes while the export runs
+  cannot leave an archive whose manifest disagrees with its contents (readers find the manifest
+  by name, not position).
   M1 (P3): `yazl`/`yauzl` are not in the dependency set yet, so the module carries a minimal zip
   codec of its own: the writer stores entries uncompressed (data descriptors, UTF-8 names, Unix
   modes; no ZIP64, so an archive over 4 GiB or 65 535 entries fails `export.invalid_archive`), the

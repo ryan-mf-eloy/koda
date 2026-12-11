@@ -1,6 +1,5 @@
 import {
   existsSync,
-  lstatSync,
   mkdirSync,
   readdirSync,
   realpathSync,
@@ -14,7 +13,7 @@ import type { ArchiveManifest } from '@koda/contracts/entities/storage';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
 import type { Db } from '../db';
 import { KodaError, toIso, type Clock, type IdGenerator } from '../kernel';
-import { fsyncDir, hashFile } from './blob-files';
+import { fsyncDir } from './blob-files';
 import { blobHex, blobPath, type StorageLayout } from './layout';
 import type { JobContext } from './ports';
 import { writeZip, type ZipSource } from './zip-write';
@@ -154,32 +153,23 @@ export async function runExport(
         sources.push({ name: `workspace/agents/${rel}`, file });
       }
     }
-    ctx.setProgress({ done: 0, total: sources.length, phase: 'hashing' });
-    const entries: ArchiveManifest['entries'] = [];
-    for (const source of sources) {
-      const file = source.file ?? '';
-      entries.push({
-        path: source.name,
-        sha256: await hashFile(file),
-        bytes: lstatSync(file).size,
-      });
-    }
-    const manifest: ArchiveManifest = {
-      format: 1,
-      appVersion: deps.appVersion,
-      contractVersion: CONTRACT_VERSION,
-      schemaHead: deps.schemaHead(),
-      createdAt: toIso(deps.clock.now()),
-      counts,
-      entries,
-    };
     ctx.setProgress({ done: 0, total: sources.length, phase: 'writing' });
-    const manifestEntry: ZipSource = {
-      name: 'manifest.json',
-      bytes: new TextEncoder().encode(JSON.stringify(manifest)),
-    };
     rmSync(part, { force: true });
-    await writeZip(part, [manifestEntry, ...sources]);
+    // The manifest goes last, built from the bytes as written (review M1 #18): a workspace file
+    // an agent edits mid-export cannot leave a hash that disagrees with the archive.
+    const createdAt = toIso(deps.clock.now());
+    await writeZip(part, sources, (written) => {
+      const manifest: ArchiveManifest = {
+        format: 1,
+        appVersion: deps.appVersion,
+        contractVersion: CONTRACT_VERSION,
+        schemaHead: deps.schemaHead(),
+        createdAt,
+        counts,
+        entries: written.map((w) => ({ path: w.name, sha256: w.sha256, bytes: w.bytes })),
+      };
+      return { name: 'manifest.json', bytes: new TextEncoder().encode(JSON.stringify(manifest)) };
+    });
     renameSync(part, args.dest);
     fsyncDir(dirname(args.dest));
     return statSync(args.dest).size;
