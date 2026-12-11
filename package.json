@@ -18,7 +18,7 @@
     "build": "electron-vite build",
     "build:web": "vite build --config vite.web.config.ts",
     "preview:web": "vite preview --config vite.web.config.ts --port 4173 --strictPort",
-    "package": "electron-vite build && electron-builder",
+    "package": "electron-vite build && node --experimental-strip-types scripts/release-bundle.ts && electron-builder",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.core.json",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
