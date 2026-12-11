@@ -283,11 +283,11 @@ Principal rules per L00 §4.2. Every command emits a change on topic `providers`
 | `providers.addCredential`        | command | `{ connectionId, kind, label, secretFormId? }`                                                     | `Credential` view                                                            | local-only           | `provider.label_taken`                                                                            |
 | `providers.updateCredential`     | command | `{ id, label?, rotateOnLimit?, plan?: { key?, name?, monthlyUsd?: number \| null } }`              | `Credential`                                                                 | local-only           | `provider.plan_invalid`                                                                           |
 | `providers.setDefaultCredential` | command | `{ connectionId, credentialId }`                                                                   | `Provider`                                                                   | local-only           | —                                                                                                 |
-| `providers.removeCredential`     | command | `{ id }`                                                                                           | `{ ok }`                                                                     | local-only           | — (secret deleted via L03; `cli` config dir deleted after confirm)                                |
+| `providers.removeCredential`     | command | `{ id, force?: boolean }`                                                                          | `{ ok, unpinnedAgents: ID[] }`                                               | local-only           | `provider.in_use` (lists agents that pin it, §5.2; `force: true` clears their pin); secret deleted via L03; `cli` config dir deleted after confirm |
 | `providers.test`                 | command | `{ credentialId }` or `{ draft: { brand, kind, baseUrl?, secretFormId? } }`                        | `{ ok: true, latencyMs, models: number } \| { ok: false, error: KodaError }` | remote-with-approval | never throws; error inside result                                                                 |
 | `providers.syncModels`           | command | `{ connectionId }`                                                                                 | `{ added, removed, updated }`                                                | remote-allowed       | `provider.*` from §6                                                                              |
 | `providers.setModelEnabled`      | command | `{ modelId, enabled }`                                                                             | `Model`                                                                      | remote-allowed       | `provider.model_not_found`                                                                        |
-| `providers.setDefault`           | command | `{ role: 'chat'\|'coding'\|'fast'\|'title', modelId }`                                             | `ModelDefaults`                                                              | remote-allowed       | `provider.model_unavailable`                                                                      |
+| `providers.setDefault`           | command | `{ role: 'chat'\|'coding'\|'fast'\|'title', modelId }`                                             | `ModelDefaults`                                                              | remote-allowed; `accessFor` (L01 §3.2): **local-only** for `fast` and `title` (the explicit role choice is the consent of §5.8); remote-with-approval for `chat` and `coding` when going from the current default to `modelId` is a crossing hop (§5.9) | `provider.model_unavailable`, `rpc.forbidden`                                                     |
 | `providers.setFallback`          | command | `{ modelId \| null, enabled, allowCrossing? }`                                                     | `ModelDefaults`                                                              | local-only           | —                                                                                                 |
 | `providers.setDefaultEffort`     | command | `{ effort: EffortLevel }`                                                                          | `ModelDefaults`                                                              | remote-allowed       | —                                                                                                 |
 | `providers.resolveEffort`        | query   | `{ modelId, effort }`                                                                              | `{ effective: EffortLevel \| null, adjusted: boolean }`                      | remote-allowed       | —                                                                                                 |
@@ -303,14 +303,17 @@ Principal rules per L00 §4.2. Every command emits a change on topic `providers`
 crosses the RPC as a value.
 
 `allowCrossing` on `setFallback` (and the agent's equivalent, L10) is the consent of §5.9; it is
-`local-only` because it lets a run be billed or sent to another provider.
+`local-only` because it lets a run be billed or sent to another provider. For the same reason a
+`fast` or `title` default is set only at `local-desktop` (§5.8), and a device's change of the `chat`
+or `coding` default, or of an agent's model or credential (L10 §3.2), that would be a crossing hop
+waits for a `remote_call` approval.
 
 **Internal ports** (not RPC; injected in `core/api/compose.ts`):
 
 | Port                                    | Used by  | Returns                                                                                            |
 | --------------------------------------- | -------- | -------------------------------------------------------------------------------------------------- |
 | `selectCredential(connectionId, agent)` | L05, L06 | the credential for the next call by §5.2, or `null`                                                |
-| `resolveRole(role)`                     | L06, L11 | `{ modelId, runtime }` callable one-shot by §5.8, or `null` (the caller applies its degraded rule) |
+| `resolveRole(role, { forModelId? })`    | L06, L11, L14 | `{ modelId, runtime }` callable one-shot by §5.8, limited to models reachable from `forModelId` (§5.8 "Boundary for one-shot calls"), or `null` (the caller applies its degraded rule) |
 | `limitResetAt(credentialId)`            | L06      | the earliest known `resets_at` of an exhausted window, or `null`; L06 stores it as `hold_until`    |
 | `concurrency(connectionId)`             | L06      | `{ maxInFlight, maxConcurrentRuns }` (defaults §2.1)                                               |
 | `priceRuleAt(modelId, at)`              | L21, L09 | `{ id, version, rule } \| null` (§2.5)                                                             |
@@ -346,8 +349,8 @@ save; call failures = `system` from the engine; "key replaced" = user. A credent
 ### 4.2 Connection status (derived, shown as `Provider.status`)
 
 `connected` if the default credential is `ok` or `untested` with a successful test in this boot;
-`error` if the default credential is `error`/`signed-out`; `disconnected` if there is no
-credential. Local connections: `connected` while the server answered within the last discovery
+`error` if the default credential is `error`/`signed-out`, or if credentials exist but none is the
+default (action "Choose a default credential", §5.2); `disconnected` if there is no credential. Local connections: `connected` while the server answered within the last discovery
 round, else `error` (key `provider.local_unreachable`).
 
 ### 4.3 Usage window
@@ -386,7 +389,14 @@ appears only when the runtime's feature flag is on (L05 §5.10).
 ### 5.2 Several credentials per connection
 
 - A connection holds 0–8 credentials; any mix of `api-key` and `cli` for brands that support both.
-- Exactly one is the default (`default_credential_id`); adding the first makes it the default.
+- At most one is the default (`default_credential_id`); adding the first makes it the default.
+  Removing the default while others remain promotes none: the connection is `error` (§4.2) with the
+  action "Choose a default credential" until `providers.setDefaultCredential`; no run silently
+  moves to another credential: a run of an agent without a pin is held `credentials` (L06 §4.2, "a
+  credential the run needs is missing") and released when a default is chosen.
+- Removing a credential that agents pin (`agents.credential_id`) fails `provider.in_use` listing
+  them; with `force: true` the pins are cleared in the same transaction (those agents then follow
+  the rule above) and the result lists them in `unpinnedAgents`. A pin never dangles.
 - Agents use the connection's default unless the agent pins a credential (`agents.credential_id`,
   L10 §2). Each ledger row records the credential, so Reports split plan versus API spend per
   connection (L21).
@@ -552,6 +562,23 @@ Resolution when a role's model is missing, disabled, not qualified or its connec
 | handoff summary            | the last message, truncated to 8,000 characters, plus L06's last 6 messages (L06) |
 | memory consolidation       | skipped (L11)                                                                     |
 
+**Boundary for one-shot calls** (§7). A one-shot call made for a session or an agent (a title or
+handoff summary of a session, L06; consolidation of an agent's memory, L11 §5.7; the transcript of
+a session's audio attachment, L14 §5.4) is limited to models **reachable** (§5.9) with P = that
+session's or agent's current model:
+
+1. A role model the user set explicitly for `fast` or `title` is the consent for that role and is
+   used even when it is not reachable. `providers.setDefault` for these two roles is `local-only`
+   (§3), and the Defaults tab names the provider next to each ("Titles and summaries of every
+   conversation are sent to {provider}", "Every agent's memory is consolidated by {provider}"; keys
+   `providers.role_consent.title`, `providers.role_consent.fast`).
+2. The fall-through steps (`chat`, then the first flagship) are used only when the model they
+   resolve to is reachable from P.
+3. Otherwise the call uses P itself when P qualifies for one-shot, else the degraded rule below.
+
+`resolveRole(role, { forModelId })` applies this rule with P = `forModelId`; without it (no session
+or agent behind the call) it resolves by the chain above.
+
 A subscription-only user (only `cli` credentials, none with `oneShot`) therefore gets heuristic
 titles and no consolidation, and makes no hidden API call. When a connection is removed, defaults
 that pointed to it are re-resolved by this chain and `provider.defaults_changed` is emitted per
@@ -621,7 +648,10 @@ never called on the host. Differences, each a consequence of where the run is, n
 
 **End of chain** (no fallback left, or only skipped ones): `provider.usage_limit` and
 `provider.billing` → run `held` with reason `usage-limit` and `hold_until = limitResetAt(...)`
-(null when unknown); auth failure → `held` with reason `credentials`; any other trigger → the run
+(null when unknown: an API key out of credit, a CLI that reports no window). Besides `hold_until`
+passing and a model switch, the hold is released by `runs.resume` from the user (the notice's
+"Retry") and by a `providers.test` that moves the run's credential to `ok` (L06 §4.2, `usage-limit`
+row), so a null `hold_until` never leaves the run held for good; auth failure → `held` with reason `credentials`; any other trigger → the run
 fails with the original code (L06).
 
 **Returning:** the next run starts on the primary again, except when the primary failed with a
@@ -754,8 +784,14 @@ with `active = 0` and flipped in one transaction after validation.
   change cannot route agents to a new model.
 - Billing and privacy boundary: no automatic path moves a conversation to a billed credential or to
   another provider without a consent the user set at the desktop (`rotate_on_limit`,
-  `allowCrossing`, §5.2, §5.9). Both switches are `local-only`, so a paired device cannot widen
-  where conversations go or what is billed.
+  `allowCrossing`, §5.2, §5.9; an explicit `fast` or `title` role model for one-shot calls, §5.8).
+  These are `local-only`; a device's change of the `chat`/`coding` default, or of an agent's model
+  or credential, that would be a crossing hop waits for a `remote_call` approval answered at the
+  desktop (§3, L10 §3.2). So a paired device cannot widen where conversations go or what is billed
+  on its own.
+- Prices are bounded above here; the lower bound is applied where the caps are: a price of 0 on a
+  source other than `local` counts as unpriced for L09 §5.13's token cap, so a model priced at zero
+  (a free model, or a wrong refresh) never escapes both run caps.
 
 ## 8. Performance
 
@@ -812,7 +848,10 @@ for local, and `null` when unknown (§9.1); `capabilities`: `vision` ⇐ `image 
    and may send this conversation to {provider}" (`allowCrossing`, default off) is shown whenever
    the chosen fallback would be a crossing hop for any connected primary (§5.9). The `fast` and
    `title` pickers list only models that qualify for one-shot calls; when none exists they read
-   "None — titles use the first message" / "None — consolidation is off".
+   "None — titles use the first message" / "None — consolidation is off". A `fast` or `title`
+   model the user picks shows its provider sentence (`providers.role_consent.*`, §5.8); the pickers
+   are disabled on devices. Removing the default credential while others remain shows "Choose a
+   default credential" on the connection (§5.2).
 8. Usage card and Limits: a `cli` connection with `usageState: 'unknown'` shows "This CLI doesn't
    report usage limits" instead of meters; `stale` windows show "as of {time}".
 9. Models drawer: "Edit capabilities" (advanced) writes `providers.setModelOverride`; each field
@@ -844,6 +883,8 @@ ISODate` and `stale: boolean`.
 8. `KodaServices.providers` gains the queries, commands and streams of §3.
 
 ## 10. Acceptance criteria
+
+"A fake HTTP server" and "a fake Ollama" below are L28 §5.3's fake provider HTTP fixture.
 
 1. Saving a key through the Secure Form stores a `sec_` and the `providers.list` view contains only
    `maskedKey`; a scan of RPC traffic in the test finds no key bytes.
@@ -931,6 +972,36 @@ ISODate` and `stale: boolean`.
     mirrored event is `model.fallback_blocked` naming it.
 37. Only the first connect enables models (§5.4 step 4, §7): a later sync or catalogue refresh that
     lists a new flagship model on a connected connection adds its row with `enabled = 0`.
+38. One-shot boundary (§5.8): a session of an agent on a local Ollama model, with `defaults.chat` an
+    OpenAI model and `title`/`fast` unset — the session's auto title, a runtime-switch handoff
+    summary and the agent's memory consolidation make no call to the OpenAI fake (fake provider
+    capture); each uses the Ollama model (it qualifies for one-shot) or the degraded rule. With
+    `title` set explicitly to the OpenAI model at `local-desktop`, the title call goes to OpenAI.
+    `providers.setDefault({ role: 'title' })` from a `device:` principal returns `rpc.forbidden`.
+39. Held with unknown reset (§5.9): a run whose `api-key` credential returns `provider.billing` with
+    no fallback is held `usage-limit` with `hold_until = null`; `runs.resume` releases it to
+    `queued`, and, in a second run, a `providers.test` that returns the credential to `ok` releases
+    it without user action on the run.
+40. Credential removal (§5.2): `providers.removeCredential` of a credential an agent pins returns
+    `provider.in_use` listing the agent and changes nothing; with `force: true` it succeeds, the
+    agent's `credential_id` is null and `unpinnedAgents` lists it. Removing the default credential
+    of a connection that keeps another credential leaves `default_credential_id` null, the
+    connection `error` with "Choose a default credential", and a new run of an unpinned agent held
+    `credentials` until `setDefaultCredential`.
+41. Device changes (§7): from a `device:` principal, `providers.setDefault({ role: 'chat' })` to a
+    model of another connection, and `agents.update` moving an agent from a `cli` credential to an
+    `api-key` credential, each wait for a `remote_call` approval and write nothing when it is denied;
+    a change within the same connection and billing source applies at once.
+42. Mid-stream failure (§5.10): a fake stream that fails after 3 chunks and then succeeds is
+    retried from the start, the live view drops the partial output with a notice, and the ledger
+    holds exactly one row for the aborted call with `estimated = 1` besides the successful call's
+    row. A 429 on a connection with `max_in_flight = 4` lowers it to 2 for 60 s (fake clock), then
+    it grows by 1 per successful minute.
+43. OpenRouter `credits` window (§5.11): a fake `GET /api/v1/key` answering `limit`, `usage` and
+    `limit_reset` creates one `credits` window with `used = usage / limit` and `source =
+    provider-api`, polled every 15 min while connected; a key without a limit or without a reset
+    period yields no window and
+    `usageState = 'not-applicable'`.
 
 ## 11. Open contract additions
 
@@ -943,3 +1014,9 @@ Every request made of this document is applied: R1, R22, L05 (`oneShot`, the `ru
 ### Contracts (coordinator, at the owning milestone)
 
 - The contract and view type changes of §9.1 (R18, M2) and the error codes of §6 (R17).
+- Review 06 (agents-data #4, #7, #8, #9): `providers.removeCredential` input `force?` and output
+  `unpinnedAgents`, error `provider.in_use`; `accessFor` on `providers.setDefault` (§3); internal
+  port `resolveRole(role, { forModelId? })`; message keys `providers.role_consent.title` ("Titles
+  and summaries of every conversation are sent to {provider}") and `providers.role_consent.fast`
+  ("Every agent's memory is consolidated by {provider}") and "Choose a default credential"
+  (`providers.choose_default_credential`) in both languages.

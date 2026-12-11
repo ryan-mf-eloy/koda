@@ -868,39 +868,93 @@ the same remote-resource rules.
 ### 5.12 Hardened git invocation
 
 Every git process Koda starts — agent git tools, L20's background status/diff/log/numstat/fetch,
-commits and pushes, in trusted and untrusted repositories alike — is started through
-`Workspace.exec` with:
+commits, pushes, merges and stash operations, in trusted and untrusted repositories alike — is
+started through `Workspace.exec` with the rules below. They are driven by one table, the
+**git program-key list** (core6#1, edge6#1, edge6#8): every configuration key that makes git run a
+program or redirects its transport. The same list is used for three things and nowhere else: the
+neutralising `-c` set, the per-repository enumeration, and the keys L20 §4.1's trust dialog shows
+and `git_config_hash` covers. L20 links here and does not restate it.
 
-- arguments before the subcommand (network operations then add Koda's credential helper, L20):
+**Git program-key list.** "Fixed" = a constant `-c` (or environment value) on every call.
+"Enumerated" = read per call from the repository's own configuration (below) and overridden per
+key. "Not reachable" = Koda never runs the subcommand or option that reads the key; that is the
+control, and a test asserts it (criterion 41).
 
-  ```
-  -c core.fsmonitor= -c core.hooksPath=<empty Koda dir> -c core.sshCommand= -c core.pager=cat
-  -c core.editor=: -c core.alternateRefsCommand= -c diff.external= -c protocol.ext.allow=never
-  -c safe.bareRepository=explicit -c credential.helper=
-  ```
+| Key(s)                                                                                        | What git runs or changes                     | Koda's treatment                                                                                                                                                                                                                                                                                                                                                                                             |
+| --------------------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core.fsmonitor`                                                                              | a program on status/diff                     | fixed `-c core.fsmonitor=`                                                                                                                                                                                                                                                                                                                                                                                   |
+| `core.hooksPath`, hooks                                                                       | hook programs                                | fixed `-c core.hooksPath=<empty Koda dir>`; "Hooks" below is the one exception                                                                                                                                                                                                                                                                                                                               |
+| `core.sshCommand`                                                                             | SSH transport program                        | fixed `-c core.sshCommand=`; Koda's own `GIT_SSH_COMMAND` (environment, below)                                                                                                                                                                                                                                                                                                                               |
+| `core.pager`, `pager.<cmd>`                                                                   | pager program                                | fixed `-c core.pager=cat`; `GIT_PAGER=cat` (the environment value wins over `pager.<cmd>`); stdout is never a terminal                                                                                                                                                                                                                                                                                       |
+| `core.editor`, `sequence.editor`                                                              | editor program                               | fixed `-c core.editor=: -c sequence.editor=:`; `GIT_EDITOR=:`                                                                                                                                                                                                                                                                                                                                                |
+| `core.alternateRefsCommand`                                                                   | a program on fetch/push                      | fixed `-c core.alternateRefsCommand=`                                                                                                                                                                                                                                                                                                                                                                        |
+| `core.askPass`                                                                                | a credential prompt program                  | fixed `-c core.askPass=`; `GIT_ASKPASS` and `SSH_ASKPASS` set to the empty string (an empty `GIT_ASKPASS` stops git's lookup before the configured value and `SSH_ASKPASS`)                                                                                                                                                                                                                                  |
+| `core.gitProxy`                                                                               | a proxy program for `git://`                 | `GIT_PROXY_COMMAND` set to the empty string (git reads the environment first and then ignores the key, m6-verify); and enumerated: a repository-local value refuses fetch, pull and push with `git.url_refused`                                                                                                                                                                                             |
+| `credential.helper`, `credential.<url>.helper`                                                | credential helper programs                   | fixed `-c credential.helper=`; every enumerated `credential.<url>.helper` reset with `-c credential.<url>.helper=`; Koda's helper (L20 §5.6) is appended after every reset                                                                                                                                                                                                                                  |
+| `diff.external`                                                                               | an external diff program                     | fixed `-c diff.external=`; `--no-ext-diff` on `diff`, `log`, `show`, `blame`                                                                                                                                                                                                                                                                                                                                 |
+| `diff.<driver>.command`, `diff.<driver>.textconv`                                             | diff and textconv programs                   | enumerated: `-c diff.<driver>.command= -c diff.<driver>.textconv=`; `--no-textconv` on `diff`, `log`, `show`, `blame`                                                                                                                                                                                                                                                                                       |
+| `filter.<driver>.clean`, `.smudge`, `.process`                                                | filter programs                              | enumerated: `-c filter.<driver>.clean= -c filter.<driver>.smudge= -c filter.<driver>.process= -c filter.<driver>.required=false`                                                                                                                                                                                                                                                                            |
+| `merge.<driver>.driver`                                                                       | a merge program (pull, stash apply/pop)      | enumerated: see "Merge drivers" below                                                                                                                                                                                                                                                                                                                                                                        |
+| `gpg.program`, `gpg.openpgp.program`, `gpg.ssh.program`, `gpg.x509.program`                    | signing and verification programs            | fixed: each set on the command line to the value from the user's global configuration (read with this hardened invocation, `config --global`), else git's default name (`gpg`, `ssh-keygen`, `gpgsm`) resolved on the L03 §5.5 `PATH`; never the repository's value. This also covers verification by `log.showSignature`                                                                                  |
+| `gpg.ssh.defaultKeyCommand`                                                                   | a key-lookup program                         | fixed `-c gpg.ssh.defaultKeyCommand=`                                                                                                                                                                                                                                                                                                                                                                        |
+| `commit.gpgSign`, `tag.gpgSign`                                                               | turn signing on (runs the programs above)    | fixed `-c commit.gpgSign=false -c tag.gpgSign=false` when the repository's Git profile has `signing_kind = none` (L20 §5.6); with a signing profile L20 §5.6 sets them, with the pinned programs above                                                                                                                                                                                                     |
+| `protocol.ext.allow`, `protocol.file.allow`                                                   | `ext::` runs a command; `file` local paths   | fixed `-c protocol.ext.allow=never`; `-c protocol.file.allow=user` on `clone`, `fetch`, `pull`, `worktree add`                                                                                                                                                                                                                                                                                              |
+| `safe.bareRepository`                                                                         | discovery of an embedded bare repository     | fixed `-c safe.bareRepository=explicit`                                                                                                                                                                                                                                                                                                                                                                      |
+| `remote.<name>.uploadpack`, `remote.<name>.receivepack`, `remote.<name>.vcs`                  | the remote-side program; a remote helper     | enumerated: a repository-local value refuses fetch, pull and push with `git.url_refused`                                                                                                                                                                                                                                                                                                                    |
+| `url.<base>.insteadOf`, `url.<base>.pushInsteadOf`                                            | rewrite the remote URL                       | enumerated: the URL git will use is read with `ls-remote --get-url <remote>` (hardened) and validated with L20 §5.1's URL rules, never the stored one; a failure is `git.url_refused`. A repository-local rewrite is also a transport key (next row)                                                                                                                                                       |
+| `http.proxy`, `http.<url>.*`, `http.sslVerify`, `http.sslCAInfo`, `http.*`, `remote.<name>.proxy`, `credential.*`, `url.*` | where an authenticated request goes and whether TLS is checked | enumerated (transport keys): when the repository-local configuration sets any of them, Koda's credential helper gives no credential in an untrusted repository; in a trusted one they are part of the trust dialog and of `git_config_hash`, which L20 checks before fetch and pull as well as before commit and push (`code.git_config_changed`) |
+| `submodule.<name>.update`, submodule configuration                                            | commands in submodules                       | `--no-recurse-submodules` on `clone`, `fetch`, `pull`, `worktree add`; `--ignore-submodules=all` on `status` and `diff` unless the m6-verify check shows the neutralising values reach submodule processes; Koda never runs `submodule update`                                                                                                                                                             |
+| `trailer.<token>.command`, `trailer.<token>.cmd`                                              | trailer programs                             | not reachable: Koda never passes `--trailer` and never runs `interpret-trailers` (the co-author line is part of the message, L20 §5.6)                                                                                                                                                                                                                                                                       |
+| `difftool.*`, `mergetool.*`, `sendemail.*`, `web.browser`, `browser.<tool>.*`, `alias.*`      | tool, mail and browser programs; aliases     | not reachable: Koda never runs `difftool`, `mergetool`, `send-email`, `help --web`, `instaweb`, and only runs built-in subcommands (an alias cannot replace a built-in)                                                                                                                                                                                                                                     |
+| `uploadpack.packObjectsHook`                                                                  | a program on the serving side                | not reachable: git reads it only from protected (non-repository) configuration                                                                                                                                                                                                                                                                                                                              |
 
-  plus, for `clone`, `fetch`, `pull` and `worktree add`, `-c protocol.file.allow=user` and
-  `--no-recurse-submodules` (edge#12, edge#13);
+Whether this list is complete for the git versions Koda supports (≥ 2.39, L20 §5.1) is confirmed
+at M6 against `git help config` of the newest supported release and recorded with the m6-verify
+evidence; criterion 41 keeps it complete afterwards.
 
-  and, for every `filter.<driver>` the repository configures (read with the same hardened
-  invocation), `-c filter.<driver>.clean=`, `-c filter.<driver>.smudge=`,
-  `-c filter.<driver>.process=` and `-c filter.<driver>.required=false`;
+**Invocation.**
 
-- for `diff`, `log`, `show` and `blame`: `--no-ext-diff --no-textconv`; `--output`, `--ext-diff`,
-  `--textconv`, `--exec-path`, `--upload-pack`, `--receive-pack` and leading `-c` are never accepted
-  from model input;
-- environment (on top of L03 §5.5's git consumer): `GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0`,
-  `GIT_PAGER=cat`, `GIT_EDITOR=:`, and no `GIT_SSH`, `GIT_SSH_COMMAND`, `GIT_EXTERNAL_DIFF`,
-  `GIT_ASKPASS` or `GIT_EXEC_PATH` from anywhere else. The one exception: for `clone`, `fetch`,
-  `pull` and `push` to an SSH remote, Koda itself sets `GIT_SSH_COMMAND` to exactly
-  `ssh -o BatchMode=yes` (with `SSH_AUTH_SOCK`, L03 §5.5, L20 §5.1), so a missing key fails at once
-  instead of waiting for a prompt. That value is a constant in the Core; it is never read from
-  model input, the repository's configuration or the inherited environment, and no other value is
-  accepted.
+- Arguments before the subcommand: every "fixed" `-c` of the table, then the "enumerated"
+  overrides for this repository, then (network operations) Koda's credential helper (L20 §5.6).
+- **Enumeration.** The repository's own configuration is read once per call (cached per repository
+  by the mtime and size of the files read) with this invocation:
+  `config --list --show-scope --includes -z`, keeping entries of scope `local` and `worktree`
+  (files they include count as theirs). Drivers and keys from the user's global configuration are
+  the user's own tools and are not overridden (a global `filter.lfs.*` keeps working; edge6#8).
+- For `diff`, `log`, `show` and `blame`: `--no-ext-diff --no-textconv`; `--output`, `--ext-diff`,
+  `--textconv`, `--exec-path`, `--upload-pack`, `--receive-pack`, `--trailer` and leading `-c` are
+  never accepted from model input.
+- Environment (on top of L03 §5.5's git consumer): `GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0`,
+  `GIT_PAGER=cat`, `GIT_EDITOR=:`, `GIT_ASKPASS=` (empty), `SSH_ASKPASS=` (empty),
+  `GIT_PROXY_COMMAND=` (empty), and no `GIT_SSH`, `GIT_SSH_COMMAND`, `GIT_EXTERNAL_DIFF` or
+  `GIT_EXEC_PATH` from anywhere else. The one exception: for `clone`, `fetch`, `pull` and `push` to
+  an SSH remote, Koda itself sets `GIT_SSH_COMMAND` to exactly `ssh -o BatchMode=yes` (with
+  `SSH_AUTH_SOCK`, L03 §5.5, L20 §5.1), so a missing key fails at once instead of waiting for a
+  prompt. That value is a constant in the Core; it is never read from model input, the
+  repository's configuration or the inherited environment, and no other value is accepted.
 
-Command-line `-c` values take precedence over every configuration file, including files pulled in
-by `include` and `includeIf`, so a `.git/config` written by an agent cannot make Koda's own git
-calls run a program.
+Command-line `-c` values take precedence over every configuration file for single-valued keys,
+including files pulled in by `include` and `includeIf`; the keys where that is not enough
+(multi-valued or URL-scoped ones, `core.gitProxy`) are enumerated or set in the environment as the
+table says. So a `.git/config` written by an agent cannot make Koda's own git calls run a program
+or send Koda's credential somewhere else.
+
+**Merge drivers.** A merging operation (`pull`, `stash apply`, `stash pop`) in a repository whose
+enumeration defines a `merge.<driver>.driver` follows the hook rule: in a trusted repository the
+agent tool adds class `execute` and the git process runs inside the L09 §5.10 sandbox (the panel's
+action is the person's explicit act, L20, and runs in the same sandbox); in an untrusted
+repository, or when the call is not run that way, the driver is overridden with
+`-c merge.<driver>.driver=` set to Koda's constant command line for git's built-in three-way text
+merge (`git merge-file` on `%A %O %B` with `--marker-size=%L`; the exact value is m6-verify), so
+the repository's program never runs.
+
+**Git LFS** (edge6#8). LFS objects are uploaded by its `pre-push` hook, which Koda's push never
+runs. When the repository's `.gitattributes` uses `filter=lfs` (in the tree being pushed), a push
+(`code.push`, `git_push`) is preceded by `git lfs push --end-of-options <remote>
+refs/heads/<branch>` under this same invocation and credential helper; when `git lfs` is not
+installed the push is refused with `git.lfs_missing` and install guidance. The user's global
+`filter.lfs.*` drivers stay in force (enumeration above), so status, stage, discard and checkpoints
+see pointers as git does for the user.
 
 **Hooks.** Koda's git calls never run hooks, except `git_commit` with `run_hooks = true` in a
 trusted repository that has at least one active commit hook (`pre-commit`, `prepare-commit-msg`,

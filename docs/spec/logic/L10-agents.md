@@ -52,11 +52,12 @@ counter bumped on every write.
 | `memory_enabled`                                            | INTEGER | no   | 1             | L11                                                                                                                                                                                                                                                                                                                                                                 |
 | `external_memory`                                           | TEXT    | no   | `'off'`       | `off` \| `pinned` \| `pinned-and-recall`: what of this agent's memory a run whose instruction comes from outside may see (L11 §5.5); set only by `local-desktop` after the statement `agents.external_memory_risk`; covered by `perm_mac`                                                                                                                           |
 | `external_knowledge`                                        | INTEGER | no   | 0             | 1 = runs whose instruction comes from outside may search and receive this agent's knowledge (L13 §3.3); `local-desktop` only, after the statement `agents.external_knowledge_risk`; covered by `perm_mac`                                                                                                                                                           |
+| `external_runtime_acks`                                     | TEXT    | no   | `'[]'`        | JSON `[{ runtime, targetKey, rows: [{ key, letter }] }]`: the CLI-runtime rows (`approval`, `scope`, `denylist` of L05 §5.9 whose letter is `A` or `N`) the owner accepted as not enforced for runs whose instruction comes from outside, per runtime and execution target (§5.5.1, L09 §5.6.1); coverage follows L05 §2.5's order; set only by `local-desktop` after the statement `agents.external_runtime_scope_risk`; covered by `perm_mac`; default and narrowest value `[]` |
 | `knowledge_auto_inject`                                     | INTEGER | no   | 1             | L13 §5.6                                                                                                                                                                                                                                                                                                                                                            |
 | `perm_mode`                                                 | TEXT    | no   | `'ask'`       | `PermissionMode`; meaning in L09; set at create from the Settings `permissionMode` (L26, default `ask`); `ask` is also its covered default (below)                                                                                                                                                                                                                  |
 | `perm_send` / `perm_spend` / `perm_delete` / `perm_publish` | INTEGER | no   | 0             | L09 §5.5                                                                                                                                                                                                                                                                                                                                                            |
 | `perm_audience`                                             | TEXT    | no   | `'only-me'`   | L09 §5.6 owns what each value accepts                                                                                                                                                                                                                                                                                                                               |
-| `perm_mac`                                                  | TEXT    | no   | `'unsigned'`  | row MAC (L03 §5.14; its per-row version `ver` is embedded in the value) over the `perm_*` columns, `external_memory`, `external_knowledge` and `fallback_allow_crossing`; `unsigned` only for a row written by a sealing step (seed, import, foreign restore, vault reset) or inserted at the defaults while locked (L03 §5.14); never signed as found (R74, below) |
+| `perm_mac`                                                  | TEXT    | no   | `'unsigned'`  | row MAC (L03 §5.14; its per-row version `ver` is embedded in the value) over the `perm_*` columns, `external_memory`, `external_knowledge`, `external_runtime_acks` and `fallback_allow_crossing`; `unsigned` only for a row written by a sealing step (seed, import, foreign restore, vault reset) or inserted at the defaults while locked (L03 §5.14); never signed as found (R74, below) |
 | `browser_profile`                                           | TEXT    | no   | `'own'`       | `shared` \| `own` \| `bpr_…` (L23); `own` so one take-over sign-in never serves every agent (edge#19)                                                                                                                                                                                                                                                               |
 | `output_dir`                                                | TEXT    | no   |               | absolute path, `~` expanded                                                                                                                                                                                                                                                                                                                                         |
 | `restrict_to_output_dir`                                    | INTEGER | no   | 1             |                                                                                                                                                                                                                                                                                                                                                                     |
@@ -78,7 +79,8 @@ Indexes: `ux_agents_name_key` (partial), `ix_agents_state_sort (state, sort_key)
 **Covered columns and their defaults** (the `COVERED_ROWS` entry `agents` of L03 §5.14, kind
 `default`, key `id`; L03 §5.14 lifecycle). `perm_mac` covers `perm_mode` (`ask`),
 `perm_send`, `perm_spend`, `perm_delete`, `perm_publish` (0), `perm_audience` (`only-me`),
-`external_memory` (`off`), `external_knowledge` (0) and `fallback_allow_crossing` (0). Rules (R74,
+`external_memory` (`off`), `external_knowledge` (0), `external_runtime_acks` (`[]`) and
+`fallback_allow_crossing` (0). Rules (R74,
 core4#1, #2; L03 §5.14 owns the mechanism):
 
 - **Never signed as found.** At unlock, a row whose `perm_mac` is `unsigned`, or whose MAC fails,
@@ -95,7 +97,12 @@ core4#1, #2; L03 §5.14 owns the mechanism):
   the mode, turning a flag off) never touches the row: it is written to L03's overlay
   `guardrail_narrowings`, applies at once and is merged and signed at the first cache build while
   unlocked; an agent created at the defaults is inserted `unsigned` and signed at unlock with a
-  `debug` report only (L03 §5.14 item 1).
+  `debug` report only (L03 §5.14 item 1). A create (`agents.create`, `onboarding.createTeam`,
+  `agents.importCommit`) or an `agents.duplicate` whose covered columns would be above the defaults
+  (a duplicate of a `full-access` agent, a desktop form with widened permissions) fails
+  `vault.locked` while the vault is not unlocked and writes nothing; at the defaults it proceeds as
+  above. Import and onboarding always write the defaults, so only `agents.create` and
+  `agents.duplicate` can meet this case.
 - Seeded rows are written at the defaults and rows of a data import (`storage.import`) at the narrower of the archive's value
   and the default (L02 §5.10), both `unsigned` under the sealing step, so the first unlock's reset
   (L03's reset case) changes nothing a user chose.
@@ -105,9 +112,9 @@ The per-agent daily budget is not a column here: it is the `agent_day` row of L0
 Agents carry no environment variables; if they ever do, they are plain values only (L03 §5.5).
 
 **`agent_instruction_versions`** — `agent_id` TEXT FK→agents ON DELETE CASCADE, `version` INTEGER,
-`text` TEXT (20–50 000 chars), `author` TEXT (`user` \| `agent` \| `import` \| `template`), `run_id`
-TEXT NULL, `tainted` INTEGER 0, `created_at` INTEGER. PK (`agent_id`,`version`). The newest 50
-versions are kept; the first version is always kept.
+`text` TEXT (20–50 000 chars), `author` TEXT (`user` \| `import` \| `template`), `created_at`
+INTEGER. PK (`agent_id`,`version`). The newest 50 versions are kept; the first version is always
+kept. There is no `agent` author: no tool changes an agent's instructions (L08 §5.10, §7).
 
 **Tool grants** are not stored here: `integration_grants` (L16 §2) holds `access` and `ask_first`
 per (integration, agent) and is the source of `Agent.tools` (`requiresApproval` = `ask_first`).
@@ -178,10 +185,10 @@ Grid, sidebar, mentions and pickers use it.
 | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `agents.saveDraft`                                 | `{ id?, step, form }`                                                                                                                                                                                | `{ id }`                                           | remote-allowed                                                                                                                                                                                                                                                                                                                      | `agent.invalid` (shape only)                                                                                                      |
 | `agents.discardDraft`                              | `{ id }`                                                                                                                                                                                             | ok                                                 | remote-allowed                                                                                                                                                                                                                                                                                                                      | —                                                                                                                                 |
-| `agents.create`                                    | `{ form, draftId?, saveAsTemplate?: { name } }`, idempotencyKey                                                                                                                                      | `Agent`                                            | remote-with-approval                                                                                                                                                                                                                                                                                                                | `agent.invalid`, `agent.name_taken`, `agent.limit_reached`, `template.name_taken`                                                 |
-| `agents.update`                                    | `{ id, rev, patch: AgentPatch }`                                                                                                                                                                     | `Agent`                                            | remote-allowed; `accessFor` (L01 §3.2): **local-only** when the patch widens access (raises `permissions.mode`, turns a `can*` flag on, widens `audience`, widens a tool grant or clears its ask-first; L09 §3.2); remote-with-approval when it touches `extraDirs`, `restrictToOutputDir`, `outputDir`, `browserProfile` or limits | `agent.not_found`, `db.conflict`, `agent.invalid`, `agent.name_taken`, `storage.invalid_dir`, `folder.untrusted`, `rpc.forbidden` |
+| `agents.create`                                    | `{ form, draftId?, saveAsTemplate?: { name } }`, idempotencyKey                                                                                                                                      | `Agent`                                            | remote-with-approval                                                                                                                                                                                                                                                                                                                | `agent.invalid`, `agent.name_taken`, `agent.limit_reached`, `template.name_taken`, `vault.locked` (§2)                                |
+| `agents.update`                                    | `{ id, rev, patch: AgentPatch }`                                                                                                                                                                     | `Agent`                                            | remote-allowed; `accessFor` (L01 §3.2): **local-only** when the patch widens access (raises `permissions.mode`, turns a `can*` flag on, widens `audience`, widens a tool grant or clears its ask-first; L09 §3.2); remote-with-approval when it touches `extraDirs`, `restrictToOutputDir`, `outputDir`, `browserProfile` or limits, or when it changes `providerId`, `modelId` or `credentialId` so that going from the agent's current model and credential to the new ones is a _crossing_ hop by L04 §5.9 (another connection, or from a subscription or local source to a billed one; L04 §7) | `agent.not_found`, `db.conflict`, `agent.invalid`, `agent.name_taken`, `storage.invalid_dir`, `folder.untrusted`, `rpc.forbidden`, `vault.locked` |
 | `agents.restoreInstructions`                       | `{ id, version }`                                                                                                                                                                                    | `Agent`                                            | remote-allowed                                                                                                                                                                                                                                                                                                                      | `agent.not_found`, `agent.version_not_found`                                                                                      |
-| `agents.duplicate`                                 | `{ id, name? }`                                                                                                                                                                                      | `Agent`                                            | remote-with-approval                                                                                                                                                                                                                                                                                                                | `agent.not_found`, `agent.limit_reached`                                                                                          |
+| `agents.duplicate`                                 | `{ id, name? }`                                                                                                                                                                                      | `Agent`                                            | remote-with-approval                                                                                                                                                                                                                                                                                                                | `agent.not_found`, `agent.limit_reached`, `vault.locked` (§2)                                                                     |
 | `agents.pause` / `agents.resume`                   | `{ id }`                                                                                                                                                                                             | `Agent`                                            | remote-allowed                                                                                                                                                                                                                                                                                                                      | `agent.not_found`, `agent.invalid_transition`                                                                                     |
 | `agents.archive`                                   | `{ id, cancelRuns?: boolean }`                                                                                                                                                                       | `Agent`                                            | remote-allowed                                                                                                                                                                                                                                                                                                                      | `agent.busy` (active runs and no `cancelRuns`), `agent.is_lead` (§5.11)                                                           |
 | `agents.unarchive`                                 | `{ id }`                                                                                                                                                                                             | `Agent`                                            | remote-allowed                                                                                                                                                                                                                                                                                                                      | `agent.limit_reached`, `agent.invalid_transition`                                                                                 |
@@ -198,14 +205,15 @@ Grid, sidebar, mentions and pickers use it.
 
 `AgentPatch` is a partial of the editable fields of the view (`name`, `role`, `description`,
 `mascot`, `providerId`, `modelId`, `credentialId`, `effort`, `fallbackModelId`, `fallbackAllowCrossing`, `temperature`,
-`maxOutputTokens`, `autoCompact`, `instructions`, `memoryEnabled`, `knowledgeAutoInject`, `tools`,
+`maxOutputTokens`, `autoCompact`, `instructions`, `memoryEnabled`, `knowledgeAutoInject`, `tools`, `externalRuntimeAcks` (§5.5.1),
 `disabledSkills`, `permissions` (including `browserProfile`),
 `storage.{limitBytes,outputDir,restrictToOutputDir,extraDirs}`, `limits.{taskLimit,maxSteps,
 maxRunMinutes}`). The daily budget is not part of the patch; the Limits section writes it with L09's
 budget command. A patch is applied in one transaction; `instructions` creates a new version only if
 the text changed; `disabledSkills` is forwarded to L12 inside the same transaction. A principal that
 is not `local-desktop` sending a widening patch (turning `fallbackAllowCrossing` on counts as
-widening, L04 §3, and so does raising `externalMemory` above `off` or turning `externalKnowledge` on) gets `rpc.forbidden` and nothing is written.
+widening, L04 §3, and so does raising `externalMemory` above `off`, turning `externalKnowledge` on or adding
+to `externalRuntimeAcks`) gets `rpc.forbidden` and nothing is written.
 
 ### 3.3 Streams
 
@@ -332,8 +340,9 @@ One transaction: insert the agent, instruction version 1 (`author: user` or `tem
 grants, own skills (L12 `skills.createMany` port, scope `agent`), `disabledSkills`, knowledge items
 from the form (L13 queues their ingestion after commit), the storage usage row, the output
 folder (created with `mkdir -p`, mode 0700 on POSIX), and optionally the template. The default
-output folder is `~/Koda/agents/<slug>`; when the slug folder exists and is non-empty and not
-owned by another agent, `-2`, `-3`… is appended. The draft is removed. An `idempotencyKey` replay
+output folder is `~/Koda/agents/<slug>`; when the slug folder is owned by another agent (its
+`output_dir` or an extra folder of it; names are unique but slugs are not: "Data Bot" and
+"Data-Bot"), or exists and is non-empty, `-2`, `-3`… is appended until neither holds. The draft is removed. An `idempotencyKey` replay
 returns the first result.
 
 Defaults for fields the form does not carry: mode from the Settings `permissionMode` (L26, default
@@ -354,7 +363,9 @@ audience table and L19 states that channel membership added by the user is the c
 Copies identity (name `"<name> copy"`, then `copy 2`… until unique; mascot with a fresh seed
 `<seed>-<base36 now>` truncated to 64), brain, the current instructions only (as version 1,
 `author: user`), tool grants, permissions, limits, `disabledSkills`, own skills (new rows, files
-share blobs), knowledge items (L13's copy port, called in the same operation: new rows that reuse
+share blobs; each copy keeps the source version's `scripts_trusted`, `author` and `tainted`, and a
+duplicate made by a principal other than `local-desktop` leaves every copy's scripts untrusted, L12
+§4.2), knowledge items (L13's copy port, called in the same operation: new rows that reuse
 chunks and embeddings by content hash, L13 §5.3), routines (copied **disabled**), storage settings
 with a new default output folder. The agent's own agent-day budget row is copied by L09's
 `Budgets.copyAgentDay` port (L09 §3.2) in the same transaction. Not copied:
@@ -393,7 +404,8 @@ workspace lead is refused with `agent.is_lead` while another non-archived agent 
 A path is accepted when, after `~` expansion and `realpath` of its nearest existing ancestor: it is
 absolute; not a filesystem root, not the home directory itself; not matched by the path denylist
 (owned by L09 §5.9; it covers the data dir, the blob store, `~/.ssh`, OS credential stores and CLI
-config dirs); not inside another agent's output folder; writable (probe file create/delete). A path
+config dirs); not inside another agent's output folder and not an ancestor of one (so
+`~/Koda/agents` itself is refused); writable (probe file create/delete). A path
 outside the workspace folder `~/Koda` must also be a trusted folder (L03 §5.13); otherwise the
 update fails `folder.untrusted` and the editor opens the trust dialog. Changing the output folder
 does not move existing files; tracked artifacts keep their paths, because moving user files
@@ -662,10 +674,9 @@ snapshot they started with.
   and opt-ins, grants off, routines paused `import`, scripts disabled until trusted, instructions
   and every memory entry shown in full; imported memory is tainted, unpinned and out of context
   until the user accepts it, and a pin is applied only by the user (§5.9).
-- Instruction changes by an agent (through tools, L08) require approval (kind `instructions.write`,
-  L09) when the run is tainted or its context contains knowledge or attachment content (L09's
-  second flag, work#15), and carry `tainted = 1` and `run_id`. The Instructions history shows the
-  author.
+- No tool changes an agent's instructions (L08 §5.10, L09 §5.15): they are written only by the
+  user's commands (`agents.update`, `agents.restoreInstructions`), a template or an import. The
+  Instructions history shows the author.
 - Permission-widening patches are local-only; other sensitive patches from remote principals need
   a `remote_call` approval (§3.2, R30). The `perm_*` columns carry a MAC verified at load (L09,
   core#28): tamper evidence against a process that writes `koda.db` directly. Where it holds, its

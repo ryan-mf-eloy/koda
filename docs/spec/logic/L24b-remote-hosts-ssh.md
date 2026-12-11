@@ -141,7 +141,7 @@ Unique: `(host_id, remote_host, remote_port) WHERE state='open'`.
 | Column               | Type    | Null | Default | Notes                                                                                                                |
 | -------------------- | ------- | ---- | ------- | -------------------------------------------------------------------------------------------------------------------- |
 | `host_id`            | TEXT    | no   | —       | PK, FK `hosts.id` ON DELETE CASCADE                                                                                  |
-| `remote_data_dir_id` | TEXT    | yes  | NULL    | the host Core's data-dir identity; a change detaches every mirror                                                    |
+| `remote_data_dir_id` | TEXT    | yes  | NULL    | the host Core's data-dir identity; NULL = never seen, or cleared by `hosts.forget` and `resetNamespace` (§5.22, §5.23); a `hello` whose `dataDirId` differs from it, or arrives while it is NULL, applies the **new data directory** rule of §5.28 step 1, which resets every other column of this row |
 | `remote_change_seq`  | INTEGER | no   | 0       | last host change-feed position processed                                                                             |
 | `usage_cursor`       | TEXT    | yes  | NULL    | opaque cursor into the host ledger (§5.17)                                                                           |
 | `last_sync_at`       | INTEGER | yes  | NULL    |                                                                                                                      |
