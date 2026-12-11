@@ -14,6 +14,7 @@ export * from './Checkbox';
 export * from './Combobox';
 export * from './DatePicker';
 export * from './EffortSlider';
+export { EFFORT_LADDER, effortLevels, sortEfforts } from './effort-levels';
 export * from './Field';
 export * from './FileDrop';
 export * from './Input';
