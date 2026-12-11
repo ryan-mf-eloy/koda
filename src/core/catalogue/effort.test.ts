@@ -165,6 +165,15 @@ describe('native effort mapping (L04 §5.6, AC 9 unit half)', () => {
     });
   });
 
+  it('L04 AC 9: Mistral sends reasoningEffort', () => {
+    const m = profile('mistral', model('magistral', [effort('none', 'low', 'high')]));
+    expect(payloads(m)).toEqual({
+      none: { mistral: { reasoningEffort: 'none' } },
+      low: { mistral: { reasoningEffort: 'low' } },
+      high: { mistral: { reasoningEffort: 'high' } },
+    });
+  });
+
   it('L04 AC 9: OpenRouter sends reasoning.effort, or reasoning.enabled for on/off models', () => {
     const r = profile('openrouter', model('vendor/model', [effort('none', 'low', 'high')]));
     expect(payloads(r)).toEqual({

@@ -564,18 +564,19 @@ parameter through `providerOptions` rather than the AI SDK `reasoning` shorthand
 `providerOptions` is exact and the shorthand rounds silently. The exact keys per family under AI
 SDK 7 are `m2-verify` (AC 9 asserts them against the fake provider).
 
-| Family                                 | Levels (typical)                                                | Native parameter                                                                                       |
-| -------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Anthropic, effort-capable (Claude 5.x) | none, low, medium, high, xhigh, max                             | `none` → thinking disabled; others → `effort: <level>` with adaptive thinking                          |
-| Anthropic, budget-only                 | none, low, medium, high, max                                    | `thinking.budget_tokens`: low 4,096 · medium 10,000 · high 24,000 · max min(64,000, maxOutput − 4,096) |
-| OpenAI reasoning models                | per model: none, minimal, low, medium, high, xhigh              | `reasoning.effort: <level>`                                                                            |
-| Google Gemini 3                        | low, high (flash adds minimal, medium)                          | `thinkingConfig.thinkingLevel`                                                                         |
-| Google Gemini 2.5                      | none, low, medium, high                                         | `thinkingBudget`: 0 · 2,048 · 8,192 · 24,576                                                           |
-| xAI                                    | per model (`low`, `high`) or none                               | `reasoning_effort`                                                                                     |
-| DeepSeek                               | none, high                                                      | `thinking: { type: disabled \| enabled }`                                                              |
-| OpenRouter                             | the routed model's list                                         | `reasoning.effort`                                                                                     |
-| Ollama                                 | `thinking` capability → none, high; gpt-oss → low, medium, high | `think: false \| true \| <level>`                                                                      |
-| Custom endpoint                        | [] unless the user sets a list in overrides                     | `reasoning_effort`                                                                                     |
+| Family                                 | Levels (typical)                                                | Native parameter                                                                                                          |
+| -------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Anthropic, effort-capable (Claude 5.x) | none, low, medium, high, xhigh, max                             | `none` → thinking disabled; others → `effort: <level>` with adaptive thinking                                             |
+| Anthropic, budget-only                 | none, low, medium, high, max                                    | `thinking.budget_tokens`: low 4,096 · medium 10,000 · high 24,000 · max min(64,000, maxOutput − 4,096)                    |
+| OpenAI reasoning models                | per model: none, minimal, low, medium, high, xhigh              | `reasoning.effort: <level>`                                                                                               |
+| Google Gemini 3                        | low, high (flash adds minimal, medium)                          | `thinkingConfig.thinkingLevel`                                                                                            |
+| Google Gemini 2.5                      | none, low, medium, high                                         | `thinkingBudget`: 0 · 2,048 · 8,192 · 24,576                                                                              |
+| xAI                                    | per model (`low`, `high`) or none                               | `reasoning_effort`                                                                                                        |
+| DeepSeek                               | toggle-only: none, high; V4: none, low, high, max               | `none` → `thinking: { type: disabled }`; a toggle-only `high` → `thinking: { type: enabled }`; levels → `reasoningEffort` |
+| Mistral                                | per model: none, low, medium, high, max                         | `reasoningEffort`                                                                                                         |
+| OpenRouter                             | the routed model's list                                         | `reasoning.effort`                                                                                                        |
+| Ollama                                 | `thinking` capability → none, high; gpt-oss → low, medium, high | `think: false \| true \| <level>`                                                                                         |
+| Custom endpoint                        | [] unless the user sets a list in overrides                     | `reasoning_effort`                                                                                                        |
 
 **`providerOptions` per family** (verified against the pinned SDK packages by AC 9's payload
 test, `docs/testing/verify-log.md` item 3): Anthropic effort `{ anthropic: { effort, thinking: {
@@ -585,7 +586,10 @@ type: 'enabled', budgetTokens } } }` → `thinking.budget_tokens`; OpenAI `{ ope
 reasoningEffort } }` → `reasoning.effort` (Responses API); Gemini 3 `{ google: { thinkingConfig: {
 thinkingLevel } } }` and 2.5 `{ google: { thinkingConfig: { thinkingBudget } } }` →
 `generationConfig.thinkingConfig`; xAI `{ xai: { reasoningEffort } }` → `reasoning.effort`
-(Responses API); DeepSeek `{ deepseek: { thinking: { type } } }` → `thinking`; OpenRouter `{
+(Responses API); DeepSeek `{ deepseek: { thinking: { type } } }` → `thinking` for `none` and the
+toggle-only `high`, `{ deepseek: { reasoningEffort } }` → `reasoning_effort` for a level; Mistral `{
+mistral: { reasoningEffort } }` → `reasoning_effort` (both checked against the pinned
+`@ai-sdk/deepseek` and `@ai-sdk/mistral` declarations); OpenRouter `{
 openrouter: { reasoning: { effort } } }` → `reasoning.effort`; Ollama `{ ollama: { think } }` →
 `think`; custom `{ openaiCompatible: { reasoningEffort } }` → `reasoning_effort`.
 
