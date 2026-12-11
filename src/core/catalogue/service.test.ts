@@ -48,6 +48,7 @@ const directory: ModelDirectory = {
           local: false,
         }
       : undefined,
+  hasCatalogueKey: (key) => key === 'anthropic/sonnet' || key === 'anthropic/retired',
 };
 
 interface Harness {
@@ -127,6 +128,15 @@ async function codeOf(promise: Promise<unknown>): Promise<string> {
     return isKodaError(error) ? error.code : 'not-koda';
   }
   return 'resolved';
+}
+
+function syncDetail(fn: () => unknown): unknown {
+  try {
+    fn();
+  } catch (error) {
+    return isKodaError(error) ? error.detail : 'not-koda';
+  }
+  return 'returned';
 }
 
 function syncCode(fn: () => unknown): string {
@@ -292,6 +302,37 @@ describe('catalogue procedures (L04 §3)', () => {
     expect(module.api.profile({ modelId: `${PRV}:sonnet` }).contextWindow).toBe(200_000);
   });
 
+  it('L04 §7: a stored override whose effort param walks the prototype is ignored and pollutes nothing', () => {
+    const { t, module } = harness();
+    // The hostile row, as a restored archive could carry it (the import sanitizer keeps it).
+    const patch = {
+      efforts: ['high'],
+      defaultEffort: 'high',
+      effortMap: { high: { kind: 'effort', param: '__proto__.polluted', value: 'yes' } },
+    };
+    t.db.write((tx) =>
+      tx.conn
+        .prepare(
+          'INSERT INTO model_overrides (catalogue_key, patch_json, updated_at) VALUES (?, ?, 0)',
+        )
+        .run('anthropic/sonnet', JSON.stringify(patch)),
+    );
+    const profile = module.api.profile({ modelId: `${PRV}:sonnet` });
+    expect(profile.efforts).toEqual([]);
+    const call = module.effort.native({ ...profile, ...patch } as ModelProfile, 'high');
+    expect(call.providerOptions).toEqual({});
+    expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
+    expect(
+      syncCode(() =>
+        module.api.setModelOverride({
+          catalogueKey: 'anthropic/sonnet',
+          patch: patch as unknown as Parameters<typeof module.api.setModelOverride>[0]['patch'],
+        }),
+      ),
+    ).not.toBe('returned');
+    expect(({} as Record<string, unknown>)['polluted']).toBeUndefined();
+  });
+
   it('appends a user price rule that wins, and rejects tiers out of order', () => {
     const { module, events } = harness();
     const rule = { base: { input: 2_000_000, output: 9_000_000 }, currency: 'USD' as const };
@@ -311,6 +352,71 @@ describe('catalogue procedures (L04 §3)', () => {
         module.api.setPriceOverride({ catalogueKey: 'anthropic/sonnet', rule: { ...rule, tiers } }),
       ),
     ).toBe('provider.override_invalid');
+  });
+});
+
+describe('catalogue overrides: keys and retries', () => {
+  const rule = { base: { input: 2_000_000, output: 9_000_000 }, currency: 'USD' as const };
+  const count = (t: MigratedTestDb, key: string) =>
+    t.db.conn
+      .prepare('SELECT count(*) FROM price_rules WHERE catalogue_key = ?')
+      .pluck()
+      .get(key) as number;
+
+  it('L04 §3: an override for a key neither the catalogue nor a model row knows is refused', () => {
+    const { t, module } = harness();
+    const typo = 'anthropic/sonet';
+    expect(syncCode(() => module.api.setPriceOverride({ catalogueKey: typo, rule }))).toBe(
+      'provider.override_invalid',
+    );
+    expect(
+      syncCode(() => module.api.setModelOverride({ catalogueKey: typo, patch: { code: true } })),
+    ).toBe('provider.override_invalid');
+    expect(count(t, typo)).toBe(0);
+    expect(t.db.conn.prepare('SELECT count(*) FROM model_overrides').pluck().get()).toBe(0);
+    // A key a model row still carries after the catalogue dropped it stays editable.
+    expect(
+      module.api.setPriceOverride({ catalogueKey: 'anthropic/retired', rule }).value.version,
+    ).toBe(1);
+  });
+
+  it('L04 §2.5: a retried price override with the same rule appends no new version', () => {
+    const { t, module, events } = harness();
+    const first = module.api.setPriceOverride({ catalogueKey: 'anthropic/sonnet', rule });
+    const emitted = events.length;
+    const head = t.feed.head();
+    const again = module.api.setPriceOverride({
+      catalogueKey: 'anthropic/sonnet',
+      rule: { currency: 'USD', base: { output: 9_000_000, input: 2_000_000 } },
+    });
+    expect(again.value).toEqual(first.value);
+    expect(again.changeSeq).toBe(head);
+    expect(events.length).toBe(emitted);
+    expect(count(t, 'anthropic/sonnet')).toBe(2);
+    const changed = module.api.setPriceOverride({
+      catalogueKey: 'anthropic/sonnet',
+      rule: { ...rule, base: { ...rule.base, input: 3_000_000 } },
+    });
+    expect(changed.value.version).toBe(3);
+  });
+
+  it('names the reason a price override is refused', () => {
+    const { module } = harness();
+    const key = 'anthropic/sonnet';
+    const tiers = [
+      { aboveTokens: 200_000, price: { input: 1 } },
+      { aboveTokens: 100_000, price: { input: 1 } },
+    ];
+    const unordered = syncDetail(() =>
+      module.api.setPriceOverride({ catalogueKey: key, rule: { ...rule, tiers } }),
+    );
+    const invalid = syncDetail(() =>
+      module.api.setPriceOverride({
+        catalogueKey: key,
+        rule: { ...rule, base: { input: -1, output: 1 } },
+      }),
+    );
+    expect(unordered).not.toEqual(invalid);
   });
 });
 

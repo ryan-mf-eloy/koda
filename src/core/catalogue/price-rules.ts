@@ -49,6 +49,8 @@ function toVersion(row: Row): PriceRuleVersion | null {
 }
 
 export interface PriceRuleStore extends PriceRules {
+  /** The newest `user` version of `key`, if any. */
+  lastUser(key: string): PriceRuleVersion | null;
   /** Appends version n+1 of `key` (version 1 at `effective_from = 0`). */
   append(
     tx: WriteTx,
@@ -82,6 +84,10 @@ export function createPriceRuleStore(deps: {
     `SELECT rule_json FROM price_rules WHERE catalogue_key = ? AND source = 'models.dev'
      ORDER BY version DESC LIMIT 1`,
   );
+  const lastUser = db.conn.prepare<[string], Row>(
+    `SELECT id, version, effective_from, source, rule_json FROM price_rules
+     WHERE catalogue_key = ? AND source = 'user' ORDER BY version DESC LIMIT 1`,
+  );
   const maxVersion = db.conn.prepare<[string], { v: number | null }>(
     'SELECT MAX(version) AS v FROM price_rules WHERE catalogue_key = ?',
   );
@@ -108,6 +114,10 @@ export function createPriceRuleStore(deps: {
   return {
     priceRuleAt,
     current: (key) => priceRuleAt(key, clock.now()),
+    lastUser(key) {
+      const row = lastUser.get(key);
+      return row ? toVersion(row) : null;
+    },
     append,
     syncCatalogue(tx, entries) {
       const added: { id: Id<'prr'>; version: number; key: string }[] = [];

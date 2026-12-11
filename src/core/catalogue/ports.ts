@@ -141,6 +141,8 @@ export interface ModelDirectory {
   /** The connection `providers.catalogue` shows a brand's models under (the seeded row), if any. */
   brandConnection(brand: ProviderBrand): Id<'prv'> | null;
   model(modelId: string): ModelRowInfo | undefined;
+  /** Whether a `models` row carries `catalogueKey` (an override may outlive a catalogue entry). */
+  hasCatalogueKey(catalogueKey: string): boolean;
 }
 
 export type CatalogueFetchResult =

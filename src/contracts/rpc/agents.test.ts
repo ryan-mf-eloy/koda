@@ -132,6 +132,7 @@ describe('agents.update accessFor (L10 §3.2, L09 §3.2, L01 AC 26)', () => {
     fallbackAllowCrossing: false,
     tools: [{ integrationId: 'github', access: 'read', requiresApproval: true }],
     modelChangeCrosses: false,
+    fallbackChangeCrosses: false,
   };
   const access = (patch: unknown, row: AgentAccessRow | undefined = stored) =>
     agentUpdateAccess(UpdateInputSchema.parse({ id: AGENT, rev: 1, patch }), row);
@@ -160,6 +161,23 @@ describe('agents.update accessFor (L10 §3.2, L09 §3.2, L01 AC 26)', () => {
     ]) {
       expect(access(patch), JSON.stringify(patch)).toBe('local-only');
     }
+  });
+
+  it('re-pointing a crossing-consented fallback across a boundary is local-only (L04 §7)', () => {
+    const consented = { ...stored, fallbackAllowCrossing: true, fallbackChangeCrosses: true };
+    const target = `prv_${ULID}:other-model`;
+    expect(access({ fallbackModelId: target }, consented)).toBe('local-only');
+    // Not crossing, no consent stored, or the consent dropped in the same patch: no widening.
+    expect(
+      access({ fallbackModelId: target }, { ...consented, fallbackChangeCrosses: false }),
+    ).toBe('remote-allowed');
+    expect(
+      access({ fallbackModelId: target }, { ...consented, fallbackAllowCrossing: false }),
+    ).toBe('remote-allowed');
+    expect(access({ fallbackModelId: target, fallbackAllowCrossing: false }, consented)).toBe(
+      'remote-allowed',
+    );
+    expect(access({ fallbackModelId: null }, consented)).toBe('remote-allowed');
   });
 
   it('narrowing and neutral patches stay remote-allowed', () => {

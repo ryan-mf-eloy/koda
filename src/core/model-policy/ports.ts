@@ -123,7 +123,11 @@ export interface ModelPolicy {
 export interface DefaultsHooks {
   /** §5.8: `chat`/`coding` on the connection re-resolve by the chain; `fast`/`title` become null. */
   onConnectionRemoved(tx: WriteTx, connectionId: string, principal: Principal): void;
-  /** R99: an unset `chat`/`coding` becomes the connection's first enabled flagship (else model). */
+  /**
+   * R99: an unset `chat`/`coding` becomes the connection's first enabled flagship (else model).
+   * Called at the first sync of a connected connection, and again when a model is enabled on, or
+   * a test passes for, a connected connection (§5.8); roles already set are never changed.
+   */
   onFirstConnected(tx: WriteTx, connectionId: string, principal: Principal): void;
   /** §5.8: a `fast`/`title` default naming a model now disabled or unavailable becomes null. */
   onModelsWithdrawn(tx: WriteTx, modelIds: readonly string[], principal: Principal): void;
@@ -181,4 +185,5 @@ export interface PolicyModelCatalog {
 /** The engine's `ModelCheck` (L06 §3 `model.unavailable`). */
 export interface PolicyModelCheck {
   isAvailable(modelId: string, connectionId: string | null): boolean;
+  hasConnection(connectionId: string): boolean;
 }

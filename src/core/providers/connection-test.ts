@@ -8,7 +8,7 @@ import { KodaError, isKodaError } from '../kernel';
 import { requireConnection } from './connections';
 import { emitStored, providersChange, type ProvidersContext } from './context';
 import type { NetTarget, ProbeResult } from './ports';
-import { afterTest, outcomeOf, watchStatus, type TestOutcome } from './status';
+import { afterTest, outcomeOf, statusOf, watchStatus, type TestOutcome } from './status';
 import { targetOf } from './sync';
 import { checkBaseUrl } from './urls';
 import { applyOpenRouterKey } from './usage-windows';
@@ -146,6 +146,10 @@ function record(
         cred.id,
       );
     if (result.ok) ctx.boot.okThisBoot.add(cred.id);
+    // R99: a passing test may connect a connection first synced while it was not connected.
+    if (result.ok && statusOf(ctx, cred.connection_id) === 'connected') {
+      ctx.defaults.onFirstConnected(tx, cred.connection_id, principal);
+    }
     const failed = next === 'error' || next === 'signed-out';
     if (failed && next !== cred.status && !result.ok) {
       emitStored(

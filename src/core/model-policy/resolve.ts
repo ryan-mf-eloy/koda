@@ -46,7 +46,9 @@ export function firstFlagship(
     if (connection.id === exclude || connection.status !== 'connected') continue;
     const found = dir
       ?.models(connection.id)
-      .find((m) => m.tier === 'flagship' && qualifies(m, role) && usableModel(dir, m.id) === m);
+      .find(
+        (m) => m.tier === 'flagship' && qualifies(m, role) && usableModel(dir, m.id) !== undefined,
+      );
     if (found) return found;
   }
   return undefined;

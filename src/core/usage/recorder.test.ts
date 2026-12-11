@@ -199,4 +199,30 @@ describe('record: normalising and estimates', () => {
     );
     expect(JSON.parse(r.tool_fees_json)).toEqual({ web_search: 2, code_execution_seconds: 1.5 });
   });
+
+  it('L21 §5.2: an absurd seconds fee is clamped, not a RangeError from the cost arithmetic', () => {
+    h = usageHarness();
+    h.prices.add(MODEL, {
+      ...flatRule(1_000_000, 1_000_000),
+      toolFees: { code_execution: { perHourMicro: 50_000 } },
+    });
+    const id = record({ toolFees: { code_execution_seconds: Number.MAX_VALUE } }).usageEventId;
+    expect(JSON.parse(row(id).tool_fees_json)).toEqual({});
+    expect(row(id).cost_source).toBe('computed');
+  });
+
+  it('L21 §5.2: a time past the Date range is refused at validation, not stored', () => {
+    h = usageHarness();
+    for (const over of [{ at: 9e15 }, { startedAt: 9e15 }]) {
+      const error = (() => {
+        try {
+          record(over);
+        } catch (e) {
+          return e;
+        }
+      })();
+      expect(isKodaError(error) && error.code).toBe('core.internal');
+    }
+    expect(count('usage_events')).toBe(0);
+  });
 });

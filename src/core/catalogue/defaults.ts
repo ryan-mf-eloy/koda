@@ -12,6 +12,7 @@ import type { CatalogueFetch, ModelDirectory, Resources } from './ports';
 /** No provider rows yet (package B): `providers.catalogue` lists nothing, `profile` finds nothing. */
 export const noModelDirectory: ModelDirectory = {
   brandConnection: () => null,
+  hasCatalogueKey: () => false,
   model: () => undefined,
 };
 

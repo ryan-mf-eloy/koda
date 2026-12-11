@@ -95,6 +95,9 @@ const TopLevelSchema = z.record(z.string(), z.unknown());
 /** Kinds a profile can hold (L04 §2.6). */
 const KINDS = new Set(['chat', 'embedding', 'transcription', 'speech']);
 
+/** Reads only `type`, leniently, to skip unmapped kinds before the full schema. */
+const KindProbe = z.object({ type: z.string().optional() });
+
 export interface ParsedProvider {
   id: string;
   models: readonly ModelsDevModel[];
@@ -126,6 +129,10 @@ export function parseModelsDev(json: unknown): ParseOutcome {
     if (!provider.success) return { ok: false, detail: issuePaths(provider.error, id) };
     const models: ModelsDevModel[] = [];
     for (const [key, value] of Object.entries(provider.data.models)) {
+      // A kind Koda does not map (image, video, reranking…) is skipped before validation, so its
+      // shape cannot reject the body; an entry whose `type` is not a string is validated as usual.
+      const kind = KindProbe.safeParse(value);
+      if (kind.success && kind.data.type !== undefined && !KINDS.has(kind.data.type)) continue;
       const model = ModelsDevModelSchema.safeParse(value);
       if (!model.success) return { ok: false, detail: issuePaths(model.error, `${id}.${key}`) };
       if (KINDS.has(model.data.type ?? 'chat')) models.push(model.data);

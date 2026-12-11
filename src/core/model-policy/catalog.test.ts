@@ -18,9 +18,13 @@ describe("agents' ModelCatalog and the engine's ModelCheck (L10 §6, L06 §3)", 
     h.dir.addConnection(OPENAI);
     const gpt = h.dir.addModel(OPENAI, 'gpt-5');
     const old = h.dir.addModel(OPENAI, 'gpt-4', { available: false });
+    const off = h.dir.addModel(OPENAI, 'gpt-5-pro', { enabled: false });
     const { catalog } = parts(h);
     expect(catalog.status(OPENAI, gpt)).toBe('ok');
     expect(catalog.status(OPENAI, old)).toBe('missing');
+    // A model the user disabled cannot be called (§5.8 `usableModel`): not `ok`.
+    expect(catalog.status(OPENAI, off)).toBe('missing');
+    expect(catalog.isModelAvailable(off, OPENAI)).toBe(false);
     expect(catalog.status(OPENAI, model(OPENAI, 'none'))).toBe('missing');
     // A model id that is not on the agent's provider is not that provider's model.
     expect(catalog.status(ANTHROPIC, gpt)).toBe('missing');
@@ -41,13 +45,15 @@ describe("agents' ModelCatalog and the engine's ModelCheck (L10 §6, L06 §3)", 
     expect(catalog.status(OPENAI, mini)).toBe('ok');
   });
 
-  it('L06 model.unavailable: the check refuses an unknown, unlisted or disconnected model, or one on another connection', () => {
+  it('L06 model.unavailable: the check refuses an unknown, unlisted, disabled or disconnected model, or one on another connection', () => {
     h = policyHarness();
     h.dir.addConnection(OPENAI);
     h.dir.addConnection(ANTHROPIC, { status: 'disconnected', source: null });
     const gpt = h.dir.addModel(OPENAI, 'gpt-5');
     const opus = h.dir.addModel(ANTHROPIC, 'opus');
+    const off = h.dir.addModel(OPENAI, 'gpt-5-pro', { enabled: false });
     const { modelCheck } = parts(h);
+    expect(modelCheck.isAvailable(off, OPENAI)).toBe(false);
     expect(modelCheck.isAvailable(gpt, null)).toBe(true);
     expect(modelCheck.isAvailable(gpt, OPENAI)).toBe(true);
     expect(modelCheck.isAvailable(gpt, ANTHROPIC)).toBe(false);

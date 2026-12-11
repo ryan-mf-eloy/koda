@@ -93,11 +93,14 @@ export const UsageCountsSchema = z.strictObject({
 });
 export type UsageCounts = z.infer<typeof UsageCountsSchema>;
 
+/** The largest time value a JavaScript `Date` holds (ECMA-262 §21.4.1.1). */
+const MAX_DATE_MS = 8_640_000_000_000_000;
+
 /** L21 §3 `record(event: UsageEventInput)`. Cost columns are computed by the recorder (§5.3). */
 export const UsageEventInputSchema = z.strictObject({
-  /** ms, start and end of the call or turn. */
-  startedAt: z.number().int().min(0),
-  at: z.number().int().min(0),
+  /** ms, start and end of the call or turn; at most the last instant a `Date` can hold. */
+  startedAt: z.number().int().min(0).max(MAX_DATE_MS),
+  at: z.number().int().min(0).max(MAX_DATE_MS),
   /** `<run or job id>:<step>:<attempt>:<model_slug>:<report_seq>` (L21 §5.2). */
   idempotencyKey: z.string().min(1).max(512),
   purpose: UsagePurposeSchema,

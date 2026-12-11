@@ -68,7 +68,7 @@ export function createModelPolicy(deps: ModelPolicyDeps): ModelPolicyModule {
     service: createService({ db, feed, store, dir, agents }),
     policy,
     hooks: createHooks({ ...resolveDeps(null), store }),
-    accessLoader: createAccessLoader(dir, defaults),
+    accessLoader: createAccessLoader(resolveDeps(null)),
     catalog: dir ? createCatalog({ ...resolveDeps(null), dir }) : undefined,
     modelCheck: dir ? createModelCheck(dir) : undefined,
   };

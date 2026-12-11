@@ -1,20 +1,54 @@
 /**
  * `pnpm catalogue:update` (L04 §5.3, R100; M2 breakdown §2.6, §6 Q4): downloads models.dev, keeps
  * the providers of the catalogue brand map (`src/contracts/providers/brands.ts`) and the fields the
- * Core reads, checks the shape, and writes `resources/catalogue.json.gz`, which is committed. Run by
+ * Core reads, validates the result with the Core's schema, and writes `resources/catalogue.json.gz`, which is committed. Run by
  * hand, never in CI; CI validates the committed file offline (`src/core/catalogue/snapshot.test.ts`
  * parses it with the Core's own schema).
  *
  *   node --experimental-strip-types scripts/catalogue.ts                  # download and write
  *   node --experimental-strip-types scripts/catalogue.ts --from api.json  # build from a saved copy
  *
- * Node built-ins only (and the brand table, which imports nothing), so it runs without a build.
+ * Runs without a build: Node built-ins, the brand table and, through a resolve hook, the Core's
+ * own `parseModelsDev`, which must accept the filtered body before anything is written.
  * The download honours `HTTPS_PROXY` only where Node's `fetch` does; `--from` covers the rest.
  */
+import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
+import { registerHooks } from 'node:module';
 import { resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
+import type * as ModelsDev from '../src/core/catalogue/models-dev.ts';
 import { BRANDS, CATALOGUE_URL, PROVIDER_BRANDS } from '../src/contracts/providers/brands.ts';
+
+type ModelsDevModule = typeof ModelsDev;
+
+const SRC = resolve(import.meta.dirname, '../src');
+
+/**
+ * Lets Node load the Core's own parser (`src/core/catalogue/models-dev.ts`) without a build: the
+ * `@koda/contracts/*` alias maps to `src/contracts/*.ts`, and an extensionless relative import
+ * inside `src/` gets `.ts` (or `/index.ts`). Nothing outside `src/` is redirected.
+ */
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    const tsFile = (base: string) =>
+      [`${base}.ts`, resolve(base, 'index.ts')].find((candidate) => existsSync(candidate));
+    if (specifier.startsWith('@koda/contracts/')) {
+      const file = tsFile(resolve(SRC, 'contracts', specifier.slice('@koda/contracts/'.length)));
+      if (file) return { url: pathToFileURL(file).href, shortCircuit: true };
+    }
+    const parent = context.parentURL;
+    if (specifier.startsWith('.') && parent?.startsWith('file:')) {
+      const from = fileURLToPath(parent);
+      if (from.startsWith(SRC) && !/\.[cm]?[jt]s$/.test(specifier)) {
+        const file = tsFile(resolve(from, '..', specifier));
+        if (file) return { url: pathToFileURL(file).href, shortCircuit: true };
+      }
+    }
+    return nextResolve(specifier, context);
+  },
+});
 
 const ROOT = resolve(import.meta.dirname, '..');
 const OUT = resolve(ROOT, 'resources/catalogue.json.gz');
@@ -108,6 +142,10 @@ function filter(api: unknown): Json {
 const text = await source();
 if (Buffer.byteLength(text) > MAX_BODY_BYTES) fail('the body is larger than 25 MB');
 const filtered = filter(JSON.parse(text));
+// L04 §5.3: the Core's own schema decides; a body it would reject is never written.
+const { parseModelsDev } = (await import('../src/core/catalogue/models-dev.ts')) as ModelsDevModule;
+const parsed = parseModelsDev(filtered);
+if (!parsed.ok) fail(`the Core's schema rejects the snapshot at ${parsed.detail}`);
 const gz = gzipSync(Buffer.from(JSON.stringify(filtered)), { level: 9 });
 if (gz.byteLength > BUDGET_BYTES)
   fail(`snapshot is ${gz.byteLength} bytes, over the 600 KB budget`);

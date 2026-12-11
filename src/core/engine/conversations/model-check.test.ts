@@ -18,13 +18,15 @@ let checked: [string, string | null][];
 let engine: ReturnType<typeof createConversations>['service'];
 let directory: ReturnType<typeof fakeAgentDirectory>;
 
-/** Serves GPT on OpenAI only. */
+/** Serves GPT on OpenAI only; knows the OpenAI and Anthropic connections. */
 const models: ModelCheck = {
   isAvailable(modelId, connectionId) {
     checked.push([modelId, connectionId]);
     return modelId === GPT && (connectionId === null || connectionId === OPENAI);
   },
+  hasConnection: (connectionId) => connectionId === OPENAI || connectionId === ANTHROPIC,
 };
+const UNKNOWN = 'prv_01JF000000000000000000000Z';
 
 function open(withCheck: boolean) {
   directory = fakeAgentDirectory(t.db, t.ids);
@@ -84,6 +86,43 @@ describe('conversations.update model.unavailable (L06 §3)', () => {
     );
     expect(error.code).toBe('model.unavailable');
     expect(checked.at(-1)).toEqual([GPT, ANTHROPIC]);
+  });
+
+  it('a connection change with no model in force must name a connection L04 knows', () => {
+    open(true);
+    const dm = engine.openDm(directory.add('Ada')).conversation;
+    const error = refused(() =>
+      engine.update({ id: dm.id, providerConnectionId: UNKNOWN }, 'local-desktop'),
+    );
+    expect(error.code).toBe('model.unavailable');
+    expect(engine.get(dm.id)).toMatchObject({ providerConnectionId: null, rev: 1 });
+    const ok = engine.update({ id: dm.id, providerConnectionId: ANTHROPIC }, 'local-desktop');
+    expect(ok.value.providerConnectionId).toBe(ANTHROPIC);
+    expect(
+      engine.update({ id: dm.id, providerConnectionId: null }, 'local-desktop').value,
+    ).toMatchObject({ providerConnectionId: null });
+  });
+
+  it('the access row names the connection of the model in force and of the lead agent', () => {
+    open(true);
+    const ada = directory.add('Ada');
+    directory.setModel(ada, ANTHROPIC, `${ANTHROPIC}:opus`);
+    const dm = engine.openDm(ada).conversation;
+    expect(engine.updateAccessRow(dm.id)).toMatchObject({
+      modelConnectionId: ANTHROPIC,
+      inheritedModelConnectionId: ANTHROPIC,
+    });
+    engine.update({ id: dm.id, modelId: GPT }, 'local-desktop');
+    expect(engine.updateAccessRow(dm.id)).toMatchObject({
+      modelConnectionId: OPENAI,
+      inheritedModelConnectionId: ANTHROPIC,
+    });
+    directory.setModel(ada, null, null);
+    engine.update({ id: dm.id, modelId: null }, 'local-desktop');
+    expect(engine.updateAccessRow(dm.id)).toMatchObject({
+      modelConnectionId: null,
+      inheritedModelConnectionId: null,
+    });
   });
 
   it('without L04 composed nothing is checked (the M1 behaviour)', () => {

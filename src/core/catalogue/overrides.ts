@@ -17,6 +17,11 @@ export const KodaOverridesSchema = z.strictObject({
   version: z.literal(1),
   /** Applied to every model of a models.dev provider, before the per-model patches. */
   providers: PatchMap.default({}),
+  /**
+   * Per models.dev `family` (e.g. `claude-sonnet`), on any provider that serves it, after the
+   * provider patch: how a model family behaves on the wire (breakpoint caching) whoever hosts it.
+   */
+  families: PatchMap.default({}),
   /** Per catalogue key. */
   models: z.record(CatalogueKeySchema, ModelProfilePatchSchema).default({}),
   /** `<provider>/<alias slug>` → catalogue key (L04 §5.4 step 2 "known alias"). */
@@ -27,6 +32,7 @@ export type KodaOverrides = z.infer<typeof KodaOverridesSchema>;
 export const NO_KODA_OVERRIDES: KodaOverrides = {
   version: 1,
   providers: {},
+  families: {},
   models: {},
   aliases: {},
 };

@@ -12,9 +12,12 @@ const settle = async () => {
   for (let i = 0; i < 5; i += 1) await new Promise<void>((resolve) => setImmediate(resolve));
 };
 
-function setup(outcomes: boolean[]) {
+function setup(outcomes: boolean[], failedToday = 0) {
   const k = testKernel(Date.UTC(2026, 0, 1, 6));
   const store = new Map<string, JsonValue>();
+  if (failedToday > 0) {
+    store.set(META_FAILURES, { day: utcDay(k.clock.now()), count: failedToday });
+  }
   const meta: KernelMeta = {
     get: (key) => store.get(key),
     set: (_tx, key, value) => void store.set(key, value),
@@ -75,6 +78,19 @@ describe('catalogue refresh schedule (L04 §5.3)', () => {
     expect(calls).toHaveLength(3);
     await advance(k, 24 * HOUR);
     expect(calls).toHaveLength(4);
+    scheduler.stop();
+  });
+
+  it('keeps the 3-failures-per-UTC-day cap across a restart', async () => {
+    // A Core restarted after today's third failure: no try at boot + 60 s.
+    const { k, scheduler, calls } = setup([true], 3);
+    scheduler.start();
+    await advance(k, FIRST_REFRESH_DELAY_MS);
+    await advance(k, RETRY_DELAY_MS);
+    expect(calls).toHaveLength(0);
+    // The regular interval (24 h) is later than the next UTC day (18 h away): it waits for it.
+    await advance(k, 24 * HOUR - RETRY_DELAY_MS);
+    expect(calls).toHaveLength(1);
     scheduler.stop();
   });
 

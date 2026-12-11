@@ -48,14 +48,15 @@ describe('providers.defaults and the setters (L04 §5.8, §5.9, §2.9)', () => {
     expect(h.changes()).toHaveLength(1);
   });
 
-  it('L06/L04 §6: setDefault refuses with model.unavailable a model with no row, not available or on a disconnected connection', () => {
+  it('L06/L04 §6: setDefault refuses with model.unavailable a model with no row, not available, not enabled or on a disconnected connection', () => {
     h = policyHarness();
     h.dir.addConnection(OPENAI);
     h.dir.addConnection(OLLAMA, { status: 'error', source: 'local' });
     const gone = h.dir.addModel(OPENAI, 'gpt-4', { available: false });
     const down = h.dir.addModel(OLLAMA, 'llama3');
     const embed = h.dir.addModel(OPENAI, 'embed', { kind: 'embedding' });
-    for (const modelId of [model(OPENAI, 'nope'), gone, down, embed]) {
+    const off = h.dir.addModel(OPENAI, 'gpt-5-pro', { enabled: false });
+    for (const modelId of [model(OPENAI, 'nope'), gone, down, embed, off]) {
       expect(code(() => h.module.service.setDefault({ role: 'coding', modelId }, LOCAL))).toBe(
         'model.unavailable',
       );
@@ -77,22 +78,39 @@ describe('providers.defaults and the setters (L04 §5.8, §5.9, §2.9)', () => {
     );
   });
 
-  it('setFallback stores the model, the switch and the consent; allowCrossing absent keeps it', () => {
+  it('setFallback stores the model, the switch and the consent; allowCrossing absent keeps it for the same provider only', () => {
     h = policyHarness();
     h.dir.addConnection(OPENAI);
+    h.dir.addConnection(OLLAMA, { source: 'local' });
     const gpt = h.dir.addModel(OPENAI, 'gpt-5');
+    const mini = h.dir.addModel(OPENAI, 'gpt-5-mini');
+    const llama = h.dir.addModel(OLLAMA, 'llama3');
     let value = h.module.service.setFallback(
       { modelId: gpt, enabled: true, allowCrossing: true },
       LOCAL,
     ).value;
     expect(value.fallback).toEqual({ modelId: gpt, enabled: true, allowCrossing: true });
+    // Another model of the same connection: the consent named that provider and still holds.
+    value = h.module.service.setFallback({ modelId: mini, enabled: true }, LOCAL).value;
+    expect(value.fallback).toEqual({ modelId: mini, enabled: true, allowCrossing: true });
+    // §5.9: the consent was given for one provider; another provider (or none) drops it.
+    value = h.module.service.setFallback({ modelId: llama, enabled: true }, LOCAL).value;
+    expect(value.fallback).toEqual({ modelId: llama, enabled: true, allowCrossing: false });
+    h.module.service.setFallback({ modelId: llama, enabled: true, allowCrossing: true }, LOCAL);
     value = h.module.service.setFallback({ modelId: null, enabled: false }, LOCAL).value;
-    expect(value.fallback).toEqual({ modelId: null, enabled: false, allowCrossing: true });
+    expect(value.fallback).toEqual({ modelId: null, enabled: false, allowCrossing: false });
+    value = h.module.service.setFallback({ modelId: gpt, enabled: true }, LOCAL).value;
+    expect(value.fallback.allowCrossing).toBe(false);
     expect(
       code(() =>
         h.module.service.setFallback({ modelId: model(OPENAI, 'x'), enabled: true }, LOCAL),
       ),
     ).toBe('model.unavailable');
+    // L10 §5.1: a model the user never enabled is not a choice.
+    const off = h.dir.addModel(OPENAI, 'gpt-5-pro', { enabled: false });
+    expect(code(() => h.module.service.setFallback({ modelId: off, enabled: true }, LOCAL))).toBe(
+      'model.unavailable',
+    );
     // The fallback is not a role: no `provider.defaults_changed`.
     expect(h.changes()).toEqual([]);
   });

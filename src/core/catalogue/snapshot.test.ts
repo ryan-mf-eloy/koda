@@ -56,6 +56,63 @@ describe('the committed catalogue snapshot', () => {
     }
   });
 
+  it('L21 §5.3 / AGENTS rule 12: a model offers a 1h cache only with a 1h write price, and explicit caching only where the overrides say so', () => {
+    const koda = parseKodaOverrides(read('models.overrides.json'));
+    if (!koda) throw new Error('invalid overrides file');
+    const merged = (key: string) => {
+      const entry = parsed.entries.get(key);
+      if (!entry) throw new Error(`no ${key}`);
+      const outcome = mergeProfile({
+        brand: brandOfProvider(entry.provider),
+        slug: entry.slug,
+        local: false,
+        bundled: entry,
+        koda: [
+          koda.providers[entry.provider],
+          entry.fields.family === undefined ? undefined : koda.families[entry.fields.family],
+          koda.models[key],
+        ],
+        outputPriceMicro: entry.price?.base.output ?? null,
+      });
+      if (!outcome.ok) throw new Error(`${key}: ${outcome.detail}`);
+      return { entry, profile: outcome.profile };
+    };
+    for (const key of parsed.entries.keys()) {
+      const { entry, profile } = merged(key);
+      // A 1h write would be priced at the 5m rate and labelled `computed` (L21 §5.3 step 3).
+      if (profile.cacheTtls.includes('1h')) {
+        expect(entry.price?.base.cacheWrite1h, key).toBeDefined();
+      }
+      if (profile.promptCaching === 'explicit') {
+        const family = entry.fields.family;
+        const named = [
+          koda.providers[entry.provider],
+          family === undefined ? undefined : koda.families[family],
+          koda.models[key],
+        ].some((patch) => patch?.promptCaching === 'explicit');
+        expect(named, key).toBe(true);
+      }
+    }
+    // OpenAI caches by itself even though models.dev lists a cache-write price.
+    const gpt = [...parsed.entries.keys()].find((key) => key.startsWith('openai/gpt-5'));
+    if (!gpt) throw new Error('no openai/gpt-5 model in the snapshot');
+    if (parsed.entries.get(gpt)?.price?.base.cacheRead !== undefined) {
+      expect(merged(gpt).profile.promptCaching).toBe('automatic');
+    }
+    const claude = [...parsed.entries.keys()].find((key) => key.startsWith('anthropic/'));
+    if (!claude) throw new Error('no anthropic model in the snapshot');
+    expect(merged(claude).profile).toMatchObject({ promptCaching: 'explicit', cacheTtls: ['5m'] });
+    const routed = [...parsed.entries.keys()].find((key) =>
+      key.startsWith('openrouter/anthropic/'),
+    );
+    if (routed !== undefined) {
+      expect(merged(routed).profile).toMatchObject({
+        promptCaching: 'explicit',
+        cacheTtls: ['5m'],
+      });
+    }
+  });
+
   it('ships a valid Koda overrides file and plans file', () => {
     expect(parseKodaOverrides(read('models.overrides.json'))).toBeDefined();
     expect(parsePlans(read('plans.json')).length).toBeGreaterThan(0);

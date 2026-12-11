@@ -40,16 +40,22 @@ export interface FakeDirectory extends PolicyDirectory {
   removeConnection(id: string): void;
 }
 
+const copy = <T extends object>(value: T | undefined): T | undefined =>
+  value === undefined ? undefined : { ...value };
+
 export function fakeDirectory(): FakeDirectory {
   const connections = new Map<string, DirectoryConnection>();
   const credentials = new Map<string, DirectoryCredential>();
   const models = new Map<string, DirectoryModel>();
   return {
-    connections: () => [...connections.values()],
-    connection: (id) => connections.get(id),
-    model: (id) => models.get(id),
-    models: (connectionId) => [...models.values()].filter((m) => m.connectionId === connectionId),
-    credential: (id) => credentials.get(id),
+    // Fresh objects per read, as the real adapter (`policyDirectoryOf`) builds them: nothing may
+    // rely on two reads of one row being the same object.
+    connections: () => [...connections.values()].map((c) => ({ ...c })),
+    connection: (id) => copy(connections.get(id)),
+    model: (id) => copy(models.get(id)),
+    models: (connectionId) =>
+      [...models.values()].filter((m) => m.connectionId === connectionId).map((m) => ({ ...m })),
+    credential: (id) => copy(credentials.get(id)),
     addConnection(id, opts = {}) {
       connections.set(id, {
         id,

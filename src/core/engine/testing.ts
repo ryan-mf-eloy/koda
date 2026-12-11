@@ -13,6 +13,8 @@ export interface FakeAgentDirectory extends AgentDirectory {
   /** Adds an agent: a minimal `agents` row (the conversations FK needs it) and its directory entry. */
   add(name: string, permissionMode?: PermissionMode): Id<'agt'>;
   rename(id: string, name: string): void;
+  /** Sets the agent's model choice (L10 §2 `provider_id`, `model_id`). */
+  setModel(id: string, providerId: string | null, modelId: string | null): void;
 }
 
 export function fakeAgentDirectory(db: Db, ids: IdGenerator): FakeAgentDirectory {
@@ -38,6 +40,10 @@ export function fakeAgentDirectory(db: Db, ids: IdGenerator): FakeAgentDirectory
     rename(id, name) {
       const agent = agents.get(id);
       if (agent) agents.set(id, { ...agent, name });
+    },
+    setModel(id, providerId, modelId) {
+      const agent = agents.get(id);
+      if (agent) agents.set(id, { ...agent, providerId, modelId });
     },
   };
 }
