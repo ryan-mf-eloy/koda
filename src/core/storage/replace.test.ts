@@ -349,18 +349,18 @@ describe('one replacement at a time (L02 §4.4; review M1 #7)', () => {
     return { a, g, backupId, done };
   }
 
-  it('a restore while an import runs, or while its marker waits, fails db.busy', async () => {
+  it('a restore while an import runs, or while its marker waits, fails storage.busy (not retryable)', async () => {
     const { a, g, backupId, done } = await heldImport();
     const during = await a.client.storage
       .restore({ backupId, confirm: 'restore' })
       .catch((e: unknown) => toKodaError(e));
-    expect(during).toMatchObject({ code: 'db.busy' });
+    expect(during).toMatchObject({ code: 'storage.busy', retryable: false });
     g.release();
     expect(await done).toBe('done');
     const after = await a.client.storage
       .restore({ backupId, confirm: 'restore' })
       .catch((e: unknown) => toKodaError(e));
-    expect(after).toMatchObject({ code: 'db.busy' });
+    expect(after).toMatchObject({ code: 'storage.busy', retryable: false });
     expect(a.restarts).toEqual(['import']);
     a.t.close();
     const b = boot(data.path);

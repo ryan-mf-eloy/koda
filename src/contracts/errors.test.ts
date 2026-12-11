@@ -34,6 +34,7 @@ describe('KodaError', () => {
       'core.safe_mode',
       'devattach.refused',
       'storage.invalid_destination',
+      'storage.busy',
       'export.invalid_archive',
       'import.newer_than_app',
       'import.schema_mismatch',

@@ -363,6 +363,7 @@ Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdow
 | `storage.invalid_destination` | no        | export destination inside the data dir or not writable                                                             |
 | `storage.blob_missing`        | no        | blob file absent                                                                                                   |
 | `storage.blob_corrupt`        | no        | blob hash mismatch                                                                                                 |
+| `storage.busy`                | no        | another restore, import or wipe runs, or a committed swap waits for the restart (§4.4)                             |
 | `export.invalid_archive`      | no        | archive failed a §5.10 check (first problems in `params`)                                                          |
 | `import.newer_than_app`       | no        | archive schema head unknown to this binary                                                                         |
 | `import.schema_mismatch`      | no        | archive `sqlite_schema` differs from this binary's schema at that head                                             |
@@ -442,10 +443,10 @@ database is opened: with a marker, it deletes `koda.db-wal`/`-shm`, renames `kod
 `koda.db`, fsyncs the directory and deletes the marker; without one, it deletes any
 `koda.db.next`. "Before the rename" in the table above reads "before the marker" in M1.
 Restore, import and wipe share `koda.db.next` and the marker, so only one runs at a time: a
-restore or an import fails `db.busy` (not retryable) while another replacement runs or while a
-committed marker waits for the restart; a wipe first stops the job runner and waits for the job
+restore or an import fails `storage.busy` (not retryable) while another replacement runs or while
+a committed marker waits for the restart; a wipe first stops the job runner and waits for the job
 in flight (an import or export finishes), then runs alone, and may supersede a committed swap.
-A dedicated `storage.busy` code is an open contract addition (§11). Crash
+`db.busy` stays the foreign-write-lock code of §5.2 (retryable). Crash
 points are injected through the module's `FaultPoint` (`replace.afterStaging`,
 `replace.afterSealing`, `replace.afterRename`).
 
@@ -1376,3 +1377,5 @@ Open:
   and `storage.importAgents`; `source`, `endpoints`, `devicesRevoked` in
   `storage.lastImportReport`; `kernel_meta` keys `vault.unlockAttempts`, `import.lastReport`;
   strings `storage.restore.permissions_reset` (`remote.restore_revokes` is L24's).
+- Settled at the M1 close: error code `storage.busy` (§3.1, not retryable) replaces the interim
+  non-retryable `db.busy` the replacement guard threw (§4.4).

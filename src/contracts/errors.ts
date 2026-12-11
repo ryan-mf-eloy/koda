@@ -45,6 +45,8 @@ export const ERROR_CATALOGUE = {
   'storage.invalid_destination': { retryable: false },
   'storage.blob_missing': { retryable: false },
   'storage.blob_corrupt': { retryable: false },
+  /** Another restore, import or wipe runs, or a committed swap waits for the restart (§4.4). */
+  'storage.busy': { retryable: false },
   'export.invalid_archive': { retryable: false },
   'import.newer_than_app': { retryable: false },
   'import.schema_mismatch': { retryable: false },

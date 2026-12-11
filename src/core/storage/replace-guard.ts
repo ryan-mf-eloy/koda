@@ -13,7 +13,7 @@ import type { StorageLayout } from './layout';
 export type ReplacementOp = 'restore' | 'import' | 'wipe';
 
 export interface ReplacementGuard {
-  /** Fails `db.busy` when `op` could not start now. */
+  /** Fails `storage.busy` when `op` could not start now. */
   check(op: ReplacementOp): void;
   /** The replacement in flight, if any. */
   running(): ReplacementOp | null;
@@ -25,13 +25,10 @@ export function createReplacementGuard(layout: StorageLayout): ReplacementGuard 
   let running: ReplacementOp | null = null;
   const check = (op: ReplacementOp) => {
     if (running !== null) {
-      throw new KodaError('db.busy', { detail: `${running} in progress`, retryable: false });
+      throw new KodaError('storage.busy', { detail: `${running} in progress` });
     }
     if (op !== 'wipe' && existsSync(layout.replaceMarker)) {
-      throw new KodaError('db.busy', {
-        detail: 'a replacement waits for the restart',
-        retryable: false,
-      });
+      throw new KodaError('storage.busy', { detail: 'a replacement waits for the restart' });
     }
   };
   return {
