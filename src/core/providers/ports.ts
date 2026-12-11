@@ -105,6 +105,8 @@ export interface ProviderNet {
   ): Promise<void>;
   /** OpenRouter `GET /api/v1/key` with the key. */
   openRouterKey(target: NetTarget): Promise<OpenRouterKeyInfo>;
+  /** The origin provider-net sends `target`'s key to; the vault secret is bound to it (L04 §7). */
+  keyOrigin(target: NetTarget): string;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -138,10 +140,12 @@ export interface PriceLookup {
 
 /** The three `SecretStore` members this module calls; never `resolve` (that is provider-net's). */
 export interface ProviderSecrets {
+  /** Claims the form's refs for the credential and binds them to `allowedOrigins` (L03 §5.4). */
   claimForm(
     tx: WriteTx,
     formId: string,
     owner: { ownerKind: SecretOwnerKind; ownerId: string },
+    options: { allowedOrigins: readonly string[] },
   ): Record<string, SecretRef>;
   peekForm(formId: string): Record<string, SecretRef>;
   deleteOwned(

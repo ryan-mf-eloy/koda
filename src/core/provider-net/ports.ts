@@ -171,6 +171,12 @@ export interface ProviderNet extends CatalogueFetch {
   languageModel(target: ModelTarget): LanguageModel;
   /** One call, one ledger row (`UsageRecorder.record`), effort applied (M2: connection test). */
   oneShot(input: OneShotInput): Promise<OneShotResult>;
+  /**
+   * The origin a key on this connection is sent to (scheme, host, port of its effective base URL;
+   * a test build's `KODA_TEST_PROVIDER_BASE` included). Providers binds the vault secret to it
+   * (L03 §5.4, L04 §7). Throws `provider.invalid_url` like any call would.
+   */
+  keyOrigin(connection: NetConnection): string;
   /** Drops pooled sockets (Core shutdown). */
   close(): void;
 }

@@ -109,6 +109,7 @@
     "in_use": "Agents still use this. Choose another model for them first.",
     "override_invalid": "Some of the edited values are not valid.",
     "not_local": "Only local servers can download models.",
+    "key_origin_changed": "This provider has a saved API key for its current address. Remove the key, change the address, then enter the key again.",
     "limit_reached": "You have reached the maximum number for this ({{limit}})."
   },
   "rpc": {

@@ -7,7 +7,7 @@ import {
 import type { Principal } from '@koda/contracts/principal';
 import type { CommandResult } from '../db';
 import { KodaError } from '../kernel';
-import { effectiveBaseUrl, requireConnection } from './connections';
+import { effectiveBaseUrl, keyOriginOf, requireConnection } from './connections';
 import { isUniqueViolation, providersChange, type ProvidersContext } from './context';
 import { closePlanPeriod, userPlan, writePlan } from './plans';
 import { watchStatus } from './status';
@@ -52,6 +52,8 @@ export function addCredential(
     if (baseUrl !== null) assertKeyAllowed(baseUrl);
   }
   const formId = input.kind === 'api-key' ? input.secretFormId : undefined;
+  // L03 §5.4, L04 §7: the key is bound in the vault to the one origin it may be sent to.
+  const origin = formId === undefined ? undefined : keyOriginOf(ctx, conn);
   const status = watchStatus(ctx, conn.id);
   try {
     return ctx.db.write((tx) => {
@@ -71,7 +73,12 @@ export function addCredential(
       let masked: string | null = null;
       if (formId !== undefined) {
         const refs = Object.values(
-          ctx.secrets.claimForm(tx, formId, { ownerKind: 'provider', ownerId: id }),
+          ctx.secrets.claimForm(
+            tx,
+            formId,
+            { ownerKind: 'provider', ownerId: id },
+            { allowedOrigins: origin === undefined ? [] : [origin] },
+          ),
         );
         const ref = refs[0];
         if (ref === undefined || refs.length !== 1) {

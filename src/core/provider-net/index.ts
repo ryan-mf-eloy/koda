@@ -16,6 +16,7 @@ import type {
 import { createProbe } from './probe';
 import { createRemote } from './remote';
 import { createSdkFactory, type TestModelFactory } from './sdk';
+import { endpointOf } from './targets';
 import { createTransport, type ProxyConfig } from './transport';
 import { checkBaseUrl } from './url-policy';
 
@@ -106,6 +107,7 @@ export function createProviderNet(deps: ProviderNetDeps): ProviderNet {
     fetchCatalogue: remote.fetchCatalogue,
     languageModel,
     oneShot: createOneShot(oneShotDeps),
+    keyOrigin: (connection) => endpointOf(connection, null, testBase).origin,
     close: () => transport.close(),
   };
 }

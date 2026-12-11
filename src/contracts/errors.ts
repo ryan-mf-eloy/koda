@@ -112,6 +112,8 @@ export const ERROR_CATALOGUE = {
   'provider.in_use': { retryable: false },
   'provider.override_invalid': { retryable: false },
   'provider.not_local': { retryable: false },
+  /** `updateConnection` moving a stored API key to another origin: re-enter the key (L04 §7). */
+  'provider.key_origin_changed': { retryable: false },
   /** A §5.12 cap (connections, credentials, enabled models); `params.limit` names it (R99). */
   'provider.limit_reached': { retryable: false },
   // L10 §3

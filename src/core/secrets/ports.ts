@@ -102,6 +102,11 @@ export interface CoveredChange {
   values?: Record<string, unknown>;
 }
 
+export interface ClaimOptions {
+  /** `allowed_origins` of the claimed refs (exact origins, L03 §5.4); omitted = unchanged. */
+  allowedOrigins?: readonly string[];
+}
+
 export interface ResolveOptions {
   agentId?: string;
   /** The origin the value is about to be sent to (`https://api.example.com`). */
@@ -124,11 +129,15 @@ export interface SecretStore {
     ownerId: string,
     principal: Principal,
   ): number;
-  /** Binds the refs of a submitted `ui` form to their owner (L03 §5.4). */
+  /**
+   * Binds the refs of a submitted `ui` form to their owner (L03 §5.4) and, with
+   * `allowedOrigins`, to the origins the owner sends them to, in the owner's transaction.
+   */
   claimForm(
     tx: WriteTx,
     formId: string,
     owner: { ownerKind: SecretOwnerKind; ownerId: string },
+    options?: ClaimOptions,
   ): Record<string, SecretRef>;
   /** The refs of a submitted `ui` form, without claiming them (provider key test). */
   peekForm(formId: string): Record<string, SecretRef>;

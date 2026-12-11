@@ -115,6 +115,7 @@ function peer(over: Partial<NetPeer> = {}) {
       Promise.resolve([
         { server: 'ollama', brand: 'ollama', baseUrl: 'http://127.0.0.1:11434', models: [] },
       ]),
+    keyOrigin: (connection) => new URL(connection.baseUrl ?? 'https://brand.default').origin,
     pull: (...args: Parameters<NetModule['pull']>) => {
       calls.push(['pull', args[0], args[1]]);
       args[2].onProgress({ status: 'pulling', completedBytes: null, totalBytes: 10 });

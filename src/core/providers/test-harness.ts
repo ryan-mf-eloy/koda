@@ -40,18 +40,21 @@ export function fakeVault() {
   const forms = new Map<string, string>();
   const values = new Map<string, string>();
   const owners = new Map<string, string>();
+  /** `allowed_origins` written by each claim (L03 §5.4). */
+  const origins = new Map<string, string[]>();
   const unlocked = new Set<() => void>();
   let n = 0;
   let locked = false;
   const refOf = (id: string): SecretRef => `secret://${id}`;
   const secrets: ProviderSecrets = {
-    claimForm(_tx, formId, owner) {
+    claimForm(_tx, formId, owner, options) {
       const value = forms.get(formId);
       if (value === undefined) throw new KodaError('secure_form.not_found');
       forms.delete(formId);
       const id = `sec_01JF00000000000000000000${String(++n).padStart(2, '0')}`;
       values.set(id, value);
       owners.set(id, `${owner.ownerKind}:${owner.ownerId}`);
+      origins.set(id, [...options.allowedOrigins]);
       return { key: refOf(id) };
     },
     peekForm(formId) {
@@ -93,6 +96,7 @@ export function fakeVault() {
       return id;
     },
     valueOf: (ref: SecretRef) => values.get(ref.slice('secret://'.length)),
+    originsOf: (ref: SecretRef) => origins.get(ref.slice('secret://'.length)),
     owners,
     lock() {
       locked = true;
@@ -145,6 +149,7 @@ export function fakeNet() {
       calls.push({ method: 'openRouterKey', target });
       return Promise.resolve(state.openRouter);
     },
+    keyOrigin: (target) => new URL(target.baseUrl).origin,
   };
   return { net, state, calls };
 }
