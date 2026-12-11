@@ -713,14 +713,14 @@ without a model shows `modelStatus: 'missing'` and sending to it returns `agent.
 The workspace lead is the agent that answers "Let Nova decide" routing (L17 `'lead'` assignment)
 and "Ask Nova instead" (L25) (work#24).
 
-| Aspect           | Rule                                                                                                                                                                                                         |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Storage          | setting `workspace.leadAgentId` (L26 owns the key; scope workspace; value `agt_…` or null), written through L26's `setLeadAgentId(tx, …)` port inside the agents transaction                                 |
-| Default          | set when the first agent is created: the starter `lead` if `createTeam` created it, else that first agent; while null, the next agent created becomes the lead                                               |
-| Changing         | Settings → Agents picks any non-archived agent (`settings.set`, local-desktop or device)                                                                                                                     |
-| Archive / delete | refused with `agent.is_lead` while another non-archived agent exists (the user picks another lead first); archiving or deleting the last non-archived agent sets the setting to null in the same transaction |
-| Paused lead      | routing runs are held `agent-paused` like any run (§4.1); the `'lead'` option stays offered and the picker shows that the lead is paused                                                                     |
-| None             | the `'lead'` assignment option is shown disabled with "Choose a lead in Settings → Agents" (L17) and the search "Ask" link opens New chat (L25); a `'lead'` request arriving anyway fails `agent.no_lead`    |
+| Aspect           | Rule                                                                                                                                                                                                                                                                              |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Storage          | setting `workspace.leadAgentId` (L26 owns the key; scope workspace; value `agt_…` or null), written through L26's `setLeadAgentId(tx, …)` port inside the agents transaction                                                                                                      |
+| Default          | set when the first agent is created: the starter `lead` if `createTeam` created it, else that first agent; while null, the next agent created becomes the lead                                                                                                                    |
+| Changing         | Settings → Agents picks any non-archived agent (`settings.set`, local-desktop or device); any other id, or `null` (also by `settings.reset`) while a non-archived agent exists, is `settings.invalid_value`; archive and delete also clear a stored lead that names no live agent |
+| Archive / delete | refused with `agent.is_lead` while another non-archived agent exists (the user picks another lead first); archiving or deleting the last non-archived agent sets the setting to null in the same transaction                                                                      |
+| Paused lead      | routing runs are held `agent-paused` like any run (§4.1); the `'lead'` option stays offered and the picker shows that the lead is paused                                                                                                                                          |
+| None             | the `'lead'` assignment option is shown disabled with "Choose a lead in Settings → Agents" (L17) and the search "Ask" link opens New chat (L25); a `'lead'` request arriving anyway fails `agent.no_lead`                                                                         |
 
 ### 5.12 Agents on hosts (R59, R62, R70)
 

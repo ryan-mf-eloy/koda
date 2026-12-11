@@ -103,7 +103,8 @@ export function currentLead(ctx: AgentsContext): string | null {
 
 /**
  * §5.11 for archive and delete of `row`: refused while it is the lead and another non-archived
- * agent exists; the last one clears the setting in `tx`.
+ * agent exists; the last one clears the setting in `tx`. A stored lead that names no live agent
+ * (an older or hand-edited row) is cleared too, so it can never stand in for a real lead.
  */
 export function releaseLead(
   ctx: AgentsContext,
@@ -111,7 +112,13 @@ export function releaseLead(
   row: AgentRow,
   principal: Principal,
 ): void {
-  if (ctx.settings.leadAgentId() !== row.id) return;
+  const stored = ctx.settings.leadAgentId();
+  if (stored !== row.id) {
+    if (stored !== null && currentLead(ctx) === null) {
+      ctx.settings.setLeadAgentId(tx, null, principal);
+    }
+    return;
+  }
   const others = ctx.store.nonArchived().filter((r) => r.id !== row.id);
   if (others.length > 0) throw new KodaError('agent.is_lead');
   ctx.settings.setLeadAgentId(tx, null, principal);

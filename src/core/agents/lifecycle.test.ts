@@ -73,6 +73,19 @@ describe('lifecycle (L10 §4.1)', () => {
     expect(lead()).toBeNull();
   });
 
+  it('L10 §5.11: archiving or deleting an agent clears a stored lead that names no live agent', async () => {
+    h = agentsHarness();
+    await newAgent('Nova');
+    const rune = await newAgent('Rune');
+    const sam = await newAgent('Sam');
+    h.settings.set('workspace.leadAgentId', 'agt_01JF0000000000000000000ZZZ', 'local-desktop');
+    await h.service.archive({ id: rune.id }, LOCAL);
+    expect(lead()).toBeNull();
+    h.settings.set('workspace.leadAgentId', rune.id, 'local-desktop'); // archived
+    await h.service.delete({ id: sam.id, confirmName: 'Sam' }, LOCAL);
+    expect(lead()).toBeNull();
+  });
+
   it('L10 AC 10: delete with a wrong confirmName is agent.confirm_mismatch (trimmed, case-sensitive)', async () => {
     h = agentsHarness();
     const { id } = await newAgent('Rune');

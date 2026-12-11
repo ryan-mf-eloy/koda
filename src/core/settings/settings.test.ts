@@ -280,3 +280,46 @@ describe('defaults from the machine (§5.1)', () => {
     expect((await service.all('local-desktop')).device.fontSize).toBe(13);
   });
 });
+
+describe('workspace lead (L10 §5.11)', () => {
+  const lead = 'agt_01JF0000000000000000000AAA';
+  const other = 'agt_01JF0000000000000000000BBB';
+  const live = (ids: string[]) =>
+    setup({ agents: { ...NO_AGENTS, liveAgents: () => Promise.resolve(ids) } });
+
+  it('settings.set accepts only a non-archived agent as the lead', async () => {
+    const { service } = live([lead, other]);
+    await service.set({ key: 'workspace.leadAgentId', value: other }, 'local-desktop');
+    expect(await service.settings.get('workspace.leadAgentId')).toBe(other);
+    const unknown = 'agt_01JF0000000000000000000CCC';
+    const error = await failure(
+      service.set({ key: 'workspace.leadAgentId', value: unknown }, 'local-desktop'),
+    );
+    expect(error.code).toBe('settings.invalid_value');
+    expect(await service.settings.get('workspace.leadAgentId')).toBe(other);
+  });
+
+  it('settings.set and settings.reset cannot clear the lead while a non-archived agent exists', async () => {
+    const { service } = live([lead]);
+    await service.set({ key: 'workspace.leadAgentId', value: lead }, 'local-desktop');
+    const cleared = await failure(
+      service.set({ key: 'workspace.leadAgentId', value: null }, 'local-desktop'),
+    );
+    expect(cleared.code).toBe('settings.invalid_value');
+    const reset = await failure(
+      service.reset({ keys: ['workspace.leadAgentId'] }, 'local-desktop'),
+    );
+    expect(reset.code).toBe('settings.invalid_value');
+    expect(await service.settings.get('workspace.leadAgentId')).toBe(lead);
+  });
+
+  it('with no agents, null is the only lead', async () => {
+    const { service } = live([]);
+    await service.reset({ keys: ['workspace.leadAgentId'] }, 'local-desktop');
+    expect(await service.settings.get('workspace.leadAgentId')).toBeNull();
+    const error = await failure(
+      service.set({ key: 'workspace.leadAgentId', value: lead }, 'local-desktop'),
+    );
+    expect(error.code).toBe('settings.invalid_value');
+  });
+});

@@ -45,6 +45,7 @@ export function buildSettings(
       workspaceLead: () => Promise.resolve(agents.get().directory.lead()),
       firstAgent: () => Promise.resolve(agents.get().directory.firstCreated()),
       outputFolders: () => Promise.resolve(agents.get().directory.outputFolders()),
+      liveAgents: () => Promise.resolve(agents.get().directory.activeIds()),
     },
     conversations: {
       openDm: (agentId) =>
