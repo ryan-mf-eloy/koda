@@ -390,8 +390,11 @@ save; call failures = `system` from the engine; "key replaced" = user. A credent
 
 `connected` if the default credential is `ok` or `untested` with a successful test in this boot;
 `error` if the default credential is `error`/`signed-out`, or if credentials exist but none is the
-default (action "Choose a default credential", §5.2); `disconnected` if there is no credential. Local connections: `connected` while the server answered within the last discovery
-round, else `error` (key `provider.local_unreachable`).
+default (action "Choose a default credential", §5.2); `disconnected` if there is no credential, or
+if the default is `untested` with no successful test this boot (a transient failure leaves it
+`untested`; a draft test that passed counts for the credential saved from that form). Local
+connections: `connected` while the server answered within the last discovery round, else `error`
+(key `provider.local_unreachable`).
 
 ### 4.3 Usage window
 
@@ -896,7 +899,7 @@ with `active = 0` and flipped in one transaction after validation.
 | `Provider` field                 | Source                                                                                               |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `id`, `brand`, `name`, `baseUrl` | connection                                                                                           |
-| `description`                    | i18n key by brand (`providers:brand.<brand>.description`); custom: base URL host                     |
+| `description`                    | i18n key by brand (`providers:providerDescriptions.<brand>`); custom: base URL host                  |
 | `status`                         | §4.2                                                                                                 |
 | `auth`                           | default credential kind: `api-key`/`none` → `'api-key'`, `cli` → `'subscription'`, local → `'local'` |
 | `maskedKey`                      | default credential `masked`                                                                          |
