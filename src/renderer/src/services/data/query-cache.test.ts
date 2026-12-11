@@ -1,0 +1,148 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fixtureId } from '../mock-core';
+import { CACHE_LIMITS } from './query-cache';
+import { createHarness } from './test-harness';
+
+const nova = fixtureId('agt', 'nova');
+const rune = fixtureId('agt', 'rune');
+const noop = () => {};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe('query cache (L30 §5.6)', () => {
+  it('L30 AC 6: two subscribers share one request; a remount within 5 min shows the cache and refetches when stale', async () => {
+    const h = createHarness();
+    await vi.advanceTimersByTimeAsync(0);
+    const offA = h.layer.cache.subscribe('agents.get', { id: nova }, noop);
+    const offB = h.layer.cache.subscribe('agents.get', { id: nova }, noop);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.callsTo('agents.get')).toHaveLength(1);
+    offA();
+    offB();
+
+    // A change while nobody is mounted only marks the entry stale.
+    await h.core.client.agents.pause({ id: nova });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(h.callsTo('agents.get')).toHaveLength(1);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    const offC = h.layer.cache.subscribe('agents.get', { id: nova }, noop);
+    const entry = h.layer.cache.entry('agents.get', { id: nova });
+    expect(entry.snapshot.status).toBe('ready');
+    expect((entry.snapshot.data as { state: string }).state).toBe('active');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.callsTo('agents.get')).toHaveLength(2);
+    expect((entry.snapshot.data as { state: string }).state).toBe('paused');
+    offC();
+  });
+
+  it('a released entry is dropped after 5 min', async () => {
+    const h = createHarness();
+    await vi.advanceTimersByTimeAsync(0);
+    const off = h.layer.cache.subscribe('agents.get', { id: nova }, noop);
+    await vi.advanceTimersByTimeAsync(0);
+    off();
+    await vi.advanceTimersByTimeAsync(CACHE_LIMITS.gcAfterMs);
+    h.layer.cache.sweep();
+    expect(h.layer.cache.peek(`agents.get\u0000{"id":"${nova}"}`)).toBeUndefined();
+  });
+
+  it('L30 AC 7: an agents item refetches mounted agents.list and agents.get of that id once within 100 ms', async () => {
+    const h = createHarness();
+    await vi.advanceTimersByTimeAsync(0);
+    const offs = [
+      h.layer.cache.subscribe('agents.list', {}, noop),
+      h.layer.cache.subscribe('agents.get', { id: nova }, noop),
+      h.layer.cache.subscribe('agents.get', { id: rune }, noop),
+    ];
+    await vi.advanceTimersByTimeAsync(0);
+    const before = {
+      list: h.callsTo('agents.list').length,
+      nova: h.callsTo('agents.get').filter((c) => (c.input as { id: string }).id === nova).length,
+      rune: h.callsTo('agents.get').filter((c) => (c.input as { id: string }).id === rune).length,
+    };
+    h.layer.applyFeedItem({
+      seq: h.layer.feedPosition + 1,
+      topic: 'agents',
+      entityId: nova,
+      op: 'upsert',
+    });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(h.callsTo('agents.list').length - before.list).toBe(1);
+    expect(
+      h.callsTo('agents.get').filter((c) => (c.input as { id: string }).id === nova).length -
+        before.nova,
+    ).toBe(1);
+    expect(
+      h.callsTo('agents.get').filter((c) => (c.input as { id: string }).id === rune).length -
+        before.rune,
+    ).toBe(0);
+    for (const off of offs) off();
+  });
+
+  it('L30 AC 7: the same holds end to end through the mock feed', async () => {
+    const h = createHarness();
+    await vi.advanceTimersByTimeAsync(0);
+    const off = h.layer.cache.subscribe('agents.get', { id: nova }, noop);
+    const offRune = h.layer.cache.subscribe('agents.get', { id: rune }, noop);
+    await vi.advanceTimersByTimeAsync(0);
+    const count = (id: string) =>
+      h.callsTo('agents.get').filter((c) => (c.input as { id: string }).id === id).length;
+    await h.core.client.agents.pause({ id: nova });
+    // 50 ms feed coalescing in the mock + 50 ms refetch debounce.
+    await vi.advanceTimersByTimeAsync(100);
+    expect(count(nova)).toBe(2);
+    expect(count(rune)).toBe(1);
+    off();
+    offRune();
+  });
+
+  it('L30 AC 15: a query absent from capabilities is unavailable and issues no request', async () => {
+    const h = createHarness();
+    await vi.advanceTimersByTimeAsync(0);
+    h.layer.cache.subscribe('agents.templates', {}, noop);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(h.layer.cache.entry('agents.templates', {}).snapshot.status).toBe('unavailable');
+    expect(h.callsTo('agents.templates')).toHaveLength(0);
+  });
+
+  it('L30 AC 15: on the desktop target too, before and after the hello arrives', async () => {
+    const h = createHarness({ target: 'desktop', closed: true });
+    h.layer.cache.subscribe('agents.templates', {}, noop);
+    h.transport.open(h.core.client, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.layer.cache.entry('agents.templates', {}).snapshot.status).toBe('unavailable');
+    expect(h.callsTo('agents.templates')).toHaveLength(0);
+  });
+
+  it('a retryable error retries after 0.5, 1 and 2 s, then fails', async () => {
+    const h = createHarness({ params: 'live=off&fail=agents.get' });
+    await vi.advanceTimersByTimeAsync(0);
+    h.layer.cache.subscribe('agents.get', { id: nova }, noop);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.callsTo('agents.get')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(500 + 1_000 + 2_000);
+    expect(h.callsTo('agents.get')).toHaveLength(4);
+    const entry = h.layer.cache.entry('agents.get', { id: nova });
+    expect(entry.snapshot.status).toBe('error');
+    expect(entry.snapshot.error?.code).toBe('core.unavailable');
+  });
+
+  it('a delete item for an entity sets its get entry to ready with no data', async () => {
+    const h = createHarness();
+    await vi.advanceTimersByTimeAsync(0);
+    h.layer.cache.subscribe('conversations.get', { id: fixtureId('cnv', 'dm-nova') }, noop);
+    await vi.advanceTimersByTimeAsync(0);
+    await h.core.client.conversations.delete({ id: fixtureId('cnv', 'dm-nova') });
+    await vi.advanceTimersByTimeAsync(100);
+    const entry = h.layer.cache.entry('conversations.get', { id: fixtureId('cnv', 'dm-nova') });
+    expect(entry.snapshot.status).toBe('ready');
+    expect(entry.snapshot.data).toBeUndefined();
+  });
+});

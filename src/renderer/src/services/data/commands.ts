@@ -1,0 +1,204 @@
+import { KodaError, toKodaError, type MessageRef } from '@koda/contracts/errors';
+import { PROCEDURES, commandEntity, type CommandPath } from '../procedures';
+import type { KodaTarget } from '../target';
+import type { PendingPatch } from './entry';
+import { DATA_LAYER_KEYS, type CommandFeedback } from './feedback';
+import { queryKey } from './keys';
+import type { QueryCache } from './query-cache';
+import type { Connection } from './connection';
+import type { ProcedurePath } from '../procedures';
+
+/** L30 §4.2 and §5.4 numbers. */
+export const COMMAND_LIMITS = { offlineWindowMs: 5_000, maxQueuedPerEntity: 32 } as const;
+
+/** A patch request: `update` runs on the entry of `(path, input)` only if it exists. */
+export interface OptimisticPatch {
+  path: ProcedurePath;
+  input: unknown;
+  update: (previous: unknown) => unknown;
+}
+
+/** Read access to the cache for building patches (`optimistic(cache, input)`, §5.4 rule 2). */
+export interface CacheView {
+  get(path: ProcedurePath, input: unknown): unknown;
+}
+
+export interface RunCommandOptions<I> {
+  optimistic?: (cache: CacheView, input: I) => OptimisticPatch[];
+  /** Attach an `idempotencyKey` (default). Ignored for `sensitive` procedures (rule 1). */
+  idempotent?: boolean;
+}
+
+/** The lifecycle states of §4.2, reported for tests and the dev tools. */
+export type CommandState =
+  'queued' | 'optimistic' | 'sent' | 'unconfirmed' | 'confirmed' | 'rolled-back';
+
+export interface CommandHost {
+  cache: QueryCache;
+  connection: Connection;
+  target: KodaTarget;
+  appliedSeq: Map<string, number>;
+  feedback: () => CommandFeedback;
+  newKey: () => string;
+  send: (path: CommandPath, input: unknown) => Promise<{ value: unknown; changeSeq: number }>;
+  onState?: (path: CommandPath, state: CommandState) => void;
+}
+
+interface EntityQueue {
+  tail: Promise<void>;
+  count: number;
+}
+
+const isValidation = (error: KodaError) =>
+  error.code === 'rpc.invalid_input' || error.code.endsWith('.invalid');
+
+/**
+ * `runCommand` (L30 §4.2, §5.4): every write of every feature. Commands touching the same
+ * `topicEntity` run one at a time in call order (at most 32 queued); different entities run
+ * concurrently.
+ */
+export class CommandRunner {
+  private readonly queues = new Map<string, EntityQueue>();
+
+  constructor(private readonly host: CommandHost) {}
+
+  run<I>(path: CommandPath, input: I, options: RunCommandOptions<I> = {}): Promise<unknown> {
+    const sensitive = PROCEDURES[path].sensitive;
+    if (this.host.target === 'pwa' && !this.host.connection.isReady()) {
+      return Promise.reject(new KodaError('core.unavailable', { detail: 'unreachable' }));
+    }
+    const entity = commandEntity(path, input);
+    const queue = this.queues.get(entity) ?? { tail: Promise.resolve(), count: 0 };
+    if (queue.count >= COMMAND_LIMITS.maxQueuedPerEntity) {
+      return Promise.reject(new KodaError('rpc.rate_limited', { params: { retryAfterMs: 1_000 } }));
+    }
+    queue.count += 1;
+    this.queues.set(entity, queue);
+    this.host.onState?.(path, 'queued');
+    const result = queue.tail.then(() => this.execute(path, input, entity, sensitive, options));
+    queue.tail = result.then(
+      () => this.release(entity, queue),
+      () => this.release(entity, queue),
+    );
+    return result;
+  }
+
+  private release(entity: string, queue: EntityQueue): void {
+    queue.count -= 1;
+    if (queue.count === 0 && this.queues.get(entity) === queue) this.queues.delete(entity);
+  }
+
+  private async execute<I>(
+    path: CommandPath,
+    input: I,
+    entity: string,
+    sensitive: boolean,
+    options: RunCommandOptions<I>,
+  ): Promise<unknown> {
+    const { cache, connection } = this.host;
+    const record = { ...(input as Record<string, unknown>) };
+    let key: string | undefined;
+    if (sensitive) delete record['idempotencyKey'];
+    else if (options.idempotent !== false) {
+      key =
+        typeof record['idempotencyKey'] === 'string'
+          ? record['idempotencyKey']
+          : this.host.newKey();
+      record['idempotencyKey'] = key;
+    }
+    const view: CacheView = { get: (p, i) => cache.peek(queryKey(p, i))?.data };
+    const patches: PendingPatch[] = [];
+    for (const patch of options.optimistic?.(view, input) ?? []) {
+      const applied = cache.patch(queryKey(patch.path, patch.input), patch.update);
+      if (applied) patches.push(applied);
+    }
+    this.host.onState?.(path, 'optimistic');
+
+    if (!connection.isReady() && !(await connection.waitReady(COMMAND_LIMITS.offlineWindowMs))) {
+      this.rollBack(path, patches);
+      this.host.feedback().toast({ key: DATA_LAYER_KEYS.offlineActionFailed });
+      throw new KodaError('core.unavailable', { detail: 'not sent' });
+    }
+
+    let resent = false;
+    for (;;) {
+      this.host.onState?.(path, 'sent');
+      try {
+        const result = await this.host.send(path, record);
+        this.confirm(path, entity, patches, result);
+        return result.value;
+      } catch (caught) {
+        const error = toKodaError(caught);
+        const dropped = error.code === 'core.unavailable' && !connection.isReady();
+        if (!dropped || resent) {
+          this.fail(path, entity, patches, error);
+          throw error;
+        }
+        this.host.onState?.(path, 'unconfirmed');
+        const outcome = await connection.nextHello();
+        if (outcome === 'changed') {
+          // The data set was replaced: the cache is dropped and the window reloads; no toast.
+          this.rollBack(path, patches);
+          throw error;
+        }
+        if (key === undefined) {
+          // A sensitive command (or one without a key) is never resent (§5.4 rule 1).
+          this.rollBack(path, patches);
+          this.refetchEntity(entity);
+          this.host.feedback().toast({ key: DATA_LAYER_KEYS.offlineActionFailed });
+          throw error;
+        }
+        resent = true;
+      }
+    }
+  }
+
+  private confirm(
+    path: CommandPath,
+    entity: string,
+    patches: PendingPatch[],
+    result: { value: unknown; changeSeq: number },
+  ): void {
+    const { cache, appliedSeq } = this.host;
+    for (const patch of patches) cache.settle(patch);
+    appliedSeq.set(entity, Math.max(appliedSeq.get(entity) ?? 0, result.changeSeq));
+    cache.replaceEntity(result.value);
+    const collection = entity.slice(0, entity.indexOf('/'));
+    if (collection !== 'procedure') cache.invalidateCollection(collection);
+    this.host.onState?.(path, 'confirmed');
+  }
+
+  private fail(path: CommandPath, entity: string, patches: PendingPatch[], error: KodaError): void {
+    this.rollBack(path, patches);
+    const feedback = this.host.feedback();
+    if (error.code === 'db.conflict') {
+      this.refetchEntity(entity);
+      feedback.notice({ key: DATA_LAYER_KEYS.changedElsewhere });
+      return;
+    }
+    if (isValidation(error)) return;
+    const message: MessageRef =
+      error.code === 'rpc.forbidden' && this.host.target === 'pwa'
+        ? { key: DATA_LAYER_KEYS.localOnly }
+        : error.messageRef;
+    feedback.toast(message);
+  }
+
+  private rollBack(path: CommandPath, patches: PendingPatch[]): void {
+    for (const patch of [...patches].reverse()) this.host.cache.rollback(patch);
+    this.host.onState?.(path, 'rolled-back');
+  }
+
+  /** Refetches the entries that show the entity (its entity and collection topics). */
+  private refetchEntity(entity: string): void {
+    const cut = entity.indexOf('/');
+    const collection = entity.slice(0, cut);
+    const id = entity.slice(cut + 1);
+    for (const entry of this.host.cache.all()) {
+      const shows = entry.topics.some(
+        (t) => t.collection === collection && (t.form !== 'entity' || t.entityId === id),
+      );
+      if (shows) this.host.cache.invalidate(entry);
+    }
+  }
+}

@@ -1,0 +1,120 @@
+import { getEventIteratorSchemaDetails } from '@orpc/contract';
+import type * as z from 'zod';
+import { KodaError, toKodaError } from '@koda/contracts/errors';
+import { contract, meta, type KodaClient } from '@koda/contracts/rpc';
+
+type Fn = (input: unknown, options?: { signal?: AbortSignal }) => Promise<unknown>;
+type Schema = z.ZodType;
+
+/** One observed call: what the suites read to compare the two backends. */
+export interface ObservedCall {
+  path: string;
+  input: unknown;
+  output?: unknown;
+  error?: KodaError;
+}
+
+/** A schema violation on either side of a call: a contract bug, never an expected error. */
+export class ContractViolation extends Error {
+  constructor(
+    readonly path: string,
+    readonly side: 'input' | 'output' | 'frame',
+    readonly issues: unknown,
+  ) {
+    super(`${path}: ${side} does not match the contract: ${JSON.stringify(issues)}`);
+    this.name = 'ContractViolation';
+  }
+}
+
+interface ProcedureSchemas {
+  input: Schema;
+  output: Schema;
+  frame: Schema | undefined;
+}
+
+function schemasOf(path: string): ProcedureSchemas {
+  let node: unknown = contract;
+  for (const segment of path.split('.')) node = (node as Record<string, unknown>)[segment];
+  const def = (node as { '~orpc': { inputSchema: Schema; outputSchema: Schema } })['~orpc'];
+  const details = getEventIteratorSchemaDetails(
+    def.outputSchema as Parameters<typeof getEventIteratorSchemaDetails>[0],
+  );
+  return {
+    input: def.inputSchema,
+    output: def.outputSchema,
+    frame: details?.yields as Schema | undefined,
+  };
+}
+
+function check(
+  path: string,
+  side: ContractViolation['side'],
+  schema: Schema,
+  value: unknown,
+): void {
+  const parsed = schema.safeParse(value);
+  if (!parsed.success) throw new ContractViolation(path, side, parsed.error.issues);
+}
+
+async function* validatedFrames(
+  path: string,
+  frames: AsyncIterator<unknown>,
+  schema: Schema,
+): AsyncGenerator<unknown, void, undefined> {
+  try {
+    for (;;) {
+      const next = await frames.next();
+      if (next.done) return;
+      check(path, 'frame', schema, next.value);
+      yield next.value;
+    }
+  } finally {
+    await frames.return?.();
+  }
+}
+
+/**
+ * Wraps a client (the mock Core, or a real Core over dev attach) so that every input and output is
+ * parsed with the contract's Zod schemas (L28 §5.4): the mock imports no Zod, so this is where
+ * its shapes are checked. Inputs are validated, then passed on unparsed, as a Core receives them.
+ * Every call is recorded in `calls`.
+ */
+export function validatingClient(inner: KodaClient): { client: KodaClient; calls: ObservedCall[] } {
+  const calls: ObservedCall[] = [];
+  const root: Record<string, unknown> = {};
+  for (const path of Object.keys(meta)) {
+    const segments = path.split('.');
+    const name = segments.pop() ?? path;
+    let node = root;
+    let source: unknown = inner;
+    for (const segment of segments) {
+      node = (node[segment] ??= {}) as Record<string, unknown>;
+      source = (source as Record<string, unknown> | undefined)?.[segment];
+    }
+    const target = (source as Record<string, Fn> | undefined)?.[name];
+    const schemas = schemasOf(path);
+    const fn: Fn = async (input, options) => {
+      check(path, 'input', schemas.input, input);
+      const call: ObservedCall = { path, input };
+      calls.push(call);
+      if (!target) throw new KodaError('rpc.not_found', { detail: path });
+      let output: unknown;
+      try {
+        output = await target(input, options);
+      } catch (error) {
+        // The real leg's errors arrive as oRPC errors carrying KodaErrorData.
+        call.error = toKodaError(error);
+        throw call.error;
+      }
+      if (schemas.frame) {
+        const frames = (output as AsyncIterable<unknown>)[Symbol.asyncIterator]();
+        return validatedFrames(path, frames, schemas.frame);
+      }
+      check(path, 'output', schemas.output, output);
+      call.output = output;
+      return output;
+    };
+    node[name] = fn;
+  }
+  return { client: root as unknown as KodaClient, calls };
+}

@@ -1,0 +1,123 @@
+import type { KodaClient } from '@koda/contracts/rpc';
+import type { KodaTarget } from '../target';
+import { createMockCore, mockUlid, type MockCore } from '../mock-core';
+import { createLoopbackTransport, type LoopbackTransport } from '../transport/loopback';
+import { PROCEDURE_PATHS, type CommandPath, type ProcedurePath } from '../procedures';
+import type { CommandState } from './commands';
+import { DataLayer } from './data-layer';
+import { setCommandFeedback } from './feedback';
+
+/** Shared set-up of the data-layer tests: a mock Core behind a loopback "port". Not shipped. */
+export interface Harness {
+  core: MockCore;
+  transport: LoopbackTransport;
+  layer: DataLayer;
+  /** Every call that reached the mock Core, in order, with the (fake) time it arrived. */
+  calls: Call[];
+  /** The client the loopback "port" serves (the mock's, possibly wrapped). */
+  client: KodaClient;
+  toasts: unknown[];
+  notices: unknown[];
+  reloads: number;
+  states: [CommandPath, CommandState][];
+  callsTo(path: string): Call[];
+}
+
+export interface Call {
+  path: string;
+  input: unknown;
+  at: number;
+}
+
+type Fn = (input: unknown, options?: { signal?: AbortSignal }) => Promise<unknown>;
+
+/** A client whose procedures go through `wrap` (delays, overrides, counters). */
+export function wrapClient(
+  client: KodaClient,
+  wrap: (path: ProcedurePath, call: Fn) => Fn,
+): KodaClient {
+  const root: Record<string, unknown> = {};
+  for (const path of PROCEDURE_PATHS) {
+    const segments = path.split('.');
+    const name = segments.pop() ?? path;
+    let node = root;
+    let source: unknown = client;
+    for (const segment of segments) {
+      node = (node[segment] ??= {}) as Record<string, unknown>;
+      source = (source as Record<string, unknown>)[segment];
+    }
+    const original = (source as Record<string, Fn>)[name];
+    if (original) node[name] = wrap(path, original);
+  }
+  return root as unknown as KodaClient;
+}
+
+/** Runs the procedure, then holds its reply for `ms` (a reply lost when the port closes). */
+export function delayReplies(client: KodaClient, paths: readonly string[], ms: number): KodaClient {
+  return wrapClient(client, (path, call) =>
+    paths.includes(path)
+      ? async (input, options) => {
+          const output = await call(input, options);
+          await new Promise((resolve) => setTimeout(resolve, ms));
+          return output;
+        }
+      : call,
+  );
+}
+
+export interface HarnessOptions {
+  target?: KodaTarget;
+  params?: string;
+  /** Leave the link closed (no port yet). */
+  closed?: boolean;
+  core?: MockCore;
+  /** Wraps the mock's client before the "port" serves it. */
+  client?: (core: MockCore) => KodaClient;
+}
+
+let ids = 0;
+
+/** Idempotency keys and stream ids: valid ULID bodies, distinct per call. */
+export function testId(): string {
+  ids += 1;
+  return mockUlid(9_000_000 + ids);
+}
+
+export function createHarness(options: HarnessOptions = {}): Harness {
+  const calls: Call[] = [];
+  const core =
+    options.core ??
+    createMockCore({
+      params: new URLSearchParams(options.params ?? 'live=off'),
+      onCall: (path, input) => calls.push({ path, input, at: Date.now() }),
+    });
+  const transport = createLoopbackTransport();
+  const harness: Harness = {
+    core,
+    client: options.client ? options.client(core) : core.client,
+    transport,
+    layer: undefined as unknown as DataLayer,
+    calls,
+    toasts: [],
+    notices: [],
+    reloads: 0,
+    states: [],
+    callsTo: (path) => calls.filter((call) => call.path === path),
+  };
+  setCommandFeedback({
+    toast: (message) => harness.toasts.push(message),
+    notice: (message) => harness.notices.push(message),
+  });
+  harness.layer = new DataLayer({
+    transport,
+    target: options.target ?? 'desktop',
+    newId: testId,
+    reload: () => {
+      harness.reloads += 1;
+    },
+    onCommandState: (path, state) => harness.states.push([path, state]),
+  });
+  harness.layer.start();
+  if (!options.closed) transport.open(harness.client, 1);
+  return harness;
+}
