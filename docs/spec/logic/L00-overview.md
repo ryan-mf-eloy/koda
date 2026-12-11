@@ -108,7 +108,9 @@ Every RPC call and every event carries a principal — who is asking:
 | `agent:<agt_id>`   | an agent acting through a tool, within a run                                                              |
 
 Authorisation is decided per procedure from the principal (L03, L24). Procedures are tagged
-`local-only`, `remote-allowed` or `remote-with-approval`.
+`local-only`, `remote-allowed` or `remote-with-approval`; a procedure whose access depends on its
+input or on stored state declares an `accessFor` function that can only tighten the tag (L01 §3.2,
+§5.9).
 
 ### 4.3 RPC contract
 
@@ -123,7 +125,7 @@ Three shapes, all defined with Zod in `src/contracts/rpc` and served by `core/ap
   events, status, terminal output and change feeds.
 
 Naming: `<module>.<verb><Noun>` (`agents.create`, `sessions.send`, `tasks.list`). Every procedure
-also declares the metadata of L01 §3.2 (`access`, `scope`, `topics`, `idempotent`, `sensitive`,
+also declares the metadata of L01 §3.2 (`access`, `accessFor`, `scope`, `topics`, `idempotent`, `sensitive`,
 `heavy`, `allowedWhileDraining`, `maxInputBytes`, `timeoutMs`, `since`, `frozen`). Inputs are parsed
 in the Core; outputs are validated in every build (L01 §5.10).
 The contract has a `CONTRACT_VERSION`: `0.<minor>.<patch>` before release, where a client requires
@@ -199,36 +201,36 @@ grants × rules × principal × taint.
 
 ## 5. Glossary
 
-| Term                    | Meaning                                                                                                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Workspace**           | the single local data set of one user: agents, conversations, tasks, settings                                                                                      |
-| **Agent**               | a named teammate: identity, instructions, model + effort, memory, knowledge, tools, skills, routines, permissions, storage                                         |
-| **Runtime**             | what executes an agent's turns: `native` (Koda's own loop over a provider API) or an external agent CLI (`acp`, `claude-cli`, `codex`, `copilot`)                  |
-| **Conversation**        | a place where people and agents talk: `dm`, `channel` (several agents, one lead) or coding `session` in a worktree                                                 |
-| **Session**             | one runtime context inside a conversation: an event log plus the model-visible history. A conversation has one main session and may have forks and worker sessions |
-| **Run**                 | one turn of work in a session, from an input to a final state                                                                                                      |
-| **Step**                | one model call or one tool call inside a run                                                                                                                       |
-| **Approval**            | a pending human decision that blocks a run; shown as a `decision` block and an inbox item                                                                          |
-| **Hold**                | a run waiting on a non-human condition, with one of the reasons of §5.1 (owned by L06 §4.2)                                                                        |
-| **Task**                | a tracked unit of work with a status, assignee agent, history and optionally a branch, worktree and pull request                                                   |
-| **Routine**             | an instruction one agent runs on a trigger; belongs to the agent                                                                                                   |
-| **Automation**          | the same at workspace level, with run history and a destination                                                                                                    |
-| **Trigger**             | `schedule`, `event` or `webhook`                                                                                                                                   |
-| **Skill**               | a folder with `SKILL.md` (trigger description + instructions) and files, loaded on demand                                                                          |
-| **Memory**              | durable notes an agent (or the workspace) keeps across sessions                                                                                                    |
-| **Knowledge**           | indexed reference material attached to an agent: files, links, folders, repos, connected sources                                                                   |
-| **Artifact**            | a file an agent produced, tracked with versions and origin                                                                                                         |
-| **Upload**              | a file a person attached; stored as a blob                                                                                                                         |
-| **Provider connection** | one way of reaching models: API key, agent CLI (subscription), local server or custom endpoint                                                                     |
-| **Model profile**       | the capabilities, limits, effort levels and prices of one model                                                                                                    |
-| **Integration**         | a connectable service; either a native connector or a remote MCP server plus skills                                                                                |
-| **Account**             | one signed-in identity of an integration; an integration can hold several                                                                                          |
-| **MCP server**          | a Model Context Protocol server (stdio or HTTP) exposing tools, resources and prompts                                                                              |
-| **Project / repo**      | a trusted git folder; has worktrees                                                                                                                                |
-| **Host**                | a machine work can run on: this one, or a remote one reached over SSH                                                                                              |
-| **Device**              | a paired remote client that controls this Koda                                                                                                                     |
-| **Ledger**              | the append-only record of every model call's tokens and cost                                                                                                       |
-| **Taint**               | a mark on a run that has read untrusted content; raises the bar for sensitive actions                                                                              |
+| Term                    | Meaning                                                                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Workspace**           | the single local data set of one user: agents, conversations, tasks, settings                                                                                       |
+| **Agent**               | a named teammate: identity, instructions, model + effort, memory, knowledge, tools, skills, routines, permissions, storage                                          |
+| **Runtime**             | what executes an agent's turns: `native` (Koda's own loop over a provider API) or an external agent CLI (`acp`, `claude-cli`, `codex`, `copilot`)                   |
+| **Conversation**        | a place where people and agents talk: `dm`, `channel` (several agents, one lead) or coding `session` in a worktree                                                  |
+| **Session**             | one runtime context inside a conversation: an event log plus the model-visible history. A conversation has one main session and may have forks and worker sessions  |
+| **Run**                 | one turn of work in a session, from an input to a final state                                                                                                       |
+| **Step**                | one model call or one tool call inside a run                                                                                                                        |
+| **Approval**            | a pending human decision about an action; most kinds block the run, a few (memory, skill writes) do not (L09 §5.8.1); shown as a `decision` block and an inbox item |
+| **Hold**                | a run waiting on a non-human condition, with one of the reasons of §5.1 (owned by L06 §4.2)                                                                         |
+| **Task**                | a tracked unit of work with a status, assignee agent, history and optionally a branch, worktree and pull request                                                    |
+| **Routine**             | an instruction one agent runs on a trigger; belongs to the agent                                                                                                    |
+| **Automation**          | the same at workspace level, with run history and a destination                                                                                                     |
+| **Trigger**             | `schedule`, `event` or `webhook`                                                                                                                                    |
+| **Skill**               | a folder with `SKILL.md` (trigger description + instructions) and files, loaded on demand                                                                           |
+| **Memory**              | durable notes an agent (or the workspace) keeps across sessions                                                                                                     |
+| **Knowledge**           | indexed reference material attached to an agent: files, links, folders, repos, connected sources                                                                    |
+| **Artifact**            | a file an agent produced, tracked with versions and origin                                                                                                          |
+| **Upload**              | a file a person attached; stored as a blob                                                                                                                          |
+| **Provider connection** | one way of reaching models: API key, agent CLI (subscription), local server or custom endpoint                                                                      |
+| **Model profile**       | the capabilities, limits, effort levels and prices of one model                                                                                                     |
+| **Integration**         | a connectable service; either a native connector or a remote MCP server plus skills                                                                                 |
+| **Account**             | one signed-in identity of an integration; an integration can hold several                                                                                           |
+| **MCP server**          | a Model Context Protocol server (stdio or HTTP) exposing tools, resources and prompts                                                                               |
+| **Project / repo**      | a trusted git folder; has worktrees                                                                                                                                 |
+| **Host**                | a machine work can run on: this one, or a remote one reached over SSH                                                                                               |
+| **Device**              | a paired remote client that controls this Koda                                                                                                                      |
+| **Ledger**              | the append-only record of every model call's tokens and cost                                                                                                        |
+| **Taint**               | a mark on a run that has read untrusted content; raises the bar for sensitive actions                                                                               |
 
 ### 5.1 Hold reasons
 

@@ -278,6 +278,16 @@ Permissions of a worker run (instruction source `agent`, L09 §5.6):
 | Integration tools of class `read`                      | ask when the caller run's agent has no grant for that integration account, so a worker cannot read for the caller what the caller may not read itself |
 | Model                                                  | the target agent's; for an anonymous worker the caller agent's, or `model` when allowed (above)                                                       |
 
+**Callers on a host** (R61). A run executing on a remote-core host may call `delegate` and, as a
+channel lead, `channel_assign`/`channel_transfer`. The desktop decides every such call with this
+section and §5.3, as for a local caller: the host sends it through `home.workers.start { rootRunId,
+runId, callId, tool, input }` (L24b §3.2). By default the worker runs on the same host: the desktop
+creates the worker row, its mirror session and the run, and returns the worker's run bundle, which
+the host starts; with `delegate { on: 'desktop' }` (only while the link is up) the worker runs on the
+desktop and its result returns to the host caller over the same call. Slot lending, limits,
+permissions, taint, chain depth and cost attribution are those of a local tree. While the link is
+down the tools fail with the retryable `host.home_unreachable` and the caller's run continues.
+
 The worker's first input is the instruction plus the parent's handoff summary (≤ 8,000 chars, L06).
 The worker card links to `/chat/<workerConversationId>`, which opens read-only with its history and
 a "Back to" link to the parent conversation.
@@ -442,6 +452,11 @@ Domain change (`chat.ts`): worker block `event` union adds `'stopped' | 'cancell
     `agent.archived` (work3#8).
 26. Taint (R56): reassigning a worker whose run is tainted starts the new worker tainted; a lead
     follow-up run whose input includes a tainted worker's result starts tainted.
+27. Host callers (R61): a run on a fake host calls `delegate { agent_id }` for a member; the
+    desktop records one worker with the caller's root run, applies the §5.4 mode and taint, and the
+    worker runs on the host from the returned bundle; with `on: 'desktop'` it runs locally and the
+    host caller receives its result; with the link down the call returns `host.home_unreachable`
+    with `retryable: true`.
 
 ## 11. Open contract additions
 
@@ -456,3 +471,8 @@ L26 (`channels.*` settings).
   with an archived lead; L19 §5.1). Owner: L06.
 - **L09** (Round 4, R56): §4.3 lists a reassigned worker (previous worker run's taint) and the lead
   follow-up run (taint of any worker result in its input) among the seeded-text cases. Owner: L09.
+- **L24b** (Round 5, R61): add `home.workers.start { rootRunId, runId, callId, tool, input }` → the
+  `delegate`/`channel_*` result (for `on: 'host'`, the worker's run bundle the host then starts),
+  authorised on the root run's `home_grants`. **L08**: `delegate` input gains
+  `on?: 'host' | 'desktop'` (default `host` for a host caller; ignored on the desktop). Owners: L24b,
+  L08.

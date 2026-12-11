@@ -102,23 +102,32 @@ coreEpoch }, [port2])`.
 
 Every procedure in `src/contracts/rpc` is declared with Zod input/output schemas and this metadata:
 
-| Field                  | Values                                                 | Default                                       | Meaning                                                                   |
-| ---------------------- | ------------------------------------------------------ | --------------------------------------------- | ------------------------------------------------------------------------- |
-| `kind`                 | `query \| command \| stream`                           | — (required)                                  | L00 §4.3                                                                  |
-| `access`               | `local-only \| remote-allowed \| remote-with-approval` | — (required)                                  | principal rule (§5.9)                                                     |
-| `scope`                | a device scope name (L24 §5.6)                         | required when `access` is not `local-only`    | the device scope that must cover the call (§5.9)                          |
-| `topics`               | `(input) => string[]`                                  | `[]`                                          | change-feed topics a query depends on, in the §5.8 grammar (L30 uses it)  |
-| `idempotent`           | boolean                                                | `true` for queries, `false` for commands      | command may be retried without a key                                      |
-| `sensitive`            | boolean                                                | `false`                                       | input/output never logged, never in `detail`, never in traces             |
-| `heavy`                | boolean                                                | `false`                                       | query runs on a read-only worker connection (L02 §5.3)                    |
-| `allowedWhileDraining` | boolean                                                | `false`                                       | command still accepted in Core state `draining` (§4.2)                    |
-| `maxInputBytes`        | integer                                                | 1 MiB                                         | rejected above with `rpc.payload_too_large`                               |
-| `timeoutMs`            | integer                                                | queries 30 000, commands 60 000, streams none | server-side deadline                                                      |
-| `since`                | `"<major>.<minor>"`                                    | contract version of introduction              | capability check (§5.9)                                                   |
-| `frozen`               | `'system.v1'` or absent                                | absent                                        | member of the frozen subset exempt from the contract-version check (§5.9) |
+| Field                  | Values                                                 | Default                                       | Meaning                                                                                                     |
+| ---------------------- | ------------------------------------------------------ | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `kind`                 | `query \| command \| stream`                           | — (required)                                  | L00 §4.3                                                                                                    |
+| `access`               | `local-only \| remote-allowed \| remote-with-approval` | — (required)                                  | principal rule (§5.9); the base tag, checked before parsing                                                 |
+| `accessFor`            | `(input, stored, principal) => AccessTag`              | absent                                        | input- or state-dependent tightening (§5.9; core3#10); may only return a tag at least as strict as `access` |
+| `scope`                | a device scope name (L24 §5.6)                         | required when `access` is not `local-only`    | the device scope that must cover the call (§5.9)                                                            |
+| `topics`               | `(input) => string[]`                                  | `[]`                                          | change-feed topics a query depends on, in the §5.8 grammar (L30 uses it)                                    |
+| `idempotent`           | boolean                                                | `true` for queries, `false` for commands      | command may be retried without a key                                                                        |
+| `sensitive`            | boolean                                                | `false`                                       | input/output never logged, never in `detail`, never in traces                                               |
+| `heavy`                | boolean                                                | `false`                                       | query runs on a read-only worker connection (L02 §5.3)                                                      |
+| `allowedWhileDraining` | boolean                                                | `false`                                       | command still accepted in Core state `draining` (§4.2)                                                      |
+| `maxInputBytes`        | integer                                                | 1 MiB                                         | rejected above with `rpc.payload_too_large`                                                                 |
+| `timeoutMs`            | integer                                                | queries 30 000, commands 60 000, streams none | server-side deadline                                                                                        |
+| `since`                | `"<major>.<minor>"`                                    | contract version of introduction              | capability check (§5.9)                                                                                     |
+| `frozen`               | `'system.v1'` or absent                                | absent                                        | member of the frozen subset exempt from the contract-version check (§5.9)                                   |
 
 A contract test fails the build if any procedure lacks `kind` or `access`, if a non-`local-only`
 procedure lacks `scope`, or if any `topics` output fails to parse with the §5.8 grammar.
+
+`accessFor` is for procedures whose access depends on what the call does: "remote-allowed, except
+local-only when the input widens a permission" (L09 §3.2's widening paragraph), or
+"remote-with-approval when `files = 'restore'`" (L06 `sessions.rewind`). It is a pure function
+declared in the contract metadata; `stored` is the row the owning module supplies through a
+`loadForAccess(input)` port (for example the conversation's current `permission_mode`), so the
+comparison lives in one place and no handler re-implements it. Strictness order: `local-only` >
+`remote-with-approval` > `remote-allowed`.
 
 Command responses use one envelope so clients can de-duplicate feed echoes:
 
@@ -221,6 +230,7 @@ this table is the complete list (R25). A call not listed here does not exist.
 | Core → main | `tray.setState { activity, killSwitchEngaged }`                                                                                                                                               | tray menu items, including the kill switch (L09)                                                                                                |
 | Core → main | `update.check`, `update.download`, `update.install { force }`, `update.openDownloadPage`                                                                                                      | updater actions behind L29's `updates.*` procedures; main owns `electron-updater`                                                               |
 | Core → main | `computer.capture { displayId, size }`, `computer.startDriver` (returns a port to the driver utility process), `computer.indicator.show/update/hide`, `computer.browserProcess { pid, pgid }` | computer use (L23)                                                                                                                              |
+| Core → main | `computer.approvalPanel.show { sessionId, displayId, approvalIds }` / `.update { approvalIds }` / `.hide { sessionId }`                                                                       | R54, L23 §5.7: main shows the pending approvals of a live desktop session in a non-activating, always-on-top panel window; empty list hides it  |
 
 Client-facing procedures such as L26's `app.chooseFolder` / `app.revealPath`, L22's
 `status.openPort` (opens `http://127.0.0.1:<port>` through `os.openExternal`) and L29's `updates.*`
@@ -525,8 +535,11 @@ tables and L00 §4.6.
 - The Core assigns the principal from the channel (§3.1); no input field can set or change it.
   Agents act as `agent:<id>` only in-process (tools call module ports, not RPC). `system` is used by
   scheduler, recovery and sync.
-- Enforcement is one oRPC middleware that runs before input parsing and before any handler: it
-  checks the access tag, then the device or host scope (L24 §5.6, L24b), then the rate limit.
+- Enforcement is one oRPC middleware that runs before any handler: before input parsing it checks
+  the base `access` tag, then the device or host scope (L24 §5.6, L24b), then the rate limit; for a
+  procedure with `accessFor` and a principal other than `local-desktop`, it then parses the input,
+  loads the owner's stored row and applies the table below to the tag `accessFor` returns. A tag
+  less strict than the base tag is a contract bug and fails closed (`rpc.forbidden`).
 
 | `access`               | `local-desktop` | `device:<id>`                                                                                                   | `host:<id>`                          | others          |
 | ---------------------- | --------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------ | --------------- |
@@ -763,10 +776,25 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     `previousBootStable: false` to L06 recovery; a Core that ran 61 s (fake clock) passes `true`.
 25. A device calling a `remote-with-approval` procedure creates a `remote_call` approval with
     `answerableBy: 'local-desktop'`; the handler does not run until `local-desktop` answers yes.
+26. `accessFor` (core3#10): a contract test enumerates every procedure named in L09 §3.2's widening
+    paragraph plus `sessions.rewind`, and calls each as a device with a widening and a narrowing
+    input against a fake stored row: widening is refused with `rpc.forbidden` (or parked as a
+    `remote_call` approval for `sessions.rewind { files: 'restore' }`) and the handler never runs;
+    narrowing runs. A procedure whose `accessFor` returns a tag less strict than `access` fails the
+    contract test.
+27. Approval panel (R54): with a fake desktop computer session live, a new approval for its run
+    sends `computer.approvalPanel.show` with that approval id; answering it through the panel's
+    client (principal `local-desktop`) sends `.update` with an empty list and `.hide`; no
+    `os.*` call that activates or focuses a Koda window is made.
 
 ## 11. Open contract additions
 
 Requests to L00, L06 and L24 are satisfied and were removed in the final consistency pass.
+
+Open (round 4): **Coordinator** — `accessFor` and the `loadForAccess` port in the contract metadata
+(§3.2); the two HostBridge messages of R54 in `src/contracts/host-bridge.ts` (§3.6). **L23** — the
+panel is a main-owned window whose renderer attaches as a `local-desktop` client (`attachClient`,
+§3.1) and answers through `approvals.answer`; L23 §5.7 should name `computer.approvalPanel.*`.
 
 **Not yet implemented in the Core walking skeleton, due M1** (the spec above is the target; the
 skeleton in `src/core/api`, `src/contracts/rpc` and `src/main` does not yet do these):

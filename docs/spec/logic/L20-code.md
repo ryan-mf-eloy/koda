@@ -241,7 +241,7 @@ Core-internal ports (not RPC procedures):
 | `createBranch(repoId, name, startRef)`                                                          | L17     | `git branch -- <name> <start>` without checkout; validated per §5.1                                                                                                                                                                                                                                                                                                                                                                                             |
 | `terminals.spawnForSignIn({ argv, env, cwd })`                                                  | L05     | opens a visible local terminal of kind `signin` running `argv` directly (no login shell) in `cwd` with the L03 §5.5 sign-in-terminal environment (base env plus `env`, which L05 limits to the runtime's config-home variable); returns `terminalId`; the PTY's exit code is reported to the caller; closed by the user. Not an RPC: `code.createTerminal` cannot run a given command or set an environment. Local only (CLI runtimes do not run on hosts, R34) |
 | `EventSource.poll(resource, etag)`                                                              | L18     | `{ events, etag, nextPollAfter }` for the forge resources of L18 §5.7, using the same `forge_sync` rows, ETags and rate limits (§5.12)                                                                                                                                                                                                                                                                                                                          |
-| `searchDoc(kind: 'repo' \| 'pull', id)`                                                         | L25     | `{ title, body, keywords }` for the L25 `search` consumer (repo: name, owner, path; pull: title, number, branch), or `null` when gone                                                                                                                                                                                                                                                                                                                           |
+| `SearchSource.document(kind: 'repo' \| 'pull', entityId)`                                       | L25     | `{ title, body, keywords }` for the L25 `search` consumer (repo: name, owner, path; pull: title, number, branch), or `null` when gone                                                                                                                                                                                                                                                                                                                           |
 | `readOnlyRepo.sync({ url, dir, ref?, accountId? })`                                             | L13     | clone or fetch of a knowledge repository with this module's URL and ref validation (§5.1), L08 §5.12's hardened invocation, `--no-recurse-submodules`, `-c protocol.file.allow=user`; HTTPS credentials through §5.6's helper                                                                                                                                                                                                                                   |
 
 ### 3.3 Commands — Git profiles
@@ -443,10 +443,20 @@ Fix checks: creates or reuses a session and a run (L06 states apply).
 - Base env: the L03 §5.5 git consumer env plus `LC_ALL=C`, `GIT_PAGER=cat`, `GIT_EDITOR=true`,
   `GIT_TERMINAL_PROMPT=0`, and `GIT_OPTIONAL_LOCKS=0` for read-only status/diff polling.
 - **SSH remotes** (edge#15): fetch, push and clone to an `ssh://` or scp-form remote always get
-  `SSH_AUTH_SOCK` (when present in the Core's env) and `GIT_SSH_COMMAND="ssh -o BatchMode=yes"`, so
-  a key needing a passphrase fails at once instead of hanging; failure maps to
-  `git.ssh_auth_failed` with guidance (load the key into the agent). The agent shell tool never
-  gets the socket (L03).
+  `GIT_SSH_COMMAND="ssh -o BatchMode=yes"`, so a key needing a passphrase fails at once instead of
+  hanging; failure maps to `git.ssh_auth_failed` with guidance. The agent socket they get depends on
+  where git runs (edge3#16):
+  - **local:** the Core's own `SSH_AUTH_SOCK` when present; guidance "load the key into your SSH
+    agent";
+  - **agentless SSH host:** only when the host's `agent_forwarding` is on — the forwarded socket of
+    that exec channel, given to Koda's own `fetch`, `push` and `clone` calls and nothing else (L24b
+    §5.2); with it off git runs with no agent and fails fast with `git.ssh_auth_failed` and the
+    guidance "turn on agent forwarding for this host or use an HTTPS remote";
+  - **remote-core host:** no agent (the desktop's socket is never forwarded to a host Core), so SSH
+    remotes fail fast with the same code and the "use an HTTPS remote" guidance.
+
+  The agent shell tool, terminals and MCP servers never get a socket (L03).
+
 - Timeouts: status/diff/log 15 s; fetch/push/clone 120 s (clone 30 min); worktree add 60 s.
   Output limit 32 MiB per call (diff larger → `truncated`).
 - One write lock per worktree inside the Core serialises index-changing commands; a stale
@@ -490,7 +500,8 @@ Command map:
   or a clone URL (validated per §5.1; `git clone` into `<into>`, default setting `git.projectsFolder`,
   L26).
 - Projects (kind `repo`) and pull requests in `forge_objects` (kind `pull`) are indexed by L25's
-  `search` consumer, which reads each entity through the `searchDoc` port (§3.2) when the
+  `search` consumer, which reads each entity through the `SearchSource.document` port (§3.2, L25
+  §2.1) when the
   `repo.*` and `pr.*` events of §3.6 arrive; rows go when the repo is removed.
 - Forge detection: parse the `remote_name` URL (https or scp/ssh form); host `github.com` or a host
   matching a connected GHES account → `github`; `gitlab.com` or a GitLab account `base_url` host →
@@ -591,8 +602,12 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). Failure → `git.signing_f
   0700 temp dir holding two named pipes (Windows: one named pipe whose name is in the call dir
   file); the shim writes git's request to one and copies the Core's answer from the other. All
   checks and the vault read happen in the Core (its utility process). On agentless SSH hosts the
-  shim is written to a 0700 temp dir for that call and its pipes are bridged by L24b's credential
-  side channel of the `Workspace` port (R24); the token travels only inside the SSH channel.
+  call dir is `~/.koda/n/<namespace>/run/<id>.cred.d/` (0700) holding the shim and its two pipes,
+  bridged by L24b's credential side channel of the `Workspace` port (R24, L24b §5.5); the same host
+  rule and "any number of `get` requests for the life of the git process" apply, the token travels
+  only inside the SSH channel, and the dir is removed when the call ends. On remote-core hosts the
+  host Core runs this same helper locally with the credential it received in memory (L24b §5.10).
+  This section is the only definition of the helper; L24b only transports it.
 - SSH remotes use the user's own SSH setup through the agent socket (§5.1); Koda supplies no key.
   A `local` profile pushes with the user's ambient credentials and cannot use forge features.
 - Risk classes: the panel commands above are the user's own actions (a device reaches them only
@@ -1006,11 +1021,19 @@ Criteria not verifiable on Linux CI are marked so.
 33. `terminals.spawnForSignIn({ argv: ['codex', 'login'], env: { CODEX_HOME: d }, cwd })` with a
     fake CLI runs it without a login shell, its environment has `CODEX_HOME = d` and none of the
     Core's other variables beyond the L03 base, and the caller receives exit code 0. `linux-ci`
+34. On an agentless SSH host with `agent_forwarding` off, `code.fetch` from an SSH remote fails
+    within 10 s with `git.ssh_auth_failed` and the host guidance; with it on, the fetch succeeds
+    through the forwarded agent while an agent shell command started on the same host sees no
+    `SSH_AUTH_SOCK` (L24b §10 #8). `linux-ci` (M10)
+35. A push on an agentless host answers the credential helper from
+    `~/.koda/n/<ns>/run/<id>.cred.d/` only for the account's forge host, allows git's two-step
+    request, and leaves no call dir after the push (L24b §10 #24). `linux-ci` (M10)
+36. L25's `search` consumer indexes a repo and a pull request through `SearchSource.document` and
+    receives `null` after the repo is removed. `linux-ci`
 
 ## 11. Open contract additions
 
 - L08 §5.12: the agent git tools validate refs and URLs with §5.1's rules (edge#12). Owner: L08.
-- L25: the `search` consumer reads repos and pull requests through `searchDoc` (§3.2). Owner: L25.
 - Coordinator (package.json): dependencies `octokit`, `@gitbeaker/rest`, `node-pty`,
   `@xterm/headless`, `@xterm/addon-serialize`, `@xterm/xterm`. Owner: coordinator.
 - Domain types (R18): `Repo` adds `reviewerAgentId?`, `ciAgentId?`, `trust`; `DiffFile.binary?`,

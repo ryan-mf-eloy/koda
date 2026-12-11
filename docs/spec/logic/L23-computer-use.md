@@ -88,8 +88,12 @@ Frames are blobs (`blb_`, WebP quality 80) referenced from the event; L14 refcou
 
 ### 2.4 Settings
 
-The `computer.*` keys (browser on/off, engine, headless, desktop on/off, frame retention) are
-declared in the L26 registry (L26 §5.1). The stop hotkey is the global shortcut
+The `computer.*` keys (browser on/off, engine, headless, desktop on/off, frame retention, and the
+ranged limits of §5.1, §5.4, §5.7 and §5.8: `computer.browser.contextIdleMinutes`,
+`computer.desktop.typeDelayMs`, `computer.desktop.maxSessionMinutes`,
+`computer.desktop.maxActions`, `computer.browser.maxSessionMinutes`,
+`computer.browser.takeOverMinutes`) are declared in the L26 registry (L26 §5.1), which holds their
+defaults and ranges. The browser's 1,000-action limit per session is fixed. The stop hotkey is the global shortcut
 `stop-computer-use` in the L26 shortcut catalogue (L26 §5.4); there is no separate setting key.
 
 ## 3. Contract
@@ -105,7 +109,7 @@ declared in the L26 registry (L26 §5.1). The stop hotkey is the global shortcut
 | `computer.stop`                | command | `{ computerSessionId? }` (absent = stop all) → `{ stopped: number }`                                                                                                                                               | remote-allowed                        | —                                                       |
 | `computer.takeover.done`       | command | `{ computerSessionId }` → `ComputerSessionView`                                                                                                                                                                    | remote-allowed                        | `computer.not_taken_over`                               |
 | `computer.resume`              | command | `{ computerSessionId }` (after a pause) → view                                                                                                                                                                     | local-only                            | `computer.not_paused`                                   |
-| `computer.permissions.check`   | command | `{}` → `{ screen, accessibility }` each `granted \| denied \| not-determined \| restricted \| unsupported`                                                                                                         | local-only                            | —                                                       |
+| `computer.permissions.check`   | command | `{}` → `{ screen, accessibility }` each `granted \| stale \| denied \| not-determined \| restricted \| unsupported` (`stale`: §5.4)                                                                                | local-only                            | —                                                       |
 | `computer.permissions.request` | command | `{ kind: 'screen' \| 'accessibility' }` → `{ openedSettings: boolean, relaunchRequired: boolean }`                                                                                                                 | local-only                            | —                                                       |
 | `computer.browser.install`     | command | `{}` → `{ ok: true }`, progress on change feed topic `computer`                                                                                                                                                    | local-only                            | `computer.install_failed`                               |
 | `browser.profiles.list`        | query   | `{}` → `BrowserProfileView[]`                                                                                                                                                                                      | remote-allowed                        | —                                                       |
@@ -210,20 +214,26 @@ acceptDownloads: true, downloadsPath: <agent output dir>/downloads })`.
   profile share the context and get their own pages; each run may hold ≤ 4 pages.
 - ≤ 3 contexts open at once across the app. A fourth run needing a different profile is held with
   reason `computer-busy` until one closes.
-- A context closes after 10 min with no action from any run (range 1–60), and on app quit.
+- A context closes after setting `computer.browser.contextIdleMinutes` with no action from any run,
+  and on app quit.
 - The browser process is spawned in its own process group and registered in the pid table (L01) so
   boot reaps orphans; its pid is also reported to main so the stop path can kill it (§5.7).
-- Navigation guard, enforced in a `context.route('**/*')` handler, not only in `browser_open`:
-  - Schemes `file:`, `chrome:`, `devtools:`, `javascript:` and `data:` for documents are refused
-    (`browser.url_blocked`).
-  - For every request the handler resolves the host (cache 60 s) and refuses it when any resolved
-    address is loopback (127.0.0.0/8, ::1), private (RFC 1918, fc00::/7) or link-local
-    (169.254/16, fe80::/10), unless the session is a coding session whose worktree has that port
-    detected (L20) or the agent's egress rules allow the host (L09). Loopback ports owned by Koda
-    (remote server, OAuth callback listeners, the CLI bridge) are refused even then.
-  - Document requests (top frame and subframes) are performed by the handler itself with
-    `route.fetch({ maxRedirects: 0 })` and fulfilled, so every redirect hop comes back through the
-    handler and is checked again. Subresource requests are checked once and continued.
+- **Network guard (edge3#21).** All browser traffic goes through a Koda loopback proxy, a
+  dedicated listener of the L09 egress proxy (L09 §5.11) per context: the browser is launched with
+  `--proxy-server=http://127.0.0.1:<port>` and no bypass list (`--proxy-bypass-list=<-loopback>`,
+  so loopback is proxied too), and the context with `serviceWorkers: 'block'`. HTTP, HTTPS
+  (`CONNECT`) and WebSocket connections — including those of subresources, workers and redirects —
+  all reach the proxy, which resolves the name itself and applies the address rule **at connect
+  time on the IP it connects to**: refused when the address is loopback (127.0.0.0/8, ::1), private
+  (RFC 1918, fc00::/7) or link-local (169.254/16, fe80::/10), unless the session is a coding
+  session whose worktree has that port detected (L20) or the agent's egress rules allow the host
+  (L09). Loopback ports owned by Koda (remote server, OAuth callback listeners, the CLI bridge, the
+  webhook listener) are refused even then. Because the check and the connection use the same
+  resolved address, DNS rebinding cannot pass it. A refused connection fails the request; the tool
+  returns `browser.url_blocked` with the host when the refused request was a document.
+  - `context.route('**/*')` remains only for schemes: `file:`, `chrome:`, `devtools:`,
+    `javascript:` and `data:` documents are refused (`browser.url_blocked`).
+  - QUIC is disabled (`--disable-quic`) so no UDP path bypasses the proxy.
 - Page content is untrusted (L09 taint): any `observe` result taints the run.
 
 ### 5.2 Profiles
@@ -274,15 +284,29 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
   Electron.
 - Typing: ≤ 2,000 characters per `type` tool call, sent to the driver in chunks of ≤ 50 characters;
   between chunks the Core checks for stop, pause and user input, so no single driver call blocks
-  longer than 50 × the per-character delay. 8 ms between characters (range 0–50).
+  longer than 50 × the per-character delay. The delay between characters is setting
+  `computer.desktop.typeDelayMs`.
 - Platform support:
 
-| Platform              | Desktop use  | Reason                                                                                                |
-| --------------------- | ------------ | ----------------------------------------------------------------------------------------------------- |
-| macOS 13+             | experimental | needs Screen Recording + Accessibility                                                                |
-| Windows 10 22H2+ / 11 | experimental | no permission prompts; UIPI blocks input to elevated windows (reported as `computer.target_elevated`) |
-| Linux X11             | experimental | no content protection: the indicator and Koda windows appear in captures (§7)                         |
-| Linux Wayland         | unsupported  | no portable input injection; `platformSupport: 'wayland-unsupported'`                                 |
+| Platform              | Desktop use  | Reason                                                                                                      |
+| --------------------- | ------------ | ----------------------------------------------------------------------------------------------------------- |
+| macOS 13+             | experimental | needs Screen Recording + Accessibility; on the unsigned track the grants go stale after each update (below) |
+| Windows 10 22H2+ / 11 | experimental | no permission prompts; UIPI blocks input to elevated windows (reported as `computer.target_elevated`)       |
+| Linux X11             | experimental | no content protection: the indicator and Koda windows appear in captures (§7)                               |
+| Linux Wayland         | unsupported  | no portable input injection; `platformSupport: 'wayland-unsupported'`                                       |
+
+- **Stale macOS grants (edge3#22).** On the unsigned track (ad-hoc signature, L29 §5.4) every update
+  changes the code identity that Screen Recording and Accessibility grants are bound to: System
+  Settings still shows Koda as allowed while capture returns a blank frame and input is dropped.
+  So `computer.status.desktop.permissions` is not taken from the OS flags alone: on the first
+  desktop-session start after a version change, and whenever a flag says "granted", main runs a
+  self-test — capture one frame and check it is not uniformly blank, and post a zero-distance
+  pointer move through the driver and check the cursor read-back. A failing self-test with the
+  flag granted sets the permission to `stale`; the permissions card then shows the reset steps
+  ("Remove Koda from Screen Recording and Accessibility, then add it again", or
+  `tccutil reset ScreenCapture dev.koda.app` and `tccutil reset Accessibility dev.koda.app`) and a
+  needs-you item (event `computer.permission_missing` with `{ kind, stale: true }`), and desktop
+  sessions refuse to start with tool error `computer.permission_stale` until a self-test passes. The signed track keeps its grants across updates; the self-test still runs.
 
 ### 5.5 Approvals per action class
 
@@ -357,19 +381,31 @@ self-target rule (§5.7), not asked.
   4. browser sessions: the Core closes their pages; if the Core has not acknowledged within 1 s,
      main kills the reported browser process groups.
      Budget: desktop input stops within 200 ms of the key press; browser sessions within 1 s.
-- Self-target rule: main sends the driver the focus state and bounds of every Koda window on each
-  change. While any Koda window is focused or Koda is the frontmost application, the driver refuses
-  every `pointer` and `keyboard` action, and at any time it refuses a `pointer` action inside a Koda
-  window's bounds; both return `computer.self_target`.
+- **Self-target rule (R54).** Input is refused only when its target is a Koda window: main sends
+  the driver the bounds of every Koda window (the approval panel and the indicator included) and
+  which one, if any, has keyboard focus, on each change. A `pointer` action whose target point lies
+  inside a Koda window's bounds is refused; a `keyboard` action is refused while a Koda window has
+  keyboard focus (that window is its target). Both return `computer.self_target`. Koda being the
+  frontmost application does not by itself refuse anything.
+- **Approval panel during desktop sessions (R54, edge3#20).** While a desktop session is live, every
+  approval and take-over card raised for it is shown by main in a **non-activating, always-on-top
+  panel** (macOS `NSPanel` with `nonactivatingPanel`; Windows `WS_EX_NOACTIVATE`; X11
+  `_NET_WM_STATE_ABOVE` with input focus not taken), placed on the controlled display away from the
+  pointer's last target. Clicking its buttons answers the approval without activating Koda or
+  changing the frontmost application, so the app the agent controls keeps focus and the session
+  continues; the main window is not raised. The same card also appears in the chat and inbox as
+  usual (first answer wins, L09). The panel's buttons take pointer clicks only (§5.5), and the
+  panel's bounds are reported like any Koda window, so the agent cannot click them.
 - User-input detection: before each pointer action the driver reads the cursor; if it is more than
   24 px (logical) from the baseline, the session pauses with `user_input`, the run waits, and the
   chat shows "You moved the mouse — Resume / Stop". The baseline is where the last action left the
   cursor, and it is reset to the current cursor position after any approval is answered, after
   `resume` and after a take-over ends (answering on screen moves the mouse). `robotjs` has no
   keyboard hooks, so typing by the user is **not** detected; the indicator and the docs say so.
-- Limits per desktop session: 30 min wall time (range 1–120), 300 actions (range 10–2,000). Per
-  browser session: 60 min (range 1–240), 1,000 actions. One desktop session in the whole app at a
-  time; a second run is held `computer-busy`.
+- Limits per desktop session: settings `computer.desktop.maxSessionMinutes` and
+  `computer.desktop.maxActions`. Per browser session: setting `computer.browser.maxSessionMinutes`
+  and 1,000 actions (fixed). One desktop session in the whole app at a time; a second run is held
+  `computer-busy`.
 
 ### 5.8 Take over → I'm done
 
@@ -381,8 +417,8 @@ self-target rule (§5.7), not asked.
 3. All agent tool calls for that session are rejected with `computer.taken_over` while taken over.
 4. **I'm done** captures a fresh snapshot and screenshot, appends `computer.takeover_ended`, and
    resumes the run with a tool result `{ takenOverMs, url }`. Nothing the user typed is recorded.
-5. Take-over expires after 30 min (range 5–240) → session `ended` (`timeout`), run held
-   `approval-expired` with an inbox item (L09 expiry semantics).
+5. Take-over expires after setting `computer.browser.takeOverMinutes` → session `ended`
+   (`timeout`), run held `approval-expired` with an inbox item (L09 expiry semantics).
 
 ### 5.9 Vault fill
 
@@ -414,40 +450,43 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
 
 ## 6. Failure and recovery
 
-| Failure                                                  | User sees                                                                                                                                                                   | Recovery                                                                                                                               |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Browser engine missing / download fails                  | card "Installing browser… 42 %" / error with Retry                                                                                                                          | `computer.browser.install`; 3 automatic retries with backoff 2/8/30 s                                                                  |
-| Engine revision mismatch or launch failure               | Settings row "Browser needs reinstalling"                                                                                                                                   | folder deleted; install again                                                                                                          |
-| Browser crashes                                          | tool error `browser.crashed` to the model; chat notice                                                                                                                      | next browser tool relaunches the context once per run; second crash fails the session                                                  |
-| Profile locked by a stray Chromium                       | `browser.profile_locked`                                                                                                                                                    | boot reaper kills pid-table orphans; otherwise ask the user to close it                                                                |
-| Page redirects to a private or loopback address          | tool error `browser.url_blocked` with the blocked host                                                                                                                      | the user adds an egress rule (L09) if intended                                                                                         |
-| macOS permission missing                                 | permissions card with "Open System Settings"; needs-you item                                                                                                                | `computer.permissions.request`; after Screen Recording is granted the card says "Relaunch Koda" (macOS applies it only after relaunch) |
-| Driver process dies                                      | session `failed`, run gets tool error                                                                                                                                       | driver restarted on next session start; 3 deaths in 10 min disable desktop use until relaunch                                          |
-| Stop pressed while the Core is busy                      | indicator disappears; input stops                                                                                                                                           | main's stop path (§5.7); the Core ends sessions when it processes `computer.stopped`                                                   |
-| Agent acts while a Koda window is focused                | tool error `computer.self_target` to the model                                                                                                                              | the agent waits or asks the user; nothing is clicked or typed                                                                          |
-| Hotkey taken                                             | Settings row warning; desktop start refused                                                                                                                                 | user rebinds                                                                                                                           |
-| Display change                                           | session `paused`                                                                                                                                                            | Resume or Stop                                                                                                                         |
-| Core crash mid-session                                   | on boot (L06 recovery) open sessions are set `ended/failed`; pending `pointer`/`keyboard`/`credential` calls are "outcome unknown" and require confirmation, never replayed | main runs `releaseAll()` on the next driver start                                                                                      |
-| Model returns out-of-bounds coordinates 3 times in a row | session ends `failed`                                                                                                                                                       | run continues without computer use                                                                                                     |
+| Failure                                                        | User sees                                                                                                                                                                   | Recovery                                                                                                                               |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Browser engine missing / download fails                        | card "Installing browser… 42 %" / error with Retry                                                                                                                          | `computer.browser.install`; 3 automatic retries with backoff 2/8/30 s                                                                  |
+| Engine revision mismatch or launch failure                     | Settings row "Browser needs reinstalling"                                                                                                                                   | folder deleted; install again                                                                                                          |
+| Browser crashes                                                | tool error `browser.crashed` to the model; chat notice                                                                                                                      | next browser tool relaunches the context once per run; second crash fails the session                                                  |
+| Profile locked by a stray Chromium                             | `browser.profile_locked`                                                                                                                                                    | boot reaper kills pid-table orphans; otherwise ask the user to close it                                                                |
+| Page redirects to a private or loopback address                | tool error `browser.url_blocked` with the blocked host                                                                                                                      | the user adds an egress rule (L09) if intended                                                                                         |
+| macOS permission missing                                       | permissions card with "Open System Settings"; needs-you item                                                                                                                | `computer.permissions.request`; after Screen Recording is granted the card says "Relaunch Koda" (macOS applies it only after relaunch) |
+| macOS grant stale after an update (unsigned track)             | permissions card "Koda's permission needs to be renewed" with the reset steps; needs-you item; desktop start refused `computer.permission_stale`                            | user removes and re-adds Koda; the next self-test clears it (§5.4)                                                                     |
+| Answering an approval during a desktop session                 | the card appears in the non-activating panel; answering it does not activate Koda                                                                                           | the session continues on the controlled app (§5.7, R54)                                                                                |
+| Driver process dies                                            | session `failed`, run gets tool error                                                                                                                                       | driver restarted on next session start; 3 deaths in 10 min disable desktop use until relaunch                                          |
+| Stop pressed while the Core is busy                            | indicator disappears; input stops                                                                                                                                           | main's stop path (§5.7); the Core ends sessions when it processes `computer.stopped`                                                   |
+| Agent clicks inside a Koda window or types while one has focus | tool error `computer.self_target` to the model                                                                                                                              | the agent waits or asks the user; nothing is clicked or typed                                                                          |
+| Hotkey taken                                                   | Settings row warning; desktop start refused                                                                                                                                 | user rebinds                                                                                                                           |
+| Display change                                                 | session `paused`                                                                                                                                                            | Resume or Stop                                                                                                                         |
+| Core crash mid-session                                         | on boot (L06 recovery) open sessions are set `ended/failed`; pending `pointer`/`keyboard`/`credential` calls are "outcome unknown" and require confirmation, never replayed | main runs `releaseAll()` on the next driver start                                                                                      |
+| Model returns out-of-bounds coordinates 3 times in a row       | session ends `failed`                                                                                                                                                       | run continues without computer use                                                                                                     |
 
 ## 7. Security
 
-| Threat                                                               | Control                                                                                                                                                                                          |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Desktop use is full access to the user's account                     | stated in the start approval; start always asks and is `local-desktop`-only; unattended runs refused; tainted runs ask every action; indicator, stop path, limits                                |
-| Prompt injection from a web page drives clicks or purchases          | taint (L09), per-domain first-use approval, escalation word list, agent flags, unattended cap                                                                                                    |
-| Phishing page or hostile iframe receives a vault credential          | origin binding of `login` entries to the field's frame; ask on every fill                                                                                                                        |
-| Filled credential read back from the DOM                             | redactor primed with the filled values over every `observe` output (§5.9)                                                                                                                        |
-| Secrets leak through screenshots                                     | masking of filled fields; password inputs are already masked by the browser; frames never leave the machine except to the model provider that ran the action                                     |
-| One agent uses another agent's sign-ins                              | per-agent browser profile by default (§5.2)                                                                                                                                                      |
-| Agent operates the desktop without the user knowing                  | session-start approval local-only; indicator always visible and excluded from capture (macOS, Windows); tray state                                                                               |
-| User cannot stop it                                                  | global hotkey required to start; stop path in main that does not depend on the Core (§5.7); indicator Stop; mouse-movement pause; `computer.stop` from paired devices                            |
-| Agent quits apps or locks the screen                                 | `system` class always asks                                                                                                                                                                       |
-| Agent clicks or presses a key on Koda's own approval                 | self-target rule refuses all input while a Koda window is focused or frontmost and pointer actions inside Koda windows; approval buttons take only pointer clicks during desktop sessions (§5.5) |
-| Linux X11: no content protection                                     | the indicator and Koda windows appear in captures sent to the model; the self-target rule is the control; documented in the Experimental notice                                                  |
-| Browser reaches the LAN, local admin panels or Koda's own servers    | route-level address guard on every request and every redirect hop (§5.1); Koda's loopback ports always refused                                                                                   |
-| DNS rebinding between Koda's resolution and the browser's connection | residual risk, accepted: the window is the resolver cache lifetime; documented                                                                                                                   |
-| Profiles hold session cookies                                        | profiles live under `userData` (file-tool denylist, L03); not exported; "Clear data"                                                                                                             |
+| Threat                                                               | Control                                                                                                                                                                                                                                                                           |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop use is full access to the user's account                     | stated in the start approval; start always asks and is `local-desktop`-only; unattended runs refused; tainted runs ask every action; indicator, stop path, limits                                                                                                                 |
+| Prompt injection from a web page drives clicks or purchases          | taint (L09), per-domain first-use approval, escalation word list, agent flags, unattended cap                                                                                                                                                                                     |
+| Phishing page or hostile iframe receives a vault credential          | origin binding of `login` entries to the field's frame; ask on every fill                                                                                                                                                                                                         |
+| Filled credential read back from the DOM                             | redactor primed with the filled values over every `observe` output (§5.9)                                                                                                                                                                                                         |
+| Secrets leak through screenshots                                     | masking of filled fields; password inputs are already masked by the browser; frames never leave the machine except to the model provider that ran the action                                                                                                                      |
+| One agent uses another agent's sign-ins                              | per-agent browser profile by default (§5.2)                                                                                                                                                                                                                                       |
+| Agent operates the desktop without the user knowing                  | session-start approval local-only; indicator always visible and excluded from capture (macOS, Windows); tray state                                                                                                                                                                |
+| User cannot stop it                                                  | global hotkey required to start; stop path in main that does not depend on the Core (§5.7); indicator Stop; mouse-movement pause; `computer.stop` from paired devices                                                                                                             |
+| Agent quits apps or locks the screen                                 | `system` class always asks                                                                                                                                                                                                                                                        |
+| Agent clicks or presses a key on Koda's own approval                 | self-target rule refuses pointer actions inside any Koda window (the approval panel included) and keyboard actions while a Koda window has focus; approvals appear in a non-activating panel; approval buttons take only pointer clicks during desktop sessions (§5.5, §5.7, R54) |
+| Linux X11: no content protection                                     | the indicator and Koda windows appear in captures sent to the model; the self-target rule is the control; documented in the Experimental notice                                                                                                                                   |
+| Browser reaches the LAN, local admin panels or Koda's own servers    | every connection (HTTP, CONNECT, WebSocket, worker, redirect) goes through the Koda proxy, which applies the address rule at connect time; service workers blocked; QUIC off; Koda's loopback ports always refused (§5.1)                                                         |
+| DNS rebinding between Koda's resolution and the browser's connection | closed: the proxy resolves and connects to the same address it checks (§5.1)                                                                                                                                                                                                      |
+| Stale macOS grants make the app look allowed                         | real capture and input self-test after each update; `stale` state with reset steps (§5.4)                                                                                                                                                                                         |
+| Profiles hold session cookies                                        | profiles live under `userData` (file-tool denylist, L03); not exported; "Clear data"                                                                                                                                                                                              |
 
 ## 8. Performance
 
@@ -458,8 +497,9 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
   in the worker, PNG via the same worker), never on the Core thread.
 - `computer.live` sends thumbnails ≤ 640 px wide at ≤ 2 fps and only while a subscriber exists.
 - Browser contexts idle-close (§5.1) to keep memory under the L27 idle budget.
-- The route handler adds one name resolution per new host (cached 60 s); document fetches go
-  through Node, subresources do not.
+- The browser proxy adds one name resolution per new host (cached for the record's TTL, at most
+  60 s; the check always uses the address actually connected) and one loopback hop per connection;
+  target ≤ 5 ms added per request at p95 (report-only until measured, L27).
 
 ## 9. UI mapping
 
@@ -522,8 +562,10 @@ Criteria without a tag run on `linux-ci` (L28 §1).
     `wayland-unsupported` and desktop tools are not declared to the model.
 16. A model profile with `computerUse='anthropic'` receives the native toolset declaration;
     one without native support receives the generic `computer` tool.
-17. With the fake main reporting a focused Koda window, `click` and `key` return
-    `computer.self_target` and the driver receives no input call.
+17. With the fake main reporting Koda window bounds and focus: a `click` inside a Koda window (the
+    approval panel included) and a `key` while a Koda window has keyboard focus return
+    `computer.self_target` and the driver receives no input call; with Koda frontmost but the click
+    target outside every Koda window and no Koda window focused, the click is delivered (R54).
 18. A run tainted before a desktop session starts gets `ask_every_action = 1`: every `pointer`
     action produces an approval without "Allow for this session"; a `session.tainted` event during
     an untainted session empties `grants` and has the same effect.
@@ -533,10 +575,33 @@ Criteria without a tag run on `linux-ci` (L28 §1).
     absent in the other.
 21. An installed engine folder whose revision marker differs from the bundled `playwright-core`
     revision reports `engineInstalled: false`.
-22. Real-machine items (permissions, content protection, Retina scaling, UIPI, X11) are covered by
-    L28 manual checklist items M7–M9 `[manual]`.
+22. Real-machine items (permissions, content protection, Retina scaling, UIPI, X11, the
+    non-activating approval panel, stale grants after an unsigned update) are covered by L28 manual
+    checklist items M7–M9 `[manual]`.
+23. During a live desktop session (fake main and fake focus bridge), an approval raised for it is
+    shown in the non-activating panel; answering it with a pointer click leaves the recorded
+    frontmost application and keyboard focus unchanged, and the agent's next `key` action is
+    delivered to that application (edge3#20).
+24. A rebinding fixture name that resolves to a public address on the first lookup and to
+    `127.0.0.1` on the next is refused when the browser connects, and no request reaches the
+    loopback fixture server; a page script opening `ws://127.0.0.1:<koda remote port>/` is refused;
+    a page that registers a service worker gets none; a subresource on a private address is
+    refused at connect time (edge3#21).
+25. On a fake unsigned-track macOS build after a version change, with the OS flags "granted" and the
+    fake capturer returning a blank frame, `computer.permissions.check` reports `stale`, a desktop
+    start returns `computer.permission_stale`, and a passing self-test clears it (edge3#22).
+26. Changing `computer.desktop.maxActions` to 10 ends a desktop session after the 10th action with
+    `limit`; `computer.browser.takeOverMinutes = 5` expires a take-over after 5 min (fake clock).
 
 ## 11. Open contract additions
 
-None. The request to L08 (§3.2 browser tools and the `field` argument of `browser_fill_secret`) is
-satisfied by L08 §5.10.
+- L01 (R54, R25): main bridge call to show, update and close the non-activating approval panel of
+  §5.7 on the controlled display, reporting its bounds with the other Koda windows to the driver,
+  and the capture/input self-test of §5.4 (`computer.selfTest { kind }` → `{ ok, reason }`). Owner:
+  L01.
+- L09 §5.11: a per-context listener of the egress proxy for browser contexts that applies only
+  §5.1's address rules (resolved IP at connect time, Koda's loopback ports refused, detected
+  coding ports and egress-allowed hosts let through) and proxies WebSockets and `CONNECT`. Owner:
+  L09.
+- Contracts (coordinator): error code `computer.permission_stale`; `stale` in the permission value
+  union. Owner: coordinator.

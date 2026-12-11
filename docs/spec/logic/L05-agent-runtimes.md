@@ -576,15 +576,15 @@ read through `guardrails.enforcement`. Modes not offered (§5.7) are disabled wi
 
 ### 5.12 Limits
 
-| Item                                        | Default | Range                                                              |
-| ------------------------------------------- | ------- | ------------------------------------------------------------------ |
-| concurrent CLI processes                    | 8       | 1–32                                                               |
-| idle CLI process lifetime                   | 10 min  | 1–60 min                                                           |
-| interrupt ack wait before SIGTERM           | 5 s     | 1–30 s                                                             |
-| SIGTERM → SIGKILL                           | 5 s     | 1–30 s                                                             |
-| per-turn duration cap without usage reports | 30 min  | 1–240 min                                                          |
-| stdout line from a CLI                      | 8 MB    | fixed; longer lines fail the session with `runtime.protocol_error` |
-| version / detection command timeout         | 5 s     | fixed                                                              |
+| Item                                        | Default | Range                                                                                                                                                                                                                                           |
+| ------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| concurrent CLI processes                    | 8       | 1–32                                                                                                                                                                                                                                            |
+| idle CLI process lifetime                   | 10 min  | 1–60 min                                                                                                                                                                                                                                        |
+| interrupt ack wait before SIGTERM           | 5 s     | 1–30 s                                                                                                                                                                                                                                          |
+| SIGTERM → SIGKILL                           | 5 s     | 1–30 s                                                                                                                                                                                                                                          |
+| per-turn duration cap without usage reports | 30 min  | 1–240 min                                                                                                                                                                                                                                       |
+| stdout line from a CLI                      | 8 MB    | fixed; longer lines fail the session with `runtime.protocol_error`                                                                                                                                                                              |
+| version / detection command timeout         | 5 s     | fixed                                                                                                                                                                                                                                           |
 | hook / permission answer deadline           | 10 s    | fixed; the bridge must accept and start answering in 10 s, else deny; a decision that is `ask` keeps the request open until the approval is answered or expires (L06 §4.1 row 12a), so the hook's own timeout is set above L09's longest expiry |
 
 ### 5.13 One-shot role calls

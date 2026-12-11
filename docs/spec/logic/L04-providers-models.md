@@ -374,9 +374,12 @@ the report is applied. Only `system` triggers transitions; the reset is a schedu
 | `custom`  | custom                                                                                                 | native runtime, `@ai-sdk/openai-compatible`                      | optional key (`api-key` credential) or `none` | `GET {baseUrl}/models`             |
 
 Google is `api-key` only; there is no `cli` credential for `google` (Gemini CLI and Antigravity
-terms forbid third-party use of their login; ADR 0002). `supportsSubscription(brand)` becomes
-`anthropic | openai | xai | copilot`, and the `cli` option appears only when the runtime's feature
-flag is on (L05 §5.10).
+terms forbid third-party use of their login; ADR 0003). This is a vendor-terms limit, not a design
+cut (R68): where the subscription option would appear for Google, the Add provider dialog shows the
+key `providers.subscription_not_allowed` `{ brand }` saying the vendor's terms do not allow it and
+offering the API key path. Koda never handles a vendor's subscription tokens (ADR 0003).
+`supportsSubscription(brand)` becomes `anthropic | openai | xai | copilot`, and the `cli` option
+appears only when the runtime's feature flag is on (L05 §5.10).
 
 ### 5.2 Several credentials per connection
 

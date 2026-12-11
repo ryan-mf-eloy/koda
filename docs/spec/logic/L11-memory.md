@@ -115,14 +115,17 @@ Enabling or disabling memory is `agents.update { memoryEnabled }` (L10).
 
 ### 3.3 Tools (semantics; schemas registered in L08)
 
-| Tool            | Input                                                             | Result                                                                       | Risk class |
-| --------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---------- |
-| `remember`      | `{ title, content, kind, scope: 'agent'\|'workspace' = 'agent' }` | `{ memory_id, status: 'saved'\|'updated'\|'pending_approval'\|'duplicate' }` | `write`    |
-| `memory_search` | `{ query, limit = 8 (1–20), kind?, scope? }`                      | `{ items: { memory_id, title, content, kind, scope, updatedAt }[] }`         | `read`     |
-| `forget_memory` | `{ memory_id }`                                                   | `{ status: 'deleted'\|'pending_approval' }`                                  | `delete`   |
+| Tool            | Input                                                                            | Result                                                                       | Risk class |
+| --------------- | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ---------- |
+| `remember`      | `{ title, content, kind, scope: 'agent'\|'workspace' = 'agent', pin?: boolean }` | `{ memory_id, status: 'saved'\|'updated'\|'pending_approval'\|'duplicate' }` | `write`    |
+| `memory_search` | `{ query, limit = 8 (1–20), kind?, scope? }`                                     | `{ items: { memory_id, title, content, kind, scope, updatedAt }[] }`         | `read`     |
+| `forget_memory` | `{ memory_id }`                                                                  | `{ status: 'deleted'\|'pending_approval' }`                                  | `delete`   |
 
-Agents cannot pin, unpin or edit user-authored entries: pinned memory is injected into every
-future prompt, so only a person decides what is pinned (R10). The three tools are not offered when
+Agents cannot unpin or edit user-authored entries, and they never pin by themselves: pinned memory
+is injected into every future prompt, so a person decides what is pinned (R10). An agent may
+**request** a pin (R67) with `remember { pin: true }`: it always becomes a `memory.write` approval
+whose card shows "Pin: this note will be in every future prompt", whatever the run's taint, mode or
+rules (§5.2 step 3a); it is never automatic. The three tools are not offered when
 the agent's memory is disabled or the run's instruction source is `external` (L09 §5.6).
 
 **Host runs (R29).** On a run executing on a remote-core host (L24b), the three tools and the
@@ -219,6 +222,12 @@ reported in `ContextUsage` as dropped (L07) and the Memory section shows a warni
    Unattended runs (routines, automations, webhooks) follow the same table; their approvals
    expire per L09 §5.14 and expiry means `rejected`.
 
+   3a. **Pin request** (R67). With `pin: true` the decision is always ask (`memory.write`, details
+   flag `pin = true`), in every scope, mode and taint state, and no rule or "Always allow" covers it
+   (L09 offers Allow once / Deny only). Approved: the entry becomes `active` and `pinned = 1`.
+   Denied or expired: a new entry stays `rejected`; for a duplicate of step 2 (an existing unpinned
+   entry), the request concerns that entry, and denial leaves it as it was.
+
 4. Near-duplicate check when an embedding space is active: cosine ≥ 0.92 against active entries of
    the same scope, agent and kind. If the match is `source = 'agent'` and untainted, the write
    **updates** that entry (old text to `memory_revisions`, `changed_by = agent`) and returns
@@ -240,7 +249,8 @@ rule wins over this table (work#33).
 
 `memory.create/update/delete` from the Memory section or the "Add memory" dialog: `source = 'user'`,
 `status = 'active'`, never tainted, no approval. Editing an agent-authored entry turns its
-`source` into `user` (the person now owns the text). Pin/unpin are user-only.
+`source` into `user` (the person now owns the text). Pin and unpin are the user's; an agent's pin
+is only ever a request the user approves (§5.2 step 3a).
 
 ### 5.4 Normalisation and dedupe
 
@@ -390,7 +400,8 @@ applies meanwhile. Vectors are never compared across spaces.
 ## 7. Security
 
 - **Persistent prompt injection (finding 15):** agent writes after untrusted content need approval
-  and keep `tainted` and provenance; workspace writes by agents always ask; agents cannot pin; recall
+  and keep `tainted` and provenance; workspace writes by agents always ask; an agent's pin is a
+  request that always asks (R67); recall
   is wrapped in a delimited, labelled block (L07) and treated as data.
 - Memory is plaintext in `koda.db` (declared in L03). The Memory section shows a hint not to save
   secrets; the L03 secret redactor runs over `remember` input and rejects content matching a
@@ -443,8 +454,11 @@ unless tagged otherwise (core#42).
    and an approval; approving makes it `active`, rejecting makes it `rejected`, and the same proposal
    later returns `duplicate`.
 3. Any agent `remember` with `scope: 'workspace'` asks for approval, tainted or not.
-4. An agent cannot pin: `remember` has no pin field and `memory.update { pinned }` from an `agent:`
-   principal is refused.
+4. An agent never pins by itself: `remember { pin: true }` from an untainted run in `full-access`
+   with an allow rule for `remember` still raises a `memory.write` approval with `pin = true` and
+   creates a `pending`, unpinned entry; approving it makes the entry `active` and pinned; denying it
+   leaves it `rejected`; `remember { pin: true }` matching an existing unpinned entry asks to pin
+   that entry (R67).
 5. Exact duplicate user creates return `memory.duplicate` with the existing id.
 6. A near-duplicate (fake embedder cosine 0.95) agent write updates the existing agent entry and
    stores a revision; against a user entry it creates a new entry.
@@ -496,3 +510,6 @@ unless tagged otherwise (core#42).
 
 - Contracts (views, R18): `MemoryEntry` gains `scope`, `status`, `tainted`, `provenance`;
   `EmbeddingSpaceInfo` gains `download` and `paused`. Owner: coordinator.
+- **L08** (Round 5, R67): `remember` input gains `pin?: boolean`. **L09**: a `remember` with
+  `pin = true` always asks (`memory.write`, details flag `pin`), no rule or "Always allow" covers it
+  (L11 §5.2 step 3a). Owners: L08, L09.

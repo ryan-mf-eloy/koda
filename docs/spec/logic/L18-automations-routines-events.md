@@ -87,9 +87,10 @@ number).
 | `max_run_seconds`             | INTEGER | no   | 600                               | 120 up to L09 §5.14's unattended wall-time limit (read at save; a lower limit later wins)  |
 | `max_runs_per_hour`           | INTEGER | no   | 20                                | 1–200                                                                                      |
 | `host_id`                     | TEXT    | yes  |                                   | execution target (§5.13)                                                                   |
+| `runs_on_host`                | INTEGER | no   | 0                                 | 1 = installed on and fired by that host (R62, §5.13); `local-desktop` only                 |
 | `run_conversation_id`         | TEXT    | yes  |                                   | hidden conversation holding run sessions (§5.8)                                            |
 | `enabled`                     | INTEGER | no   | 1                                 |                                                                                            |
-| `paused_reason`               | TEXT    | yes  |                                   | `user·failures·agent-missing·agent-archived·integration·secret·import`                     |
+| `paused_reason`               | TEXT    | yes  |                                   | `user·failures·agent-missing·agent-archived·needs-confirmation·integration·secret·import`  |
 | `author_kind`                 | TEXT    | no   | `'user'`                          | `user·agent`; `agent` only for routines written by routine tools (§5.15)                   |
 | `author_run_id`               | TEXT    | yes  |                                   | run whose agent made the last provenance write (§5.15)                                     |
 | `origin_mode_cap`             | TEXT    | yes  |                                   | effective mode of that run; caps runs of an agent-written routine                          |
@@ -130,6 +131,7 @@ Indexes: `(enabled, next_run_at)`, `(event_source, event_name)` where enabled, `
 | `fingerprint`              | TEXT    | yes  |                                                                                                        |
 | `chain_depth`              | INTEGER | no   | set at creation by §5.12; copied to the L06 run's `chain_depth`                                        |
 | `tainted`                  | INTEGER | no   | 1 when the run's session was `tainted` (L09 §4.3) when the run ended; read by the next run (§5.8)      |
+| `origin`                   | TEXT    | no   | `local·host` (default `local`): `host` for runs a host fired on its own and synced back (§5.13)        |
 
 Constraints: UNIQUE `(automation_id, scheduled_at)` where `scheduled_at` not null; UNIQUE
 `(automation_id, local_occurrence)` where `local_occurrence` not null; UNIQUE `(automation_id,
@@ -529,23 +531,23 @@ shows `billedUsd`; the run detail adds "≈ $x at API prices" from `equivalentUs
 
 ### 3.2 Commands
 
-| Name                                     | Input                                                                                                                                                                                                                                          | Rule                                                                           | Errors                                                                                                                                                                                                                   |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `automations.create` / `routines.create` | the draft: name, description, agentId, prompt, trigger `{ kind, cron, tz, missed, catchUpMax, overlap, source, accountId, event, filter, scheme, payloadIsRequest }`, destination, modelId, maxRunSeconds, skipIfUnchanged, hostId?, precheck? | R; `accessFor` (L01 §3.2): L when `payloadIsRequest` or `confirmAuthor` is set | `automation.invalid_cron`, `automation.invalid_tz`, `automation.unknown_event`, `automation.invalid_filter`, `automation.limit_reached`, `automation.max_time_range`, `rpc.forbidden` (`payloadIsRequest` from a device) |
-| `automations.update` / `routines.update` | `{ id, patch }`; the patch may also carry `resetHandoff: true` (§5.8) and, for routines, `confirmAuthor: true` (§5.15)                                                                                                                         | R; `accessFor` (L01 §3.2): L when `payloadIsRequest` or `confirmAuthor` is set | same; `rpc.forbidden` (`confirmAuthor` from a device)                                                                                                                                                                    |
-| `automations.setEnabled`                 | `{ id, enabled }`                                                                                                                                                                                                                              | R                                                                              | `automation.agent_missing`, `agent.archived`                                                                                                                                                                             |
-| `automations.duplicate`                  | `{ id, name }` (copy is disabled, new webhook token and secret)                                                                                                                                                                                | R                                                                              |                                                                                                                                                                                                                          |
-| `automations.delete` / `routines.delete` | `{ id }`                                                                                                                                                                                                                                       | A                                                                              |                                                                                                                                                                                                                          |
-| `automations.runNow`                     | `{ id, payload? (≤ 64 KB JSON, event/webhook only) }`                                                                                                                                                                                          | R                                                                              | `automation.already_running`, `automation.rate_limited`, `automation.disabled_agent`, `agent.archived`, `guardrail.killed`                                                                                               |
-| `automations.test`                       | `{ id }`: a run with cause `test`, destination forced to none, last stored payload or the catalogue sample                                                                                                                                     | R                                                                              | same                                                                                                                                                                                                                     |
-| `automations.cancelRun`                  | `{ runId }`                                                                                                                                                                                                                                    | R                                                                              | `automation.run_not_active`                                                                                                                                                                                              |
-| `automations.setPrecheck`                | `{ id, argv: string[]·null, cwd? }`                                                                                                                                                                                                            | L                                                                              | `automation.precheck_invalid`                                                                                                                                                                                            |
-| `automations.revealWebhookSecret`        | `{ id }` → `{ secret }`                                                                                                                                                                                                                        | L                                                                              | per L03 reveal rules                                                                                                                                                                                                     |
-| `automations.rotateWebhookSecret`        | `{ id }`                                                                                                                                                                                                                                       | L                                                                              |                                                                                                                                                                                                                          |
-| `automations.setWebhookSecret`           | `{ id, secretFormId, scheme }` (the sender's own secret, 16–256 chars, entered in a Secure Form, L03)                                                                                                                                          | L                                                                              |                                                                                                                                                                                                                          |
-| `automations.sendTestDelivery`           | `{ id }`: signs a sample body and posts it to the local listener                                                                                                                                                                               | L                                                                              |                                                                                                                                                                                                                          |
-| `bridge.startPairing`                    | `{ accountId, isOwner }` → `{ code, expiresAt }`                                                                                                                                                                                               | L                                                                              | `bridge.not_a_bridge`                                                                                                                                                                                                    |
-| `bridge.unpair`                          | `{ accountId, externalUserId }`                                                                                                                                                                                                                | R                                                                              | `bridge.not_paired`                                                                                                                                                                                                      |
+| Name                                     | Input                                                                                                                                                                                                                                          | Rule                                                                                         | Errors                                                                                                                                                                                                                   |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `automations.create` / `routines.create` | the draft: name, description, agentId, prompt, trigger `{ kind, cron, tz, missed, catchUpMax, overlap, source, accountId, event, filter, scheme, payloadIsRequest }`, destination, modelId, maxRunSeconds, skipIfUnchanged, hostId?, precheck? | R; `accessFor` (L01 §3.2): L when `payloadIsRequest`, `runsOnHost` or `confirmAuthor` is set | `automation.invalid_cron`, `automation.invalid_tz`, `automation.unknown_event`, `automation.invalid_filter`, `automation.limit_reached`, `automation.max_time_range`, `rpc.forbidden` (`payloadIsRequest` from a device) |
+| `automations.update` / `routines.update` | `{ id, patch }`; the patch may also carry `resetHandoff: true` (§5.8) and, for routines, `confirmAuthor: true` (§5.15)                                                                                                                         | R; `accessFor` (L01 §3.2): L when `payloadIsRequest`, `runsOnHost` or `confirmAuthor` is set | same; `rpc.forbidden` (`confirmAuthor` from a device)                                                                                                                                                                    |
+| `automations.setEnabled`                 | `{ id, enabled }`                                                                                                                                                                                                                              | R                                                                                            | `automation.agent_missing`, `agent.archived`, `automation.needs_confirmation`                                                                                                                                            |
+| `automations.duplicate`                  | `{ id, name }` (copy is disabled, new webhook token and secret)                                                                                                                                                                                | R                                                                                            |                                                                                                                                                                                                                          |
+| `automations.delete` / `routines.delete` | `{ id }`                                                                                                                                                                                                                                       | A                                                                                            |                                                                                                                                                                                                                          |
+| `automations.runNow`                     | `{ id, payload? (≤ 64 KB JSON, event/webhook only) }`                                                                                                                                                                                          | R                                                                                            | `automation.already_running`, `automation.rate_limited`, `automation.disabled_agent`, `agent.archived`, `guardrail.killed`                                                                                               |
+| `automations.test`                       | `{ id }`: a run with cause `test`, destination forced to none, last stored payload or the catalogue sample                                                                                                                                     | R                                                                                            | same                                                                                                                                                                                                                     |
+| `automations.cancelRun`                  | `{ runId }`                                                                                                                                                                                                                                    | R                                                                                            | `automation.run_not_active`                                                                                                                                                                                              |
+| `automations.setPrecheck`                | `{ id, argv: string[]·null, cwd? }`                                                                                                                                                                                                            | L                                                                                            | `automation.precheck_invalid`                                                                                                                                                                                            |
+| `automations.revealWebhookSecret`        | `{ id }` → `{ secret }`                                                                                                                                                                                                                        | L                                                                                            | per L03 reveal rules                                                                                                                                                                                                     |
+| `automations.rotateWebhookSecret`        | `{ id }`                                                                                                                                                                                                                                       | L                                                                                            |                                                                                                                                                                                                                          |
+| `automations.setWebhookSecret`           | `{ id, secretFormId, scheme }` (the sender's own secret, 16–256 chars, entered in a Secure Form, L03)                                                                                                                                          | L                                                                                            |                                                                                                                                                                                                                          |
+| `automations.sendTestDelivery`           | `{ id }`: signs a sample body and posts it to the local listener                                                                                                                                                                               | L                                                                                            |                                                                                                                                                                                                                          |
+| `bridge.startPairing`                    | `{ accountId, isOwner }` → `{ code, expiresAt }`                                                                                                                                                                                               | L                                                                                            | `bridge.not_a_bridge`                                                                                                                                                                                                    |
+| `bridge.unpair`                          | `{ accountId, externalUserId }`                                                                                                                                                                                                                | R                                                                                            | `bridge.not_paired`                                                                                                                                                                                                      |
 
 ### 3.3 Streams
 
@@ -568,23 +570,25 @@ automation is deleted. Routines are not indexed.
 
 ### 4.1 Automation
 
-| State                     | Event                                                              | Next                                                                                                                                                                                           | Who                         |
-| ------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| —                         | create                                                             | enabled; `last_scheduled_at = now` in the same transaction                                                                                                                                     | user                        |
-| enabled                   | `cron` or `tz` changed                                             | enabled; `last_scheduled_at = now`, `next_run_at` recomputed, same transaction                                                                                                                 | user                        |
-| enabled                   | toggle off                                                         | paused (`user`)                                                                                                                                                                                | user (local, device)        |
-| enabled                   | `consecutive_failures` reaches 5 (range 2–20 via `autoPauseAfter`) | paused (`failures`) + inbox `failed`                                                                                                                                                           | system                      |
-| enabled                   | agent deleted                                                      | paused (`agent-missing`)                                                                                                                                                                       | system                      |
-| enabled                   | agent archived (L10 §4.1)                                          | paused (`agent-archived`); an active run was already cancelled by the archive (L10)                                                                                                            | system                      |
-| paused (`agent-archived`) | agent unarchived                                                   | enabled as for "toggle on" below; rows paused for any other reason keep it, so each automation and routine returns to its state before the archive                                             | system                      |
-| paused (`agent-archived`) | toggle on                                                          | refused `agent.archived`                                                                                                                                                                       |                             |
-| enabled                   | event account expired or disconnected                              | paused (`integration`)                                                                                                                                                                         | system                      |
-| enabled                   | webhook secret unreadable (L03 recovery)                           | paused (`secret`)                                                                                                                                                                              | system                      |
-| enabled                   | workspace import (`import.sanitize`, L02 §5.10)                    | paused (`import`)                                                                                                                                                                              | system                      |
-| paused (any)              | toggle on, cause resolved                                          | enabled; `consecutive_failures = 0`; `last_scheduled_at = now` and `next_run_at` recomputed in one transaction, so the paused period is never replayed, also after a restart                   | user                        |
-| paused (`agent-missing`)  | toggle on with no agent                                            | refused `automation.agent_missing`                                                                                                                                                             |                             |
-| paused (`import`)         | toggle on                                                          | enabled as above; only from `local-desktop`, after the editor has shown the precheck command and the "treat the payload as the request" flag that came with the imported workspace (L02 §5.10) | user (local)                |
-| any                       | delete                                                             | gone; active run cancelled; history deleted; webhook secret removed with `secrets.deleteOwned` (L03); `automation.deleted`                                                                     | user (approval when remote) |
+| State                         | Event                                                              | Next                                                                                                                                                                                           | Who                         |
+| ----------------------------- | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| —                             | create                                                             | enabled; `last_scheduled_at = now` in the same transaction                                                                                                                                     | user                        |
+| enabled                       | `cron` or `tz` changed                                             | enabled; `last_scheduled_at = now`, `next_run_at` recomputed, same transaction                                                                                                                 | user                        |
+| enabled                       | toggle off                                                         | paused (`user`)                                                                                                                                                                                | user (local, device)        |
+| enabled                       | `consecutive_failures` reaches 5 (range 2–20 via `autoPauseAfter`) | paused (`failures`) + inbox `failed`                                                                                                                                                           | system                      |
+| enabled                       | agent deleted                                                      | paused (`agent-missing`)                                                                                                                                                                       | system                      |
+| enabled                       | agent archived (L10 §4.1)                                          | paused (`agent-archived`); an active run was already cancelled by the archive (L10)                                                                                                            | system                      |
+| paused (`agent-archived`)     | agent unarchived                                                   | enabled as for "toggle on" below; rows paused for any other reason keep it, so each automation and routine returns to its state before the archive                                             | system                      |
+| paused (`needs-confirmation`) | toggle on                                                          | refused `automation.needs_confirmation`                                                                                                                                                        |                             |
+| paused (`needs-confirmation`) | `confirmAuthor` at `local-desktop` (§5.15)                         | enabled as for "toggle on"; agent provenance cleared; webhook token and secret generated                                                                                                       | user (local)                |
+| paused (`agent-archived`)     | toggle on                                                          | refused `agent.archived`                                                                                                                                                                       |                             |
+| enabled                       | event account expired or disconnected                              | paused (`integration`)                                                                                                                                                                         | system                      |
+| enabled                       | webhook secret unreadable (L03 recovery)                           | paused (`secret`)                                                                                                                                                                              | system                      |
+| enabled                       | workspace import (`import.sanitize`, L02 §5.10)                    | paused (`import`)                                                                                                                                                                              | system                      |
+| paused (any)                  | toggle on, cause resolved                                          | enabled; `consecutive_failures = 0`; `last_scheduled_at = now` and `next_run_at` recomputed in one transaction, so the paused period is never replayed, also after a restart                   | user                        |
+| paused (`agent-missing`)      | toggle on with no agent                                            | refused `automation.agent_missing`                                                                                                                                                             |                             |
+| paused (`import`)             | toggle on                                                          | enabled as above; only from `local-desktop`, after the editor has shown the precheck command and the "treat the payload as the request" flag that came with the imported workspace (L02 §5.10) | user (local)                |
+| any                           | delete                                                             | gone; active run cancelled; history deleted; webhook secret removed with `secrets.deleteOwned` (L03); `automation.deleted`                                                                     | user (approval when remote) |
 
 ### 4.2 Automation run
 
@@ -649,7 +653,8 @@ dispatch leaves a `queued` row that boot recovery dispatches; a crash before com
 an automation, enabling it, and changing `cron` or `tz` set `last_scheduled_at = now` in the same
 transaction, so none of them produces catch-up runs (work#5). Cron: 5 fields, standard ranges,
 lists, ranges and steps; no seconds field; minimum interval 5 minutes (`*/5`); presets are the UI's
-(`hourly`, `daily`, `weekdays`, `weekly`, `custom`). Only the desktop Core schedules (§5.13).
+(`hourly`, `daily`, `weekdays`, `weekly`, `custom`). The desktop Core schedules, except automations
+installed on a host that runs on its own (§5.13, R62).
 
 ### 5.2 Missed runs
 
@@ -861,24 +866,37 @@ depth for event runs; the calling run's depth + 1 for `routine_run_now` (§5.15)
 causes carry its depth + 1, and task runs and workers started from it inherit it (L17 §5.13, L19
 §5.4), so agent-written routines count in the same chain as agent-created tasks (R55).
 
-### 5.13 Remote hosts (R29)
+### 5.13 Remote hosts (R29, R62)
 
-The desktop is the only scheduler (R29, R37): automations and routines are scheduled by the desktop
-Core only, and a host never schedules or runs automations of its own. An automation with `host_id` runs
-its L06 run on that host: through the `Workspace` port in agentless mode, and from a run bundle in
-remote-core mode (M10 phase 2, L24b). When the desktop is off or asleep nothing fires, whatever the
-host's state; the missed-run policy applies when the desktop returns. The editor states this when a
-host is chosen (key `automations.host_needs_desktop`). Automations are never installed on a host,
-so they have no `sync_state`. Events mirrored from a host carry `origin = 'host:<id>'`; triggers
-treat them per §5.9 (tainted, never the request) and keep their `chain_depth`.
+By default the desktop is the only scheduler (R29, R37): an automation with `host_id` is scheduled
+by the desktop Core and runs its L06 run on that host, through the `Workspace` port in agentless
+mode and from a run bundle in remote-core mode (M10 phase 2, L24b). When the desktop is off or
+asleep nothing fires; the missed-run policy applies when it returns. The editor states this when a
+host is chosen (key `automations.host_needs_desktop`). Events mirrored from a host carry
+`origin = 'host:<id>'`; triggers treat them per §5.9 (tainted, never the request) and keep their
+`chain_depth`.
+
+**Hosts that run on their own** (R62). For a remote-core host whose "Run on its own" opt-in is on
+(L24b owns the opt-in and its risk statement, the host vault, the boot service, installation and
+sync), the user may mark an automation or routine with that `host_id` as **runs on the host**
+(`runs_on_host = 1`, set only from `local-desktop`). It is then installed on the host Core with its
+agent bundle and fired by the host's scheduler under this document's rules (§4, §5.1–§5.12, the
+same tables and keys), whether or not the desktop is on; while installed, the desktop does not fire
+it. Event triggers are polled by the host with the credentials the opt-in stored there; a webhook
+trigger is served by the host Core's own listener under §4.3 and §5.5, at the base URL the user sets
+for that host (L24b). Runs and ledger rows written on the host sync back on reconnect (L24b, L21
+§5.12) and appear in the history with `automation_runs.origin = 'host'`; the unique keys of §2.2
+make an occurrence that both sides recorded count once. Turning the mark or the host opt-in off
+uninstalls it and the desktop resumes scheduling with `last_scheduled_at` = the newest occurrence
+either side recorded, so nothing fires twice. `automations.host_needs_desktop` is shown only when
+the mark is off.
 
 L24b owns everything about a run once it targets a host (R50): dispatch, the run id the desktop
 generates, cancel tombstones, credentials, the kill switch over the link, offline behaviour and
 every state of the host run and its mirror. L18 adopts only the outcome: the automation run follows
 the desktop's L06 run row through §4.2 exactly as for a local run (a run held while the host is
 offline is a hold, so §4.2's 24 h stall rule applies), and "Cancel" is `runs.stop`, which L24b
-forwards or tombstones. Routine tools are not offered on host runs (L24b has no `home.routines.*`;
-§5.15).
+forwards or tombstones. Routine tools on host runs call home (§5.15).
 
 ### 5.14 Telegram chat bridge (L16)
 
@@ -910,20 +928,32 @@ L08 §5.10 registers the schemas of `routine_list`, `routine_create`, `routine_u
 `routine`, L09 step 17 and §5.15 effect 2) and their absence from external-instruction runs are
 L09's. This section owns their effect.
 
-| Tool              | Effect                                                                                                                                                                                                                                                                         |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `routine_list`    | routines of the calling run's agent: id, name, enabled, trigger, next run, author                                                                                                                                                                                              |
-| `routine_create`  | `routines.create` as `agent:<id>` for the calling run's own agent only; `trigger` must be a schedule `{ cron, tz }` (§5.1 rules); any other trigger kind is refused `guardrail.denied`. Created **enabled**, destination the agent's DM, no precheck, no host, no payload flag |
-| `routine_update`  | patch of `name`, `instruction` (the prompt) or the schedule of a routine of the caller's own agent; a webhook or event trigger is refused as above                                                                                                                             |
-| `routine_delete`  | deletes a routine of the caller's own agent                                                                                                                                                                                                                                    |
-| `routine_run_now` | `automations.runNow` on a routine of the caller's own agent, with the rules below                                                                                                                                                                                              |
+| Tool              | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `routine_list`    | routines of the calling run's agent: id, name, enabled, trigger, next run, author                                                                                                                                                                                                                                                                                                                                                                  |
+| `routine_create`  | `routines.create` as `agent:<id>` for the calling run's own agent only. A schedule trigger `{ cron, tz }` (§5.1 rules) is created **enabled**. An event or webhook trigger is accepted but created paused (`needs-confirmation`): it opens an inbound channel, so it fires only after the user confirms it at the desktop (below). Destination the agent's DM, no precheck, no host, `payload_is_request = 0` (only `local-desktop` sets it, §2.1) |
+| `routine_update`  | patch of `name`, `instruction` (the prompt) or the trigger of a routine of the caller's own agent; changing the trigger to an event or webhook, or changing an event filter, pauses it (`needs-confirmation`) as above                                                                                                                                                                                                                             |
+| `routine_delete`  | deletes a routine of the caller's own agent                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `routine_run_now` | `automations.runNow` on a routine of the caller's own agent, with the rules below                                                                                                                                                                                                                                                                                                                                                                  |
 
 Another agent's routine, or a workspace automation, is refused `guardrail.denied` (never
-`not_found`, so the model is told why). The tools are not offered on host runs (§5.13).
+`not_found`, so the model is told why). On a remote-core host run (R58) the tools call the desktop
+through `home.routines.call { rootRunId, runId, callId, tool, input }` (L24b §3.2), which applies
+this section on the desktop with the host run as the calling run; while the link is down they fail
+with the retryable `host.home_unreachable` and the run continues.
 
 **Provenance.** `routine_create`, and a `routine_update` that changes the prompt or the schedule,
 are provenance writes: they set `author_kind = 'agent'`, `author_run_id` = the calling run,
-`origin_mode_cap` = its effective mode and `chain_depth` = its `chain_depth` + 1. A write whose new
+`origin_mode_cap` = its effective mode and `chain_depth` = its `chain_depth` + 1.
+
+**Inbound triggers written by an agent** (R58). A routine with an event or webhook trigger that an
+agent wrote, or whose trigger or filter an agent changed, is `paused` with reason
+`needs-confirmation`; no webhook token or secret is generated while it is in that state, so no URL
+exists. "Toggle on" refuses it with `automation.needs_confirmation`; only `confirmAuthor` at
+`local-desktop` enables it, after the editor shows the prompt, the trigger, the filter and the
+statement (key `automations.confirm_inbound_risk`) that anyone who can reach that event source or
+URL can then start this routine. Confirming clears agent provenance (below) and generates the
+webhook token and secret. A write whose new
 depth would exceed L09's chain-depth limit (`guardrails.tasks.maxChainDepth`, L09 §5.6.3) is
 refused `guardrail.denied`. Provenance is cleared only at `local-desktop`, where the editor shows
 the full prompt and schedule: by `routines.update { confirmAuthor: true }`, or by a user edit of the
@@ -964,7 +994,7 @@ routine an agent wrote.
 | Listener port in use                  | next 10 ports tried; if none, webhook automations show `reachability: 'local'` and `automation.listener_failed` is emitted (inbox `failed`) | inbox item                                     |
 | Poll 401/403                          | L16 marks account; automations paused `integration`                                                                                         | inbox `failed`                                 |
 | Poll 5xx / network                    | backoff; no runs lost (watermark not advanced); `sync_jobs` row `failing`                                                                   | status bar sync item                           |
-| Desktop off while a host is up        | nothing fires; missed policy on return (§5.13)                                                                                              | skip or catch-up rows                          |
+| Desktop off while a host is up        | nothing fires, unless the automation runs on the host (R62, §5.13); missed policy on return                                                 | skip or catch-up rows                          |
 | Crash mid-run                         | L06 recovery; run stays linked                                                                                                              | run resumes or ends `failed` `run.interrupted` |
 | Consumer throws                       | the event stays unacknowledged; retried 5 times with backoff, then skipped with an error log and a `consumer_errors` counter                | status bar diagnostics (L22)                   |
 
@@ -990,9 +1020,10 @@ routine an agent wrote.
   start the next night clean with that text in its instruction (§5.8).
 - A routine an agent wrote is the agent's instruction, not the user's (R55): it runs as
   `instruction_source = agent`, tainted, capped at its author's mode and counted in the chain
-  depth; agents may set only schedule triggers, so a model can never open an inbound webhook or
-  event channel; its `@Agent` tokens grant nothing; the user sees it in the inbox and confirms it at
-  the desktop before it runs as the owner's (§5.15).
+  depth; an inbound trigger (event or webhook) an agent writes never fires, and no webhook URL
+  exists, until the user confirms it at the desktop with the risk stated (R58); its `@Agent` tokens
+  grant nothing; the user sees every agent-written routine in the inbox and confirms it at the
+  desktop before it runs as the owner's (§5.15).
 - Payload text never reaches logs (L03 redactor); delivery rows store size and outcome, not bodies.
 
 ## 8. Performance
@@ -1030,7 +1061,7 @@ gains `filter`, `scheme`, `payloadIsRequest`; `AutomationRun.status` adds `queue
 plus `skipReason?`; `AutomationRun.costUsd` is replaced by `billedUsd: number | null` and
 `equivalentUsd: number | null` (L21 §5.3); `Automation` gains `pausedReason?` (including
 `agent-archived`), `modelId?`, `maxRunSeconds`, `skipIfUnchanged`, `precheck?`, `hostId?`,
-`destination.conversationId?`, `webhook?`; `Automation` and `Routine` gain `author: 'user' | 'agent'`
+`runsOnHost`, `destination.conversationId?`, `webhook?`; `Automation` and `Routine` gain `author: 'user' | 'agent'`
 and `authorRunId?`.
 
 ## 10. Acceptance criteria
@@ -1114,8 +1145,11 @@ and `authorRunId?`.
     run N+2 has no handoff note, `{{last_run}}` = `automation.never_ran`, and starts clean.
 33. `routine_create` with a schedule trigger creates an enabled routine of the caller's agent with
     `author_kind = 'agent'`, `author_run_id`, `origin_mode_cap` and `chain_depth` = caller + 1, and
-    emits `automation.created` with `author = agent` (one inbox notice); with a webhook or event
-    trigger, or for another agent's routine, it returns `guardrail.denied` and writes nothing.
+    emits `automation.created` with `author = agent` (one inbox notice); for another agent's
+    routine it returns `guardrail.denied` and writes nothing. With a webhook trigger it creates a
+    routine paused `needs-confirmation` with no webhook token (a POST to any `/hooks/` path for it
+    is 404), `setEnabled` returns `automation.needs_confirmation`, and `confirmAuthor` at
+    `local-desktop` enables it and generates the token (R58).
 34. A scheduled run of that routine has `instruction_source = 'agent'`, starts tainted, runs in at
     most `origin_mode_cap`, and its `@Agent` tokens add no `delegate` target; after `confirmAuthor`
     from `local-desktop`, or a prompt edit saved there, the next run is `owner` and clean;
@@ -1128,6 +1162,11 @@ and `authorRunId?`.
     2 (limit 2) it is refused.
 37. Restoring a backup whose automations last fired 3 days ago produces zero catch-up runs and zero
     summary rows; an event automation's first poll after the restore fires nothing (core3#8).
+38. Hosts on their own (R62): an hourly automation marked `runs_on_host` on a fake host with the
+    opt-in fires there for 3 simulated hours with the desktop Core stopped; after reconnect its
+    three runs appear once each with `origin = 'host'`; unmarking it resumes desktop scheduling and
+    the next occurrence fires once, on the desktop only; `runsOnHost` from a device returns
+    `rpc.forbidden`.
 
 ## 11. Open contract additions
 
@@ -1137,9 +1176,18 @@ and `authorRunId?`.
   `routine_run_now`: yes" and "Run now and test: yes when the run carries a payload" (work3#11), and
   §5.6.1 lists runs of agent-written routines and `routine_run_now` under `agent` (R55); §4.3 lists
   the automation handoff note and `{{last_run}}` among the seeded-text cases (R56). Owner: L09.
-- **L08** (Round 4): `routine_create`/`routine_update` input `trigger` narrows to
-  `{ kind: 'schedule', cron, tz }` (L18 §5.15). Owner: L08.
+- **L08** (Round 4/5): `routine_create`/`routine_update` input `trigger` is the union
+  `{ kind: 'schedule', cron, tz } | { kind: 'event', source, event, accountId?, filter? } |
+{ kind: 'webhook', scheme?, filter? }` (no `payloadIsRequest`, no precheck); L18 §5.15 decides
+  which start paused. Owner: L08.
 - **L06** (Round 4, answer to L06 §11 item 3): bridge conversations use
   `external_thread_key = '<acc_id>:<chat_id>'` (§5.14); the hidden run conversation of an automation
   with `payload_is_request = 1` uses `'aut:<aut_id>'` (§5.8), a key with no account, which L06 §2.1's
   format note must admit. Owner: L06.
+- **L24b** (Round 5, R58): add `home.routines.call { rootRunId, runId, callId, tool, input }` → the
+  L18 §5.15 tool result, authorised on the root run's `home_grants` (the routine tools granted in
+  the bundle), like `home.tasks.call`. Owner: L24b.
+- **L24b** (Round 5, R62): the "Run on its own" opt-in, installation of automations marked
+  `runs_on_host` with their agent bundles, the host scheduler running L18's engine, the host
+  webhook listener and its base URL, and sync of `automations` state, `automation_runs` and ledger
+  rows back to the desktop. Owner: L24b.

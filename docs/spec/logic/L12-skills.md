@@ -120,8 +120,12 @@ paired device cannot plant a script that agents then run on the desktop (work#16
 | `revise_skill`    | `{ name, note, title?, description?, instructions?, tools?, files? }`                | `{ version, status: 'created'\|'pending_approval' }`                  | `write` |
 
 `create_skill` and `revise_skill` are not offered to external-instruction runs (L09 §5.6).
-They are not offered on remote-core host runs either: the host has no `home.skills.*` procedure
-(L24b §3.2, edge3#7), so skills reach a host only in the run bundle (§5.6).
+On a remote-core host run (edge3#7, R58) they call back to the desktop through
+`home.skills.write { rootRunId, runId, callId, op, input }` (L24b §3.2): the desktop applies §5.5 and L09
+exactly as for a local run, with the host run's taint, and the result (including
+`pending_approval`) is returned to the host; while the link is down they fail with the retryable
+`host.home_unreachable` and the run continues. A version created this way reaches host runs in
+their next bundle (§5.6).
 
 ### 3.4 Streams
 
@@ -443,3 +447,7 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 - **L09** (Round 4, work3#9): §5.15 taint sources add "a materialised skill folder edited outside
   Koda (L12 §5.6): every session with a live CLI process on that root", source kind
   `skill_external_edit`. Owner: L09.
+- **L24b** (Round 5, edge3#7, R58): replace "Skill writing is not offered on host runs" (§5.19)
+  with `home.skills.write { rootRunId, runId, callId, op, input }` (`op`: `create` or `revise`) →
+  the L12 tool result, authorised on the root run's `home_grants`; L08 keeps "skill" in the list of
+  tools that call home. Owner: L24b.

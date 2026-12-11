@@ -311,25 +311,26 @@ Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdow
 
 ### 3.1 Error codes defined here
 
-| Code                          | Retryable | Meaning                                                                   |
-| ----------------------------- | --------- | ------------------------------------------------------------------------- |
-| `db.newer_than_app`           | no        | the DB has a migration this binary does not know (`params.appVersion`)    |
-| `db.migration_tampered`       | no        | an applied migration's checksum differs                                   |
-| `db.migration_failed`         | no        | a migration threw or the FK check failed                                  |
-| `db.sqlite_too_old`           | no        | the SQLite library is older than 3.45 (§5.2; `params.version`)            |
-| `db.conflict`                 | no        | `expectedRev` mismatch                                                    |
-| `db.corrupt`                  | no        | integrity check failed or `SQLITE_CORRUPT`                                |
-| `db.readonly`                 | yes       | disk state `critical` (§5.12)                                             |
-| `db.busy`                     | yes       | a foreign process held the write lock for more than `busy_timeout` (§5.2) |
-| `storage.disk_full`           | yes       | disk state `full` or `SQLITE_FULL`                                        |
-| `storage.workspace_full`      | no        | workspace quota reached (§5.12)                                           |
-| `storage.invalid_destination` | no        | export destination inside the data dir or not writable                    |
-| `storage.blob_missing`        | no        | blob file absent                                                          |
-| `storage.blob_corrupt`        | no        | blob hash mismatch                                                        |
-| `export.invalid_archive`      | no        | archive failed a §5.10 check (first problems in `params`)                 |
-| `import.newer_than_app`       | no        | archive schema head unknown to this binary                                |
-| `import.schema_mismatch`      | no        | archive `sqlite_schema` differs from this binary's schema at that head    |
-| `search.vector_unavailable`   | yes       | `sqlite-vec` not loaded; callers fall back to FTS                         |
+| Code                          | Retryable | Meaning                                                                                                            |
+| ----------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------ |
+| `db.newer_than_app`           | no        | the DB has a migration this binary does not know (`params.appVersion`)                                             |
+| `db.migration_tampered`       | no        | an applied migration's checksum differs                                                                            |
+| `db.migration_failed`         | no        | a migration threw or the FK check failed                                                                           |
+| `db.sqlite_too_old`           | no        | the SQLite library is older than 3.45 (§5.2; `params.version`)                                                     |
+| `db.conflict`                 | no        | `expectedRev` mismatch                                                                                             |
+| `db.corrupt`                  | no        | integrity check failed or `SQLITE_CORRUPT`                                                                         |
+| `db.readonly`                 | yes       | disk state `critical` (§5.12)                                                                                      |
+| `db.busy`                     | yes       | a foreign process held the write lock for more than `busy_timeout` (§5.2)                                          |
+| `storage.disk_full`           | yes       | disk state `full` or `SQLITE_FULL`                                                                                 |
+| `storage.workspace_full`      | no        | workspace quota reached (§5.12)                                                                                    |
+| `storage.invalid_destination` | no        | export destination inside the data dir or not writable                                                             |
+| `storage.blob_missing`        | no        | blob file absent                                                                                                   |
+| `storage.blob_corrupt`        | no        | blob hash mismatch                                                                                                 |
+| `export.invalid_archive`      | no        | archive failed a §5.10 check (first problems in `params`)                                                          |
+| `import.newer_than_app`       | no        | archive schema head unknown to this binary                                                                         |
+| `import.schema_mismatch`      | no        | archive `sqlite_schema` differs from this binary's schema at that head                                             |
+| `search.vector_unavailable`   | yes       | `sqlite-vec` not loaded; callers fall back to FTS                                                                  |
+| `data.replaced`               | no        | a run was cancelled because the database was restored or imported (§4.4 sealing); reason code on `runs.error_code` |
 
 `storage.quota_exceeded` is thrown by `storage.assertQuota`; its params and inbox item are L10's
 (§5.7 there).
@@ -384,9 +385,26 @@ All transitions that touch the file or the row of one hash run under that hash's
 | staging    | current DB copied to `backups/manual/pre-<restore\|import>-<ts>.db` and fsynced                | preparing                                                          |
 | preparing  | source copied to `koda.db.next`, fsynced, `integrity_check` ok                                 | sanitizing (import) / sealing (restore)                            |
 | sanitizing | `import.sanitize` (§5.10) committed in `koda.db.next`                                          | sealing                                                            |
-| sealing    | new `data.epoch` written into `koda.db.next`, fsynced                                          | swapping                                                           |
+| sealing    | the sealing step below committed in `koda.db.next` and a new `data.epoch` written, fsynced     | swapping                                                           |
 | swapping   | `koda.db-wal`, `koda.db-shm` deleted; `koda.db.next` renamed over `koda.db`; directory fsynced | done → Core restarts                                               |
 | any        | failure or crash before the rename                                                             | aborted: old `koda.db` intact; `koda.db.next` deleted at next boot |
+
+**Sealing** (restore and import alike; core3#8). A replaced database must not boot with live work,
+or boot recovery would treat it as its own and repeat side effects the source never saw complete
+(L06 §6.1). In one transaction in `koda.db.next`, before the swap:
+
+1. every non-terminal run (`queued`, `running`, `waiting_*`, `paused`, `held`, `interrupted`)
+   becomes `cancelled` with `error_code = 'data.replaced'` (L06 §3.5), with a `run.state_changed`
+   event appended to its session;
+2. every `pending` approval and agent input is `cancelled` (`resolution_reason = 'run_stopped'`,
+   L09 §2.2);
+3. every `jobs` row that is not portable (leased, running, or tied to a process, worktree or host
+   of the source machine) is deleted;
+4. every trigger cursor (L18 schedules, polls, event subscriptions; L22 sync cursors) is set to the
+   sealing time, so nothing that fired before is caught up;
+5. `processes` rows are closed (`ended_at` set) so boot reaps nothing that belongs to the source.
+
+Each owner lists its rows for steps 3 and 4 (§11); a static test checks the named tables exist.
 
 ## 5. Rules and limits
 
@@ -612,7 +630,10 @@ memory) stays in that backup until it rotates out. Settings → Privacy & data s
   is kept as `backups/manual/pre-restore-<ts>.db`, the backup is staged as `koda.db.next`, a new
   `data.epoch` is sealed into it, and it is renamed over `koda.db` after the WAL and SHM files are
   deleted. A crash at any point before the rename boots the old database; after it, the new one
-  (core#20). Migrations then run at boot if the backup is older. Because `data.epoch` changes,
+  (core#20). The sealing step of §4.4 runs on the backup too: a backup taken at 03:00 holds the
+  runs of 03:00, and they must not run again. Migrations then run at boot if the backup is older.
+  If the restored rows' MACs are under a vault key this machine cannot unwrap, L03 §5.14's
+  "Restore of a backup…" row resets them at the first unlock. Because `data.epoch` changes,
   every client drops its cache, cursors and pending commands (L01 §5.4, L30 §5.5).
 
 ### 5.9 Integrity checks
@@ -664,6 +685,13 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   - set `skills.scripts_trusted = 0` (L12);
   - pause every automation and routine (`enabled = 0`, `paused_reason = 'import'`, L18);
   - cap every agent's `perm_mode` at `ask` (L10, L09);
+  - reset to their seeded defaults (core3#8; L03 §5.14 "Import" row, so the first unlock signs
+    the defaults, never the archive's values): `guardrail_state` (kill switch off,
+    `allow_unsandboxed = 0`, `unsandboxed_ack_at = NULL`), the four agent flags
+    (`can_send_messages`, `can_spend_money`, `can_delete_files`, `can_publish` = 0) and `audience =
+'only-me'` (L10), every `integration_grants` row to `ask_first = 1` and at most `read` (L16),
+    `agent_extra_dirs` rows outside the workspace folder deleted (L10), the media allow-list
+    emptied (L03 §5.10), and `budgets` replaced by the seeded rows (L09 §5.13);
   - record each changed row as `{ kind, id, labelKey }` for `storage.lastImportReport`.
 
   Each owner keeps the list of its columns in this step current (static test: every column named
@@ -855,6 +883,13 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
 25. At boot, a `jobs` row in `leased` returns to `queued` with `attempts + 1`.
 26. Every FTS5 `content_rowid` and every `vec0` key column refers to an `INTEGER PRIMARY KEY` of its
     source table (static test).
+27. Sealing (core3#8): an imported archive holding a `queued` run, a `running` run with a pending
+    approval and an agent with `can_send_messages = 1`, `audience = 'anyone'` and a `write` grant
+    with `ask_first = 0` boots with no run dispatched, both runs `cancelled` with `data.replaced`,
+    the approval cancelled, the flag off, `audience = 'only-me'`, the grant `read` with
+    `ask_first = 1`, and each change in `storage.lastImportReport`. Restoring a backup that holds a
+    `running` run whose schedule fired at 03:00 boots with that run `cancelled` and no catch-up
+    firing of the schedule.
 
 ## 11. Open contract additions
 
@@ -864,6 +899,11 @@ consistency pass. Open:
 
 - L05, L09, L10, L12, L15, L18: keep the `import.sanitize` column list of §5.10 in sync with their
   schemas (standing rule; a static test enforces existence).
+- L10, L16, L03 §5.10: confirm the column names reset by `import.sanitize` (agent flags, `audience`,
+  `agent_extra_dirs`, `integration_grants.access`/`ask_first`, media allow-list) (core3#8).
+- L18, L22: name the trigger-cursor columns sealing sets to now, and the non-portable `jobs` kinds
+  (§4.4 sealing steps 3–4).
+- Coordinator: error code `data.replaced` (§3.1).
 - L29: the updater cache directory per OS (deleted by §5.11 step 7); L29 §2 names only
   electron-updater's own cache dir.
 - L26: Privacy & data shows `settings.privacy.backups_keep_deleted` (§5.7). Owner: L26.

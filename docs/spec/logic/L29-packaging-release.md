@@ -259,7 +259,7 @@ for every public release on both tracks.
   | `notify`  | unsigned macOS and Windows builds, `deb`, portable runs               | main's own checker fetches the same feed file and its `.minisig`, verifies the signature against `releasePublicKey`, applies `stagingPercentage` with the rollout bucket and the channel rule, and offers `available` with `pageUrl` = the release page; nothing is downloaded or installed |
   | `off`     | dev builds                                                            | no checks                                                                                                                                                                                                                                                                                   |
 
-- Check at launch + 30 s, then every 6 h (range 1–24 h, not user-visible); beta tags
+- Check at launch + 30 s, then every 6 h (fixed, not user-visible); beta tags
   `vX.Y.Z-beta.N` are offered only with `updates.channel = 'beta'`.
 - Verification in install mode: electron-updater checks the SHA-512 from the feed; on macOS and
   Windows it also checks that the code signature matches the running app's publisher (Squirrel.Mac;
