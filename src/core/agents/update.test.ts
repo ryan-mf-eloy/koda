@@ -183,6 +183,47 @@ describe('output and extra folders (L10 §5.5)', () => {
     expect(value.storage.outputDir).toBe(join(realpathSync(h.home), 'Projects', 'out'));
   });
 
+  it('L10 AC 17: refuses the workspace folder, its agents folder and their ancestors, even for a sole agent', async () => {
+    h = agentsHarness();
+    const { id } = await newAgent();
+    for (const path of ['~/Koda', '~/Koda/agents', join(h.home, 'Koda')]) {
+      expect(await dirError(path, id, 1), path).toBe('storage.invalid_dir:dirForbidden');
+    }
+    const extra = await failure(
+      h.service.update(
+        { id, rev: 1, patch: { storage: { extraDirs: [{ path: '~/Koda', access: 'read' }] } } },
+        LOCAL,
+      ),
+    );
+    expect(extra.messageRef.params?.['reason']).toBe('dirForbidden');
+    // A folder of its own inside the workspace stays allowed.
+    const own = await h.service.update(
+      { id, rev: 1, patch: { storage: { outputDir: '~/Koda/rune-notes' } } },
+      LOCAL,
+    );
+    expect(own.value.storage.outputDir).toBe(join(realpathSync(h.home), 'Koda', 'rune-notes'));
+  });
+
+  it('L10 §5.5: a default folder is never inside or an ancestor of another agent folder', async () => {
+    h = agentsHarness();
+    const ada = await newAgent('Ada');
+    await h.service.update(
+      { id: ada.id, rev: 1, patch: { storage: { outputDir: '~/Koda/agents/rune/inner' } } },
+      LOCAL,
+    );
+    const rune = await newAgent('Rune');
+    expect(rune.storage.outputDir).toBe(join(h.home, 'Koda', 'agents', 'rune-2'));
+  });
+
+  it('L10 §5.5: refuses an ancestor of a denied folder and, on a case-insensitive file system, any case', async () => {
+    h = agentsHarness({ platform: 'darwin' });
+    const { id } = await newAgent();
+    mkdirSync(join(h.home, '.ssh'), { recursive: true });
+    for (const path of ['~/.config', '~/Library', join(h.dataDir, '..'), '~/.SSH/agent']) {
+      expect(await dirError(path, id, 1), path).toBe('storage.invalid_dir:dirForbidden');
+    }
+  });
+
   it('L10 AC 17: "Data Bot" then "Data-Bot" gives the second data-bot-2 even when the first folder is empty', async () => {
     h = agentsHarness();
     const first = await newAgent('Data Bot');

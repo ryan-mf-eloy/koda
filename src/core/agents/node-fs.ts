@@ -11,14 +11,17 @@ import {
 import { basename, dirname, join } from 'node:path';
 import type { AgentFs } from './ports';
 
-/** The production `AgentFs` on `node:fs`. `homeDir` comes from the host's OS-user port. */
-export function nodeAgentFs(homeDir: () => Promise<string>): AgentFs {
+/**
+ * The production `AgentFs` on `node:fs`. `homeDir` comes from the host's OS-user port; `platform`
+ * (`process.platform` of the Core) decides whether paths compare case-folded.
+ */
+export function nodeAgentFs(homeDir: () => Promise<string>, platform: string): AgentFs {
   const resolve = (path: string): string => {
     const rest: string[] = [];
     let current = path;
     for (;;) {
       try {
-        const real = realpathSync(current);
+        const real = realpathSync.native(current);
         return rest.length === 0 ? real : join(real, ...rest.reverse());
       } catch {
         const parent = dirname(current);
@@ -47,6 +50,7 @@ export function nodeAgentFs(homeDir: () => Promise<string>): AgentFs {
   };
   return {
     homeDir,
+    caseInsensitive: platform === 'darwin' || platform === 'win32',
     resolve,
     exists,
     isEmptyDir(path) {

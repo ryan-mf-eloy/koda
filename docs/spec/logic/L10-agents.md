@@ -355,9 +355,9 @@ One transaction: insert the agent, instruction version 1 (`author: user` or `tem
 grants, own skills (L12 `skills.createMany` port, scope `agent`), `disabledSkills`, knowledge items
 from the form (L13 queues their ingestion after commit), the storage usage row, the output
 folder (created with `mkdir -p`, mode 0700 on POSIX), and optionally the template. The default
-output folder is `~/Koda/agents/<slug>`; when the slug folder is owned by another agent (its
-`output_dir` or an extra folder of it; names are unique but slugs are not: "Data Bot" and
-"Data-Bot"), or exists and is non-empty, `-2`, `-3`… is appended until neither holds. The draft is removed. An `idempotencyKey` replay
+output folder is `~/Koda/agents/<slug>`; when the slug folder is, is inside, or is an ancestor of
+a folder owned by another agent (its `output_dir` or an extra folder of it; names are unique but
+slugs are not: "Data Bot" and "Data-Bot"), or exists and is non-empty, `-2`, `-3`… is appended until neither holds. The draft is removed. An `idempotencyKey` replay
 returns the first result.
 
 **Knowledge items at M1.** Until L13 lands (M4) there is nothing that can ingest a knowledge item,
@@ -423,13 +423,15 @@ workspace lead is refused with `agent.is_lead` while another non-archived agent 
 ### 5.5 Output folder and extra folders
 
 A path is accepted when, after `~` expansion and `realpath` of its nearest existing ancestor: it is
-absolute; not a filesystem root, not the home directory itself; not matched by the path denylist
-(owned by L09 §5.9; it covers the data dir, the blob store, `~/.ssh`, OS credential stores and CLI
-config dirs); not inside another agent's output folder and not an ancestor of one (so
-`~/Koda/agents` itself is refused); writable (probe file create/delete). Until L09 (M3) serves the
+absolute; not a filesystem root, not the home directory or an ancestor of it; neither inside nor an
+ancestor of a path on the denylist (owned by L09 §5.9; it covers the data dir, the blob store,
+`~/.ssh`, OS credential stores and CLI config dirs; so `~/.config` and `~/Library` are refused);
+not inside another agent's output folder and not an ancestor of one; not `<workspace>/agents` or an
+ancestor of it (so the workspace folder `~/Koda` and `~/Koda/agents` are refused even for the only
+agent); writable (probe file create/delete). Until L09 (M3) serves the
 denylist, M1 checks the data dir and, under the home directory, `.ssh`, `.gnupg`, `.aws`,
 `.azure`, `.kube`, `.docker`, `.config/gcloud`, `.config/gh`, `.claude`, `.codex` and
-`Library/Keychains`; a refused path fails `storage.invalid_dir` with `params.reason` set to the
+`Library/Keychains`. On macOS and Windows paths compare case-folded. A refused path fails `storage.invalid_dir` with `params.reason` set to the
 §5.1 key (`dirInvalid`, `dirForbidden`, `dirNotWritable`) and `params.field`. A path
 outside the workspace folder `~/Koda` must also be a trusted folder (L03 §5.13); otherwise the
 update fails `folder.untrusted` and the editor opens the trust dialog. Changing the output folder

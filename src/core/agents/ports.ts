@@ -223,6 +223,8 @@ export interface AgentSettings {
 /** File system outside the data dir (output folders, §5.2, §5.5). */
 export interface AgentFs {
   homeDir(): Promise<string>;
+  /** True on file systems that ignore case (macOS, Windows): paths compare case-folded. */
+  readonly caseInsensitive: boolean;
   /** `realpath` of the nearest existing ancestor, joined with the rest of the path. */
   resolve(absolutePath: string): string;
   exists(path: string): boolean;

@@ -33,7 +33,7 @@ export function buildAgents(
     ids: k.ids,
     logger: k.logger,
     dataDir: k.opened.layout.root,
-    fs: nodeAgentFs(() => ports.osUser.info().then((user) => user.homeDir)),
+    fs: nodeAgentFs(() => ports.osUser.info().then((user) => user.homeDir), ports.runtime.platform),
     // Sync reads stay on the settings table (registry-validated); `agentLocale` goes through L26
     // (its default is the pinned first-run locale) and the lead through L26's setter inside the
     // agents transaction (§5.11).

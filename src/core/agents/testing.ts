@@ -117,6 +117,8 @@ export interface HarnessOptions {
   grants?: IntegrationGrants;
   /** Real paths trusted as folders (L03 §5.13). */
   trusted?: Set<string>;
+  /** `process.platform` the folder rules assume (case folding on darwin and win32). */
+  platform?: string;
 }
 
 export function agentsHarness(options: HarnessOptions = {}) {
@@ -158,7 +160,7 @@ export function agentsHarness(options: HarnessOptions = {}) {
     ids: kernel.ids,
     logger: kernel.logger,
     dataDir,
-    fs: nodeAgentFs(() => Promise.resolve(home)),
+    fs: nodeAgentFs(() => Promise.resolve(home), options.platform ?? 'linux'),
     settings: settingsOverDb({
       db,
       feed,
