@@ -42,11 +42,11 @@ Main (thin supervisor)                        └─ children: MCP stdio servers
   └─ forks pty-host (utility process: local PTYs; its port is handed to the Core, L01 §3.6, R46)
 ```
 
-| Process                       | Owns                                                                                                                        | Never does                                       |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| Process                       | Owns                                                                                                                                           | Never does                                       |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | **Main** (`src/main`)         | windows, tray, menus, deep links, OS dialogs and notifications, `safeStorage`, updater, power blocker, supervising the Core and the `pty-host` | business logic, database access                  |
-| **Core** (`src/core`)         | database, vault, engine, scheduler, MCP, git, terminal state (PTYs through the `pty-host` port), remote server, all RPC handlers                                         | import `electron`; render UI                     |
-| **Renderer** (`src/renderer`) | UI state, optimistic updates, presentation                                                                                  | touch Node APIs, hold secrets, own durable state |
+| **Core** (`src/core`)         | database, vault, engine, scheduler, MCP, git, terminal state (PTYs through the `pty-host` port), remote server, all RPC handlers               | import `electron`; render UI                     |
+| **Renderer** (`src/renderer`) | UI state, optimistic updates, presentation                                                                                                     | touch Node APIs, hold secrets, own durable state |
 
 The Core also runs headless (`koda-core`) for remote hosts and for development against real data.
 Exactly one Core may own a data directory at a time (L01, L02).
@@ -79,9 +79,9 @@ modules; implementations are wired together in `core/api/compose.ts`.
   | Work          | `tsk_` task, `sub_` subtask, `tev_` task event, `wfs_` workflow state, `lbl_` label, `aut_` automation, `rtn_` routine, `arn_` automation run, `inb_` inbox item, `evt_` event, `tsl_` task source link, `tso_` task sync outbox entry, `evs_` event subscription |
   | Knowledge     | `skl_` skill, `mem_` memory, `ems_` embedding space, `kno_` knowledge item, `art_` artifact, `upl_` pending upload, `blb_` blob (= sha256)                                                                                                                        |
   | Providers     | `prv_` provider connection, `crd_` credential, `prr_` price rule, `acp_` ACP agent definition, `use_` usage event, `bud_` budget, `rul_` rule, `fac_` full-access acknowledgement (L05)                                                                           |
-  | Integrations  | `acc_` account, `iac_` integration activity, `mcp_` MCP server, `oac_` OAuth client, `ogr_` OAuth grant, `eli_` elicitation, `ihg_` integration host grant (L16 §2.2)                                                                                                                                       |
+  | Integrations  | `acc_` account, `iac_` integration activity, `mcp_` MCP server, `oac_` OAuth client, `ogr_` OAuth grant, `eli_` elicitation, `ihg_` integration host grant (L16 §2.2)                                                                                             |
   | Code          | `rep_` repo, `wtr_` worktree, `gpr_` Git profile, `trm_` terminal, `rvn_` review note, `pxp_` pipeline explanation                                                                                                                                                |
-  | Machines      | `hst_` host (`hst_local` = this machine), `hin_` host install (L24b §2.8), `pfw_` port forward, `dev_` paired device, `pai_` pairing, `bpr_` browser profile, `cus_` computer session                                                                                                              |
+  | Machines      | `hst_` host (`hst_local` = this machine), `hin_` host install (L24b §2.8), `pfw_` port forward, `dev_` paired device, `pai_` pairing, `bpr_` browser profile, `cus_` computer session                                                                             |
   | Kernel        | `sec_` secret, `vk_` vault key, `job_` durable job, `usr_` profile (`usr_local`)                                                                                                                                                                                  |
 
   Two identifiers have no prefix: the **instance id** (`kernel_meta` key `instance.id`, a bare
@@ -99,16 +99,16 @@ modules; implementations are wired together in `core/api/compose.ts`.
 
 Every RPC call and every event carries a principal — who is asking:
 
-| Principal          | Meaning                                                                                                   |
-| ------------------ | --------------------------------------------------------------------------------------------------------- |
-| `local-desktop`    | the renderer of this app on this machine                                                                  |
-| `device:<dev_id>`  | a paired remote client (phone, browser)                                                                   |
-| `host:<hst_id>`    | another Core talking to this one (remote host link)                                                       |
-| `host:<namespace>` | on a host Core: the desktop Core of that namespace (L24b §3.2)                                            |
-| `webhook:<aut_id>` | an inbound webhook delivery to an automation; `webhook:<rtn_id>` for a routine (L18)                      |
+| Principal          | Meaning                                                                                                                                                                                             |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `local-desktop`    | the renderer of this app on this machine                                                                                                                                                            |
+| `device:<dev_id>`  | a paired remote client (phone, browser)                                                                                                                                                             |
+| `host:<hst_id>`    | another Core talking to this one (remote host link)                                                                                                                                                 |
+| `host:<namespace>` | on a host Core: the desktop Core of that namespace (L24b §3.2)                                                                                                                                      |
+| `webhook:<aut_id>` | an inbound webhook delivery to an automation; `webhook:<rtn_id>` for a routine (L18)                                                                                                                |
 | `pairing`          | a device in the middle of pairing; may call only the procedures whose metadata names it: `remote.pairing.claim`, `remote.pairing.registerWebauthn` and `remote.pairing.result` (L24 §3.1, L01 §5.9) |
-| `system`           | the Core itself (scheduler, recovery, sync)                                                               |
-| `agent:<agt_id>`   | an agent acting through a tool, within a run                                                              |
+| `system`           | the Core itself (scheduler, recovery, sync)                                                                                                                                                         |
+| `agent:<agt_id>`   | an agent acting through a tool, within a run                                                                                                                                                        |
 
 Authorisation is decided per procedure from the principal (L03, L24). Procedures are tagged
 `local-only`, `remote-allowed` or `remote-with-approval`; a procedure whose access depends on its
@@ -280,40 +280,40 @@ enumerable. Numbers are concrete (a default and its allowed range), never "confi
 
 ## 7. Documents
 
-| #    | Document                                                   | Milestone       |
-| ---- | ---------------------------------------------------------- | --------------- |
-| L00  | Overview, conventions, glossary                            | M0              |
-| L01  | Core process, lifecycle, IPC and change feed               | M0–M1           |
-| L02  | Storage: directories, database, blobs, migrations, backup  | M0–M1           |
+| #    | Document                                                   | Milestone         |
+| ---- | ---------------------------------------------------------- | ----------------- |
+| L00  | Overview, conventions, glossary                            | M0                |
+| L01  | Core process, lifecycle, IPC and change feed               | M0–M1             |
+| L02  | Storage: directories, database, blobs, migrations, backup  | M0–M1             |
 | L03  | Secrets and application security                           | M0–M1; row MAC M3 |
-| L04  | Providers, models and capabilities                         | M2, M6, M8      |
-| L05  | Agent runtimes (native and CLI)                            | M3, M6          |
-| L06  | Sessions, runs, queue and recovery                         | M3              |
-| L07  | Context assembly and compaction                            | M3–M4           |
-| L08  | Tools                                                      | M3              |
-| L09  | Guardrails, permissions and approvals                      | M3              |
-| L10  | Agents                                                     | M1              |
-| L11  | Memory                                                     | M4              |
-| L12  | Skills                                                     | M4              |
-| L13  | Knowledge base                                             | M4              |
-| L14  | Uploads, voice and artifacts                               | M4              |
-| L15  | MCP: servers, transports, OAuth, consent and tool exposure | M5              |
-| L16  | Integrations and accounts                                  | M5              |
-| L17  | Tasks and workflow                                         | M7              |
-| L18  | Automations, routines, scheduler and events                | M7              |
-| L19  | Channels and multi-agent work                              | M7              |
-| L20  | Code: projects, git, worktrees, forges, terminals          | M6              |
-| L21  | Usage, cost and reports                                    | M2, M3, M8, M10 |
-| L22  | Status bar                                                 | M3, M8, M10     |
-| L23  | Computer use and browser                                   | M9              |
-| L24  | Remote access: paired devices (inbound)                    | M10             |
-| L24b | Remote hosts over SSH (outbound)                           | M10             |
-| L25  | Search, inbox and notifications                            | M1, M7          |
-| L26  | Settings, profile and first run                            | M1              |
-| L27  | Performance                                                | all             |
-| L28  | Testing and quality                                        | all             |
-| L29  | Packaging, signing, updates and CI                         | M0, M11         |
-| L30  | Renderer data layer: transports, cache, store migration    | M1              |
+| L04  | Providers, models and capabilities                         | M2, M6, M8        |
+| L05  | Agent runtimes (native and CLI)                            | M3, M6            |
+| L06  | Sessions, runs, queue and recovery                         | M3                |
+| L07  | Context assembly and compaction                            | M3–M4             |
+| L08  | Tools                                                      | M3                |
+| L09  | Guardrails, permissions and approvals                      | M3                |
+| L10  | Agents                                                     | M1                |
+| L11  | Memory                                                     | M4                |
+| L12  | Skills                                                     | M4                |
+| L13  | Knowledge base                                             | M4                |
+| L14  | Uploads, voice and artifacts                               | M4                |
+| L15  | MCP: servers, transports, OAuth, consent and tool exposure | M5                |
+| L16  | Integrations and accounts                                  | M5                |
+| L17  | Tasks and workflow                                         | M7                |
+| L18  | Automations, routines, scheduler and events                | M7                |
+| L19  | Channels and multi-agent work                              | M7                |
+| L20  | Code: projects, git, worktrees, forges, terminals          | M6                |
+| L21  | Usage, cost and reports                                    | M2, M3, M8, M10   |
+| L22  | Status bar                                                 | M3, M8, M10       |
+| L23  | Computer use and browser                                   | M9                |
+| L24  | Remote access: paired devices (inbound)                    | M10               |
+| L24b | Remote hosts over SSH (outbound)                           | M10               |
+| L25  | Search, inbox and notifications                            | M1, M7            |
+| L26  | Settings, profile and first run                            | M1                |
+| L27  | Performance                                                | all               |
+| L28  | Testing and quality                                        | all               |
+| L29  | Packaging, signing, updates and CI                         | M0, M11           |
+| L30  | Renderer data layer: transports, cache, store migration    | M1                |
 
 ## 8. Milestones
 

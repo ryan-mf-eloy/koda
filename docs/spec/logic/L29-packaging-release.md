@@ -94,7 +94,11 @@ These procedures are served by main through the Core's main bridge (L01 `update.
 Triggers: `check` — main at launch + 30 s, then every 6 h, and the user (`updates.check`);
 `install` — the user, or app quit when `ready` and `updates.auto` is on. A feed that answers 404
 (no release yet, or a feed removed) counts as "none found" and is logged; it is not an error shown
-to the user. `off` is chosen at launch for dev builds and never left.
+to the user. `off` is chosen at launch for dev builds and never left. **Rolled-back version
+(round 8):** in every mode, a feed whose newest version equals the `rolledBackFrom` marker of
+`userData/update-state.json` (§5.5 guided recovery) is treated as "none found" (`up-to-date`, no
+download, no `available`); About shows "vX+1 was rolled back on this computer · Install anyway".
+"Install anyway" or a feed offering any newer version clears the marker.
 
 ### 4.2 Release
 
@@ -272,11 +276,11 @@ for every public release on both tracks.
   Feed files carry `stagingPercentage` (§4.2).
 - Mode per artifact (build manifest `updateMode`):
 
-  | Mode      | Artifacts                                                             | Behaviour                                                                                                                                                                                                                                                                                   |
-  | --------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `install` | signed macOS zip/dmg installs, signed Windows NSIS installs, AppImage | `electron-updater`: `autoDownload = updates.auto`; `autoInstallOnAppQuit = updates.auto`; `allowDowngrade = false`; `allowPrerelease = (updates.channel === 'beta')`; staging honoured by the updater                                                                                       |
-  | `notify`  | unsigned macOS and Windows builds, `deb`, portable runs               | main's own checker fetches the same feed file and its `.minisig`, verifies the signature against `releasePublicKey`, applies `stagingPercentage` with the rollout bucket and the channel rule, and offers `available` with `pageUrl` = the release page; nothing is downloaded or installed |
-  | `off`     | dev builds                                                            | no checks                                                                                                                                                                                                                                                                                   |
+  | Mode      | Artifacts                                                             | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                |
+  | --------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | `install` | signed macOS zip/dmg installs, signed Windows NSIS installs, AppImage | `electron-updater` fed only main's verified copy of the feed through a provider that reads it (the updater never fetches the feed itself): `autoDownload = updates.auto`; `autoInstallOnAppQuit = updates.auto` except AppImage, where it is off and main arms the install only after its checks below pass; `allowDowngrade = false`; `allowPrerelease = (updates.channel === 'beta')`; staging honoured by the updater |
+  | `notify`  | unsigned macOS and Windows builds, `deb`, portable runs               | main's own checker fetches the same feed file and its `.minisig`, verifies the signature against `releasePublicKey`, applies `stagingPercentage` with the rollout bucket and the channel rule, and offers `available` with `pageUrl` = the release page; nothing is downloaded or installed                                                                                                                              |
+  | `off`     | dev builds                                                            | no checks                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 - Check at launch + 30 s, then every 6 h (fixed, not user-visible); beta tags
   `vX.Y.Z-beta.N` are offered only with `updates.channel = 'beta'`.
@@ -285,11 +289,16 @@ for every public release on both tracks.
   `publisherName` on Windows). In every mode (edge3#23, edge4#19) main first fetches the feed file
   and its `.minisig` and verifies the signature and its freshness (below) against
   `releasePublicKey` before the updater or the notify checker may use the feed (an unsigned,
-  wrongly signed or replayed feed ends in `error`, `update.verify_failed`). For AppImage, in
+  wrongly signed or replayed feed ends in `error`, `update.verify_failed`). The updater and the
+  checker consume exactly the bytes main verified: in install mode a custom provider hands
+  `electron-updater` main's verified copy and the updater issues no feed request of its own, so a
+  server that answers a second request with a different feed changes nothing (round 8). For AppImage, in
   addition, after the
   download main requires the file's SHA-512 to equal the one in that verified feed **and** the
-  AppImage's own minisign signature to verify, and its trusted comment (`koda <version> <arch>`,
-  written by `release.yml`) to name the feed's version. Any mismatch discards the file
+  AppImage's own minisign signature to verify, and its trusted comment
+  (`koda <version> <arch|all> <file name>`, the form of §5.7, written by `release.yml`) to name the
+  feed's version and the downloaded file's name; then main arms the install (AppImage has
+  `autoInstallOnAppQuit` off, so nothing installs before these checks pass). Any mismatch discards the file
   (`update.verify_failed`). This binds the version: an older genuine AppImage offered under a newer
   version number is refused.
 - **Feed freshness (edge4#19).** Every feed `.minisig` carries the trusted comment
@@ -320,7 +329,9 @@ for every public release on both tracks.
   1. Koda states what is lost: everything written since the update (messages, runs, tasks,
      settings changes), with the update time and the backup's size.
   2. On confirmation the Core restores the pre-update backup (L02 `storage.restore`), keeping the
-     current database as `backups/rolled-back-<version>-<ts>` (not deleted).
+     current database as `backups/rolled-back-<version>-<ts>` (not deleted), and main writes
+     `rolledBackFrom: <version>` to `userData/update-state.json` (main's file, outside the database,
+     so the restore keeps it); §4.1 then never offers that version again automatically.
   3. Main opens the release page of the previous version (`pageUrl` of `previousVersion`) and shows
      the per-OS reinstall steps; in install mode the user installs it by hand, because
      `allowDowngrade` stays false for automatic updates.
@@ -328,19 +339,21 @@ for every public release on both tracks.
 
 ### 5.6 `koda-core` bundles for remote hosts
 
-| Bundle                                          | Node                                                                                                                                                                                                                                              | Natives                                                                                                                            | Archive                                 |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
-| `linux-x64`, `linux-arm64` (glibc)              | Node 24.x official binary                                                                                                                                                                                                                         | compiled inside a Debian 11 container (glibc 2.31); the job fails if a `.node` file references a newer glibc symbol (`objdump -T`) | `.tar.gz`                               |
-| `linux-musl-x64`, `linux-musl-arm64` (Alpine …) | Node 24.x musl binary from the Node.js project's unofficial-builds site, verified against its signed `SHASUMS256.txt`; if that build is missing for a release, Node is compiled from the same tag in an Alpine container (m10-verify: build time) | compiled in an Alpine container                                                                                                    | `.tar.gz`                               |
-| `darwin-x64`, `darwin-arm64`                    | Node 24.x official binary                                                                                                                                                                                                                         | compiled on the macOS runner of that arch                                                                                          | `.tar.gz`                               |
-| `win32-x64`, `win32-arm64`                      | Node 24.x official `node.exe`                                                                                                                                                                                                                     | compiled with MSVC on the Windows runner of that arch                                                                              | `.zip` (unpacked with `Expand-Archive`) |
-| `portable` (any other host, opt-in)             | none: runs on the host's own Node of the pinned major, which the user installed (FreeBSD `pkg`, …); L24b offers it only after the user confirms that Koda does not pin that Node                                                                  | none: it uses `node:sqlite` and Koda's pure-JS fallbacks (terminals through the host's `script(1)` instead of `node-pty`)          | `.tar.gz`                               |
+| Bundle                                          | Node                                                                                                                                                                                                                                                                                                                                                  | Natives                                                                                                                            | Archive                                 |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `linux-x64`, `linux-arm64` (glibc)              | Node 24.x official binary                                                                                                                                                                                                                                                                                                                             | compiled inside a Debian 11 container (glibc 2.31); the job fails if a `.node` file references a newer glibc symbol (`objdump -T`) | `.tar.gz`                               |
+| `linux-musl-x64`, `linux-musl-arm64` (Alpine …) | Node 24.x musl binary from the Node.js project's unofficial-builds site, verified against its `SHASUMS256.txt` as §5.10 states (no signature exists for unofficial builds; the pinned SHA-256 is what the desktop trusts); if that build is missing for a release, Node is compiled from the same tag in an Alpine container (m10-verify: build time) | compiled in an Alpine container                                                                                                    | `.tar.gz`                               |
+| `darwin-x64`, `darwin-arm64`                    | Node 24.x official binary                                                                                                                                                                                                                                                                                                                             | compiled on the macOS runner of that arch                                                                                          | `.tar.gz`                               |
+| `win32-x64`, `win32-arm64`                      | Node 24.x official `node.exe`                                                                                                                                                                                                                                                                                                                         | compiled with MSVC on the Windows runner of that arch                                                                              | `.zip` (unpacked with `Expand-Archive`) |
+| `portable` (any other host, opt-in)             | none: runs on the host's own Node of the pinned major, which the user installed (FreeBSD `pkg`, …); L24b offers it only after the user confirms that Koda does not pin that Node                                                                                                                                                                      | none: it uses `node:sqlite` and Koda's pure-JS fallbacks (terminals through the host's `script(1)` instead of `node-pty`)          | `.tar.gz`                               |
 
 - Each bundle = Node (except `portable`) + the Core ESM bundle + its natives →
   `koda-core-<version>-<os>-<arch>.<ext>`. The repository's `engines.node` stays `>=22` (R16): the
   bundle ships its own Node 24, tests and headless development run on Node 22+.
 - `SHA256SUMS-core` lists them and is signed (§5.4); the desktop's build manifest pins each
   file's SHA-256 and size (L24b verifies before unpacking).
+- The official Node binaries inside `koda-core` bundles are verified as in §5.10 (`SHASUMS256.txt`
+  and its OpenPGP signature against the committed Node.js release keys) before pinning.
 - On the signed Windows track `node.exe`, the natives and the helpers are signed like the desktop
   helper; on the unsigned track they are covered by the pinned SHA-256 only (R31).
 - The same bundle serves the headless mode used for development (`pnpm core:headless`).
@@ -441,7 +454,8 @@ environment (required reviewer):
 10. Build the `koda-relay` Docker image and npm package with the release's static `pwa` bundle
     inside (L24 §5.8, R51), same version as the release; published when the release is published.
 
-Minisign trusted comments: every `.minisig` carries `koda <version> <arch|all> <file name>`, so a
+Minisign trusted comments: every `.minisig` except a feed's carries
+`koda <version> <arch|all> <file name>`; feeds carry the `koda-feed` comment of §5.5. So a
 signature cannot be reused for another version.
 
 **`.github/workflows/rollout.yml`** (edge3#24) — `workflow_dispatch` in the `release` environment
@@ -486,8 +500,9 @@ the project's Pages site on pushes to `main` that touch `site/**`; a test in `ch
 - `app.exportDiagnostics` writes `koda-diagnostics-<ts>.zip` to the chosen folder: `app.about`
   output, the last 3 days of logs passed through the L03 secret redactor with absolute paths
   replaced by `~`, `perf.slow` (L27), and, only with `includeCrashDumps`, the minidumps of the last
-  7 days. Minidumps are copied as-is: the dialog says they can contain fragments of memory,
-  including conversation text, and the option is off by default.
+  7 days. Minidumps are copied as-is and are **not redacted**: the option's text (message key
+  `privacy.export_dumps_risk`) says dumps "can contain passwords, API keys and conversation text
+  and are not redacted", and the option is off by default.
 - Crash dumps older than 30 days are deleted at launch.
 
 #### 5.9.2 Opt-in crash upload (R65)
@@ -564,12 +579,20 @@ url, mirrorUrl, size, sha256 }` in the build manifest's `browserBuilds`, and att
 
 ### 5.11 Uninstall
 
-| Installer             | What the uninstaller removes                                                                                                                                                                                                                                                                                   | What stays                                                                                                                      |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Windows NSIS          | the app; the login item; the Task Scheduler tasks under `\Koda\` (the L18 wake task); the `koda://` protocol registration                                                                                                                                                                                      | the data directory (removed only when the user ticks "Also delete my Koda data", which runs the L02 wipe and `revokeAll` first) |
-| macOS (drag to Trash) | macOS runs no uninstall hook. The L18 wake entry is one-shot (`pmset schedule wake` at one time), so at most one stale wake remains and expires by itself; Settings › Privacy & data › "Remove Koda from this Mac" cancels it, removes the login item and offers the data wipe before the user deletes the app | data directory unless wiped                                                                                                     |
-| Linux `deb`           | `prerm` removes the desktop entry and the protocol handler; the L18 wake timer is a transient user unit (`systemd-run --user`), gone at logout                                                                                                                                                                 | data directory                                                                                                                  |
-| AppImage              | nothing to run; the same in-app "Remove Koda from this computer" does the clean-up above                                                                                                                                                                                                                       | data directory unless wiped                                                                                                     |
+| Installer             | What the uninstaller removes                                                                                                                                                                                                                                                                                   | What stays                                                                                  |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Windows NSIS          | the app; the login item; the Task Scheduler tasks under `\Koda\` (the L18 wake task); the `koda://` protocol registration                                                                                                                                                                                      | the data directory (removed only when the user ticks "Also delete my Koda data"; see below) |
+| macOS (drag to Trash) | macOS runs no uninstall hook. The L18 wake entry is one-shot (`pmset schedule wake` at one time), so at most one stale wake remains and expires by itself; Settings › Privacy & data › "Remove Koda from this Mac" cancels it, removes the login item and offers the data wipe before the user deletes the app | data directory unless wiped                                                                 |
+| Linux `deb`           | `prerm` removes the desktop entry and the protocol handler; the L18 wake timer is a transient user unit (`systemd-run --user`), gone at logout                                                                                                                                                                 | data directory                                                                              |
+| AppImage              | nothing to run; the same in-app "Remove Koda from this computer" does the clean-up above                                                                                                                                                                                                                       | data directory unless wiped                                                                 |
+
+**How an installer reaches the Core (round 8).** An NSIS script cannot run Core procedures, and
+after the files are removed nothing can. So the uninstaller, before removing files, runs the
+installed binary as `Koda.exe --prepare-removal [--wipe-data]`: a main flag that starts the Core
+headless, calls `app.prepareRemoval` with the user's choice (`wipeData` runs `revokeAll` and then
+the L02 wipe), prints the steps and exits within 60 s. On failure or timeout the uninstaller says
+the data folder was left in place and where it is. The same flag (without `--wipe-data`) serves the
+`deb` `prerm` to remove the login item.
 
 Remote hosts are not touched by uninstalling the desktop; their autonomous automations keep
 running until their lease ends (`autonomy_max_offline_days`, L24b §5.33.8), and "Remove Koda from
@@ -604,21 +627,21 @@ orphan timer that will clean it up on its own (L24b §5.23).
 
 ## 7. Security
 
-| Threat                                      | Control                                                                                                                                                                                           |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Tampered installer or update (signed track) | code signing on macOS/Windows; SHA-512 in feeds; publisher check                                                                                                                                  |
-| Tampered installer (unsigned track)         | HTTPS from GitHub Releases; `SHA256SUMS` signed with minisign and documented verification commands; the user's first-launch override is a deliberate, documented step                             |
-| Spoofed "new version" notice                | notify-mode feeds are accepted only with a valid minisign signature; the download page URL is built from the repository constant, not taken from the feed                                         |
-| Tampered Linux update                       | feed signature verified before use; downloaded SHA-512 must equal the signed feed's; AppImage signature and its trusted comment's version checked (§5.5)                                          |
-| Tampered app files after install            | ASAR integrity fuse; `OnlyLoadAppFromAsar`; on the unsigned macOS track the ad-hoc signature detects modification but not replacement                                                             |
-| Local code injection via env/CLI            | fuses `RunAsNode`, `NODE_OPTIONS`, `--inspect` off; DevTools off in packaged builds                                                                                                               |
-| Supply chain                                | frozen lockfile; `onlyBuiltDependencies` allow-list for install scripts; Dependabot for security updates; `pnpm audit --prod` in `check` (high and critical fail)                                 |
-| Release secrets leak                        | secrets only in the `release` environment with required reviewer; not exposed to PR workflows                                                                                                     |
-| Crash data leaving the machine              | upload only after the user turns it on; an allow-list envelope builder (never a redactor) with a canary test; minidumps never uploaded; export is explicit, redacted, and dumps are opt-in (§5.9) |
-| Crash endpoint spoofing                     | the endpoint is a setting changed only from the local desktop; `https:` required; the envelope holds nothing worth stealing by design                                                             |
-| Tampered managed runtime or host helper     | pinned SHA-256 in the build manifest inside the app; CI verifies the vendor's signed checksums before pinning; mirror checked against the same pin (§5.10)                                        |
-| Remote host runs a tampered core            | pinned SHA-256 + signature verification (L24b)                                                                                                                                                    |
-| OAuth client document altered               | `pages.yml` publishes only from `main`; CI check on `redirect_uris` (L16 owns the document and its review rules)                                                                                  |
+| Threat                                      | Control                                                                                                                                                                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tampered installer or update (signed track) | code signing on macOS/Windows; SHA-512 in feeds; publisher check                                                                                                                                              |
+| Tampered installer (unsigned track)         | HTTPS from GitHub Releases; `SHA256SUMS` signed with minisign and documented verification commands; the user's first-launch override is a deliberate, documented step                                         |
+| Spoofed "new version" notice                | notify-mode feeds are accepted only with a valid minisign signature; the download page URL is built from the repository constant, not taken from the feed                                                     |
+| Tampered Linux update                       | feed signature verified before use; downloaded SHA-512 must equal the signed feed's; AppImage signature and its trusted comment's version checked (§5.5)                                                      |
+| Tampered app files after install            | ASAR integrity fuse; `OnlyLoadAppFromAsar`; on the unsigned macOS track the ad-hoc signature detects modification but not replacement                                                                         |
+| Local code injection via env/CLI            | fuses `RunAsNode`, `NODE_OPTIONS`, `--inspect` off; DevTools off in packaged builds                                                                                                                           |
+| Supply chain                                | frozen lockfile; `onlyBuiltDependencies` allow-list for install scripts; Dependabot for security updates; `pnpm audit --prod` in `check` (high and critical fail)                                             |
+| Release secrets leak                        | secrets only in the `release` environment with required reviewer; not exposed to PR workflows                                                                                                                 |
+| Crash data leaving the machine              | upload only after the user turns it on; an allow-list envelope builder (never a redactor) with a canary test; minidumps never uploaded; export is explicit, logs redacted; dumps opt-in and unredacted (§5.9) |
+| Crash endpoint spoofing                     | the endpoint is a setting changed only from the local desktop; `https:` required; the envelope holds nothing worth stealing by design                                                                         |
+| Tampered managed runtime or host helper     | pinned SHA-256 in the build manifest inside the app; CI verifies the vendor's signed checksums before pinning; mirror checked against the same pin (§5.10)                                                    |
+| Remote host runs a tampered core            | pinned SHA-256 + signature verification (L24b)                                                                                                                                                                |
+| OAuth client document altered               | `pages.yml` publishes only from `main`; CI check on `redirect_uris` (L16 owns the document and its review rules)                                                                                              |
 
 ## 8. Performance
 
@@ -666,7 +689,10 @@ ready`; a feed with a wrong SHA-512 ends in `error` and nothing is installed; a 
 8. An AppImage update whose minisign signature does not verify is discarded before install; a
    Linux feed whose `.minisig` does not verify ends in `error` without download; an older validly
    signed AppImage offered by a validly signed feed under a newer version number (SHA-512 or
-   trusted-comment version mismatch) is discarded (edge3#23).
+   trusted-comment version mismatch) is discarded (edge3#23). With a fake server that serves a
+   different feed on a second request, the updater issues no second feed request (the server
+   records exactly one per check) and downloads only the verified feed's version; an AppImage is
+   never installed on quit before main's checks pass.
 9. `updates.install` with an active run returns `app.runs_active` unless the gate was confirmed.
 10. An older version in the feed is never offered (`allowDowngrade=false`); a beta is offered only
     with `updates.channel='beta'`.
@@ -681,9 +707,12 @@ ready`; a feed with a wrong SHA-512 ends in `error` and nothing is installed; a 
     2.31.
 14. The guided recovery, with a fake newer database and a pre-update backup, restores the backup,
     keeps the replaced database under `backups/rolled-back-*`, and opens the previous version's
-    page (fake main).
+    page (fake main); afterwards the fake feed still offering the rolled-back version produces no
+    download and no `available` in every mode, About shows the rolled-back notice, and a newer
+    version is offered and clears the marker.
 15. `app.exportDiagnostics` without `includeCrashDumps` produces a zip with no minidump; a canary
-    planted in a log line does not appear in the zip; no network request is made (network spy).
+    planted in a log line does not appear in the zip; no network request is made (L28 §5.3 egress
+    guard). With `includeCrashDumps` the confirmation shown uses `privacy.export_dumps_risk`.
 16. With `diagnostics.crashUpload.enabled` off (the default), a forced Core crash and a forced
     renderer crash produce no outbox file and no network request (network spy). With it on and a
     fake Sentry endpoint: one envelope arrives per crash; it contains Koda frames and the
@@ -700,7 +729,10 @@ ready`; a feed with a wrong SHA-512 ends in `error` and nothing is installed; a 
     `-preview` after an emulated smoke; a failing smoke removes it.
 20. `app.prepareRemoval` cancels the fake wake timer, removes the login item and, with
     `wipeData`, calls `revokeAll` before the L02 wipe; the NSIS uninstaller script removes the
-    `\Koda\` tasks (script test) `[windows-ci]`.
+    `\Koda\` tasks (script test) and runs `Koda.exe --prepare-removal --wipe-data` before
+    removing files; the flag run against a temp data dir calls `app.prepareRemoval` with
+    `wipeData: true`, prints its steps and exits within 60 s, and a forced timeout makes the script
+    report the data folder left in place `[windows-ci]`.
 21. Installer artifacts above 200 MB fail the job.
 22. `pnpm audit --prod` with a high-severity advisory fails `check`.
 23. `rollout.yml` (dry-run with fixture feeds and a test key): 10 → 100 produces feeds with
@@ -729,7 +761,11 @@ L18 §11 (uninstall removes the wake task, §5.11), L30 §11 (renderer bundle ch
 (`diagnostics.crashUpload.*`), L01 (`power.cancelAllWakes`, `loginItem.remove`, native crash
 envelopes, L01 §3.6), L02 (wipe and backup exclusions of `crash/outbox/` and `<MCP root>/runtime/`)
 and L28 (M22 GlitchTip item, `ssh-windows`/`ssh-musl` legs) are satisfied there. Round 6: L03 §11
-item 1 (`koda-keychain`) and L30 §11 (the read-only leveldb reader) are in §5.2. Nothing is open.
+item 1 (`koda-keychain`) and L30 §11 (the read-only leveldb reader) are in §5.2.
+
+Open (round 8): L01 §3.6 / main: the `--prepare-removal [--wipe-data]` flag (§5.11) and the
+`rolledBackFrom` field of `userData/update-state.json` (§5.5); the strings
+`privacy.export_dumps_risk` and the rolled-back About notice in `en.json`/`pt-BR.json`.
 
 ### Contracts (coordinator, at the owning milestone)
 
@@ -739,7 +775,8 @@ item 1 (`koda-keychain`) and L30 §11 (the read-only leveldb reader) are in §5.
 - (Round 6, edge4#16, #18, #19) build-manifest field `browserBuilds`; `hostHelpers` entry for the
   `Koda Desk.app` bundle; the `koda-feed` trusted-comment format (round 7, edge5#12: `feedSeq` = signing time; no
   `feed-seq-<channel>` asset);
-  `userData/update-state.json` (main) for the highest accepted `feedSeq`; error
+  `userData/update-state.json` (main) for the highest accepted `feedSeq` (round 8: and
+  `rolledBackFrom`); main flag `--prepare-removal [--wipe-data]`; error
   `update.verify_failed` reused for a replayed feed.
 - (R65, R66, R60) build-manifest fields `hostHelpers`, `managedRuntimes`, `crashDefaultDsn`;
   procedures `app.crashUploadStatus`, `app.previewCrashEnvelope`, `app.prepareRemoval`; build
