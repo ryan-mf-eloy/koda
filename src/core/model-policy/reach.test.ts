@@ -126,7 +126,13 @@ describe('the crossing classification of the access rules (L04 §3, §7; L10 §3
     const access = (crosses: boolean) =>
       agentUpdateAccess(
         { patch: { modelId: 'x' } },
-        { permissions, fallbackAllowCrossing: false, tools: [], modelChangeCrosses: crosses },
+        {
+          permissions,
+          fallbackAllowCrossing: false,
+          tools: [],
+          modelChangeCrosses: crosses,
+          fallbackChangeCrosses: false,
+        },
       );
     const toApi = catalog.crosses(from, {
       ...from,

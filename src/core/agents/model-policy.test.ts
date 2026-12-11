@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { agentUpdateAccess, type AgentAccessRow } from '@koda/contracts/rpc/agents';
 import { modelRefsOverDb } from './model-refs';
 import type { ModelCatalog, ModelChoice } from './ports';
-import { LOCAL, PROVIDER, agentsHarness, validForm, type AgentsHarness } from './testing';
+import { DEVICE, LOCAL, PROVIDER, agentsHarness, validForm, type AgentsHarness } from './testing';
 
 /**
  * The agents side of L04 model-policy (M2 breakdown §3 C): the crossing of `agents.update`'s
@@ -66,6 +66,35 @@ describe('agents.update crossing (L10 §3.2, L04 §5.9)', () => {
     const before = calls.length;
     expect((await row({ modelId: 'm-a' })).modelChangeCrosses).toBe(false);
     expect(calls).toHaveLength(before);
+  });
+
+  it('L04 §7: a device cannot re-point a crossing-consented fallback to another connection; within the connection it can', async () => {
+    h = agentsHarness({ catalog: crossingCatalog() });
+    await newAgent(validForm({ providerId: PROVIDER, modelId: 'm-a' }));
+    const consented = await h.service.update(
+      {
+        id: agentId as `agt_${string}`,
+        rev: 1,
+        patch: { fallbackModelId: `${PROVIDER}:m-b`, fallbackAllowCrossing: true },
+      },
+      LOCAL,
+    );
+    const rev = consented.value.rev;
+    // The hostile patch: the consent given for a fallback on PROVIDER now points at OTHER.
+    const hostile = { fallbackModelId: `${OTHER}:m-x` };
+    expect((await row(hostile)).fallbackChangeCrosses).toBe(true);
+    expect(agentUpdateAccess({ patch: hostile }, await row(hostile))).toBe('local-only');
+    await expect(
+      h.service.update({ id: agentId as `agt_${string}`, rev, patch: hostile }, DEVICE),
+    ).rejects.toMatchObject({ code: 'rpc.forbidden' });
+    const refs = modelRefsOverDb({ db: h.db, feed: h.feed, clock: h.clock });
+    expect(refs.get(agentId)?.fallbackModelId).toBe(`${PROVIDER}:m-b`);
+    // Within the same connection and source the consent still covers it.
+    const same = { fallbackModelId: `${PROVIDER}:m-c` };
+    expect(agentUpdateAccess({ patch: same }, await row(same))).toBe('remote-allowed');
+    // Dropping the consent in the same patch widens nothing.
+    const dropped = { fallbackModelId: `${OTHER}:m-x`, fallbackAllowCrossing: false };
+    expect(agentUpdateAccess({ patch: dropped }, await row(dropped))).toBe('remote-allowed');
   });
 
   it('fails closed without a crossing rule (M1 catalogue) or with a field it cannot read', async () => {

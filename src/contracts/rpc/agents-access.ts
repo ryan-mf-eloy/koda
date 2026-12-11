@@ -28,6 +28,12 @@ export interface AgentAccessRow {
   fallbackAllowCrossing: boolean;
   tools: readonly ToolGrant[];
   modelChangeCrosses: boolean;
+  /**
+   * Whether the patch's `fallbackModelId` moves the fallback across a §5.9 boundary from the
+   * stored one (another connection, or a billed source); `false` when the patch does not change
+   * it or clears it. The stored `fallbackAllowCrossing` consent was given for the stored fallback.
+   */
+  fallbackChangeCrosses: boolean;
 }
 
 const rank = <T extends string>(order: readonly T[], value: T): number => order.indexOf(value);
@@ -76,6 +82,16 @@ export function isWideningPatch(patch: AgentPatch, stored: AgentAccessRow): bool
     return true;
   if (p.externalKnowledge && !s.externalKnowledge) return true;
   if (patch.fallbackAllowCrossing && !stored.fallbackAllowCrossing) return true;
+  // A consent given at the desktop for one fallback does not carry over to another provider
+  // (L04 §7): re-pointing it across a boundary while it stays consented widens access.
+  if (
+    patch.fallbackModelId !== undefined &&
+    patch.fallbackModelId !== null &&
+    stored.fallbackAllowCrossing &&
+    patch.fallbackAllowCrossing !== false &&
+    stored.fallbackChangeCrosses
+  )
+    return true;
   if (patch.tools && widensTools(patch.tools, stored.tools)) return true;
   if (
     patch.externalRuntimeAcks &&

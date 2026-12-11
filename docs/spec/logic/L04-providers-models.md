@@ -921,7 +921,8 @@ with `active = 0` and flipped in one transaction after validation.
   `allowCrossing`, §5.2, §5.9; an explicit `fast` or `title` role model for one-shot calls, §5.8).
   These are `local-only`; a device's change of the `chat`/`coding` default, or of an agent's model
   or credential, that would be a crossing hop waits for a `remote_call` approval answered at the
-  desktop (§3, L10 §3.2). So a paired device cannot widen where conversations go or what is billed
+  desktop (§3, L10 §3.2). A consent covers the model it was given for: a device re-pointing a
+  consented agent fallback across a crossing boundary is `local-only` like granting the consent. So a paired device cannot widen where conversations go or what is billed
   on its own.
 - Prices are bounded above here; the lower bound is applied where the caps are: a price of 0 on a
   source other than `local` counts as unpriced for L09 §5.13's token cap, so a model priced at zero

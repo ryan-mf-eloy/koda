@@ -1,4 +1,5 @@
 import type * as z from 'zod';
+import { splitModelId } from '@koda/contracts/entities/model';
 import {
   agentNameKey,
   normalizeAgentName,
@@ -30,6 +31,7 @@ export interface ModelPatch {
   providerId?: unknown;
   modelId?: unknown;
   credentialId?: unknown;
+  fallbackModelId?: unknown;
 }
 
 function changesModel(row: AgentRow, patch: ModelPatch): boolean {
@@ -70,6 +72,33 @@ function modelChangeCrosses(
   );
 }
 
+/**
+ * Whether the patch moves the fallback across a §5.9 boundary from the stored one (L04 §7): the
+ * stored `fallback_allow_crossing` consent was given for that model. Clearing it or keeping it is
+ * none; a malformed id, no stored fallback, or a catalogue that cannot classify counts as crossing.
+ * The agent's pinned credential applies on its own connection, as in model-policy's reachability.
+ */
+function fallbackChangeCrosses(
+  ctx: AgentsContext,
+  row: AgentRow,
+  patch: ModelPatch | undefined,
+): boolean {
+  const next = patch?.fallbackModelId;
+  if (next === undefined || next === null || next === row.fallback_model_id) return false;
+  if (typeof next !== 'string' || row.fallback_model_id === null || !ctx.catalog.crosses) {
+    return true;
+  }
+  const choice = (modelId: string) => {
+    const connectionId = splitModelId(modelId)?.connectionId;
+    if (connectionId === undefined) return undefined;
+    const credentialId = connectionId === row.provider_id ? row.credential_id : null;
+    return { providerId: connectionId, modelId, credentialId };
+  };
+  const from = choice(row.fallback_model_id);
+  const to = choice(next);
+  return !from || !to || ctx.catalog.crosses(from, to);
+}
+
 /** The stored row `accessFor` of `agents.update` needs (contract `AgentAccessRow`). */
 export function accessRowOf(ctx: AgentsContext, row: AgentRow, patch?: ModelPatch): AgentAccessRow {
   return {
@@ -77,6 +106,7 @@ export function accessRowOf(ctx: AgentsContext, row: AgentRow, patch?: ModelPatc
     fallbackAllowCrossing: row.fallback_allow_crossing === 1,
     tools: ctx.grants.list(row.id),
     modelChangeCrosses: modelChangeCrosses(ctx, row, patch),
+    fallbackChangeCrosses: fallbackChangeCrosses(ctx, row, patch),
   };
 }
 
@@ -162,7 +192,10 @@ export async function update(
   const { id, patch } = input;
   const stored = requireAgent(ctx, id);
   if (stored.rev !== input.rev) throw new KodaError('db.conflict');
-  if (call.principal !== 'local-desktop' && isWideningPatch(patch, accessRowOf(ctx, stored))) {
+  if (
+    call.principal !== 'local-desktop' &&
+    isWideningPatch(patch, accessRowOf(ctx, stored, patch))
+  ) {
     throw new KodaError('rpc.forbidden', { params: { reason: 'local_only' } });
   }
   const errors = validatePatch(
