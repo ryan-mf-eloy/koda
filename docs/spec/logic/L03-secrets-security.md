@@ -875,7 +875,10 @@ metadata addresses.
   Trusting lets tools work there (within L09 scope) and lets `AGENTS.md`/`CLAUDE.md` enter context
   (L07). MCP servers and skills found there are imported **disabled** and need their own review
   (L15, L12); setup scripts need a separate approval (L20). `config_hash` records what was shown; a
-  changed hash re-prompts for the changed items only.
+  changed hash re-prompts for the changed items only. The files are read without following links
+  (a link is listed and its target text hashed, never read) and within limits (1 MiB per file,
+  16 MiB and 2 000 files in all); past a limit the hash is made unique to that trust, so it reads
+  as changed at the next check.
 - Cannot be trusted (`folder.forbidden`): filesystem root, the home directory itself, any path in
   L09's denylist, the Koda data dir, `/etc`, `/usr`, `/System`, `/Library`, `C:\Windows`,
   `C:\Program Files*`. Trusting a folder covers its descendants.

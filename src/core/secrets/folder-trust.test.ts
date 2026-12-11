@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -92,6 +92,27 @@ describe('folder trust (L03 §4.3, §5.13)', () => {
     expect(m.folders.isTrusted(`${project}/link/../outside/deep`)).toBe(false);
     expect(m.folders.isTrusted(`${project}/missing/../link/deep`)).toBe(false);
     expect(m.folders.isTrusted('code/app/src')).toBe(false);
+  });
+
+  it('L03 §5.13: config files are read within limits; a link is listed, not followed (review M1 #14)', async () => {
+    const m = start({ keyWrapper: testKeyWrapper() });
+    await m.vault.ready();
+    const big = join(scratch, 'big.iso');
+    writeFileSync(big, '');
+    truncateSync(big, 20 * 1024 * 1024); // sparse
+    symlinkSync(big, join(project, 'CLAUDE.md'));
+    writeFileSync(join(project, 'AGENTS.md'), Buffer.alloc(2 * 1024 * 1024, 0x61));
+    // A link to an endless device inside a config folder is listed, never read.
+    if (process.platform !== 'win32') symlinkSync('/dev/zero', join(project, '.claude/skills/z'));
+    const hash = () =>
+      (t.db.conn.prepare('select config_hash from trusted_folders').pluck().get() as string) ?? '';
+    const first = await m.api.trustFolder({ path: project }, P);
+    expect(first.value.configFiles).toContain('CLAUDE.md');
+    const before = hash();
+    t.clock.advance(1);
+    await m.api.trustFolder({ path: project }, P);
+    // Over the limit nothing proves the content unchanged: the hash never matches again.
+    expect(hash()).not.toBe(before);
   });
 
   it('L03 AC 47: with a basic_text backend, folders.trust fails vault.unavailable', async () => {

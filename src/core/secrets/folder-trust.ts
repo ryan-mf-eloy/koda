@@ -9,11 +9,11 @@ import {
   isForbiddenFolder,
   isWithin,
   pathApi,
-  projectConfig,
   resolvedForCheck,
   stripTrailing,
 } from './folder-paths';
 import type { FolderTrust } from './ports';
+import { projectConfig } from './project-config';
 import type { Vault } from './vault';
 
 /**
@@ -67,7 +67,8 @@ export function createFolderTrust(deps: FolderTrustDeps) {
       throw new KodaError('folder.forbidden');
     }
     deps.vault.requireSigning();
-    const { configFiles, configHash } = projectConfig(path, api);
+    const { configFiles, configHash } = await projectConfig(path, api, String(deps.clock.now()));
+    deps.vault.requireSigning(); // the vault may have locked while the files were read
     const changeSeq = deps.db.write((tx) => {
       tx.conn
         .prepare(
