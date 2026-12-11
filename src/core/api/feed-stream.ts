@@ -20,6 +20,11 @@ export interface FeedStreamOptions {
   signal: AbortSignal;
   /** The subscription's credit window; absent = a private one nobody acknowledges. */
   credit?: StreamCredit | undefined;
+  /**
+   * The client can acknowledge this stream (it was subscribed with a `streamId`, L01 §3.4). One
+   * that cannot is ended after a credit-overflow `resync`, since it could never be resumed.
+   */
+  acknowledgeable?: boolean | undefined;
 }
 
 type Batch =
@@ -70,9 +75,11 @@ function done(groups: Map<string, ChangeRow>, cursor: number): Batch {
  * `feed.changes` (L01 §3.3, §3.4, §5.7, §5.8). Yields:
  * - `items`: coalesced batches of at most 500 rows the `topics` accept, at most one per 50 ms
  *   window after a commit (catch-up from `after` is sent at once);
- * - `resync { head }` when `after` is no longer held or is past the head, or when the pending
- *   backlog no longer fits in the subscriber's credit (the client stopped acknowledging); the
- *   stream then continues from the head with a fresh window;
+ * - `resync { head }` when `after` is no longer held or is past the head (the stream then
+ *   continues from the head), or when the pending backlog no longer fits in the subscriber's
+ *   credit (the client stopped acknowledging, policy 1): the stream then sends no items until the
+ *   client acknowledges a cursor at or past `head` (heartbeats go on), or, subscribed without a
+ *   `streamId` (it cannot acknowledge), it ends;
  * - `heartbeat` after 15 s with no frame;
  * - `end { reason: 'shutdown' }` when the Core stops.
  * Ends when `signal` aborts (iterator return, `streams.cancel`, port close).
@@ -94,8 +101,23 @@ export async function* watchChanges(
   const offAck = credit.onAck(() => waker.notify('ack'));
   let cursor = options.after;
   let lastFrameAt = clock.now();
+  /** After a credit-overflow `resync`: the head the client must acknowledge before more items. */
+  let stalledAt: number | undefined;
   try {
     while (!signal.aborted) {
+      if (stalledAt !== undefined && (credit.acked() ?? -1) >= stalledAt) stalledAt = undefined;
+      if (stalledAt !== undefined) {
+        const reason = await waker.wait(
+          STREAM_LIMITS.heartbeatMs - (clock.now() - lastFrameAt),
+          signal,
+        );
+        if (reason === 'abort') break;
+        if (reason === 'timeout') {
+          lastFrameAt = clock.now();
+          yield { type: 'heartbeat', at: toIso(lastFrameAt) };
+        }
+        continue;
+      }
       const batch = collect(feed, cursor, filters, STREAM_LIMITS.bufferItems + 1);
       if (batch.type === 'resync') {
         cursor = batch.head;
@@ -108,11 +130,14 @@ export async function* watchChanges(
         const room = credit.room();
         const bytes = batch.items.reduce((sum, row) => sum + itemBytes(row), 0);
         if (batch.items.length > room.items || bytes > room.bytes) {
-          // The backlog would overflow the subscriber's buffer: drop it (policy 1).
+          // The backlog would overflow the subscriber's buffer: drop it (policy 1), and send
+          // nothing more until the client shows it applied the resync.
           cursor = feed.head();
           credit.reset();
           lastFrameAt = clock.now();
           yield { type: 'resync', head: cursor };
+          if (!options.acknowledgeable) return;
+          stalledAt = cursor;
           continue;
         }
         const items = batch.items.slice(0, STREAM_LIMITS.maxItemsPerFrame);

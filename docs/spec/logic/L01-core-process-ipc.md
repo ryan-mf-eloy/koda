@@ -187,7 +187,9 @@ frame union over an oRPC event iterator:
 
 A stream id is chosen by the client: every subscribe input accepts an optional `streamId` (UUID or
 ULID, `[A-Za-z0-9_-]{8,64}`), and `streams.ack` / `streams.cancel` name the stream by it. A stream
-subscribed without one can be cancelled only by aborting its iterator.
+subscribed without one can be cancelled only by aborting its iterator, and cannot be acknowledged:
+the credit rule of §5.7 still bounds it, and the overflow that would pause an acknowledgeable
+stream ends it instead (the client re-subscribes).
 
 The item type `T` and the cursor type are defined by the stream's owner; L01 treats both as opaque.
 Session streams carry L06's item kinds (`event`, `delta` with `offset`, `live.snapshot`,
@@ -571,7 +573,10 @@ acknowledgement.
 Overflow policy:
 
 1. `feed.changes`: items are coalesced by `(topic, entityId)` keeping the latest `op` (a `delete`
-   wins). If the coalesced buffer still exceeds 2 000 entries, the Core sends `resync` and drops it.
+   wins). If the coalesced buffer still exceeds 2 000 entries, the Core sends `resync` and drops it;
+   it then sends that stream no items until the client acknowledges a cursor at or past `head`
+   (heartbeats continue) or re-subscribes, so a stalled client is not handed another 2 000 items
+   per cycle. A `feed.changes` stream subscribed without a `streamId` ends after that `resync`.
 2. Session and terminal streams: the Core stops filling the buffer, sends `lagged { resumeAfter }`
    and ends the iterator; the client re-subscribes with `after` and catches up from storage (L06
    snapshot + replay). Token deltas are never buffered per subscriber beyond the coalescing window.
