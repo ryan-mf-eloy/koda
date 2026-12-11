@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
 import type { FeedFrame, KodaClient } from '@koda/contracts/rpc';
+import { agentsMeta, onboardingTeamMeta } from '@koda/contracts/rpc/agents';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
 import { SCHEMA_HEAD } from '../db/testing';
 import { createInProcessClient } from './client';
@@ -64,6 +65,8 @@ describe('system procedures', () => {
       'system.info@0.1',
       'system.boot@0.1',
       'feed.changes@0.1',
+      ...Object.keys(agentsMeta).map((path) => `${path}@0.2`),
+      ...Object.keys(onboardingTeamMeta).map((path) => `${path}@0.2`),
     ]);
   });
 

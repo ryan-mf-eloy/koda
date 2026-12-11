@@ -30,6 +30,17 @@ import {
   type Migration,
   type SettingsRepository,
 } from '../db';
+import {
+  createAgents,
+  noConversations,
+  noGrants,
+  noRuns,
+  noSkills,
+  noTrustedFolders,
+  nodeAgentFs,
+  settingsOverDb,
+  unknownModels,
+} from '../agents';
 import { createBoot } from './boot';
 import { withDefaultGuards } from './port-defaults';
 import type { GitConfig, HostBridge, KeyWrapper, OsUser, RpcGuards } from './ports';
@@ -186,11 +197,34 @@ function compose(
     principal,
   });
 
+  // --- P4 agents (L10) -------------------------------------------------------------------------
+  // Ports of later packages are their M1 defaults until those packages wire theirs (§2.5 item 4).
+  const agents = createAgents({
+    db,
+    feed,
+    events,
+    clock,
+    ids,
+    logger,
+    dataDir: layout.root,
+    fs: nodeAgentFs(() => ports.osUser.info().then((user) => user.homeDir)),
+    settings: settingsOverDb({ db, feed, settings, clock }),
+    conversations: noConversations,
+    runs: noRuns,
+    catalog: unknownModels,
+    trust: noTrustedFolders,
+    skills: noSkills,
+    grants: noGrants,
+  });
+  agents.recover().catch((error: unknown) => logger.error('agents recovery failed', { error }));
+  const agentGuards: Partial<RpcGuards> = { accessLoader: agents.accessLoader };
+  // --- end P4 agents ---------------------------------------------------------------------------
+
   // Module blocks (M1 breakdown §2.5) replace these `undefined`s as each package lands.
   const facades: ModuleFacades = {
     secrets: overrides.facades?.secrets,
     storage: overrides.facades?.storage,
-    agents: overrides.facades?.agents,
+    agents: overrides.facades?.agents ?? agents.service,
     settings: overrides.facades?.settings,
     conversations: overrides.facades?.conversations,
     search: overrides.facades?.search,
@@ -203,7 +237,7 @@ function compose(
   });
   const router = createRouter({ system: { clock, bus, feed, info, hello, boot }, ...facades });
   capabilities = capabilitiesOf(servedProcedures(router));
-  const guards = withDefaultGuards(overrides.guards);
+  const guards = withDefaultGuards({ ...agentGuards, ...overrides.guards });
 
   let closed = false;
   return {
