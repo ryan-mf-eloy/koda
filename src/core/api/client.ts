@@ -1,0 +1,21 @@
+import { createRouterClient } from '@orpc/server';
+import type { Principal } from '@koda/contracts/principal';
+import type { KodaClient } from '@koda/contracts/rpc';
+import type { Core } from './compose';
+import { createCallInterceptor } from './interceptor';
+
+/**
+ * A typed client that calls the router in-process, through the same interceptor as the real
+ * transports (access check, error mapping). Used by tests and by in-Core callers.
+ */
+export function createInProcessClient(
+  core: Pick<Core, 'router' | 'ports'>,
+  principal: Principal = 'local-desktop',
+  clientId = 'in-process',
+): KodaClient {
+  const interceptor = createCallInterceptor(core.ports);
+  return createRouterClient(core.router, {
+    context: { principal, clientId },
+    interceptors: [interceptor],
+  });
+}
