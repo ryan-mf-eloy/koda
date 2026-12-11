@@ -4,6 +4,7 @@ export type { CatalogueApi, ProfileResult } from './facade';
 export { modelView, capabilitiesOf, type ModelViewInput } from './views';
 export { resolveEffort, providerOptionsOf } from './effort';
 export { tierByPrice } from './merge';
+export { createPriceRuleStore, type PriceRuleStore } from './price-rules';
 export type { BundledPlan } from './plans';
 export { createResources, noCatalogueFetch, noModelDirectory, resourceDirs } from './defaults';
 export type * from './ports';
