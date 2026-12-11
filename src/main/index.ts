@@ -27,7 +27,7 @@ function resolveDataDir(): string {
   return app.getPath('userData');
 }
 
-if (!claimSingleInstance()) {
+if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(devServerUrl)))) {
   app.quit();
 } else {
   registerAppScheme();
