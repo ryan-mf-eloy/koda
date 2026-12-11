@@ -9,6 +9,7 @@ import {
   AgentIdSchema,
   AgentNameSchema,
   AgentPatchSchema,
+  AgentRoleSchema,
   AgentSchema,
   AgentSummarySchema,
   AgentTemplateSchema,
@@ -27,12 +28,7 @@ import {
   type AgentPermissions,
   type AgentToolGrantSchema,
 } from '../entities/agent';
-import {
-  defineAccessFor,
-  defineTopics,
-  type ProcedureAccess,
-  type ProcedureMeta,
-} from '../meta';
+import { defineAccessFor, defineTopics, type ProcedureAccess, type ProcedureMeta } from '../meta';
 import { idSchema } from '../schemas/ids';
 import { entityTopic } from '../topics';
 import {
@@ -71,7 +67,9 @@ export const ListInputSchema = z.strictObject({
   cursor: CursorSchema.optional(),
   limit: z.number().int().min(1).max(AGENT_LIST_LIMITS.max).default(AGENT_LIST_LIMITS.default),
 });
-export const list = oc.input(ListInputSchema).output(page(AgentSummarySchema, AGENT_LIST_LIMITS.max));
+export const list = oc
+  .input(ListInputSchema)
+  .output(page(AgentSummarySchema, AGENT_LIST_LIMITS.max));
 
 /** `agents.get` — errors: `agent.not_found`. */
 export const get = oc.input(z.strictObject(ById)).output(AgentSchema);
@@ -80,7 +78,12 @@ export const get = oc.input(z.strictObject(ById)).output(AgentSchema);
 export const ActivityInputSchema = z.strictObject({
   ...ById,
   cursor: CursorSchema.optional(),
-  limit: z.number().int().min(1).max(ACTIVITY_LIST_LIMITS.max).default(ACTIVITY_LIST_LIMITS.default),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(ACTIVITY_LIST_LIMITS.max)
+    .default(ACTIVITY_LIST_LIMITS.default),
 });
 export const activity = oc
   .input(ActivityInputSchema)
@@ -130,9 +133,7 @@ export const saveDraft = oc
   .output(commandResult(z.object({ id: DraftIdSchema })));
 
 /** `agents.discardDraft` — errors: none (an unknown id is a no-op). */
-export const discardDraft = oc
-  .input(commandInput({ id: DraftIdSchema }))
-  .output(OkResult);
+export const discardDraft = oc.input(commandInput({ id: DraftIdSchema })).output(OkResult);
 
 /**
  * `agents.create` (§5.2). A replayed `idempotencyKey` returns the first result — errors:
@@ -262,10 +263,7 @@ export const starterTeam = oc.input(NoInput).output(z.array(StarterAgentSchema).
  */
 export const CreateTeamInputSchema = commandInput({
   starters: z
-    .array(z.strictObject({ id: StarterIdSchema, name: AgentNameSchema, role: z.string().max(256).refine((s) => {
-      const n = s.trim().length;
-      return n >= 1 && n <= AGENT_LIMITS.roleMax;
-    }) }))
+    .array(z.strictObject({ id: StarterIdSchema, name: AgentNameSchema, role: AgentRoleSchema }))
     .min(1)
     .max(6)
     .refine((list) => new Set(list.map((s) => s.id)).size === list.length, 'duplicate starter'),
@@ -343,7 +341,10 @@ export function isWideningPatch(patch: AgentPatch, stored: AgentAccessRow): bool
   if (p.externalKnowledge && !s.externalKnowledge) return true;
   if (patch.fallbackAllowCrossing && !stored.fallbackAllowCrossing) return true;
   if (patch.tools && widensTools(patch.tools, stored.tools)) return true;
-  if (patch.externalRuntimeAcks && widensRuntimeAcks(patch.externalRuntimeAcks, s.externalRuntimeAcks))
+  if (
+    patch.externalRuntimeAcks &&
+    widensRuntimeAcks(patch.externalRuntimeAcks, s.externalRuntimeAcks)
+  )
     return true;
   return false;
 }
@@ -361,7 +362,9 @@ export function isSensitivePatch(patch: AgentPatch, stored: AgentAccessRow): boo
   if (patch.permissions?.browserProfile !== undefined) return true;
   if (patch.limits && Object.keys(patch.limits).length > 0) return true;
   const touchesModel =
-    patch.providerId !== undefined || patch.modelId !== undefined || patch.credentialId !== undefined;
+    patch.providerId !== undefined ||
+    patch.modelId !== undefined ||
+    patch.credentialId !== undefined;
   return touchesModel && stored.modelChangeCrosses;
 }
 

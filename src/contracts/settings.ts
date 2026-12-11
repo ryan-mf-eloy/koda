@@ -291,21 +291,25 @@ export const REMOVED_SETTING_KEYS = {
   'guardrails.limits.attendedWallMinutes': 'per agent (L10 max_run_minutes)',
 } as const satisfies Record<string, string>;
 
-/** UI rows stored outside the registry (§5.1 "Stored elsewhere"): row id → owner. */
+/**
+ * UI rows stored outside the registry (§5.1 "Stored elsewhere"): settings-index row id → owner.
+ * Ids already used by `settings-index.ts` are kept (`gitProfiles`, `providersList`,
+ * `integrationsList`); the others name the rows of the new sections (§5.2).
+ */
 export const SETTINGS_STORED_ELSEWHERE = {
-  'git.profiles': 'L20 git_profiles',
-  'providers.summary': 'L04 (read-only view)',
-  'integrations.summary': 'L16 (read-only view)',
-  'memory.embeddingModel': 'L11 embedding spaces (memory.setEmbeddingModel)',
-  'safety.allowUnsandboxed': 'L09 unsandboxed_targets (guardrails.setAllowUnsandboxed)',
-  'safety.budgets': 'L09 budgets',
-  'safety.rules': 'L09 rules',
-  'safety.egressHosts': 'L09 egress hosts',
-  'labs.disclosures': 'L05 runtime_disclosures',
-  'privacy.vault': 'L03 vault',
-  'privacy.imageHosts': 'L03 image hosts',
-  'privacy.auditLog': 'L03 audit log',
-  'remote.devices': 'L24 devices',
+  gitProfiles: 'L20 git_profiles',
+  providersList: 'L04 (read-only view)',
+  integrationsList: 'L16 (read-only view)',
+  embeddingModel: 'L11 embedding spaces (memory.setEmbeddingModel)',
+  allowUnsandboxed: 'L09 unsandboxed_targets (guardrails.setAllowUnsandboxed)',
+  budgets: 'L09 budgets',
+  guardrailRules: 'L09 rules',
+  egressHosts: 'L09 egress hosts',
+  runtimeDisclosures: 'L05 runtime_disclosures',
+  vault: 'L03 vault',
+  imageHosts: 'L03 image hosts',
+  auditLog: 'L03 audit log',
+  remoteDevices: 'L24 devices',
   hosts: 'L24b hosts',
-  'agents.archived': 'L10 agents',
+  archivedAgents: 'L10 agents',
 } as const satisfies Record<string, string>;

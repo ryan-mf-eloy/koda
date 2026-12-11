@@ -175,7 +175,10 @@ export const AgentPermissionsSchema = z.object({
 });
 export type AgentPermissions = z.infer<typeof AgentPermissionsSchema>;
 
-export const ExtraDirSchema = z.strictObject({ path: PathString, access: z.enum(['read', 'write']) });
+export const ExtraDirSchema = z.strictObject({
+  path: PathString,
+  access: z.enum(['read', 'write']),
+});
 
 /** Storage settings of the agent row plus the usage summary (null until M4, L02 §5.12). */
 export const AgentStorageSummarySchema = z.object({
@@ -295,7 +298,9 @@ export const FormSkillSchema = z.strictObject({
   title: z.string().max(120),
   description: z.string().max(1_024),
   instructions: z.string().max(AGENT_LIMITS.instructionsMax),
-  files: z.array(z.strictObject({ name: z.string().min(1).max(255), sizeBytes: z.number().int().min(0) })).max(100),
+  files: z
+    .array(z.strictObject({ name: z.string().min(1).max(255), sizeBytes: z.number().int().min(0) }))
+    .max(100),
   tools: z.array(IntegrationIdSchema).max(64),
 });
 
@@ -436,9 +441,18 @@ export const AgentPatchSchema = z
     effort: ReasoningEffortSchema,
     fallbackModelId: ModelRef.nullable(),
     fallbackAllowCrossing: z.boolean(),
-    temperature: z.number().min(AGENT_LIMITS.temperature.min).max(AGENT_LIMITS.temperature.max).nullable(),
+    temperature: z
+      .number()
+      .min(AGENT_LIMITS.temperature.min)
+      .max(AGENT_LIMITS.temperature.max)
+      .nullable(),
     /** Upper bound is the model's maximum (L04), checked by the Core. */
-    maxOutputTokens: z.number().int().min(AGENT_LIMITS.maxOutputTokensMin).max(10_000_000).nullable(),
+    maxOutputTokens: z
+      .number()
+      .int()
+      .min(AGENT_LIMITS.maxOutputTokensMin)
+      .max(10_000_000)
+      .nullable(),
     autoCompact: CompactPolicySchema,
     instructions: InstructionsSchema,
     memoryEnabled: z.boolean(),
@@ -627,7 +641,8 @@ export function validatePatch(
   ctx: AgentValidationContext = {},
 ): PatchErrors {
   const errors: PatchErrors = {};
-  if (patch.name !== undefined && isNameTaken(patch.name, ctx.takenNames)) errors.name = 'nameTaken';
+  if (patch.name !== undefined && isNameTaken(patch.name, ctx.takenNames))
+    errors.name = 'nameTaken';
   const providerId = patch.providerId ?? current.providerId;
   const modelId = patch.modelId ?? current.modelId;
   const touchesModel = patch.providerId !== undefined || patch.modelId !== undefined;
