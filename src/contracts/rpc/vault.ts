@@ -21,7 +21,7 @@ import {
   TrustedFolderSchema,
   VaultStatusSchema,
 } from '../entities/vault';
-import { defineTopics, type ProcedureMeta } from '../meta';
+import { USER_WAIT_TIMEOUT_MS, defineTopics, type ProcedureMeta } from '../procedure-meta';
 import { CursorSchema, OkResultSchema, commandInput, commandResult, page } from './common';
 
 /**
@@ -284,7 +284,9 @@ const VAULT_TOPICS = defineTopics<unknown>(() => ['vault']);
 /**
  * Metadata of every procedure in `vaultContract`. Device scopes are L24 §5.6's: `read` for the
  * remote-allowed queries, `chat` for cancelling a Secure Form. "Native confirm" (reveal, copy,
- * reset) is a handler step through HostBridge `os.confirm`, not a metadata field.
+ * reset) is a handler step through HostBridge `os.confirm`; `nativeConfirm` marks it and the
+ * timeout covers the user's answer. `vault.*`, deletes, revocations and cancels still run at
+ * `critical` disk (L02 §5.12).
  */
 export const vaultMeta = {
   'vault.status': {
@@ -294,22 +296,43 @@ export const vaultMeta = {
     since: '0.2',
     topics: VAULT_TOPICS,
   },
-  'vault.setup': { kind: 'command', access: 'local-only', since: '0.2', sensitive: true },
+  'vault.setup': {
+    kind: 'command',
+    access: 'local-only',
+    since: '0.2',
+    sensitive: true,
+    allowedAtCriticalDisk: true,
+  },
   'vault.unlock': {
     kind: 'command',
     access: 'local-only',
     since: '0.2',
     sensitive: true,
     idempotent: true,
+    allowedAtCriticalDisk: true,
   },
   'vault.setRecoveryPassphrase': {
     kind: 'command',
     access: 'local-only',
     since: '0.2',
     sensitive: true,
+    allowedAtCriticalDisk: true,
   },
-  'vault.rekey': { kind: 'command', access: 'local-only', since: '0.2', sensitive: true },
-  'vault.reset': { kind: 'command', access: 'local-only', since: '0.2' },
+  'vault.rekey': {
+    kind: 'command',
+    access: 'local-only',
+    since: '0.2',
+    sensitive: true,
+    allowedAtCriticalDisk: true,
+  },
+  'vault.reset': {
+    kind: 'command',
+    access: 'local-only',
+    since: '0.2',
+    allowedAtCriticalDisk: true,
+    nativeConfirm: true,
+    timeoutMs: USER_WAIT_TIMEOUT_MS,
+  },
   'secrets.list': {
     kind: 'query',
     access: 'remote-allowed',
@@ -318,13 +341,20 @@ export const vaultMeta = {
     topics: VAULT_TOPICS,
   },
   'secrets.set': { kind: 'command', access: 'local-only', since: '0.2', sensitive: true },
-  'secrets.delete': { kind: 'command', access: 'local-only', since: '0.2' },
+  'secrets.delete': {
+    kind: 'command',
+    access: 'local-only',
+    since: '0.2',
+    allowedAtCriticalDisk: true,
+  },
   'secrets.reveal': {
     kind: 'command',
     access: 'local-only',
     since: '0.2',
     sensitive: true,
     idempotent: true,
+    nativeConfirm: true,
+    timeoutMs: USER_WAIT_TIMEOUT_MS,
   },
   'secrets.copy': {
     kind: 'command',
@@ -332,6 +362,8 @@ export const vaultMeta = {
     since: '0.2',
     sensitive: true,
     idempotent: true,
+    nativeConfirm: true,
+    timeoutMs: USER_WAIT_TIMEOUT_MS,
   },
   'secrets.createForm': { kind: 'command', access: 'local-only', since: '0.2' },
   'secrets.submitRequested': {
@@ -345,9 +377,15 @@ export const vaultMeta = {
     access: 'remote-allowed',
     scope: 'chat',
     since: '0.2',
+    allowedAtCriticalDisk: true,
   },
   'folders.trust': { kind: 'command', access: 'local-only', since: '0.2' },
-  'folders.untrust': { kind: 'command', access: 'local-only', since: '0.2' },
+  'folders.untrust': {
+    kind: 'command',
+    access: 'local-only',
+    since: '0.2',
+    allowedAtCriticalDisk: true,
+  },
   'folders.list': {
     kind: 'query',
     access: 'remote-allowed',

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { MIGRATIONS } from '../db';
+import { SCHEMA_HEAD } from '../db/testing';
 import { tempDir, testKernel } from '../kernel/testing';
 import { openCore } from './compose';
 import { openTestCore } from './testing';
@@ -71,7 +72,7 @@ describe('openCore', () => {
     core.close();
     const backups = readdirSync(join(dir.path, 'backups', 'pre-migrate'));
     expect(backups).toHaveLength(1);
-    expect(backups[0]).toMatch(/_20261211000000_kernel_init_1\.2\.4\.db$/);
+    expect(backups[0]).toMatch(new RegExp(`_${SCHEMA_HEAD}_1\\.2\\.4\\.db$`));
     dir.cleanup();
   });
 });

@@ -72,6 +72,10 @@ export const ERROR_CATALOGUE = {
   // L06 §3 (M1: conversations only)
   'conversation.not_found': { retryable: false },
   'conversation.kind_unsupported': { retryable: false },
+  /** A run is active (L06 §3); thrown from M3, declared now for the M1 procedure comments. */
+  'conversation.busy': { retryable: false },
+  // L04 (declared at M1 for `agents.*`/`conversations.*` comments; thrown from M2)
+  'model.unavailable': { retryable: false },
   // L10 §3
   'agent.not_found': { retryable: false },
   'agent.invalid': { retryable: false },

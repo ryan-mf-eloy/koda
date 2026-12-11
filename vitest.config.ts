@@ -5,8 +5,10 @@ import { rendererConfig, rendererRoot } from './vite.shared';
 const contracts = resolve(import.meta.dirname, 'src/contracts');
 
 /**
- * Two projects (RECONCILIATION R13): `web` runs the renderer tests in jsdom; `node` runs the Core
- * and contract tests in plain Node, in forked processes because of the native SQLite driver.
+ * Projects (RECONCILIATION R13): `web` runs the renderer tests in jsdom; `node` runs the Core and
+ * contract-package tests in plain Node, in forked processes because of the native SQLite driver.
+ * `contract` runs the contract suites of `test/contract/**` (L28 §5.4) the same way; `pnpm test`
+ * leaves it out and `pnpm test:contract` runs it.
  */
 export default defineConfig({
   test: {
@@ -30,6 +32,16 @@ export default defineConfig({
           root: import.meta.dirname,
           environment: 'node',
           include: ['src/core/**/*.test.ts', 'src/contracts/**/*.test.ts'],
+          pool: 'forks',
+        },
+      },
+      {
+        resolve: { alias: { '@koda/contracts': contracts } },
+        test: {
+          name: 'contract',
+          root: import.meta.dirname,
+          environment: 'node',
+          include: ['test/contract/**/*.contract.ts'],
           pool: 'forks',
         },
       },

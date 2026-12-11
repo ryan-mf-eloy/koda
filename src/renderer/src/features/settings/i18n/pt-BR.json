@@ -341,7 +341,8 @@
     "general": "Geral",
     "navigation": "Navegação",
     "chat": "Chat",
-    "code": "Código"
+    "code": "Código",
+    "global": "Globais"
   },
   "shortcutLabels": {
     "quick-search": "Busca rápida",
@@ -376,7 +377,10 @@
     "next-change": "Próxima mudança",
     "prev-change": "Mudança anterior",
     "open-pr": "Abrir pull request",
-    "stage-file": "Preparar arquivo"
+    "stage-file": "Preparar arquivo",
+    "stop-computer-use": "Parar o uso do computador",
+    "kill-switch": "Botão de emergência: parar todos os agentes",
+    "show-koda": "Mostrar o Koda"
   },
   "summary": {
     "models_one": "{{count}} modelo · {{auth}}",

@@ -1,0 +1,137 @@
+{
+  "agent": {
+    "archived": "This agent is archived.",
+    "busy": "The agent is busy. Try again when it finishes.",
+    "confirm_mismatch": "The name you typed does not match.",
+    "invalid": "Some of the agent's details are not valid.",
+    "invalid_transition": "The agent cannot do that in its current state.",
+    "is_lead": "The lead agent cannot do this.",
+    "limit_reached": "You have reached the maximum number of agents.",
+    "name_taken": "Another agent already has this name.",
+    "no_model": "Choose a model for this agent first.",
+    "not_found": "This agent no longer exists.",
+    "output_dir_unavailable": "The agent's output folder is not available.",
+    "version_not_found": "That version of the instructions no longer exists."
+  },
+  "contract": {
+    "incompatible": "This app and Koda's engine are different versions. Update the older one."
+  },
+  "conversation": {
+    "busy": "An agent is still working in this conversation.",
+    "kind_unsupported": "This kind of conversation is not available yet.",
+    "not_found": "This conversation no longer exists."
+  },
+  "core": {
+    "datadir_locked": "Another Koda is already using this data folder.",
+    "host_timeout": "The desktop app did not answer in time.",
+    "internal": "Something went wrong inside Koda.",
+    "invalid_config": "Koda's configuration is invalid.",
+    "no_host": "This needs the desktop app.",
+    "safe_mode": "Not available in safe mode.",
+    "shutting_down": "Koda is shutting down.",
+    "starting": "Koda is still starting. Try again in a moment.",
+    "unavailable": "Koda's engine is not reachable right now."
+  },
+  "db": {
+    "busy": "The database is busy. Try again.",
+    "conflict": "This was changed somewhere else. Reload and try again.",
+    "corrupt": "Your data needs attention: the database is damaged.",
+    "migration_failed": "Koda could not update its database.",
+    "migration_tampered": "Koda's database files were changed outside the app.",
+    "newer_than_app": "Your data was saved by a newer version of Koda. Update Koda to open it.",
+    "readonly": "The disk is almost full, so Koda can only read. Free some space.",
+    "sqlite_too_old": "This system's SQLite is too old for Koda."
+  },
+  "devattach": {
+    "refused": "The developer connection was refused."
+  },
+  "env": {
+    "secret_name": "This name is reserved for secrets."
+  },
+  "export": {
+    "invalid_archive": "This is not a valid Koda export."
+  },
+  "folder": {
+    "forbidden": "Koda is not allowed to use this folder.",
+    "untrusted": "Trust this folder first."
+  },
+  "fs": {
+    "not_found": "File or folder not found."
+  },
+  "idempotency": {
+    "conflict": "This action was already sent with different details."
+  },
+  "import": {
+    "newer_than_app": "This export comes from a newer version of Koda. Update Koda to import it.",
+    "schema_mismatch": "This export does not match this version of Koda."
+  },
+  "inbox": {
+    "snooze_range": "Choose a time between 15 minutes and 7 days from now."
+  },
+  "model": {
+    "unavailable": "This model is not available."
+  },
+  "net": {
+    "blocked_scheme": "This kind of link cannot be opened."
+  },
+  "path": {
+    "grant_invalid": "Choose the file or folder again."
+  },
+  "profile": {
+    "invalid_email": "Enter a valid email address.",
+    "invalid_name": "Enter a name."
+  },
+  "rpc": {
+    "cancelled": "Cancelled.",
+    "forbidden": "You are not allowed to do this from here.",
+    "invalid_input": "The request was not valid.",
+    "not_found": "Not found.",
+    "payload_too_large": "The request is too large.",
+    "rate_limited": "Too many attempts. Wait a moment and try again.",
+    "timeout": "This took too long. Try again."
+  },
+  "secret": {
+    "in_use": "This secret is still in use.",
+    "not_found": "This secret no longer exists.",
+    "not_revealable": "This secret cannot be shown.",
+    "origin_mismatch": "This secret cannot be used here.",
+    "too_large": "This secret is too large."
+  },
+  "secure_form": {
+    "answered": "This request was already answered.",
+    "expired": "This request has expired.",
+    "not_found": "This request no longer exists."
+  },
+  "settings": {
+    "forbidden": "This setting cannot be changed here.",
+    "invalid_value": "This value is not valid for this setting.",
+    "precondition": "Another setting must be changed first.",
+    "unknown_key": "Unknown setting."
+  },
+  "shortcut": {
+    "conflict": "Another action already uses this shortcut.",
+    "invalid": "This is not a valid shortcut.",
+    "reserved": "This shortcut is reserved by the system."
+  },
+  "storage": {
+    "blob_corrupt": "This file is damaged.",
+    "blob_missing": "This file is missing.",
+    "disk_full": "The disk is full. Free some space and try again.",
+    "invalid_destination": "Koda cannot save to that folder.",
+    "invalid_dir": "That folder cannot be used.",
+    "workspace_full": "The workspace storage limit was reached."
+  },
+  "template": {
+    "limit_reached": "You have reached the maximum number of templates.",
+    "name_taken": "Another template already has this name.",
+    "not_found": "This template no longer exists."
+  },
+  "vault": {
+    "invalid_state": "The vault cannot do that right now.",
+    "locked": "The vault is locked. Unlock it to continue.",
+    "unavailable": "Secure storage is not available on this computer.",
+    "unreadable": "The vault cannot be read on this computer.",
+    "weak_passphrase": "Use a passphrase of at least 12 characters.",
+    "wrong_passphrase": "Wrong passphrase."
+  }
+}

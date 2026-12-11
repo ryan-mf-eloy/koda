@@ -10,7 +10,12 @@ import {
   PathGrantSchema,
   SchemaHeadSchema,
   StorageStatsSchema,
+  WIPE_RESULTS_MAX,
+  WipeStepResultSchema,
 } from './storage';
+import { EVENT_CATALOGUE } from '../events';
+import { PathGrantSchema as SharedPathGrantSchema } from '../schemas/path-grant';
+import * as z from 'zod';
 
 const ULID = '01JABCDEFGHJKMNPQRSTVWXYZ0';
 const AT = '2026-12-11T03:00:00.000Z';
@@ -149,5 +154,21 @@ describe('storage entities (L02 §3)', () => {
       }).success,
     ).toBe(true);
     expect(JobSnapshotSchema.safeParse({ status: 'running', progress: null }).success).toBe(false);
+  });
+
+  it('caps wipe results at the same size in the result and in the storage.wiped event', () => {
+    const row = { step: 'hooks', target: 't', ok: true };
+    const results = (n: number) => Array.from({ length: n }, () => row);
+    const resultSchema = z.array(WipeStepResultSchema).max(WIPE_RESULTS_MAX);
+    const event = EVENT_CATALOGUE['storage.wiped'].payload;
+    expect(WIPE_RESULTS_MAX).toBe(256);
+    expect(resultSchema.safeParse(results(256)).success).toBe(true);
+    expect(event.safeParse({ results: results(256) }).success).toBe(true);
+    expect(resultSchema.safeParse(results(257)).success).toBe(false);
+    expect(event.safeParse({ results: results(257) }).success).toBe(false);
+  });
+
+  it('re-exports the shared path grant schema', () => {
+    expect(PathGrantSchema).toBe(SharedPathGrantSchema);
   });
 });

@@ -1,8 +1,12 @@
 import { oc } from '@orpc/contract';
 import * as z from 'zod';
+import { OnboardingStatusSchema, UserSchema } from '../entities/profile';
 import { ActivitySchema, CoreStateSchema } from '../host-bridge';
 import { PrincipalSchema } from '../schemas/principal';
+import { AgentPageSchema } from './agents';
+import { ConversationPageSchema } from './conversations';
 import { OkSchema, commandInput, commandResult } from './feed';
+import { SettingsAllSchema } from './settings';
 
 const IsoTime = z.iso.datetime();
 const Version = z.string().min(1).max(64);
@@ -62,17 +66,25 @@ export const HelloSchema = z.object({
 /** Fails `contract.incompatible { core, client }` when the versions differ (L01 §5.9). */
 export const hello = oc.input(HelloInputSchema).output(HelloSchema);
 
+/** `system.boot.sidebar`: the first pages of L10 `agents.list` and L06 `conversations.list`. */
+export const BootSidebarSchema = z.object({
+  agents: AgentPageSchema,
+  conversations: ConversationPageSchema,
+});
+
 /**
- * L01 §3.3 `system.boot`: one round trip for first paint. `status` is L22's snapshot, `null` until
- * M3. The `settings` (L26 `settings.all`), `onboarding` (L26 `onboarding.status`), `profile`
- * (L26 `profile.get`) and `sidebar` (`{ agents, conversations }`: first pages of L10 `agents.list`
- * and L06 `conversations.list`) parts are added as output fields, compatibly, in the same contract
- * minor, once their entity schemas exist (freeze step 2). The renderer seeds each part under its
- * own query key (L30 §5.8).
+ * L01 §3.3 `system.boot`: one round trip for first paint. `settings` = L26 `settings.all`,
+ * `onboarding` = L26 `onboarding.status`, `profile` = L26 `profile.get`, `sidebar` = first pages
+ * of `agents.list` and `conversations.list` (default filters), `status` = L22's snapshot, `null`
+ * until M3. The renderer seeds each part under its own query key (L30 §5.8).
  */
 export const BootSchema = z.object({
   hello: HelloSchema,
-  status: z.null().optional(),
+  settings: SettingsAllSchema,
+  onboarding: OnboardingStatusSchema,
+  profile: UserSchema,
+  sidebar: BootSidebarSchema,
+  status: z.null(),
 });
 
 export const boot = oc.input(NoInput).output(BootSchema);

@@ -1,7 +1,7 @@
 import { isContractProcedure } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
 import type { AgentPermissions } from '../entities/agent';
-import { isAtLeastAsStrict, resolveMeta, type ProcedureMeta } from '../meta';
+import { isAtLeastAsStrict, resolveMeta, type ProcedureMeta } from '../procedure-meta';
 import { isValidTopic } from '../topics';
 import {
   ActivityInputSchema,

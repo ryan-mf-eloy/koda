@@ -1,0 +1,161 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { migratedTestDb, type MigratedTestDb } from '../testing';
+import { runMigrations } from '../migrate';
+import { MIGRATIONS, SCHEMA_HEAD } from '.';
+
+/** Every table the M1 schema holds, by migration (breakdown §2.4). */
+const M1_TABLES: Record<string, readonly string[]> = {
+  '20261211000000_kernel_init': ['kernel_meta', 'settings', 'change_feed', 'events'],
+  '20261214000000_kernel_m1': ['idempotency_keys', 'device_settings', 'jobs'],
+  '20261214000100_db_blobs': ['blobs', 'blob_refs'],
+  '20261214000200_secrets_init': [
+    'vault_keys',
+    'secrets',
+    'trusted_folders',
+    'media_allowlist',
+    'secure_forms',
+  ],
+  '20261214000300_settings_profile': ['profile'],
+  '20261214000400_agents_init': [
+    'agents',
+    'agent_instruction_versions',
+    'agent_extra_dirs',
+    'agent_activity',
+    'agent_templates',
+    'agent_template_skills',
+    'agent_drafts',
+    'onboarding_created_agents',
+    'agent_tombstones',
+  ],
+  '20261214000500_engine_conversations': ['conversations'],
+  '20261214000600_search_init': ['search_docs', 'search_fts', 'search_titles_tri'],
+  '20261214000700_inbox_init': ['inbox_items'],
+};
+
+let t: MigratedTestDb;
+beforeEach(() => {
+  t = migratedTestDb();
+});
+afterEach(() => t.close());
+
+function sqlOf(name: string): string {
+  return String(
+    t.db.conn.prepare('select sql from sqlite_schema where name = ?').pluck().get(name),
+  );
+}
+
+function columns(table: string): string[] {
+  return (t.db.conn.pragma(`table_info(${table})`) as { name: string }[]).map((c) => c.name);
+}
+
+function indexes(table: string): string[] {
+  return (
+    t.db.conn
+      .prepare(
+        "select name from sqlite_schema where type = 'index' and tbl_name = ? and sql is not null",
+      )
+      .pluck()
+      .all(table) as string[]
+  ).sort();
+}
+
+describe('M1 schema', () => {
+  it('registers the eight M1 migrations and applies them in id order', () => {
+    const ids = MIGRATIONS.map((m) => m.id).sort();
+    expect(ids).toEqual(Object.keys(M1_TABLES).sort());
+    expect(SCHEMA_HEAD).toBe('20261214000700_inbox_init');
+    expect(t.db.conn.prepare('select id from schema_migrations order by id').pluck().all()).toEqual(
+      ids,
+    );
+  });
+
+  it('creates exactly the M1 tables, every ordinary table STRICT', () => {
+    const expected = ['schema_migrations', ...Object.values(M1_TABLES).flat()].sort();
+    const shadow = /^search_(fts|titles_tri)_(data|idx|docsize|config|content)$/;
+    const actual = (
+      t.db.conn
+        .prepare(
+          "select name from sqlite_schema where type = 'table' and name != 'sqlite_sequence'",
+        )
+        .pluck()
+        .all() as string[]
+    )
+      .filter((name) => !shadow.test(name))
+      .sort();
+    expect(actual).toEqual(expected);
+    for (const table of expected) {
+      const sql = sqlOf(table);
+      if (sql.startsWith('CREATE VIRTUAL TABLE')) continue;
+      expect(sql, table).toMatch(/STRICT$/);
+    }
+  });
+
+  it('is a no-op when re-run', () => {
+    const again = runMigrations(t.db, {
+      migrations: MIGRATIONS,
+      appVersion: 'test',
+      clock: t.clock,
+      logger: t.logger,
+      backupDir: t.dir,
+      dbFile: t.file,
+    });
+    expect(again).toEqual({ applied: [], head: SCHEMA_HEAD, backupPath: null });
+  });
+
+  it('declares the L-doc indexes', () => {
+    expect(indexes('jobs')).toEqual(['jobs_dedup_key', 'jobs_status_run_at_priority']);
+    expect(indexes('blobs')).toEqual(['blobs_zero_ref_since']);
+    expect(indexes('blob_refs')).toEqual(['blob_refs_owner']);
+    expect(indexes('secrets')).toEqual(['secrets_owner']);
+    expect(indexes('vault_keys')).toEqual(['vault_keys_one_active']);
+    expect(indexes('agents')).toEqual(['ix_agents_state_sort', 'ux_agents_name_key']);
+    expect(indexes('agent_activity')).toEqual(['agent_activity_agent_at']);
+    expect(indexes('conversations')).toEqual([
+      'conversations_lead_agent_id',
+      'conversations_list',
+      'conversations_parent_conversation_id',
+    ]);
+    expect(sqlOf('conversations_list')).toMatch(
+      /\(status, hidden, pinned DESC, last_message_at DESC\)/,
+    );
+    expect(indexes('search_docs')).toEqual([
+      'search_docs_kind_updated_at',
+      'search_docs_parent_id',
+    ]);
+    expect(indexes('inbox_items')).toEqual([
+      'inbox_items_approval_id',
+      'inbox_items_coalesce_key',
+      'inbox_items_kind_read_at',
+      'inbox_items_needs_you_key',
+      'inbox_items_read_at_at',
+    ]);
+  });
+
+  it('leaves out every column whose foreign key targets a later milestone (R98)', () => {
+    const conv = columns('conversations');
+    for (const later of [
+      'task_id',
+      'automation_id',
+      'worktree_id',
+      'host_id',
+      'active_session_id',
+      'external_thread_key',
+    ]) {
+      expect(conv).not.toContain(later);
+    }
+    expect(columns('secure_forms')).not.toContain('run_id');
+    expect(columns('settings')).not.toContain('mac');
+    expect(columns('events')).toContain('origin');
+  });
+
+  it('declares no foreign key to a table that does not exist', () => {
+    const tables = new Set(
+      t.db.conn.prepare("select name from sqlite_schema where type = 'table'").pluck().all(),
+    );
+    for (const table of tables) {
+      const fks = t.db.conn.pragma(`foreign_key_list(${String(table)})`) as { table: string }[];
+      for (const fk of fks)
+        expect(tables.has(fk.table), `${String(table)} → ${fk.table}`).toBe(true);
+    }
+  });
+});

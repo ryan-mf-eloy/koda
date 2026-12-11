@@ -20,7 +20,7 @@ import {
   WIPE_RESULTS_MAX,
   WipeStepResultSchema,
 } from '../entities/storage';
-import type { ProcedureMeta } from '../meta';
+import { USER_WAIT_TIMEOUT_MS, type ProcedureMeta } from '../procedure-meta';
 import {
   OkSchema,
   StreamIdSchema,
@@ -226,19 +226,61 @@ const SINCE = '0.2';
  * `kernel_meta` are not published). `storage.recount` and `storage.clearCache` publish `agents` /
  * `agent:<id>` when a storage breakdown changes (L02 §3 "Topics"); the restore, import and wipe
  * commands change `data.epoch`, which makes every client drop its cache (L01 §5.4).
+ *
+ * `nativeConfirm` marks the commands whose handler waits for main's `os.confirm` (L02 §3: restore,
+ * deleteBackup, export, import, wipe); they and `inspectImport` (a large archive is read and
+ * hashed) get the user-wait timeout. Cleanup (`deleteBackup`, `clearCache`, `wipe`) still runs at
+ * disk state `critical` (L02 §5.12).
  */
 export const storageMeta = {
   'storage.stats': { kind: 'query', access: 'local-only', since: SINCE },
   'storage.listBackups': { kind: 'query', access: 'local-only', since: SINCE },
   'storage.backup': { kind: 'command', access: 'local-only', since: SINCE },
-  'storage.restore': { kind: 'command', access: 'local-only', since: SINCE },
-  'storage.deleteBackup': { kind: 'command', access: 'local-only', since: SINCE },
-  'storage.export': { kind: 'command', access: 'local-only', since: SINCE },
-  'storage.inspectImport': { kind: 'command', access: 'local-only', since: SINCE },
-  'storage.import': { kind: 'command', access: 'local-only', since: SINCE },
+  'storage.restore': {
+    kind: 'command',
+    access: 'local-only',
+    since: SINCE,
+    nativeConfirm: true,
+    timeoutMs: USER_WAIT_TIMEOUT_MS,
+  },
+  'storage.deleteBackup': {
+    kind: 'command',
+    access: 'local-only',
+    since: SINCE,
+    allowedAtCriticalDisk: true,
+    nativeConfirm: true,
+    timeoutMs: USER_WAIT_TIMEOUT_MS,
+  },
+  'storage.export': {
+    kind: 'command',
+    access: 'local-only',
+    since: SINCE,
+    nativeConfirm: true,
+    timeoutMs: USER_WAIT_TIMEOUT_MS,
+  },
+  'storage.inspectImport': {
+    kind: 'command',
+    access: 'local-only',
+    since: SINCE,
+    timeoutMs: USER_WAIT_TIMEOUT_MS,
+  },
+  'storage.import': {
+    kind: 'command',
+    access: 'local-only',
+    since: SINCE,
+    nativeConfirm: true,
+    timeoutMs: USER_WAIT_TIMEOUT_MS,
+  },
   'storage.importAgents': { kind: 'command', access: 'local-only', since: SINCE },
   'storage.lastImportReport': { kind: 'query', access: 'local-only', since: SINCE },
-  'storage.wipe': { kind: 'command', access: 'local-only', since: SINCE },
+  'storage.wipe': {
+    kind: 'command',
+    access: 'local-only',
+    since: SINCE,
+    allowedAtCriticalDisk: true,
+    nativeConfirm: true,
+    timeoutMs: USER_WAIT_TIMEOUT_MS,
+  },
   'storage.checkIntegrity': { kind: 'command', access: 'local-only', since: SINCE },
   'storage.rebuildProjections': { kind: 'command', access: 'local-only', since: SINCE },
   'storage.recount': {
@@ -252,6 +294,7 @@ export const storageMeta = {
     access: 'remote-allowed',
     scope: 'manage',
     since: SINCE,
+    allowedAtCriticalDisk: true,
   },
   'jobs.watch': { kind: 'stream', access: 'remote-allowed', scope: 'read', since: SINCE },
   'app.storageStats': { kind: 'query', access: 'local-only', since: SINCE },

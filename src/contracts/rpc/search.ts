@@ -7,7 +7,7 @@ import {
   SearchResultSchema,
   SearchScopeSchema,
 } from '../entities/search';
-import { defineTopics, type ProcedureMeta } from '../meta';
+import { defineTopics, type ProcedureMeta } from '../procedure-meta';
 import { idSchema } from '../schemas/ids';
 import { CursorSchema, OkResultSchema, commandInput, commandResult, page } from './common';
 

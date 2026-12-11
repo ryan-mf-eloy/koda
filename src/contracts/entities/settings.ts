@@ -1,6 +1,11 @@
 import * as z from 'zod';
-import { idSchema } from '../schemas/ids';
 import { isShortcutId, isValidKeyGrammar, MAX_SHORTCUT_TOKENS } from '../shortcuts';
+import { AgentIdSchema } from './agent-parts';
+import { PermissionModeSchema } from './common';
+import { AbsolutePathSchema } from './vault';
+
+/** Shared with other entities; re-exported for the settings registry's imports. */
+export { AbsolutePathSchema, AgentIdSchema, PermissionModeSchema };
 
 /**
  * Value schemas shared by the settings registry (settings.ts) and the settings RPC views (L26 §3,
@@ -22,7 +27,6 @@ export const ThemeSchema = z.enum(['dark', 'light', 'system']);
 export const DensitySchema = z.enum(['comfortable', 'compact']);
 export const LocaleSchema = z.enum(['en', 'pt-BR']);
 export type Locale = z.infer<typeof LocaleSchema>;
-export const PermissionModeSchema = z.enum(['ask', 'auto-edit', 'plan', 'full-access']);
 export const LandingPageSchema = z.enum(['last', 'inbox', 'chat', 'tasks', 'agents']);
 
 export function intRange(min: number, max: number) {
@@ -34,13 +38,6 @@ export const RouteSchema = z
   .string()
   .max(512)
   .regex(/^\/[^\s]*$/);
-
-/** Absolute POSIX (`/…`) or Windows (`C:\…`, `\\server\…`) path. */
-export const AbsolutePathSchema = z
-  .string()
-  .min(1)
-  .max(4096)
-  .regex(/^(\/|[A-Za-z]:[\\/]|\\\\)[^\0]*$/);
 
 /** `https://host[:port]` with nothing after it (webhook base, `remote.publicOrigin`). */
 export const HttpsOriginSchema = z
@@ -113,8 +110,6 @@ export const ShortcutKeysSchema = z
 export const ShortcutOverridesSchema = z
   .record(z.string().max(64).refine(isShortcutId, 'unknown shortcut'), ShortcutKeysSchema)
   .refine((value) => Object.keys(value).length <= 256, 'too many overrides');
-
-export const AgentIdSchema = idSchema('agt');
 
 /** `{ key, value }` as `settings.set` returns it and `settings.legacyReview` lists it. */
 export const SettingEntrySchema = z.object({ key: SettingKeySchema, value: z.unknown() });

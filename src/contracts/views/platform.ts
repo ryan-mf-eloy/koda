@@ -143,12 +143,26 @@ export interface McpServer {
   env?: { key: string; value: string }[];
 }
 
+/**
+ * A `settings.shortcuts` item as the UI holds it (L26 §5.4, §9 R18; schema `rpc/settings.ts`).
+ * The catalogue fields are optional until `ShortcutsSection` reads `settings.shortcuts` (L30 §5.3:
+ * the mock data has none of them); `label` stays for the mock adapter until then.
+ */
 export interface Shortcut {
   id: ID;
-  group: 'general' | 'navigation' | 'chat' | 'code';
-  label: string;
-  /** Keys in mac notation; rendered per platform by <Kbd>. e.g. ["mod", "K"]. */
+  group: 'general' | 'navigation' | 'chat' | 'code' | 'global';
+  /** `shortcutLabels.<id>` in the settings namespace. */
+  labelKey?: string;
+  /** The catalogue default per platform (`shortcuts.ts`). */
+  defaultKeys?: { mac: string[]; other: string[] };
+  /** Where the binding fires. */
+  context?: 'any' | 'chat' | 'code' | 'composer';
+  /** `global` = registered with the OS by main (works when Koda is in the background). */
+  scope?: 'app' | 'global';
+  /** Effective keys in mac notation; rendered per platform by <Kbd>. e.g. ["mod", "K"]. */
   keys: string[];
+  /** @deprecated UI-phase English fallback; use `labelKey`. Removed when the mock is. */
+  label: string;
 }
 
 export type ThemePreference = 'dark' | 'light' | 'system';

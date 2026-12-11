@@ -1,6 +1,6 @@
 import { isContractProcedure } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
-import { resolveMeta, type ProcedureMeta } from '../meta';
+import { resolveMeta, type ProcedureMeta } from '../procedure-meta';
 import { isValidTopic } from '../topics';
 import {
   InboxListInputSchema,

@@ -1,0 +1,76 @@
+import {
+  getEventIteratorSchemaDetails,
+  isContractProcedure,
+  type AnyContractProcedure,
+} from '@orpc/contract';
+import { describe, expect, it } from 'vitest';
+import type * as z from 'zod';
+import { carriesSecretValue } from '../entities/vault';
+import { resolveMeta, type ProcedureMeta } from '../procedure-meta';
+import { contract } from './index';
+import { meta } from './meta';
+
+/** L03 §3: the procedures whose input or output carries a secret value or a passphrase. */
+const L03_SENSITIVE = [
+  'vault.setup',
+  'vault.unlock',
+  'vault.setRecoveryPassphrase',
+  'vault.rekey',
+  'secrets.set',
+  'secrets.reveal',
+  'secrets.copy',
+  'secrets.submitRequested',
+];
+
+function procedures(router: object, prefix = ''): [string, AnyContractProcedure][] {
+  return Object.entries(router).flatMap(([key, value]: [string, unknown]) => {
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (isContractProcedure(value)) return [[path, value] as [string, AnyContractProcedure]];
+    return typeof value === 'object' && value !== null ? procedures(value, path) : [];
+  });
+}
+
+/** A Zod schema, or an event iterator's yield and return schemas (streams). */
+function carries(schema: unknown): boolean {
+  if (schema === undefined) return false;
+  if (typeof schema === 'object' && schema !== null && '_zod' in schema)
+    return carriesSecretValue(schema as z.core.$ZodType);
+  const stream = getEventIteratorSchemaDetails(
+    schema as Parameters<typeof getEventIteratorSchemaDetails>[0],
+  );
+  if (!stream) throw new Error('unknown schema kind');
+  return carries(stream.yields) || carries(stream.returns);
+}
+
+const all: Record<string, ProcedureMeta> = meta;
+
+describe('sensitive procedures (L03 §3, AC 46)', () => {
+  const list = procedures(contract);
+
+  it('marks every procedure whose input or output carries a secret value or passphrase', () => {
+    const unmarked = list
+      .filter(([, p]) => carries(p['~orpc'].inputSchema) || carries(p['~orpc'].outputSchema))
+      .map(([path]) => path)
+      .filter(
+        (path) =>
+          !resolveMeta(all[path] ?? { kind: 'query', access: 'local-only', since: '0' }).sensitive,
+      );
+    expect(unmarked).toEqual([]);
+  });
+
+  it('finds the secret fields it checks for (the walk is not vacuous)', () => {
+    const carrying = list
+      .filter(([, p]) => carries(p['~orpc'].inputSchema) || carries(p['~orpc'].outputSchema))
+      .map(([path]) => path);
+    expect(carrying).toEqual(
+      expect.arrayContaining(['vault.setup', 'secrets.set', 'secrets.reveal']),
+    );
+  });
+
+  it('marks exactly the L03 §3 list as sensitive', () => {
+    const marked = Object.entries(all)
+      .filter(([, m]) => resolveMeta(m).sensitive)
+      .map(([path]) => path);
+    expect(marked.sort()).toEqual([...L03_SENSITIVE].sort());
+  });
+});

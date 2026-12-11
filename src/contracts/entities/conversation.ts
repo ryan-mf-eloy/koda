@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
+import { EffortLevelSchema, PermissionModeSchema } from './common';
 
 /**
  * Conversations (L06 §2.1, §4.3, §5.10, §9), M1 subset. The view carries the columns of the M1
@@ -38,26 +39,15 @@ export const ConversationOriginSchema = z.enum([
 /** L06 §2.1 `queue_state`; always `open` until runs exist (M3). */
 export const QueueStateSchema = z.enum(['open', 'paused_after_failure']);
 
-/** L09 §5.1 mode order: `plan` < `ask` < `auto-edit` < `full-access` (array order is that order). */
-export const PERMISSION_MODES = ['plan', 'ask', 'auto-edit', 'full-access'] as const;
-export const PermissionModeSchema = z.enum(PERMISSION_MODES);
-export type PermissionMode = z.infer<typeof PermissionModeSchema>;
-
-/** Rank in the L09 mode order; a higher rank is a wider mode. */
-export function permissionModeRank(mode: PermissionMode): number {
-  return PERMISSION_MODES.indexOf(mode);
-}
-
-/** L04 §2.6 `EffortLevel`. */
-export const EffortLevelSchema = z.enum([
-  'none',
-  'minimal',
-  'low',
-  'medium',
-  'high',
-  'xhigh',
-  'max',
-]);
+/** Shared with agents (`entities/common.ts`); re-exported for existing imports. */
+export {
+  EffortLevelSchema,
+  PERMISSION_MODES,
+  PermissionModeSchema,
+  permissionModeRank,
+  type EffortLevel,
+  type PermissionMode,
+} from './common';
 
 /** L04 §2.3 model id `<prv_id>:<slug>` (split at the first colon). */
 export const ModelIdSchema = z
@@ -152,7 +142,6 @@ export type ConversationStatus = z.infer<typeof ConversationStatusSchema>;
 export type ConversationOrigin = z.infer<typeof ConversationOriginSchema>;
 export type TitleSource = z.infer<typeof TitleSourceSchema>;
 export type QueueState = z.infer<typeof QueueStateSchema>;
-export type EffortLevel = z.infer<typeof EffortLevelSchema>;
 export type AutoCompact = z.infer<typeof AutoCompactSchema>;
 export type Conversation = z.infer<typeof ConversationSchema>;
 export type RunView = z.infer<typeof RunViewSchema>;

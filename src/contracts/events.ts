@@ -223,7 +223,8 @@ export const EVENT_CATALOGUE = {
             errorKey: MessageKey.optional(),
           }),
         )
-        .max(64),
+        // = `WIPE_RESULTS_MAX` of entities/storage.ts (not imported: schemas/ids imports this file).
+        .max(256),
     }),
   },
 

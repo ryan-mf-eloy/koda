@@ -2,6 +2,10 @@ import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import { KodaErrorSchema } from '../schemas/error';
 import { KeyTextSchema } from '../text';
+import { AgentIdSchema } from './agent-parts';
+
+/** Re-exported for `rpc/storage.ts` (one definition, in `agent-parts.ts`). */
+export { AgentIdSchema };
 
 /**
  * Storage entities (L02 §3, §5.8, §5.10–§5.12) as the M1 contract returns them. Times on the wire
@@ -16,7 +20,6 @@ const Version = z.string().min(1).max(64);
 const MessageKey = z.string().min(1).max(200);
 
 export const JobIdSchema = idSchema('job');
-export const AgentIdSchema = idSchema('agt');
 
 /** A migration id, `YYYYMMDDHHmmss_<module>_<slug>` (L02 §2.2 `schema_migrations`). */
 export const SchemaHeadSchema = z
@@ -100,12 +103,8 @@ export const BACKUP_LIST_MAX = 1_000;
 // ---------------------------------------------------------------------------------------------
 // Path grants and archives (L03 §5.8, L02 §5.10)
 
-/**
- * A path grant token (L03 §5.8): 128 random bits, base64url without padding (22 chars), bound to
- * the client that asked, valid 10 min, redeemable once. A plain path never matches, so it fails
- * `rpc.invalid_input` (L02 AC 42, L03 AC 57); an unknown or reused token fails `path.grant_invalid`.
- */
-export const PathGrantSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
+/** Path grants moved to `schemas/path-grant.ts` (L03 §5.8); re-exported for existing imports. */
+export { PathGrantSchema } from '../schemas/path-grant';
 
 /** Returned by `storage.inspectImport`: bound to the calling client, valid 30 min (L02 §3). */
 export const ArchiveIdSchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/);

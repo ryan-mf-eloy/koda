@@ -1,0 +1,137 @@
+{
+  "agent": {
+    "archived": "Este agente está arquivado.",
+    "busy": "O agente está ocupado. Tente de novo quando ele terminar.",
+    "confirm_mismatch": "O nome digitado não confere.",
+    "invalid": "Alguns dados do agente não são válidos.",
+    "invalid_transition": "O agente não pode fazer isso no estado atual.",
+    "is_lead": "O agente líder não pode fazer isso.",
+    "limit_reached": "Você atingiu o número máximo de agentes.",
+    "name_taken": "Outro agente já tem este nome.",
+    "no_model": "Escolha um modelo para este agente primeiro.",
+    "not_found": "Este agente não existe mais.",
+    "output_dir_unavailable": "A pasta de saída do agente não está disponível.",
+    "version_not_found": "Essa versão das instruções não existe mais."
+  },
+  "contract": {
+    "incompatible": "Este aplicativo e o motor do Koda estão em versões diferentes. Atualize o mais antigo."
+  },
+  "conversation": {
+    "busy": "Um agente ainda está trabalhando nesta conversa.",
+    "kind_unsupported": "Este tipo de conversa ainda não está disponível.",
+    "not_found": "Esta conversa não existe mais."
+  },
+  "core": {
+    "datadir_locked": "Outro Koda já está usando esta pasta de dados.",
+    "host_timeout": "O aplicativo de desktop não respondeu a tempo.",
+    "internal": "Algo deu errado dentro do Koda.",
+    "invalid_config": "A configuração do Koda é inválida.",
+    "no_host": "Isto precisa do aplicativo de desktop.",
+    "safe_mode": "Indisponível no modo de segurança.",
+    "shutting_down": "O Koda está sendo encerrado.",
+    "starting": "O Koda ainda está iniciando. Tente de novo em instantes.",
+    "unavailable": "O motor do Koda não está acessível agora."
+  },
+  "db": {
+    "busy": "O banco de dados está ocupado. Tente de novo.",
+    "conflict": "Isto foi alterado em outro lugar. Recarregue e tente de novo.",
+    "corrupt": "Seus dados precisam de atenção: o banco de dados está danificado.",
+    "migration_failed": "O Koda não conseguiu atualizar seu banco de dados.",
+    "migration_tampered": "Os arquivos do banco de dados do Koda foram alterados fora do aplicativo.",
+    "newer_than_app": "Seus dados foram salvos por uma versão mais nova do Koda. Atualize o Koda para abri-los.",
+    "readonly": "O disco está quase cheio, então o Koda só pode ler. Libere espaço.",
+    "sqlite_too_old": "O SQLite deste sistema é antigo demais para o Koda."
+  },
+  "devattach": {
+    "refused": "A conexão de desenvolvedor foi recusada."
+  },
+  "env": {
+    "secret_name": "Este nome é reservado para segredos."
+  },
+  "export": {
+    "invalid_archive": "Este não é um arquivo de exportação válido do Koda."
+  },
+  "folder": {
+    "forbidden": "O Koda não tem permissão para usar esta pasta.",
+    "untrusted": "Confie nesta pasta primeiro."
+  },
+  "fs": {
+    "not_found": "Arquivo ou pasta não encontrado."
+  },
+  "idempotency": {
+    "conflict": "Esta ação já foi enviada com outros detalhes."
+  },
+  "import": {
+    "newer_than_app": "Esta exportação vem de uma versão mais nova do Koda. Atualize o Koda para importá-la.",
+    "schema_mismatch": "Esta exportação não corresponde a esta versão do Koda."
+  },
+  "inbox": {
+    "snooze_range": "Escolha um horário entre 15 minutos e 7 dias a partir de agora."
+  },
+  "model": {
+    "unavailable": "Este modelo não está disponível."
+  },
+  "net": {
+    "blocked_scheme": "Este tipo de link não pode ser aberto."
+  },
+  "path": {
+    "grant_invalid": "Escolha o arquivo ou a pasta de novo."
+  },
+  "profile": {
+    "invalid_email": "Digite um endereço de e-mail válido.",
+    "invalid_name": "Digite um nome."
+  },
+  "rpc": {
+    "cancelled": "Cancelado.",
+    "forbidden": "Você não tem permissão para fazer isso daqui.",
+    "invalid_input": "A solicitação não era válida.",
+    "not_found": "Não encontrado.",
+    "payload_too_large": "A solicitação é grande demais.",
+    "rate_limited": "Tentativas demais. Aguarde um pouco e tente de novo.",
+    "timeout": "Isso demorou demais. Tente de novo."
+  },
+  "secret": {
+    "in_use": "Este segredo ainda está em uso.",
+    "not_found": "Este segredo não existe mais.",
+    "not_revealable": "Este segredo não pode ser exibido.",
+    "origin_mismatch": "Este segredo não pode ser usado aqui.",
+    "too_large": "Este segredo é grande demais."
+  },
+  "secure_form": {
+    "answered": "Esta solicitação já foi respondida.",
+    "expired": "Esta solicitação expirou.",
+    "not_found": "Esta solicitação não existe mais."
+  },
+  "settings": {
+    "forbidden": "Esta configuração não pode ser alterada aqui.",
+    "invalid_value": "Este valor não é válido para esta configuração.",
+    "precondition": "Outra configuração precisa ser alterada antes.",
+    "unknown_key": "Configuração desconhecida."
+  },
+  "shortcut": {
+    "conflict": "Outra ação já usa este atalho.",
+    "invalid": "Este não é um atalho válido.",
+    "reserved": "Este atalho é reservado pelo sistema."
+  },
+  "storage": {
+    "blob_corrupt": "Este arquivo está danificado.",
+    "blob_missing": "Este arquivo está faltando.",
+    "disk_full": "O disco está cheio. Libere espaço e tente de novo.",
+    "invalid_destination": "O Koda não pode salvar nessa pasta.",
+    "invalid_dir": "Essa pasta não pode ser usada.",
+    "workspace_full": "O limite de armazenamento do espaço de trabalho foi atingido."
+  },
+  "template": {
+    "limit_reached": "Você atingiu o número máximo de modelos de agente.",
+    "name_taken": "Outro modelo de agente já tem este nome.",
+    "not_found": "Este modelo de agente não existe mais."
+  },
+  "vault": {
+    "invalid_state": "O cofre não pode fazer isso agora.",
+    "locked": "O cofre está trancado. Destranque-o para continuar.",
+    "unavailable": "O armazenamento seguro não está disponível neste computador.",
+    "unreadable": "O cofre não pode ser lido neste computador.",
+    "weak_passphrase": "Use uma frase secreta com pelo menos 12 caracteres.",
+    "wrong_passphrase": "Frase secreta incorreta."
+  }
+}

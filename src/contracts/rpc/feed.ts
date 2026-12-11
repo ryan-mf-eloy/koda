@@ -43,8 +43,11 @@ export function commandInput<S extends z.core.$ZodLooseShape>(shape: S) {
  */
 export const StreamIdSchema = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/);
 
-/** Why the server closed a stream (`end` frame, L01 §3.4). */
-export const StreamEndReasonSchema = z.enum(['entity-deleted', 'shutdown', 'revoked']);
+/**
+ * Why the server closed a stream (`end` frame, L01 §3.4). `completed`: the watched thing reached
+ * its terminal state (`jobs.watch`, L02 §3).
+ */
+export const StreamEndReasonSchema = z.enum(['entity-deleted', 'shutdown', 'revoked', 'completed']);
 
 const IsoTime = z.iso.datetime();
 

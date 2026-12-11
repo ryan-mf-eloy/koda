@@ -1,7 +1,7 @@
 import { isContractProcedure } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod';
-import { resolveMeta, type ProcedureMeta } from '../meta';
+import { resolveMeta, type ProcedureMeta } from '../procedure-meta';
 import { isValidTopic } from '../topics';
 import { JobFrameSchema, storageContract, storageMeta } from './storage';
 

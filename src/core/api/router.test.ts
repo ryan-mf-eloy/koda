@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
 import type { FeedFrame, KodaClient } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
+import { SCHEMA_HEAD } from '../db/testing';
 import { createInProcessClient } from './client';
 import { openTestCore } from './testing';
 
@@ -36,7 +37,7 @@ describe('system procedures', () => {
       coreVersion: '9.9.9-test',
       contractVersion: CONTRACT_VERSION,
       dataDir: t.dataDir,
-      schemaHead: '20261211000000_kernel_init',
+      schemaHead: SCHEMA_HEAD,
       platform: 'linux',
       node: '22.0.0',
       safeMode: false,

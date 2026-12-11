@@ -2,10 +2,14 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tempDir, testKernel } from '../kernel/testing';
-import { MIGRATIONS, type Migration } from './migrations';
+import type { Migration } from './migrations';
+import { kernelInit } from './migrations/20261211000000_kernel_init';
 import { migrationChecksum, runMigrations, type MigrateOptions } from './migrate';
 import type { Db } from './ports';
 import { openDb } from './sqlite';
+
+/** The runner is tested over one fixed migration, so new migrations never change these tests. */
+const MIGRATIONS: readonly Migration[] = [kernelInit];
 
 let dir: ReturnType<typeof tempDir>;
 let kernel: ReturnType<typeof testKernel>;

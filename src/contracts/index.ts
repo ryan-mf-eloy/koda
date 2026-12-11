@@ -13,11 +13,58 @@ export type * from './errors';
 export type * from './meta';
 export type * from './desktop-ipc';
 export type {
+  Boot,
   ChangeFeedItem,
   ChangeOp,
   FeedFrame,
+  Health,
   Hello,
   KodaClient,
   KodaContract,
+  KodaInputs,
+  KodaOutputs,
+  ProcedurePath,
   SystemInfo,
 } from './rpc';
+
+/**
+ * Every M1 entity type, under one namespace (`entities.AgentSummary`): several names (`Agent`,
+ * `User`, `Conversation`, `PermissionMode`, …) are also UI view types with a different shape.
+ */
+export type * as entities from './entities';
+
+/** Entity types whose names no view uses, exported directly as well. */
+export type {
+  AgentDraft,
+  AgentPatch,
+  AgentSummary,
+  AppStorageStats,
+  AuditRow,
+  Backup,
+  ConversationDetail,
+  ConversationStatus,
+  CreationForm,
+  CreationStep,
+  EffortLevel,
+  ImportReport,
+  InboxCounts,
+  InspectImportResult,
+  InstructionVersion,
+  JobSnapshot,
+  Landing,
+  OnboardingStatus,
+  SearchGroup,
+  SearchHit,
+  SearchResult,
+  SecretMeta,
+  SecretRef,
+  SecureFormView,
+  SettingEntry,
+  StepErrors,
+  StorageStats,
+  TrustedFolder,
+  VaultStatus,
+  WipeStepResult,
+} from './entities';
+export type { SettingsAll } from './rpc/settings';
+export type { PathGrant } from './schemas/path-grant';

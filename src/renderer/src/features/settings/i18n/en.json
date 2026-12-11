@@ -341,7 +341,8 @@
     "general": "General",
     "navigation": "Navigation",
     "chat": "Chat",
-    "code": "Code"
+    "code": "Code",
+    "global": "Global"
   },
   "shortcutLabels": {
     "quick-search": "Quick search",
@@ -376,7 +377,10 @@
     "next-change": "Next change",
     "prev-change": "Previous change",
     "open-pr": "Open pull request",
-    "stage-file": "Stage file"
+    "stage-file": "Stage file",
+    "stop-computer-use": "Stop computer use",
+    "kill-switch": "Kill switch: stop all agents",
+    "show-koda": "Show Koda"
   },
   "summary": {
     "models_one": "{{count}} model · {{auth}}",

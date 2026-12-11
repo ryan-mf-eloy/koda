@@ -17,7 +17,7 @@ import {
   permissionModeRank,
   type PermissionMode,
 } from '../entities/conversation';
-import { defineAccessFor, defineTopics, type ProcedureMeta } from '../meta';
+import { defineAccessFor, defineTopics, type ProcedureMeta } from '../procedure-meta';
 import { idSchema } from '../schemas/ids';
 import { entityTopic } from '../topics';
 import { CursorSchema, OkSchema, commandInput, commandResult, page } from './common';
@@ -44,7 +44,9 @@ export const ListInputSchema = z.strictObject({
 });
 
 /** L06 §3.1 `conversations.list` — errors: none. */
-export const list = oc.input(ListInputSchema).output(page(ConversationSchema, LIST_LIMITS.max));
+/** One page of `conversations.list`; also `system.boot.sidebar.conversations` (its first page). */
+export const ConversationPageSchema = page(ConversationSchema, LIST_LIMITS.max);
+export const list = oc.input(ListInputSchema).output(ConversationPageSchema);
 
 /** L06 §3.1 `conversations.get` (`runs` is always `[]` in M1) — errors: `conversation.not_found`. */
 export const get = oc.input(z.strictObject(ById)).output(ConversationDetailSchema);
@@ -233,6 +235,7 @@ export const conversationsMeta = {
     access: 'remote-allowed',
     scope: 'chat',
     since: SINCE,
+    allowedAtCriticalDisk: true,
   },
   'conversations.reopen': {
     kind: 'command',
@@ -244,6 +247,7 @@ export const conversationsMeta = {
     kind: 'command',
     access: 'local-only',
     since: SINCE,
+    allowedAtCriticalDisk: true,
   },
 } as const satisfies Record<string, ProcedureMeta>;
 

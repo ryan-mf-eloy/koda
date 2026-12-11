@@ -1,7 +1,7 @@
 import { isContractProcedure } from '@orpc/contract';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { isValidTopic } from '../topics';
-import { resolveMeta, type ProcedureMeta } from '../meta';
+import { resolveMeta, type ProcedureMeta } from '../procedure-meta';
 import type { Principal } from '../principal';
 import {
   AppAboutSchema,
@@ -118,5 +118,20 @@ describe('settings contract (L26 §3)', () => {
     expect(AppAboutSchema.safeParse({ version: '0.2.0', contractVersion: '0.2.0' }).success).toBe(
       true,
     );
+  });
+
+  it('asks for manage per key: device keys need any scope, workspace and unknown keys manage (L26 §5.1)', () => {
+    const set = resolveMeta(metaOf('settings.set'));
+    const reset = resolveMeta(metaOf('settings.reset'));
+    expect(set.scope).toBe('read');
+    expect(set.scopeFor?.({ key: 'theme', value: 'dark' }, device)).toBe('read');
+    expect(set.scopeFor?.({ key: 'agentLocale', value: 'en' }, device)).toBe('manage');
+    expect(set.scopeFor?.({ key: 'no.such.key', value: 1 }, device)).toBe('manage');
+    expect(reset.scopeFor?.({}, device)).toBe('read');
+    expect(reset.scopeFor?.({ keys: ['theme', 'density'] }, device)).toBe('read');
+    expect(reset.scopeFor?.({ keys: ['theme', 'agentLocale'] }, device)).toBe('manage');
+    expect(resolveMeta(metaOf('settings.setShortcut')).scope).toBe('read');
+    for (const path of ['settings.set', 'settings.reset', 'settings.setShortcut'])
+      expect(resolveMeta(metaOf(path)).allowedAtCriticalDisk, path).toBe(true);
   });
 });

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { ENGINE_SETTINGS } from './settings/engine';
+import { GENERAL_SETTINGS } from './settings/general';
 import {
   REMOVED_SETTING_KEYS,
   SETTINGS_REGISTRY,
@@ -254,5 +256,14 @@ describe('resolveDefault', () => {
     expect(resolveDefault('workspaceFolder', posix)).toBe('/home/ana/Koda');
     expect(resolveDefault('git.worktreePath', posix)).toBe('/home/ana/Koda/worktrees');
     expect(resolveDefault('git.projectsFolder', windows)).toBe('C:\\Users\\ana\\Koda\\projects');
+  });
+});
+
+describe('registry groups', () => {
+  it('declares every key in exactly one group file', () => {
+    const general = Object.keys(GENERAL_SETTINGS);
+    const engine = Object.keys(ENGINE_SETTINGS);
+    expect(general.filter((key) => engine.includes(key))).toEqual([]);
+    expect(general.length + engine.length).toBe(Object.keys(SETTINGS_REGISTRY).length);
   });
 });

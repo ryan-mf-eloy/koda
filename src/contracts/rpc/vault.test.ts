@@ -2,7 +2,7 @@ import { isContractProcedure, type AnyContractProcedure } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
 import type * as z from 'zod';
 import { carriesSecretValue } from '../entities/vault';
-import { resolveMeta, type ProcedureMeta } from '../meta';
+import { resolveMeta, type ProcedureMeta } from '../procedure-meta';
 import { isValidTopic } from '../topics';
 import { VAULT_SENSITIVE_PROCEDURES, vaultContract, vaultMeta } from './vault';
 

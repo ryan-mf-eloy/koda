@@ -1,52 +1,21 @@
-import { isContractProcedure } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
 import {
   META_DEFAULTS,
   capabilities,
   defineAccessFor,
+  defineScopeFor,
   isAtLeastAsStrict,
-  meta,
-  pendingMeta,
+  isScopeAtLeast,
   procedureMeta,
   resolveMeta,
   type ProcedureMeta,
 } from './meta';
-import * as feed from './rpc/feed';
-import * as system from './rpc/system';
+import { l01Meta, meta } from './rpc/meta';
 import { isValidTopic } from './topics';
 
-/** The L01 procedures as `rpc/index.ts` will expose them once the coordinator wires them. */
-const l01Router = {
-  system: {
-    ping: system.ping,
-    info: system.info,
-    boot: system.boot,
-    hello: system.hello,
-    health: system.health,
-    activity: system.activity,
-    leaveSafeMode: system.leaveSafeMode,
-    v1: system.v1,
-  },
-  feed: { changes: feed.changes },
-  streams: { cancel: feed.cancel, ack: feed.ack },
-};
-
-function procedurePaths(router: object, prefix = ''): string[] {
-  return Object.entries(router).flatMap(([key, value]: [string, unknown]) => {
-    const path = prefix ? `${prefix}.${key}` : key;
-    if (isContractProcedure(value)) return [path];
-    return typeof value === 'object' && value !== null ? procedurePaths(value, path) : [];
-  });
-}
-
-const all: Record<string, ProcedureMeta> = { ...meta, ...pendingMeta };
+const all: Record<string, ProcedureMeta> = meta;
 
 describe('procedure metadata (L01 §3.2)', () => {
-  it('declares exactly the L01 M1 procedures of rpc/system.ts and rpc/feed.ts', () => {
-    expect(procedurePaths(l01Router).sort()).toEqual(Object.keys(all).sort());
-    for (const path of Object.keys(pendingMeta)) expect(Object.keys(meta)).not.toContain(path);
-  });
-
   it('gives every non-local-only procedure a device scope (L01 §10.10)', () => {
     for (const [path, m] of Object.entries(all)) {
       if (m.access !== 'local-only')
@@ -55,15 +24,15 @@ describe('procedure metadata (L01 §3.2)', () => {
   });
 
   it('tags the frozen subset and the draining controls', () => {
-    expect(pendingMeta['system.v1.version'].frozen).toBe('system.v1');
-    expect(pendingMeta['system.v1.metrics'].frozen).toBe('system.v1');
-    expect(resolveMeta(pendingMeta['streams.ack'])).toMatchObject({
+    expect(l01Meta['system.v1.version'].frozen).toBe('system.v1');
+    expect(l01Meta['system.v1.metrics'].frozen).toBe('system.v1');
+    expect(resolveMeta(l01Meta['streams.ack'])).toMatchObject({
       idempotent: true,
       allowedWhileDraining: true,
       sensitive: false,
     });
-    expect(resolveMeta(pendingMeta['streams.cancel']).allowedWhileDraining).toBe(true);
-    expect(resolveMeta(pendingMeta['system.leaveSafeMode']).access).toBe('local-only');
+    expect(resolveMeta(l01Meta['streams.cancel']).allowedWhileDraining).toBe(true);
+    expect(resolveMeta(l01Meta['system.leaveSafeMode']).access).toBe('local-only');
   });
 
   it('applies the defaults of the L01 §3.2 table', () => {
@@ -71,10 +40,13 @@ describe('procedure metadata (L01 §3.2)', () => {
     expect(query).toMatchObject({
       scope: null,
       accessFor: null,
+      scopeFor: null,
       idempotent: true,
       sensitive: false,
       heavy: false,
       allowedWhileDraining: false,
+      allowedAtCriticalDisk: false,
+      nativeConfirm: false,
       maxInputBytes: META_DEFAULTS.maxInputBytes,
       timeoutMs: 30_000,
       frozen: null,
@@ -117,11 +89,34 @@ describe('procedure metadata (L01 §3.2)', () => {
     }
   });
 
-  it('advertises only wired procedures as capabilities', () => {
+  it('types scopeFor with its parsed input; a scopeFor keeps its scope or asks for manage', () => {
+    const scopeFor = defineScopeFor<{ key: string }>(({ key }) =>
+      key.startsWith('ui.') ? 'read' : 'manage',
+    );
+    expect(scopeFor({ key: 'ui.theme' }, 'device:dev_x')).toBe('read');
+    expect(scopeFor({ key: 'agents.max' }, 'device:dev_x')).toBe('manage');
+    expect(isScopeAtLeast('manage', 'read')).toBe(true);
+    expect(isScopeAtLeast('read', 'read')).toBe(true);
+    expect(isScopeAtLeast('read', 'manage')).toBe(false);
+    for (const [path, m] of Object.entries(all)) {
+      if (m.scopeFor) expect(m.scope, path).toBeDefined();
+    }
+  });
+
+  it('puts the critical-disk and native-confirm flags on commands only', () => {
+    for (const [path, m] of Object.entries(all)) {
+      if (m.allowedAtCriticalDisk || m.nativeConfirm) expect(m.kind, path).toBe('command');
+      // A procedure that waits for a native answer must outlive the user's reading time.
+      if (m.nativeConfirm) expect(resolveMeta(m).timeoutMs, path).toBe(600_000);
+    }
+  });
+
+  it('advertises every procedure as a capability and looks metadata up by own path only', () => {
     expect(capabilities()).toContain('system.boot@0.1');
-    expect(capabilities().some((c) => c.startsWith('streams.'))).toBe(false);
+    expect(capabilities()).toContain('streams.ack@0.2');
+    expect(capabilities()).toHaveLength(Object.keys(meta).length);
     expect(procedureMeta('system.info')?.access).toBe('local-only');
-    expect(procedureMeta('system.hello')).toBeUndefined();
+    expect(procedureMeta('system.hello')?.access).toBe('remote-allowed');
     expect(procedureMeta('toString')).toBeUndefined();
   });
 });

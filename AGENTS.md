@@ -19,6 +19,7 @@ Read before changing anything:
 pnpm install
 pnpm check         # typecheck + lint + unit tests — must pass before you say work is done
 pnpm test          # unit tests only (Vitest: `web` project in jsdom, `node` project for Core and contracts)
+pnpm test:contract # contract suites in test/contract/**/*.contract.ts (Vitest `contract` project, Node)
 pnpm e2e           # Playwright against the web build (mock transport)
 pnpm e2e:electron  # Electron smoke test: real Core, port handover, reload, Core restart
                    # (Linux: `xvfb-run -a pnpm e2e:electron`; the app runs with --no-sandbox)

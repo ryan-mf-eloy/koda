@@ -86,6 +86,26 @@ function coreConfig() {
                 },
               },
               allow('core-host', ['core-host', 'core-api', 'core-kernel', 'contracts']),
+              // Test helpers: only `*.test.ts` files may reach `db/testing.ts` (migratedTestDb) and
+              // `api/testing.ts` (openTestCore), so modules share one helper instead of copies.
+              {
+                from: {
+                  element: { types: ['core-module', 'core-api', 'core-host'] },
+                  file: { path: '**/*.test.ts' },
+                },
+                allow: {
+                  to: [
+                    {
+                      element: {
+                        type: 'core-module',
+                        captured: { module: 'db' },
+                        fileInternalPath: 'testing.ts',
+                      },
+                    },
+                    { element: { type: 'core-api', fileInternalPath: 'testing.ts' } },
+                  ],
+                },
+              },
               allow('main', ['main', 'contracts']),
               allow('preload', ['preload', 'contracts']),
             ],
@@ -150,6 +170,52 @@ const allow = (from, to) => ({
   allow: { to: { element: { types: to } } },
 });
 
+/**
+ * Renderer import restrictions (L30 §5.12): no Zod and no oRPC server code; the Zod-backed
+ * contract files and every `@orpc/*` package are type-only (`import type`). Value imports stay
+ * allowed for the plain contract files (`errors`, `meta`, `topics`, `version`, `desktop-ipc`, …).
+ * `orpcClientValues` lets the transport import the `@orpc/client` runtime.
+ */
+function rendererImportRules({ orpcClientValues = false } = {}) {
+  const typesOnly = 'Import contract types only (`import type`), so Zod stays out of the bundle.';
+  return {
+    paths: [
+      { name: 'zod', message: 'The renderer never imports Zod; the Core validates.' },
+      { name: '@orpc/server', message: 'Server code stays in src/core.' },
+      { name: '@koda/contracts/host-bridge', message: 'Main ⇄ Core only.' },
+      ...['@koda/contracts', '@koda/contracts/events', '@koda/contracts/text'].map((name) => ({
+        name,
+        allowTypeImports: true,
+        message: typesOnly,
+      })),
+      { name: '@koda/contracts/settings', allowTypeImports: true, message: typesOnly },
+    ],
+    patterns: [
+      {
+        group: [
+          '@koda/contracts/rpc',
+          '@koda/contracts/rpc/*',
+          '@koda/contracts/schemas/*',
+          '@koda/contracts/entities/*',
+        ],
+        allowTypeImports: true,
+        message: typesOnly,
+      },
+      {
+        group: orpcClientValues ? ['@orpc/*', '!@orpc/client', '!@orpc/client/*'] : ['@orpc/*'],
+        allowTypeImports: true,
+        message: orpcClientValues
+          ? 'Only the @orpc/client runtime is a value import here; other oRPC packages are types only.'
+          : 'oRPC is types only outside services/transport.',
+      },
+      {
+        regex: '^(\\.{1,2}/)+(.*/)?core(/|$)',
+        message: 'The renderer never imports src/core; it talks to the Core over the contract.',
+      },
+    ],
+  };
+}
+
 export default tseslint.config(
   {
     ignores: [
@@ -185,7 +251,7 @@ export default tseslint.config(
       boundaries,
     },
     settings: {
-      'boundaries/include': [`${renderer}/**/*`],
+      'boundaries/include': [`${renderer}/**/*`, 'src/contracts/**/*'],
       'boundaries/elements': [
         { type: 'app', pattern: `${renderer}/app/**` },
         { type: 'feature', pattern: `${renderer}/features/*`, capture: ['feature'] },
@@ -195,6 +261,7 @@ export default tseslint.config(
         { type: 'domain', pattern: `${renderer}/domain/**` },
         { type: 'shared', pattern: `${renderer}/shared/**` },
         { type: 'entry', pattern: `${renderer}/*.{ts,tsx}` },
+        { type: 'contracts', pattern: 'src/contracts/**' },
       ],
       'import/resolver': { typescript: { project: './tsconfig.web.json' } },
     },
@@ -213,41 +280,25 @@ export default tseslint.config(
             allow('app', ['app', 'feature', 'design-system', 'shared', 'services', 'domain']),
             allow('feature', ['feature', 'design-system', 'shared', 'services', 'domain']),
             allow('design-system', ['design-system', 'shared', 'domain']),
-            allow('services', ['services', 'mocks', 'domain']),
+            allow('services', ['services', 'mocks', 'domain', 'contracts']),
             allow('mocks', ['mocks', 'domain']),
             allow('shared', ['shared', 'domain']),
-            allow('domain', ['domain']),
+            allow('domain', ['domain', 'contracts']),
+            // Exception: tests are never bundled, so any renderer test may read a contract (e.g.
+            // shared/i18n/errors checks both locales against ERROR_CATALOGUE). The import
+            // restrictions below still apply to them.
+            {
+              from: { file: { path: '**/*.test.{ts,tsx}' } },
+              allow: { to: { element: { type: 'contracts' } } },
+            },
           ],
         },
       ],
-      // A feature reaches another feature only through its public index.ts.
       // Zod and the server side of the contract never reach the renderer bundle (L30 §5.12); the
       // renderer never imports the Core. Separate rule name, so the services/mocks override below
       // does not switch it off.
-      '@typescript-eslint/no-restricted-imports': [
-        'error',
-        {
-          paths: [
-            { name: 'zod', message: 'The renderer never imports Zod; the Core validates.' },
-            { name: '@orpc/server', message: 'Server code stays in src/core.' },
-            { name: '@orpc/contract', allowTypeImports: true, message: 'Types only.' },
-            { name: '@koda/contracts/host-bridge', message: 'Main ⇄ Core only.' },
-          ],
-          patterns: [
-            {
-              group: ['@koda/contracts/rpc', '@koda/contracts/rpc/*', '@koda/contracts/schemas/*'],
-              allowTypeImports: true,
-              message:
-                'Import contract types only (`import type`), so Zod stays out of the bundle.',
-            },
-            {
-              regex: '^(\\.{1,2}/)+(.*/)?core(/|$)',
-              message:
-                'The renderer never imports src/core; it talks to the Core over the contract.',
-            },
-          ],
-        },
-      ],
+      '@typescript-eslint/no-restricted-imports': ['error', rendererImportRules()],
+      // A feature reaches another feature only through its public index.ts.
       'no-restricted-imports': [
         'error',
         {
@@ -260,6 +311,10 @@ export default tseslint.config(
               group: ['@/mocks', '@/mocks/*'],
               message: 'Features read data through @/services, never mocks.',
             },
+            {
+              group: ['@/services/mock-core', '@/services/mock-core/*'],
+              message: 'Only services/ selects the mock Core (L30 §5.12).',
+            },
           ],
         },
       ],
@@ -270,5 +325,15 @@ export default tseslint.config(
     // Mocks are legitimately imported by the service layer and by tests.
     files: [`${renderer}/services/**`, `${renderer}/mocks/**`, '**/*.test.{ts,tsx}'],
     rules: { 'no-restricted-imports': 'off' },
+  },
+  {
+    // The transport is the one place the oRPC client runtime is a value import (L30 §4).
+    files: [`${renderer}/services/transport/**/*.{ts,tsx}`],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        rendererImportRules({ orpcClientValues: true }),
+      ],
+    },
   },
 );
