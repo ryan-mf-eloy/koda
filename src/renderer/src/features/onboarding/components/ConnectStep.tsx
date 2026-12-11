@@ -16,7 +16,7 @@ import { StepHeading } from './StepHeading';
 export interface ConnectStepProps {
   state: OnboardingState;
   dispatch: (action: OnboardingAction) => void;
-  onTest: () => void;
+  onTest: (key: string) => Promise<boolean>;
   vault: VaultGate;
 }
 
@@ -67,10 +67,11 @@ export function ConnectStep({ state, dispatch, onTest, vault }: ConnectStepProps
             className="overflow-hidden"
           >
             <KeyForm
+              key={state.provider}
               provider={state.provider}
-              value={state.key}
-              status={state.keyStatus}
-              onChange={(key) => dispatch({ type: 'setKey', key })}
+              state={state}
+              onKeyEdited={(filled) => dispatch({ type: 'keyEdited', filled })}
+              onBaseUrl={(baseUrl) => dispatch({ type: 'setBaseUrl', baseUrl })}
               onTest={onTest}
             />
           </motion.div>

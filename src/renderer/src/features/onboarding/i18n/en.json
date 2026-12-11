@@ -18,16 +18,19 @@
     "keyHint": "Stored in your system keychain. Never leaves this computer.",
     "keyPlaceholder": "sk-…",
     "test": "Test",
-    "ok": "Connected to {{name}}. Models are ready.",
     "invalid": "That key doesn't look right. Check it and try again.",
     "local": "Koda will look for Ollama running on this computer at localhost:11434.",
     "detect": "Detect Ollama",
-    "detected": "Found Ollama with 3 local models.",
     "later": "I'll do this later",
     "error": "Couldn't reach {{name}}. Check your connection and try again.",
     "retry": "Retry",
     "cli_in_labs": "Using a CLI subscription? Turn it on in Settings → Labs.",
-    "ollama_not_running": "Ollama isn't running."
+    "ollama_not_running": "Ollama isn't running.",
+    "detected_one": "Found Ollama with {{count}} local model.",
+    "detected_other": "Found Ollama with {{count}} local models.",
+    "connected_models_one": "Connected · {{count}} model",
+    "connected_models_other": "Connected · {{count}} models",
+    "baseUrl": "Base URL"
   },
   "vault": {
     "title": "Choose a passphrase",
