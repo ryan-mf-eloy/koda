@@ -36,6 +36,11 @@ export interface SearchSource {
   topic: string;
   document(entityId: string): SearchDocument | null;
   entityIds(): Iterable<string>;
+  /**
+   * Entities of this kind whose document reads another collection's entity (a conversation's
+   * keywords hold its lead agent's name): a feed row of `topic` re-reads these too. Absent = none.
+   */
+  dependents?(topic: string, entityId: string): Iterable<string>;
 }
 
 /** The registry other modules add their sources to (wired in `core/api/compose.ts`). */

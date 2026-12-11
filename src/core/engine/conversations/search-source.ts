@@ -11,6 +11,9 @@ export function conversationSearchSource(ctx: ConversationsContext): SearchSourc
   const ids = ctx.db.conn
     .prepare('select id from conversations where deleted_at is null order by id')
     .pluck();
+  const ledBy = ctx.db.conn
+    .prepare('select id from conversations where lead_agent_id = ? and deleted_at is null')
+    .pluck();
   return {
     kind: 'conversation',
     topic: 'conversations',
@@ -29,5 +32,7 @@ export function conversationSearchSource(ctx: ConversationsContext): SearchSourc
       };
     },
     entityIds: () => ids.all() as string[],
+    // The lead's name is a keyword: an `agents` row (a rename) re-reads the conversations it leads.
+    dependents: (topic, entityId) => (topic === 'agents' ? (ledBy.all(entityId) as string[]) : []),
   };
 }

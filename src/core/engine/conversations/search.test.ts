@@ -49,6 +49,15 @@ describe('conversations in the search index (L06 §5.19, L25 §2.1)', () => {
     expect(hits('lovelace')).toEqual([c.id]);
   });
 
+  it('re-reads the conversations an agent leads when that agent is renamed', () => {
+    const ada = directory.add('Ada Lovelace');
+    const c = engine.service.openDm(ada).conversation;
+    directory.rename(ada, 'Ada Byron');
+    // What the agents module appends when it renames an agent.
+    t.db.write((tx) => t.feed.append(tx, [{ topic: 'agents', entityId: ada, op: 'upsert' }]));
+    expect(hits('byron')).toEqual([c.id]);
+  });
+
   it('L25 AC 4: hidden run and worker conversations never appear in unscoped results', () => {
     const ada = directory.add('Ada');
     engine.service.create({

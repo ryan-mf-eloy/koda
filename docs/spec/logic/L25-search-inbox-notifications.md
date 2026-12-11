@@ -52,7 +52,9 @@ text through the owner's read port `SearchSource.document(kind, entityId) → { 
 keywords, parentId?, hidden, updatedAt } | null` (`null` = the entity is gone: remove the row).
 Owners implement it in `core/api/compose.ts`: L06 (conversation, message), L10 (agent, L10 §3.5),
 L14 (artifact, L14 §3.3), L17 (task), L18 (automation), L20 (repo, pull_request). Indexing never
-reads another module's tables.
+reads another module's tables. A document that reads another kind's entity (a conversation's keywords
+hold its lead agent's name) is re-read when that entity changes: the source lists such entities
+through `SearchSource.dependents(topic, entityId)`.
 
 | Kind         | Title                         | Body                                                    | Keywords                         | Source events (L18 §2.6)                          | Removed on                                     |
 | ------------ | ----------------------------- | ------------------------------------------------------- | -------------------------------- | ------------------------------------------------- | ---------------------------------------------- |
