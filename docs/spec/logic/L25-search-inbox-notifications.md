@@ -479,7 +479,7 @@ A third family of rows is keyed `push:<tsk_id>` (reason `push`, R81): one row pe
 two-way pushes held for the user (L17 §5.10.5), however many fields or comments are held, from the
 first `task.push_pending` until `task.push_resolved` leaves the task with no `awaiting-user` row:
 on each `task.push_resolved` (every outcome) the consumer re-reads `HeldPushSource.forTask(taskId)`
-(L17 §3.5) and removes the row when the count is 0, so a move to `conflict`, a drop or a send all
+(L17 §3.5) and removes the row when it returns none, so a move to `conflict`, a drop or a send all
 clear it (tasks-usage #1);
 `pending_since` is the oldest held row. Its inbox item is the `task-push` decision coalesced per
 task (§5.2); the deep link is the task's drawer with "Send" / "Discard", answerable from paired
@@ -652,9 +652,8 @@ the command `hosts.resolveDeferred` (§3.2 there) and the events `host.deferred_
 
 Round 8 (tasks-usage #1, #2, #16): §2.4 rebuild provenance, §4.1 resolving rows, §5.2 `run.held`
 and the worker split, §5.2.1 `held`, §5.5 snoozed coalescing, §5.11, §5.13 re-read through
-`HeldPushSource.forTask`, AC 21, 31 and 32–36. Requested of L24b §3.1: "`DeferredWriteSource`
-includes waiting deferred `delegate` calls (`worker.deferred_waiting`, L19 §5.4), with their
-`recordedAt`." L18 §2.6 lists `inbox` as a consumer of `rule.updated` and `rule.deleted` (for
+`HeldPushSource.forTask`, AC 21, 31 and 32–36. L24b §3.1 already lists waiting deferred `delegate`
+calls in `DeferredWriteSource` (the round-8 request is satisfied there). L18 §2.6 lists `inbox` as a consumer of `rule.updated` and `rule.deleted` (for
 resolving `rule_pending` items) and of `run.held`.
 
 ### Contracts (coordinator, at the owning milestone)

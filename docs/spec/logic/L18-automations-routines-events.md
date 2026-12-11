@@ -337,8 +337,8 @@ Session events (`session_events`, per-session `seq`: `run.state_changed`, `step.
 | `approval.resolved`                | L09 §3.4     | yes       | `{ approvalId, kind, answer, answeredBy, resolutionReason }`                                                                                | inbox, needs-you, activity, L06, L11, L12, L23, L24                  |
 | `approval.expired`                 | L09 §3.4     | yes       | `{ approvalId, kind, runId? }`                                                                                                              | inbox, needs-you, activity, L06                                      |
 | `rule.created`                     | L09 §3.4     | yes       | L09 §3.4                                                                                                                                    | —                                                                    |
-| `rule.updated`                     | L09 §3.4     | yes       | L09 §3.4                                                                                                                                    | —                                                                    |
-| `rule.deleted`                     | L09 §3.4     | yes       | L09 §3.4                                                                                                                                    | —                                                                    |
+| `rule.updated`                     | L09 §3.4     | yes       | L09 §3.4                                                                                                                                    | inbox (a rule leaving `pending_confirmation`, L25 §4.1)              |
+| `rule.deleted`                     | L09 §3.4     | yes       | L09 §3.4                                                                                                                                    | inbox (a rejected pending rule, L25 §4.1)                            |
 | `rule.pending_confirmation`        | L09 §3.4     | yes       | L09 §3.4                                                                                                                                    | inbox                                                                |
 | `session.tainted`                  | L09 §3.4     | yes       | `{ sessionId, state, source }`                                                                                                              | L23                                                                  |
 | `egress.blocked`                   | L09 §3.4     | yes       | L09 §3.4 (with `context?: 'browser'`)                                                                                                       | —                                                                    |
@@ -1602,7 +1602,10 @@ message.
    stored hashed. A user who sends `/pair <code>` to the bot (Telegram, Discord DM) or the WhatsApp
    number is added to `bridge_pairings` with the `isOwner` value chosen when the code was made
    ("This is me" or "Someone else"). Wrong codes are counted; 5 wrong codes in 10 minutes invalidate
-   the open code.
+   the open code. Pairings never travel in an archive: `import.sanitize` (L02 §5.10) deletes every
+   `bridge_pairings` and `bridge_codes` row and lists the affected bridge accounts in the import
+   report ("pair again"), because an archive could otherwise name any sender as an owner
+   (storage-secrets #6).
 2. **One conversation per account, chat and sender** (R80, work4#6). A message from a paired sender
    becomes a user message in the conversation of `bridge_chats` for `(account, chat, sender)`: a
    `dm` with the bound agent, L06 `origin = 'bridge'`, created on first use through L06 §5.3 rule 8
@@ -1768,6 +1771,13 @@ removal that needed it (§4.5). Removing the last trigger and task link that nee
 Koda-registered vendor hook after 7 days (so a quick edit does not churn the vendor). Agents never
 register or remove hooks: only the user's commands above do, and `register` from a device needs an
 approval (`remote-with-approval`), because it changes a third-party system.
+
+**Delete everything** (storage-secrets #21). L18 offers `EventsPort.removeVendorHooks()`, which
+L02 §5.11 step 2 calls before the two `revokeAll()` calls (the hook APIs need the grants): it
+deletes every `registration = koda` vendor hook of every receiver through its `vendor_hook_id`
+(5 s per hook, best-effort) and returns one result per subscription for the wipe's `results`.
+`manual` hooks, which Koda cannot delete, and the WhatsApp webhook set in the user's own Meta app
+(L16) are returned as "remove by hand at <vendor>" entries.
 
 ## 6. Failure and recovery
 
@@ -2189,6 +2199,14 @@ and `authorRunId?`.
 78. Port moved (automations #19): with `webhookBaseUrl` set and the configured port taken, the
     listener binds the next port, emits `automation.listener_failed { code: 'port_moved' }` and
     webhook automations report `reachability: 'local'`.
+79. Import drops pairings (storage-secrets #6): a fixture archive with an owner `bridge_pairings`
+    row and an open `bridge_codes` row imports with neither row; the report lists the bridge
+    account as "pair again"; after the bot token is reconnected, a message from that sender is
+    dropped `unpaired`.
+80. Wipe removes hooks (storage-secrets #21): with two `koda` subscriptions (one desktop, one host
+    receiver) and one `manual`, `EventsPort.removeVendorHooks()` deletes both vendor hooks on the
+    fake vendor before the grants are revoked, and returns three results, the `manual` one as
+    "remove by hand"; a vendor timeout is recorded and does not stop the wipe.
 
 ## 11. Open contract additions
 
@@ -2212,8 +2230,28 @@ per sender (L06 §2.1); L09 §4.3 seeds taint from a delivered message, §5.6.1 
 routine and chat-bridge audience rows, §5.6.4 the bridge file send; L16 §5.13's m5-verify record
 states the hooks per resource and receiver (§5.16).
 
+Round 8 (adversarial review 06): automations #1–#19, tasks-usage #17 (the `sync_job.changed`
+owners), code-remote-release #4 (forge dedup suffixes link L20 §3.6), storage-secrets #6 (§5.14
+rule 1) and #21 (§5.16). The blocker automations #1 is fixed in §2.3 and §5.13.3: another
+receiver's keys are never written into `event_keys`; they live in `automation_handled_keys`.
+Requests: L24b §5.33.4 and its AC to say the hand-over keys are "stored in the host's
+`automation_handled_keys`" (not merged into `event_keys`) and that `AutomationIntakeV1` carries
+`delivery` entries written into `webhook_deliveries`; L24b §5.17 to store a mirrored usage key as
+`host:<hst_id>:<key>` (L21 §5.12); L02 §2.3 index to add `vendor_writes` and the column
+`event_subscriptions.last_throttled_at`; L02 §5.10 to list the `bridge_pairings`/`bridge_codes`
+deletion and §5.11 step 2 to call `EventsPort.removeVendorHooks()`; L01's widening test list to
+add `automations.create`/`update` with a precheck and `automations.setEnabled` on an
+import-paused row (local-only). L16 §5.9 already passes `{ source, accountId, vendorItemId, runId }`
+(§5.12).
+
 ### Contracts (coordinator, at the owning milestone)
 
+- Round 8: the `vendor_writes` table and `event_subscriptions.last_throttled_at` (migration);
+  `event_keys.via` without `host` and `dlv:` reservations (§4.3); `AutomationIntakeV1` `delivery`
+  form (§5.13.3); `integration.event_received` payload `causedByRunId?`, `causedByAutomationId?`
+  and the envelope's `createdByKoda` (§5.7.4); `bridge.message_dropped` reason `audience`;
+  `bridge.startPairing` result `hint?: 'audience'`; `automation.listener_failed` code `port_moved`;
+  `EventsPort.removeVendorHooks()`.
 - `domain/agent.ts` `RoutineTrigger` and `domain/work.ts` `Automation`, `AutomationRun` changes of
   §9 (R18), including `billedUsd`/`equivalentUsd`, `author`, `hostInstall`, `eventDelivery`,
   `origin`; `AutomationSpecV1` content per §5.13.2. Error codes (R17):

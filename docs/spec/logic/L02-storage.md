@@ -47,12 +47,13 @@ status bar sync/disk warnings, and the native dialogs for migration and damaged-
 
 | Column     | Type    | Null | Default | Notes                                                                                                                                                                         |
 | ---------- | ------- | ---- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| key        | TEXT    | no   | —       | PK. `instance.id`, `data.epoch`, `boot.lastShutdown`, `boot.count`, `boot.lastCrashAt`, `boot.stable`, `schema.head`, `created.appVersion`, `backup.lastAt`, `recount.lastAt` |
+| key        | TEXT    | no   | —       | PK. `instance.id`, `data.epoch`, `boot.lastShutdown`, `boot.count`, `boot.lastCrashAt`, `boot.stable`, `schema.head`, `created.appVersion`, `backup.lastAt`, `recount.lastAt`, `guardrail.anchor`, `vault.unlockAttempts` (L03 §5.1), `import.lastReport` (§5.10) |
 | value      | TEXT    | no   | —       | JSON                                                                                                                                                                          |
 | updated_at | INTEGER | no   | —       |                                                                                                                                                                               |
 
 `instance.id` (a bare ULID without prefix, L00 §4.1) identifies the data directory and changes
-only on "delete everything". `data.epoch`
+only on "delete everything": a restore or an import keeps the replaced database's value (§4.4 step
+8), so an archive or a backup from another machine never brings its source's id. `data.epoch`
 (ULID) identifies the timeline of the data: it is minted on create and again whenever the database
 is replaced by a restore or an import (§5.8, §5.10). `system.hello` returns both (L01 §3.3).
 `guardrail.anchor` (Windows, Linux and headless Cores only) is L03 §5.14's sealed anchor of the
@@ -118,9 +119,13 @@ Index `(at)` for pruning.
 | key        | TEXT    | no   | —       | PK part                   |
 | principal  | TEXT    | no   | —       | PK part                   |
 | procedure  | TEXT    | no   | —       |                           |
-| input_hash | TEXT    | no   | —       | sha256 of canonical input |
+| input_hash | TEXT    | no   | —       | HMAC-SHA256 of the canonical input under a 32-byte key drawn at boot and held in memory only; a row of an earlier boot never matches and is pruned (storage-secrets #1) |
 | result     | TEXT    | no   | —       | JSON `CommandResult`      |
 | created_at | INTEGER | no   | —       | index for pruning         |
+
+A procedure tagged `sensitive` (L01 §3.2) never has a row here: no result, no input hash; a key
+sent with it is ignored (L03 §3 lists them and why each is safe to repeat). So no secret value, no
+passphrase and no hash of either is ever stored in this table or in a backup of it.
 
 **`jobs`** — durable background work queue (ingestion, GC, backups, sync, exports). Runs have their
 own queue (L06); scheduler fires are rows here (L18).
@@ -200,7 +205,7 @@ a value adds it here in the same change.
 | ciphertext              | BLOB    | no   | —       | AES-256-GCM output incl. 16-byte tag                                                                                                                   |
 | revealable              | INTEGER | no   | 0       | L03 §5.3                                                                                                                                               |
 | allow_on_hosts          | INTEGER | no   | 0       | `login` only: the value may be sent to a host browser for one fill (L03 §5.3 "Allow on hosts"); local-only switch                                      |
-| status                  | TEXT    | no   | `'ok'`  | `ok \| unreadable \| orphaned`                                                                                                                         |
+| status                  | TEXT    | no   | `'ok'`  | `ok \| unreadable \| orphaned`: `unreadable` = the row's AEAD failed under its own key (L03 §5.1); `orphaned` = a vault reset deleted the value (`ciphertext` zero-length, `key_id` moved to the new key, L03 §5.2) |
 | expires_at              | INTEGER | yes  | —       | OAuth tokens                                                                                                                                           |
 | last_used_at            | INTEGER | yes  | —       |                                                                                                                                                        |
 | created_at / updated_at | INTEGER | no   | —       |                                                                                                                                                        |
@@ -286,12 +291,13 @@ sources by their owners; `storage.rebuildProjections` (§3) asks each owner to d
 | `storage.stats`              | query                    | `{}`                                                                                                                                  | `{ dataDir, dbBytes, walBytes, blobsBytes, blobCount, backupsBytes, logsBytes, cacheBytes, browserProfilesBytes, mcpBytes, runtimeBytes, workspaceBytes, freeDiskBytes, diskState: 'ok'\|'low'\|'full'\|'critical' }`; L26 `app.storageStats` is a view of it | local-only                 | —                                                                                                |
 | `storage.listBackups`        | query                    | `{}`                                                                                                                                  | `{ items: { id, kind: 'pre-migrate'\|'pre-update'\|'daily'\|'manual', bytes, schemaHead, appVersion, createdAt }[] }`                                                                                                                                         | local-only                 | —                                                                                                |
 | `storage.backup`             | command                  | `{}`                                                                                                                                  | `{ jobId }` (kind `manual`)                                                                                                                                                                                                                                   | local-only                 | `storage.disk_full`                                                                              |
-| `storage.restore`            | command                  | `{ backupId, confirm: 'restore' }`                                                                                                    | `{ ok: true }`, then the Core restarts                                                                                                                                                                                                                        | local-only, native confirm | `db.newer_than_app`, `db.corrupt`                                                                |
-| `storage.export`             | command                  | `{ destination, includeWorkspaceFiles: boolean = false }` (destination from L26 `app.chooseFolder('export')`)                         | `{ jobId }`                                                                                                                                                                                                                                                   | local-only, native confirm | `storage.disk_full`, `storage.invalid_destination`                                               |
-| `storage.inspectImport`      | query                    | `{ path }`                                                                                                                            | `{ manifest, warnings: string[], agents: { id, name, sessions: number }[] }`                                                                                                                                                                                  | local-only                 | `export.invalid_archive`, `import.newer_than_app`, `import.schema_mismatch`                      |
-| `storage.import`             | command                  | `{ path, confirm: 'replace' }`                                                                                                        | `{ jobId }`, then the Core restarts; after restart `storage.lastImportReport` lists what was disabled                                                                                                                                                         | local-only, native confirm | `export.invalid_archive`, `import.newer_than_app`, `import.schema_mismatch`, `storage.disk_full` |
-| `storage.importAgents`       | command                  | `{ path, agentIds: string[], include: { memory: boolean = false, knowledgeFiles: boolean = false, conversations: boolean = false } }` | `{ jobId }`; each agent then appears as an L10 import review (`imp_…`) the user commits or discards                                                                                                                                                           | local-only                 | `export.invalid_archive`, `import.newer_than_app`, `import.schema_mismatch`, `storage.disk_full` |
-| `storage.lastImportReport`   | query                    | `{}`                                                                                                                                  | `{ importedAt, disabled: { kind, id, labelKey }[] } \| null`                                                                                                                                                                                                  | local-only                 | —                                                                                                |
+| `storage.restore`            | command                  | `{ backupId, confirm: 'restore' }`                                                                                                    | `{ ok: true }`, then the Core restarts; after restart `storage.lastImportReport` (`source = 'restore'`) lists the permissions and devices reset (§5.8)                                                                                                         | local-only, native confirm | `db.newer_than_app`, `db.corrupt`                                                                |
+| `storage.deleteBackup`       | command                  | `{ id }` (any kind, including `pre-restore`, `pre-import` and `rolled-back` copies)                                                   | `{ ok: true, freedBytes }`                                                                                                                                                                                                                                    | local-only, native confirm | `rpc.not_found`                                                                                  |
+| `storage.export`             | command                  | `{ destination: PathGrant, includeWorkspaceFiles: boolean = false }` (the grant is minted from the save dialog, `os.pickSave`, L03 §5.8) | `{ jobId }`                                                                                                                                                                                                                                                   | local-only, native confirm | `storage.disk_full`, `storage.invalid_destination`, `path.grant_invalid`                         |
+| `storage.inspectImport`      | command                  | `{ archive: PathGrant }` (minted from `os.pickFiles`, L03 §5.8)                                                                       | `{ archiveId, manifest, warnings: string[], agents: { id, name, sessions: number }[] }`; `archiveId` is bound to the calling client and valid 30 min                                                                                                          | local-only                 | `export.invalid_archive`, `import.newer_than_app`, `import.schema_mismatch`, `path.grant_invalid` |
+| `storage.import`             | command                  | `{ archiveId, confirm: 'replace' }`                                                                                                   | `{ jobId }`, then the Core restarts; after restart `storage.lastImportReport` lists what was disabled                                                                                                                                                         | local-only, native confirm | `export.invalid_archive`, `import.newer_than_app`, `import.schema_mismatch`, `storage.disk_full`, `path.grant_invalid` |
+| `storage.importAgents`       | command                  | `{ archiveId, agentIds: string[], include: { memory: boolean = false, knowledgeFiles: boolean = false, conversations: boolean = false } }` | `{ jobId }`; each agent then appears as an L10 import review (`imp_…`) the user commits or discards                                                                                                                                                           | local-only                 | `export.invalid_archive`, `import.newer_than_app`, `import.schema_mismatch`, `storage.disk_full`, `path.grant_invalid` |
+| `storage.lastImportReport`   | query                    | `{}`                                                                                                                                  | `{ source: 'import' \| 'restore', importedAt, disabled: { kind, id, labelKey }[], endpoints: { connectionId, baseUrl }[], devicesRevoked: number } \| null` (read from `kernel_meta` `import.lastReport`, §5.10)                                               | local-only                 | —                                                                                                |
 | `storage.wipe`               | command                  | `{ confirm: 'delete-all', alsoWorkspaceFiles: boolean = false }`                                                                      | `{ results: { step, target, ok, errorKey? }[] }`, then the Core restarts (§5.11)                                                                                                                                                                              | local-only, native confirm | —                                                                                                |
 | `storage.checkIntegrity`     | command                  | `{ full: boolean = false }`                                                                                                           | `{ jobId }`                                                                                                                                                                                                                                                   | local-only                 | —                                                                                                |
 | `storage.rebuildProjections` | command                  | `{ which: ('fts'\|'vectors'\|'messages'\|'inbox'\|'usage'\|'agent-storage')[] }`                                                      | `{ jobId }`                                                                                                                                                                                                                                                   | local-only                 | —                                                                                                |
@@ -301,7 +307,8 @@ sources by their owners; `storage.rebuildProjections` (§3) asks each owner to d
 | `blobs.resolve`              | HostBridge (main → Core) | `{ id }`                                                                                                                              | `{ path, mime, size }` or not-found                                                                                                                                                                                                                           | internal                   | —                                                                                                |
 
 `storage.export`, `storage.import`, `storage.wipe` and `storage.restore` require `local-desktop`, a
-typed confirmation value, and a native confirmation dialog shown by main through the main bridge
+typed confirmation value, and a native confirmation dialog (`storage.deleteBackup` the native
+dialog only) shown by main through the main bridge
 `os.confirm` (L01 §3.6, L03 §3), so neither a stray call nor a compromised renderer can run them.
 Blob URLs for clients come from L14's `blobs.url`; desktop URLs are `koda-blob://<id>` (§5.6).
 
@@ -312,7 +319,8 @@ Internal ports offered to other modules: `db.write(fn)`, `db.writeDurable(fn)`,
 Domain events: `storage.migrated { from, to, ms }`, `storage.backup_created { kind, bytes }`,
 `storage.integrity_failed { check, detailKey }` (inbox), `storage.disk_low { freeBytes }` (inbox),
 `storage.backup_failed` (inbox), `storage.exported` (audit), `storage.imported { disabledCount }`
-(audit, inbox), `storage.restored` (audit), `storage.wiped { results }` (audit, written into the new
+(audit, inbox), `storage.restored { resetCount, devicesRevoked }` (audit), `storage.backup_deleted
+{ id, kind }` (audit), `storage.wiped { results }` (audit, written into the new
 database). `storage.quota_warning`, `storage.quota_exceeded`, `storage.dir_unavailable` are L10's.
 
 Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdown changes).
@@ -356,6 +364,7 @@ All transitions that touch the file or the row of one hash run under that hash's
 | ok, referenced           | last ref deleted                                              | ok, `zero_ref_since = now` (trigger)        | owner module   |
 | ok, `zero_ref_since` set | new ref inserted                                              | ok, referenced (`zero_ref_since = null`)    | owner module   |
 | ok, `zero_ref_since` set | GC and `now − zero_ref_since ≥ 24 h` and not protected (§5.8) | deleted (file unlinked, then row deleted)   | `blobs.gc` job |
+| ok, referenced           | its last ref, an `artifact_version` ref, is released by L14's version pruning (20-version or 500 MB cap) | deleted in the same job run, without the 24 h grace and without the backup protection of §5.8 (agents-data #6) | L14 artifact job |
 | ok                       | verification hash mismatch                                    | corrupt                                     | integrity job  |
 | ok                       | file absent on read                                           | missing                                     | reader         |
 | corrupt / missing        | same content written again                                    | ok (the writer replaces the file by rename) | any writer     |
@@ -391,8 +400,8 @@ All transitions that touch the file or the row of one hash run under that hash's
 | ---------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | requested  | Core drained, WAL checkpointed (`TRUNCATE`), DB closed                                         | staging                                                            |
 | staging    | current DB copied to `backups/manual/pre-<restore\|import>-<ts>.db` and fsynced                | preparing                                                          |
-| preparing  | source copied to `koda.db.next`, fsynced, `integrity_check` ok                                 | sanitizing (import) / sealing (restore)                            |
-| sanitizing | `import.sanitize` (§5.10) committed in `koda.db.next`                                          | sealing                                                            |
+| preparing  | source copied to `koda.db.next`, fsynced, `integrity_check` ok; for an import, the archive's blobs added through the §5.6 write path (bytes re-hashed; an entry whose hash is not its id rejects the archive) and its workspace files copied only where the target does not exist, all before the swap (storage-secrets #9) | sanitizing (import) / sealing (restore)                            |
+| sanitizing | `import.sanitize` (§5.10) committed in `koda.db.next`, with the import report written in the same transaction to its `kernel_meta` key `import.lastReport` | sealing                                                            |
 | sealing    | the sealing step below committed in `koda.db.next` and a new `data.epoch` written, fsynced     | swapping                                                           |
 | swapping   | `koda.db-wal`, `koda.db-shm` deleted; `koda.db.next` renamed over `koda.db`; directory fsynced | done → Core restarts                                               |
 | any        | failure or crash before the rename                                                             | aborted: old `koda.db` intact; `koda.db.next` deleted at next boot |
@@ -420,11 +429,28 @@ or boot recovery would treat it as its own and repeat side effects the source ne
    `unsigned`, `guardrail_state` `unsigned` with `epoch = 0` and `row_versions = {}`,
    `guardrail_narrowings` emptied — and write the anchor with the `reset` marker for the new
    `data.epoch` as the `pending` part of the current anchor (so a crash before the swap still boots
-   the old database); a same-machine restore instead re-signs the confirmed rows and advances the anchor
-   (§5.8). If the anchor write fails, the replacement is aborted (the `any` row of the table).
+   the old database). A restore takes the same-machine branch only when one test made before the
+   swap passes: the vault is `unlocked`, the current covered rows are readable and verified, and
+   every covered row of the backup verifies under the current key; it then re-versions and re-signs
+   **every** covered row of the backup (not only the confirmed wider ones) and advances the anchor
+   (§5.8). Anything else — the vault not `unlocked` (a restore chosen from a boot-failure dialog), a
+   current database that cannot be read or is newer than the binary, a backup row that fails its
+   MAC, a foreign key — takes the foreign branch above (L03 §5.14 lifecycle, storage-secrets #4).
+   If the anchor write fails, the replacement is aborted (the `any` row of the table);
+7. paired devices (restore only; storage-secrets #10): every `remote_devices` row of the backup
+   that is absent from the current database or revoked there is revoked in `koda.db.next` (reason
+   `restore`, L24), with its `remote_push_subscriptions`; when the current database cannot be read,
+   every device of the backup is revoked; `remote_pairings` is emptied. The restore's native
+   confirm states the count ("N devices will have to be paired again", key
+   `storage.restore.devices_reset`), and `storage.lastImportReport.devicesRevoked` carries it;
+8. machine-local `kernel_meta` keys (storage-secrets #14): `instance.id` is set to the replaced
+   database's value (when the current database cannot be read, the backup's value is kept, which
+   for a same-machine backup is the same); `boot.*`, `backup.lastAt` and `recount.lastAt` are
+   reset; `guardrail.anchor` is written by step 6 only, and on macOS step 6 writes the Keychain
+   item named by the `instance.id` this step sets.
 
 Step 3's non-portable kinds are those whose `jobs.portable = 0`; L18 and L22 write no `jobs` rows
-of their own. A static test checks that every table and column named in steps 3–4 exists.
+of their own. A static test checks that every table and column named in steps 3–4 and 7–8 exists.
 
 ## 5. Rules and limits
 

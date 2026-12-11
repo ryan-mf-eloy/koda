@@ -1198,6 +1198,14 @@ agent-created task at every audience when the user requested routing, and §5.6.
 for imports; L16 §5.13's m5-verify record holds the Linear client comment id and the Jira comment
 property (§5.10.5).
 
+Round 8 (adversarial review 06, tasks-usage #1, #3, #5–#9, #17): §2.2 (`discarded`, outbox limit),
+§3.2 (`resolveConflict` keep `koda` with a hold is approval-gated), §3.5 (`HeldPushSource.forTask`,
+`taskSync.onAccountRemoving`, which L16 §5.7 step 4 calls), §4.3, §4.5, §4.6 (every exit from
+`awaiting-user` emits `task.push_resolved`), §5.4, §5.10.3, §5.10.5, §5.10.7, §6, §7, AC 55–56 and
+59–69. L25 §5.13 re-reads `HeldPushSource.forTask` on each `task.push_resolved` (round 8 there).
+Requested of L01's widening test list: `tasks.resolveConflict { keep: 'koda' }` on a field with a
+hold is remote-with-approval.
+
 ### Contracts (coordinator, at the owning milestone)
 
 - `domain/work.ts` (R18): `TaskDevelopment.run.state` adds `'stopped'`;

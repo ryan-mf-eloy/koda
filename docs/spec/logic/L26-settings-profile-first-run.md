@@ -30,7 +30,7 @@ theme, language, shortcuts, sign out), the status bar (reads `usageDisplay`, `st
 | `value`      | TEXT    | no   | —       | JSON, validated by the key's Zod schema                                                                                                                                                                                                               |
 | `updated_at` | INTEGER | no   | —       |                                                                                                                                                                                                                                                       |
 | `updated_by` | TEXT    | no   | —       | principal                                                                                                                                                                                                                                             |
-| `mac`        | TEXT    | yes  | —       | row MAC over `(key, value, ver)` (L03 §5.14, per-row version) for `guardrails.*` keys only, written only through L09's commands (a widening only while the vault is unlocked); `unsigned` after seed, import or vault reset; null for every other key |
+| `mac`        | TEXT    | yes  | —       | row MAC over `(key, value, ver)` (L03 §5.14, per-row version) for `guardrails.*` keys only, written through the path its Policy column names (§5.1), always as a covered write (a widening only while the vault is unlocked); `unsigned` after seed, import or vault reset; null for every other key |
 
 A key without a row has its registry default. A `guardrails.*` row is never signed as found
 (R74): a row that is `unsigned`, fails its MAC or is replayed (its version is not the one in
@@ -83,15 +83,15 @@ right theme and language. The Core is the source of truth; on mismatch the Core 
 | Name                           | Shape   | Input → Output                                                                                                                                                                                                                                                                            | Principal                                                                  | Errors                                                                                          |
 | ------------------------------ | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `settings.all`                 | query   | `{}` → `{ workspace: Record<key, value>, device: Record<key, value>, registryVersion }` (device = the caller's)                                                                                                                                                                           | remote-allowed                                                             | —                                                                                               |
-| `settings.set`                 | command | `{ key, value, idempotencyKey? }` → `{ key, value }`                                                                                                                                                                                                                                      | per key (§5.1 column _Policy_)                                             | `settings.unknown_key`, `settings.invalid_value`, `settings.forbidden`, `settings.precondition` |
-| `settings.reset`               | command | `{ keys?: string[] }` (absent = every key of the caller's device scope) → `{ reset: string[] }`                                                                                                                                                                                           | local-only for workspace keys; remote-allowed for the caller's device keys | —                                                                                               |
+| `settings.set`                 | command | `{ key, value, idempotencyKey? }` → `{ key, value }`                                                                                                                                                                                                                                      | remote-allowed, with `accessFor` by key (L01 §3.2): policy `L` keys are local-only (a device gets `rpc.forbidden`, `local_only`); policy `S` keys → `settings.forbidden` from any principal | `settings.unknown_key`, `settings.invalid_value`, `settings.forbidden`, `settings.precondition`, `vault.locked` |
+| `settings.reset`               | command | `{ keys?: string[] }` (absent = every key of the caller's device scope) → `{ reset: string[] }`; each key is handled exactly as `settings.set(key, <registry default>)`: the same policy (`S` keys → `settings.forbidden`), the same access per key, and for `guardrails.*` the same covered write (a widening while the vault is not `unlocked` → `vault.locked`; a narrowing through the overlay). Atomic: one refused key refuses the call and nothing changes | remote-allowed, with `accessFor` by key as `settings.set` (workspace policy-`L` keys local-only; the caller's device keys allowed) | `settings.unknown_key`, `settings.forbidden`, `vault.locked`, `rpc.forbidden` (`local_only`) |
 | `settings.shortcuts`           | query   | `{}` → `Shortcut[]` (catalog merged with the caller's overrides)                                                                                                                                                                                                                          | remote-allowed                                                             | —                                                                                               |
 | `settings.setShortcut`         | command | `{ id, keys: string[] \| null, replace?: boolean }` (`null` = default, `[]` = unassigned) → `{ shortcut, conflicts: ID[] }`                                                                                                                                                               | remote-allowed (own device)                                                | `shortcut.reserved`, `shortcut.invalid`, `shortcut.conflict` (unless `replace: true`)           |
 | `profile.get`                  | query   | `{}` → `User & { avatarUrl?: string }` (replaces `session.user()`)                                                                                                                                                                                                                        | remote-allowed                                                             | —                                                                                               |
 | `profile.update`               | command | `{ name?, email? }` → `User`                                                                                                                                                                                                                                                              | local-only                                                                 | `profile.invalid_name`, `profile.invalid_email`                                                 |
 | `profile.setAvatar`            | command | `{ uploadId }` (L14) → `User`                                                                                                                                                                                                                                                             | local-only                                                                 | `profile.avatar_invalid`                                                                        |
 | `profile.clearAvatar`          | command | `{}` → `User`                                                                                                                                                                                                                                                                             | local-only                                                                 | —                                                                                               |
-| `onboarding.status`            | query   | `{}` → `{ firstRun: boolean, completedAt?, skipped?: boolean }`                                                                                                                                                                                                                           | local-only                                                                 | —                                                                                               |
+| `onboarding.status`            | query   | `{}` → `{ firstRun: boolean, completedAt?, skipped?: boolean }`                                                                                                                                                                                                                           | remote-allowed (`read`; `system.boot` returns it on every target, L01 §3.3) | —                                                                                               |
 | `onboarding.complete`          | command | `{ skipped: boolean, idempotencyKey }` → `{ landing: { kind: 'conversation', id } \| { kind: 'route', path } }`                                                                                                                                                                           | local-only                                                                 | —                                                                                               |
 | `app.about`                    | query   | `{}` → `{ version, commit, buildDate, channel, signingTrack, updateMode, electron, chromium, node, os, arch, contractVersion, schemaVersion, dataDir, logsDir, crashDir }` (L29 build manifest)                                                                                           | remote-allowed (only `version`, `contractVersion` to devices)              | —                                                                                               |
 | `app.storageStats`             | query   | `{}` → `{ dataDir, totalBytes, dbBytes, blobBytes, browserProfilesBytes }` (computed by L02)                                                                                                                                                                                              | local-only                                                                 | —                                                                                               |
@@ -119,10 +119,15 @@ Domain events: `settings.changed { key, scope, principal }` (change-feed topic `
 carries its own value. Onboarding is never shown again automatically after `done`.
 
 Vault branch inside step 2 (renderer-only, §5.9): before showing any key field the step reads L03
-`vault.status`. `unlocked` → key fields. `uninitialized` with an OS keyring → `vault.setup({ method:
-'safe-storage' })` silently, then key fields. `unavailable` (no OS keyring, or a backend L03
-refuses) → the L03 passphrase setup card ("Koda can't use your system keychain; choose a
-passphrase") must be completed first; "I'll do this later" skips the step with nothing stored.
+`vault.status`. `unlocked` → key fields (with a secure OS backend L03 §4.1 creates and wraps the
+key at boot, so this is the normal case). `uninitialized` with an OS keyring → `vault.setup({ method:
+'safe-storage' })`, which is a no-op when the key already exists (round 8, L03 §4.1), then key
+fields. `unavailable` (no OS keyring, or a backend L03 refuses) → the L03 passphrase setup card
+("Koda can't use your system keychain; choose a passphrase") must be completed first; "I'll do this
+later" skips the step with nothing stored, and the card then says that permissions (trusting a
+folder, "Always allow", raising a mode) cannot be granted until a passphrase is chosen (message key
+`onboarding.vault_later_permissions`); those commands fail `vault.unavailable`, whose screen is
+this card.
 
 ### 4.2 Setting write (renderer pattern, L30)
 
@@ -471,7 +476,7 @@ The renderer replaces the constant `FIRST_CHAT = '/chat/launch'` with the return
   except `hosts.watchPollSeconds`; the five `runtimes.*` flags and `guardrails.limits.*` are
   written only through their owners' local-only commands (L05 §5.10, L09 §3.2).
 - The `guardrails.*` keys are integrity-protected as L09 §2.5 and L03 §5.14 decide (`mac` column
-  of §2.1 over a per-row version, rows written only through L09's commands, a widening only while
+  of §2.1 over a per-row version, rows written through the path its Policy column names, always as a covered write, a widening only while
   the vault is unlocked, a row found unsigned, failing or replayed reset to the narrower of found and default
   and never signed as found, R74).
 - `workspaceFolder` validation prevents pointing agents' write scope at system or app-data
@@ -524,7 +529,8 @@ View type changes (R18): `User` gains `avatarUrl?`; `Shortcut` gains `context`, 
 3. Setting a key to its default deletes its row; `settings.all` still returns the default.
 4. Device-scope values set by `device:A` (including `locale`) are not visible to `local-desktop`
    and vice versa.
-5. A `device:` principal calling `settings.set('launchAtLogin', true)` gets `settings.forbidden`;
+5. A `device:` principal calling `settings.set('launchAtLogin', true)` gets `rpc.forbidden`
+   (`local_only`);
    `settings.set('runtimes.codex', true)` from `local-desktop` gets `settings.forbidden` (policy S).
 6. Changing `locale` emits `settings.changed`; a stored inbox item renders in the new language
    without being rewritten; `agentLocale` is unchanged.
@@ -535,7 +541,8 @@ View type changes (R18): `User` gains `avatarUrl?`; `Shortcut` gains `context`, 
    line (fake model request recording, L07).
 9. A fresh database reports `firstRun: true`; after `onboarding.complete` it reports false and a
    second `complete` with the same idempotency key returns the same landing.
-10. Onboarding with a fake provider returning 401 shows `invalid`; with a timeout shows `error`;
+10. Onboarding with the L28 §5.3 "Fake provider HTTP" fixture returning 401 shows `invalid`; with
+    no answer (timeout) shows `error`;
     no key value appears in renderer state, RPC payloads or logs (canary scan).
 11. `onboarding.complete` after creating `lead` returns a conversation with that agent; with no
     agents it returns route `/agents`.
@@ -549,7 +556,10 @@ View type changes (R18): `User` gains `avatarUrl?`; `Shortcut` gains `context`, 
     is true.
 15. Changing `workspaceFolder` while a run is active returns `settings.precondition`.
 16. Onboarding with the fake vault reporting `unavailable` shows the passphrase card before any key
-    field; with `uninitialized` and a keyring it calls `vault.setup({ method: 'safe-storage' })`.
+    field; with `uninitialized` and a keyring it calls `vault.setup({ method: 'safe-storage' })`;
+    with `unlocked` it shows key fields with no setup call. Choosing "I'll do this later" on the
+    passphrase card shows `onboarding.vault_later_permissions`, and a later `folders.trust` fails
+    `vault.unavailable`.
 17. Docs check (part of `pnpm spec:coverage`, L28 §5.9): every key referenced as "setting `<key>`"
     or listed in a "Settings keys" table in any `docs/spec/logic/L*.md` exists in the registry or
     in the removed list; the check fails on an unknown name.
@@ -557,7 +567,7 @@ View type changes (R18): `User` gains `avatarUrl?`; `Shortcut` gains `context`, 
     `flagEnabled: false`, and shown when the flag is on, the disclosure accepted and a signed-in
     credential exists.
 19. With `memory.embeddingDownloadAccepted=false`, no request reaches the model download host
-    (network spy) and search runs text-only.
+    (L28 §5.3 "Egress guard" fixture records no connection) and search runs text-only.
 20. Every `hosts.*` and `computer.*` key named by L23 and L24b exists in the registry with the
     documented range: a value outside it (`hosts.maxOfflineHours = 0`, `computer.desktop.typeDelayMs
 = 51`) fails with `settings.invalid_value`, and `settings.set` of `hosts.maxOfflineHours` from a
@@ -566,8 +576,9 @@ View type changes (R18): `User` gains `avatarUrl?`; `Shortcut` gains `context`, 
     the same sentence or table row, a "setting `<key>`" that is in the registry, a backticked column
     name of a table, or the word "fixed"; the check fails on a range with none of them (edge3#25).
 22. `settings.importLegacy` follows L30 §10 #31; a `permissionMode: 'full-access'` legacy value is
-    not applied and appears in `settings.legacyReview`, and so do legacy `git.worktreePath` and
-    `launchAtLogin` values (core4#14); `dismissLegacyReview` empties it.
+    not applied and appears in `settings.legacyReview`, and so do legacy `git.worktreePath` values
+    (core4#14); a legacy `launchAtLogin` (`true` or `false`) is returned as `skipped` with reason
+    `default` and never appears in the review; `dismissLegacyReview` empties it.
 23. `diagnostics.crashUpload.enabled` is `false` on a fresh install; setting it from a `device:`
     principal gets `rpc.forbidden`; an `http://` non-loopback endpoint fails with
     `settings.invalid_value`.
@@ -579,6 +590,20 @@ View type changes (R18): `User` gains `avatarUrl?`; `Shortcut` gains `context`, 
     narrowing one writes a `guardrail_narrowings` row and no settings row; after an import every
     `guardrails.*` row holds the narrower of the imported value and its registry default (R74,
     core4#1, core5#1).
+25. `settings.reset` (round 8): of `onboarding.completedAt` or of a `guardrails.limits.*` key returns
+    `settings.forbidden`; of a lengthened `guardrails.denylistExtra` with the vault locked returns
+    `vault.locked` and changes nothing; with the vault unlocked it removes the row through a covered
+    delete and the next boot reports no `row_mac.invalid`; `{ keys: ['theme', 'launchAtLogin'] }`
+    from a `device:` principal returns `rpc.forbidden` (`local_only`) and leaves `theme` unchanged
+    (atomic).
+26. `profile.setAvatar` with a JPEG carrying EXIF stores a PNG with no metadata; a non-image upload
+    returns `profile.avatar_invalid`.
+27. `app.about` called by a `device:` principal returns only `version` and `contractVersion`;
+    `onboarding.status` from a device with `read` succeeds.
+28. `settings.set('workspaceFolder')` to the data dir, to `/` and to another agent's output folder
+    returns `settings.invalid_value`; a move interrupted after the first agent leaves that agent on
+    the new path and the others on the old one, each with matching L10 rows.
+29. With the fake main reporting the login item absent at boot, `launchAtLogin` reads `false`.
 
 ## 11. Open contract additions
 
@@ -595,8 +620,14 @@ reset); the unsandboxed row of the "Stored elsewhere" table points at L09 `unsan
 The host lease (`autonomy_max_offline_days`, default 30) and the orphan timer
 (`autonomy_orphan_days`) are columns of L24b `hosts`, set per host, not registry keys. The
 diagnostics export procedure is `app.exportDiagnostics` (L29), the only name. The `guardrails.*`
-rows are the `COVERED_ROWS` entry of §2.1 (L03 §5.14 registry, `narrower` per L09 §2.5). Nothing is
-open.
+rows are the `COVERED_ROWS` entry of §2.1 (L03 §5.14 registry, `narrower` per L09 §2.5).
+
+Open (round 8): L09 §2.5 replaces "written only through `guardrails.setLimits` and the two list
+commands of §3.2" by "written through `guardrails.setLimits` (the `limits.*` and `approvalExpiry.*`
+keys, policy `S`) or through `settings.set` (the other five, policy `L`); both paths make the covered
+write of L03 §5.14". L30 §5.10.1 and §10 #31 drop `launchAtLogin` from the `review` list (mapping
+row "— (`default`)"). L28 §5.3 adds the "Fake provider HTTP" and "Egress guard" fixtures named by
+#10 and #19. L03 §4.1 creates the vault key at boot with a secure backend (storage-secrets #2).
 
 ### Contracts (coordinator, at the owning milestone)
 
@@ -608,5 +639,7 @@ open.
   procedures `settings.importLegacy`, `settings.legacyReview`, `settings.dismissLegacyReview`; the
   frozen UI-phase defaults in `src/contracts/legacy-settings.ts` (L30 §5.10.1); the `settings.mac`
   column migration.
+- (round 8) `settings.reset` errors and `accessFor`; `onboarding.status` remote-allowed; message key
+  `onboarding.vault_later_permissions` in `en.json`/`pt-BR.json`.
 - Strings in `en.json`/`pt-BR.json` shown in Settings → Safety: `guardrails.reply_in_place_risk`
   (L09 §5.4, L16 §2.2) and `guardrails.anchor_unconfirmed.*` (L03 §5.14).

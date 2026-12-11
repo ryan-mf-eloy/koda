@@ -560,6 +560,12 @@ L24b applies this document's round-6 rule: detached workers are exempt from its 
 stop (L24b §4.9, `host_delegations.detached`), `deferred_home_calls` records the caller provenance
 used in §5.4, and `hosts.resolveDeferred` answers the "Run it now?" decision (L24b §3.2, §5.19).
 
+Round 8 (adversarial review 06, tasks-usage #4, #10, #11): §2 columns
+`channel_requests.followup_run_id` and `followup_round`, §4.1, §4.2, §5.2 follow-up rule, §5.3
+transitive slot lending (aligned with L06 §5.4 `workers.lender_run_id`, nearest ancestor), §5.4
+replay split and root budget, §5.8, §6, AC 7, 12, 21, 30 and 31. Requested of L02 §2.3's index: the
+two new `channel_requests` columns.
+
 ### Contracts (coordinator, at the owning milestone)
 
 - `domain/chat.ts` (R18): worker block changes of §9, and `detached?: boolean` on the worker block.
