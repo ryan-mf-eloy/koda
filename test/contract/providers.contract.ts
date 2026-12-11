@@ -1,0 +1,177 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { KodaClient } from '@koda/contracts/rpc';
+import { LEGS, loadMockCore, type ContractBackend } from './transport';
+
+/**
+ * Package B's procedures (L04 §3; M2 breakdown §3 "B.") as shape cases (L28 §5.4): every call
+ * goes through the validating client, so inputs and outputs are parsed with the real schemas.
+ * The real-Core leg runs with provider-net's default until package D lands (no socket: every
+ * vendor call answers `provider.unreachable`); once D's test hook points provider-net at the fake
+ * provider server, the network cases below gain their `ok: true` legs. The mock leg is package
+ * R's: it runs only once the mock implements `providers.list` (`MOCK_IMPLEMENTED`).
+ */
+
+const KEY = 'sk-proj-CONTRACTCANARY-0123456789abcdef';
+const SEEDED = [
+  'anthropic',
+  'openai',
+  'google',
+  'xai',
+  'openrouter',
+  'mistral',
+  'deepseek',
+  'ollama',
+];
+
+async function codeOf(call: Promise<unknown>): Promise<string> {
+  try {
+    await call;
+    return 'ok';
+  } catch (error) {
+    return (error as { code?: string }).code ?? 'unknown';
+  }
+}
+
+async function keyForm(client: KodaClient, value: string): Promise<string> {
+  const form = await client.secrets.createForm({
+    purposeKey: 'providers.add.title',
+    fields: [{ name: 'key', label: 'Key', kind: 'secret', required: true, secretKind: 'api-key' }],
+    target: { kind: 'provider-credential' },
+  });
+  await client.secrets.submitRequested({ requestId: form.value.requestId, value });
+  return form.value.requestId;
+}
+
+const mockReady = async () => 'providers.list' in (await loadMockCore()).MOCK_IMPLEMENTED;
+
+for (const leg of LEGS) {
+  describe.runIf(leg.enabled)(`providers (package B) — ${leg.name} leg`, () => {
+    let backend: ContractBackend | undefined;
+    let client: KodaClient;
+    let skip = false;
+
+    beforeAll(async () => {
+      if (leg.name === 'mock' && !(await mockReady())) {
+        skip = true;
+        return;
+      }
+      backend = await leg.factory('fresh');
+      client = backend.client;
+      await client.vault.setup({
+        method: 'passphrase',
+        passphrase: 'correct horse battery staple',
+      });
+    }, 60_000);
+    afterAll(() => backend?.close());
+
+    it('lists the seeded brand rows', async ({ skip: skipTest }) => {
+      if (skip) skipTest();
+      const list = await client.providers.list({});
+      expect(list.map((p) => p.brand)).toEqual(SEEDED);
+      expect(list.every((p) => !p.removable && p.credentials.length === 0)).toBe(true);
+    });
+
+    it('saves a key through the Secure Form and answers only its mask', async ({
+      skip: skipTest,
+    }) => {
+      if (skip) skipTest();
+      const openai = (await client.providers.list({})).find((p) => p.brand === 'openai');
+      if (!openai) throw new Error('no openai row');
+      const draft = await client.providers.test({
+        draft: { brand: 'openai', kind: 'api-key', secretFormId: await keyForm(client, KEY) },
+      });
+      expect(typeof draft.value.ok).toBe('boolean');
+      const saved = await client.providers.addCredential({
+        connectionId: openai.id,
+        kind: 'api-key',
+        label: 'Work',
+        secretFormId: await keyForm(client, KEY),
+      });
+      expect(saved.value).toMatchObject({ isDefault: true, masked: 'sk-proj-…cdef' });
+      const tested = await client.providers.test({ credentialId: saved.value.id });
+      expect(typeof tested.value.ok).toBe('boolean');
+      const updated = await client.providers.updateCredential({
+        id: saved.value.id,
+        label: 'Work key',
+        rotateOnLimit: true,
+      });
+      expect(updated.value).toMatchObject({ label: 'Work key', rotateOnLimit: true });
+      const list = await client.providers.list({});
+      expect(list.find((p) => p.id === openai.id)?.maskedKey).toBe('sk-proj-…cdef');
+      // The key travels once, as `submitRequested`'s input; no output carries it.
+      const outputs = backend?.calls.map((c) => c.output);
+      expect(JSON.stringify([saved, tested, updated, list, outputs])).not.toContain(KEY);
+      const removed = await client.providers.removeCredential({ id: saved.value.id });
+      expect(removed.value).toEqual({ ok: true, unpinnedAgents: [] });
+    });
+
+    it('refuses what M2 does not allow with catalogued codes', async ({ skip: skipTest }) => {
+      if (skip) skipTest();
+      const list = await client.providers.list({});
+      const id = (brand: string) => list.find((p) => p.brand === brand)?.id ?? '';
+      expect(
+        await codeOf(
+          client.providers.addCredential({ connectionId: id('google'), kind: 'cli', label: 'Sub' }),
+        ),
+      ).toBe('provider.subscription_unsupported');
+      expect(await codeOf(client.providers.addConnection({ kind: 'acp', name: 'Acp' }))).toBe(
+        'provider.subscription_unsupported',
+      );
+      expect(await codeOf(client.providers.removeConnection({ id: id('openai') }))).toBe(
+        'provider.not_removable',
+      );
+      expect(
+        await codeOf(client.providers.pullModel({ connectionId: id('openai'), slug: 'x' })),
+      ).toBe('provider.not_local');
+      expect(
+        await codeOf(
+          client.providers.addConnection({
+            kind: 'custom',
+            name: 'Metadata',
+            baseUrl: 'http://169.254.169.254',
+          }),
+        ),
+      ).toBe('provider.invalid_url');
+      const pub = await client.providers.addConnection({
+        kind: 'custom',
+        name: 'Public',
+        baseUrl: 'http://api.example.com/v1',
+      });
+      expect(
+        await codeOf(
+          client.providers.addCredential({
+            connectionId: pub.value.id,
+            kind: 'api-key',
+            label: 'K',
+            secretFormId: await keyForm(client, KEY),
+          }),
+        ),
+      ).toBe('provider.insecure_url');
+      expect((await client.providers.removeConnection({ id: pub.value.id })).value.ok).toBe(true);
+      expect(
+        await codeOf(
+          client.providers.setModelEnabled({ modelId: `${id('openai')}:nope`, enabled: true }),
+        ),
+      ).toBe('provider.model_not_found');
+    });
+
+    it('answers discovery, models and usage with their shapes', async ({ skip: skipTest }) => {
+      if (skip) skipTest();
+      const openrouter = (await client.providers.list({})).find((p) => p.brand === 'openrouter');
+      const found = await client.providers.discoverLocal({});
+      expect(Array.isArray(found.value.found)).toBe(true);
+      expect(await client.providers.models({})).toEqual([]);
+      const usage = await client.providers.refreshUsage({ connectionId: openrouter?.id ?? '' });
+      expect(usage.value).toEqual([]);
+      const pull = (async () => {
+        const stream = await client.providers.pullProgress({
+          jobId: 'job_01JF0000000000000000000099',
+        });
+        await stream.next();
+      })();
+      // In process the stream fails `rpc.not_found` (unit test); over the dev-attach WebSocket a
+      // stream's first error currently arrives without its code (as for `jobs.watch`).
+      expect(await codeOf(pull)).not.toBe('ok');
+    });
+  });
+}

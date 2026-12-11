@@ -1,0 +1,96 @@
+import type { ChangeFeed, Db, EventStore } from '../db';
+import type { Clock, DomainBus, IdGenerator, Logger } from '../kernel';
+import { startBackground } from './background';
+import type { BootState, ProvidersContext } from './context';
+import { createDirectory, createSelection } from './directory';
+import { createFacade, type ProvidersModuleFacade } from './facade';
+import { providersImportSanitizer } from './import-sanitizer';
+import type {
+  AgentModelRefs,
+  CatalogueLookup,
+  CredentialSelection,
+  DefaultsHooks,
+  PriceLookup,
+  ProviderDirectory,
+  ProviderNet,
+  ProviderSecrets,
+  ProviderSettings,
+  PullJobs,
+  SecretInfo,
+} from './ports';
+import { registerPullJob } from './pull';
+import { createStore } from './store';
+
+export interface ProvidersDeps {
+  db: Db;
+  feed: ChangeFeed;
+  events: EventStore;
+  bus: DomainBus;
+  clock: Clock;
+  ids: IdGenerator;
+  logger: Logger;
+  secrets: ProviderSecrets;
+  secretInfo: SecretInfo;
+  net: ProviderNet;
+  catalogue: CatalogueLookup;
+  prices: PriceLookup;
+  agents: AgentModelRefs;
+  defaults: DefaultsHooks;
+  jobs: PullJobs;
+  settings: ProviderSettings;
+}
+
+export interface Providers {
+  facade: ProvidersModuleFacade;
+  directory: ProviderDirectory;
+  selection: CredentialSelection;
+  /** Hosts of user-configured base URLs, for provider-net's egress allow-list (§4.1 rule 4). */
+  userBaseUrls(): string[];
+  importSanitizer: typeof providersImportSanitizer;
+  /** Boot work and timers (seed, discovery, polls); `safeMode` keeps only the vault hook. */
+  start(options: { safeMode: boolean }): void;
+  stop(): void;
+  /** Resolves when the background work started so far has finished (tests, drain). */
+  settled(): Promise<void>;
+  /** The OpenRouter poll body, run now (tests). */
+  pollUsage(): Promise<void>;
+}
+
+/** Builds `core/providers` (L04, package B of M2). */
+export function createProviders(deps: ProvidersDeps): Providers {
+  const running = new Set<Promise<unknown>>();
+  const boot: BootState = { okThisBoot: new Set(), okForms: new Set(), localAnswered: new Map() };
+  const ctx: ProvidersContext = {
+    ...deps,
+    logger: deps.logger.child({ module: 'providers' }),
+    store: createStore(deps.db),
+    boot,
+    background(task) {
+      const p = Promise.resolve()
+        .then(task)
+        .catch((error: unknown) => ctx.logger.warn('provider background work failed', { error }));
+      running.add(p);
+      void p.finally(() => running.delete(p));
+    },
+  };
+  registerPullJob(ctx);
+  let background: ReturnType<typeof startBackground> | undefined;
+  return {
+    facade: createFacade(ctx),
+    directory: createDirectory(ctx),
+    selection: createSelection(ctx),
+    userBaseUrls: () =>
+      ctx.store.connections().flatMap((c) => (c.base_url === null ? [] : [c.base_url])),
+    importSanitizer: providersImportSanitizer,
+    start(options) {
+      background ??= startBackground(ctx, options);
+    },
+    stop() {
+      background?.stop();
+    },
+    async settled() {
+      while (running.size > 0) await Promise.all([...running]);
+    },
+    pollUsage: () => background?.pollOpenRouter() ?? Promise.resolve(),
+  };
+}

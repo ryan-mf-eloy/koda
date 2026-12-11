@@ -1,0 +1,160 @@
+import { brandInfo } from '@koda/contracts/providers/brands';
+import type { KodaErrorData } from '@koda/contracts/errors';
+import type { CredentialKind, ProviderBrand } from '@koda/contracts/entities/provider';
+import type { Principal } from '@koda/contracts/principal';
+import type { CommandResult } from '../db';
+import { KodaError, isKodaError } from '../kernel';
+import { requireConnection } from './connections';
+import { emitStored, providersChange, type ProvidersContext } from './context';
+import type { NetTarget, ProbeResult } from './ports';
+import { afterTest, outcomeOf, watchStatus, type TestOutcome } from './status';
+import { targetOf } from './sync';
+import { checkBaseUrl } from './urls';
+import { applyOpenRouterKey } from './usage-windows';
+
+/**
+ * `providers.test` (L04 §5.5, §4.1): never throws a provider error; the result carries it. A
+ * stored credential moves by the §4.1 table; a draft (onboarding) changes nothing but remembers
+ * its Secure Form when it passes, so the credential added from it counts as tested this boot.
+ */
+
+export type TestResult =
+  { ok: true; latencyMs: number; models: number } | { ok: false; error: KodaErrorData };
+
+/** `detail` is provider-net's redacted, size-capped body; capped again here (never rendered). */
+const DETAIL_MAX = 2_048;
+
+function failure(error: unknown): { ok: false; error: KodaErrorData } {
+  const k = isKodaError(error) ? error : new KodaError('provider.bad_response');
+  const data = k.toJSON();
+  if (data.detail !== undefined) data.detail = data.detail.slice(0, DETAIL_MAX);
+  return { ok: false, error: data };
+}
+
+async function probe(
+  ctx: ProvidersContext,
+  target: NetTarget,
+  fallbackSlug: string | undefined,
+): Promise<ProbeResult> {
+  const timeoutMs = ctx.settings.testTimeoutSeconds() * 1000;
+  return ctx.net.probe(target, {
+    timeoutMs,
+    ...(fallbackSlug !== undefined ? { fallbackSlug } : {}),
+  });
+}
+
+export interface DraftInput {
+  brand: ProviderBrand;
+  kind: CredentialKind;
+  baseUrl?: string | undefined;
+  secretFormId?: string | undefined;
+}
+
+export async function testDraft(ctx: ProvidersContext, draft: DraftInput): Promise<TestResult> {
+  try {
+    if (draft.kind === 'cli') throw new KodaError('provider.subscription_unsupported');
+    const raw = draft.baseUrl ?? brandInfo(draft.brand).defaultBaseUrl;
+    if (raw === null) throw new KodaError('provider.invalid_url', { detail: 'missing' });
+    const baseUrl = checkBaseUrl(raw).url;
+    const refs =
+      draft.secretFormId === undefined
+        ? []
+        : Object.values(ctx.secrets.peekForm(draft.secretFormId));
+    const target: NetTarget = {
+      connectionId: null,
+      brand: draft.brand,
+      baseUrl,
+      credentialKind: draft.kind,
+      secret: refs[0] ?? null,
+    };
+    const result = await probe(ctx, target, undefined);
+    if (draft.secretFormId !== undefined) ctx.boot.okForms.add(draft.secretFormId);
+    return { ok: true, latencyMs: result.latencyMs, models: result.models };
+  } catch (error) {
+    return failure(error);
+  }
+}
+
+/** Tests a stored credential and records the outcome (L04 §4.1); `system` after a key save. */
+export async function testCredential(
+  ctx: ProvidersContext,
+  credentialId: string,
+  principal: Principal,
+): Promise<CommandResult<TestResult>> {
+  const cred = ctx.store.credential(credentialId);
+  if (!cred)
+    return { value: failure(new KodaError('provider.not_found')), changeSeq: ctx.feed.head() };
+  if (cred.kind === 'cli') {
+    return {
+      value: failure(new KodaError('provider.subscription_unsupported')),
+      changeSeq: ctx.feed.head(),
+    };
+  }
+  let result: TestResult;
+  let probeResult: ProbeResult | undefined;
+  try {
+    const conn = requireConnection(ctx, cred.connection_id);
+    const target = {
+      ...targetOf(ctx, conn),
+      credentialKind: cred.kind,
+      secret: cred.secret_id === null ? null : (`secret://${cred.secret_id}` as const),
+    };
+    const fallback = ctx.store.models(conn.id).find((m) => m.enabled === 1)?.slug;
+    probeResult = await probe(ctx, target, fallback);
+    result = { ok: true, latencyMs: probeResult.latencyMs, models: probeResult.models };
+  } catch (error) {
+    result = failure(error);
+  }
+  const outcome: TestOutcome = result.ok ? 'ok' : outcomeOf(result.error.code);
+  const changeSeq = record(ctx, credentialId, outcome, result, principal);
+  if (probeResult?.openRouterKey && changeSeq !== null) {
+    applyOpenRouterKey(ctx, cred.id, probeResult.openRouterKey);
+  }
+  return { value: result, changeSeq: changeSeq ?? ctx.feed.head() };
+}
+
+/** Writes the §4.1 transition; `null` when the credential was removed meanwhile. */
+function record(
+  ctx: ProvidersContext,
+  credentialId: string,
+  outcome: TestOutcome,
+  result: TestResult,
+  principal: Principal,
+): number | null {
+  const cred = ctx.store.credential(credentialId);
+  if (!cred) return null;
+  const local = cred.kind === 'local';
+  if (local) ctx.boot.localAnswered.set(cred.connection_id, result.ok);
+  const status = watchStatus(ctx, cred.connection_id);
+  const next = afterTest(cred.status, outcome);
+  const now = ctx.clock.now();
+  return ctx.db.write((tx) => {
+    tx.conn
+      .prepare(
+        `update provider_credentials set status = ?, last_error = ?, last_tested_at = ?,
+           latency_ms = coalesce(?, latency_ms), updated_at = ? where id = ?`,
+      )
+      .run(
+        next,
+        result.ok ? null : result.error.code,
+        now,
+        result.ok ? result.latencyMs : null,
+        now,
+        cred.id,
+      );
+    if (result.ok) ctx.boot.okThisBoot.add(cred.id);
+    const failed = next === 'error' || next === 'signed-out';
+    if (failed && next !== cred.status && !result.ok) {
+      emitStored(
+        ctx,
+        tx,
+        'provider.credential_failed',
+        principal,
+        { providerId: cred.connection_id, credentialId: cred.id, code: result.error.code },
+        { kind: 'provider', id: cred.connection_id },
+      );
+    }
+    tx.afterCommit(() => status.settle());
+    return ctx.feed.append(tx, [providersChange(cred.connection_id)]);
+  });
+}

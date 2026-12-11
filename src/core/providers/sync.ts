@@ -1,0 +1,182 @@
+import type { ModelProfile, ProfileSource } from '@koda/contracts/entities/model';
+import { PROVIDER_LIMITS } from '@koda/contracts/entities/provider';
+import type { Principal } from '@koda/contracts/principal';
+import type { CommandResult, WriteTx } from '../db';
+import { KodaError } from '../kernel';
+import { effectiveBaseUrl, requireConnection } from './connections';
+import { emitAfterCommit, providersChange, type ProvidersContext } from './context';
+import type { ListedModel, NetTarget } from './ports';
+import { inferredProfile, localServerProfile } from './profiles';
+import { statusOf } from './status';
+import { refOfSecret, type ConnectionRow, type ModelRow } from './store';
+
+/** Model sync (L04 §5.4): one transaction per connection, idempotent, never deletes a row. */
+
+const LIST_TIMEOUT_MS = 15_000;
+const FIRST_CONNECT_ENABLE = 6;
+const ENABLE_TIERS: readonly ModelProfile['tier'][] = ['flagship', 'balanced', 'fast'];
+
+export interface SyncCounts {
+  added: number;
+  removed: number;
+  updated: number;
+}
+
+/** The target of calls on a stored connection, with its default credential's key reference. */
+export function targetOf(ctx: ProvidersContext, row: ConnectionRow): NetTarget {
+  const baseUrl = effectiveBaseUrl(row);
+  if (baseUrl === null) throw new KodaError('provider.invalid_url', { detail: 'no base URL' });
+  const def =
+    row.default_credential_id === null
+      ? undefined
+      : ctx.store.credential(row.default_credential_id);
+  return {
+    connectionId: row.id,
+    brand: row.brand,
+    baseUrl,
+    credentialKind: def?.kind ?? (row.brand === 'ollama' ? 'local' : 'none'),
+    secret: refOfSecret(def?.secret_id ?? null),
+  };
+}
+
+interface Planned {
+  id: string;
+  slug: string;
+  catalogueKey: string | null;
+  profileJson: string;
+  source: ProfileSource;
+  priceRuleId: string | null;
+  profile: ModelProfile;
+  found: boolean;
+}
+
+function plan(ctx: ProvidersContext, row: ConnectionRow, local: boolean, l: ListedModel): Planned {
+  const match =
+    row.catalogue_provider === null ? null : ctx.catalogue.lookup(row.catalogue_provider, l.slug);
+  const profile = local ? localServerProfile(l) : (match?.profile ?? inferredProfile(l));
+  const source: ProfileSource = local ? 'local-server' : (match?.source ?? 'inferred');
+  const catalogueKey = match?.catalogueKey ?? null;
+  const price = local || catalogueKey === null ? null : ctx.prices.current(catalogueKey);
+  return {
+    id: `${row.id}:${l.slug}`,
+    slug: l.slug,
+    catalogueKey,
+    profileJson: JSON.stringify(profile),
+    source,
+    priceRuleId: price?.id ?? null,
+    profile,
+    found: match !== null,
+  };
+}
+
+/** §5.4 step 4: the models the first connect enables (≤ 6; OpenRouter none; local all). */
+function firstEnabled(
+  row: ConnectionRow,
+  local: boolean,
+  planned: readonly Planned[],
+): Set<string> {
+  if (row.brand === 'openrouter') return new Set();
+  if (local)
+    return new Set(planned.slice(0, PROVIDER_LIMITS.enabledModelsPerConnection).map((p) => p.id));
+  const rank = (p: Planned) => ENABLE_TIERS.indexOf(p.profile.tier);
+  const eligible = planned.filter(
+    (p) => p.found && p.profile.kind === 'chat' && rank(p) >= 0 && !p.profile.deprecated,
+  );
+  const sorted = eligible
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => rank(a.p) - rank(b.p) || a.i - b.i);
+  return new Set(sorted.slice(0, FIRST_CONNECT_ENABLE).map((x) => x.p.id));
+}
+
+function apply(
+  ctx: ProvidersContext,
+  tx: WriteTx,
+  row: ConnectionRow,
+  planned: readonly Planned[],
+  enable: ReadonlySet<string>,
+): SyncCounts {
+  const now = ctx.clock.now();
+  const existing = new Map(ctx.store.models(row.id).map((m) => [m.id, m] as const));
+  const insert = tx.conn.prepare(
+    `insert into models (id, connection_id, slug, catalogue_key, profile_json, profile_source,
+       enabled, available, price_rule_id, synced_at) values (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+  );
+  const update = tx.conn.prepare(
+    `update models set catalogue_key = ?, profile_json = ?, profile_source = ?, available = 1,
+       price_rule_id = ?, synced_at = ? where id = ?`,
+  );
+  const counts: SyncCounts = { added: 0, removed: 0, updated: 0 };
+  const listed = new Set<string>();
+  for (const p of planned) {
+    listed.add(p.id);
+    const old: ModelRow | undefined = existing.get(p.id);
+    if (!old) {
+      insert.run(
+        p.id,
+        row.id,
+        p.slug,
+        p.catalogueKey,
+        p.profileJson,
+        p.source,
+        enable.has(p.id) ? 1 : 0,
+        p.priceRuleId,
+        now,
+      );
+      counts.added++;
+      continue;
+    }
+    const same =
+      old.catalogue_key === p.catalogueKey &&
+      old.profile_json === p.profileJson &&
+      old.profile_source === p.source &&
+      old.price_rule_id === p.priceRuleId &&
+      old.available === 1;
+    if (same) continue;
+    update.run(p.catalogueKey, p.profileJson, p.source, p.priceRuleId, now, p.id);
+    counts.updated++;
+  }
+  const hide = tx.conn.prepare('update models set available = 0, synced_at = ? where id = ?');
+  for (const old of existing.values()) {
+    if (listed.has(old.id) || old.available === 0) continue;
+    hide.run(now, old.id);
+    counts.removed++;
+  }
+  return counts;
+}
+
+/**
+ * Lists the connection's models and projects them into `models`: new rows `enabled = 0` except
+ * on the first connect (`models_synced_at IS NULL`), rows no longer listed `available = 0`. A
+ * second run with the same inputs changes nothing and publishes nothing.
+ */
+export async function syncModels(
+  ctx: ProvidersContext,
+  connectionId: string,
+  principal: Principal,
+): Promise<CommandResult<SyncCounts>> {
+  const row = requireConnection(ctx, connectionId);
+  const target = targetOf(ctx, row);
+  const local = target.credentialKind === 'local';
+  const listing = await ctx.net.listModels(target, { timeoutMs: LIST_TIMEOUT_MS });
+  if (local) ctx.boot.localAnswered.set(row.id, true);
+  const seen = new Set<string>();
+  const unique = listing.filter((l) => !seen.has(l.slug) && seen.add(l.slug));
+  const capped = unique.slice(0, PROVIDER_LIMITS.listedModelsPerConnection);
+  return ctx.db.write((tx) => {
+    const fresh = requireConnection(ctx, connectionId);
+    const planned = capped.map((l) => plan(ctx, fresh, local, l));
+    const first = fresh.models_synced_at === null;
+    const enable = first ? firstEnabled(fresh, local, planned) : new Set<string>();
+    const counts = apply(ctx, tx, fresh, planned, enable);
+    tx.conn
+      .prepare('update provider_connections set models_synced_at = ? where id = ?')
+      .run(ctx.clock.now(), fresh.id);
+    if (first && statusOf(ctx, fresh.id) === 'connected') {
+      ctx.defaults.onFirstConnected(tx, fresh.id, principal);
+    }
+    const changed = counts.added + counts.removed + counts.updated > 0;
+    if (!changed) return { value: counts, changeSeq: ctx.feed.head() };
+    emitAfterCommit(ctx, tx, 'provider.models_synced', { providerId: fresh.id, ...counts });
+    return { value: counts, changeSeq: ctx.feed.append(tx, [providersChange(fresh.id)]) };
+  });
+}
