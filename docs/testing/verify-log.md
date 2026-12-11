@@ -1,6 +1,5 @@
 # Verification log
 
-<<<<<<< HEAD
 One entry per verification marker checked (L28 §1, §5.9 item 7): marker, document and line,
 evidence, result. Newest milestone first.
 
@@ -53,12 +52,11 @@ thinkingLevel } } }` (Gemini 3) or `thinkingBudget` (2.5); xAI `{ xai: { reasoni
 - **Result:** those three are in the file with `effectiveFrom` 2026-12-11. ChatGPT, Copilot and
   SuperGrok list prices could not be checked from this environment, so they are left out (L04 §2.8
   as edited: no guessed price).
-=======
-One entry per verification marker checked (L28 §1, §5.9 item 7): the marker, the document and
-line it sits on, the evidence, and the result. "Verified (package)" means checked against the
-pinned AI SDK package source and exercised by a test through provider-net's funnel against the
-fake provider server; it says what Koda sends and parses, not what a vendor answers today. Items
-that need a live vendor stay open until the opt-in smoke run (L28 §5.8, `pnpm test:smoke`).
+  One entry per verification marker checked (L28 §1, §5.9 item 7): the marker, the document and
+  line it sits on, the evidence, and the result. "Verified (package)" means checked against the
+  pinned AI SDK package source and exercised by a test through provider-net's funnel against the
+  fake provider server; it says what Koda sends and parses, not what a vendor answers today. Items
+  that need a live vendor stay open until the opt-in smoke run (L28 §5.8, `pnpm test:smoke`).
 
 ## M2 — package D (provider-net)
 
@@ -73,4 +71,3 @@ Items of `docs/plan/m2-work-breakdown.md` §5.4. Checked 2026-12-11 on the pins 
 | 6   | OpenRouter `usage.cost`; `/api/v1/key` fields                           | L04 line 760; L21 §5.3 step 4a           | `@openrouter/ai-sdk-provider` 3.1.0 parses `usage.cost` into `providerMetadata.openrouter.usage.cost` (dist `index.js` OpenRouterProviderMetadataSchema); provider-net requests usage accounting (`usage: { include: true }`) and stores it as `providerCostMicro` (`one-shot.test.ts`, L21 AC 5). `/api/v1/key` read as `data.limit` (nullable), `data.usage`, `data.limit_reset` (nullable) (`local.test.ts`).                                                                                                        | `usage.cost` verified (package); `/key` fields live check open (smoke)    |
 | 7   | Ollama and LM Studio endpoints; Ollama OpenAI-compatible `think`        | L04 §5.7 line 568                        | `local.test.ts`, `listing.test.ts`: `/api/version`, `/api/tags`, `POST /api/show` (`capabilities`, `model_info.<arch>.context_length`), `POST /api/pull` NDJSON (`status`, `total`, `completed`, `error`), LM Studio `/api/v0/models` (`type`, `state`, `max_context_length`). `@ai-sdk/openai-compatible` passes unknown `providerOptions.ollama` keys into the body (dist `getArgs`), so `think` reaches Ollama's `/v1/chat/completions`; whether Ollama honours it there cannot be checked offline.                  | Adapter decided provisionally (L04 §5.7); `think` live check open (smoke) |
 | 8   | cache writes by TTL                                                     | L21 §5.2 line 262                        | `@ai-sdk/anthropic` 4.0.119 puts the raw `usage` (with `cache_creation.ephemeral_5m_input_tokens` / `ephemeral_1h_input_tokens`) in `providerMetadata.anthropic.usage`; `usage-map.ts` splits `cacheWriteTokens` by it, unknown TTL → 5m (`one-shot.test.ts` "splits Anthropic cache writes by TTL").                                                                                                                                                                                                                   | Verified (package)                                                        |
->>>>>>> worktree-agent-a24ecce4474092452
