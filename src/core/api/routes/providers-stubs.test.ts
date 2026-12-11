@@ -27,12 +27,23 @@ async function failure(call: Promise<unknown>) {
 }
 
 const PROVIDER_PATHS = Object.keys(meta).filter((p) => p.startsWith('providers.'));
+/** Package C's procedures, served by `core/model-policy` (`routes/model-policy.test.ts`). */
+const MODEL_POLICY_PATHS = [
+  'providers.defaults',
+  'providers.modelUsage',
+  'providers.setDefault',
+  'providers.setFallback',
+  'providers.setDefaultEffort',
+];
 
 describe('providers.* stubs', () => {
-  it('advertises none of the 27 procedures', async () => {
+  it('advertises none of the 27 procedures but the five of model-policy', async () => {
     expect(PROVIDER_PATHS).toHaveLength(27);
     const { hello } = await client.system.boot({});
-    expect(hello.capabilities.filter((c) => c.startsWith('providers.'))).toEqual([]);
+    const served = hello.capabilities
+      .filter((c) => c.startsWith('providers.'))
+      .map((c) => c.split('@')[0]);
+    expect(served.sort()).toEqual([...MODEL_POLICY_PATHS].sort());
   });
 
   it('answers rpc.not_found for queries and commands with valid input', async () => {
@@ -40,9 +51,7 @@ describe('providers.* stubs', () => {
       client.providers.list({}),
       client.providers.models({}),
       client.providers.catalogue({ brand: 'anthropic' }),
-      client.providers.defaults({}),
       client.providers.addConnection({ kind: 'custom', name: 'Mine' }),
-      client.providers.setDefaultEffort({ effort: 'high' }),
       client.providers.refreshCatalogue({}),
     ];
     for (const call of calls) expect((await failure(call)).code).toBe('rpc.not_found');

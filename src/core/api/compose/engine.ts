@@ -1,5 +1,10 @@
 import type { Agents } from '../../agents';
-import { createConversations, type ConversationsModule, type Jobs } from '../../engine';
+import {
+  createConversations,
+  type ConversationsModule,
+  type Jobs,
+  type ModelCheck,
+} from '../../engine';
 import { createInbox } from '../../inbox';
 import { createSearch } from '../../search';
 import type { Storage } from '../../storage';
@@ -28,7 +33,7 @@ function engineJobs(storage: Storage): Jobs {
 /** Step 5 of the M1 breakdown §2.5 (L06 M1): conversations over the agents directory. */
 export function buildConversations(
   k: Kernel,
-  deps: { agents: Agents; storage: Storage },
+  deps: { agents: Agents; storage: Storage; modelCheck: ModelCheck | undefined },
 ): ConversationsModule {
   const { directory } = deps.agents;
   return createConversations({
@@ -40,6 +45,8 @@ export function buildConversations(
     directory: { get: (agentId) => directory.get(agentId) ?? undefined },
     jobs: engineJobs(deps.storage),
     bus: { emit: (name, payload) => k.bus.emit(name, payload) },
+    // M2 step 6: L04's `model.unavailable` check, once providers gives model-policy a directory.
+    ...(deps.modelCheck ? { models: deps.modelCheck } : {}),
   });
 }
 

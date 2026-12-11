@@ -26,6 +26,7 @@ import { accessLoaders, idOf } from './compose/access';
 import { late } from './compose/late';
 import { bootProgressOf } from './compose/migrate-progress';
 import { buildAgents } from './compose/agents';
+import { buildModelPolicy, modelPolicyFacade } from './compose/model-policy';
 import { buildApi } from './compose/api';
 import { buildCoreObject } from './compose/core-object';
 import { buildConversations, buildSearch } from './compose/engine';
@@ -154,9 +155,20 @@ function compose(
   const secrets = buildSecrets(k, redactor);
   const storage = buildStorage(k, { secrets, search: searchLate });
   const settings = buildSettings(k, agentsLate, engineLate);
-  const agents = buildAgents(k, { secrets, settings, engine: engineLate });
+  // --- M2 step 6 (package C): model-policy, built before agents and the engine, which consume
+  // its `catalog` (`ModelCatalog`) and `modelCheck` (`ModelCheck`). Its access loader and facade
+  // are passed to the API below. `directory` is providers' `ProviderDirectory` once step 5
+  // (package B) lands; null until then (agents and the engine keep their M1 behaviour). ---
+  const modelPolicy = buildModelPolicy(k, { directory: null });
+  // --- end M2 step 6 ---
+  const agents = buildAgents(k, {
+    secrets,
+    settings,
+    engine: engineLate,
+    catalog: modelPolicy.catalog,
+  });
   agentsLate.set(agents);
-  const engine = buildConversations(k, { agents, storage });
+  const engine = buildConversations(k, { agents, storage, modelCheck: modelPolicy.modelCheck });
   engineLate.set(engine);
   const { search, inbox } = buildSearch(k, { agents, engine });
   searchLate.set(search);
@@ -172,9 +184,9 @@ function compose(
   // 5. providers (package B, `compose/providers.ts`): catalogue, provider-net, secrets, `Jobs`,
   //    `AgentModelRefs` from agents, `DefaultsHooks` from model-policy (late). Boot work (not in
   //    safe mode): seed brand rows, first discovery probe, OpenRouter poll, stale-sync.
-  // 6. model-policy (package C, `compose/model-policy.ts`): providers directory, catalogue
-  //    profiles, `AgentModelRefs`; then swap agents' `catalog: unknownModels` for its
-  //    `ModelCatalog` and inject `ModelCrossing` (agents) and `ModelCheck` (engine).
+  // 6. model-policy (package C, `compose/model-policy.ts`): built above, before agents (its
+  //    `ModelCatalog`, with the crossing rule) and the engine (its `ModelCheck`); providers' step 5
+  //    gives it the directory and calls its `hooks` (`DefaultsHooks`).
   // 7. api: the three facades below and the `providers.setDefault` access loader.
   // 8. storage: providers' `ImportSanitizer` contribution (L02 AC 41).
   // --- end M2 ---
@@ -192,7 +204,7 @@ function compose(
       // M2 step 7: replaced by the modules' facades as packages A, B and C land.
       catalogue: f?.catalogue,
       providers: f?.providers,
-      modelPolicy: f?.modelPolicy,
+      modelPolicy: f?.modelPolicy ?? modelPolicyFacade(modelPolicy),
     },
     settings,
     guards: {
@@ -202,9 +214,9 @@ function compose(
           const id = idOf(input);
           return Promise.resolve(id === undefined ? undefined : engine.service.updateAccessRow(id));
         },
-        // M2 step 7 (package C): model-policy's `DefaultsAccessRow` loader. Until it lands, no row
-        // is loaded and `setDefault`'s `accessFor` fails closed (`local-only`).
-        'providers.setDefault': () => Promise.resolve(undefined),
+        // M2 step 7 (package C): model-policy's `DefaultsAccessRow` (L04 §3, §5.9).
+        'providers.setDefault': (_path, input) =>
+          Promise.resolve(modelPolicy.accessLoader.load(input)),
       }),
       disk: storage.diskGuard,
     },
