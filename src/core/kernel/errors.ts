@@ -1,0 +1,51 @@
+import {
+  KodaError,
+  isKodaError,
+  type KodaErrorCode,
+  type KodaErrorOptions,
+} from '@koda/contracts/errors';
+
+export { KodaError, isKodaError };
+export type { KodaErrorCode, KodaErrorOptions };
+
+/** Shorthand for `new KodaError(code, options)`. */
+export function kodaError(code: KodaErrorCode, options?: KodaErrorOptions): KodaError {
+  return new KodaError(code, options);
+}
+
+/**
+ * Wraps anything thrown inside the Core into a `KodaError`. Non-Koda errors become
+ * `core.internal`; their text goes to `detail` (developer-only) and the original is kept for logs.
+ */
+export function asKodaError(error: unknown): KodaError {
+  if (isKodaError(error)) return error;
+  const detail = error instanceof Error ? error.message : String(error);
+  return new KodaError('core.internal', { detail });
+}
+
+/** Process exit codes of the Core (L01 §5.13). */
+export const EXIT_CODES = {
+  clean: 0,
+  usage: 2,
+  datadirLocked: 3,
+  dbNewerThanApp: 4,
+  migrationFailed: 5,
+  internal: 70,
+} as const;
+
+export function exitCodeFor(error: KodaError): number {
+  switch (error.code) {
+    case 'core.invalid_config':
+      return EXIT_CODES.usage;
+    case 'core.datadir_locked':
+      return EXIT_CODES.datadirLocked;
+    case 'db.newer_than_app':
+      return EXIT_CODES.dbNewerThanApp;
+    case 'db.migration_failed':
+    case 'db.migration_tampered':
+    case 'storage.disk_full':
+      return EXIT_CODES.migrationFailed;
+    default:
+      return EXIT_CODES.internal;
+  }
+}
