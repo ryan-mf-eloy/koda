@@ -47,7 +47,9 @@ export function policyDirectoryOf(dir: ProviderDirectory): PolicyDirectory {
     models: (connectionId) => dir.models(connectionId).map(modelOf),
     credential(id) {
       const c = dir.credential(id);
-      return c ? { id: c.id, connectionId: c.connectionId, source: sourceOfKind(c.kind) } : undefined;
+      return c
+        ? { id: c.id, connectionId: c.connectionId, source: sourceOfKind(c.kind) }
+        : undefined;
     },
   };
 }

@@ -3,7 +3,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
 import { tempDir } from '../../kernel/testing';
 import { runVaultCli } from '../compose';
-import { startFakeProviderServer, type FakeProviderServer } from '../../../../test/fake-provider-http';
+import {
+  startFakeProviderServer,
+  type FakeProviderServer,
+} from '../../../../test/fake-provider-http';
 import { connectFakeOllama, createInProcessClient, fakeOsUser, openTestCore } from '../testing';
 import { accessLoaders, idOf } from './access';
 import { coreRestart } from './storage';

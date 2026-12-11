@@ -18,7 +18,7 @@ import type { Kernel } from './types';
  * applies the same limits the catalogue asks for (15 s, 25 MB decoded, no redirect, https only):
  * they are its own, so `timeoutMs` and `maxBytes` are not passed on.
  */
-export function catalogueFetchOf(net: Late<ProviderNet>): CatalogueFetch {
+export function catalogueFetchOf(net: Late<Pick<ProviderNet, 'fetchCatalogue'>>): CatalogueFetch {
   return {
     async fetchCatalogue(request) {
       const result = await net.get().fetchCatalogue({ etag: request.etag });
@@ -30,7 +30,7 @@ export function catalogueFetchOf(net: Late<ProviderNet>): CatalogueFetch {
 }
 
 /** Catalogue's read port onto the providers directory (the seeded brand rows, `models` rows). */
-export function modelDirectoryOf(providers: Late<Providers>): ModelDirectory {
+export function modelDirectoryOf(providers: Late<Pick<Providers, 'directory'>>): ModelDirectory {
   return {
     brandConnection(brand) {
       const row = providers

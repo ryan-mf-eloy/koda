@@ -33,7 +33,7 @@ function pullJobsOf(storage: Storage): PullJobs {
  * Providers' catalogue port over the catalogue module: the key of `provider/slug` (or an alias),
  * then its profile merged in L04 §5.3 order for the connection's brand (overrides included).
  */
-export function catalogueLookupOf(catalogue: CatalogueModule): CatalogueLookup {
+export function catalogueLookupOf(catalogue: Pick<CatalogueModule, 'catalogue'>): CatalogueLookup {
   return {
     lookup(catalogueProvider, slug, brand) {
       const catalogueKey = catalogue.catalogue.lookup(catalogueProvider, slug);
@@ -46,7 +46,7 @@ export function catalogueLookupOf(catalogue: CatalogueModule): CatalogueLookup {
   };
 }
 
-export function priceLookupOf(catalogue: CatalogueModule): PriceLookup {
+export function priceLookupOf(catalogue: Pick<CatalogueModule, 'priceRules'>): PriceLookup {
   return {
     current(catalogueKey) {
       const version = catalogue.priceRules.current(catalogueKey);
@@ -60,8 +60,7 @@ function defaultsHooksOf(policy: Late<ModelPolicyModule>): DefaultsHooks {
   return {
     onConnectionRemoved: (tx, id, principal) =>
       policy.get().hooks.onConnectionRemoved(tx, id, principal),
-    onFirstConnected: (tx, id, principal) =>
-      policy.get().hooks.onFirstConnected(tx, id, principal),
+    onFirstConnected: (tx, id, principal) => policy.get().hooks.onFirstConnected(tx, id, principal),
     onModelsWithdrawn: (tx, ids, principal) =>
       policy.get().hooks.onModelsWithdrawn(tx, ids, principal),
   };

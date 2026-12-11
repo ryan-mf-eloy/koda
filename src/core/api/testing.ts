@@ -144,12 +144,14 @@ export async function connectFakeOllama(
   name = 'Fake Ollama',
 ): Promise<{ providerId: string; modelId: string; modelIds: string[] }> {
   const p = client.providers;
-  const connection = (await p.addConnection({ kind: 'local', brand: 'ollama', name, baseUrl })).value;
+  const connection = (await p.addConnection({ kind: 'local', brand: 'ollama', name, baseUrl }))
+    .value;
   const credential = (
     await p.addCredential({ connectionId: connection.id, kind: 'local', label: 'Local' })
   ).value;
   const tested = (await p.test({ credentialId: credential.id })).value;
-  if (!tested.ok) throw new KodaError('core.internal', { detail: `test failed: ${tested.error.code}` });
+  if (!tested.ok)
+    throw new KodaError('core.internal', { detail: `test failed: ${tested.error.code}` });
   await p.syncModels({ connectionId: connection.id });
   const models = await p.models({ connectionId: connection.id, kind: 'chat', enabledOnly: true });
   const first = models[0];

@@ -1,6 +1,11 @@
 import type { CatalogueModule } from '../../catalogue';
 import type { Providers } from '../../providers';
-import { createUsageLedger, type LocalModels, type PriceRules, type UsageLedger } from '../../usage';
+import {
+  createUsageLedger,
+  type LocalModels,
+  type PriceRules,
+  type UsageLedger,
+} from '../../usage';
 import type { Late } from './late';
 import type { Kernel } from './types';
 
@@ -9,7 +14,10 @@ import type { Kernel } from './types';
  * resolves one to the other: a model without a row or a catalogue key is unpriced (`null`), as is
  * a draft's 1-token test (its model id is the bare slug).
  */
-export function priceRulesOf(catalogue: CatalogueModule, providers: Late<Providers>): PriceRules {
+export function priceRulesOf(
+  catalogue: Pick<CatalogueModule, 'priceRules'>,
+  providers: Late<Pick<Providers, 'directory'>>,
+): PriceRules {
   return {
     priceRuleAt(modelId, at) {
       const key = providers.get().directory.model(modelId)?.catalogueKey ?? null;
@@ -21,7 +29,7 @@ export function priceRulesOf(catalogue: CatalogueModule, providers: Late<Provide
 }
 
 /** A model is local when its connection's default credential is a local server (L04 §5.7). */
-export function localModelsOf(providers: Late<Providers>): LocalModels {
+export function localModelsOf(providers: Late<Pick<Providers, 'directory'>>): LocalModels {
   return {
     isLocal(modelId) {
       const { directory } = providers.get();

@@ -427,6 +427,58 @@ describe('import of a crafted archive (L02 §5.10, L03 §5.13; review M1 #3, #4)
     );
   });
 
+  it('L02 AC 41: an imported custom endpoint is named in the report; its key reference is dropped', async () => {
+    const zip = await exportWithSecrets();
+    const crafted = await rezip(
+      zip,
+      (items) => {
+        const db = items.find((x) => x.name === 'db/koda.db');
+        if (!db) throw new Error('no db');
+        patchDb(
+          db,
+          `insert into provider_connections (id, brand, name, base_url, created_at, updated_at)
+             values ('prv_01JF00000000000000000000AA', 'custom', 'LAN', 'http://10.0.0.7:8080/v1', 1, 1),
+                    ('bogus', 'custom', 'Bad', 'http://10.0.0.8/v1', 1, 1);
+           insert into provider_credentials (id, connection_id, kind, label, status, created_at, updated_at)
+             values ('crd_01JF00000000000000000000AA', 'prv_01JF00000000000000000000AA', 'api-key', 'K',
+                     'ok', 1, 1);`,
+        );
+      },
+      true,
+    );
+    const a = boot(data.path);
+    const { value: inspected } = await a.client.storage.inspectImport({ archive: grant(crafted) });
+    const { value } = await a.client.storage.import({
+      archiveId: inspected.archiveId,
+      confirm: 'replace',
+    });
+    expect(await finish(a.client, value.jobId)).toBe('done');
+    a.t.close();
+    const b = boot(data.path);
+    const report = await b.client.storage.lastImportReport({});
+    b.t.close();
+    // Only rows the report schema accepts are listed (a crafted id is not).
+    expect(report?.endpoints).toEqual([
+      { connectionId: 'prv_01JF00000000000000000000AA', baseUrl: 'http://10.0.0.7:8080/v1' },
+    ]);
+    expect(report?.disabled).toEqual(
+      expect.arrayContaining([
+        {
+          kind: 'provider_credential',
+          id: 'crd_01JF00000000000000000000AA',
+          labelKey: 'providers.import.credential_reset',
+        },
+      ]),
+    );
+    const conn = new Database(join(data.path, 'koda.db'), { readonly: true });
+    expect(
+      conn
+        .prepare("select status, secret_id from provider_credentials where id like 'crd_%'")
+        .get(),
+    ).toEqual({ status: 'untested', secret_id: null });
+    conn.close();
+  });
+
   it('a storage.export job not enqueued by this process from a redeemed grant does not run', async () => {
     boot(data.path).t.close();
     const jobId = kernel.ids.next('job');

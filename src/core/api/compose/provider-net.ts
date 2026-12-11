@@ -7,7 +7,7 @@ import type { Late } from './late';
 import type { Kernel } from './types';
 
 /** Catalogue's `Effort` as provider-net's mapper: an empty fragment sends nothing (`null`). */
-export function effortMapperOf(catalogue: CatalogueModule): EffortMapper {
+export function effortMapperOf(catalogue: Pick<CatalogueModule, 'effort'>): EffortMapper {
   return {
     resolve: (saved, efforts) => catalogue.effort.resolve(saved, efforts),
     native(profile, level) {
@@ -18,7 +18,9 @@ export function effortMapperOf(catalogue: CatalogueModule): EffortMapper {
 }
 
 /** Hosts of the user-configured base URLs as stored (the user part of the egress allow-list). */
-export function userHostsOf(providers: Late<Providers>): { hosts(): readonly string[] } {
+export function userHostsOf(providers: Late<Pick<Providers, 'userBaseUrls'>>): {
+  hosts(): readonly string[];
+} {
   return {
     hosts: () =>
       providers

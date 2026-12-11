@@ -76,9 +76,7 @@ export function providerNetOf(net: NetPeer): ProviderNet {
       const fallback = options.fallback;
       const oneTokenModel: ModelTarget | undefined = fallback && {
         modelId:
-          target.connectionId === null
-            ? fallback.slug
-            : `${target.connectionId}:${fallback.slug}`,
+          target.connectionId === null ? fallback.slug : `${target.connectionId}:${fallback.slug}`,
         slug: fallback.slug,
         profile: fallback.profile,
         connection,
@@ -113,7 +111,11 @@ export function providerNetOf(net: NetPeer): ProviderNet {
     },
     async discoverLocal() {
       const servers = await net.discoverLocal();
-      return servers.map((s) => ({ server: s.server, baseUrl: s.baseUrl, models: s.models.length }));
+      return servers.map((s) => ({
+        server: s.server,
+        baseUrl: s.baseUrl,
+        models: s.models.length,
+      }));
     },
     pull(target, slug, onProgress, signal) {
       return net.pull(connectionOf(target), slug, {
