@@ -1,0 +1,96 @@
+import { InboxItemSchema, type InboxFilter, type InboxItem } from '@koda/contracts/entities/inbox';
+import { MessageParamsSchema } from '@koda/contracts/schemas/error';
+import { keyText, rawText, type Text } from '@koda/contracts/text';
+import { KodaError, toIso } from '../kernel';
+
+/** `inbox_items` rows (L25 §2.2) and the SQL shared by the queries and commands. */
+
+export interface InboxRow {
+  id: string;
+  kind: string;
+  variant: string | null;
+  title_key: string;
+  title_params: string;
+  body_key: string | null;
+  body_params: string;
+  body_text: string | null;
+  detail: string | null;
+  agent_id: string | null;
+  href: string;
+  source: string | null;
+  count: number;
+  at: number;
+  read_at: number | null;
+  snoozed_until: number | null;
+}
+
+export const INBOX_COLUMNS = `id, kind, variant, title_key, title_params, body_key, body_params,
+  body_text, detail, agent_id, href, source, count, at, read_at, snoozed_until`;
+
+/** Visible in lists and counts: not snoozed now (a woken item keeps its past `snoozed_until`). */
+export const AWAKE = '(snoozed_until is null or snoozed_until <= @now)';
+
+/**
+ * A `decision` still waiting on the user cannot be marked read (L25 §4.1). The needs-you projection
+ * that defines "pending" is M7's; until then a decision is pending while it has a `needs_you_key`
+ * and no `resolved_option_id`.
+ */
+export const NOT_PENDING_DECISION =
+  "not (kind = 'decision' and needs_you_key is not null and resolved_option_id is null)";
+
+/**
+ * Kinds per filter (L25 §5.4). `needs-you` is the needs-you projection plus unread `review` items;
+ * the projection arrives at M7, so at M1 it is `decision` and `review`, which is also what the
+ * renderer's `unreadCounts` counts (AC 10). `notice` items appear under `all` only.
+ */
+export const FILTER_KINDS: Record<Exclude<InboxFilter, 'all'>, readonly string[]> = {
+  'needs-you': ['decision', 'review'],
+  mentions: ['mention'],
+  finished: ['finished', 'automation'],
+  failed: ['failed'],
+};
+
+export function filterSql(filter: InboxFilter): string {
+  if (filter === 'all') return '1 = 1';
+  return `kind in (${FILTER_KINDS[filter].map((kind) => `'${kind}'`).join(', ')})`;
+}
+
+/** L25 §5.4 urgency, lower first, for unread items. */
+export const URGENCY_SQL = `case kind when 'decision' then 0 when 'failed' then 1
+  when 'review' then 2 when 'mention' then 3 when 'finished' then 4 when 'automation' then 5
+  else 6 end`;
+
+function params(json: string) {
+  const parsed = MessageParamsSchema.safeParse(JSON.parse(json));
+  return parsed.success ? parsed.data : undefined;
+}
+
+function bodyOf(row: InboxRow): Text | null {
+  if (row.body_key !== null) return keyText(row.body_key, params(row.body_params));
+  if (row.body_text !== null) return rawText(row.body_text);
+  return null;
+}
+
+export function toInboxItem(row: InboxRow, now: number): InboxItem {
+  const parsed = InboxItemSchema.safeParse({
+    id: row.id,
+    kind: row.kind,
+    ...(row.variant === null ? {} : { variant: row.variant }),
+    title: keyText(row.title_key, params(row.title_params)),
+    body: bodyOf(row),
+    ...(row.detail === null ? {} : { detail: row.detail }),
+    ...(row.agent_id === null ? {} : { agentId: row.agent_id }),
+    href: row.href,
+    ...(row.source === null ? {} : { source: row.source }),
+    count: row.count,
+    at: toIso(row.at),
+    read: row.read_at !== null,
+    ...(row.snoozed_until !== null && row.snoozed_until > now
+      ? { snoozedUntil: toIso(row.snoozed_until) }
+      : {}),
+  });
+  if (!parsed.success) {
+    throw new KodaError('core.internal', { detail: `inbox row ${row.id} is invalid` });
+  }
+  return parsed.data;
+}
