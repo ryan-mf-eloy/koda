@@ -24,13 +24,17 @@ export function isAsyncIterator(value: unknown): value is AsyncIterator<unknown>
 }
 
 /**
- * The stream's iterator, releasing its registry slot when it finishes. `return()` aborts the
+ * The stream's iterator, releasing its registry slot when it finishes. A failure of `next()` goes
+ * through `wire`, so a stream's error keeps its code on every transport (oRPC sends any other
+ * error of an event iterator as `INTERNAL_SERVER_ERROR`). `return()` aborts the
  * stream's signal first, so a generator suspended on an event wakes up and ends (an async
  * generator queues `return()` behind a pending `next()`).
  */
 export function releasing(
   inner: AsyncIterator<unknown>,
   handle: StreamHandle,
+  /** Maps a failure of `next()` to what crosses the wire (the call's error mapping). */
+  wire: (error: unknown) => unknown = (error) => error,
 ): AsyncIterator<unknown> & AsyncIterable<unknown> {
   const finish = (): void => handle.release();
   return {
@@ -41,7 +45,7 @@ export function releasing(
         return result;
       } catch (error) {
         finish();
-        throw error;
+        throw wire(error);
       }
     },
     async return(value?: unknown) {

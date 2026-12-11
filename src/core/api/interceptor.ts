@@ -208,7 +208,13 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
           handle.release();
           return result;
         }
-        return releasing(result, handle);
+        const sensitive = meta.sensitive === true;
+        return releasing(result, handle, (error) => {
+          const koda = toKoda(error);
+          if (koda.code === 'core.internal')
+            deps.logger.error('rpc stream failed', { procedure, ...(sensitive ? {} : { error }) });
+          return toWireError(sensitive ? withoutDetail(koda) : koda);
+        });
       }
       return result;
     } catch (error) {

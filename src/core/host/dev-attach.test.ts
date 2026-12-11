@@ -153,6 +153,27 @@ describe('dev attach server', () => {
     socket.close();
   });
 
+  it('L01 §3.7: a stream that fails on its first frame keeps its code over the socket', async () => {
+    const { layout, url } = await start();
+    const socket = await connect(url);
+    socket.send(readFileSync(layout.devAttachToken, 'utf8'));
+    const client = clientOf(socket);
+    const codeOf = async (open: () => Promise<AsyncIterator<unknown>>) => {
+      try {
+        await (await open()).next();
+        return 'ok';
+      } catch (error) {
+        return (error as { code?: unknown; data?: { code?: unknown } }).code;
+      }
+    };
+    const missing = 'job_01JF0000000000000000000099';
+    expect(await codeOf(() => client.providers.pullProgress({ jobId: missing }))).toBe(
+      'rpc.not_found',
+    );
+    expect(await codeOf(() => client.jobs.watch({ jobId: missing }))).toBe('rpc.not_found');
+    socket.close();
+  });
+
   it('L01 §3.5: stores client.connected and client.disconnected with kind dev-attach', async () => {
     const { opened, layout, url } = await start();
     const socket = await connect(url);
