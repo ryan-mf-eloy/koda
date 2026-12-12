@@ -3,10 +3,12 @@ import type {
   SecretKind,
   SecretOwnerKind,
   SecretRef,
+  SecureFormField,
   TrustedFolder,
   VaultState,
   VaultStatus,
 } from '@koda/contracts/entities/vault';
+import type { Id } from '@koda/contracts/ids';
 import type { BridgeParams, BridgeResult, CoreToMainMethod } from '@koda/contracts/host-bridge';
 import type { Principal } from '@koda/contracts/principal';
 import type { KodaInputs, KodaOutputs } from '@koda/contracts/rpc';
@@ -254,4 +256,32 @@ export interface AuditLog {
     items: AuditRow[];
     nextCursor: string | null;
   };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Offered: agent-origin Secure Forms (L03 §5.4 "Agent forms"; consumed by L08 `request_secret`)
+
+export interface AgentFormRequest {
+  agentId: string;
+  conversationId: string;
+  runId: string;
+  /** The exact origin the value may be sent to (`https://api.example.com`). */
+  origin: string;
+  /** The agent's name for the secret (the stored label). */
+  name: string;
+}
+
+export type AgentFormOutcome =
+  { state: 'submitted'; ref: SecretRef } | { state: 'expired' | 'cancelled' };
+
+/**
+ * The only way a module outside `core/secrets` touches an agent form: it opens one in its own
+ * transaction and waits for the outcome. Submitting binds the value to the requesting agent and
+ * the target origin in the submit's transaction (§5.4 step 4); no caller writes `secrets` or
+ * `secure_forms`.
+ */
+export interface AgentForms {
+  open(tx: WriteTx, request: AgentFormRequest): { id: Id<'sfm'>; field: SecureFormField };
+  /** Resolves once the person submits, the form expires, or `signal` stops the run. */
+  wait(id: Id<'sfm'>, signal: AbortSignal): Promise<AgentFormOutcome>;
 }

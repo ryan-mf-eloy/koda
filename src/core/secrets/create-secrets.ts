@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { ExternalUrlSource } from '@koda/contracts/security/external-url';
 import type { ChangeFeed, Db, EventStore, KernelMeta } from '../db';
 import type { CancelTimer, Clock, IdGenerator, Logger } from '../kernel';
+import { createAgentForms } from './agent-forms';
 import { createSecretsApi } from './api';
 import { createAuditLog } from './audit-log';
 import { buildChildEnv, type ChildEnvOptions } from './child-env';
@@ -11,6 +12,7 @@ import { createExternalOpener } from './external-url';
 import { createFolderTrust } from './folder-trust';
 import { createPathGrants } from './path-grants';
 import type {
+  AgentForms,
   AuditLog,
   FolderTrust,
   PathGrants,
@@ -81,6 +83,8 @@ export interface Secrets {
   coveredRows: CoveredRows;
   /** The row MAC: protocol, overlay, load, integrity surface, reader and import sanitizer. */
   rowMac: RowMac;
+  /** Agent-origin Secure Forms (L03 §5.4), consumed by L08 `request_secret`. */
+  agentForms: AgentForms;
   close(): void;
 }
 
@@ -138,6 +142,14 @@ export function createSecrets(deps: SecretsDeps): Secrets {
   const storeDeps = { db, feed, clock, ids, emit, vault, cipher, redactor };
   const store = createSecretStore(storeDeps);
   const forms = createSecureForms(storeDeps);
+  const agentForms = createAgentForms({
+    db,
+    feed,
+    clock,
+    ids,
+    emit,
+    onFormChanged: forms.onFormChanged,
+  });
   const reveal = createSecretReveal({
     db,
     feed,
@@ -214,6 +226,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     childEnv: (options) => buildChildEnv({ ...options, redactor }),
     coveredRows,
     rowMac,
+    agentForms,
     close() {
       cancelSweep?.();
       rowMac.close();

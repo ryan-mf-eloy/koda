@@ -5,6 +5,7 @@
  * the overlay, the sealing steps and the integrity surface.
  */
 export { createSecrets, PRIME_AT_UNLOCK, type Secrets, type SecretsDeps } from './create-secrets';
+export { AGENT_FORM_FIELD, AGENT_FORM_PURPOSE } from './agent-forms';
 export { bridgeKeyWrapper } from './bridge-key-wrapper';
 export { createRedactor } from './redactor';
 export { redactingLogger } from './redacting-logger';
@@ -30,6 +31,7 @@ export {
   createCoveredRows,
   canonicalRow,
   keyOf,
+  narrowerOf,
   tablesWithMac,
   type CoveredRows,
 } from './covered-rows';

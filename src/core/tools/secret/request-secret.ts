@@ -4,7 +4,7 @@ import type { Db } from '../../db';
 import { KodaError } from '../../kernel';
 import type { SessionEventSink } from '../ui/deps';
 import type { NativeToolSpec } from '../ui/spec';
-import type { AgentForms } from './agent-forms';
+import type { AgentForms } from '../../secrets';
 
 /**
  * `request_secret { name, purpose, host }` (L08 §5.10, L03 §5.4): asks the person for a secret in

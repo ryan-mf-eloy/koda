@@ -7,7 +7,6 @@ import { KodaError } from '../../kernel';
 import { createRedactor, createSecrets, redactingLogger, type Secrets } from '../../secrets';
 import { registered } from '../ui/spec';
 import { fakeCtx, recordingEvents, seedRun, type RecordedEvent } from '../ui/testing';
-import { createAgentForms } from './agent-forms';
 import { originOfHost, requestSecretTool } from './request-secret';
 
 const VALUE = 'ghp_AGENTFORMVALUE0123456789abcdefXYZ';
@@ -18,15 +17,7 @@ let secrets: Secrets;
 let events: RecordedEvent[];
 
 function build() {
-  const store = createEventStore({ db: t.db, clock: t.clock, ids: t.ids });
-  const forms = createAgentForms({
-    db: t.db,
-    feed: t.feed,
-    clock: t.clock,
-    ids: t.ids,
-    bus: t.bus,
-    events: store,
-  });
+  const forms = secrets.agentForms;
   const sink = recordingEvents();
   events = sink.events;
   return requestSecretTool({ db: t.db, forms, events: sink });
@@ -168,6 +159,29 @@ describe('request_secret (L08 §5.10, L03 §5.4 agent forms)', () => {
     expect(resolveCode(ref, { agentId: 'agt_1', targetOrigin: 'https://api.github.com' })).toBe(
       'ok',
     );
+  });
+
+  it('L03 §5.4 step 4: the submit itself binds the value to the agent and origin (no unowned window)', async () => {
+    const tool = build();
+    const { call, block } = await requested(tool);
+    const {
+      value: { refs },
+    } = await secrets.api.submitForm({ requestId: block.id, value: VALUE }, P);
+    const id = (refs.value ?? '').slice('secret://'.length);
+    // Read before the run's wait resumes: the binding committed with the submission.
+    expect(
+      t.db.conn
+        .prepare('select owner_kind, owner_id, allowed_origins from secrets where id = ?')
+        .get(id),
+    ).toEqual({
+      owner_kind: 'agent',
+      owner_id: 'agt_1',
+      allowed_origins: '["https://api.github.com"]',
+    });
+    expect(
+      t.db.conn.prepare('select claimed_by from secure_forms where id = ?').pluck().get(block.id),
+    ).toBe('agent:agt_1');
+    await expect(call).resolves.toMatchObject({ output: { secret_ref: refs.value } });
   });
 
   it('an unanswered form expires after 30 minutes and the run gets no ref', async () => {

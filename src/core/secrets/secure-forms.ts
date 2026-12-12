@@ -1,4 +1,5 @@
 import {
+  AllowedOriginsSchema,
   SECURE_FORM_TTL_MS,
   type SecretRef,
   type SecureFormField,
@@ -7,7 +8,7 @@ import type { Principal } from '@koda/contracts/principal';
 import type { KodaInputs, KodaOutputs } from '@koda/contracts/rpc';
 import { KodaError } from '../kernel';
 import { hintFor } from './crypto';
-import { vaultTopic } from './emit';
+import { distinctEntries, ownerTopic, vaultTopic } from './emit';
 import { createFormClaims } from './form-claims';
 import { expireInTx, fieldsOf, formPayload, isDue, type FormRow } from './form-rows';
 import { checkValueSize } from './secret-cipher';
@@ -15,13 +16,29 @@ import { REVEALABLE_KINDS, refOf } from './secret-rows';
 import type { StoreDeps } from './secret-store';
 
 /**
- * The Secure Form (L03 §4.2, §5.4), `ui` origin (agent forms need runs: M3). A form is created by
+ * The Secure Form (L03 §4.2, §5.4): `ui` forms, and the submit of agent forms (`agent-forms.ts`). A form is created by
  * an owner screen, answered once (`UPDATE … WHERE state = 'pending'`: first answer wins), and its
  * refs stay unowned until the owner command claims them. Unclaimed refs are deleted at expiry.
  */
 
+/** The owner an agent form's value is bound to at submit (§5.4 step 4), or `null` for `ui`. */
+function agentBinding(form: FormRow): { agentId: string; origins: string } | null {
+  if (form.origin !== 'agent') return null;
+  const agentId = form.agent_id ?? null;
+  const origins = AllowedOriginsSchema.safeParse(JSON.parse(form.target_origins ?? 'null'));
+  if (agentId === null || !origins.success || origins.data.length === 0) {
+    throw new KodaError('core.internal', { detail: 'agent form without its binding' });
+  }
+  return { agentId, origins: JSON.stringify(origins.data) };
+}
+
 export function createSecureForms(deps: StoreDeps) {
   const { db, feed, clock, emit, cipher, redactor } = deps;
+  const listeners = new Set<(formId: string) => void>();
+  const changed = (tx: { afterCommit(fn: () => void): void }, formId: string) =>
+    tx.afterCommit(() => {
+      for (const listener of [...listeners]) listener(formId);
+    });
   const byId = db.conn.prepare('select * from secure_forms where id = ?');
   const get = (id: string) => byId.get(id) as FormRow | undefined;
   /** Loads a form, expiring it first when its time has passed. */
@@ -32,6 +49,7 @@ export function createSecureForms(deps: StoreDeps) {
     db.write((tx) => {
       const entries = expireInTx(tx, row, redactor);
       if (entries.length > 0) feed.append(tx, entries);
+      changed(tx, row.id);
     });
     throw new KodaError('secure_form.expired');
   }
@@ -98,6 +116,7 @@ export function createSecureForms(deps: StoreDeps) {
     if (form.state === 'expired') throw new KodaError('secure_form.expired');
     if (form.state !== 'pending') throw new KodaError('secure_form.answered');
     const values = valuesFor(fieldsOf(form), input);
+    const binding = agentBinding(form);
     deps.vault.requireUnlocked();
     const now = clock.now();
     const refs: Record<string, SecretRef> = {};
@@ -109,9 +128,12 @@ export function createSecureForms(deps: StoreDeps) {
         )
         .run(now, form.id).changes;
       if (won === 0) throw new KodaError('secure_form.answered');
+      // An agent form's value is owned by the requesting agent and bound to the form's origins
+      // from its first write (§5.4 step 4): no unowned window, nothing outside L03 binds it.
       const insert = tx.conn.prepare(
         `insert into secrets (id, kind, label, hint, key_id, nonce, ciphertext, revealable,
-           created_at, updated_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           owner_kind, owner_id, requested_by_agent, allowed_origins, created_at, updated_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       );
       for (const [field, value] of values) {
         const id = deps.ids.next('sec');
@@ -127,6 +149,10 @@ export function createSecureForms(deps: StoreDeps) {
           sealed.nonce,
           sealed.ciphertext,
           revealable,
+          binding ? 'agent' : null,
+          binding?.agentId ?? null,
+          binding?.agentId ?? null,
+          binding?.origins ?? null,
           now,
           now,
         );
@@ -140,17 +166,22 @@ export function createSecureForms(deps: StoreDeps) {
             secretId: id,
             kind: field.secretKind,
             label: field.label,
-            ownerKind: null,
-            ownerId: null,
+            ownerKind: binding ? 'agent' : null,
+            ownerId: binding?.agentId ?? null,
           },
           { kind: 'secret', id },
         );
       }
       tx.conn
-        .prepare('update secure_forms set result_refs = ? where id = ?')
-        .run(JSON.stringify(refs), form.id);
+        .prepare('update secure_forms set result_refs = ?, claimed_by = ? where id = ?')
+        .run(JSON.stringify(refs), binding ? `agent:${binding.agentId}` : null, form.id);
       emit.emit(tx, 'secure_form.submitted', principal, formPayload(form));
-      return feed.append(tx, [vaultTopic(), ...created.map((c) => vaultTopic(c.id))]);
+      changed(tx, form.id);
+      const owner = binding ? [ownerTopic('agent', binding.agentId)] : [];
+      return feed.append(
+        tx,
+        distinctEntries([vaultTopic(), ...owner, ...created.map((c) => vaultTopic(c.id))]),
+      );
     });
     for (const c of created) redactor.addSecret(c.id, c.field.label, c.field.secretKind, c.value);
     return { value: { ok: true, refs }, changeSeq };
@@ -177,6 +208,7 @@ export function createSecureForms(deps: StoreDeps) {
         .run(clock.now(), form.id).changes;
       if (won === 0) throw new KodaError('secure_form.answered');
       emit.emit(tx, 'secure_form.cancelled', principal, formPayload(form));
+      changed(tx, form.id);
       return feed.head();
     });
     return { value: { ok: true }, changeSeq };
@@ -194,6 +226,7 @@ export function createSecureForms(deps: StoreDeps) {
     db.write((tx) => {
       const entries = due.flatMap((row) => expireInTx(tx, row, redactor));
       if (entries.length > 0) feed.append(tx, entries);
+      for (const row of due) changed(tx, row.id);
     });
     return due.length;
   }
@@ -207,6 +240,11 @@ export function createSecureForms(deps: StoreDeps) {
     bindUnbound: claims.bindUnbound,
     peek: claims.peek,
     sweep,
+    /** Form changes after their commit (agent forms wait on them, `agent-forms.ts`). */
+    onFormChanged(listener: (formId: string) => void): () => void {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
   };
 }
 
