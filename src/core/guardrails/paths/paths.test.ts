@@ -115,22 +115,27 @@ describe('path checks (L09 §5.9)', () => {
     expect(errorCode(() => checkScope(`${out}/file`, scope, 'write', true))).toBeNull();
   });
 
-  it('L09 AC 12: replacing a parent directory with a symlink between check and open aborts with guardrail.scope_race', () => {
-    const sub = join(out, 'sub');
-    mkdirSync(sub);
-    writeFileSync(join(sub, 'a.txt'), 'inside');
-    const elsewhere = join(dir.path, 'elsewhere');
-    mkdirSync(elsewhere);
-    writeFileSync(join(elsewhere, 'a.txt'), 'outside');
-    const target = resolve('sub/a.txt');
-    const swap = () => {
-      renameSync(sub, join(out, 'sub-old'));
-      symlinkSync(elsewhere, sub);
-    };
-    expect(errorCode(() => readChecked(target, fsOptions({ beforeOpen: swap })))).toBe(
-      'guardrail.scope_race',
-    );
-  });
+  // POSIX-only like AC 13: on Windows `checked-fs` refuses by design (`assertPosix`, a wiring
+  // error, `core.internal`). A Windows case for AC 12 belongs to the platform layer and is owed.
+  it.skipIf(CHECKED_FS_UNSUPPORTED)(
+    'L09 AC 12: replacing a parent directory with a symlink between check and open aborts with guardrail.scope_race',
+    () => {
+      const sub = join(out, 'sub');
+      mkdirSync(sub);
+      writeFileSync(join(sub, 'a.txt'), 'inside');
+      const elsewhere = join(dir.path, 'elsewhere');
+      mkdirSync(elsewhere);
+      writeFileSync(join(elsewhere, 'a.txt'), 'outside');
+      const target = resolve('sub/a.txt');
+      const swap = () => {
+        renameSync(sub, join(out, 'sub-old'));
+        symlinkSync(elsewhere, sub);
+      };
+      expect(errorCode(() => readChecked(target, fsOptions({ beforeOpen: swap })))).toBe(
+        'guardrail.scope_race',
+      );
+    },
+  );
 
   it.skipIf(CHECKED_FS_UNSUPPORTED)(
     'L09 AC 13: writing a file with a second hard link outside scope leaves the outside link intact',
