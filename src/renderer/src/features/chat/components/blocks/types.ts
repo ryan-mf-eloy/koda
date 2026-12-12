@@ -6,6 +6,24 @@ export interface BlockContext {
   agentId?: string;
   /** The author's mascot: live rows (running tools, active plan steps) wait with its eyes. */
   mascot?: MascotSpec;
+  /** Present in a conversation: decisions and forms answer through the Core. */
+  answers?: BlockAnswers;
+}
+
+/**
+ * How decision and form blocks reach the Core (L06 §5.11.1): each answers through the one command
+ * its id names. They resolve `true` once the Core accepted the answer; the block then arrives
+ * resolved in the transcript. Absent, the blocks answer on their own (gallery, previews).
+ */
+export interface BlockAnswers {
+  decide: (blockId: string, optionId: string) => Promise<boolean>;
+  /** `values` leave through this call only: nothing keeps them (Secure Forms, L03 §5.4). */
+  submit: (
+    blockId: string,
+    values: Record<string, string | number | boolean | string[]>,
+  ) => Promise<boolean>;
+  /** False for a request the Core cannot take an answer for yet (an MCP elicitation, L15). */
+  canAnswer: (blockId: string) => boolean;
 }
 
 export type BlockOf<T extends MessageBlockType> = Extract<MessageBlock, { type: T }>;

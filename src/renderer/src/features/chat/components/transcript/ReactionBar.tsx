@@ -4,8 +4,7 @@ import { spring } from '@/design-system/tokens';
 import type { Message } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { useReducedMotion } from '@/shared/preferences';
-import { useChatStore } from '../model';
-import { useChat } from '../chat-context';
+import { reactTo } from '../model';
 
 export interface ReactionBarProps {
   message: Message;
@@ -15,8 +14,6 @@ export interface ReactionBarProps {
 /** Reaction pills under a message. Clicking toggles yours with a small spring pop. */
 export function ReactionBar({ message, align = 'start' }: ReactionBarProps) {
   const { t } = useTranslation('chat');
-  const { conversation } = useChat();
-  const toggle = useChatStore((state) => state.toggleReaction);
   const reduced = useReducedMotion();
   if (!message.reactions?.length) return null;
 
@@ -28,7 +25,7 @@ export function ReactionBar({ message, align = 'start' }: ReactionBarProps) {
           type="button"
           aria-pressed={reaction.mine}
           aria-label={t('reactions.label', { emoji: reaction.emoji, count: reaction.count })}
-          onClick={() => toggle(conversation.id, message.id, reaction.emoji)}
+          onClick={() => void reactTo(message.id, reaction.emoji, !reaction.mine)}
           initial={reduced ? false : { scale: 0.6, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           whileTap={reduced ? undefined : { scale: 0.88 }}

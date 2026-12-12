@@ -89,7 +89,11 @@
     "fixErrors_other": "Fill in {{count}} required fields.",
     "sent": "sent",
     "yes": "Yes",
-    "no": "No"
+    "no": "No",
+    "secretSent": "Sent securely",
+    "secureTo": "Sent only to",
+    "requestedBy": "requested by {{name}}",
+    "requestedByUnknown": "requested by an agent"
   },
   "entity": {
     "loading": "Loading…",
@@ -232,5 +236,11 @@
     "play": "Play video: {{title}}",
     "pause": "Pause",
     "replay": "Play again"
+  },
+  "remoteImage": {
+    "load": "Load image from {{host}}",
+    "once": "Load once",
+    "always": "Always load from {{host}}",
+    "alwaysShort": "Always load from this host"
   }
 }

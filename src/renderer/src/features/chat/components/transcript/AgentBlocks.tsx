@@ -1,9 +1,12 @@
 import type { Agent, Message } from '@/domain';
 import { cn } from '@/shared/lib/cn';
-import { useChatStore } from '../model';
-import { BlockRenderer } from '../blocks';
+import { answerDecision, canAnswer, submitForm } from '../model';
+import { BlockRenderer, type BlockAnswers } from '../blocks';
 import { useChat } from '../chat-context';
 import { StreamingText } from './StreamingText';
+
+/** Decisions and forms in the transcript answer through the Core, as the pending card does. */
+const answers: BlockAnswers = { decide: answerDecision, submit: submitForm, canAnswer };
 
 export interface AgentBlocksProps {
   message: Message;
@@ -15,9 +18,13 @@ export interface AgentBlocksProps {
 /** An agent message's blocks as open content (no bubble); streaming text gets a caret. */
 export function AgentBlocks({ message, agent, streaming, className }: AgentBlocksProps) {
   const { conversation } = useChat();
-  const updateBlock = useChatStore((state) => state.updateBlock);
   const lastIndex = message.blocks.length - 1;
-  const context = { conversationId: conversation.id, agentId: agent?.id, mascot: agent?.mascot };
+  const context = {
+    conversationId: conversation.id,
+    agentId: agent?.id,
+    mascot: agent?.mascot,
+    answers,
+  };
 
   return (
     <div className={cn('flex flex-col gap-3', className)}>
@@ -27,11 +34,7 @@ export function AgentBlocks({ message, agent, streaming, className }: AgentBlock
         }
         return (
           <div key={index} className="min-w-0">
-            <BlockRenderer
-              block={block}
-              context={context}
-              onChange={(next) => updateBlock(conversation.id, message.id, index, next)}
-            />
+            <BlockRenderer block={block} context={context} />
           </div>
         );
       })}

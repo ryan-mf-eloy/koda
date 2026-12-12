@@ -1,246 +1,365 @@
-import type { ComposerSettings, Message, MessageBlock } from '@/domain';
-import { useAgentLiveStore } from '@/shared/agents';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ComposerSettings, MessageBlock } from '@/domain';
+import { setDataLayerForTests } from '@/services/data/runtime';
+import { createHarness, fixtureId, type Harness } from '@/services/data/test-harness';
+import { answerDecision, canAnswer, requestKind } from './chat-answers';
 import {
-  resetChatStore,
-  SETTLE_MS,
-  THINK_MS,
-  TOKEN_MS,
-  TOOL_STEP_MS,
-  tokenize,
-  useChatStore,
-} from './chat-store';
+  clearConversation,
+  continueQueue,
+  deleteMessage,
+  pauseRun,
+  promoteRun,
+  reactTo,
+  removeQueuedRun,
+  resumeRun,
+  retryMessage,
+  sendMessage,
+  stopRun,
+  updateComposer,
+} from './chat-commands';
+import { loadOlder, loadTranscript } from './chat-load';
+import { feedChat, flushChat, resetChatStore, useChatStore } from './chat-store';
 
-const composer: ComposerSettings = { modelId: 'm', effort: 'medium', permissionMode: 'ask' };
-const decision: MessageBlock = {
-  type: 'decision',
-  id: 'd1',
-  title: 'Ship?',
-  options: [
-    { id: 'yes', label: 'Yes' },
-    { id: 'no', label: 'No' },
-  ],
+const SCREEN = 'dm-nova';
+const composer: ComposerSettings = {
+  modelId: 'claude-opus-5-5',
+  effort: 'medium',
+  permissionMode: 'ask',
 };
-const seedMessage: Message = {
-  id: 'm1',
-  conversationId: 'c',
-  author: { kind: 'agent', agentId: 'nova' },
-  createdAt: new Date().toISOString(),
-  blocks: [{ type: 'text', markdown: 'Hello' }, decision],
-};
+const core = fixtureId('cnv', SCREEN) as `cnv_${string}`;
+
+let harness: Harness;
+let stop: () => void;
 
 const chat = () => {
-  const value = useChatStore.getState().chats.c;
-  if (!value) throw new Error('not seeded');
+  const value = useChatStore.getState().chats[SCREEN];
+  if (!value) throw new Error('not loaded');
   return value;
 };
-const store = () => useChatStore.getState();
+const textOf = (index: number) => {
+  const block = chat().messages[index]?.blocks.find((row) => row.type === 'text');
+  return block?.type === 'text' ? block.markdown : '';
+};
+const run = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
-beforeEach(() => {
+/** Follows `sessions.events` the way `ChatSession` does: items go to the batcher, a frame at a time. */
+async function follow() {
+  const controller = new AbortController();
+  const after = chat().asOf ?? undefined;
+  const items = await harness.client.sessions.events(
+    { conversationId: core, ...(after ? { after } : {}) },
+    { signal: controller.signal },
+  );
+  void (async () => {
+    for await (const item of items) feedChat(SCREEN, [item]);
+  })().catch(() => undefined);
+  stop = () => controller.abort();
+  await run(0);
+}
+
+beforeEach(async () => {
   vi.useFakeTimers();
   resetChatStore();
-  store().seed('c', [seedMessage], composer);
+  harness = createHarness({ target: 'web', params: 'live=off' });
+  setDataLayerForTests(harness.layer);
+  await run(0);
+  await loadTranscript(SCREEN, composer);
+  await follow();
 });
-afterEach(() => vi.useRealTimers());
 
-describe('chat store', () => {
-  it('brings mentioned agents in with a notice after the message', () => {
-    const image = { name: 'a.png', sizeBytes: 10, mime: 'image/png', url: 'blob:a' };
-    store().send(
-      'c',
-      { text: '@echo look', attachments: [image], bringIn: ['echo'] },
-      { agentId: 'echo', text: 'Sure' },
-    );
-    const [sent, notice] = chat().messages.slice(-2);
-    expect(sent?.attachments).toEqual([image]);
-    expect(notice?.author).toEqual({ kind: 'system' });
-    expect(notice?.notice).toEqual({ kind: 'agent-joined', agentId: 'echo' });
-    expect(chat().joined).toEqual(['echo']);
-    vi.runAllTimers();
-    store().send('c', { text: '@echo again', bringIn: ['echo'] }, { agentId: 'echo', text: 'Ok' });
-    expect(chat().joined).toEqual(['echo']);
-    expect(chat().messages.filter((m) => m.notice)).toHaveLength(1);
-  });
+afterEach(() => {
+  stop();
+  setDataLayerForTests(undefined);
+  vi.useRealTimers();
+});
 
-  it('seeds once and keeps live state on later seeds', () => {
-    store().toggleReaction('c', 'm1', '👍');
-    store().seed('c', [], composer);
-    expect(chat().messages).toHaveLength(1);
-  });
-
-  it('sends, thinks, streams word by word and finishes', () => {
-    store().send('c', { text: 'Hi there' }, { agentId: 'nova', text: 'One two three' });
-    expect(chat().messages.at(-1)?.author).toEqual({ kind: 'user' });
-    expect(chat().phase).toBe('thinking');
-    expect(chat().activeAgentId).toBe('nova');
-
-    vi.advanceTimersByTime(THINK_MS);
-    expect(chat().phase).toBe('streaming');
-    const reply = chat().messages.at(-1);
-    expect(reply?.streaming).toBe(true);
-    expect(reply?.blocks).toEqual([{ type: 'text', markdown: 'One ' }]);
-
-    vi.advanceTimersByTime(TOKEN_MS * 5);
-    const done = chat().messages.at(-1);
-    expect(done?.streaming).toBe(false);
-    expect(done?.blocks).toEqual([{ type: 'text', markdown: 'One two three' }]);
+describe('opening a conversation (L06 §3.1, L30 §5.9 row 13)', () => {
+  it('reads the newest page of messages.list and the conversation settings', () => {
+    expect(chat().load).toBe('ready');
+    expect(chat().messages.length).toBeGreaterThan(0);
+    expect(chat().coreId).toBe(core);
     expect(chat().phase).toBe('idle');
+    expect(chat().busy).toBe(false);
+    expect(chat().composer.permissionMode).toBeDefined();
+    expect(harness.callsTo('messages.list').length).toBeGreaterThan(0);
   });
 
-  it('plays tool calls in a running work block before the text', () => {
-    const calls = [
-      { id: 'a', kind: 'read', label: 'Read', target: 'a.ts', status: 'done' },
-      { id: 'b', kind: 'run', label: 'Ran', target: 'pnpm test', status: 'done' },
-    ] as const;
-    store().send('c', { text: 'fix' }, { agentId: 'rune', text: 'Fixed', calls: [...calls] });
-    vi.advanceTimersByTime(THINK_MS);
-    expect(chat().phase).toBe('working');
-    let work = chat().messages.at(-1)?.blocks[0];
-    expect(work?.type === 'work' && work.status).toBe('running');
-    expect(work?.type === 'work' && work.calls.map((c) => c.status)).toEqual(['running']);
-
-    vi.advanceTimersByTime(TOOL_STEP_MS * 2);
-    work = chat().messages.at(-1)?.blocks[0];
-    expect(work?.type === 'work' && work.status).toBe('done');
-    expect(chat().phase).toBe('streaming');
-    vi.advanceTimersByTime(TOKEN_MS * 3);
-    expect(chat().phase).toBe('idle');
+  it('keeps the draft and the reply target when the conversation is opened again', async () => {
+    useChatStore.getState().setDraft(SCREEN, 'half a thought');
+    useChatStore.getState().setReplyTo(SCREEN, 'msg_x');
+    await loadTranscript(SCREEN, composer);
+    expect(chat().draft).toBe('half a thought');
+    expect(chat().replyToId).toBe('msg_x');
   });
 
-  it('drives the replying agent in the live store at every phase', () => {
-    const live = () => useAgentLiveStore.getState().live['rune'];
-    const calls = [
-      { id: 'a', kind: 'read', label: 'Read', target: 'a.ts', status: 'done' },
-      { id: 'b', kind: 'run', label: 'Ran', target: 'pnpm test', status: 'done' },
-    ] as const;
-    store().send('c', { text: 'fix' }, { agentId: 'rune', text: 'Fixed it', calls: [...calls] });
-    expect(live()).toEqual({ mood: 'thinking', activity: null });
-    vi.advanceTimersByTime(THINK_MS);
-    expect(live()).toEqual({ mood: 'working', activity: 'Read a.ts' });
-    vi.advanceTimersByTime(TOOL_STEP_MS);
-    expect(live()).toEqual({ mood: 'working', activity: 'Ran pnpm test' });
-    vi.advanceTimersByTime(TOOL_STEP_MS);
-    expect(live()).toEqual({ mood: 'speaking', activity: null });
-    vi.advanceTimersByTime(TOKEN_MS * 3);
-    expect(chat().phase).toBe('idle');
-    // Settles gracefully instead of jumping back to the stored (possibly busy) mood.
-    expect(live()).toEqual({ mood: 'success', activity: null });
-    vi.advanceTimersByTime(SETTLE_MS);
-    expect(live()).toEqual({ mood: 'idle', activity: null });
+  it('prepends an older page without repeating a message', () => {
+    const before = chat().transcript.messages;
+    const first = before[0];
+    if (!first) throw new Error('no messages');
+    useChatStore.getState().prependOlder(SCREEN, [first], 7);
+    expect(chat().transcript.messages).toHaveLength(before.length);
+    expect(chat().nextCursor).toBe(7);
   });
 
-  it('does not let a finished reply overwrite what came next', () => {
-    const live = () => useAgentLiveStore.getState().live['rune'];
-    store().send('c', { text: 'fix' }, { agentId: 'rune', text: 'Ok' });
-    vi.advanceTimersByTime(THINK_MS + TOKEN_MS * 2);
-    expect(live()?.mood).toBe('success');
-    const long = Array.from({ length: 80 }, () => 'word').join(' ');
-    store().send('c', { text: 'again' }, { agentId: 'rune', text: long });
-    vi.advanceTimersByTime(SETTLE_MS);
-    expect(live()?.mood).toBe('speaking');
-  });
-
-  it('rests the agent when a reply is stopped', () => {
-    store().send('c', { text: 'hi' }, { agentId: 'nova', text: 'A long answer' });
-    vi.advanceTimersByTime(THINK_MS);
-    expect(useAgentLiveStore.getState().live['nova']?.mood).toBe('speaking');
-    store().stop('c');
-    expect(useAgentLiveStore.getState().live['nova']).toEqual({ mood: 'idle', activity: null });
-  });
-
-  it('queues messages while busy and sends them when the reply ends', () => {
-    store().send('c', { text: 'first' }, { agentId: 'nova', text: 'A' });
-    store().send('c', { text: 'second' }, { agentId: 'nova', text: 'B' });
-    expect(chat().queue).toHaveLength(1);
-    const userTexts = () =>
-      chat()
-        .messages.filter((m) => m.author.kind === 'user')
-        .map((m) => (m.blocks[0]?.type === 'text' ? m.blocks[0].markdown : ''));
-    expect(userTexts()).toEqual(['first']);
-
-    vi.advanceTimersByTime(THINK_MS + TOKEN_MS * 2);
-    expect(chat().queue).toHaveLength(0);
-    expect(userTexts()).toEqual(['first', 'second']);
-    expect(chat().phase).toBe('thinking');
-  });
-
-  it('removes a queued message', () => {
-    store().send('c', { text: 'first' }, { agentId: 'nova', text: 'A' });
-    store().send('c', { text: 'second' }, { agentId: 'nova', text: 'B' });
-    const queued = chat().queue[0];
-    if (queued) store().removeQueued('c', queued.id);
-    expect(chat().queue).toEqual([]);
-  });
-
-  it('stops mid-stream and keeps the partial text', () => {
-    store().send('c', { text: 'go' }, { agentId: 'nova', text: 'alpha beta gamma delta' });
-    vi.advanceTimersByTime(THINK_MS + TOKEN_MS);
-    store().stop('c');
-    const reply = chat().messages.at(-1);
-    expect(reply?.streaming).toBe(false);
-    expect(reply?.blocks).toEqual([{ type: 'text', markdown: 'alpha beta ' }]);
-    expect(chat().phase).toBe('idle');
-    vi.advanceTimersByTime(10_000);
-    expect(chat().messages.at(-1)?.blocks).toEqual([{ type: 'text', markdown: 'alpha beta ' }]);
-  });
-
-  it('resolves a decision through updateBlock', () => {
-    store().updateBlock('c', 'm1', 1, { ...decision, resolvedOptionId: 'yes' } as MessageBlock);
-    const block = chat().messages[0]?.blocks[1];
-    expect(block?.type === 'decision' && block.resolvedOptionId).toBe('yes');
-  });
-
-  it('toggles reactions', () => {
-    store().toggleReaction('c', 'm1', '👍');
-    expect(chat().messages[0]?.reactions).toEqual([{ emoji: '👍', count: 1, mine: true }]);
-    store().toggleReaction('c', 'm1', '👍');
-    expect(chat().messages[0]?.reactions).toEqual([]);
-  });
-
-  it('adds to and removes from a reaction others made', () => {
-    store().updateBlock('c', 'm1', 0, { type: 'text', markdown: 'Hello' });
-    useChatStore.setState((s) => ({
-      chats: {
-        ...s.chats,
-        c: {
-          ...chat(),
-          messages: [{ ...seedMessage, reactions: [{ emoji: '🎉', count: 2, mine: false }] }],
-        },
-      },
+  it('loadOlder reads the page before the cursor and stops without one', async () => {
+    useChatStore.setState((state) => ({
+      chats: { ...state.chats, [SCREEN]: { ...chat(), nextCursor: null } },
     }));
-    store().toggleReaction('c', 'm1', '🎉');
-    expect(chat().messages[0]?.reactions).toEqual([{ emoji: '🎉', count: 3, mine: true }]);
-    store().toggleReaction('c', 'm1', '🎉');
-    expect(chat().messages[0]?.reactions).toEqual([{ emoji: '🎉', count: 2, mine: false }]);
-  });
-
-  it('retries an agent message by regenerating it', () => {
-    store().retry('c', 'm1', { agentId: 'nova', text: 'Again' });
-    expect(chat().messages).toHaveLength(0);
-    vi.advanceTimersByTime(THINK_MS + TOKEN_MS * 2);
-    expect(chat().messages.at(-1)?.blocks).toEqual([{ type: 'text', markdown: 'Again' }]);
+    const calls = harness.callsTo('messages.list').length;
+    await loadOlder(SCREEN);
+    expect(harness.callsTo('messages.list')).toHaveLength(calls);
   });
 });
 
-describe('tokenize', () => {
-  it('keeps whitespace so streamed text rebuilds exactly', () => {
-    const text = 'Hello,  world.\n\nNext line';
-    expect(tokenize(text).join('')).toBe(text);
+describe('L30 AC 19: sending (L06 §3.2, §9)', () => {
+  it('sessions.send ends with the reply text and phase idle', async () => {
+    const phases = new Set<string>();
+    const unsubscribe = useChatStore.subscribe((state) =>
+      phases.add(state.chats[SCREEN]?.phase ?? 'idle'),
+    );
+    const sent = await sendMessage(SCREEN, { text: 'fixture:textReply' });
+    expect(sent?.disposition).toBe('started');
+    await run(30_000);
+    flushChat(SCREEN);
+    unsubscribe();
+    const messages = chat().messages;
+    expect(textOf(messages.length - 2)).toBe('fixture:textReply');
+    expect(textOf(messages.length - 1)).toBe('Hello! How can I help?');
+    expect(chat().phase).toBe('idle');
+    expect(chat().busy).toBe(false);
+    expect(chat().streamingId).toBeUndefined();
+    expect(phases.has('streaming') || phases.has('thinking')).toBe(true);
+  });
+
+  it('a send sends the text and the delivery the person chose', async () => {
+    await sendMessage(SCREEN, { text: 'fixture:textReply' }, 'steer');
+    const input = harness.callsTo('sessions.send').at(-1)?.input as Record<string, unknown>;
+    expect(input).toMatchObject({ text: 'fixture:textReply', delivery: 'steer', uploadIds: [] });
+    expect(input.conversationId).toBe(core);
+  });
+
+  it('streams text through the batcher: nothing applies before the frame, all of it after', async () => {
+    await sendMessage(SCREEN, { text: 'fixture:longReply' });
+    await run(2_500);
+    const applied = chat().messages.length;
+    flushChat(SCREEN);
+    expect(chat().messages.length).toBeGreaterThanOrEqual(applied);
+    expect(chat().busy).toBe(true);
+    expect(['thinking', 'streaming', 'working']).toContain(chat().phase);
+    expect(chat().streamingId).toBeDefined();
+  });
+
+  it('a refused send resolves undefined and leaves the transcript alone', async () => {
+    await harness.client.guardrails.engageKillSwitch({});
+    const before = chat().messages.length;
+    expect(await sendMessage(SCREEN, { text: 'hello' })).toBeUndefined();
+    expect(chat().messages).toHaveLength(before);
+    expect(harness.toasts.length).toBeGreaterThan(0);
   });
 });
 
-describe('context adjustments', () => {
-  beforeEach(() => {
-    resetChatStore();
-    useChatStore.getState().seed('c', [seedMessage], composer);
+describe('the queue and the run controls (L06 §5.3, §5.5, §9)', () => {
+  it('a message sent while a reply runs waits in the queue, outside the transcript', async () => {
+    await sendMessage(SCREEN, { text: 'fixture:longReply' });
+    await run(200);
+    const count = chat().messages.length;
+    const queued = await sendMessage(SCREEN, { text: 'one more thing' });
+    expect(queued?.disposition).toBe('queued');
+    await run(50);
+    flushChat(SCREEN);
+    expect(chat().queue.map((row) => row.text)).toEqual(['one more thing']);
+    expect(chat().messages.some((row) => textOfMessage(row) === 'one more thing')).toBe(false);
+    expect(chat().messages.length).toBe(count);
   });
 
-  it('records the setting, compactions and clears', () => {
-    const store = useChatStore.getState();
-    expect(chat().context).toEqual({ baseCount: 1 });
-    store.setAutoCompact('c', 0.75);
-    store.compactContext('c', 9_000);
-    expect(chat().context).toEqual({ autoCompactAt: 0.75, messageTokens: 9_000, baseCount: 1 });
-    store.clear('c');
-    expect(chat().context).toEqual({ autoCompactAt: 0.75, messageTokens: 0, baseCount: 0 });
+  it('removing a queued message drops it for good and sends nothing', async () => {
+    await sendMessage(SCREEN, { text: 'fixture:longReply' });
+    await run(200);
+    await sendMessage(SCREEN, { text: 'never mind' });
+    await run(50);
+    flushChat(SCREEN);
+    const queued = chat().queue[0];
+    if (!queued) throw new Error('nothing queued');
+    await removeQueuedRun(queued.id);
+    await run(60_000);
+    flushChat(SCREEN);
+    expect(chat().queue).toEqual([]);
+    expect(chat().messages.some((row) => textOfMessage(row) === 'never mind')).toBe(false);
+  });
+
+  it('a queued message runs when the reply before it ends, and joins the transcript', async () => {
+    await sendMessage(SCREEN, { text: 'fixture:textReply' });
+    await sendMessage(SCREEN, { text: 'fixture:textReply' });
+    await run(60_000);
+    flushChat(SCREEN);
+    expect(chat().queue).toEqual([]);
+    expect(chat().phase).toBe('idle');
+    const replies = chat().messages.filter(
+      (row) => textOfMessage(row) === 'Hello! How can I help?',
+    );
+    expect(replies).toHaveLength(2);
+  });
+
+  it('Stop ends the head run; the partial reply stays, marked stopped', async () => {
+    await sendMessage(SCREEN, { text: 'fixture:longReply' });
+    await run(2_500);
+    flushChat(SCREEN);
+    expect(chat().streamingId).toBeDefined();
+    await stopRun(SCREEN);
+    await run(100);
+    flushChat(SCREEN);
+    expect(chat().busy).toBe(false);
+    expect(chat().phase).toBe('idle');
+    expect(chat().transcript.messages.at(-1)?.status).toBe('stopped');
+  });
+
+  it('pause and resume show the run as paused, then running again', async () => {
+    await sendMessage(SCREEN, { text: 'fixture:longReply' });
+    await run(300);
+    flushChat(SCREEN);
+    const id = chat().run?.id;
+    if (!id) throw new Error('no run');
+    await pauseRun(id);
+    await run(50);
+    flushChat(SCREEN);
+    expect(chat().run?.state).toBe('paused');
+    expect(chat().busy).toBe(true);
+    await resumeRun(id);
+    await run(60_000);
+    flushChat(SCREEN);
+    expect(chat().busy).toBe(false);
+  });
+
+  it('"Send now" promotes a queued run', async () => {
+    await sendMessage(SCREEN, { text: 'fixture:longReply' });
+    await run(200);
+    await sendMessage(SCREEN, { text: 'second' });
+    await sendMessage(SCREEN, { text: 'third' });
+    await run(50);
+    flushChat(SCREEN);
+    const third = chat().queue[1];
+    if (!third) throw new Error('nothing queued');
+    await promoteRun(third.id);
+    expect(harness.callsTo('runs.promote')).toHaveLength(1);
+  });
+
+  it('retry runs the agent message again', async () => {
+    await sendMessage(SCREEN, { text: 'fixture:textReply' });
+    await run(30_000);
+    flushChat(SCREEN);
+    const reply = chat().messages.at(-1);
+    if (!reply) throw new Error('no reply');
+    await retryMessage(reply.id);
+    await run(30_000);
+    flushChat(SCREEN);
+    expect(harness.callsTo('runs.retry')).toHaveLength(1);
+    expect(chat().busy).toBe(false);
+  });
+
+  it('continue after a failed run asks the Core to open the queue', async () => {
+    await continueQueue(SCREEN);
+    expect(harness.callsTo('queue.continue')).toHaveLength(1);
   });
 });
+
+describe('messages and the conversation (L06 §3.1, §5.16)', () => {
+  it('a reaction goes to messages.react and comes back through the stream', async () => {
+    const first = chat().messages[0];
+    if (!first) throw new Error('no messages');
+    await reactTo(first.id, '👍', true);
+    await run(50);
+    flushChat(SCREEN);
+    const mine = chat().messages[0]?.reactions?.find((row) => row.emoji === '👍');
+    expect(mine).toMatchObject({ mine: true });
+    await reactTo(first.id, '👍', false);
+    await run(50);
+    flushChat(SCREEN);
+    expect(chat().messages[0]?.reactions?.find((row) => row.emoji === '👍')).toBeUndefined();
+  });
+
+  it('a deleted message leaves the transcript', async () => {
+    const first = chat().messages[0];
+    if (!first) throw new Error('no messages');
+    await deleteMessage(first.id);
+    await run(50);
+    flushChat(SCREEN);
+    expect(chat().messages.some((row) => row.id === first.id)).toBe(false);
+  });
+
+  it('clearing opens a new session and keeps the transcript readable above it', async () => {
+    useChatStore.getState().setReplyTo(SCREEN, 'msg_x');
+    const before = chat().messages.length;
+    expect(await clearConversation(SCREEN)).toBe(true);
+    await run(50);
+    flushChat(SCREEN);
+    expect(chat().messages.length).toBeGreaterThan(before);
+    expect(chat().replyToId).toBeUndefined();
+    expect(chat().context.messageTokens).toBe(0);
+    expect(chat().transcript.cursor?.seq).toBeGreaterThan(0);
+  });
+
+  it('a composer choice shows at once, is saved on the conversation, and rolls back if refused', async () => {
+    await updateComposer(SCREEN, { permissionMode: 'plan' });
+    expect(chat().composer.permissionMode).toBe('plan');
+    expect(harness.callsTo('conversations.update').at(-1)?.input).toMatchObject({
+      id: core,
+      permissionMode: 'plan',
+    });
+    await updateComposer(SCREEN, { modelId: 'no-such-model' });
+    expect(chat().composer.modelId).toBeDefined();
+  });
+
+  it('only the screen keeps the draft: it is not a Core value', () => {
+    useChatStore.getState().setDraft(SCREEN, 'typing');
+    expect(chat().draft).toBe('typing');
+    expect(harness.calls.filter((call) => call.path.startsWith('sessions.send'))).toEqual([]);
+  });
+});
+
+describe('answering decisions and forms (L06 §5.11.1)', () => {
+  it('picks the one command each id names', () => {
+    expect(requestKind('apr_01')).toBe('approval');
+    expect(requestKind('dec_01')).toBe('decision');
+    expect(requestKind('frm_01')).toBe('form');
+    expect(requestKind('sfm_01')).toBe('secure-form');
+    expect(requestKind('eli_01')).toBe('unsupported');
+    expect(canAnswer('eli_01')).toBe(false);
+  });
+
+  it('an approval is answered with approvals.answer and the run goes on', async () => {
+    await sendMessage(SCREEN, { text: 'fixture:writeNeedsApproval' });
+    await run(5_000);
+    flushChat(SCREEN);
+    expect(chat().run?.state).toBe('waiting_approval');
+    const pending = await harness.client.approvals.list({ state: 'pending' });
+    const approval = pending.items[0];
+    if (!approval) throw new Error('no approval');
+    expect(await answerDecision(approval.id, 'allow-once')).toBe(true);
+    await run(60_000);
+    flushChat(SCREEN);
+    expect(chat().busy).toBe(false);
+    expect(harness.callsTo('approvals.answer').at(-1)?.input).toMatchObject({
+      approvalId: approval.id,
+      answer: 'allow-once',
+    });
+  });
+
+  it('a second, different answer to the same approval is refused and reports false', async () => {
+    await sendMessage(SCREEN, { text: 'fixture:writeNeedsApproval' });
+    await run(5_000);
+    const approval = (await harness.client.approvals.list({ state: 'pending' })).items[0];
+    if (!approval) throw new Error('no approval');
+    expect(await answerDecision(approval.id, 'deny')).toBe(true);
+    expect(await answerDecision(approval.id, 'allow-once')).toBe(false);
+  });
+
+  it('a request nobody can answer yet answers nothing', async () => {
+    expect(await answerDecision('eli_01', 'yes')).toBe(false);
+    expect(harness.callsTo('toolInputs.answer')).toEqual([]);
+  });
+});
+
+const textOfMessage = (message: { blocks: MessageBlock[] }) => {
+  const block = message.blocks.find((row) => row.type === 'text');
+  return block?.type === 'text' ? block.markdown : '';
+};

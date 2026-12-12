@@ -5,6 +5,7 @@ import type { BlockOf } from '../types';
 import { useBlocksT } from '../use-blocks-t';
 import { formatAudioTime } from './audio';
 import { Lightbox } from './Lightbox';
+import { RemoteImagePlaceholder } from './RemoteImagePlaceholder';
 
 const MAX_TILES = 4;
 
@@ -40,6 +41,21 @@ export function ImagesBlock({ block }: ImagesBlockProps) {
         {tiles.map((image, index) => {
           const isLast = index === tiles.length - 1 && extra > 0;
           const featured = layout.feature && index === 0;
+          if (image.remote && !isLast) {
+            // Not loaded by the Core: a placeholder, not a button that opens an empty viewer.
+            return (
+              <RemoteImagePlaceholder
+                key={image.id}
+                remote={image.remote}
+                alt={image.alt}
+                className={cn(
+                  'min-h-24 overflow-hidden',
+                  single ? 'w-full max-w-md rounded-xl' : 'size-full rounded-lg',
+                  featured && 'col-span-2 row-span-2',
+                )}
+              />
+            );
+          }
           const label = isLast
             ? t('images.more', { count: extra })
             : image.video

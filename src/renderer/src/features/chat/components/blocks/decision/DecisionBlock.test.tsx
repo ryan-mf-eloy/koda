@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { TooltipProvider } from '@/design-system/primitives';
 import { initI18n } from '@/shared/i18n';
 import type { DecisionBlockData } from '../types';
@@ -32,6 +32,30 @@ describe('DecisionBlock', () => {
     expect(screen.getByText('Merge now', { selector: 'strong' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('button', { name: /Merge now/ })).toBeInTheDocument();
+  });
+
+  it('answers through the Core: the choice shows at once and there is no Undo (first answer wins)', async () => {
+    const onAnswer = vi.fn().mockResolvedValue(true);
+    renderDecision({ onAnswer });
+    fireEvent.click(screen.getByRole('button', { name: /Merge now/ }));
+    expect(onAnswer).toHaveBeenCalledWith('merge');
+    expect(screen.getByText('Merge now', { selector: 'strong' })).toBeInTheDocument();
+    await act(() => Promise.resolve());
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('puts the options back when the Core refuses the answer', async () => {
+    const onAnswer = vi.fn().mockResolvedValue(false);
+    renderDecision({ onAnswer });
+    fireEvent.click(screen.getByRole('button', { name: /Merge now/ }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /Merge now/ })).toBeInTheDocument(),
+    );
+  });
+
+  it('follows the Core: a block that arrives resolved shows its answer', () => {
+    renderDecision({ onAnswer: vi.fn(), block: { ...block, resolvedOptionId: 'hold' } });
+    expect(screen.getByText('Hold', { selector: 'strong' })).toBeInTheDocument();
   });
 
   it('chooses with number keys while focus is inside', () => {

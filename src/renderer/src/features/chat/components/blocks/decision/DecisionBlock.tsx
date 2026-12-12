@@ -14,22 +14,37 @@ export const UNDO_MS = 5000;
 export interface DecisionBlockProps {
   block: DecisionBlockData;
   onChange?: (next: DecisionBlockData) => void;
+  /**
+   * Answers through the Core: resolves `true` once it took the answer. The first answer wins
+   * there, so a block answered this way has no Undo (L06 §5.11.1).
+   */
+  onAnswer?: (optionId: string) => Promise<boolean>;
   /** Smaller variant for the request pinned above the composer: no details inset. */
   compact?: boolean;
 }
 
 /** The agent asks before acting. Amber hairline and label while pending; one line once answered. */
-export function DecisionBlock({ block: input, onChange, compact }: DecisionBlockProps) {
+export function DecisionBlock({ block: input, onChange, onAnswer, compact }: DecisionBlockProps) {
   const { t } = useBlocksT();
-  const [block, update] = useControlledBlock(input, onChange);
+  const [block, update] = useControlledBlock(input, onChange, Boolean(onAnswer));
   const [undoable, setUndoable] = useState(false);
+  // The option sent to the Core, shown as chosen until its answer comes back in the block.
+  const [sent, setSent] = useState<string>();
   const timer = useRef<number | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
-  const resolved = block.options.find((option) => option.id === block.resolvedOptionId);
+  const resolved = block.options.find((option) => option.id === (block.resolvedOptionId ?? sent));
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const choose = (optionId: string) => {
+    if (onAnswer) {
+      if (sent) return;
+      setSent(optionId);
+      void onAnswer(optionId).then((accepted) => {
+        if (!accepted) setSent(undefined);
+      });
+      return;
+    }
     update({ ...block, resolvedOptionId: optionId });
     setUndoable(true);
     window.clearTimeout(timer.current);

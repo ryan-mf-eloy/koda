@@ -1,0 +1,172 @@
+import type { AutoCompactSetting, ComposerSettings } from '@/domain';
+import { KODA_TARGET, coreEntityId, coreModelId, errorCode, runCommand } from '@/services';
+import { useChatStore } from './chat-store';
+import type { Delivery, OutgoingMessage } from './chat-types';
+
+/**
+ * Everything a person does in a chat goes to the Core as one command (L30 §5.4, L06 §3.2). The
+ * transcript changes through `sessions.events`, never by these calls' return values, so a screen
+ * and the Core cannot disagree. Failures reach the person as a toast from the data layer; each
+ * function resolves `undefined` instead of rejecting so a button handler needs no catch.
+ */
+
+type ConversationId = `cnv_${string}`;
+type RunId = `run_${string}`;
+type MessageId = `msg_${string}`;
+
+const conversation = (id: string) => coreEntityId('cnv', id) as ConversationId;
+
+async function attempt<T>(call: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await call();
+  } catch (error) {
+    if (errorCode(error) !== undefined) return undefined;
+    throw error;
+  }
+}
+
+export interface Sent {
+  messageId: string;
+  runId: string;
+  disposition: 'started' | 'queued' | 'steered' | 'queued_no_steer';
+}
+
+/** The text a message carries to the Core: attachments are not accepted before L14 (M4, Q8). */
+function textToSend(outgoing: OutgoingMessage): string {
+  const text = outgoing.text.trim();
+  // The web build keeps attachments on the screen only; a message of files alone sends their names.
+  if (text || KODA_TARGET !== 'web') return text;
+  return (outgoing.attachments ?? []).map((file) => file.name).join(', ');
+}
+
+/** `sessions.send`: Enter queues behind a running reply, ⌘↵ steers it (L06 §5.3 rule 3). */
+export function sendMessage(
+  id: string,
+  outgoing: OutgoingMessage,
+  delivery: Delivery = 'queue',
+): Promise<Sent | undefined> {
+  return attempt(async () => {
+    const bringIn = (outgoing.bringIn ?? []).map((agent) => coreEntityId('agt', agent));
+    const sent = await runCommand('sessions.send', {
+      conversationId: conversation(id),
+      text: textToSend(outgoing),
+      uploadIds: [],
+      delivery,
+      ...(outgoing.replyToId ? { replyToId: outgoing.replyToId as MessageId } : {}),
+      ...(bringIn.length > 0 ? { bringIn: bringIn as `agt_${string}`[] } : {}),
+    });
+    if (KODA_TARGET === 'web' && outgoing.attachments?.length)
+      useChatStore.getState().rememberAttachments(id, sent.messageId, outgoing.attachments);
+    return sent;
+  });
+}
+
+/** `runs.stop` of the conversation's head run (Stop button, Esc). */
+export const stopRun = (id: string) =>
+  attempt(() => runCommand('runs.stop', { conversationId: conversation(id) }));
+
+const byRun =
+  (path: 'runs.pause' | 'runs.resume' | 'runs.promote' | 'runs.removeQueued') => (runId: string) =>
+    attempt(() => runCommand(path, { runId: runId as RunId }));
+
+export const pauseRun = byRun('runs.pause');
+export const resumeRun = byRun('runs.resume');
+/** "Send now": a queued run steers the head, or moves to second place (L06 §5.3 rule 7). */
+export const promoteRun = byRun('runs.promote');
+export const removeQueuedRun = byRun('runs.removeQueued');
+
+/** Regenerates an agent message: the run that wrote it runs again (L06 §5.7). */
+export const retryMessage = (messageId: string) =>
+  attempt(() => runCommand('runs.retry', { messageId: messageId as MessageId }));
+
+/** An expired approval: ask again (the run queues), or go on without the call (L09 §5.8 item 6). */
+export const retryApproval = (approvalId: string) =>
+  attempt(() => runCommand('approvals.retry', { approvalId: approvalId as `apr_${string}` }));
+export const continueWithout = (approvalId: string) =>
+  attempt(() =>
+    runCommand('approvals.continueWithout', { approvalId: approvalId as `apr_${string}` }),
+  );
+
+/** After a failed run the queue waits; this sends the next run (L06 §5.3 rule 4). */
+export const continueQueue = (id: string) =>
+  attempt(() => runCommand('queue.continue', { conversationId: conversation(id) }));
+
+export const reactTo = (messageId: string, emoji: string, on: boolean) =>
+  attempt(() => runCommand('messages.react', { messageId: messageId as MessageId, emoji, on }));
+
+export const deleteMessage = (messageId: string) =>
+  attempt(() => runCommand('messages.delete', { messageId: messageId as MessageId }));
+
+/** `/clear`: a new session; the transcript stays readable above it. */
+export async function clearConversation(id: string): Promise<boolean> {
+  const cleared = await attempt(() =>
+    runCommand('sessions.clear', { conversationId: conversation(id) }),
+  );
+  if (cleared) useChatStore.getState().restartContext(id);
+  return cleared !== undefined;
+}
+
+/** A new conversation from a message on (L06 §5.6); resolves its id for navigation. */
+export async function forkFrom(messageId: string): Promise<string | undefined> {
+  const forked = await attempt(() =>
+    runCommand('conversations.fork', { fromMessageId: messageId as MessageId }),
+  );
+  return forked?.id;
+}
+
+/** Rewinds the conversation to a message; the file changes are kept or restored (L06 §5.6). */
+export function rewindTo(id: string, messageId: string, files: 'restore' | 'keep') {
+  return attempt(() =>
+    runCommand('sessions.rewind', {
+      conversationId: conversation(id),
+      toMessageId: messageId as MessageId,
+      files,
+    }),
+  );
+}
+
+/**
+ * The composer's model, effort and permission mode live on the conversation (L06 §2.1): the
+ * screen shows the choice at once and the Core keeps it; a refusal puts the old choice back.
+ */
+export async function updateComposer(id: string, patch: Partial<ComposerSettings>): Promise<void> {
+  const store = useChatStore.getState();
+  const before = store.chats[id]?.composer;
+  store.setComposer(id, patch);
+  const saved = await attempt(() =>
+    runCommand('conversations.update', {
+      id: conversation(id),
+      ...(patch.modelId ? { modelId: coreModelId(patch.modelId) } : {}),
+      ...(patch.effort ? { effort: patch.effort } : {}),
+      ...(patch.permissionMode ? { permissionMode: patch.permissionMode } : {}),
+    }),
+  );
+  if (!saved && before) useChatStore.getState().setComposer(id, before);
+}
+
+/** Pins or unpins the conversation (`conversations.update`, L06 §3.2); `false` when refused. */
+export async function setPinned(id: string, pinned: boolean): Promise<boolean> {
+  const saved = await attempt(() =>
+    runCommand('conversations.update', { id: conversation(id), pinned }),
+  );
+  return saved !== undefined;
+}
+
+/** Writes the conversation as Markdown to the export folder; resolves the file's path. */
+export async function exportConversation(id: string): Promise<string | undefined> {
+  const exported = await attempt(() =>
+    runCommand('conversations.export', { id: conversation(id), format: 'markdown' }),
+  );
+  return exported?.path;
+}
+
+/** When older messages are summarised (L07): shown at once, kept on the conversation. */
+export async function updateAutoCompact(id: string, value: AutoCompactSetting): Promise<void> {
+  const store = useChatStore.getState();
+  const before = store.chats[id]?.context.autoCompactAt;
+  store.setAutoCompact(id, value);
+  const saved = await attempt(() =>
+    runCommand('conversations.update', { id: conversation(id), autoCompact: value }),
+  );
+  if (!saved && before !== undefined) useChatStore.getState().setAutoCompact(id, before);
+}

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from '@/design-system/primitives';
 import type { AutoCompactSetting } from '@/domain';
 import { COMPACT_KEEPS, formatTokenCount } from '../../lib/context-usage';
+import { updateAutoCompact } from '../../store/chat-commands';
 import { useChatStore } from '../../store/chat-store';
 import { useChat } from '../chat-context';
 import { cn } from '@/shared/lib/cn';
@@ -31,7 +32,6 @@ export function ConversationContextPanel({
   const { conversation } = useChat();
   const id = conversation.id;
   const usage = useConversationContext();
-  const setAutoCompact = useChatStore((state) => state.setAutoCompact);
   const compactContext = useChatStore((state) => state.compactContext);
   const [confirmClear, setConfirmClear] = useState(false);
   if (!usage) return null;
@@ -59,7 +59,8 @@ export function ConversationContextPanel({
           variant={variant}
           {...(variant === 'full'
             ? {
-                onAutoCompactChange: (value: AutoCompactSetting) => setAutoCompact(id, value),
+                onAutoCompactChange: (value: AutoCompactSetting) =>
+                  void updateAutoCompact(id, value),
                 onCompact: compact,
                 onClear: onRequestClear ?? (() => setConfirmClear(true)),
               }

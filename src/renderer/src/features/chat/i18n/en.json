@@ -93,7 +93,9 @@
     "attachmentsOnly_other": "{{count}} attachments",
     "replyingTo": "Replying to {{name}}",
     "cancelReply": "Cancel reply",
-    "contextTooltip": "{{percent}} of context used · {{used}} of {{total}} tokens — click for details"
+    "contextTooltip": "{{percent}} of context used · {{used}} of {{total}} tokens — click for details",
+    "queuedNoSteer": "This model cannot be steered mid-reply, so your message was queued.",
+    "voiceSoon": "Dictation · coming soon"
   },
   "pending": {
     "decision": "{{name}} needs a decision",
@@ -105,12 +107,41 @@
     "answer": "Answer",
     "hide": "Hide",
     "fillIn_one": "Fill in",
-    "fillIn_other": "Fill in {{count}} fields"
+    "fillIn_other": "Fill in {{count}} fields",
+    "noSandbox": "No sandbox",
+    "expires": "Expires in {{time}}",
+    "expired": "Expired",
+    "option": {
+      "allow-once": "Allow once",
+      "always-allow": "Always allow",
+      "deny": "Deny",
+      "continue": "Continue",
+      "stop": "Stop",
+      "extend": "Raise the limit",
+      "happened": "It happened",
+      "run_again": "Run it again",
+      "skip": "Skip it"
+    },
+    "approval": {
+      "tool": "Allow {{tool}}?",
+      "instructions.write": "Change its instructions?",
+      "egress": "Allow network access?",
+      "limit": "Go past a limit?",
+      "budget": "Go past the budget?",
+      "memory.write": "Save a memory?",
+      "memory.delete": "Delete a memory?",
+      "skill.write": "Change a skill?",
+      "remote_call": "Let a device act for you?",
+      "outcome_unknown": "Did this happen?"
+    }
   },
   "status": {
     "thinking": "{{name}} is thinking…",
     "working": "Working…",
-    "replying": "{{name}} is replying…"
+    "replying": "{{name}} is replying…",
+    "paused": "Paused",
+    "held": "On hold",
+    "interrupted": "Interrupted"
   },
   "header": {
     "members_one": "{{count}} member",
@@ -128,7 +159,8 @@
     "clearDescription": "Every message in this conversation will be removed. The agent keeps its memory.",
     "branchOf": "Worktree branch in {{repo}}",
     "diffStat": "{{added}} lines added, {{removed}} removed",
-    "openChanges": "Open changes"
+    "openChanges": "Open changes",
+    "exportedTo": "Exported to {{path}}"
   },
   "panel": {
     "members": "Members",
@@ -226,5 +258,31 @@
     "hintImage": "opens the image",
     "hintPreview": "opens a preview",
     "hintReveal": "shows it in the conversation"
+  },
+  "run": {
+    "paused": "This run is paused",
+    "interrupted": "This run was interrupted",
+    "resume": "Resume",
+    "continueWithout": "Continue without it",
+    "heldUntil": "until {{time}}",
+    "queuePaused": "The queue is paused after a failed run",
+    "continueQueue": "Continue",
+    "held": {
+      "agent-busy": "On hold: the agent is busy with another run",
+      "task-limit": "On hold: too many runs are going at once",
+      "channel-limit": "On hold: this channel is at its limit of runs",
+      "usage-limit": "On hold: the provider's usage limit was reached",
+      "budget": "On hold: a budget was reached",
+      "offline": "On hold: no connection",
+      "credentials": "On hold: a sign-in or key is missing",
+      "runtime-unavailable": "On hold: the agent's runtime is not available",
+      "agent-paused": "On hold: the agent is paused",
+      "approval-expired": "On hold: a request expired before anyone answered",
+      "worktree-busy": "On hold: another run is using this worktree",
+      "computer-busy": "On hold: another run is using the computer",
+      "storage": "On hold: storage is full or unavailable",
+      "home": "On hold: the agent's home is not reachable",
+      "other": "On hold"
+    }
   }
 }

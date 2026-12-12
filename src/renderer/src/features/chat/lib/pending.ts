@@ -1,14 +1,25 @@
 import type { Message, MessageBlock } from '@/domain';
+import type { ApprovalCardView } from '@/services';
 
 export type PendingBlock = Extract<MessageBlock, { type: 'decision' } | { type: 'form' }>;
 
+/** An approval the card shows, with where it came from. */
+export type PendingApproval = ApprovalCardView & {
+  messageId: string | null;
+  /** The screens' id of the asking agent (a fixture slug on the web). */
+  agentId: string | null;
+};
+
 export interface PendingRequest {
-  /** Stable key: message id + block index. */
+  /** Stable key: the approval id, or message id + block index. */
   key: string;
-  messageId: string;
-  blockIndex: number;
+  /** The message that holds the request (absent for an approval no block shows yet). */
+  messageId?: string;
+  blockIndex?: number;
   agentId?: string;
   block: PendingBlock;
+  /** Set when the request is an approval: its expiry and the options it offers. */
+  approval?: PendingApproval;
 }
 
 export function isPending(block: MessageBlock): block is PendingBlock {
@@ -17,11 +28,14 @@ export function isPending(block: MessageBlock): block is PendingBlock {
   return false;
 }
 
-/** Unanswered decisions and unsubmitted forms, oldest first. Streaming messages are skipped. */
-export function pendingRequests(messages: Message[]): PendingRequest[] {
+/**
+ * Unanswered decisions and unsubmitted forms, oldest first. The message whose text is streaming
+ * right now (`streamingId`) is skipped: its blocks are not final.
+ */
+export function pendingRequests(messages: Message[], streamingId?: string): PendingRequest[] {
   const result: PendingRequest[] = [];
   for (const message of messages) {
-    if (message.streaming) continue;
+    if (message.id === streamingId) continue;
     message.blocks.forEach((block, blockIndex) => {
       if (!isPending(block)) return;
       result.push({
@@ -31,6 +45,55 @@ export function pendingRequests(messages: Message[]): PendingRequest[] {
         agentId: message.author.kind === 'agent' ? message.author.agentId : undefined,
         block,
       });
+    });
+  }
+  return result;
+}
+
+/**
+ * Joins the requests the transcript shows with the Core's pending approvals (L09 §5.8). A block
+ * whose id is an approval takes that approval's expiry and options; one whose approval is no
+ * longer pending is left out (it was answered or expired elsewhere); an approval without a block
+ * yet becomes a request of its own, built by `toBlock`. `approvals` is undefined while unread:
+ * every block then stays.
+ */
+export function withApprovals(
+  requests: PendingRequest[],
+  approvals: PendingApproval[] | undefined,
+  toBlock: (approval: PendingApproval) => PendingBlock,
+): PendingRequest[] {
+  if (!approvals) return requests;
+  const byId = new Map(approvals.map((approval) => [approval.id as string, approval]));
+  const shown = new Set<string>();
+  const result: PendingRequest[] = [];
+  for (const request of requests) {
+    const id = request.block.id;
+    if (!id.startsWith('apr_')) {
+      result.push(request);
+      continue;
+    }
+    const approval = byId.get(id);
+    if (!approval) continue;
+    shown.add(id);
+    const { block } = request;
+    // Always allow is shown only when the approval offers it (never for spend or tainted egress).
+    result.push({
+      ...request,
+      approval,
+      block:
+        block.type === 'decision' && !approval.alwaysOffered
+          ? { ...block, options: block.options.filter((option) => option.id !== 'always-allow') }
+          : block,
+    });
+  }
+  for (const approval of approvals) {
+    if (shown.has(approval.id)) continue;
+    result.push({
+      key: approval.id,
+      ...(approval.messageId ? { messageId: approval.messageId } : {}),
+      ...(approval.agentId ? { agentId: approval.agentId } : {}),
+      block: toBlock(approval),
+      approval,
     });
   }
   return result;

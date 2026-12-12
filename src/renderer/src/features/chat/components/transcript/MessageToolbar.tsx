@@ -4,8 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { IconButton, Menu, MenuItem, MenuSeparator, toast } from '@/design-system/primitives';
 import type { Message } from '@/domain';
 import { cn } from '@/shared/lib/cn';
-import { messageText } from '../model';
-import { useChatStore } from '../model';
+import { deleteMessage, messageText, reactTo, retryMessage, useChatStore } from '../model';
 import { useChat } from '../chat-context';
 import { ReactionPicker } from './ReactionPicker';
 
@@ -16,9 +15,9 @@ export interface MessageToolbarProps {
 /** Floating actions at a message's top right: Reply, React, Copy, Retry (agents), more. */
 export function MessageToolbar({ message }: MessageToolbarProps) {
   const { t } = useTranslation('chat');
-  const { conversation, replyTo } = useChat();
+  const { conversation } = useChat();
   const [pinnedOpen, setPinnedOpen] = useState(0);
-  const phase = useChatStore((state) => state.chats[conversation.id]?.phase);
+  const busy = useChatStore((state) => state.chats[conversation.id]?.busy ?? false);
   const store = useChatStore.getState;
   const isAgent = message.author.kind === 'agent';
   const id = conversation.id;
@@ -28,20 +27,6 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
   const copy = () => {
     void navigator.clipboard?.writeText(messageText(message));
     toast({ title: t('toolbar.copied'), tone: 'success', duration: 1800 });
-  };
-
-  const retry = () => {
-    const messages = store().chats[id]?.messages ?? [];
-    const index = messages.findIndex((m) => m.id === message.id);
-    const prompt = messages
-      .slice(0, index)
-      .reverse()
-      .find((m) => m.author.kind === 'user');
-    const script = replyTo(prompt ? messageText(prompt) : '');
-    store().retry(id, message.id, {
-      ...script,
-      agentId: message.author.kind === 'agent' ? message.author.agentId : script.agentId,
-    });
   };
 
   return (
@@ -61,7 +46,10 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
         <CornerUpLeft strokeWidth={1.75} />
       </IconButton>
       <ReactionPicker
-        onPick={(emoji) => store().toggleReaction(id, message.id, emoji)}
+        onPick={(emoji) => {
+          const mine = message.reactions?.find((reaction) => reaction.emoji === emoji)?.mine;
+          void reactTo(message.id, emoji, !mine);
+        }}
         onOpenChange={track}
       />
       <IconButton label={t('common:actions.copy')} size="xs" onClick={copy}>
@@ -71,8 +59,8 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
         <IconButton
           label={t('common:actions.retry')}
           size="xs"
-          onClick={retry}
-          disabled={phase !== 'idle'}
+          onClick={() => void retryMessage(message.id)}
+          disabled={busy}
         >
           <RotateCcw strokeWidth={1.75} />
         </IconButton>
@@ -99,7 +87,7 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
         <MenuItem
           icon={<Trash2 strokeWidth={1.75} />}
           tone="danger"
-          onSelect={() => store().deleteMessage(id, message.id)}
+          onSelect={() => void deleteMessage(message.id)}
         >
           {t('toolbar.delete')}
         </MenuItem>

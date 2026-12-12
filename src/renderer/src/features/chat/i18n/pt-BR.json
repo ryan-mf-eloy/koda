@@ -93,7 +93,9 @@
     "attachmentsOnly_other": "{{count}} anexos",
     "replyingTo": "Respondendo a {{name}}",
     "cancelReply": "Cancelar resposta",
-    "contextTooltip": "{{percent}} do contexto em uso · {{used}} de {{total}} tokens — clique para ver os detalhes"
+    "contextTooltip": "{{percent}} do contexto em uso · {{used}} de {{total}} tokens — clique para ver os detalhes",
+    "queuedNoSteer": "Este modelo não aceita redirecionamento durante a resposta, então sua mensagem entrou na fila.",
+    "voiceSoon": "Ditado · em breve"
   },
   "pending": {
     "decision": "{{name}} precisa de uma decisão sua",
@@ -105,12 +107,41 @@
     "answer": "Responder",
     "hide": "Ocultar",
     "fillIn_one": "Preencher",
-    "fillIn_other": "Preencher {{count}} campos"
+    "fillIn_other": "Preencher {{count}} campos",
+    "noSandbox": "Sem sandbox",
+    "expires": "Expira em {{time}}",
+    "expired": "Expirou",
+    "option": {
+      "allow-once": "Permitir uma vez",
+      "always-allow": "Sempre permitir",
+      "deny": "Negar",
+      "continue": "Continuar",
+      "stop": "Parar",
+      "extend": "Aumentar o limite",
+      "happened": "Aconteceu",
+      "run_again": "Executar de novo",
+      "skip": "Pular"
+    },
+    "approval": {
+      "tool": "Permitir {{tool}}?",
+      "instructions.write": "Alterar as instruções?",
+      "egress": "Permitir acesso à rede?",
+      "limit": "Passar de um limite?",
+      "budget": "Passar do orçamento?",
+      "memory.write": "Guardar uma memória?",
+      "memory.delete": "Apagar uma memória?",
+      "skill.write": "Alterar uma habilidade?",
+      "remote_call": "Deixar um dispositivo agir por você?",
+      "outcome_unknown": "Isso aconteceu?"
+    }
   },
   "status": {
     "thinking": "{{name}} está pensando…",
     "working": "Trabalhando…",
-    "replying": "{{name}} está respondendo…"
+    "replying": "{{name}} está respondendo…",
+    "paused": "Pausada",
+    "held": "Em espera",
+    "interrupted": "Interrompida"
   },
   "header": {
     "members_one": "{{count}} membro",
@@ -128,7 +159,8 @@
     "clearDescription": "Todas as mensagens desta conversa serão removidas. O agente mantém a memória.",
     "branchOf": "Branch da worktree em {{repo}}",
     "diffStat": "{{added}} linhas adicionadas, {{removed}} removidas",
-    "openChanges": "Ver alterações"
+    "openChanges": "Ver alterações",
+    "exportedTo": "Exportado para {{path}}"
   },
   "panel": {
     "members": "Membros",
@@ -226,5 +258,31 @@
     "hintImage": "abre a imagem",
     "hintPreview": "abre uma prévia",
     "hintReveal": "mostra na conversa"
+  },
+  "run": {
+    "paused": "Esta execução está pausada",
+    "interrupted": "Esta execução foi interrompida",
+    "resume": "Retomar",
+    "continueWithout": "Continuar sem ela",
+    "heldUntil": "até {{time}}",
+    "queuePaused": "A fila está pausada após uma execução com falha",
+    "continueQueue": "Continuar",
+    "held": {
+      "agent-busy": "Em espera: o agente está ocupado com outra execução",
+      "task-limit": "Em espera: há execuções demais ao mesmo tempo",
+      "channel-limit": "Em espera: este canal atingiu o limite de execuções",
+      "usage-limit": "Em espera: o limite de uso do provedor foi atingido",
+      "budget": "Em espera: um orçamento foi atingido",
+      "offline": "Em espera: sem conexão",
+      "credentials": "Em espera: falta um login ou uma chave",
+      "runtime-unavailable": "Em espera: o ambiente do agente não está disponível",
+      "agent-paused": "Em espera: o agente está pausado",
+      "approval-expired": "Em espera: um pedido expirou sem resposta",
+      "worktree-busy": "Em espera: outra execução está usando este worktree",
+      "computer-busy": "Em espera: outra execução está usando o computador",
+      "storage": "Em espera: o armazenamento está cheio ou indisponível",
+      "home": "Em espera: a casa do agente não está acessível",
+      "other": "Em espera"
+    }
   }
 }
