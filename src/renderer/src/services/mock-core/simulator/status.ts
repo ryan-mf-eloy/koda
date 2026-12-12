@@ -137,7 +137,8 @@ export class MockStatus {
       cpuPercent: null,
       syncDetail: { lastSuccessAt: null, failing: 0, jobs: [] },
       usage: [],
-      notificationsUnread: 0,
+      // One unread decision item per pending approval, as `inbox.latest` serves them.
+      notificationsUnread: approvals.list().filter((row) => row.state === 'pending').length,
       guardrails: {
         killSwitch: runs.killSwitch ? 'engaged' : 'off',
         sandbox: null,
