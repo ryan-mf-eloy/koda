@@ -211,6 +211,12 @@ async function decideCall(
   };
 }
 
+async function allowUnsandboxed() {
+  const { client } = await core();
+  // Execute is then decided by the table where the sandbox cannot start (CI without bwrap).
+  await client.guardrails.setAllowUnsandboxed({ value: true, acknowledge: true });
+}
+
 const taint = (h: { sessionOf: () => string | undefined }) => {
   const sessionId = h.sessionOf();
   if (!sessionId) throw new Error('no session');
@@ -275,6 +281,10 @@ describe(
     });
 
     it('§5.15: a write to .github/workflows gains execute and asks in auto-edit; a plain write does not', async () => {
+      // The gained `execute` makes step 9 apply: where this host's sandbox cannot start (the
+      // macOS runner), the write is denied `sandbox_unavailable`, fail closed (§5.10). Allowing
+      // unsandboxed execution on this target makes the mode table decide on every host.
+      await allowUnsandboxed();
       const ci = await decideCall('auto-edit', 'write_file', () => ({
         path: '.github/workflows/ci.yml',
         content: 'on: push',
@@ -298,7 +308,8 @@ describe(
       expect(out.decision).toBe('ask');
       expect(out.approval).toMatchObject({ kind: 'tool', alwaysOffered: true });
       expect(out.approval?.proposedRule?.matcher).toMatchObject({ kind: 'path', access: 'read' });
-      expect(String(out.approval?.proposedRule?.matcher.glob)).toMatch(/\/\.env$/);
+      // The file's realpath, in the host's separators (`C:\…\.env` on Windows).
+      expect(String(out.approval?.proposedRule?.matcher.glob)).toMatch(/[\\/]\.env$/);
     });
 
     it('step 20: a recursive delete_path of a directory with more than 50 entries asks bulk_delete', async () => {
@@ -337,7 +348,10 @@ describe(
     it('a tainted run that writes notes.md through write_file marks it', async () => {
       const marks = () =>
         shared?.t.core.db.conn
-          .prepare("select count(*) from tainted_files where path like '%/notes.md'")
+          // The mark is the realpath the file tool wrote, in the host's separators.
+          .prepare(
+            "select count(*) from tainted_files where path like '%/notes.md' or path like '%\\notes.md'",
+          )
           .pluck()
           .get() as number;
       const tainted = await decideCall(
@@ -353,12 +367,6 @@ describe(
 );
 
 describe('shell env and cwd reach the decision (adv-m3 guardrails #3)', { timeout: 90_000 }, () => {
-  async function allowUnsandboxed() {
-    const { client } = await core();
-    // Execute is then decided by the table where the sandbox cannot start (CI without bwrap).
-    await client.guardrails.setAllowUnsandboxed({ value: true, acknowledge: true });
-  }
-
   it('`ls` with env PATH is never read-only nor allowed by a rule: it asks in auto-edit', async () => {
     await allowUnsandboxed();
     const out = await decideCall('auto-edit', 'shell', (dir) => ({

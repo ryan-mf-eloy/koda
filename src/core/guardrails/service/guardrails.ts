@@ -82,6 +82,7 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
       tool: deps.tools.lookup(input.toolName),
       cwd: ctx.scope.cwd,
       shellTarget: deps.shellTarget,
+      ...(deps.machine.realpath ? { realpath: deps.machine.realpath } : {}),
     });
     const evaluation = evaluate(call, ctx, { agentId: agentIdOf(facts.agentId), dynamicClasses });
     return { ctx, call, evaluation };

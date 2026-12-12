@@ -5,7 +5,7 @@ import type { PolicyContext } from '../decide/types';
 import { effectiveMode as computeMode, type ModeCap } from '../modes/effective';
 import { countEntries } from '../paths/count';
 import { isSensitiveName } from '../paths/patterns';
-import { realpathAll } from '../paths/resolve';
+import { realpathAll, type PathFlavour, type RealpathAllOptions } from '../paths/resolve';
 import type { ScopeRoots } from '../paths/scope';
 import type { RunPolicyFacts } from '../ports';
 import type { FirstUseStore } from '../audit/first-use';
@@ -26,6 +26,18 @@ export interface MachineFacts {
   /** Realpathed built-in denylist plus `guardrails.denylistExtra`. */
   denylist(): readonly string[];
   vaultUnlocked(): boolean;
+  /** The host's path rules unless given; injected for tests of other platforms. */
+  flavour?: PathFlavour;
+  /** The host's realpath unless given; injected for tests of other platforms. */
+  realpath?: (path: string) => string;
+}
+
+/** How this machine realpaths a path (§5.9 step 2): the scope roots and the path arguments alike. */
+export function realpathOptions(machine: MachineFacts): RealpathAllOptions {
+  return {
+    ...(machine.flavour ? { flavour: machine.flavour } : {}),
+    ...(machine.realpath ? { realpath: machine.realpath } : {}),
+  };
 }
 
 export interface ContextDeps {
@@ -60,7 +72,15 @@ export function modeOf(
   });
 }
 
+/**
+ * The §5.9 roots, realpathed like a path argument (deepest existing ancestor, then the missing
+ * rest): T's path facts and G's own derivation are realpaths, so a root stored as written
+ * (`~/Koda/agents/ada` under a symlinked or 8.3-named ancestor: macOS `/var` → `/private/var`,
+ * `/home` → `/System/Volumes/Data/home`, Windows `RUNNER~1`) would put the run's own output folder
+ * outside its scope.
+ */
 export function scopeOf(facts: RunPolicyFacts, machine: MachineFacts): ScopeRoots {
+  const real = (paths: string[]) => realpathAll(paths, realpathOptions(machine));
   const read = [facts.outputDir, ...facts.extraDirs.map((d) => d.path)];
   const write = [
     facts.outputDir,
@@ -76,10 +96,10 @@ export function scopeOf(facts: RunPolicyFacts, machine: MachineFacts): ScopeRoot
     write.push(facts.tempDir);
   }
   return {
-    read,
-    write,
+    read: real(read),
+    write: real(write),
     denylist: machine.denylist(),
-    cwd: facts.worktree ?? facts.outputDir,
+    cwd: real([facts.worktree ?? facts.outputDir])[0] ?? facts.outputDir,
     caseInsensitive: machine.caseInsensitive,
   };
 }
@@ -128,7 +148,7 @@ export function policyContextFor(
     restrictToOutputDir: facts.restrictToOutputDir,
     scope,
     matchEnv: { home: deps.machine.home, caseInsensitive: deps.machine.caseInsensitive },
-    outputDir: facts.outputDir,
+    outputDir: realpathAll([facts.outputDir], realpathOptions(deps.machine))[0] ?? facts.outputDir,
     storageFull: deps.env.storageFull(facts.agentId, facts.outputDir),
     sandbox: deps.env.sandbox(facts.hostId),
     grant: extra.grant,
@@ -139,7 +159,7 @@ export function policyContextFor(
     countEntries,
     sensitiveUnder: scanSensitive,
     // Shell operands are realpathed like file-tool paths (§5.9 step 2; adv-m3 #8).
-    realpath: (abs) => realpathAll([abs])[0] ?? abs,
+    realpath: (abs) => realpathAll([abs], realpathOptions(deps.machine))[0] ?? abs,
   };
   return { ctx, caps };
 }
