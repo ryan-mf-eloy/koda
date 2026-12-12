@@ -7,7 +7,8 @@ import type { ProcInfo } from './ports';
  * docs/testing/verify-log.md:
  * - Linux: field 22 of `/proc/<pid>/stat` (`starttime`, clock ticks since boot), parsed after the
  *   last `)` so a command name holding spaces or parentheses cannot shift the fields.
- * - macOS: `ps -o lstart= -p <pid>` (the start as a local date to the second), as epoch seconds.
+ * - macOS: `ps -o lstart= -p <pid>` in UTC and the C locale (the start to the second), as epoch
+ *   seconds (`parseLstart`).
  * - Windows: none (`null`); the old Core's children die with its Job Object (L06 §6.1).
  */
 export function createProcInfo(platform: NodeJS.Platform = process.platform): ProcInfo {
@@ -93,18 +94,33 @@ function linuxStartTime(pid: number): number | null {
   }
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * `ps -o lstart=` as epoch seconds. `ps` runs with `TZ=UTC0` and `LC_ALL=C`, so the text is the
+ * C-locale `ctime` form in UTC (`Sat Dec 12 04:19:03 2026`, the day space-padded); it is read
+ * field by field, never through `Date.parse`, so neither the Core's time zone nor a DST change
+ * between two boots moves the value the reaper compares (L06 §6.1 step 1).
+ */
 export function parseLstart(text: string): number | null {
-  const trimmed = text.trim();
-  if (!trimmed) return null;
-  const ms = Date.parse(trimmed);
-  return Number.isFinite(ms) ? Math.floor(ms / 1000) : null;
+  const match =
+    /^[A-Z][a-z]{2}\s+([A-Z][a-z]{2})\s+(\d{1,2})\s+(\d{2}):(\d{2}):(\d{2})\s+(\d{4})$/.exec(
+      text.trim(),
+    );
+  if (!match) return null;
+  const month = MONTHS.indexOf(match[1] ?? '');
+  const [day, hour, minute, second, year] = [2, 3, 4, 5, 6].map((i) => Number(match[i]));
+  if (month < 0 || day === undefined || year === undefined) return null;
+  if (hour === undefined || minute === undefined || second === undefined) return null;
+  if (day < 1 || day > 31 || hour > 23 || minute > 59 || second > 60) return null;
+  return Math.floor(Date.UTC(year, month, day, hour, minute, second) / 1000);
 }
 
 function darwinStartTime(pid: number): number | null {
   try {
     const out = execFileSync('/bin/ps', ['-o', 'lstart=', '-p', String(pid)], {
       encoding: 'utf8',
-      env: { PATH: '/usr/bin:/bin', LC_ALL: 'C' },
+      env: { PATH: '/usr/bin:/bin', LC_ALL: 'C', TZ: 'UTC0' },
       timeout: 2_000,
       stdio: ['ignore', 'pipe', 'ignore'],
     });

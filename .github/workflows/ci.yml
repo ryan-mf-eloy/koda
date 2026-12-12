@@ -36,6 +36,13 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # L09 AC 26/45 run against the real sandbox (bubblewrap + socat); Ubuntu 24.04 restricts
+      # unprivileged user namespaces through AppArmor, which the runner lifts for the tests.
+      - if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap socat
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - if: matrix.os == 'ubuntu-latest'
         run: pnpm format:check
       - run: pnpm check

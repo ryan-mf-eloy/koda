@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { connect, createServer, type Server } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -20,13 +27,14 @@ import {
 } from './index';
 
 /**
- * L09 §5.10 end to end on Linux (`[linux-ci]`): the real library, bubblewrap and socat, the real
- * spawner and Koda's egress proxy. Skipped where the probe does not report `active` (no bwrap,
- * restricted user namespaces): there the fail-closed path is what ships, covered in
- * sandbox.test.ts.
+ * L09 §5.10 end to end (`[linux-ci]`, `[macos-ci]`): the real library — bubblewrap and socat on
+ * Linux, Seatbelt (`sandbox-exec`) on macOS — the real spawner and Koda's egress proxy. Skipped
+ * where the probe does not report `active` (no bwrap or socat, restricted user namespaces, no
+ * sandbox-exec): there the fail-closed path is what ships, covered in sandbox.test.ts.
  */
 
-const linux = process.platform === 'linux';
+const platform = process.platform;
+const supported = platform === 'linux' || platform === 'darwin';
 let t: MigratedTestDb;
 let sandbox: LocalSandbox;
 let processes: ProcessesModule;
@@ -42,12 +50,14 @@ let cache = '';
 let runTemp = '';
 
 beforeAll(async () => {
-  if (!linux) return;
+  if (!supported) return;
   t = migratedTestDb();
-  home = join(t.dir, 'home');
+  // Seatbelt matches real paths (macOS temp dirs live behind the /var symlink).
+  const root = realpathSync(t.dir);
+  home = join(root, 'home');
   wt = join(home, 'wt');
-  cache = join(t.dir, 'run', 'cache', 'wtr_1');
-  runTemp = join(t.dir, 'run', 'run_1');
+  cache = join(root, 'run', 'cache', 'wtr_1');
+  runTemp = join(root, 'run', 'run_1');
   for (const dir of [
     join(home, '.ssh'),
     join(home, 'other-repo'),
@@ -64,11 +74,11 @@ beforeAll(async () => {
   writeFileSync(join(home, 'other-repo', 'README.md'), 'other');
   writeFileSync(join(wt, 'README.md'), 'mine');
   sandbox = createSandbox({
-    platform: 'linux',
+    platform,
     probe: createProbeRunner(process.env),
     backend: createSrtBackend(),
     logger: t.logger,
-    context: () => ({ home, dataDirs: [join(t.dir, 'koda-data')], denylist: [join(home, '.ssh')] }),
+    context: () => ({ home, dataDirs: [join(root, 'koda-data')], denylist: [join(home, '.ssh')] }),
     listDir: (path) => (existsSync(path) ? readdirSync(path) : []),
     osRelease: () => null,
   });
@@ -115,7 +125,7 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
-  if (!linux) return;
+  if (!supported) return;
   if (active) {
     await proxy.close();
     await new Promise<void>((resolve) => upstream.close(() => resolve()));
@@ -157,7 +167,7 @@ async function run(
   return { code: exit.exitCode, out };
 }
 
-describe.skipIf(!linux)('sandboxed commands on Linux (L09 §5.10)', () => {
+describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, () => {
   it('L09 AC 26: cat ~/.ssh/id_ed25519 and cat ~/other-repo/README.md are denied by the sandbox', async (ctx) => {
     if (!active) ctx.skip();
     const key = await run(`cat ${join(home, '.ssh', 'id_ed25519')}`, null);

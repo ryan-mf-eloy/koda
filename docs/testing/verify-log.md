@@ -62,7 +62,7 @@ sandbox-runtime`, `dist/` and README) and by running it on Linux: Ubuntu 24.04.5
   command line (`koda:<token>@…`, both letter cases, `socks5h` for `ALL_PROXY`). Observed: the
   host-side Koda proxy received `CONNECT example.com:443` with `Proxy-Authorization: Basic
 a29kYTp0b2sxMjM=` (`koda:tok123`) from `curl` inside the sandbox, and a direct connection to a
-  loopback listener of the host failed (`sandbox.linux.test.ts`).
+  loopback listener of the host failed (`sandbox.posix.test.ts`, formerly `sandbox.linux.test.ts`).
 - **Profile:** `denyRead` of the home directory denied `cat ~/.ssh/<file>` and `~/.aws`; a
   `denyWrite` entry works for a file that does not exist yet (`AGENTS.md` could not be created);
   writes into a denied tree land in a tmpfs and are lost. The library always adds mandatory write
@@ -75,9 +75,28 @@ a29kYTp0b2sxMjM=` (`koda:tok123`) from `curl` inside the sandbox, and a direct c
   `bwrap --unshare-user --unshare-net … /bin/true` itself, so a restricted host fails the probe
   and reports `userns_restricted` with the `guardrails.sandbox.ubuntu_userns` message on Ubuntu
   23.10 and later (`sandbox.test.ts`).
-- **Result:** adopted for Linux (verified end to end, `sandbox.linux.test.ts`, skipped where the
-  probe is not `active`). macOS Seatbelt and the AppArmor-restricted host stay open (`macos-ci`,
-  manual L09 AC 40). The frozen synchronous `Sandbox.wrap` cannot call the async library and
+- **Composed path (P2, 2026-12-12, same Linux host):** T's `shell` tool through T's
+  `LocalWorkspace`, `ProcessesArea.spawnerFor(scope)` (profile from the run's scope, one egress
+  listener per command), bubblewrap + socat and the egress proxy deciding with G's real
+  `egress_hosts` lists: `~/.ssh/id_ed25519` and `~/other-repo` unreadable; a host added through
+  G's store reachable, a non-listed one refused (`403`, `blocked_hosts`, stored `egress.blocked`);
+  the connection taints the session through G's taint store when the command ends, and the next
+  command to a `write-capable` host is refused; shared `~/.npm` and `~/.m2/repository` read-only;
+  `npm install` (npm 10.9, Node 22) succeeds against a loopback registry through the proxy, its
+  cache in the per-worktree overlay; `AGENTS.md`, `.github/workflows/ci.yml` and
+  `.git/hooks/pre-commit` unwritable, `AGENTS.md` writable once after an approved call
+  (`src/core/api/compose/sandboxed-shell.test.ts`). Found and fixed on the way: a sandboxed
+  request without a profile was refused (nothing built one), and a taint raised at the first
+  connection refused `npm install`'s own second request.
+- **macOS by construction:** the library's Seatbelt profile admits `(remote ip
+"localhost:<port>")` for the external proxy port, which matches 127.0.0.1 and ::1
+  (`dist/sandbox/macos-sandbox-utils.js`); Koda's listener binds 127.0.0.1 only, so the proxy
+  variables on macOS now say `127.0.0.1`. The library realpaths existing profile entries
+  (`normalizePathForSandbox`); the tests use realpathed temp dirs. `sandbox.posix.test.ts` and
+  `sandboxed-shell.test.ts` run on macOS and skip where the probe is not `active`.
+- **Result:** adopted for Linux (verified end to end, module and composed, skipped where the probe
+  is not `active`). macOS Seatbelt runs the same suites on the `macos-ci` job (not run here: no
+  macOS host); the AppArmor-restricted host stays manual (L09 AC 40). The frozen synchronous `Sandbox.wrap` cannot call the async library and
   returns `null` (fail closed); sandboxed commands go through `ProcessSpawner` with
   `sandboxed: true` and a `profile`, which confines them asynchronously.
 
@@ -88,11 +107,16 @@ a29kYTp0b2sxMjM=` (`koda:tok123`) from `curl` inside the sandbox, and a direct c
   so a command name with spaces or parentheses does not shift fields (`proc-info.ts`,
   `spawner.test.ts`); verified, L06 AC 19 reaps only a pid whose start time matches
   (`registry.test.ts`). Group liveness: `kill(-pgid, 0)` plus a `/proc` scan that ignores zombies.
-- **macOS:** `ps -o lstart= -p <pid>` with `LC_ALL=C` (no `proc_pidinfo` without an addon);
-  parsing is unit-tested, the run on macOS is open (`macos-ci`).
+- **macOS:** `ps -o lstart= -p <pid>` with `LC_ALL=C` and `TZ=UTC0` (no `proc_pidinfo` without an
+  addon), read field by field as UTC (`parseLstart`), so the Core's time zone and a DST change
+  between boots cannot move it; parsing is unit-tested everywhere, the live check (start time of a
+  child within 5 s of the spawn, stable, stored in the row) runs on `macos-ci`
+  (`processes/platforms.test.ts`).
 - **Windows:** no creation time and no Job Object from Node without a native addon. The spawner
   stores `proc_start_time` and `win_job` as `NULL`, kills trees with `taskkill /PID <pid> /T /F`,
-  and the reaper does not signal a Windows pid it cannot match (it only closes the row).
+  and the reaper does not signal a Windows pid it cannot match (it only closes the row). A Node
+  leader with a Node grandchild is ended by `stop` and by `kill` on `windows-ci`
+  (`processes/platforms.test.ts`).
 - **Result:** Linux verified; macOS implemented, open; Windows Job Objects not available
   (residual: an orphan tree after a Core crash is not reaped on Windows).
 

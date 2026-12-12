@@ -8,6 +8,7 @@ import {
   createEgressProxy,
   randomToken,
   type EgressApprovals,
+  type EgressDialer,
   type EgressEvents,
   type EgressPolicy,
   type EgressProxy,
@@ -18,6 +19,7 @@ import {
   createSandbox,
   createSrtBackend,
   createUnsandboxedTargets,
+  gitDirsOf,
   type CoveredRowChange,
   type CoveredWriter,
   type LocalSandbox,
@@ -26,6 +28,14 @@ import {
 import { isListedEnvName, isNeverPassed } from '../../secrets';
 import type { SandboxFacade } from '../routes/guardrails';
 import type { CoveredSigning } from './covered';
+import {
+  readExtraOf,
+  sandboxedSpawnerOf,
+  type SandboxScope,
+  type SandboxedSpawner,
+  type ShellNetworkTaint,
+} from './sandboxed-spawner';
+import { streamingSpawnerOf } from './streaming-spawner';
 import type { Kernel } from './types';
 
 export interface ProcessesArea {
@@ -33,6 +43,11 @@ export interface ProcessesArea {
   sandbox: LocalSandbox;
   egress: EgressProxy;
   targets: UnsandboxedTargets;
+  /**
+   * P2: the spawner of one run's scope (for the runner's workspaces, N): sandboxed requests are
+   * confined to the scope's roots with their own egress listener; see `sandboxedSpawnerOf`.
+   */
+  spawnerFor(scope: SandboxScope): SandboxedSpawner;
   /** Stops the egress proxy and the library's bridges (`closeModules`). */
   close(): Promise<void>;
 }
@@ -54,11 +69,17 @@ export interface ProcessesDeps {
   egressPolicy: EgressPolicy;
   /** A's `egress` approval (L09 §5.8), late. */
   egressApprovals: EgressApprovals;
+  /** G's session taint (L08 §5.5, AC 24): a sandboxed command reached the network. */
+  shellTaint: ShellNetworkTaint;
+  /** Tests only: the upstream dialer (the real one refuses loopback) and the home directory. */
+  dialer?: EgressDialer;
+  home?: string;
 }
 
 export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
   const platform = k.ports.runtime.platform as NodeJS.Platform;
   const logger = k.logger.child({ module: 'processes' });
+  const home = deps.home ?? homedir();
   const processes = createProcesses({
     db: k.db,
     clock: k.clock,
@@ -74,7 +95,7 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
     backend: createSrtBackend(),
     logger: k.logger.child({ module: 'sandbox' }),
     context: () => ({
-      home: homedir(),
+      home,
       dataDirs: [k.opened.layout.root],
       denylist: deps.denylist(),
     }),
@@ -98,7 +119,7 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
     policy: deps.egressPolicy,
     approvals: deps.egressApprovals,
     events: egressEvents(k),
-    dialer: createDialer(),
+    dialer: deps.dialer ?? createDialer(),
     token: randomToken,
     logger: k.logger.child({ module: 'egress-proxy' }),
   });
@@ -123,7 +144,22 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
   });
   // The probe spawns two short-lived binaries; safe mode starts no background work (L01 §5.3).
   if (!k.config.safeMode) void sandbox.probe();
-  return { processes, sandbox, egress, targets, close: () => egress.close() };
+  const base = streamingSpawnerOf(processes.spawner, platform);
+  const spawnDeps = {
+    egress,
+    taint: deps.shellTaint,
+    readExtra: () => readExtraOf(k.settings.get('guardrails.sandboxReadExtra'), home),
+    gitDirs: gitDirsOf,
+    logger: k.logger.child({ module: 'sandbox' }),
+  };
+  return {
+    processes,
+    sandbox,
+    egress,
+    targets,
+    spawnerFor: (scope) => sandboxedSpawnerOf(base, spawnDeps, scope),
+    close: () => egress.close(),
+  };
 }
 
 /** The stored `egress.blocked` event (L09 §3.4), host only. */
