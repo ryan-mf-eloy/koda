@@ -14,6 +14,7 @@ import {
   canAnswer,
   canUndo,
   deferDecision,
+  pendingAnnouncement,
   revealMessage,
   submitForm,
 } from '../model';
@@ -114,6 +115,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
       initial="hidden"
       animate="visible"
       exit="exit"
+      role="region"
       aria-label={label}
       className="flex flex-col rounded-xl border border-warning-line bg-surface shadow-md outline-none focus-visible:ring-3 focus-visible:ring-hover"
     >
@@ -169,10 +171,19 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
           {expanded ? t('pending.hide') : answerLabel}
         </Button>
       </div>
+      <PendingAnnouncer
+        expiresAt={current.approval?.expiresAt ?? null}
+        held={answers[current.block.id]?.phase === 'held'}
+      />
       {expanded ? (
         <div key={current.key} className="max-h-[40vh] overflow-y-auto px-1.5 pb-1.5">
           {current.block.type === 'decision' ? (
-            <DecisionBlock block={current.block} onAnswer={decide} compact />
+            <DecisionBlock
+              block={current.block}
+              onAnswer={decide}
+              expiresAt={() => current.approval?.expiresAt}
+              compact
+            />
           ) : (
             <FormBlock
               block={current.block}
@@ -185,6 +196,22 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
         </div>
       ) : null}
     </motion.div>
+  );
+}
+
+/**
+ * What a screen reader hears (polite, never every tick): that the answer is held and can be undone,
+ * and the expiry at its thresholds.
+ */
+function PendingAnnouncer({ expiresAt, held }: { expiresAt: string | null; held: boolean }) {
+  const { t } = useTranslation('chat');
+  const now = useNow(expiresAt ? 5_000 : 60_000);
+  const secondsLeft = expiresAt ? Math.round((Date.parse(expiresAt) - now) / 1_000) : null;
+  const line = pendingAnnouncement({ held, secondsLeft });
+  return (
+    <p aria-live="polite" aria-atomic className="sr-only">
+      {line ? t(`pending.announce.${line}`) : ''}
+    </p>
   );
 }
 

@@ -143,6 +143,12 @@
     "resolution": {
       "expired": "Expirou",
       "cancelled": "Cancelado"
+    },
+    "announce": {
+      "held": "Sua resposta fica retida por alguns segundos. Você pode desfazer.",
+      "expired": "Este pedido expirou.",
+      "expiresMinute": "Este pedido expira em menos de um minuto.",
+      "expiresSoon": "Este pedido expira em menos de 5 minutos."
     }
   },
   "status": {

@@ -6,6 +6,7 @@ import { cn } from '@/shared/lib/cn';
 import {
   UNDO_WINDOW_MS,
   dropHeldAnswer,
+  forgetSentAnswer,
   holdAnswer,
   undoHeldAnswer,
   useAnswerEntry,
@@ -30,12 +31,20 @@ export interface DecisionBlockProps {
    * leaves (L06 §5.11.1, `holdAnswer`); Undo inside the window cancels the send.
    */
   onAnswer?: (optionId: string) => Promise<boolean>;
+  /** When the request expires (an approval): the undo window never outlives it. */
+  expiresAt?: () => string | null | undefined;
   /** Smaller variant for the request pinned above the composer: no details inset. */
   compact?: boolean;
 }
 
 /** The agent asks before acting. Amber hairline and label while pending; one line once answered. */
-export function DecisionBlock({ block: raw, onChange, onAnswer, compact }: DecisionBlockProps) {
+export function DecisionBlock({
+  block: raw,
+  onChange,
+  onAnswer,
+  expiresAt,
+  compact,
+}: DecisionBlockProps) {
   const { t } = useBlocksT();
   const { t: tChat } = useTranslation('chat');
   // A block the Core projected for an approval carries message keys: translate them here.
@@ -54,15 +63,18 @@ export function DecisionBlock({ block: raw, onChange, onAnswer, compact }: Decis
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  // The Core resolved the request while ours waited (another window, an expiry): show that.
+  // The Core resolved the request while ours waited (another window, an expiry): show that and
+  // say the answer was not sent. Once it is resolved after our answer, the block shows the choice.
   useEffect(() => {
-    if (block.resolvedOptionId !== undefined && held) dropHeldAnswer(block.id);
-  }, [block.id, block.resolvedOptionId, held]);
+    if (block.resolvedOptionId === undefined) return;
+    if (held) dropHeldAnswer(block.id);
+    else if (answer?.phase === 'sent') forgetSentAnswer(block.id);
+  }, [block.id, block.resolvedOptionId, held, answer?.phase]);
 
   const choose = (optionId: string) => {
     if (onAnswer) {
       if (answer) return;
-      holdAnswer(block.id, { optionId }, () => onAnswer(optionId));
+      holdAnswer(block.id, { optionId }, () => onAnswer(optionId), { expiresAt: expiresAt?.() });
       return;
     }
     update({ ...block, resolvedOptionId: optionId });

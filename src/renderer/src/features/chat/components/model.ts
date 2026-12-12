@@ -10,6 +10,7 @@ export * from '../lib/grouping';
 export * from '../lib/mentions';
 export * from '../lib/message-text';
 export * from '../lib/pending';
+export * from '../lib/pending-live';
 export * from '../lib/reveal';
 export * from '../lib/use-hue-text';
 export * from '../lib/voice';

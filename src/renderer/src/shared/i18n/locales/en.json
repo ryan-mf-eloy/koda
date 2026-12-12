@@ -477,5 +477,8 @@
     "purpose": {
       "agent_request": "An agent asked for a secret"
     }
+  },
+  "answers": {
+    "dropped": "This request was closed before your answer went out, so it was not sent."
   }
 }

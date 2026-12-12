@@ -119,7 +119,9 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, ()
     const box = await open('/chat/dm-sage', 'Sage');
     await type(box, 'fixture:writeNeedsApproval');
     await advance(6_000);
-    const card = await screen.findByLabelText(/Sage needs a decision/);
+    // The card is a named region, with a polite live line for the hold and the expiry.
+    const card = await screen.findByRole('region', { name: /Sage needs a decision/ });
+    expect(card.querySelector('[aria-live="polite"]')).not.toBeNull();
     expect(within(card).getByText('Allow write_file?')).toBeInTheDocument();
     expect(within(card).getByText(/Expires in/)).toBeInTheDocument();
     fireEvent.click(within(card).getByRole('button', { name: 'Answer' }));

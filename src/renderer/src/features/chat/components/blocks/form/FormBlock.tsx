@@ -4,6 +4,7 @@ import { Button } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import {
   dropHeldAnswer,
+  forgetSentAnswer,
   holdAnswer,
   undoHeldAnswer,
   useAnswerEntry,
@@ -74,10 +75,13 @@ export function FormBlock({
   const held = answer?.phase === 'held';
   const fieldId = (id: string) => `${block.id}-${id}`;
 
-  // The Core resolved the request while ours waited (another window, an expiry): show that.
+  // The Core resolved the request while ours waited (another window, an expiry): show that and
+  // say the answer was not sent. Once it is resolved after our answer, the block shows it.
   useEffect(() => {
-    if (block.submitted && held) dropHeldAnswer(block.id);
-  }, [block.id, block.submitted, held]);
+    if (!block.submitted) return;
+    if (held) dropHeldAnswer(block.id);
+    else if (answer?.phase === 'sent') forgetSentAnswer(block.id);
+  }, [block.id, block.submitted, held, answer?.phase]);
 
   const change = (id: string, value: FieldValue) => {
     setValues((current) => ({ ...current, [id]: value }));

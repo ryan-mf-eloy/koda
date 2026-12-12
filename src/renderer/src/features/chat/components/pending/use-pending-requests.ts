@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import type { Message } from '@/domain';
 import { legacyEntityId, toApprovalCard, useQuery } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
-import { dropHeldAnswer, useAnswerEntries } from '@/shared/lib/deferred-answers';
+import { rememberApprovals } from '@/shared/lib/approval-facts';
+import { dropHeldAnswer, forgetSentAnswer, useAnswerEntries } from '@/shared/lib/deferred-answers';
 import {
   approvalBlock,
   pendingRequests,
@@ -41,14 +42,22 @@ export function usePendingRequests(): PendingRequest[] {
       row.target === 'local' && (row.status === 'unsandboxed' || row.status === 'unavailable'),
   );
 
+  // What answers made elsewhere need to know: when each approval expires, which options it offers.
+  useEffect(() => {
+    if (approvals.data) rememberApprovals(approvals.data.items);
+  }, [approvals.data]);
+
   // An approval that expired or was answered elsewhere while our answer waited for the undo
-  // window: forget the answer, so the card shows what the Core has (never answer a closed request).
+  // window: forget the answer and tell the person (never answer a closed request). A sent answer
+  // whose approval is no longer pending has done its part: forget it too.
   const held = useAnswerEntries();
   useEffect(() => {
     if (!approvals.data || approvals.refetching) return;
     const open = new Set<string>(approvals.data.items.map((approval) => approval.id));
     for (const [key, entry] of Object.entries(held)) {
-      if (key.startsWith('apr_') && entry.phase === 'held' && !open.has(key)) dropHeldAnswer(key);
+      if (!key.startsWith('apr_') || open.has(key)) continue;
+      if (entry.phase === 'held') dropHeldAnswer(key);
+      else if (entry.phase === 'sent') forgetSentAnswer(key);
     }
   }, [approvals.data, approvals.refetching, held]);
 
