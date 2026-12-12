@@ -9,7 +9,7 @@ import ptBR from '../i18n/pt-BR.json';
 import { EditorPreviewPanel } from '../editor/EditorPreviewPanel';
 import { DraftProvider } from '../store/draft-context';
 import { createDraftStore } from '../store/draft-store';
-import { knownMemoryCount, memoryCountLabel } from './counts';
+import { countText, knownMemoryCount } from './counts';
 
 /**
  * The desktop build has no memory list yet (L11, M4); the Core's `counts.memory` is a literal 0.
@@ -46,7 +46,7 @@ describe('memory count without a source (desktop)', () => {
   it('is unknown for an empty list and the length for a filled one', () => {
     expect(knownMemoryCount([])).toBeNull();
     expect(knownMemoryCount([{}])).toBe(1);
-    expect(memoryCountLabel((k) => k, [])).toBe('—');
+    expect(countText(knownMemoryCount([]), String)).toBe('—');
   });
   it('shows "—" on the editor preview, not "0 memories"', () => {
     render(

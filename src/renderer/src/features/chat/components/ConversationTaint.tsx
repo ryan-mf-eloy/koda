@@ -32,5 +32,7 @@ export function ConversationTaint({
     { id: (runId ?? 'run_') as `run_${string}` },
     { enabled: runId !== undefined },
   );
-  return <ImageTaintContext value={imageTaint(run.data?.sessionTaint)}>{children}</ImageTaintContext>;
+  return (
+    <ImageTaintContext value={imageTaint(run.data?.sessionTaint)}>{children}</ImageTaintContext>
+  );
 }

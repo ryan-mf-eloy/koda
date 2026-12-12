@@ -9,11 +9,7 @@ export function knownMemoryCount(memory: readonly unknown[]): number | null {
   return AGENT_EXTRAS_SERVED || memory.length > 0 ? memory.length : null;
 }
 
-/** "3 memories", or "—" while the count is unknown. */
-export function memoryCountLabel(
-  t: (key: string, options?: Record<string, unknown>) => string,
-  memory: readonly unknown[],
-): string {
-  const count = knownMemoryCount(memory);
-  return count === null ? '—' : t('memory.count', { count });
+/** The text of a count that may be unknown: `format` for a known one, "—" for an unknown one. */
+export function countText(count: number | null, format: (count: number) => string): string {
+  return count === null ? '—' : format(count);
 }

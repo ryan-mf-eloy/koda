@@ -107,13 +107,8 @@ async function commit(key: string): Promise<void> {
   commits.delete(key);
   const sending: AnswerEntry = { ...entry, phase: 'sending' };
   setEntry(key, sending);
-  let accepted = false;
-  try {
-    accepted = await held.run();
-  } catch {
-    // A send that threw is a send the Core did not take: the person is told below, never silently.
-    accepted = false;
-  }
+  // A send that threw is a send the Core did not take: the person is told below, never silently.
+  const accepted = await (async () => held.run())().catch(() => false);
   // The answer was given again while this one was on its way: that one owns the entry now.
   if (useDeferred.getState().entries[key] !== sending) return;
   if (accepted) {

@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import type { Agent, PermissionMode } from '@/domain';
 import type { AgentView } from '@/services';
 import { Button, EffortSlider, Field, Select, Switch } from '@/design-system/primitives';
-import { memoryCountLabel } from '../lib/counts';
+import { countText, knownMemoryCount } from '../lib/counts';
 import { applyAgentEdit } from '../store/agent-writes';
 import { permissionModes } from '../lib/permissions';
 import { AgentEffortPill } from '../common/AgentEffortPill';
@@ -77,7 +77,7 @@ export function HomeSettingsTab({ agent }: HomeSettingsTabProps) {
         <div className="flex min-w-0 flex-col">
           <span className="text-sm">{t('memory.enabled')}</span>
           <span className="text-xs text-fg-muted">
-            {memoryCountLabel(t, agent.memory)}
+            {countText(knownMemoryCount(agent.memory), (count) => t('memory.count', { count }))}
           </span>
         </div>
         <Switch
