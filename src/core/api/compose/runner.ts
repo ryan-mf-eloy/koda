@@ -2,12 +2,7 @@ import type { ContextModule } from '../../context';
 import { familyOfBrand, resolveAutoCompact } from '../../context';
 import type { CatalogueModule } from '../../catalogue';
 import type { EngineRuns } from '../../engine';
-import {
-  createCallApprovals,
-  createRunDriver,
-  type EgressRequest,
-  type RunnerPorts,
-} from '../../engine';
+import { createCallApprovals, createRunDriver, type RunnerPorts } from '../../engine';
 import { noFaults } from '../../kernel/faults';
 import type { ModelPolicyModule } from '../../model-policy';
 import { createStepStream, type ProviderNet } from '../../provider-net';
@@ -23,6 +18,8 @@ import { assemblerPortsOf, resultCache } from './runner-context';
 import { titlesOf } from './runner-title';
 import { cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
 import { machineDenylist } from './guardrails';
+import { shellLineClasses } from './runner-classes';
+import { egressCollector } from './runner-egress';
 import type { FakeModelHost, Kernel } from './types';
 import type { FakeModelFacade } from '../routes/recovery';
 
@@ -154,7 +151,10 @@ export function buildRunner(
         });
         if (verdict.kind === 'approval')
           return { kind: 'ask', details: { rows: [], external: false, global: false } };
-        return verdict.kind === 'hold' ? { kind: 'hold' } : { kind: 'ok' };
+        if (verdict.kind === 'hold') return { kind: 'hold' };
+        return verdict.clamped
+          ? { kind: 'ok', maxOutputTokens: verdict.maxOutputTokens }
+          : { kind: 'ok' };
       },
     },
     approvals: {
@@ -274,8 +274,7 @@ export function buildRunner(
     log: driver.toolLog,
     guardrails: {
       decide: (input) => callApprovals.decide(input),
-      // G has no shell-line classifier port yet: every line is `execute` (asks, never widens).
-      shellClasses: () => ['execute'],
+      shellClasses: shellLineClasses,
     },
     approvals: callApprovals.tool,
     taint: {
@@ -313,29 +312,6 @@ export function buildRunner(
     close() {
       driver.close();
       runtime.dispose();
-    },
-  };
-}
-
-/**
- * Blocked hosts per run, each asked about once per run: P reports them while the command runs;
- * the driver takes them once the step's calls have ended.
- */
-function egressCollector() {
-  const pending = new Map<string, EgressRequest[]>();
-  const asked = new Map<string, Set<string>>();
-  return {
-    add(runId: string, request: EgressRequest) {
-      const seen = asked.get(runId) ?? new Set<string>();
-      if (seen.has(request.host)) return;
-      seen.add(request.host);
-      asked.set(runId, seen);
-      pending.set(runId, [...(pending.get(runId) ?? []), request]);
-    },
-    take(runId: string): EgressRequest[] {
-      const out = pending.get(runId) ?? [];
-      pending.delete(runId);
-      return out;
     },
   };
 }

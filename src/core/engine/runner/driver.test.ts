@@ -133,6 +133,8 @@ function setup(
   options: {
     step?: (runId: string) => LimitVerdict;
     budget?: () => 'ok' | 'ask' | 'hold';
+    /** The output clamp A's budgets apply to an `ok` verdict (L09 AC 44). */
+    clamp?: number;
     holdTools?: boolean;
   } = {},
 ) {
@@ -181,7 +183,10 @@ function setup(
           budgetAsked = true;
           return { kind: 'ask', details: { rows: [], external: false, global: false } };
         }
-        return verdict === 'hold' ? { kind: 'hold' } : { kind: 'ok' };
+        if (verdict === 'hold') return { kind: 'hold' };
+        return options.clamp === undefined
+          ? { kind: 'ok' }
+          : { kind: 'ok', maxOutputTokens: options.clamp };
       },
     },
     approvals: {
@@ -388,6 +393,22 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
     await done;
     expect(s.h.status(sent.runId)).toBe('completed');
     expect(s.script.count()).toBe(1);
+  });
+
+  it('L09 AC 44: the output clamp lowers the call`s max output tokens and raises no approval', async () => {
+    const s = setup([{ text: ['short'] }], { clamp: 5_000 });
+    const sent = s.h.send(s.conversationId, 'hi');
+    await s.driver.start(sent.runId);
+    expect(s.h.run(sent.runId)).toMatchObject({ status: 'completed' });
+    expect(s.script.seen[0]?.model.maxOutputTokens).toBe(5_000);
+    expect(s.raised).toEqual([]);
+  });
+
+  it('L09 AC 44: a clamp above the asked cap never widens it', async () => {
+    const s = setup([{ text: ['short'] }], { clamp: 64_000 });
+    const sent = s.h.send(s.conversationId, 'hi');
+    await s.driver.start(sent.runId);
+    expect(s.script.seen[0]?.model.maxOutputTokens).toBeNull();
   });
 
   it('L06 AC 36: crossing the agent-day budget holds the run `budget` with no approval', async () => {

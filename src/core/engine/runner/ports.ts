@@ -69,7 +69,11 @@ export interface RunnerBudgets {
     modelId: string;
     inputTokens: number;
     maxOutputTokens: number;
-  }): { kind: 'ok' } | { kind: 'ask'; details: ApprovalDetails } | { kind: 'hold' };
+  }):
+    /** `maxOutputTokens`: the output clamp (L09 AC 44), lower than asked when the budget is near. */
+    | { kind: 'ok'; maxOutputTokens?: number }
+    | { kind: 'ask'; details: ApprovalDetails }
+    | { kind: 'hold' };
 }
 
 /** A host P's egress proxy refused for a sandboxed command of the run (L09 §5.11). */

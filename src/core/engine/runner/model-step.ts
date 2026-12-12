@@ -44,8 +44,11 @@ const DEFAULT_MAX_OUTPUT = 16_000;
 
 export interface StepControl {
   signal: AbortSignal;
-  /** A's budgets for the call about to be made (L09 §5.13); false = do not call now. */
-  gate(estimate: { inputTokens: number; maxOutputTokens: number }): Promise<boolean>;
+  /**
+   * A's budgets for the call about to be made (L09 §5.13): `false` = do not call now; `true` = go;
+   * a number = go with the output cap lowered to it (the output clamp, AC 44).
+   */
+  gate(estimate: { inputTokens: number; maxOutputTokens: number }): Promise<boolean | number>;
 }
 
 const ATTEMPTS = 3;
@@ -155,11 +158,11 @@ export async function modelStep(
   const { signal } = control;
   const stepId = ctx.ids.next('stp');
   const assembled = await d.ports.assembler.assemble(run.runId, stepId);
-  const go = await control.gate({
-    inputTokens: assembled.estimateTokens,
-    maxOutputTokens: run.maxOutputTokens ?? DEFAULT_MAX_OUTPUT,
-  });
-  if (!go || signal.aborted) return { kind: 'gated' };
+  const wanted = run.maxOutputTokens ?? DEFAULT_MAX_OUTPUT;
+  const go = await control.gate({ inputTokens: assembled.estimateTokens, maxOutputTokens: wanted });
+  if (go === false || signal.aborted) return { kind: 'gated' };
+  // L09 AC 44: the clamp only ever lowers the cap; otherwise the agent's own (or none) stands.
+  if (typeof go === 'number' && go < wanted) run = { ...run, maxOutputTokens: go };
   ctx.db.write((tx) => {
     openModelStep(ctx, tx, {
       runId: run.runId,

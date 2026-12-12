@@ -219,7 +219,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         signal: AbortSignal.any([st.ctl.signal, stepCtl.signal]),
         gate: async (estimate) => {
           const verdict = ports.budgets.check({ ...run, ...estimate });
-          if (verdict.kind === 'ok') return true;
+          if (verdict.kind === 'ok') return verdict.maxOutputTokens ?? true;
           if (verdict.kind === 'hold') {
             transitions.apply(run.runId, 'budget_hold', 'system');
             return false;
