@@ -1,0 +1,111 @@
+import type { Principal } from '@koda/contracts/principal';
+import type { SendInput } from '@koda/contracts/rpc/sessions';
+import { createSessionLog } from '../log/log';
+import { projectEvent } from '../messages/projector';
+import { createMessageWriter } from '../messages/writer';
+import { send } from '../queue/send';
+import { createScheduler } from '../scheduler/scheduler';
+import { createLiveHub } from '../streams/hub';
+import { createRunCommands } from './commands';
+import { createEngineCtx, type EngineCtx, type EngineRunsDeps } from './context';
+import { createRunRegistry, createToolFinishedRead, liveFactsForAgent } from './live';
+import type {
+  EngineRunControl,
+  LiveFacts,
+  RunDriverPort,
+  RunStore,
+  RunTransitions,
+  Scheduler,
+} from './ports';
+import { NON_TERMINAL_SQL, readRun, toRunView, type RunRow } from './rows';
+import { createRunTransitions } from './transitions';
+
+/**
+ * The M3 engine core (package S): the session log and its projector, the run state machine, the
+ * scheduler, the message writer and the run commands, wired once. The facade (`facade.ts`) and the
+ * offered ports are views of this object.
+ */
+export function createEngineCore(deps: EngineRunsDeps) {
+  const hub = createLiveHub(deps.clock);
+  const log = createSessionLog({ db: deps.db, clock: deps.clock, hub, project: projectEvent });
+  let driver: RunDriverPort | undefined;
+  const late: { scheduler?: Scheduler } = {};
+  const ctx: EngineCtx = createEngineCtx(deps, {
+    hub,
+    log,
+    driver: () => driver,
+    poke: (tx) => {
+      if (tx) tx.afterCommit(() => late.scheduler?.poke());
+      else late.scheduler?.poke();
+    },
+  });
+  const transitions: RunTransitions = createRunTransitions(ctx);
+  const sched = createScheduler(ctx, transitions);
+  late.scheduler = sched;
+  const writer = createMessageWriter(ctx);
+  const registry = createRunRegistry(ctx);
+  const commands = createRunCommands({
+    ctx,
+    transitions,
+    completeRun: (runId, status, tx) => writer.completeRun(runId, status, tx),
+  });
+
+  const store: RunStore = {
+    view(runId) {
+      const row = readRun(ctx.db, runId);
+      return row ? toRunView(ctx.db, row) : undefined;
+    },
+    nonTerminal(conversationId) {
+      const rows = ctx.db.conn
+        .prepare(
+          `select * from runs where conversation_id = ? and status in ${NON_TERMINAL_SQL}
+            order by queue_ord`,
+        )
+        .all(conversationId) as RunRow[];
+      return rows.map((row) => toRunView(ctx.db, row));
+    },
+  };
+
+  const liveFacts: LiveFacts = { forAgent: (agentId) => liveFactsForAgent(ctx, agentId) };
+
+  const runControl: EngineRunControl = {
+    activeRuns(agentId) {
+      return ctx.db.conn
+        .prepare(
+          `select count(*) from runs where agent_id = ?
+             and status in ('running', 'waiting_approval', 'waiting_input')`,
+        )
+        .pluck()
+        .get(agentId) as number;
+    },
+    cancelRuns(agentId) {
+      const ids = ctx.db.conn
+        .prepare(`select id from runs where agent_id = ? and status in ${NON_TERMINAL_SQL}`)
+        .pluck()
+        .all(agentId) as string[];
+      for (const id of ids) commands.stop({ runId: id }, 'system');
+    },
+  };
+
+  return {
+    ctx,
+    hub,
+    log,
+    transitions,
+    scheduler: sched,
+    writer,
+    registry,
+    commands,
+    store,
+    liveFacts,
+    runControl,
+    toolEvents: createToolFinishedRead(ctx),
+    send: (input: SendInput, principal: Principal) =>
+      send(ctx, transitions, () => sched.pass(), input, principal),
+    attachDriver(next: RunDriverPort | undefined) {
+      driver = next;
+    },
+  };
+}
+
+export type EngineCore = ReturnType<typeof createEngineCore>;
