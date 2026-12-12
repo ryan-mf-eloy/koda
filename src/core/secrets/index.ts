@@ -41,6 +41,7 @@ export {
   m3CoveredEntries,
   liveCoveredEntries,
   AWAITING_OWNER_SIGNING,
+  coveredSettingsFilter,
   type CoveredEntry,
   type CoveredReader,
   type GuardrailsStateSource,

@@ -15,7 +15,7 @@ import {
 } from './others';
 
 export { DEFAULT_EGRESS, SEEDED_BUDGETS } from './guardrails';
-export { AGENT_DEFAULTS, narrowerSetting } from './others';
+export { AGENT_DEFAULTS, narrowerSetting, settingDefault } from './others';
 
 /**
  * Every covered table of the M3 schema except `trusted_folders` (L03's own, registered by

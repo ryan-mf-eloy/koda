@@ -46,11 +46,22 @@ export function createIntegrity(deps: IntegrityDeps) {
     return run;
   };
 
-  /** `guardrail_state` as decisions read it: narrowed by its overlay rows. */
+  /**
+   * `guardrail_state` as decisions read it: narrowed by its overlay rows and by the state this
+   * process verified or signed last, so clearing `review_pending` on disk lifts no cap.
+   */
   function effectiveState(): Row {
     const state = readState(deps.db.conn);
     const row = { kill_engaged: state.kill_engaged, review_pending: state.review_pending } as Row;
-    return applyOverlay(deps.registry, readOverlay(deps.db.conn), STATE_TABLE, '1', row) ?? row;
+    const narrowed =
+      applyOverlay(deps.registry, readOverlay(deps.db.conn), STATE_TABLE, '1', row) ?? row;
+    const snap = deps.trusted.get();
+    if (snap?.mode !== 'versions') return narrowed;
+    const either = (a: unknown, b: number) => (a === 1 || b === 1 ? 1 : 0);
+    return {
+      kill_engaged: either(narrowed.kill_engaged, snap.state.kill_engaged),
+      review_pending: either(narrowed.review_pending, snap.state.review_pending),
+    };
   }
 
   function view(): IntegrityView {
@@ -120,8 +131,11 @@ export function createIntegrity(deps: IntegrityDeps) {
       merge: false,
     });
     // Rows that verify by MAC keep their recorded versions: carry them into the new anchor.
-    await executePlan(deps, plan, (tx) =>
-      writeMeta(tx.conn, UNCONFIRMED_META_KEY, undefined, deps.clock.now()),
+    await executePlan(
+      deps,
+      plan,
+      (tx) => writeMeta(tx.conn, UNCONFIRMED_META_KEY, undefined, deps.clock.now()),
+      true,
     );
     status = 'verified';
   }

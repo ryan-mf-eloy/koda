@@ -1,4 +1,5 @@
 import {
+  coveredSettingsFilter,
   createIntegrityFacade,
   interimStateSource,
   liveCoveredEntries,
@@ -20,6 +21,8 @@ export function buildRowMac(k: Kernel, secrets: Secrets): IntegrityFacade {
   }
   void secrets.rowMac.start();
   const { integrity, reader } = secrets.rowMac;
+  // Every `guardrails.*` read through the kernel's settings is verified (adv-m3 tools #2).
+  k.settings.coverReads?.(coveredSettingsFilter(reader));
   return createIntegrityFacade({
     integrity,
     feed: k.feed,

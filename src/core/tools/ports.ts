@@ -134,6 +134,17 @@ export interface ToolCoveredWrites {
   narrow(tx: WriteTx, key: string, column: 'classes_override' | 'enabled', value: string): void;
   /** Overlay values not merged yet, read with the row. */
   overlay(key: string): { classesOverride?: string; enabled?: string } | null;
+  /**
+   * M's verified read (adv-m3 tools #2): the row's covered values as decisions may use them —
+   * overlay applied, MAC and version verified, else the narrower of found, default and the last
+   * verified value. `null`: revoked (read as disabled). Absent in tests without a row MAC.
+   */
+  effective?(row: {
+    name: string;
+    classes: string;
+    classes_override: string | null;
+    enabled: number;
+  }): { classesOverride: string | null; enabled: number } | null;
 }
 
 /** L14 blobs as the result store uses them (storage's `Blobs` adapted in compose). */

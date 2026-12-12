@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { open } from 'node:fs/promises';
-import type { Secrets } from '../../secrets';
+import type { CoveredReader, Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import {
   FIXTURE_TOOL_DATA,
@@ -31,7 +31,7 @@ export function createTools(
     clock: k.clock,
     ids: k.ids,
     redactor: deps.secrets.redactor,
-    covered: toolCoveredWrites(k, deps.signing),
+    covered: toolCoveredWrites(k, deps.signing, deps.secrets.rowMac.reader),
     blobs: toolBlobsOf(deps.storage),
     dataDir: k.opened.layout.root,
     env: process.env,
@@ -56,6 +56,7 @@ export function createTools(
 export function toolCoveredWrites(
   k: Pick<Kernel, 'db'>,
   signing: CoveredSigning,
+  reader?: Pick<CoveredReader, 'effective'>,
 ): ToolCoveredWrites {
   const overlayRows = k.db.conn.prepare(
     `select col, value from guardrail_narrowings
@@ -78,6 +79,24 @@ export function toolCoveredWrites(
         { [column]: column === 'enabled' ? Number(value) : value },
         'local-desktop',
       ),
+    ...(reader
+      ? {
+          effective(row: {
+            name: string;
+            classes: string;
+            classes_override: string | null;
+            enabled: number;
+          }) {
+            const read = reader.effective('tool_definitions', { ...row });
+            if (read === null) return null;
+            const override = read.classes_override;
+            return {
+              classesOverride: typeof override === 'string' ? override : null,
+              enabled: read.enabled === 1 ? 1 : 0,
+            };
+          },
+        }
+      : {}),
     overlay(key) {
       const rows = overlayRows.all(key) as { col: string; value: string }[];
       if (rows.length === 0) return null;

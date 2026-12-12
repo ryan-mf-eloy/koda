@@ -10,7 +10,6 @@ import { canonicalRow, keyOf, type CoveredRows } from '../covered-rows';
 import type { SecretRedactor, SecretsHostBridge } from '../ports';
 import { instanceIdOf, metaAnchor, resolveAnchorStore, type AnchorStore } from './anchor';
 import { createIntegrity, type ReviewInput } from './integrity';
-import { verifyRow } from './mac';
 import { createOverlay } from './overlay';
 import { createProtocol, type CoveredTicket, type PrepareOptions } from './protocol';
 import { createCoveredReader } from './reader';
@@ -18,6 +17,7 @@ import { createReporter } from './report';
 import { createCoveredSanitizer } from './sanitizer';
 import { dataEpochOf, sealCovered } from './seal';
 import { sealOnce } from './seal-legacy';
+import { createTrusted } from './trusted';
 import type { CoveredChangeInput, CoveredValue, Row } from './types';
 
 /**
@@ -65,7 +65,37 @@ export function createRowMac(deps: RowMacDeps) {
       meta,
       instanceId: () => instanceIdOf(db.conn),
     }));
-  const protocol = createProtocol({ db, clock, logger, faults, registry, keys, anchor });
+  const trusted = createTrusted();
+  let isStarted = false;
+  // A row or state that fails verification after the load runs the load again, which resets and
+  // reports it (L03 §5.14 item 2 "whenever verification fails later"; adv-m3 tools #2). At most
+  // one load is queued at a time, and not more than once per second.
+  let reloadQueued = false;
+  let suspect = false;
+  let lastReload = Number.NEGATIVE_INFINITY;
+  const reverify = () => {
+    if (keys.state() !== 'unlocked' || !isStarted) return;
+    // Every mode is capped at `ask` until the load has reset and reported what failed.
+    suspect = true;
+    if (reloadQueued || clock.now() - lastReload < 1_000) return;
+    reloadQueued = true;
+    lastReload = clock.now();
+    void loadNow().finally(() => {
+      reloadQueued = false;
+      suspect = false;
+    });
+  };
+  const protocol = createProtocol({
+    db,
+    clock,
+    logger,
+    faults,
+    registry,
+    keys,
+    anchor,
+    trusted,
+    onTamper: reverify,
+  });
   const reporter = createReporter({ events: deps.events, redactor: deps.redactor, logger });
   const publish = (tx: WriteTx) => {
     deps.feed.append(tx, [{ topic: 'guardrails', entityId: null, op: 'invalidate' }]);
@@ -80,6 +110,7 @@ export function createRowMac(deps: RowMacDeps) {
     keyFor: keys.keyFor,
     anchor,
     publish,
+    trusted,
   };
   const integrity = createIntegrity({
     ...loadDeps,
@@ -101,7 +132,6 @@ export function createRowMac(deps: RowMacDeps) {
       (error: unknown) => logger.error('covered-row seal failed', { error }),
     );
   const loadNow = () => ready.then(() => integrity.load());
-  let isStarted = false;
 
   let retry: CancelTimer | undefined;
 
@@ -120,7 +150,16 @@ export function createRowMac(deps: RowMacDeps) {
     /** Resolves once the one-time seal has run (after `start`). */
     ready: () => ready,
     integrity,
-    reader: createCoveredReader({ db, registry, integrity, vaultState: keys.state }),
+    reader: createCoveredReader({
+      db,
+      registry,
+      integrity,
+      trusted,
+      keyFor: keys.keyFor,
+      vaultState: keys.state,
+      onUnverified: reverify,
+      suspect: () => suspect,
+    }),
     sanitizer: createCoveredSanitizer({ registry, now: () => clock.now() }),
     load: loadNow,
 
@@ -129,8 +168,16 @@ export function createRowMac(deps: RowMacDeps) {
       ready.then(() => protocol.prepare(changes, options)),
     rowMac: protocol.rowMac,
     applyCovered: (tx: WriteTx, ticket: unknown) => protocol.apply(tx, ticket),
+    /**
+     * The MAC verifies **and** its version is the one this process verified or signed for the key
+     * (adv-m3 tools #2): a copied old signed row or a row changed after the load is refused, and
+     * the load runs again to reset and report it. Before the first load nothing verifies.
+     */
     verifyRowMac(table: string, key: string, canonical: Buffer, mac: string): boolean {
-      return verifyRow(mac, keys.keyFor, table, key, canonical) !== null;
+      if (keys.state() !== 'unlocked' || integrity.status() === 'pending') return false;
+      const ok = trusted.verify(table, key, canonical, mac, keys.keyFor);
+      if (!ok) reverify();
+      return ok;
     },
     /** Signs a full registered row (owners that hold the row rather than canonical bytes). */
     signRow(tx: WriteTx, ticket: CoveredTicket, table: string, row: Row): string {
@@ -167,6 +214,7 @@ export function createRowMac(deps: RowMacDeps) {
       const dataEpoch = dataEpochOf(conn);
       if (dataEpoch === undefined) return;
       sealCovered(conn, registry, { dataEpoch, anchor: 'meta', at: clock.now() });
+      trusted.clear();
     },
     close() {
       retry?.();

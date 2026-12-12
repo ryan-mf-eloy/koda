@@ -1,0 +1,240 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { canonicalRow, keyOf, macColumnOf } from '../covered-rows';
+import type { Secrets } from '../create-secrets';
+import { boot, insertAgent, insertRule, seedBootFacts, setUp, signedWrite } from './test-harness';
+import type { Row } from './types';
+
+/**
+ * adv-m3 tools #2 (L03 §5.14 "Verification at load", "Freshness"): decisions verify every covered
+ * row at each read against what this process verified at load or signed since — MAC **and**
+ * `(key, ver)`. A row changed in the database after unlock is not honoured: neither a wider value
+ * under the row's current MAC, nor an older signed copy written back (a replay).
+ */
+
+let t: MigratedTestDb;
+let s: Secrets;
+
+beforeEach(async () => {
+  t = migratedTestDb();
+  seedBootFacts(t.db);
+  s = await boot(t);
+  await setUp(s);
+});
+afterEach(() => {
+  s.close();
+  t.close();
+});
+
+interface Case {
+  table: string;
+  key: string;
+  /** Creates the row (unsigned) when the table has no seeded row for `key`. */
+  create?(): void;
+  wide: Row;
+  narrow: Row;
+}
+
+const CASES: Case[] = [
+  {
+    table: 'guardrail_rules',
+    key: 'rul_1',
+    create: () => insertRule(t.db, 'rul_1', 'ask'),
+    wide: { effect: 'allow' },
+    narrow: { effect: 'ask' },
+  },
+  {
+    table: 'agents',
+    key: 'agt_1',
+    create: () => insertAgent(t.db, 'agt_1'),
+    wide: { perm_mode: 'full-access', perm_send: 1 },
+    narrow: { perm_mode: 'ask', perm_send: 0 },
+  },
+  {
+    table: 'unsandboxed_targets',
+    key: 'local',
+    create: () =>
+      t.db.conn
+        .prepare(
+          "insert into unsandboxed_targets (target_key, allow_unsandboxed) values ('local', 0)",
+        )
+        .run(),
+    wide: { allow_unsandboxed: 1, ack_at: 5, ack_source: 'guardrails' },
+    narrow: { allow_unsandboxed: 0, ack_at: null, ack_source: null },
+  },
+  {
+    table: 'budgets',
+    key: 'bud_00000000000000000000000001',
+    wide: { limit_micro_usd: 900_000_000 },
+    narrow: { limit_micro_usd: 1_000_000 },
+  },
+  {
+    table: 'model_defaults',
+    key: '1',
+    wide: { fallback_allow_crossing: 1 },
+    narrow: { fallback_allow_crossing: 0 },
+  },
+  {
+    table: 'provider_credentials',
+    key: 'crd_1',
+    create() {
+      t.db.conn.pragma('foreign_keys = OFF');
+      t.db.conn
+        .prepare(
+          `insert into provider_credentials (id, connection_id, kind, label, created_at, updated_at)
+           values ('crd_1', 'con_1', 'api-key', 'k', 0, 0)`,
+        )
+        .run();
+      t.db.conn.pragma('foreign_keys = ON');
+    },
+    wide: { rotate_on_limit: 1 },
+    narrow: { rotate_on_limit: 0 },
+  },
+  {
+    table: 'settings',
+    key: 'guardrails.denylistExtra',
+    create: () =>
+      t.db.conn
+        .prepare(
+          "insert into settings (key, value, updated_at, updated_by) values ('guardrails.denylistExtra', '[]', 0, 'local-desktop')",
+        )
+        .run(),
+    wide: { value: '[]' },
+    narrow: { value: '["~/secret"]' },
+  },
+  {
+    table: 'egress_hosts',
+    key: '1000',
+    create: () =>
+      t.db.conn
+        .prepare(
+          `insert into egress_hosts (id, host, class, scope, scope_id, source, created_at)
+           values (1000, 'example.org', 'fetch-only', 'global', null, 'user', 0)`,
+        )
+        .run(),
+    wide: { class: 'write-capable' },
+    narrow: { class: 'fetch-only' },
+  },
+];
+
+function stored(table: string, key: string): Row {
+  const entry = s.coveredRows.get(table);
+  if (!entry) throw new Error(table);
+  const row = t.db.conn
+    .prepare(`select * from ${table} where ${entry.key[0] ?? 'id'} = ?`)
+    .get(key) as Row | undefined;
+  if (!row) throw new Error(`${table} ${key} missing`);
+  return row;
+}
+
+/** A write by the row's owner through the protocol (signed at the next epoch). */
+async function ownerWrite(table: string, key: string, values: Row): Promise<string> {
+  const entry = s.coveredRows.get(table);
+  if (!entry) throw new Error(table);
+  const row = { ...stored(table, key), ...values };
+  let mac = '';
+  await signedWrite(s, t.db, table, row, (conn, signed) => {
+    mac = signed;
+    foreign(conn, table, key, values, signed);
+  });
+  expect(keyOf(entry, row)).toBe(key);
+  return mac;
+}
+
+/** A write as any process that can open `koda.db` would make it. */
+function foreign(
+  conn: MigratedTestDb['db']['conn'],
+  table: string,
+  key: string,
+  values: Row,
+  mac: string,
+) {
+  const entry = s.coveredRows.get(table);
+  if (!entry) throw new Error(table);
+  const sets = Object.keys(values).map((c) => `${c} = ?`);
+  conn
+    .prepare(
+      `update ${table} set ${[...sets, `${macColumnOf(entry)} = ?`].join(', ')} where ${
+        entry.key[0] ?? 'id'
+      } = ?`,
+    )
+    .run(...Object.values(values), mac, key);
+}
+
+function decided(table: string, key: string): Row | null {
+  return s.rowMac.reader.effective(table, stored(table, key));
+}
+
+function verified(table: string, key: string): boolean {
+  const entry = s.coveredRows.get(table);
+  if (!entry) throw new Error(table);
+  const row = stored(table, key);
+  return s.vault.verifyRowMac(
+    table,
+    key,
+    canonicalRow(entry, row),
+    String(row[macColumnOf(entry)]),
+  );
+}
+
+const pick = (row: Row | null, columns: readonly string[]) =>
+  row === null ? null : Object.fromEntries(columns.map((c) => [c, row[c] ?? null]));
+
+/** A grant is absent; a `default` row reads narrowed (an absent-is-default row may read absent). */
+function expectNarrow(c: Case, seen: Row | null) {
+  const entry = s.coveredRows.get(c.table);
+  if (entry?.kind === 'grant' || (entry?.absentIsDefault && seen === null)) {
+    expect(seen).toBeNull();
+    return;
+  }
+  expect(seen).toEqual(pick(c.narrow, Object.keys(c.wide)));
+}
+
+describe('covered rows are verified at each read (adv-m3 tools #2)', () => {
+  it.each(CASES)('$table: an older signed copy written back is not honoured', async (c) => {
+    c.create?.();
+    const wideMac = await ownerWrite(c.table, c.key, c.wide);
+    expect(verified(c.table, c.key)).toBe(true);
+    await ownerWrite(c.table, c.key, c.narrow);
+    // Replay: the wider values with the MAC they were signed with, after the narrowing.
+    foreign(t.db.conn, c.table, c.key, c.wide, wideMac);
+    expect(verified(c.table, c.key)).toBe(false);
+    const columns = Object.keys(c.wide);
+    const seen = pick(decided(c.table, c.key), columns);
+    expectNarrow(c, seen);
+    // Until the load has reset and reported it, every mode is capped at `ask`.
+    expect(s.rowMac.reader.capAtAsk()).toBe(true);
+  });
+
+  it.each(CASES)('$table: a wider value under the current MAC is not honoured', async (c) => {
+    c.create?.();
+    const mac = await ownerWrite(c.table, c.key, c.narrow);
+    foreign(t.db.conn, c.table, c.key, c.wide, mac);
+    expect(verified(c.table, c.key)).toBe(false);
+    const columns = Object.keys(c.wide);
+    const seen = pick(decided(c.table, c.key), columns);
+    expectNarrow(c, seen);
+  });
+
+  it('guardrail_state: clearing review_pending on disk lifts no cap', async () => {
+    insertRule(t.db, 'rul_x', 'allow', 'vk_bogus:1:AAAA');
+    await s.rowMac.load(); // inserted with a bad MAC: reset, capped
+    expect(s.rowMac.reader.capAtAsk()).toBe(true);
+    t.db.conn.prepare('update guardrail_state set review_pending = 0').run();
+    expect(s.rowMac.reader.capAtAsk()).toBe(true);
+  });
+
+  it('after the load the row is reset, reported and signed again', async () => {
+    const c = CASES.find((x) => x.table === 'budgets');
+    if (!c) throw new Error('budgets');
+    const wideMac = await ownerWrite(c.table, c.key, c.wide);
+    await ownerWrite(c.table, c.key, c.narrow);
+    foreign(t.db.conn, c.table, c.key, c.wide, wideMac);
+    expect(decided(c.table, c.key)?.limit_micro_usd).toBe(1_000_000);
+    await s.rowMac.load();
+    expect(s.rowMac.integrity.view().resets).toEqual([
+      { table: 'budgets', id: c.key, cause: 'replayed' },
+    ]);
+    expect(verified(c.table, c.key)).toBe(true);
+  });
+});

@@ -103,8 +103,25 @@ export interface VaultInfo {
    * longer the ticket's (the command retries).
    */
   rowMac(table: string, key: string, canonical: Buffer, tx: WriteTx, ticket: unknown): string;
-  /** True when `mac` verifies for the row (any key this process holds). */
+  /**
+   * True when `mac` verifies for the row **and** its version is the one this process verified at
+   * load or signed since (adv-m3 tools #2); false before the first load.
+   */
   verifyRowMac(table: string, key: string, canonical: Buffer, mac: string): boolean;
+  /**
+   * Decisions' read of a stored covered row (adv-m3 tools #2): overlay applied, MAC and version
+   * verified, else read as its reset (a `default` row: the narrower of found, default and the last
+   * verified value; a grant: `null`). `null`: the row grants nothing now.
+   */
+  effectiveCovered(
+    table: string,
+    row: Readonly<Record<string, CoveredValue>>,
+  ): Record<string, CoveredValue> | null;
+  /** An absent row read as its default (`row`), narrowed by any overlay row naming its key. */
+  absentCovered(
+    table: string,
+    row: Readonly<Record<string, CoveredValue>>,
+  ): Record<string, CoveredValue> | null;
   /** For a change set with no signed row (deletes only, `guardrail_state` only). */
   applyCovered(tx: WriteTx, ticket: unknown): void;
   /** §5.14 item 1: a narrowing of a covered column in the overlay, in the caller's transaction. */

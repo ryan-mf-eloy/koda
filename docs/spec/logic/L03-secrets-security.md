@@ -1031,6 +1031,27 @@ that guardrail_state> }` goes in as `pending` of the current anchor (write-proto
     `row_mac.invalid` (`guardrail_state` with its own cause). The reset rows are signed and
     `guardrail_state` is rewritten with their versions through the write protocol.
 
+  **Verification at each read (adv-m3 tools #2).** The load is not the only check: the process
+  keeps, in memory, the `row_versions`, epoch, state hash and covered values of the
+  `guardrail_state` it verified at load and of every covered write it has committed since. Every
+  decision that reads a covered row verifies it at that read — its MAC **and** its `(key, ver)`
+  against that in-memory record, never against `guardrail_state` as now stored — through one
+  reader (`CoveredReader.effective`, `vault.effectiveCovered`, `vault.verifyRowMac`). A row that
+  fails reads as its reset (a grant: absent, an `ask` rule kept; a `default` row: the narrower of
+  found, default and the last verified value, so a disabled tool stays disabled and a lowered
+  budget stays lowered), every mode is capped at `ask` at once, and the load runs again (at most
+  once a second) to reset, report and re-sign it. A covered write whose `prepareCovered` finds
+  `guardrail_state` different from the in-memory record fails `db.conflict` and runs the load
+  instead of signing on top of it. Consumers: G's rules and egress hosts (a `source = 'default'`
+  egress row too: while locked only the compiled list applies), L10 agent rows (an agent row that
+  does not verify grants no permission flag), A's budgets and limit settings, every
+  `guardrails.*` read through the kernel's settings (`coverReads`), T's tool definitions, P's
+  unsandboxed targets, L03's trusted folders and the R102 consents (`model_defaults`,
+  `provider_credentials`, `agents.fallback_allow_crossing`). With the anchor unreadable the
+  in-memory record holds no versions and rows verify by MAC only (every mode is capped then).
+  Without a vault, or before the first load, nothing verifies: every `default` row reads as the
+  narrower of stored and default and no grant applies (as while locked).
+
   With `guardrail_state` verified, every covered row's MAC verifies and its `(key, ver)` equals the
   entry in `row_versions`. A key in `row_versions` with no row is a **deleted** row, unless a
   revocation overlay row (item 1) names it, which makes it an expected delete that the merge

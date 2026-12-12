@@ -2,12 +2,7 @@ import { TOOL_CLASSES } from '@koda/contracts/entities/tool';
 import { SETTINGS_REGISTRY, isSettingKey } from '@koda/contracts/settings';
 import { narrowerList, narrowerSetting } from './sets';
 import type { CoveredEntry, CoveredValue, Row } from '../types';
-import {
-  byOrder,
-  defaultEntry,
-  fewerEntries,
-  grantEntry,
-} from './helpers';
+import { byOrder, defaultEntry, fewerEntries, grantEntry } from './helpers';
 
 /**
  * The covered tables of L03 (`trusted_folders`), L10 (`agents` permission columns under
@@ -116,7 +111,8 @@ export const toolDefinitionsEntry: CoveredEntry = {
 
 export { narrowerSetting };
 
-function settingDefault(key: string): CoveredValue {
+/** The registry default of a `guardrails.*` key as stored JSON text (`null` when derived). */
+export function settingDefault(key: string): CoveredValue {
   if (!isSettingKey(key)) return null;
   const spec = SETTINGS_REGISTRY[key].default as { value?: unknown };
   return 'value' in spec ? JSON.stringify(spec.value) : null;

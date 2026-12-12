@@ -12,9 +12,18 @@ export const UNSIGNED = 'unsigned';
 const INFO = 'koda-row-mac-v1';
 const SEP = Buffer.from([0]);
 
-/** The row-MAC key of one data key (never stored, never leaves the Core). */
+const derived = new WeakMap<Buffer, Buffer>();
+
+/**
+ * The row-MAC key of one data key (never stored, never leaves the Core). Memoised per key buffer:
+ * every decision verifies the rows it reads (adv-m3 tools #2), so HKDF must not run per read.
+ */
 export function rowMacKey(dataKey: Buffer): Buffer {
-  return Buffer.from(hkdfSync('sha256', dataKey, Buffer.alloc(0), INFO, 32));
+  const known = derived.get(dataKey);
+  if (known) return known;
+  const key = Buffer.from(hkdfSync('sha256', dataKey, Buffer.alloc(0), INFO, 32));
+  derived.set(dataKey, key);
+  return key;
 }
 
 function digest(key: Buffer, table: string, rowKey: string, ver: number, canonical: Buffer) {
