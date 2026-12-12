@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createEventStore } from '../db';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { createGuardrailsPolicy, type GuardrailsPolicy } from './module';
+import { realpathAll } from './paths/resolve';
 import type { DecisionInput } from './ports';
 import {
   DATA_DIR,
@@ -48,7 +49,10 @@ describe('guardrails policy over the database (L09)', () => {
       machine: {
         home: HOME,
         caseInsensitive: false,
-        denylist: () => [DATA_DIR, `${HOME}/.ssh`],
+        // Realpathed as compose's `machineDenylist` does (MachineFacts contract): `explain`
+        // resolves its path argument on the real file system, where the fake home's ancestors
+        // differ per OS (macOS `/home` is `/System/Volumes/Data/home`, Windows adds a drive).
+        denylist: () => realpathAll([DATA_DIR, `${HOME}/.ssh`], { flavour: 'posix' }),
         vaultUnlocked: () => covered.unlocked(),
       },
       env,

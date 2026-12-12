@@ -169,9 +169,11 @@ const platformOf = (): DenyPlatform =>
 export function machineDenylist(k: Kernel): () => string[] {
   const home = homedir();
   const builtIn = realpathAll(builtInDenylist(home, platformOf(), k.config.dataDir));
+  // User entries are realpathed like the built-in ones (§5.9 step 3 compares realpaths): an
+  // entry under a symlinked or short-named ancestor would otherwise never match.
   return () => [
     ...builtIn,
-    ...expandDenyEntries(stringList(k.settings.get('guardrails.denylistExtra')), home),
+    ...realpathAll(expandDenyEntries(stringList(k.settings.get('guardrails.denylistExtra')), home)),
   ];
 }
 

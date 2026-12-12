@@ -14,6 +14,10 @@ const DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
 
 export type PathFlavour = 'posix' | 'win32';
 
+/** The path rules of the machine the Core runs on. */
+export const hostFlavour = (platform: NodeJS.Platform = process.platform): PathFlavour =>
+  platform === 'win32' ? 'win32' : 'posix';
+
 export interface ResolveOptions {
   cwd: string;
   flavour: PathFlavour;
@@ -33,6 +37,9 @@ function checkSyntax(text: string, flavour: PathFlavour): void {
   for (const part of components(text)) {
     if (DEVICE.test(part)) throw invalid('device_name');
     if (part.includes(':') && !/^[A-Za-z]:$/.test(part)) throw invalid('alternate_stream');
+    // Win32 drops trailing dots and spaces when it opens a name: `.vault-token.` creates
+    // `.vault-token`, which a missing tail appended as written would not match in step 3.
+    if (part !== '..' && /[. ]$/.test(part)) throw invalid('trailing_dot_space');
   }
 }
 
@@ -43,22 +50,23 @@ function isMissing(error: unknown): boolean {
   return code === 'ENOENT' || code === 'ENOTDIR';
 }
 
-/** Steps 1–2: the absolute realpath a path argument names (the target may not exist yet). */
-export function resolvePath(text: string, options: ResolveOptions): string {
-  checkSyntax(text, options.flavour);
-  const lib = options.flavour === 'win32' ? win32 : posix;
-  const absolute = lib.isAbsolute(text) ? text : lib.join(options.cwd, text);
-  const nfc = absolute.normalize('NFC');
-  const real = options.realpath ?? defaultRealpath;
+/**
+ * Step 2: the realpath of the deepest existing ancestor of an absolute, normalised path, with the
+ * missing components appended as written. Win32 results use `/` separators.
+ */
+function realpathDeepest(
+  absolute: string,
+  flavour: PathFlavour,
+  real: (path: string) => string,
+): string {
+  const lib = flavour === 'win32' ? win32 : posix;
   const rest: string[] = [];
-  let current = lib.normalize(nfc);
-  // `lib.normalize` folds `..` lexically; the original text must not climb out after realpath.
-  if (components(text).includes('..')) throw invalid('dot_dot');
+  let current = absolute;
   for (;;) {
     try {
       const base = real(current);
       const joined = rest.length === 0 ? base : lib.join(base, ...rest.reverse());
-      return options.flavour === 'win32' ? joined.replace(/\\/g, '/') : joined;
+      return flavour === 'win32' ? joined.replace(/\\/g, '/') : joined;
     } catch (error) {
       if (!isMissing(error)) throw invalid('unresolvable');
       const parent = lib.dirname(current);
@@ -67,6 +75,17 @@ export function resolvePath(text: string, options: ResolveOptions): string {
       current = parent;
     }
   }
+}
+
+/** Steps 1–2: the absolute realpath a path argument names (the target may not exist yet). */
+export function resolvePath(text: string, options: ResolveOptions): string {
+  checkSyntax(text, options.flavour);
+  const lib = options.flavour === 'win32' ? win32 : posix;
+  const absolute = lib.isAbsolute(text) ? text : lib.join(options.cwd, text);
+  // `lib.normalize` folds `..` lexically; the original text must not climb out after realpath.
+  if (components(text).includes('..')) throw invalid('dot_dot');
+  const real = options.realpath ?? defaultRealpath;
+  return realpathDeepest(lib.normalize(absolute.normalize('NFC')), options.flavour, real);
 }
 
 export type Access = 'read' | 'write';
@@ -87,11 +106,29 @@ export function checkScope(
   }
 }
 
-/** Realpaths each root that exists (roots and denylist are compared as realpaths, §5.9). */
-export function realpathAll(paths: readonly string[], realpath = defaultRealpath): string[] {
+export interface RealpathAllOptions {
+  /** Defaults to the host's (`hostFlavour()`). */
+  flavour?: PathFlavour;
+  realpath?: (path: string) => string;
+}
+
+/**
+ * Realpaths roots and denylist entries the way step 2 realpaths a path argument: the deepest
+ * existing ancestor, then the missing rest. A denylist entry that does not exist yet (`~/.vault-
+ * token` before its first login) must still match the argument that would create it, which
+ * resolves through its ancestors' realpath (macOS `/home` → `/System/Volumes/Data/home`, Windows
+ * 8.3 short names and junctions). An entry that cannot be resolved (relative, malformed) is kept
+ * as written.
+ */
+export function realpathAll(paths: readonly string[], options: RealpathAllOptions = {}): string[] {
+  const flavour = options.flavour ?? hostFlavour();
+  const lib = flavour === 'win32' ? win32 : posix;
+  const real = options.realpath ?? defaultRealpath;
   return paths.map((path) => {
     try {
-      return realpath(path);
+      checkSyntax(path, flavour);
+      if (!lib.isAbsolute(path) || components(path).includes('..')) return path;
+      return realpathDeepest(lib.normalize(path.normalize('NFC')), flavour, real);
     } catch {
       return path;
     }
