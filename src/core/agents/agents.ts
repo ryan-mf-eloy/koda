@@ -19,6 +19,7 @@ import type {
   AgentCoveredWrites,
   AgentDirectory,
   AgentFs,
+  AgentLiveFactsPort,
   AgentSearchSource,
   AgentSettings,
   AgentsService,
@@ -44,6 +45,7 @@ import {
 import { restoreInstructions, update } from './update';
 import { agentOf } from './view';
 import { requireAgent } from './context';
+import { noLiveFacts } from './defaults';
 
 export interface AgentsDeps {
   db: Db;
@@ -64,6 +66,8 @@ export interface AgentsDeps {
   grants: IntegrationGrants;
   /** M (L03 §5.14): signs `perm_mac`; absent in unit tests. */
   covered?: AgentCoveredWrites;
+  /** L10 §5.6 live facts for the views (compose: `agents.live`'s own evaluation). */
+  live?: AgentLiveFactsPort;
 }
 
 export interface Agents {
@@ -87,6 +91,7 @@ export function createAgents(deps: AgentsDeps): Agents {
       catalog: deps.catalog,
       skills: deps.skills,
       grants: deps.grants,
+      live: deps.live ?? noLiveFacts,
       recentActivity: (agentId, limit) => activityPage(ctx, agentId, limit).items,
     },
     folders: { fs: deps.fs, settings: deps.settings, trust: deps.trust, dataDir: deps.dataDir },

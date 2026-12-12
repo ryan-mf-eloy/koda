@@ -162,6 +162,44 @@ describe('package L on a composed Core', () => {
     await done;
   });
 
+  it('adv-m3 renderer #1: agents.get/list show the live working count and context share; null without a snapshot', async () => {
+    const client = await open();
+    const [agent] = (await client.agents.list({})).items;
+    if (!agent) throw new Error('no agent');
+    // No run, no snapshot: nothing is working and the share is unknown, never 0.
+    expect(agent).toMatchObject({ workingCount: 0, contextUsage: null, mood: 'idle' });
+    const runId = insertRun(agent.id, 'running', 1);
+    const session = db()
+      .conn.prepare('select session_id from runs where id = ?')
+      .pluck()
+      .get(runId) as string;
+    db().write((tx) =>
+      tx.conn
+        .prepare(
+          `insert into context_snapshots (session_id, model_id, limit_tokens, auto_compact,
+             buffer_tokens, categories, deferred, dropped, used_tokens, source, as_of_seq, updated_at)
+           values (?, 'prv_1:m', 200000, 'auto', 0, ?, '[]', '[]', 120000, 'estimate', 0, 0)`,
+        )
+        .run(
+          session,
+          JSON.stringify([
+            { id: 'messages', tokens: 100_000 },
+            { id: 'system', tokens: 20_000 },
+          ]),
+        ),
+    );
+    const got = await client.agents.get({ id: agent.id });
+    expect(got).toMatchObject({ workingCount: 1, contextUsage: 0.6, mood: 'thinking' });
+    const listed = (await client.agents.list({})).items.find((a) => a.id === agent.id);
+    expect(listed).toMatchObject({ workingCount: 1, contextUsage: 0.6 });
+  });
+
+  it('adv-m3 renderer #31: hosts and terminals are unknown (null) while nothing serves them', async () => {
+    const client = await open();
+    const snapshot = await client.status.snapshot({});
+    expect(snapshot).toMatchObject({ terminals: null, hostsOnline: null, hostsTotal: null });
+  });
+
   it('L21 §5.9.9 and L22 AC 3: usage.today and the snapshot read the same hourly rows', async () => {
     const client = await open();
     const bucket = new Date(t?.clock.now() ?? 0).toISOString().slice(0, 13);

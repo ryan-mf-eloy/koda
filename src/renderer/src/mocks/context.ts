@@ -191,7 +191,7 @@ const profile: [ContextCategoryId, number][] = [
 ];
 
 function generated(agent: Agent, limitTokens: number): ContextUsage {
-  const used = Math.round(limitTokens * agent.contextUsage);
+  const used = Math.round(limitTokens * (agent.contextUsage ?? 0));
   const grants = agent.tools.filter((tool) => tool.access !== 'off');
   const categories: ContextCategory[] = profile.map(([id, share]) => {
     const tokens = Math.round((used * share) / 100) * 100;

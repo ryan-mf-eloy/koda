@@ -27,6 +27,16 @@ import type {
  * detach with the last, and so do the mood timers (rows 7 and 8 expire by `Clock.setTimer`, §5.6.1).
  */
 
+/**
+ * The used share (0–1, 3 decimals) of the window of a context snapshot; null when there is no
+ * snapshot or it has no limit (unknown, never 0). The renderer's `contextShare` reads the same.
+ */
+export function contextShareOf(usage: AgentLiveItem['contextUsage']): number | null {
+  if (!usage || usage.limitTokens <= 0) return null;
+  const used = usage.categories.reduce((sum, category) => sum + category.tokens, 0);
+  return Math.round(Math.min(1, used / usage.limitTokens) * 1000) / 1000;
+}
+
 /** At most one item per agent in this window (L10 §3.3). */
 export const AGENT_COALESCE_MS = 250;
 const FEED_PAGE = 500;
@@ -49,6 +59,8 @@ export interface AgentLiveDeps {
 export interface AgentLive {
   /** The current facts of every non-archived agent (no stream, no timers). */
   snapshot(): AgentLiveItem[];
+  /** One agent's current facts (no stream, no timers): what the agent views show. */
+  factsOf(agent: { id: string; paused: boolean }): Omit<AgentLiveItem, 'seq'>;
   /** All agents first, then changes; ends when `signal` aborts. */
   watch(signal: AbortSignal): AsyncGenerator<AgentLiveItem>;
   /** Streams currently open (tests, idle checks). */
@@ -218,6 +230,7 @@ export function createAgentLive(deps: AgentLiveDeps): AgentLive {
     snapshot() {
       return deps.agents.list().map((agent) => ({ seq, ...evaluate(agent, false) }));
     },
+    factsOf: (agent) => evaluate(agent, false),
     streams: () => subs.size,
     async *watch(signal) {
       if (signal.aborted) return;

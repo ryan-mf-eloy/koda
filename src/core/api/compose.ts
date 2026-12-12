@@ -10,7 +10,13 @@ import type { CoreConfig } from '../kernel';
 import { MIGRATIONS, acquireDataDirLock, openDb, runMigrations } from '../db';
 import type { DataDirLock, Db } from '../db';
 import { applyPendingReplacement, applyRestoreRequest, storageLayout } from '../storage';
-import { modelRefsOverDb, type Agents } from '../agents';
+import {
+  contextShareOf,
+  modelRefsOverDb,
+  noLiveFacts,
+  type AgentLive,
+  type Agents,
+} from '../agents';
 import type { ModelPolicyModule } from '../model-policy';
 import type { ProviderNet } from '../provider-net';
 import type { Providers } from '../providers';
@@ -198,6 +204,7 @@ function compose(
     vault: secrets.vault,
   });
   const engineRunsLate = late<EngineRuns>('engine-runs');
+  const agentLiveLate = late<AgentLive>('agent-live');
   const storage = buildStorage(k, { secrets, search: searchLate, providers: providersLate });
   const settings = buildSettings(k, agentsLate, engineLate, {
     covered: settingsCovered(signing),
@@ -269,6 +276,18 @@ function compose(
       cancelRuns: (agentId) => engineRunsLate.get().runControl.cancelRuns(agentId),
     },
     covered: agentCovered(signing),
+    // L10 §5.6 (adv-m3 renderer #1): the views show `agents.live`'s own facts, never invented ones.
+    live: {
+      forAgent: (agent) => {
+        if (!agentLiveLate.isSet()) return noLiveFacts.forAgent(agent);
+        const facts = agentLiveLate.get().factsOf(agent);
+        return {
+          mood: facts.mood,
+          workingCount: facts.workingCount,
+          contextUsage: contextShareOf(facts.contextUsage),
+        };
+      },
+    },
   });
   agentsLate.set(agents);
   const engine = buildConversations(k, { agents, storage, modelCheck: modelPolicy.modelCheck });
@@ -321,6 +340,7 @@ function compose(
     sandboxStatus: () => m3.procs.sandbox.status(),
     activity: runActivity,
   });
+  agentLiveLate.set(live.agentLive);
   live.start();
   // M3 step 10 (A, wave 2): the inbox producers and the needs-you projection (R106).
   const needsYou = buildNeedsYou(k, { inbox });

@@ -308,8 +308,8 @@ export interface Agent {
   storage: AgentStorage;
   permissions: AgentPermissions;
   recentActivity: AgentActivity[];
-  /** 0–1 share of the context window in use (M3: from `agents.live` `contextUsage`). */
-  contextUsage: number;
+  /** 0–1 share of the context window in use (`agents.live` `contextUsage`); null = unknown. */
+  contextUsage: number | null;
   /** M3: from `agents.live` `workingCount` (non-terminal runs). */
   workingCount: number;
   createdAt: ISODate;

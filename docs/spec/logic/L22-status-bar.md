@@ -94,7 +94,7 @@ interface StatusSnapshot {
   branch?: string; // absent: no focused worktree
   ci?: 'passing' | 'failing' | 'pending' | 'unknown'; // absent: no checks for HEAD
   worktreeId?: ID;
-  terminals: number;
+  terminals: number | null; // null = no source (no PTY registry yet)
   ports: { port: number; label: string; pid: number | null; hostId: ID | null }[] | null; // null = unknown
   memoryBytes: number | null; // null = unknown
   cpuPercent: number | null; // 0–100 of the whole machine
@@ -106,8 +106,8 @@ interface StatusSnapshot {
         cpuPercent: number | null; // share of the whole machine, same scale as cpuPercent
       }[]
     | null;
-  hostsOnline: number;
-  hostsTotal: number;
+  hostsOnline: number | null; // null = no host source yet
+  hostsTotal: number | null;
   sync: 'synced' | 'syncing' | 'offline' | 'none';
   syncDetail: {
     lastSuccessAt: ISODate | null; // the oldest last_success_at among jobs; null when any job never succeeded or there are none
@@ -239,8 +239,9 @@ state `running` only (waiting runs are `needsYou`'s); `running[].activity` is th
 `needs_you` projection until package A's `needsYou.count` replaces the read; `notificationsUnread`
 is `inbox.counts().all`. Not yet sourced, so honest: `ports`, `memoryBytes`, `cpuPercent` and
 `processes` are `null` and `sampledAt` is `null` (no sampler: nothing is probed at M3), `sync` is
-`none`, `branch`, `worktreeId`, `ci` and `remote` are absent, `terminals` is 0 (no PTY exists),
-`hostsOnline` and `hostsTotal` are 1 (the local machine), and `usage`, `autonomousHosts` and
+`none`, `branch`, `worktreeId`, `ci` and `remote` are absent, `terminals`, `hostsOnline` and
+`hostsTotal` are `null` until L20 and L24b serve them (the bar hides those items rather than show "0"
+or "1/1" above an empty list; adv-m3 #31), and `usage`, `autonomousHosts` and
 `owedOnHosts` are empty. The stream recomputes on every change-feed append (leading edge, then at
 most once per 250 ms), reads `usage.today` at most once a second between `usage.recorded` events,
 and attaches its handlers only while a stream is open. `setVisibility.detail` is stored for local

@@ -66,14 +66,14 @@ export function assembleSnapshot(sources: SnapshotSources): StatusSnapshotEntity
         share: model.share,
       })),
     },
-    // Terminals are L20's (M6): the Core holds no PTY, so there are none to count.
-    terminals: 0,
+    // Terminals are L20's (M6) and hosts L23's (M10): no source yet, so unknown (adv-m3 #31).
+    terminals: null,
     ports: null,
     memoryBytes: null,
     cpuPercent: null,
     processes: null,
-    hostsOnline: 1,
-    hostsTotal: 1,
+    hostsOnline: null,
+    hostsTotal: null,
     sync: 'none',
     syncDetail: { lastSuccessAt: null, failing: 0, jobs: [] },
     usage: [],

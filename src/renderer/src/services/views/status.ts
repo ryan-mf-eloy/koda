@@ -29,7 +29,14 @@ export function applyStatusItem(
  * unknown has no older view (`undefined`): the bar then shows nothing rather than an invented number.
  */
 export function toLegacyStatus(entity: StatusSnapshotEntity): StatusSnapshot | undefined {
-  if (entity.todayCostUsd === null || entity.memoryBytes === null || entity.sync === 'none')
+  if (
+    entity.todayCostUsd === null ||
+    entity.memoryBytes === null ||
+    entity.sync === 'none' ||
+    entity.terminals === null ||
+    entity.hostsOnline === null ||
+    entity.hostsTotal === null
+  )
     return undefined;
   return {
     runningAgents: entity.runningAgents,

@@ -78,7 +78,8 @@ export const StatusSnapshotSchema = z.object({
   branch: z.string().max(256).optional(),
   ci: z.enum(['passing', 'failing', 'pending', 'unknown']).optional(),
   worktreeId: z.string().max(64).optional(),
-  terminals: Count,
+  /** Open terminals; null while nothing serves them (L20 is M6): unknown, never an invented 0. */
+  terminals: Count.nullable(),
   ports: z
     .array(
       z.object({
@@ -103,8 +104,9 @@ export const StatusSnapshotSchema = z.object({
     )
     .max(5)
     .nullable(),
-  hostsOnline: Count,
-  hostsTotal: Count,
+  /** Hosts online and paired (L23); null while no host source exists, never an invented 1/1. */
+  hostsOnline: Count.nullable(),
+  hostsTotal: Count.nullable(),
   sync: z.enum(['synced', 'syncing', 'offline', 'none']),
   syncDetail: z.object({
     lastSuccessAt: IsoTime.nullable(),
