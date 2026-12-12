@@ -2,7 +2,8 @@ import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
 import type { SessionEventType } from '@koda/contracts/entities/session-events';
 import type { ToolCallState, ToolClass, ToolDefinitionView } from '@koda/contracts/entities/tool';
 import type { WriteTx } from '../db';
-import type { Approvals, Decision, DecisionInput } from '../guardrails';
+import type { Approvals, Decision, DecisionInput, RaiseApprovalInput } from '../guardrails';
+import type { RuleFields } from '@koda/contracts/entities/guardrails';
 import type { Workspace } from '../workspace';
 
 /**
@@ -102,6 +103,20 @@ export interface ToolTaint {
 
 /** A: raising approvals (frozen `Approvals`) and waiting for the answer (requested of A). */
 export interface ToolApprovals extends Approvals {
+  /**
+   * The card fields G's decision gives (§5.8.2): the tool, its classes and target, and whether
+   * "Always allow" is offered with the rule it would create (A's `ApprovalRequest`).
+   */
+  raise(
+    input: RaiseApprovalInput & {
+      toolName?: string | null;
+      classes?: readonly ToolClass[];
+      target?: string | null;
+      alwaysOffered?: boolean;
+      proposedRule?: RuleFields | null;
+    },
+    tx: WriteTx,
+  ): { approvalId: string };
   /** Resolves with the answer, `expired`, or `cancelled` (run stopped, kill switch, supersede). */
   wait(approvalId: string, signal: AbortSignal): Promise<ApprovalAnswer | 'expired' | 'cancelled'>;
 }

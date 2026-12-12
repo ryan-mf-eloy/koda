@@ -40,6 +40,8 @@ export interface CallApprovals {
   decide(input: DecisionInput): Decision;
   /** The calls of a run allowed by Retry while no one waited (row 13), consumed. */
   takeGrants(runId: string): ToolCallRequest[];
+  /** Resolves once the run's `run_again` calls in flight have ended (row 19b, L06 §6.2). */
+  settled(runId: string): Promise<void>;
 }
 
 const CALL_KINDS: ReadonlySet<string> = new Set(['tool', 'instructions.write', 'egress']);
@@ -72,6 +74,8 @@ export function createCallApprovals(deps: {
   /** Retry grants by run: the step ids whose call may run once without asking. */
   const grants = new Map<string, Set<string>>();
   const allowed = new Map<string, { toolName: string; argsDigest: string }>();
+  /** `run_again` executions in flight, by run: the driver waits for them before the next step. */
+  const runningAgain = new Map<string, Promise<void>>();
   const select = ctx.db.conn.prepare(
     `select step_id, run_id, session_id, agent_id, tool_name, provider_call_id, args_json,
        args_digest, classes, status, executor from tool_calls where step_id = ?`,
@@ -193,8 +197,17 @@ export function createCallApprovals(deps: {
             providerCallId: r.provider_call_id,
             args: argsOf(r),
           };
-          void resolver.runAgain(call, new AbortController().signal).catch((error: unknown) => {
-            deps.logger?.warn('run again failed', { stepId, error });
+          const again = resolver
+            .runAgain(call, new AbortController().signal)
+            .then(() => undefined)
+            .catch((error: unknown) => {
+              deps.logger?.warn('run again failed', { stepId, error });
+            });
+          const prior = runningAgain.get(r.run_id) ?? Promise.resolve();
+          const both = Promise.all([prior, again]).then(() => undefined);
+          runningAgain.set(r.run_id, both);
+          void both.then(() => {
+            if (runningAgain.get(r.run_id) === both) runningAgain.delete(r.run_id);
           });
           return;
         }
@@ -228,6 +241,7 @@ export function createCallApprovals(deps: {
       }
       return deps.decide(input);
     },
+    settled: (runId) => runningAgain.get(runId) ?? Promise.resolve(),
     takeGrants(runId) {
       const set = grants.get(runId);
       grants.delete(runId);

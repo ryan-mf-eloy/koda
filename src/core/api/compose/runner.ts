@@ -108,7 +108,14 @@ export function buildRunner(
     transitions: engineRuns.transitions,
     approvals: m3.safety.approvals,
     decide: (input) => policy.guardrails.decide(input),
-    unknown: () => pipeline(),
+    unknown: () => ({
+      resolveUnknown: (stepId, answer) => pipeline().resolveUnknown(stepId, answer),
+      async runAgain(call, signal) {
+        const outcome = await pipeline().runAgain(call, signal);
+        results.set(call.stepId, outcome.modelResult);
+        return outcome;
+      },
+    }),
     logger: k.logger,
   });
   const agentRow = k.db.conn.prepare(
@@ -250,7 +257,10 @@ export function buildRunner(
       policy: deps.modelPolicy.policy,
       killSwitch: m3.safety.killSwitch,
     }),
-    retries: { takeGrants: (runId) => callApprovals.takeGrants(runId) },
+    retries: {
+      takeGrants: (runId) => callApprovals.takeGrants(runId),
+      settled: (runId) => callApprovals.settled(runId),
+    },
     egress: { take: (runId) => egressAsks.take(runId) },
   };
   const driver = createRunDriver({

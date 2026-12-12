@@ -42,10 +42,11 @@ export const FIXTURE_TOOL_DATA: readonly FixtureToolData[] = [
   },
   {
     name: 'fixture_send_slow',
-    description: 'Fixture send tool that sleeps past its timeout (outcome unknown, L06 AC 50).',
+    description:
+      'Fixture send tool whose first execution sleeps past its timeout (outcome unknown, L06 AC 50); running the same call again echoes.',
     classes: ['send'],
     inputSchema: anyInput,
-    behaviour: { kind: 'sleep', ms: 60_000 },
+    behaviour: { kind: 'sleep', ms: 60_000, once: true },
   },
   {
     name: 'fixture_fail',

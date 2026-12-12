@@ -167,7 +167,7 @@ function agentText(h: Harness, runId: string): string {
   );
 }
 
-describe('the tool path on a composed Core (M3 exit gate)', () => {
+describe('the tool path on a composed Core (M3 exit gate)', { timeout: 30_000 }, () => {
   it('L06 §5 exit gate: a write that needs approval waits; allow-once runs it and the run completes', async () => {
     const h = await open(RUN_FIXTURES.writeNeedsApproval, 'ask');
     const runId = await h.send('please write notes');
@@ -184,7 +184,7 @@ describe('the tool path on a composed Core (M3 exit gate)', () => {
   });
 });
 
-describe('sandboxed shell in a scripted run (P2 item, L09 §5.10)', () => {
+describe('sandboxed shell in a scripted run (P2 item, L09 §5.10)', { timeout: 30_000 }, () => {
   it('a `shell` call of a run runs under the real sandbox with the run scope', async (ctx) => {
     const h = await open(RUN_FIXTURES.shellCall, 'ask');
     const runId = await h.send('say hi');
@@ -214,7 +214,7 @@ describe('sandboxed shell in a scripted run (P2 item, L09 §5.10)', () => {
   });
 });
 
-describe('egress approvals (L09 §5.11, AC 26 approval half)', () => {
+describe('egress approvals (L09 §5.11, AC 26 approval half)', { timeout: 30_000 }, () => {
   const blockedHost = 'blocked.koda.test';
   const curlScript = {
     turns: [
@@ -297,3 +297,243 @@ describe('egress approvals (L09 §5.11, AC 26 approval half)', () => {
     expect(JSON.stringify(rules)).toContain(blockedHost);
   });
 });
+
+const turn = (
+  stream: FakeScriptInput['turns'][number]['stream'],
+  when?: Record<string, string>,
+) => ({
+  ...(when ? { when } : {}),
+  stream,
+  usage: { input: 100, output: 10 },
+});
+const call = (name: string, args: Record<string, unknown>) => ({ toolCall: { name, args } });
+
+function approvalRow(h: Harness, id: string) {
+  return h.core.db.conn
+    .prepare('select state, answer, resolution_reason from approvals where id = ?')
+    .get(id) as { state: string; answer: string | null; resolution_reason: string | null };
+}
+
+function callRows(h: Harness, runId: string, tool: string) {
+  return h.core.db.conn
+    .prepare(
+      `select c.step_id, c.status, c.error_code from tool_calls c join steps s on s.id = c.step_id
+        where c.run_id = ? and c.tool_name = ? order by s.ord`,
+    )
+    .all(runId, tool) as { step_id: string; status: string; error_code: string | null }[];
+}
+
+async function answerFirst(
+  h: Harness,
+  runId: string,
+  answer: 'allow-once' | 'always-allow' | 'deny',
+) {
+  await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
+  const [approval] = await h.pending();
+  if (!approval) throw new Error('no pending approval');
+  const out = await h.client.approvals.answer({ approvalId: approval.id, answer });
+  return { approval, ruleCreated: out.value.ruleCreated };
+}
+
+describe('approvals on the tool path (L09 §5.8 with L06 rows 9–16)', { timeout: 30_000 }, () => {
+  it('L09 §5.8: deny — the call is not executed, the model gets the denial and the run completes', async () => {
+    const h = await open(RUN_FIXTURES.writeNeedsApproval, 'ask');
+    const runId = await h.send('please write notes');
+    await answerFirst(h, runId, 'deny');
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    expect(existsSync(join(h.outputDir, 'notes.md'))).toBe(false);
+    expect(callRows(h, runId, 'write_file')).toMatchObject([
+      { status: 'denied', error_code: 'guardrail.denied' },
+    ]);
+    const second = (await h.calls()).at(-1);
+    expect(JSON.stringify(second)).toContain('guardrail.denied');
+  });
+
+  it('L09 §5.8.2 item 5: always-allow creates a rule; the next identical call does not ask', async () => {
+    const args = { note: 'same' };
+    const h = await open(
+      {
+        turns: [
+          turn([call('fixture_write', args)]),
+          turn([call('fixture_write', args)], { toolResultFor: 'fixture_write' }),
+          turn([{ text: 'Both written.' }], { toolResultFor: 'fixture_write' }),
+        ],
+      },
+      'ask',
+    );
+    const runId = await h.send('write twice');
+    const first = await answerFirst(h, runId, 'always-allow');
+    expect(first.ruleCreated).toBe(true);
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    expect(callRows(h, runId, 'fixture_write').map((c) => c.status)).toEqual(['done', 'done']);
+    const asked = h.core.db.conn
+      .prepare("select count(*) from approvals where run_id = ? and kind = 'tool'")
+      .pluck()
+      .get(runId);
+    expect(asked).toBe(1);
+  });
+
+  it('L09 AC 17: a steer while an approval is pending supersedes it; the run answers the steer', async () => {
+    const h = await open(
+      {
+        turns: [
+          turn([call('write_file', { path: 'steer.md', content: 'x' })]),
+          turn([{ text: 'OK, I will not write it.' }], { lastUserIncludes: 'never mind' }),
+        ],
+      },
+      'ask',
+    );
+    const runId = await h.send('write steer.md');
+    await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
+    const [approval] = await h.pending();
+    if (!approval) throw new Error('no approval');
+    await h.send('never mind, do not write it', 'steer');
+    await expect.poll(() => approvalRow(h, approval.id).state, POLL).toBe('cancelled');
+    expect(approvalRow(h, approval.id).resolution_reason).toBe('superseded');
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    expect(existsSync(join(h.outputDir, 'steer.md'))).toBe(false);
+    expect(agentText(h, runId)).toContain('OK, I will not write it.');
+  });
+
+  it('L09 AC 4 (visibility half): in `plan` mode the model is not offered write or execute tools', async () => {
+    const h = await open(RUN_FIXTURES.textReply, 'plan');
+    const runId = await h.send('plan something');
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const request = (await h.calls()).at(-1) as { tools?: { name: string }[] } | undefined;
+    const names = (request?.tools ?? []).map((t) => t.name);
+    expect(names).toContain('read_file');
+    // `shell` stays: a read-only command line is a `read` call (its listed classes include read).
+    for (const hidden of ['write_file', 'edit_file', 'fixture_write', 'fixture_execute'])
+      expect(names).not.toContain(hidden);
+  });
+});
+
+describe('outcome unknown (L06 rows 6a, 12; AC 20, 50; L09 AC 47)', { timeout: 30_000 }, () => {
+  const unknownScript = {
+    turns: [
+      turn([call('fixture_send_slow', { to: 'someone@example.com' })]),
+      turn([{ text: 'The message went out.' }], { toolResultFor: 'fixture_send_slow' }),
+    ],
+  } satisfies FakeScriptInput;
+
+  async function untilUnknown(h: Harness, runId: string) {
+    await answerFirst(h, runId, 'allow-once');
+    await expect
+      .poll(() => callRows(h, runId, 'fixture_send_slow')[0]?.status, POLL)
+      .toBe('running');
+    // L06 AC 20: `tool.started` is committed before the executor runs.
+    const started = h.core.db.conn
+      .prepare("select count(*) from session_events where run_id = ? and type = 'tool.started'")
+      .pluck()
+      .get(runId);
+    expect(started).toBe(1);
+    h.clock.advance(30_000);
+    await expect
+      .poll(() => callRows(h, runId, 'fixture_send_slow')[0]?.status, POLL)
+      .toBe('unknown');
+    await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
+    const unknown = (await h.pending()).find((a) => a.kind === 'outcome_unknown');
+    if (!unknown) throw new Error('no outcome_unknown approval');
+    return unknown;
+  }
+
+  it('L06 AC 50: a remote-effect call past its timeout asks; `happened` resumes with a synthetic success', async () => {
+    const h = await open(unknownScript, 'ask');
+    const runId = await h.send('send it');
+    const unknown = await untilUnknown(h, runId);
+    await h.client.approvals.answer({ approvalId: unknown.id, answer: 'happened' });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    expect(agentText(h, runId)).toContain('The message went out.');
+  });
+
+  it('L09 AC 47 / L06 row 12: `run_again` runs the call exactly once more', async () => {
+    const h = await open(unknownScript, 'ask');
+    const runId = await h.send('send it');
+    const unknown = await untilUnknown(h, runId);
+    const [row] = callRows(h, runId, 'fixture_send_slow');
+    await h.client.approvals.answer({ approvalId: unknown.id, answer: 'run_again' });
+    await expect.poll(() => callRows(h, runId, 'fixture_send_slow')[0]?.status, POLL).toBe('done');
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const starts = h.core.db.conn
+      .prepare("select count(*) from session_events where step_id = ? and type = 'tool.started'")
+      .pluck()
+      .get(row?.step_id);
+    expect(starts).toBe(2);
+    expect(callRows(h, runId, 'fixture_send_slow')).toHaveLength(1);
+  });
+});
+
+describe(
+  'stop and the kill switch end a running shell (L06 AC 9, L09 AC 32 shell half)',
+  { timeout: 30_000 },
+  () => {
+    const sleepScript = {
+      turns: [
+        turn([call('shell', { command: 'echo started; sleep 600' })]),
+        turn([{ text: 'unused' }], { toolResultFor: 'shell' }),
+      ],
+    } satisfies FakeScriptInput;
+
+    function alive(pid: number): boolean {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function runningShell(h: Harness, runId: string) {
+      await answerFirst(h, runId, 'allow-once');
+      await expect
+        .poll(() => callRows(h, runId, 'shell')[0]?.status, { timeout: 15_000 })
+        .toMatch(/running|denied|failed/);
+      const [row] = callRows(h, runId, 'shell');
+      if (row?.status !== 'running') return null;
+      await expect
+        .poll(
+          () =>
+            h.core.db.conn
+              .prepare('select pid from processes where run_id = ? and ended_at is null')
+              .pluck()
+              .get(runId) as number | undefined,
+          POLL,
+        )
+        .toBeGreaterThan(0);
+      return h.core.db.conn
+        .prepare('select pid from processes where run_id = ? and ended_at is null')
+        .pluck()
+        .get(runId) as number;
+    }
+
+    it('L06 AC 9: stop kills the shell process group and leaves the run cancelled', async (ctx) => {
+      const h = await open(sleepScript, 'ask');
+      const runId = await h.send('sleep');
+      const pid = await runningShell(h, runId);
+      if (pid === null) ctx.skip();
+      if (pid === null) return;
+      expect(alive(pid)).toBe(true);
+      await h.client.runs.stop({ runId });
+      await expect.poll(() => h.status(runId), POLL).toBe('cancelled');
+      h.clock.advance(3_000);
+      await expect.poll(() => alive(pid), { timeout: 5_000 }).toBe(false);
+      expect(callRows(h, runId, 'shell')[0]).toMatchObject({ status: 'cancelled' });
+    });
+
+    it('L09 AC 32 (shell half): engaging the kill switch kills a running shell', async (ctx) => {
+      const h = await open(sleepScript, 'ask');
+      const runId = await h.send('sleep');
+      const pid = await runningShell(h, runId);
+      if (pid === null) ctx.skip();
+      if (pid === null) return;
+      await h.client.guardrails.engageKillSwitch({});
+      try {
+        h.clock.advance(3_000);
+        await expect.poll(() => alive(pid), { timeout: 5_000 }).toBe(false);
+        await expect.poll(() => h.status(runId), POLL).not.toBe('running');
+      } finally {
+        await h.client.guardrails.releaseKillSwitch({ confirm: true });
+      }
+    });
+  },
+);

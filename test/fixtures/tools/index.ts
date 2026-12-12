@@ -8,7 +8,8 @@
 export type FixtureToolBehaviour =
   | { kind: 'echo' }
   | { kind: 'fail'; errorCode: string }
-  | { kind: 'sleep'; ms: number }
+  /** `once`: only the first execution of a call (step id) sleeps; running it again echoes. */
+  | { kind: 'sleep'; ms: number; once?: boolean }
   | { kind: 'exit'; code: number };
 
 export interface FixtureTool {
@@ -57,10 +58,11 @@ export const FIXTURE_TOOLS: readonly FixtureTool[] = [
   },
   {
     name: 'fixture_send_slow',
-    description: 'Fixture send tool that sleeps past its timeout (outcome unknown, L06 AC 50).',
+    description:
+      'Fixture send tool whose first execution sleeps past its timeout (outcome unknown, L06 AC 50); running the same call again echoes.',
     classes: ['send'],
     inputSchema: anyInput,
-    behaviour: { kind: 'sleep', ms: 60_000 },
+    behaviour: { kind: 'sleep', ms: 60_000, once: true },
   },
   {
     name: 'fixture_fail',

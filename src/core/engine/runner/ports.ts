@@ -156,5 +156,11 @@ export interface RunnerPorts {
   /** Blocked egress of the run's commands (P2), asked about after the step's calls. */
   egress?: RunnerEgress | undefined;
   /** Calls a Retry allowed while no step waited (L06 row 13): run first at the next dispatch. */
-  retries?: { takeGrants(runId: string): ToolCallRequest[] } | undefined;
+  retries?:
+    | {
+        takeGrants(runId: string): ToolCallRequest[];
+        /** `run_again` calls of the run still executing (L06 §6.2): awaited before a step. */
+        settled?(runId: string): Promise<void>;
+      }
+    | undefined;
 }

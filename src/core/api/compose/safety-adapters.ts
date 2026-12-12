@@ -67,6 +67,7 @@ export function approvalRunsOf(k: Pick<Kernel, 'db'>, runs: Late<EngineRuns>): A
         tx,
       );
   };
+  const status = k.db.conn.prepare('select status from runs where id = ?').pluck();
   return {
     facts(runId): RunFacts | undefined {
       const row = select.get(runId) as
@@ -105,7 +106,10 @@ export function approvalRunsOf(k: Pick<Kernel, 'db'>, runs: Late<EngineRuns>): A
     },
     answered(runId, approval, effect, tx) {
       if (effect === 'stop') apply(runId, 'stop', tx);
-      else if (approval.kind === 'outcome_unknown') apply(runId, 'unknown_resolved', tx);
+      else if (approval.kind === 'outcome_unknown' && status.get(runId) !== 'waiting_approval')
+        // Row 19b: a paused, interrupted or held run whose unknown call is resolved.
+        apply(runId, 'unknown_resolved', tx);
+      // Row 9: answered while waiting (an `outcome_unknown` answer included, L06 §4.1).
       else apply(runId, 'answered', tx, approval.kind);
     },
     retried(runId, _outcome, tx) {
