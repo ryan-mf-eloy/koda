@@ -993,6 +993,10 @@ inside the denylist is refused when saved (L10).
    junction or an 8.3 short name (Windows). The denylist also matches each path with trailing
    dots and spaces dropped from its components (the Win32 spelling, on every platform: it only
    ever denies more), so a path that reached a check without step 1 cannot name `~\.ssh.`.
+   The denylist is realpathed again on every read (each check and each sandbox profile), never
+   cached from boot: a credential directory replaced by a symlink later is denied at its new
+   target at once (R127). The POSIX implementation of steps 4–6 (`checked-fs`) refuses to run on
+   Windows (`core.internal`); Windows uses the platform layer.
 4. Open the final component with `O_NOFOLLOW` (Windows, which has no such flag: reject a final
    reparse point by `lstat` before the open; a swap after it fails the `dev`/`ino` comparison
    below); re-resolve the opened handle's path (`/proc/self/fd/N` on Linux, `F_GETPATH` on macOS,

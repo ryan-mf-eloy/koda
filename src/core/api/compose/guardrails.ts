@@ -167,13 +167,32 @@ const platformOf = (): DenyPlatform =>
  * sandbox profile").
  */
 export function machineDenylist(k: Kernel): () => string[] {
-  const home = homedir();
-  const builtIn = realpathAll(builtInDenylist(home, platformOf(), k.config.dataDir));
+  return denylistOf({
+    home: homedir(),
+    platform: platformOf(),
+    dataDir: k.config.dataDir,
+    extra: () => stringList(k.settings.get('guardrails.denylistExtra')),
+  });
+}
+
+/**
+ * The list is re-resolved on every read (each decision and each sandbox profile), not once at
+ * boot: a credential directory replaced by a symlink after boot (`~/.ssh` → elsewhere) is denied
+ * at its new target at once. Resolving the ~50 built-in entries costs about 0.6 ms (measured at
+ * M3 closing), far below a tool decision; a cache would reopen the window it closes (R127).
+ */
+export function denylistOf(input: {
+  home: string;
+  platform: DenyPlatform;
+  dataDir: string;
+  extra: () => string[];
+}): () => string[] {
+  const builtIn = builtInDenylist(input.home, input.platform, input.dataDir);
   // User entries are realpathed like the built-in ones (§5.9 step 3 compares realpaths): an
   // entry under a symlinked or short-named ancestor would otherwise never match.
   return () => [
-    ...builtIn,
-    ...realpathAll(expandDenyEntries(stringList(k.settings.get('guardrails.denylistExtra')), home)),
+    ...realpathAll(builtIn),
+    ...realpathAll(expandDenyEntries(input.extra(), input.home)),
   ];
 }
 

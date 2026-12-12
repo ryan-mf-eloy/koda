@@ -38,6 +38,17 @@ export interface CheckedFsOptions {
 
 const race = (detail: string) => new KodaError('guardrail.scope_race', { detail });
 
+/**
+ * `checked-fs` is POSIX-only (`O_NOFOLLOW`, `/proc/self/fd`, `/` paths) and exported: on Windows
+ * a call would run steps 4–6 with the wrong semantics, so it refuses (`core.internal`, a wiring
+ * error) and the caller uses the platform layer (L01). `platform` is a test seam.
+ */
+export function assertPosix(platform: NodeJS.Platform = process.platform): void {
+  if (platform === 'win32') {
+    throw new KodaError('core.internal', { detail: 'checked-fs is POSIX-only' });
+  }
+}
+
 function handlePath(fd: number, expected: string): string {
   if (process.platform === 'linux') return readlinkSync(`/proc/self/fd/${fd}`);
   return realpathSync.native(expected);
@@ -83,6 +94,7 @@ function openVerified(
 
 /** Reads a file whose realpath `abs` passed steps 1–3. */
 export function readChecked(abs: string, options: CheckedFsOptions): Buffer {
+  assertPosix();
   const fd = openVerified(abs, constants.O_RDONLY, 'read', options);
   try {
     return readFileSync(fd);
@@ -93,6 +105,7 @@ export function readChecked(abs: string, options: CheckedFsOptions): Buffer {
 
 /** Creates missing directories one component at a time, each verified (step 5). */
 export function mkdirChecked(abs: string, options: CheckedFsOptions): void {
+  assertPosix();
   const parts = components(abs);
   let current = '';
   for (const part of parts) {
@@ -119,6 +132,7 @@ function lstatSafe(path: string) {
 
 /** Step 5: temp file, fsync, re-verified directory, rename. Never writes the target in place. */
 export function writeChecked(abs: string, data: Buffer | string, options: CheckedFsOptions): void {
+  assertPosix();
   checkScope(abs, options.scope, 'write', options.enforceScope);
   const dir = dirname(abs);
   mkdirChecked(dir, options);
@@ -156,6 +170,7 @@ export interface ListedEntry {
 
 /** Step 6: listing by `lstat`; symlinks are reported, never followed. */
 export function listChecked(abs: string, options: CheckedFsOptions): ListedEntry[] {
+  assertPosix();
   const fd = openVerified(abs, constants.O_RDONLY | constants.O_DIRECTORY, 'read', options);
   closeSync(fd);
   return readdirSync(abs).map((name) => {
