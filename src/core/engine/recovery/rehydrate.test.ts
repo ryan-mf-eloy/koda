@@ -80,7 +80,7 @@ describe('native waits after a restart (L06 §6.1 step 6)', () => {
     expect(h.status(runId)).toBe('running');
   });
 
-  it('row 23a: an answer while interrupted is applied when the run is resumed, before the model', async () => {
+  it('L06 AC 67 (row 23a): an answer while interrupted is applied when the run is resumed, before the model', async () => {
     finish = () => undefined;
     const runId = r.runIn(dm, 'running');
     const stepId = r.callIn(runId, { status: 'awaiting_approval', classes: ['write'] });
