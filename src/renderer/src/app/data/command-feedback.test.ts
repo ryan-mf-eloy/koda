@@ -3,7 +3,7 @@ import en from '@/features/settings/i18n/en.json';
 import ptBR from '@/features/settings/i18n/pt-BR.json';
 import { i18n, initI18n } from '@/shared/i18n';
 import { toastFeedback, CHANGED_ELSEWHERE_TOAST } from './command-feedback';
-import { translateMessage, translateReason } from './translate-message';
+import { translateMessage, translateReason } from '@/shared/i18n/translate-message';
 
 const toast = vi.hoisted(() => vi.fn());
 vi.mock('@/design-system/primitives', () => ({ toast }));

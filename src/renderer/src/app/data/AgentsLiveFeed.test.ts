@@ -24,13 +24,12 @@ describe('AgentsLiveFeed (L30 §5.7, §5.9 row 28)', () => {
     });
   });
 
-  it('leaves alone an agent the chat store is driving, but follows its own entries', () => {
-    const { setLive } = useAgentLiveStore.getState();
-    setLive('agt_a', { mood: 'speaking', activity: 'replying' });
-    applyAgentLiveItems([item('agt_a', 'idle'), item('agt_b', 'thinking')]);
-    expect(useAgentLiveStore.getState().live['agt_a']?.mood).toBe('speaking');
-    applyAgentLiveItems([item('agt_b', 'idle', 2)]);
-    expect(useAgentLiveStore.getState().live['agt_b']?.mood).toBe('idle');
+  it('follows every agent, one entry each, and the latest item wins', () => {
+    applyAgentLiveItems([item('agt_a', 'speaking'), item('agt_b', 'thinking')]);
+    applyAgentLiveItems([item('agt_a', 'idle', 2)]);
+    const live = useAgentLiveStore.getState().live;
+    expect(live['agt_a']?.mood).toBe('idle');
+    expect(live['agt_b']?.mood).toBe('thinking');
   });
 
   it('skips a malformed item', () => {

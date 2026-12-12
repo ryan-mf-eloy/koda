@@ -53,8 +53,7 @@ function routed<T>(call: Promise<T>): Promise<T> {
 /**
  * M3 (L30 §5.3): `chat.messages`, `chat.slashCommands` and `session.status` read the new
  * procedures through the active transport (the mock Core on the web, the Core elsewhere) and map
- * them to the legacy views; `agents.activityScript` is gone (the simulator lives in the mock
- * Core). Every other method keeps its per-target behaviour.
+ * them to the legacy views (the activity simulator lives in the mock Core). Every other method keeps its per-target behaviour.
  */
 function routedServices(
   base: KodaServices,
@@ -72,7 +71,6 @@ function routedServices(
           return view;
         }),
     },
-    agents: { ...base.agents, activityScript: () => Promise.reject(unavailable()) },
     chat: {
       ...base.chat,
       messages: async (conversationId) => {
