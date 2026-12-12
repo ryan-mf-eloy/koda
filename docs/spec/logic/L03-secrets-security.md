@@ -627,7 +627,11 @@ A static test (storage-secrets #18) collects every environment variable name tha
   core-runtimes-tools #11): the live `tool.output` deltas sent to clients (paired devices
   included), the writes to a background shell job's ring file and the `shellJobs.output` chunks
   (L08 §3.3, §5.6). Streaming mode carries the last `maxSecretLength − 1` characters of a chunk
-  over to the next, so a value split across chunk boundaries is still replaced.
+  over to the next, so a value split across chunk boundaries is still replaced. It also holds back,
+  from where it starts, a layer-2 secret that may still be growing — an open `-----BEGIN …` block
+  with no END yet, an `Authorization` header on the last line, a token run reaching the chunk end
+  that holds a known prefix (`eyJ`, `ghp_`, `sk-`, …) — up to 16 KiB (adv-m3 tools #17), so a long
+  JWT or a PEM block split across chunks is replaced in the deltas and the ring file too.
 - Layer 1, exact values: an Aho-Corasick automaton over secret values of ≥ 8 characters (and their
   base64 and URL-encoded forms); matches become `[secret:<label>]`. A `login` entry primes
   `password` and `totpSeed` as two separate values, never the JSON text and never `username`

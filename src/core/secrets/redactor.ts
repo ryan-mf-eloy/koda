@@ -2,7 +2,12 @@ import { Buffer } from 'node:buffer';
 import type { SecretKind } from '@koda/contracts/entities/vault';
 import { AhoCorasick, selectNonOverlapping } from './aho-corasick';
 import { primableValues } from './login-value';
-import { applyPatterns, matchesPattern, patternSpans } from './redaction-patterns';
+import {
+  applyPatterns,
+  matchesPattern,
+  patternSpans,
+  pendingSecretStart,
+} from './redaction-patterns';
 import type { RedactResult, RedactorStream, SecretRedactor } from './ports';
 
 /**
@@ -126,6 +131,9 @@ export function createRedactor(): SecretRedactor {
         for (const span of spans) {
           if (span.start < cut && span.end > cut) cut = span.start;
         }
+        // A layer-2 secret longer than the hold-back (a long JWT, a PEM block split across
+        // chunks) is held from where it starts, up to 16 KiB (adv-m3 tools #17).
+        cut = Math.min(cut, pendingSecretStart(buffer));
         carry = buffer.slice(cut);
         return redact(buffer.slice(0, cut)).text;
       },

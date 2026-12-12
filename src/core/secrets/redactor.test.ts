@@ -104,4 +104,33 @@ describe('redactor (L03 §5.6)', () => {
     expect(JSON.stringify(sink.records)).not.toContain(KEY);
     expect(JSON.stringify(sink.records)).toContain('[secret:K]');
   });
+
+  it('adv-m3 tools #17: a long JWT and a PEM block split across chunks never reach the stream', () => {
+    const r = createRedactor();
+    const payload = 'A'.repeat(900);
+    const jwt = `eyJhbGciOiJIUzI1NiJ9.eyJ${payload}.sig_${'b'.repeat(40)}`;
+    const pem = `-----BEGIN RSA PRIVATE KEY-----\n${'MIIEpAIBAAKCAQEA'.repeat(80)}\n-----END RSA PRIVATE KEY-----`;
+    for (const secret of [jwt, pem]) {
+      const s = r.stream('job_1');
+      const text = `before ${secret} after\n`;
+      let out = '';
+      for (let i = 0; i < text.length; i += 100) out += s.push(text.slice(i, i + 100));
+      out += s.end();
+      expect(out).not.toContain(payload.slice(0, 50));
+      expect(out).not.toContain('MIIEpAIBAAKCAQEA');
+      expect(out).toContain('before ');
+      expect(out).toContain(' after');
+    }
+  });
+
+  it('adv-m3 tools #17: the pattern hold-back is bounded and releases ordinary text', () => {
+    const r = createRedactor();
+    const s = r.stream('job_2');
+    // A word with a token prefix is released as soon as it ends.
+    expect(s.push(`task-runner started ${'y '.repeat(300)}`)).toContain('task-runner');
+    // An open PEM header is held, but never more than 16 KiB.
+    let out = s.push('-----BEGIN PRIVATE KEY-----\n');
+    for (let i = 0; i < 40; i++) out += s.push('x'.repeat(1_000));
+    expect(out.length).toBeGreaterThan(10_000);
+  });
 });
