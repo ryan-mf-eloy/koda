@@ -580,7 +580,7 @@ states, and the event that clears it (core#21):
 
 **How M3 evaluates the conditions** (adv-m3 engine #5). The scheduler reads a hold probe at
 dispatch and on every pass (§5.4): L02's disk state `critical` → `storage`; a vault that is not
-unlocked while the run's connection has a default credential → `credentials`; a run held `offline`
+unlocked while the run's connection's default credential is a vault secret → `credentials`; a run held `offline`
 stays so until 60 s after `held_since`, and the next pass then lets it try again (the attempt is
 the probe of the table above: it holds the run again if the provider is still unreachable).
 Mid-run (row 31) a failure `vault.locked` holds `credentials`, `provider.unreachable` and

@@ -11,8 +11,9 @@ import type { Kernel } from './types';
  * The hold conditions of L06 §4.2 that other modules own, wired onto S (adv-m3 engine #5):
  *
  * - the `HoldProbe` the scheduler reads at dispatch and on every pass: L02's disk state
- *   `critical` → `storage`; a locked vault while the run's connection needs a credential →
- *   `credentials` (clears on unlock); a run held `offline` stays so for 60 s after it was held,
+ *   `critical` → `storage`; a vault that is not unlocked while the run's connection's default
+ *   credential is a vault secret → `credentials` (clears on unlock; a local server's credential
+ *   has no secret and needs no vault); a run held `offline` stays so for 60 s after it was held,
  *   then the next pass lets it try again (§4.2 "a probe succeeds (every 60 s)": the retry is the
  *   probe);
  * - row 29: after every committed `budget.changed` (a limit raised, a budget disabled, the period
@@ -49,10 +50,17 @@ export function wireRunHolds(
     return deps.providers.get().directory.connection(connectionId)?.defaultCredentialId ?? null;
   };
 
+  /** The connection's default credential is a vault secret (a `local` one has none). */
+  const needsSecret = (connectionId: string): boolean => {
+    const credential = credentialOf(connectionId);
+    if (credential === null) return false;
+    return (deps.providers.get().directory.credential(credential)?.secret ?? null) !== null;
+  };
+
   deps.engineRuns.attachHolds({
     blocking(run): HoldReason | null {
       if (deps.storage.diskGuard.state() === 'critical') return 'storage';
-      if (deps.secrets.vault.state() !== 'unlocked' && credentialOf(run.providerConnectionId)) {
+      if (deps.secrets.vault.state() !== 'unlocked' && needsSecret(run.providerConnectionId)) {
         return 'credentials';
       }
       const row = held.get(run.id) as
