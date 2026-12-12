@@ -33,6 +33,8 @@ export type FakeReply =
       headers?: Record<string, string>;
       /** Answers only once this settles (a server that takes a while, on the test's terms). */
       after?: Promise<unknown>;
+      /** Writes the first `chunks` chunks, then the rest once `until` settles (a mid-stream pause). */
+      pause?: { chunks: number; until: Promise<unknown> };
     }
   | { hang: true }
   | { reset: true };
@@ -74,8 +76,15 @@ function send(res: ServerResponse, reply: FakeReply): void {
   }
   res.writeHead(reply.status, { 'content-type': contentType(reply), ...reply.headers });
   if (reply.chunks !== undefined) {
-    for (const chunk of reply.chunks) res.write(chunk);
-    if (!reply.stall) res.end();
+    const { chunks, pause, stall } = reply;
+    const head = pause ? chunks.slice(0, pause.chunks) : chunks;
+    for (const chunk of head) res.write(chunk);
+    const finish = () => {
+      if (pause) for (const chunk of chunks.slice(pause.chunks)) res.write(chunk);
+      if (!stall) res.end();
+    };
+    if (pause) void pause.until.then(finish, finish);
+    else finish();
     return;
   }
   const body =

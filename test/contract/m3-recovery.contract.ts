@@ -1,15 +1,9 @@
-import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:net';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { createORPCClient } from '@orpc/client';
-import { RPCLink } from '@orpc/client/websocket';
+import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
-import WebSocket from 'ws';
-import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import {
   defaultRoutes,
@@ -18,9 +12,9 @@ import {
   type FakeReply,
   type FakeRoute,
 } from '../fake-provider-http';
+import { CORE_CLI, agentForm, startCore, toolCall, type RealCore } from './real-core';
 import { connectFakeModel } from './seed';
 import { LEGS, REAL_CORE_LEG, type ContractBackend } from './transport';
-import { validatingClient } from './validating-client';
 
 /**
  * Package V (L06 §6.1, L01 §3.3, L28 §5.5). Shape cases of the frozen `system.v1.listRuns` /
@@ -65,164 +59,6 @@ for (const leg of LEGS) {
 
 // ---------------------------------------------------------------------------------------------
 // Headless crash scenarios (L28 §5.5 S2, S2a): a real Core killed and restarted.
-
-const ROOT = resolve(import.meta.dirname, '../..');
-const CORE_CLI = resolve(ROOT, 'out/main/core-cli.js');
-const DEV_ORIGIN = 'http://localhost:5173';
-
-async function freePort(): Promise<number> {
-  return new Promise((done, fail) => {
-    const server = createServer();
-    server.once('error', fail);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      const port = typeof address === 'object' && address ? address.port : 0;
-      server.close(() => done(port));
-    });
-  });
-}
-
-async function waitForFile(path: string, ms: number): Promise<string> {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    const text = await readFile(path, 'utf8').then(
-      (content) => content.trim(),
-      () => '',
-    );
-    if (text !== '') return text;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${path}`);
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
-
-interface RealCore {
-  client: KodaClient;
-  child: ChildProcess;
-  exited: Promise<number | null>;
-  stop(): Promise<void>;
-}
-
-/** `koda-core serve` on `dataDir` with dev attach; `faults` is `KODA_FAULTS`. */
-async function startCore(
-  dirs: { dataDir: string; home: string },
-  provider: FakeProviderServer,
-  faults?: string,
-): Promise<RealCore> {
-  await rm(join(dirs.dataDir, 'dev-attach.token'), { force: true });
-  const port = await freePort();
-  const child = spawn(
-    process.execPath,
-    [
-      CORE_CLI,
-      'serve',
-      '--data-dir',
-      dirs.dataDir,
-      '--listen',
-      `127.0.0.1:${port}`,
-      '--dev-attach',
-    ],
-    {
-      stdio: ['ignore', 'ignore', 'inherit'],
-      env: {
-        PATH: process.env['PATH'] ?? '',
-        HOME: dirs.home,
-        USERPROFILE: dirs.home,
-        KODA_TEST_PROVIDER_BASE: provider.url,
-        KODA_TEST_HOOKS: '1',
-        ...(faults ? { KODA_FAULTS: faults } : {}),
-      },
-    },
-  );
-  const exited = new Promise<number | null>((done) => child.once('exit', (code) => done(code)));
-  const token = await waitForFile(join(dirs.dataDir, 'dev-attach.token'), 20_000);
-  const socket = new WebSocket(`ws://127.0.0.1:${port}/rpc`, { headers: { Origin: DEV_ORIGIN } });
-  await new Promise<void>((done, fail) => {
-    socket.once('open', () => done());
-    socket.once('error', fail);
-  });
-  socket.send(token);
-  const link = new RPCLink({ websocket: socket as unknown as globalThis.WebSocket });
-  const { client } = validatingClient(createORPCClient(link) as KodaClient);
-  return {
-    client,
-    child,
-    exited,
-    async stop() {
-      socket.close();
-      if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
-      await exited;
-    },
-  };
-}
-
-const line = (o: unknown) => `data: ${JSON.stringify(o)}\n\n`;
-const SSE = { 'content-type': 'text/event-stream' };
-const toolCall = (name: string, args: Record<string, unknown>): FakeReply => ({
-  status: 200,
-  headers: SSE,
-  chunks: [
-    line({
-      id: 'c',
-      object: 'chat.completion.chunk',
-      created: 0,
-      model: 'fake',
-      choices: [
-        {
-          index: 0,
-          delta: {
-            role: 'assistant',
-            tool_calls: [
-              {
-                index: 0,
-                id: 'call_1',
-                type: 'function',
-                function: { name, arguments: JSON.stringify(args) },
-              },
-            ],
-          },
-          finish_reason: null,
-        },
-      ],
-    }),
-    line({
-      id: 'c',
-      object: 'chat.completion.chunk',
-      created: 0,
-      model: 'fake',
-      choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }],
-    }),
-    'data: [DONE]\n\n',
-  ],
-});
-
-function agentForm(
-  model: { providerId: string; modelId: string },
-  mode: 'ask' | 'auto-edit',
-): CreationForm {
-  return {
-    templateId: null,
-    name: 'Crash bot',
-    role: 'Helper',
-    description: '',
-    mascot: { seed: 'crash', shape: 'cloud', hue: 'moss', accessory: 'none' },
-    providerId: model.providerId,
-    modelId: model.modelId,
-    effort: 'medium',
-    instructions: 'Do exactly what the user asks, using the tools you have, then say done.',
-    tools: [],
-    skills: [],
-    disabledSkills: [],
-    knowledge: [],
-    permissions: {
-      mode,
-      canSendMessages: false,
-      canSpendMoney: false,
-      canDeleteFiles: false,
-      canPublish: false,
-      audience: 'only-me',
-    },
-  };
-}
 
 /** The dead Core's previous start counts as stable (as if it had run 60 s, L01 §5.2 step 12). */
 function markStable(dataDir: string): void {
