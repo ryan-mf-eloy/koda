@@ -1,12 +1,140 @@
+import type { ApprovalDetails } from '@koda/contracts/entities/approval';
+import type { UsageCounts } from '@koda/contracts/entities/usage';
+import type { WriteTx } from '../../db';
+import type { AssembledTurn } from '../../context';
+import type { NativeRuntime } from '../../runtimes';
+import type { ToolCallOutcome, ToolCallRequest } from '../../tools';
+
 /**
  * Ports of the run driver (`engine/runner`, L06 §5 with L05's native runtime; package N). It is a
- * subdirectory of `engine` with its own surface, imported only by `core/api/compose`.
+ * subdirectory of `engine` with its own surface, imported only by `core/api/compose`. Every
+ * consumed port is another package's, adapted in `compose/runner.ts`.
  */
 
 // ---------------------------------------------------------------------------------------------
 // Offered
 
 export interface RunDriver {
-  /** Drives a dispatched run until it leaves `running` (scheduler calls it). */
+  /** Drives a dispatched run until it leaves `running` (scheduler calls it). Idempotent. */
   start(runId: string): Promise<void>;
+  /** S: the run was stopped (`stop`), the kill switch fired (`kill`) or the Core quits. */
+  abort(runId: string, reason: 'stop' | 'kill' | 'quit'): void;
+  /** A's `InFlightWork` (kill switch): every model call and tool call in flight is cut. */
+  abortAll(reason: 'kill' | 'quit'): void;
+  /** Runs being driven now. */
+  driving(): readonly string[];
+  /** Graceful quit (L06 row 32): in-flight calls are cut, `running` runs become `interrupted`. */
+  quit(): Promise<void>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Consumed
+
+/** X: assembly of one model call (L07 §5.1). */
+export interface RunnerAssembler {
+  assemble(runId: string, stepId: string): Promise<AssembledTurn>;
+}
+
+/** T: the tool pipeline (L08 §5.3) for one step's calls, in emission order. */
+export interface RunnerTools {
+  runStep(calls: readonly ToolCallRequest[], signal: AbortSignal): Promise<ToolCallOutcome[]>;
+}
+
+/** A's loop limits (L09 §5.12), per run, in memory. */
+export type LimitVerdict =
+  | { kind: 'ok' }
+  | { kind: 'approval'; limit: 'steps' | 'wall_time' | 'consecutive_failures' }
+  | { kind: 'repeated_call' }
+  | { kind: 'loop_detected' };
+
+export interface RunnerLimits {
+  begin(
+    runId: string,
+    config: { maxSteps: number; maxRunMinutes: number; unattended: boolean; steps?: number },
+  ): void;
+  enterRunning(runId: string): void;
+  leaveRunning(runId: string): void;
+  step(runId: string): LimitVerdict;
+  afterToolCall(runId: string, ok: boolean): LimitVerdict;
+  continued(runId: string, limit: 'steps' | 'wall_time' | 'consecutive_failures'): void;
+  end(runId: string): void;
+}
+
+/** A's budgets (L09 §5.13) for the next call: go on, ask (run budget), or hold (agent/workspace). */
+export interface RunnerBudgets {
+  check(input: {
+    runId: string;
+    rootRunId: string;
+    agentId: string;
+    modelId: string;
+    inputTokens: number;
+    maxOutputTokens: number;
+  }): { kind: 'ok' } | { kind: 'ask'; details: ApprovalDetails } | { kind: 'hold' };
+}
+
+/** A: raising the run's own approvals (`limit`, `budget`) and superseding on a steer. */
+export interface RunnerApprovals {
+  raise(
+    input: {
+      kind: 'limit' | 'budget';
+      runId: string;
+      details: ApprovalDetails;
+      messageId: string | null;
+    },
+    tx: WriteTx,
+  ): { approvalId: string };
+  /** L06 rows 16, 16a: the run's blocking approvals are superseded (`steerWaits` on unknown). */
+  supersede(runId: string, tx: WriteTx): { superseded: string[]; steerWaits: boolean };
+  /** U's agent inputs of the run (a steer closes them, row 16). */
+  cancelInputs(runId: string, tx: WriteTx): void;
+}
+
+/** The agent's run settings (L10 §2) and the model's output cap (L04 profile). */
+export interface RunnerAgentFacts {
+  forRun(run: { agentId: string; modelId: string }): {
+    maxSteps: number;
+    maxRunMinutes: number;
+    maxOutputTokens: number | null;
+  };
+}
+
+/** X: the snapshot from reported usage and the calibration (L07 §5.3, AC 5 and 6). */
+export interface RunnerContextReport {
+  reported(input: {
+    runId: string;
+    sessionId: string;
+    modelId: string;
+    assembled: AssembledTurn;
+    usage: UsageCounts;
+  }): void;
+}
+
+/** The run title as one role call (L04 §5.8, R97, R115); never while the kill switch is on. */
+export interface RunnerTitles {
+  afterFirstReply(runId: string): Promise<void>;
+}
+
+export interface RunnerKillSwitch {
+  isEngaged(): boolean;
+}
+
+/** `feed.appended` of the kernel bus: something committed (a transition, a steer, an answer). */
+export interface RunnerCommits {
+  onCommit(listener: () => void): () => void;
+}
+
+export interface RunnerPorts {
+  runtime: NativeRuntime;
+  assembler: RunnerAssembler;
+  tools: RunnerTools;
+  limits: RunnerLimits;
+  budgets: RunnerBudgets;
+  approvals: RunnerApprovals;
+  agents: RunnerAgentFacts;
+  context: RunnerContextReport;
+  killSwitch: RunnerKillSwitch;
+  commits: RunnerCommits;
+  titles?: RunnerTitles | undefined;
+  /** Calls a Retry allowed while no step waited (L06 row 13): run first at the next dispatch. */
+  retries?: { takeGrants(runId: string): ToolCallRequest[] } | undefined;
 }
