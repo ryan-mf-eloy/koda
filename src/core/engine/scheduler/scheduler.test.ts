@@ -151,6 +151,13 @@ describe('queue and scheduler (L06 §5.3, §5.4)', () => {
     h.clock.advance(PASS_INTERVAL_MS);
     expect(h.status(b.runId)).toBe('running');
   });
+
+  it('a started scheduler outliving its closed database neither throws nor reschedules', () => {
+    h.core.scheduler.start();
+    h.db.conn.close();
+    expect(() => h.clock.advance(PASS_INTERVAL_MS * 3)).not.toThrow();
+    expect(h.core.scheduler.pass()).toEqual([]);
+  });
 });
 
 describe('sessions.send addressing (L06 §5.3)', () => {

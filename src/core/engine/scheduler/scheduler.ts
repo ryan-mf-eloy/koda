@@ -91,6 +91,8 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
   );
 
   const once = (): string[] => {
+    // A closed Core (its database closed before `stop()` ran) has nothing left to dispatch.
+    if (!ctx.db.conn.open) return [];
     if (ctx.killSwitch.isEngaged() || waiting.get() === undefined) return [];
     // Read first: a pass with nothing to move opens no write transaction (every 5 s, L06 §5.4).
     if (plan(ctx.db).length === 0) return [];
@@ -142,6 +144,8 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
 
   const tick = () => {
     timer = ctx.clock.setTimer(PASS_INTERVAL_MS, () => {
+      timer = undefined;
+      if (!ctx.db.conn.open) return;
       pass();
       tick();
     });
