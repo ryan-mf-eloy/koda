@@ -1,6 +1,12 @@
 import { MockLanguageModelV4 } from 'ai/test';
 import { FakeModelError, networkError, vendorError } from './errors';
-import { FakeScriptSchema, type FakeScript, type FakeScriptInput, type FakeTurn } from './schema';
+import {
+  FakeScriptSchema,
+  type FakeScript,
+  type FakeScriptInput,
+  type FakeTurn,
+  type FakeUsage,
+} from './schema';
 
 /** The part of `kernel/clock` the fake needs (a `FakeClock` in tests). */
 export interface FakeTimer {
@@ -28,18 +34,21 @@ function lastUserText(options: CallOptions): string {
   return last.content.map((part) => (part.type === 'text' ? part.text : '')).join('');
 }
 
+function systemText(options: CallOptions): string {
+  return options.prompt
+    .filter((m) => m.role === 'system')
+    .map((m) => m.content)
+    .join('\n');
+}
+
 function matches(turn: FakeTurn, options: CallOptions): boolean {
   const when = turn.when;
   if (!when) return true;
   if (when.lastUserIncludes !== undefined && !lastUserText(options).includes(when.lastUserIncludes))
     return false;
-  if (when.system) {
-    const system = options.prompt
-      .filter((m) => m.role === 'system')
-      .map((m) => m.content)
-      .join('\n');
-    if (!when.system.test(system)) return false;
-  }
+  if (when.system && !when.system.test(systemText(options))) return false;
+  if (when.systemIncludes !== undefined && !systemText(options).includes(when.systemIncludes))
+    return false;
   return true;
 }
 
@@ -112,6 +121,7 @@ function stepsOf(turn: FakeTurn): Step[] {
   const dropped = () => deltas >= limit;
   for (const [index, item] of (turn.stream ?? []).entries()) {
     const id = String(index);
+    if ('delayMs' in item && item.delayMs) steps.push({ wait: item.delayMs });
     if ('abortAfterChunks' in item) {
       limit = item.abortAfterChunks;
     } else if ('text' in item) {
@@ -154,6 +164,8 @@ export class FakeLanguageModel extends MockLanguageModelV4 {
   readonly script: FakeScript;
   /** Every call, in order, with its full options (prompt, tools, provider options). */
   readonly calls: CallOptions[] = [];
+  /** Calls that were cut (scripted drop or abort signal), with the turn's `usageOnAbort`. */
+  readonly aborts: { call: number; usage: FakeUsage | undefined }[] = [];
   private readonly used = new Set<number>();
 
   constructor(
@@ -165,7 +177,10 @@ export class FakeLanguageModel extends MockLanguageModelV4 {
     this.script = FakeScriptSchema.parse(script);
     this.doGenerate = async (call) => {
       const turn = await this.take(call);
-      if ((turn.stream ?? []).some((i) => 'abortAfterChunks' in i)) throw networkError();
+      if ((turn.stream ?? []).some((i) => 'abortAfterChunks' in i)) {
+        this.aborts.push({ call: this.calls.length - 1, usage: turn.usageOnAbort });
+        throw networkError();
+      }
       return {
         content: contentOf(turn),
         finishReason: finishOf(turn),
@@ -177,6 +192,14 @@ export class FakeLanguageModel extends MockLanguageModelV4 {
       const turn = await this.take(call);
       const steps = stepsOf(turn);
       const sleep = (ms: number) => this.sleep(ms, call.abortSignal);
+      const index = this.calls.length - 1;
+      let cut = false;
+      const recordAbort = () => {
+        if (cut) return;
+        cut = true;
+        this.aborts.push({ call: index, usage: turn.usageOnAbort });
+      };
+      call.abortSignal?.addEventListener('abort', recordAbort);
       return {
         stream: new ReadableStream<StreamPart>({
           async pull(controller) {
@@ -186,8 +209,10 @@ export class FakeLanguageModel extends MockLanguageModelV4 {
               step = steps.shift();
             }
             if (!step) controller.close();
-            else if ('fail' in step) controller.error(step.fail);
-            else controller.enqueue(step.part);
+            else if ('fail' in step) {
+              recordAbort();
+              controller.error(step.fail);
+            } else controller.enqueue(step.part);
           },
         }),
       };

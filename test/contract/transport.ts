@@ -183,6 +183,8 @@ export const realTransport: TransportFactory = async (state = 'fresh') => {
         HOME: home,
         USERPROFILE: home,
         KODA_TEST_PROVIDER_BASE: provider.url,
+        // Read only by test builds (`--mode test`): fault points (KODA_FAULTS) and test hooks.
+        KODA_TEST_HOOKS: '1',
       },
     },
   );

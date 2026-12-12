@@ -41,7 +41,7 @@ export default defineConfig({
             'src/core/**/*.test.ts',
             'src/contracts/**/*.test.ts',
             'src/main/**/*.test.ts',
-            'test/{lint,vite,i18n,setup,fake-model,fake-provider-http}/**/*.test.ts',
+            'test/{lint,vite,i18n,setup,fake-model,fake-provider-http,fixtures}/**/*.test.ts',
           ],
           setupFiles: [egressGuard],
           pool: 'forks',

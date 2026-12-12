@@ -41,3 +41,60 @@ export function testKernel(start?: number) {
     bus: createEventBus<KernelEvents>(),
   };
 }
+
+/**
+ * M3 (breakdown §2.6): a sandbox stand-in that records every profile it was asked to apply and
+ * never confines (`wrap` returns the command unchanged). Structurally matches `sandbox`'s port.
+ */
+export function fakeSandbox(status: 'active' | 'unavailable' | 'unsandboxed' = 'active') {
+  const profiles: { command: string; args: readonly string[]; profile: unknown }[] = [];
+  return {
+    profiles,
+    status: () => status,
+    wrap(command: string, args: readonly string[], profile: unknown) {
+      if (status === 'unavailable') return null;
+      profiles.push({ command, args, profile });
+      return { command, args: [...args] };
+    },
+  };
+}
+
+/**
+ * M3: the macOS guardrail-anchor bridge stand-in (`vault.anchorRead/Write/Delete`, L01 §3.6).
+ * `supported: false` answers like Windows and Linux (`{ unsupported: true }`); `delayMs` with a
+ * clock models a slow Keychain (L03 AC on a 50 ms anchor write).
+ */
+export function fakeAnchor(
+  options: { supported?: boolean; delayMs?: number; clock?: FakeClock } = {},
+) {
+  const supported = options.supported ?? true;
+  let value: string | null = null;
+  const writes: string[] = [];
+  const wait = () =>
+    options.delayMs && options.clock
+      ? new Promise<void>((resolve) => options.clock?.setTimer(options.delayMs ?? 0, resolve))
+      : Promise.resolve();
+  return {
+    writes,
+    get value() {
+      return value;
+    },
+    async read(): Promise<{ anchor: string | null } | { unsupported: true }> {
+      await wait();
+      return supported ? { anchor: value } : { unsupported: true };
+    },
+    async write(anchor: string): Promise<{ ok: true } | { unsupported: true }> {
+      await wait();
+      if (!supported) return { unsupported: true };
+      value = anchor;
+      writes.push(anchor);
+      return { ok: true };
+    },
+    async delete(): Promise<{ ok: true } | { unsupported: true }> {
+      await wait();
+      if (!supported) return { unsupported: true };
+      value = null;
+      return { ok: true };
+    },
+  };
+}
