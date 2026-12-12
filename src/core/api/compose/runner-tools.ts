@@ -27,6 +27,7 @@ import type { EngineRuns } from '../../engine';
 import type { Kernel } from './types';
 import type { Storage } from '../../storage';
 import { toolCheckpointsOf } from './runner-checkpoints';
+import { inputRunsOf } from './runner-inputs';
 
 /**
  * The tool side of the run driver (M3 breakdown §2.5 step 9): the run scopes T's pipeline reads
@@ -218,7 +219,14 @@ export function registerUiTools(
     extra?: (adapt: <I, O>(spec: NativeToolSpec<I, O>) => AnyToolSpec) => AnyToolSpec[];
   },
 ): void {
-  const inputs = { db: k.db, inputs: deps.m3.toolInputs.inputs };
+  // Row 8 / 9 / 12b: the requests move the run through `waiting_input` (adv-m3 engine #4).
+  const inputs = {
+    db: k.db,
+    inputs: inputRunsOf(k, deps.m3.toolInputs.inputs, {
+      runs: deps.engineRuns,
+      limits: deps.m3.safety.limits.loop,
+    }),
+  };
   const specs = [
     adapt(k, askUserTool(inputs), deps),
     adapt(k, requestDecisionTool(inputs), deps),

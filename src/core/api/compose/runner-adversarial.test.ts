@@ -314,3 +314,63 @@ describe('adv-m3 engine #2, #6: limit approvals, pause, steer (L06 rows 7, 9, 16
     expect((await h.calls()).length).toBe(callsBefore);
   });
 });
+
+describe('adv-m3 engine #4: waiting_input (L06 rows 8, 9, 12b; §5.4)', { timeout: 30_000 }, () => {
+  const askScript = (done: string): FakeScriptInput => ({
+    turns: [
+      turn([
+        call('ask_user', {
+          title: 'Which colour?',
+          fields: [{ id: 'colour', kind: 'text', label: 'Colour' }],
+        }),
+      ]),
+      turn([{ text: done }], { toolResultFor: 'ask_user' }),
+    ],
+  });
+
+  const pendingInput = (h: Harness, runId: string) =>
+    h.core.db.conn
+      .prepare("select id from agent_inputs where run_id = ? and state = 'pending'")
+      .pluck()
+      .get(runId) as string | undefined;
+
+  it('row 8 → 9: ask_user waits in waiting_input without a slot; the answer resumes the run', async () => {
+    const h = await open(askScript('Blue it is.'), 'ask');
+    h.core.db.conn.prepare('update agents set task_limit = 1 where id = ?').run(h.agent.id);
+    const runId = await h.send('pick a colour');
+    await expect.poll(() => h.status(runId), POLL).toBe('waiting_input');
+    const requestId = pendingInput(h, runId);
+    if (!requestId) throw new Error('no agent input');
+    // §5.4: a run waiting on a person holds no slot; another run of the agent may run meanwhile.
+    const slots = h.core.db.conn
+      .prepare("select count(*) from runs where agent_id = ? and status = 'running'")
+      .pluck()
+      .get(h.agent.id);
+    expect(slots).toBe(0);
+    await h.client.toolInputs.answer({ requestId, values: { colour: 'blue' } });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    expect(agentText(h, runId)).toContain('Blue it is.');
+    const states = h.core.db.conn
+      .prepare(
+        `select json_extract(payload, '$.to') from session_events
+          where run_id = ? and type = 'run.state_changed' order by seq`,
+      )
+      .pluck()
+      .all(runId);
+    expect(states).toEqual(['running', 'waiting_input', 'running', 'completed']);
+  });
+
+  it('row 12b: an expired input returns the run to running with `answered: false`', async () => {
+    const h = await open(askScript('No answer, moving on.'), 'ask');
+    const runId = await h.send('pick a colour');
+    await expect.poll(() => h.status(runId), POLL).toBe('waiting_input');
+    h.clock.advance(DAY + 1_000);
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    expect(agentText(h, runId)).toContain('No answer, moving on.');
+    const expired = h.core.db.conn
+      .prepare("select count(*) from agent_inputs where run_id = ? and state = 'expired'")
+      .pluck()
+      .get(runId);
+    expect(expired).toBe(1);
+  });
+});

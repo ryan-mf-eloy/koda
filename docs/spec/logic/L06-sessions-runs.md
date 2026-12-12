@@ -1169,8 +1169,12 @@ conversations that agent leads, so an `agents` feed row (a rename) re-reads them
    its state. Its calls in `awaiting_approval` stay; when the approval is answered after the restart
    the engine rebuilds the run from the log and `tool_calls`: an allowed call re-enters L08 §5.3 step
    5 (commit `running`, then execute once), a denied or expired one returns its denial, and the run
-   continues per §4.1. A pending agent input is delivered to the model the same way when answered.
-   The same rebuild happens when an `interrupted` native run is resumed: answered calls proceed and
+   continues per §4.1. A pending agent input does not survive a crash: its `ask_user` or
+   `request_decision` call was `running`, so step 4 failed it with `run.interrupted`, row 35 (row
+   33 for a run still `running`) interrupted the run, and the input is closed `cancelled` in the
+   same transaction; when the run resumes (step 7 or the user) the model sees the failed call and
+   asks again (adv-m3 engine #4: an inert question repeated is safe, and nothing waits on a card
+   no call can receive). The same rebuild happens when an `interrupted` native run is resumed: answered calls proceed and
    calls still `awaiting_approval` put the run back in `waiting_approval`.
 7. **Resume policy** (setting `runs.autoResume`, `off` \| `safe`, default `safe`): with `safe`, an
    interrupted run is re-queued (head) automatically only when it has no `unknown` step,

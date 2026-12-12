@@ -99,6 +99,7 @@ export function buildRecovery(
         m3.safety.approvals.cancel({ runId }, 'core_restart', tx);
         m3.toolInputs.inputs.cancelForRun(runId, tx);
       },
+      cancelInputs: (runId, tx) => void m3.toolInputs.inputs.cancelForRun(runId, tx),
     },
     rehydration,
     settings: { autoResume: () => (k.settings.get('runs.autoResume') === 'off' ? 'off' : 'safe') },

@@ -104,9 +104,12 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
     );
     for (const run of running) {
       const autoResume = willResume(run.id, args, 1);
-      if (transitions.apply(run.id, 'boot_found', 'system', { autoResume }).to === 'interrupted') {
-        out.push(run.id);
-      }
+      const moved = ctx.db.write((tx) => {
+        const to = transitions.apply(run.id, 'boot_found', 'system', { autoResume }, tx).to;
+        if (to === 'interrupted' && run.runtime === 'native') deps.requests.cancelInputs?.(run.id, tx);
+        return to;
+      });
+      if (moved === 'interrupted') out.push(run.id);
     }
     const waiting = rows(
       `select id, runtime, status from runs where status in ${WAITING} and runtime <> 'native'`,
@@ -136,11 +139,20 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
       `select id, runtime, status from runs where status in ${WAITING} and runtime = 'native'`,
     )) {
       if (!touched.has(run.id)) continue;
-      const moved = transitions.apply(run.id, 'boot_found', 'system', {
-        requestOpen: false,
-        autoResume: willResume(run.id, args, 0),
+      const autoResume = willResume(run.id, args, 0);
+      const moved = ctx.db.write((tx) => {
+        const to = transitions.apply(
+          run.id,
+          'boot_found',
+          'system',
+          { requestOpen: false, autoResume },
+          tx,
+        ).to;
+        // A waiting agent input has no call left to deliver it to (adv-m3 engine #4).
+        if (to === 'interrupted') deps.requests.cancelInputs?.(run.id, tx);
+        return to;
       });
-      if (moved.to === 'interrupted') interrupted.push(run.id);
+      if (moved === 'interrupted') interrupted.push(run.id);
     }
     return {
       unknown: classified.filter((c) => c.status === 'unknown').map((c) => c.stepId),

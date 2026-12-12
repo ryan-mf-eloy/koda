@@ -60,6 +60,12 @@ export interface OpenCalls {
 /** A: the open requests of a run whose CLI died with the Core (row 34). */
 export interface RecoveryRequests {
   cancelForRun(runId: string, tx: WriteTx): void;
+  /**
+   * U: the pending agent inputs of a native run the dead Core left (rows 33, 35): no call waits on
+   * them any more (the `ask_user` / `request_decision` call failed `run.interrupted` at step 4), so
+   * they are closed and the model asks again when the run resumes.
+   */
+  cancelInputs?(runId: string, tx: WriteTx): void;
 }
 
 /** T: a call's approval wait (the pipeline's `ToolApprovals.wait`). */
