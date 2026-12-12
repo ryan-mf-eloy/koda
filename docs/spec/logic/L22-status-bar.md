@@ -233,6 +233,19 @@ as unknown, except in `background`, where > 45 s is stale).
 | `remote`                                 | L24 remote server state and connected devices                                                                                    | topic `remote`                                                                          | push                       | absent when remote access was never set up                                                               |
 | `version`                                | `app.getVersion()` from main at Core start                                                                                       | boot                                                                                    | once                       | —                                                                                                        |
 
+**As built at M3** (`core/status`, `compose/live.ts`): `runningAgents` and `running[]` read runs in
+state `running` only (waiting runs are `needsYou`'s); `running[].activity` is the run's
+`agent.activity.*` reference (replying, the open tool, thinking). `needsYou` is a count of the
+`needs_you` projection until package A's `needsYou.count` replaces the read; `notificationsUnread`
+is `inbox.counts().all`. Not yet sourced, so honest: `ports`, `memoryBytes`, `cpuPercent` and
+`processes` are `null` and `sampledAt` is `null` (no sampler: nothing is probed at M3), `sync` is
+`none`, `branch`, `worktreeId`, `ci` and `remote` are absent, `terminals` is 0 (no PTY exists),
+`hostsOnline` and `hostsTotal` are 1 (the local machine), and `usage`, `autonomousHosts` and
+`owedOnHosts` are empty. The stream recomputes on every change-feed append (leading edge, then at
+most once per 250 ms), reads `usage.today` at most once a second between `usage.recorded` events,
+and attaches its handlers only while a stream is open. `setVisibility.detail` is stored for local
+clients and read by the M8 sampler.
+
 Reset countdowns are not pushed: the snapshot carries `resetsAt`; the renderer derives
 `resetsInSeconds` every second while visible. No field is incremented on a timer anywhere.
 

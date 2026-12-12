@@ -321,6 +321,12 @@ persisted evaluation state, the pre-call estimate formula and the hold, approval
   the current rule; which tokens L09 passes is L09's formula.
 - External runtimes report after each turn; L09 calls `spend` on `usage.recorded` (L05 §5.9 hard
   kill).
+- As built (`core/usage/spend.ts`): no in-flight estimate is added to `spend`. A call that has not
+  reported has no row, and L09 prices the next call itself (`maxNextCallCost`); a call cut short is
+  an `estimated` row (§5.8) counted as soon as it is written. For `run`, `tokens` is exact from the
+  raw rows; `usage_hourly` keeps no per-row cost, so for `agent-day` and `workspace-month` a group
+  with any unpriced row counts all of its input and output tokens (an upper bound: a token limit
+  can trip earlier, never later). `unpricedRequests` counts ledger rows.
 - Mirrored host rows are returned by `spend` when they arrive (§5.12). How L09 combines them with
   the cap committed for a live host run, so that a run's spend is never counted twice, and which
   caps the bundle carries, are L09's (§5.13, §5.20; edge3#8); L21 adds no host-specific rule.
