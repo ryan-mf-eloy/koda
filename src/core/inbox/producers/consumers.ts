@@ -10,6 +10,10 @@ const INBOX_CURSOR = 'consumer.inbox';
 const NEEDS_YOU_CURSOR = 'consumer.needs-you';
 
 const BATCH = 200;
+/** A handler that throws is tried this many times in all before its event is passed over. */
+export const MAX_EVENT_ATTEMPTS = 3;
+/** The wait before a failed event is tried again when nothing else wakes the consumers. */
+export const RETRY_MS = 1_000;
 
 /**
  * The `inbox` and `needs-you` consumers (L25 §3.4): each reads the stored events after its own
@@ -17,6 +21,11 @@ const BATCH = 200;
  * handlers (derived from current state) are idempotent. The inbox consumer runs first, so the
  * needs-you row finds the item that stands for it. A missing needs-you cursor rebuilds the rows
  * from runs and approvals (AC 23).
+ *
+ * A handler that throws (adv-m3 renderer #14) stops its batch there: the cursor stays before the
+ * event and the batch is tried again (at the next feed append, or after `RETRY_MS`), at most
+ * `MAX_EVENT_ATTEMPTS` times; then the event is passed over with a warning and the needs-you rows
+ * are rebuilt from state. `start` also rebuilds them once after catching up (boot consistency).
  */
 export function createInboxConsumers(deps: InboxConsumerDeps): InboxConsumers {
   const { db, meta, feed, bus } = deps;
@@ -24,23 +33,54 @@ export function createInboxConsumers(deps: InboxConsumerDeps): InboxConsumers {
   const projection = createProjection(deps);
   let draining = false;
   let off: (() => void) | undefined;
+  /** Failed attempts per `cursor:seq`. */
+  const attempts = new Map<string, number>();
+  let retryTimer: (() => void) | undefined;
+  let rebuildNeeded = false;
 
-  function guarded(tx: WriteTx, event: ConsumedEvent, fn: () => boolean | void): boolean {
+  type Outcome = 'ok' | 'changed' | 'retry' | 'skipped';
+
+  function guarded(
+    tx: WriteTx,
+    cursorKey: string,
+    event: ConsumedEvent,
+    fn: () => boolean | void,
+  ): Outcome {
+    const key = `${cursorKey}:${event.seq.toString()}`;
     tx.conn.exec('savepoint consume');
     try {
       const changed = fn() === true;
       tx.conn.exec('release consume');
-      return changed;
+      attempts.delete(key);
+      return changed ? 'changed' : 'ok';
     } catch (error) {
       tx.conn.exec('rollback to consume');
       tx.conn.exec('release consume');
-      deps.warn('inbox consumer skipped an event', {
+      const tried = (attempts.get(key) ?? 0) + 1;
+      const fields = {
         event: event.name,
         seq: event.seq,
+        attempt: tried,
         error: error instanceof Error ? error.message : 'unknown',
-      });
-      return false;
+      };
+      if (tried < MAX_EVENT_ATTEMPTS) {
+        attempts.set(key, tried);
+        deps.warn('inbox consumer will retry an event', fields);
+        return 'retry';
+      }
+      attempts.delete(key);
+      deps.warn('inbox consumer passed over an event', fields);
+      rebuildNeeded = true;
+      return 'skipped';
     }
+  }
+
+  function scheduleRetry(): void {
+    if (retryTimer || !off) return;
+    retryTimer = deps.clock.setTimer(RETRY_MS, () => {
+      retryTimer = undefined;
+      drain();
+    });
   }
 
   /** One batch for one consumer; true when it consumed events (so another pass may find more). */
@@ -54,12 +94,24 @@ export function createInboxConsumers(deps: InboxConsumerDeps): InboxConsumers {
     return db.write((tx) => {
       const { events, last, full } = readEvents(tx, start, BATCH);
       let changed = false;
+      let stoppedAt: number | undefined;
       for (const event of events) {
-        if (guarded(tx, event, () => handle(event, tx))) changed = true;
+        const outcome = guarded(tx, cursorKey, event, () => handle(event, tx));
+        if (outcome === 'retry') {
+          // Not advanced past a failed event: the batch resumes there (adv-m3 renderer #14).
+          stoppedAt = event.seq - 1;
+          break;
+        }
+        if (outcome === 'changed') changed = true;
       }
-      const next = last === undefined || !full ? eventsHead(tx) : last;
+      const next =
+        stoppedAt !== undefined ? stoppedAt : last === undefined || !full ? eventsHead(tx) : last;
       if (next !== start) meta.set(tx, cursorKey, next);
       if (changed) announce(tx);
+      if (stoppedAt !== undefined) {
+        tx.afterCommit(scheduleRetry);
+        return false;
+      }
       return last !== undefined;
     });
   }
@@ -95,6 +147,10 @@ export function createInboxConsumers(deps: InboxConsumerDeps): InboxConsumers {
         const projected = step(NEEDS_YOU_CURSOR, (event, tx) => projection.apply(event, tx));
         more = produced || projected;
       }
+      if (rebuildNeeded) {
+        rebuildNeeded = false;
+        rebuild();
+      }
     } finally {
       draining = false;
     }
@@ -105,10 +161,15 @@ export function createInboxConsumers(deps: InboxConsumerDeps): InboxConsumers {
       off?.();
       off = deps.onFeedAppended(drain);
       drain();
+      // Boot consistency (adv-m3 renderer #14): the rows match the runs and approvals as stored,
+      // whatever an earlier process passed over.
+      rebuild();
     },
     stop() {
       off?.();
       off = undefined;
+      retryTimer?.();
+      retryTimer = undefined;
     },
     drain,
     rebuild,

@@ -83,7 +83,13 @@ export function buildRecovery(
     ctx: engineRuns.ctx,
     transitions: engineRuns.transitions,
     waits: runner.waits,
-    calls: { run: (call, signal) => runner.pipeline().run(call, signal) },
+    calls: {
+      async run(call, signal) {
+        const outcome = await runner.pipeline().run(call, signal);
+        runner.recordSent(call.stepId, outcome);
+        return outcome;
+      },
+    },
     driver: runner.driver,
     logger,
   });

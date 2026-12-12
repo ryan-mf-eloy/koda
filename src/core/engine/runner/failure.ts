@@ -91,7 +91,7 @@ export function createFailures(deps: FailureDeps) {
     const disk = isKodaError(error) && error.code === 'storage.disk_full';
     try {
       if (disk) transitions.apply(runId, 'condition', 'system', { holdReason: 'storage' });
-      else transitions.apply(runId, 'error', 'system', { errorCode: 'core.internal' });
+      else transitions.apply(runId, 'error', 'system', { errorCode: 'db.write_failed' });
     } catch (again) {
       deps.logger?.error('run state not recorded', { runId, error: again });
       // Written with the next successful commit; a Core that stops first finds the run

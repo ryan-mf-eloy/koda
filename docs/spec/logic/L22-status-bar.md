@@ -94,7 +94,7 @@ interface StatusSnapshot {
   branch?: string; // absent: no focused worktree
   ci?: 'passing' | 'failing' | 'pending' | 'unknown'; // absent: no checks for HEAD
   worktreeId?: ID;
-  terminals: number;
+  terminals: number | null; // null = no source (no PTY registry yet)
   ports: { port: number; label: string; pid: number | null; hostId: ID | null }[] | null; // null = unknown
   memoryBytes: number | null; // null = unknown
   cpuPercent: number | null; // 0–100 of the whole machine
@@ -106,8 +106,8 @@ interface StatusSnapshot {
         cpuPercent: number | null; // share of the whole machine, same scale as cpuPercent
       }[]
     | null;
-  hostsOnline: number;
-  hostsTotal: number;
+  hostsOnline: number | null; // null = no host source yet
+  hostsTotal: number | null;
   sync: 'synced' | 'syncing' | 'offline' | 'none';
   syncDetail: {
     lastSuccessAt: ISODate | null; // the oldest last_success_at among jobs; null when any job never succeeded or there are none
@@ -239,8 +239,9 @@ state `running` only (waiting runs are `needsYou`'s); `running[].activity` is th
 `needs_you` projection until package A's `needsYou.count` replaces the read; `notificationsUnread`
 is `inbox.counts().all`. Not yet sourced, so honest: `ports`, `memoryBytes`, `cpuPercent` and
 `processes` are `null` and `sampledAt` is `null` (no sampler: nothing is probed at M3), `sync` is
-`none`, `branch`, `worktreeId`, `ci` and `remote` are absent, `terminals` is 0 (no PTY exists),
-`hostsOnline` and `hostsTotal` are 1 (the local machine), and `usage`, `autonomousHosts` and
+`none`, `branch`, `worktreeId`, `ci` and `remote` are absent, `terminals`, `hostsOnline` and
+`hostsTotal` are `null` until L20 and L24b serve them (the bar hides those items rather than show "0"
+or "1/1" above an empty list; adv-m3 #31), and `usage`, `autonomousHosts` and
 `owedOnHosts` are empty. The stream recomputes on every change-feed append (leading edge, then at
 most once per 250 ms), reads `usage.today` at most once a second between `usage.recorded` events,
 and attaches its handlers only while a stream is open. `setVisibility.detail` is stored for local
@@ -369,8 +370,14 @@ kinds with state and last success, and "{n} failing" when `failing > 0`.
 - A hidden client (`visible = false`) receives patches at most every 5 s, except `needsYou` and
   `guardrails`, which are always sent within 250 ms (they drive the dock badge, notifications and
   the kill-switch indicator).
-- At most 16 concurrent subscribers (`status.too_many_subscribers` beyond that); a stream idle
-  without a heartbeat for 60 s is dropped (L01 transport heartbeat).
+- At most 16 concurrent subscribers, at most 8 per principal, and remote principals together at
+  most 12, so a paired device can never take this computer's last 4 slots
+  (`status.too_many_subscribers` beyond that; adv-m3 #12); a stream idle without a heartbeat for
+  60 s is dropped (L01 transport heartbeat). A client's window state is forgotten with its last
+  stream.
+- While a stream is open, a timer at the next local midnight (workspace zone, L21 §5.6) recomputes
+  the today fields and appends a `usage` feed row, so "today" rolls over on an idle Core
+  (adv-m3 #10).
 
 ### 5.8 Hosts that run on their own (R62)
 

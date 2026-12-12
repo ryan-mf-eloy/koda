@@ -163,12 +163,17 @@ export interface CostInput {
   rule: () => PricedRule | null;
 }
 
+const isNothing = (counts: TokenCounts, fees: ToolFees) =>
+  Object.values(counts).every((n) => n === 0) && Object.keys(fees).length === 0;
+
 const NONE: RowCost = { costMicro: null, costSource: 'none', priceRule: null, tier: null };
 
 /**
  * Step 4's preference and steps 5–6: `local` costs 0; else provider-reported cost, else computed
  * from the rule at the call's start, else the runtime's estimate, else unknown (`null`, never 0).
  * A `subscription` row's value is the API-equivalent; the split is the generated columns'.
+ * Known zero counts with no fee (a rejected call, L21 §5.8) cost 0 under any price: such a row is
+ * never `unpriced`, so a run of 429s does not mark the day's sum partial.
  */
 export function resolveCost(input: CostInput): RowCost {
   if (input.source === 'local')
@@ -198,5 +203,7 @@ export function resolveCost(input: CostInput): RowCost {
       priceRule: null,
       tier: null,
     };
+  if (input.counts && isNothing(input.counts, input.toolFees))
+    return { costMicro: 0, costSource: 'computed', priceRule: null, tier: null };
   return NONE;
 }

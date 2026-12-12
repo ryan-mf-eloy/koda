@@ -553,15 +553,15 @@ wait 100 ms so what the drain queued on the ports (stream `end` frames, the
 
 ### 5.7 Streams and backpressure
 
-| Limit                                      | Value                                                                                                                                      |
-| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Batch coalescing window                    | session/terminal streams: 16 ms on MessagePort, 50 ms on WebSocket (≈ 60/s local, 20/s remote, L27); `feed.changes` 50 ms; status 1 000 ms |
-| Max items per frame                        | 500                                                                                                                                        |
-| Per-subscriber buffer (unacknowledged)     | 2 000 items or 1 MiB, whichever first, counted as items sent and not yet acknowledged (credit rule below)                                  |
-| Acknowledgement cadence (client)           | `streams.ack` at most every 250 ms or every 100 frames applied, whichever first; and on every `heartbeat`                                  |
-| WebSocket `bufferedAmount` pause threshold | 4 MiB (an earlier pause on WebSocket only; the credit rule applies on both transports)                                                     |
-| Max concurrent streams per client          | 256; the 257th subscription fails `rpc.rate_limited` (`retryAfterMs` 1 000) and opens nothing                                              |
-| Heartbeat on idle stream                   | 15 s; client treats 45 s of silence as dead                                                                                                |
+| Limit                                      | Value                                                                                                                                               |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Batch coalescing window                    | session/terminal streams: 16 ms on MessagePort, 50 ms on WebSocket (≈ 60/s local, 20/s remote, L27); `feed.changes` 50 ms; status 250 ms (L22 §3.2) |
+| Max items per frame                        | 500                                                                                                                                                 |
+| Per-subscriber buffer (unacknowledged)     | 2 000 items or 1 MiB, whichever first, counted as items sent and not yet acknowledged (credit rule below)                                           |
+| Acknowledgement cadence (client)           | `streams.ack` at most every 250 ms or every 100 frames applied, whichever first; and on every `heartbeat`                                           |
+| WebSocket `bufferedAmount` pause threshold | 4 MiB (an earlier pause on WebSocket only; the credit rule applies on both transports)                                                              |
+| Max concurrent streams per client          | 256; the 257th subscription fails `rpc.rate_limited` (`retryAfterMs` 1 000) and opens nothing                                                       |
+| Heartbeat on idle stream                   | 15 s; client treats 45 s of silence as dead                                                                                                         |
 
 **Credit rule** (core6#3). A `MessagePort` gives the sender no signal that the receiver is behind
 (`postMessage` always succeeds), so the per-subscriber buffer is defined by acknowledgement, the

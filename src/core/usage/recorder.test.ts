@@ -192,6 +192,27 @@ describe('record: normalising and estimates', () => {
     });
   });
 
+  it('adv-m3 renderer #2: a rejected call (zero usage) is never estimated from the prompt and costs 0, priced or not', () => {
+    h = usageHarness({
+      estimator: { estimate: () => ({ inputTokens: 100_000, outputTokens: 0 }) },
+    });
+    h.prices.add(MODEL, flatRule(1_000_000, 1_000_000));
+    const rejected = row(
+      record({ usage: {}, status: 'error', errorCode: 'provider.rate_limited' }).usageEventId,
+    );
+    expect(rejected).toMatchObject({
+      tokens_total: 0,
+      estimated: 0,
+      cost_micro: 0,
+      status: 'error',
+    });
+    const unpriced = row(
+      record({ modelId: 'prv_x:unpriced', usage: {}, status: 'error' }).usageEventId,
+    );
+    expect(unpriced).toMatchObject({ tokens_total: 0, cost_micro: 0, cost_source: 'computed' });
+    expect(hourly().reduce((n, r) => n + Number(r.unpriced), 0)).toBe(0);
+  });
+
   it('stores only well-formed tool fees', () => {
     h = usageHarness();
     const r = row(

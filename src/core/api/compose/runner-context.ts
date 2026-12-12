@@ -1,17 +1,24 @@
-import { randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { hostname, platform } from 'node:os';
 import * as z from 'zod';
 import { AutoCompactSchema, ConversationKindSchema } from '@koda/contracts/entities/conversation';
 import { PermissionModeSchema } from '@koda/contracts/entities/common';
 import { InstructionSourceSchema, RunTriggerSchema } from '@koda/contracts/entities/session';
 import { TurnContextRefSchema } from '@koda/contracts/entities/context';
-import type { AssemblerPorts, ContextRun, HistoryEntry, HistoryToolCall } from '../../context';
+import {
+  RESULT_PREVIEW_ONLY,
+  type AssemblerPorts,
+  type ContextRun,
+  type HistoryEntry,
+  type HistoryToolCall,
+  type SentResults,
+} from '../../context';
+import type { RandomSource } from '../../kernel';
 import type { GuardrailsPolicy } from '../../guardrails';
 import type { Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
-import { wrapUntrusted, type ToolsModule } from '../../tools';
+import { envelopeId, wrapUntrusted, type ToolsModule } from '../../tools';
 import type { Late } from './late';
 import type { Kernel } from './types';
 
@@ -19,8 +26,10 @@ import type { Kernel } from './types';
  * The assembler's ports (L07 §5.1; X's `context.assembler(ports)`) over the real owners, for the
  * run driver (M3 breakdown §2.5 step 9): S's runs, messages and `turn.context` events, the agents
  * table, T's registry and envelope, G's visibility and taint, the providers directory, storage's
- * blobs and the secrets redactor. `results` holds what the model was sent for each tool call in
- * this process (T persists only a preview); after a restart the preview stands in.
+ * blobs and the secrets redactor. A tool call's result is replayed from `context_sent_results`
+ * (exactly what the model was sent); a call from before that store has its preview and a marker.
+ * An agent message is sent as one assistant/tool pair per model step (`steps.blocks_end`), so
+ * the pairs of earlier steps are byte-stable across steps and restarts (L07 §5.1, §5.9).
  */
 
 const STATUS = z.enum(['complete', 'stopped', 'failed', 'streaming', 'superseded', 'deleted']);
@@ -59,36 +68,83 @@ interface MessageRow {
   author_kind: string;
   run_id: string | null;
   text: string;
+  blocks: string;
   status: string;
   branch: string;
 }
 
-interface CallRow {
-  step_id: string;
+interface StepRow {
+  id: string;
+  kind: string;
+  blocks_end: number | null;
   provider_call_id: string | null;
-  tool_name: string;
-  args_json: string;
-  status: string;
+  tool_name: string | null;
+  args_json: string | null;
+  status: string | null;
   result_preview: string | null;
+  untrusted: number | null;
   resolution: string | null;
 }
 
-/** What the model was sent per tool step, in this process (bounded, oldest dropped first). */
-export function resultCache(max = 2_048) {
-  const map = new Map<string, string>();
-  return {
-    set(stepId: string, text: string) {
-      map.set(stepId, text);
-      while (map.size > max) {
-        const oldest = map.keys().next();
-        if (oldest.done) break;
-        map.delete(oldest.value);
-      }
-    },
-    get: (stepId: string) => map.get(stepId),
-  };
+/** Blocks as the history reads them: text, and the titles of decisions and forms (`textOf`). */
+const BlocksSchema = z.array(
+  z.looseObject({
+    type: z.string(),
+    markdown: z.string().optional(),
+    title: z.string().optional(),
+  }),
+);
+
+function textOfBlocks(blocks: z.infer<typeof BlocksSchema>): string {
+  const parts: string[] = [];
+  for (const block of blocks) {
+    if (block.type === 'text' && block.markdown !== undefined) parts.push(block.markdown);
+    else if ((block.type === 'decision' || block.type === 'form') && block.title !== undefined)
+      parts.push(block.title);
+  }
+  return parts.join('\n');
 }
-export type ResultCache = ReturnType<typeof resultCache>;
+
+/** One model step of an agent message: its text and the calls it made. */
+interface StepGroup {
+  text: string;
+  calls: StepRow[];
+}
+
+/**
+ * Splits an agent message into its model steps (L07 §5.1 section 12): step i owns the blocks from
+ * the previous step's `blocks_end` to its own, and the tool steps that follow it. Blocks after the
+ * last step's end (a UI tool's decision) join the last step. A message with no model step, or one
+ * written before `blocks_end` existed, is one group as stored.
+ */
+export function stepGroups(
+  text: string,
+  blocksJson: string,
+  steps: readonly StepRow[],
+): StepGroup[] {
+  const model = steps.filter((s) => s.kind === 'model');
+  const parsed = BlocksSchema.safeParse(parseJson(blocksJson));
+  if (model.length === 0 || model.some((s) => s.blocks_end === null) || !parsed.success) {
+    return [{ text, calls: steps.filter((s) => s.kind === 'tool') }];
+  }
+  const blocks = parsed.data;
+  const groups: (StepGroup & { from: number; to: number })[] = [];
+  let from = 0;
+  for (const step of steps) {
+    if (step.kind === 'model') {
+      const to = Math.max(from, Math.min(step.blocks_end ?? from, blocks.length));
+      groups.push({ text: '', calls: [], from, to });
+      from = to;
+    } else if (step.tool_name !== null) {
+      const last = groups.at(-1);
+      if (last) last.calls.push(step);
+      else groups.push({ text: '', calls: [step], from, to: from });
+    }
+  }
+  const last = groups.at(-1);
+  if (last) last.to = blocks.length;
+  return groups.map((g) => ({ text: textOfBlocks(blocks.slice(g.from, g.to)), calls: g.calls }));
+}
 
 const parseJson = (text: string): unknown => {
   try {
@@ -106,7 +162,11 @@ export function assemblerPortsOf(
     providers: Late<Providers>;
     policy: GuardrailsPolicy;
     tools: ToolsModule;
-    results: ResultCache;
+    sent: SentResults;
+    /** The envelope ids of wrapped text (injected: rule 4). */
+    random: RandomSource;
+    /** The machine facts of the environment section, read once by compose. */
+    machine: { os: string; hostAlias: string };
   },
 ): AssemblerPorts {
   const { db } = k;
@@ -124,16 +184,17 @@ export function assemblerPortsOf(
       where a.id = ?`,
   );
   const messageRows = db.conn.prepare(
-    `select id, author_kind, run_id, text, status, branch from messages
+    `select id, author_kind, run_id, text, blocks, status, branch from messages
       where session_id = ? and author_kind <> 'system' order by ord`,
   );
   const triggered = db.conn
     .prepare('select id from runs where input_message_id = ? order by queue_ord limit 1')
     .pluck();
-  const callRows = db.conn.prepare(
-    `select c.step_id, c.provider_call_id, c.tool_name, c.args_json, c.status, c.result_preview,
-       c.resolution from steps s join tool_calls c on c.step_id = s.id
-      where s.message_id = ? and s.kind = 'tool' order by s.ord`,
+  const stepRows = db.conn.prepare(
+    `select s.id, s.kind, s.blocks_end, c.provider_call_id, c.tool_name, c.args_json, c.status,
+       c.result_preview, c.untrusted, c.resolution
+       from steps s left join tool_calls c on c.step_id = s.id
+      where s.message_id = ? order by s.ord`,
   );
   const turnEvent = db.conn
     .prepare(
@@ -144,13 +205,26 @@ export function assemblerPortsOf(
   const directory = () => deps.providers.get().directory;
   const setting = (key: string): unknown => k.settings.get(key);
 
-  const toolCall = (row: CallRow): HistoryToolCall => ({
-    stepId: row.step_id,
+  /**
+   * What the call's result sent (adv-m3 renderer #6): the stored text; for a call from before the
+   * store, its preview with a fixed marker, enveloped with an id derived from the step (stable).
+   */
+  const sentResult = (row: StepRow): string | null => {
+    const sent = deps.sent.get(row.id);
+    if (sent !== undefined) return sent;
+    if (row.result_preview === null) return null;
+    const text = `${row.result_preview}\n${RESULT_PREVIEW_ONLY}`;
+    if (row.untrusted !== 1) return text;
+    const id = createHash('sha256').update(row.id).digest('hex').slice(0, 16);
+    return wrapUntrusted(text, { id, source: row.tool_name ?? 'tool', origin: null });
+  };
+  const toolCall = (row: StepRow): HistoryToolCall => ({
+    stepId: row.id,
     providerCallId: row.provider_call_id,
-    toolName: row.tool_name,
-    args: parseJson(row.args_json),
+    toolName: row.tool_name ?? '',
+    args: parseJson(row.args_json ?? '{}'),
     status: CALL_STATUS.parse(row.status),
-    modelResult: deps.results.get(row.step_id) ?? row.result_preview,
+    modelResult: sentResult(row),
     resolution: RESOLUTION.parse(row.resolution),
   });
 
@@ -217,9 +291,9 @@ export function assemblerPortsOf(
       forRun(run) {
         const agent = agentRow.get(run.agentId) as { output_dir: string } | undefined;
         return {
-          os: platform(),
-          shell: process.platform === 'win32' ? 'powershell' : 'bash',
-          hostAlias: hostname(),
+          os: deps.machine.os,
+          shell: deps.machine.os === 'win32' ? 'powershell' : 'bash',
+          hostAlias: deps.machine.hostAlias,
           workingDirectory: agent?.output_dir ?? null,
           branch: null,
           projectInstructions: null,
@@ -263,16 +337,19 @@ export function assemblerPortsOf(
               branch,
             });
           } else {
-            out.push({
-              kind: 'assistant',
-              messageId: row.id,
-              runId: row.run_id,
-              text: row.text,
-              reasoning: null,
-              toolCalls: (callRows.all(row.id) as CallRow[]).map(toolCall),
-              status,
-              branch,
-            });
+            const steps = stepRows.all(row.id) as StepRow[];
+            for (const group of stepGroups(row.text, row.blocks, steps)) {
+              out.push({
+                kind: 'assistant',
+                messageId: row.id,
+                runId: row.run_id,
+                text: group.text,
+                reasoning: null,
+                toolCalls: group.calls.map(toolCall),
+                status,
+                branch,
+              });
+            }
           }
         }
         return out;
@@ -307,7 +384,7 @@ export function assemblerPortsOf(
     },
     envelope: {
       wrap: (source, text) =>
-        wrapUntrusted(text, { id: randomBytes(8).toString('hex'), source, origin: null }),
+        wrapUntrusted(text, { id: envelopeId(deps.random), source, origin: null }),
     },
     redactor: { redact: (text) => ({ text: deps.secrets.redactor.redact(text).text }) },
     timeZone: () => {

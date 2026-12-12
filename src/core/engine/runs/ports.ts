@@ -161,6 +161,12 @@ export interface MessageWriter {
   appendBlock(messageId: string, block: MessageBlockEntity): number;
   /** Replaces a block in place (`message.block_updated`, decision resolved, plan updated). */
   updateBlock(messageId: string, index: number, block: MessageBlockEntity, by: string): void;
+  /**
+   * The end of a model step (L07 §5.1 section 12, adv-m3 renderer #5): closes the open text block
+   * in `tx`, so the next step's text starts a block of its own, and returns how many blocks the
+   * message has (`steps.blocks_end`); null when the message is not streaming.
+   */
+  endStep(tx: WriteTx, messageId: string): number | null;
   /** Closes the open block, deletes the message's snapshots and appends `message.completed`. */
   complete(messageId: string, status: 'complete' | 'stopped' | 'failed' | 'steered'): void;
 }

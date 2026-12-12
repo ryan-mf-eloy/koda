@@ -3,6 +3,7 @@ export { createAgents, type Agents, type AgentsDeps } from './agents';
 export {
   noConversations,
   noGrants,
+  noLiveFacts,
   noRuns,
   noSkills,
   noTrustedFolders,

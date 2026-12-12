@@ -242,7 +242,11 @@ export interface HistoryToolCall {
   resolution: 'happened' | 'run_again' | 'skip' | null;
 }
 
-/** One message of the model-visible history, in order (S `MessagesRead`). */
+/**
+ * One message of the model-visible history, in order (S `MessagesRead`). An agent message comes
+ * as one `assistant` entry per model step (its text and the calls that step made, L07 §5.1
+ * section 12), so the entries of a finished step never change.
+ */
 export type HistoryEntry =
   | {
       kind: 'user';

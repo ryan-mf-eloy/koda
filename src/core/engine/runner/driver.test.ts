@@ -21,7 +21,7 @@ type Turn =
       /** The stop reason of `turn.completed` (default `end`). */
       stop?: 'end' | 'max-steps' | 'refusal' | 'error';
     }
-  | { hold: true; text?: string[] }
+  | { hold: true; text?: string[]; cutRow?: string }
   | { error: KodaError; failed?: { usageEventId: string | null; resetAt: number | null } };
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -38,7 +38,17 @@ const useId = (n: number) => `use_${String(n).padStart(26, '0')}`;
 function scriptedRuntime(turns: Turn[]) {
   const seen: RuntimeTurn[] = [];
   let n = 0;
+  const flight = { now: 0, max: 0 };
   async function* step(input: RuntimeTurn): AsyncGenerator<NativeStepEvent> {
+    flight.now += 1;
+    flight.max = Math.max(flight.max, flight.now);
+    try {
+      yield* play(input);
+    } finally {
+      flight.now -= 1;
+    }
+  }
+  async function* play(input: RuntimeTurn): AsyncGenerator<NativeStepEvent> {
     seen.push(input);
     const turn = turns[n] ?? { text: ['(no script)'] };
     n += 1;
@@ -55,6 +65,8 @@ function scriptedRuntime(turns: Turn[]) {
         if (input.signal.aborted) resolve();
         input.signal.addEventListener('abort', () => resolve());
       });
+      // provider-net's aborted row, linked from the cut step (adv-m3 renderer #17).
+      if (turn.cutRow) yield { type: 'call.failed', usageEventId: turn.cutRow, resetAt: null };
       yield { type: 'turn.completed', turnId: input.stepId, stopReason: 'interrupted' };
       return;
     }
@@ -89,7 +101,7 @@ function scriptedRuntime(turns: Turn[]) {
     oneShot: () => Promise.reject(new Error('unused')),
     dispose: () => undefined,
   };
-  return { runtime, seen, count: () => n };
+  return { runtime, seen, count: () => n, maxInFlight: () => flight.max };
 }
 
 function assembled(runId: string): AssembledTurn {
@@ -141,6 +153,8 @@ function setup(
   turns: Turn[],
   options: {
     step?: (runId: string) => LimitVerdict;
+    /** A's verdict after each counted tool call (the consecutive-failure rule). */
+    afterTool?: (ok: boolean) => LimitVerdict;
     budget?: () => 'ok' | 'ask' | 'hold';
     /** The output clamp A's budgets apply to an `ok` verdict (L09 AC 44). */
     clamp?: number;
@@ -159,6 +173,9 @@ function setup(
   const superseded: string[] = [];
   const inputsCancelled: string[] = [];
   const reported: string[] = [];
+  const closedSteps: string[] = [];
+  const begun: Record<string, unknown>[] = [];
+  const continued: string[] = [];
   const gate: ToolGate = { calls: [], hold: options.holdTools ?? false, signals: [] };
   let budgetAsked = false;
   const ports: RunnerPorts = {
@@ -182,12 +199,12 @@ function setup(
       },
     },
     limits: {
-      begin: () => undefined,
+      begin: (runId, config) => void begun.push({ runId, ...config }),
       enterRunning: () => undefined,
       leaveRunning: () => undefined,
       step: (runId) => options.step?.(runId) ?? { kind: 'ok' },
-      afterToolCall: () => ({ kind: 'ok' }),
-      continued: () => undefined,
+      afterToolCall: (_runId, ok) => options.afterTool?.(ok) ?? { kind: 'ok' },
+      continued: (_runId, limit) => void continued.push(limit),
       end: () => undefined,
     },
     budgets: {
@@ -224,7 +241,10 @@ function setup(
         return { maxSteps: 60, maxRunMinutes: 30, maxOutputTokens: null };
       },
     },
-    context: { reported: (input) => void reported.push(input.runId) },
+    context: {
+      reported: (input) => void reported.push(input.runId),
+      closed: (stepId) => void closedSteps.push(stepId),
+    },
     killSwitch: { isEngaged: () => false },
     commits: { onCommit: (listener) => t.bus.on('feed.appended', listener) },
   };
@@ -262,6 +282,9 @@ function setup(
     superseded,
     inputsCancelled,
     reported,
+    closedSteps,
+    begun,
+    continued,
     gate,
     agentId,
     conversationId,
@@ -283,6 +306,8 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
       .all(sent.runId);
     expect(steps).toEqual([{ kind: 'model', status: 'done', usage_event_id: useId(1) }]);
     expect(s.reported).toEqual([sent.runId]);
+    // adv-m3 renderer #32: the closed step's noted text is freed.
+    expect(s.closedSteps).toEqual([s.script.seen[0]?.stepId]);
     expect(s.script.seen[0]?.purpose).toBe('chat');
     expect(s.script.seen[0]?.idempotencyKey).toMatch(new RegExp(`^${sent.runId}:stp_`));
   });
@@ -648,5 +673,64 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
     expect(s.messages(sent.runId)).toEqual([
       expect.objectContaining({ id: early, status: 'complete', text: 'answer' }),
     ]);
+  });
+
+  it('one driver per run: a second start and an answer that returns the run to `running` while it is driven add no model call', async () => {
+    const s = setup(
+      [{ calls: [{ name: 'read_file', args: { path: '.env' } }] }, { text: ['ok'] }],
+      {
+        holdTools: true,
+      },
+    );
+    const sent = s.h.send(s.conversationId, 'read it');
+    const first = s.driver.start(sent.runId);
+    const second = s.driver.start(sent.runId);
+    await until(() => s.gate.calls.length === 1, 'tool call');
+    // The pipeline asked (row 6) and the person answered (row 9): the transition starts the
+    // driver after commit, which must be a no-op for the run being driven.
+    s.h.core.transitions.apply(sent.runId, 'approval_requested', 'system');
+    s.h.core.transitions.apply(sent.runId, 'answered', 'local-desktop', { slotFree: true });
+    expect(s.driver.driving()).toEqual([sent.runId]);
+    void s.driver.start(sent.runId);
+    s.gate.release?.();
+    await Promise.all([first, second]);
+    await until(() => s.driver.driving().length === 0, 'drive ended');
+    expect(s.h.status(sent.runId)).toBe('completed');
+    expect(s.script.count()).toBe(2);
+    expect(s.script.maxInFlight()).toBe(1);
+    const steps = s.h.db.conn
+      .prepare("select count(*) from steps where run_id = ? and kind = 'model'")
+      .pluck()
+      .get(sent.runId);
+    expect(steps).toBe(2);
+  });
+
+  it('L09 §5.12: consecutive failed calls raise a `limit` approval before the model goes on', async () => {
+    const s = setup([{ calls: [{ name: 'read_file', args: {} }] }, { text: ['end'] }], {
+      afterTool: () => ({ kind: 'approval', limit: 'consecutive_failures' }),
+    });
+    const sent = s.h.send(s.conversationId, 'try');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.h.status(sent.runId) === 'waiting_approval', 'limit approval');
+    expect(s.raised).toEqual([{ kind: 'limit', runId: sent.runId }]);
+    expect(s.script.count()).toBe(1);
+    s.h.core.transitions.apply(sent.runId, 'answered', 'local-desktop');
+    await done;
+    expect(s.h.status(sent.runId)).toBe('completed');
+  });
+
+  it('adv-m3 renderer #17: a step cut by a steer closes `cancelled` with its ledger row', async () => {
+    const s = setup([{ hold: true, text: ['partial'], cutRow: useId(42) }, { text: ['after'] }]);
+    const sent = s.h.send(s.conversationId, 'write');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.script.count() === 1 && s.messages(sent.runId).length === 1, 'stream');
+    s.h.send(s.conversationId, 'shorter', 'local-desktop', { delivery: 'steer' });
+    await done;
+    const first = s.h.db.conn
+      .prepare(
+        "select status, usage_event_id from steps where run_id = ? and kind = 'model' order by ord",
+      )
+      .get(sent.runId);
+    expect(first).toEqual({ status: 'cancelled', usage_event_id: useId(42) });
   });
 });

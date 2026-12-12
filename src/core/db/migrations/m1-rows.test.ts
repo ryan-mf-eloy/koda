@@ -65,6 +65,7 @@ const ROWS: Record<string, string> = {
   message_token_estimates: `insert into message_token_estimates values ('msg_1', 10, 0)`,
   section_token_cache: `insert into section_token_cache (hash, estimate, created_at) values ('${'a'.repeat(64)}', 10, 0)`,
   token_calibration: `insert into token_calibration values ('m', 1.1, 3, 0)`,
+  context_sent_results: `insert into context_sent_results values ('stp_1', 'ok', 0)`,
   tool_definitions: `insert into tool_definitions (name, origin, group_key, description, input_schema, classes, timeout_ms, timeout_max_ms, definition_hash, token_estimate, updated_at) values ('read_file', 'native', 'files', 'Read a file', '{}', '["read"]', 1000, 2000, '${'b'.repeat(64)}', 50, 0)`,
   tool_definitions_fts: `select 1 from tool_definitions_fts where tool_definitions_fts match 'read'`,
   tool_calls: `insert into tool_calls (step_id, run_id, session_id, agent_id, tool_name, args_json, args_digest, classes, view_kind, requested_at) values ('stp_1', 'run_1', 'ses_1', 'agt_1', 'read_file', '{}', '${'c'.repeat(64)}', '["read"]', 'read', 0)`,

@@ -6,6 +6,7 @@ import type { InboxService } from '../ports';
 import { createNeedsYou, type NeedsYouService } from './index';
 import { fakeSources, nid, relaxForeignKeys, type FakeSources } from './testing';
 import type { ApprovalSnapshot, RunSnapshot } from '../producers/ports';
+import { MAX_EVENT_ATTEMPTS, RETRY_MS } from '../producers/consumers';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -128,6 +129,60 @@ function itemRow(id: string) {
     unknown
   >;
 }
+
+describe('a handler that throws (adv-m3 renderer #14)', () => {
+  const request = () =>
+    record('approval.requested', {
+      approvalId: APR,
+      kind: 'tool',
+      runId: RUN,
+      answerableBy: 'any',
+    });
+
+  it('a transient failure is retried: the item and row exist once the source recovers', () => {
+    run({ status: 'waiting_approval' });
+    approval();
+    const real = sources.approval;
+    let failures = 1;
+    sources.approval = (id) => {
+      if (failures > 0) {
+        failures -= 1;
+        throw new Error('database is locked');
+      }
+      return real(id);
+    };
+    request();
+    // Not skipped for good: the retry (timer) produces the item and the row.
+    t.clock.advance(RETRY_MS);
+    expect(items()).toHaveLength(1);
+    expect(keys()).toEqual([`run:${RUN}`]);
+  });
+
+  it('an event that keeps failing is passed over after the bounded attempts; the rows are rebuilt from state', () => {
+    run({ status: 'waiting_approval' });
+    approval();
+    sources.approval = () => {
+      throw new Error('always');
+    };
+    request();
+    for (let i = 0; i < MAX_EVENT_ATTEMPTS; i++) t.clock.advance(RETRY_MS);
+    // Later events are not stuck behind it, and the projection matches the stores.
+    expect(keys()).toEqual([`run:${RUN}`]);
+    run({ status: 'completed' }, RUN2);
+    emitRun('run.completed', {}, RUN2);
+    expect(t.clock.pendingTimers()).toBe(0);
+  });
+
+  it('boot rebuilds the rows from state, whatever an earlier process passed over', () => {
+    ny.stop();
+    run({ status: 'waiting_approval' });
+    approval();
+    t.db.write((tx) => tx.conn.prepare('delete from needs_you').run());
+    ny = make();
+    ny.start();
+    expect(keys()).toEqual([`run:${RUN}`]);
+  });
+});
 
 describe('approvals (L25 §5.2, §5.13)', () => {
   it('L25 AC 7: approval.requested creates one unread decision item and one needs-you row', () => {

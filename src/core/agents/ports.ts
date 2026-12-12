@@ -1,5 +1,6 @@
 import type * as z from 'zod';
 import type {
+  AgentSummary,
   AgentToolGrantSchema,
   FormSkillSchema,
   MascotSpec,
@@ -162,6 +163,18 @@ export interface AgentConversations {
 export interface RunControl {
   activeRuns(agentId: string): number;
   cancelRuns(agentId: string): MaybePromise<void>;
+}
+
+/**
+ * The live facts the agent views show (L10 §5.6; adv-m3 renderer #1): the same values `agents.live`
+ * streams, read once. `contextUsage` is the 0–1 share, null when there is no snapshot.
+ */
+export interface AgentLiveFactsPort {
+  forAgent(agent: { id: string; paused: boolean }): {
+    mood: AgentSummary['mood'];
+    workingCount: number;
+    contextUsage: number | null;
+  };
 }
 
 export type ModelStatus = z.infer<typeof ModelStatusSchema>;

@@ -7,6 +7,8 @@ import { createDomainBus, isKodaError, type DomainBus } from '../kernel';
 import type { RunningRun } from './ports';
 import {
   HIDDEN_PATCH_MS,
+  LOCAL_RESERVED,
+  MAX_PER_PRINCIPAL,
   MAX_SUBSCRIBERS,
   STATUS_COALESCE_MS,
   createStatus,
@@ -151,8 +153,9 @@ describe('status snapshot', () => {
       cpuPercent: null,
       processes: null,
       sync: 'none',
-      hostsOnline: 1,
-      hostsTotal: 1,
+      hostsOnline: null,
+      hostsTotal: null,
+      terminals: null,
       usage: [],
       autonomousHosts: [],
       sampledAt: null,
@@ -331,19 +334,93 @@ describe('status.watch', () => {
     });
   });
 
-  it('refuses a 17th subscriber with status.too_many_subscribers', async () => {
-    for (let i = 0; i < MAX_SUBSCRIBERS; i++) watch({ clientId: `c${i}` });
-    await flush();
-    expect(status.subscribers()).toBe(MAX_SUBSCRIBERS);
+  const refused = async (clientId: string, principal: Principal) => {
     const extra = status.watch({
-      clientId: 'extra',
-      principal: 'local-desktop',
+      clientId,
+      principal,
       visible: true,
       focused: true,
       signal: new AbortController().signal,
     });
     const error = await extra.next().catch((e: unknown) => e);
-    expect(isKodaError(error) && error.code).toBe('status.too_many_subscribers');
+    return isKodaError(error) && error.code === 'status.too_many_subscribers';
+  };
+  const device = (n: number): Principal => `device:dev_${String(n).padStart(26, '0')}`;
+
+  it('adv-m3 renderer #12: at most 8 streams per principal, 16 in all', async () => {
+    for (let i = 0; i < MAX_PER_PRINCIPAL; i++) watch({ clientId: `c${i}` });
+    await flush();
+    expect(await refused('extra', 'local-desktop')).toBe(true);
+    for (let i = 0; i < MAX_PER_PRINCIPAL; i++)
+      watch({ clientId: `d${i}`, principal: device(1 + (i % 2)) });
+    await flush();
+    expect(status.subscribers()).toBe(MAX_SUBSCRIBERS);
+    expect(await refused('extra-2', device(3))).toBe(true);
+  });
+
+  it('adv-m3 renderer #12: paired devices can never take the desktop`s reserved slots', async () => {
+    const remoteMax = MAX_SUBSCRIBERS - LOCAL_RESERVED;
+    for (let i = 0; i < remoteMax; i++) watch({ clientId: `d${i}`, principal: device(i) });
+    await flush();
+    expect(status.subscribers()).toBe(remoteMax);
+    expect(await refused('another-device', device(99))).toBe(true);
+    // The desktop's reconnect still gets in.
+    const desk = watch({ clientId: 'desktop' });
+    await flush();
+    expect(desk.items).toHaveLength(1);
+  });
+
+  it('adv-m3 renderer #10: "today" rolls over at local midnight on an idle Core while watched', async () => {
+    let midnight = T0 + 12 * 3_600_000;
+    const days: number[] = [];
+    status = createStatus({
+      clock: t.clock,
+      feed: t.feed,
+      bus: t.bus,
+      domainBus,
+      logger: t.logger,
+      version: '1.2.3',
+      runs: { running: () => running },
+      needsYou: { count: () => needsYou },
+      inbox: { unread: () => unread },
+      today: { today: () => today, dayEndsAt: () => midnight },
+      killSwitch: { isEngaged: () => killed },
+      sandbox: { local: () => ({ target: 'local', status: 'active' }) },
+      onDayChanged: () => days.push(t.clock.now()),
+    });
+    today = { ...emptyToday(), tokens: 5_000, requests: 3 };
+    const w = watch();
+    await flush();
+    expect(w.state().todayTokens).toBe(5_000);
+    // Midnight passes with no write at all: the new day starts at zero.
+    today = emptyToday();
+    t.clock.advance(12 * 3_600_000 - 1);
+    await flush();
+    expect(w.state().todayTokens).toBe(5_000);
+    midnight += 24 * 3_600_000;
+    t.clock.advance(1);
+    await flush();
+    expect(w.state().todayTokens).toBe(0);
+    expect(days).toEqual([T0 + 12 * 3_600_000]);
+    // Re-armed for the next midnight; gone with the last stream.
+    expect(t.clock.pendingTimers()).toBeGreaterThan(0);
+    await w.stop();
+    expect(t.clock.pendingTimers()).toBe(0);
+  });
+
+  it('adv-m3 renderer #20: a client`s window state is dropped with its last stream', async () => {
+    const hidden = watch({ clientId: 'h', visible: false });
+    await flush();
+    await hidden.stop();
+    // Reopened visible: no stale hidden state holds its patches back.
+    const again = watch({ clientId: 'h' });
+    await flush();
+    t.clock.advance(STATUS_COALESCE_MS);
+    unread = 3;
+    touch('inbox');
+    t.clock.advance(STATUS_COALESCE_MS);
+    await flush();
+    expect(again.state().notificationsUnread).toBe(3);
   });
 
   it('L22 §8: usage.today is read at most once a second between usage events', async () => {

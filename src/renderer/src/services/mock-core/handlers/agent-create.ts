@@ -120,7 +120,7 @@ function duplicate(input: Record<string, unknown>, ctx: MockContext) {
     instructionsVersion: 1,
     recentActivity: [],
     workingCount: 0,
-    contextUsage: 0,
+    contextUsage: null,
     storage: { ...source.storage, outputDir: outputDir(ctx, name), extraDirs: [], usedBytes: null },
     createdAt: at,
     updatedAt: at,

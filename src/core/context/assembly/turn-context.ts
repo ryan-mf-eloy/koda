@@ -9,8 +9,8 @@ import type { ContextRun, Envelope, MessagesRead } from '../ports';
 
 const QUOTE_MAX_CHARS = 2_000;
 
-export function formatTurnTime(at: number, timeZone: string): string {
-  const zone = resolveZone(timeZone);
+export function formatTurnTime(at: number, timeZone: string, machineZone = 'UTC'): string {
+  const zone = resolveZone(timeZone, machineZone);
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: zone,
     weekday: 'long',
@@ -24,10 +24,12 @@ export function formatTurnTime(at: number, timeZone: string): string {
   return `${parts} (${zone})`;
 }
 
-/** `auto` (L26 §5.5) is the machine's zone; an unknown zone falls back to UTC. */
-function resolveZone(setting: string): string {
-  const zone =
-    setting === 'auto' ? Intl.DateTimeFormat().resolvedOptions().timeZone : setting.trim();
+/**
+ * `auto` (L26 §5.5) is the machine's zone, as the injected clock reports it (rule 4; adv-m3 #29);
+ * an unknown zone falls back to UTC.
+ */
+function resolveZone(setting: string, machineZone: string): string {
+  const zone = setting === 'auto' ? machineZone : setting.trim();
   try {
     new Intl.DateTimeFormat('en-GB', { timeZone: zone });
     return zone;
@@ -40,6 +42,8 @@ export interface TurnInput {
   run: ContextRun;
   now: number;
   timeZone: string;
+  /** The machine's zone (`Clock.zone()`), for the `auto` setting. */
+  machineZone?: string;
   messages: MessagesRead;
   envelope: Envelope;
 }
@@ -47,21 +51,35 @@ export interface TurnInput {
 /** Section 13 text: one delimited block appended to the run's triggering user message. */
 export function buildTurnContext(input: TurnInput): string {
   const { run, messages, envelope } = input;
-  const lines = [`Date and time: ${formatTurnTime(input.now, input.timeZone)}`];
+  const lines = [
+    `Date and time: ${formatTurnTime(input.now, input.timeZone, input.machineZone ?? 'UTC')}`,
+  ];
   const replyTo = run.inputMessageId === null ? null : messages.replyToOf(run.inputMessageId);
   if (replyTo !== null) {
     const quoted = messages.text(replyTo);
     if (quoted !== undefined) {
       const text =
         quoted.length > QUOTE_MAX_CHARS ? `${quoted.slice(0, QUOTE_MAX_CHARS)}…` : quoted;
-      lines.push(`Replying to:\n${text.replace(/^/gm, '> ')}`);
+      const body = text.replace(/^/gm, '> ');
+      // A quote from a tainted session is content, not instructions (adv-m3 renderer #30).
+      lines.push(
+        `Replying to:\n${run.sessionTainted ? envelope.wrap(`message:${replyTo}`, body) : body}`,
+      );
     }
   }
   const payload = messages.triggerPayload(run.runId);
   if (payload !== null) {
     lines.push(`Trigger payload:\n${envelope.wrap(`run:${run.runId}`, payload)}`);
   }
-  return `<turn_context>\n${lines.join('\n\n')}\n</turn_context>`;
+  // Nothing inside can close or reopen the block (adv-m3 renderer #30).
+  return `<turn_context>\n${neutraliseDelimiter(lines.join('\n\n'))}\n</turn_context>`;
+}
+
+const DELIMITER = /<(\s*\/?\s*turn_context)/gi;
+
+/** `<turn_context` and `</turn_context` inside the block become `&lt;…`. */
+export function neutraliseDelimiter(text: string): string {
+  return text.replace(DELIMITER, '&lt;$1');
 }
 
 /** Section 11: the handoff summary, wrapped when the source session was tainted (R56). */

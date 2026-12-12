@@ -220,8 +220,9 @@ export async function modelStep(
       });
     }
   });
-  const close = (status: 'done' | 'failed' | 'cancelled', id: string | null, code?: string) =>
-    ctx.db.write((tx) =>
+  const close = (status: 'done' | 'failed' | 'cancelled', id: string | null, code?: string) => {
+    d.ports.context.closed?.(stepId);
+    return ctx.db.write((tx) =>
       finishModelStep(ctx, tx, {
         runId: run.runId,
         sessionId: run.sessionId,
@@ -229,8 +230,12 @@ export async function modelStep(
         status,
         usageEventId: id,
         errorCode: code ?? null,
+        // The step's text is closed into its own blocks, so history can send one assistant
+        // message per step, byte-stable from then on (adv-m3 renderer #5).
+        blocksEnd: d.writer.endStep(tx, messageId),
       }),
     );
+  };
   for (let attempt = 0; ; attempt += 1) {
     let result: Awaited<ReturnType<typeof stream>>;
     const progress: Progress = { streamed: false, usageEventId: null, resetAt: null };

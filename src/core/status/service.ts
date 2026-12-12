@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { StatusSnapshotEntity, StatusWatchItem } from '@koda/contracts/entities/status';
-import type { Principal } from '@koda/contracts/principal';
+import { isRemotePrincipal, type Principal } from '@koda/contracts/principal';
 import type { TodayUsage } from '@koda/contracts/entities/usage';
 import type { ChangeFeed } from '../db';
 import {
@@ -19,7 +19,10 @@ import type { StatusStream } from './ports';
  * The status stream (L22 §3.2, §5.7): `status.snapshot`, `status.watch`, `setFocus` and
  * `setVisibility`. Changes are recomputed at most once per 250 ms for everyone (4 patches/s per
  * client), a hidden client gets at most one patch per 5 s except `needsYou` and `guardrails`
- * (within 250 ms), and at most 16 clients can watch. Latest value wins for a slow reader.
+ * (within 250 ms). At most 16 streams, 8 per principal, and remote principals together at most 12,
+ * so a paired device can never take the desktop's last slots (adv-m3 renderer #12). Latest value
+ * wins for a slow reader. While anyone watches, a timer at the next local midnight rolls "today"
+ * over on an idle Core (adv-m3 renderer #10).
  *
  * Idle Core: the feed and usage handlers exist only while a stream is open, no timer runs without
  * a pending change, and nothing is sampled (the process probe is M8; those fields are `null`).
@@ -28,6 +31,9 @@ import type { StatusStream } from './ports';
 export const STATUS_COALESCE_MS = 250;
 export const HIDDEN_PATCH_MS = 5_000;
 export const MAX_SUBSCRIBERS = 16;
+export const MAX_PER_PRINCIPAL = 8;
+/** Slots only this computer's windows (and the tray) can take. */
+export const LOCAL_RESERVED = 4;
 const TODAY_MAX_AGE_MS = 1_000;
 const MAX_CLIENT_STATES = 64;
 const URGENT: readonly (keyof StatusSnapshotEntity)[] = ['needsYou', 'guardrails'];
@@ -60,6 +66,8 @@ export interface StatusDeps extends SnapshotSources {
   bus: EventBus<KernelEvents>;
   domainBus: DomainBus;
   logger: Logger;
+  /** The local day changed while someone watched (compose appends the `usage` feed row). */
+  onDayChanged?: () => void;
 }
 
 export interface Status extends StatusStream {
@@ -92,6 +100,8 @@ export function createStatus(deps: StatusDeps): Status {
   let timer: CancelTimer | undefined;
   /** The 5 s flush of a hidden client's held changes; separate so a new change is not blocked. */
   let heldTimer: CancelTimer | undefined;
+  /** The next local midnight (only while a stream is open). */
+  let dayTimer: CancelTimer | undefined;
   let lastDispatchAt = Number.NEGATIVE_INFINITY;
   let usageDirty = true;
   let cached: { at: number; value: TodayUsage } | undefined;
@@ -194,7 +204,27 @@ export function createStatus(deps: StatusDeps): Status {
     }
   }
 
+  /** At the next local midnight: today's numbers are another day's (L21 §5.9.9). */
+  function armDay(): void {
+    dayTimer?.();
+    dayTimer = undefined;
+    const endsAt = deps.today.dayEndsAt?.();
+    if (endsAt === undefined) return;
+    dayTimer = clock.setTimer(Math.max(1, endsAt - clock.now()), () => {
+      dayTimer = undefined;
+      usageDirty = true;
+      try {
+        deps.onDayChanged?.();
+      } catch (error) {
+        deps.logger.warn('day change not published', { error });
+      }
+      dirty();
+      if (subs.size > 0) armDay();
+    });
+  }
+
   function attach(): void {
+    armDay();
     offHandlers = [
       // Every module that changes a source (runs, approvals, inbox, kill switch) appends to the
       // feed in the same transaction.
@@ -206,14 +236,29 @@ export function createStatus(deps: StatusDeps): Status {
     ];
   }
 
+  function admit(principal: Principal): void {
+    const all = [...subs];
+    const own = all.filter((s) => s.principal === principal).length;
+    const remote = all.filter((s) => isRemotePrincipal(s.principal)).length;
+    const full =
+      own >= MAX_PER_PRINCIPAL ||
+      all.length >= MAX_SUBSCRIBERS ||
+      (isRemotePrincipal(principal) && remote >= MAX_SUBSCRIBERS - LOCAL_RESERVED);
+    if (full) throw new KodaError('status.too_many_subscribers');
+  }
+
   function open(sub: Sub): () => void {
-    if (subs.size >= MAX_SUBSCRIBERS) throw new KodaError('status.too_many_subscribers');
+    admit(sub.principal);
     if (subs.size === 0) attach();
     subs.add(sub);
     dispatch();
     return () => {
       subs.delete(sub);
+      // A client's window state goes with its last stream (adv-m3 renderer #20).
+      if (![...subs].some((s) => s.clientId === sub.clientId)) clients.delete(sub.clientId);
       if (subs.size > 0) return;
+      dayTimer?.();
+      dayTimer = undefined;
       for (const off of offHandlers) off();
       offHandlers = [];
       timer?.();
@@ -300,6 +345,8 @@ export function createStatus(deps: StatusDeps): Status {
     },
     subscribers: () => subs.size,
     stop() {
+      dayTimer?.();
+      dayTimer = undefined;
       for (const off of offHandlers) off();
       offHandlers = [];
       timer?.();

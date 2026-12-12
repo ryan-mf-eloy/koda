@@ -4,6 +4,7 @@ import { AgentIdSchema } from '@koda/contracts/entities/agent';
 import type { ChangeFeed, Db, SettingsRepository } from '../db';
 import type {
   AgentConversations,
+  AgentLiveFactsPort,
   AgentSettings,
   FolderTrust,
   IntegrationGrants,
@@ -25,6 +26,18 @@ export const noConversations: AgentConversations = {
 
 /** L06 runs are M3: no agent has an active run. */
 export const noRuns: RunControl = { activeRuns: () => 0, cancelRuns: () => undefined };
+
+/**
+ * No live facts (unit tests without runs): §5.6.1 rows 1 and 9, no run is working, and the context
+ * share is unknown (null), never 0.
+ */
+export const noLiveFacts: AgentLiveFactsPort = {
+  forAgent: (agent) => ({
+    mood: agent.paused ? 'sleeping' : 'idle',
+    workingCount: 0,
+    contextUsage: null,
+  }),
+};
 
 /** L04 is M2: every chosen model is `unknown`, nothing can be checked, no default model. */
 export const unknownModels: ModelCatalog = { status: () => 'unknown', defaultChat: () => null };

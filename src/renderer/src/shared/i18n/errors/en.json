@@ -15,6 +15,9 @@
     "audience_denied": "This agent does not take messages from you.",
     "no_lead": "This conversation has no lead agent."
   },
+  "agents": {
+    "too_many_subscribers": "Too many windows and devices are following your agents. Close one and try again."
+  },
   "contract": {
     "incompatible": "This app and Koda's engine are different versions. Update the older one."
   },
@@ -43,7 +46,8 @@
     "migration_tampered": "Koda's database files were changed outside the app.",
     "newer_than_app": "Your data was saved by a newer version of Koda. Update Koda to open it.",
     "readonly": "The disk is almost full, so Koda can only read. Free some space.",
-    "sqlite_too_old": "This system's SQLite is too old for Koda."
+    "sqlite_too_old": "This system's SQLite is too old for Koda.",
+    "write_failed": "Koda could not write to its database, so the run stopped."
   },
   "devattach": {
     "refused": "The developer connection was refused."

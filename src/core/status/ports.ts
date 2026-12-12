@@ -46,6 +46,8 @@ export interface InboxUnread {
 /** L21 `usage.today`. */
 export interface TodayUsageSource {
   today(): TodayUsage;
+  /** When the local day ends (UTC ms); absent = no rollover timer. */
+  dayEndsAt?(): number;
 }
 
 /** L09 §5.16, read at every assembly. */

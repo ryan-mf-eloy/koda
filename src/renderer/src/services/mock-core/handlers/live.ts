@@ -1,4 +1,4 @@
-import type { NeedsYouItem } from '@koda/contracts/entities/inbox';
+import type { InboxItem, NeedsYouItem } from '@koda/contracts/entities/inbox';
 import type { AgentLiveItem } from '@koda/contracts/entities/status';
 import { fail } from '../kernel';
 import { StreamQueue } from '../simulator/stream-queue';
@@ -90,6 +90,31 @@ function needsYou(ctx: MockContext): NeedsYouItem[] {
   );
 }
 
+/**
+ * The inbox items the Core's producers write for the mock's approvals (L25 §5.2): one unread
+ * `decision` per pending approval, keyed by it, newest first (`inbox.latest`, the bell's rows).
+ */
+export function inboxItems(ctx: MockContext): InboxItem[] {
+  return needsYou(ctx)
+    .filter((row) => row.approvalId !== null)
+    .map((row): InboxItem => ({
+      id: `inb_${(row.approvalId ?? '').slice('apr_'.length)}`,
+      kind: 'decision',
+      title: row.title,
+      body: null,
+      ...(row.agentId ? { agentId: row.agentId } : {}),
+      href: row.href,
+      count: 1,
+      at: row.pendingSince,
+      read: false,
+    }))
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || (a.id < b.id ? 1 : -1));
+}
+
+/** `inbox.latest` count, as the contract defaults and caps it (`rpc/search.ts`). */
+const INBOX_LATEST_DEFAULT = 5;
+const INBOX_LATEST_MAX = 10;
+
 const NEEDS_YOU_LIMIT_DEFAULT = 50;
 const NEEDS_YOU_LIMIT_MAX = 100;
 
@@ -143,6 +168,14 @@ export const liveHandlers: MockHandlers = {
   'agents.live': (input, ctx) =>
     agentsLive(ctx, typeof input.after === 'number' ? input.after : undefined),
   'needsYou.list': (input, ctx) => listNeedsYou(ctx, input),
+  'inbox.latest': (input, ctx) =>
+    inboxItems(ctx).slice(
+      0,
+      Math.min(
+        typeof input.count === 'number' ? input.count : INBOX_LATEST_DEFAULT,
+        INBOX_LATEST_MAX,
+      ),
+    ),
   'needsYou.count': (_input, ctx) => {
     const rows = needsYou(ctx);
     const oldest = rows[0];

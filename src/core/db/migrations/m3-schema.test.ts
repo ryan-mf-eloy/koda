@@ -38,7 +38,7 @@ function sqlOf(name: string): string {
 }
 
 describe('M3 schema', () => {
-  it('registers the eight M3 migrations', () => {
+  it('registers the ten M3 migrations', () => {
     expect(M3_IDS).toEqual([
       '20261221000000_engine_sessions',
       '20261221000100_engine_processes',
@@ -48,7 +48,14 @@ describe('M3 schema', () => {
       '20261221000500_row_mac',
       '20261221000600_needs_you',
       '20261221000700_providers_row_mac',
+      '20261221000800_engine_step_blocks',
+      '20261221000900_context_sent_results',
     ]);
+  });
+
+  it('adv-m3 renderer #5, #6: steps.blocks_end and context_sent_results (STRICT, cascades with the step)', () => {
+    expect(columns('steps')).toContain('blocks_end');
+    expect(sqlOf('context_sent_results')).toMatch(/STRICT$/);
   });
 
   it('R102: model_defaults and provider_credentials carry a row MAC, unsigned by default', () => {

@@ -180,6 +180,11 @@ export function toRunView(db: Pick<Db, 'conn'>, row: RunRow): RunView {
     .prepare("select id from steps where run_id = ? and status = 'unknown' order by ord limit 16")
     .pluck()
     .all(row.id) as string[];
+  // L09 §5.15's session taint (G's table; no row = clean), for L03 §5.10 in the renderer.
+  const taint = db.conn
+    .prepare('select state from session_taint where session_id = ?')
+    .pluck()
+    .get(row.session_id) as string | undefined;
   const parsed = RunViewSchema.safeParse({
     id: row.id,
     sessionId: row.session_id,
@@ -210,6 +215,7 @@ export function toRunView(db: Pick<Db, 'conn'>, row: RunRow): RunView {
     startedAt: iso(row.started_at),
     endedAt: iso(row.ended_at),
     updatedAt: toIso(row.updated_at),
+    sessionTaint: taint ?? 'clean',
   });
   if (!parsed.success) {
     throw new KodaError('core.internal', { detail: `run row ${row.id} is invalid` });

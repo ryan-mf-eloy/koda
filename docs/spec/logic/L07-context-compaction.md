@@ -25,7 +25,8 @@ figure (05, via L10), the `/` menu, and the transcript notices of compaction.
 | `compactions`             | source     | one row per compaction attempt                             |
 | `context_prunes`          | source     | which tool results and attachments are pruned in a session |
 | `context_snapshots`       | projection | latest `ContextUsage` per session                          |
-| `message_token_estimates` | cache      | per-message token estimate                                 |
+| `message_token_estimates` | cache      | per-message token estimate (user messages)                 |
+| `context_sent_results`    | source     | the exact text each tool call's result sent to the model   |
 | `section_token_cache`     | cache      | token estimates of prompt sections by content hash         |
 | `token_calibration`       | source     | per-model estimate-to-reported ratio                       |
 
@@ -74,6 +75,17 @@ models, attachments included), `updated_at`. `section_token_cache`: `hash` PK (s
 text), `estimate`, `provider_count` (nullable; filled only when the model profile has
 `tokenCountEndpoint`, §5.3), `model_family`, `created_at`; LRU-trimmed to 20,000 rows.
 `token_calibration`: `model_slug` PK, `ratio` REAL, `samples` INTEGER, `updated_at`.
+`context_sent_results`: `step_id` PK (FK `steps.id`, cascade), `text` (the result as sent: truncated,
+redacted and enveloped), `created_at`.
+
+History rules (adv-m3 renderer #4–#6): an agent message is sent as one assistant message (its text
+and calls) and one tool message (their results) per model step, in step order; a step's text is the
+message blocks between the previous model step's `steps.blocks_end` (L06 §2.3) and its own, so the
+pairs of finished steps are byte-stable and a cache breakpoint on them is read by the next step. A
+result is replayed from `context_sent_results`; a call that ended before that table existed sends
+its preview followed by a fixed "only the start was kept" line, enveloped with an id derived from
+the step. Agent text is estimated by content (`section_token_cache`), never by message id, because
+an agent message grows while its run streams; `message_token_estimates` holds user messages only.
 
 ## 3. Contract
 
@@ -190,7 +202,10 @@ the same applies to such an entry in section 10; every knowledge snippet wrapped
 §5.5) carrying its `ref`, title, heading path and a label `[k1]`, `[k2]`, … that the agent may cite
 (R11: every snippet is wrapped; whether it also taints is L13's origin rule, and a chunk of a file
 marked in `tainted_files` always taints, L09 §5.15; work5#3); the reply-to quote; the
-trigger payload of webhook and event runs.
+trigger payload of webhook and event runs. At M3 the reply-to quote is wrapped (source
+`message:<msg_id>`) when the run's session is tainted, and `<turn_context` / `</turn_context` inside
+the block are neutralised to `&lt;…`, so no quoted or payload text can close it (adv-m3 #30). The
+`auto` time zone is the injected clock's (`Clock.zone()`).
 
 **External-instruction runs** (`runs.instruction_source = 'external'`, L09 §5.6.1; core3#4). For
 these runs the request omits section 6 (project instructions) and section 9 (sub-agents), and

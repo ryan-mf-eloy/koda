@@ -32,6 +32,7 @@ const RowSchema = z.object({
   options: z.string(),
   state: z.string(),
   answer: z.string().nullable(),
+  resolution_reason: z.string().nullable(),
 });
 const Details = z.array(z.object({ labelKey: z.string(), value: z.string() }));
 const Options = z.array(z.string());
@@ -68,16 +69,22 @@ export function blockOf(row: z.infer<typeof RowSchema>): DecisionBlock {
   };
 }
 
-/** The option the block shows as chosen once the approval is no longer pending. */
-function resolvedOf(row: z.infer<typeof RowSchema>): string | undefined {
+/**
+ * The option the block shows as chosen once the approval is no longer pending: the answer, else
+ * the real reason it closed (`expired`, `superseded`, `run_stopped`, `kill_switch`,
+ * `agent_deleted`, `core_restart`), else its state.
+ */
+export function resolvedOf(row: z.infer<typeof RowSchema>): string | undefined {
   if (row.state === 'pending') return undefined;
-  return row.answer ?? row.state;
+  if (row.answer !== null) return row.answer;
+  const reason = row.resolution_reason;
+  return reason !== null && reason !== 'answered' ? reason : row.state;
 }
 
 export function createApprovalBlocks(k: Pick<Kernel, 'db' | 'logger'>) {
   let ui: ApprovalBlockUi | undefined;
   const select = k.db.conn.prepare(
-    `select id, kind, run_id, session_id, details, options, state, answer
+    `select id, kind, run_id, session_id, details, options, state, answer, resolution_reason
        from approvals where id = ?`,
   );
   const locate = k.db.conn.prepare(

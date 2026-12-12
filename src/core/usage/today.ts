@@ -1,7 +1,7 @@
 import type { TodayUsage } from '@koda/contracts/entities/usage';
 import type { Clock } from '../kernel';
 import type { Db } from '../db';
-import { localBucket, resolveZone } from './buckets';
+import { localBucket, nextLocalDayAt, resolveZone } from './buckets';
 
 /**
  * L21 §5.9.9 `TodayUsage` (`usage.today`, L22's today fields): the local day's `Usage` fields and
@@ -12,6 +12,8 @@ import { localBucket, resolveZone } from './buckets';
 
 export interface TodaySource {
   today(): TodayUsage;
+  /** When the current local day ends (UTC ms): "today" rolls over then (adv-m3 renderer #10). */
+  dayEndsAt?(): number;
 }
 
 interface Group {
@@ -57,6 +59,8 @@ export function createToday(deps: {
       group by model_id, source`,
   );
   return {
+    dayEndsAt: () =>
+      nextLocalDayAt(deps.clock.now(), resolveZone(deps.timezone(), deps.clock.zone())),
     today() {
       const zone = resolveZone(deps.timezone(), deps.clock.zone());
       const day = localBucket(deps.clock.now(), zone).bucket.slice(0, 10);

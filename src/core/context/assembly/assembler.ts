@@ -83,6 +83,7 @@ export function createAssembler(deps: AssemblerDeps): ContextAssembler {
       run,
       now: deps.clock.now(),
       timeZone: deps.timeZone(),
+      machineZone: deps.clock.zone(),
       messages: deps.messages,
       envelope: deps.envelope,
     });

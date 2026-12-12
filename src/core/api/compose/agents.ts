@@ -7,6 +7,7 @@ import {
   settingsOverDb,
   unknownModels,
   type AgentCoveredWrites,
+  type AgentLiveFactsPort,
   type Agents,
   type ModelCatalog,
   type RunControl,
@@ -33,6 +34,8 @@ export function buildAgents(
     /** M3: S's run control (late) and M's covered writes of `perm_mac`. */
     runs?: RunControl;
     covered?: AgentCoveredWrites;
+    /** M3 step 10 (L): the agent's live facts for the views (late: built after agents). */
+    live?: AgentLiveFactsPort;
   },
 ): Agents {
   const { ports } = k;
@@ -74,6 +77,7 @@ export function buildAgents(
     skills: noSkills, // M4
     grants: noGrants, // M5
     ...(deps.covered ? { covered: deps.covered } : {}),
+    ...(deps.live ? { live: deps.live } : {}),
   });
   return agents;
 }

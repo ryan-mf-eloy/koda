@@ -6,6 +6,7 @@
 import type { Db } from '../db';
 import type { Clock } from '../kernel';
 import { createAssembler, type AssemblerDeps } from './assembly/assembler';
+import { sentResults, type SentResults } from './assembly/sent-results';
 import type { ContextAssembler, ContextFacade, ConversationsRead } from './ports';
 import { createSlashCommands } from './slash-commands';
 import { createTokenAccounting, type TokenAccountingModule } from './tokens/accounting';
@@ -16,6 +17,8 @@ import { stepEstimates, usageEstimator } from './tokens/step-estimates';
 export type * from './ports';
 export type { TokenAccountingModule } from './tokens/accounting';
 export { KODA_PROMPT_VERSION } from './prompts/version';
+export { RESULT_PREVIEW_ONLY } from './prompts/templates';
+export type { SentResults } from './assembly/sent-results';
 export { familyOfBrand } from './tokens/calibration';
 export { resolveAutoCompact } from './tokens/snapshot-row';
 export {
@@ -36,6 +39,8 @@ export interface ContextModule {
   /** For `usage`'s ledger (L21 §5.8), offered through compose. */
   estimator: ReturnType<typeof usageEstimator>;
   facade: ContextFacade;
+  /** What each tool call's result sent to the model (history replays it, §5.1). */
+  sentResults: SentResults;
   /** Builds the assembler once S, T and G are composed (breakdown §2.5 steps 7–9). */
   assembler(ports: AssemblerPorts): ContextAssembler;
 }
@@ -53,6 +58,7 @@ export function createContext(deps: {
     accounting: createTokenAccounting({ db, clock, calibration, steps }),
     estimator: usageEstimator({ steps, calibration }),
     facade: createSlashCommands({ conversations: deps.conversations }),
+    sentResults: sentResults({ db, clock }),
     assembler: (ports) => createAssembler({ ...ports, db, clock, caches, calibration, steps }),
   };
 }

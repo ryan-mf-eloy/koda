@@ -10,7 +10,13 @@ import {
   type MascotSpec,
 } from '@koda/contracts/entities/agent';
 import { KodaError, toIso } from '../kernel';
-import type { IntegrationGrants, ModelCatalog, ModelStatus, SkillsPort } from './ports';
+import type {
+  AgentLiveFactsPort,
+  IntegrationGrants,
+  ModelCatalog,
+  ModelStatus,
+  SkillsPort,
+} from './ports';
 import type { AgentRow, AgentStore } from './store';
 
 /** Builds the `AgentSummary` and `Agent` views of a row (L10 §3.1, §5.6), M1 subset. */
@@ -20,6 +26,7 @@ export interface ViewDeps {
   catalog: ModelCatalog;
   skills: SkillsPort;
   grants: IntegrationGrants;
+  live: AgentLiveFactsPort;
   recentActivity(agentId: string, limit: number): AgentActivity[];
 }
 
@@ -66,6 +73,8 @@ export function permissionsOf(row: AgentRow): AgentSummary['permissions'] {
 
 export function summaryOf(row: AgentRow, deps: ViewDeps): AgentSummary {
   if (row.state === 'deleting') throw new KodaError('agent.not_found');
+  // §5.6: the agent's live facts, as `agents.live` streams them (adv-m3 renderer #1).
+  const live = deps.live.forAgent({ id: row.id, paused: row.state === 'paused' });
   const summary = {
     id: row.id,
     rev: row.rev,
@@ -74,8 +83,9 @@ export function summaryOf(row: AgentRow, deps: ViewDeps): AgentSummary {
     role: row.role,
     description: row.description,
     mascot: mascotOf(row),
-    // §5.6.1 rows 1 and 9: no runs exist in M1 (L06 is M3).
-    mood: row.state === 'paused' ? 'sleeping' : 'idle',
+    mood: live.mood,
+    // The activity line carries params (conversation titles, tool targets) that `agents.live`
+    // filters per principal; the views leave it to that stream.
     activity: null,
     providerId: row.provider_id,
     modelId: row.model_id,
@@ -106,8 +116,8 @@ export function summaryOf(row: AgentRow, deps: ViewDeps): AgentSummary {
       maxSteps: row.max_steps_per_run,
       maxRunMinutes: row.max_run_minutes,
     },
-    workingCount: 0,
-    contextUsage: 0,
+    workingCount: live.workingCount,
+    contextUsage: live.contextUsage,
     counts: {
       memory: 0,
       knowledge: 0,

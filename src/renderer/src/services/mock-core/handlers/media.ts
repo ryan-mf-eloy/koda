@@ -35,10 +35,10 @@ function host(raw: string): string {
 }
 
 export const mediaHandlers: MockHandlers = {
-  'media.allowOnce': (input) => {
+  'media.allowOnce': (input, ctx) => {
     remote(str(input, 'url'));
     issued += 1;
-    return { token: `mock-allow-once-${String(issued).padStart(8, '0')}` };
+    return result({ token: `mock-allow-once-${String(issued).padStart(8, '0')}` }, ctx.kernel.head);
   },
   'media.addHost': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'media.addHost', () => {

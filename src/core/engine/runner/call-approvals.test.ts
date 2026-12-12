@@ -100,4 +100,38 @@ describe('call approvals: Retry grants (adv-m3 engine #1)', () => {
     expect(drained).toBe(true);
     finish?.();
   });
+
+  it('a Retry decides again with the facts the pipeline prepared for the call (guardrails fixer)', () => {
+    const { conversationId } = h.addAgent('Ada');
+    const { runId } = h.send(conversationId, 'write it');
+    const stepId = waitingCall(runId);
+    const seen: unknown[] = [];
+    const calls = createCallApprovals({
+      ctx: h.ctx,
+      transitions: h.core.transitions,
+      approvals: {} as Approvals,
+      decide: (input) => {
+        seen.push(input.facts);
+        return { decision: 'ask', reasonCodes: [] } as never;
+      },
+      unknown: () => ({
+        resolveUnknown: () => undefined,
+        runAgain: () => Promise.resolve(undefined),
+      }),
+    });
+    const facts = { fileTool: true, paths: [{ path: '/out/a.md', access: 'write' as const }] };
+    calls.decide({
+      runId,
+      stepId,
+      agentId: 'agt_x',
+      sessionId: 'ses_x',
+      toolName: 'write_file',
+      classes: ['write'],
+      argsDigest: '0'.repeat(64),
+      args: {},
+      facts,
+    });
+    calls.calls.decideAgain(stepId);
+    expect(seen).toEqual([facts, facts]);
+  });
 });

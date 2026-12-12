@@ -223,7 +223,11 @@ At M3 the `inbox` and `needs-you` consumers read the stored `events` rows after 
 `feed.appended` and at boot. A batch commits with its cursor; the `inbox` consumer runs first so a
 row finds the item that stands for it. A row is derived from the current state of its run or
 approval (not from the event alone), so a replay changes nothing. A missing `needs-you` cursor runs
-the rebuild of §2.4 and takes the events head as its cursor.
+the rebuild of §2.4 and takes the events head as its cursor. A handler that throws stops its batch at that event
+without moving the cursor past it; the batch is tried again at the next wake-up or after 1 s, at
+most 3 times in all, after which the event is passed over with a warning and the rebuild of §2.4
+runs. Boot runs that rebuild once after catching up, so the rows match the stores whatever an
+earlier process passed over (adv-m3 #14).
 
 ## 4. State machines
 

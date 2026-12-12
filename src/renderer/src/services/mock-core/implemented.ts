@@ -147,6 +147,7 @@ export const MOCK_IMPLEMENTED = {
   'status.setVisibility': '0.4',
   'needsYou.list': '0.4',
   'needsYou.count': '0.4',
+  'inbox.latest': '0.2',
 } as const satisfies Partial<Record<ProcedurePath, string>>;
 
 export type MockPath = keyof typeof MOCK_IMPLEMENTED;

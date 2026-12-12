@@ -153,7 +153,7 @@ describe('oneShot (L21 §5.1, §5.2)', () => {
     expect(JSON.stringify(recorded)).not.toContain(CANARY_KEY);
   });
 
-  it('records an aborted row when the caller aborts', async () => {
+  it('records an aborted row with no usage when the caller aborts: estimated, never a computed 0 (adv-m3 renderer #2)', async () => {
     const target = targetOf(connection('openai'));
     const { net, recorded } = netFor(target);
     server.script('POST', '/v1/responses', { hang: true });
@@ -161,7 +161,7 @@ describe('oneShot (L21 §5.1, §5.2)', () => {
     const pending = net.oneShot({ ...ASK, signal: abort.signal });
     abort.abort();
     await expect(pending).rejects.toMatchObject({ code: 'rpc.cancelled' });
-    expect(recorded).toEqual([expect.objectContaining({ status: 'aborted' })]);
+    expect(recorded).toEqual([expect.objectContaining({ status: 'aborted', usage: null })]);
   });
 
   it('keeps the key in the auth header only: never in the body, URL, ledger or result', async () => {

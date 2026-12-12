@@ -24,9 +24,9 @@ import { idSchema } from '../schemas/ids';
  * Agents (L10 §2, §3, §5.1, §11), M1 subset. Timestamps are stored as ms and exposed as ISO-8601
  * (L00 §4.1). The collections of the full `Agent` view (`memory` L11, `knowledge` L13, `skills`
  * L12, `routines` L18, `artifacts` L14) and `stats` (L21) join with their owners, compatibly;
- * until then `counts` reports 0 for them. Run-derived fields (`mood`, `activity`, `workingCount`,
- * `contextUsage`) are computed from no runs in M1 (L06 runs are M3): `mood` is `sleeping` when
- * paused, else `idle`. Storage usage (L02 `agent_storage_usage`) is M4: `usedBytes`/`status` are
+ * until then `counts` reports 0 for them. Run-derived fields (`mood`, `workingCount`,
+ * `contextUsage`) are read from the agent's live facts (L10 §5.6, the same source as `agents.live`);
+ * `activity` stays null here (its params are filtered per principal on `agents.live`). Storage usage (L02 `agent_storage_usage`) is M4: `usedBytes`/`status` are
  * null until then.
  *
  * The public module of the agent entities: ids, limits, enums and nested parts are in
@@ -73,9 +73,13 @@ export const AgentSummarySchema = z.object({
   permissions: AgentPermissionsSchema,
   storage: AgentStorageSummarySchema,
   limits: AgentLimitsSchema,
+  /** Non-terminal runs of the agent (the same count as `agents.live` `workingCount`). */
   workingCount: z.number().int().min(0),
-  /** 0–1, 3 decimals. */
-  contextUsage: z.number().min(0).max(1),
+  /**
+   * 0–1, 3 decimals: the used share of the window of the session the agent's context bar shows
+   * (the `agents.live` snapshot). `null` = unknown (no snapshot yet), never an invented 0.
+   */
+  contextUsage: z.number().min(0).max(1).nullable(),
   counts: AgentCountsSchema,
   createdAt: IsoTime,
   updatedAt: IsoTime,

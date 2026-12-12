@@ -142,7 +142,12 @@
     },
     "resolution": {
       "expired": "Expirou",
-      "cancelled": "Cancelado"
+      "cancelled": "Cancelado",
+      "superseded": "Substituído pela sua nova mensagem",
+      "run_stopped": "Execução parada",
+      "kill_switch": "Parado pelo interruptor de emergência",
+      "agent_deleted": "Agente excluído",
+      "core_restart": "Encerrado quando o Koda reiniciou"
     },
     "announce": {
       "held": "Sua resposta fica retida por alguns segundos. Você pode desfazer.",

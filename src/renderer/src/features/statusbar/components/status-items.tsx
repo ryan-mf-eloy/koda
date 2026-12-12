@@ -89,12 +89,13 @@ export function rightEntries(model: StatusModel): StatusEntry[] {
   }
   // Terminals and hosts have a source on the web build only until the Core measures them: an
   // item with no source says nothing instead of "0" or "1/1" above an empty list.
-  if (model.served.terminals || status.terminals > 0) {
+  const terminals = status.terminals;
+  if (model.served.terminals || (terminals !== null && terminals > 0)) {
     entries.push({
       id: 'terminals',
       render: (measure) => (
         <TerminalsItem
-          count={model.terminals.length || status.terminals}
+          count={model.terminals.length || (terminals ?? 0)}
           terminals={model.terminals}
           measure={measure}
         />
@@ -114,16 +115,12 @@ export function rightEntries(model: StatusModel): StatusEntry[] {
       <MemoryItem bytes={status.memoryBytes} processes={status.processes} measure={measure} />
     ),
   });
-  if (model.served.hosts) {
+  const { hostsOnline, hostsTotal } = status;
+  if (model.served.hosts && hostsOnline !== null && hostsTotal !== null) {
     entries.push({
       id: 'hosts',
       render: (measure) => (
-        <HostsItem
-          hosts={model.hosts}
-          online={status.hostsOnline}
-          total={status.hostsTotal}
-          measure={measure}
-        />
+        <HostsItem hosts={model.hosts} online={hostsOnline} total={hostsTotal} measure={measure} />
       ),
     });
   }

@@ -144,6 +144,8 @@ async function script(
   }
   await step('conversations.list', () => client.conversations.list({}));
   await step('search.query', () => client.search.query({ q: 'a' }));
+  // The bell's rows (L25 §3.1): an empty workspace has none on either leg.
+  await step('inbox.latest', () => client.inbox.latest({}));
 
   const topics: string[] = [];
   const feed = await step('feed.changes', () =>

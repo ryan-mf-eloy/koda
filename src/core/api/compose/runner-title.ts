@@ -1,3 +1,4 @@
+import { isId } from '@koda/contracts/ids';
 import type { ModelPolicy } from '../../model-policy';
 import type { NativeRuntime } from '../../runtimes';
 import type { RunnerTitles } from '../../engine';
@@ -31,7 +32,7 @@ export function titlesOf(
   },
 ): RunnerTitles {
   const runRow = k.db.conn.prepare(
-    `select r.conversation_id, r.agent_id, r.model_id, c.kind, c.title_source,
+    `select r.conversation_id, r.agent_id, r.model_id, r.root_run_id, c.kind, c.title_source,
        (select count(*) from runs x where x.conversation_id = r.conversation_id
           and x.status = 'completed') as completed,
        (select m.text from messages m where m.id = r.input_message_id) as input
@@ -56,6 +57,7 @@ export function titlesOf(
             conversation_id: string;
             agent_id: string;
             model_id: string;
+            root_run_id: string | null;
             kind: string;
             title_source: string;
             completed: number;
@@ -84,7 +86,14 @@ export function titlesOf(
           prompt: input.slice(0, MAX_PROMPT),
           maxOutputTokens: 32,
           signal: cut.signal,
-          attribution: { conversationId: row.conversation_id, runId },
+          // L21 §5.1 `title`: conversation, agent, the triggering run and its root, so agent-day
+          // and run spend include the call (adv-m3 renderer #18).
+          attribution: {
+            conversationId: row.conversation_id,
+            runId,
+            rootRunId: row.root_run_id ?? runId,
+            ...(isId('agt', row.agent_id) ? { agentId: row.agent_id } : {}),
+          },
         });
         const title = out.text
           .replace(/\s+/g, ' ')

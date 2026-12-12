@@ -83,6 +83,13 @@ No one is watching this run. Sensitive actions will wait for approval. Keep your
 export const OUTCOME_UNKNOWN_RESULT =
   'outcome unknown: the user has not confirmed whether this happened; do not repeat it';
 
+/**
+ * Appended to a tool result whose sent text was not kept (a call from before the Core stored it):
+ * only its stored preview remains (adv-m3 renderer #6).
+ */
+export const RESULT_PREVIEW_ONLY =
+  '[Only the start of this result was kept; the rest is no longer available.]';
+
 /** The synthetic results of a resolved unknown call (L06 §6.2). */
 export const RESOLVED_RESULT: Readonly<Record<'happened' | 'run_again' | 'skip', string>> = {
   happened: 'outcome confirmed by the user: this happened',

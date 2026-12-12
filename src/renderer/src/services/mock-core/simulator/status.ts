@@ -22,12 +22,12 @@ interface Base {
   todayCostUsd: number | null;
   branch?: string;
   ci?: StatusSnapshotEntity['ci'];
-  terminals: number;
+  terminals: number | null;
   ports: StatusSnapshotEntity['ports'];
   memoryBytes: number | null;
   processes: StatusSnapshotEntity['processes'];
-  hostsOnline: number;
-  hostsTotal: number;
+  hostsOnline: number | null;
+  hostsTotal: number | null;
   sync: StatusSnapshotEntity['sync'];
 }
 
@@ -36,12 +36,13 @@ function baseFor(seed: MockSeedName): Base {
     return {
       todayTokens: 0,
       todayCostUsd: null,
-      terminals: 0,
+      // As the real Core: no source for terminals or hosts yet, so unknown (adv-m3 #31).
+      terminals: null,
       ports: null,
       memoryBytes: null,
       processes: null,
-      hostsOnline: 1,
-      hostsTotal: 1,
+      hostsOnline: null,
+      hostsTotal: null,
       sync: 'none',
     };
   }
@@ -136,7 +137,8 @@ export class MockStatus {
       cpuPercent: null,
       syncDetail: { lastSuccessAt: null, failing: 0, jobs: [] },
       usage: [],
-      notificationsUnread: 0,
+      // One unread decision item per pending approval, as `inbox.latest` serves them.
+      notificationsUnread: approvals.list().filter((row) => row.state === 'pending').length,
       guardrails: {
         killSwitch: runs.killSwitch ? 'engaged' : 'off',
         sandbox: null,

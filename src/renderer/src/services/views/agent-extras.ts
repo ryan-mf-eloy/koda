@@ -33,7 +33,7 @@ export interface AgentExtras {
   stats?: AgentStats;
   activity?: string;
   recentActivity: AgentActivity[];
-  contextUsage?: number;
+  contextUsage?: number | null;
   workingCount?: number;
 }
 

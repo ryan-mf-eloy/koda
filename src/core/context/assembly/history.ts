@@ -114,7 +114,9 @@ export function convertHistory(input: HistoryInput): HistoryOutput {
     }
     if (entry.text.length > 0) {
       content.push({ type: 'text', text: entry.text });
-      add('messages', input.count(entry.text, entry.messageId));
+      // By content, never by message id (adv-m3 renderer #4): an agent message grows while its
+      // run streams and is sent as one entry per model step, so its id names no fixed text.
+      add('messages', input.count(entry.text));
     }
     const results: ToolResultPart[] = [];
     for (const call of entry.toolCalls) {

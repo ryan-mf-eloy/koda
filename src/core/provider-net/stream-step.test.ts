@@ -3,6 +3,7 @@ import type { UsageEventInput } from '@koda/contracts/entities/usage';
 import { FakeLanguageModel, type FakeScriptInput } from '../../../test/fake-model';
 import { FakeClock, KodaError } from '../kernel';
 import type { ModelTarget } from './ports';
+import { failureUsage } from './failure-usage';
 import { createStepStream, type StepStreamInput, type StepStreamPart } from './stream-step';
 import { PROFILE, connection } from './testing';
 
@@ -207,6 +208,86 @@ describe('streamStep (native runtime step)', () => {
     const failure = await collect(h.stream(input())).catch((e: unknown) => e);
     expect(failure).toBeInstanceOf(KodaError);
     expect(h.recorded[0]).toMatchObject({ status: 'error' });
+  });
+});
+
+describe('failed and aborted calls in the ledger (L21 §5.8; adv-m3 renderer #2)', () => {
+  it('an error before any response (a 429) is billed nothing: zero counts, never an estimate', async () => {
+    const h = harness({ turns: [{ error: { kind: 'rate_limit', retryAfterS: 1 } }] });
+    await collect(h.stream(input())).catch(() => undefined);
+    expect(h.recorded).toEqual([expect.objectContaining({ status: 'error', usage: {} })]);
+  });
+
+  it('an error after the response began is estimated (usage null)', async () => {
+    const h = harness({ turns: [{ stream: [{ text: 'half' }], usage: { input: 3, output: 1 } }] });
+    const original = h.model.doStream.bind(h.model);
+    h.model.doStream = async (call) => {
+      const result = await original(call);
+      return {
+        ...result,
+        stream: result.stream.pipeThrough(
+          new TransformStream({
+            transform(part, out) {
+              if (part.type === 'finish') out.error(new Error('connection reset'));
+              else out.enqueue(part);
+            },
+          }),
+        ),
+      };
+    };
+    await collect(h.stream(input())).catch(() => undefined);
+    expect(h.recorded).toEqual([expect.objectContaining({ status: 'error', usage: null })]);
+  });
+
+  it('a stream aborted after the first part, before the finish, is estimated (usage null)', async () => {
+    const h = harness({
+      turns: [{ stream: [{ text: 'partial ' }, { text: 'rest', delayMs: 1_000 }] }],
+    });
+    const cut = new AbortController();
+    await (async () => {
+      for await (const part of h.stream(input({ signal: cut.signal }))) {
+        if (part.type === 'text-delta') cut.abort();
+      }
+    })().catch(() => undefined);
+    expect(h.recorded).toEqual([expect.objectContaining({ status: 'aborted', usage: null })]);
+  });
+
+  it('a ledger failure on a successful call keeps the reply and retries once without usage (adv-m3 renderer #16)', async () => {
+    const h = harness({ turns: [{ stream: [{ text: 'Hello' }], usage: { input: 4, output: 1 } }] });
+    const attempts: UsageEventInput[] = [];
+    const stream = createStepStream({
+      languageModel: () => h.model,
+      targets: { target: () => TARGET },
+      effort: { resolve: (saved) => ({ effective: saved, adjusted: false }), native: () => null },
+      usage: {
+        record(event) {
+          attempts.push(event);
+          if (attempts.length === 1) throw new Error('disk I/O error');
+          return { usageEventId: 'use_retry', recorded: true };
+        },
+      },
+      clock: h.clock,
+      redactor: { redact: (text: string) => ({ text, hits: 0 }) },
+    });
+    const parts = await collect(stream(input()));
+    expect(parts.filter((p) => p.type === 'text-delta').map((p) => p.text)).toEqual(['Hello']);
+    expect(parts.at(-1)).toMatchObject({ type: 'finish', usageEventId: 'use_retry' });
+    expect(attempts.map((a) => a.usage)).toEqual([
+      expect.objectContaining({ inputTokens: 4 }),
+      null,
+    ]);
+  });
+});
+
+describe('failureUsage (L21 §5.8)', () => {
+  it('reported usage wins; a rejected call is zero; anything else is estimated', () => {
+    const usage = { inputTokens: 5, outputTokens: 1 };
+    expect(failureUsage('aborted', { usage, responded: true })).toBe(usage);
+    expect(failureUsage('error', { usage, responded: true })).toBe(usage);
+    expect(failureUsage('error', { usage: null, responded: false })).toEqual({});
+    expect(failureUsage('error', { usage: null, responded: true })).toBeNull();
+    expect(failureUsage('aborted', { usage: null, responded: false })).toBeNull();
+    expect(failureUsage('aborted', { usage: null, responded: true })).toBeNull();
   });
 });
 

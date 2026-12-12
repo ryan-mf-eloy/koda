@@ -82,7 +82,7 @@ export function newAgent(id: Agent['id'], at: string, overrides: Partial<Agent> 
     },
     limits: { taskLimit: 1, maxSteps: 50, maxRunMinutes: 30 },
     workingCount: 0,
-    contextUsage: 0,
+    contextUsage: null,
     counts: { memory: 0, knowledge: 0, skills: 0, routines: 0, artifacts: 0 },
     createdAt: at,
     updatedAt: at,
