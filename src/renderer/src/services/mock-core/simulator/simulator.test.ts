@@ -142,8 +142,10 @@ describe('mock Core simulator: sessions.send (L30 §5.2)', () => {
     expect(events(items).some((item) => item.type === 'message.completed')).toBe(true);
 
     // The chat half (R-b) reads the same items: the transcript ends with the reply, idle.
-    const transcript = items.reduce(applySessionItem, emptyTranscript());
+    const transcript = items.reduce(applySessionItem, emptyTranscript(dm));
     expect(chatPhase(transcript)).toBe('idle');
+    const last = transcript.messages.at(-1)?.blocks.find((block) => block.type === 'text');
+    expect(last?.type === 'text' ? last.markdown : '').toBe('Hello! How can I help?');
     const page = await mock.client.messages.list({ conversationId: dm, limit: 5 });
     const reply = page.items.at(-1);
     const text = reply?.blocks.find((block) => block.type === 'text');
@@ -247,7 +249,7 @@ describe('mock Core simulator: approvals and the kill switch (L09)', () => {
     expect((await mock.client.guardrails.state({})).killSwitch.engaged).toBe(true);
     expect((await mock.client.runs.get({ id: sent.runId })).state).toBe('paused');
     expect((await failure(send(mock, 'again'))).code).toBe('guardrail.killed');
-    await mock.client.guardrails.releaseKillSwitch({ idempotencyKey: key() });
+    await mock.client.guardrails.releaseKillSwitch({ confirm: true, idempotencyKey: key() });
     expect((await mock.client.guardrails.state({})).killSwitch.engaged).toBe(false);
   });
 });

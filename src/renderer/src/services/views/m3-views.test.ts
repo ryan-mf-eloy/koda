@@ -167,7 +167,7 @@ describe('status view mapper (L22 §3; AGENTS.md rule 12)', () => {
 
 describe('tool and approval view mappers (L08 §9, L09 §5.8)', () => {
   it('labels a tool row from its key, else keeps its label', () => {
-    const row = { id: 'c1', kind: 'shell', label: 'shell', status: 'running' } as const;
+    const row = { id: 'c1', kind: 'run', label: 'shell', status: 'running' } as const;
     expect(toolCallView({ ...row, labelKey: 'tool.label.shell' }, translate).label).toBe(
       'tool.label.shell{"tool":"shell"}',
     );

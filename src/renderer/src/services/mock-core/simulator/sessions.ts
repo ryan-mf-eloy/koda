@@ -197,6 +197,34 @@ export class MockSessions {
   }
 }
 
+const URL_MAX = 2_048;
+const blobUrls = new Map<string, string>();
+
+/**
+ * The fixture images are `data:` URLs longer than the contract's 2,048 characters: the mock serves
+ * them as `blob:` URLs of the same bytes, so the transcript keeps its pictures.
+ */
+function shortUrl(url: string): string {
+  // jsdom has no object URLs; nothing there renders the picture.
+  if (
+    url.length <= URL_MAX ||
+    !url.startsWith('data:') ||
+    typeof URL.createObjectURL !== 'function'
+  )
+    return url;
+  const known = blobUrls.get(url);
+  if (known) return known;
+  const comma = url.indexOf(',');
+  const header = url.slice(5, comma).split(';');
+  const data = url.slice(comma + 1);
+  const body = header.includes('base64')
+    ? Uint8Array.from(atob(data), (char) => char.charCodeAt(0))
+    : decodeURIComponent(data);
+  const blob = URL.createObjectURL(new Blob([body], { type: header[0] || 'text/plain' }));
+  blobUrls.set(url, blob);
+  return blob;
+}
+
 function fromFixture(
   legacy: LegacyMessage,
   conversationId: string,
@@ -216,7 +244,13 @@ function fromFixture(
     blocks: legacy.blocks as MessageBlockEntity[],
     ...(legacy.reactions ? { reactions: legacy.reactions } : {}),
     ...(replyToId ? { replyToId } : {}),
-    ...(legacy.attachments ? { attachments: legacy.attachments } : {}),
+    ...(legacy.attachments
+      ? {
+          attachments: legacy.attachments.map((file) =>
+            file.url ? { ...file, url: shortUrl(file.url) } : file,
+          ),
+        }
+      : {}),
     ...(legacy.notice?.kind === 'agent-joined'
       ? { notice: { kind: 'agent-joined', agentId: fixtureId('agt', legacy.notice.agentId) } }
       : legacy.notice

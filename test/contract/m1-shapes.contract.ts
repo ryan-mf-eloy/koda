@@ -312,9 +312,11 @@ for (const leg of LEGS) {
       const called = new Set(ready().calls.map((call) => call.path));
       if (leg.name === 'mock') {
         const mock = await loadMockCore();
-        for (const path of Object.keys(mock.MOCK_IMPLEMENTED)) {
+        for (const [path, since] of Object.entries(mock.MOCK_IMPLEMENTED)) {
           // M2 providers and the Secure Form have their own pass (`providers-canary.contract.ts`).
           if (path.startsWith('providers.') || path.startsWith('secrets.')) continue;
+          // The M3 procedures have theirs (`m3-renderer-meta.contract.ts`, mock leg).
+          if (since === '0.4') continue;
           expect(called.has(path), `${path} not exercised`).toBe(true);
         }
       }
