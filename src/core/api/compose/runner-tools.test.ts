@@ -580,7 +580,8 @@ describe(
       await expect.poll(() => h.status(runId), POLL).toBe('cancelled');
       h.clock.advance(3_000);
       await expect.poll(() => alive(pid), { timeout: 5_000 }).toBe(false);
-      expect(callRows(h, runId, 'shell')[0]).toMatchObject({ status: 'cancelled' });
+      // The call concludes once its process is gone (adv-m3 tools #10).
+      await expect.poll(() => callRows(h, runId, 'shell')[0]?.status, POLL).toBe('cancelled');
     });
 
     it('L09 AC 32 (shell half): engaging the kill switch kills a running shell', async (ctx) => {

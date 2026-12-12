@@ -83,6 +83,26 @@ interface FactsRow {
   host_id: string | null;
 }
 
+/** `agents.extra_dirs` as M reads it (`[{ path, access }]`); anything malformed grants nothing. */
+function coveredDirs(
+  covered: Record<string, string | number | null> | null,
+): { path: string; access: 'read' | 'write' }[] {
+  const raw = covered?.extra_dirs;
+  if (typeof raw !== 'string') return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((d: unknown) => {
+      const { path, access } = (d ?? {}) as { path?: unknown; access?: unknown };
+      return typeof path === 'string' && (access === 'read' || access === 'write')
+        ? [{ path, access }]
+        : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
 const AGENT_COLUMNS = `a.id AS agent_id, a.perm_mode, a.perm_send, a.perm_spend, a.perm_delete, a.perm_publish,
   a.output_dir, a.restrict_to_output_dir`;
 
@@ -140,9 +160,10 @@ export function runFactsOverDb(
         delete: flag('perm_delete'),
         publish: flag('perm_publish'),
       },
-      restrictToOutputDir: row.restrict_to_output_dir === 1,
+      // The file scope is covered too (`restrict_to_output_dir`, `extra_dirs`; adv-m3 tools #13).
+      restrictToOutputDir: value('restrict_to_output_dir') === 1,
       outputDir: row.output_dir,
-      extraDirs: extraDirs(row.agent_id),
+      extraDirs: covered === undefined ? extraDirs(row.agent_id) : coveredDirs(covered),
       worktree: null,
       repoRoot: null,
       tempDir: null,
