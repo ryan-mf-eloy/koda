@@ -239,6 +239,17 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   snapshots, tool steps from the script, then `run.completed` after `SETTLE_MS` (2 400 ms). The idle
   activity loop emits `agents.live` items. `ActivitySimulator.tsx`, `use-activity-simulator.ts` and
   `services.agents.activityScript` are deleted from the app (M3, L06 §5.14, L10 §5.6).
+  M3 choices of the mock (package R-a): the text `fixture:<name>` plays that run fixture of
+  `test/fixtures/runs` (copied into `simulator/scripts.ts`; a unit test keeps the two equal), other
+  text plays the canned replies. `write_file` and `fixture_send` ask (reason `mode_ask`); the mock's
+  approvals never expire, so `approvals.retry` and `continueWithout` answer `approval.not_expired`,
+  and `always-allow` answers once without creating a rule (`ruleCreated: false`). A `steer` while a
+  run is open is `queued_no_steer`. The kill switch parks open runs as `paused`; they continue only
+  through `runs.resume`. The idle loop rests while the window is hidden and follows agents created
+  later. `sessions.events`, `agents.live` and `status.watch` yield the contract's items (L06 §3.3,
+  L10 §3.3, L22 §3.2), which the renderer's stream registry reads as the frames they stand for.
+  Fixture images whose `data:` URL exceeds the contract's 2 048 characters are served as `blob:`
+  URLs of the same bytes.
 - **Startup parameters** (web target only, read once at boot):
 
 | Parameter       | Values                                   | Default                       | Effect                                                                                                               |
