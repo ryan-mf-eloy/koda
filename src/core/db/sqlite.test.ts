@@ -214,4 +214,18 @@ describe('durability and contention (L02 §5.2, §5.3)', () => {
     // The failed command left nothing behind; the lock gone, the same write goes through.
     t.db.write(({ conn }) => conn.prepare("insert into kernel_meta values ('x', '1', 0)").run());
   }, 10_000);
+
+  it('runs whenIdle hooks only after every after-commit hook, even when an earlier hook writes', () => {
+    const calls: string[] = [];
+    let committed = false;
+    t.db.write((tx) => {
+      // An earlier hook (the change feed's listeners) writes; its write must not drain the outer
+      // transaction's idle hooks before the later after-commit hook ran (the row-mac protocol and
+      // the approval blocks read a "committed" flag set by such a hook).
+      tx.afterCommit(() => t.db.write(() => calls.push('nested write')));
+      t.db.whenIdle(() => calls.push(`idle sees committed=${String(committed)}`));
+      tx.afterCommit(() => (committed = true));
+    });
+    expect(calls).toEqual(['nested write', 'idle sees committed=true']);
+  });
 });

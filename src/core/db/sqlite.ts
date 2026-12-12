@@ -70,10 +70,13 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
   for (const pragma of WRITER_PRAGMAS) conn.pragma(pragma);
 
   let inWrite = false;
+  // After-commit hooks still running: a hook that writes must not run the idle hooks of the outer
+  // transaction before that transaction's remaining after-commit hooks (they read "committed").
+  let inHooks = 0;
   let beforeCommit: ((tx: WriteTx) => void) | undefined;
   const idle: (() => void)[] = [];
   function runIdle(): void {
-    while (idle.length > 0 && !inWrite) {
+    while (idle.length > 0 && !inWrite && inHooks === 0) {
       const fn = idle.shift();
       try {
         fn?.();
@@ -118,7 +121,12 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
     }
     const ms = clock.now() - started;
     if (ms > SLOW_TX_MS) logger.warn('slow write transaction', { ms });
-    for (const hook of hooks) hook();
+    inHooks++;
+    try {
+      for (const hook of hooks) hook();
+    } finally {
+      inHooks--;
+    }
     return result;
   }
 
@@ -130,7 +138,7 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
     },
     whenIdle(fn) {
       idle.push(fn);
-      if (!inWrite) runIdle();
+      runIdle();
     },
     writeDurable<T>(fn: (tx: WriteTx) => T): T {
       conn.pragma('synchronous = FULL');
