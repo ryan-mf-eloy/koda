@@ -116,7 +116,9 @@ function askSteps(
       !(has(classes, 'write') && has(classes, 'network'));
     if (!(call.computerOwnObservationOnly && onlyComputer)) reasons.push('tainted_sensitive'); // 14
   }
-  if (ctx.taint !== 'clean' && call.persistence !== null) reasons.push('tainted_persistent'); // 15
+  // §5.15 effect 2: instruction-file writes are protected writes too, in every mode.
+  if (ctx.taint !== 'clean' && (call.persistence !== null || a.instructionWrite))
+    reasons.push('tainted_persistent'); // 15
   if (call.protectedRecord) reasons.push(call.protectedRecord.reason); // 16
   const instruction = a.instructionWrite && ctx.mode !== 'full-access';
   if (call.persistence === 'routine' || instruction || a.gitConfigWrite)
