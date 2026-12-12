@@ -1,9 +1,8 @@
 import type { Approval } from '@koda/contracts/entities/approval';
 import { KodaError } from '@koda/contracts/errors';
-import type { MessageEntity } from '@koda/contracts/entities/message';
-import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { RunView, StepView } from '@koda/contracts/entities/session';
 import type { KeyText } from '@koda/contracts/text';
+import { MessageDraft } from './draft';
 import type { MockAgentLive } from './live';
 import { SETTLE_MS, compile, toolActivity, toolTarget, type PlaybackAction } from './playback';
 import type { SimReply } from './replies';
@@ -11,7 +10,6 @@ import type { MockRuns, RunSimDeps } from './runs';
 import { ASKING_TOOLS } from './scripts';
 import type { ConversationLog } from './sessions';
 
-type WorkBlock = Extract<MessageBlockEntity, { type: 'work' }>;
 type ToolAction = Extract<PlaybackAction, { kind: 'tool' }>;
 
 /**
@@ -25,11 +23,7 @@ export class RunPlayer {
   private cursor = 0;
   private timer: unknown;
   private halted = false;
-  private message: MessageEntity | undefined;
-  private blocks: MessageBlockEntity[] = [];
-  private textIndex: number | undefined;
-  private text = '';
-  private workIndex: number | undefined;
+  private readonly draft: MessageDraft;
   private stepOrd = 0;
   private modelStep: StepView | undefined;
   private toolStep: StepView | undefined;
@@ -46,6 +40,7 @@ export class RunPlayer {
   ) {
     this.actions = compile(reply.script, reply.after);
     this.title = deps.state.conversation(log.conversationId).title || 'chat';
+    this.draft = new MessageDraft(deps.sessions, log, (type, payload) => this.event(type, payload));
   }
 
   start(): void {
@@ -82,8 +77,7 @@ export class RunPlayer {
   stop(): void {
     this.halt();
     const at = this.deps.kernel.iso();
-    if (this.textIndex !== undefined) this.closeText();
-    if (this.message) this.completeMessage('stopped');
+    this.draft.complete('stopped');
     this.closeStep(this.toolStep, 'cancelled');
     this.closeStep(this.modelStep, 'cancelled');
     const run = this.deps.sessions.run(this.runId).run;
@@ -110,13 +104,7 @@ export class RunPlayer {
   private play(action: PlaybackAction): 'next' | 'wait' {
     switch (action.kind) {
       case 'think':
-        this.message = this.deps.sessions.addMessage(
-          this.log,
-          { kind: 'agent', agentId: this.reply.agentId },
-          [],
-          { streaming: true, status: 'streaming' },
-        );
-        this.deps.sessions.touch(this.log);
+        this.draft.open(this.reply.agentId);
         return 'next';
       case 'turn':
         this.closeStep(this.modelStep, 'done');
@@ -131,24 +119,20 @@ export class RunPlayer {
         this.finishTool();
         return 'next';
       case 'text-open':
-        this.markWorkDone();
-        this.textIndex = this.blocks.length;
-        this.text = '';
-        this.setBlock(this.textIndex, { type: 'text', markdown: '' }, 'message.block_snapshot');
+        this.draft.openText();
         this.live('speaking', {
           key: 'agent.activity.replying',
           params: { conversation: this.title },
         });
         return 'next';
       case 'token':
-        this.delta(action.text);
+        this.draft.delta(action.text);
         return 'next';
       case 'text-close':
-        this.closeText();
+        this.draft.closeText();
         return 'next';
       case 'after':
-        for (const block of action.blocks)
-          this.setBlock(this.blocks.length, block, 'message.block_closed');
+        for (const block of action.blocks) this.draft.addBlock(block);
         return 'next';
       case 'finish':
         this.finish();
@@ -157,13 +141,7 @@ export class RunPlayer {
   }
 
   private requestTool(action: ToolAction): 'next' | 'wait' {
-    if (this.workIndex === undefined) {
-      this.workIndex = this.blocks.length;
-      this.blocks.push({ type: 'work', status: 'running', durationSeconds: 0, calls: [] });
-    }
-    const work = this.work();
-    work.calls = [...work.calls, { ...action.row, status: 'running' }];
-    this.setBlock(this.workIndex, work, 'message.block_snapshot');
+    this.draft.addCall(action.row);
     this.toolStep = this.openStep('tool', action.name);
     const ids = { stepId: this.toolStep.id, runId: this.runId };
     this.event('tool.requested', { ...ids, toolName: action.name, classes: [] });
@@ -175,7 +153,7 @@ export class RunPlayer {
     const run = this.deps.sessions.run(this.runId).run;
     const approval = this.deps.approvals.create({
       run,
-      messageId: this.message?.id ?? null,
+      messageId: this.draft.id ?? null,
       stepId: this.toolStep.id,
       toolName: action.name,
       target: toolTarget(action.args) ?? null,
@@ -215,7 +193,7 @@ export class RunPlayer {
         });
         this.closeStep(this.toolStep, 'denied');
       }
-      this.setRow('failed');
+      this.draft.setRow('failed');
       this.cursor += 2; // the call and its `tool-done`
     } else {
       this.startTool(action);
@@ -248,71 +226,13 @@ export class RunPlayer {
     });
     this.closeStep(this.toolStep, 'done');
     this.toolStep = undefined;
-    this.setRow('done');
-  }
-
-  private setRow(status: 'done' | 'failed'): void {
-    if (this.workIndex === undefined) return;
-    const work = this.work();
-    const calls = work.calls.map((row, i) =>
-      i === work.calls.length - 1 ? { ...row, status } : row,
-    );
-    const seconds = Math.max(1, Math.round(calls.length * 0.7));
-    this.setBlock(
-      this.workIndex,
-      { ...work, calls, durationSeconds: seconds },
-      'message.block_snapshot',
-    );
-  }
-
-  private markWorkDone(): void {
-    if (this.workIndex === undefined) return;
-    const work = this.work();
-    if (work.status === 'done') return;
-    this.setBlock(this.workIndex, { ...work, status: 'done' }, 'message.block_closed');
-  }
-
-  private work(): WorkBlock {
-    const block = this.workIndex === undefined ? undefined : this.blocks[this.workIndex];
-    return block?.type === 'work'
-      ? { ...block }
-      : { type: 'work', status: 'running', durationSeconds: 0, calls: [] };
-  }
-
-  private delta(token: string): void {
-    const message = this.message;
-    if (!message || this.textIndex === undefined) return;
-    const offset = this.text.length;
-    this.text += token;
-    this.blocks[this.textIndex] = { type: 'text', markdown: this.text };
-    this.syncMessage();
-    this.log.streaming.set(message.id, {
-      messageId: message.id,
-      blockIndex: this.textIndex,
-      text: this.text,
-    });
-    this.deps.sessions.publish(this.log, {
-      kind: 'delta',
-      messageId: message.id,
-      blockIndex: this.textIndex,
-      channel: 'text',
-      offset,
-      text: token,
-      afterSeq: this.log.events.length,
-    });
-  }
-
-  private closeText(): void {
-    if (this.textIndex === undefined) return;
-    if (this.message) this.log.streaming.delete(this.message.id);
-    this.setBlock(this.textIndex, { type: 'text', markdown: this.text }, 'message.block_closed');
-    this.textIndex = undefined;
+    this.draft.setRow('done');
   }
 
   private finish(): void {
-    this.markWorkDone();
+    this.draft.markWorkDone();
     this.closeStep(this.modelStep, 'done');
-    if (this.message) this.completeMessage('complete');
+    this.draft.complete('complete');
     const run = this.deps.sessions.run(this.runId).run;
     this.runs.transition(this.log, run, 'completed', { endedAt: this.deps.kernel.iso() });
     this.updatePreview();
@@ -325,46 +245,14 @@ export class RunPlayer {
     this.runs.dispatch(this.log);
   }
 
-  private completeMessage(status: 'complete' | 'stopped'): void {
-    const message = this.message;
-    if (!message) return;
-    this.log.streaming.delete(message.id);
-    this.event('message.completed', { messageId: message.id, status });
-    const { streaming: _streaming, ...rest } = message;
-    this.message = { ...rest, blocks: this.blocks, status };
-    this.syncMessage();
-    this.deps.sessions.touch(this.log);
-  }
-
   private updatePreview(): void {
     const conversation = this.deps.state.conversation(this.log.conversationId);
-    const last = [...this.blocks].reverse().find((block) => block.type === 'text');
     this.deps.state.putConversation({
       ...conversation,
-      preview: (last?.type === 'text' ? last.markdown : '').slice(0, 140),
-      lastMessageId: this.message?.id ?? conversation.lastMessageId,
+      preview: this.draft.lastText().slice(0, 140),
+      lastMessageId: this.draft.id ?? conversation.lastMessageId,
       lastMessageAt: this.deps.kernel.iso(),
     });
-  }
-
-  private setBlock(
-    index: number,
-    block: MessageBlockEntity,
-    type: 'message.block_snapshot' | 'message.block_closed',
-  ): void {
-    this.blocks[index] = block;
-    this.syncMessage();
-    if (this.message) this.event(type, { messageId: this.message.id, index, block });
-  }
-
-  /** Mirrors the blocks into the stored message (`messages.list` reads it). */
-  private syncMessage(): void {
-    const message = this.message;
-    if (!message) return;
-    const stored = this.log.messages.find((row) => row.message.id === message.id);
-    const next = { ...message, blocks: [...this.blocks] };
-    this.message = next;
-    if (stored) stored.message = next;
   }
 
   private openStep(kind: StepView['kind'], toolName: string | null): StepView {
@@ -375,7 +263,7 @@ export class RunPlayer {
       kind,
       status: kind === 'model' ? 'running' : 'pending',
       toolName,
-      messageId: this.message?.id ?? null,
+      messageId: this.draft.id ?? null,
       errorCode: null,
       createdAt: this.deps.kernel.iso(),
       endedAt: null,

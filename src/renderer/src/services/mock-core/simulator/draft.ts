@@ -1,0 +1,163 @@
+import type { MessageEntity } from '@koda/contracts/entities/message';
+import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
+import type { SessionEventType } from '@koda/contracts/entities/session-events';
+import type { SimReply } from './replies';
+import type { ConversationLog, MockSessions } from './sessions';
+
+type WorkBlock = Extract<MessageBlockEntity, { type: 'work' }>;
+type WorkRow = WorkBlock['calls'][number];
+type Emit = (type: SessionEventType, payload: object) => void;
+
+/**
+ * The agent message a scripted run writes (L06 §5.2): its blocks, the open text block that
+ * receives deltas and the work block of tool rows, mirrored into the stored message that
+ * `messages.list` reads. Each change emits the block event the Core would.
+ */
+export class MessageDraft {
+  private message: MessageEntity | undefined;
+  private readonly blocks: MessageBlockEntity[] = [];
+  private textIndex: number | undefined;
+  private text = '';
+  private workIndex: number | undefined;
+
+  constructor(
+    private readonly sessions: MockSessions,
+    private readonly log: ConversationLog,
+    private readonly emit: Emit,
+  ) {}
+
+  get id(): MessageEntity['id'] | undefined {
+    return this.message?.id;
+  }
+
+  open(agentId: SimReply['agentId']): void {
+    this.message = this.sessions.addMessage(this.log, { kind: 'agent', agentId }, [], {
+      streaming: true,
+      status: 'streaming',
+    });
+    this.sessions.touch(this.log);
+  }
+
+  /** Adds a running tool row to the work block (opened on the first call). */
+  addCall(row: WorkRow): void {
+    if (this.workIndex === undefined) {
+      this.workIndex = this.blocks.length;
+      this.blocks.push({ type: 'work', status: 'running', durationSeconds: 0, calls: [] });
+    }
+    const work = this.work();
+    this.setBlock(
+      this.workIndex,
+      { ...work, calls: [...work.calls, { ...row, status: 'running' }] },
+      'message.block_snapshot',
+    );
+  }
+
+  /** The last tool row ends `done` or `failed`. */
+  setRow(status: 'done' | 'failed'): void {
+    if (this.workIndex === undefined) return;
+    const work = this.work();
+    const calls = work.calls.map((row, i) =>
+      i === work.calls.length - 1 ? { ...row, status } : row,
+    );
+    const seconds = Math.max(1, Math.round(calls.length * 0.7));
+    this.setBlock(
+      this.workIndex,
+      { ...work, calls, durationSeconds: seconds },
+      'message.block_snapshot',
+    );
+  }
+
+  markWorkDone(): void {
+    if (this.workIndex === undefined) return;
+    const work = this.work();
+    if (work.status === 'done') return;
+    this.setBlock(this.workIndex, { ...work, status: 'done' }, 'message.block_closed');
+  }
+
+  openText(): void {
+    this.markWorkDone();
+    this.textIndex = this.blocks.length;
+    this.text = '';
+    this.setBlock(this.textIndex, { type: 'text', markdown: '' }, 'message.block_snapshot');
+  }
+
+  /** One token: a `delta` item, never persisted (L06 §3.3). */
+  delta(token: string): void {
+    const message = this.message;
+    if (!message || this.textIndex === undefined) return;
+    const offset = this.text.length;
+    this.text += token;
+    this.blocks[this.textIndex] = { type: 'text', markdown: this.text };
+    this.sync();
+    this.log.streaming.set(message.id, {
+      messageId: message.id,
+      blockIndex: this.textIndex,
+      text: this.text,
+    });
+    this.sessions.publish(this.log, {
+      kind: 'delta',
+      messageId: message.id,
+      blockIndex: this.textIndex,
+      channel: 'text',
+      offset,
+      text: token,
+      afterSeq: this.log.events.length,
+    });
+  }
+
+  closeText(): void {
+    if (this.textIndex === undefined) return;
+    if (this.message) this.log.streaming.delete(this.message.id);
+    this.setBlock(this.textIndex, { type: 'text', markdown: this.text }, 'message.block_closed');
+    this.textIndex = undefined;
+  }
+
+  addBlock(block: MessageBlockEntity): void {
+    this.setBlock(this.blocks.length, block, 'message.block_closed');
+  }
+
+  complete(status: 'complete' | 'stopped'): void {
+    const message = this.message;
+    if (!message) return;
+    this.closeText();
+    this.log.streaming.delete(message.id);
+    this.emit('message.completed', { messageId: message.id, status });
+    const { streaming: _streaming, ...rest } = message;
+    this.message = { ...rest, blocks: this.blocks, status };
+    this.sync();
+    this.sessions.touch(this.log);
+  }
+
+  /** The last text block, for the conversation preview. */
+  lastText(): string {
+    const last = [...this.blocks].reverse().find((block) => block.type === 'text');
+    return last?.type === 'text' ? last.markdown : '';
+  }
+
+  private work(): WorkBlock {
+    const block = this.workIndex === undefined ? undefined : this.blocks[this.workIndex];
+    return block?.type === 'work'
+      ? { ...block }
+      : { type: 'work', status: 'running', durationSeconds: 0, calls: [] };
+  }
+
+  private setBlock(
+    index: number,
+    block: MessageBlockEntity,
+    type: 'message.block_snapshot' | 'message.block_closed',
+  ): void {
+    this.blocks[index] = block;
+    this.sync();
+    if (this.message) this.emit(type, { messageId: this.message.id, index, block });
+  }
+
+  /** Mirrors the blocks into the stored message (`messages.list` reads it). */
+  private sync(): void {
+    const message = this.message;
+    if (!message) return;
+    const stored = this.log.messages.find((row) => row.message.id === message.id);
+    const next = { ...message, blocks: [...this.blocks] };
+    this.message = next;
+    if (stored) stored.message = next;
+  }
+}
