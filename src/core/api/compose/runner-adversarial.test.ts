@@ -246,7 +246,7 @@ describe(
       expect(h.status(runId)).toBe('waiting_approval');
       // Nothing dispatched the run while the new card is pending.
       for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r));
-    h.clock.advance(0);
+      h.clock.advance(0);
       expect(h.status(runId)).toBe('waiting_approval');
       expect((await h.calls()).length).toBe(callsBefore);
       await h.client.approvals.answer({ approvalId: fresh.id ?? '', answer: 'allow-once' });
@@ -475,6 +475,32 @@ describe(
       h.clock.advance(60_000);
       await expect.poll(() => tick(h, runId), POLL).toBe('completed');
       expect(agentText(h, runId)).toContain('Back online.');
+    });
+  },
+);
+
+describe(
+  'adv-m3 engine #7: no tool runs while its run is paused (L06 rows 18, 23, 21)',
+  {
+    timeout: 30_000,
+  },
+  () => {
+    it('an approval answered while the run is paused leaves the call waiting; resume runs it once', async () => {
+      const h = await open(writeScript('paused.md', 'Written after resume.'), 'ask');
+      const runId = await h.send('write paused.md');
+      const approval = await firstPending(h, 'tool');
+      await h.client.runs.pause({ runId });
+      expect(h.status(runId)).toBe('paused');
+      await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+      for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r));
+      expect(h.status(runId)).toBe('paused');
+      expect(existsSync(join(h.outputDir, 'paused.md'))).toBe(false);
+      expect(callRows(h, runId, 'write_file').map((c) => c.status)).toEqual(['awaiting_approval']);
+      await h.client.runs.resume({ runId });
+      await expect.poll(() => tick(h, runId), POLL).toBe('completed');
+      expect(readFileSync(join(h.outputDir, 'paused.md'), 'utf8')).toBe('# x\n');
+      expect(callRows(h, runId, 'write_file').map((c) => c.status)).toEqual(['done']);
+      expect(agentText(h, runId)).toContain('Written after resume.');
     });
   },
 );
