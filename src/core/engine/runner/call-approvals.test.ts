@@ -61,4 +61,43 @@ describe('call approvals: Retry grants (adv-m3 engine #1)', () => {
     expect(granted[0]?.toolName).toBe('write_file');
     expect(calls.takeGrants(runId)).toEqual([]);
   });
+
+  it('adv-m3 engine #10: `run_again` runs under its run`s controller: a stop cuts it and the drain waits for it', async () => {
+    const { conversationId } = h.addAgent('Ada');
+    const { runId } = h.send(conversationId, 'send it');
+    const stepId = waitingCall(runId);
+    let seen: AbortSignal | undefined;
+    let finish: (() => void) | undefined;
+    const calls = createCallApprovals({
+      ctx: h.ctx,
+      transitions: h.core.transitions,
+      approvals: {} as Approvals,
+      decide: () => ({ decision: 'ask', reasonCodes: [] }) as never,
+      unknown: () => ({
+        resolveUnknown: () => undefined,
+        runAgain: (_call, signal) => {
+          seen = signal;
+          return new Promise((resolve) => {
+            finish = () => resolve(undefined);
+            signal.addEventListener('abort', () => resolve(undefined));
+          });
+        },
+      }),
+    });
+    h.db.write((tx) => calls.calls.resolveUnknown(stepId, 'run_again', tx));
+    expect(seen?.aborted).toBe(false);
+    let drained = false;
+    void calls.drained().then(() => {
+      drained = true;
+    });
+    await Promise.resolve();
+    expect(drained).toBe(false);
+    calls.abort(runId, 'stop');
+    expect(seen?.aborted).toBe(true);
+    expect(seen?.reason).toBe('stop');
+    await calls.settled(runId);
+    await new Promise((r) => setImmediate(r));
+    expect(drained).toBe(true);
+    finish?.();
+  });
 });

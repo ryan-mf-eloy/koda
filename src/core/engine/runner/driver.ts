@@ -409,6 +409,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       return st.done;
     },
     abort(runId: string, reason: 'stop' | 'kill' | 'quit') {
+      ports.retries?.abort?.(runId, reason);
       const st = runs.get(runId);
       if (!st) return;
       st.ctl.abort(reason);
@@ -416,6 +417,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       finishMessage(st, 'stopped');
     },
     abortAll(reason: 'kill' | 'quit') {
+      ports.retries?.abortAll?.(reason);
       for (const runId of [...runs.keys()]) driver.abort(runId, reason);
     },
     driving: () => [...runs.keys()],
@@ -426,11 +428,12 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     async quit() {
       const ids = [...runs.keys()];
       const pending = ids.map((id) => runs.get(id)?.done);
+      ports.retries?.abortAll?.('quit');
       for (const runId of ids) {
         driver.abort(runId, 'quit');
         if (statusOf(runId) === 'running') transitions.apply(runId, 'quit', 'system');
       }
-      await Promise.allSettled(pending);
+      await Promise.allSettled([...pending, ports.retries?.drained?.()]);
     },
     close() {
       driver.abortAll('quit');

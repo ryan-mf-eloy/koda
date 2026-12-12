@@ -172,6 +172,11 @@ export interface RunnerPorts {
         takeGrants(runId: string): ToolCallRequest[];
         /** `run_again` calls of the run still executing (L06 §6.2): awaited before a step. */
         settled?(runId: string): Promise<void>;
+        /** Cuts them with the run (stop, kill switch, quit; adv-m3 engine #10). */
+        abort?(runId: string, reason: 'stop' | 'kill' | 'quit'): void;
+        abortAll?(reason: 'kill' | 'quit'): void;
+        /** Every `run_again` in flight has ended (the quit drain waits for it). */
+        drained?(): Promise<void>;
       }
     | undefined;
 }

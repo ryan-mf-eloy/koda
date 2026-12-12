@@ -283,6 +283,9 @@ export function buildRunner(
     retries: {
       takeGrants: (runId) => callApprovals.takeGrants(runId),
       settled: (runId) => callApprovals.settled(runId),
+      abort: (runId, reason) => callApprovals.abort(runId, reason),
+      abortAll: (reason) => callApprovals.abortAll(reason),
+      drained: () => callApprovals.drained(),
     },
     egress: { take: (runId) => egressAsks.take(runId) },
   };
