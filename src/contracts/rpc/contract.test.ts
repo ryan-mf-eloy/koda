@@ -88,14 +88,16 @@ describe('contract', () => {
       usage: 1,
       status: 4,
       needsYou: 2,
+      // M3 closing (R129): click-to-load remote images.
+      media: 2,
       test: 3,
     });
-    expect(paths).toHaveLength(210);
+    expect(paths).toHaveLength(212);
   });
 
-  it('has 75 procedures `since: 0.4` (the M3 freeze), none of them sensitive', () => {
+  it('has 77 procedures `since: 0.4` (the M3 freeze + `media.*`, R129), none of them sensitive', () => {
     const m3 = Object.entries(all).filter(([, m]) => m.since === '0.4');
-    expect(m3).toHaveLength(75);
+    expect(m3).toHaveLength(77);
     for (const [path, m] of m3) expect(m.sensitive ?? false, path).toBe(false);
   });
 });
