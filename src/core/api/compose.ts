@@ -31,6 +31,7 @@ import { bootProgressOf } from './compose/migrate-progress';
 import { buildAgents } from './compose/agents';
 import { buildCatalogue } from './compose/catalogue';
 import { buildContext } from './compose/context';
+import { buildGuardrails } from './compose/guardrails';
 import { buildModelPolicy, modelPolicyFacade } from './compose/model-policy';
 import { buildApi } from './compose/api';
 import { buildCoreObject } from './compose/core-object';
@@ -212,6 +213,8 @@ function compose(
   // Until then the M3 routes answer `rpc.not_found` (`routes/*`, m3-stubs.test). ---
   // 7. context (X): token accounting and `chat.slashCommands` (the engine read late).
   const context = buildContext(k, { engine: engineLate });
+  // 6. guardrails, package G (L09 policy): rules, taint, egress lists, audit; A adds its block here.
+  const guardrails = buildGuardrails(k, { secrets });
 
   const agents = buildAgents(k, {
     secrets,
@@ -245,6 +248,7 @@ function compose(
       providers: f?.providers ?? providers.facade,
       modelPolicy: f?.modelPolicy ?? modelPolicyFacade(modelPolicy),
       context: f?.context ?? context.facade,
+      guardrails: f?.guardrails ?? guardrails.facade,
     },
     settings,
     guards: {
@@ -274,6 +278,7 @@ function compose(
     // memory and the Secure Form sweep (L03 §4.1).
     closeModules: () => {
       catalogue.stop();
+      guardrails.policy.stop();
       providerNet.close();
       secrets.close();
     },

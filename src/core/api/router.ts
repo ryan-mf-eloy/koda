@@ -2,7 +2,7 @@ import { agentsRoutes, type AgentsFacade } from './routes/agents';
 import { catalogueRoutes, type CatalogueFacade } from './routes/catalogue';
 import { contextRoutes, type ContextFacade } from './routes/context';
 import { conversationsRoutes, type ConversationsFacade } from './routes/conversations';
-import { guardrailsRoutes } from './routes/guardrails';
+import { guardrailsRoutes, type GuardrailsPolicyFacade } from './routes/guardrails';
 import { liveRoutes } from './routes/live';
 import { modelPolicyRoutes, type ModelPolicyFacade } from './routes/model-policy';
 import { providersRoutes, type ProvidersFacade } from './routes/providers';
@@ -30,6 +30,8 @@ export interface ModuleFacades {
   modelPolicy: ModelPolicyFacade | undefined;
   /** M3 package X (L07): `chat.slashCommands`. Optional so routers built for tests can omit it. */
   context?: ContextFacade | undefined;
+  /** M3 package G (L09 policy): optional until compose wires it. */
+  guardrails?: GuardrailsPolicyFacade | undefined;
 }
 
 /** What the router needs from the composed Core: one facade per routes file. */
@@ -82,7 +84,7 @@ export function createRouter(deps: RouterDeps) {
     queue: sessions.queue,
     ...contextRoutes(os, deps.context),
     ...toolsRoutes(os),
-    ...guardrailsRoutes(os),
+    ...guardrailsRoutes(os, deps.guardrails),
     usage: live.usage,
     status: live.status,
     needsYou: live.needsYou,

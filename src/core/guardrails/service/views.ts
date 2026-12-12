@@ -1,0 +1,88 @@
+import type { ApprovalDetails } from '@koda/contracts/entities/approval';
+import type { DecisionExplain, EnforcementView } from '@koda/contracts/entities/guardrails';
+import {
+  ENFORCEMENT_MATRIX,
+  RUNTIME_KINDS,
+  type RuntimeKind,
+} from '@koda/contracts/entities/runtime';
+import type { Id } from '@koda/contracts/ids';
+import type { CallFacts, Evaluation } from '../decide/types';
+
+/**
+ * The views G derives from an evaluation: the approval card rows (L09 §5.8), the `explain` result
+ * (§3.1) and the enforcement view of an agent's runtime (L05 §5.9).
+ */
+
+const MAX_ROWS = 20;
+const MAX_VALUE = 2_000;
+
+/** `guardrails.detail.<row>`: renderer strings (listed in the package report). */
+export const detailKey = (row: 'tool' | 'target' | 'command' | 'url' | 'recipient'): string =>
+  `guardrails.detail.${row}`;
+
+const cut = (text: string) => (text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE - 1)}…` : text);
+
+export function approvalDetails(
+  call: CallFacts,
+  e: Evaluation,
+  external: boolean,
+): ApprovalDetails {
+  const rows: ApprovalDetails['rows'] = [{ labelKey: detailKey('tool'), value: call.toolName }];
+  if (call.command) rows.push({ labelKey: detailKey('command'), value: cut(call.command.line) });
+  for (const url of call.urls) rows.push({ labelKey: detailKey('url'), value: cut(url) });
+  if (call.recipient)
+    rows.push({ labelKey: detailKey('recipient'), value: cut(call.recipient.target) });
+  for (const target of e.targets) rows.push({ labelKey: detailKey('target'), value: cut(target) });
+  return {
+    rows: rows.slice(0, MAX_ROWS),
+    external,
+    global: e.proposedRule !== null && (e.proposedRule.agentId ?? null) === null,
+  };
+}
+
+export function explainView(e: Evaluation): DecisionExplain {
+  return {
+    decision: e.decision,
+    reasons: e.reasons.slice(0, 16),
+    ...(e.ruleId ? { ruleId: e.ruleId as Id<'rul'> } : {}),
+    alwaysOffered: e.alwaysOffered,
+    ...(e.proposedRule ? { proposedRule: e.proposedRule } : {}),
+  };
+}
+
+const isRuntime = (value: string): value is RuntimeKind =>
+  (RUNTIME_KINDS as readonly string[]).includes(value);
+
+/**
+ * A runtime with a matrix column gets it unchanged (AC 34); one without a column yet (the CLI
+ * columns land with their adapters at M6) is reported as enforcing nothing, so every
+ * acknowledgement is required: fail closed rather than claim a guarantee.
+ */
+export function enforcementView(
+  agentId: Id<'agt'>,
+  runtime: string,
+  target: string,
+): EnforcementView {
+  const rows = isRuntime(runtime) ? ENFORCEMENT_MATRIX[runtime] : undefined;
+  if (!rows) {
+    return {
+      agentId,
+      runtime,
+      target,
+      rows: [],
+      guarantee: 'none',
+      fullAccess: { ackRequired: true, unenforced: [] },
+      external: { ackRequired: true, unenforced: [] },
+    };
+  }
+  const unenforced = rows.filter((row) => row.level !== 'M');
+  return {
+    agentId,
+    runtime,
+    target,
+    rows: [...rows],
+    guarantee: unenforced.length === 0 ? 'full' : 'partial',
+    fullAccess: { ackRequired: unenforced.length > 0, unenforced },
+    external: { ackRequired: unenforced.length > 0, unenforced },
+  };
+}

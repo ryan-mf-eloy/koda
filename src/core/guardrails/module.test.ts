@@ -1,0 +1,325 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createEventStore } from '../db';
+import { migratedTestDb, type MigratedTestDb } from '../db/testing';
+import { createGuardrailsPolicy, type GuardrailsPolicy } from './module';
+import type { DecisionInput } from './ports';
+import {
+  DATA_DIR,
+  FakeCoveredRows,
+  FakeEnvironment,
+  FakeRunFacts,
+  fakeTools,
+  HOME,
+  runFacts,
+  sessionId,
+} from './testing';
+
+const S1 = sessionId(1);
+
+const TOOLS = fakeTools({
+  run_tests: { classes: ['execute'] },
+  web_fetch: { classes: ['network'] },
+  read_file: { classes: ['read'] },
+  slack__post: { classes: ['send'] },
+  shell: { classes: ['execute'], dynamicClasses: true },
+});
+
+describe('guardrails policy over the database (L09)', () => {
+  let t: MigratedTestDb;
+  let covered: FakeCoveredRows;
+  let env: FakeEnvironment;
+  let runs: FakeRunFacts;
+  let g: GuardrailsPolicy;
+
+  beforeEach(() => {
+    t = migratedTestDb();
+    // Store tests: sessions, runs and agents are other modules' rows; their FKs are not under test.
+    t.db.conn.pragma('foreign_keys = OFF');
+    covered = new FakeCoveredRows();
+    env = new FakeEnvironment();
+    runs = new FakeRunFacts().add(runFacts());
+    g = createGuardrailsPolicy({
+      db: t.db,
+      feed: t.feed,
+      events: createEventStore({ db: t.db, clock: t.clock, ids: t.ids }),
+      clock: t.clock,
+      ids: t.ids,
+      covered,
+      machine: {
+        home: HOME,
+        caseInsensitive: false,
+        denylist: () => [DATA_DIR, `${HOME}/.ssh`],
+        vaultUnlocked: () => covered.unlocked(),
+      },
+      env,
+      runs,
+      tools: TOOLS,
+      shellTarget: 'posix',
+      auditRetentionDays: () => 90,
+    });
+  });
+  afterEach(() => t.close());
+
+  const input = (toolName: string, args: Record<string, unknown> = {}): DecisionInput => ({
+    runId: 'run_01',
+    stepId: 'stp_01',
+    agentId: 'agt_01',
+    sessionId: S1,
+    toolName,
+    classes: TOOLS.lookup(toolName)?.classes ?? [],
+    argsDigest: 'd'.repeat(64),
+    args,
+  });
+
+  it('L09 AC 33: every executed call writes exactly one guardrail_decisions row in its transaction', () => {
+    const call = input('run_tests');
+    const decision = g.guardrails.decide(call);
+    t.db.write((tx) =>
+      g.guardrails.recordDecision(tx, call, decision, {
+        principal: 'local-desktop',
+        unattended: false,
+        classes: ['execute'],
+        approvalId: null,
+      }),
+    );
+    const page = g.audit.list({ runId: 'run_01' });
+    expect(page.items).toHaveLength(1);
+    expect(page.items[0]).toMatchObject({
+      toolName: 'run_tests',
+      decision: 'ask',
+      reasonCodes: ['mode_ask'],
+    });
+    const row = t.db.conn.prepare('SELECT * FROM guardrail_decisions').get() as Record<
+      string,
+      unknown
+    >;
+    expect(Object.values(row)).not.toContain(JSON.stringify(call.args));
+  });
+
+  it('L09 AC 9 and §5.19: a signed allow rule applies; unsigned or tampered allow rules never do; ask rules always do', async () => {
+    const created = await g.rules.create(
+      { effect: 'allow', matcher: { kind: 'tool' }, toolName: 'run_tests' },
+      'local-desktop',
+    );
+    expect(g.guardrails.decide(input('run_tests'))).toMatchObject({
+      decision: 'allow',
+      ruleId: created.value.id,
+    });
+    t.db.conn.prepare("UPDATE guardrail_rules SET mac = 'unsigned'").run();
+    expect(g.guardrails.decide(input('run_tests')).decision).toBe('ask');
+    t.db.conn
+      .prepare(
+        `INSERT INTO guardrail_rules (id, effect, matcher, tool_name, status, source, created_by, created_at)
+         VALUES ('rul_01J00000000000000000000001', 'ask', '{"kind":"tool"}', 'web_fetch', 'active', 'settings', 'x', 0)`,
+      )
+      .run();
+    expect(g.guardrails.decide(input('web_fetch')).reasonCodes).toEqual(['rule_ask']);
+  });
+
+  it('L09 AC 37: an allow rule applies only while the vault is unlocked; creating one while locked fails vault.locked', async () => {
+    await g.rules.create(
+      { effect: 'allow', matcher: { kind: 'tool' }, toolName: 'run_tests' },
+      'local-desktop',
+    );
+    covered.locked = true;
+    expect(g.guardrails.decide(input('run_tests')).decision).toBe('ask');
+    await expect(
+      g.rules.create(
+        { effect: 'ask', matcher: { kind: 'tool' }, toolName: 'web_fetch' },
+        'local-desktop',
+      ),
+    ).rejects.toMatchObject({ code: 'vault.locked' });
+  });
+
+  it('§5.19: deleting an allow rule while locked revokes it through an overlay row', async () => {
+    const created = await g.rules.create(
+      { effect: 'allow', matcher: { kind: 'tool' }, toolName: 'run_tests' },
+      'local-desktop',
+    );
+    covered.locked = true;
+    await g.rules.remove(created.value.id, 'local-desktop');
+    covered.locked = false;
+    expect(g.guardrails.decide(input('run_tests')).decision).toBe('ask');
+    expect(g.rules.list({}).items).toHaveLength(1);
+  });
+
+  it('L09 AC 18 (rule half): a pending_confirmation rule matches nothing until confirmed', async () => {
+    const pending = await g.rules.create(
+      { effect: 'allow', matcher: { kind: 'tool' }, toolName: 'run_tests' },
+      'device:dev_1',
+      { source: 'approval', pending: true },
+    );
+    expect(pending.value.status).toBe('pending_confirmation');
+    expect(g.guardrails.decide(input('run_tests')).decision).toBe('ask');
+    await g.rules.confirm(pending.value.id, true, 'local-desktop');
+    expect(g.guardrails.decide(input('run_tests')).decision).toBe('allow');
+    await expect(g.rules.confirm(pending.value.id, true, 'local-desktop')).rejects.toMatchObject({
+      code: 'rule.not_pending',
+    });
+  });
+
+  it('rule validation and the 500-row limit go through createRule', async () => {
+    await expect(
+      g.rules.create({ effect: 'allow', matcher: { kind: 'host', host: '*' } }, 'local-desktop'),
+    ).rejects.toMatchObject({ code: 'rule.too_broad' });
+    for (let i = 0; i < 500; i++) {
+      t.db.conn
+        .prepare(
+          `INSERT INTO guardrail_rules (id, effect, matcher, status, source, created_by, created_at)
+           VALUES (?, 'ask', '{"kind":"host","host":"a.example"}', 'active', 'settings', 'x', 0)`,
+        )
+        .run(`rul_${String(i).padStart(26, '0')}`);
+    }
+    await expect(
+      g.rules.create(
+        { effect: 'ask', matcher: { kind: 'host', host: 'b.example' } },
+        'local-desktop',
+      ),
+    ).rejects.toMatchObject({ code: 'rule.limit_reached' });
+    const first = g.rules.list({});
+    expect(first.items).toHaveLength(500);
+  });
+
+  it('L09 AC 70: deleting a tainted session row with a foreign connection leaves it tainted for this process', () => {
+    t.db.write((tx) => g.taint.raise(S1, 'tainted', 'web_fetch', tx));
+    expect(g.taint.state(S1)).toBe('tainted');
+    t.db.conn.prepare('DELETE FROM session_taint').run();
+    expect(g.taint.state(S1)).toBe('tainted');
+    expect(g.guardrails.decide(input('slack__post')).reasonCodes).toContain('tainted_sensitive');
+  });
+
+  it('L09 AC 23: /clear makes the session clean; a file a tainted run wrote stays marked until it changes or is cleared', () => {
+    t.db.write((tx) => {
+      g.taint.raise(S1, 'tainted', 'web_fetch', tx);
+      g.taint.markFile(
+        { path: '/w/a.txt', hostId: null, sha256: 'a'.repeat(64), sessionId: S1, runId: 'run_01' },
+        tx,
+      );
+    });
+    t.db.write((tx) => g.taint.clear(S1, tx));
+    expect(g.taint.state(S1)).toBe('clean');
+    expect(g.taint.fileMarked('/w/a.txt', null, 'a'.repeat(64))).toBe(true);
+    expect(g.taint.fileMarked('/w/a.txt', null, 'b'.repeat(64))).toBe(false);
+    g.taint.clearFileTaint('/w/a.txt', null, 'local-desktop');
+    expect(g.taint.fileMarked('/w/a.txt', null, 'a'.repeat(64))).toBe(false);
+    // An untainted session's writes are never marked.
+    t.db.write((tx) =>
+      g.taint.markFile(
+        { path: '/w/b.txt', hostId: null, sha256: 'a'.repeat(64), sessionId: S1, runId: 'run_01' },
+        tx,
+      ),
+    );
+    expect(g.taint.fileMarked('/w/b.txt', null, 'a'.repeat(64))).toBe(false);
+  });
+
+  it('L09 AC 46 (seed half): a handoff or rewind of a tainted session starts tainted', () => {
+    t.db.write((tx) => g.taint.raise(S1, 'tainted', 'web_fetch', tx));
+    t.db.write((tx) => g.taint.seed(S1, sessionId(2), tx));
+    expect(g.taint.state(sessionId(2))).toBe('tainted');
+    t.db.write((tx) => g.taint.seed(sessionId(3), sessionId(4), tx));
+    expect(g.taint.state(sessionId(4))).toBe('clean');
+  });
+
+  it('L09 AC 22: only the exact URL of a search result is free; proxy.golang.org is write-capable and not allowed while tainted', () => {
+    t.db.write((tx) => {
+      g.taint.raise(S1, 'tainted', 'web_fetch', tx);
+      g.taint.recordUrl('run_01', 'HTTPS://Docs.Example:443/a?q=1#frag', 'search', tx);
+    });
+    expect(
+      g.guardrails.decide(input('web_fetch', { url: 'https://docs.example/a?q=1' })).decision,
+    ).toBe('allow');
+    const other = g.guardrails.decide(input('web_fetch', { url: 'https://docs.example/a?q=2' }));
+    expect(other).toMatchObject({ decision: 'ask', reasonCodes: ['tainted_new_url'] });
+    expect(other.details?.rows.map((r) => r.value)).toContain('https://docs.example/a?q=2');
+    const tainted = g.egress.allowedHosts({
+      agentId: 'agt_01',
+      repoId: null,
+      restricted: true,
+      rules: [],
+    });
+    expect(tainted.has('proxy.golang.org')).toBe(false);
+    expect(tainted.get('pypi.org')).toBe('fetch-only');
+    const attended = g.egress.allowedHosts({
+      agentId: 'agt_01',
+      repoId: null,
+      restricted: false,
+      rules: [],
+    });
+    expect(attended.get('proxy.golang.org')).toBe('write-capable');
+  });
+
+  it('egress lists: user entries are validated, signed, listed and removable', async () => {
+    await expect(
+      g.egress.add({ host: 'not a host', class: 'fetch-only', scope: 'global' }, 'local-desktop'),
+    ).rejects.toMatchObject({ code: 'egress.invalid_host' });
+    await g.egress.add(
+      { host: 'Mirror.Example', class: 'fetch-only', scope: 'agent', scopeId: 'agt_01' },
+      'local-desktop',
+    );
+    const hosts = g.egress.allowedHosts({
+      agentId: 'agt_01',
+      repoId: null,
+      restricted: true,
+      rules: [],
+    });
+    expect(hosts.get('mirror.example')).toBe('fetch-only');
+    covered.locked = true;
+    expect(
+      g.egress
+        .allowedHosts({ agentId: 'agt_01', repoId: null, restricted: true, rules: [] })
+        .has('mirror.example'),
+    ).toBe(false);
+    g.egress.remove(
+      { host: 'mirror.example', class: 'fetch-only', scope: 'agent', scopeId: 'agt_01' },
+      'local-desktop',
+    );
+    expect(g.egress.list({ scope: 'agent' }).items).toHaveLength(0);
+  });
+
+  it('L09 AC 4: a false flag removes its class from the visible classes; plan hides write-capable classes', () => {
+    runs.add(runFacts({ flags: { send: false, spend: true, delete: true, publish: true } }));
+    expect(g.guardrails.visibleClasses('run_01')).not.toContain('send');
+    runs.add(runFacts({ conversationMode: 'plan' }));
+    expect(g.guardrails.visibleClasses('run_01')).toEqual(['read', 'network']);
+  });
+
+  it('explain: unknown session and unknown tool fail; a known call returns the dry-run decision', () => {
+    expect(() => g.guardrails.explain('ses_missing', 'run_tests', {})).toThrow(/session.not_found/);
+    expect(() => g.guardrails.explain(S1, 'nope', {})).toThrow(/tool.not_found/);
+    expect(g.guardrails.explain(S1, 'read_file', { path: `${HOME}/.ssh/id` })).toMatchObject({
+      decision: 'deny',
+      reasons: ['denylisted_path'],
+      alwaysOffered: false,
+    });
+  });
+
+  it('L09 AC 34 (native half): enforcement returns the native matrix column unchanged', () => {
+    const view = g.guardrails.enforcement('agt_01', undefined);
+    expect(view).toMatchObject({ runtime: 'native', guarantee: 'full' });
+    expect(view.rows.length).toBeGreaterThan(0);
+    expect(() => g.guardrails.enforcement('agt_missing', undefined)).toThrow(/agent.not_found/);
+  });
+
+  it('an unknown run is denied, in plan, fail closed', () => {
+    expect(g.guardrails.decide({ ...input('run_tests'), runId: 'run_missing' })).toMatchObject({
+      decision: 'deny',
+      effectiveMode: 'plan',
+    });
+  });
+
+  it('§5.17: decisions older than the retention are pruned daily', () => {
+    const call = input('run_tests');
+    t.db.write((tx) =>
+      g.guardrails.recordDecision(tx, call, g.guardrails.decide(call), {
+        principal: 'local-desktop',
+        unattended: false,
+        classes: ['execute'],
+        approvalId: null,
+      }),
+    );
+    g.start();
+    t.clock.advance(91 * 86_400_000);
+    expect(g.audit.list({}).items).toHaveLength(0);
+    g.stop();
+  });
+});

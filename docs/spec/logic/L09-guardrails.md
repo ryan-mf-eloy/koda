@@ -743,7 +743,12 @@ below); `argv[1..n]` must equal `args` token by token; `rest` decides
 whether more tokens may follow. A simple command with **any** leading `NAME=value` assignment
 matches no allow rule (`ask` rules, step 20 and §5.7.4 still match it): no name list can be complete
 (`MAKEFLAGS`, `RUBYOPT`, `JAVA_TOOL_OPTIONS`, `npm_config_script_shell`, `RUSTC_WRAPPER`, `PAGER`,
-…), so the list above decides only opacity. A line is allowed by rules only if it is not opaque,
+…), so the list above decides only opacity. One exception to opacity for allow rules (so the
+full-argv proposal of §5.7.1 can match): a line that is opaque **only** because it is a single
+top-level command-string wrapper whose words are all literal (`cmd /c dir`, `sh -c 'make lint'`),
+with no assignment or redirection, is matched by an allow rule with `rest: 'none'` whose program and
+`args` equal its argv exactly; ask rules, steps 21–22 and §5.7.4 treat it as opaque as before.
+Otherwise a line is allowed by rules only if it is not opaque,
 **every** simple command matches an allow rule, no ask rule matches any of them or their inner
 commands, every output redirection target is inside write roots and outside every `.git`
 directory, and every input redirection target (`<`) is inside read roots and passes the denylist
@@ -1355,7 +1360,11 @@ unattended cap; the kill timings are L05 §5.12's. L09 applies to CLI runtimes e
 rows say is `M`: mediated requests go through `decide` (CLI tool kinds mapped to classes per L05;
 unmapped → `[execute, write, network]`), with the same approvals, rules and first-answer-wins.
 `guardrails.enforcement` returns the agent's L05 column so the Permissions section, composer menu
-and approval details label every `A` and `N` row ("Koda can't limit this agent's network").
+and approval details label every `A` and `N` row ("Koda can't limit this agent's network"). Until a
+runtime's column exists in `ENFORCEMENT_MATRIX` (the CLI columns land with their adapters, M6),
+`guardrails.enforcement` reports it with no rows, guarantee `none` and both acknowledgements
+required: it never claims a guarantee it cannot show. The agent's runtime is that of its latest
+run (`native` when it has none); `agents` carries no runtime column.
 
 **`full-access` on CLI runtimes (R63, R72).** Every runtime offers `full-access`. Where the
 session's L05 column has an `A` or `N` row, the mode is effective only when an L05 §5.15
