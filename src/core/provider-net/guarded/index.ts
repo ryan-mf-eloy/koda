@@ -12,3 +12,4 @@ export {
   type GuardedResponse,
 } from './guarded-fetch';
 export { createSystemGuardedFetch } from './system';
+export { createMediaAllowlist } from './media-allowlist';
