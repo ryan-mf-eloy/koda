@@ -36,7 +36,7 @@ export interface BlockMediaDeps {
   allowlist: MediaAllowlist;
   blobs: Pick<Blobs, 'put' | 'info' | 'resolve' | 'addRef'>;
   /** The run's workspace (its working root, L08 §5.10). */
-  workspace: (ctx: ToolCtx) => Workspace;
+  workspace: (ctx: ToolCtx) => Pick<Workspace, 'read'>;
 }
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;

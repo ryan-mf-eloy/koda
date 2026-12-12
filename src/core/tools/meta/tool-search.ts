@@ -1,0 +1,129 @@
+import * as z from 'zod';
+import type { Db, WriteTx } from '../../db';
+import type { Clock } from '../../kernel';
+import type { ToolSessionLog } from '../ports';
+import { MAX_LOADED_DEFERRED, TOOL_SEARCH, type Registry } from '../registry/registry';
+import { GROUP_TIMEOUTS, defineTool } from '../registry/spec';
+
+/**
+ * `tool_search` (L08 §5.8, AC 16): FTS5 BM25 over `tool_definitions_fts`, loading the matches into
+ * `session_tools` from the next step (`tools.loaded`). At most 64 loaded deferred tools per
+ * session: the least recently used is evicted.
+ */
+
+export interface ToolSearchDeps {
+  db: Db;
+  clock: Clock;
+  log: ToolSessionLog;
+  registry: Registry;
+}
+
+/** Words of the query as an FTS5 OR of prefix terms (no FTS syntax reaches the engine). */
+export function ftsQuery(query: string): string | null {
+  const words = query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const unique = [...new Set(words)].slice(0, 16);
+  return unique.length === 0 ? null : unique.map((w) => `"${w}"*`).join(' OR ');
+}
+
+/** Loads `names` into the session, evicting the least recently used beyond 64. */
+export function loadTools(tx: WriteTx, sessionId: string, names: readonly string[], now: number) {
+  const upsert = tx.conn.prepare(
+    `insert into session_tools (session_id, tool_name, loaded_at, last_used_at) values (?, ?, ?, ?)
+     on conflict (session_id, tool_name) do update set last_used_at = excluded.last_used_at`,
+  );
+  for (const name of names) upsert.run(sessionId, name, now, now);
+  tx.conn
+    .prepare(
+      `delete from session_tools where session_id = ? and tool_name in (
+         select tool_name from session_tools where session_id = ?
+         order by last_used_at desc, loaded_at desc, tool_name limit -1 offset ?)`,
+    )
+    .run(sessionId, sessionId, MAX_LOADED_DEFERRED);
+}
+
+/** A call of a loaded deferred tool keeps it from eviction. */
+export function touchLoaded(tx: WriteTx, sessionId: string, name: string, now: number) {
+  tx.conn
+    .prepare('update session_tools set last_used_at = ? where session_id = ? and tool_name = ?')
+    .run(now, sessionId, name);
+}
+
+const Input = z
+  .object({ query: z.string().min(1).max(500), limit: z.number().int().min(1).max(10).default(5) })
+  .strict();
+
+export function toolSearchTool(deps: ToolSearchDeps) {
+  return defineTool<z.infer<typeof Input>, { tools: { name: string; description: string }[] }>({
+    name: TOOL_SEARCH,
+    group: 'meta',
+    origin: 'native',
+    description:
+      'Search the tools that are not loaded yet (native, integration and MCP). Matching tools become callable from your next step.',
+    input: Input,
+    classes: [],
+    taints: false,
+    timeout: GROUP_TIMEOUTS.meta,
+    maxResultTokens: 2_000,
+    concurrency: 'serial',
+    deferred: false,
+    view: {
+      kind: 'search',
+      labelKey: 'tool.label.searched',
+      activityKey: 'tool.activity.searching',
+      target: (i) => i.query,
+    },
+    available: () => true,
+    execute(input, ctx) {
+      const match = ftsQuery(input.query);
+      const loaded = new Set(
+        z
+          .array(z.object({ tool_name: z.string() }))
+          .parse(
+            deps.db.conn
+              .prepare('select tool_name from session_tools where session_id = ?')
+              .all(ctx.sessionId),
+          )
+          .map((r) => r.tool_name),
+      );
+      const rows =
+        match === null
+          ? []
+          : z.array(z.object({ name: z.string(), description: z.string() })).parse(
+              deps.db.conn
+                .prepare(
+                  `select name, description from tool_definitions_fts where tool_definitions_fts match ?
+                   order by bm25(tool_definitions_fts), name limit 50`,
+                )
+                .all(match),
+            );
+      const tools = rows
+        .filter(
+          (r) => r.name !== TOOL_SEARCH && !loaded.has(r.name) && deps.registry.enabled(r.name),
+        )
+        .filter((r) => deps.registry.view(r.name).deferred)
+        .slice(0, input.limit)
+        .map((r) => ({
+          name: r.name,
+          description: r.description.split('\n')[0]?.slice(0, 200) ?? '',
+        }));
+      if (tools.length > 0) {
+        deps.db.write((tx) => {
+          loadTools(
+            tx,
+            ctx.sessionId,
+            tools.map((t) => t.name),
+            ctx.clock.now(),
+          );
+          deps.log.append(tx, {
+            sessionId: ctx.sessionId,
+            runId: ctx.runId,
+            stepId: ctx.stepId,
+            type: 'tools.loaded',
+            payload: { runId: ctx.runId, names: tools.map((t) => t.name) },
+          });
+        });
+      }
+      return Promise.resolve({ output: { tools } });
+    },
+  });
+}

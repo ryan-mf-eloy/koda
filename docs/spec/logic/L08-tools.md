@@ -493,7 +493,8 @@ On timeout: SIGTERM to the process group (Windows: terminate the Job Object), 5 
 the call ends per §4.1: process set → `cancelled` with `tool.terminated` and the output so far;
 remote-effect set → `unknown`; others → `failed` with `tool.timeout` and the output so far (plus the
 "may still be running remotely" notice for an `execute`-class call outside the process set).
-Background jobs: max 8 running per session and 32 per workspace; output ring file 4 MB, written
+Background jobs: max 8 running per session and 32 per workspace (one more fails `tool.unavailable`
+with `{ reason: 'job_limit' }`); output ring file 4 MB, written
 through the streaming redactor (§3.3); all jobs of a session
 are killed when it is archived, and all jobs when the Core quits (pids are tracked in the L06
 `processes` table and reaped at boot).
@@ -533,15 +534,16 @@ interface Workspace {
   move(from: string, to: string, opts?: { overwrite?: boolean }): Promise<void>;
   copy(from: string, to: string, opts: { recursive: boolean; overwrite: boolean }): Promise<void>; // both ends in one root; symlinks copied as links, never followed
   symlink(target: string, linkPath: string): Promise<void>; // link and its resolved target inside the same root
-  moveToTrash(p: string, runId: string): Promise<{ trashPath: string }>;
-  exec(file: string, args: string[], opts: ExecOpts): ExecHandle; // no shell (git, helpers)
-  spawn(argv: string[], opts: SpawnOpts): ProcessHandle; // pipes or PTY, own process group; the shell tool passes [shell, '-c', command]
+  moveToTrash(p: string, runId: string): Promise<{ trashPath: string; count: number }>; // count: entries moved
+  exec(file: string, args: string[], opts: ExecOpts): Promise<ExecHandle>; // no shell (git, helpers); resolves once spawned
+  spawn(argv: string[], opts: SpawnOpts): Promise<ProcessHandle>; // pipes or PTY, own process group; the shell tool passes [shell, '-c', command]
   watch(
     p: string,
     opts: { recursive: boolean; ignore: string[] },
     onEvent: (e: WatchEvent) => void,
   ): WatchHandle; // polling where capabilities.watch = 'polling'
-  listListeningPorts(pids: number[]): Promise<{ pid: number; port: number; address: string }[]>;
+  listListeningPorts(pids?: number[]): Promise<number[]>; // loopback ports (L03 web-fetch exception); with pids, those processes' and descendants'
+  listeningSockets(pids: number[]): Promise<{ pid: number; port: number; address: string }[]>;
   forward(remotePort: number, remoteHost?: string): Promise<{ localPort: number; close(): void }>; // host targets; local returns the same port
 }
 interface WatchHandle extends Disposable {
@@ -563,6 +565,12 @@ interface SpawnOpts extends ExecOpts {
   // connected end to end, no output files, not durable across link loss (L24b §5.6); local targets ignore it
 }
 ```
+
+M3 (package T): `exec` and `spawn` resolve once the child is spawned, because L09's
+`ProcessSpawner` (the only caller of `child_process`) is asynchronous; `moveToTrash` also returns
+the number of entries moved, which `delete_path` reports as `count`. The port name
+`listListeningPorts` was already taken by the loopback-port list U's `web-fetch` exception reads, so
+the per-socket form is `listeningSockets`.
 
 | Implementation   | Used when                       | Notes                                                                                                                                                                     |
 | ---------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -664,6 +672,11 @@ session's working root (worktree for coding sessions, else the agent's `outputDi
 | `read_attachment`  | `{ message_id, ord, pages? }`                                                                                                   | per L14 §5                                                   | read          | Reads an uploaded attachment beyond what was inlined (L14); sets `exposed` (§5.5)                                                          |
 
 No file tool writes, moves or deletes inside a `.git` directory (L09 §5.2 step 4).
+
+Until L14 lands (M5), `read_file` of any binary file, images and PDF included, fails
+`tool.binary_file`. The reads `write_file`'s stale check consults are held in memory per session: a
+Core restart forgets them, so the first overwrite after a restart needs a fresh `read_file`.
+`edit_file` needs no prior read: its exact-match rule is its own staleness check.
 
 **Shell** (group `shell`)
 

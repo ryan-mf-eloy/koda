@@ -1,9 +1,44 @@
 /**
- * Tools (L08): the registry, the call pipeline, truncation and the untrusted envelope, the native
- * tool groups. M3 freeze: the port declarations only.
+ * Tools (L08): the registry, the call pipeline, truncation and the untrusted envelope, T's native
+ * groups (`files`, `shell`, `meta`), background jobs and the RPC facade.
  */
 export type * from './ports';
 // Package U: web, UI and secret tools, agent inputs (`tools/{web,ui,secret}`).
 export * from './ui';
 export * from './web';
 export * from './secret';
+export {
+  createToolsModule,
+  type PipelinePorts,
+  type ToolsModule,
+  type ToolsModuleDeps,
+} from './module';
+export type { ToolsFacade } from './facade';
+export type { Pipeline } from './pipeline/pipeline';
+export type { Registry, ExposureCtx } from './registry/registry';
+export {
+  defineTool,
+  DEFAULT_MAX_RESULT_TOKENS,
+  GROUP_TIMEOUTS,
+  type AnyToolSpec,
+  type AvailabilityCtx,
+  type ToolCtx,
+  type ToolResult,
+  type ToolSpec,
+  type UntrustedMark,
+  type ViewKind,
+} from './registry/spec';
+export { effectiveClasses } from './registry/effective';
+export { wrapUntrusted, envelopeId } from './envelope/envelope';
+export { stripAnsi } from './truncate/truncate';
+export { unknownSetOf, outcomeUnknownOptions } from './pipeline/unknown';
+export {
+  toolCallRow,
+  rowStatus,
+  workBlocks,
+  type ToolCallRowInput,
+  type ToolCallRowView,
+  type WorkBlockView,
+  type WorkItem,
+} from './meta/view';
+export { specFromFixture, type FixtureToolData } from './meta/fixture';

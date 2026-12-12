@@ -1,0 +1,280 @@
+import { join } from 'node:path';
+import type { ChangeFeed, Db, EventStore } from '../../db';
+import { KodaError, type Clock, type IdGenerator } from '../../kernel';
+import type { SecretRedactor } from '../../secrets';
+import type { ProcessHandle, Workspace } from '../../workspace';
+import { RingFile } from './ring';
+import { jobChange, readJobRow, type JobRow } from './rows';
+
+/**
+ * Background shell jobs (L08 §2.3, §4.2, §5.6): `shell_jobs` rows, a 4 MB ring file written
+ * through the streaming redactor, 8 running per session and 32 in all, a lifetime timer, kill by
+ * process group, and `lost` at boot. Jobs outlive their run; archiving the session kills them.
+ */
+
+export const MAX_JOBS_PER_SESSION = 8;
+export const MAX_JOBS_TOTAL = 32;
+export const JOB_LIFETIME_MS = 8 * 3_600_000;
+
+export interface JobDeps {
+  db: Db;
+  feed: ChangeFeed;
+  events: EventStore;
+  clock: Clock;
+  ids: IdGenerator;
+  redactor: SecretRedactor;
+  /** `<data dir>/jobs`. */
+  dir: string;
+}
+
+export interface StartJob {
+  sessionId: string;
+  agentId: string;
+  runId: string;
+  stepId: string;
+  workspace: Workspace;
+  argv: readonly string[];
+  /** Redacted command line, as stored and shown. */
+  command: string;
+  cwd: string;
+  env: Readonly<Record<string, string>>;
+  sandboxed: boolean;
+  pty: boolean;
+  untrusted: boolean;
+}
+
+interface LiveJob {
+  id: string;
+  sessionId: string;
+  ring: RingFile;
+  controller: AbortController;
+  proc: ProcessHandle | null;
+  killed: boolean;
+  exit: { exitCode: number | null; status: JobRow['status'] } | null;
+  wake: Set<() => void>;
+}
+
+export interface JobManager {
+  start(job: StartJob): Promise<string>;
+  kill(jobId: string, sessionId?: string): number;
+  killForSession(sessionId: string): number;
+  killAll(): void;
+  /** Boot: rows still `running` belong to a previous Core; their pids are gone (or reaped by V). */
+  reconcileAtBoot(): number;
+  get(jobId: string): JobRow;
+  read(
+    jobId: string,
+    after: number,
+    limit: number,
+  ): { text: string; offset: number; nextOffset: number };
+  live(jobId: string): LiveJob | undefined;
+  /** Resolves on new output or exit; `false` when the job is not running in this Core. */
+  waitForChange(jobId: string, signal: AbortSignal): Promise<boolean>;
+}
+
+export function createJobManager(deps: JobDeps): JobManager {
+  const live = new Map<string, LiveJob>();
+  const running = (sessionId?: string) =>
+    [...live.values()].filter((j) => j.exit === null && (!sessionId || j.sessionId === sessionId))
+      .length;
+
+  const notify = (job: LiveJob) => {
+    for (const w of job.wake) w();
+    job.wake.clear();
+  };
+
+  function finish(job: LiveJob, exitCode: number | null, signal: string | null, reason: string) {
+    const status: JobRow['status'] = job.killed ? 'killed' : 'exited';
+    job.exit = { exitCode, status };
+    deps.db.write((tx) => {
+      tx.conn
+        .prepare(
+          `update shell_jobs set status = ?, exit_code = ?, ended_at = ?, output_bytes = ?
+           where id = ?`,
+        )
+        .run(status, exitCode, deps.clock.now(), job.ring.bytes, job.id);
+      deps.events.append(tx, {
+        name: 'shell_job.exited',
+        principal: 'system',
+        payload: {
+          jobId: job.id,
+          sessionId: job.sessionId,
+          exitCode,
+          signal: signal?.slice(0, 16) ?? null,
+          reason: job.killed ? 'killed' : reason,
+        },
+        entityKind: 'shell_job',
+        entityId: job.id,
+      });
+      deps.feed.append(tx, [jobChange(job.sessionId)]);
+    });
+    notify(job);
+  }
+
+  async function pump(job: LiveJob, proc: ProcessHandle) {
+    const stream = deps.redactor.stream(job.id);
+    const decoder = new TextDecoder();
+    const write = (text: string) => {
+      if (text === '') return;
+      job.ring.append(new TextEncoder().encode(text));
+      notify(job);
+    };
+    for await (const chunk of proc.output)
+      write(stream.push(decoder.decode(chunk, { stream: true })));
+    write(stream.push(decoder.decode()) + stream.end());
+    const result = await proc.exited;
+    const timedOut = !job.killed && job.controller.signal.aborted;
+    finish(job, result.exitCode, result.signal, timedOut ? 'timeout' : 'exited');
+  }
+
+  const manager: JobManager = {
+    async start(s) {
+      if (running(s.sessionId) >= MAX_JOBS_PER_SESSION || running() >= MAX_JOBS_TOTAL) {
+        throw new KodaError('tool.unavailable', { params: { reason: 'job_limit' } });
+      }
+      const id = deps.ids.next('shj');
+      const now = deps.clock.now();
+      const job: LiveJob = {
+        id,
+        sessionId: s.sessionId,
+        ring: new RingFile(join(deps.dir, `${id}.log`)),
+        controller: new AbortController(),
+        proc: null,
+        killed: false,
+        exit: null,
+        wake: new Set(),
+      };
+      deps.db.write((tx) => {
+        tx.conn
+          .prepare(
+            `insert into shell_jobs (id, session_id, step_id, command, cwd, pty, untrusted, status,
+               started_at, expires_at, output_path)
+             values (?, ?, ?, ?, ?, ?, ?, 'running', ?, ?, ?)`,
+          )
+          .run(
+            id,
+            s.sessionId,
+            s.stepId,
+            s.command.slice(0, 4096),
+            s.cwd,
+            s.pty ? 1 : 0,
+            s.untrusted ? 1 : 0,
+            now,
+            now + JOB_LIFETIME_MS,
+            job.ring.path,
+          );
+        deps.events.append(tx, {
+          name: 'shell_job.started',
+          principal: `agent:${s.agentId}`,
+          payload: { jobId: id, sessionId: s.sessionId, runId: s.runId },
+          entityKind: 'shell_job',
+          entityId: id,
+        });
+        deps.feed.append(tx, [jobChange(s.sessionId)]);
+      });
+      live.set(id, job);
+      try {
+        const proc = await s.workspace.spawn(s.argv, {
+          cwd: s.cwd,
+          env: s.env,
+          timeoutMs: JOB_LIFETIME_MS,
+          signal: job.controller.signal,
+          sandboxed: s.sandboxed,
+          owner: 'tool',
+          runId: s.runId,
+          stepId: s.stepId,
+          ...(s.pty ? { pty: { cols: 120, rows: 40, term: 'xterm-256color' } } : {}),
+        });
+        job.proc = proc;
+        deps.db.write(({ conn }) =>
+          conn
+            .prepare('update shell_jobs set pid = ?, pgid = ? where id = ?')
+            .run(proc.pid, proc.pgid, id),
+        );
+        void pump(job, proc);
+      } catch (error) {
+        finish(job, null, null, 'exited');
+        throw error;
+      }
+      return id;
+    },
+    kill(jobId, sessionId) {
+      const row = manager.get(jobId);
+      if (sessionId && row.session_id !== sessionId) {
+        throw new KodaError('tool.job_not_found', { params: { jobId } });
+      }
+      const job = live.get(jobId);
+      if (!job || job.exit) return deps.feed.head();
+      job.killed = true;
+      job.controller.abort('stop');
+      return deps.db.write((tx) => {
+        tx.conn.prepare(`update shell_jobs set status = 'killed' where id = ?`).run(jobId);
+        return deps.feed.append(tx, [jobChange(job.sessionId)]);
+      });
+    },
+    killForSession(sessionId) {
+      const ids = [...live.values()].filter((j) => j.sessionId === sessionId && !j.exit);
+      for (const j of ids) manager.kill(j.id);
+      return ids.length;
+    },
+    killAll() {
+      for (const j of live.values()) if (!j.exit) manager.kill(j.id);
+    },
+    reconcileAtBoot() {
+      return deps.db.write((tx) => {
+        const rows = tx.conn
+          .prepare(`select id, session_id from shell_jobs where status = 'running'`)
+          .all() as { id: string; session_id: string }[];
+        for (const r of rows) {
+          if (live.has(r.id)) continue;
+          tx.conn
+            .prepare(`update shell_jobs set status = 'lost', ended_at = ? where id = ?`)
+            .run(deps.clock.now(), r.id);
+          deps.events.append(tx, {
+            name: 'shell_job.exited',
+            principal: 'system',
+            payload: {
+              jobId: r.id,
+              sessionId: r.session_id,
+              exitCode: null,
+              signal: null,
+              reason: 'core_restart',
+            },
+            entityKind: 'shell_job',
+            entityId: r.id,
+          });
+        }
+        return rows.length;
+      });
+    },
+    get(jobId) {
+      const row = readJobRow(deps.db, jobId);
+      if (!row) throw new KodaError('tool.job_not_found', { params: { jobId } });
+      return row;
+    },
+    read(jobId, after, limit) {
+      const job = live.get(jobId);
+      if (job) return job.ring.read(after, limit);
+      const row = manager.get(jobId);
+      return new RingFile(row.output_path, row.output_bytes).read(after, limit);
+    },
+    live: (jobId) => live.get(jobId),
+    waitForChange(jobId, signal) {
+      const job = live.get(jobId);
+      if (!job || job.exit) return Promise.resolve(false);
+      return new Promise((resolve) => {
+        const done = () => resolve(true);
+        job.wake.add(done);
+        signal.addEventListener(
+          'abort',
+          () => {
+            job.wake.delete(done);
+            resolve(false);
+          },
+          { once: true },
+        );
+      });
+    },
+  };
+  return manager;
+}

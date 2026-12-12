@@ -1,0 +1,201 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { toolHarness } from '../testing/harness';
+import { testSpecs } from '../testing/specs';
+
+let t: MigratedTestDb;
+beforeEach(() => {
+  t = migratedTestDb();
+});
+afterEach(() => t.close());
+
+function setup(options: Parameters<typeof toolHarness>[1] = {}) {
+  const s = testSpecs();
+  const h = toolHarness(t, {
+    specs: [s.echo, s.write, s.sleeper, s.send, s.proc, s.slowFetch],
+    ...options,
+  });
+  return { s, h };
+}
+
+describe('step ordering (L08 §5.3, core6#8)', () => {
+  it('L08 AC 20: at most 8 read-only calls of one step run concurrently', async () => {
+    const { s, h } = setup();
+    const ac = new AbortController();
+    const calls = Array.from({ length: 10 }, (_, i) => h.call('sleeper', { id: String(i) }));
+    const step = h.pipeline.runStep(calls, ac.signal);
+    await vi.waitFor(() => expect(s.spy.calls).toHaveLength(8));
+    // The ninth starts only when one of the eight ends.
+    s.spy.release[0]?.();
+    await vi.waitFor(() => expect(s.spy.calls).toHaveLength(9));
+    ac.abort('stop');
+    const outcomes = await step;
+    expect(outcomes).toHaveLength(10);
+  });
+
+  it('L08 AC 20: writes run serially in emission order', async () => {
+    const { s, h } = setup();
+    const calls = ['a', 'b', 'c'].map((id) => h.call('note', { id }));
+    const outcomes = await h.pipeline.runStep(calls, new AbortController().signal);
+    expect(outcomes.map((o) => o.modelResult)).toEqual(['noted a', 'noted b', 'noted c']);
+    expect(s.spy.calls).toEqual([
+      { name: 'note', id: 'a' },
+      { name: 'note', id: 'b' },
+      { name: 'note', id: 'c' },
+    ]);
+  });
+
+  it('L08 AC 20: a call awaiting approval holds the later write until it is answered', async () => {
+    const { s, h } = setup({
+      decide: (input) =>
+        input.toolName === 'fake_proc' ? { decision: 'ask', reasonCodes: ['mode_ask'] } : {},
+    });
+    const del = h.call('fake_proc', { id: 'rm -rf build' });
+    const write = h.call('note', { id: 'build/x' });
+    const ac = new AbortController();
+    const step = h.pipeline.runStep([del, write], ac.signal);
+    await vi.waitFor(() => expect(h.approvals.raised).toHaveLength(1));
+    expect(s.spy.calls).toEqual([]);
+    expect(h.row(write.stepId)).toBeUndefined();
+    h.approvals.answer(h.approvals.raised[0]?.approvalId ?? '', 'allow-once');
+    await vi.waitFor(() => expect(s.spy.calls).toHaveLength(1));
+    s.spy.release[0]?.();
+    await step;
+    expect(s.spy.calls).toEqual([
+      { name: 'fake_proc', id: 'rm -rf build' },
+      { name: 'note', id: 'build/x' },
+    ]);
+  });
+
+  it('L08 AC 46: the 17th call of one step gets tool.too_many_calls and does not run', async () => {
+    const { s, h } = setup();
+    const calls = Array.from({ length: 17 }, (_, i) => h.call('note', { id: String(i) }));
+    const outcomes = await h.pipeline.runStep(calls, new AbortController().signal);
+    expect(outcomes.slice(0, 16).every((o) => o.status === 'done')).toBe(true);
+    expect(outcomes[16]).toMatchObject({ status: 'failed', errorCode: 'tool.too_many_calls' });
+    expect(s.spy.calls).toHaveLength(16);
+    expect(h.row(calls[16]?.stepId ?? '')).toMatchObject({ error_code: 'tool.too_many_calls' });
+  });
+});
+
+describe('unknown sets by cause (L08 §4.1, R52)', () => {
+  it('L08 AC 28: a process-set call that times out ends cancelled with tool.terminated, output and notice', async () => {
+    const { s, h } = setup();
+    const call = h.call('fake_proc', { id: 'x' });
+    const run = h.pipeline.run(call, new AbortController().signal);
+    await vi.waitFor(() => expect(s.spy.calls).toHaveLength(1));
+    t.clock.advance(30_000);
+    const out = await run;
+    expect(out).toMatchObject({ status: 'cancelled', errorCode: 'tool.terminated' });
+    expect(out.modelResult).toContain('partial x');
+    expect(out.modelResult).toContain('terminated by Koda after 30 s');
+    expect(h.approvals.raised).toEqual([]);
+  });
+
+  it('L08 AC 28: a process-set call stopped by runs.stop ends cancelled with tool.terminated', async () => {
+    const { s, h } = setup();
+    const ac = new AbortController();
+    const run = h.pipeline.run(h.call('fake_proc', { id: 'x' }), ac.signal);
+    await vi.waitFor(() => expect(s.spy.calls).toHaveLength(1));
+    ac.abort('stop');
+    expect(await run).toMatchObject({ status: 'cancelled', errorCode: 'tool.terminated' });
+    expect(h.approvals.raised).toEqual([]);
+  });
+
+  it('L08 AC 28: a send call that times out is unknown with one outcome_unknown approval', async () => {
+    const { s, h } = setup();
+    const call = h.call('fake_send', { id: 'pr' });
+    const run = h.pipeline.run(call, new AbortController().signal);
+    await vi.waitFor(() => expect(s.spy.calls).toHaveLength(1));
+    t.clock.advance(30_000);
+    expect(await run).toMatchObject({ status: 'unknown' });
+    expect(h.approvals.raised.map((a) => a.kind)).toEqual(['outcome_unknown']);
+    expect(h.row(call.stepId)).toMatchObject({ status: 'unknown', unknown_class: 1 });
+  });
+
+  it('L08 AC 28: a network read that times out fails with tool.timeout', async () => {
+    const { s, h } = setup();
+    const run = h.pipeline.run(h.call('slow_fetch', { id: 'u' }), new AbortController().signal);
+    await vi.waitFor(() => expect(s.spy.calls).toHaveLength(1));
+    t.clock.advance(30_000);
+    expect(await run).toMatchObject({ status: 'failed', errorCode: 'tool.timeout' });
+    expect(h.approvals.raised).toEqual([]);
+  });
+
+  it('L08 AC 28: a process-set call running when the Core is killed is unknown at the next boot', () => {
+    const { h } = setup({ faults: ['tool.afterStarted'] });
+    const call = h.call('fake_proc', { id: 'x' });
+    return h.pipeline.run(call, new AbortController().signal).catch(() => {
+      const again = toolHarnessReboot(h);
+      expect(again).toEqual([{ stepId: call.stepId, status: 'unknown' }]);
+      expect(h.row(call.stepId)).toMatchObject({ status: 'unknown' });
+    });
+  });
+
+  it('L08 AC 21: quitting during a send leaves it unknown; happened → done, skip → skipped', async () => {
+    const { s, h } = setup();
+    const quit = async (id: string) => {
+      const ac = new AbortController();
+      const call = h.call('fake_send', { id });
+      const run = h.pipeline.run(call, ac.signal);
+      await vi.waitFor(() => expect(s.spy.calls.length).toBeGreaterThan(0));
+      ac.abort('quit');
+      expect(await run).toMatchObject({ status: 'unknown' });
+      s.spy.calls.length = 0;
+      return call;
+    };
+    const a = await quit('a');
+    const b = await quit('b');
+    expect(h.pipeline.resolveUnknown(a.stepId, 'happened').status).toBe('done');
+    expect(h.pipeline.resolveUnknown(b.stepId, 'skip').status).toBe('skipped');
+    expect(h.row(a.stepId)).toMatchObject({ status: 'done', resolution: 'happened' });
+    expect(h.row(b.stepId)).toMatchObject({ status: 'skipped', resolution: 'skip' });
+    expect(h.approvals.raised[0]?.options).toEqual(['happened', 'run_again', 'skip']);
+  });
+
+  it('L08 AC 21: a runtime-executed call offers no run_again', () => {
+    const { h } = setup();
+    const call = h.call('fake_send', { id: 'r' });
+    t.db.write((tx) => {
+      h.session.log.openToolStep(tx, call);
+      tx.conn
+        .prepare(
+          `insert into tool_calls (step_id, run_id, session_id, agent_id, executor, tool_name,
+             args_json, args_digest, classes, unknown_class, status, view_kind, requested_at)
+           values (?, ?, ?, ?, 'runtime', 'fake_send', '{}', ?, '["send"]', 1, 'running', 'tool', 0)`,
+        )
+        .run(call.stepId, call.runId, call.sessionId, call.agentId, '0'.repeat(64));
+    });
+    t.db.write((tx) =>
+      tx.conn
+        .prepare(`update tool_calls set executor = 'runtime' where step_id = ?`)
+        .run(call.stepId),
+    );
+    // A runtime call found running: its approval offers happened and skip only.
+    h.pipeline.recoverInterrupted();
+    expect(h.approvals.raised.at(-1)?.options).toEqual(['happened', 'skip']);
+    expect(() => h.pipeline.resolveUnknown(call.stepId, 'run_again')).toThrow();
+  });
+
+  it('L08 AC 22: a call awaiting approval at restart stays awaiting and runs once after the answer', async () => {
+    const { s, h } = setup({ decide: () => ({ decision: 'ask', reasonCodes: ['mode_ask'] }) });
+    const call = h.call('note', { id: '1' });
+    const first = new AbortController();
+    const run = h.pipeline.run(call, first.signal);
+    await vi.waitFor(() => expect(h.approvals.raised).toHaveLength(1));
+    first.abort('quit');
+    await run;
+    // A quit while waiting does not end the call: the row stays awaiting_approval.
+    expect(h.row(call.stepId)).toMatchObject({ status: 'awaiting_approval' });
+    expect(h.pipeline.recoverInterrupted()).toEqual([]);
+    const resumed = h.pipeline.run(call, new AbortController().signal);
+    h.approvals.answer(h.approvals.raised[0]?.approvalId ?? '', 'allow-once');
+    expect(await resumed).toMatchObject({ status: 'done' });
+    expect(s.spy.calls).toEqual([{ name: 'note', id: '1' }]);
+    expect(h.approvals.raised).toHaveLength(1);
+  });
+});
+
+function toolHarnessReboot(h: ReturnType<typeof toolHarness>) {
+  return h.pipeline.recoverInterrupted();
+}

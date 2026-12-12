@@ -61,7 +61,7 @@ const blobs = {
 
 /** A workspace rooted at `/proj`: a path outside it is refused as the real one does (L09 §5.9). */
 const files = new Map<string, Uint8Array>([['/proj/shot.png', png(64, 32)]]);
-const workspace: Workspace = {
+const workspace: Pick<Workspace, 'read' | 'write' | 'trash' | 'listListeningPorts'> = {
   read(path) {
     const full = path.startsWith('/') ? path : `/proj/${path}`;
     if (!full.startsWith('/proj/')) return Promise.reject(new KodaError('guardrail.outside_scope'));

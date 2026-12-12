@@ -1,0 +1,143 @@
+import { createHash } from 'node:crypto';
+import type { ToolClass, UnknownSet } from '@koda/contracts/entities/tool';
+import type { SecretRedactor } from '../../secrets';
+import type { ToolCallRequest } from '../ports';
+import type { Registry } from '../registry/registry';
+import type { AnyToolSpec, ToolCtx, ViewKind } from '../registry/spec';
+import { canonicalJson } from './calls';
+import { unknownSetOf } from './unknown';
+
+/**
+ * Steps 1–3 of L08 §5.3: resolve the name, validate the input with Zod, compute the effective
+ * classes, the unknown set, canonical args and `args_digest`. Nothing here executes anything.
+ */
+
+export const MAX_ARGS_JSON = 65_536;
+
+export interface PreparedCall {
+  kind: 'ok';
+  spec: AnyToolSpec;
+  input: unknown;
+  classes: ToolClass[];
+  unknownSet: UnknownSet | null;
+  argsJson: string;
+  argsDigest: string;
+  canonicalArgs: Record<string, unknown>;
+  target: string | null;
+  viewKind: ViewKind;
+  timeoutMs: number;
+}
+
+export interface RejectedCall {
+  kind: 'rejected';
+  errorCode:
+    'tool.not_found' | 'tool.invalid_input' | 'tool.secret_ref_not_accepted' | 'tool.unavailable';
+  modelText: string;
+  argsJson: string;
+  argsDigest: string;
+}
+
+function distance(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    let prev = row[0] ?? 0;
+    row[0] = i;
+    for (let j = 1; j <= b.length; j += 1) {
+      const tmp = row[j] ?? 0;
+      row[j] = Math.min(
+        (row[j] ?? 0) + 1,
+        (row[j - 1] ?? 0) + 1,
+        prev + (a[i - 1] === b[j - 1] ? 0 : 1),
+      );
+      prev = tmp;
+    }
+  }
+  return row[b.length] ?? 0;
+}
+
+export function closestNames(name: string, candidates: readonly string[], max = 5): string[] {
+  return [...candidates]
+    .sort((x, y) => distance(name, x) - distance(name, y) || (x < y ? -1 : 1))
+    .slice(0, max);
+}
+
+/** JSON paths (`a.b[0]`) of string values that are `secret://` refs. */
+export function secretRefPaths(value: unknown, path = ''): string[] {
+  if (typeof value === 'string') return value.startsWith('secret://') ? [path] : [];
+  if (Array.isArray(value)) return value.flatMap((v, i) => secretRefPaths(v, `${path}[${i}]`));
+  if (value && typeof value === 'object') {
+    return Object.entries(value).flatMap(([k, v]) => secretRefPaths(v, path ? `${path}.${k}` : k));
+  }
+  return [];
+}
+
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+
+export function argsColumns(redactor: SecretRedactor, args: unknown) {
+  const canonical = canonicalJson(args);
+  const redacted = canonicalJson(redactor.redactValue(args));
+  const argsJson =
+    redacted.length <= MAX_ARGS_JSON ? redacted : JSON.stringify({ truncated: true });
+  return { argsJson, argsDigest: sha256(canonical) };
+}
+
+export async function prepareCall(
+  deps: { registry: Registry; redactor: SecretRedactor; exposedNames: () => string[] },
+  call: ToolCallRequest,
+  ctx: ToolCtx,
+): Promise<PreparedCall | RejectedCall> {
+  const cols = argsColumns(deps.redactor, call.args);
+  const spec = deps.registry.spec(call.toolName);
+  if (!spec || !deps.registry.enabled(call.toolName)) {
+    const near = closestNames(call.toolName, deps.exposedNames());
+    return {
+      kind: 'rejected',
+      errorCode: spec ? 'tool.unavailable' : 'tool.not_found',
+      modelText: `Error ${spec ? 'tool.unavailable' : 'tool.not_found'}: no tool named "${call.toolName}" is available. Closest: ${near.join(', ') || 'none'}.`,
+      ...cols,
+    };
+  }
+  const parsed = spec.input.safeParse(call.args);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .slice(0, 10)
+      .map((i) => `${i.path.join('.') || '(input)'}: ${i.message}`)
+      .join('; ');
+    return {
+      kind: 'rejected',
+      errorCode: 'tool.invalid_input',
+      modelText: `Error tool.invalid_input: ${issues}`,
+      ...cols,
+    };
+  }
+  const accepted = new Set(spec.acceptsSecretRefs?.args ?? []);
+  const stray = secretRefPaths(parsed.data).filter((p) => !accepted.has(p));
+  if (stray.length > 0) {
+    return {
+      kind: 'rejected',
+      errorCode: 'tool.secret_ref_not_accepted',
+      modelText: `Error tool.secret_ref_not_accepted: ${stray.join(', ')} does not accept secret references.`,
+      ...cols,
+    };
+  }
+  const declared =
+    typeof spec.classes === 'function' ? await spec.classes(parsed.data, ctx) : spec.classes;
+  const classes = deps.registry.effectiveFor(spec.name, declared);
+  const requested = spec.requestedTimeoutMs?.(parsed.data);
+  const timeoutMs = Math.min(requested ?? spec.timeout.defaultMs, spec.timeout.maxMs);
+  const targetRaw = spec.view.target?.(parsed.data) ?? null;
+  const canonical = JSON.parse(canonicalJson(deps.redactor.redactValue(parsed.data))) as unknown;
+  return {
+    kind: 'ok',
+    spec,
+    input: parsed.data,
+    classes,
+    unknownSet: unknownSetOf(classes, { processSet: spec.processSet ?? false }),
+    ...cols,
+    canonicalArgs:
+      canonical && typeof canonical === 'object' ? (canonical as Record<string, unknown>) : {},
+    target: targetRaw === null ? null : deps.redactor.redact(targetRaw).text.slice(0, 512),
+    viewKind: spec.view.kind,
+    timeoutMs,
+  };
+}

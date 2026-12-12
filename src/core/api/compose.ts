@@ -45,6 +45,7 @@ import { buildSettings } from './compose/settings';
 import { buildToolInputs } from './compose/tools-ui';
 import { bootStorage, buildStorage } from './compose/storage';
 import { buildUsage } from './compose/usage';
+import { createTools } from './compose/tools';
 import type { Core, CoreOverrides, CorePorts, Opened } from './compose/types';
 
 export {
@@ -222,6 +223,8 @@ function compose(
   const procs = buildProcesses(k, { vault: secrets.vault });
   // 5 (U): agent inputs behind `toolInputs.answer`; S sets `toolInputs.sessionLog` (step 8).
   const toolInputs = buildToolInputs(k);
+  // 5. tools (T): registry, result store, background jobs and the RPC facade (`compose/tools.ts`).
+  const tools = createTools(k, { secrets, storage });
 
   const agents = buildAgents(k, {
     secrets,
@@ -260,6 +263,7 @@ function compose(
       // M3 package A (`routes/approvals.ts`): composed at step 6 once `core/guardrails` exports it.
       safety: f?.safety,
       toolInputs: f?.toolInputs ?? toolInputs.facade,
+      tools: f?.tools ?? tools.facade,
     },
     settings,
     guards: {

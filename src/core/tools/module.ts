@@ -1,0 +1,144 @@
+import { join } from 'node:path';
+import type { ChangeFeed, Db, EventStore, SettingsRepository } from '../db';
+import type { KillSwitch } from '../guardrails';
+import type { FaultPoints } from '../kernel/faults';
+import type { Clock, IdGenerator, RandomSource } from '../kernel';
+import type { SecretRedactor } from '../secrets';
+import { purgeTrash } from '../workspace';
+import { createToolsFacade, type ToolsFacade } from './facade';
+import { createReadLedger, fileTools } from './files/catalogue';
+import { createJobManager, type JobManager } from './jobs/jobs';
+import { toolSearchTool } from './meta/tool-search';
+import { createToolPipeline, type Pipeline } from './pipeline/pipeline';
+import type {
+  ToolApprovals,
+  ToolBlobs,
+  ToolCoveredWrites,
+  ToolGuardrails,
+  ToolScopes,
+  ToolSessionLog,
+  ToolTaint,
+} from './ports';
+import { createRegistry, type Registry } from './registry/registry';
+import type { AnyToolSpec } from './registry/spec';
+import { createResultStore, type ResultStore } from './result-store/result-store';
+import { shellChildEnv, shellTools } from './shell/catalogue';
+
+/**
+ * The tools module (L08) as `compose/tools.ts` builds it: the registry with T's native groups
+ * (`files`, `shell`, `meta`), the result store, the job manager and the RPC facade. The pipeline
+ * needs S, G, A and the run scopes; `pipeline(ports)` builds it once those modules are composed.
+ */
+
+export interface ToolsModuleDeps {
+  db: Db;
+  feed: ChangeFeed;
+  events: EventStore;
+  settings: SettingsRepository;
+  clock: Clock;
+  ids: IdGenerator;
+  redactor: SecretRedactor;
+  covered: ToolCoveredWrites;
+  blobs: ToolBlobs;
+  /** `<data dir>`: jobs ring files in `jobs/`, the run trash in `trash/`. */
+  dataDir: string;
+  /** The Core's environment (the shell child env is built from it by allow-list). */
+  env: Readonly<Record<string, string | undefined>>;
+  platform: NodeJS.Platform;
+  shellPath: string;
+  /** G's shell classes (L09 §5.7.3); until G lands every line is `execute`. */
+  shellClasses?: ToolGuardrails['shellClasses'];
+  /** Specs of other packages (U) and of test builds (fixture tools), registered before the sync. */
+  extraSpecs?: readonly AnyToolSpec[];
+}
+
+export interface PipelinePorts {
+  log: ToolSessionLog;
+  guardrails: ToolGuardrails;
+  approvals: ToolApprovals;
+  taint: ToolTaint;
+  killSwitch: KillSwitch;
+  scopes: ToolScopes;
+  faults: FaultPoints;
+  random: RandomSource;
+}
+
+export interface ToolsModule {
+  registry: Registry;
+  results: ResultStore;
+  jobs: JobManager;
+  facade: ToolsFacade;
+  /** Boot: definitions upsert (L08 AC 1), lost jobs, the trash purge (`tools.trashRetentionDays`). */
+  boot(): Promise<void>;
+  /** Core quit: every running job is killed (§5.6). */
+  close(): void;
+  pipeline(ports: PipelinePorts): Pipeline;
+}
+
+const TRASH_DEFAULT_DAYS = 7;
+
+export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
+  const registry = createRegistry(deps);
+  const results = createResultStore(deps);
+  const jobs = createJobManager({ ...deps, dir: join(deps.dataDir, 'jobs') });
+  const ledger = createReadLedger();
+  const taintLate: { taint: Pick<ToolTaint, 'fileTainted'> } = {
+    taint: { fileTainted: () => false },
+  };
+  const logLate: { log: ToolSessionLog | null } = { log: null };
+  const specs: AnyToolSpec[] = [
+    ...fileTools({
+      ledger,
+      results,
+      taint: { fileTainted: (p, s) => taintLate.taint.fileTainted(p, s) },
+    }),
+    ...shellTools({
+      db: deps.db,
+      guardrails: { shellClasses: deps.shellClasses ?? (() => ['execute']) },
+      jobs,
+      redactor: deps.redactor,
+      childEnv: shellChildEnv({
+        source: deps.env,
+        platform: deps.platform,
+        redactor: deps.redactor,
+      }),
+      shellPath: deps.shellPath,
+    }),
+    toolSearchTool({
+      db: deps.db,
+      clock: deps.clock,
+      registry,
+      log: {
+        openToolStep: (tx, s) => logLate.log?.openToolStep(tx, s),
+        setStepStatus: (tx, id, st, at) => logLate.log?.setStepStatus(tx, id, st, at),
+        append: (tx, e) => logLate.log?.append(tx, e),
+        publishOutput: (s, id, text) => logLate.log?.publishOutput(s, id, text),
+      },
+    }),
+    ...(deps.extraSpecs ?? []),
+  ];
+  for (const spec of specs) registry.register(spec);
+
+  return {
+    registry,
+    results,
+    jobs,
+    facade: createToolsFacade({ ...deps, registry, results, jobs }),
+    async boot() {
+      registry.sync();
+      jobs.reconcileAtBoot();
+      const days = deps.settings.get('tools.trashRetentionDays');
+      await purgeTrash(
+        join(deps.dataDir, 'trash'),
+        deps.clock.now(),
+        typeof days === 'number' ? days : TRASH_DEFAULT_DAYS,
+      );
+    },
+    close: () => jobs.killAll(),
+    pipeline(ports) {
+      taintLate.taint = ports.taint;
+      logLate.log = ports.log;
+      return createToolPipeline({ ...deps, ...ports, registry, results });
+    },
+  };
+}
