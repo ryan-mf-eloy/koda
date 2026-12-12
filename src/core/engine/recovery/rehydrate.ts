@@ -57,6 +57,8 @@ export interface RehydrationDeps {
 export function createRehydration(deps: RehydrationDeps): Rehydration {
   const { ctx, transitions, driver } = deps;
   const parked = new Map<string, Parked>();
+  /** Steps already taken once: a call the pipeline left waiting again is not retaken in a loop. */
+  const taken = new Set<string>();
   const busy = new Map<string, Promise<void>>();
   const closing = new AbortController();
   let draining = false;
@@ -83,6 +85,7 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
     for (const call of calls) {
       call.ctl.abort('handover');
       parked.delete(call.step_id);
+      taken.add(call.step_id);
       const state = ctx.db.conn
         .prepare('select state from approvals where id = ?')
         .pluck()
@@ -118,7 +121,9 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
   function adopt(runId: string) {
     if (driver.driving().includes(runId)) return;
     for (const row of z.array(CallSchema).parse(answeredCalls.all(runId))) {
-      if (!parked.has(row.step_id)) parked.set(row.step_id, { ...row, ctl: new AbortController() });
+      if (parked.has(row.step_id) || taken.has(row.step_id)) continue;
+      taken.add(row.step_id);
+      parked.set(row.step_id, { ...row, ctl: new AbortController() });
     }
   }
 
