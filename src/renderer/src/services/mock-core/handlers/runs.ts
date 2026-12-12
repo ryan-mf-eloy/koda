@@ -1,3 +1,4 @@
+import type { RunView } from '@koda/contracts/entities/session';
 import { fail, optionalKey, result, str } from '../kernel';
 import { liveFacts } from '../simulator/events-stream';
 import { replyFor } from '../simulator/replies';
@@ -17,7 +18,8 @@ function byRun(path: string, run: (runId: string, ctx: MockContext) => unknown) 
 /** `runs.stop` by run, or the conversation's head run (L06 §3.2). */
 function stop(input: Record<string, unknown>, ctx: MockContext) {
   if (typeof input.runId === 'string') {
-    ctx.sim.runs.stop(input.runId);
+    // An idle worker of the web demo (no transcript) rests; a real run is cancelled.
+    if (!ctx.sim.ambient.stop(input.runId)) ctx.sim.runs.stop(input.runId);
     return result(ok, ctx.kernel.head);
   }
   const log = ctx.sim.sessions.log(str(input, 'conversationId'));
@@ -28,6 +30,9 @@ function stop(input: Record<string, unknown>, ctx: MockContext) {
 
 /** `runs.retry`: the input message of the run (or the message) is answered again. */
 function retry(input: Record<string, unknown>, ctx: MockContext) {
+  // The Undo of stopping an idle worker: it goes back to work.
+  if (typeof input.runId === 'string' && ctx.sim.ambient.resume(input.runId))
+    return result({ runId: input.runId as RunView['id'], rewound: false }, ctx.kernel.head);
   const original =
     typeof input.runId === 'string'
       ? ctx.sim.sessions.run(input.runId)

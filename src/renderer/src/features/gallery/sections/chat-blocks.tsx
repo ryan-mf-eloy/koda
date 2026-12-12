@@ -3,8 +3,8 @@ import type { Message, MessageBlock, MessageBlockType } from '@/domain';
 // chat block renderers while the chat page (owned by features/chat) composes them.
 // eslint-disable-next-line no-restricted-imports -- gallery preview of feature internals
 import { BlockRenderer, DecisionBlock, FormBlock } from '@/features/chat/components/blocks';
-import { Skeleton } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { ComingSoon, Skeleton } from '@/design-system/primitives';
+import { isUnavailable, services, useResource } from '@/services';
 import { Specimen } from '../components/Specimen';
 import type { GallerySection } from '../section';
 
@@ -70,6 +70,7 @@ function Transcript({ messages }: { messages: Message[] }) {
 
 function ChatBlocks() {
   const messages = useResource(() => services.chat.messages('dm-rune'), []);
+  if (isUnavailable(messages)) return <ComingSoon />;
   if (messages.status !== 'ready') return <Skeleton lines={6} />;
 
   const blocks = messages.data.flatMap((message) => message.blocks);

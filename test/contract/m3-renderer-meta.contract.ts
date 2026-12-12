@@ -181,6 +181,20 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     });
     await client.usage.today({});
 
+    // Fork from a fixture message, then rewind to the first reply's prompt.
+    const forked = await client.conversations.fork({
+      fromMessageId: first.id,
+      idempotencyKey: key(),
+    });
+    expect(forked.value).toMatchObject({ origin: 'fork', parentConversationId: conversationId });
+    const rewound = await client.sessions.rewind({
+      conversationId,
+      toMessageId: reply.value.messageId,
+      files: 'keep',
+      idempotencyKey: key(),
+    });
+    expect(rewound.value.composerText).toBe('fixture:textReply');
+
     // Delete a message and clear the session.
     await client.messages.delete({ messageId: first.id, idempotencyKey: key() });
     await client.sessions.clear({ conversationId, idempotencyKey: key() });

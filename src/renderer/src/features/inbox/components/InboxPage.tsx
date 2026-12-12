@@ -2,9 +2,9 @@ import { CheckCheck, Inbox } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { Button, Page, PageHeader, Tabs, toast } from '@/design-system/primitives';
+import { Button, ComingSoon, Page, PageHeader, Tabs, toast } from '@/design-system/primitives';
 import type { InboxItem } from '@/domain';
-import { services, useAgentViews, useResource } from '@/services';
+import { isUnavailable, services, useAgentViews, useResource } from '@/services';
 import { RightPanelContent, useLayout, usePageTab } from '@/shared/layout';
 import { useElementWidth } from '../hooks/use-element-width';
 import { useInboxKeys } from '../hooks/use-inbox-keys';
@@ -121,7 +121,9 @@ export function InboxPage() {
         }
       />
       <div ref={bodyRef} className="flex min-h-0 flex-1">
-        {!ready ? (
+        {isUnavailable(source) ? (
+          <ComingSoon fill />
+        ) : !ready ? (
           <InboxSkeleton />
         ) : caughtUp ? (
           <CaughtUp

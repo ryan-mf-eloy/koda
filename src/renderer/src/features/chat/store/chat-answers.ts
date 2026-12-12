@@ -1,4 +1,5 @@
 import { errorCode, runCommand, type ApprovalAnswer } from '@/services';
+import { answerEntry, holdAnswer } from '@/shared/lib/deferred-answers';
 
 /**
  * Each answerable block carries one id and exactly one command answers it (L06 §5.11.1): an
@@ -22,6 +23,15 @@ export function requestKind(id: string): Kind {
 
 /** True when a command exists for the request's id. */
 export const canAnswer = (id: string) => requestKind(id) !== 'unsupported';
+
+/**
+ * True when the answer may wait for the undo window (L06 §5.11.1). A Secure Form never does: a
+ * secret is not held in renderer state, and what it submits cannot be taken back.
+ */
+export const canUndo = (id: string) => {
+  const kind = requestKind(id);
+  return kind === 'approval' || kind === 'decision' || kind === 'form';
+};
 
 async function settle(call: () => Promise<unknown>): Promise<boolean> {
   try {
@@ -51,6 +61,12 @@ export function answerDecision(id: string, optionId: string): Promise<boolean> {
     default:
       return Promise.resolve(false);
   }
+}
+
+/** The keyboard path of the pending card: the same held answer a click on the option makes. */
+export function deferDecision(id: string, optionId: string): void {
+  if (answerEntry(id)) return;
+  holdAnswer(id, { optionId }, () => answerDecision(id, optionId));
 }
 
 /**

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InboxItem } from '@/domain';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, fixtureId } from '@/services/data/test-harness';
+import { resetAnswers, flushHeldAnswers, UNDO_WINDOW_MS } from '@/shared/lib/deferred-answers';
 import { approvalOf, resetInboxStore, useInboxStore } from './store';
 
 const item = (id: string, kind: InboxItem['kind'], read = false): InboxItem => ({
@@ -74,6 +75,7 @@ describe('inbox decisions about an approval (L09 §5.8, L30 §5.9 row 16)', () =
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     resetInboxStore();
+    resetAnswers();
   });
   afterEach(() => {
     setDataLayerForTests(undefined);
@@ -99,7 +101,10 @@ describe('inbox decisions about an approval (L09 §5.8, L30 §5.9 row 16)', () =
     if (!approval) throw new Error('no approval');
     store().seed([approvalItem(approval.id)]);
     store().decide(approval.id, 'approve');
+    // Held for the undo window: shown as answered, not sent yet.
     await vi.advanceTimersByTimeAsync(100);
+    expect(harness.callsTo('approvals.answer')).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS);
     expect(harness.callsTo('approvals.answer').at(-1)?.input).toMatchObject({
       approvalId: approval.id,
       answer: 'allow-once',
@@ -113,7 +118,7 @@ describe('inbox decisions about an approval (L09 §5.8, L30 §5.9 row 16)', () =
     const id = fixtureId('apr', 'unknown');
     store().seed([approvalItem(id)]);
     store().decide(id, 'deny');
-    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS + 100);
     expect(store().decisions[id]).toBeUndefined();
     expect(store().items.find((entry) => entry.id === id)?.read).toBe(false);
   });
@@ -123,5 +128,41 @@ describe('inbox decisions about an approval (L09 §5.8, L30 §5.9 row 16)', () =
     store().decide('d', 'approve');
     store().undoDecision('d');
     expect(store().decisions['d']).toBeUndefined();
+  });
+
+  it('Undo inside the window cancels the answer: nothing reaches the Core', async () => {
+    const harness = createHarness({ target: 'web', params: 'live=off' });
+    setDataLayerForTests(harness.layer);
+    const id = fixtureId('apr', 'one');
+    store().seed([approvalItem(id)]);
+    store().decide(id, 'deny');
+    await vi.advanceTimersByTimeAsync(1_000);
+    store().undoDecision(id);
+    expect(store().decisions[id]).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(UNDO_WINDOW_MS * 2);
+    expect(harness.callsTo('approvals.answer')).toHaveLength(0);
+  });
+
+  it('Undo after the answer went out changes nothing: the Core answer is final', async () => {
+    const harness = createHarness({ target: 'web', params: 'live=off' });
+    setDataLayerForTests(harness.layer);
+    const id = fixtureId('apr', 'one');
+    store().seed([approvalItem(id)]);
+    store().decide(id, 'approve');
+    await flushHeldAnswers();
+    store().undoDecision(id);
+    // A refused answer (unknown approval) was put back; one the Core took stays decided.
+    expect(harness.callsTo('approvals.answer')).toHaveLength(1);
+  });
+
+  it('flushes a held answer when the person leaves', async () => {
+    const harness = createHarness({ target: 'web', params: 'live=off' });
+    setDataLayerForTests(harness.layer);
+    const id = fixtureId('apr', 'one');
+    store().seed([approvalItem(id)]);
+    store().decide(id, 'approve');
+    expect(harness.callsTo('approvals.answer')).toHaveLength(0);
+    await flushHeldAnswers();
+    expect(harness.callsTo('approvals.answer')).toHaveLength(1);
   });
 });

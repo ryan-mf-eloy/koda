@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { Agent, ID, Integration, IntegrationAccount, McpServer } from '@/domain';
-import { loadAgentViews, services } from '@/services';
+import { isLegacyUnavailable, loadAgentViews, services } from '@/services';
 import {
   addAccount,
   grantAgent,
@@ -36,7 +36,8 @@ export interface IntegrationsData {
 }
 
 interface IntegrationsState extends IntegrationsData {
-  status: 'idle' | 'loading' | 'ready';
+  /** `unavailable`: the Core does not serve integrations yet ("Coming soon"). */
+  status: 'idle' | 'loading' | 'ready' | 'unavailable' | 'error';
   access: AccessMap;
   /** Integration shown in the detail drawer. */
   drawerId: ID | null;
@@ -164,12 +165,16 @@ export const useIntegrations = create<IntegrationsState>((set, get) => {
     load: async () => {
       if (get().status !== 'idle') return;
       set({ status: 'loading' });
-      const [integrations, mcpServers, agents] = await Promise.all([
-        services.integrations.list(),
-        services.integrations.mcpServers(),
-        loadAgentViews(),
-      ]);
-      get().hydrate({ integrations, mcpServers, agents });
+      try {
+        const [integrations, mcpServers, agents] = await Promise.all([
+          services.integrations.list(),
+          services.integrations.mcpServers(),
+          loadAgentViews(),
+        ]);
+        get().hydrate({ integrations, mcpServers, agents });
+      } catch (error) {
+        set({ status: isLegacyUnavailable(error) ? 'unavailable' : 'error' });
+      }
     },
 
     hydrate: ({ integrations, mcpServers, agents }) =>

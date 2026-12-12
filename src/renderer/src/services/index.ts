@@ -39,6 +39,7 @@ export { itemFrame, type FrameHandler, type StreamFrame } from './data/streams';
 export type { CommandPath, InputOf, OutputOf, QueryPath, StreamPath } from './procedures';
 export { KODA_TARGET, type KodaTarget } from './target';
 export { isLegacyUnavailable, legacyServices } from './legacy/adapters';
+export { isUnavailable } from './legacy/unavailable';
 export {
   importLegacySettings,
   LEGACY_KEYS,

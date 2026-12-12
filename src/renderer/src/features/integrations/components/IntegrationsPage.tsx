@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { MascotLoader } from '@/design-system/mascots';
-import { Page, PageHeader } from '@/design-system/primitives';
+import { ComingSoon, Page, PageHeader } from '@/design-system/primitives';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { DEEP_LINK_PARAMS, deepLinkTarget } from '../lib/deep-link';
 import type { CatalogFilter } from '../lib/filter';
@@ -70,6 +70,17 @@ export function IntegrationsPage() {
           onFilterChange={setFilter}
           query={query}
           onQueryChange={setQuery}
+        />
+      ) : status === 'unavailable' ? (
+        <ComingSoon fill />
+      ) : status === 'error' ? (
+        <ComingSoon
+          fill
+          errorKey="core.internal"
+          onRetry={() => {
+            useIntegrations.setState({ status: 'idle' });
+            void load();
+          }}
         />
       ) : (
         <div className="flex flex-1 items-center justify-center">

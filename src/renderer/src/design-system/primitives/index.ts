@@ -36,6 +36,7 @@ export * from './Card';
 export * from './CodeText';
 export * from './DataTable';
 export * from './EffortPill';
+export * from './ComingSoon';
 export * from './EmptyState';
 export * from './Kbd';
 export * from './KeyValue';

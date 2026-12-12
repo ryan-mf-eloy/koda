@@ -7,6 +7,7 @@ import { DataLayerProvider } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, type Harness } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
+import { resetAnswers } from '@/shared/lib/deferred-answers';
 import { RightPanelProvider } from '@/shared/layout';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
@@ -20,6 +21,7 @@ let harness: Harness;
 beforeEach(async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   resetChatStore();
+  resetAnswers();
   harness = createHarness({ target: 'web', params: 'live=off' });
   setDataLayerForTests(harness.layer);
 });
@@ -129,6 +131,74 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, ()
     });
   });
 
+  describe('Undo after answering an approval (deferred commit, L06 §5.11.1)', () => {
+    async function askApproval() {
+      const box = await open('/chat/dm-sage', 'Sage');
+      await type(box, 'fixture:writeNeedsApproval');
+      await advance(6_000);
+      const card = await screen.findByLabelText(/Sage needs a decision/);
+      fireEvent.click(within(card).getByRole('button', { name: 'Answer' }));
+      return card;
+    }
+
+    it('shows the answer with Undo at once and sends it only when the window closes', async () => {
+      const card = await askApproval();
+      fireEvent.click(await screen.findByRole('button', { name: /Allow once/ }));
+      expect(within(card).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+      expect(harness.callsTo('approvals.answer')).toHaveLength(0);
+      await advance(5_200);
+      expect(harness.callsTo('approvals.answer')).toHaveLength(1);
+      await advance(30_000);
+      expect(await screen.findByText('Done: notes.md is written.')).toBeInTheDocument();
+    });
+
+    it('Undo inside the window sends nothing and gives the card back', async () => {
+      const card = await askApproval();
+      fireEvent.click(await screen.findByRole('button', { name: /Allow once/ }));
+      await advance(1_000);
+      fireEvent.click(within(card).getByRole('button', { name: 'Undo' }));
+      expect(await screen.findByRole('button', { name: /Allow once/ })).toBeInTheDocument();
+      await advance(10_000);
+      expect(harness.callsTo('approvals.answer')).toHaveLength(0);
+      // Still pending in the Core: it can be answered for good afterwards.
+      fireEvent.click(screen.getByRole('button', { name: /Deny/ }));
+      await advance(5_200);
+      expect(harness.callsTo('approvals.answer').at(-1)?.input).toMatchObject({ answer: 'deny' });
+    });
+
+    it('flushes the held answer before the next message is sent', async () => {
+      const card = await askApproval();
+      fireEvent.click(await screen.findByRole('button', { name: /Allow once/ }));
+      expect(within(card).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+      expect(harness.callsTo('approvals.answer')).toHaveLength(0);
+      const sage = await screen.findByRole('textbox', { name: /Message Sage/ });
+      await type(sage, 'next');
+      await advance(100);
+      const order = harness.calls.map((call) => call.path);
+      expect(order.lastIndexOf('approvals.answer')).toBeGreaterThan(-1);
+      expect(order.indexOf('approvals.answer')).toBeLessThan(order.lastIndexOf('sessions.send'));
+    });
+
+    it('shows the real state when another window answered during the window', async () => {
+      const card = await askApproval();
+      fireEvent.click(await screen.findByRole('button', { name: /Allow once/ }));
+      expect(within(card).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+      const pending = await harness.client.approvals.list({ state: 'pending' });
+      const approval = pending.items[0];
+      if (!approval) throw new Error('no approval');
+      // The other window answers first: the first answer wins.
+      await harness.client.approvals.answer({ approvalId: approval.id, answer: 'deny' });
+      await advance(6_500);
+      // Ours was forgotten, never sent: the Core has the other window's answer only.
+      const answers = harness
+        .callsTo('approvals.answer')
+        .filter((call) => call.path === 'approvals.answer');
+      expect(answers).toHaveLength(1);
+      expect(answers[0]?.input).toMatchObject({ answer: 'deny' });
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    });
+  });
+
   it('a paused run shows its state with Resume and Stop', async () => {
     const box = await open();
     await type(box, 'fixture:longReply');
@@ -160,6 +230,69 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, ()
     await advance(100);
     expect(harness.callsTo('runs.retry')).toHaveLength(1);
   });
+
+  it('Fork and Rewind are in the message menu on the web build and work', async () => {
+    const box = await open();
+    await type(box, 'fixture:textReply');
+    await advance(20_000);
+    await screen.findByText('Hello! How can I help?');
+    // The toolbar shows on hover (pointer-events: none until then).
+    const user = userEvent.setup({
+      advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      pointerEventsCheck: 0,
+    });
+    // Rewind first: the message goes back to the composer and the rest is set aside.
+    const sent = screen.getByText('fixture:textReply').closest('[data-message-id]') as HTMLElement;
+    await user.click(within(sent).getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Rewind to here' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rewind to here' }));
+    await advance(1_000);
+    expect(harness.callsTo('sessions.rewind')).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByText('Hello! How can I help?')).toBeNull());
+    expect(await screen.findByRole('textbox', { name: /Message Nova/ })).toHaveValue(
+      'fixture:textReply',
+    );
+  });
+
+  it('Fork from here opens the new conversation with the copied history', async () => {
+    const box = await open();
+    await type(box, 'fixture:textReply');
+    await advance(20_000);
+    await screen.findByText('Hello! How can I help?');
+    const user = userEvent.setup({
+      advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      pointerEventsCheck: 0,
+    });
+    const reply = screen.getByText('Hello! How can I help?').closest('[data-message-id]');
+    await user.click(within(reply as HTMLElement).getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Fork from here' }));
+    await advance(1_000);
+    expect(harness.callsTo('conversations.fork')).toHaveLength(1);
+    // The fork is a conversation of its own, with what was said so far.
+    expect(await screen.findByText(/Forked from/)).toBeInTheDocument();
+    expect(await screen.findByText('Hello! How can I help?')).toBeInTheDocument();
+  });
+
+  it('the header search asks the Core (messages.search) and shows its hits, highlighted', async () => {
+    const box = await open();
+    await type(box, 'fixture:textReply');
+    await advance(20_000);
+    await screen.findByText('Hello! How can I help?');
+    const user = userEvent.setup({
+      advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      pointerEventsCheck: 0,
+    });
+    await user.click(screen.getByRole('button', { name: 'Search in conversation' }));
+    fireEvent.change(await screen.findByPlaceholderText(/Search this conversation|Find/i), {
+      target: { value: 'How can' },
+    });
+    await advance(600);
+    expect(harness.callsTo('messages.search').at(-1)?.input).toMatchObject({ q: 'How can' });
+    // One call for the words, not one per key.
+    expect(harness.callsTo('messages.search').length).toBeLessThanOrEqual(2);
+    expect(await screen.findByText('How can', { selector: 'mark' })).toBeInTheDocument();
+  }, 20_000);
 
   it('a conversation the Core does not know is "not found"', async () => {
     render(

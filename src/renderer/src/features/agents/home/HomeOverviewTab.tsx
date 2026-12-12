@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import type { Task } from '@/domain';
 import type { AgentView } from '@/services';
 import { BrandIcon, brandLabel } from '@/design-system/brands';
-import { EmptyState, Tooltip } from '@/design-system/primitives';
+import { ComingSoon, EmptyState, Tooltip } from '@/design-system/primitives';
 import { useTriggerLabel } from '@/features/automations';
 import { AgentIdentityHeader } from '../common/AgentIdentityHeader';
 import { TriggerIcon } from '../common/TriggerIcon';
@@ -18,11 +18,18 @@ import { PanelSection } from './PanelSection';
 export interface HomeOverviewTabProps {
   agent: AgentView;
   tasks: Task[];
+  /** The Core does not serve tasks yet (desktop): "Coming soon" in place of the list. */
+  tasksUnavailable?: boolean;
   /** Context usage of the open conversation, rendered by the host. */
   contextUsage?: ReactNode;
 }
 
-export function HomeOverviewTab({ agent, tasks, contextUsage }: HomeOverviewTabProps) {
+export function HomeOverviewTab({
+  agent,
+  tasks,
+  tasksUnavailable,
+  contextUsage,
+}: HomeOverviewTabProps) {
   const { t, i18n } = useTranslation('agents');
   const groups = groupTasks(tasks, agent.id);
   const routines = agent.routines.filter((routine) => routine.enabled);
@@ -34,7 +41,9 @@ export function HomeOverviewTab({ agent, tasks, contextUsage }: HomeOverviewTabP
       <AgentIdentityHeader agent={agent} />
 
       <PanelSection title={t('home.work')}>
-        {tasks.length === 0 ? (
+        {tasksUnavailable ? (
+          <ComingSoon />
+        ) : tasks.length === 0 ? (
           <EmptyState
             size="sm"
             className="rounded-lg border border-dashed border-line py-5"

@@ -1,9 +1,9 @@
 import { Download } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Artifact, MascotSpec } from '@/domain';
-import { Button, EmptyState } from '@/design-system/primitives';
+import { Button, ComingSoon, EmptyState } from '@/design-system/primitives';
 import { Mascot, MascotLoader } from '@/design-system/mascots';
-import { services, useResource } from '@/services';
+import { isUnavailable, services, useResource } from '@/services';
 import { Markdown } from '../../common/Markdown';
 import { ChartView } from './ChartView';
 import { CodeView } from './CodeView';
@@ -35,6 +35,7 @@ export function ArtifactPreviewBody({ artifact, mascot, onDownload }: ArtifactPr
       />
     );
   }
+  if (isUnavailable(content)) return <ComingSoon fill />;
   const data = content.status === 'ready' ? content.data : undefined;
   if (!data) {
     return (

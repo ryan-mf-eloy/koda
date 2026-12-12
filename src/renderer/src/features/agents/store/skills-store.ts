@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import type { Skill } from '@/domain';
-import { services } from '@/services';
+import { isLegacyUnavailable, services } from '@/services';
 import type { SkillPlacement } from '../lib/skills';
 
 /** What the skill editor shows: a new skill (pre-placed) or an existing one. */
@@ -12,7 +12,8 @@ export type SkillEditorTarget =
  * (mock phase). Also holds which skill the editor drawer shows, so any screen can open it.
  */
 interface SkillsState {
-  status: 'idle' | 'loading' | 'ready';
+  /** `unavailable`: the Core does not serve the library yet ("Coming soon"). */
+  status: 'idle' | 'loading' | 'ready' | 'unavailable';
   skills: Skill[];
   editor: SkillEditorTarget | null;
   /** Changes on every open, so the editor starts fresh even for the same target. */
@@ -40,7 +41,14 @@ export const useSkillsStore = create<SkillsState>((set, get) => ({
   load: async () => {
     if (get().status !== 'idle') return;
     set({ status: 'loading' });
-    const served = await services.skills.list();
+    let served: Skill[];
+    try {
+      served = await services.skills.list();
+    } catch (error) {
+      if (!isLegacyUnavailable(error)) throw error;
+      set({ status: 'unavailable' });
+      return;
+    }
     // Keep anything added while loading (a new agent's skills created before the first visit).
     set((state) => ({
       status: 'ready',

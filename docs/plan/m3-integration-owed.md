@@ -163,7 +163,12 @@ Done means wired in the real Core with a test; deferred names the package that o
 - done: chat store on `messages.list` + `sessions.events` (one batch per frame), the run commands, the queue, the run banner (paused, held, interrupted, queue paused), the pending card over `approvals.*` and `toolInputs.answer`, Secure Forms with target origin and asking agent, status bar on `status.watch` / `usage.today` / `needsYou.list`, the kill-switch item, `agents.live` as the only writer of live moods; `services` is `legacyServices`; `app/activity` and `canned-replies.ts` are deleted; `behaviour.list.json` regenerated with a scenario per command.
 - needs a contract addition (click-to-load images): `media.allowOnce({ url }) → { token }` and `media.addHost({ host })` (L03 §3), plus the `koda-img://proxy/<b64>?t=<token>` serving in main. The placeholder is rendered; its two actions are disabled until then.
 - not done: the Electron chat scenario (`e2e/electron/chat.electron.ts`): no reply on the real Core until N's runner; `messages.search` behind the header search (still searches the loaded messages); the version switcher of `messages.versions`; `status.syncNow` and `status.openPort` (M8) are not in the contract, so Sync now and Open port show "Coming soon" on a real Core.
-- exceptions to "keep every control" (the first answer wins in the Core): no Undo on an answered decision or approval, no Edit of a sent form, no Undo after Stop in the Agents popover.
+- exceptions to "keep every control" (the first answer wins in the Core): no Undo on an answered decision or approval, no Edit of a sent form, no Undo after Stop in the Agents popover. **Restored in R-c** (below).
+
+### R-c
+
+- done: Undo after answering a decision, approval or form (chat blocks, pending card, inbox) and Edit of a just-sent form as a deferred commit (`shared/lib/deferred-answers.ts`: held for the 5-second window, flushed on navigation, on the next send and on `pagehide`; an approval that expired or was answered elsewhere drops the held answer; Secure Forms, forms with a secret and the kill switch are never held); Undo after Stop is `runs.retry`; every screen still on `services.*` shows "Coming soon" on the desktop build (`isUnavailable`, `ComingSoon` in the design system, one table test); the web status bar counts the demo's idle workers again (ambient runs of the mock Core); the mock Core serves `conversations.fork` and `sessions.rewind` (Fork and Rewind in the web build's message menu); the header search is `messages.search`; `status.setFocus` on route change.
+- not done: a version switcher for `messages.versions` (the finished UI has none; not invented); the click-to-load image actions stay disabled until `media.allowOnce` / `addHost` exist.
 
 ### Process
 

@@ -1,7 +1,15 @@
 import { ArrowLeft, Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { IconButton, Page, PageBody, PageHeader, Tabs } from '@/design-system/primitives';
+import {
+  ComingSoon,
+  IconButton,
+  Page,
+  PageBody,
+  PageHeader,
+  Tabs,
+} from '@/design-system/primitives';
+import { isUnavailable } from '@/services';
 import { usePageTab } from '@/shared/layout';
 import { useTaskData } from '../../store/use-task-data';
 import { AutomationsTab } from '../automations/AutomationsTab';
@@ -48,7 +56,9 @@ export function WorkflowPage() {
       />
       <PageBody className="max-w-190 pt-8 pb-16">
         <div role="tabpanel" aria-label={t(`workflow.tabs.${tab}`)}>
-          {!ready ? (
+          {isUnavailable(data) ? (
+            <ComingSoon />
+          ) : !ready ? (
             <WorkflowSkeleton />
           ) : tab === 'statuses' ? (
             <StatusesTab />

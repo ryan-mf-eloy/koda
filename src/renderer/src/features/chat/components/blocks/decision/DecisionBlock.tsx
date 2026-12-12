@@ -1,6 +1,13 @@
 import { CircleHelp } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { cn } from '@/shared/lib/cn';
+import {
+  UNDO_WINDOW_MS,
+  dropHeldAnswer,
+  holdAnswer,
+  undoHeldAnswer,
+  useAnswerEntry,
+} from '@/shared/lib/deferred-answers';
 import { BlockCard } from '../BlockCard';
 import type { DecisionBlockData } from '../types';
 import { useBlocksT } from '../use-blocks-t';
@@ -8,15 +15,16 @@ import { useControlledBlock } from '../use-controlled-block';
 import { DecisionOptions } from './DecisionOptions';
 import { DecisionResolved } from './DecisionResolved';
 
-/** How long "Undo" stays after answering. */
-export const UNDO_MS = 5000;
+/** How long "Undo" stays after answering (the toast duration). */
+export const UNDO_MS = UNDO_WINDOW_MS;
 
 export interface DecisionBlockProps {
   block: DecisionBlockData;
   onChange?: (next: DecisionBlockData) => void;
   /**
    * Answers through the Core: resolves `true` once it took the answer. The first answer wins
-   * there, so a block answered this way has no Undo (L06 §5.11.1).
+   * there, so the answer is held for the undo window and sent when it closes, or when the person
+   * leaves (L06 §5.11.1, `holdAnswer`); Undo inside the window cancels the send.
    */
   onAnswer?: (optionId: string) => Promise<boolean>;
   /** Smaller variant for the request pinned above the composer: no details inset. */
@@ -28,21 +36,27 @@ export function DecisionBlock({ block: input, onChange, onAnswer, compact }: Dec
   const { t } = useBlocksT();
   const [block, update] = useControlledBlock(input, onChange, Boolean(onAnswer));
   const [undoable, setUndoable] = useState(false);
-  // The option sent to the Core, shown as chosen until its answer comes back in the block.
-  const [sent, setSent] = useState<string>();
+  // The option chosen through the Core: shown as answered while held, sent or until the block
+  // comes back resolved. Every view of the request (card, transcript) reads the same entry.
+  const answer = useAnswerEntry<{ optionId: string }>(block.id);
+  const held = answer?.phase === 'held';
   const timer = useRef<number | undefined>(undefined);
   const root = useRef<HTMLDivElement>(null);
-  const resolved = block.options.find((option) => option.id === (block.resolvedOptionId ?? sent));
+  const resolved = block.options.find(
+    (option) => option.id === (block.resolvedOptionId ?? answer?.value.optionId),
+  );
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
+  // The Core resolved the request while ours waited (another window, an expiry): show that.
+  useEffect(() => {
+    if (block.resolvedOptionId !== undefined && held) dropHeldAnswer(block.id);
+  }, [block.id, block.resolvedOptionId, held]);
+
   const choose = (optionId: string) => {
     if (onAnswer) {
-      if (sent) return;
-      setSent(optionId);
-      void onAnswer(optionId).then((accepted) => {
-        if (!accepted) setSent(undefined);
-      });
+      if (answer) return;
+      holdAnswer(block.id, { optionId }, () => onAnswer(optionId));
       return;
     }
     update({ ...block, resolvedOptionId: optionId });
@@ -54,8 +68,12 @@ export function DecisionBlock({ block: input, onChange, onAnswer, compact }: Dec
   const undo = () => {
     window.clearTimeout(timer.current);
     setUndoable(false);
-    const { resolvedOptionId: _answered, ...pending } = block;
-    update(pending);
+    if (onAnswer) {
+      undoHeldAnswer(block.id);
+    } else {
+      const { resolvedOptionId: _answered, ...pending } = block;
+      update(pending);
+    }
     requestAnimationFrame(() => root.current?.querySelector('button')?.focus());
   };
 
@@ -85,7 +103,7 @@ export function DecisionBlock({ block: input, onChange, onAnswer, compact }: Dec
           title={block.title}
           option={resolved.label}
           danger={resolved.tone === 'danger'}
-          onUndo={undoable ? undo : undefined}
+          onUndo={(onAnswer ? held : undoable) ? undo : undefined}
         />
       </div>
     );

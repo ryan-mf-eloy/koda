@@ -932,6 +932,15 @@ answer wins across clients; later answers get that command's single "already ans
 | `form` from MCP elicitation        | `eli_`     | the L15 elicitation command                            | as L15 defines                |
 | `form` Secure Form                 | `sfm_`     | `secrets.submitRequested` (L03, local-only)            | as L03 defines                |
 
+**Undo (client-side, R-c).** Because the first answer is final, the renderer holds the answer of a
+`decision`, an approval or a `form` for the 5-second undo window and sends it when the window
+closes, or at once when the person navigates away, sends another message or the window unloads;
+an answer is never dropped. Undo (and Edit on a just-sent form) inside the window cancels the send
+and restores the card; if the Core resolves the request meanwhile (it expired, another window
+answered), the held answer is forgotten and the real state is shown. A Secure Form (`sfm_`), a form
+with a secret field and the kill switch are never held: a secret is not kept in renderer state, and
+stopping is a safety control.
+
 ### 5.12 Idempotency of side effects
 
 1. L08's pipeline creates the `tool_calls` row and the `steps` row (`status = 'pending'`) at

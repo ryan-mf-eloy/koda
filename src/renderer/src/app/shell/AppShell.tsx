@@ -9,6 +9,7 @@ import { SidebarDock } from './SidebarDock';
 import { TitleBar } from './TitleBar';
 import { useOverlayPanel } from './use-overlay-panel';
 import { useFirstRun } from '../data/use-first-run';
+import { useFlushAnswersOnNavigate } from './use-flush-answers';
 import { useShellHotkeys } from './use-shell-hotkeys';
 import { useTabSync } from './use-tab-sync';
 import { OVERLAY_BELOW, useWindowWidth } from './use-window-width';
@@ -29,6 +30,7 @@ function ShellFrame() {
   const overlay = useWindowWidth() < OVERLAY_BELOW;
   useOverlayPanel(overlay);
   useTabSync();
+  useFlushAnswersOnNavigate();
   useShellHotkeys();
 
   return (

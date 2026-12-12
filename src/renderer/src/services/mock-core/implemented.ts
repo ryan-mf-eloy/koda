@@ -114,6 +114,8 @@ export const MOCK_IMPLEMENTED = {
   'sessions.list': '0.4',
   'sessions.send': '0.4',
   'sessions.clear': '0.4',
+  'sessions.rewind': '0.4',
+  'conversations.fork': '0.4',
   'sessions.events': '0.4',
   'runs.get': '0.4',
   'runs.listActive': '0.4',

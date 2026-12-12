@@ -3,6 +3,7 @@ import { fixtureId, type MockKernel } from '../kernel';
 import type { MockSeedName } from '../seed';
 import type { MockState } from '../state';
 import { createActivityEngine, seededRandom, type ActivityEngine, type SimAgent } from './activity';
+import { MockAmbient } from './ambient';
 import { MockApprovals } from './approvals';
 import { MockLive } from './live';
 import { MockRuns } from './runs';
@@ -38,6 +39,7 @@ export class MockSimulator {
   readonly approvals: MockApprovals;
   readonly usage: MockUsage;
   readonly runs: MockRuns;
+  readonly ambient: MockAmbient;
   readonly status: MockStatus;
   private engine: ActivityEngine | undefined;
 
@@ -55,11 +57,13 @@ export class MockSimulator {
       live: this.live,
       usage: this.usage,
     });
+    this.ambient = new MockAmbient({ kernel, state, live: this.live, runs: this.runs });
     this.status = new MockStatus(
       {
         kernel,
         runs: this.runs,
         approvals: this.approvals,
+        ambient: this.ambient,
         usage: this.usage,
         version: options.version,
       },
@@ -74,7 +78,7 @@ export class MockSimulator {
       agents: () => this.simAgents(),
       port: {
         set: (agentId, live) => this.live.set(agentId, live),
-        driven: (agentId) => this.runs.driven(agentId),
+        driven: (agentId) => this.runs.driven(agentId) || this.ambient.muted(agentId),
       },
       timers: this.options.kernel.timers,
       random: seededRandom(this.options.instance),

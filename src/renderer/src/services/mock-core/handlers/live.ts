@@ -52,7 +52,7 @@ async function* agentsLive(
 
 /** The needs-you rows of the pending approvals (`apr:` keys, L25 §2.4; Q5). */
 function needsYou(ctx: MockContext): NeedsYouItem[] {
-  return ctx.sim.approvals
+  const approvals: NeedsYouItem[] = ctx.sim.approvals
     .list()
     .filter((row) => row.state === 'pending')
     .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt))
@@ -76,6 +76,8 @@ function needsYou(ctx: MockContext): NeedsYouItem[] {
       pendingSince: row.requestedAt,
       expiresAt: row.expiresAt,
     }));
+  // The idle workers the web demo shows waiting come after the real requests.
+  return [...approvals, ...ctx.sim.ambient.needsYou()];
 }
 
 export const liveHandlers: MockHandlers = {

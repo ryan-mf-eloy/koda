@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { EmptyState, ScrollArea, Tabs } from '@/design-system/primitives';
+import { ComingSoon, EmptyState, ScrollArea, Tabs } from '@/design-system/primitives';
 import { Mascot, MascotLoader } from '@/design-system/mascots';
-import { services, useResource } from '@/services';
+import { isUnavailable, services, useResource } from '@/services';
 import { involvesAgent } from '../lib/tasks';
 import { useAgent } from '../store/use-agents';
 import { HomeFilesTab } from './HomeFilesTab';
@@ -74,9 +74,20 @@ export function AgentHomePanel({ agentId, contextUsage, sharedFiles }: AgentHome
       <ScrollArea className="min-h-0 flex-1">
         <div className="p-3">
           {tab === 'home' ? (
-            <HomeOverviewTab agent={agent.data} tasks={agentTasks} contextUsage={contextUsage} />
+            <HomeOverviewTab
+              agent={agent.data}
+              tasks={agentTasks}
+              tasksUnavailable={isUnavailable(tasks)}
+              contextUsage={contextUsage}
+            />
           ) : null}
-          {tab === 'tasks' ? <HomeTasksTab agent={agent.data} tasks={agentTasks} /> : null}
+          {tab === 'tasks' ? (
+            isUnavailable(tasks) ? (
+              <ComingSoon />
+            ) : (
+              <HomeTasksTab agent={agent.data} tasks={agentTasks} />
+            )
+          ) : null}
           {tab === 'files' ? <HomeFilesTab agent={agent.data} sharedFiles={sharedFiles} /> : null}
           {tab === 'settings' ? <HomeSettingsTab agent={agent.data} /> : null}
         </div>

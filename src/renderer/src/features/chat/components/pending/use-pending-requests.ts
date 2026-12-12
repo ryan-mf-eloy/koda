@@ -1,8 +1,9 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Message } from '@/domain';
 import { legacyEntityId, toApprovalCard, useQuery } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
+import { dropHeldAnswer, useAnswerEntries } from '@/shared/lib/deferred-answers';
 import {
   pendingRequests,
   useChatStore,
@@ -38,6 +39,17 @@ export function usePendingRequests(): PendingRequest[] {
     (row) =>
       row.target === 'local' && (row.status === 'unsandboxed' || row.status === 'unavailable'),
   );
+
+  // An approval that expired or was answered elsewhere while our answer waited for the undo
+  // window: forget the answer, so the card shows what the Core has (never answer a closed request).
+  const held = useAnswerEntries();
+  useEffect(() => {
+    if (!approvals.data || approvals.refetching) return;
+    const open = new Set<string>(approvals.data.items.map((approval) => approval.id));
+    for (const [key, entry] of Object.entries(held)) {
+      if (key.startsWith('apr_') && entry.phase === 'held' && !open.has(key)) dropHeldAnswer(key);
+    }
+  }, [approvals.data, approvals.refetching, held]);
 
   return useMemo(() => {
     const cards = approvals.data?.items.map((approval): PendingApproval => {

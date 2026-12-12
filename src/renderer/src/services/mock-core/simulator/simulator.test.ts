@@ -307,3 +307,177 @@ describe('mock Core simulator: fixtures', () => {
     expect(SETTLE_MS).toBe(2_400);
   });
 });
+
+describe('mock Core simulator: the idle workers of the web demo (status bar, L22 §3.2)', () => {
+  it('reports the agents the data marks as busy as running, with a run id and a start', async () => {
+    const mock = core();
+    const snapshot = await mock.client.status.snapshot({});
+    // Two fixture agents are busy by nature (working, thinking): the demo is lively as before.
+    expect(snapshot.runningAgents).toBe(2);
+    expect(snapshot.running).toHaveLength(2);
+    for (const row of snapshot.running) {
+      expect(Date.parse(row.startedAt)).toBeLessThan(Date.now() + 1);
+      expect(row.conversationId).toMatch(/^cnv_/);
+    }
+  });
+
+  it('an empty workspace has no worker', async () => {
+    const mock = core('live=off&seed=empty');
+    expect((await mock.client.status.snapshot({})).runningAgents).toBe(0);
+  });
+
+  it('a real run of the agent replaces its idle row instead of counting twice', async () => {
+    const mock = core();
+    const before = await mock.client.status.snapshot({});
+    const nova = before.running.map((row) => row.agentId);
+    await send(mock, 'fixture:longReply');
+    await vi.advanceTimersByTimeAsync(3_000);
+    const after = await mock.client.status.snapshot({});
+    expect(after.runningAgents).toBe(new Set([...nova, fixtureId('agt', 'nova')]).size);
+    expect(after.running.filter((row) => row.agentId === fixtureId('agt', 'nova'))).toHaveLength(1);
+  });
+
+  it('runs.stop rests an idle worker, and runs.retry (the Undo) sends it back to work', async () => {
+    const mock = core();
+    const before = await mock.client.status.snapshot({});
+    const row = before.running[0];
+    if (!row) throw new Error('no worker');
+    await mock.client.runs.stop({ runId: row.runId });
+    const stopped = await mock.client.status.snapshot({});
+    expect(stopped.running.some((item) => item.runId === row.runId)).toBe(false);
+    expect(stopped.runningAgents).toBe(before.runningAgents - 1);
+    await mock.client.runs.retry({ runId: row.runId });
+    // The live state is coalesced to one item per 250 ms.
+    await vi.advanceTimersByTimeAsync(300);
+    const resumed = await mock.client.status.snapshot({});
+    expect(resumed.running.some((item) => item.runId === row.runId)).toBe(true);
+  });
+
+  it('status.watch patches the running list when a worker stops', async () => {
+    const mock = core();
+    const row = (await mock.client.status.snapshot({})).running[0];
+    if (!row) throw new Error('no worker');
+    const items = await collect(
+      (signal) =>
+        mock.client.status.watch({ clientId: 'c1', visible: true, focused: true }, { signal }),
+      3_000,
+      async () => {
+        await mock.client.runs.stop({ runId: row.runId });
+      },
+    );
+    const patched = items.flatMap((item) => ('patch' in item ? [item.patch] : []));
+    expect(patched.some((patch) => patch.runningAgents === 1)).toBe(true);
+  });
+
+  it('the idle simulator leaves a stopped worker alone while it rests', async () => {
+    const mock = core('live=on');
+    const row = (await mock.client.status.snapshot({})).running[0];
+    if (!row) throw new Error('no worker');
+    await mock.client.runs.stop({ runId: row.runId });
+    await vi.advanceTimersByTimeAsync(60_000);
+    const snapshot = await mock.client.status.snapshot({});
+    expect(snapshot.running.some((item) => item.runId === row.runId)).toBe(false);
+  });
+});
+
+describe('mock Core simulator: fork and rewind (L06 §5.6)', () => {
+  const dmSage = fixtureId('cnv', 'dm-sage');
+
+  async function conversation(mock: MockCore, text = 'fixture:textReply') {
+    await send(mock, text, dmSage);
+    await vi.advanceTimersByTimeAsync(30_000);
+    return (await mock.client.messages.list({ conversationId: dmSage })).items;
+  }
+
+  it('conversations.fork copies the history up to the message into a new conversation', async () => {
+    const mock = core();
+    const items = await conversation(mock);
+    const point = items.at(-1);
+    if (!point) throw new Error('no message');
+    const forked = await mock.client.conversations.fork({
+      fromMessageId: point.id,
+      idempotencyKey: key(),
+    });
+    expect(forked.value).toMatchObject({ origin: 'fork', parentConversationId: dmSage });
+    expect(forked.value.title).toMatch(/\(fork\)$/);
+    const copy = await mock.client.messages.list({ conversationId: forked.value.id });
+    // The copies are new messages with the same words, then a forked-from notice.
+    const texts = (list: typeof items) =>
+      list.flatMap((m) => m.blocks.flatMap((b) => (b.type === 'text' ? [b.markdown] : [])));
+    expect(texts(copy.items.slice(0, -1))).toEqual(texts(items));
+    expect(copy.items.every((m) => !items.some((o) => o.id === m.id))).toBe(true);
+    expect(copy.items.at(-1)?.notice).toMatchObject({ kind: 'run', key: 'run.notice.forked_from' });
+    // The source is untouched, and the fork shows up in the list.
+    expect((await mock.client.messages.list({ conversationId: dmSage })).items).toHaveLength(
+      items.length,
+    );
+    const listed = await mock.client.conversations.list({});
+    expect(listed.items.some((c) => c.id === forked.value.id)).toBe(true);
+  });
+
+  it('conversations.fork refuses an unknown message and a deleted one', async () => {
+    const mock = core();
+    const items = await conversation(mock);
+    expect(
+      (
+        await failure(
+          mock.client.conversations.fork({ fromMessageId: fixtureId('msg', 'nowhere') }),
+        )
+      ).code,
+    ).toBe('message.not_found');
+    const target = items.at(-1);
+    if (!target) throw new Error('no message');
+    await mock.client.messages.delete({ messageId: target.id });
+    expect((await failure(mock.client.conversations.fork({ fromMessageId: target.id }))).code).toBe(
+      'fork.invalid_point',
+    );
+  });
+
+  it('sessions.rewind folds the messages from the target on, opens a session and returns its text', async () => {
+    const mock = core();
+    const items = await conversation(mock, 'fixture:textReply');
+    const before = items.length;
+    const user = items.filter((m) => m.author.kind === 'user').at(-1);
+    if (!user) throw new Error('no user message');
+    const out = await mock.client.sessions.rewind({
+      conversationId: dmSage,
+      toMessageId: user.id,
+      files: 'keep',
+      idempotencyKey: key(),
+    });
+    expect(out.value.composerText).toBe('fixture:textReply');
+    const after = await mock.client.messages.list({ conversationId: dmSage });
+    expect(after.items.length).toBe(before - 2);
+    expect(after.items.some((m) => m.id === user.id)).toBe(false);
+    expect(after.asOf.sessionId).toBe(out.value.sessionId);
+    const sessions = await mock.client.sessions.list({ conversationId: dmSage });
+    expect(sessions).toHaveLength(2);
+    // What was set aside is still found by search.
+    const hits = await mock.client.messages.search({ conversationId: dmSage, q: 'fixture:text' });
+    expect(hits.items.length).toBeGreaterThan(0);
+  });
+
+  it('sessions.rewind refuses an agent message, a busy conversation and a file restore', async () => {
+    const mock = core();
+    const items = await conversation(mock);
+    const agent = items.find((m) => m.author.kind === 'agent');
+    const user = items.filter((m) => m.author.kind === 'user').at(-1);
+    if (!agent || !user) throw new Error('no messages');
+    const base = { conversationId: dmSage, files: 'keep' as const };
+    expect(
+      (await failure(mock.client.sessions.rewind({ ...base, toMessageId: agent.id }))).code,
+    ).toBe('rewind.invalid_point');
+    expect(
+      (
+        await failure(
+          mock.client.sessions.rewind({ ...base, toMessageId: user.id, files: 'restore' }),
+        )
+      ).code,
+    ).toBe('rewind.no_checkpoint');
+    await send(mock, 'fixture:longReply', dmSage);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(
+      (await failure(mock.client.sessions.rewind({ ...base, toMessageId: user.id }))).code,
+    ).toBe('conversation.busy');
+  });
+});

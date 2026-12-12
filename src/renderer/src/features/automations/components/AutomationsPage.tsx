@@ -2,7 +2,15 @@ import { Plus, Workflow } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import type { Automation } from '@/domain';
-import { Button, EmptyState, Page, PageBody, PageHeader, Tabs } from '@/design-system/primitives';
+import {
+  Button,
+  ComingSoon,
+  EmptyState,
+  Page,
+  PageBody,
+  PageHeader,
+  Tabs,
+} from '@/design-system/primitives';
 import { listItem, stagger, useVariants } from '@/design-system/motion';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { upcomingRuns } from '../lib/upcoming';
@@ -30,7 +38,7 @@ const tabs: AutomationsTab[] = ['all', 'scheduled', 'event', 'paused'];
 /** `/automations` — stats, upcoming runs and every automation as a row. */
 export function AutomationsPage() {
   const { t } = useTranslation('automations');
-  const { ready, agents, agentMap } = useAutomationsData();
+  const { ready, unavailable, agents, agentMap } = useAutomationsData();
   const automations = useAutomationsStore((state) => state.automations);
   const extras = useAutomationsStore((state) => state.extras);
   const tab = useAutomationsView((state) => state.tab);
@@ -42,6 +50,15 @@ export function AutomationsPage() {
   const item = useVariants(listItem);
 
   usePageTab({ title: t('title'), icon: <Workflow strokeWidth={1.75} /> });
+
+  if (unavailable) {
+    return (
+      <Page>
+        <PageHeader title={t('title')} icon={<Workflow strokeWidth={1.75} />} />
+        <ComingSoon fill />
+      </Page>
+    );
+  }
 
   const visible = automations.filter(inTab[tab]);
   const empty = ready && automations.length === 0;
