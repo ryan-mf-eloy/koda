@@ -213,9 +213,34 @@ describe('render_block (L08 §5.10, §5.11)', () => {
       ),
     ).toEqual(['network']);
     expect(spec.classes(parse(chart([1, 2, 3])))).toEqual([]);
+    // A local source is a file read (adv-m3 tools #19): class read, decided like read_file.
     expect(
       spec.classes(parse({ block: { type: 'images', images: [{ source: 'shot.png', alt: '' }] } })),
-    ).toEqual([]);
+    ).toEqual(['read']);
+    expect(spec.classes(parse({ block: { type: 'file', source: '/proj/.env' } }))).toEqual([
+      'read',
+    ]);
+  });
+
+  it('adv-m3 tools #19: local sources resolve through the scope; a blob of another session is refused', async () => {
+    const resolved: string[] = [];
+    const allowlist = createMediaAllowlist(t.db);
+    const media = createBlockMedia({
+      guarded,
+      allowlist,
+      blobs,
+      workspace: () => workspace,
+      resolve: (source) => {
+        resolved.push(source);
+        return Promise.resolve(`/proj/${source}`);
+      },
+      blobOfSession: () => false,
+    });
+    const ctx = fakeCtx();
+    await media.file('shot.png', ctx);
+    expect(resolved).toEqual(['shot.png']);
+    const blob = `blb_${'a'.repeat(64)}`;
+    await expect(media.localImage(blob, ctx)).rejects.toMatchObject({ code: 'tool.invalid_block' });
   });
 
   it('link previews resolve only for allow-listed hosts; other links keep the bare URL', async () => {

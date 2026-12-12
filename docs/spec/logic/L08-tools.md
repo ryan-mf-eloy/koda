@@ -965,6 +965,13 @@ Rules for remote resources (link previews, `og:image`, images, favicons), aligne
   `<host>`", "Show preview"); no Core request is made until the person clicks.
 - The renderer never loads a remote URL (L03).
 
+Local sources (adv-m3 tools #19): a block that names a local path (an image, a card image, a file)
+gets class `read`, so the decision applies the path rules and the sensitive-name check as for
+`read_file`; the path is resolved like `read_file`'s (against the working root, through L09 §5.9
+steps 1–3). A `blb_` source is accepted only for a blob a call of the same session stored. Stored
+images are not counted against a quota at M3 (blobs have no per-session quota yet; each image is
+capped at 10 MB).
+
 `BlockAction.href` must be an app route matching the router table or an `https:`/`http:` URL; any
 other scheme is rejected with `tool.invalid_href`. `BlockVisual.agentId` must exist. Validation
 failures return `tool.invalid_block` with the path of the bad field.

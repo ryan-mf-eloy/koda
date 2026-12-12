@@ -37,6 +37,13 @@ export interface BlockMediaDeps {
   blobs: Pick<Blobs, 'put' | 'info' | 'resolve' | 'addRef'>;
   /** The run's workspace (its working root, L08 §5.10). */
   workspace: (ctx: ToolCtx) => Pick<Workspace, 'read'>;
+  /**
+   * A local source resolved as `read_file` resolves it (adv-m3 tools #19): against the working
+   * root, through G's path step (scope, denylist). Absent in tests that pass absolute paths.
+   */
+  resolve?: (source: string, ctx: ToolCtx) => Promise<string>;
+  /** A `blb_` source is shown only when a call of this session owns the blob (#19). */
+  blobOfSession?: (blobId: string, sessionId: string) => boolean;
 }
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -74,6 +81,9 @@ export function createBlockMedia(deps: BlockMediaDeps): BlockMedia {
     return { blobId: id, ...imageSize(bytes) };
   }
 
+  const local = (source: string, ctx: ToolCtx) =>
+    deps.resolve ? deps.resolve(source, ctx) : Promise.resolve(source);
+
   async function remoteImage(url: string, ctx: ToolCtx): Promise<StoredImage | null> {
     // L09 §5.15 effect 6: no automatic remote image in a tainted session, allow-listed or not.
     if (ctx.taint === 'tainted' || !deps.allowlist.allows(new URL(url))) return null;
@@ -90,6 +100,9 @@ export function createBlockMedia(deps: BlockMediaDeps): BlockMedia {
 
   async function localImage(source: string, ctx: ToolCtx): Promise<StoredImage> {
     if (source.startsWith('blb_')) {
+      if (deps.blobOfSession && !deps.blobOfSession(source, ctx.sessionId)) {
+        throw new KodaError('tool.invalid_block', { detail: 'blob' });
+      }
       const info = deps.blobs.info(source);
       if (info?.status !== 'ok' || !info.mime.startsWith('image/'))
         throw new KodaError('tool.invalid_block', { detail: 'blob' });
@@ -98,7 +111,7 @@ export function createBlockMedia(deps: BlockMediaDeps): BlockMedia {
       return { blobId: source, width: 0, height: 0 };
     }
     if (source.startsWith('art_')) throw new KodaError('tool.unavailable', { detail: 'artifacts' });
-    const file = await deps.workspace(ctx).read(source);
+    const file = await deps.workspace(ctx).read(await local(source, ctx));
     if (!file) throw new KodaError('tool.invalid_block', { detail: 'not found' });
     if (file.bytes.byteLength > MAX_IMAGE_BYTES) throw new KodaError('tool.invalid_block');
     return store(file.bytes, ctx);
@@ -106,7 +119,7 @@ export function createBlockMedia(deps: BlockMediaDeps): BlockMedia {
 
   async function file(source: string, ctx: ToolCtx): Promise<FileFacts> {
     if (source.startsWith('art_')) throw new KodaError('tool.unavailable', { detail: 'artifacts' });
-    const found = await deps.workspace(ctx).read(source);
+    const found = await deps.workspace(ctx).read(await local(source, ctx));
     if (!found) throw new KodaError('tool.invalid_block', { detail: 'not found' });
     const name = baseName(source);
     return { name, sizeBytes: found.bytes.byteLength, mime: mimeOfName(name) };

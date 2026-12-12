@@ -18,6 +18,7 @@ import {
   type AnyToolSpec,
   type NativeToolSpec,
   type SessionEventSink,
+  type ToolScope,
 } from '../../tools';
 import {
   allListeners,
@@ -50,8 +51,8 @@ export function webTools(
     events: SessionEventSink;
     spawner: StreamingSpawner;
     sandbox: Workspace['capabilities']['sandbox'];
-    /** The run's workspace during a call (set by the adapter). */
-    workspaces: Map<string, Workspace>;
+    /** The scope of a running call, by step id (set by the adapter). */
+    workspaces: Map<string, ToolScope>;
   },
 ): {
   guarded: GuardedFetch & { close(): void };
@@ -91,6 +92,18 @@ export function webTools(
       return [DEFAULT_LISTEN.port, ...own.map((s) => s.port)];
     },
   };
+  const scopeOf = (stepId: string): ToolScope => {
+    const scope = deps.workspaces.get(stepId);
+    if (!scope) throw new KodaError('core.internal', { detail: 'no scope for the call' });
+    return scope;
+  };
+  // A blob a call of the session stored (its tool results and render_block images).
+  const blobOfSession = k.db.conn
+    .prepare(
+      `select 1 from blob_refs r join tool_calls c on c.step_id = r.owner_id
+        where r.blob_id = ? and r.owner_kind = 'tool_result' and c.session_id = ? limit 1`,
+    )
+    .pluck();
   const network = k.ports.network ?? {};
   const allowlist = createMediaAllowlist(k.db);
   const guarded = createSystemGuardedFetch({
@@ -105,11 +118,10 @@ export function webTools(
     guarded,
     allowlist,
     blobs: deps.storage.blobs,
-    workspace: (ctx) => {
-      const ws = deps.workspaces.get(ctx.runId);
-      if (!ws) throw new KodaError('core.internal', { detail: 'no workspace for the run' });
-      return ws;
-    },
+    workspace: (ctx) => scopeOf(ctx.stepId).workspace,
+    // Local sources resolve like `read_file` (working root, G's path step; adv-m3 tools #19).
+    resolve: async (source, ctx) => (await scopeOf(ctx.stepId).resolvePath(source, 'read')).real,
+    blobOfSession: (blobId, sessionId) => blobOfSession.get(blobId, sessionId) !== undefined,
   });
   const previews = createLinkPreviews({ guarded, allowlist, media });
   const agentExists = k.db.conn.prepare('select 1 from agents where id = ?').pluck();
