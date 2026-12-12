@@ -6,9 +6,10 @@ import { getDataLayer } from './data/runtime';
 const READY_MS = 5_000;
 
 /**
- * `media.allowOnce` (L03 §3): a token for one remote URL, served through `koda-img`. It answers
- * `{ token }`, not a `CommandResult`, so it does not go through the command runner (which would
- * read a change sequence out of it); the failure shows the same toast every command's does.
+ * `media.allowOnce` (L03 §3): a token for one remote URL, served through `koda-img`. It answers a
+ * `CommandResult` whose value is `{ token }`; it is called directly (not through the command
+ * runner) because the token is the answer the click waits for; the failure shows the same toast
+ * every command's does.
  * A token is sensitive in effect: it is kept in memory, never persisted or logged.
  */
 export async function allowRemoteImageOnce(url: string): Promise<string> {
@@ -19,8 +20,8 @@ export async function allowRemoteImageOnce(url: string): Promise<string> {
     throw error;
   }
   try {
-    const { token } = await layer.transport.client.media.allowOnce({ url });
-    return token;
+    const { value } = await layer.transport.client.media.allowOnce({ url });
+    return value.token;
   } catch (caught) {
     const error = toKodaError(caught);
     commandFeedback().toast(error.messageRef);

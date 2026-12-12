@@ -1,7 +1,7 @@
 import { oc } from '@orpc/contract';
 import * as z from 'zod';
 import type { ProcedureMeta } from '../procedure-meta';
-import { commandInput, OkResultSchema } from './feed';
+import { commandInput, commandResult, OkResultSchema } from './feed';
 
 /**
  * Remote images (L03 §3, §5.10): no remote URL is ever loaded by the renderer; a placeholder
@@ -16,10 +16,13 @@ const RemoteUrl = z.string().min(1).max(2_048);
 
 /** `media.allowOnce` — errors: `net.blocked_scheme`, `rpc.invalid_input`. */
 export const AllowOnceInputSchema = commandInput({ url: RemoteUrl });
-export const AllowOnceOutputSchema = z.object({
-  /** Opaque, single URL, valid 10 min (L03 §3). */
-  token: z.string().min(16).max(128),
-});
+/**
+ * The command result every command returns (L00 §4.3): `value.token` is opaque, single URL, valid
+ * 10 min (L03 §3); `changeSeq` is the feed head (the token is in memory: nothing is written).
+ */
+export const AllowOnceOutputSchema = commandResult(
+  z.object({ token: z.string().min(16).max(128) }),
+);
 export const allowOnce = oc.input(AllowOnceInputSchema).output(AllowOnceOutputSchema);
 
 /** `media.addHost` — errors: `rpc.invalid_input`. A lowercase host name (punycode for IDN). */

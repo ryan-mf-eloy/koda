@@ -36,8 +36,10 @@ for (const leg of LEGS) {
 
     it('media.allowOnce gives a token for an http(s) URL and refuses other schemes', async (ctx) => {
       if (!ready().inScope('media.allowOnce')) ctx.skip();
-      const { token } = await client().media.allowOnce({ url: 'https://img.example/cat.png' });
-      expect(token.length).toBeGreaterThanOrEqual(16);
+      const result = await client().media.allowOnce({ url: 'https://img.example/cat.png' });
+      // A command result like every command's (renderer fixer's request).
+      expect(result.changeSeq).toBeGreaterThanOrEqual(0);
+      expect(result.value.token.length).toBeGreaterThanOrEqual(16);
       expect(await codeOf(client().media.allowOnce({ url: 'javascript:alert(1)' }))).toBe(
         'net.blocked_scheme',
       );

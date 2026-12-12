@@ -10,7 +10,8 @@ import type { Kernel } from './types';
  */
 export function mediaFacade(k: Pick<Kernel, 'feed'>, media: Media): MediaFacade {
   return {
-    allowOnce: (input) => media.allowOnce(input),
+    // A command result like every command's (renderer fixer's request); nothing is written.
+    allowOnce: (input) => ({ value: media.allowOnce(input), changeSeq: k.feed.head() }),
     addHost: (input) =>
       media.addHost(input, (tx) =>
         k.feed.append(tx, [{ topic: 'settings', entityId: 'media.allowlist', op: 'upsert' }]),
