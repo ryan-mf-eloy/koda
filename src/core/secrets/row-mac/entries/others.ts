@@ -1,12 +1,12 @@
+import { TOOL_CLASSES } from '@koda/contracts/entities/tool';
 import { SETTINGS_REGISTRY, isSettingKey } from '@koda/contracts/settings';
+import { narrowerList, narrowerSetting } from './sets';
 import type { CoveredEntry, CoveredValue, Row } from '../types';
 import {
   byOrder,
   defaultEntry,
   fewerEntries,
   grantEntry,
-  higherNumber,
-  lowerNumber,
 } from './helpers';
 
 /**
@@ -66,7 +66,12 @@ function classList(value: CoveredValue): string[] | null {
   if (typeof value !== 'string') return null;
   try {
     const parsed: unknown = JSON.parse(value);
-    return Array.isArray(parsed) && parsed.every((c) => typeof c === 'string') ? parsed : null;
+    // Only catalogue classes count (L00 §4.9): an unknown name neither narrows nor is kept.
+    return Array.isArray(parsed) &&
+      parsed.length <= TOOL_CLASSES.length &&
+      parsed.every((c) => typeof c === 'string' && (TOOL_CLASSES as readonly string[]).includes(c))
+      ? (parsed as string[])
+      : null;
   } catch {
     return null;
   }
@@ -81,10 +86,12 @@ const toolsBase = defaultEntry({
   defaults: { classes_override: null, enabled: 1 },
   narrower(column, a, b) {
     if (column === 'enabled') return lowerFlag(a, b);
-    // More effective classes allow less: the override that names more classes.
-    const la = classList(a)?.length ?? -1;
-    const lb = classList(b)?.length ?? -1;
-    return lb > la ? b : a;
+    // More effective classes allow less: compared as sets, the union narrows (adv-m3 tools #1,
+    // #23). `null` (no override) is the widest; a malformed list never wins.
+    const valid = (list: unknown[]) => classList(JSON.stringify(list)) !== null;
+    if (a === null) return classList(b) !== null ? b : a;
+    if (b === null) return a;
+    return narrowerList('more', a, b, valid);
   },
 });
 
@@ -107,34 +114,7 @@ export const toolDefinitionsEntry: CoveredEntry = {
   },
 };
 
-function parseJson(value: CoveredValue): unknown {
-  try {
-    return typeof value === 'string' ? (JSON.parse(value) as unknown) : value;
-  } catch {
-    return undefined;
-  }
-}
-
-/** The narrower of two stored JSON values of a `guardrails.*` key (L09 §2.5). */
-export function narrowerSetting(key: string, a: CoveredValue, b: CoveredValue): CoveredValue {
-  if (!isSettingKey(key)) return a;
-  const def = SETTINGS_REGISTRY[key] as { covered?: { narrower: string } };
-  const direction = def.covered?.narrower;
-  const va = parseJson(a);
-  const vb = parseJson(b);
-  if (direction === 'lower' || direction === 'higher') {
-    if (typeof va !== 'number') return b;
-    if (typeof vb !== 'number') return a;
-    return direction === 'lower' ? lowerNumber(a, b) : higherNumber(a, b);
-  }
-  const la = Array.isArray(va) ? va.length : -1;
-  const lb = Array.isArray(vb) ? vb.length : -1;
-  if (la < 0) return b;
-  if (lb < 0) return a;
-  if (direction === 'longer-list') return lb > la ? b : a;
-  if (direction === 'shorter-list') return lb < la ? b : a;
-  return a;
-}
+export { narrowerSetting };
 
 function settingDefault(key: string): CoveredValue {
   if (!isSettingKey(key)) return null;

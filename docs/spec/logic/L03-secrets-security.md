@@ -928,7 +928,14 @@ may hold the default as a seeded row or by the row's absence); `kind = 'grant'` 
 by existing. `narrower(column, a, b)` returns the value that allows less (owner-defined order: mode
 `plan` < `ask` < `auto-edit` < `full-access`, a flag 0 before 1, `ask_first` 1 before 0,
 `reply_in_place` 0 before 1, a lower budget limit, kill switch engaged, `allow_unsandboxed` 0, an
-`ack_at` of NULL, a longer denylist, a tool disabled, more effective tool classes).
+`ack_at` of NULL, a longer denylist, a tool disabled, more effective tool classes). Lists are
+compared as **sets**, never by length (adv-m3 tools #1): the narrower of two deny lists
+(`guardrails.denylistExtra`) and of two tool-class overrides is their union, the narrower of two
+allow lists (`guardrails.sandboxReadExtra`, `external_runtime_acks`) their intersection. Every value
+is first parsed with its column's schema (a `guardrails.*` value with the setting's own Zod schema,
+a flag as 0 or 1, a limit as a finite number, a class list against the catalogue); a value that
+does not parse never wins, and a union the schema refuses (too many entries) keeps the stored side.
+So an overlay row, a found row or a default can only narrow, whoever wrote it.
 
 | Table / rows                                       | Owner              | Kind      | Reset action (sealing step of seed, import, foreign restore and vault reset; a row found unsigned or failing, item 2)                                                                                                                                                   |
 | -------------------------------------------------- | ------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
