@@ -222,7 +222,9 @@ export function consentingPolicy(
       refuseLockedGrant(signing, input.allowCrossing === true);
       const out = await facade.setFallback(input, context);
       await signConsent(k, signing, 'model_defaults', '1');
-      return out;
+      // The answer is read again once the consent is signed: decisions read it verified
+      // (adv-m3 tools #2), so the value written before signing would read as withheld.
+      return { ...out, value: await facade.defaults({}, context) };
     },
   };
 }
