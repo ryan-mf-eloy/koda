@@ -5,10 +5,18 @@ import { useTranslation } from 'react-i18next';
 import { AgentAvatar } from '@/design-system/mascots';
 import { fadeUp, useVariants } from '@/design-system/motion';
 import { Button, IconButton } from '@/design-system/primitives';
+import { useAnswerEntries } from '@/shared/lib/deferred-answers';
 import { useReducedMotion } from '@/shared/preferences';
 import { formatDuration } from '@/shared/lib/format';
 import { useNow } from '@/shared/live';
-import { answerDecision, canAnswer, revealMessage, submitForm } from '../model';
+import {
+  answerDecision,
+  canAnswer,
+  canUndo,
+  deferDecision,
+  revealMessage,
+  submitForm,
+} from '../model';
 import { DecisionBlock, FormBlock } from '../blocks';
 import { useChat } from '../chat-context';
 import { composerInputId } from '../composer/Composer';
@@ -28,11 +36,12 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
   const reduced = useReducedMotion();
   const variants = useVariants(fadeUp);
   const all = usePendingRequests();
-  // Answered here: gone at once, before the Core's own list and the transcript catch up.
-  const [answered, setAnswered] = useState<string[]>([]);
+  // An answer on its way (sent or sending) leaves the card; one still inside the undo window stays,
+  // answered, with its Undo, until it goes to the Core.
+  const answers = useAnswerEntries();
   const pending = useMemo(
-    () => all.filter((item) => !answered.includes(item.key)),
-    [all, answered],
+    () => all.filter((item) => (answers[item.block.id]?.phase ?? 'held') === 'held'),
+    [all, answers],
   );
   const [cursor, setCursor] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
@@ -40,14 +49,10 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
   const current = pending[index];
   const local = useRef<HTMLDivElement | null>(null);
 
-  const done = (accepted: boolean) => {
-    if (accepted && current) setAnswered((keys) => [...keys, current.key]);
-    return accepted;
-  };
   const decide = (optionId: string) =>
-    current ? answerDecision(current.block.id, optionId).then(done) : Promise.resolve(false);
+    current ? answerDecision(current.block.id, optionId) : Promise.resolve(false);
   const submit = (values: Parameters<typeof submitForm>[1]) =>
-    current ? submitForm(current.block.id, values).then(done) : Promise.resolve(false);
+    current ? submitForm(current.block.id, values) : Promise.resolve(false);
 
   useEffect(() => {
     const element = local.current;
@@ -66,7 +71,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
       ) {
         event.preventDefault();
         const option = block.options[digit - 1];
-        if (option) void decide(option.id);
+        if (option && !answers[block.id]) deferDecision(block.id, option.id);
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         setCursor(
@@ -94,7 +99,8 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
     else if (ref) ref.current = node;
   };
 
-  const expanded = open === current.key;
+  // A held answer opens the card so its Undo is in reach.
+  const expanded = open === current.key || answers[current.block.id]?.phase === 'held';
   const answerLabel =
     current.block.type === 'form'
       ? t('pending.fillIn', { count: current.block.fields.length })
@@ -171,6 +177,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
             <FormBlock
               block={current.block}
               onSubmit={submit}
+              undoable={canUndo(current.block.id)}
               unavailable={!canAnswer(current.block.id)}
               compact
             />

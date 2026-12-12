@@ -1,7 +1,13 @@
 import { ClipboardList, Lock } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
+import {
+  dropHeldAnswer,
+  holdAnswer,
+  undoHeldAnswer,
+  useAnswerEntry,
+} from '@/shared/lib/deferred-answers';
 import { BlockCard } from '../BlockCard';
 import type { FormBlockData } from '../types';
 import { useBlocksT } from '../use-blocks-t';
@@ -23,9 +29,13 @@ export interface FormBlockProps {
   onChange?: (next: FormBlockData) => void;
   /**
    * Sends the answers to the Core: resolves `true` once it took them (L06 §5.11.1). The values
-   * leave through this call only. A form answered this way cannot be edited (the first answer wins).
+   * leave through this call only. The first answer wins in the Core, so an `undoable` form holds
+   * its answer for the undo window (Edit inside the window cancels the send); one that is not
+   * (a Secure Form, a secret field) sends at once and cannot be edited.
    */
   onSubmit?: (values: Record<string, string | number | boolean | string[]>) => Promise<boolean>;
+  /** True for a form whose answer may wait for the undo window: never one that carries a secret. */
+  undoable?: boolean;
   /** The Core takes no answer for this request yet (an MCP elicitation): the form is shown, not sendable. */
   unavailable?: boolean;
   /** Tighter variant for the request pinned above the composer. */
@@ -47,6 +57,7 @@ export function FormBlock({
   block: input,
   onChange,
   onSubmit,
+  undoable,
   unavailable,
   compact,
 }: FormBlockProps) {
@@ -57,7 +68,16 @@ export function FormBlock({
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const secret = block.fields.some((field) => field.kind === 'secret');
+  // A secret is never held in renderer state: such a form answers at once.
+  const deferred = Boolean(onSubmit) && Boolean(undoable) && !secret;
+  const answer = useAnswerEntry<{ values: FormValues }>(deferred ? block.id : '');
+  const held = answer?.phase === 'held';
   const fieldId = (id: string) => `${block.id}-${id}`;
+
+  // The Core resolved the request while ours waited (another window, an expiry): show that.
+  useEffect(() => {
+    if (block.submitted && held) dropHeldAnswer(block.id);
+  }, [block.id, block.submitted, held]);
 
   const change = (id: string, value: FieldValue) => {
     setValues((current) => ({ ...current, [id]: value }));
@@ -78,7 +98,11 @@ export function FormBlock({
       update({ ...block, submitted: true });
       return;
     }
-    if (sending || unavailable) return;
+    if (sending || unavailable || answer) return;
+    if (deferred) {
+      holdAnswer(block.id, { values }, () => onSubmit(answersOf(values)));
+      return;
+    }
     setSending(true);
     void onSubmit(answersOf(values)).then((accepted) => {
       setSending(false);
@@ -89,14 +113,24 @@ export function FormBlock({
     });
   };
 
-  if (block.submitted || sent) {
+  const edit = () => {
+    if (!onSubmit) {
+      update({ ...block, submitted: false });
+      return;
+    }
+    // Back to the form with what was typed; the answer never left.
+    if (answer && undoHeldAnswer(block.id))
+      setValues((current) => ({ ...current, ...answer.value.values }));
+  };
+
+  if (block.submitted || sent || answer) {
     return (
       <FormSummary
         title={block.title}
         fields={block.fields}
-        values={values}
+        values={answer ? { ...values, ...answer.value.values } : values}
         compact={compact}
-        onEdit={onSubmit ? undefined : () => update({ ...block, submitted: false })}
+        onEdit={onSubmit ? (held ? edit : undefined) : edit}
       />
     );
   }

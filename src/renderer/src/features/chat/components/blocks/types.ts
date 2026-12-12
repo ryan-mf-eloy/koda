@@ -24,6 +24,8 @@ export interface BlockAnswers {
   ) => Promise<boolean>;
   /** False for a request the Core cannot take an answer for yet (an MCP elicitation, L15). */
   canAnswer: (blockId: string) => boolean;
+  /** True when the answer may wait for the undo window; false for a Secure Form (no undo). */
+  undoable: (blockId: string) => boolean;
 }
 
 export type BlockOf<T extends MessageBlockType> = Extract<MessageBlock, { type: T }>;

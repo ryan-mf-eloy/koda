@@ -7,6 +7,7 @@ import { DataLayerProvider } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, type Harness } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
+import { resetAnswers } from '@/shared/lib/deferred-answers';
 import { RightPanelProvider } from '@/shared/layout';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
@@ -20,6 +21,7 @@ let harness: Harness;
 beforeEach(async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   resetChatStore();
+  resetAnswers();
   harness = createHarness({ target: 'web', params: 'live=off' });
   setDataLayerForTests(harness.layer);
 });
@@ -122,6 +124,74 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', () => {
     expect(await screen.findByText('Done: notes.md is written.')).toBeInTheDocument();
     expect(harness.callsTo('approvals.answer').at(-1)?.input).toMatchObject({
       answer: 'allow-once',
+    });
+  });
+
+  describe('Undo after answering an approval (deferred commit, L06 §5.11.1)', () => {
+    async function askApproval() {
+      const box = await open('/chat/dm-sage', 'Sage');
+      await type(box, 'fixture:writeNeedsApproval');
+      await advance(6_000);
+      const card = await screen.findByLabelText(/Sage needs a decision/);
+      fireEvent.click(within(card).getByRole('button', { name: 'Answer' }));
+      return card;
+    }
+
+    it('shows the answer with Undo at once and sends it only when the window closes', async () => {
+      const card = await askApproval();
+      fireEvent.click(await screen.findByRole('button', { name: /Allow once/ }));
+      expect(within(card).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+      expect(harness.callsTo('approvals.answer')).toHaveLength(0);
+      await advance(5_200);
+      expect(harness.callsTo('approvals.answer')).toHaveLength(1);
+      await advance(30_000);
+      expect(await screen.findByText('Done: notes.md is written.')).toBeInTheDocument();
+    });
+
+    it('Undo inside the window sends nothing and gives the card back', async () => {
+      const card = await askApproval();
+      fireEvent.click(await screen.findByRole('button', { name: /Allow once/ }));
+      await advance(1_000);
+      fireEvent.click(within(card).getByRole('button', { name: 'Undo' }));
+      expect(await screen.findByRole('button', { name: /Allow once/ })).toBeInTheDocument();
+      await advance(10_000);
+      expect(harness.callsTo('approvals.answer')).toHaveLength(0);
+      // Still pending in the Core: it can be answered for good afterwards.
+      fireEvent.click(screen.getByRole('button', { name: /Deny/ }));
+      await advance(5_200);
+      expect(harness.callsTo('approvals.answer').at(-1)?.input).toMatchObject({ answer: 'deny' });
+    });
+
+    it('flushes the held answer before the next message is sent', async () => {
+      const card = await askApproval();
+      fireEvent.click(await screen.findByRole('button', { name: /Allow once/ }));
+      expect(within(card).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+      expect(harness.callsTo('approvals.answer')).toHaveLength(0);
+      const sage = await screen.findByRole('textbox', { name: /Message Sage/ });
+      await type(sage, 'next');
+      await advance(100);
+      const order = harness.calls.map((call) => call.path);
+      expect(order.lastIndexOf('approvals.answer')).toBeGreaterThan(-1);
+      expect(order.indexOf('approvals.answer')).toBeLessThan(order.lastIndexOf('sessions.send'));
+    });
+
+    it('shows the real state when another window answered during the window', async () => {
+      const card = await askApproval();
+      fireEvent.click(await screen.findByRole('button', { name: /Allow once/ }));
+      expect(within(card).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+      const pending = await harness.client.approvals.list({ state: 'pending' });
+      const approval = pending.items[0];
+      if (!approval) throw new Error('no approval');
+      // The other window answers first: the first answer wins.
+      await harness.client.approvals.answer({ approvalId: approval.id, answer: 'deny' });
+      await advance(6_500);
+      // Ours was forgotten, never sent: the Core has the other window's answer only.
+      const answers = harness
+        .callsTo('approvals.answer')
+        .filter((call) => call.path === 'approvals.answer');
+      expect(answers).toHaveLength(1);
+      expect(answers[0]?.input).toMatchObject({ answer: 'deny' });
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
     });
   });
 

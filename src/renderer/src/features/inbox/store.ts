@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { InboxItem } from '@/domain';
 import { runCommand } from '@/services';
+import { holdAnswer, undoHeldAnswer } from '@/shared/lib/deferred-answers';
 import { matchesFilter, setRead, type InboxFilter } from './lib/inbox-logic';
 
 export type DecisionChoice = 'approve' | 'deny';
@@ -65,25 +66,35 @@ export const useInboxStore = create<InboxState>()((set) => ({
     }));
     const approvalId = approvalOf(id);
     if (!approvalId) return;
-    // The first answer wins in the Core, so a decision about an approval is final: no undo, and a
-    // refusal (already answered, expired…) puts the item back as it was.
-    void runCommand('approvals.answer', {
-      approvalId: approvalId as `apr_${string}`,
-      answer: choice === 'approve' ? 'allow-once' : 'deny',
-    }).catch(() => {
-      set((state) => {
-        const decisions = { ...state.decisions };
-        delete decisions[id];
-        return { decisions, items: setRead(state.items, [id], false) };
-      });
-    });
+    // The first answer wins in the Core, so the answer waits for the undo window and is sent when
+    // it closes (or when the person leaves, `flushHeldAnswers`). A refusal (answered elsewhere,
+    // expired…) puts the item back as it was.
+    holdAnswer(id, { choice }, () =>
+      runCommand('approvals.answer', {
+        approvalId: approvalId as `apr_${string}`,
+        answer: choice === 'approve' ? 'allow-once' : 'deny',
+      }).then(
+        () => true,
+        () => {
+          set((state) => {
+            const decisions = { ...state.decisions };
+            delete decisions[id];
+            return { decisions, items: setRead(state.items, [id], false) };
+          });
+          return false;
+        },
+      ),
+    );
   },
-  undoDecision: (id) =>
+  undoDecision: (id) => {
+    // An answer already sent to the Core is final: only a held one can be taken back.
+    if (approvalOf(id) && !undoHeldAnswer(id)) return;
     set((state) => {
       const decisions = { ...state.decisions };
       delete decisions[id];
       return { decisions, items: setRead(state.items, [id], false) };
-    }),
+    });
+  },
 }));
 
 /** Test helper: back to the unseeded state. */

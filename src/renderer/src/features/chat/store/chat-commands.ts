@@ -1,5 +1,6 @@
 import type { AutoCompactSetting, ComposerSettings } from '@/domain';
 import { KODA_TARGET, coreEntityId, coreModelId, errorCode, runCommand } from '@/services';
+import { flushHeldAnswers } from '@/shared/lib/deferred-answers';
 import { useChatStore } from './chat-store';
 import type { Delivery, OutgoingMessage } from './chat-types';
 
@@ -46,6 +47,8 @@ export function sendMessage(
   delivery: Delivery = 'queue',
 ): Promise<Sent | undefined> {
   return attempt(async () => {
+    // An answer still inside its undo window goes first: the message may depend on it (§5.11.1).
+    await flushHeldAnswers();
     const bringIn = (outgoing.bringIn ?? []).map((agent) => coreEntityId('agt', agent));
     const sent = await runCommand('sessions.send', {
       conversationId: conversation(id),

@@ -1,12 +1,17 @@
 import type { Agent, Message } from '@/domain';
 import { cn } from '@/shared/lib/cn';
-import { answerDecision, canAnswer, submitForm } from '../model';
+import { answerDecision, canAnswer, canUndo, submitForm } from '../model';
 import { BlockRenderer, type BlockAnswers } from '../blocks';
 import { useChat } from '../chat-context';
 import { StreamingText } from './StreamingText';
 
 /** Decisions and forms in the transcript answer through the Core, as the pending card does. */
-const answers: BlockAnswers = { decide: answerDecision, submit: submitForm, canAnswer };
+const answers: BlockAnswers = {
+  decide: answerDecision,
+  submit: submitForm,
+  canAnswer,
+  undoable: canUndo,
+};
 
 export interface AgentBlocksProps {
   message: Message;

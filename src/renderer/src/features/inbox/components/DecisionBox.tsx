@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Kbd } from '@/design-system/primitives';
 import type { InboxItem } from '@/domain';
 import { cn } from '@/shared/lib/cn';
-import { approvalOf, useInboxStore, type DecisionChoice } from '../store';
+import { useInboxStore, type DecisionChoice } from '../store';
 import { DecisionAnswered } from './DecisionAnswered';
 
 export interface DecisionBoxProps {
@@ -25,8 +25,8 @@ export function DecisionBox({ item }: DecisionBoxProps) {
       <DecisionAnswered
         key={choice}
         choice={choice}
-        // An answered approval is final in the Core (L09 §5.8), so it has no Undo.
-        onUndo={approvalOf(item.id) ? undefined : () => undo(item.id)}
+        // An approval answer waits for the undo window before it goes to the Core (L09 §5.8).
+        onUndo={() => undo(item.id)}
       />
     );
 
