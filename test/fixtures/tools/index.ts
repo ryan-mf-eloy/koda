@@ -56,6 +56,13 @@ export const FIXTURE_TOOLS: readonly FixtureTool[] = [
     behaviour: { kind: 'sleep', ms: 60_000 },
   },
   {
+    name: 'fixture_send_slow',
+    description: 'Fixture send tool that sleeps past its timeout (outcome unknown, L06 AC 50).',
+    classes: ['send'],
+    inputSchema: anyInput,
+    behaviour: { kind: 'sleep', ms: 60_000 },
+  },
+  {
     name: 'fixture_fail',
     description: 'Fixture tool that always fails.',
     classes: ['read'],

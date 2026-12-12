@@ -42,3 +42,4 @@ export {
   type WorkItem,
 } from './meta/view';
 export { specFromFixture, type FixtureToolData } from './meta/fixture';
+export { FIXTURE_TOOL_DATA } from './meta/fixture-tools';
