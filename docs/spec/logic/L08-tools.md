@@ -1083,6 +1083,12 @@ untrusted repository `run_hooks = true` fails `code.untrusted` (L20).
   process calls go to `unknown`; process calls Koda terminated tell the model they may have partly
   run; `tool.started` of the three sets is a durable write (§4.1).
 - No tool can widen its own permissions (§5.10).
+- **Residual (Windows, until M11 release hardening).** Node offers no Job Object without a native
+  addon, so at M3 a Windows child is not in a Job Object with `KILL_ON_JOB_CLOSE`: a stop kills
+  the tree with `taskkill /PID <pid> /T /F`, but after a Core crash an orphaned tree is not
+  reaped (the process registry has no start time to match on Windows and never signals an
+  unmatched pid; it only closes the row). The addon, or another reaper, is owned by M11 release
+  hardening (`docs/plan/m3-integration-owed.md`; `m3-verify` item 7 in `docs/testing/verify-log.md`).
 - Tool definition changes of MCP servers are detected by `definition_hash` and require re-consent
   before the tool is exposed again (L15).
 
@@ -1242,7 +1248,8 @@ classes = '["read"]'` on `gmail__send` still decides with `send` (declared class
     that does not, with the sandbox active, does not; `job_output` of a tainting job is wrapped.
 25. `request_secret` without `host` fails validation; it is not exposed in a tainted session;
     `browser_fill_secret` with that ref on a page of another origin fails `secret.origin_mismatch`,
-    and another agent using the ref fails the same way.
+    and another agent using the ref fails `secret.wrong_agent` (L03 AC 24: the agent check runs
+    before the origin check, so the narrower code names the cause).
 26. `web_fetch` of `http://localhost:<port>` succeeds when a shell job of the session listens on
     that port and fails the SSRF guard otherwise.
 27. A `write_file` into an agent output folder registers an artifact version (L14) and is refused

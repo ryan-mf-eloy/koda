@@ -86,3 +86,78 @@
 ## PROCESS
 
 - machine OOMs (exit 137) when many agents run checks at once: run verification serially; limit parallel agents to ~4; logs in per-agent files
+
+## Status after the wave-1 integration (coordinator delegate)
+
+Done means wired in the real Core with a test; deferred names the package that owns the rest.
+
+### X
+
+- done: `TurnContextRef.blobId` / `turn.context.blobId` are `BlobIdSchema`; the assembler parses the ref (R118 contract batch).
+- done: X's estimator is the ledger's (`buildUsage`, context built before usage).
+- done: `sessions.send` calls `assertMessageFits` (L07 AC 26) through `EngineRunsDeps.messageFits` (`compose/m3.ts`).
+- done: L07 notes (§5.1.1, §5.10, §6, `<handoff_summary>`), R123; strings `chat.slash.*`.
+- deferred to N: the assembler (`context.assembler(ports)`) and AC 3/25 on the fake provider body.
+- deferred to R-b: the mock's `chat.slashCommands` behaviour beyond R-a's.
+
+### G
+
+- done: `ToolClassesSource` = T's registry; `PolicyEnvironment` = A's kill switch, P's sandbox and targets, M's integrity cap; `agentMacValid` = M's verification of `perm_mac`; `CoveredRows` over `compose/covered.ts` (canonical from M's registry: G's lists had diverged; egress keyed by row id; deletes commit or revoke) (R120).
+- done: strings `guardrails.rule.preview.*`, `guardrails.detail.*`.
+- deferred to A (wave 2) and N: the approval halves of AC 6/18/20/22/27 that need the runner.
+
+### P
+
+- done: `src/core/egress-proxy/**` in NETWORK_FILES, suppressions removed.
+- done: `guardrails.setAllowUnsandboxed` served; `guardrails.state` sandbox rows from `targets.rows()`; egress policy over G's lists (kill switch, taint/unattended → fetch-only, host rules); G's `builtInDenylist` + `guardrails.denylistExtra` in the profile; `CoveredWriter` over M (narrowing while locked → overlay, read back through M's reader).
+- done: `StreamingSpawner` over P's spawner (`compose/streaming-spawner.ts`; `pty` refused, not downgraded); fakes carry `stdin/stdout/stderr/stop`.
+- done: strings `guardrails.sandbox.reason.*`.
+- deferred to A (wave 2) / N: the `egress` approval raise needs the runner's step id (blocked hosts are refused until then).
+- deferred to V: `registry.reapOrphans(bootId)` at boot step 1.
+- deferred to P2: AC 45 under bwrap; macOS Seatbelt and `ps lstart` on macOS CI.
+- deferred to M11 (release hardening): Windows Job Objects (no addon); orphan trees after a Core crash are not reaped on Windows (L08 §7, L09 §7, R124).
+- not changed: `Sandbox.wrap` stays the frozen sync port returning `null`; every sandboxed spawn goes through `ProcessSpawner { sandboxed: true, profile }`. `settings/host-sources.ts` still uses `child_process` (M1 exemption kept).
+
+### A (wave 1)
+
+- done: `compose/guardrails-safety.ts`: approvals, budgets, limits and kill switch over S's transitions and log, G's rules ("Always allow" through `rules.prepareCreate`), M's protocol (the kill switch's `guardrail_state` written by the protocol from announced values), P's sandbox rows, M's integrity block; all 12 procedures served.
+- done: access loaders `approvals.answer` / `retry` / `continueWithout`; `killSwitch.onVaultUnlocked()` on every unlock; the global shortcut registered at boot; `shortcut.fired` / `tray.action` routed by `core/host/bridge-channel.ts` (`Core.hostMessage`).
+- interim until N: `ApprovalCalls` reads `tool_calls` and settles nothing (native Retry answers `approval.not_expired`, fail closed); `InFlightWork.abortAll` kills T's background jobs.
+- deferred to L: `Spend` (spend reads as unknown); the tray's activity counts.
+- deferred to A wave 2: producers, needs-you.
+
+### U
+
+- done (security): agent-origin Secure Forms moved into `core/secrets`; the submit binds in its own transaction (R117); static test of table ownership.
+- done: `toolInputs.sessionLog` = S's log; `MessageLookup` over S's messages (exposed for the runner).
+- done: `net.unreachable` catalogued and used by the guarded fetch (R121).
+- done: remote images not loaded are kept as click-to-load placeholders; the form block carries `targetOrigin`, `requestingAgentId` (R118); spec conflicts L03 AC 24 / L08 AC 25 fixed (R123); string `secure_form.purpose.agent_request`.
+- deferred to N: registering U's specs in T's registry (U's `ToolCtx` needs `rootRunId`, `conversationId`, `unattended`, `local`, `taint`, `showBlock`, and `AvailabilityCtx` model caps, which the runner supplies); `SessionPorts.forSession`.
+- deferred to R-b: the renderer's click-to-load placeholder UI (`media.allowOnce` / `addHost` are L03 procedures not in 0.4).
+- open (m3-verify item 4): no fee source for provider-native search; no ledger row of purpose `tool`.
+
+### R-a
+
+- merged as delivered; R-b items unchanged (delete `app/activity/**`, canned replies, chat store on `sessions.events`, regenerate `behaviour.list.json`).
+
+### T
+
+- done: covered writes of `tool_definitions` over M (narrowing while locked → overlay, read back by `overlay()`); `StreamingSpawner` from P (for the runner's scopes).
+- deferred to N / V: the pipeline (`tools.pipeline(ports)`), fixture tool registration in test builds.
+
+### M
+
+- done: `agents` writers (insert, update, duplicate, onboarding) and `settings.set` of workspace `guardrails.*` sign; both registered; migration `20261221000700_providers_row_mac` adds `mac` to `model_defaults` and `provider_credentials`, whose consents are registered and signed after their write (R120); `AWAITING_OWNER_SIGNING` is empty.
+- done: M's covered sanitizer in the storage import/restore sanitizers; `vault.anchorRead/Write` carry `instanceId` (R122); `row_mac.invalid.cause` gains `inserted`/`deleted`/`replayed` (R119); string `storage.import.covered_reset`.
+- deferred to M11 / L29: the `koda-keychain` addon; L03 AC 39 same-machine restore branch.
+
+### S
+
+- done: access loader for `conversations.switchModel` (L06 AC 31); `sessions.rewind`'s `accessFor` reads the input only, so it needs no loader (AC 56 holds through the contract's rule); `closeModules` stops the scheduler; the waker is one kernel file; `data.replaced` and `limit.reached` catalogued; string `run.notice.forked_from`; S's kill switch is A's, its taint seed is G's.
+- deferred to V: L06 AC 55 restore/import half (runs cancelled `data.replaced` by the storage sealing hook).
+- deferred to S2: the `message` search kind (the search module's `search_docs` kinds and a `messages` feed collection; `runs.messageSearch` is ready but unregistered).
+- deferred (unclear owner, S2 or coordinator): stream-registry acks for `sessions.events`.
+
+### Process
+
+- flaky under load: `CreatePreview.test.tsx` waits up to 15 s for the mock's models; `test/lint/eslint-rules.test.ts` allows 60 s per case. Assertions unchanged.

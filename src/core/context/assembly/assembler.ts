@@ -1,4 +1,8 @@
-import type { ContextCategoryId, TurnContextRef } from '@koda/contracts/entities/context';
+import {
+  TurnContextRefSchema,
+  type ContextCategoryId,
+  type TurnContextRef,
+} from '@koda/contracts/entities/context';
 import { blobIdOf, runIdOf, turnCategories } from './refs';
 import type { Clock } from '../../kernel';
 import { KodaError } from '../../kernel';
@@ -190,15 +194,14 @@ export function createAssembler(deps: AssemblerDeps): ContextAssembler {
       });
 
       deps.steps.noteInput(stepId, estimateTokens);
-      // Not parsed with `TurnContextRefSchema`: its `blobId` is `idSchema('blb')` (a ULID), while
-      // blob ids are `blb_<sha256>` (`BlobIdSchema`); the contract fix is requested in the report.
-      const turnContext: TurnContextRef = {
+      // The ref is validated at the boundary (`blobId` is `BlobIdSchema`, blb_<sha256>).
+      const turnContext: TurnContextRef = TurnContextRefSchema.parse({
         runId: runIdOf(run.runId),
         blobId: blobIdOf(frozen.blobId),
         sha256: frozen.sha256,
         tokens: turnTokens,
         categories: turnCategories(turnTokens),
-      };
+      });
       writeSnapshot(deps, {
         sessionId: run.sessionId,
         modelId: run.modelId,

@@ -463,6 +463,20 @@ runtime advertises (L05).
 | `/review`, `/task`, `/export`, `/help` | L20, L17, L06, client-side list     | none beyond the run they start                                  | all                                |
 | `/<skill>`                             | starts a run with the skill loaded  | skill body enters history as `skills`                           | native, CLI with skills sync (L12) |
 
+**M3 implementation notes (package X; recorded at the M3 integration, R123).**
+
+- _Frozen turn context (§5.1.1)._ The `turn.context` blob is the run's frozen document as JSON:
+  sections 1–11 and 13. Section 12 (history) is not stored again; it is rebuilt from the log at
+  every call. `blobId` is the blob's `blb_<sha256>` id (`BlobIdSchema`).
+- _Slash commands (§5.10)._ At M3 `chat.slashCommands` returns `/clear`, `/model`, `/fork`,
+  `/plan`, `/export` and `/help` for every runtime (descriptions are the message keys
+  `chat.slash.<id>`); `/compact` and `/remember` arrive with compaction and memory (M4), `/review`
+  and `/task` with L20 and L17, skills with L12, CLI commands with L05.
+- _Window check (§6)._ With `autoCompact` `off`, and `auto` at M3 (R105), a call whose calibrated
+  estimate is above `limitTokens` fails `context.window_exceeded` before the provider is called.
+- _Handoff summary (section 11)._ The summary is sent inside `<handoff_summary>` tags, within the
+  untrusted envelope when the session is tainted.
+
 ### 5.11 CLI runtimes
 
 CLI runtimes (`claude-cli`, `codex`, `copilot`, `acp`, L05) assemble and compact their own context.
