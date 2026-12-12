@@ -1,5 +1,5 @@
 import type { StreamingProcess, StreamingSpawner } from './ports';
-import type { SpawnRequest } from '../processes';
+import type { FakeChild } from './contract';
 
 /**
  * Test-only stand-in for P's spawner (no `child_process` outside `core/processes`, M3 breakdown
@@ -7,17 +7,7 @@ import type { SpawnRequest } from '../processes';
  * told. Records every request and every signal sent.
  */
 
-export type FakeSpawnRequest = SpawnRequest & { stdin: 'pipe' | 'null' };
-
-export interface FakeChild {
-  request: FakeSpawnRequest;
-  pid: number;
-  signals: string[];
-  stdin: Uint8Array[];
-  stdinEnded: boolean;
-  emit(text: string | Uint8Array): void;
-  exit(code: number | null, signal?: string | null): void;
-}
+export type { FakeChild, FakeSpawnRequest } from './contract';
 
 export type FakeScript = (child: FakeChild) => void;
 

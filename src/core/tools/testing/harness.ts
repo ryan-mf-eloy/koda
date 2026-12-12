@@ -1,31 +1,21 @@
-import type { SettingsRepository } from '../db';
-import { createEventStore, createSettingsRepository } from '../db';
-import { recordingFaults, type FaultPoint } from '../kernel/faults';
-import { seededRandom } from '../kernel';
-import { createRedactor } from '../secrets';
-import { createToolPipeline, type Pipeline } from './pipeline/pipeline';
-import { createRegistry, type Registry } from './registry/registry';
-import type { AnyToolSpec } from './registry/spec';
-import { createResultStore } from './result-store/result-store';
-import {
-  fakeApprovals,
-  fakeBlobs,
-  fakeCovered,
-  fakeGuardrails,
-  fakeScopes,
-  fakeSessionLog,
-  fakeTaint,
-  scriptedSpawner,
-  seedRun,
-  type ScriptedChild,
-  type TestDb,
-} from './testing';
-import type { Decision, DecisionInput } from '../guardrails';
-import type { ToolCallRequest } from './ports';
+import type { SettingsRepository } from '../../db';
+import { createEventStore, createSettingsRepository } from '../../db';
+import { recordingFaults, type FaultPoint } from '../../kernel/faults';
+import { seededRandom } from '../../kernel';
+import { createRedactor } from '../../secrets';
+import { createToolPipeline, type Pipeline } from '../pipeline/pipeline';
+import { createRegistry, type Registry } from '../registry/registry';
+import type { AnyToolSpec } from '../registry/spec';
+import { createResultStore } from '../result-store/result-store';
+import { fakeApprovals, fakeBlobs, fakeCovered, fakeGuardrails, fakeTaint } from './ports';
+import { fakeSessionLog, seedRun, type TestDb } from './run';
+import { fakeScopes, scriptedSpawner, type ScriptedChild } from './spawner';
+import type { Decision, DecisionInput } from '../../guardrails';
+import type { ToolCallRequest } from '../ports';
 
 /**
  * Test-only (imported by `*.test.ts` alone): the registry and the pipeline wired to the fakes of
- * `testing.ts` on a migrated temp database.
+ * `run.ts`, `ports.ts` and `spawner.ts` on a migrated temp database.
  */
 
 export interface HarnessOptions {

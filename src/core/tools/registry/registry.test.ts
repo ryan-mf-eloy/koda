@@ -1,8 +1,8 @@
 import * as z from 'zod';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
-import { toolHarness } from '../testing-harness';
-import { testSpecs } from '../testing-specs';
+import { toolHarness } from '../testing/harness';
+import { testSpecs } from '../testing/specs';
 import { normaliseToolName } from './definition';
 import { setOverride } from './overrides';
 import { defineTool } from './spec';

@@ -117,9 +117,10 @@ function toolSources(dir = join(import.meta.dirname)): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir)) {
     const path = join(dir, entry);
-    if (statSync(path).isDirectory()) out.push(...toolSources(path));
-    else if (entry.endsWith('.ts') && !entry.endsWith('.test.ts') && !entry.startsWith('testing'))
-      out.push(path);
+    // `testing/` holds the test-only fakes and seeding, never registered.
+    if (statSync(path).isDirectory()) {
+      if (entry !== 'testing') out.push(...toolSources(path));
+    } else if (entry.endsWith('.ts') && !entry.endsWith('.test.ts')) out.push(path);
   }
   return out;
 }

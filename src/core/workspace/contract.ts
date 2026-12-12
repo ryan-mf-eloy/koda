@@ -5,13 +5,26 @@ import type { FakeClock } from '../kernel';
 import { moreWorkspaceCases } from './contract-more';
 import { sha256Hex } from './local/fs-ops';
 import type { Workspace } from './ports';
-import type { FakeChild } from './testing';
+import type { SpawnRequest } from '../processes';
 
 /**
  * The `Workspace` contract suite (L08 §5.7, AC 13): one suite parameterised by a factory. L28 runs
  * it against every implementation; at M3 that is `LocalWorkspace` (`local-workspace.test.ts`).
  * The fixture's `root` is a write root, `outside` is out of scope and `denied` is denylisted.
  */
+
+/** A child of the fake spawner (`testing.ts`): its request, signals, stdin, and script controls. */
+export type FakeSpawnRequest = SpawnRequest & { stdin: 'pipe' | 'null' };
+
+export interface FakeChild {
+  request: FakeSpawnRequest;
+  pid: number;
+  signals: string[];
+  stdin: Uint8Array[];
+  stdinEnded: boolean;
+  emit(text: string | Uint8Array): void;
+  exit(code: number | null, signal?: string | null): void;
+}
 
 export interface WorkspaceFixture {
   ws: Workspace;

@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import type { ToolClass } from '@koda/contracts/entities/tool';
-import { KodaError } from '../kernel';
-import { defineTool, type ToolCtx, type ToolResult } from './registry/spec';
+import { KodaError } from '../../kernel';
+import { defineTool, type ToolCtx, type ToolResult } from '../registry/spec';
 
 /**
  * Test-only tool specs (imported by `*.test.ts` alone): an echo, a sleeper that waits for its

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
-import { toolHarness } from '../testing-harness';
-import { testSpecs } from '../testing-specs';
+import { toolHarness } from '../testing/harness';
+import { testSpecs } from '../testing/specs';
 
 let t: MigratedTestDb;
 beforeEach(() => {

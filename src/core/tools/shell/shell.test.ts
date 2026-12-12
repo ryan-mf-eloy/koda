@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { isListedEnvName } from '../../secrets';
 import { createJobManager, MAX_JOBS_PER_SESSION, type JobManager } from '../jobs/jobs';
-import { toolHarness, type ToolHarness } from '../testing-harness';
-import { seedRun, type ScriptedChild } from '../testing';
+import { toolHarness, type ToolHarness } from '../testing/harness';
+import { seedRun } from '../testing/run';
+import type { ScriptedChild } from '../testing/spawner';
 import { shellChildEnv, shellTools } from './catalogue';
 
 let t: MigratedTestDb;

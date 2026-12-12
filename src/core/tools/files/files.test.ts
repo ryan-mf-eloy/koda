@@ -10,8 +10,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { purgeTrash } from '../../workspace';
-import { toolHarness, type ToolHarness } from '../testing-harness';
-import { testSpecs } from '../testing-specs';
+import { toolHarness, type ToolHarness } from '../testing/harness';
+import { testSpecs } from '../testing/specs';
 import { createReadLedger, fileTools } from './catalogue';
 
 let t: MigratedTestDb;
