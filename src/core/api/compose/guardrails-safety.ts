@@ -19,12 +19,7 @@ import {
   type LimitsService,
 } from '../../guardrails';
 import type { SafetyFacade } from '../routes/approvals';
-import {
-  approvalLogOf,
-  approvalRulesOf,
-  approvalRunsOf,
-  safetyCovered,
-} from './safety-adapters';
+import { approvalLogOf, approvalRulesOf, approvalRunsOf, safetyCovered } from './safety-adapters';
 import type { CoveredSigning } from './covered';
 import type { Late } from './late';
 import type { Kernel } from './types';
