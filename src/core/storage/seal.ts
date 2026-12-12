@@ -69,6 +69,20 @@ export function sealNext(
     const now = deps.clock.now();
     const has = (table: string) => hasTable(conn, table);
     const report = conn.transaction((): ImportReport => {
+      const meta = conn.prepare(
+        `insert into kernel_meta (key, value, updated_at) values (?, ?, ?)
+         on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at`,
+      );
+      // Step 8 first: the covered-row sealing step (L03 §5.14) marks its anchor with the
+      // replacement's `data.epoch`. The seal marker goes, so the boot seal (R104) runs on a
+      // replacement whose sanitizers did not seal it (an archive older than the row MAC).
+      meta.run('instance.id', JSON.stringify(options.instanceId), now);
+      meta.run('data.epoch', JSON.stringify(deps.ids.ulid()), now);
+      conn
+        .prepare(
+          "delete from kernel_meta where key in ('guardrail.legacySealDone', 'guardrail.anchor')",
+        )
+        .run();
       const found = [
         ...(options.reported ?? []),
         ...options.sanitizers.flatMap((s) => [...s.sanitize(conn)]),
@@ -84,10 +98,6 @@ export function sealNext(
           .slice(0, REPORT_MAX_ENDPOINTS),
         devicesRevoked: options.devicesRevoked ?? 0,
       };
-      const meta = conn.prepare(
-        `insert into kernel_meta (key, value, updated_at) values (?, ?, ?)
-         on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at`,
-      );
       meta.run('import.lastReport', JSON.stringify(report), now);
       // Step 3: jobs that belong to the source machine's process (an import kept none).
       if (has('jobs')) {
@@ -99,8 +109,6 @@ export function sealNext(
           "delete from kernel_meta where key like 'boot.%' or key in ('backup.lastAt', 'recount.lastAt')",
         )
         .run();
-      meta.run('instance.id', JSON.stringify(options.instanceId), now);
-      meta.run('data.epoch', JSON.stringify(deps.ids.ulid()), now);
       if (options.source === 'import') {
         insertEvent(conn, deps, 'storage.imported', { disabledCount: found.length });
       } else {

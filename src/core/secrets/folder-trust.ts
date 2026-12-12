@@ -1,8 +1,9 @@
 import type { TrustedFolder } from '@koda/contracts/entities/vault';
 import type { Principal } from '@koda/contracts/principal';
 import type { KodaOutputs } from '@koda/contracts/rpc';
-import type { ChangeFeed, Db } from '../db';
-import { KodaError, toIso, type Clock } from '../kernel';
+import type { ChangeFeed, Db, WriteTx } from '../db';
+import { KodaError, isKodaError, toIso, type Clock } from '../kernel';
+import { canonicalRow } from './covered-rows';
 import { vaultTopic, type Emitter } from './emit';
 import {
   canonical,
@@ -14,13 +15,14 @@ import {
 } from './folder-paths';
 import type { FolderTrust } from './ports';
 import { projectConfig } from './project-config';
+import { trustedFoldersEntry } from './row-mac/entries/others';
 import type { Vault } from './vault';
 
 /**
  * Folder trust (L03 §4.3, §5.13). `trusted_folders` is the source of truth. A trust is a covered
- * write: it needs an unlocked vault (`vault.locked` / `vault.unavailable`), and until the row MAC
- * of M3 the row is written with `mac = 'unsigned'` (R98). An untrust never fails on vault state;
- * until M3's revocation overlay exists it deletes the row directly.
+ * write signed through the §5.14 write protocol: it needs an unlocked vault (`vault.locked` /
+ * `vault.unavailable`, or `anchor_unavailable`). An untrust never fails on vault state: a signed
+ * delete when possible, the revocation overlay otherwise (L03 AC 49).
  */
 
 interface Row {
@@ -38,14 +40,40 @@ export interface FolderTrustDeps {
   /** The Koda data directory (and any other Koda data dir to protect). */
   dataDirs: readonly string[];
   homeDir(): Promise<string>;
+  /** Called after a revocation went to the overlay (the merge is retried later). */
+  onOverlay?: () => void;
+}
+
+const TABLE = 'trusted_folders';
+
+/** `prepareCovered`, then the owner's `db.write`; a stale ticket (`db.conflict`) retries once. */
+async function signedWrite<T>(
+  deps: FolderTrustDeps,
+  changes: readonly { table: string; key: string; op: 'insert' | 'update' | 'delete' }[],
+  fn: (tx: WriteTx, ticket: unknown) => T,
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    const ticket = await deps.vault.prepareCovered(changes);
+    try {
+      return deps.db.write((tx) => fn(tx, ticket));
+    } catch (error) {
+      if (attempt === 0 && isKodaError(error) && error.code === 'db.conflict') continue;
+      throw error;
+    }
+  }
 }
 
 export function createFolderTrust(deps: FolderTrustDeps) {
   const api = pathApi(deps.platform);
   const listStmt = deps.db.conn.prepare(
-    'select path, granted_at from trusted_folders where revoked_at is null order by path',
+    `select path, granted_at from trusted_folders f where revoked_at is null
+       and not exists (select 1 from guardrail_narrowings n
+         where n.tbl = 'trusted_folders' and n.row_key = f.path and n.col = '*')
+     order by path`,
   );
+  /** Rows a revocation overlay hides are absent at once (§5.14 item 1). */
   const rows = () => listStmt.all() as Row[];
+  const visible = (path: string) => rows().some((r) => r.path === path);
 
   const list = (): TrustedFolder[] =>
     rows().map((r) => ({ path: r.path, grantedAt: toIso(r.granted_at) }));
@@ -69,37 +97,89 @@ export function createFolderTrust(deps: FolderTrustDeps) {
     deps.vault.requireSigning();
     const { configFiles, configHash } = await projectConfig(path, api, String(deps.clock.now()));
     deps.vault.requireSigning(); // the vault may have locked while the files were read
-    const changeSeq = deps.db.write((tx) => {
-      tx.conn
-        .prepare(
-          `insert into trusted_folders (path, granted_at, granted_by, config_hash, revoked_at, mac)
-           values (?, ?, ?, ?, null, 'unsigned')
+    const changeSeq = await signedWrite(
+      deps,
+      [{ table: TABLE, key: path, op: 'update' }],
+      (tx, ticket) => {
+        const row = {
+          path,
+          granted_at: deps.clock.now(),
+          granted_by: principal,
+          config_hash: configHash,
+          revoked_at: null,
+        };
+        const mac = deps.vault.rowMac(
+          TABLE,
+          path,
+          canonicalRow(trustedFoldersEntry, row),
+          tx,
+          ticket,
+        );
+        tx.conn
+          .prepare(
+            `insert into trusted_folders (path, granted_at, granted_by, config_hash, revoked_at, mac)
+           values (?, ?, ?, ?, null, ?)
            on conflict (path) do update set granted_at = excluded.granted_at,
              granted_by = excluded.granted_by, config_hash = excluded.config_hash,
-             revoked_at = null, mac = 'unsigned'`,
-        )
-        .run(path, deps.clock.now(), principal, configHash);
-      deps.emit.emit(tx, 'folder.trusted', principal, { path, configFiles });
-      return deps.feed.append(tx, [vaultTopic(path)]);
-    });
+             revoked_at = null, mac = excluded.mac`,
+          )
+          .run(path, row.granted_at, principal, configHash, mac);
+        // A signed grant supersedes an earlier revocation still waiting in the overlay.
+        tx.conn
+          .prepare('delete from guardrail_narrowings where tbl = ? and row_key = ?')
+          .run(TABLE, path);
+        deps.emit.emit(tx, 'folder.trusted', principal, { path, configFiles });
+        return deps.feed.append(tx, [vaultTopic(path)]);
+      },
+    );
     return { value: { path, configFiles }, changeSeq };
   }
 
-  function untrust(inputPath: string, principal: Principal): KodaOutputs['folders']['untrust'] {
+  /**
+   * Never fails on vault state (§5.14 item 1): a signed delete when the vault is unlocked and main
+   * answers the anchor call, otherwise a revocation overlay row merged at the next load.
+   */
+  async function untrust(
+    inputPath: string,
+    principal: Principal,
+  ): Promise<KodaOutputs['folders']['untrust']> {
     const candidates = new Set([stripTrailing(inputPath, api)]);
     const real = canonical(inputPath, api);
     if (real) candidates.add(real);
-    const changeSeq = deps.db.write((tx) => {
-      const del = tx.conn.prepare('delete from trusted_folders where path = ?');
-      const removed = [...candidates].filter((p) => del.run(p).changes > 0);
-      for (const path of removed) deps.emit.emit(tx, 'folder.untrusted', principal, { path });
-      return removed.length > 0
-        ? deps.feed.append(
-            tx,
-            removed.map((p) => ({ topic: 'vault', entityId: p, op: 'delete' as const })),
-          )
-        : deps.feed.head();
-    });
+    const present = [...candidates].filter((p) => visible(p));
+    if (present.length === 0) return { value: { ok: true }, changeSeq: deps.feed.head() };
+    const finish = (tx: WriteTx) => {
+      for (const path of present) deps.emit.emit(tx, 'folder.untrusted', principal, { path });
+      return deps.feed.append(
+        tx,
+        present.map((p) => ({ topic: 'vault', entityId: p, op: 'delete' as const })),
+      );
+    };
+    let changeSeq: number;
+    try {
+      changeSeq = await signedWrite(
+        deps,
+        present.map((key) => ({ table: TABLE, key, op: 'delete' as const })),
+        (tx, ticket) => {
+          const del = tx.conn.prepare('delete from trusted_folders where path = ?');
+          for (const path of present) del.run(path);
+          deps.vault.applyCovered(tx, ticket);
+          return finish(tx);
+        },
+      );
+    } catch (error) {
+      if (
+        !isKodaError(error) ||
+        (error.code !== 'vault.locked' && error.code !== 'vault.unavailable')
+      ) {
+        throw error;
+      }
+      changeSeq = deps.db.write((tx) => {
+        for (const path of present) deps.vault.revokeCovered(tx, TABLE, path, principal);
+        return finish(tx);
+      });
+      deps.onOverlay?.();
+    }
     return { value: { ok: true }, changeSeq };
   }
 

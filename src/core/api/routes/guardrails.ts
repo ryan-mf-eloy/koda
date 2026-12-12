@@ -10,8 +10,11 @@ import type { Principal } from '@koda/contracts/principal';
 import type { setAllowUnsandboxed } from '@koda/contracts/rpc/guardrails';
 import type * as z from 'zod';
 import type { RpcContext } from '../context';
+import type { IntegrityFacade } from '../../secrets';
 import { notImplemented, type Implementer, type MaybePromise } from './shared';
 import { safetyRoutes, type SafetyFacade } from './approvals';
+
+export type { IntegrityFacade };
 
 /**
  * Package P (L09 §5.10): `guardrails.setAllowUnsandboxed` over `core/sandbox`'s unsandboxed
@@ -135,6 +138,7 @@ export function guardrailsRoutes(
   policy?: GuardrailsPolicyFacade,
   sandbox?: SandboxFacade,
   safety?: SafetyFacade,
+  integrity?: IntegrityFacade,
 ) {
   const g = os.guardrails;
   const a = os.approvals;
@@ -157,7 +161,12 @@ export function guardrailsRoutes(
       releaseKillSwitch: g.releaseKillSwitch.handler(
         notImplemented('guardrails.releaseKillSwitch'),
       ),
-      reviewIntegrity: g.reviewIntegrity.handler(notImplemented('guardrails.reviewIntegrity')),
+      // Package M (L09 §5.19, L03 §5.14 item 4).
+      reviewIntegrity: integrity
+        ? g.reviewIntegrity.handler(({ input, context }) =>
+            integrity.reviewIntegrity(input, context.principal),
+          )
+        : g.reviewIntegrity.handler(notImplemented('guardrails.reviewIntegrity')),
       ...own.guardrails, // package A
     },
     approvals: {

@@ -29,6 +29,10 @@ import type { SecretRow } from './secret-rows';
 import { createSecretStore } from './secret-store';
 import { createSecureForms } from './secure-forms';
 import { createVault, type Vault } from './vault';
+import { createCoveredRows, type CoveredRows } from './covered-rows';
+import { createRowMac, type RowMac } from './row-mac/engine';
+import { trustedFoldersEntry } from './row-mac/entries/others';
+import type { FaultPoints } from '../kernel/faults';
 
 export interface SecretsDeps {
   db: Db;
@@ -57,6 +61,8 @@ export interface SecretsDeps {
   safeMode?: boolean;
   /** Crash injection (tests only): `rekey.afterBatch`. Production passes none. */
   fault?: (point: string) => void;
+  /** M3 named fault points of the row MAC (`rowMac.afterStep1/2`, `seal.beforeAnchor`). */
+  faults?: FaultPoints;
 }
 
 export interface Secrets {
@@ -71,6 +77,10 @@ export interface Secrets {
   audit: AuditLog;
   openExternal(url: string, source: ExternalUrlSource): Promise<void>;
   childEnv(options: Omit<ChildEnvOptions, 'redactor'>): Record<string, string>;
+  /** `COVERED_ROWS` (L03 §5.14): owners register, then compose calls `rowMac.start()`. */
+  coveredRows: CoveredRows;
+  /** The row MAC: protocol, overlay, load, integrity surface, reader and import sanitizer. */
+  rowMac: RowMac;
   close(): void;
 }
 
@@ -106,6 +116,24 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     scryptCost: deps.scryptCost ?? DEFAULT_SCRYPT_COST,
     fault: deps.fault,
   });
+  // L03 owns `trusted_folders`; every other owner registers its entry from compose (§5.14).
+  const coveredRows = createCoveredRows();
+  coveredRows.register(trustedFoldersEntry);
+  const rowMac = createRowMac({
+    db,
+    feed,
+    clock,
+    logger,
+    events: deps.events,
+    redactor,
+    registry: coveredRows,
+    keys: vault,
+    bridge: deps.bridge,
+    platform: deps.platform,
+    random,
+    ...(deps.faults ? { faults: deps.faults } : {}),
+  });
+  vault.bindRowMac(rowMac);
   const cipher = createSecretCipher({ db, feed, clock, emit, vault, random });
   const storeDeps = { db, feed, clock, ids, emit, vault, cipher, redactor };
   const store = createSecretStore(storeDeps);
@@ -130,6 +158,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     platform: deps.platform,
     dataDirs: [deps.dataDir],
     homeDir: deps.homeDir,
+    onOverlay: () => rowMac.requestMerge(),
   });
   const audit = createAuditLog({ db, logger });
 
@@ -183,8 +212,11 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     audit,
     openExternal: createExternalOpener(deps.bridge),
     childEnv: (options) => buildChildEnv({ ...options, redactor }),
+    coveredRows,
+    rowMac,
     close() {
       cancelSweep?.();
+      rowMac.close();
       vault.close();
     },
   };

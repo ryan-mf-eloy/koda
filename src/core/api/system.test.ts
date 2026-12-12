@@ -283,6 +283,7 @@ describe('contract shape (L01 §3.2, §5.10)', () => {
           catalogue: undefined,
           providers: undefined,
           modelPolicy: undefined,
+          integrity: undefined,
         }),
         { context: { principal: 'local-desktop', clientId: 'x' } },
       );

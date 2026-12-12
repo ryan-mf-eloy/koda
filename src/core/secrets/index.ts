@@ -1,7 +1,8 @@
 /**
  * `core/secrets` (L03, M1 part): the vault, the secret store and Secure Form, the redactor and its
  * logger hook, the child-environment allow-list, folder trust, path grants, the audit list and the
- * external-URL check. The row MAC (§5.14) is M3: its ports are declared and throw `core.internal`.
+ * external-URL check, and the row MAC of §5.14 (M3): `COVERED_ROWS`, the write protocol, the anchor,
+ * the overlay, the sealing steps and the integrity surface.
  */
 export { createSecrets, PRIME_AT_UNLOCK, type Secrets, type SecretsDeps } from './create-secrets';
 export { bridgeKeyWrapper } from './bridge-key-wrapper';
@@ -25,4 +26,24 @@ export {
   type VaultCliIo,
 } from './vault-cli';
 export type { Vault } from './vault';
+export {
+  createCoveredRows,
+  canonicalRow,
+  keyOf,
+  tablesWithMac,
+  type CoveredRows,
+} from './covered-rows';
+export {
+  createIntegrityFacade,
+  interimStateSource,
+  m3CoveredEntries,
+  liveCoveredEntries,
+  AWAITING_OWNER_SIGNING,
+  type CoveredEntry,
+  type CoveredReader,
+  type GuardrailsStateSource,
+  type IntegrityFacade,
+  type IntegrityView,
+  type RowMac,
+} from './row-mac';
 export type * from './ports';

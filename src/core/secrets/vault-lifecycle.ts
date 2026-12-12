@@ -1,5 +1,6 @@
 import type { Principal } from '@koda/contracts/principal';
 import type { KodaInputs } from '@koda/contracts/rpc';
+import type { WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import { distinctEntries, ownerTopic, vaultTopic } from './emit';
 import { checkStrength, invalidState } from './vault-commands';
@@ -72,7 +73,7 @@ export function createVaultLifecycle(ctx: VaultContext, re: Reencrypt) {
    * key is wrapped by `safeStorage`; where no secure OS key store exists it fails
    * `vault.unavailable` and changes nothing (M1: the input carries no new passphrase).
    */
-  async function reset(principal: Principal): Promise<number> {
+  async function reset(principal: Principal, seal?: (tx: WriteTx) => void): Promise<number> {
     if (ctx.state !== 'locked' && ctx.state !== 'unreadable') throw invalidState(ctx);
     const confirmed = await deps.confirm('vault.reset.confirm_title', 'vault.reset.confirm_detail');
     if (!confirmed) throw new KodaError('rpc.cancelled');
@@ -96,6 +97,7 @@ export function createVaultLifecycle(ctx: VaultContext, re: Reencrypt) {
         .run(made.id, deps.clock.now()).changes;
       rows.deleteAllBut(tx, made.id);
       deps.emit.emit(tx, 'vault.reset', principal, { keyId: made.id, orphaned });
+      seal?.(tx);
       deps.feed.append(
         tx,
         distinctEntries(owners.map((o) => ownerTopic(o.owner_kind, o.owner_id))),

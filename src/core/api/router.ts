@@ -5,6 +5,7 @@ import { conversationsRoutes, type ConversationsFacade } from './routes/conversa
 import {
   guardrailsRoutes,
   type GuardrailsPolicyFacade,
+  type IntegrityFacade,
   type SandboxFacade,
 } from './routes/guardrails';
 import type { SafetyFacade } from './routes/approvals';
@@ -47,6 +48,8 @@ export interface ModuleFacades {
   tools?: ToolsFacade | undefined;
   /** M3 (S): sessions, messages, runs, queue, fork, switchModel, export. */
   sessions?: SessionsFacade | undefined;
+  /** M3 (M): `guardrails.reviewIntegrity`. */
+  integrity?: IntegrityFacade | undefined;
 }
 
 /** What the router needs from the composed Core: one facade per routes file. */
@@ -99,7 +102,7 @@ export function createRouter(deps: RouterDeps) {
     queue: sessions.queue,
     ...contextRoutes(os, deps.context),
     ...toolsRoutes(os, deps.tools, deps.toolInputs),
-    ...guardrailsRoutes(os, deps.guardrails, deps.sandbox, deps.safety),
+    ...guardrailsRoutes(os, deps.guardrails, deps.sandbox, deps.safety, deps.integrity),
     usage: live.usage,
     status: live.status,
     needsYou: live.needsYou,

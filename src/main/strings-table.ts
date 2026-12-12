@@ -42,6 +42,10 @@ export const MAIN_STRINGS_EN = {
   'storage.confirm.wipe.title': 'Delete all Koda data?',
   'storage.confirm.wipe.detail':
     "Every agent, conversation, setting and secret is deleted from this computer and Koda starts over. This can't be undone.",
+  // L03 §5.14 "Anchor unreadable": "Confirm these permissions" (guardrails.reviewIntegrity)
+  'guardrails.anchor_unconfirmed.title': 'Confirm these permissions',
+  'guardrails.anchor_unconfirmed.stricter_removed':
+    'Settings that were stricter than the defaults (an engaged kill switch, ask rules, lower modes and budgets, extra denied paths) may have been removed; check them.',
   'vault.reset.confirm_title': 'Reset the vault?',
   'vault.reset.confirm_detail':
     "Every saved secret becomes unusable and must be entered again. This can't be undone.",
@@ -98,6 +102,10 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'storage.confirm.wipe.title': 'Excluir todos os dados do Koda?',
   'storage.confirm.wipe.detail':
     'Todos os agentes, conversas, configurações e segredos são excluídos deste computador e o Koda recomeça do zero. Não é possível desfazer.',
+  // L03 §5.14 "Anchor unreadable": "Confirm these permissions" (guardrails.reviewIntegrity)
+  'guardrails.anchor_unconfirmed.title': 'Confirme estas permissões',
+  'guardrails.anchor_unconfirmed.stricter_removed':
+    'Configurações mais rígidas que o padrão (um interruptor de emergência ligado, regras de perguntar, modos e orçamentos menores, caminhos extras bloqueados) podem ter sido removidas; confira.',
   'vault.reset.confirm_title': 'Redefinir o cofre?',
   'vault.reset.confirm_detail':
     'Todos os segredos salvos ficam inutilizáveis e precisam ser informados de novo. Não é possível desfazer.',
