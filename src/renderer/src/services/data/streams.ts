@@ -80,6 +80,12 @@ export interface StreamHost {
   ack(streamId: string, cursor: unknown): void;
   /** Called on every frame received (connection `lastSeenAt`). */
   seen(): void;
+  /**
+   * The input of a stream the moment it opens or re-opens (L30 §5.7): a stream whose input holds
+   * the state of the window (`status.watch` visible/focused) sends the current one after a
+   * reconnect, not the one it was subscribed with.
+   */
+  refreshInput?(path: StreamPath, input: Record<string, unknown>): Record<string, unknown>;
 }
 
 interface Shared {
@@ -191,7 +197,7 @@ export class StreamRegistry {
     const streamId = this.host.newStreamId();
     stream.streamId = streamId;
     const input = {
-      ...stream.input,
+      ...(this.host.refreshInput?.(stream.path, stream.input) ?? stream.input),
       streamId,
       ...(stream.cursor === undefined ? {} : { after: stream.cursor }),
     };
