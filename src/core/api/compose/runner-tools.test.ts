@@ -894,3 +894,91 @@ describe('calibration from reported usage (L07 §5.3)', { timeout: 30_000 }, () 
     expect(low?.ratio).toBeGreaterThanOrEqual(0.5);
   });
 });
+
+describe(
+  'four concurrent streams (L06 §5.15, AC 32 as a bounded benchmark)',
+  { timeout: 60_000 },
+  () => {
+    it('L06 AC 32: 4 streams on the fake clock — p95 token-to-frame ≤ 80 ms on the fake clock, no frame amplification, text intact', async () => {
+      const TOKEN_MS = 20; // 50 tokens/s per stream
+      const TOKENS = 60;
+      const token = (n: number, i: number) => `s${n.toString()}t${String(i).padStart(2, '0')} `;
+      const text = (n: number) => Array.from({ length: TOKENS }, (_, i) => token(n, i)).join('');
+      const h = await open(
+        {
+          turns: [0, 1, 2, 3].map((n) => ({
+            when: { lastUserIncludes: `stream ${n.toString()}` },
+            stream: [{ text: text(n), chunkSize: token(n, 0).length, tokensPerSecond: 50 }],
+            usage: { input: 10, output: TOKENS },
+          })),
+        },
+        'ask',
+      );
+      const { client } = await core();
+      const subs: { conversationId: string; frames: { at: number; text: string }[] }[] = [];
+      const ac = new AbortController();
+      const readers: Promise<void>[] = [];
+      const runs: string[] = [];
+      for (const n of [0, 1, 2, 3]) {
+        const agent = (await client.agents.create({ form: form_(h.model, 'ask') })).value;
+        const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
+        const sub = { conversationId: dm.id, frames: [] as { at: number; text: string }[] };
+        subs.push(sub);
+        const stream = await client.sessions.events(
+          { conversationId: dm.id },
+          { signal: ac.signal },
+        );
+        readers.push(
+          (async () => {
+            try {
+              for await (const item of stream)
+                if (item.kind === 'delta') sub.frames.push({ at: h.clock.now(), text: item.text });
+            } catch {
+              // aborted
+            }
+          })(),
+        );
+        const sent = await client.sessions.send({
+          conversationId: dm.id,
+          text: `stream ${n.toString()}`,
+          uploadIds: [],
+          delivery: 'queue',
+        });
+        runs.push(sent.value.runId);
+      }
+      const start = h.clock.now();
+      const done = () => runs.every((id) => h.status(id) === 'completed');
+      await expect
+        .poll(
+          () => {
+            h.clock.advance(4);
+            return done();
+          },
+          { timeout: 50_000, interval: 2 },
+        )
+        .toBe(true);
+      ac.abort();
+      await Promise.all(readers);
+      const latencies: number[] = [];
+      subs.forEach((sub, n) => {
+        expect(sub.frames.map((f) => f.text).join('')).toBe(text(n));
+        // Frame budget: deltas are merged within the 16 ms window (an event flushes them early),
+        // so a stream never gets more frames than it streamed tokens.
+        expect(sub.frames.length).toBeLessThanOrEqual(TOKENS);
+        // Token-to-frame latency: token i is due at its stream's start + (i + 1) × 20 ms.
+        let seen = 0;
+        for (const frame of sub.frames) {
+          const tokens = frame.text.split(' ').filter((w) => w !== '').length;
+          for (let k = 0; k < tokens; k += 1) {
+            latencies.push(frame.at - (start + (seen + 1) * TOKEN_MS));
+            seen += 1;
+          }
+        }
+      });
+      latencies.sort((a, b) => a - b);
+      const p95 = latencies[Math.floor(latencies.length * 0.95)] ?? Infinity;
+      expect(latencies.length).toBe(4 * TOKENS);
+      expect(p95).toBeLessThanOrEqual(80);
+    });
+  },
+);
