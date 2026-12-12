@@ -142,7 +142,12 @@
     },
     "resolution": {
       "expired": "Expired",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "superseded": "Replaced by your new message",
+      "run_stopped": "Run stopped",
+      "kill_switch": "Stopped by the kill switch",
+      "agent_deleted": "Agent deleted",
+      "core_restart": "Closed when Koda restarted"
     },
     "announce": {
       "held": "Your answer is held for a few seconds. Undo is available.",

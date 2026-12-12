@@ -53,4 +53,13 @@ describe('localizeDecision (a decision block the Core projected carries message 
     const block = localizeDecision({ ...projected, resolvedOptionId: 'expired' }, t, translate);
     expect(block.options.some((o) => o.id === 'expired')).toBe(true);
   });
+
+  it('names the real reason an approval closed without an answer (superseded, run stopped, …)', () => {
+    for (const reason of ['superseded', 'run_stopped', 'kill_switch', 'core_restart']) {
+      const block = localizeDecision({ ...projected, resolvedOptionId: reason }, t, translate);
+      expect(block.options.find((o) => o.id === reason)?.label).toBe(
+        `T(pending.resolution.${reason})`,
+      );
+    }
+  });
 });

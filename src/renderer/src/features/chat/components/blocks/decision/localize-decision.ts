@@ -4,7 +4,15 @@ type DecisionBlock = Extract<MessageBlock, { type: 'decision' }>;
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 
 /** The ways an approval closes without an answer (`resolvedOptionId` of the projected block). */
-const CLOSED = new Set(['expired', 'cancelled']);
+const CLOSED = new Set([
+  'expired',
+  'cancelled',
+  'superseded',
+  'run_stopped',
+  'kill_switch',
+  'agent_deleted',
+  'core_restart',
+]);
 
 /**
  * A decision block the Core projected into the transcript carries message keys, never prose
