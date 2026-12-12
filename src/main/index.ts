@@ -131,5 +131,9 @@ if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(
 
   // Exposed for the Electron smoke test (`electronApp.evaluate`), never to the renderer.
   (globalThis as { kodaSupervisor?: CoreSupervisor }).kodaSupervisor = supervisor;
-  exposeTestRpc((deliver) => supervisor.requestHarnessPort(deliver));
+  exposeTestRpc(
+    (deliver) => supervisor.requestHarnessPort(deliver),
+    __KODA_TEST_HOOKS__,
+    () => supervisor.coreEpoch,
+  );
 }
