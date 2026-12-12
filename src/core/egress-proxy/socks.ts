@@ -1,3 +1,4 @@
+import { normaliseHost } from './http-head';
 import type { ConnectionReader } from './reader';
 
 /**
@@ -41,10 +42,11 @@ export async function readSocksRequest(
   if (request[1] !== 0x01) return { kind: 'refused', reply: socksReply(0x07) };
   const host = await readAddress(reader, request[3] ?? 0);
   const portBytes = await reader.bytes(2);
-  if (host === null || !portBytes) return { kind: 'refused', reply: socksReply(0x08) };
+  const name = host === null ? null : normaliseHost(host);
+  if (name === null || !portBytes) return { kind: 'refused', reply: socksReply(0x08) };
   const port = portBytes.readUInt16BE(0);
   if (port === 0) return { kind: 'refused', reply: socksReply(0x08) };
-  return { kind: 'connect', token: pass.toString('utf8'), host: host.toLowerCase(), port };
+  return { kind: 'connect', token: pass.toString('utf8'), host: name, port };
 }
 
 async function readAddress(reader: ConnectionReader, type: number): Promise<string | null> {
