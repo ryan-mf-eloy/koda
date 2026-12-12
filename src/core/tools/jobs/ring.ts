@@ -1,5 +1,5 @@
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { utf8Boundary } from '../truncate/truncate';
 
 /**
@@ -9,6 +9,14 @@ import { utf8Boundary } from '../truncate/truncate';
  */
 
 export const RING_BYTES = 4 * 1024 * 1024;
+
+/** How often (bytes of output) a running job's `output_bytes` is written to its row (#22). */
+export const PERSIST_EVERY_BYTES = 256 * 1024;
+
+/** `<data>/jobs/<id>.log` for a well-formed job id, else `null` (adv-m3 tools #18). */
+export function ringPathOf(dir: string, jobId: string): string | null {
+  return /^shj_[0-9A-Za-z]{1,64}$/.test(jobId) ? join(dir, `${jobId}.log`) : null;
+}
 
 export interface RingRead {
   text: string;

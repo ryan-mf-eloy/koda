@@ -1,9 +1,10 @@
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ChangeFeed, Db, EventStore } from '../../db';
 import { KodaError, type Clock, type IdGenerator } from '../../kernel';
 import type { SecretRedactor } from '../../secrets';
 import type { ProcessHandle, Workspace } from '../../workspace';
-import { RingFile } from './ring';
+import { PERSIST_EVERY_BYTES, RingFile, ringPathOf } from './ring';
 import { jobChange, readJobRow, type JobRow } from './rows';
 
 /**
@@ -114,9 +115,20 @@ export function createJobManager(deps: JobDeps): JobManager {
   async function pump(job: LiveJob, proc: ProcessHandle) {
     const stream = deps.redactor.stream(job.id);
     const decoder = new TextDecoder();
+    let persisted = 0;
     const write = (text: string) => {
       if (text === '') return;
       job.ring.append(new TextEncoder().encode(text));
+      // The byte count is kept on the row as the output grows, so a job lost with a Core still
+      // pages its output after the next boot (adv-m3 tools #22).
+      if (job.ring.bytes - persisted >= PERSIST_EVERY_BYTES) {
+        persisted = job.ring.bytes;
+        deps.db.write(({ conn }) =>
+          conn
+            .prepare('update shell_jobs set output_bytes = ? where id = ?')
+            .run(persisted, job.id),
+        );
+      }
       notify(job);
     };
     for await (const chunk of proc.output)
@@ -143,7 +155,7 @@ export function createJobManager(deps: JobDeps): JobManager {
       const job: LiveJob = {
         id,
         sessionId: s.sessionId,
-        ring: new RingFile(join(deps.dir, `${id}.log`)),
+        ring: new RingFile(ringPathOf(deps.dir, id) ?? join(deps.dir, 'invalid.log')),
         controller: new AbortController(),
         proc: null,
         killed: false,
@@ -197,7 +209,10 @@ export function createJobManager(deps: JobDeps): JobManager {
             .prepare('update shell_jobs set pid = ?, pgid = ? where id = ?')
             .run(proc.pid, proc.pgid, id),
         );
-        void pump(job, proc);
+        // A failure of the pump ends the job: never a row left `running` forever (#22).
+        void pump(job, proc).catch(() => {
+          if (job.exit === null) finish(job, null, null, 'exited');
+        });
       } catch (error) {
         finish(job, null, null, 'exited');
         throw error;
@@ -262,7 +277,12 @@ export function createJobManager(deps: JobDeps): JobManager {
       const job = live.get(jobId);
       if (job) return job.ring.read(after, limit);
       const row = manager.get(jobId);
-      return new RingFile(row.output_path, row.output_bytes).read(after, limit);
+      // The file is the job's own under `<data>/jobs`, never the path stored in the row (a
+      // tampered or imported row could name any file, adv-m3 tools #18); nothing is created.
+      const path = ringPathOf(deps.dir, row.id);
+      if (path === null || !existsSync(path)) return { text: '', offset: after, nextOffset: after };
+      const total = Math.max(row.output_bytes, statSync(path).size);
+      return new RingFile(path, total).read(after, limit);
     },
     live: (jobId) => live.get(jobId),
     waitForChange(jobId, signal) {

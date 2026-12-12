@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
@@ -259,6 +259,37 @@ describe('background jobs (L08 §2.3, §4.2)', () => {
     expect(fresh.reconcileAtBoot()).toBe(1);
     expect(fresh.get(jobId).status).toBe('lost');
     expect(fresh.read(jobId, 0, 1000).text).toContain('listening on 5173');
+  });
+
+  it('adv-m3 tools #18 / #22: a stored output_path is never followed; a lost job with no byte count still pages', async () => {
+    script = (c) => c.emit(`listening on 5173\n${'.'.repeat(300)}\n`);
+    const out = await run({ command: 'npm run dev', background: true });
+    const jobId = /shj_[0-9A-Z]{26}/.exec(out.modelResult)?.[0] ?? '';
+    await vi.waitFor(() => expect(jobs.read(jobId, 0, 1000).text).toContain('listening'));
+    // A previous Core died: the row is running with no byte count, and someone edited its path.
+    const secret = join(t.dir, 'not-a-job.txt');
+    writeFileSync(secret, 'outside text');
+    t.db.write(({ conn }) =>
+      conn
+        .prepare(
+          `update shell_jobs set status = 'running', output_bytes = 0, output_path = ? where id = ?`,
+        )
+        .run(secret, jobId),
+    );
+    const fresh = createJobManager({
+      db: t.db,
+      feed: t.feed,
+      events: h.events,
+      clock: t.clock,
+      ids: t.ids,
+      redactor: h.redactor,
+      dir: join(t.dir, 'jobs'),
+    });
+    fresh.reconcileAtBoot();
+    const page = fresh.read(jobId, 0, 1000).text;
+    expect(page).toContain('listening on 5173');
+    expect(page).not.toContain('outside text');
+    jobs.killForSession(h.sessionId);
   });
 
   it('P2: once a sandboxed job has reached the network its job_output pages are untrusted', async () => {
