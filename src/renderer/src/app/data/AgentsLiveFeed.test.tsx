@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useAgentLiveStore } from '@/shared/agents';
 import { applyAgentLiveItems } from './AgentsLiveFeed';
 
@@ -64,5 +64,39 @@ describe('AgentsLiveFeed (L30 §5.7, §5.9 row 28)', () => {
   it('skips a malformed item', () => {
     applyAgentLiveItems([{ seq: 1 }, null, 'x']);
     expect(useAgentLiveStore.getState().live).toEqual({});
+  });
+});
+
+describe('the live store follows the link (adv-m3 #19)', () => {
+  const harnessOf = async () => {
+    const { createHarness } = await import('@/services/data/test-harness');
+    return createHarness({ target: 'web', params: 'live=off' });
+  };
+
+  it('is cleared when the link drops, and fills again from a fresh stream', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { render, act } = await import('@testing-library/react');
+    const { DataLayerProvider } = await import('@/services');
+    const { AgentsLiveFeed } = await import('./AgentsLiveFeed');
+    const harness = await harnessOf();
+    render(
+      <DataLayerProvider layer={harness.layer}>
+        <AgentsLiveFeed />
+      </DataLayerProvider>,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(Object.keys(useAgentLiveStore.getState().live).length).toBeGreaterThan(0);
+    useAgentLiveStore.getState().setLive('agt_x', { mood: 'working' });
+
+    act(() => harness.layer.connection.setState('reconnecting'));
+    expect(useAgentLiveStore.getState().live).toEqual({});
+    expect(harness.layer.streams.cursorOf('agents.live', {})).toBeUndefined();
+
+    act(() => harness.layer.connection.setState('ready'));
+    harness.layer.streams.reopenAll();
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(Object.keys(useAgentLiveStore.getState().live).length).toBeGreaterThan(0);
+    expect(useAgentLiveStore.getState().live['agt_x']).toBeUndefined();
+    vi.useRealTimers();
   });
 });
