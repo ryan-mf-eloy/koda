@@ -148,3 +148,36 @@ export const UsageEventInputSchema = z.strictObject({
   ttftMs: z.number().int().min(0).optional(),
 });
 export type UsageEventInput = z.infer<typeof UsageEventInputSchema>;
+
+const MicroOrNull = z.number().int().min(0).nullable();
+
+/**
+ * L21 §5.9.9 `TodayUsage` (`usage.today`, the status bar and the Today popover): the `Usage`
+ * fields of the local day and the top three models by tokens. Money is micro-USD; `null` follows
+ * the null rule of §5.3 (unknown is a valid value).
+ */
+export const TodayUsageSchema = z.object({
+  inputTokens: z.number().int().min(0),
+  outputTokens: z.number().int().min(0),
+  cachedTokens: z.number().int().min(0),
+  tokens: z.number().int().min(0),
+  requests: z.number().int().min(0),
+  cliTurns: z.number().int().min(0),
+  billedMicro: MicroOrNull,
+  equivalentMicro: MicroOrNull,
+  unpricedRequests: z.number().int().min(0),
+  estimatedRequests: z.number().int().min(0),
+  topModels: z
+    .array(
+      z.object({
+        modelId: z.string().min(1).max(256),
+        label: z.string().max(200),
+        tokens: z.number().int().min(0),
+        billedMicro: MicroOrNull,
+        equivalentMicro: MicroOrNull,
+        share: z.number().min(0).max(1),
+      }),
+    )
+    .max(3),
+});
+export type TodayUsage = z.infer<typeof TodayUsageSchema>;

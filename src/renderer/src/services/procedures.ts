@@ -83,6 +83,22 @@ const providerTopics = { ...q, topics: fixed('providers') };
 const byConnection = (input: Record<string, unknown>) => `providers/${str(input['connectionId'])}`;
 const defaultsCmd = { ...c, entity: one('providers', '+defaults') };
 const catalogueCmd = { ...c, entity: one('providers', '+catalogue') };
+/** `conversation:<id>`, or `conversations` when the input names none (rpc/sessions-meta.ts). */
+const conversationTopics =
+  (...extra: string[]) =>
+  (input: Record<string, unknown>) => {
+    const id = str(input['conversationId']);
+    return id.startsWith('cnv_') ? [`conversation:${id}`, ...extra] : ['conversations', ...extra];
+  };
+const byConversation = (input: Record<string, unknown>) =>
+  `conversations/${str(input['conversationId'])}`;
+const runCmd = { ...c, entity: (input: Record<string, unknown>) => `runs/${str(input['runId'])}` };
+const guardrailsTopics = { ...q, topics: fixed('guardrails') };
+const guardrailsCmd = { ...c, entity: one('guardrails', 'guardrails') };
+const approvalCmd = {
+  ...c,
+  entity: (input: Record<string, unknown>) => `approvals/${str(input['approvalId'])}`,
+};
 const settingCmd = {
   ...c,
   entity: (input: Record<string, unknown>) => `settings/${str(input['key'])}`,
@@ -230,6 +246,89 @@ export const PROCEDURES: Table = {
   'providers.setModelOverride': catalogueCmd,
   'providers.setPriceOverride': catalogueCmd,
   'providers.refreshCatalogue': catalogueCmd,
+  // M3 (contract 0.4): served by the real Core as packages land; the mock Core answers
+  // `rpc.not_found` until R-a adds them to `MOCK_IMPLEMENTED`.
+  'messages.list': { ...q, topics: conversationTopics() },
+  'messages.around': { ...q, topics: conversationTopics() },
+  'messages.search': { ...q, topics: conversationTopics() },
+  'messages.versions': { ...q, topics: fixed('conversations') },
+  'messages.react': c,
+  'messages.delete': c,
+  'sessions.list': { ...q, topics: conversationTopics() },
+  'sessions.send': { ...c, entity: byConversation },
+  'sessions.clear': { ...c, entity: byConversation },
+  'sessions.rewind': { ...c, entity: byConversation },
+  'sessions.rebuildProjection': c,
+  'sessions.events': s,
+  'runs.get': { ...q, topics: fixed('conversations') },
+  'runs.listActive': { ...q, topics: fixed('conversations', 'agents') },
+  'runs.liveFacts': { ...q, topics: fixed('conversations', 'agents') },
+  'runs.stop': runCmd,
+  'runs.pause': runCmd,
+  'runs.resume': runCmd,
+  'runs.promote': runCmd,
+  'runs.removeQueued': runCmd,
+  'runs.retry': c,
+  'queue.continue': { ...c, entity: byConversation },
+  'conversations.fork': c,
+  'conversations.switchModel': conversationCmd,
+  'conversations.export': conversationCmd,
+  'chat.slashCommands': { ...q, topics: conversationTopics('tools') },
+  'tools.list': { ...q, topics: fixed('tools') },
+  'tools.get': { ...q, topics: fixed('tools') },
+  'tools.forSession': { ...q, topics: fixed('tools', 'conversations') },
+  'tools.setOverride': { ...c, entity: (input) => `tools/${str(input['name'])}` },
+  'toolCalls.get': { ...q, topics: fixed('conversations') },
+  'toolCalls.output': { ...q, topics: fixed('conversations') },
+  'shellJobs.list': {
+    ...q,
+    topics: (input) => {
+      const id = str(input['sessionId']);
+      return id.startsWith('ses_') ? [`jobs:${id}`] : ['tools'];
+    },
+  },
+  'shellJobs.kill': c,
+  'shellJobs.output': s,
+  'toolInputs.answer': c,
+  'guardrails.state': guardrailsTopics,
+  'guardrails.rules': guardrailsTopics,
+  'guardrails.egress': guardrailsTopics,
+  'guardrails.budgets': { ...q, topics: fixed('guardrails', 'usage') },
+  'guardrails.enforcement': { ...q, topics: fixed('guardrails', 'agents') },
+  'guardrails.explain': guardrailsTopics,
+  'guardrails.audit': guardrailsTopics,
+  'guardrails.createRule': guardrailsCmd,
+  'guardrails.updateRule': guardrailsCmd,
+  'guardrails.deleteRule': guardrailsCmd,
+  'guardrails.confirmRule': guardrailsCmd,
+  'guardrails.addEgressHost': guardrailsCmd,
+  'guardrails.removeEgressHost': guardrailsCmd,
+  'guardrails.setBudget': guardrailsCmd,
+  'guardrails.removeBudget': guardrailsCmd,
+  'guardrails.setLimits': guardrailsCmd,
+  'guardrails.setAllowUnsandboxed': guardrailsCmd,
+  'guardrails.clearFileTaint': guardrailsCmd,
+  'guardrails.engageKillSwitch': guardrailsCmd,
+  'guardrails.releaseKillSwitch': guardrailsCmd,
+  'guardrails.reviewIntegrity': guardrailsCmd,
+  'approvals.list': guardrailsTopics,
+  'approvals.get': guardrailsTopics,
+  'approvals.answer': approvalCmd,
+  'approvals.retry': approvalCmd,
+  'approvals.continueWithout': approvalCmd,
+  'agents.live': s,
+  'usage.today': { ...q, topics: fixed('usage') },
+  'status.snapshot': { ...q, topics: fixed('status') },
+  'status.watch': s,
+  'status.setFocus': c,
+  'status.setVisibility': c,
+  'needsYou.list': { ...q, topics: fixed('inbox') },
+  'needsYou.count': { ...q, topics: fixed('inbox') },
+  'system.v1.listRuns': q,
+  'system.v1.stopRuns': c,
+  'test.fakeModel.load': c,
+  'test.fakeModel.calls': q,
+  'test.crash': c,
 };
 
 export const PROCEDURE_PATHS = Object.keys(PROCEDURES) as ProcedurePath[];

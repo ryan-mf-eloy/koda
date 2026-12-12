@@ -1,8 +1,9 @@
 /**
  * Contract version (L01 §5.9). Before 1.0 a client requires the same `0.<minor>`; from 1.0 the
- * same major. Bump the minor for any incompatible change while pre-1.0. 0.2 is the M1 freeze, 0.3 the M2 freeze.
+ * same major. Bump the minor for any incompatible change while pre-1.0. 0.2 is the M1 freeze, 0.3 the M2 freeze,
+ * 0.4 the M3 freeze.
  */
-export const CONTRACT_VERSION = '0.3.0';
+export const CONTRACT_VERSION = '0.4.0';
 
 function parse(version: string): [number, number, number] | undefined {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);

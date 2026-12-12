@@ -110,7 +110,7 @@ export const leaveSafeMode = oc.input(commandInput({})).output(commandResult(OkS
 /**
  * The frozen `system.v1.*` subset (L01 §3.3, §5.9): exempt from the contract-version check, so a
  * `host:` client of any version may call it. These schemas never change; a successor is `v2`.
- * `listRuns` and `stopRuns` join at M3 with L06 runs.
+ * `listRuns` and `stopRuns` joined at M3 with L06 runs.
  */
 export const V1VersionSchema = z.object({
   coreVersion: z.string(),
@@ -130,7 +130,37 @@ export const V1MetricsSchema = z.object({
   diskFreeBytes: z.number().int().min(0).nullable(),
 });
 
+/** `system.v1.listRuns` (L01 §3.3; M3 with L06 runs). Frozen: plain strings, no id refinement. */
+export const V1ListRunsInputSchema = z.strictObject({
+  states: z
+    .array(z.enum(['running', 'waiting', 'queued', 'held']))
+    .max(4)
+    .optional(),
+});
+export const V1RunsSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        runId: z.string(),
+        sessionId: z.string(),
+        agentId: z.string(),
+        state: z.string(),
+        startedAt: z.string().nullable(),
+      }),
+    )
+    .max(500),
+});
+
+/** `system.v1.stopRuns` (absent `runIds` = all; L06 stop with reason `user`). */
+export const V1StopRunsInputSchema = z.strictObject({
+  runIds: z.array(z.string().min(1).max(64)).max(500).optional(),
+  idempotencyKey: z.string().max(64).optional(),
+});
+export const V1StopRunsSchema = z.object({ stopped: z.number().int().min(0) });
+
 export const v1 = {
   version: oc.input(NoInput).output(V1VersionSchema),
   metrics: oc.input(NoInput).output(V1MetricsSchema),
+  listRuns: oc.input(V1ListRunsInputSchema).output(V1RunsSchema),
+  stopRuns: oc.input(V1StopRunsInputSchema).output(V1StopRunsSchema),
 };

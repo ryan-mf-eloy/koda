@@ -1,14 +1,20 @@
 import { agentsRoutes, type AgentsFacade } from './routes/agents';
 import { catalogueRoutes, type CatalogueFacade } from './routes/catalogue';
+import { contextRoutes } from './routes/context';
 import { conversationsRoutes, type ConversationsFacade } from './routes/conversations';
+import { guardrailsRoutes } from './routes/guardrails';
+import { liveRoutes } from './routes/live';
 import { modelPolicyRoutes, type ModelPolicyFacade } from './routes/model-policy';
 import { providersRoutes, type ProvidersFacade } from './routes/providers';
+import { recoveryRoutes } from './routes/recovery';
 import { searchRoutes, type SearchFacade } from './routes/search';
 import { secretsRoutes, type SecretsFacade } from './routes/secrets';
+import { sessionsRoutes } from './routes/sessions';
 import { settingsRoutes, type SettingsFacade } from './routes/settings';
 import { createImplementer } from './routes/shared';
 import { storageRoutes, type StorageFacade } from './routes/storage';
 import { systemRoutes, type SystemFacade } from './routes/system';
+import { toolsRoutes } from './routes/tools';
 
 /** The module facades; a module that has not landed yet is `undefined` and its routes are stubs. */
 export interface ModuleFacades {
@@ -32,7 +38,10 @@ export interface RouterDeps extends ModuleFacades {
 /**
  * Implements the contract by assembling `routes/<module>.ts` (one per work package, M1 breakdown
  * §2.5). Handlers live in the routes files; this file only merges the namespaces two packages
- * share (`onboarding`, `app`, `providers`).
+ * share (`onboarding`, `app`, `providers`, `agents`, `conversations`, `system.v1`).
+ *
+ * M3 freeze: `sessions`, `context`, `tools`, `guardrails`, `live` and `recovery` are all
+ * `notImplemented` stubs; each package adds its facade to `ModuleFacades` when it lands.
  */
 export function createRouter(deps: RouterDeps) {
   const os = createImplementer();
@@ -48,12 +57,16 @@ export function createRouter(deps: RouterDeps) {
     ...providersRoutes(os, deps.providers),
     ...modelPolicyRoutes(os, deps.modelPolicy),
   };
+  const sessions = sessionsRoutes(os);
+  const live = liveRoutes(os);
+  const recovery = recoveryRoutes(os);
   return os.router({
     ...system,
+    system: { ...system.system, v1: { ...system.system.v1, ...recovery.v1 } },
     ...secrets,
-    agents: agents.agents,
+    agents: { ...agents.agents, ...live.agents },
     onboarding: { ...settings.onboarding, ...agents.onboarding },
-    ...conversations,
+    conversations: { ...conversations.conversations, ...sessions.conversations },
     settings: settings.settings,
     profile: settings.profile,
     app: { ...settings.app, ...storage.app },
@@ -61,6 +74,17 @@ export function createRouter(deps: RouterDeps) {
     storage: storage.storage,
     jobs: storage.jobs,
     providers,
+    messages: sessions.messages,
+    sessions: sessions.sessions,
+    runs: sessions.runs,
+    queue: sessions.queue,
+    ...contextRoutes(os),
+    ...toolsRoutes(os),
+    ...guardrailsRoutes(os),
+    usage: live.usage,
+    status: live.status,
+    needsYou: live.needsYou,
+    test: recovery.test,
   });
 }
 

@@ -80,8 +80,8 @@ describe('ConversationSchema (L06 §2.1 M1 columns)', () => {
   });
 });
 
-describe('RunView in M1', () => {
-  it('conversations.get admits only an empty run list', () => {
+describe('RunView (M3)', () => {
+  it('conversations.get admits an empty run list and refuses a malformed run', () => {
     const conversation = conversationFixture();
     expect(ConversationDetailSchema.safeParse({ conversation, runs: [] }).success).toBe(true);
     expect(ConversationDetailSchema.safeParse({ conversation, runs: [{ id: 'x' }] }).success).toBe(

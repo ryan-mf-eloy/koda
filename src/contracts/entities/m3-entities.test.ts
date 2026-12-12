@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import { ApprovalKindSchema, APPROVAL_KINDS } from './approval';
+import { ReasonCodeSchema } from './guardrails';
+import { MessageBlockSchema, MESSAGE_BLOCK_TYPES } from './message-blocks';
+import { MessageSchema } from './message';
+import { ENFORCEMENT_MATRIX, RuntimeEventSchema } from './runtime';
+import { HOLD_REASONS, RUN_NON_TERMINAL_STATES, RUN_TERMINAL_STATES } from './session';
+import {
+  SESSION_EVENT_PAYLOADS,
+  SESSION_EVENT_TYPES,
+  SessionStreamItemSchema,
+} from './session-events';
+import { ContextUsageSchema } from './context';
+import { NEEDS_YOU_REASONS } from './inbox';
+
+const MSG = 'msg_01JM0CK0000000000000000001';
+const CNV = 'cnv_01JM0CK0000000000000000002';
+const SES = 'ses_01JM0CK0000000000000000003';
+
+describe('M3 entities (m3-work-breakdown §2.1)', () => {
+  it('declares the 26 message block types of views/chat.ts', () => {
+    expect(MESSAGE_BLOCK_TYPES).toHaveLength(26);
+    expect(new Set(MESSAGE_BLOCK_TYPES).size).toBe(26);
+  });
+
+  it('accepts data: and koda-blob:// image sources and refuses a remote URL', () => {
+    const images = (src: string) =>
+      MessageBlockSchema.safeParse({
+        type: 'images',
+        images: [{ id: 'i1', src, alt: '', width: 1, height: 1 }],
+      }).success;
+    expect(images('data:image/png;base64,AAAA')).toBe(true);
+    expect(images('koda-blob://blb_01JM0CK0000000000000000004')).toBe(true);
+    expect(images('https://example.com/x.png')).toBe(false);
+  });
+
+  it('accepts a secret form field (L08 §9.3)', () => {
+    const block = MessageBlockSchema.parse({
+      type: 'form',
+      id: 'frm_1',
+      title: 'Key',
+      submitLabel: 'Save',
+      fields: [{ id: 'k', kind: 'secret', label: 'API key' }],
+    });
+    expect(block.type).toBe('form');
+  });
+
+  it('parses a stored message with status, version and branch', () => {
+    const message = MessageSchema.parse({
+      id: MSG,
+      conversationId: CNV,
+      author: { kind: 'user' },
+      createdAt: '2026-12-21T00:00:00.000Z',
+      blocks: [{ type: 'text', markdown: 'hi' }],
+      status: 'complete',
+      versionOf: MSG,
+      branch: 'current',
+    });
+    expect(message.status).toBe('complete');
+  });
+
+  it('has 7 non-terminal and 3 terminal run states and the 14 hold reasons with home', () => {
+    expect(RUN_NON_TERMINAL_STATES).toHaveLength(7);
+    expect(RUN_TERMINAL_STATES).toHaveLength(3);
+    expect(HOLD_REASONS).toHaveLength(14);
+    expect(HOLD_REASONS).toContain('home');
+  });
+
+  it('gives every session event type a payload schema and streams the seven item kinds', () => {
+    expect(SESSION_EVENT_TYPES.length).toBe(Object.keys(SESSION_EVENT_PAYLOADS).length);
+    const kinds = SessionStreamItemSchema.options.map((o) => o.shape.kind.value);
+    expect(kinds.sort()).toEqual(
+      [
+        'delta',
+        'event',
+        'heartbeat',
+        'lagged',
+        'live.snapshot',
+        'resync',
+        'session.switched',
+      ].sort(),
+    );
+    const delta = SessionStreamItemSchema.parse({
+      kind: 'delta',
+      messageId: MSG,
+      blockIndex: 0,
+      channel: 'text',
+      offset: 0,
+      text: 'he',
+      afterSeq: 3,
+    });
+    expect(delta.kind).toBe('delta');
+    expect(
+      SessionStreamItemSchema.safeParse({ kind: 'lagged', resumeAfter: { sessionId: SES, seq: 2 } })
+        .success,
+    ).toBe(true);
+  });
+
+  it('declares the 18 runtime events and a native column that mediates every row', () => {
+    expect(RuntimeEventSchema.options).toHaveLength(18);
+    const native = ENFORCEMENT_MATRIX.native ?? [];
+    expect(native.length).toBe(12);
+    expect(native.every((row) => row.level === 'M')).toBe(true);
+  });
+
+  it('has the 10 approval kinds, the reason-code families and the 12 needs-you reasons', () => {
+    expect(APPROVAL_KINDS).toHaveLength(10);
+    expect(ApprovalKindSchema.safeParse('remote_call').success).toBe(true);
+    expect(ReasonCodeSchema.safeParse('flag_send').success).toBe(true);
+    expect(ReasonCodeSchema.safeParse('mode_auto-edit').success).toBe(true);
+    expect(ReasonCodeSchema.safeParse('made_up').success).toBe(false);
+    expect(NEEDS_YOU_REASONS).toHaveLength(12);
+  });
+
+  it('parses a context usage the renderer can show', () => {
+    const usage = ContextUsageSchema.parse({
+      limitTokens: 200_000,
+      autoCompactAt: 'auto',
+      bufferTokens: 20_000,
+      categories: [{ id: 'messages', tokens: 10 }],
+    });
+    expect(usage.limitTokens).toBe(200_000);
+  });
+});

@@ -11,7 +11,9 @@
     "no_model": "Choose a model for this agent first.",
     "not_found": "This agent no longer exists.",
     "output_dir_unavailable": "The agent's output folder is not available.",
-    "version_not_found": "That version of the instructions no longer exists."
+    "version_not_found": "That version of the instructions no longer exists.",
+    "audience_denied": "This agent does not take messages from you.",
+    "no_lead": "This conversation has no lead agent."
   },
   "contract": {
     "incompatible": "This app and Koda's engine are different versions. Update the older one."
@@ -19,7 +21,8 @@
   "conversation": {
     "busy": "An agent is still working in this conversation.",
     "kind_unsupported": "This kind of conversation is not available yet.",
-    "not_found": "This conversation no longer exists."
+    "not_found": "This conversation no longer exists.",
+    "read_only": "This conversation is read-only history. Fork it to continue."
   },
   "core": {
     "datadir_locked": "Another Koda is already using this data folder.",
@@ -72,7 +75,10 @@
     "unavailable": "This model is not available."
   },
   "net": {
-    "blocked_scheme": "This kind of link cannot be opened."
+    "blocked_scheme": "This kind of link cannot be opened.",
+    "ssrf_blocked": "This address is not allowed.",
+    "timeout": "The request took too long.",
+    "too_large": "The response is too large."
   },
   "path": {
     "grant_invalid": "Choose the file or folder again."
@@ -167,5 +173,115 @@
     "unreadable": "The vault cannot be read on this computer.",
     "weak_passphrase": "Use a passphrase of at least 12 characters.",
     "wrong_passphrase": "Wrong passphrase."
+  },
+  "run": {
+    "not_found": "This run no longer exists.",
+    "invalid_transition": "The run cannot do that in its current state.",
+    "outcome_unknown": "Koda does not know whether the last action finished. Say what happened before continuing.",
+    "user_stopped": "Stopped by you.",
+    "interrupted": "This action was interrupted when Koda closed.",
+    "step_skipped": "This action was skipped.",
+    "external_session_required": "This conversation cannot take outside instructions."
+  },
+  "queue": {
+    "full": "Too many messages are waiting. Try again when the agent catches up."
+  },
+  "session": {
+    "not_found": "This session no longer exists."
+  },
+  "message": {
+    "not_found": "This message no longer exists.",
+    "empty": "Write a message first.",
+    "not_retryable": "This message cannot be retried.",
+    "not_deletable": "This message cannot be deleted."
+  },
+  "fork": {
+    "invalid_point": "A conversation cannot be forked from this message."
+  },
+  "rewind": {
+    "invalid_point": "The conversation cannot go back to this message.",
+    "no_checkpoint": "There is no saved copy of the files from that point.",
+    "conflict": "Some files changed after that point. Review them before going back."
+  },
+  "handoff": {
+    "failed": "The conversation could not move to the new model."
+  },
+  "upload": {
+    "not_found": "Attachments are not available yet."
+  },
+  "context": {
+    "message_too_large": "This message is too long for the model.",
+    "prefix_too_large": "The agent's instructions and tools do not fit in the model's context.",
+    "window_exceeded": "The conversation is too long for the model. Clear it to continue."
+  },
+  "tool": {
+    "invalid_input": "The tool received invalid input.",
+    "not_found": "This tool does not exist.",
+    "unavailable": "This tool is not available right now.",
+    "timeout": "The tool took too long.",
+    "terminated": "The tool was stopped.",
+    "stale_file": "The file changed since the agent read it.",
+    "edit_no_match": "The text to replace was not found in the file.",
+    "edit_not_unique": "The text to replace appears more than once in the file.",
+    "binary_file": "This file is not text.",
+    "unsupported_content": "This content type is not supported.",
+    "invalid_block": "The agent sent content Koda cannot show.",
+    "invalid_href": "This link is not allowed.",
+    "job_not_found": "This background command no longer exists.",
+    "call_not_found": "This tool call no longer exists.",
+    "input_not_pending": "This question is no longer waiting for an answer.",
+    "input_already_answered": "This question was already answered.",
+    "input_invalid": "Check the answer and try again.",
+    "too_many_calls": "The agent made too many tool calls at once.",
+    "too_many_pending_inputs": "Too many questions are waiting for an answer.",
+    "secret_ref_not_accepted": "This tool does not take secrets.",
+    "use_request_secret": "Ask for secrets with a secure form.",
+    "override_narrows_native": "Built-in tools can only be narrowed.",
+    "name_conflict": "Another tool already has this name."
+  },
+  "guardrail": {
+    "denied": "Your guardrails blocked this action.",
+    "killed": "Agents are stopped while the kill switch is on.",
+    "outside_scope": "This path is outside the folders the agent may use.",
+    "denylisted_path": "Agents may never touch this path.",
+    "invalid_path": "This path is not valid.",
+    "scope_race": "The path changed while it was being checked.",
+    "repeated_call": "The agent repeated the same action too many times.",
+    "unsandboxed_ack_required": "Confirm that you understand the risk of running without a sandbox."
+  },
+  "approval": {
+    "not_found": "This request no longer exists.",
+    "already_resolved": "This request was already answered.",
+    "expired": "This request expired.",
+    "forbidden_principal": "This request can only be answered on the desktop.",
+    "invalid_answer": "This answer is not one of the options.",
+    "always_not_offered": "\"Always allow\" is not offered for this request.",
+    "not_expired": "This request has not expired.",
+    "not_continuable": "Say what happened before continuing.",
+    "injected_input": "Answer this request with a click on the desktop."
+  },
+  "rule": {
+    "invalid_matcher": "This rule is not valid.",
+    "too_broad": "This rule would allow too much. Make it narrower.",
+    "limit_reached": "You have reached the maximum number of rules.",
+    "not_pending": "This rule is not waiting for confirmation."
+  },
+  "egress": {
+    "invalid_host": "This is not a valid host name.",
+    "limit_reached": "You have reached the maximum number of allowed hosts."
+  },
+  "budget": {
+    "out_of_range": "This budget is outside the allowed range.",
+    "not_found": "This budget no longer exists.",
+    "seeded": "Default budgets can be turned off but not removed."
+  },
+  "limit": {
+    "out_of_range": "This limit is outside the allowed range."
+  },
+  "row_mac": {
+    "invalid": "A protected setting failed its integrity check and was reset."
+  },
+  "status": {
+    "too_many_subscribers": "Too many windows are watching the status. Close one and try again."
   }
 }

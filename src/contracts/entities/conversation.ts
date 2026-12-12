@@ -2,6 +2,7 @@ import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import { EffortLevelSchema, PermissionModeSchema } from './common';
 import { ModelIdSchema } from './model';
+import { RunViewSchema } from './session';
 
 /**
  * Conversations (L06 §2.1, §4.3, §5.10, §9), M1 subset. The view carries the columns of the M1
@@ -122,13 +123,7 @@ export const ConversationSchema = z.object({
   updatedAt: IsoTime,
 });
 
-/**
- * A run of the conversation (L06 §3.1 `RunView`). Runs arrive in M3, which replaces this with the
- * full shape; until then the schema admits no value, so `RunView[]` is always `[]`.
- */
-export const RunViewSchema = z.never();
-
-/** `conversations.get`: the conversation and its non-terminal runs (L06 §3.1). */
+/** `conversations.get`: the conversation and its non-terminal runs (L06 §3.1; `RunView` from M3). */
 export const ConversationDetailSchema = z.object({
   conversation: ConversationSchema,
   runs: z.array(RunViewSchema),
@@ -144,5 +139,4 @@ export type TitleSource = z.infer<typeof TitleSourceSchema>;
 export type QueueState = z.infer<typeof QueueStateSchema>;
 export type AutoCompact = z.infer<typeof AutoCompactSchema>;
 export type Conversation = z.infer<typeof ConversationSchema>;
-export type RunView = z.infer<typeof RunViewSchema>;
 export type ConversationDetail = z.infer<typeof ConversationDetailSchema>;

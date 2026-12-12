@@ -1,7 +1,8 @@
 import * as z from 'zod';
-import { isId, type IdPrefix } from './ids';
+import { M3_EVENT_CATALOGUE } from './events-m3';
 import { isRemotePrincipal, type Principal } from './principal';
 import { ErrorCodeSchema } from './schemas/error';
+import { idSchema } from './schemas/id-schema';
 import { PrincipalSchema } from './schemas/principal';
 
 /**
@@ -10,20 +11,14 @@ import { PrincipalSchema } from './schemas/principal';
  * are written to `events` (durable consumers may read them); `stored: false` ones only go on the
  * in-process bus after commit. Payloads hold ids, enums, numbers and message keys, never prose and
  * never secret values (L00 §4.5, L03); the serialised payload is ≤ 16 KiB (L02 §2.2). Zod-backed:
- * Core and tests only. Later milestones add their producers' rows here.
+ * Core and tests only. M3 rows live in `events-m3.ts`; later milestones add their producers' rows.
  */
 
 /** Payload version written to `events.v` for every row of this catalogue. */
 export const EVENT_PAYLOAD_VERSION = 1;
 export const EVENT_PAYLOAD_MAX_BYTES = 16_384;
 
-/** A `<prefix>_<ULID>` id (or a well-known id of that prefix). */
-export function idSchema<P extends IdPrefix>(prefix: P) {
-  return z
-    .string()
-    .max(64)
-    .refine((value) => isId(prefix, value), `expected a ${prefix}_ id`);
-}
+export { idSchema };
 
 const IsoTime = z.iso.datetime();
 const Count = z.number().int().min(0);
@@ -545,6 +540,9 @@ export const EVENT_CATALOGUE = {
     audit: false,
     payload: z.strictObject({ skipped: z.boolean() }),
   },
+
+  // M3 producers: L03 row MAC, L06, L07, L08, L09, L25 (events-m3.ts)
+  ...M3_EVENT_CATALOGUE,
 } as const satisfies Record<string, EventSpec>;
 
 export type EventName = keyof typeof EVENT_CATALOGUE;

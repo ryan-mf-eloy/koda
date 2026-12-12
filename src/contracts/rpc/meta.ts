@@ -1,6 +1,12 @@
 import type { ProcedureMeta } from '../procedure-meta';
 import { agentsMeta, onboardingTeamMeta } from './agents';
+import { contextMeta } from './context';
 import { conversationsMeta } from './conversations';
+import { guardrailsMeta } from './guardrails-meta';
+import { liveMeta } from './live';
+import { sessionsMeta } from './sessions-meta';
+import { testHooksMeta } from './test-hooks';
+import { toolsMeta } from './tools';
 import { providersMeta } from './providers';
 import { searchMeta } from './search';
 import { settingsMeta } from './settings';
@@ -37,6 +43,26 @@ export const l01Meta = {
     scope: 'read',
     since: '0.2',
     frozen: 'system.v1',
+  },
+  /** M3: frozen v1 run listing and stop for `host:` clients (L01 §3.3, L24b). */
+  'system.v1.listRuns': {
+    kind: 'query',
+    access: 'remote-allowed',
+    scope: 'read',
+    since: '0.4',
+    frozen: 'system.v1',
+  },
+  /** A stop: always accepted (L02 §5.12). */
+  'system.v1.stopRuns': {
+    kind: 'command',
+    access: 'remote-allowed',
+    scope: 'chat',
+    since: '0.4',
+    frozen: 'system.v1',
+    idempotent: true,
+    allowedWhileDraining: true,
+    allowedAtCriticalDisk: true,
+    maxInputBytes: 65_536,
   },
   'feed.changes': { kind: 'stream', access: 'remote-allowed', scope: 'read', since: '0.1' },
   /** Stopping a stream is a "stop" (L02 §5.12) and writes nothing. */
@@ -77,6 +103,12 @@ export const meta = {
   ...searchMeta,
   ...storageMeta,
   ...providersMeta,
+  ...sessionsMeta,
+  ...contextMeta,
+  ...toolsMeta,
+  ...guardrailsMeta,
+  ...liveMeta,
+  ...testHooksMeta,
 } as const satisfies Record<string, ProcedureMeta>;
 
 export type ProcedurePath = keyof typeof meta;

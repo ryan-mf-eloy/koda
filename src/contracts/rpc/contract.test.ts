@@ -53,18 +53,18 @@ describe('contract', () => {
     }
   });
 
-  it('has the M1 and M2 procedure count per namespace (m1/m2-work-breakdown §2.2)', () => {
+  it('has the M1, M2 and M3 procedure count per namespace (m1/m2/m3-work-breakdown §2.2)', () => {
     expect(countBy(paths)).toEqual({
-      system: 9,
+      system: 11,
       feed: 1,
       streams: 2,
       vault: 6,
       secrets: 8,
       folders: 3,
       audit: 1,
-      agents: 23,
+      agents: 24,
       onboarding: 4,
-      conversations: 10,
+      conversations: 13,
       settings: 8,
       profile: 3,
       app: 4,
@@ -73,7 +73,29 @@ describe('contract', () => {
       storage: 15,
       jobs: 1,
       providers: 28,
+      // M3 (contract 0.4): 75 new = the breakdown's 73 + `needsYou.list`/`count` (Q5, R110)
+      messages: 6,
+      sessions: 6,
+      runs: 9,
+      queue: 1,
+      chat: 1,
+      tools: 4,
+      toolCalls: 2,
+      shellJobs: 3,
+      toolInputs: 1,
+      guardrails: 21,
+      approvals: 5,
+      usage: 1,
+      status: 4,
+      needsYou: 2,
+      test: 3,
     });
-    expect(paths).toHaveLength(135);
+    expect(paths).toHaveLength(210);
+  });
+
+  it('has 75 procedures `since: 0.4` (the M3 freeze), none of them sensitive', () => {
+    const m3 = Object.entries(all).filter(([, m]) => m.since === '0.4');
+    expect(m3).toHaveLength(75);
+    for (const [path, m] of m3) expect(m.sensitive ?? false, path).toBe(false);
   });
 });

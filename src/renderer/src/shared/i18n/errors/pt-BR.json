@@ -11,7 +11,9 @@
     "no_model": "Escolha um modelo para este agente primeiro.",
     "not_found": "Este agente não existe mais.",
     "output_dir_unavailable": "A pasta de saída do agente não está disponível.",
-    "version_not_found": "Essa versão das instruções não existe mais."
+    "version_not_found": "Essa versão das instruções não existe mais.",
+    "audience_denied": "Este agente não recebe mensagens suas.",
+    "no_lead": "Esta conversa não tem um agente líder."
   },
   "contract": {
     "incompatible": "Este aplicativo e o motor do Koda estão em versões diferentes. Atualize o mais antigo."
@@ -19,7 +21,8 @@
   "conversation": {
     "busy": "Um agente ainda está trabalhando nesta conversa.",
     "kind_unsupported": "Este tipo de conversa ainda não está disponível.",
-    "not_found": "Esta conversa não existe mais."
+    "not_found": "Esta conversa não existe mais.",
+    "read_only": "Esta conversa é um histórico somente leitura. Crie uma cópia para continuar."
   },
   "core": {
     "datadir_locked": "Outro Koda já está usando esta pasta de dados.",
@@ -72,7 +75,10 @@
     "unavailable": "Este modelo não está disponível."
   },
   "net": {
-    "blocked_scheme": "Este tipo de link não pode ser aberto."
+    "blocked_scheme": "Este tipo de link não pode ser aberto.",
+    "ssrf_blocked": "Este endereço não é permitido.",
+    "timeout": "A solicitação demorou demais.",
+    "too_large": "A resposta é grande demais."
   },
   "path": {
     "grant_invalid": "Escolha o arquivo ou a pasta de novo."
@@ -167,5 +173,115 @@
     "unreadable": "O cofre não pode ser lido neste computador.",
     "weak_passphrase": "Use uma frase secreta com pelo menos 12 caracteres.",
     "wrong_passphrase": "Frase secreta incorreta."
+  },
+  "run": {
+    "not_found": "Esta execução não existe mais.",
+    "invalid_transition": "A execução não pode fazer isso no estado atual.",
+    "outcome_unknown": "O Koda não sabe se a última ação terminou. Diga o que aconteceu antes de continuar.",
+    "user_stopped": "Interrompida por você.",
+    "interrupted": "Esta ação foi interrompida quando o Koda fechou.",
+    "step_skipped": "Esta ação foi ignorada.",
+    "external_session_required": "Esta conversa não pode receber instruções externas."
+  },
+  "queue": {
+    "full": "Há mensagens demais aguardando. Tente de novo quando o agente avançar."
+  },
+  "session": {
+    "not_found": "Esta sessão não existe mais."
+  },
+  "message": {
+    "not_found": "Esta mensagem não existe mais.",
+    "empty": "Escreva uma mensagem primeiro.",
+    "not_retryable": "Esta mensagem não pode ser refeita.",
+    "not_deletable": "Esta mensagem não pode ser apagada."
+  },
+  "fork": {
+    "invalid_point": "Não é possível criar uma cópia da conversa a partir desta mensagem."
+  },
+  "rewind": {
+    "invalid_point": "A conversa não pode voltar a esta mensagem.",
+    "no_checkpoint": "Não há cópia salva dos arquivos daquele ponto.",
+    "conflict": "Alguns arquivos mudaram depois daquele ponto. Revise-os antes de voltar."
+  },
+  "handoff": {
+    "failed": "Não foi possível passar a conversa para o novo modelo."
+  },
+  "upload": {
+    "not_found": "Anexos ainda não estão disponíveis."
+  },
+  "context": {
+    "message_too_large": "Esta mensagem é longa demais para o modelo.",
+    "prefix_too_large": "As instruções e ferramentas do agente não cabem no contexto do modelo.",
+    "window_exceeded": "A conversa ficou longa demais para o modelo. Limpe-a para continuar."
+  },
+  "tool": {
+    "invalid_input": "A ferramenta recebeu dados inválidos.",
+    "not_found": "Esta ferramenta não existe.",
+    "unavailable": "Esta ferramenta não está disponível agora.",
+    "timeout": "A ferramenta demorou demais.",
+    "terminated": "A ferramenta foi interrompida.",
+    "stale_file": "O arquivo mudou desde que o agente o leu.",
+    "edit_no_match": "O texto a substituir não foi encontrado no arquivo.",
+    "edit_not_unique": "O texto a substituir aparece mais de uma vez no arquivo.",
+    "binary_file": "Este arquivo não é texto.",
+    "unsupported_content": "Este tipo de conteúdo não é suportado.",
+    "invalid_block": "O agente enviou um conteúdo que o Koda não consegue mostrar.",
+    "invalid_href": "Este link não é permitido.",
+    "job_not_found": "Este comando em segundo plano não existe mais.",
+    "call_not_found": "Esta chamada de ferramenta não existe mais.",
+    "input_not_pending": "Esta pergunta não está mais aguardando resposta.",
+    "input_already_answered": "Esta pergunta já foi respondida.",
+    "input_invalid": "Confira a resposta e tente de novo.",
+    "too_many_calls": "O agente fez chamadas de ferramenta demais de uma vez.",
+    "too_many_pending_inputs": "Há perguntas demais aguardando resposta.",
+    "secret_ref_not_accepted": "Esta ferramenta não aceita segredos.",
+    "use_request_secret": "Peça segredos com um formulário seguro.",
+    "override_narrows_native": "Ferramentas nativas só podem ser restringidas.",
+    "name_conflict": "Outra ferramenta já tem este nome."
+  },
+  "guardrail": {
+    "denied": "Suas proteções bloquearam esta ação.",
+    "killed": "Os agentes estão parados enquanto o botão de parada estiver ativo.",
+    "outside_scope": "Este caminho está fora das pastas que o agente pode usar.",
+    "denylisted_path": "Agentes nunca podem mexer neste caminho.",
+    "invalid_path": "Este caminho não é válido.",
+    "scope_race": "O caminho mudou enquanto era verificado.",
+    "repeated_call": "O agente repetiu a mesma ação vezes demais.",
+    "unsandboxed_ack_required": "Confirme que entende o risco de executar sem sandbox."
+  },
+  "approval": {
+    "not_found": "Este pedido não existe mais.",
+    "already_resolved": "Este pedido já foi respondido.",
+    "expired": "Este pedido expirou.",
+    "forbidden_principal": "Este pedido só pode ser respondido no computador.",
+    "invalid_answer": "Esta resposta não é uma das opções.",
+    "always_not_offered": "\"Sempre permitir\" não está disponível para este pedido.",
+    "not_expired": "Este pedido não expirou.",
+    "not_continuable": "Diga o que aconteceu antes de continuar.",
+    "injected_input": "Responda a este pedido com um clique no computador."
+  },
+  "rule": {
+    "invalid_matcher": "Esta regra não é válida.",
+    "too_broad": "Esta regra permitiria coisas demais. Restrinja-a.",
+    "limit_reached": "Você atingiu o número máximo de regras.",
+    "not_pending": "Esta regra não está aguardando confirmação."
+  },
+  "egress": {
+    "invalid_host": "Este não é um nome de host válido.",
+    "limit_reached": "Você atingiu o número máximo de hosts permitidos."
+  },
+  "budget": {
+    "out_of_range": "Este orçamento está fora do intervalo permitido.",
+    "not_found": "Este orçamento não existe mais.",
+    "seeded": "Orçamentos padrão podem ser desativados, mas não removidos."
+  },
+  "limit": {
+    "out_of_range": "Este limite está fora do intervalo permitido."
+  },
+  "row_mac": {
+    "invalid": "Uma configuração protegida falhou na verificação de integridade e foi redefinida."
+  },
+  "status": {
+    "too_many_subscribers": "Há janelas demais acompanhando o status. Feche uma e tente de novo."
   }
 }

@@ -82,3 +82,49 @@ export type InboxVariant = z.infer<typeof InboxVariantSchema>;
 export type InboxFilter = z.infer<typeof InboxFilterSchema>;
 export type InboxItem = z.infer<typeof InboxItemSchema>;
 export type InboxCounts = z.infer<typeof InboxCountsSchema>;
+
+/** L25 §2.4 `needs_you.reason` (§5.13), pulled into M3 with the projection (Q5). */
+export const NEEDS_YOU_REASONS = [
+  'approval',
+  'input',
+  'expired',
+  'budget',
+  'credentials',
+  'runtime',
+  'storage',
+  'usage',
+  'unknown',
+  'interrupted',
+  'push',
+  'deferred',
+] as const;
+export const NeedsYouReasonSchema = z.enum(NEEDS_YOU_REASONS);
+
+/**
+ * One `needs_you` row (L25 §2.4, `needsYou.list`). `key` is `run:<id>`, `apr:<id>`, `push:<id>`
+ * or `home:<id>`; M3 produces only `run:` and `apr:` keys (push and home are M7/M10).
+ */
+export const NeedsYouItemSchema = z.object({
+  key: z.string().regex(/^(run|apr|push|home):[A-Za-z0-9_]{1,64}$/),
+  reason: NeedsYouReasonSchema,
+  runId: idSchema('run').nullable(),
+  approvalId: idSchema('apr').nullable(),
+  agentId: idSchema('agt').nullable(),
+  conversationId: idSchema('cnv').nullable(),
+  taskId: z.string().max(64).nullable(),
+  inboxItemId: idSchema('inb').nullable(),
+  title: TextSchema,
+  href: InAppRouteSchema,
+  pendingSince: z.iso.datetime(),
+  expiresAt: z.iso.datetime().nullable(),
+});
+
+/** `needsYou.count` (L25 §3.1). */
+export const NeedsYouCountSchema = z.object({
+  count: z.number().int().min(0),
+  oldestPendingSince: z.iso.datetime().optional(),
+});
+
+export type NeedsYouReason = z.infer<typeof NeedsYouReasonSchema>;
+export type NeedsYouItem = z.infer<typeof NeedsYouItemSchema>;
+export type NeedsYouCount = z.infer<typeof NeedsYouCountSchema>;

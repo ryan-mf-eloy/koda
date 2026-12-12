@@ -31,6 +31,8 @@ export interface ToolCall {
   kind: 'read' | 'edit' | 'create' | 'delete' | 'run' | 'search' | 'web' | 'think' | 'tool';
   /** Verb shown in the row: "Read", "Edited", "Running". */
   label: string;
+  /** M3: the message key the Core sends; the view mapper translates it into `label` (L08 §9.3). */
+  labelKey?: string;
   /** File path, command or query — rendered in mono. */
   target?: string;
   status: ToolCallStatus;
@@ -41,7 +43,12 @@ export interface ToolCall {
 
 export interface FormField {
   id: ID;
-  kind: 'text' | 'textarea' | 'select' | 'radio' | 'checkbox' | 'number' | 'date' | 'toggle';
+  /**
+   * `secret` (M3, L08 §9.3) is write-only: the renderer submits it through `secrets.submitRequested`
+   * and never echoes it into the transcript.
+   */
+  kind:
+    'text' | 'textarea' | 'select' | 'radio' | 'checkbox' | 'number' | 'date' | 'toggle' | 'secret';
   label: string;
   placeholder?: string;
   help?: string;
@@ -120,7 +127,7 @@ export interface LinkPreview {
   site: string;
   title: string;
   description?: string;
-  /** `og:image` (a data URL in this phase: no remote loads). */
+  /** `og:image`: a data URL or a `koda-blob://` URL (L08 §9.3); never a remote load. */
   image?: string;
   imageAlt?: string;
   /** Small site icon (data URL). */
@@ -349,6 +356,12 @@ export interface Message {
   attachments?: MessageAttachment[];
   /** Set on system messages that record a change to the conversation (shown translated). */
   notice?: ConversationNotice;
+  /** M3 (L06 §2.6): lifecycle of the stored row. Absent means `complete`. */
+  status?: 'streaming' | 'complete' | 'stopped' | 'failed' | 'superseded' | 'deleted';
+  /** M3: the first version's id when this message is a retry (L06 §5.7). */
+  versionOf?: ID;
+  /** M3: `rewound` rows stay readable after a rewind (L06 §5.13). Absent means `current`. */
+  branch?: 'current' | 'rewound';
 }
 
 /** A file or image attached to a message. */
@@ -364,7 +377,10 @@ export interface MessageAttachment {
 }
 
 /** A change to a conversation recorded in the transcript as a quiet system line. */
-export type ConversationNotice = { kind: 'agent-joined'; agentId: ID };
+export type ConversationNotice =
+  | { kind: 'agent-joined'; agentId: ID }
+  /** M3: a run notice of L06 §3.4 (handoff, cleared, budget hold…), translated from `key`. */
+  | { kind: 'run'; key: string; params?: Record<string, string | number> };
 
 export interface SlashCommand {
   id: ID;

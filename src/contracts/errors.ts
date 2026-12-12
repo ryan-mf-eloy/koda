@@ -4,6 +4,8 @@
  * the catalogue. Zod-free: the renderer may import it as a value. Schema: `schemas/error.ts`.
  */
 
+import { M3_ERROR_CATALOGUE } from './errors-m3';
+
 /**
  * code → whether a client may retry the same call unchanged. L01, L02 and L03 have their own
  * retryable column; L06, L10, L25 and L26 codes are validation or state errors and are all
@@ -146,6 +148,8 @@ export const ERROR_CATALOGUE = {
   'shortcut.conflict': { retryable: false },
   'profile.invalid_name': { retryable: false },
   'profile.invalid_email': { retryable: false },
+  // M3: L06, L07, L08, L09, L03 (net, row MAC), L22
+  ...M3_ERROR_CATALOGUE,
 } as const satisfies Record<string, { retryable: boolean }>;
 
 export type KodaErrorCode = keyof typeof ERROR_CATALOGUE;

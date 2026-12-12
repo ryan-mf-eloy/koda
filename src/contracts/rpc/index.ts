@@ -5,7 +5,15 @@ import type {
 } from '@orpc/contract';
 import type * as z from 'zod';
 import { agentsContract, onboardingTeamContract } from './agents';
+import { approvalsContract } from './approvals';
+import { contextContract } from './context';
 import { conversationsContract } from './conversations';
+import { guardrailsContract } from './guardrails';
+import { agentsLive, liveContract } from './live';
+import { conversationsM3Contract, runsContract } from './runs';
+import { sessionsContract } from './sessions';
+import { testHooksContract } from './test-hooks';
+import { toolsContract } from './tools';
 import { providersContract } from './providers';
 import * as feed from './feed';
 import { searchContract } from './search';
@@ -15,12 +23,13 @@ import * as system from './system';
 import { vaultContract } from './vault';
 
 /**
- * The Koda RPC contract (L00 §4.3, L01 §3.3): every M1 and M2 procedure at its final path. Contract-first:
+ * The Koda RPC contract (L00 §4.3, L01 §3.3): every M1, M2 and M3 procedure at its final path. Contract-first:
  * the Core implements it (`core/api/router.ts`), clients get their types from it. Renderer code
  * imports **types only** from this folder, so Zod never reaches the renderer bundle.
  *
- * Namespaces two modules share are merged here: `app` (L26 + L02's `app.storageStats`) and
- * `onboarding` (L26 status/complete + L10 starter team). `rpc/meta.ts` holds the metadata of
+ * Namespaces two modules share are merged here: `app` (L26 + L02's `app.storageStats`),
+ * `onboarding` (L26 status/complete + L10 starter team), `agents` (L10 + `agents.live`) and
+ * `conversations` (M1 + the M3 `fork`, `switchModel`, `export`). `rpc/meta.ts` holds the metadata of
  * exactly these paths (`rpc/contract.test.ts`).
  */
 export const contract = {
@@ -37,9 +46,9 @@ export const contract = {
   feed: { changes: feed.changes },
   streams: { cancel: feed.cancel, ack: feed.ack },
   ...vaultContract,
-  agents: agentsContract,
+  agents: { ...agentsContract, live: agentsLive },
   onboarding: { ...settingsContract.onboarding, ...onboardingTeamContract },
-  ...conversationsContract,
+  conversations: { ...conversationsContract.conversations, ...conversationsM3Contract },
   settings: settingsContract.settings,
   profile: settingsContract.profile,
   app: { ...settingsContract.app, ...storageContract.app },
@@ -47,6 +56,15 @@ export const contract = {
   storage: storageContract.storage,
   jobs: storageContract.jobs,
   providers: providersContract,
+  // M3 (L06, L07, L08, L09, L10 live, L21 today, L22, L25 needs-you, L28 test hooks)
+  ...sessionsContract,
+  ...runsContract,
+  ...contextContract,
+  ...toolsContract,
+  guardrails: guardrailsContract,
+  approvals: approvalsContract,
+  ...liveContract,
+  ...testHooksContract,
 };
 
 export type KodaContract = typeof contract;

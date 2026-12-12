@@ -1,0 +1,127 @@
+import { eventIterator, oc } from '@orpc/contract';
+import * as z from 'zod';
+import { NeedsYouCountSchema, NeedsYouItemSchema } from '../entities/inbox';
+import {
+  AgentLiveItemSchema,
+  StatusSnapshotSchema,
+  StatusWatchItemSchema,
+} from '../entities/status';
+import { TodayUsageSchema } from '../entities/usage';
+import type { ProcedureMeta } from '../procedure-meta';
+import { idSchema } from '../schemas/ids';
+import {
+  CursorSchema,
+  OkSchema,
+  StreamIdSchema,
+  commandInput,
+  commandResult,
+  page,
+} from './common';
+
+/**
+ * Live facts at M3: `agents.live` (L10 §3.3), `usage.today` (L21 §3), `status.*` (L22 §3.2) and
+ * `needsYou.*` (L25 §3.1, pulled into M3 with the projection; Q5). Deferred: `status.syncNow`,
+ * `status.openPort`, `status.processes`, `usage.costOf`, `usage.agentStats` (M8).
+ */
+
+const ClientId = z.string().min(1).max(64);
+const Focus = z.strictObject({
+  conversationId: idSchema('cnv').optional(),
+  worktreeId: z.string().max(64).optional(),
+});
+
+/** `agents.live` (≤ 1 item per agent per 250 ms) — errors: none. */
+export const agentsLive = oc
+  .input(
+    z.strictObject({
+      after: z.number().int().min(0).optional(),
+      streamId: StreamIdSchema.optional(),
+    }),
+  )
+  .output(eventIterator(AgentLiveItemSchema));
+
+/** `usage.today` — errors: none. */
+export const today = oc.input(z.strictObject({})).output(TodayUsageSchema);
+
+/** `status.snapshot` — errors: none. */
+export const snapshot = oc
+  .input(z.strictObject({ focus: Focus.optional() }))
+  .output(StatusSnapshotSchema);
+
+/** `status.watch` (`full` first, then `patch`) — errors: `status.too_many_subscribers`. */
+export const watch = oc
+  .input(
+    z.strictObject({
+      clientId: ClientId,
+      focus: Focus.optional(),
+      visible: z.boolean(),
+      focused: z.boolean(),
+      after: z.number().int().min(0).optional(),
+      streamId: StreamIdSchema.optional(),
+    }),
+  )
+  .output(eventIterator(StatusWatchItemSchema));
+
+/** `status.setFocus` — errors: none. */
+export const setFocus = oc
+  .input(commandInput({ clientId: ClientId, ...Focus.shape }))
+  .output(commandResult(OkSchema));
+
+/** `status.setVisibility` (`detail` is honoured for local clients only) — errors: none. */
+export const setVisibility = oc
+  .input(
+    commandInput({
+      clientId: ClientId,
+      visible: z.boolean(),
+      focused: z.boolean(),
+      detail: z.literal('memory').nullable().optional(),
+    }),
+  )
+  .output(commandResult(OkSchema));
+
+/** `needsYou.list` (oldest `pendingSince` first) — errors: none. */
+export const needsYouList = oc
+  .input(
+    z.strictObject({
+      cursor: CursorSchema.optional(),
+      limit: z.number().int().min(1).max(100).default(50),
+    }),
+  )
+  .output(page(NeedsYouItemSchema, 100));
+
+/** `needsYou.count` — errors: none. */
+export const needsYouCount = oc.input(z.strictObject({})).output(NeedsYouCountSchema);
+
+export const liveContract = {
+  usage: { today },
+  status: { snapshot, watch, setFocus, setVisibility },
+  needsYou: { list: needsYouList, count: needsYouCount },
+};
+
+const SINCE = '0.4';
+const read = { kind: 'query', access: 'remote-allowed', scope: 'read', since: SINCE } as const;
+/**
+ * Per-client presentation state (focus, visibility): writes nothing durable, like `streams.ack`,
+ * so a device with `read` may send it.
+ */
+const clientState = {
+  kind: 'command',
+  access: 'remote-allowed',
+  scope: 'read',
+  since: SINCE,
+  idempotent: true,
+  allowedWhileDraining: true,
+  allowedAtCriticalDisk: true,
+  maxInputBytes: 4_096,
+} as const;
+
+export const liveMeta = {
+  'agents.live': { kind: 'stream', access: 'remote-allowed', scope: 'read', since: SINCE },
+  'usage.today': { ...read, topics: () => ['usage'] },
+  'status.snapshot': { ...read, topics: () => ['status'] },
+  'status.watch': { kind: 'stream', access: 'remote-allowed', scope: 'read', since: SINCE },
+  'status.setFocus': clientState,
+  'status.setVisibility': clientState,
+  'needsYou.list': { ...read, topics: () => ['inbox'] },
+  'needsYou.count': { ...read, topics: () => ['inbox'] },
+} as const satisfies Record<string, ProcedureMeta>;

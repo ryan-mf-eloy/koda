@@ -286,7 +286,10 @@ export interface Agent {
   description: string;
   mascot: MascotSpec;
   mood: AgentMood;
-  /** One line describing what the agent is doing now, if anything. */
+  /**
+   * One line describing what the agent is doing now, if anything. From M3 the view mapper renders
+   * it from `agents.live` `activity` (an `agent.activity.*` key with params, L10 §3.3).
+   */
   activity?: string;
   providerId: ID;
   modelId: ID;
@@ -305,8 +308,9 @@ export interface Agent {
   storage: AgentStorage;
   permissions: AgentPermissions;
   recentActivity: AgentActivity[];
-  /** 0–1 share of the context window in use. */
+  /** 0–1 share of the context window in use (M3: from `agents.live` `contextUsage`). */
   contextUsage: number;
+  /** M3: from `agents.live` `workingCount` (non-terminal runs). */
   workingCount: number;
   createdAt: ISODate;
   /** Usage over the last seven days, for the agent overview. */
