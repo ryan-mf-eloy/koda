@@ -743,7 +743,12 @@ below); `argv[1..n]` must equal `args` token by token; `rest` decides
 whether more tokens may follow. A simple command with **any** leading `NAME=value` assignment
 matches no allow rule (`ask` rules, step 20 and §5.7.4 still match it): no name list can be complete
 (`MAKEFLAGS`, `RUBYOPT`, `JAVA_TOOL_OPTIONS`, `npm_config_script_shell`, `RUSTC_WRAPPER`, `PAGER`,
-…), so the list above decides only opacity. A line is allowed by rules only if it is not opaque,
+…), so the list above decides only opacity. One exception to opacity for allow rules (so the
+full-argv proposal of §5.7.1 can match): a line that is opaque **only** because it is a single
+top-level command-string wrapper whose words are all literal (`cmd /c dir`, `sh -c 'make lint'`),
+with no assignment or redirection, is matched by an allow rule with `rest: 'none'` whose program and
+`args` equal its argv exactly; ask rules, steps 21–22 and §5.7.4 treat it as opaque as before.
+Otherwise a line is allowed by rules only if it is not opaque,
 **every** simple command matches an allow rule, no ask rule matches any of them or their inner
 commands, every output redirection target is inside write roots and outside every `.git`
 directory, and every input redirection target (`<`) is inside read roots and passes the denylist

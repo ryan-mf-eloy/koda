@@ -1,0 +1,125 @@
+import type {
+  EffectiveMode,
+  ReasonCode,
+  RuleFields,
+  RuleMatcher,
+  TaintState,
+} from '@koda/contracts/entities/guardrails';
+import type { ToolClass } from '@koda/contracts/entities/tool';
+import type { ShellTarget } from '../argv/types';
+import type { ScopeRoots } from '../paths/scope';
+import type { MatchEnv, Recipient } from '../rules/matchers';
+
+/**
+ * The inputs of the pure decision function (L09 §5.1, §5.2): what the call is (`CallFacts`) and
+ * what is true for its run (`PolicyContext`). `decide` in `guardrails.ts` assembles both from the
+ * ports; tests build them directly, which is how the §5.2 table is generated (AC 3).
+ */
+
+export interface PathTarget {
+  /** Absolute realpath (§5.9 steps 1–2 already applied by the caller). */
+  path: string;
+  access: 'read' | 'write' | 'delete';
+}
+
+/** Persistence of a tool that writes Koda records the agent owns (L08 §2.1). */
+export type Persistence = 'memory' | 'skill' | 'routine' | 'record';
+
+export interface CallFacts {
+  toolName: string;
+  /** Declared effective classes (L08 §5.3 step 2). */
+  classes: readonly ToolClass[];
+  persistence: Persistence | null;
+  /** A native file tool (`write_file`, `move_path`, `delete_path`, …): step 4 applies. */
+  fileTool: boolean;
+  /** Step 1 reasons the caller knows: disabled, grant off, account or scope not permitted. */
+  notExposed: boolean;
+  /** Step 2: a delegation or assignment target the §5.6.2/§5.6.3 rules refuse. */
+  audienceRefused: boolean;
+  paths: readonly PathTarget[];
+  /** A shell line and its target (`win32` lines use the PowerShell tokenizer). */
+  command: { line: string; target: ShellTarget } | null;
+  /** URLs of a native fetch (`web_fetch`, `browser_open`, a remote `render_block` URL). */
+  urls: readonly string[];
+  recipient: Recipient | null;
+  /** Entries a file-tool delete removes (step 20); null when unknown or not a delete. */
+  deleteCount: number | null;
+  /** A recursive `delete_path`: its directory targets are counted (step 20). */
+  recursiveDelete: boolean;
+  /** Step 16, from the owning policy table (L11, L12). */
+  protectedRecord: {
+    reason: 'protected_record' | 'pin_request';
+    external: boolean;
+    global: boolean;
+  } | null;
+  /** Step 10a: a reply in place or an automation recipient-rule send (owners L16, L18). */
+  preauthorisedSend: boolean;
+  /** The pre-authorised send is a reply in place (step 12 exception with `reply_in_place`). */
+  replyInPlace: boolean;
+  /** Step 24. */
+  grantBorrowed: boolean;
+  externalRead: boolean;
+  /** Step 14 exception: every taint source is this computer session's own observation. */
+  computerOwnObservationOnly: boolean;
+  /** A write into a materialised skill folder (an instruction file, §5.15 effect 2). */
+  skillFolderWrite: boolean;
+}
+
+export interface CompiledRule {
+  id: string;
+  effect: 'allow' | 'ask';
+  matcher: RuleMatcher;
+  toolName: string | null;
+  appliesUnattended: boolean;
+}
+
+export interface SandboxFacts {
+  /** macOS and Linux targets need a sandbox for `execute` (§5.10). */
+  required: boolean;
+  active: boolean;
+  allowUnsandboxed: boolean;
+}
+
+export interface GrantFacts {
+  access: 'off' | 'read' | 'write';
+  askFirst: boolean;
+  replyInPlace: boolean;
+}
+
+export interface PolicyContext {
+  killEngaged: boolean;
+  mode: EffectiveMode;
+  unattended: boolean;
+  taint: TaintState;
+  flags: { send: boolean; spend: boolean; delete: boolean; publish: boolean };
+  restrictToOutputDir: boolean;
+  scope: ScopeRoots;
+  matchEnv: MatchEnv;
+  outputDir: string;
+  storageFull: boolean;
+  sandbox: SandboxFacts;
+  /** The integration grant the tool goes through; null for native tools. */
+  grant: GrantFacts | null;
+  /** Rules that apply to this run: every `ask` rule, and `allow` rules only when usable. */
+  rules: readonly CompiledRule[];
+  firstUseRecorded(toolName: string, cls: ToolClass): boolean;
+  recipientKnown(recipient: Recipient): boolean;
+  /** §5.15 effect 3: the exact URL appeared in a search result or a user message of the root run. */
+  urlFree(url: string): boolean;
+  /** Entries under a directory, by `lstat`, stopping past `limit`. */
+  countEntries(path: string, limit: number): number;
+  /** Whether a sensitive-pattern file exists under `path` (§5.7.3 glob rule, 10,000 entries). */
+  sensitiveUnder(path: string): 'none' | 'found' | 'over_cap';
+}
+
+export interface Evaluation {
+  decision: 'allow' | 'ask' | 'deny';
+  reasons: ReasonCode[];
+  ruleId: string | null;
+  alwaysOffered: boolean;
+  proposedRule: RuleFields | null;
+  /** The classes after read-only classification and the additions of §5.7.4 and §5.15. */
+  classes: ToolClass[];
+  /** Redacted card targets (paths, URLs, the command), for the approval details. */
+  targets: string[];
+}

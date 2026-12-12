@@ -1,0 +1,118 @@
+import type { ToolClass } from '@koda/contracts/entities/tool';
+import { dangerousCommand, recursiveDeleteTargets, writesGitConfig } from '../argv/dangerous';
+import type { PathJudge } from '../argv/judge';
+import { parseCommandLine } from '../argv/parse';
+import { classifyReadOnly } from '../argv/readonly';
+import { expandedCommands, type CommandLine } from '../argv/types';
+import { inAny, insideGit, resolveAgainst, samePath } from '../paths/scope';
+import { isInstructionFile, isSensitiveFile, isWorkflowFile } from '../paths/patterns';
+import type { CallFacts, PathTarget, PolicyContext } from './types';
+
+/**
+ * What `decide` derives from a call before walking the §5.2 steps: the parsed shell line, its
+ * read-only classification (§5.7.3, only with an active sandbox), the effective classes, every
+ * path the call touches (tool targets and redirection targets), and the shell checks of steps
+ * 17, 18, 20 and 21.
+ */
+
+export interface Analysis {
+  line: CommandLine | null;
+  classes: ToolClass[];
+  paths: PathTarget[];
+  sensitiveRead: string | null;
+  scanFound: boolean;
+  dangerous: boolean;
+  gitConfigWrite: boolean;
+  instructionWrite: boolean;
+  /** Literal recursive-delete targets of the shell line or of a recursive `delete_path`. */
+  recursiveTargets: string[];
+  judge: PathJudge;
+}
+
+export function judgeFor(ctx: PolicyContext): PathJudge {
+  const ci = ctx.scope.caseInsensitive;
+  return {
+    resolve: (text) => resolveAgainst(ctx.scope.cwd, text),
+    inReadRoots: (abs) => inAny(abs, ctx.scope.read, ci),
+    inWriteRoots: (abs) => inAny(abs, ctx.scope.write, ci),
+    isWriteRoot: (abs) => ctx.scope.write.some((root) => samePath(abs, root, ci)),
+    insideGit,
+  };
+}
+
+function shellPaths(line: CommandLine, judge: PathJudge): PathTarget[] {
+  const out: PathTarget[] = [];
+  for (const command of expandedCommands(line)) {
+    for (const redirect of command.redirects) {
+      const target = redirect.target;
+      if (!target?.literal || redirect.op === '2>&1' || target.text === '/dev/null') continue;
+      out.push({
+        path: judge.resolve(target.text),
+        access: redirect.op === '<' ? 'read' : 'write',
+      });
+    }
+  }
+  return out;
+}
+
+export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
+  const judge = judgeFor(ctx);
+  const classes = new Set<ToolClass>(call.classes);
+  const paths: PathTarget[] = [...call.paths];
+  let line: CommandLine | null = null;
+  let scanFound = false;
+  let dangerous = false;
+  let gitConfigWrite = false;
+  const recursiveTargets: string[] = [];
+  if (call.command) {
+    line = parseCommandLine(call.command.line, call.command.target);
+    paths.push(...shellPaths(line, judge));
+    const sandboxed = ctx.sandbox.active && line.target === 'posix';
+    const ro = sandboxed ? classifyReadOnly(line, judge) : null;
+    let readOnly = ro?.readOnly === true;
+    if (ro && readOnly) {
+      for (const dir of ro.scanPaths) {
+        const scan = ctx.sensitiveUnder(dir);
+        if (scan === 'over_cap') readOnly = false;
+        if (scan === 'found') scanFound = true;
+      }
+    }
+    if (ro && readOnly) {
+      if (classes.delete('execute')) classes.add('read');
+      paths.push(...ro.readPaths.map((path) => ({ path, access: 'read' as const })));
+    } else {
+      scanFound = false;
+    }
+    const danger = dangerousCommand(line, judge);
+    dangerous = danger.dangerous;
+    if (danger.publish) classes.add('publish');
+    gitConfigWrite = writesGitConfig(line, judge);
+    for (const command of expandedCommands(line)) {
+      for (const word of recursiveDeleteTargets(command) ?? []) {
+        if (word?.literal) recursiveTargets.push(judge.resolve(word.text));
+      }
+    }
+  }
+  if (call.recursiveDelete) {
+    recursiveTargets.push(...call.paths.filter((p) => p.access === 'delete').map((p) => p.path));
+  }
+  const fileWrites = call.fileTool ? paths.filter((p) => p.access !== 'read') : [];
+  // §5.15 "Independent of taint": CI and hook config written by a file tool runs code later.
+  if (fileWrites.some((p) => isWorkflowFile(p.path))) classes.add('execute');
+  const instructionWrite =
+    call.skillFolderWrite || fileWrites.some((p) => isInstructionFile(p.path));
+  const sensitiveRead =
+    paths.find((p) => p.access === 'read' && isSensitiveFile(p.path))?.path ?? null;
+  return {
+    line,
+    classes: [...classes],
+    paths,
+    sensitiveRead,
+    scanFound,
+    dangerous,
+    gitConfigWrite,
+    instructionWrite,
+    recursiveTargets,
+    judge,
+  };
+}
