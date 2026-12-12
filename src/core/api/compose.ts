@@ -200,6 +200,15 @@ function compose(
   const modelPolicy = buildModelPolicy(k, { directory: providers.directory, agentRefs });
   policyLate.set(modelPolicy);
   // --- end M2 ---
+  // --- M3 (breakdown §2.5; each package adds its `compose/<area>.ts` and one call here, in order):
+  // 2. secrets with row MAC (M): `prepareCovered`, `rowMac`, COVERED_ROWS, legacy seal (R104),
+  //    load-time verification — runs right after `buildSecrets`, before anything reads covered rows.
+  // 4. processes and sandbox (P)  5. workspace and tools (T, U), `GuardedFetch` (R109)
+  // 6. guardrails (G, A), decision cache after step 2  7. context (X, `core/context`, R105)
+  // 8. engine runs (S): log, projector, run store, scheduler, streams; message search source
+  // 9. runtimes and runner (N, `core/engine/runner`): resolves `agents.runs`, active runs, activity
+  // 10. inbox producers and needs-you (A), status and live (L)  11. recovery (V), before RPC serves.
+  // Until then the M3 routes answer `rpc.not_found` (`routes/*`, m3-stubs.test). ---
 
   const agents = buildAgents(k, {
     secrets,

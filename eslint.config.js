@@ -153,6 +153,13 @@ function coreConfig() {
       },
     },
     {
+      // M3 breakdown §4.1 rule 1: only `ProcessSpawner` (core/processes) starts a child process.
+      files: PROCESS_FILES,
+      rules: {
+        'no-restricted-imports': ['error', coreImportRules({ network: false, processes: true })],
+      },
+    },
+    {
       files: [`${core}/**/*.ts`],
       ignores: [`${core}/kernel/**`],
       rules: {
@@ -182,11 +189,21 @@ const FETCH_GLOBAL = { name: 'fetch', message: NETWORK_MESSAGE };
 /** The Core files that may open sockets: provider-net and the dev-attach loopback listener. */
 const NETWORK_FILES = ['src/core/provider-net/**/*.ts', 'src/core/host/dev-attach.ts'];
 
+const PROCESS_MESSAGE =
+  'Only core/processes starts child processes (M3 breakdown §4.1 rule 1); use its ProcessSpawner.';
+/**
+ * The Core files that may import `child_process`: core/processes, and the M1 first-boot profile
+ * reader (`git config`, `id`; allow-listed env, L26 §5.3), which predates ProcessSpawner and moves
+ * onto it when package P lands.
+ */
+const PROCESS_FILES = ['src/core/processes/**/*.ts', 'src/core/settings/host-sources.ts'];
+
 /**
  * The Core's import rule. `network: false` also forbids the network modules and model SDKs;
- * `testHelpers: false` forbids the shared fakes under `test/` (tests only).
+ * `testHelpers: false` forbids the shared fakes under `test/` (tests only); `processes: false`
+ * forbids `child_process`.
  */
-function coreImportRules({ network, testHelpers = false }) {
+function coreImportRules({ network, testHelpers = false, processes = false }) {
   const patterns = [
     { group: ['electron/*', 'react', 'react-dom', 'react/*'], message: 'Not in the Core.' },
     { group: ['@/*', '**/renderer/**'], message: 'The Core never imports the renderer.' },
@@ -204,6 +221,10 @@ function coreImportRules({ network, testHelpers = false }) {
       ],
       message: 'The shared fakes are for *.test.ts files only (M2 breakdown §2.6).',
     });
+  }
+  if (!processes) {
+    paths.push({ name: 'child_process', message: PROCESS_MESSAGE });
+    paths.push({ name: 'node:child_process', message: PROCESS_MESSAGE });
   }
   if (!network) {
     patterns.push({
@@ -403,6 +424,23 @@ export default tseslint.config(
       '@typescript-eslint/no-restricted-imports': [
         'error',
         rendererImportRules({ orpcClientValues: true }),
+      ],
+    },
+  },
+  {
+    // L06 AC 30: the browser-only activity simulator (`app/activity`) never reaches the desktop
+    // bundle; the Core's live facts replace it (M3). `App.tsx` is the one import site until
+    // package R-a moves the simulator behind the mock transport and deletes this exemption.
+    files: [`${renderer}/**/*.{ts,tsx}`],
+    ignores: [`${renderer}/app/activity/**`, `${renderer}/app/App.tsx`, '**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'ImportDeclaration[source.value=/^(@\\/app\\/activity|(\\.{1,2}\\/)+(.*\\/)?activity)(\\/|$)/]',
+          message: 'app/activity is browser-only and never in the desktop build (L06 AC 30).',
+        },
       ],
     },
   },

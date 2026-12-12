@@ -12,6 +12,7 @@ const eslint = new ESLint({ cwd: ROOT });
 
 const RESTRICTED = [
   'no-restricted-imports',
+  'no-restricted-syntax',
   '@typescript-eslint/no-restricted-imports',
   'boundaries/dependencies',
 ];
@@ -119,6 +120,26 @@ describe('renderer import rules (L30 §5.12)', () => {
   });
 });
 
+describe('M3 renderer rules', () => {
+  it('L06 AC 30: app/activity is not imported outside itself (App.tsx exempt until R-a)', async () => {
+    const code =
+      "import { ActivitySimulator } from '@/app/activity/ActivitySimulator';\nvoid ActivitySimulator;";
+    expect(await rulesFired(FEATURE, code)).toContain('no-restricted-syntax');
+    expect(
+      await rulesFired(
+        'src/renderer/src/app/shell/lint-fixture.ts',
+        "import { x } from '../activity/activity-engine';\nvoid x;",
+      ),
+    ).toContain('no-restricted-syntax');
+    expect(
+      await rulesFired(
+        'src/renderer/src/app/activity/lint-fixture.ts',
+        "import { x } from './activity-engine';\nvoid x;",
+      ),
+    ).toEqual([]);
+  });
+});
+
 describe('process-side import rules (L30 §5.12)', () => {
   it('L30 AC 21: an electron import under src/core fails', async () => {
     expect(
@@ -140,6 +161,39 @@ describe('process-side import rules (L30 §5.12)', () => {
     expect(
       await rulesFired(path, "import { createSettings } from '../settings';\nvoid createSettings;"),
     ).toEqual([]);
+  });
+
+  it('M3: the new Core modules are bound by the same rule', async () => {
+    for (const mod of [
+      'runtimes',
+      'tools',
+      'workspace',
+      'guardrails',
+      'context',
+      'sandbox',
+      'status',
+    ]) {
+      const path = `src/core/${mod}/lint-fixture.ts`;
+      expect(
+        await rulesFired(path, "import { x } from '../engine/defaults';\nvoid x;"),
+        mod,
+      ).not.toEqual([]);
+      expect(
+        await rulesFired(path, "import type { X } from '../engine';\nexport type Y = X;"),
+        mod,
+      ).toEqual([]);
+    }
+  });
+
+  it('M3 §4.1 rule 1: only core/processes imports child_process', async () => {
+    const code = "import { spawn } from 'node:child_process';\nvoid spawn;";
+    expect(await rulesFired('src/core/tools/lint-fixture.ts', code)).toContain(
+      'no-restricted-imports',
+    );
+    expect(await rulesFired('src/core/tools/lint-fixture.ts', code.replace('node:', ''))).toContain(
+      'no-restricted-imports',
+    );
+    expect(await rulesFired('src/core/processes/lint-fixture.ts', code)).toEqual([]);
   });
 
   it('L30 AC 21: a src/contracts file importing outside contracts (other than zod, @orpc/contract) fails', async () => {
