@@ -1110,6 +1110,33 @@ while `kernel_meta` `guardrail.legacySealDone` is absent, it applies the registr
 marks covered rows `unsigned`, writes the anchor as in the sealing step above and sets the marker
 in the same transaction. No release precedes M11, so only development databases take this path.
 
+**M3 implementation notes (package M).** Where the M3 code differs from or narrows the text
+above:
+
+- _Registration._ `core/api/compose/row-mac.ts` registers the M3 entries of every owner
+  (`guardrail_state`, `guardrail_rules`, `egress_hosts`, `budgets`, `unsandboxed_targets`,
+  `tool_definitions`) at step 2; `trusted_folders` is registered by `createSecrets`. `agents` and
+  the `guardrails.*` rows of `settings` are defined but not registered in production
+  (`AWAITING_OWNER_SIGNING`): their owners still write `unsigned` rows (`insertAgent`,
+  `updateAgent`, `settings.set`), and a registered table written unsigned would be reset, with
+  every mode capped, at each unlock. They are registered once those writers sign through
+  `prepareCovered` / `rowMac`. Tests register every entry.
+- _Report causes._ `row_mac.invalid.cause` uses the contract enum: a row without a version is
+  reported with the cause its MAC shows (`unsigned` or `mac_mismatch`; "inserted" above), a key of
+  `row_versions` with no row is `missing_row` ("deleted"), a lower or unknown version is
+  `version_rollback` ("replayed"), and a full failure of `guardrail_state` is `unsigned` or
+  `anchor`. Rows inserted at or below their default are recorded at `debug` and cap nothing.
+- _Absent default rows._ A narrowing of a key that has no row in a table whose absent row is the
+  default (`unsandboxed_targets`) is merged as a new signed row holding the narrowed default.
+- _Events and topics._ `guardrails.anchor_unconfirmed` is emitted once per change of the listed
+  rows, not at every load. The load publishes the `guardrails` topic only when a decision can
+  change (a reset that changes a value or caps, an overlay merge, an insert or delete, the kill
+  switch or the review flag), not for the re-signing of the reset case.
+- _Not yet built._ The same-machine restore branch (a restore takes the foreign branch); re-signing
+  in the re-key batches (rows signed under a retired key verify while that key is held); the
+  Keychain anchor at import, restore and vault reset (the sealing step writes the `kernel_meta`
+  anchor; only reachable once the `koda-keychain` addon exists, `m3-verify` 10).
+
 ### 5.15 M1 implementation choices
 
 Where the sections above leave a choice open for M1, `core/secrets` does the narrowest thing:
