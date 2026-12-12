@@ -3,6 +3,7 @@ import { agentsMeta, onboardingTeamMeta } from './agents';
 import { contextMeta } from './context';
 import { conversationsMeta } from './conversations';
 import { guardrailsMeta } from './guardrails-meta';
+import { mediaMeta } from './media';
 import { liveMeta } from './live';
 import { sessionsMeta } from './sessions-meta';
 import { testHooksMeta } from './test-hooks';
@@ -108,6 +109,7 @@ export const meta = {
   ...toolsMeta,
   ...guardrailsMeta,
   ...liveMeta,
+  ...mediaMeta,
   ...testHooksMeta,
 } as const satisfies Record<string, ProcedureMeta>;
 

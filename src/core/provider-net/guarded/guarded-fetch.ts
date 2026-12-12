@@ -32,6 +32,12 @@ export interface GuardedFetchOptions {
   local?: boolean | undefined;
   /** A smaller cap than the consumer's (`web_fetch.max_bytes`). */
   maxBytes?: number | undefined;
+  /**
+   * `image-proxy` under a `media.allowOnce` token (L03 §5.10): the token covers its one URL and
+   * that URL's redirects, so the media allow-list is not required on any hop. The address rules
+   * (SSRF) still apply to every hop.
+   */
+  allowedOnce?: boolean | undefined;
   signal?: AbortSignal | undefined;
 }
 
@@ -198,8 +204,10 @@ export function createGuardedFetch(deps: GuardedFetchDeps): GuardedFetch {
     try {
       for (let hops = 0; ; hops += 1) {
         checkShape(url, policy);
-        if (policy.mediaAllowlist && !deps.mediaAllowlist.allows(url)) {
-          throw new KodaError('net.ssrf_blocked', { detail: 'not on the media allow-list' });
+        if (policy.mediaAllowlist && !options.allowedOnce && !deps.mediaAllowlist.allows(url)) {
+          throw new KodaError('net.ssrf_blocked', {
+            detail: `not on the media allow-list: ${url.hostname}`,
+          });
         }
         const target = await checkTarget(url, ctx, deps);
         if (options.signal?.aborted) throw abortError();

@@ -95,6 +95,29 @@ export const MAIN_TO_CORE_CALLS = {
     result: z.object({ state: CoreStateSchema, eventLoopLagMs: z.number().min(0) }),
     timeoutMs: PING_INTERVAL_MS,
   },
+  /**
+   * `koda-img://proxy/<base64url(url)>[?t=<token>]` (L03 §5.8): main asks the Core for a remote
+   * image; the Core serves it only for an allow-listed URL or a valid `media.allowOnce` token,
+   * through `net.guardedFetch` consumer `image-proxy`. `blocked` names the host the renderer's
+   * placeholder shows (a hop off the list, or no token).
+   */
+  'media.fetchImage': {
+    params: z.strictObject({
+      url: z.string().min(1).max(2_048),
+      token: z.string().min(1).max(128).optional(),
+    }),
+    result: z.discriminatedUnion('status', [
+      z.object({
+        status: z.literal('ok'),
+        contentType: z.string().min(1).max(64),
+        // 10 MiB decoded at most (the `image-proxy` cap), base64.
+        data: z.string().max(14 * 1024 * 1024),
+      }),
+      z.object({ status: z.literal('blocked'), host: z.string().max(253) }),
+      z.object({ status: z.literal('failed'), code: z.string().min(1).max(64) }),
+    ]),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
 } as const satisfies Record<string, CallSpec>;
 
 /** Core → main calls. */
@@ -339,6 +362,7 @@ function callSchema<M extends string, P extends z.ZodType>(method: M, params: P)
 
 const MainToCoreCallSchema = z.discriminatedUnion('method', [
   callSchema('ping', MAIN_TO_CORE_CALLS.ping.params),
+  callSchema('media.fetchImage', MAIN_TO_CORE_CALLS['media.fetchImage'].params),
 ]);
 
 const C = CORE_TO_MAIN_CALLS;
@@ -509,7 +533,6 @@ export const DEFERRED_BRIDGE_MESSAGES = {
   'ptyHost.port': 'M6',
   'update.state': 'M11',
   'blobs.resolve': 'M4',
-  'media.fetchImage': 'M4',
   'frames.resolve': 'M4',
   'artifacts.resolveFrame': 'M4',
   'paths.grant': 'M4',

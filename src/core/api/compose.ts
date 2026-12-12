@@ -44,6 +44,7 @@ import { createSpend } from '../usage';
 import { buildNeedsYou } from './compose/needs-you';
 import { buildRecovery } from './compose/recovery';
 import { buildRunner, fakeModelFacade } from './compose/runner';
+import { mediaFacade, mediaHostCall } from './compose/media';
 import {
   activeRunsOf,
   agentCovered,
@@ -363,6 +364,7 @@ function compose(
       recovery: f?.recovery ?? recovery.facade,
       // R125: the host's fake model, else the Core's own scripted player (test builds only).
       fakeModel: f?.fakeModel ?? (fakeHost ? fakeModelFacade(k.feed, fakeHost) : undefined),
+      media: f?.media ?? mediaFacade(k, runner.media),
     },
     activity: runActivity,
     settings,
@@ -399,6 +401,7 @@ function compose(
     info: identity.info,
     hello: identity.hello,
     hostMessage: (message) => m3.hostMessage(message),
+    hostCall: (method, params) => mediaHostCall(runner.media, method, params),
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     drainWork: (budgetMs) => recovery.drain(budgetMs),
     // Stops the scheduler, the catalogue timer, the M3 areas, provider-net's pooled sockets, then

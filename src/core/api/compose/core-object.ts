@@ -16,6 +16,8 @@ export interface CoreParts {
   activity(): Activity;
   /** Main → Core messages owned by a module (kill switch shortcut and tray, L09 §5.16). */
   hostMessage(message: MainToCoreMessage): boolean;
+  /** Main → Core calls a module answers (`media.fetchImage`). */
+  hostCall(method: 'media.fetchImage', params: unknown): Promise<unknown>;
   /**
    * Module shutdown that is not on the bus (the vault's key, for one). `abandon` (crash tests)
    * stops timers and work without writing, as a dead process would.
@@ -70,6 +72,7 @@ export function buildCoreObject(k: Kernel, parts: CoreParts): { core: Core; aban
     hello: parts.hello,
     activity: parts.activity,
     hostMessage: parts.hostMessage,
+    hostCall: parts.hostCall,
     markReady() {
       if (closed || cancelStable) return;
       lifecycle.ready();

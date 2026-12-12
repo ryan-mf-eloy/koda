@@ -9,6 +9,7 @@ import {
   type SandboxFacade,
 } from './routes/guardrails';
 import type { SafetyFacade } from './routes/approvals';
+import { mediaRoutes, type MediaFacade } from './routes/media';
 import { liveRoutes, needsYouRoutes, type LiveFacade, type NeedsYouFacade } from './routes/live';
 import { modelPolicyRoutes, type ModelPolicyFacade } from './routes/model-policy';
 import { providersRoutes, type ProvidersFacade } from './routes/providers';
@@ -58,6 +59,8 @@ export interface ModuleFacades {
   fakeModel?: FakeModelFacade | undefined;
   /** M3 (V): `system.v1.listRuns` / `stopRuns`, and `test.crash` in test builds. */
   recovery?: RecoveryFacade | undefined;
+  /** M3 closing (L03 §3): `media.allowOnce`, `media.addHost`. */
+  media?: MediaFacade | undefined;
 }
 
 /** What the router needs from the composed Core: one facade per routes file. */
@@ -114,6 +117,7 @@ export function createRouter(deps: RouterDeps) {
     usage: live.usage,
     status: live.status,
     needsYou: needsYouRoutes(os, deps.needsYou),
+    ...mediaRoutes(os, deps.media),
     test: recovery.test,
   });
 }

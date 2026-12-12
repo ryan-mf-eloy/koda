@@ -163,6 +163,11 @@ export interface Core {
    * owns them (the kill switch). Returns false when no module took the message.
    */
   hostMessage(message: MainToCoreMessage): boolean;
+  /**
+   * Main → Core calls other than `ping` (L01 §3.6): `media.fetchImage` for `koda-img` (L03
+   * §5.8). Resolves to the call's result; rejects with a `KodaError`.
+   */
+  hostCall(method: 'media.fetchImage', params: unknown): Promise<unknown>;
   /** `ready` was sent (L01 §5.2 step 11): starts the step-12 stability timer. */
   markReady(): void;
   /**

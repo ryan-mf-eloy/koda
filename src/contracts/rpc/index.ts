@@ -10,6 +10,7 @@ import { contextContract } from './context';
 import { conversationsContract } from './conversations';
 import { guardrailsContract } from './guardrails';
 import { agentsLive, liveContract } from './live';
+import { mediaContract } from './media';
 import { conversationsM3Contract, runsContract } from './runs';
 import { sessionsContract } from './sessions';
 import { testHooksContract } from './test-hooks';
@@ -64,6 +65,7 @@ export const contract = {
   guardrails: guardrailsContract,
   approvals: approvalsContract,
   ...liveContract,
+  ...mediaContract,
   ...testHooksContract,
 };
 

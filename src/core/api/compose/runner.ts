@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+import { join } from 'node:path';
 import type { ContextModule } from '../../context';
 import { familyOfBrand, resolveAutoCompact } from '../../context';
 import type { CatalogueModule } from '../../catalogue';
@@ -15,6 +17,7 @@ import type { Late } from './late';
 import { effortMapperOf } from './provider-net';
 import { assemblerPortsOf, resultCache } from './runner-context';
 import { titlesOf } from './runner-title';
+import { createMedia, type Media } from '../../media';
 import { cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
 import { machineDenylist } from './guardrails';
 import { shellLineClasses } from './runner-classes';
@@ -34,6 +37,8 @@ import { coreFaults } from './recovery';
  * are set on the late hooks of `buildM3`.
  */
 export interface RunnerArea {
+  /** L03 §3: click-to-load remote images (`media.*`, `koda-img`). */
+  media: Media;
   runtimes: RuntimeRegistry;
   driver: ReturnType<typeof createRunDriver>;
   /** T's pipeline as built here, and the approval wait it uses (boot recovery, package V). */
@@ -338,7 +343,17 @@ export function buildRunner(
       engineRuns.writer.updateBlock(messageId, index, block, 'system'),
   });
   engineRuns.attachDriver(driver);
+  // L03 §3, §5.10: click-to-load remote images over the same guarded fetch (`image-proxy`).
+  const media = createMedia({
+    db: k.db,
+    clock: k.clock,
+    logger: k.logger.child({ module: 'media' }),
+    guarded: web.guarded,
+    random: (n) => randomBytes(n),
+    cacheDir: join(k.opened.layout.root, 'cache', 'img'),
+  });
   return {
+    media,
     runtimes: createRuntimeRegistry(runtime),
     driver,
     pipeline,
