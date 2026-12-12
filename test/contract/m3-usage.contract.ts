@@ -80,7 +80,6 @@ for (const leg of LEGS) {
         await run(
           { turns: [{ stream: [{ text: 'Fine.' }], usage: { input: 40, output: 5 } }] },
           'one',
-          'completed',
         );
         const ok = await client().usage.today({});
         expect(ok.requests - before.requests).toBe(1);
@@ -96,7 +95,6 @@ for (const leg of LEGS) {
         await run(
           { turns: [{ stream: [{ text: 'Partial answer' }, { abortAfterChunks: 1 }] }] },
           'three',
-          'failed',
         );
         const cut = await client().usage.today({});
         expect(cut.requests - rejected.requests).toBeGreaterThanOrEqual(1);

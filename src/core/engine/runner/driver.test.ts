@@ -21,7 +21,7 @@ type Turn =
       /** The stop reason of `turn.completed` (default `end`). */
       stop?: 'end' | 'max-steps' | 'refusal' | 'error';
     }
-  | { hold: true; text?: string[] }
+  | { hold: true; text?: string[]; cutRow?: string }
   | { error: KodaError; failed?: { usageEventId: string | null; resetAt: number | null } };
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -65,6 +65,8 @@ function scriptedRuntime(turns: Turn[]) {
         if (input.signal.aborted) resolve();
         input.signal.addEventListener('abort', () => resolve());
       });
+      // provider-net's aborted row, linked from the cut step (adv-m3 renderer #17).
+      if (turn.cutRow) yield { type: 'call.failed', usageEventId: turn.cutRow, resetAt: null };
       yield { type: 'turn.completed', turnId: input.stepId, stopReason: 'interrupted' };
       return;
     }
@@ -715,5 +717,20 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
     s.h.core.transitions.apply(sent.runId, 'answered', 'local-desktop');
     await done;
     expect(s.h.status(sent.runId)).toBe('completed');
+  });
+
+  it('adv-m3 renderer #17: a step cut by a steer closes `cancelled` with its ledger row', async () => {
+    const s = setup([{ hold: true, text: ['partial'], cutRow: useId(42) }, { text: ['after'] }]);
+    const sent = s.h.send(s.conversationId, 'write');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.script.count() === 1 && s.messages(sent.runId).length === 1, 'stream');
+    s.h.send(s.conversationId, 'shorter', 'local-desktop', { delivery: 'steer' });
+    await done;
+    const first = s.h.db.conn
+      .prepare(
+        "select status, usage_event_id from steps where run_id = ? and kind = 'model' order by ord",
+      )
+      .get(sent.runId);
+    expect(first).toEqual({ status: 'cancelled', usage_event_id: useId(42) });
   });
 });
