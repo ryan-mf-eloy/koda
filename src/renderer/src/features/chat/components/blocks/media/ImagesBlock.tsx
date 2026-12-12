@@ -5,7 +5,7 @@ import type { BlockOf } from '../types';
 import { useBlocksT } from '../use-blocks-t';
 import { formatAudioTime } from './audio';
 import { Lightbox } from './Lightbox';
-import { RemoteImagePlaceholder } from './RemoteImagePlaceholder';
+import { RemoteImage } from './RemoteImage';
 
 const MAX_TILES = 4;
 
@@ -44,7 +44,7 @@ export function ImagesBlock({ block }: ImagesBlockProps) {
           if (image.remote && !isLast) {
             // Not loaded by the Core: a placeholder, not a button that opens an empty viewer.
             return (
-              <RemoteImagePlaceholder
+              <RemoteImage
                 key={image.id}
                 remote={image.remote}
                 alt={image.alt}

@@ -26,13 +26,13 @@ describe('click-to-load placeholder for a remote image the Core did not load (L0
     expect(container.querySelector('img')).toBeNull();
   });
 
-  it('both actions are shown disabled until the Core serves media.allowOnce and media.addHost', () => {
+  it('both actions are offered as buttons', () => {
     show({
       type: 'images',
       images: [{ id: 'i1', src: 'data:,', remote, alt: 'Chart', width: 100, height: 60 }],
     });
-    expect(screen.getByRole('button', { name: 'Load once' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Always load from img.example.com' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Load once' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Always load from img.example.com' })).toBeEnabled();
   });
 
   it('a card with a remote cover and a link preview with a remote og:image show it too', () => {

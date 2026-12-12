@@ -10,18 +10,30 @@ export interface RemoteImagePlaceholderProps {
   /** `tile` fills its box with the two actions; `thumb` is a small mark for a row's thumbnail. */
   variant?: 'tile' | 'thumb';
   className?: string;
+  /** Load once: asks the Core for a token for this one URL. */
+  onLoadOnce?: () => void;
+  /** Always load from this host: asks to confirm, then adds the host to the allow-list. */
+  onAlwaysLoad?: () => void;
+  /** A request to the Core is under way. */
+  busy?: boolean;
+  /** The Core would not serve the image after the click. */
+  failed?: boolean;
 }
 
 /**
  * "Load image from <host>" with Load once and Always load from this host (L03 §5.10). Nothing is
- * fetched until the person clicks. The two actions need `media.allowOnce` and `media.addHost`,
- * which are not in contract 0.4 yet, so they show disabled with the shared "Coming soon" hint.
+ * fetched until the person clicks: the actions go through `RemoteImage`, which asks the Core and
+ * then shows the image through `koda-img`.
  */
 export function RemoteImagePlaceholder({
   remote,
   alt,
   variant = 'tile',
   className,
+  onLoadOnce,
+  onAlwaysLoad,
+  busy,
+  failed,
 }: RemoteImagePlaceholderProps) {
   const { t } = useBlocksT();
   const label = t('remoteImage.load', { host: remote.host });
@@ -50,20 +62,25 @@ export function RemoteImagePlaceholder({
     >
       <ImageOff strokeWidth={1.75} className="size-5 text-fg-muted" aria-hidden />
       <p className="max-w-full text-xs break-words text-fg-secondary">{label}</p>
+      {failed ? (
+        <p role="status" className="text-2xs text-danger">
+          {t('remoteImage.failed', { host: remote.host })}
+        </p>
+      ) : null}
       <div className="flex flex-wrap items-center justify-center gap-1.5">
-        <Button size="sm" variant="secondary" disabled>
+        <Button size="sm" variant="secondary" disabled={busy} onClick={onLoadOnce}>
           {t('remoteImage.once')}
         </Button>
         <Button
           size="sm"
           variant="ghost"
-          disabled
+          disabled={busy}
+          onClick={onAlwaysLoad}
           aria-label={t('remoteImage.always', { host: remote.host })}
         >
           {t('remoteImage.alwaysShort')}
         </Button>
       </div>
-      <p className="text-2xs text-fg-muted">{t('common:coming_soon')}</p>
     </div>
   );
 }

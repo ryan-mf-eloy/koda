@@ -241,6 +241,11 @@
     "load": "Load image from {{host}}",
     "once": "Load once",
     "always": "Always load from {{host}}",
-    "alwaysShort": "Always load from this host"
+    "alwaysShort": "Always load from this host",
+    "failed": "Could not load the image from {{host}}.",
+    "alwaysTitle": "Always load images from {{host}}?",
+    "alwaysBody": "This allows every image on {{host}}, not only this one. Koda fetches them for you; the page never sees your address.",
+    "alwaysConfirm": "Always load",
+    "cancel": "Cancel"
   }
 }
