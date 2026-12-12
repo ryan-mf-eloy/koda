@@ -6,6 +6,7 @@ import {
   realpathSync,
   writeFileSync,
 } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { connect, createServer, type Server } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -157,7 +158,7 @@ async function run(
     stepId: null,
     command: '/bin/sh',
     args: ['-c', script],
-    cwd: wt,
+    cwd: profile.writeRoots[0] ?? wt,
     env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin', HOME: home, ...cacheEnv(cache) },
     sandboxed: true,
     profile,
@@ -250,5 +251,57 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
     if (!active) ctx.skip();
     const result = await run('echo "$TMPDIR" && echo t > "$TMPDIR/f" && cat "$TMPDIR/f"', null);
     expect(result).toEqual({ code: 0, out: `${runTemp}\nt\n` });
+  }, 60_000);
+
+  /** A real repository under the home, its own write root, committed once. */
+  function repo(name: string): string {
+    const dir = join(home, name);
+    mkdirSync(join(dir, 'packages', 'old'), { recursive: true });
+    writeFileSync(join(dir, 'packages', 'old', 'CLAUDE.md'), 'orig');
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-C', dir, '-c', 'user.email=k@k', '-c', 'user.name=k', ...args]);
+    git('init', '-q');
+    git('commit', '-q', '--allow-empty', '-m', 'init');
+    return dir;
+  }
+
+  it('adv-m3 guardrails #6: a confined command cannot point git at its own config (commondir, .git file, renaming .git)', async (ctx) => {
+    if (!active) ctx.skip();
+    const dir = repo('redirect');
+    const profile = { writeRoots: [dir], gitDirs: [join(dir, '.git')] };
+    const out = await run(
+      'printf ../../evil > .git/commondir; sleep 0.2; git status --short >/dev/null; echo st=$?; mv .git .gitold; echo mv=$?',
+      null,
+      profile,
+    );
+    expect(out.out).toContain('st=0');
+    expect(out.out).not.toContain('mv=0');
+    expect(existsSync(join(dir, '.git', 'commondir'))).toBe(false);
+    expect(existsSync(join(dir, '.git', 'config'))).toBe(true);
+    // A linked worktree: its `.git` file names the gitdir and is read-only.
+    const linked = join(home, 'linked');
+    execFileSync('git', ['-C', dir, 'worktree', 'add', '-q', linked]);
+    const gitdirs = [join(dir, '.git', 'worktrees', 'linked'), join(dir, '.git')];
+    const file = await run('echo "gitdir: /tmp/evil" > .git; echo w=$?', null, {
+      writeRoots: [linked],
+      gitDirs: gitdirs,
+    });
+    expect(file.out).not.toContain('w=0');
+    expect(readFileSync(join(linked, '.git'), 'utf8')).toContain('worktrees');
+  }, 60_000);
+
+  it('adv-m3 guardrails #10: nested instruction files are not writable or creatable, and /tmp and /mnt are not readable', async (ctx) => {
+    if (!active) ctx.skip();
+    const dir = repo('nested');
+    const out = await run(
+      'echo x >> packages/old/CLAUDE.md; mkdir -p packages/new/.claude && echo x > packages/new/CLAUDE.md; ls /tmp; ls -A /mnt',
+      null,
+      { writeRoots: [dir], gitDirs: [join(dir, '.git')] },
+    );
+    expect(readFileSync(join(dir, 'packages', 'old', 'CLAUDE.md'), 'utf8')).toBe('orig');
+    expect(existsSync(join(dir, 'packages', 'new', 'CLAUDE.md'))).toBe(false);
+    expect(existsSync(join(dir, 'packages', 'new', '.claude'))).toBe(false);
+    // Only the profile's own roots show through the temp root; nothing of other runs.
+    expect(out.out).not.toMatch(/claude-0|koda-m3-|other-run/);
   }, 60_000);
 });

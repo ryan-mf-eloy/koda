@@ -95,4 +95,46 @@ describe('sandbox profile (L09 §5.10)', () => {
       MAVEN_OPTS: '-Dmaven.repo.local=/c/m2',
     });
   });
+
+  it('adv-m3 guardrails #6: git redirect files are denied (absent ones only where paths can be denied), worktrees too', () => {
+    const kinds: Record<string, 'file' | 'dir'> = {
+      [`${WT}/.git/commondir`]: 'file',
+      [`${WT}/linked/.git`]: 'file',
+    };
+    const listDir = (path: string) => (path === `${WT}/.git/worktrees` ? ['linked'] : []);
+    const linux = buildFsConfig(
+      { ...profile, writeRoots: [WT, `${WT}/linked`] },
+      { ...ctx, listDir, kind: (p) => kinds[p] ?? null },
+    );
+    expect(linux.denyWrite).toEqual(
+      expect.arrayContaining([
+        `${WT}/.git/commondir`,
+        `${WT}/.git/worktrees/linked/config.worktree`,
+        `${WT}/linked/.git`,
+      ]),
+    );
+    // Linux: an absent redirect is watched instead (git cannot read the library's placeholder).
+    expect(linux.denyWrite).not.toContain(`${WT}/.git/gitdir`);
+    const mac = buildFsConfig(profile, { ...ctx, listDir, denyAbsent: true });
+    expect(mac.denyWrite).toEqual(
+      expect.arrayContaining([
+        `${WT}/.git/gitdir`,
+        `${WT}/.git/worktrees/linked/commondir`,
+        `${WT}/.git/worktrees/linked/gitdir`,
+      ]),
+    );
+  });
+
+  it('adv-m3 guardrails #10: nested instruction files are denied; non-toolchain system directories are not readable', () => {
+    const nested = buildFsConfig(profile, {
+      ...ctx,
+      nestedInstructions: (root) => [`${root}/packages/x/CLAUDE.md`],
+      kind: (p) => (p === '/mnt' || p === '/tmp' || p === '/run/user' ? 'dir' : null),
+    });
+    expect(nested.denyWrite).toContain(`${WT}/packages/x/CLAUDE.md`);
+    expect(nested.denyRead).toEqual(expect.arrayContaining(['/mnt', '/tmp', '/run/user']));
+    expect(nested.denyRead).not.toContain('/srv');
+    const mac = buildFsConfig(profile, { ...ctx, denyAbsent: true });
+    expect(mac.denyWrite).toContain(`${WT}/**/CLAUDE.md`);
+  });
 });

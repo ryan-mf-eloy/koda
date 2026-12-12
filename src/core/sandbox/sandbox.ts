@@ -1,9 +1,12 @@
-import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, symlinkSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SandboxStatus } from '@koda/contracts/entities/guardrails';
 import { KodaError, type Logger } from '../kernel';
 import type { Confiner, ProbeRunner } from '../processes';
 import type { Sandbox, SandboxBackend, SandboxProfile, SandboxReason } from './ports';
+import { guardGitRedirects } from './git-guard';
+import { guardNestedInstructions, nestedInstructionPaths } from './instruction-guard';
 import { buildFsConfig, cacheEnv, type ProfileContext } from './profile';
 import { probeSandbox, type ProbeOutcome } from './status';
 
@@ -29,6 +32,15 @@ export interface SandboxDeps {
    */
   ripgrep?: () => Promise<string | null>;
 }
+
+const lstatKind = (path: string): 'file' | 'dir' | 'other' | null => {
+  try {
+    const stat = lstatSync(path);
+    return stat.isFile() ? 'file' : stat.isDirectory() ? 'dir' : 'other';
+  } catch {
+    return null;
+  }
+};
 
 /** The proxy ports inside the sandbox: the bridge listeners (Linux), the host port (macOS). */
 const LINUX_HTTP_PORT = 3128;
@@ -81,7 +93,17 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
       if (profile.proxyPort === null) {
         throw new KodaError('core.internal', { detail: 'sandboxed command without a proxy' });
       }
-      const config = buildFsConfig(profile, { ...deps.context(), listDir: deps.listDir });
+      const config = buildFsConfig(profile, {
+        ...deps.context(),
+        listDir: deps.listDir,
+        kind: lstatKind,
+        denyAbsent: deps.platform === 'darwin',
+        nestedInstructions: nestedInstructionPaths,
+        libraryPaths:
+          deps.platform === 'linux'
+            ? [join(tmpdir(), 'claude-http-*.sock'), join(tmpdir(), 'claude-socks-*.sock')]
+            : [],
+      });
       if (profile.cacheDir) prepareCache(profile.cacheDir, deps.context().home);
       let wrapped: string;
       try {
@@ -101,6 +123,18 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
         });
         throw refuse();
       }
+      const guard =
+        deps.platform === 'linux'
+          ? guardGitRedirects(profile.gitDirs ?? [], deps.listDir, (path) =>
+              deps.logger.warn('sandbox.git_redirect_removed', { path }),
+            )
+          : null;
+      const instructions =
+        deps.platform === 'linux' && !profile.allowInstructionWrites
+          ? guardNestedInstructions(profile.writeRoots, (path) =>
+              deps.logger.warn('sandbox.instruction_write_removed', { path }),
+            )
+          : null;
       let released = false;
       return {
         command: '/bin/sh',
@@ -109,6 +143,8 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
         release() {
           if (released) return;
           released = true;
+          guard?.stop();
+          instructions?.stop();
           deps.backend.release();
         },
       };
