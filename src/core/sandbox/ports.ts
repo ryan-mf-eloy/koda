@@ -136,6 +136,11 @@ export interface SandboxBackend {
   /** Frees what one wrap held (bubblewrap mount points). */
   release(): void;
   reset(): Promise<void>;
+  /**
+   * Linux: the library's seccomp helper, which runs every confined command in a nested user
+   * namespace of its own (`null`: none for this architecture). The probe runs it (§5.10).
+   */
+  seccompHelper?(): Promise<string | null>;
 }
 
 /** The filesystem part of a profile, as the library takes it (§5.10). */

@@ -119,9 +119,66 @@ describe('sandbox status probe (L09 §5.10)', () => {
       status: 'unavailable',
       reason: 'userns_restricted',
       reasonKey: 'guardrails.sandbox.ubuntu_userns',
+      detail: 'bwrap: setting up uid map: Permission denied',
     });
     const other = await probeSandbox({ platform: 'linux', probe, osRelease: () => 'ID=fedora\n' });
     expect(other.reasonKey).toBe('guardrails.sandbox.reason.userns_restricted');
+  });
+
+  it('L09 AC 40: bubblewrap admitted but the seccomp helper`s nested namespace refused is userns_restricted, not active', async () => {
+    // Ubuntu 26.04 (GitHub's runner, a desktop with the AppArmor bwrap profile): bubblewrap
+    // starts, the helper it runs for every command cannot map its own user namespace.
+    const helper = '/opt/srt/vendor/seccomp/x64/apply-seccomp';
+    const stderr =
+      'apply-seccomp: write /proc/self/setgroups (nested userns is capability-restricted; caller must provide CAP_SYS_ADMIN): Permission denied';
+    const probe = fakeProbe({
+      bwrap: OK,
+      [`bwrap -- ${helper} /bin/true`]: { exitCode: 1, stderr },
+      socat: OK,
+      rg: OK,
+    });
+    const outcome = await probeSandbox({
+      platform: 'linux',
+      probe,
+      osRelease: () => UBUNTU_2404,
+      seccompHelper: helper,
+    });
+    expect(outcome).toEqual({
+      status: 'unavailable',
+      reason: 'userns_restricted',
+      reasonKey: 'guardrails.sandbox.ubuntu_userns',
+      detail: stderr.slice(0, 300),
+    });
+    const fine = await probeSandbox({
+      platform: 'linux',
+      probe: fakeProbe({ bwrap: OK, socat: OK, rg: OK }),
+      osRelease: () => UBUNTU_2404,
+      seccompHelper: helper,
+    });
+    expect(fine.status).toBe('active');
+  });
+
+  it('the composed sandbox probes the helper its backend names, on Linux only', async () => {
+    const helper = '/srt/apply-seccomp';
+    const probe = fakeProbe({
+      bwrap: OK,
+      [`bwrap -- ${helper} /bin/true`]: { exitCode: 1 },
+      socat: OK,
+      rg: OK,
+    });
+    const backend = { ...fakeBackend(), seccompHelper: () => Promise.resolve(helper) };
+    const sandbox = createSandbox({
+      platform: 'linux',
+      probe,
+      backend,
+      logger: testKernel().logger,
+      context: () => ({ home: '/home/u', dataDirs: [], denylist: [] }),
+      listDir: () => [],
+      osRelease: () => null,
+    });
+    expect(await sandbox.probe()).toBe('unavailable');
+    expect(sandbox.reason()).toBe('userns_restricted');
+    expect(probe.calls).toEqual(['bwrap', 'bwrap']);
   });
 
   it('missing socat is unavailable (the network bridge cannot start)', async () => {

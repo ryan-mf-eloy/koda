@@ -51,20 +51,31 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
     reason: (): SandboxReason | null => outcome.reason,
     reasonKey: () => outcome.reasonKey,
     probe() {
-      probing ??= (deps.ripgrep?.() ?? Promise.resolve(null))
-        .catch(() => null)
-        .then((rg) => {
+      const seccomp = () =>
+        deps.platform === 'linux' && deps.backend.seccompHelper
+          ? deps.backend.seccompHelper().catch(() => null)
+          : Promise.resolve(null);
+      probing ??= Promise.all([
+        (deps.ripgrep?.() ?? Promise.resolve(null)).catch(() => null),
+        seccomp(),
+      ])
+        .then(([rg, seccompHelper]) => {
           rgCommand = rg;
           return probeSandbox({
             platform: deps.platform,
             probe: deps.probe,
             osRelease: deps.osRelease,
             ripgrep: rg,
+            seccompHelper,
           });
         })
         .then((next) => {
           outcome = next;
-          deps.logger.info('sandbox.probed', { status: next.status, reason: next.reason });
+          deps.logger.info('sandbox.probed', {
+            status: next.status,
+            reason: next.reason,
+            ...(next.detail ? { detail: next.detail } : {}),
+          });
           return next.status;
         })
         .finally(() => {

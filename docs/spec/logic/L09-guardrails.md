@@ -1069,7 +1069,11 @@ the AppArmor profile the `deb` installs, or the documented sysctl) and the optio
 without a sandbox.
 
 The status comes from a probe, not from the library's dependency check (which sees binaries
-only): on Linux `bwrap` must start a user, PID and network namespace (`/bin/true` inside), and
+only): on Linux `bwrap` must start a user, PID and network namespace (`/bin/true` inside), the
+library's seccomp helper (`apply-seccomp`, which runs every confined command) must start its own
+nested user namespace inside them (`bwrap … -- <helper> /bin/true`; an AppArmor policy that admits
+bubblewrap but strips its children's capabilities, such as Ubuntu's `bwrap-userns-restrict`, refuses
+it: `userns_restricted`, since every confined command would fail), and
 `socat`, which bridges the namespace to the egress proxy, must exist, and ripgrep, which the library runs on Linux to expand deny patterns into concrete paths, must run (`rg_missing`). Koda does not rely on `rg` being on the user's PATH: it passes the library the ripgrep it ships (`@vscode/ripgrep`, unpacked from the asar in a packaged app) through the library's `ripgrep` config, and the probe runs that same command with `--version`, so probe and spawn use one binary; on macOS `sandbox-exec` must
 run a trivial profile. Until the probe has answered, the status is `unavailable`. The library
 (`@anthropic-ai/sandbox-runtime`, evidence in `docs/testing/verify-log.md`) confines a command
@@ -1080,7 +1084,14 @@ overlay cache; the gitdirs of the write roots, for a linked worktree its gitdir 
 that holds `config` and `hooks`; the step's approved `persistent_instructions`;
 `guardrails.sandboxReadExtra`), with its own egress listener.
 Residual: the library keeps `/tmp/claude` writable for every confined command and shared between
-them; Koda points `TMPDIR`, `TMP` and `TEMP` at the run's own temp directory instead.
+them; Koda points `TMPDIR`, `TMP` and `TEMP` at the run's own temp directory instead. The helper's
+directory is read-only in every profile (an install or checkout under the denied home would hide
+it). Koda does not fall back to the library's helper-less mode (`allowAllUnixSockets`) where the
+helper's namespace is refused: that mode keeps bubblewrap's filesystem and network namespaces but
+no longer blocks `socket(AF_UNIX)`, so a command could connect to any Unix socket its view of the
+filesystem reaches (the session bus and `systemd --user` under `/run/user/<uid>`, a container
+engine, an X11 or agent socket) and have a process started outside the sandbox; the status stays
+`unavailable` instead.
 
 A detected host mechanism that fails to start for a command fails closed exactly like the local
 rows (`sandbox_unavailable` with the reason L24b reports), until the user turns on
@@ -1868,7 +1879,9 @@ namespaces for `bwrap`.
     write asks (core4#12); a post to `#general` asks.
 40. `[manual]` On stock Ubuntu 24.04 without the AppArmor profile, the first `execute` shows the
     `guardrails.sandbox.ubuntu_userns` message and is denied `sandbox_unavailable`
-    (`userns_restricted`).
+    (`userns_restricted`). The same holds where bubblewrap starts but the seccomp helper's nested
+    user namespace is refused (GitHub's Ubuntu 26.04 runner, 2026-12-12); the probe half of both
+    is `[linux-ci]` in `sandbox.test.ts`.
 41. `[linux-ci]` With a fake host link: a host Core's approval for a run of that host appears on the
     desktop with the same id and `host_id` set, and `answerable_by` recomputed from the kind (a
     host-sent `any` on an `outcome_unknown` copy is stored `local-desktop`); a copy for a run of

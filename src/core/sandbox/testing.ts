@@ -5,16 +5,22 @@ import type { CoveredRowChange, CoveredWriter, SandboxBackend, SandboxFsConfig }
 
 /** Test stand-ins for the ports the sandbox consumes. Not exported from `index.ts`. */
 
-/** Answers each probed binary from a table; a missing entry is `notFound`. */
+/**
+ * Answers each probed binary from a table; a missing entry is `notFound`. A key
+ * `<command> -- <program …>` answers only the calls that run that program (after `--`), before
+ * the plain `<command>` key.
+ */
 export function fakeProbe(answers: Record<string, Partial<ProbeResult>>): ProbeRunner & {
   calls: string[];
 } {
   const calls: string[] = [];
   return {
     calls,
-    run(command) {
+    run(command, args) {
       calls.push(command);
-      const answer = answers[command];
+      const dashes = args.indexOf('--');
+      const program = dashes >= 0 ? `${command} -- ${args.slice(dashes + 1).join(' ')}` : null;
+      const answer = (program !== null ? answers[program] : undefined) ?? answers[command];
       return Promise.resolve(
         answer
           ? { exitCode: 0, stdout: '', stderr: '', notFound: false, ...answer }

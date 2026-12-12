@@ -7,8 +7,11 @@ import type { SandboxReason } from './ports';
  * will use it, so a sandbox that would fail later fails here first and `execute` is denied
  * (`sandbox_unavailable`) instead of running unconfined (R109):
  * - Linux: `bwrap` and `socat` exist, bubblewrap can make the user, pid and network
- *   namespaces (`userns_restricted` when the kernel or AppArmor refuses them), and the ripgrep
- *   the library scans deny paths with runs (`rg_missing`; the same command the library is given);
+ *   namespaces (`userns_restricted` when the kernel or AppArmor refuses them), the library's
+ *   seccomp helper can make its nested user namespace inside them (`userns_restricted` too: an
+ *   AppArmor policy that admits bubblewrap but strips the capabilities of its children refuses
+ *   that one, and every confined command would fail), and the ripgrep the library scans deny
+ *   paths with runs (`rg_missing`; the same command the library is given);
  * - macOS: `sandbox-exec` applies a trivial profile (`seatbelt_failed` when it cannot);
  * - Windows: no sandbox by default (`unsandboxed`, L09 §5.10 Windows row);
  * - anything else: `not_applicable`.
@@ -19,11 +22,14 @@ export interface ProbeOutcome {
   reason: SandboxReason | null;
   /** The message key shown with the status (`guardrails.sandbox.*`). */
   reasonKey: string | null;
+  /** What the failing probe printed (stderr, capped), for the log only; never shown. */
+  detail?: string;
 }
 
 const PROBE_TIMEOUT_MS = 10_000;
 
-const BWRAP_PROBE = [
+/** The namespaces every confined command gets; the program to run follows. */
+const BWRAP_NAMESPACES = [
   '--ro-bind',
   '/',
   '/',
@@ -35,7 +41,6 @@ const BWRAP_PROBE = [
   '--proc',
   '/proc',
   '--',
-  '/bin/true',
 ];
 
 const SEATBELT_PROBE = ['-p', '(version 1)(allow default)', '/usr/bin/true'];
@@ -47,6 +52,8 @@ export async function probeSandbox(deps: {
   osRelease: () => string | null;
   /** The ripgrep command the library will be given; `null` is its default, `rg` on PATH. */
   ripgrep?: string | null;
+  /** The library's seccomp helper (Linux); `null` when the library runs without one. */
+  seccompHelper?: string | null;
 }): Promise<ProbeOutcome> {
   const { platform, probe } = deps;
   if (platform === 'win32') return { status: 'unsandboxed', reason: null, reasonKey: null };
@@ -56,13 +63,24 @@ export async function probeSandbox(deps: {
   }
   if (platform !== 'linux') return { status: 'not_applicable', reason: null, reasonKey: null };
 
-  const bwrap = await probe.run('bwrap', BWRAP_PROBE, PROBE_TIMEOUT_MS);
-  if (bwrap.notFound) return unavailable('bwrap_missing');
-  if (bwrap.exitCode !== 0) {
-    const outcome = unavailable('userns_restricted');
+  const restricted = (stderr: string): ProbeOutcome => {
+    const outcome = { ...unavailable('userns_restricted'), detail: stderr.trim().slice(0, 300) };
     return isRestrictingUbuntu(deps.osRelease())
       ? { ...outcome, reasonKey: 'guardrails.sandbox.ubuntu_userns' }
       : outcome;
+  };
+  const bwrap = await probe.run('bwrap', [...BWRAP_NAMESPACES, '/bin/true'], PROBE_TIMEOUT_MS);
+  if (bwrap.notFound) return unavailable('bwrap_missing');
+  if (bwrap.exitCode !== 0) return restricted(bwrap.stderr);
+  if (deps.seccompHelper) {
+    // The helper unshares a user namespace of its own inside bubblewrap's and writes its
+    // `setgroups` and id maps before it runs the command, as it does for every confined command.
+    const nested = await probe.run(
+      'bwrap',
+      [...BWRAP_NAMESPACES, deps.seccompHelper, '/bin/true'],
+      PROBE_TIMEOUT_MS,
+    );
+    if (nested.exitCode !== 0) return restricted(nested.stderr);
   }
   const socat = await probe.run('socat', ['-V'], PROBE_TIMEOUT_MS);
   if (socat.notFound) return unavailable('socat_missing');
