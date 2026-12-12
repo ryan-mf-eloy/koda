@@ -207,13 +207,15 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     core.dispose();
   });
 
-  it('L30 AC 18: ?live=off keeps agents.live silent; scripted runs still play', async () => {
+  it('L30 AC 18: ?live=off sends one item per agent, then keeps agents.live silent', async () => {
     const mock = await load();
     const core = mock.createMockCore({ params: new URLSearchParams('live=off') });
     const { client } = validatingClient(core.client);
     const live = await read((signal) => client.agents.live({}, { signal }));
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(live.items).toEqual([]);
+    // The first items are the agents' states, as the real Core sends them (L10 §3.3); no change follows.
+    const agents = (await client.agents.list({})).items;
+    expect(live.items.map((item) => item.agentId).sort()).toEqual(agents.map((a) => a.id).sort());
     await live.close();
     core.dispose();
   });

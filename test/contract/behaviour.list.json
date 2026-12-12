@@ -2,14 +2,14 @@
   "$comment": "L28 §5.4 behaviour cases: the ten commands with the most renderer call sites, maintained by scripts/contract-top-commands.ts. Seeded from the M1 store migrations (L30 §5.9) while the stores still use the legacy services.",
   "commands": [
     "conversations.update",
+    "approvals.answer",
+    "runs.stop",
     "secrets.cancelRequested",
+    "secrets.submitRequested",
     "settings.reset",
     "settings.set",
+    "toolInputs.answer",
     "vault.setup",
-    "agents.archive",
-    "agents.create",
-    "agents.delete",
-    "agents.deleteTemplate",
-    "agents.duplicate"
+    "agents.archive"
   ]
 }

@@ -105,7 +105,9 @@ export class MockStatus {
       running,
       needsYou: approvals.list().filter((row) => row.state === 'pending').length,
       todayTokens: todayTokens + today.tokens,
-      todayCostUsd,
+      // A seeded workspace carries the fixture day's money; an empty one reads usage.today.
+      todayCostUsd:
+        todayCostUsd ?? (today.billedMicro === null ? null : today.billedMicro / 1_000_000),
       todayEquivalentUsd: null,
       today: {
         inputTokens: today.inputTokens,

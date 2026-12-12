@@ -33,7 +33,13 @@
     "copied": "Copiado para a área de transferência",
     "copyLink": "Copiar link da mensagem",
     "linkCopied": "Link copiado",
-    "delete": "Apagar mensagem"
+    "delete": "Apagar mensagem",
+    "fork": "Ramificar daqui",
+    "rewind": "Voltar até aqui",
+    "retryTitle": "Tentar de novo a partir desta mensagem?",
+    "retryDescription": "As mensagens seguintes ficam de lado e continuam legíveis; o agente responde de novo a partir daqui.",
+    "rewindTitle": "Voltar até esta mensagem?",
+    "rewindDescription": "As mensagens seguintes ficam de lado e continuam legíveis. As mudanças que o agente fez nos arquivos são mantidas."
   },
   "menu": {
     "mention": "Mencionar",

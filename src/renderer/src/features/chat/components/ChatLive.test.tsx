@@ -141,6 +141,22 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', () => {
     expect(harness.callsTo('runs.resume')).toHaveLength(1);
   });
 
+  it('retrying a message that is not the last asks first, then calls runs.retry', async () => {
+    const box = await open();
+    await type(box, 'fixture:textReply');
+    await advance(20_000);
+    await screen.findByText('Hello! How can I help?');
+    // The newest agent message retries at once; an older one is confirmed.
+    const retries = screen.getAllByRole('button', { name: 'Retry' });
+    fireEvent.click(retries[0] as HTMLElement);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Retry from this message?')).toBeInTheDocument();
+    expect(harness.callsTo('runs.retry')).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry' }));
+    await advance(100);
+    expect(harness.callsTo('runs.retry')).toHaveLength(1);
+  });
+
   it('a conversation the Core does not know is "not found"', async () => {
     render(
       <TooltipProvider>

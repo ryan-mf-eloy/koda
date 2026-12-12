@@ -6,7 +6,13 @@ import { TooltipProvider } from '@/design-system/primitives';
 import { DataLayerProvider } from '@/services';
 import type * as TargetModule from '@/services/target';
 import { setDataLayerForTests } from '@/services/data/runtime';
-import { createHarness, fixtureId, wrapClient, type Harness } from '@/services/data/test-harness';
+import {
+  createHarness,
+  fixtureId,
+  wrapClient,
+  type Harness,
+  type HarnessOptions,
+} from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
 import { RightPanelProvider } from '@/shared/layout';
 import en from '../i18n/en.json';
@@ -41,7 +47,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function open(client?: Parameters<typeof createHarness>[0]['client']) {
+async function open(client?: HarnessOptions['client']) {
   harness = createHarness({ target: 'desktop', params: 'live=off', ...(client ? { client } : {}) });
   setDataLayerForTests(harness.layer);
   render(

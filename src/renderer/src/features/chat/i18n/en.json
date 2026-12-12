@@ -33,7 +33,13 @@
     "copied": "Copied to clipboard",
     "copyLink": "Copy link to message",
     "linkCopied": "Link copied",
-    "delete": "Delete message"
+    "delete": "Delete message",
+    "fork": "Fork from here",
+    "rewind": "Rewind to here",
+    "retryTitle": "Retry from this message?",
+    "retryDescription": "The messages after it are set aside and stay readable; the agent answers again from here.",
+    "rewindTitle": "Rewind to this message?",
+    "rewindDescription": "The messages after it are set aside and stay readable. Changes the agent made to files are kept."
   },
   "menu": {
     "mention": "Mention",
