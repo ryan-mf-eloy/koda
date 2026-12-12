@@ -117,6 +117,9 @@ export function buildLive(
     version: k.opened.appVersion,
     today,
     killSwitch: deps.killSwitch,
+    // L21 §5.9.9 at local midnight (adv-m3 renderer #10): `usage.today` readers refetch too.
+    onDayChanged: () =>
+      k.db.write((tx) => k.feed.append(tx, [{ topic: 'usage', entityId: null, op: 'invalidate' }])),
     sandbox: { local: () => ({ target: 'local', status: deps.sandboxStatus() }) },
     // A's `needsYou.count` replaces this read of the projection when the producers land.
     needsYou: { count: () => needsYou.get() as number },

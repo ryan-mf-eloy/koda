@@ -370,8 +370,14 @@ kinds with state and last success, and "{n} failing" when `failing > 0`.
 - A hidden client (`visible = false`) receives patches at most every 5 s, except `needsYou` and
   `guardrails`, which are always sent within 250 ms (they drive the dock badge, notifications and
   the kill-switch indicator).
-- At most 16 concurrent subscribers (`status.too_many_subscribers` beyond that); a stream idle
-  without a heartbeat for 60 s is dropped (L01 transport heartbeat).
+- At most 16 concurrent subscribers, at most 8 per principal, and remote principals together at
+  most 12, so a paired device can never take this computer's last 4 slots
+  (`status.too_many_subscribers` beyond that; adv-m3 #12); a stream idle without a heartbeat for
+  60 s is dropped (L01 transport heartbeat). A client's window state is forgotten with its last
+  stream.
+- While a stream is open, a timer at the next local midnight (workspace zone, L21 §5.6) recomputes
+  the today fields and appends a `usage` feed row, so "today" rolls over on an idle Core
+  (adv-m3 #10).
 
 ### 5.8 Hosts that run on their own (R62)
 
