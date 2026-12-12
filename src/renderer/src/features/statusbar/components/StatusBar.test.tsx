@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider, useToasts } from '@/design-system/primitives';
 import { DataLayerProvider } from '@/services';
@@ -8,6 +8,7 @@ import { createHarness, fixtureId, type Harness } from '@/services/data/test-har
 import { initI18n } from '@/shared/i18n';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
+import { focusOf } from '../hooks/use-status-focus';
 import { StatusBar } from './StatusBar';
 
 initI18n({ statusbar: { en, 'pt-BR': ptBR } }, 'en');
@@ -133,5 +134,43 @@ describe('the status bar on status.watch (L22 §3.2, §9)', () => {
     expect(harness.callsTo('guardrails.releaseKillSwitch').at(-1)?.input).toMatchObject({
       confirm: true,
     });
+  });
+});
+
+describe('the focus of the window (L22 §9)', () => {
+  it('tells the Core which conversation is open, on every route change', async () => {
+    harness = createHarness({ target: 'web', params: 'live=off' });
+    setDataLayerForTests(harness.layer);
+    const router = createMemoryRouter(
+      [
+        { path: '/chat/:conversationId', element: <StatusBar /> },
+        { path: '*', element: <StatusBar /> },
+      ],
+      { initialEntries: ['/chat/dm-nova'] },
+    );
+    render(
+      <TooltipProvider>
+        <DataLayerProvider layer={harness.layer}>
+          <RouterProvider router={router} />
+        </DataLayerProvider>
+      </TooltipProvider>,
+    );
+    await advance(500);
+    expect(harness.callsTo('status.setFocus').at(-1)?.input).toMatchObject({
+      conversationId: fixtureId('cnv', 'dm-nova'),
+    });
+    await act(() => router.navigate('/home'));
+    await advance(500);
+    const last = harness.callsTo('status.setFocus').at(-1)?.input as Record<string, unknown>;
+    expect(last.conversationId).toBeUndefined();
+    expect(harness.callsTo('status.setFocus').length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('focusOf', () => {
+  it('reads the conversation and the worktree of a route', () => {
+    expect(focusOf('/home')).toEqual({});
+    expect(focusOf('/code/acme-web/changes/wt-1')).toEqual({ worktreeId: 'wt-1' });
+    expect(focusOf('/chat/not-a-conversation')).toEqual({});
   });
 });

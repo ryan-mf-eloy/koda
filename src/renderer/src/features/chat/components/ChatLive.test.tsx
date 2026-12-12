@@ -227,6 +227,69 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', () => {
     expect(harness.callsTo('runs.retry')).toHaveLength(1);
   });
 
+  it('Fork and Rewind are in the message menu on the web build and work', async () => {
+    const box = await open();
+    await type(box, 'fixture:textReply');
+    await advance(20_000);
+    await screen.findByText('Hello! How can I help?');
+    // The toolbar shows on hover (pointer-events: none until then).
+    const user = userEvent.setup({
+      advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      pointerEventsCheck: 0,
+    });
+    // Rewind first: the message goes back to the composer and the rest is set aside.
+    const sent = screen.getByText('fixture:textReply').closest('[data-message-id]') as HTMLElement;
+    await user.click(within(sent).getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Rewind to here' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rewind to here' }));
+    await advance(1_000);
+    expect(harness.callsTo('sessions.rewind')).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByText('Hello! How can I help?')).toBeNull());
+    expect(await screen.findByRole('textbox', { name: /Message Nova/ })).toHaveValue(
+      'fixture:textReply',
+    );
+  });
+
+  it('Fork from here opens the new conversation with the copied history', async () => {
+    const box = await open();
+    await type(box, 'fixture:textReply');
+    await advance(20_000);
+    await screen.findByText('Hello! How can I help?');
+    const user = userEvent.setup({
+      advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      pointerEventsCheck: 0,
+    });
+    const reply = screen.getByText('Hello! How can I help?').closest('[data-message-id]');
+    await user.click(within(reply as HTMLElement).getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Fork from here' }));
+    await advance(1_000);
+    expect(harness.callsTo('conversations.fork')).toHaveLength(1);
+    // The fork is a conversation of its own, with what was said so far.
+    expect(await screen.findByText(/Forked from/)).toBeInTheDocument();
+    expect(await screen.findByText('Hello! How can I help?')).toBeInTheDocument();
+  });
+
+  it('the header search asks the Core (messages.search) and shows its hits, highlighted', async () => {
+    const box = await open();
+    await type(box, 'fixture:textReply');
+    await advance(20_000);
+    await screen.findByText('Hello! How can I help?');
+    const user = userEvent.setup({
+      advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      pointerEventsCheck: 0,
+    });
+    await user.click(screen.getByRole('button', { name: 'Search in conversation' }));
+    fireEvent.change(await screen.findByPlaceholderText(/Search this conversation|Find/i), {
+      target: { value: 'How can' },
+    });
+    await advance(600);
+    expect(harness.callsTo('messages.search').at(-1)?.input).toMatchObject({ q: 'How can' });
+    // One call for the words, not one per key.
+    expect(harness.callsTo('messages.search').length).toBeLessThanOrEqual(2);
+    expect(await screen.findByText('How can', { selector: 'mark' })).toBeInTheDocument();
+  }, 20_000);
+
   it('a conversation the Core does not know is "not found"', async () => {
     render(
       <TooltipProvider>

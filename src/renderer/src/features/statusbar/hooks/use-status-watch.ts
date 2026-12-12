@@ -8,6 +8,7 @@ import {
   type StatusWatchItem,
   type StreamFrame,
 } from '@/services';
+import { useStatusFocus } from './use-status-focus';
 
 /**
  * The status snapshot of the Core (L22 §3.2): `status.watch` sends a full snapshot, then patches
@@ -25,6 +26,7 @@ export function useStatusWatch(): StatusSnapshotEntity | undefined {
     setEntity((current) => applyStatusItem(current, frame.value as StatusWatchItem));
   }, []);
   useStream('status.watch', { clientId, visible: true, focused: true }, onFrame);
+  useStatusFocus(clientId);
 
   useEffect(() => {
     const tell = () =>

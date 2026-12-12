@@ -166,7 +166,8 @@
     "branchOf": "Worktree branch in {{repo}}",
     "diffStat": "{{added}} lines added, {{removed}} removed",
     "openChanges": "Open changes",
-    "exportedTo": "Exported to {{path}}"
+    "exportedTo": "Exported to {{path}}",
+    "searching": "Searching…"
   },
   "panel": {
     "members": "Members",

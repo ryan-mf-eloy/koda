@@ -80,3 +80,18 @@ export async function loadOlder(screenId: string): Promise<void> {
     useChatStore.getState().setLoadingOlder(screenId, false);
   }
 }
+
+/**
+ * Loads older pages until the message is in the transcript (a search hit above the first page,
+ * L06 §3.1). Resolves false when the conversation has no such message in what it can read.
+ */
+export async function loadUntil(screenId: string, messageId: string): Promise<boolean> {
+  for (let page = 0; page < 40; page += 1) {
+    const chat = useChatStore.getState().chats[screenId];
+    if (!chat) return false;
+    if (chat.messages.some((message) => message.id === messageId)) return true;
+    if (chat.nextCursor === null) return false;
+    await loadOlder(screenId);
+  }
+  return false;
+}
