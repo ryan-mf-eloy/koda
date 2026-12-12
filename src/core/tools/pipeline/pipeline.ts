@@ -26,6 +26,7 @@ import { recordDecision, recordFailed } from './record';
 import { touchLoaded } from '../meta/tool-search';
 import { recoverInterrupted, resolveUnknown, type Resolution } from './resolve';
 import { runStep } from './step';
+import { storedModelResult } from './stored-result';
 
 /** The call pipeline of L08 §5.3 (steps 1–8) and the call state machine of §4.1. */
 
@@ -187,7 +188,12 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
         return afterApproval(call, prepared, scope, row.approval_id, signal, admitted);
     }
     admitted?.();
-    return { status: row.status, modelResult: row.result_preview ?? '', errorCode: row.error_code };
+    // Rebuilt as the model first got it: truncated and enveloped (adv-m3 tools #15).
+    return {
+      status: row.status,
+      modelResult: await storedModelResult(deps, row),
+      errorCode: row.error_code,
+    };
   }
 
   async function runOne(
