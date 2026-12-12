@@ -186,7 +186,14 @@ function adapt<I, O>(
         let index: number;
         if (planIndex === undefined) {
           index = deps.ui.appendBlock(messageId, block);
-          if (options?.replace === 'plan') plans.set(ctx.runId, index);
+          if (options?.replace === 'plan') {
+            plans.set(ctx.runId, index);
+            // Bounded (adv-m3 tools #24): the plan block of the most recent runs only.
+            if (plans.size > 1_000) {
+              const oldest = plans.keys().next().value;
+              if (oldest !== undefined) plans.delete(oldest);
+            }
+          }
         } else {
           index = planIndex;
           deps.ui.updateBlock(messageId, index, block);

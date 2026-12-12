@@ -15,6 +15,7 @@ import { MAX_WHOLE_READ_BYTES, purgeTrash } from '../../workspace';
 import { toolHarness, type ToolHarness } from '../testing/harness';
 import { testSpecs } from '../testing/specs';
 import { createReadLedger, fileTools } from './catalogue';
+import { LEDGER_FILES_PER_SESSION, LEDGER_SESSIONS } from './common';
 
 let t: MigratedTestDb;
 let h: ToolHarness;
@@ -259,5 +260,16 @@ describe('file tools (L08 §5.10)', () => {
       content: 'line 2999\nline 3000',
       total_lines: 3_000,
     });
+  });
+});
+
+describe('read ledger (adv-m3 tools #24)', () => {
+  it('keeps at most LEDGER_FILES_PER_SESSION files per session and LEDGER_SESSIONS sessions', () => {
+    const ledger = createReadLedger();
+    for (let i = 0; i <= LEDGER_FILES_PER_SESSION; i += 1) ledger.record('ses_1', `/f${i}`, i);
+    expect(ledger.readAt('ses_1', '/f0')).toBeNull();
+    expect(ledger.readAt('ses_1', `/f${LEDGER_FILES_PER_SESSION}`)).toBe(LEDGER_FILES_PER_SESSION);
+    for (let i = 0; i <= LEDGER_SESSIONS; i += 1) ledger.record(`ses_${i + 2}`, '/x', 1);
+    expect(ledger.readAt('ses_1', `/f${LEDGER_FILES_PER_SESSION}`)).toBeNull();
   });
 });

@@ -272,3 +272,18 @@ describe('an aborted call never overlaps its own retry (adv-m3 tools #10)', () =
 function toolHarnessReboot(h: ReturnType<typeof toolHarness>) {
   return h.pipeline.recoverInterrupted();
 }
+
+describe('bounded bookkeeping (adv-m3 tools #24)', () => {
+  it('calls past the per-step limit get an answer each, but at most 48 failed rows', async () => {
+    const { h } = setup();
+    const calls = Array.from({ length: 200 }, (_, i) => h.call('note', { id: String(i) }));
+    const outcomes = await h.pipeline.runStep(calls, new AbortController().signal);
+    expect(outcomes).toHaveLength(200);
+    expect(outcomes.slice(16).every((o) => o.errorCode === 'tool.too_many_calls')).toBe(true);
+    const rows = t.db.conn
+      .prepare("select count(*) from tool_calls where error_code = 'tool.too_many_calls'")
+      .pluck()
+      .get();
+    expect(rows).toBe(48);
+  });
+});

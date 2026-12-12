@@ -15,6 +15,11 @@ import { recordFailed } from './record';
  */
 
 export const MAX_CALLS_PER_STEP = 16;
+/**
+ * Calls past the limit that still get a `failed` row (adv-m3 tools #24): a step emitting more
+ * gets the same answer for each, without one database row per call.
+ */
+export const MAX_RECORDED_OVERFLOW = 48;
 export const MAX_PARALLEL = 8;
 
 type RunOne = (
@@ -40,9 +45,10 @@ function eligible(registry: Registry, call: ToolCallRequest): boolean {
     .every((c) => c === 'read' || c === 'network');
 }
 
-function tooMany(deps: StepDeps, call: ToolCallRequest): ToolCallOutcome {
+function tooMany(deps: StepDeps, call: ToolCallRequest, record: boolean): ToolCallOutcome {
   const text = `Error tool.too_many_calls: at most ${MAX_CALLS_PER_STEP} calls run per step; this call did not run.`;
   const errorCode = 'tool.too_many_calls';
+  if (!record) return { status: 'failed', modelResult: text, errorCode };
   const cols = argsColumns(deps.redactor, call.args);
   const now = deps.clock.now();
   deps.db.write((tx) => recordFailed(deps.log, tx, call, { ...cols, errorCode, text, now }));
@@ -98,7 +104,7 @@ export async function runStep(
     await runGroup(deps, group, outcomes, signal);
   }
   calls.slice(MAX_CALLS_PER_STEP).forEach((call, k) => {
-    outcomes[MAX_CALLS_PER_STEP + k] = tooMany(deps, call);
+    outcomes[MAX_CALLS_PER_STEP + k] = tooMany(deps, call, k < MAX_RECORDED_OVERFLOW);
   });
   return outcomes;
 }

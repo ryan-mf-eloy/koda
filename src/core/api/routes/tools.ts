@@ -34,8 +34,9 @@ export function toolsRoutes(
       ),
       setOverride: os.tools.setOverride.handler(
         t
-          ? ({ input }) =>
+          ? ({ input, context }) =>
               t.setOverride({
+                principal: context.principal,
                 name: input.name,
                 enabled: input.enabled,
                 classes: input.classes,
