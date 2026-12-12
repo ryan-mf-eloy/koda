@@ -172,6 +172,16 @@ and for the canary scan (I2); `tokensPerSecond` feeds L27's `W-stream`. A **fake
 returns stable vectors (hash of text → unit vector, dimension configurable) so RAG ordering is
 deterministic. A **fake computer-use model** variant emits `computer` actions with coordinates.
 
+**In a headless test Core (R125).** A process the test cannot inject a model into (the real-Core
+contract leg, headless e2e) uses the Core's own scripted player (`core/provider-net/scripted/`),
+which reads the same JSON scripts (`loadFakeScript` form; `when.toolResultFor` matches the most
+recent tool message). `test.fakeModel.load` binds a script to a provider connection: that
+connection's model calls are then answered by the player instead of its vendor, and
+`test.fakeModel.calls` returns the recorded requests. A host-injected fake model takes precedence.
+The fixture tools of §5.3 (`test/fixtures/tools`) are registered in the same builds. Both live only
+inside `__KODA_TEST_HOOKS__` branches; criterion 12's bundle test builds the compose steps with the
+flag off and finds neither.
+
 ### 5.3 Fixtures
 
 | Fixture                      | What it provides                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Used by                  |
@@ -492,7 +502,8 @@ Criteria without a tag run on `linux-ci`.
 10. Migrating every `test/fixtures/db/v<N>.sqlite` to head yields the fresh schema and passes S1; a
     database with a schema version newer than the binary is refused.
 11. Git fixtures in SHA-256 format pass every L20 test that SHA-1 fixtures pass.
-12. The production bundle contains no `test.` procedure names and no `FakeLanguageModel` symbol.
+12. The production bundle contains no `test.` procedure names and no `FakeLanguageModel` symbol,
+    and neither the Core's scripted player nor the fixture tools (R125).
 13. CI workflow triggers include `main`, `claude/**`, pull requests and `workflow_dispatch`
     (asserted by a test that parses `.github/workflows/ci.yml`).
 14. I8: after every headless scenario, in the job that runs it, no child process survives; S16

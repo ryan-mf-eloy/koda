@@ -1,5 +1,11 @@
 import type { CatalogueModule } from '../../catalogue';
-import { createProviderNet, type EffortMapper, type ProviderNet } from '../../provider-net';
+import {
+  createProviderNet,
+  createScriptedModels,
+  type EffortMapper,
+  type ProviderNet,
+  type ScriptedModels,
+} from '../../provider-net';
 import type { Providers } from '../../providers';
 import type { SecretRedactor, Secrets } from '../../secrets';
 import type { UsageLedger } from '../../usage';
@@ -52,9 +58,13 @@ export function buildProviderNet(
     catalogue: CatalogueModule;
     providers: Late<Providers>;
   },
-): ProviderNet {
+): ProviderNet & { scripted: ScriptedModels | undefined } {
   const network = k.ports.network ?? {};
-  return createProviderNet({
+  // R125, test builds only: the Core's scripted player behind `test.fakeModel.*`, unless the host
+  // injected its own fake model. Release builds compile this out (L28 AC 12).
+  const scripted =
+    __KODA_TEST_HOOKS__ && !k.ports.fakeModel ? createScriptedModels(k.clock) : undefined;
+  const net = createProviderNet({
     clock: k.clock,
     ids: k.ids,
     secrets: deps.secrets.store,
@@ -67,5 +77,7 @@ export function buildProviderNet(
     resolver: network.resolver,
     testBase: __KODA_TEST_HOOKS__ ? network.testProviderBase : undefined,
     testModels: __KODA_TEST_HOOKS__ ? network.testModels : undefined,
+    scripted: __KODA_TEST_HOOKS__ ? scripted : undefined,
   });
+  return Object.assign(net, { scripted });
 }

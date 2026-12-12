@@ -1,0 +1,59 @@
+import { resolve } from 'node:path';
+import { build, type Rollup } from 'vite';
+import { describe, expect, it } from 'vitest';
+import { SCRIPTED_MODEL_SENTINEL } from '../../src/core/provider-net/scripted/registry';
+import { testHooksDefine } from '../../vite.shared';
+
+/**
+ * L28 AC 12 for the Core's scripted player and fixture tools (R125): built the way
+ * `electron.vite.config.ts` builds the Core, a release build (`__KODA_TEST_HOOKS__ = false`) drops
+ * both by dead-code elimination, while a test build keeps them. The entry is the compose step that
+ * creates the player and the one that registers the fixture tools; packages stay external, so the
+ * check is about Koda's own modules and runs in seconds.
+ */
+
+const ROOT = resolve(import.meta.dirname, '../..');
+const ENTRIES = {
+  net: resolve(ROOT, 'src/core/api/compose/provider-net.ts'),
+  tools: resolve(ROOT, 'src/core/api/compose/tools.ts'),
+};
+
+async function bundle(testHooks: boolean): Promise<string> {
+  const out = await build({
+    configFile: false,
+    logLevel: 'silent',
+    root: ROOT,
+    resolve: { alias: { '@koda/contracts': resolve(ROOT, 'src/contracts') } },
+    define: testHooksDefine(testHooks),
+    build: {
+      write: false,
+      ssr: true,
+      minify: false,
+      target: 'node22',
+      rollupOptions: {
+        input: ENTRIES,
+        // Packages and Node built-ins are not what this checks.
+        external: (id) => !id.startsWith('.') && !id.startsWith('/') && !id.startsWith('@koda/'),
+      },
+    },
+  });
+  const outputs = (Array.isArray(out) ? out : [out]) as Rollup.RollupOutput[];
+  return outputs
+    .flatMap((o) => o.output)
+    .map((chunk) => (chunk.type === 'chunk' ? chunk.code : ''))
+    .join('\n');
+}
+
+describe('test-only Core code is not in a release build (L28 AC 12, R125)', () => {
+  it('a release build has neither the scripted player nor the fixture tools', async () => {
+    const code = await bundle(false);
+    expect(code).not.toContain(SCRIPTED_MODEL_SENTINEL);
+    expect(code).not.toContain('fixture_send');
+  }, 120_000);
+
+  it('a test build has both (the check would see them)', async () => {
+    const code = await bundle(true);
+    expect(code).toContain(SCRIPTED_MODEL_SENTINEL);
+    expect(code).toContain('fixture_send');
+  }, 120_000);
+});

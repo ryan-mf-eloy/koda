@@ -15,6 +15,7 @@ import type {
 } from './ports';
 import { createProbe } from './probe';
 import { createRemote } from './remote';
+import type { ScriptedModels } from './scripted/registry';
 import { createSdkFactory, type TestModelFactory } from './sdk';
 import { endpointOf } from './targets';
 import { createTransport, type ProxyConfig } from './transport';
@@ -48,6 +49,11 @@ export interface ProviderNetDeps {
   testBase?: string | undefined;
   /** Test builds only: the `fake` brand's model (`FakeLanguageModel`, L28 §5.2). */
   testModels?: TestModelFactory | undefined;
+  /**
+   * Test builds only (R125): scripts loaded by `test.fakeModel.load`; a connection with a script
+   * is answered by the Core's scripted player instead of its vendor.
+   */
+  scripted?: ScriptedModels | undefined;
 }
 
 function testBaseOf(raw: string | undefined): string | undefined {
@@ -71,6 +77,7 @@ export function createProviderNet(deps: ProviderNetDeps): ProviderNet {
     limiter,
     testBase,
     testModels: __KODA_TEST_HOOKS__ ? deps.testModels : undefined,
+    scripted: __KODA_TEST_HOOKS__ ? deps.scripted : undefined,
   });
   const oneShotDeps: OneShotDeps = {
     languageModel,
@@ -140,6 +147,11 @@ export { createConcurrencyLimiter, AIMD, type ConcurrencyLimiter, type Slot } fr
 export type { HostResolver } from './egress';
 export type { ProxyConfig } from './transport';
 export type { TestModelFactory } from './sdk';
+export {
+  SCRIPTED_MODEL_SENTINEL,
+  createScriptedModels,
+  type ScriptedModels,
+} from './scripted/registry';
 export * from './guarded';
 export type * from './ports';
 export {

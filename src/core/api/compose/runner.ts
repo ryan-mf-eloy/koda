@@ -18,7 +18,7 @@ import { assemblerPortsOf, resultCache } from './runner-context';
 import { titlesOf } from './runner-title';
 import { cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
 import { machineDenylist } from './guardrails';
-import type { Kernel } from './types';
+import type { FakeModelHost, Kernel } from './types';
 import type { FakeModelFacade } from '../routes/recovery';
 
 /**
@@ -299,10 +299,7 @@ export function buildRunner(
 }
 
 /** `test.fakeModel.*` (L28 §5.6) over the host's fake model; the script is the host's to parse. */
-export function fakeModelFacade(
-  feed: { head(): number },
-  host: NonNullable<Kernel['ports']['fakeModel']>,
-): FakeModelFacade {
+export function fakeModelFacade(feed: { head(): number }, host: FakeModelHost): FakeModelFacade {
   return {
     load: (connectionId, script) => ({
       value: host.load(connectionId, script),

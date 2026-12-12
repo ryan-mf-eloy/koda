@@ -330,6 +330,7 @@ function compose(
 
   const lifecycle = createLifecycle();
   const f = overrides.facades;
+  const fakeHost = __KODA_TEST_HOOKS__ ? (ports.fakeModel ?? providerNet.scripted) : undefined;
   const api = buildApi(k, {
     facades: {
       secrets: f?.secrets ?? secrets.api,
@@ -352,11 +353,8 @@ function compose(
       live: f?.live ?? live.facade,
       needsYou: f?.needsYou ?? needsYou,
       // M3 (N): `test.fakeModel.*` over the host's fake model (test builds only).
-      fakeModel:
-        f?.fakeModel ??
-        (__KODA_TEST_HOOKS__ && ports.fakeModel
-          ? fakeModelFacade(k.feed, ports.fakeModel)
-          : undefined),
+      // R125: the host's fake model, else the Core's own scripted player (test builds only).
+      fakeModel: f?.fakeModel ?? (fakeHost ? fakeModelFacade(k.feed, fakeHost) : undefined),
     },
     activity: runActivity,
     settings,
