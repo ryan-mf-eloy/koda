@@ -38,7 +38,7 @@ import { buildConversations, buildSearch } from './compose/engine';
 import { buildEngineRuns } from './compose/engine-runs';
 import { createCoveredSigning } from './compose/covered';
 import { buildM3, messageFitsOf } from './compose/m3';
-import { buildRunner } from './compose/runner';
+import { buildRunner, fakeModelFacade } from './compose/runner';
 import {
   activeRunsOf,
   agentCovered,
@@ -318,6 +318,12 @@ function compose(
       tools: f?.tools ?? m3.tools.facade,
       sessions: f?.sessions ?? engineRuns.facade,
       integrity: f?.integrity ?? integrity,
+      // M3 (N): `test.fakeModel.*` over the host's fake model (test builds only).
+      fakeModel:
+        f?.fakeModel ??
+        (__KODA_TEST_HOOKS__ && ports.fakeModel
+          ? fakeModelFacade(k.feed, ports.fakeModel)
+          : undefined),
     },
     settings,
     guards: {

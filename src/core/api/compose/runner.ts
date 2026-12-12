@@ -19,6 +19,7 @@ import { titlesOf } from './runner-title';
 import { cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
 import { machineDenylist } from './guardrails';
 import type { Kernel } from './types';
+import type { FakeModelFacade } from '../routes/recovery';
 
 /**
  * Step 9 of the M3 breakdown §2.5 (package N): the native runtime over provider-net's step stream
@@ -294,5 +295,19 @@ export function buildRunner(
       driver.close();
       runtime.dispose();
     },
+  };
+}
+
+/** `test.fakeModel.*` (L28 §5.6) over the host's fake model; the script is the host's to parse. */
+export function fakeModelFacade(
+  feed: { head(): number },
+  host: NonNullable<Kernel['ports']['fakeModel']>,
+): FakeModelFacade {
+  return {
+    load: (connectionId, script) => ({
+      value: host.load(connectionId, script),
+      changeSeq: feed.head(),
+    }),
+    calls: (connectionId) => ({ calls: host.calls(connectionId) }),
   };
 }

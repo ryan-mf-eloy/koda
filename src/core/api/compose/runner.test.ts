@@ -145,4 +145,30 @@ describe('chat end to end (composed Core, fake provider)', () => {
       client.sessions.send({ conversationId: dm.id, text: 'hi', uploadIds: [], delivery: 'queue' }),
     ).rejects.toMatchObject({ code: 'agent.no_model' });
   });
+
+  it('test.fakeModel.load / calls are served over the host fake model (test builds, L28 §5.6)', async () => {
+    const loaded: unknown[] = [];
+    t = openTestCore({}, undefined, {
+      ports: {
+        fakeModel: {
+          load(_connectionId, script) {
+            loaded.push(script);
+            return { turns: 1 };
+          },
+          calls: () => [{ prompt: 'recorded' }],
+        },
+      },
+    });
+    const client = createInProcessClient(t.core);
+    const connectionId = 'prv_01JM0CK0000000000000000099';
+    const load = await client.test.fakeModel.load({
+      connectionId,
+      script: { turns: [{ stream: [{ text: 'hi' }] }] },
+    });
+    expect(load.value).toEqual({ turns: 1 });
+    expect(loaded).toHaveLength(1);
+    expect((await client.test.fakeModel.calls({ connectionId })).calls).toEqual([
+      { prompt: 'recorded' },
+    ]);
+  });
 });
