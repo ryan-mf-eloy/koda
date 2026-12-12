@@ -93,7 +93,12 @@ beforeAll(async () => {
     machine: { home, caseInsensitive: false, denylist: () => denylist, vaultUnlocked: () => true },
     env: {
       killEngaged: () => false,
-      sandbox: () => ({ required: true, active: true, allowUnsandboxed: false }),
+      sandbox: () => ({
+        required: true,
+        active: true,
+        allowUnsandboxed: false,
+        acknowledged: false,
+      }),
       integrityCapped: () => false,
       storageFull: () => false,
     },
