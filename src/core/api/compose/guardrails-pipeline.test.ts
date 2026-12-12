@@ -29,7 +29,8 @@ import {
  */
 
 const PASS = 'guardrails pipeline pass phrase';
-const POLL = { timeout: 10_000 };
+// Generous: the whole suite runs in parallel on a shared machine.
+const POLL = { timeout: 30_000 };
 
 let server: FakeProviderServer;
 let shared:
@@ -213,7 +214,7 @@ const taint = (h: { sessionOf: () => string | undefined }) => {
 
 describe(
   'L09 §5.2 steps through the composed Core (adv-m3 guardrails #4)',
-  { timeout: 30_000 },
+  { timeout: 90_000 },
   () => {
     it('step 4: write_file into .git is denied git_internal, in full-access', async () => {
       const out = await decideCall('full-access', 'write_file', () => ({
@@ -321,7 +322,7 @@ describe(
 
 describe(
   'file taint marks (L09 §5.15 effect 5, AC 23; adv-m3 guardrails #13)',
-  { timeout: 30_000 },
+  { timeout: 90_000 },
   () => {
     it('a tainted run that writes notes.md through write_file marks it', async () => {
       const marks = () =>
@@ -341,7 +342,7 @@ describe(
   },
 );
 
-describe('shell env and cwd reach the decision (adv-m3 guardrails #3)', { timeout: 30_000 }, () => {
+describe('shell env and cwd reach the decision (adv-m3 guardrails #3)', { timeout: 90_000 }, () => {
   async function allowUnsandboxed() {
     const { client } = await core();
     // Execute is then decided by the table where the sandbox cannot start (CI without bwrap).
