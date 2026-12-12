@@ -1,3 +1,4 @@
+import { safetyRoutes, type SafetyFacade } from './approvals';
 import { notImplemented, type Implementer } from './shared';
 
 /**
@@ -6,9 +7,13 @@ import { notImplemented, type Implementer } from './shared';
  * `rpc.not_found` stubs; each package replaces its own procedures and adds its facade to
  * `ModuleFacades` in `router.ts` (see m3-team-brief for the split).
  */
-export function guardrailsRoutes(os: Implementer) {
+export function guardrailsRoutes(os: Implementer, safety?: SafetyFacade) {
   const g = os.guardrails;
   const a = os.approvals;
+  // --- Package A: approvals, budgets, limits, kill switch (`./approvals.ts`). Spread last in each
+  // namespace, so A's handlers replace only A's stubs. ---
+  const own = safetyRoutes(os, safety);
+  // --- end package A ---
   return {
     guardrails: {
       state: g.state.handler(notImplemented('guardrails.state')),
@@ -36,6 +41,7 @@ export function guardrailsRoutes(os: Implementer) {
         notImplemented('guardrails.releaseKillSwitch'),
       ),
       reviewIntegrity: g.reviewIntegrity.handler(notImplemented('guardrails.reviewIntegrity')),
+      ...own.guardrails, // package A
     },
     approvals: {
       list: a.list.handler(notImplemented('approvals.list')),
@@ -43,6 +49,7 @@ export function guardrailsRoutes(os: Implementer) {
       answer: a.answer.handler(notImplemented('approvals.answer')),
       retry: a.retry.handler(notImplemented('approvals.retry')),
       continueWithout: a.continueWithout.handler(notImplemented('approvals.continueWithout')),
+      ...own.approvals, // package A
     },
   };
 }

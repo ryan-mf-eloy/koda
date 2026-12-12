@@ -241,6 +241,8 @@ function compose(
       catalogue: f?.catalogue ?? catalogue.api,
       providers: f?.providers ?? providers.facade,
       modelPolicy: f?.modelPolicy ?? modelPolicyFacade(modelPolicy),
+      // M3 package A (`routes/approvals.ts`): composed at step 6 once `core/guardrails` exports it.
+      safety: f?.safety,
     },
     settings,
     guards: {

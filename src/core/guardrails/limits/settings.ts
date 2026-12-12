@@ -43,7 +43,7 @@ export interface LimitSettingsDeps {
 export interface LimitSettings {
   get(): GuardrailLimits;
   set(
-    input: Partial<GuardrailLimits>,
+    input: { [K in keyof GuardrailLimits]?: number | undefined },
     p: Principal,
   ): Promise<{ value: GuardrailLimits; changeSeq: number }>;
 }
