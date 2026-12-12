@@ -38,6 +38,7 @@ import { buildCoreObject } from './compose/core-object';
 import { buildConversations, buildSearch } from './compose/engine';
 import { buildIdentity, buildKernel } from './compose/kernel';
 import { buildProviderNet } from './compose/provider-net';
+import { buildProcesses } from './compose/processes';
 import { buildProviders } from './compose/providers';
 import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
@@ -215,6 +216,9 @@ function compose(
   const context = buildContext(k, { engine: engineLate });
   // 6. guardrails, package G (L09 policy): rules, taint, egress lists, audit; A adds its block here.
   const guardrails = buildGuardrails(k, { secrets });
+  // 4. processes and sandbox (P): spawner, registry, sandbox confiner, egress proxy, unsandboxed
+  //    targets; `guardrails.setAllowUnsandboxed` is served once G's state reader exists.
+  const procs = buildProcesses(k, { vault: secrets.vault });
 
   const agents = buildAgents(k, {
     secrets,
@@ -249,6 +253,7 @@ function compose(
       modelPolicy: f?.modelPolicy ?? modelPolicyFacade(modelPolicy),
       context: f?.context ?? context.facade,
       guardrails: f?.guardrails ?? guardrails.facade,
+      ...(f?.sandbox ? { sandbox: f.sandbox } : {}),
     },
     settings,
     guards: {
@@ -280,6 +285,7 @@ function compose(
       catalogue.stop();
       guardrails.policy.stop();
       providerNet.close();
+      void procs.close();
       secrets.close();
     },
   });

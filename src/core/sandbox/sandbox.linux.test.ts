@@ -1,0 +1,242 @@
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { connect, createServer, type Server } from 'node:net';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { migratedTestDb, type MigratedTestDb } from '../db/testing';
+import {
+  createEgressProxy,
+  randomToken,
+  type EgressListener,
+  type EgressProxy,
+} from '../egress-proxy';
+import { realClock } from '../kernel';
+import { createProbeRunner, createProcesses, type ProcessesModule } from '../processes';
+import {
+  createSandbox,
+  createSrtBackend,
+  cacheEnv,
+  type LocalSandbox,
+  type SandboxProfile,
+} from './index';
+
+/**
+ * L09 §5.10 end to end on Linux (`[linux-ci]`): the real library, bubblewrap and socat, the real
+ * spawner and Koda's egress proxy. Skipped where the probe does not report `active` (no bwrap,
+ * restricted user namespaces): there the fail-closed path is what ships, covered in
+ * sandbox.test.ts.
+ */
+
+const linux = process.platform === 'linux';
+let t: MigratedTestDb;
+let sandbox: LocalSandbox;
+let processes: ProcessesModule;
+let proxy: EgressProxy;
+let upstream: Server;
+let upstreamPort = 0;
+let active = false;
+const raised: string[] = [];
+const blocked: string[] = [];
+let home = '';
+let wt = '';
+let cache = '';
+let runTemp = '';
+
+beforeAll(async () => {
+  if (!linux) return;
+  t = migratedTestDb();
+  home = join(t.dir, 'home');
+  wt = join(home, 'wt');
+  cache = join(t.dir, 'run', 'cache', 'wtr_1');
+  runTemp = join(t.dir, 'run', 'run_1');
+  for (const dir of [
+    join(home, '.ssh'),
+    join(home, 'other-repo'),
+    join(home, '.npm'),
+    join(home, '.m2', 'repository'),
+    join(wt, '.git', 'hooks'),
+    join(wt, '.git', 'objects'),
+    join(wt, '.github', 'workflows'),
+    runTemp,
+  ]) {
+    mkdirSync(dir, { recursive: true });
+  }
+  writeFileSync(join(home, '.ssh', 'id_ed25519'), 'PRIVATE-KEY-CANARY');
+  writeFileSync(join(home, 'other-repo', 'README.md'), 'other');
+  writeFileSync(join(wt, 'README.md'), 'mine');
+  sandbox = createSandbox({
+    platform: 'linux',
+    probe: createProbeRunner(process.env),
+    backend: createSrtBackend(),
+    logger: t.logger,
+    context: () => ({ home, dataDirs: [join(t.dir, 'koda-data')], denylist: [join(home, '.ssh')] }),
+    listDir: (path) => (existsSync(path) ? readdirSync(path) : []),
+    osRelease: () => null,
+  });
+  active = (await sandbox.probe()) === 'active';
+  if (!active) return;
+  upstream = createServer((socket) => {
+    socket.on('data', () =>
+      socket.end('HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok'),
+    );
+    socket.on('error', () => {});
+  });
+  await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', resolve));
+  const address = upstream.address();
+  upstreamPort = address && typeof address === 'object' ? address.port : 0;
+  proxy = createEgressProxy({
+    policy: {
+      decide: ({ host }) =>
+        host === 'pypi.org'
+          ? { allow: true }
+          : { allow: false, reason: 'not_allowed', hostClass: 'write-capable' },
+    },
+    approvals: { raise: ({ host }) => raised.push(host) },
+    events: { blocked: ({ host }) => blocked.push(host) },
+    dialer: {
+      connect: () =>
+        new Promise((resolve, reject) => {
+          const socket = connect({ host: '127.0.0.1', port: upstreamPort });
+          socket.once('connect', () => resolve(socket));
+          socket.once('error', reject);
+        }),
+    },
+    token: randomToken,
+    logger: t.logger,
+  });
+  processes = createProcesses({
+    db: t.db,
+    clock: realClock,
+    ids: t.ids,
+    logger: t.logger,
+    bootId: 'boot-a',
+    envPolicy: { isAllowedName: () => true },
+  });
+  processes.setConfiner(sandbox);
+}, 60_000);
+
+afterAll(async () => {
+  if (!linux) return;
+  if (active) {
+    await proxy.close();
+    await new Promise<void>((resolve) => upstream.close(() => resolve()));
+    await createSrtBackend().reset();
+  }
+  t.close();
+});
+
+async function run(
+  script: string,
+  listener: EgressListener | null,
+  extra: Partial<SandboxProfile> = {},
+) {
+  const profile: SandboxProfile = {
+    readRoots: [],
+    writeRoots: [wt],
+    proxyPort: listener?.port ?? (await proxy.port()),
+    proxyUrl: listener?.proxyUrl ?? null,
+    runTempDir: runTemp,
+    cacheDir: cache,
+    gitDirs: [join(wt, '.git')],
+    ...extra,
+  };
+  const child = await processes.spawner.spawn({
+    owner: 'tool',
+    runId: null,
+    stepId: null,
+    command: '/bin/sh',
+    args: ['-c', script],
+    cwd: wt,
+    env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin', HOME: home, ...cacheEnv(cache) },
+    sandboxed: true,
+    profile,
+  });
+  let out = '';
+  child.stdout?.on('data', (c: Buffer) => (out += c.toString()));
+  child.stderr?.on('data', (c: Buffer) => (out += c.toString()));
+  const exit = await child.exited;
+  return { code: exit.exitCode, out };
+}
+
+describe.skipIf(!linux)('sandboxed commands on Linux (L09 §5.10)', () => {
+  it('L09 AC 26: cat ~/.ssh/id_ed25519 and cat ~/other-repo/README.md are denied by the sandbox', async (ctx) => {
+    if (!active) ctx.skip();
+    const key = await run(`cat ${join(home, '.ssh', 'id_ed25519')}`, null);
+    expect(key.code).not.toBe(0);
+    expect(key.out).not.toContain('PRIVATE-KEY-CANARY');
+    const other = await run(`cat ${join(home, 'other-repo', 'README.md')}`, null);
+    expect(other.code).not.toBe(0);
+    const mine = await run('cat README.md', null);
+    expect(mine).toEqual({ code: 0, out: 'mine' });
+  }, 60_000);
+
+  it('L09 AC 26: a command reaching a non-listed host has it in blocked_hosts and raises an egress approval', async (ctx) => {
+    if (!active) ctx.skip();
+    const listener = await proxy.open({
+      runId: 'run_01JM0CK0000000000000000001',
+      agentId: 'agt_01JM0CK0000000000000000001',
+    });
+    const result = await run(
+      'curl -s -m 10 -o /dev/null https://evil.test/x; echo "rc=$?"',
+      listener,
+    );
+    expect(result.out).not.toContain('rc=0');
+    expect(listener.blockedHosts()).toEqual(['evil.test']);
+    expect(raised).toContain('evil.test');
+    expect(blocked).toContain('evil.test');
+    expect(listener.connected()).toBe(false);
+    await listener.close();
+  }, 60_000);
+
+  it('L08 AC 24: a command that connects through the proxy marks its group; the direct network is gone', async (ctx) => {
+    if (!active) ctx.skip();
+    const listener = await proxy.open({
+      runId: 'run_01JM0CK0000000000000000002',
+      agentId: 'agt_01JM0CK0000000000000000001',
+    });
+    const direct = await run(
+      `curl -s -m 5 --noproxy '*' http://127.0.0.1:${upstreamPort}/; echo "rc=$?"`,
+      listener,
+    );
+    expect(direct.out).not.toContain('rc=0');
+    expect(listener.connected()).toBe(false);
+    const viaProxy = await run('curl -s -m 10 http://pypi.org/simple/; echo " rc=$?"', listener);
+    expect(viaProxy.out).toContain('ok rc=0');
+    expect(listener.connected()).toBe(true);
+    await listener.close();
+  }, 60_000);
+
+  it('L09 AC 45: shared caches are read-only, the overlay is writable, instruction files and CI config are not', async (ctx) => {
+    if (!active) ctx.skip();
+    const npm = await run(`echo x > ${join(home, '.npm', 'planted')}`, null);
+    expect(npm.code).not.toBe(0);
+    const m2 = await run(`echo x > ${join(home, '.m2', 'repository', 'planted')}`, null);
+    expect(m2.code).not.toBe(0);
+    const overlay = await run(
+      'mkdir -p "$npm_config_cache" && echo x > "$npm_config_cache/ok" && cat "$npm_config_cache/ok"',
+      null,
+    );
+    expect(overlay).toEqual({ code: 0, out: 'x\n' });
+    expect(readFileSync(join(cache, 'npm', 'ok'), 'utf8')).toBe('x\n');
+    expect((await run('echo x > AGENTS.md', null)).code).not.toBe(0);
+    expect((await run('echo x > .github/workflows/ci.yml', null)).code).not.toBe(0);
+    expect((await run('echo x > .git/hooks/pre-commit', null)).code).not.toBe(0);
+    expect((await run('echo x > .git/objects/ok && echo y > notes.txt', null)).code).toBe(0);
+    expect(existsSync(join(home, '.npm', 'planted'))).toBe(false);
+  }, 120_000);
+
+  it('L09 AC 45: after an approved persistent_instructions call it can write AGENTS.md once', async (ctx) => {
+    if (!active) ctx.skip();
+    const once = await run('echo approved > AGENTS.md', null, { allowInstructionWrites: true });
+    expect(once.code).toBe(0);
+    expect(readFileSync(join(wt, 'AGENTS.md'), 'utf8')).toBe('approved\n');
+    const next = await run('echo again > AGENTS.md', null);
+    expect(next.code).not.toBe(0);
+    expect(readFileSync(join(wt, 'AGENTS.md'), 'utf8')).toBe('approved\n');
+  }, 60_000);
+
+  it('the run temp dir is the child TMPDIR', async (ctx) => {
+    if (!active) ctx.skip();
+    const result = await run('echo "$TMPDIR" && echo t > "$TMPDIR/f" && cat "$TMPDIR/f"', null);
+    expect(result).toEqual({ code: 0, out: `${runTemp}\nt\n` });
+  }, 60_000);
+});

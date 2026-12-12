@@ -1,0 +1,206 @@
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { migratedTestDb, type MigratedTestDb } from '../db/testing';
+import { realClock } from '../kernel';
+import { createProcesses, type ProcessesModule } from './index';
+import type { Confiner } from './ports';
+import { createProcInfo, parseLinuxStat } from './proc-info';
+import { fakeEnvPolicy, firstLine, readAll } from './testing';
+
+const posix = process.platform !== 'win32';
+const linux = process.platform === 'linux';
+const SH = '/bin/sh';
+const ENV = { PATH: process.env['PATH'] ?? '/usr/bin:/bin' };
+
+let t: MigratedTestDb;
+let mod: ProcessesModule;
+
+function build(bootId = 'boot-a') {
+  return createProcesses({
+    db: t.db,
+    clock: realClock,
+    ids: t.ids,
+    logger: t.logger,
+    bootId,
+    envPolicy: fakeEnvPolicy(),
+  });
+}
+
+function base(command: string, args: string[]) {
+  return {
+    owner: 'tool' as const,
+    runId: 'run_01JM0CK0000000000000000001',
+    stepId: 'stp_01JM0CK0000000000000000001',
+    command,
+    args,
+    cwd: t.dir,
+    env: ENV,
+    sandboxed: false,
+  };
+}
+
+interface Row {
+  pid: number;
+  pgid: number | null;
+  proc_start_time: number | null;
+  command_hash: string;
+  boot_id: string;
+  ended_at: number | null;
+  exit_code: number | null;
+  owner: string;
+  run_id: string | null;
+}
+
+function row(id: string): Row {
+  return t.db.conn.prepare('SELECT * FROM processes WHERE id = ?').get(id) as Row;
+}
+
+beforeEach(() => {
+  t = migratedTestDb();
+  mod = build();
+});
+afterEach(() => t.close());
+
+describe.skipIf(!posix)('ProcessSpawner (L06 §2.6, L08 §5.10)', () => {
+  it('records a processes row with pid, pgid, start time, command hash and boot id', async () => {
+    const child = await mod.spawner.spawn(base(SH, ['-c', 'exit 3']));
+    const live = row(child.processId);
+    expect(live.pid).toBe(child.pid);
+    expect(live.pgid).toBe(child.pid);
+    expect(live.boot_id).toBe('boot-a');
+    expect(live.owner).toBe('tool');
+    expect(live.run_id).toBe('run_01JM0CK0000000000000000001');
+    expect(live.command_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(child.processId).toMatch(/^prc_/);
+    if (linux) expect(live.proc_start_time).not.toBeNull();
+    const exit = await child.exited;
+    expect(exit.exitCode).toBe(3);
+    const ended = row(child.processId);
+    expect(ended.exit_code).toBe(3);
+    expect(ended.ended_at).not.toBeNull();
+  });
+
+  it('L08 AC 10: the child gets exactly the given environment, never the Core env', async () => {
+    process.env['AWS_SECRET_ACCESS_KEY'] = 'canary-aws';
+    process.env['GITHUB_TOKEN'] = 'canary-gh';
+    process.env['SSH_AUTH_SOCK'] = '/tmp/canary.sock';
+    try {
+      const child = await mod.spawner.spawn(base('/usr/bin/env', []));
+      const out = await readAll(child.stdout);
+      await child.exited;
+      expect(out.trim().split('\n').sort()).toEqual([`PATH=${ENV.PATH}`]);
+    } finally {
+      delete process.env['AWS_SECRET_ACCESS_KEY'];
+      delete process.env['GITHUB_TOKEN'];
+      delete process.env['SSH_AUTH_SOCK'];
+    }
+  });
+
+  it('refuses a name outside the L03 §5.5 allow-list before spawning', async () => {
+    await expect(
+      mod.spawner.spawn({ ...base(SH, ['-c', 'true']), env: { ...ENV, SSH_AUTH_SOCK: '/x' } }),
+    ).rejects.toMatchObject({ code: 'core.internal' });
+    expect(t.db.conn.prepare('SELECT COUNT(*) AS n FROM processes').get()).toEqual({ n: 0 });
+  });
+
+  it('a binary that cannot start fails tool.unavailable and leaves no row', async () => {
+    await expect(mod.spawner.spawn(base('/no/such/binary', []))).rejects.toMatchObject({
+      code: 'tool.unavailable',
+    });
+    expect(t.db.conn.prepare('SELECT COUNT(*) AS n FROM processes').get()).toEqual({ n: 0 });
+  });
+
+  it('L08 AC 11: a stopped command is killed with its whole process group, grandchild included', async () => {
+    const child = await mod.spawner.spawn(base(SH, ['-c', 'sleep 30 & echo $!; wait']));
+    const grandchild = Number(await firstLine(child.stdout));
+    const info = createProcInfo();
+    expect(info.pidAlive(grandchild)).toBe(true);
+    const stopped = await child.stop(1_000);
+    expect(stopped.escalated).toBe(false);
+    await child.exited;
+    expect(info.groupAlive(child.pid)).toBe(false);
+    expect(isGone(grandchild)).toBe(true);
+  });
+
+  it('L06 AC 9: a group that ignores SIGTERM is SIGKILLed within 3 s', async () => {
+    const child = await mod.spawner.spawn(
+      base(SH, ['-c', 'trap "" TERM; sleep 30 & echo $!; wait']),
+    );
+    const grandchild = Number(await firstLine(child.stdout));
+    const started = realClock.now();
+    const stopped = await child.stop();
+    const elapsed = realClock.now() - started;
+    expect(stopped.escalated).toBe(true);
+    expect(elapsed).toBeLessThan(3_600);
+    const exit = await child.exited;
+    expect(exit.signal).toBe('SIGKILL');
+    expect(isGone(grandchild)).toBe(true);
+  }, 10_000);
+
+  it('kill(signal) signals the group at once', async () => {
+    const child = await mod.spawner.spawn(base(SH, ['-c', 'sleep 30']));
+    child.kill('SIGKILL');
+    expect((await child.exited).signal).toBe('SIGKILL');
+  });
+
+  it('a sandboxed request without a profile, or without a sandbox, is refused (fail closed)', async () => {
+    await expect(
+      mod.spawner.spawn({ ...base(SH, ['-c', 'true']), sandboxed: true }),
+    ).rejects.toMatchObject({ code: 'guardrail.denied' });
+    const profile = { readRoots: [], writeRoots: [t.dir], proxyPort: null };
+    await expect(
+      mod.spawner.spawn({ ...base(SH, ['-c', 'true']), sandboxed: true, profile }),
+    ).rejects.toMatchObject({ code: 'guardrail.denied' });
+  });
+
+  it('a sandboxed request runs what the confiner returns and releases it after exit', async () => {
+    const calls: string[] = [];
+    const confiner: Confiner = {
+      confine(input) {
+        calls.push(`${input.command} ${input.args.join(' ')}`);
+        return Promise.resolve({
+          command: SH,
+          args: ['-c', 'echo confined'],
+          env: { ...input.env },
+          release: () => calls.push('release'),
+        });
+      },
+    };
+    mod.setConfiner(confiner);
+    const profile = { readRoots: [], writeRoots: [t.dir], proxyPort: 1 };
+    const child = await mod.spawner.spawn({
+      ...base('/bin/echo', ['plain']),
+      sandboxed: true,
+      profile,
+    });
+    expect(await readAll(child.stdout)).toBe('confined\n');
+    await child.exited;
+    expect(calls).toEqual(['/bin/echo plain', 'release']);
+  });
+});
+
+describe('proc-info parsing (m3-verify, docs/testing/verify-log.md)', () => {
+  it('reads starttime (field 22) after the last parenthesis of /proc/<pid>/stat', () => {
+    const fields = Array.from({ length: 50 }, (_, i) => String(i + 3));
+    fields[0] = 'S';
+    const stat = `1234 (a) b (c)) ${fields.join(' ')}`;
+    expect(parseLinuxStat(stat)).toBe(22);
+  });
+
+  it.skipIf(!linux)('reports the same start time for the same live pid', () => {
+    const info = createProcInfo('linux');
+    expect(info.startTime(process.pid)).toBe(info.startTime(process.pid));
+    expect(info.startTime(process.pid)).not.toBeNull();
+  });
+});
+
+/** No such pid, or (Linux) only a zombie left waiting for an init that may never reap it. */
+function isGone(pid: number): boolean {
+  if (!createProcInfo().pidAlive(pid)) return true;
+  if (!linux) return false;
+  try {
+    return /\) [ZX] /.test(readFileSync(`/proc/${pid}/stat`, 'utf8'));
+  } catch {
+    return true;
+  }
+}

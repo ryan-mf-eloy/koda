@@ -1044,13 +1044,23 @@ to `.github/workflows/**`, `.gitlab-ci.yml` and `.husky/**`, unless the call car
 call.
 
 Fail closed: on macOS and Linux, if the sandbox cannot start, `execute` is denied
-(`sandbox_unavailable`, step 9) with a reason key (`bwrap_missing`, `userns_restricted`,
-`seatbelt_failed`) until the user turns on `allowUnsandboxed` for that target (`unsandboxed_targets`, §2.4; Settings,
+(`sandbox_unavailable`, step 9) with a reason (`bwrap_missing`, `socat_missing`,
+`userns_restricted`, `seatbelt_failed`; message key `guardrails.sandbox.reason.<reason>`) until the user turns on `allowUnsandboxed` for that target (`unsandboxed_targets`, §2.4; Settings,
 local-only, default off; default on for the local Windows target, where no sandbox exists). On Ubuntu 23.10 and later, AppArmor restricts
 unprivileged user namespaces; the first time Koda meets `userns_restricted` it shows the
 `guardrails.sandbox.ubuntu_userns` message with the two fixes the packaging owner documents (L29:
 the AppArmor profile the `deb` installs, or the documented sysctl) and the option to continue
 without a sandbox.
+
+The status comes from a probe, not from the library's dependency check (which sees binaries
+only): on Linux `bwrap` must start a user, PID and network namespace (`/bin/true` inside), and
+`socat`, which bridges the namespace to the egress proxy, must exist; on macOS `sandbox-exec` must
+run a trivial profile. Until the probe has answered, the status is `unavailable`. The library
+(`@anthropic-ai/sandbox-runtime`, evidence in `docs/testing/verify-log.md`) confines a command
+asynchronously, so confinement happens in L06's `ProcessSpawner` (`sandboxed: true` with the
+profile), and any failure there refuses the command (`sandbox_unavailable`), never runs it bare.
+Residual: the library keeps `/tmp/claude` writable for every confined command and shared between
+them; Koda points `TMPDIR`, `TMP` and `TEMP` at the run's own temp directory instead.
 
 A detected host mechanism that fails to start for a command fails closed exactly like the local
 rows (`sandbox_unavailable` with the reason L24b reports), until the user turns on
@@ -1062,9 +1072,10 @@ Without an active sandbox (a Windows desktop without the opt-in, an agentless ho
 mechanism, L24b §5.7): read-only classification is off, tainted `execute` always asks (step 14),
 unattended `execute` asks as in step 22 (an `applies_unattended` rule applies only once the target
 is acknowledged, below), egress for shell is not enforced, and every `execute` approval card carries the "no sandbox"
-detail. **Acknowledgement**: on a target without an active sandbox, turning `allowUnsandboxed` on,
-choosing `full-access`, or creating an `applies_unattended` rule requires a one-time
-acknowledgement (`unsandboxed_targets.ack_at` of that target) of the text
+detail. **Acknowledgement**: turning `allowUnsandboxed` on (on any target: the switch only matters once
+the sandbox is unavailable, and the acknowledgement must exist before then), and on a target
+without an active sandbox choosing `full-access` or creating an `applies_unattended` rule, requires
+a one-time acknowledgement (`unsandboxed_targets.ack_at` of that target) of the text
 `guardrails.unsandboxed.ack`: an approved command runs with the user's full rights and can read or
 change Koda's own data, including these guardrails (§7). The acknowledgement and the switch are
 **per execution target** (core4#10, R72): one `unsandboxed_targets` row per target key (`local`
@@ -1103,6 +1114,16 @@ are refused (`guardrail.unsandboxed_ack_required`).
   this run connect; never offered in unattended runs, nor in tainted runs for a `write-capable`
   host), Deny. No approval answer writes `egress_hosts`; only `guardrails.addEgressHost`
   (local-only) does.
+- **Local commands.** The proxy listens on one loopback port; each process group gets its own
+  listener identity with a 128-bit random token, given only in that command's proxy variables
+  (`HTTP_PROXY`, `HTTPS_PROXY` in both letter cases, `ALL_PROXY` as `socks5h://`, each with
+  `koda:<token>@`). It speaks HTTP `CONNECT`, plain HTTP forwarding and SOCKS5 with
+  username/password authentication; a connection without a known token is refused (`407`, or the
+  SOCKS authentication failure). On Linux the variables point at the bridge ports inside the
+  command's network namespace, which forward to this port. Allowed hosts are resolved by the proxy
+  and a private, link-local or metadata address is refused as by L03's SSRF guard. The token is
+  visible in the command line of the confined process to other processes of the same OS user
+  (residual: those can reach the network without the sandbox anyway).
 - The egress proxy reports, per process group, whether any connection was made; L08 uses it for
   shell taint (§5.15).
 - Native network tools (`web_fetch`, `web_search`, integrations, MCP over HTTP, forge APIs) are not

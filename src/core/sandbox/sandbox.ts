@@ -1,0 +1,170 @@
+import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import type { SandboxStatus } from '@koda/contracts/entities/guardrails';
+import { KodaError, type Logger } from '../kernel';
+import type { Confiner, ProbeRunner } from '../processes';
+import type { Sandbox, SandboxBackend, SandboxProfile, SandboxReason } from './ports';
+import { buildFsConfig, cacheEnv, type ProfileContext } from './profile';
+import { probeSandbox, type ProbeOutcome } from './status';
+
+/**
+ * The local sandbox (L09 §5.10): the probed status, and `confine`, which turns a command into its
+ * confined form through the library. Fail closed (R109): until a probe reports `active`, and
+ * whenever a wrap fails, a sandboxed command is refused with `guardrail.denied`
+ * (`sandbox_unavailable`), never run without the sandbox.
+ */
+
+export interface SandboxDeps {
+  platform: NodeJS.Platform;
+  probe: ProbeRunner;
+  backend: SandboxBackend;
+  logger: Logger;
+  /** The home directory, Koda's data dirs and G's denylist (§5.9). */
+  context: () => Omit<ProfileContext, 'listDir'>;
+  listDir: (path: string) => readonly string[];
+  osRelease: () => string | null;
+}
+
+/** The proxy ports inside the sandbox: the bridge listeners (Linux), the host port (macOS). */
+const LINUX_HTTP_PORT = 3128;
+const LINUX_SOCKS_PORT = 1080;
+
+export type LocalSandbox = Sandbox & Confiner;
+
+export function createSandbox(deps: SandboxDeps): LocalSandbox {
+  let outcome: ProbeOutcome = { status: 'unavailable', reason: null, reasonKey: null };
+  let probing: Promise<SandboxStatus> | null = null;
+
+  const refuse = () =>
+    new KodaError('guardrail.denied', {
+      params: { reason: 'sandbox_unavailable', reasonKey: outcome.reasonKey ?? '' },
+    });
+
+  return {
+    status: () => outcome.status,
+    reason: (): SandboxReason | null => outcome.reason,
+    reasonKey: () => outcome.reasonKey,
+    probe() {
+      probing ??= probeSandbox({
+        platform: deps.platform,
+        probe: deps.probe,
+        osRelease: deps.osRelease,
+      })
+        .then((next) => {
+          outcome = next;
+          deps.logger.info('sandbox.probed', { status: next.status, reason: next.reason });
+          return next.status;
+        })
+        .finally(() => {
+          probing = null;
+        });
+      return probing;
+    },
+    wrap() {
+      // Synchronous confinement is impossible with the library (see the port): fail closed.
+      return null;
+    },
+    async confine({ command, args, cwd, env, profile }) {
+      if (outcome.status !== 'active') throw refuse();
+      if (profile.proxyPort === null) {
+        throw new KodaError('core.internal', { detail: 'sandboxed command without a proxy' });
+      }
+      const config = buildFsConfig(profile, { ...deps.context(), listDir: deps.listDir });
+      if (profile.cacheDir) prepareCache(profile.cacheDir, deps.context().home);
+      let wrapped: string;
+      try {
+        await deps.backend.initialize(profile.proxyPort);
+        wrapped = await deps.backend.wrap({
+          commandLine: commandLine(command, args, cwd, {
+            ...proxyExports(profile, deps.platform),
+            ...tempExports(profile),
+          }),
+          cwd,
+          config,
+        });
+      } catch (error) {
+        deps.logger.warn('sandbox.wrap_failed', {
+          error: error instanceof Error ? error.name : 'unknown',
+        });
+        throw refuse();
+      }
+      let released = false;
+      return {
+        command: '/bin/sh',
+        args: ['-c', wrapped],
+        env: { ...env },
+        release() {
+          if (released) return;
+          released = true;
+          deps.backend.release();
+        },
+      };
+    },
+  };
+}
+
+/** POSIX single quoting: the only metacharacter inside `'…'` is `'` itself. */
+export function shellQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+/**
+ * `export` of the proxy variables carrying this command's credentials, then the command. The
+ * library sets the variables without credentials after the caller's environment, so they are
+ * set again here, inside the sandbox, where only this command sees them.
+ */
+export function commandLine(
+  command: string,
+  args: readonly string[],
+  cwd: string,
+  exports: Readonly<Record<string, string>>,
+): string {
+  const parts = Object.entries(exports).map(([name, value]) => `${name}=${shellQuote(value)}`);
+  const exportLine = parts.length > 0 ? `export ${parts.join(' ')}; ` : '';
+  const argv = [command, ...args].map(shellQuote).join(' ');
+  return `${exportLine}cd ${shellQuote(cwd)} && exec ${argv}`;
+}
+
+/** The proxy variables of one command (L09 §5.11): its token in the userinfo. */
+export function proxyExports(
+  profile: SandboxProfile,
+  platform: NodeJS.Platform,
+): Record<string, string> {
+  if (!profile.proxyUrl || profile.proxyPort === null) return {};
+  const url = new URL(profile.proxyUrl);
+  const linux = platform === 'linux';
+  const httpPort = linux ? LINUX_HTTP_PORT : profile.proxyPort;
+  const socksPort = linux ? LINUX_SOCKS_PORT : profile.proxyPort;
+  const auth = `${url.username}:${url.password}@`;
+  const http = `http://${auth}localhost:${httpPort}`;
+  const socks = `socks5h://${auth}localhost:${socksPort}`;
+  return {
+    HTTP_PROXY: http,
+    HTTPS_PROXY: http,
+    http_proxy: http,
+    https_proxy: http,
+    ALL_PROXY: socks,
+    all_proxy: socks,
+  };
+}
+
+/**
+ * The library points `TMPDIR` at its own shared directory; the run temp dir is the only child
+ * `TMPDIR` (L03 §5.5), so it is set again inside the sandbox.
+ */
+export function tempExports(profile: SandboxProfile): Record<string, string> {
+  const dir = profile.runTempDir;
+  return dir ? { TMPDIR: dir, TMP: dir, TEMP: dir } : {};
+}
+
+/** Creates the overlay cache dirs and links `CARGO_HOME/bin` to the user's (§5.10). */
+function prepareCache(cacheDir: string, home: string): void {
+  for (const dir of Object.values(cacheEnv(cacheDir))) {
+    if (dir.startsWith('-D')) continue;
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
+  mkdirSync(join(cacheDir, 'm2'), { recursive: true, mode: 0o700 });
+  const userBin = join(home, '.cargo', 'bin');
+  const link = join(cacheDir, 'cargo', 'bin');
+  if (existsSync(userBin) && !existsSync(link)) symlinkSync(userBin, link);
+}

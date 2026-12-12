@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest';
+import { testKernel } from '../kernel/testing';
+import { createSandbox, commandLine, proxyExports } from './sandbox';
+import { isRestrictingUbuntu, probeSandbox } from './status';
+import { fakeBackend, fakeProbe } from './testing';
+
+const UBUNTU_2404 = 'NAME="Ubuntu"\nID=ubuntu\nVERSION_ID="24.04"\n';
+const OK = { exitCode: 0 };
+
+function sandboxWith(platform: NodeJS.Platform, probe = fakeProbe({ bwrap: OK, socat: OK })) {
+  const backend = fakeBackend();
+  const sandbox = createSandbox({
+    platform,
+    probe,
+    backend,
+    logger: testKernel().logger,
+    context: () => ({ home: '/home/u', dataDirs: ['/home/u/.koda'], denylist: [] }),
+    listDir: () => [],
+    osRelease: () => UBUNTU_2404,
+  });
+  return { sandbox, backend };
+}
+
+const request = {
+  command: 'npm',
+  args: ['install', "it's"],
+  cwd: '/w',
+  env: { PATH: '/usr/bin' },
+  profile: {
+    readRoots: [],
+    writeRoots: ['/w'],
+    proxyPort: 4100,
+    proxyUrl: 'http://koda:TOKEN123@127.0.0.1:4100',
+  },
+};
+
+describe('sandbox status probe (L09 §5.10)', () => {
+  it('Linux with bwrap, user namespaces and socat is active', async () => {
+    const outcome = await probeSandbox({
+      platform: 'linux',
+      probe: fakeProbe({ bwrap: OK, socat: OK }),
+      osRelease: () => null,
+    });
+    expect(outcome).toEqual({ status: 'active', reason: null, reasonKey: null });
+  });
+
+  it('L09 AC 28: missing bwrap is unavailable with reason bwrap_missing', async () => {
+    const outcome = await probeSandbox({
+      platform: 'linux',
+      probe: fakeProbe({}),
+      osRelease: () => null,
+    });
+    expect(outcome).toEqual({
+      status: 'unavailable',
+      reason: 'bwrap_missing',
+      reasonKey: 'guardrails.sandbox.reason.bwrap_missing',
+    });
+  });
+
+  it('L09 AC 40: refused user namespaces on Ubuntu 24.04 are userns_restricted with the AppArmor message', async () => {
+    const probe = fakeProbe({
+      bwrap: { exitCode: 1, stderr: 'bwrap: setting up uid map: Permission denied' },
+    });
+    const outcome = await probeSandbox({ platform: 'linux', probe, osRelease: () => UBUNTU_2404 });
+    expect(outcome).toEqual({
+      status: 'unavailable',
+      reason: 'userns_restricted',
+      reasonKey: 'guardrails.sandbox.ubuntu_userns',
+    });
+    const other = await probeSandbox({ platform: 'linux', probe, osRelease: () => 'ID=fedora\n' });
+    expect(other.reasonKey).toBe('guardrails.sandbox.reason.userns_restricted');
+  });
+
+  it('missing socat is unavailable (the network bridge cannot start)', async () => {
+    const outcome = await probeSandbox({
+      platform: 'linux',
+      probe: fakeProbe({ bwrap: OK }),
+      osRelease: () => null,
+    });
+    expect(outcome.reason).toBe('socat_missing');
+  });
+
+  it('macOS: a failing sandbox-exec is seatbelt_failed; Windows is unsandboxed', async () => {
+    const mac = await probeSandbox({
+      platform: 'darwin',
+      probe: fakeProbe({ '/usr/bin/sandbox-exec': { exitCode: 71 } }),
+      osRelease: () => null,
+    });
+    expect(mac.reason).toBe('seatbelt_failed');
+    const macOk = await probeSandbox({
+      platform: 'darwin',
+      probe: fakeProbe({ '/usr/bin/sandbox-exec': OK }),
+      osRelease: () => null,
+    });
+    expect(macOk.status).toBe('active');
+    const win = await probeSandbox({
+      platform: 'win32',
+      probe: fakeProbe({}),
+      osRelease: () => null,
+    });
+    expect(win.status).toBe('unsandboxed');
+  });
+
+  it('recognises the Ubuntu releases that restrict user namespaces (23.10 and later)', () => {
+    expect(isRestrictingUbuntu(UBUNTU_2404)).toBe(true);
+    expect(isRestrictingUbuntu('ID=ubuntu\nVERSION_ID="23.10"\n')).toBe(true);
+    expect(isRestrictingUbuntu('ID=ubuntu\nVERSION_ID="22.04"\n')).toBe(false);
+    expect(isRestrictingUbuntu('ID=debian\nVERSION_ID="13"\n')).toBe(false);
+    expect(isRestrictingUbuntu(null)).toBe(false);
+  });
+});
+
+describe('confine (L09 §5.10, R109 fail closed)', () => {
+  it('L09 AC 28: before a probe, and when the sandbox should work but fails, execute is refused', async () => {
+    const { sandbox, backend } = sandboxWith('linux', fakeProbe({ bwrap: { exitCode: 1 } }));
+    await expect(sandbox.confine(request)).rejects.toMatchObject({ code: 'guardrail.denied' });
+    expect(await sandbox.probe()).toBe('unavailable');
+    expect(sandbox.reason()).toBe('userns_restricted');
+    const error = await sandbox.confine(request).catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      code: 'guardrail.denied',
+      messageRef: {
+        params: { reason: 'sandbox_unavailable', reasonKey: 'guardrails.sandbox.ubuntu_userns' },
+      },
+    });
+    expect(backend.wraps).toEqual([]);
+  });
+
+  it('a wrap the library cannot make is refused, never run unconfined', async () => {
+    const { sandbox, backend } = sandboxWith('linux');
+    await sandbox.probe();
+    backend.fail = true;
+    await expect(sandbox.confine(request)).rejects.toMatchObject({ code: 'guardrail.denied' });
+  });
+
+  it('the synchronous wrap always fails closed', async () => {
+    const { sandbox } = sandboxWith('linux');
+    await sandbox.probe();
+    expect(sandbox.status()).toBe('active');
+    expect(sandbox.wrap('ls', [], request.profile)).toBeNull();
+  });
+
+  it('wraps the quoted command with this group credentials and runs it with sh -c', async () => {
+    const { sandbox, backend } = sandboxWith('linux');
+    await sandbox.probe();
+    const confined = await sandbox.confine(request);
+    expect(backend.ports).toEqual([4100]);
+    expect(confined.command).toBe('/bin/sh');
+    expect(confined.args[0]).toBe('-c');
+    expect(confined.env).toEqual({ PATH: '/usr/bin' });
+    const line = backend.wraps[0]?.commandLine ?? '';
+    expect(line).toContain("HTTPS_PROXY='http://koda:TOKEN123@localhost:3128'");
+    expect(line).toContain("ALL_PROXY='socks5h://koda:TOKEN123@localhost:1080'");
+    expect(line.endsWith(`cd '/w' && exec 'npm' 'install' 'it'\\''s'`)).toBe(true);
+    confined.release();
+    confined.release();
+    expect(backend.released).toBe(1);
+  });
+
+  it('on macOS the proxy variables name the listener port itself', () => {
+    const exports = proxyExports(request.profile, 'darwin');
+    expect(exports['http_proxy']).toBe('http://koda:TOKEN123@localhost:4100');
+    expect(exports['all_proxy']).toBe('socks5h://koda:TOKEN123@localhost:4100');
+    expect(proxyExports({ ...request.profile, proxyUrl: null }, 'darwin')).toEqual({});
+  });
+
+  it('quotes every argument so the line runs exactly one command', () => {
+    expect(commandLine('a b', ['$(x)', '`y`', ';z'], '/d', {})).toBe(
+      `cd '/d' && exec 'a b' '$(x)' '\`y\`' ';z'`,
+    );
+  });
+});

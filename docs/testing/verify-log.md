@@ -30,6 +30,66 @@ Items of `docs/plan/m3-work-breakdown.md` §5.4, checked 2026-12-12 on the pinne
   0.5–2.0 clamp are implemented in `src/core/context/tokens/calibration.ts`; the EMA moves them
   toward reported usage (`calibration.test.ts`, L07 AC 6). Real ratios need vendor usage reports.
 - **Result:** open (smoke).
+  Items of `docs/plan/m3-work-breakdown.md` §5.4.
+
+### `m3-verify` item 5: `@anthropic-ai/sandbox-runtime` (package P)
+
+- **Document:** breakdown §2.6 and §5.4 item 5; L09 §5.10, §5.11.
+- **Checked:** 2026-12-12, against the installed package (`node_modules/@anthropic-ai/
+sandbox-runtime`, `dist/` and README) and by running it on Linux: Ubuntu 24.04.5 LTS, kernel
+  6.18, bubblewrap 0.9.0 and socat 1.8.0.0 from apt, as root. macOS was not available.
+- **Version and license:** 0.0.83, Apache-2.0. Dependencies: `zod@^3.25`,
+  `@pondwader/socks5-server`, `commander`, `node-forge`. Only `src/core/sandbox/srt-adapter.ts`
+  imports it, as a type-only namespace plus a dynamic `import()` on first use, so its `zod@3` and
+  types never reach a port and a Core that never confines a command never loads it.
+- **API:** `SandboxManager` is a process-wide singleton: `initialize(config)` once,
+  `wrapWithSandbox(command, binShell?, customConfig?, abortSignal?)` is **async** and resolves to
+  a shell line (Linux: `bwrap … --unshare-net …` with socat bridges inside the namespace to the
+  host's proxy ports; macOS: `sandbox-exec -p <profile>`), `cleanupAfterCommand()` after each
+  command, `reset()`. `customConfig.filesystem` (`denyRead`, `allowRead`, `allowWrite`,
+  `denyWrite`) is per call; the network part is fixed at `initialize`. `checkDependencies()`
+  checks binaries only and does not detect a user-namespace restriction.
+- **Network-proxy hookup:** `network.httpProxyPort` / `socksProxyPort` make the library use an
+  **external** proxy and never start its own; with an empty `allowedDomains` no host is allowed
+  by the library itself. The sandboxed side sees `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` set by
+  `--setenv` without credentials, pointing at the bridges (`localhost:3128` HTTP, `:1080` SOCKS on
+  Linux). Koda's per-process-group token therefore travels in an `export` prefix of the confined
+  command line (`koda:<token>@…`, both letter cases, `socks5h` for `ALL_PROXY`). Observed: the
+  host-side Koda proxy received `CONNECT example.com:443` with `Proxy-Authorization: Basic
+a29kYTp0b2sxMjM=` (`koda:tok123`) from `curl` inside the sandbox, and a direct connection to a
+  loopback listener of the host failed (`sandbox.linux.test.ts`).
+- **Profile:** `denyRead` of the home directory denied `cat ~/.ssh/<file>` and `~/.aws`; a
+  `denyWrite` entry works for a file that does not exist yet (`AGENTS.md` could not be created);
+  writes into a denied tree land in a tmpfs and are lost. The library always adds mandatory write
+  denials (`.git/hooks`, `.git/config`, shell rc files, found with ripgrep) and always makes
+  `/tmp/claude` writable and sets `TMPDIR=/tmp/claude`. Koda re-exports `TMPDIR`/`TMP`/`TEMP` to
+  the run's own temp dir; `/tmp/claude` stays writable and shared between commands (residual,
+  L09 §5.10).
+- **Ubuntu 24.04 AppArmor userns restriction:** not reproducible here (the kernel exposes no
+  `apparmor_restrict_unprivileged_userns` and the tests run as root). The status probe runs
+  `bwrap --unshare-user --unshare-net … /bin/true` itself, so a restricted host fails the probe
+  and reports `userns_restricted` with the `guardrails.sandbox.ubuntu_userns` message on Ubuntu
+  23.10 and later (`sandbox.test.ts`).
+- **Result:** adopted for Linux (verified end to end, `sandbox.linux.test.ts`, skipped where the
+  probe is not `active`). macOS Seatbelt and the AppArmor-restricted host stay open (`macos-ci`,
+  manual L09 AC 40). The frozen synchronous `Sandbox.wrap` cannot call the async library and
+  returns `null` (fail closed); sandboxed commands go through `ProcessSpawner` with
+  `sandboxed: true` and a `profile`, which confines them asynchronously.
+
+### `m3-verify` item 7: process start time per OS; Windows Job Objects (package P)
+
+- **Document:** breakdown §5.4 item 7; L06 §2.6, §6.1 step 1.
+- **Linux:** field 22 of `/proc/<pid>/stat` (clock ticks since boot), parsed after the last `)`
+  so a command name with spaces or parentheses does not shift fields (`proc-info.ts`,
+  `spawner.test.ts`); verified, L06 AC 19 reaps only a pid whose start time matches
+  (`registry.test.ts`). Group liveness: `kill(-pgid, 0)` plus a `/proc` scan that ignores zombies.
+- **macOS:** `ps -o lstart= -p <pid>` with `LC_ALL=C` (no `proc_pidinfo` without an addon);
+  parsing is unit-tested, the run on macOS is open (`macos-ci`).
+- **Windows:** no creation time and no Job Object from Node without a native addon. The spawner
+  stores `proc_start_time` and `win_job` as `NULL`, kills trees with `taskkill /PID <pid> /T /F`,
+  and the reaper does not signal a Windows pid it cannot match (it only closes the row).
+- **Result:** Linux verified; macOS implemented, open; Windows Job Objects not available
+  (residual: an orphan tree after a Core crash is not reaped on Windows).
 
 ## M2
 
