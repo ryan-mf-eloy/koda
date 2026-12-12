@@ -127,6 +127,8 @@ export interface RunnerContextReport {
    * is estimated from what it streamed (X's `accounting.noteStreamed`).
    */
   streamed?(stepId: string, text: string): void;
+  /** The model step closed (its ledger rows are written): X frees what it noted for it. */
+  closed?(stepId: string): void;
   reported(input: {
     runId: string;
     sessionId: string;

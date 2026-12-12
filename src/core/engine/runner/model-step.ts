@@ -220,8 +220,9 @@ export async function modelStep(
       });
     }
   });
-  const close = (status: 'done' | 'failed' | 'cancelled', id: string | null, code?: string) =>
-    ctx.db.write((tx) =>
+  const close = (status: 'done' | 'failed' | 'cancelled', id: string | null, code?: string) => {
+    d.ports.context.closed?.(stepId);
+    return ctx.db.write((tx) =>
       finishModelStep(ctx, tx, {
         runId: run.runId,
         sessionId: run.sessionId,
@@ -234,6 +235,7 @@ export async function modelStep(
         blocksEnd: d.writer.endStep(tx, messageId),
       }),
     );
+  };
   for (let attempt = 0; ; attempt += 1) {
     let result: Awaited<ReturnType<typeof stream>>;
     const progress: Progress = { streamed: false, usageEventId: null, resetAt: null };

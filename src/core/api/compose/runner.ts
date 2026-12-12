@@ -256,6 +256,7 @@ export function buildRunner(
     },
     context: {
       streamed: (stepId, text) => deps.context.accounting.noteStreamed(stepId, text),
+      closed: (stepId) => deps.context.accounting.stepClosed(stepId),
       reported(input) {
         const model = directory().model(input.modelId);
         if (!model) return;

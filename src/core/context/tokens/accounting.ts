@@ -26,6 +26,8 @@ export interface AccountingDeps {
 export interface TokenAccountingModule extends TokenAccounting {
   /** The runner notes streamed text and reasoning of a step (L21 §5.8 output estimate). */
   noteStreamed(stepId: string, text: string): void;
+  /** The step closed: its noted input and text are dropped (adv-m3 renderer #32). */
+  stepClosed(stepId: string): void;
 }
 
 export function createTokenAccounting(deps: AccountingDeps): TokenAccountingModule {
@@ -41,6 +43,7 @@ export function createTokenAccounting(deps: AccountingDeps): TokenAccountingModu
     },
     contextUsage: (sessionId) => readSnapshot(deps.db, sessionId),
     noteStreamed: (stepId, text) => deps.steps.noteOutput(stepId, text),
+    stepClosed: (stepId) => deps.steps.forget(stepId),
     recordReported(call: ReportedCall): ContextUsageEntity {
       const r = call.reported;
       const total =

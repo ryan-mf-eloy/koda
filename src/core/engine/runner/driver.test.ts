@@ -169,6 +169,7 @@ function setup(
   const superseded: string[] = [];
   const inputsCancelled: string[] = [];
   const reported: string[] = [];
+  const closedSteps: string[] = [];
   const gate: ToolGate = { calls: [], hold: options.holdTools ?? false, signals: [] };
   let budgetAsked = false;
   const ports: RunnerPorts = {
@@ -234,7 +235,10 @@ function setup(
         return { maxSteps: 60, maxRunMinutes: 30, maxOutputTokens: null };
       },
     },
-    context: { reported: (input) => void reported.push(input.runId) },
+    context: {
+      reported: (input) => void reported.push(input.runId),
+      closed: (stepId) => void closedSteps.push(stepId),
+    },
     killSwitch: { isEngaged: () => false },
     commits: { onCommit: (listener) => t.bus.on('feed.appended', listener) },
   };
@@ -272,6 +276,7 @@ function setup(
     superseded,
     inputsCancelled,
     reported,
+    closedSteps,
     gate,
     agentId,
     conversationId,
@@ -293,6 +298,8 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
       .all(sent.runId);
     expect(steps).toEqual([{ kind: 'model', status: 'done', usage_event_id: useId(1) }]);
     expect(s.reported).toEqual([sent.runId]);
+    // adv-m3 renderer #32: the closed step's noted text is freed.
+    expect(s.closedSteps).toEqual([s.script.seen[0]?.stepId]);
     expect(s.script.seen[0]?.purpose).toBe('chat');
     expect(s.script.seen[0]?.idempotencyKey).toMatch(new RegExp(`^${sent.runId}:stp_`));
   });

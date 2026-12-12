@@ -24,6 +24,8 @@ export interface StepEstimates {
   noteInput(stepId: string, calibratedInput: number): void;
   noteOutput(stepId: string, text: string): void;
   get(stepId: string): Readonly<StepEstimate> | undefined;
+  /** The step closed (its ledger rows are written): its text is no longer needed (adv-m3 #32). */
+  forget(stepId: string): void;
 }
 
 export function stepEstimates(max = MAX_TRACKED_STEPS): StepEstimates {
@@ -49,6 +51,7 @@ export function stepEstimates(max = MAX_TRACKED_STEPS): StepEstimates {
       touch(stepId).output += text;
     },
     get: (stepId) => steps.get(stepId),
+    forget: (stepId) => void steps.delete(stepId),
   };
 }
 
