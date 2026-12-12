@@ -36,16 +36,50 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # L09 AC 26/45 run against the real sandbox (bubblewrap + socat); Ubuntu 24.04 restricts
-      # unprivileged user namespaces through AppArmor, which the runner lifts for the tests.
+      # L09 AC 26/45 run against the real sandbox (bubblewrap + socat). Ubuntu 23.10+ restricts
+      # unprivileged user namespaces through AppArmor; the runner lifts it for the tests (the
+      # documented user fix, L09 §5.10). The library's seccomp helper makes a second, nested user
+      # namespace inside bubblewrap's: where an AppArmor profile admits bubblewrap but strips
+      # its children's capabilities (`bwrap-userns-restrict`), that one is refused and the probe
+      # reports `userns_restricted`. The profile is unloaded when present; the state is printed.
       - if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt-get update
           sudo apt-get install -y bubblewrap socat
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          profile=/etc/apparmor.d/bwrap-userns-restrict
+          if [ -f "$profile" ]; then sudo apparmor_parser -R "$profile" && echo "unloaded $profile"; fi
+          sysctl kernel.apparmor_restrict_unprivileged_userns kernel.apparmor_restrict_unprivileged_unconfined || true
+          ls /etc/apparmor.d | grep -i -E 'bwrap|userns' || echo "no bwrap AppArmor profile file"
+          bwrap --version
+          sudo aa-status 2>/dev/null | grep -i bwrap || echo "no bwrap AppArmor profile loaded"
       - if: matrix.os == 'ubuntu-latest'
         run: pnpm format:check
       - run: pnpm check
+        env:
+          # sandbox.posix.test.ts appends the probe outcome here (next step).
+          KODA_SANDBOX_REPORT: ${{ runner.temp }}/koda-sandbox.jsonl
+      # The real-sandbox suites skip where the probe is not `active` (L09 §5.10 fails closed
+      # there). Say which, on the job page and in its summary, so a skip never passes for a proof.
+      - name: Real sandbox suite ran or skipped
+        if: always() && matrix.os != 'windows-latest'
+        env:
+          REPORT: ${{ runner.temp }}/koda-sandbox.jsonl
+          OS: ${{ matrix.os }}
+        run: |
+          if [ ! -s "$REPORT" ]; then
+            echo "::error title=Real sandbox::no probe report: sandbox.posix.test.ts did not run"
+            exit 1
+          fi
+          line=$(tail -n 1 "$REPORT")
+          if printf '%s' "$line" | grep -q '"status":"active"'; then
+            msg="RAN against the real sandbox: $line"
+            echo "::notice title=Real sandbox ($OS)::$msg"
+          else
+            msg="SKIPPED, the probe is not active (execute fails closed): $line"
+            echo "::warning title=Real sandbox ($OS)::$msg"
+          fi
+          printf '### Real sandbox (%s)\n\n%s\n' "$OS" "$msg" >> "$GITHUB_STEP_SUMMARY"
       - run: pnpm build
       # Browser e2e runs once; the other systems cover build and the Core's tests.
       - if: matrix.os == 'ubuntu-latest'

@@ -1,4 +1,5 @@
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -17,6 +18,7 @@ import {
   type EgressProxy,
 } from '../egress-proxy';
 import { realClock } from '../kernel';
+import { createLogger, memorySink } from '../kernel/logger';
 import { createProbeRunner, createProcesses, type ProcessesModule } from '../processes';
 import {
   createSandbox,
@@ -31,6 +33,10 @@ import {
  * Linux, Seatbelt (`sandbox-exec`) on macOS — the real spawner and Koda's egress proxy. Skipped
  * where the probe does not report `active` (no bwrap or socat, restricted user namespaces, no
  * sandbox-exec): there the fail-closed path is what ships, covered in sandbox.test.ts.
+ *
+ * A skip is never silent: each skipped case carries the probe's reason, and with
+ * `KODA_SANDBOX_REPORT` set (CI) the probe outcome is appended to that file as one JSON line,
+ * which the workflow prints as ran or skipped (`.github/workflows/ci.yml`).
  */
 
 const platform = process.platform;
@@ -42,6 +48,7 @@ let proxy: EgressProxy;
 let upstream: Server;
 let upstreamPort = 0;
 let active = false;
+let skipNote = '';
 const raised: string[] = [];
 const blocked: string[] = [];
 let home = '';
@@ -73,18 +80,28 @@ beforeAll(async () => {
   writeFileSync(join(home, '.ssh', 'id_ed25519'), 'PRIVATE-KEY-CANARY');
   writeFileSync(join(home, 'other-repo', 'README.md'), 'other');
   writeFileSync(join(wt, 'README.md'), 'mine');
+  const probeLog = memorySink();
   sandbox = createSandbox({
     platform,
     probe: createProbeRunner(process.env),
     backend: createSrtBackend(),
-    logger: t.logger,
+    logger: createLogger({ clock: realClock, sinks: [probeLog], level: 'debug' }),
     context: () => ({ home, dataDirs: [join(root, 'koda-data')], denylist: [join(home, '.ssh')] }),
     listDir: (path) => (existsSync(path) ? readdirSync(path) : []),
     osRelease: () => null,
     // The shipped ripgrep, as compose resolves it: the suite must not depend on `rg` on PATH.
     ripgrep: () => import('@vscode/ripgrep').then((m) => m.rgPath),
   });
-  active = (await sandbox.probe()) === 'active';
+  const status = await sandbox.probe();
+  active = status === 'active';
+  const probed = probeLog.records.find((r) => r.msg === 'sandbox.probed');
+  const detail = typeof probed?.['detail'] === 'string' ? probed['detail'] : null;
+  skipNote = `real sandbox ${status}: ${sandbox.reason() ?? 'no reason'}${detail ? ` (${detail})` : ''}`;
+  const report = process.env['KODA_SANDBOX_REPORT'];
+  if (report) {
+    const line = { platform, status, reason: sandbox.reason(), detail };
+    appendFileSync(report, `${JSON.stringify(line)}\n`);
+  }
   if (!active) return;
   upstream = createServer((socket) => {
     socket.on('data', () =>
@@ -171,7 +188,7 @@ async function run(
 
 describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, () => {
   it('L09 AC 26: cat ~/.ssh/id_ed25519 and cat ~/other-repo/README.md are denied by the sandbox', async (ctx) => {
-    if (!active) ctx.skip();
+    if (!active) ctx.skip(skipNote);
     const key = await run(`cat ${join(home, '.ssh', 'id_ed25519')}`, null);
     expect(key.code).not.toBe(0);
     expect(key.out).not.toContain('PRIVATE-KEY-CANARY');
@@ -182,7 +199,7 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
   }, 60_000);
 
   it('L09 AC 26: a command reaching a non-listed host has it in blocked_hosts and raises an egress approval', async (ctx) => {
-    if (!active) ctx.skip();
+    if (!active) ctx.skip(skipNote);
     const listener = await proxy.open({
       runId: 'run_01JM0CK0000000000000000001',
       agentId: 'agt_01JM0CK0000000000000000001',
@@ -200,7 +217,7 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
   }, 60_000);
 
   it('L08 AC 24: a command that connects through the proxy marks its group; the direct network is gone', async (ctx) => {
-    if (!active) ctx.skip();
+    if (!active) ctx.skip(skipNote);
     const listener = await proxy.open({
       runId: 'run_01JM0CK0000000000000000002',
       agentId: 'agt_01JM0CK0000000000000000001',
@@ -218,7 +235,7 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
   }, 60_000);
 
   it('L09 AC 45: shared caches are read-only, the overlay is writable, instruction files and CI config are not', async (ctx) => {
-    if (!active) ctx.skip();
+    if (!active) ctx.skip(skipNote);
     const npm = await run(`echo x > ${join(home, '.npm', 'planted')}`, null);
     expect(npm.code).not.toBe(0);
     const m2 = await run(`echo x > ${join(home, '.m2', 'repository', 'planted')}`, null);
@@ -237,7 +254,7 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
   }, 120_000);
 
   it('L09 AC 45: after an approved persistent_instructions call it can write AGENTS.md once', async (ctx) => {
-    if (!active) ctx.skip();
+    if (!active) ctx.skip(skipNote);
     const once = await run('echo approved > AGENTS.md', null, { allowInstructionWrites: true });
     expect(once.code).toBe(0);
     expect(readFileSync(join(wt, 'AGENTS.md'), 'utf8')).toBe('approved\n');
@@ -247,7 +264,7 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
   }, 60_000);
 
   it('the run temp dir is the child TMPDIR', async (ctx) => {
-    if (!active) ctx.skip();
+    if (!active) ctx.skip(skipNote);
     const result = await run('echo "$TMPDIR" && echo t > "$TMPDIR/f" && cat "$TMPDIR/f"', null);
     expect(result).toEqual({ code: 0, out: `${runTemp}\nt\n` });
   }, 60_000);
