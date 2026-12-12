@@ -1,0 +1,184 @@
+import type {
+  DecisionExplain,
+  EffectiveMode,
+  EnforcementView,
+} from '@koda/contracts/entities/guardrails';
+import { TOOL_CLASSES, type ToolClass } from '@koda/contracts/entities/tool';
+import type { Id } from '@koda/contracts/ids';
+import type { Principal } from '@koda/contracts/principal';
+import type { WriteTx } from '../../db';
+import { KodaError, type Clock } from '../../kernel';
+import type { ShellTarget } from '../argv/types';
+import type { AuditStore } from '../audit/store';
+import { baseOutcome } from '../decide/base-table';
+import { evaluate } from '../decide/steps';
+import type {
+  Decision,
+  DecisionInput,
+  Guardrails,
+  RunFactsSource,
+  RunPolicyFacts,
+  ToolClassesSource,
+} from '../ports';
+import { deriveCallFacts } from './call-facts';
+import { modeOf, policyContextFor, type ContextDeps } from './policy-context';
+import { approvalDetails, enforcementView, explainView } from './views';
+
+/**
+ * G's `Guardrails` (L09 §5.1–§5.3): the synchronous `decide` over the run's facts and G's stores,
+ * the classes a run may see, `explain` (a dry run for a session) and the enforcement view. Every
+ * missing fact fails closed: an unknown run is denied `not_exposed` in `plan`.
+ */
+
+export interface GuardrailsServiceDeps extends ContextDeps {
+  runs: RunFactsSource;
+  tools: ToolClassesSource;
+  audit: AuditStore;
+  clock: Clock;
+  shellTarget: ShellTarget;
+}
+
+export interface GuardrailsService extends Guardrails {
+  explain(
+    sessionId: string,
+    toolName: string,
+    args: Readonly<Record<string, unknown>>,
+  ): DecisionExplain;
+  enforcement(agentId: string, hostId: string | undefined): EnforcementView;
+  /** The `guardrail_decisions` row of an executed call, in its start transaction (AC 33). */
+  recordDecision(
+    tx: WriteTx,
+    input: DecisionInput,
+    decision: Decision,
+    extra: {
+      principal: Principal;
+      unattended: boolean;
+      classes: readonly ToolClass[];
+      approvalId: string | null;
+    },
+  ): number;
+}
+
+const agentIdOf = (id: string): Id<'agt'> | null =>
+  id.startsWith('agt_') ? (id as Id<'agt'>) : null;
+
+export function createGuardrailsService(deps: GuardrailsServiceDeps): GuardrailsService {
+  function run(
+    facts: RunPolicyFacts,
+    input: {
+      toolName: string;
+      classes: readonly ToolClass[];
+      args: Readonly<Record<string, unknown>>;
+      facts?: DecisionInput['facts'];
+    },
+    dynamicClasses: boolean,
+  ) {
+    const { ctx } = policyContextFor(facts, deps);
+    const call = deriveCallFacts({
+      toolName: input.toolName,
+      classes: input.classes,
+      args: input.args,
+      facts: input.facts,
+      cwd: ctx.scope.cwd,
+      shellTarget: deps.shellTarget,
+    });
+    const evaluation = evaluate(call, ctx, { agentId: agentIdOf(facts.agentId), dynamicClasses });
+    return { ctx, call, evaluation };
+  }
+
+  const dynamic = (toolName: string) => deps.tools.lookup(toolName)?.dynamicClasses ?? true;
+
+  return {
+    decide(input) {
+      const facts = deps.runs.forRun(input.runId);
+      if (!facts) {
+        return {
+          decision: 'deny',
+          reasonCodes: ['not_exposed'],
+          effectiveMode: 'plan',
+          taint: deps.taint.state(input.sessionId),
+          ruleId: null,
+          details: null,
+          alwaysOffered: false,
+          proposedRule: null,
+        };
+      }
+      const { ctx, call, evaluation: e } = run(facts, input, dynamic(input.toolName));
+      return {
+        decision: e.decision,
+        reasonCodes: e.reasons,
+        effectiveMode: ctx.mode,
+        taint: ctx.taint,
+        ruleId: e.ruleId,
+        details:
+          e.decision === 'ask'
+            ? approvalDetails(call, e, facts.instructionSource === 'external')
+            : null,
+        alwaysOffered: e.alwaysOffered,
+        proposedRule: e.proposedRule,
+      };
+    },
+
+    visibleClasses(runId) {
+      const facts = deps.runs.forRun(runId);
+      if (!facts) return [];
+      const { mode } = modeOf(facts, deps);
+      const inside = { readInside: true, writeInside: true };
+      return TOOL_CLASSES.filter((cls) => {
+        if (
+          (cls === 'send' || cls === 'spend' || cls === 'delete' || cls === 'publish') &&
+          !facts.flags[cls]
+        ) {
+          return false;
+        }
+        return baseOutcome([cls], inside, mode) !== 'deny';
+      });
+    },
+
+    effectiveMode(runId): EffectiveMode {
+      const facts = deps.runs.forRun(runId);
+      return facts ? modeOf(facts, deps).mode : 'plan';
+    },
+
+    explain(sessionId, toolName, args) {
+      const facts = deps.runs.forSession(sessionId);
+      if (!facts) throw new KodaError('session.not_found');
+      const tool = deps.tools.lookup(toolName);
+      if (!tool) throw new KodaError('tool.not_found');
+      return explainView(
+        run(facts, { toolName, classes: tool.classes, args }, tool.dynamicClasses).evaluation,
+      );
+    },
+
+    enforcement(agentId, hostId) {
+      const runtime = deps.runs.agentRuntime(agentId);
+      if (runtime === undefined) throw new KodaError('agent.not_found');
+      return enforcementView(agentId as Id<'agt'>, runtime, hostId ?? 'local');
+    },
+
+    recordDecision(tx, input, decision, extra) {
+      const at = deps.clock.now();
+      if (decision.ruleId) deps.rules.recordMatch(tx, decision.ruleId, at);
+      return deps.audit.record(
+        tx,
+        {
+          runId: input.runId,
+          stepId: input.stepId,
+          agentId: input.agentId,
+          principal: extra.principal,
+          toolName: input.toolName,
+          classes: extra.classes,
+          effectiveMode: decision.effectiveMode,
+          taint: decision.taint,
+          unattended: extra.unattended,
+          decision: decision.decision,
+          reasons: decision.reasonCodes,
+          ruleId: decision.ruleId,
+          approvalId: extra.approvalId,
+          argsDigest: input.argsDigest,
+        },
+        at,
+      );
+    },
+  };
+}

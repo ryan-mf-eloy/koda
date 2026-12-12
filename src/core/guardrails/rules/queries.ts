@@ -1,0 +1,71 @@
+import type { RuleMatcher } from '@koda/contracts/entities/guardrails';
+import type { Db } from '../../db';
+import type { CompiledRule } from '../decide/types';
+import type { CoveredRows } from '../ports';
+import { decodeCursor, pageOf } from '../store/cursor';
+import { canonicalBytes, RULE_COLUMNS } from './covered';
+import { view, type RuleRow } from './view';
+
+/** Read side of `guardrail_rules`: the `guardrails.rules` page and the set `decide` evaluates. */
+
+const PAGE = 500;
+
+export function listRules(
+  db: Db,
+  filter: {
+    agentId?: string | undefined;
+    automationId?: string | undefined;
+    cursor?: string | undefined;
+  },
+) {
+  const after = filter.cursor ? decodeCursor(filter.cursor) : null;
+  const rows = db.conn
+    .prepare(
+      `SELECT * FROM guardrail_rules
+       WHERE (@agent IS NULL OR agent_id = @agent) AND (@automation IS NULL OR automation_id = @automation)
+         AND (@at IS NULL OR created_at > @at OR (created_at = @at AND id > @id))
+       ORDER BY created_at, id LIMIT @limit`,
+    )
+    .all({
+      agent: filter.agentId ?? null,
+      automation: filter.automationId ?? null,
+      at: after?.[0] ?? null,
+      id: after?.[1] ?? null,
+      limit: PAGE + 1,
+    }) as RuleRow[];
+  return pageOf(rows, PAGE, view, (r) => [r.created_at, r.id]);
+}
+
+const revoked = (db: Db, id: string): boolean =>
+  db.conn
+    .prepare(
+      "SELECT 1 FROM guardrail_narrowings WHERE tbl = 'guardrail_rules' AND row_key = ? AND col = '*'",
+    )
+    .get(id) !== undefined;
+
+/**
+ * Rules `decide` evaluates for an agent's run (agent-scoped and global): every active, enabled
+ * `ask` rule; `allow` rules only while unlocked, with a verifying `mac` and not revoked (§5.19).
+ */
+export function compiledRules(db: Db, covered: CoveredRows, agentId: string): CompiledRule[] {
+  const rows = db.conn
+    .prepare(
+      `SELECT * FROM guardrail_rules WHERE enabled = 1 AND status = 'active'
+         AND (agent_id IS NULL OR agent_id = ?) ORDER BY created_at, id`,
+    )
+    .all(agentId) as RuleRow[];
+  const unlocked = covered.unlocked();
+  return rows
+    .filter((row) => {
+      if (row.effect === 'ask') return true;
+      if (!unlocked || row.mac === 'unsigned' || revoked(db, row.id)) return false;
+      return covered.verify('guardrail_rules', row.id, canonicalBytes(RULE_COLUMNS, row), row.mac);
+    })
+    .map((row) => ({
+      id: row.id,
+      effect: row.effect,
+      matcher: JSON.parse(row.matcher) as RuleMatcher,
+      toolName: row.tool_name,
+      appliesUnattended: row.applies_unattended === 1,
+    }));
+}

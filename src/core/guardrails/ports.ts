@@ -3,9 +3,15 @@ import type {
   ApprovalDetails,
   ApprovalKind,
 } from '@koda/contracts/entities/approval';
-import type { EffectiveMode, ReasonCode, TaintState } from '@koda/contracts/entities/guardrails';
+import type {
+  EffectiveMode,
+  ReasonCode,
+  RuleFields,
+  TaintState,
+} from '@koda/contracts/entities/guardrails';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { WriteTx } from '../db';
+import type { CallFacts } from './decide/types';
 
 /**
  * Ports of the guardrails module (L09). Frozen at the M3 contract freeze as names and the
@@ -27,7 +33,16 @@ export interface DecisionInput {
   argsDigest: string;
   /** Canonical, redacted args the matchers read (command argv, paths, host, recipients). */
   args: Readonly<Record<string, unknown>>;
+  /**
+   * G (additive): what the pipeline already knows about the call beyond its args — resolved
+   * path targets (§5.9 steps 1–2 done), persistence, a recipient, step 1/2/16/24 facts. Absent
+   * fields are derived from `args` (`path`, `command`, `url`) or default to the safe value.
+   */
+  facts?: DecisionFacts;
 }
+
+/** G: optional call facts of `DecisionInput.facts` (see `decide/types.ts` `CallFacts`). */
+export type DecisionFacts = Partial<Omit<CallFacts, 'toolName' | 'classes'>>;
 
 export interface Decision {
   decision: 'allow' | 'ask' | 'deny';
@@ -37,6 +52,9 @@ export interface Decision {
   ruleId: string | null;
   /** Card rows when `decision = 'ask'`; the pipeline hands them to `Approvals.raise`. */
   details: ApprovalDetails | null;
+  /** G (additive): whether "Always allow" may be offered, and the rule it would create. */
+  alwaysOffered?: boolean;
+  proposedRule?: RuleFields | null;
 }
 
 /** G: the synchronous policy (L09 §8: p99 < 1 ms). */
@@ -81,4 +99,74 @@ export interface Approvals {
 /** A: the kill switch (L09 §5.16). */
 export interface KillSwitch {
   isEngaged(): boolean;
+}
+
+// ---------------------------------------------------------------------------------------------
+// G: consumed (adapters in `api/compose/guardrails.ts`)
+
+/** Covered-row integrity over M's vault (L03 §5.14, L09 §5.19). Fails closed. */
+export interface CoveredRows {
+  unlocked(): boolean;
+  /** Prepares a covered write; rejects (`vault.locked`) when the vault cannot sign. */
+  prepare(changes: readonly CoveredRowChange[]): Promise<unknown>;
+  /** The MAC of a row's canonical bytes inside the write's transaction. */
+  sign(table: string, key: string, canonical: Buffer, tx: WriteTx, ticket: unknown): string;
+  /** False on a bad MAC and whenever verification is unavailable. */
+  verify(table: string, key: string, canonical: Buffer, mac: string): boolean;
+}
+
+export interface CoveredRowChange {
+  table: string;
+  key: string;
+  op: 'insert' | 'update' | 'delete';
+  values?: Record<string, unknown>;
+}
+
+/** What `decide` needs about a run or a session's next run (owners: S, agents, L20). */
+export interface RunPolicyFacts {
+  runId: string | null;
+  rootRunId: string | null;
+  sessionId: string;
+  agentId: string;
+  unattended: boolean;
+  principal: string;
+  instructionSource: 'owner' | 'agent' | 'external';
+  conversationMode: EffectiveMode;
+  agentMode: EffectiveMode;
+  agentMacValid: boolean;
+  delegationCap: EffectiveMode | null;
+  originModeCap: EffectiveMode | null;
+  runtime: string;
+  hostId: string | null;
+  flags: { send: boolean; spend: boolean; delete: boolean; publish: boolean };
+  restrictToOutputDir: boolean;
+  outputDir: string;
+  extraDirs: readonly { path: string; access: 'read' | 'write' }[];
+  /** Coding sessions: the worktree (read/write) and its repository root (read). */
+  worktree: string | null;
+  repoRoot: string | null;
+  tempDir: string | null;
+}
+
+export interface RunFactsSource {
+  forRun(runId: string): RunPolicyFacts | null;
+  /** The facts a dry run (`explain`) of the session's next run would use. */
+  forSession(sessionId: string): RunPolicyFacts | null;
+  /** The agent's runtime (`native` when none); undefined for an unknown agent. */
+  agentRuntime(agentId: string): string | undefined;
+}
+
+/** The registry's classes of a tool (T, L08 §5.3 step 2); null for an unknown tool. */
+export interface ToolClassesSource {
+  lookup(toolName: string): { classes: readonly ToolClass[]; dynamicClasses: boolean } | null;
+}
+
+/** Facts of other packages `decide` reads every call (each defaults to the safe value). */
+export interface PolicyEnvironment {
+  killEngaged(): boolean;
+  /** P: whether the sandbox is required, active and acknowledged-off for a target. */
+  sandbox(hostId: string | null): { required: boolean; active: boolean; allowUnsandboxed: boolean };
+  /** M: `review_pending` and an unconfirmed anchor cap every mode at `ask` (§5.19). */
+  integrityCapped(): boolean;
+  storageFull(): boolean;
 }
