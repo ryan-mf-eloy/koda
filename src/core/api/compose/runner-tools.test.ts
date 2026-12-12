@@ -858,3 +858,39 @@ describe('the conversation title (L04 §5.8, R97)', { timeout: 30_000 }, () => {
     expect(providers).toEqual([h.model.providerId]);
   });
 });
+
+describe('calibration from reported usage (L07 §5.3)', { timeout: 30_000 }, () => {
+  it('L07 AC 6 end to end: each reported call moves the ratio by the EMA rule, within 0.5–2.0', async () => {
+    const h = await open(
+      {
+        turns: [
+          { stream: [{ text: 'one' }], usage: { input: 3_000_000, output: 1 } },
+          { stream: [{ text: 'two' }], usage: { input: 1, output: 1 } },
+        ],
+      },
+      'ask',
+    );
+    const slug = h.core.db.conn
+      .prepare('select slug from models where id = ?')
+      .pluck()
+      .get(h.model.modelId) as string;
+    const ratio = () =>
+      h.core.db.conn
+        .prepare('select ratio, samples from token_calibration where model_slug = ?')
+        .get(slug) as { ratio: number; samples: number } | undefined;
+    const before = ratio();
+    const first = await h.send('first');
+    await expect.poll(() => h.status(first), POLL).toBe('completed');
+    const high = ratio();
+    expect(high?.samples).toBe((before?.samples ?? 0) + 1);
+    // A report far above the estimate raises the ratio, capped at 2.0.
+    expect(high?.ratio).toBeGreaterThan(before?.ratio ?? 1);
+    expect(high?.ratio).toBeLessThanOrEqual(2);
+    const second = await h.send('second');
+    await expect.poll(() => h.status(second), POLL).toBe('completed');
+    const low = ratio();
+    expect(low?.samples).toBe((high?.samples ?? 0) + 1);
+    expect(low?.ratio).toBeLessThan(high?.ratio ?? 0);
+    expect(low?.ratio).toBeGreaterThanOrEqual(0.5);
+  });
+});
