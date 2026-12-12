@@ -940,7 +940,7 @@ once when the person navigates away, sends another message or the window unloads
 3 s, or already has) the answer is sent at once, with no Undo. So the window never outlives the
 request, and an answer given while the request is open reaches the Core while it is still open.
 Undo (and Edit on a just-sent form) inside the window cancels the send and restores the card. An
-answer is never dropped *silently*: if the Core resolves the request meanwhile anyway (another window
+answer is never dropped _silently_: if the Core resolves the request meanwhile anyway (another window
 answered, the run was stopped, the kill switch fired), the held answer is not sent (the Core would
 refuse it), the real state is shown and the person is told with a notice ("this request was closed
 before your answer went out"). If a held answer is sent and the Core refuses it (the approval
