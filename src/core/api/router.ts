@@ -2,7 +2,7 @@ import { agentsRoutes, type AgentsFacade } from './routes/agents';
 import { catalogueRoutes, type CatalogueFacade } from './routes/catalogue';
 import { contextRoutes } from './routes/context';
 import { conversationsRoutes, type ConversationsFacade } from './routes/conversations';
-import { guardrailsRoutes } from './routes/guardrails';
+import { guardrailsRoutes, type SandboxFacade } from './routes/guardrails';
 import { liveRoutes } from './routes/live';
 import { modelPolicyRoutes, type ModelPolicyFacade } from './routes/model-policy';
 import { providersRoutes, type ProvidersFacade } from './routes/providers';
@@ -28,6 +28,8 @@ export interface ModuleFacades {
   catalogue: CatalogueFacade | undefined;
   providers: ProvidersFacade | undefined;
   modelPolicy: ModelPolicyFacade | undefined;
+  /** M3 P: `guardrails.setAllowUnsandboxed`; absent until G's `guardrails.state` exists. */
+  sandbox?: SandboxFacade;
 }
 
 /** What the router needs from the composed Core: one facade per routes file. */
@@ -80,7 +82,7 @@ export function createRouter(deps: RouterDeps) {
     queue: sessions.queue,
     ...contextRoutes(os),
     ...toolsRoutes(os),
-    ...guardrailsRoutes(os),
+    ...guardrailsRoutes(os, deps.sandbox),
     usage: live.usage,
     status: live.status,
     needsYou: live.needsYou,

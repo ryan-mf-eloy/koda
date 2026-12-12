@@ -36,6 +36,7 @@ import { buildCoreObject } from './compose/core-object';
 import { buildConversations, buildSearch } from './compose/engine';
 import { buildIdentity, buildKernel } from './compose/kernel';
 import { buildProviderNet } from './compose/provider-net';
+import { buildProcesses } from './compose/processes';
 import { buildProviders } from './compose/providers';
 import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
@@ -209,6 +210,9 @@ function compose(
   // 9. runtimes and runner (N, `core/engine/runner`): resolves `agents.runs`, active runs, activity
   // 10. inbox producers and needs-you (A), status and live (L)  11. recovery (V), before RPC serves.
   // Until then the M3 routes answer `rpc.not_found` (`routes/*`, m3-stubs.test). ---
+  // 4. processes and sandbox (P): spawner, registry, sandbox confiner, egress proxy, unsandboxed
+  //    targets; `guardrails.setAllowUnsandboxed` is served once G's state reader exists.
+  const procs = buildProcesses(k, { vault: secrets.vault });
 
   const agents = buildAgents(k, {
     secrets,
@@ -241,6 +245,7 @@ function compose(
       catalogue: f?.catalogue ?? catalogue.api,
       providers: f?.providers ?? providers.facade,
       modelPolicy: f?.modelPolicy ?? modelPolicyFacade(modelPolicy),
+      ...(f?.sandbox ? { sandbox: f.sandbox } : {}),
     },
     settings,
     guards: {
@@ -271,6 +276,7 @@ function compose(
     closeModules: () => {
       catalogue.stop();
       providerNet.close();
+      void procs.close();
       secrets.close();
     },
   });
