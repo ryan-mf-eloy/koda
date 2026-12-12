@@ -99,4 +99,8 @@ export const M3_ERROR_CATALOGUE = {
   'row_mac.invalid': { retryable: false },
   // L22 §3
   'status.too_many_subscribers': { retryable: true },
+  // L10 §3.3 (adv-m3 renderer #12): the `agents.live` stream cap, like L22's.
+  'agents.too_many_subscribers': { retryable: true },
+  // L06 §6.3 (adv-m3 engine #12): recording a run's failure failed for a reason other than space.
+  'db.write_failed': { retryable: false },
 } as const satisfies Record<string, { retryable: boolean }>;

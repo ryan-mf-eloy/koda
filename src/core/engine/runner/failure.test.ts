@@ -5,7 +5,7 @@ import { createFailures } from './failure';
 
 /** How a failure leaves `running` (L06 rows 26, 27, 31; §4.2, §6.3; adv-m3 engine #5, #12). */
 
-function harness(failFirst = 0) {
+function harness(failFirst = 0, code: 'storage.disk_full' | 'db.busy' = 'storage.disk_full') {
   const applied: { event: RunEventName; facts: TransitionFacts }[] = [];
   let failures = failFirst;
   const commits = new Set<() => void>();
@@ -13,7 +13,7 @@ function harness(failFirst = 0) {
     apply(runId, event, _principal, facts = {}) {
       if (failures > 0) {
         failures -= 1;
-        throw new KodaError('storage.disk_full');
+        throw new KodaError(code);
       }
       applied.push({ event, facts });
       return { runId, from: 'running', to: 'held', row: '31' };
@@ -68,5 +68,11 @@ describe('run failures (failure.ts)', () => {
     expect(twice.applied).toEqual([{ event: 'condition', facts: { holdReason: 'storage' } }]);
     twice.commit();
     expect(twice.applied).toHaveLength(1);
+  });
+
+  it('#12 / L06 §6.3: another write error fails the run with db.write_failed', () => {
+    const h = harness(1, 'db.busy');
+    h.f.record('run_1', new KodaError('provider.auth_failed'), null, finish);
+    expect(h.applied).toEqual([{ event: 'error', facts: { errorCode: 'db.write_failed' } }]);
   });
 });
