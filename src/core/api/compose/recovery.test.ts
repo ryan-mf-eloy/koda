@@ -384,6 +384,30 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     ).toEqual({ n: 1 });
   });
 
+  for (const how of ['stop', 'kill switch'] as const) {
+    it(`adv-m3 r2 N2: a call the restarted Core resumes is cut by ${how}`, async () => {
+      const { first, conversationId } = await setup();
+      replies.push(toolCall('fixture_send_slow', { to: 'ops' }));
+      const runId = await send(first.client, conversationId, 'send the note');
+      await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+      const second = await reboot(first.t);
+      const [approval] = (await second.client.approvals.list({ kind: 'tool' })).items;
+      if (!approval) throw new Error('no tool approval');
+      await second.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+      // The parked call runs (it sleeps 60 s on the Core clock).
+      const callStatus = () =>
+        row(second.t, 'select status from tool_calls where step_id = ?', approval.stepId)?.[
+          'status'
+        ];
+      await expect.poll(callStatus, { timeout: 10_000 }).toBe('running');
+      if (how === 'stop') await second.client.runs.stop({ runId });
+      else await second.client.guardrails.engageKillSwitch({});
+      // Cut at once, without the clock moving: the call no longer runs.
+      await expect.poll(callStatus, { timeout: 5_000 }).not.toBe('running');
+      expect(status(second.t, runId)).toBe(how === 'stop' ? 'cancelled' : 'paused');
+    });
+  }
+
   it('adv-m3 engine #2: a native run waiting on a `limit` approval (no step) survives; `continue` after the restart drives it to the end', async () => {
     const { first, agentId, conversationId } = await setup('full-access');
     first.t.core.db.write((tx) =>

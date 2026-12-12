@@ -82,6 +82,8 @@ export interface CallRunner {
 export interface DriverHandle {
   start(runId: string): Promise<void> | void;
   abort(runId: string, reason: 'stop' | 'kill' | 'quit'): void;
+  /** The kill switch and quit: every driven run is cut. */
+  abortAll?(reason: 'kill' | 'quit'): void;
   driving(): readonly string[];
   quit(): Promise<void>;
   /** Rows 16, 16a: a steer that arrived while no driver watched the run closes its requests. */

@@ -95,6 +95,8 @@ export function buildRecovery(
   });
   // The scheduler starts runs through the wrapper, so a run first finishes its parked calls.
   engineRuns.attachDriver(rehydration);
+  // Row 19 (adv-m3 r2 N2): the kill switch also cuts the calls the wrapper resumes.
+  m3.runner.abortAll.set(() => rehydration.abortAll('kill'));
   const boot = createBootRecovery({
     ctx: engineRuns.ctx,
     transitions: engineRuns.transitions,

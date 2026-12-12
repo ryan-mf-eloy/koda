@@ -1256,7 +1256,10 @@ L01's drain on graceful quit calls `interrupt(reason: 'shutdown')` on every runn
 the abort and the row-32 transition within its deadline minus 3 s (L01 §5.5). The scheduler stops
 at the start of the drain, so no queued or held run is started only to be interrupted (adv-m3
 engine #19). A `run_again` execution (§6.2) runs under its run: a stop, the kill switch and the
-quit cut it, and the drain waits for it like any call in flight (adv-m3 engine #10).
+quit cut it, and the drain waits for it like any call in flight (adv-m3 engine #10). The same
+holds for a call step 6 resumes (a parked call after a restart, or one answered while its run was
+not driven): it runs under a controller of its run that a stop, the kill switch and the quit abort
+(adv-m3 r2 N2).
 
 ### 6.2 Outcome unknown
 
