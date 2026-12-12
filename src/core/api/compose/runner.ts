@@ -18,13 +18,13 @@ import { effortMapperOf } from './provider-net';
 import { assemblerPortsOf, resultCache } from './runner-context';
 import { titlesOf } from './runner-title';
 import { createMedia, type Media } from '../../media';
+import type { ToolScope } from '../../tools';
 import { cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
 import { machineDenylist } from './guardrails';
 import { shellLineClasses } from './runner-classes';
 import { egressCollector } from './runner-egress';
 import { webTools } from './runner-web';
 import { sessionLogSink } from './m3-wiring';
-import type { Workspace } from '../../workspace';
 import type { FakeModelHost, Kernel } from './types';
 import type { FakeModelFacade } from '../routes/recovery';
 import { coreFaults } from './recovery';
@@ -304,7 +304,8 @@ export function buildRunner(
     faults: coreFaults(),
     random: cryptoRandom,
   });
-  const workspaces = new Map<string, Workspace>();
+  // The scope of each running UI-tool call, by step id (render_block's local sources, #19).
+  const workspaces = new Map<string, ToolScope>();
   const web = webTools(k, {
     secrets: deps.secrets,
     storage: deps.storage,
