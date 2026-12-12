@@ -140,6 +140,7 @@ export function buildRunner(
         results.set(call.stepId, outcome);
         return outcome;
       },
+      replayArgs: (stepId) => pipeline().replayArgs(stepId),
     }),
     logger: k.logger,
   });
