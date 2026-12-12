@@ -124,6 +124,9 @@ export function buildM3(
       return {
         classes: dynamic ? (spec.listedClasses ?? []) : (spec.classes as never),
         dynamicClasses: dynamic,
+        // For calls decided without T's prepared facts (an approval retry; adv-m3 #4).
+        persistence: spec.persistence ?? null,
+        fileTool: spec.group === 'files',
       };
     },
   };
