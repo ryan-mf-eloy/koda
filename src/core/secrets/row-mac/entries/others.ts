@@ -164,7 +164,7 @@ const toolsBase = defaultEntry({
   owner: 'L08 §2.1',
   key: ['name'],
   columns: ['classes_override', 'enabled'],
-  context: ['classes'],
+  context: ['classes', 'origin'],
   defaults: { classes_override: null, enabled: 1 },
   narrower(column, a, b) {
     if (column === 'enabled') return lowerFlag(a, b);
@@ -179,11 +179,16 @@ const toolsBase = defaultEntry({
 
 export const toolDefinitionsEntry: CoveredEntry = {
   ...toolsBase,
-  // `classes_override` is kept only when it only adds classes (L08 §5.3 step 3, core5#2).
+  // `classes_override` is kept only when it only adds classes (L08 §5.3 step 3, core5#2). A
+  // native tool's effective classes are always its code-declared ones plus the override, so any
+  // valid override only adds; the uncovered `classes` cache is never trusted for it (adv-m3
+  // tools #23). Other origins (M5) compare as sets against their declared classes.
   sanitize(found) {
-    const declared = classList(found.classes ?? null) ?? [];
     const override = classList(found.classes_override ?? null);
-    const keepsOverride = override !== null && declared.every((c) => override.includes(c));
+    const declared = classList(found.classes ?? null) ?? [];
+    const keepsOverride =
+      override !== null &&
+      (found.origin === 'native' || declared.every((c) => override.includes(c)));
     const enabled = lowerFlag(found.enabled ?? 1, 1);
     const row: Row = {
       ...found,

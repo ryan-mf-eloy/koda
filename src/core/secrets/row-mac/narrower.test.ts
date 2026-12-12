@@ -133,4 +133,18 @@ describe('overlay narrowing is set-based and schema-checked (adv-m3 tools #1)', 
     expect(n('["read"]', null)).toBe('["read"]');
     expect(n('["read"]', '["root"]')).toBe('["read"]');
   });
+
+  it('adv-m3 tools #23: a native tool override survives a reset whatever the classes cache says', () => {
+    const found = {
+      name: 'read_file',
+      origin: 'native',
+      // A writer set the uncovered cache so the override no longer "contains" it.
+      classes: '["read","send","delete","execute"]',
+      classes_override: '["read","send"]',
+      enabled: 1,
+    };
+    expect(toolDefinitionsEntry.sanitize(found).row?.classes_override).toBe('["read","send"]');
+    const mcp = { ...found, origin: 'mcp' };
+    expect(toolDefinitionsEntry.sanitize(mcp).row?.classes_override).toBeNull();
+  });
 });
