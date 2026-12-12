@@ -184,9 +184,12 @@ export function buildChildEnv(options: ChildEnvOptions): Record<string, string> 
     }
     env[name] = value;
   }
+  const fixed = new Set(Object.keys(options.set ?? {}));
   for (const [name, value] of Object.entries(options.userVars ?? {})) {
     if (SECRET_ENV_NAME.test(name)) throw new KodaError('env.secret_name', { params: { name } });
-    if (!isNeverPassed(name)) env[name] = value;
+    // What Koda sets for the consumer (`TMPDIR` = the run temp dir, `KODA_RUN`, `PAGER=cat`)
+    // is never replaced by a user or model variable (adv-m3 guardrails #3).
+    if (!isNeverPassed(name) && !fixed.has(name)) env[name] = value;
   }
   for (const [name, value] of Object.entries(options.serverEnv ?? {})) {
     if (!isNeverPassed(name)) env[name] = value;
