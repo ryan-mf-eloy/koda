@@ -30,6 +30,7 @@ import { late } from './compose/late';
 import { bootProgressOf } from './compose/migrate-progress';
 import { buildAgents } from './compose/agents';
 import { buildCatalogue } from './compose/catalogue';
+import { buildGuardrails } from './compose/guardrails';
 import { buildModelPolicy, modelPolicyFacade } from './compose/model-policy';
 import { buildApi } from './compose/api';
 import { buildCoreObject } from './compose/core-object';
@@ -209,6 +210,8 @@ function compose(
   // 9. runtimes and runner (N, `core/engine/runner`): resolves `agents.runs`, active runs, activity
   // 10. inbox producers and needs-you (A), status and live (L)  11. recovery (V), before RPC serves.
   // Until then the M3 routes answer `rpc.not_found` (`routes/*`, m3-stubs.test). ---
+  // 6. guardrails, package G (L09 policy): rules, taint, egress lists, audit; A adds its block here.
+  const guardrails = buildGuardrails(k, { secrets });
 
   const agents = buildAgents(k, {
     secrets,
@@ -241,6 +244,7 @@ function compose(
       catalogue: f?.catalogue ?? catalogue.api,
       providers: f?.providers ?? providers.facade,
       modelPolicy: f?.modelPolicy ?? modelPolicyFacade(modelPolicy),
+      guardrails: f?.guardrails ?? guardrails.facade,
     },
     settings,
     guards: {
@@ -270,6 +274,7 @@ function compose(
     // memory and the Secure Form sweep (L03 §4.1).
     closeModules: () => {
       catalogue.stop();
+      guardrails.policy.stop();
       providerNet.close();
       secrets.close();
     },

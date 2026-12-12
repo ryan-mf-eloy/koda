@@ -10,8 +10,24 @@ import { openTestCore } from '../testing';
  * serves a procedure removes it from `M3_STUBS` below in the same change.
  */
 
+/** Package G (L09 policy) serves these (m3-work-breakdown §3 G). */
+const SERVED_BY_G = new Set([
+  'guardrails.rules',
+  'guardrails.egress',
+  'guardrails.enforcement',
+  'guardrails.explain',
+  'guardrails.audit',
+  'guardrails.createRule',
+  'guardrails.updateRule',
+  'guardrails.deleteRule',
+  'guardrails.confirmRule',
+  'guardrails.addEgressHost',
+  'guardrails.removeEgressHost',
+  'guardrails.clearFileTaint',
+]);
+
 const M3_STUBS = Object.entries(meta)
-  .filter(([, m]) => m.since === '0.4')
+  .filter(([path, m]) => m.since === '0.4' && !SERVED_BY_G.has(path))
   .map(([path]) => path);
 
 const CNV = 'cnv_01J0000000000000000000000A';
@@ -39,8 +55,8 @@ async function failure(call: () => Promise<unknown>) {
 }
 
 describe('M3 stubs', () => {
-  it('advertises none of the 75 new procedures', async () => {
-    expect(M3_STUBS).toHaveLength(75);
+  it('advertises none of the 75 new procedures not yet served', async () => {
+    expect(M3_STUBS).toHaveLength(75 - SERVED_BY_G.size);
     const { hello } = await client.system.boot({});
     const advertised = new Set(hello.capabilities.map((c) => c.slice(0, c.lastIndexOf('@'))));
     expect(M3_STUBS.filter((path) => advertised.has(path))).toEqual([]);

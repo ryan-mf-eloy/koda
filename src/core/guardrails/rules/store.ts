@@ -78,8 +78,7 @@ export function createRuleStore(deps: RuleStoreDeps) {
       return row ? view(row) : null;
     },
 
-    list: (filter: { agentId?: string; automationId?: string; cursor?: string }) =>
-      listRules(db, filter),
+    list: (filter: Parameters<typeof listRules>[1]) => listRules(db, filter),
 
     /** Creates a rule; `pending` for a device's "Always allow" (§5.8.3). */
     async create(
@@ -136,7 +135,7 @@ export function createRuleStore(deps: RuleStoreDeps) {
 
     async update(
       id: string,
-      patch: Partial<RuleFields>,
+      patch: { [K in keyof RuleFields]?: RuleFields[K] | undefined },
       by: Principal,
     ): Promise<CommandResult<GuardrailRule>> {
       const current = require(id);

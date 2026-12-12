@@ -89,7 +89,11 @@ export function createEgressStore(ctx: StoreContext) {
   }
 
   return {
-    list(filter: { scope?: Scope; scopeId?: string; cursor?: string }) {
+    list(filter: {
+      scope?: Scope | undefined;
+      scopeId?: string | undefined;
+      cursor?: string | undefined;
+    }) {
       const after = filter.cursor ? decodeCursor(filter.cursor) : null;
       const rows = db.conn
         .prepare(
