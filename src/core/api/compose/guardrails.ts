@@ -94,6 +94,11 @@ const AGENT_COLUMNS = `a.id AS agent_id, a.perm_mode, a.perm_send, a.perm_spend,
 export function runFactsOverDb(
   k: Kernel,
   agentMacValid: (agentId: string) => boolean = () => false,
+  /**
+   * M's read of the agent's covered columns (overlay applied, verified or narrowed; adv-m3 tools
+   * #2, #11): a narrowing made while locked (a lower mode, a flag off) applies at once.
+   */
+  agentCovered?: (agentId: string) => Record<string, string | number | null> | null | undefined,
 ): RunFactsSource {
   const extraDirs = (agentId: string) =>
     k.db.conn
@@ -106,7 +111,11 @@ export function runFactsOverDb(
     // An agent row that does not verify now (adv-m3 tools #2) grants no flag: the narrower of
     // found and the L10 defaults (every flag 0); its mode is capped at `ask` by `agent_verified`.
     const valid = agentMacValid(row.agent_id);
-    const flag = (v: number) => valid && v === 1;
+    const covered = agentCovered?.(row.agent_id);
+    const value = (column: keyof FactsRow) =>
+      covered === undefined ? row[column] : (covered?.[column] ?? null);
+    const flag = (column: keyof FactsRow) => valid && value(column) === 1;
+    const agentMode = asMode(value('perm_mode'), 'ask');
     return {
       runId: row.run_id,
       rootRunId: row.root_run_id,
@@ -118,18 +127,18 @@ export function runFactsOverDb(
         row.instruction_source === 'agent' || row.instruction_source === 'external'
           ? row.instruction_source
           : 'owner',
-      conversationMode: asMode(row.run_mode ?? row.conversation_mode ?? row.perm_mode, 'ask'),
-      agentMode: asMode(row.perm_mode, 'ask'),
+      conversationMode: asMode(row.run_mode ?? row.conversation_mode ?? agentMode, 'ask'),
+      agentMode,
       agentMacValid: valid,
       delegationCap: null,
       originModeCap: null,
       runtime: row.runtime ?? 'native',
       hostId: row.host_id,
       flags: {
-        send: flag(row.perm_send),
-        spend: flag(row.perm_spend),
-        delete: flag(row.perm_delete),
-        publish: flag(row.perm_publish),
+        send: flag('perm_send'),
+        spend: flag('perm_spend'),
+        delete: flag('perm_delete'),
+        publish: flag('perm_publish'),
       },
       restrictToOutputDir: row.restrict_to_output_dir === 1,
       outputDir: row.output_dir,
@@ -246,7 +255,11 @@ export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
       vaultUnlocked: () => deps.secrets.vault.state() === 'unlocked',
     },
     env: deps.env,
-    runs: runFactsOverDb(k, (agentId) => deps.signing.verifyStored('agents', agentId)),
+    runs: runFactsOverDb(
+      k,
+      (agentId) => deps.signing.verifyStored('agents', agentId),
+      (agentId) => deps.signing.effective('agents', agentId),
+    ),
     tools: deps.tools,
     shellTarget: platform === 'win32' ? 'win32' : 'posix',
     auditRetentionDays: () => {

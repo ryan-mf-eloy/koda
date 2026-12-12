@@ -17,16 +17,24 @@ import {
 
 let t: ReturnType<typeof openTestCore> | undefined;
 let home: ReturnType<typeof tempDir> | undefined;
+let data: ReturnType<typeof tempDir> | undefined;
 afterEach(() => {
   t?.close();
   home?.cleanup();
+  data?.cleanup();
   t = undefined;
   home = undefined;
+  data = undefined;
 });
 
-async function open() {
-  home = tempDir('koda-covered-home-');
-  t = openTestCore({}, undefined, {
+const PASS = 'covered rows pass phrase';
+
+/** A Core on a kept data dir; `unlock: false` on a reopen leaves the vault locked. */
+async function open(options: { unlock?: boolean } = {}) {
+  home ??= tempDir('koda-covered-home-');
+  const first = data === undefined;
+  data ??= tempDir('koda-covered-data-');
+  t = openTestCore({}, data.path, {
     ports: {
       hostBridge: fakeHostBridge({
         'os.confirm': () => ({ confirmed: true }),
@@ -37,7 +45,11 @@ async function open() {
     },
   });
   const client = createInProcessClient(t.core);
-  await client.vault.setup({ method: 'passphrase', passphrase: 'covered rows pass phrase' });
+  if (!first) {
+    if (options.unlock !== false) await client.vault.unlock({ passphrase: PASS });
+    return client;
+  }
+  await client.vault.setup({ method: 'passphrase', passphrase: PASS });
   // The first load (reset case) signs every sealed row.
   await expect
     .poll(() => db().conn.prepare('select mac from guardrail_state').pluck().get())
@@ -98,5 +110,22 @@ describe('covered consumers verify at each read (adv-m3 tools #2)', () => {
     const client = await open();
     foreign('update model_defaults set fallback_allow_crossing = 1 where id = 1');
     expect((await client.providers.defaults({})).fallback.allowCrossing).toBe(false);
+  });
+
+  it('adv-m3 tools #11: a guardrails.* narrowing made while locked is decided on while locked', async () => {
+    let client = await open();
+    await client.settings.set({ key: 'guardrails.denylistExtra', value: ['~/a'] });
+    t?.close();
+    client = await open({ unlock: false });
+    await client.settings.set({ key: 'guardrails.denylistExtra', value: ['~/a', '~/b'] });
+    // The stored row is untouched (an overlay row holds the narrowing)...
+    expect(
+      db()
+        .conn.prepare("select value from settings where key = 'guardrails.denylistExtra'")
+        .pluck()
+        .get(),
+    ).toBe('["~/a"]');
+    // ...and every reader of the kernel's settings already applies it.
+    expect(t?.core.settings.get('guardrails.denylistExtra')).toEqual(['~/a', '~/b']);
   });
 });

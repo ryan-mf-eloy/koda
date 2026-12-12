@@ -51,6 +51,35 @@ describe('guardrails wiring (M3 step 6, package G)', () => {
     });
   });
 
+  it('adv-m3 tools #11: an agent narrowing in the overlay (read through M) applies at once', () => {
+    t = migratedTestDb();
+    t.db.conn
+      .prepare(
+        `insert into agents (id, name, name_key, role, mascot_seed, mascot_shape, mascot_hue,
+           output_dir, sort_key, created_at, updated_at, perm_mode, perm_send)
+         values ('agt_1', 'Ada', 'ada', 'Writer', 's', 'bean', 'fog', '/out', 1, 0, 0, 'auto-edit', 1)`,
+      )
+      .run();
+    t.db.conn
+      .prepare(
+        `insert into conversations (id, kind, title, lead_agent_id, created_at, updated_at)
+         values ('cnv_1', 'dm', 'Ada', 'agt_1', 0, 0)`,
+      )
+      .run();
+    t.db.conn
+      .prepare(
+        `insert into sessions (id, conversation_id, opened_reason, seed, created_at)
+         values ('ses_1', 'cnv_1', 'new', 'empty', 0)`,
+      )
+      .run();
+    const k = { db: t.db } as unknown as Kernel;
+    // M's read: the stored row narrowed by `perm_mode = plan` and `perm_send = 0` overlay rows.
+    const narrowed = () => ({ id: 'agt_1', perm_mode: 'plan', perm_send: 0 });
+    const facts = runFactsOverDb(k, () => true, narrowed).forSession('ses_1');
+    expect(facts?.agentMode).toBe('plan');
+    expect(facts?.flags.send).toBe(false);
+  });
+
   it('fails closed when the vault cannot verify or sign', async () => {
     const throwing = () => {
       throw new Error('not yet');
