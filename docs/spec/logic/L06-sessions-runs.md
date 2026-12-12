@@ -684,7 +684,8 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
    `waiting_*`; runs behind it wait in `queued` whatever the head's state (paused, held, waiting,
    interrupted), or in `paused`/`held` when the kill switch or a hold parked them (rows 19a, 31;
    they keep their `queue_ord` and return to `queued` in place, row 21).
-2. At most **20** `queued` runs per session (`queue.full`).
+2. At most **20** runs wait behind the head per session (`queue.full`): `queued` ones and those
+   parked in place (`paused` with `resume_to = queued`, `held`, `interrupted`; adv-m3 engine #14).
 3. Enter while a run is active queues (`delivery: 'queue'`); ⌘↵ steers (`delivery: 'steer'`). Only a
    steer supersedes the head's pending approvals and inputs (row 16), and never an
    `outcome_unknown` approval: while one is pending the steer is persisted and waits (row 16a). A
@@ -702,9 +703,11 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
    after another, lead first. Parallel work in a channel happens through workers, which are child
    conversations (`origin = 'worker'`) with their own sessions. Mentions in `sessions.send` text are
    parsed with L19's canonical parser (including `@everyone`) before the runs are enqueued.
-7. `runs.promote` turns a queued run into a steer of the head when the head is `running`, its
-   runtime steers and the steer may join it (rule 3, row 16b); otherwise it moves the run to second
-   place.
+7. `runs.promote` turns a queued run into a steer of the head when the head is `running` or
+   `waiting_*` (rows 15, 16, 16a), its runtime steers and the steer may join it (rule 3, row 16b):
+   the head gets `run.steered` with the queued run's input message, the queued run ends
+   `cancelled` (no error code: its message now belongs to the head) and the command returns the
+   head's view. Otherwise it moves the run to second place.
 8. **External-instruction runs** (`instruction_source = 'external'`, L09 §5.6.1; core3#4) are
    enqueued only into a conversation whose `external_thread_key` is the delivering
    `(account, thread or sender)` pair; for a chat bridge the key always includes the sender
@@ -822,7 +825,10 @@ run can move, so an idle Core does no write every 5 s.
   and `handoff` parents up to `parent_seq`, recursively); `messages.list` without `sessionId` and
   `messages.around` read that range. A conversation with no session yet gets its first one
   (`opened_reason = 'new'`, `seed = 'empty'`) when a read needs a read point (`asOf`).
-- Rewind and clear require no non-terminal run in the session (`conversation.busy`). Fork does not:
+- Rewind and clear require no non-terminal run in the session (`conversation.busy`). From that
+  check until its commit (or failure) a rewind holds the conversation under maintenance: a
+  `sessions.send` or any enqueue into it is refused `conversation.busy`, so no run can write the
+  files being restored or make the commit refuse after they were (adv-m3 engine #9). Fork does not:
   its point is a `complete` message, which a running run cannot change, and the copy reads the
   committed log.
 
@@ -831,7 +837,10 @@ run can move, so an idle Core does no write every 5 s.
 Retry on the session's last agent message starts a run with `trigger = 'retry'` and the same input;
 the old message becomes `superseded`, the new one has `version_of` set, and the message shows a
 version switcher. Retry on an earlier agent message performs a rewind with `files: 'keep'` to the
-user message before it, then runs that message again; the client confirms first. The `error`
+user message before it, then runs that message again; the client confirms first. The rewind and
+the send commit in one transaction, so a refused send (kill switch, size check, agent) leaves the
+conversation as it was; a message whose run is not terminal (a `steered` message of a run still
+going) is `message.not_retryable` (adv-m3 engine #18). The `error`
 block's Retry and the inbox's Retry (L25, `{ runId }`) are the same command on the failed run's
 message.
 
@@ -1217,7 +1226,10 @@ conversations that agent leads, so an `agents` feed row (a rename) re-reads them
    pass, which runs once every module is composed (it dispatches what step 7 re-queued).
 
 L01's drain on graceful quit calls `interrupt(reason: 'shutdown')` on every running run and expects
-the abort and the row-32 transition within its deadline minus 3 s (L01 §5.5).
+the abort and the row-32 transition within its deadline minus 3 s (L01 §5.5). The scheduler stops
+at the start of the drain, so no queued or held run is started only to be interrupted (adv-m3
+engine #19). A `run_again` execution (§6.2) runs under its run: a stop, the kill switch and the
+quit cut it, and the drain waits for it like any call in flight (adv-m3 engine #10).
 
 ### 6.2 Outcome unknown
 

@@ -86,10 +86,13 @@ describe('run commands (L06 §3.2, §5.5)', () => {
     expect(resumed.value.state).toBe('queued');
   });
 
-  it('promote moves a queued run to second place; removeQueued cancels it', () => {
+  it('promote moves a queued run to second place behind a head that cannot be steered; removeQueued cancels it', () => {
     const head = h.send(conversationId, 'head').runId;
     const b = h.send(conversationId, 'b').runId;
     const c = h.send(conversationId, 'c').runId;
+    h.core.commands.pause(head, 'local-desktop');
+    h.core.transitions.apply(head, 'step_boundary', 'system');
+    expect(h.status(head)).toBe('paused');
     h.core.commands.promote(c, 'local-desktop');
     const order = h.db.conn
       .prepare(
@@ -102,6 +105,45 @@ describe('run commands (L06 §3.2, §5.5)', () => {
     expect(h.status(b)).toBe('cancelled');
     expect(() => h.core.commands.removeQueued(head, 'local-desktop')).toThrow(
       expect.objectContaining({ code: 'run.invalid_transition' }),
+    );
+  });
+
+  it('adv-m3 engine #14 / §5.3 rule 7: promote into a running head steers it; the queued run ends', () => {
+    const head = h.send(conversationId, 'head').runId;
+    const queued = h.send(conversationId, 'also do this');
+    expect(h.status(head)).toBe('running');
+    const promoted = h.core.commands.promote(queued.runId, 'local-desktop');
+    expect(promoted.value.id).toBe(head);
+    expect(h.status(queued.runId)).toBe('cancelled');
+    const steer = h.db.conn
+      .prepare("select payload from session_events where type = 'run.steered' and run_id = ?")
+      .pluck()
+      .get(head) as string;
+    expect(JSON.parse(steer)).toEqual({ runId: head, messageId: queued.messageId });
+  });
+
+  it('adv-m3 engine #14 / row 16b: a device promote into a head above auto-edit only reorders', () => {
+    const { conversationId: cnv } = h.addAgent('Bo', { permissionMode: 'full-access' });
+    const head = h.send(cnv, 'head').runId;
+    const b = h.send(cnv, 'b').runId;
+    const c = h.send(cnv, 'c').runId;
+    h.core.commands.promote(c, 'device:dev_1');
+    expect(h.status(c)).toBe('queued');
+    const order = h.db.conn
+      .prepare('select id from runs where conversation_id = ? order by queue_ord')
+      .pluck()
+      .all(cnv);
+    expect(order).toEqual([head, c, b]);
+  });
+
+  it('adv-m3 engine #14 / §5.3 rule 2: runs paused behind the head count toward the cap of 20', () => {
+    h.send(conversationId, 'head');
+    for (let i = 0; i < 20; i += 1) {
+      const { runId } = h.send(conversationId, `q${i}`);
+      h.core.commands.pause(runId, 'local-desktop');
+    }
+    expect(() => h.send(conversationId, 'one more')).toThrow(
+      expect.objectContaining({ code: 'queue.full' }),
     );
   });
 

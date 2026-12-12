@@ -14,6 +14,7 @@ import { listSessions } from '../sessions/sessions';
 import { switchModel, type SwitchModelInput } from '../sessions/switch-model';
 import { sessionEvents, type EventsCredit } from '../streams/events-stream';
 import type { EngineCore } from './module';
+import { afterSend, sendIn } from '../queue/send';
 import { retry } from './retry';
 import { NON_TERMINAL_SQL, requireRun, toRunView, type RunRow } from './rows';
 
@@ -94,17 +95,22 @@ export function createSessionsService(core: EngineCore, readConversation: (id: s
     removeQueued: (runId: string, principal: Principal) =>
       core.commands.removeQueued(runId, principal),
     retry: (input: { messageId: string } | { runId: string }, principal: Principal) =>
-      retry(ctx, input, principal, (conversationId, text, by) =>
-        core.send(
-          {
-            conversationId: ConversationIdSchema.parse(conversationId),
-            text,
-            uploadIds: [],
-            delivery: 'queue',
-          },
-          by,
-        ),
-      ),
+      retry(ctx, input, principal, {
+        inTx: (tx, conversationId, text, by) =>
+          sendIn(
+            ctx,
+            core.transitions,
+            tx,
+            {
+              conversationId: ConversationIdSchema.parse(conversationId),
+              text,
+              uploadIds: [],
+              delivery: 'queue',
+            },
+            by,
+          ),
+        after: (result) => afterSend(ctx, () => core.scheduler.pass(), result),
+      }),
     continueQueue: (conversationId: string, principal: Principal) =>
       core.commands.continueQueue(conversationId, principal),
     fork(input: { fromMessageId: string; title?: string | undefined }, principal: Principal) {

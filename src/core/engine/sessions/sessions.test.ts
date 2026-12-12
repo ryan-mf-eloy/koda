@@ -165,6 +165,36 @@ describe('rewind (L06 §5.6, §5.13)', () => {
     expect(restored).toEqual(['/w/a.txt:null']);
   });
 
+  it('adv-m3 engine #9: a send while the restore writes files is refused; the rewind commits', async () => {
+    const first = reply('edit');
+    const store = createCheckpointStore(h.ctx);
+    h.db.write((tx) => {
+      store.recordPreimage(tx, { runId: first.runId, path: '/w/a.txt', blobId: null, mode: null });
+      store.recordAfter(tx, { runId: first.runId, path: '/w/a.txt', sha256: 'b'.repeat(64) });
+    });
+    let refused: unknown;
+    h.ctx.rewindFiles = {
+      currentSha256: () => Promise.resolve('b'.repeat(64)),
+      restore: () => {
+        // A send lands while the tree is being rolled back.
+        try {
+          h.send(conversationId, 'racing send');
+        } catch (error) {
+          refused = error;
+        }
+        return Promise.resolve();
+      },
+    };
+    const done = await service.rewind(
+      { conversationId, toMessageId: first.messageId, files: 'restore' },
+      'local-desktop',
+    );
+    expect(refused).toMatchObject({ code: 'conversation.busy' });
+    expect(done.value.restoredPaths).toEqual(['/w/a.txt']);
+    // The lock is gone once the rewind committed.
+    expect(h.send(conversationId, 'after the rewind').runId).toBeDefined();
+  });
+
   it('a restore without a checkpoint fails rewind.no_checkpoint', async () => {
     const first = reply('no files');
     await expect(

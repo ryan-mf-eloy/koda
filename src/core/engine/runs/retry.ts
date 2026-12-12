@@ -4,10 +4,12 @@ import { KodaError } from '../../kernel';
 import { requireMessage, type MessageRow } from '../messages/rows';
 import { enqueueRun } from '../queue/enqueue';
 import type { SendResult } from '../queue/send';
-import { rewind } from '../sessions/rewind';
+import type { WriteTx } from '../../db';
+import { commitRewind } from '../sessions/rewind';
+import { requireConversation } from '../sessions/maintenance';
 import { activeSession } from '../sessions/sessions';
 import type { EngineCtx } from './context';
-import { requireRun } from './rows';
+import { TERMINAL, requireRun } from './rows';
 
 /**
  * `runs.retry` (L06 §5.7). On the session's last agent message: a run with `trigger = 'retry'` and
@@ -17,6 +19,12 @@ import { requireRun } from './rows';
  */
 
 const RETRYABLE = new Set(['complete', 'failed', 'stopped', 'steered']);
+
+/** `sessions.send`'s writes inside a transaction, and what follows its commit (§5.7). */
+export interface RetrySend {
+  inTx(tx: WriteTx, conversationId: string, text: string, principal: Principal): SendResult;
+  after(result: SendResult): SendResult;
+}
 
 function agentMessageOf(
   ctx: EngineCtx,
@@ -34,17 +42,33 @@ function agentMessageOf(
   return row;
 }
 
-export async function retry(
+type RetryResult = { value: { runId: Id<'run'>; rewound: boolean }; changeSeq: number };
+
+export function retry(
   ctx: EngineCtx,
   input: { messageId: string } | { runId: string },
   principal: Principal,
-  send: (conversationId: string, text: string, principal: Principal) => SendResult,
-): Promise<{ value: { runId: Id<'run'>; rewound: boolean }; changeSeq: number }> {
+  send: RetrySend,
+): Promise<RetryResult> {
+  // A refusal is a rejection, as from the command's other async paths.
+  return Promise.resolve().then(() => retryNow(ctx, input, principal, send));
+}
+
+function retryNow(
+  ctx: EngineCtx,
+  input: { messageId: string } | { runId: string },
+  principal: Principal,
+  send: RetrySend,
+): RetryResult {
   const message = agentMessageOf(ctx, input);
   if (message.author_kind !== 'agent' || !RETRYABLE.has(message.status) || !message.run_id) {
     throw new KodaError('message.not_retryable', { params: { messageId: message.id } });
   }
   const run = requireRun(ctx.db, message.run_id);
+  // A run still going (a `steered` message's run, for one) is not retried beside itself.
+  if (!TERMINAL.has(run.status)) {
+    throw new KodaError('message.not_retryable', { params: { messageId: message.id } });
+  }
   const active = activeSession(ctx.db, message.conversation_id);
   const later = ctx.db.conn
     .prepare(
@@ -74,11 +98,22 @@ export async function retry(
   if (!run.input_message_id) {
     throw new KodaError('message.not_retryable', { params: { messageId: message.id } });
   }
-  const back = await rewind(
-    ctx,
-    { conversationId: message.conversation_id, toMessageId: run.input_message_id, files: 'keep' },
-    principal,
+  const conv = requireConversation(ctx.db, message.conversation_id);
+  if (conv.origin === 'import') throw new KodaError('conversation.read_only');
+  if (ctx.maintenance.has(message.conversation_id)) throw new KodaError('conversation.busy');
+  // The rewind (files kept) and the send commit together (adv-m3 engine #18): a send that is
+  // refused (kill switch, size check, agent) leaves the conversation as it was.
+  const inputMessageId = run.input_message_id;
+  const sent = send.after(
+    ctx.db.write((tx) => {
+      const back = commitRewind(
+        ctx,
+        tx,
+        { conversationId: message.conversation_id, toMessageId: inputMessageId, files: 'keep' },
+        principal,
+      );
+      return send.inTx(tx, message.conversation_id, back.composerText, principal);
+    }),
   );
-  const sent = send(message.conversation_id, back.value.composerText, principal);
   return { value: { runId: sent.runId, rewound: true }, changeSeq: sent.changeSeq };
 }

@@ -77,6 +77,11 @@ export interface EngineCtx extends EngineRunsDeps {
   driver(): RunDriverPort | undefined;
   /** Asks the scheduler for a pass after the current transaction commits. */
   poke(tx?: WriteTx): void;
+  /**
+   * Conversations under maintenance (a rewind restoring files, §5.6): `sessions.send` and every
+   * enqueue refuse them with `conversation.busy` until the maintenance commits or fails.
+   */
+  maintenance: Set<string>;
   inTx<T>(tx: WriteTx | undefined, fn: (tx: WriteTx) => T): T;
   /** Feed rows for `conversation:<id>` (and `agent:<id>`, L06 §4.1); returns the last seq. */
   touch(tx: WriteTx, conversationId: string, agentId?: string): number;
@@ -96,6 +101,7 @@ export function createEngineCtx(
   return {
     ...deps,
     ...parts,
+    maintenance: new Set<string>(),
     inTx: (tx, fn) => (tx ? fn(tx) : deps.db.write(fn)),
     touch(tx, conversationId, agentId) {
       const entries: ChangeEntry[] = [

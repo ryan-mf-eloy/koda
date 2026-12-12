@@ -3,6 +3,8 @@ import type { RunView } from '@koda/contracts/entities/session';
 import { principalKind } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import type { WriteTx } from '../../db';
+import type { PermissionMode } from '@koda/contracts/entities/common';
+import { capForPrincipal, headRun } from '../queue/enqueue';
 import { activeSession } from '../sessions/sessions';
 import type { EngineCtx } from './context';
 import type { RunTransitions } from './ports';
@@ -10,6 +12,7 @@ import {
   NON_TERMINAL_SQL,
   TERMINAL,
   hasOpenRequest,
+  hasUnknownStep,
   requireRun,
   toRunView,
   type RunRow,
@@ -28,6 +31,8 @@ export interface Committed<T> {
 }
 
 const PERSON: ReadonlySet<string> = new Set(['local-desktop', 'device']);
+/** Head states a steer joins (rows 15, 16, 16a). */
+const STEERABLE: ReadonlySet<string> = new Set(['running', 'waiting_approval', 'waiting_input']);
 
 /** Non-terminal runs under `runId` (itself first, then children breadth-first). */
 function tree(tx: Pick<WriteTx, 'conn'>, runId: string): string[] {
@@ -69,6 +74,34 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
       );
       tx.afterCommit(() => ctx.driver()?.abort(id, 'stop'));
     }
+  };
+
+  /** Rule 7's steer: the head's id when the queued run joined it (rows 15, 16, 16a), else null. */
+  const steerInto = (tx: WriteTx, row: RunRow, principal: Principal): string | null => {
+    const head = headRun(tx, row.session_id);
+    if (!head || head.id === row.id || !STEERABLE.has(head.status) || !row.input_message_id) {
+      return null;
+    }
+    const runtime = requireRun(tx, head.id).runtime;
+    const mode = head.permission_mode as PermissionMode;
+    if (runtime !== 'native' || capForPrincipal(mode, principal) !== mode) return null;
+    transitions.apply(
+      head.id,
+      'steer',
+      principal,
+      { steerMayJoin: true, unknownPending: hasUnknownStep(tx, head.id) },
+      tx,
+    );
+    ctx.log.append(tx, row.session_id, {
+      type: 'run.steered',
+      principal,
+      runId: head.id,
+      messageId: row.input_message_id,
+      payload: { runId: head.id, messageId: row.input_message_id },
+    });
+    transitions.apply(row.id, 'stop', 'system', {}, tx);
+    ctx.touch(tx, row.conversation_id, row.agent_id);
+    return head.id;
   };
 
   return {
@@ -116,7 +149,12 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
       });
     },
 
-    /** §5.3 rule 7: a queued run moves to second place (steering it into the head is N's, M3b). */
+    /**
+     * §5.3 rule 7 (adv-m3 engine #14): a queued run becomes a steer of the head when the head is
+     * `running` or `waiting_*`, its runtime steers and the steer may join it (rule 3, row 16b);
+     * the queued run then ends (its message now belongs to the head) and the head's view is
+     * returned. Otherwise it moves to second place.
+     */
     promote(runId: string, principal: Principal): Committed<RunView> {
       return ctx.db.write((tx) => {
         const row = requireRun(tx, runId);
@@ -125,6 +163,8 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
             params: { state: row.status, event: 'promote' },
           });
         }
+        const steered = steerInto(tx, row, principal);
+        if (steered) return { value: view(tx, steered), changeSeq: ctx.feed.head() };
         const queue = tx.conn
           .prepare(
             `select id, queue_ord from runs where session_id = ? and status in ${NON_TERMINAL_SQL}
@@ -143,7 +183,6 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
           order.forEach((id, i) => set.run(base + i, ctx.clock.now(), id));
         }
         ctx.touch(tx, row.conversation_id, row.agent_id);
-        void principal;
         return { value: view(tx, runId), changeSeq: ctx.feed.head() };
       });
     },
