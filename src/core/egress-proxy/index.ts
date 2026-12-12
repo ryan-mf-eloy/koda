@@ -1,2 +1,10 @@
-/** Egress proxy (L09 §5.11): the only network path of sandboxed processes. M3 freeze: ports only. */
+/** Egress proxy (L09 §5.11): the only network path of sandboxed processes. */
+import { randomBytes } from 'node:crypto';
+import type { TokenSource } from './ports';
+
 export type * from './ports';
+export { createEgressProxy, type EgressProxyDeps } from './server';
+export { createDialer, isDeniedAddress } from './dialer';
+
+/** 16 random bytes as base64url: a listener credential nobody can guess or derive. */
+export const randomToken: TokenSource = () => randomBytes(16).toString('base64url');
