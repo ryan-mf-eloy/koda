@@ -5,12 +5,13 @@ import type { SearchQueryInputSchema } from '@koda/contracts/rpc/search';
 import type { CommandResult } from '../db';
 
 /**
- * Ports of the search module (L25 §2.1, §3, §5.1). M1 indexes agents and conversations; the other
- * kinds of `search_docs` register their sources at their milestones.
+ * Ports of the search module (L25 §2.1, §3, §5.1). M1 indexes agents and conversations, M3 adds
+ * messages (L06 §5.19); the other kinds of `search_docs` register their sources at their
+ * milestones.
  */
 
-/** `search_docs.kind` values indexed at M1 (L25 §2.1). */
-export type SearchDocKind = 'agent' | 'conversation';
+/** `search_docs.kind` values indexed so far (L25 §2.1). */
+export type SearchDocKind = 'agent' | 'conversation' | 'message';
 
 /** What an owner returns for one entity (L25 §2.1); times are UTC ms. */
 export interface SearchDocument {
@@ -32,8 +33,12 @@ export interface SearchDocument {
  */
 export interface SearchSource {
   kind: SearchDocKind;
-  /** The change-feed collection of the kind (`agents`, `conversations`; L01 §5.8). */
-  topic: string;
+  /**
+   * The change-feed collection of the kind (`agents`, `conversations`; L01 §5.8), whose rows name
+   * this kind's entities. `null` for a kind with no collection of its own (messages: the feed names
+   * their conversation), reached only through `dependents`.
+   */
+  topic: string | null;
   document(entityId: string): SearchDocument | null;
   entityIds(): Iterable<string>;
   /**
@@ -48,6 +53,13 @@ export interface SearchSourceRegistry {
   register(source: SearchSource): void;
 }
 
+/** One message hit of `messageMatches`: ranges are `[start, end)` in `snippet`. */
+export interface MessageMatch {
+  messageId: string;
+  snippet: string;
+  ranges: [number, number][];
+}
+
 export type SearchQueryInput = z.output<typeof SearchQueryInputSchema>;
 
 /** The search part of the `search.*` handlers' facade. */
@@ -59,6 +71,11 @@ export interface SearchService extends SearchSourceRegistry {
    */
   start(): void;
   query(input: SearchQueryInput, principal: Principal): SearchResult;
+  /**
+   * Messages of one conversation whose body matches `q` (every token as a prefix, L25 §5.1 rule
+   * 4), at most `limit`, each with its snippet and highlight ranges: `messages.search` (L06 §3.1).
+   */
+  messageMatches(conversationId: string, q: string, limit: number): MessageMatch[];
   /** `search.rebuild`: every document re-read from its source, the FTS tables rebuilt. */
   rebuild(): CommandResult<{ ok: true }>;
   /** Stops following the feed. */

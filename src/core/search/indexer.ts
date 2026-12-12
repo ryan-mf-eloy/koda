@@ -79,7 +79,13 @@ export function createIndexer(deps: IndexerDeps): Indexer {
   };
 
   const apply = (rows: readonly ChangeRow[], to: number) => {
-    const byTopic = new Map(deps.sources().map((source) => [source.topic, source]));
+    const byTopic = new Map(
+      deps
+        .sources()
+        .flatMap((source): [string, SearchSource][] =>
+          source.topic === null ? [] : [[source.topic, source]],
+        ),
+    );
     const work = rows.flatMap((row) => {
       const { entityId } = row;
       if (entityId === null) return [];

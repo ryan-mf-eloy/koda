@@ -21,6 +21,12 @@ Items of `docs/plan/m3-work-breakdown.md` §5.4, checked 2026-12-12 on the pinne
   (`dist/index.d.ts`, the Responses options schema). Google caches implicitly; Koda sends nothing.
   `src/core/context/assembly/cache.test.ts` (L07 AC 25, AC 3) checks the assembled request carries
   these fragments, at most four marks, and a 1h mark only where the model profile lists it.
+- **Per family (package X2):** `@openrouter/ai-sdk-provider` 3.1.0 reads
+  `providerOptions.openrouter.cacheControl` (falling back to `anthropic.cacheControl`) on system,
+  user, assistant and tool messages and sends it as the part's `cache_control`
+  (`dist/index.js`, `getCacheControl` in `convertToOpenRouterChatMessages`), so OpenRouter gets
+  the four breakpoints in its own namespace. Mistral, xAI, DeepSeek, Ollama and custom adapters
+  read no marker: an `explicit` profile there sends none and counts 0 (`cache.test.ts`, "X2").
 - **Result:** verified (package); vendor acceptance of the 1h TTL open (smoke).
 
 ### `m3-verify` item 9: tokenizer ratios per family

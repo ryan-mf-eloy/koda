@@ -3,6 +3,7 @@ import { KodaError } from '../kernel';
 import type { ChangeFeed, Db, KernelMeta } from '../db';
 import { createIndexer } from './indexer';
 import type { SearchService, SearchSource } from './ports';
+import { messageMatches } from './messages';
 import { runQuery } from './ranking';
 
 export interface SearchDeps {
@@ -18,7 +19,7 @@ export interface SearchDeps {
 /**
  * The search module (L25 M1): a registry of owners' sources, the feed-following indexer and
  * `search.query`. The query reads the writer connection: M1 has no read workers (L02 §5.3 arrives
- * with them), and the M1 index is agents and conversations only.
+ * with them). Agents and conversations since M1, messages since M3.
  */
 export function createSearch(deps: SearchDeps): SearchService {
   const sources: SearchSource[] = [];
@@ -30,7 +31,8 @@ export function createSearch(deps: SearchDeps): SearchService {
       if (unsubscribe) {
         throw new KodaError('core.internal', { detail: 'search source registered after start' });
       }
-      if (sources.some((s) => s.kind === source.kind || s.topic === source.topic)) {
+      const sameTopic = (s: SearchSource) => source.topic !== null && s.topic === source.topic;
+      if (sources.some((s) => s.kind === source.kind || sameTopic(s))) {
         throw new KodaError('core.internal', { detail: `search source ${source.kind} twice` });
       }
       sources.push(source);
@@ -41,6 +43,7 @@ export function createSearch(deps: SearchDeps): SearchService {
       unsubscribe = deps.onFeedAppended(() => indexer.sync());
     },
     query: (input) => runQuery(deps.db, deps.clock.now(), input),
+    messageMatches: (conversationId, q, limit) => messageMatches(deps.db, conversationId, q, limit),
     rebuild() {
       indexer.rebuild();
       return { value: { ok: true }, changeSeq: deps.feed.head() };

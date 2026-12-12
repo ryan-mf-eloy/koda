@@ -3,7 +3,7 @@ import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { createContext } from '../index';
 import type { AssembledTurn, ContextRun, PromptMessage } from '../ports';
 import { fakeRun, fakeWorld, seedSession, testProfile, type FakeWorld } from '../testing';
-import { MAX_BREAKPOINTS, placeCache } from './cache';
+import { MAX_BREAKPOINTS, cacheFamilyOf, placeCache } from './cache';
 
 /**
  * L07 §5.9 per adapter: the same session assembled for an `explicit` (Anthropic), an `automatic`
@@ -11,10 +11,10 @@ import { MAX_BREAKPOINTS, placeCache } from './cache';
  * only the cache parameters differ.
  */
 
-function cacheMarks(messages: readonly PromptMessage[]) {
+function cacheMarks(messages: readonly PromptMessage[], namespace = 'anthropic') {
   return messages.flatMap((m, index) => {
-    const anthropic = m.providerOptions?.anthropic;
-    return anthropic ? [{ index, role: m.role, cacheControl: anthropic.cacheControl }] : [];
+    const options = m.providerOptions?.[namespace];
+    return options ? [{ index, role: m.role, cacheControl: options['cacheControl'] }] : [];
   });
 }
 
@@ -189,5 +189,44 @@ describe('prompt caching (L07 §5.9)', () => {
       testProfile({ promptCaching: 'automatic', cacheTtls: [] }),
     );
     expect(c.request.prefixHash).not.toBe(a.request.prefixHash);
+  });
+
+  describe('X2: breakpoint placement per provider family', () => {
+    it('L07 AC 25: OpenRouter gets the same four breakpoints in its own namespace, none under anthropic', async () => {
+      const anthropic = await assembleFor('anthropic');
+      const openrouter = await assembleFor('openrouter');
+      expect(openrouter.request.breakpoints).toBe(4);
+      expect(cacheMarks(openrouter.request.messages)).toEqual([]);
+      const marks = cacheMarks(openrouter.request.messages, 'openrouter');
+      expect(marks.map((m) => m.index)).toEqual(
+        cacheMarks(anthropic.request.messages).map((m) => m.index),
+      );
+      expect(marks[0]?.cacheControl).toEqual({ type: 'ephemeral', ttl: '1h' });
+      expect(openrouter.request.providerOptions).toEqual({});
+    });
+
+    it('an explicit profile on a brand whose adapter reads no marker sends none and counts 0', async () => {
+      for (const brand of ['mistral', 'custom', 'ollama', 'google', 'xai']) {
+        const turn = await assembleFor(brand);
+        expect(turn.request.breakpoints).toBe(0);
+        expect(JSON.stringify(turn.request.messages)).not.toContain('cacheControl');
+        expect(turn.request.providerOptions).toEqual({});
+      }
+    });
+
+    it('the fake brand stands in for Anthropic; automatic caching keys only OpenAI', () => {
+      expect(cacheFamilyOf('fake', 'explicit')).toEqual({
+        kind: 'markers',
+        namespace: 'anthropic',
+      });
+      expect(cacheFamilyOf('openai', 'automatic')).toEqual({
+        kind: 'cache-key',
+        namespace: 'openai',
+      });
+      for (const brand of ['deepseek', 'google', 'openrouter', 'xai']) {
+        expect(cacheFamilyOf(brand, 'automatic')).toEqual({ kind: 'none' });
+      }
+      expect(cacheFamilyOf('anthropic', 'none')).toEqual({ kind: 'none' });
+    });
   });
 });

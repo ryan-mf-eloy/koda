@@ -633,6 +633,12 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
 9. Without `after` the stream starts at the head of the active session: it sends the live snapshot
    and later events only (the client reads history with `messages.list`, whose `asOf` it passes
    on its next subscription).
+10. Credit (L01 §5.7): every item but `heartbeat` counts at a stream position that grows with
+    each item sent (a session's `seq` restarts at a clear or rewind, so it is not the position).
+    `streams.ack` carries the last `{ sessionId, seq }` the client applied; the Core maps it to the
+    position of the last item that brought the stream to that session at or below that seq.
+    Deltas move no cursor, so they are freed only by a later acknowledged cursor; a well-formed
+    cursor the stream never reached frees nothing, any other cursor is `rpc.invalid_input`.
 
 ### 5.3 Queue
 
@@ -969,6 +975,13 @@ paths, force })`, which sets each affected path to its content in C, deleting it
    absence) differs from the `after_sha256` of the **latest** checkpoint in K that has a row for it
    (absent when that value is null) → `rewind.conflict` listing them, unless `force`. Paths in no
    row are never touched. The same path checks as file tools apply (L09 §5.9).
+   M3 (S2): K is ordered by the `ord` of each run's input message (times can tie); busy
+   (`conversation.busy`) is checked before any file is touched; each path is written through a
+   `LocalWorkspace` whose only root is the path's directory (handle re-checks, the machine
+   denylist, nothing inside `.git`); a path to delete is moved to `<data dir>/trash`, not
+   unlinked; a preimage blob whose bytes do not hash to its id fails `storage.blob_corrupt` and a
+   missing one `storage.blob_missing`, and nothing more is written. A target run whose
+   checkpoint row is `skipped` returns `rewind.no_checkpoint` (step 2) in the preimage case too.
 5. **Pruning.** Checkpoints are pruned after 14 days or beyond 200 per session, oldest first, in step
    with L20's ref pruning.
 
@@ -1086,6 +1099,12 @@ conversation title, body: the message's text blocks joined (user and agent text,
 titles; tool output excluded), keywords: author name, parentId: conversation id, hidden: the
 conversation's `hidden`or the message is`deleted`, updatedAt }`, and `null` for a purged or
 deleted message. Messages of mirror sessions are documents like any other (L25 §2.1).
+
+M3 (S2): the feed has no `messages` collection (L01 §5.8), so the `message` source declares no
+topic of its own; every `conversations` row re-reads, as its dependents, the messages of that
+conversation whose `last_seq` moved since the source last answered (a per-session mark held in
+memory). Completing a message appends a `conversations` row (its preview changed). Keywords stay
+empty at M3 (the author's name would make every agent rename re-read all its messages).
 
 M1: the `conversation` source also declares the change-feed topic it writes (`conversations`) and
 lists its live ids (`entityIds()`) so search can rebuild (L25 §2.1); keywords are the tag and the

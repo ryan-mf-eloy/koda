@@ -277,11 +277,20 @@ function compose(
     killSwitch: m3.safety.killSwitch,
     taint: m3.guardrails.policy.taint,
     messageFits: messageFitsOf(k, context, providersLate),
+    messageIndex: {
+      matches: (conversationId, q, limit) =>
+        searchLate.get().messageMatches(conversationId, q, limit),
+    },
+    storage,
   });
   engineRunsLate.set(engineRuns.runs);
   recoverAgents(k, agents);
   m3.toolInputs.sessionLog.set(sessionLogSink(engineRunsLate));
-  const { search, inbox } = buildSearch(k, { agents, engine });
+  const { search, inbox } = buildSearch(k, {
+    agents,
+    engine,
+    messages: engineRuns.runs.messageSearch,
+  });
   searchLate.set(search);
   // M3 step 10 (L): live facts, the status stream, `usage.today`; the activity consumer catches up.
   const live = buildLive(k, {

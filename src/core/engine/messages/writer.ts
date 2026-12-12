@@ -98,6 +98,12 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter & {
       payload: { messageId, status },
     });
     open.delete(messageId);
+    // The conversation's preview changed, and search re-reads its messages (L25, S2).
+    const conversation = tx.conn
+      .prepare('select conversation_id from messages where id = ?')
+      .pluck()
+      .get(messageId) as string | undefined;
+    if (conversation) ctx.touch(tx, conversation);
     tx.afterCommit(() => ctx.hub.close(messageId));
   };
 

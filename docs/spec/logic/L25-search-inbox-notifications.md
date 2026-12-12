@@ -283,6 +283,13 @@ The needs-you consumer marks the item of a removed row read in the transaction t
 Hidden rows (archived agents, hidden run and worker conversations) are excluded unless scoped by
 id.
 
+M3 details (S2): message hits are a `conversation` hit (the contract's `SearchHit` has no
+`message` kind) with `href` `/chat/<cnv>?message=<msg>` and the snippet as a raw `subtitle`; a
+message counts only while its conversation's document exists and is not hidden, read at query
+time. When the conversation itself also matches, the higher score wins. Scope `messages` returns
+only message hits, in the conversations group. `messages.search` (L06 §3.1) reads the same index
+(token prefixes on `body`, best bm25 first) for one conversation and pages by `ord`.
+
 M1 details: the body-tier score is `qlen × s / (1 + s)` with `s = −bm25` (so a body hit never
 outranks a full title hit) and has no highlight ranges; the `#` (channels) scope returns
 conversations whose title starts with `#`; result hrefs are `/agents/<id>` and `/chat/<id>`.

@@ -441,6 +441,12 @@ Pinned memory and instructions need no re-injection: they live in sections 5–1
 | `automatic` (OpenAI, DeepSeek, Google implicit) | stable order only; OpenAI gets `prompt_cache_key = {agentId}:{sha256(sections 1–9)[0..16]}`                   |
 | `none`                                          | no cache parameters                                                                                           |
 
+Per provider family (M3, X2): the breakpoints go in the namespace the brand's SDK adapter reads —
+`providerOptions.anthropic.cacheControl` for Anthropic (and the test brand `fake`, which stands in
+for it), `providerOptions.openrouter.cacheControl` for OpenRouter (honoured on its Anthropic and
+Gemini routes). An `explicit` profile on any other brand sends no marker and reports 0 breakpoints,
+since that adapter would ignore it. Under `automatic`, only OpenAI gets a cache key.
+
 Decision: BP1 gets `1h` because sections 1–9 are identical across all of an agent's conversations on
 the same machine and model, so the longer TTL is reused across conversations; Google explicit
 context caches are not created because they bill storage per hour while a conversation idles.

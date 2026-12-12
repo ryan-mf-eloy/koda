@@ -55,16 +55,16 @@ export interface RestorePlan {
   expectedSha256: string | null;
 }
 
-/** §5.13 step 4, preimage case, over the given runs (oldest first). */
+/** §5.13 step 4, preimage case, over the given runs in the order given (oldest first). */
 export function planRestore(tx: Pick<WriteTx, 'conn'>, runIds: readonly string[]): RestorePlan[] {
   const rows = tx.conn
     .prepare(
-      `select p.path, p.blob_id, p.mode, p.after_sha256, r.queue_ord, r.queued_at
+      `select p.path, p.blob_id, p.mode, p.after_sha256
          from file_preimages p
          join checkpoints c on c.id = p.checkpoint_id
-         join runs r on r.id = c.run_id
-        where c.run_id in (select value from json_each(?)) and c.status = 'ok'
-        order by r.queued_at, r.queue_ord`,
+         join json_each(?) j on j.value = c.run_id
+        where c.status = 'ok'
+        order by j.key`,
     )
     .all(JSON.stringify(runIds)) as {
     path: string;

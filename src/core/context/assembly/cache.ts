@@ -2,18 +2,49 @@ import type { ModelProfile } from '@koda/contracts/entities/model';
 import type { PromptMessage, ProviderOptions } from './prompt';
 
 /**
- * Prompt-cache placement (L07 §5.9). `explicit` (Anthropic): breakpoints BP1–BP4 as message-level
- * `providerOptions.anthropic.cacheControl` (the AI SDK applies a message-level marker to its last
- * part), BP1 with TTL `1h` when the profile lists it, at most 4 in all (the provider's maximum).
- * `automatic` (OpenAI, DeepSeek, Google implicit): stable order only; OpenAI gets
- * `promptCacheKey = {agentId}:{sha256(sections 1–9)[0..16]}`. `none`: nothing.
+ * Prompt-cache placement (L07 §5.9) per provider family (X2). `explicit`: breakpoints BP1–BP4 as
+ * message-level cache markers in the namespace the brand's SDK adapter reads (the adapter applies
+ * a message-level marker to the message's last part), BP1 with TTL `1h` when the profile lists it,
+ * at most 4 in all (the provider's maximum). `automatic` (OpenAI, DeepSeek, Google implicit):
+ * stable order only; OpenAI gets `promptCacheKey = {agentId}:{sha256(sections 1–9)[0..16]}`.
+ * `none`, or a brand whose adapter has no marker: nothing (an honest 0 breakpoints).
  *
  * m3-verify (settled, docs/testing/verify-log.md): `@ai-sdk/anthropic` 4.0.119 reads
  * `cacheControl: { type: 'ephemeral', ttl?: '5m' | '1h' }` from system messages and from the
  * message-level options of a message's last part, and drops breakpoints past 4
- * (`MAX_CACHE_BREAKPOINTS`); `@ai-sdk/openai` 4.0.133 takes `promptCacheKey` in its provider
- * options.
+ * (`MAX_CACHE_BREAKPOINTS`); `@openrouter/ai-sdk-provider` 3.1.0 reads
+ * `providerOptions.openrouter.cacheControl` the same way (system, user, assistant and tool
+ * messages) and passes it on as `cache_control`; `@ai-sdk/openai` 4.0.133 takes `promptCacheKey`
+ * in its provider options.
  */
+
+/** How a brand's adapter is told about the cache (L07 §5.9 by provider family). */
+export type CacheFamily =
+  | { kind: 'markers'; namespace: 'anthropic' | 'openrouter' }
+  | { kind: 'cache-key'; namespace: 'openai' }
+  | { kind: 'none' };
+
+/**
+ * The cache family of a brand for a profile's `promptCaching`. Markers only where the adapter
+ * reads them: Anthropic (and the test brand `fake`, which stands in for it, L28 §5.2) and
+ * OpenRouter (whose Anthropic and Gemini routes honour them). Any other brand with an `explicit`
+ * profile gets none: its SDK would ignore the options and the breakpoint count would lie.
+ */
+export function cacheFamilyOf(
+  brand: string,
+  promptCaching: ModelProfile['promptCaching'],
+): CacheFamily {
+  if (promptCaching === 'explicit') {
+    if (brand === 'anthropic' || brand === 'fake')
+      return { kind: 'markers', namespace: 'anthropic' };
+    if (brand === 'openrouter') return { kind: 'markers', namespace: 'openrouter' };
+    return { kind: 'none' };
+  }
+  if (promptCaching === 'automatic' && brand === 'openai') {
+    return { kind: 'cache-key', namespace: 'openai' };
+  }
+  return { kind: 'none' };
+}
 
 export const MAX_BREAKPOINTS = 4;
 
@@ -41,15 +72,14 @@ export function placeCache(input: {
   prefixHash: string;
 }): CacheResult {
   const messages = input.messages.map((m) => ({ ...m }) as PromptMessage);
-  const { promptCaching } = input.profile;
-  if (promptCaching === 'automatic') {
-    const providerOptions: ProviderOptions =
-      input.providerBrand === 'openai'
-        ? { openai: { promptCacheKey: `${input.agentId}:${input.prefixHash.slice(0, 16)}` } }
-        : {};
+  const family = cacheFamilyOf(input.providerBrand, input.profile.promptCaching);
+  if (family.kind === 'cache-key') {
+    const providerOptions: ProviderOptions = {
+      [family.namespace]: { promptCacheKey: `${input.agentId}:${input.prefixHash.slice(0, 16)}` },
+    };
     return { messages, providerOptions, breakpoints: 0 };
   }
-  if (promptCaching !== 'explicit') return { messages, providerOptions: {}, breakpoints: 0 };
+  if (family.kind === 'none') return { messages, providerOptions: {}, breakpoints: 0 };
 
   const long = input.profile.cacheTtls.includes('1h');
   const marks: { index: number; ttl: '5m' | '1h' }[] = [];
@@ -69,7 +99,7 @@ export function placeCache(input: {
       ...target,
       providerOptions: {
         ...target.providerOptions,
-        anthropic: { cacheControl: { type: 'ephemeral', ttl: mark.ttl } },
+        [family.namespace]: { cacheControl: { type: 'ephemeral', ttl: mark.ttl } },
       },
     } as PromptMessage;
   }

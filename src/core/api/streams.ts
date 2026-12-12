@@ -7,7 +7,7 @@ import type { StreamHandle, StreamRegistry } from './ports';
 /** `streams.ack` cursor → the numeric position the owner counts credit in. */
 export type CursorPosition = (cursor: unknown) => number | undefined;
 
-/** The feed's cursor is its `seq`; session streams map `{ sessionId, seq }` the same way (M3). */
+/** The feed's cursor is its `seq`; session streams install their own mapping (`mapCursor`). */
 export const numericPosition: CursorPosition = (cursor) =>
   typeof cursor === 'number' && Number.isInteger(cursor) && cursor >= 0 ? cursor : undefined;
 
@@ -24,7 +24,7 @@ export class CreditWindow {
   private readonly listeners = new Set<() => void>();
 
   constructor(
-    private readonly position: CursorPosition = numericPosition,
+    private position: CursorPosition = numericPosition,
     private readonly limits = {
       items: STREAM_LIMITS.bufferItems,
       bytes: STREAM_LIMITS.bufferBytes,
@@ -37,6 +37,14 @@ export class CreditWindow {
       items: Math.max(0, this.limits.items - this.unacked.length),
       bytes: Math.max(0, this.limits.bytes - this.bytes),
     };
+  }
+
+  /**
+   * The stream's owner names how its cursors map to positions (`sessions.events` acknowledges
+   * `{ sessionId, seq }`, L06 §5.2); the feed keeps the numeric default.
+   */
+  mapCursor(position: CursorPosition): void {
+    this.position = position;
   }
 
   exhausted(): boolean {

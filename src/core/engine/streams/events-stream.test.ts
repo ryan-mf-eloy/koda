@@ -193,4 +193,72 @@ describe('sessions.events (L06 §5.2)', () => {
     h.clock.advance(15_000);
     expect((await more(stream)).map((i) => i.kind)).toEqual(['heartbeat']);
   });
+
+  it('streams.ack: an acknowledged { sessionId, seq } frees the credit of the items up to it, across a clear', async () => {
+    const window = ackingCredit(6);
+    const asOf = service.messagesList({ conversationId, limit: 50 }).asOf;
+    const stream = open(asOf, window.credit);
+    const c = client();
+    c.apply(await drain(stream));
+    expect(window.unacked()).toBe(1);
+    // The client acknowledges the last cursor it applied: everything sent up to it is freed.
+    expect(window.ack(c.cursor)).toBe(true);
+    expect(window.unacked()).toBe(0);
+    // A seq restarts at a clear; positions do not, so the ack maps through the stream's marks.
+    const cleared = service.clear(conversationId, 'local-desktop').value.sessionId;
+    h.send(conversationId, 'two');
+    const items = await more(stream);
+    c.apply(items);
+    expect(items.some((i) => i.kind === 'session.switched')).toBe(true);
+    expect(c.cursor?.sessionId).toBe(cleared);
+    expect(window.unacked()).toBeGreaterThan(0);
+    expect(window.ack(c.cursor)).toBe(true);
+    expect(window.unacked()).toBe(0);
+    // An old cursor acknowledges nothing more; a malformed one is refused.
+    expect(window.ack(asOf)).toBe(true);
+    expect(window.ack(3)).toBe(false);
+  });
+
+  it('streams.ack: deltas after the last acknowledged cursor stay counted until a later cursor is acknowledged', async () => {
+    const window = ackingCredit(1_000);
+    const { runId } = h.send(conversationId, 'q');
+    const stream = open(service.messagesList({ conversationId, limit: 50 }).asOf, window.credit);
+    const c = client();
+    c.apply(await drain(stream));
+    const messageId = h.core.writer.startAgentMessage(runId, agentId);
+    c.apply(await more(stream));
+    window.ack(c.cursor);
+    const before = window.unacked();
+    h.core.writer.delta(messageId, 'text', 'hello ');
+    h.ctx.hub.flush();
+    c.apply(await more(stream));
+    expect(window.unacked()).toBeGreaterThan(before);
+    window.ack(c.cursor);
+    expect(window.unacked()).toBeGreaterThan(0);
+    h.core.writer.complete(messageId, 'complete');
+    c.apply(await more(stream));
+    window.ack(c.cursor);
+    expect(window.unacked()).toBe(0);
+  });
 });
+
+/** A credit window like `api`'s: counts sent positions, frees them on an acknowledged cursor. */
+function ackingCredit(items: number) {
+  let sent: number[] = [];
+  let map: ((cursor: unknown) => number | undefined) | undefined;
+  const credit: EventsCredit = {
+    exhausted: () => sent.length >= items,
+    sent: (position) => void sent.push(position),
+    mapCursor: (fn) => void (map = fn),
+  };
+  return {
+    credit,
+    unacked: () => sent.length,
+    ack(cursor: unknown): boolean {
+      const at = map?.(cursor);
+      if (at === undefined) return false;
+      sent = sent.filter((p) => p > at);
+      return true;
+    },
+  };
+}
