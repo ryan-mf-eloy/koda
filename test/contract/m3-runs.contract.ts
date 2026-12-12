@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
+import { RUN_FIXTURES } from '../fixtures/runs';
 import { LEGS, type ContractBackend } from './transport';
 
 /**
@@ -13,12 +14,21 @@ import { LEGS, type ContractBackend } from './transport';
  * calls (`MOCK_IMPLEMENTED`).
  */
 
-const KEYS = { agent: '01JM0CK00000000000000000N1', send: '01JM0CK00000000000000000N2' } as const;
+const KEYS = {
+  agent: '01JM0CK00000000000000000N1',
+  send: '01JM0CK00000000000000000N2',
+  toolAgent: '01JM0CK00000000000000000N3',
+  toolSend: '01JM0CK00000000000000000N4',
+} as const;
 const UNKNOWN_CONNECTION = 'prv_01JM0CK0000000000000000099';
 
-const form = (model: { providerId: string; modelId: string }): CreationForm => ({
+const form = (
+  model: { providerId: string; modelId: string },
+  name = 'Runner bot',
+  mode?: 'ask',
+): CreationForm => ({
   templateId: null,
-  name: 'Runner bot',
+  name,
   role: 'Helper',
   description: '',
   mascot: { seed: 'runner', shape: 'cloud', hue: 'moss', accessory: 'none' },
@@ -30,6 +40,18 @@ const form = (model: { providerId: string; modelId: string }): CreationForm => (
   skills: [],
   disabledSkills: [],
   knowledge: [],
+  ...(mode
+    ? {
+        permissions: {
+          mode,
+          canSendMessages: false,
+          canSpendMoney: false,
+          canDeleteFiles: false,
+          canPublish: false,
+          audience: 'only-me' as const,
+        },
+      }
+    : {}),
 });
 
 async function codeOf(call: Promise<unknown>): Promise<string> {
@@ -86,6 +108,46 @@ for (const leg of LEGS) {
       const reply = page.items.find((m) => m.author.kind === 'agent');
       expect(reply).toBeDefined();
       expect(JSON.stringify(reply?.blocks)).toContain('ok');
+    });
+
+    it('M3 exit gate: a scripted write that needs approval waits; allow-once runs it and the run completes', async (ctx) => {
+      // R125: the headless test Core answers the connection with its scripted player.
+      if (leg.name !== 'real' || !ready().model) ctx.skip();
+      const model = ready().model;
+      if (!model) return;
+      const loaded = await client().test.fakeModel.load({
+        connectionId: model.providerId,
+        script: RUN_FIXTURES.writeNeedsApproval,
+      });
+      expect(loaded.value.turns).toBe(2);
+      const agent = (
+        await client().agents.create({
+          form: form(model, 'Tool bot', 'ask'),
+          idempotencyKey: KEYS.toolAgent,
+        })
+      ).value;
+      const dm = (await client().conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
+      const sent = await client().sessions.send({
+        conversationId: dm.id,
+        text: 'please write the notes',
+        uploadIds: [],
+        delivery: 'queue',
+        idempotencyKey: KEYS.toolSend,
+      });
+      const runId = sent.value.runId;
+      const state = async () => (await client().runs.get({ id: runId })).state;
+      await expect.poll(state, { timeout: 15_000 }).toBe('waiting_approval');
+      const pending = await client().approvals.list({ state: 'pending' });
+      const approval = pending.items.find((a) => a.runId === runId);
+      expect(approval?.kind).toBe('tool');
+      if (!approval) return;
+      await client().approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+      await expect.poll(state, { timeout: 15_000 }).toBe('completed');
+      const page = await client().messages.list({ conversationId: dm.id });
+      expect(JSON.stringify(page.items)).toContain('Done: notes.md is written.');
+      const calls = await client().test.fakeModel.calls({ connectionId: model.providerId });
+      expect(calls.calls).toHaveLength(2);
+      expect(JSON.stringify(calls.calls[1])).toContain('write_file');
     });
 
     it('test.fakeModel.*: without a host fake model the hooks are not served', async (ctx) => {
