@@ -77,6 +77,11 @@ export interface NativeToolSpec<I, O> {
   maxResultTokens: number;
   concurrency: 'parallel' | 'serial';
   deferred: boolean;
+  /**
+   * The model's provider runs it inside the model call (`web_search`, R109): the definition goes
+   * to the provider as its native tool and `execute` is never called by the pipeline.
+   */
+  providerExecuted?: boolean;
   view: ToolView<I>;
   available(ctx: AvailabilityCtx): boolean;
   execute(input: I, ctx: ToolCtx): Promise<ToolResult<O>>;
@@ -118,6 +123,7 @@ export function registered<I, O>(spec: NativeToolSpec<I, O>): RegisteredTool {
       maxResultTokens: spec.maxResultTokens,
       concurrency: spec.concurrency,
       deferred: spec.deferred,
+      ...(spec.providerExecuted === true ? { providerExecuted: true } : {}),
       available: (ctx) => spec.available(ctx),
       view: viewRest,
     },
