@@ -7,6 +7,7 @@ import type { GitConfig, OsUser } from './ports';
  */
 
 const RUN_TIMEOUT_MS = 5_000;
+const GIT_HARDENING = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null'] as const;
 const MAX_OUTPUT = 64 * 1024;
 
 /** Runs `file args`; the trimmed stdout, or `null` on any failure or empty output. */
@@ -45,7 +46,10 @@ export function createGitConfig(deps: { osUser: OsUser; platform: string }): Git
     async globalUser() {
       const { homeDir } = await deps.osUser.info();
       const env = childEnv(homeDir, deps.platform);
-      const read = (key: string) => run('git', ['config', '--global', '--get', key], env);
+      // Hardened like every Koda git call (L08 §5.12; adv-m3 guardrails #6): a repository's own
+      // fsmonitor or hooks never run, wherever the Core's working directory is.
+      const read = (key: string) =>
+        run('git', [...GIT_HARDENING, 'config', '--global', '--get', key], env);
       const [name, email] = await Promise.all([read('user.name'), read('user.email')]);
       return { name, email };
     },
