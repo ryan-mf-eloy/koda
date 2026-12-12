@@ -187,6 +187,20 @@ describe('resolveCost', () => {
     expect(cost).toEqual({ costMicro: 0, costSource: 'computed', priceRule: null, tier: null });
   });
 
+  it('known zero counts (a rejected call) cost 0 even with no price rule; never unpriced (adv-m3 renderer #2)', () => {
+    expect(
+      resolveCost({ source: 'api', counts: ZERO_COUNTS, toolFees: {}, rule: () => null }),
+    ).toEqual({ costMicro: 0, costSource: 'computed', priceRule: null, tier: null });
+    expect(
+      resolveCost({
+        source: 'api',
+        counts: ZERO_COUNTS,
+        toolFees: { web_search: 1 },
+        rule: () => null,
+      }),
+    ).toMatchObject({ costMicro: null, costSource: 'none' });
+  });
+
   it('does not compute a cost from unknown counts', () => {
     const cost = resolveCost({ source: 'api', counts: null, toolFees: {}, rule: () => rule });
     expect(cost).toMatchObject({ costMicro: null, costSource: 'none' });

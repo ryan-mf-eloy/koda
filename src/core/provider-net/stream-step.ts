@@ -14,8 +14,9 @@ import type {
   UsagePurpose,
   UsageStatus,
 } from '@koda/contracts/entities/usage';
-import { KodaError, type Clock } from '../kernel';
+import { KodaError, type Clock, type Logger } from '../kernel';
 import type { SecretRedactor } from '../secrets';
+import { failureUsage } from './failure-usage';
 import { providerOptionsFor } from './one-shot';
 import type { EffortMapper, ModelTarget, ModelTargets, UsageRecorder } from './ports';
 import { sdkFailure } from './sdk-errors';
@@ -25,9 +26,8 @@ import { providerCostMicro, usageCounts } from './usage-map';
  * One native-runtime step (L05 §5.2; M3 breakdown §3 N): one `streamText` call whose tools are
  * declared **without `execute`** (L05 AC 3), so the SDK only reports the calls and Koda runs them
  * through L09 and L08. The AI SDK's URL download is refused for every URL (R115, Q16). Exactly
- * one ledger row is written per call whatever the outcome (L21 §5.1): an aborted or failed call
- * reports no usage and the ledger estimates it from the step's attribution (L21 §5.8, AC 8).
- * Retries belong to the caller (`maxRetries: 0`).
+ * one ledger row is written per call whatever the outcome (L21 §5.1); what a failed or aborted
+ * call writes is `failureUsage` (L21 §5.8, AC 8). Retries belong to the caller (`maxRetries: 0`).
  */
 
 export interface StepTool {
@@ -87,7 +87,13 @@ export interface StepStreamDeps {
   usage: UsageRecorder;
   clock: Clock;
   redactor: Pick<SecretRedactor, 'redact'>;
+  logger?: Pick<Logger, 'error'> | undefined;
 }
+
+/** `fullStream` parts that are not the vendor's: `start` is emitted before any request is made. */
+const NOT_A_RESPONSE = new Set(['start', 'error', 'abort']);
+/** The first of these is the first token (`ttftMs`). */
+const FIRST_TOKEN = new Set(['text-delta', 'reasoning-delta', 'tool-input-start', 'tool-call']);
 
 type SdkProviderOptions = NonNullable<Parameters<typeof streamText>[0]['providerOptions']>;
 /** Call- and tool-level options are JSON objects by provider (checked before they reach the SDK). */
@@ -173,10 +179,35 @@ export function createStepStream(deps: StepStreamDeps) {
       ...(providerOptionsFor(deps, target, { effort: input.effort }) ?? {}),
     };
     let recorded = false;
+    /** What the vendor said so far: its usage (`finish-step`), and whether it answered at all. */
+    const seen: { usage: UsageCounts | null; responded: boolean } = {
+      usage: null,
+      responded: false,
+    };
     const recordOnce = (row: Parameters<typeof record>[0]) => {
       recorded = true;
       return record(row);
     };
+    /**
+     * The row of a call that succeeded (adv-m3 renderer #16): a ledger failure never loses the
+     * reply. One retry without the reported usage (the ledger estimates it), else no row id.
+     */
+    const recordSuccess = (row: Parameters<typeof record>[0]): string | null => {
+      recorded = true;
+      try {
+        return record(row);
+      } catch (error) {
+        deps.logger?.error('usage row not written; retrying without usage', { error });
+        try {
+          return record({ ...row, usage: null, estimateReason: 'no-usage' });
+        } catch (again) {
+          deps.logger?.error('usage row not written', { error: again });
+          return null;
+        }
+      }
+    };
+    const recordFailure = (status: 'error' | 'aborted', errorCode: string) =>
+      recordOnce({ status, usage: failureUsage(status, seen), errorCode });
     try {
       const result = streamText({
         model: deps.languageModel(target),
@@ -191,11 +222,11 @@ export function createStepStream(deps: StepStreamDeps) {
         abortSignal: input.signal,
         experimental_download: refuseDownloads,
       });
-      let usage: UsageCounts | null = null;
       let metadata: ProviderMetadata | undefined;
       let reason: StepFinishReason = 'other';
       for await (const part of result.fullStream) {
-        firstAt ??= deps.clock.now();
+        if (!NOT_A_RESPONSE.has(part.type)) seen.responded = true;
+        if (FIRST_TOKEN.has(part.type)) firstAt ??= deps.clock.now();
         if (part.type === 'text-delta') yield { type: 'text-delta', text: part.text };
         else if (part.type === 'reasoning-delta')
           yield { type: 'reasoning-delta', text: part.text };
@@ -207,7 +238,7 @@ export function createStepStream(deps: StepStreamDeps) {
             input: part.input,
           };
         else if (part.type === 'finish-step') {
-          usage = usageCounts(part.usage, part.providerMetadata);
+          seen.usage = usageCounts(part.usage, part.providerMetadata);
           metadata = part.providerMetadata;
           reason = FINISH.has(part.finishReason as StepFinishReason)
             ? (part.finishReason as StepFinishReason)
@@ -215,9 +246,10 @@ export function createStepStream(deps: StepStreamDeps) {
         } else if (part.type === 'error') throw part.error;
         else if (part.type === 'abort') throw new KodaError('rpc.cancelled');
       }
+      const usage = seen.usage;
       const cost = providerCostMicro(metadata);
       // A stream that ended with an `error` finish is a failed call in the ledger (adv-m3 #8).
-      const usageEventId = recordOnce({
+      const usageEventId = recordSuccess({
         status: reason === 'error' ? 'error' : 'ok',
         usage,
         ...(reason === 'error' ? { errorCode: 'provider.bad_response' } : {}),
@@ -229,14 +261,14 @@ export function createStepStream(deps: StepStreamDeps) {
       if (recorded) throw error;
       const failure = sdkFailure(error, deps.redactor, deps.clock.now(), input.signal);
       const mapped = failure.error;
-      const status: UsageStatus = mapped.code === 'rpc.cancelled' ? 'aborted' : 'error';
-      // No usage came back: the ledger estimates an aborted stream from the step (L21 AC 8).
-      const usageEventId = recordOnce({ status, usage: null, errorCode: mapped.code });
+      const status: Extract<UsageStatus, 'error' | 'aborted'> =
+        mapped.code === 'rpc.cancelled' ? 'aborted' : 'error';
+      const usageEventId = recordFailure(status, mapped.code);
       yield { type: 'failed', usageEventId, retryAfterMs: failure.retryAfterMs ?? null };
       throw mapped;
     } finally {
       // The consumer stopped reading (a steer cut the stream): the call was aborted.
-      if (!recorded) recordOnce({ status: 'aborted', usage: null, errorCode: 'rpc.cancelled' });
+      if (!recorded) recordFailure('aborted', 'rpc.cancelled');
     }
   };
 }

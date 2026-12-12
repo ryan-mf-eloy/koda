@@ -12,6 +12,7 @@ import type {
   ProviderOptionsFragment,
   UsageRecorder,
 } from './ports';
+import { failureUsage } from './failure-usage';
 import { sdkFailure } from './sdk-errors';
 import { providerCostMicro, usageCounts } from './usage-map';
 
@@ -115,9 +116,15 @@ export async function runOneShot(
     });
   } catch (error) {
     const { error: mapped } = sdkFailure(error, deps.redactor, deps.clock.now(), input.signal);
-    const status: UsageStatus = mapped.code === 'rpc.cancelled' ? 'aborted' : 'error';
-    // A failed call returned no usage; vendors do not bill a rejected request (L21 §5.8).
-    finish({ status, usage: {}, errorCode: mapped.code });
+    const status: Extract<UsageStatus, 'error' | 'aborted'> =
+      mapped.code === 'rpc.cancelled' ? 'aborted' : 'error';
+    // L21 §5.8 with the streamed step's rule: a rejected call (no response) is billed nothing; an
+    // aborted one (a timeout, a cancel) is estimated, else unknown, never a computed 0.
+    finish({
+      status,
+      usage: failureUsage(status, { usage: null, responded: false }),
+      errorCode: mapped.code,
+    });
     throw mapped;
   }
 

@@ -661,9 +661,12 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
   });
 
   it('one driver per run: a second start and an answer that returns the run to `running` while it is driven add no model call', async () => {
-    const s = setup([{ calls: [{ name: 'read_file', args: { path: '.env' } }] }, { text: ['ok'] }], {
-      holdTools: true,
-    });
+    const s = setup(
+      [{ calls: [{ name: 'read_file', args: { path: '.env' } }] }, { text: ['ok'] }],
+      {
+        holdTools: true,
+      },
+    );
     const sent = s.h.send(s.conversationId, 'read it');
     const first = s.driver.start(sent.runId);
     const second = s.driver.start(sent.runId);
