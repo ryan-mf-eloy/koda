@@ -286,3 +286,74 @@ describe('mock Core simulator: fixtures', () => {
     expect(SETTLE_MS).toBe(2_400);
   });
 });
+
+describe('mock Core simulator: the idle workers of the web demo (status bar, L22 §3.2)', () => {
+  it('reports the agents the data marks as busy as running, with a run id and a start', async () => {
+    const mock = core();
+    const snapshot = await mock.client.status.snapshot({});
+    // Two fixture agents are busy by nature (working, thinking): the demo is lively as before.
+    expect(snapshot.runningAgents).toBe(2);
+    expect(snapshot.running).toHaveLength(2);
+    for (const row of snapshot.running) {
+      expect(Date.parse(row.startedAt)).toBeLessThan(Date.now() + 1);
+      expect(row.conversationId).toMatch(/^cnv_/);
+    }
+  });
+
+  it('an empty workspace has no worker', async () => {
+    const mock = core('live=off&seed=empty');
+    expect((await mock.client.status.snapshot({})).runningAgents).toBe(0);
+  });
+
+  it('a real run of the agent replaces its idle row instead of counting twice', async () => {
+    const mock = core();
+    const before = await mock.client.status.snapshot({});
+    const nova = before.running.map((row) => row.agentId);
+    await send(mock, 'fixture:longReply');
+    await vi.advanceTimersByTimeAsync(3_000);
+    const after = await mock.client.status.snapshot({});
+    expect(after.runningAgents).toBe(new Set([...nova, fixtureId('agt', 'nova')]).size);
+    expect(after.running.filter((row) => row.agentId === fixtureId('agt', 'nova'))).toHaveLength(1);
+  });
+
+  it('runs.stop rests an idle worker, and runs.retry (the Undo) sends it back to work', async () => {
+    const mock = core();
+    const before = await mock.client.status.snapshot({});
+    const row = before.running[0];
+    if (!row) throw new Error('no worker');
+    await mock.client.runs.stop({ runId: row.runId });
+    const stopped = await mock.client.status.snapshot({});
+    expect(stopped.running.some((item) => item.runId === row.runId)).toBe(false);
+    expect(stopped.runningAgents).toBe(before.runningAgents - 1);
+    await mock.client.runs.retry({ runId: row.runId });
+    // The live state is coalesced to one item per 250 ms.
+    await vi.advanceTimersByTimeAsync(300);
+    const resumed = await mock.client.status.snapshot({});
+    expect(resumed.running.some((item) => item.runId === row.runId)).toBe(true);
+  });
+
+  it('status.watch patches the running list when a worker stops', async () => {
+    const mock = core();
+    const row = (await mock.client.status.snapshot({})).running[0];
+    if (!row) throw new Error('no worker');
+    const items = await collect(
+      (signal) => mock.client.status.watch({}, { signal }),
+      3_000,
+      async () => {
+        await mock.client.runs.stop({ runId: row.runId });
+      },
+    );
+    const patched = items.flatMap((item) => ('patch' in item ? [item.patch] : []));
+    expect(patched.some((patch) => patch.runningAgents === 1)).toBe(true);
+  });
+
+  it('the idle simulator leaves a stopped worker alone while it rests', async () => {
+    const mock = core('live=on');
+    const row = (await mock.client.status.snapshot({})).running[0];
+    if (!row) throw new Error('no worker');
+    await mock.client.runs.stop({ runId: row.runId });
+    await vi.advanceTimersByTimeAsync(60_000);
+    const snapshot = await mock.client.status.snapshot({});
+    expect(snapshot.running.some((item) => item.runId === row.runId)).toBe(false);
+  });
+});

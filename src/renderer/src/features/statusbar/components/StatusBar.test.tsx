@@ -66,15 +66,15 @@ describe('the status bar on status.watch (L22 §3.2, §9)', () => {
     await mount();
     await send('fixture:longReply');
     await advance(3_000);
-    const agents = await screen.findByRole('button', { name: /1 running/ });
-    fireEvent.click(agents);
-    const stop = await screen.findByRole('button', { name: 'Stop' });
-    fireEvent.click(stop);
+    // The web demo's idle workers (two) and Nova's real run: Nova counts once.
+    fireEvent.click(await screen.findByRole('button', { name: /running/ }));
+    // The list is oldest first: the real run is the last row.
+    const stops = await screen.findAllByRole('button', { name: 'Stop' });
+    expect(stops).toHaveLength(2);
+    fireEvent.click(stops[stops.length - 1] as HTMLElement);
     await advance(500);
     expect(harness.callsTo('runs.stop')).toHaveLength(1);
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: /0 running/ })).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Stop' })).toHaveLength(1));
   });
 
   it('keeps Undo after Stop as the honest equivalent: the stopped run runs again (runs.retry)', async () => {
@@ -83,7 +83,8 @@ describe('the status bar on status.watch (L22 §3.2, §9)', () => {
     await send('fixture:longReply');
     await advance(3_000);
     fireEvent.click(await screen.findByRole('button', { name: /running/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+    const stops = await screen.findAllByRole('button', { name: 'Stop' });
+    fireEvent.click(stops[stops.length - 1] as HTMLElement);
     await advance(500);
     // Stopping is immediate and final: nothing waits for the toast.
     expect(harness.callsTo('runs.stop')).toHaveLength(1);
@@ -93,7 +94,13 @@ describe('the status bar on status.watch (L22 §3.2, §9)', () => {
     act(() => action?.onClick());
     await advance(500);
     expect(harness.callsTo('runs.retry')).toHaveLength(1);
-    expect(await screen.findByRole('button', { name: 'Stop' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Stop' })).toHaveLength(2));
+  });
+
+  it('shows the demo workers on the web build and none on an empty workspace (L30 §5.2)', async () => {
+    await mount('live=off');
+    fireEvent.click(await screen.findByRole('button', { name: /running/ }));
+    expect(await screen.findAllByRole('button', { name: 'Stop' })).toHaveLength(2);
   });
 
   it('lists what needs you from needsYou.list (an approval) and its count', async () => {

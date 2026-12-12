@@ -2,6 +2,7 @@ import type { StatusSnapshotEntity } from '@koda/contracts/entities/status';
 import { statusSnapshot as fixture } from '../../../mocks/workspace';
 import type { MockKernel } from '../kernel';
 import type { MockSeedName } from '../seed';
+import type { MockAmbient } from './ambient';
 import type { MockApprovals } from './approvals';
 import type { MockRuns } from './runs';
 import type { MockUsage } from './usage';
@@ -10,6 +11,7 @@ export interface StatusDeps {
   kernel: MockKernel;
   runs: MockRuns;
   approvals: MockApprovals;
+  ambient: MockAmbient;
   usage: MockUsage;
   version: string;
 }
@@ -88,9 +90,9 @@ export class MockStatus {
   }
 
   snapshot(): StatusSnapshotEntity {
-    const { kernel, runs, approvals, usage } = this.deps;
+    const { kernel, runs, approvals, ambient, usage } = this.deps;
     const active = runs.active().filter((run) => run.state !== 'queued' && run.startedAt);
-    const running = active.map((run) => ({
+    const real = active.map((run) => ({
       agentId: run.agentId,
       runId: run.id,
       sessionId: run.sessionId,
@@ -98,12 +100,16 @@ export class MockStatus {
       startedAt: run.startedAt ?? run.queuedAt,
       activity: { key: 'agent.activity.tool', params: { tool: run.runtime } },
     }));
+    // The web demo's idle workers count too, as the agents of the old simulator did.
+    const running = [...real, ...ambient.running()];
     const today = usage.today();
     const { todayTokens, todayCostUsd, ...facts } = this.base;
     return {
       runningAgents: new Set(running.map((row) => row.agentId)).size,
       running,
-      needsYou: approvals.list().filter((row) => row.state === 'pending').length,
+      needsYou:
+        approvals.list().filter((row) => row.state === 'pending').length +
+        ambient.needsYou().length,
       todayTokens: todayTokens + today.tokens,
       // A seeded workspace carries the fixture day's money; an empty one reads usage.today.
       todayCostUsd:
