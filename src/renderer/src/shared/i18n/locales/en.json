@@ -356,7 +356,10 @@
     "approval_expired": "{{agent}}'s request expired before anyone answered"
   },
   "approvals": {
-    "rule_not_saved_vault_locked": "Rule not saved: the vault is locked. This time only."
+    "rule_not_saved_vault_locked": "Rule not saved: the vault is locked. This time only.",
+    "detail": {
+      "target": "Target"
+    }
   },
   "guardrails": {
     "unsandboxed": {

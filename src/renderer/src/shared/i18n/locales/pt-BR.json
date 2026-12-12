@@ -356,7 +356,10 @@
     "approval_expired": "O pedido de {{agent}} expirou antes de alguém responder"
   },
   "approvals": {
-    "rule_not_saved_vault_locked": "Regra não salva: o cofre está trancado. Só desta vez."
+    "rule_not_saved_vault_locked": "Regra não salva: o cofre está trancado. Só desta vez.",
+    "detail": {
+      "target": "Alvo"
+    }
   },
   "guardrails": {
     "unsandboxed": {

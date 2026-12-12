@@ -24,11 +24,26 @@ import { secretHandlers } from './handlers/secrets';
 import { secretRevealHandlers } from './handlers/secrets-reveal';
 import { shortcutHandlers } from './handlers/shortcuts';
 import { vaultHandlers } from './handlers/vault';
-import { newIdentity, systemHandlers, type MockIdentity } from './handlers/system';
+import {
+  newIdentity,
+  systemHandlers,
+  type MockIdentity,
+  MOCK_CORE_VERSION,
+} from './handlers/system';
+import { approvalHandlers } from './handlers/approvals';
+import { guardrailHandlers } from './handlers/guardrails';
+import { liveHandlers } from './handlers/live';
+import { messageHandlers } from './handlers/messages';
+import { runHandlers } from './handlers/runs';
+import { sessionHandlers } from './handlers/sessions';
+import { statusHandlers } from './handlers/status';
+import { toolHandlers } from './handlers/tools';
+import { usageHandlers } from './handlers/usage';
 import type { MockHandlers } from './handlers/types';
 import { MockKernel } from './kernel';
 import { parseMockParams, type MockParams } from './params';
 import { buildSeed } from './seed';
+import { MockSimulator } from './simulator';
 import { MockState } from './state';
 
 export { MOCK_IMPLEMENTED, MOCK_PATHS, mockCapabilities, type MockPath } from './implemented';
@@ -66,6 +81,10 @@ export interface MockCore {
   feed: MockFeed;
   params: MockParams;
   identity: MockIdentity;
+  /** The M3 simulator: sessions, scripted runs, approvals, live facts, status (L30 §5.2). */
+  sim: MockSimulator;
+  /** Stops the simulator's timers (tests; a page load simply ends). */
+  dispose(): void;
   /** `KODA_MOCK_CORE_SENTINEL`: held by every mock Core, so a bundle with the mock has the string. */
   sentinel: string;
 }
@@ -84,6 +103,14 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
   if (params.vault) state.vault = { state: params.vault, method: null };
   const feed = new MockFeed(kernel);
   const identity = newIdentity(options.instance ?? 1);
+  const sim = new MockSimulator({
+    kernel,
+    state,
+    seed: params.seed,
+    live: params.live,
+    version: MOCK_CORE_VERSION,
+    instance: options.instance ?? 1,
+  });
   const handlers: MockHandlers = {
     ...systemHandlers(identity),
     ...settingsHandlers,
@@ -102,16 +129,37 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...providerConnectionHandlers,
     ...providerTestHandlers,
     ...providerModelHandlers,
+    ...sessionHandlers,
+    ...messageHandlers,
+    ...runHandlers,
+    ...toolHandlers,
+    ...approvalHandlers,
+    ...guardrailHandlers,
+    ...statusHandlers,
+    ...liveHandlers,
+    ...usageHandlers,
   };
   const client = createMockClient({
     handlers,
-    context: { kernel, state, feed },
+    context: { kernel, state, feed, sim },
     timers,
     latencyMs: params.latencyMs,
     failPaths: params.failPaths,
     ...(options.onCall ? { onCall: options.onCall } : {}),
   });
-  return { client, kernel, state, feed, params, identity, sentinel: mockCoreMarker.sentinel };
+  // The idle activity loop runs only under `?live=on` (L30 §5.2, AC 18).
+  sim.start();
+  return {
+    client,
+    kernel,
+    state,
+    feed,
+    params,
+    identity,
+    sim,
+    dispose: () => sim.dispose(),
+    sentinel: mockCoreMarker.sentinel,
+  };
 }
 
 /**
@@ -122,6 +170,12 @@ export function createMockTransport(options: MockCoreOptions = {}): Transport & 
   const core = createMockCore(options);
   const events = new Emitter<LinkEvent>();
   const open = !core.params.failCore;
+  // The idle loop rests while the window is hidden, as the renderer simulator did.
+  const syncHidden = () => core.sim.setHidden(document.hidden);
+  if (typeof document !== 'undefined') {
+    syncHidden();
+    document.addEventListener('visibilitychange', syncHidden);
+  }
   return {
     kind: 'mock',
     client: core.client,
@@ -134,6 +188,11 @@ export function createMockTransport(options: MockCoreOptions = {}): Transport & 
     },
     isOpen: () => open,
     reconnect: () => undefined,
-    dispose: () => undefined,
+    dispose: () => {
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', syncHidden);
+      }
+      core.dispose();
+    },
   };
 }
