@@ -733,7 +733,12 @@ private or loopback address stays blocked by the SSRF guard. Such fetches do not
 
 At M3 `web_fetch` converts HTML with turndown alone (its DOM-less parser; script, style and embedded
 content dropped) and has no PDF text extraction: a PDF is `tool.unsupported_content` like other
-binary content until unpdf and defuddle are added. The provider runs `web_search` inside the model
+binary content until unpdf and defuddle are added. The conversion is bounded work (adv-m3 tools #7): the
+converters see at most the first 2 MiB of the decoded page; comments and dropped elements are
+removed by a linear scanner (an element never closed drops the rest, as a browser would), text and
+title extraction are linear scanners, and turndown — quadratic on deeply nested markup — runs under
+a 1 s hard limit (a `node:vm` timeout), past which the page is returned as plain text. Measured on
+10 MiB hostile inputs: scanner ≤ 0.4 s, text ≤ 0.12 s, Markdown ≤ 1.2 s. The provider runs `web_search` inside the model
 call; the engine passes the provider's result to `recordSearch` (`core/tools/web`), which keeps only
 `http(s)` URLs, shapes `{ results }` and records them in `run_urls` before the model sees them. The
 URL in `run_urls` is redacted and stripped of userinfo; the key is the hash of the normalised URL.
