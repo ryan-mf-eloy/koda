@@ -25,7 +25,7 @@ const form = (model: { providerId: string; modelId: string }): CreationForm => (
   providerId: model.providerId,
   modelId: model.modelId,
   effort: 'medium',
-  instructions: 'Answer briefly.',
+  instructions: 'Answer every question briefly and plainly, in one or two sentences.',
   tools: [],
   skills: [],
   disabledSkills: [],
