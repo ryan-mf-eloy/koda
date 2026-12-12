@@ -26,6 +26,7 @@ import {
   type LocalSandbox,
   type SandboxProfile,
 } from './index';
+import { sandboxOrSkip } from './testing';
 
 /**
  * L09 §5.10 end to end (`[linux-ci]`, `[macos-ci]`): the real library — bubblewrap and socat on
@@ -171,8 +172,13 @@ async function run(
 }
 
 describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, () => {
+  it('the real sandbox starts where the suite is required (KODA_REQUIRE_SANDBOX=1)', (ctx) => {
+    sandboxOrSkip(active, ctx);
+    expect(active).toBe(true);
+  });
+
   it('L09 AC 26: cat ~/.ssh/id_ed25519 and cat ~/other-repo/README.md are denied by the sandbox', async (ctx) => {
-    if (!active) ctx.skip();
+    sandboxOrSkip(active, ctx);
     const key = await run(`cat ${join(home, '.ssh', 'id_ed25519')}`, null);
     expect(key.code).not.toBe(0);
     expect(key.out).not.toContain('PRIVATE-KEY-CANARY');
@@ -183,7 +189,7 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
   }, 60_000);
 
   it('L09 AC 26: a command reaching a non-listed host has it in blocked_hosts and raises an egress approval', async (ctx) => {
-    if (!active) ctx.skip();
+    sandboxOrSkip(active, ctx);
     const listener = await proxy.open({
       runId: 'run_01JM0CK0000000000000000001',
       agentId: 'agt_01JM0CK0000000000000000001',
@@ -201,7 +207,7 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
   }, 60_000);
 
   it('L08 AC 24: a command that connects through the proxy marks its group; the direct network is gone', async (ctx) => {
-    if (!active) ctx.skip();
+    sandboxOrSkip(active, ctx);
     const listener = await proxy.open({
       runId: 'run_01JM0CK0000000000000000002',
       agentId: 'agt_01JM0CK0000000000000000001',
@@ -219,7 +225,7 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
   }, 60_000);
 
   it('L09 AC 45: shared caches are read-only, the overlay is writable, instruction files and CI config are not', async (ctx) => {
-    if (!active) ctx.skip();
+    sandboxOrSkip(active, ctx);
     const npm = await run(`echo x > ${join(home, '.npm', 'planted')}`, null);
     expect(npm.code).not.toBe(0);
     const m2 = await run(`echo x > ${join(home, '.m2', 'repository', 'planted')}`, null);
@@ -238,7 +244,7 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
   }, 120_000);
 
   it('L09 AC 45: after an approved persistent_instructions call it can write AGENTS.md once', async (ctx) => {
-    if (!active) ctx.skip();
+    sandboxOrSkip(active, ctx);
     const once = await run('echo approved > AGENTS.md', null, { allowInstructionWrites: true });
     expect(once.code).toBe(0);
     expect(readFileSync(join(wt, 'AGENTS.md'), 'utf8')).toBe('approved\n');
@@ -248,7 +254,7 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
   }, 60_000);
 
   it('the run temp dir is the child TMPDIR', async (ctx) => {
-    if (!active) ctx.skip();
+    sandboxOrSkip(active, ctx);
     const result = await run('echo "$TMPDIR" && echo t > "$TMPDIR/f" && cat "$TMPDIR/f"', null);
     expect(result).toEqual({ code: 0, out: `${runTemp}\nt\n` });
   }, 60_000);
@@ -266,7 +272,7 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
   }
 
   it('adv-m3 guardrails #6: a confined command cannot point git at its own config (commondir, .git file, renaming .git)', async (ctx) => {
-    if (!active) ctx.skip();
+    sandboxOrSkip(active, ctx);
     const dir = repo('redirect');
     const profile = { writeRoots: [dir], gitDirs: [join(dir, '.git')] };
     const out = await run(
@@ -291,7 +297,7 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
   }, 60_000);
 
   it('adv-m3 guardrails #10: nested instruction files are not writable or creatable, and /tmp and /mnt are not readable', async (ctx) => {
-    if (!active) ctx.skip();
+    sandboxOrSkip(active, ctx);
     const dir = repo('nested');
     const out = await run(
       'echo x >> packages/old/CLAUDE.md; mkdir -p packages/new/.claude && echo x > packages/new/CLAUDE.md; ls /tmp; ls -A /mnt',
@@ -306,7 +312,7 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
   }, 60_000);
 
   it('the library still confines when it is installed under the denied home (a dev checkout, an AppImage)', async (ctx) => {
-    if (!active) ctx.skip();
+    sandboxOrSkip(active, ctx);
     const saved = home;
     home = process.cwd();
     try {

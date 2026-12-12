@@ -83,3 +83,16 @@ export function fakeCovered(db: { write<T>(fn: (tx: WriteTx) => T): T }): Covere
   };
   return state;
 }
+
+/**
+ * Where the real-sandbox suites must run (L09 §10 `[linux-ci]`, `[macos-ci]`; adv-m3 guardrails
+ * #18): with `KODA_REQUIRE_SANDBOX=1` (set by the Linux and macOS CI jobs) a sandbox that does not
+ * start fails the test instead of skipping it, so the criteria cannot pass vacuously.
+ */
+export function sandboxOrSkip(active: boolean, ctx: { skip(): void }, why = 'sandbox not active') {
+  if (active) return;
+  if (process.env['KODA_REQUIRE_SANDBOX'] === '1') {
+    throw new Error(`KODA_REQUIRE_SANDBOX=1 but the real sandbox cannot run here: ${why}`);
+  }
+  ctx.skip();
+}
