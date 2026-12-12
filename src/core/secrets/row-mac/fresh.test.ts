@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
-import { canonicalRow, keyOf, macColumnOf } from '../covered-rows';
+import { canonicalRow, derivedSelect, keyOf, macColumnOf } from '../covered-rows';
 import type { Secrets } from '../create-secrets';
 import { boot, insertAgent, insertRule, seedBootFacts, setUp, signedWrite } from './test-harness';
 import type { Row } from './types';
@@ -121,7 +121,9 @@ function stored(table: string, key: string): Row {
   const entry = s.coveredRows.get(table);
   if (!entry) throw new Error(table);
   const row = t.db.conn
-    .prepare(`select * from ${table} where ${entry.key[0] ?? 'id'} = ?`)
+    .prepare(
+      `select t.*${derivedSelect(entry)} from ${table} t where t.${entry.key[0] ?? 'id'} = ?`,
+    )
     .get(key) as Row | undefined;
   if (!row) throw new Error(`${table} ${key} missing`);
   return row;
@@ -236,5 +238,39 @@ describe('covered rows are verified at each read (adv-m3 tools #2)', () => {
       { table: 'budgets', id: c.key, cause: 'replayed' },
     ]);
     expect(verified(c.table, c.key)).toBe(true);
+  });
+
+  it('adv-m3 tools #13: an extra folder inserted, or the output-folder restriction lifted, after signing grants nothing', async () => {
+    insertAgent(t.db, 'agt_2');
+    await ownerWrite('agents', 'agt_2', { perm_mode: 'ask' });
+    expect(decided('agents', 'agt_2')).toMatchObject({
+      extra_dirs: '[]',
+      restrict_to_output_dir: 1,
+    });
+    t.db.conn
+      .prepare(
+        "insert into agent_extra_dirs (agent_id, path, access, added_at) values ('agt_2', '/', 'write', 0)",
+      )
+      .run();
+    t.db.conn.prepare("update agents set restrict_to_output_dir = 0 where id = 'agt_2'").run();
+    expect(verified('agents', 'agt_2')).toBe(false);
+    expect(decided('agents', 'agt_2')).toMatchObject({
+      extra_dirs: '[]',
+      restrict_to_output_dir: 1,
+    });
+    // The load resets it: the inserted folder row is removed, the restriction restored.
+    await s.rowMac.load();
+    expect(
+      t.db.conn
+        .prepare("select count(*) from agent_extra_dirs where agent_id = 'agt_2'")
+        .pluck()
+        .get(),
+    ).toBe(0);
+    expect(
+      t.db.conn
+        .prepare("select restrict_to_output_dir from agents where id = 'agt_2'")
+        .pluck()
+        .get(),
+    ).toBe(1);
   });
 });

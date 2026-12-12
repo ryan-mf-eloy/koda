@@ -1,3 +1,4 @@
+import type Database from 'better-sqlite3';
 import type {
   CoveredEntryShape,
   CoveredResetAction,
@@ -40,6 +41,18 @@ export interface CoveredEntry extends CoveredEntryShape<Row> {
   absentIsDefault?: boolean;
   /** `guardrail_state`: holds the epoch and `row_versions`; verified first, never in them. */
   role?: 'state';
+  /**
+   * Covered values that live in another table (`agents.extra_dirs` = the agent's
+   * `agent_extra_dirs` rows; adv-m3 tools #13): read with the row through `select` (a SQL
+   * expression over the covered table's row) and written back by `write` (a reset, a merge).
+   */
+  derived?: Readonly<Record<string, DerivedColumn>>;
+}
+
+export interface DerivedColumn {
+  /** A scalar SQL expression evaluated per row of the covered table (named `t`). */
+  select: string;
+  write(conn: Database.Database, key: string, value: CoveredValue): void;
 }
 
 /** `row_versions`: per covered table, `{ key: ver }` of every live signed row. */

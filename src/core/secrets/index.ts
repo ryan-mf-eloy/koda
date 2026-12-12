@@ -30,6 +30,7 @@ export type { Vault } from './vault';
 export {
   createCoveredRows,
   canonicalRow,
+  derivedSelect,
   keyOf,
   narrowerOf,
   tablesWithMac,

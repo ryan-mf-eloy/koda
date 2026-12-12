@@ -79,8 +79,14 @@ Indexes: `ux_agents_name_key` (partial), `ix_agents_state_sort (state, sort_key)
 **Covered columns and their defaults** (the `COVERED_ROWS` entry `agents` of L03 §5.14, kind
 `default`, key `id`; L03 §5.14 lifecycle). `perm_mac` covers `perm_mode` (`ask`),
 `perm_send`, `perm_spend`, `perm_delete`, `perm_publish` (0), `perm_audience` (`only-me`),
-`external_memory` (`off`), `external_knowledge` (0), `external_runtime_acks` (`[]`) and
-`fallback_allow_crossing` (0). Rules (R74,
+`external_memory` (`off`), `external_knowledge` (0), `external_runtime_acks` (`[]`),
+`fallback_allow_crossing` (0), and the file scope the row grants (adv-m3 tools #13):
+`restrict_to_output_dir` (1; 1 is the narrower) and `extra_dirs` (`[]`), the agent's
+`agent_extra_dirs` rows as one derived value `[{ path, access }]` ordered by path (narrower: the
+folders in both, each with the lesser access). An extra folder added or an access raised, or the
+restriction lifted, while the vault is locked fails `vault.locked`; removing a folder while locked
+goes to the overlay. A database signed before this rule changed the canonical bytes fails its
+agents' MACs once (development databases only; L03 §5.14 legacy note). Rules (R74,
 core4#1, #2; L03 §5.14 owns the mechanism):
 
 - **Never signed as found.** At unlock, a row whose `perm_mac` is `unsigned`, or whose MAC fails,

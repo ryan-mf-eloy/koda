@@ -1,3 +1,4 @@
+import type Database from 'better-sqlite3';
 import { TOOL_CLASSES } from '@koda/contracts/entities/tool';
 import { SETTINGS_REGISTRY, isSettingKey } from '@koda/contracts/settings';
 import { narrowerList, narrowerSetting } from './sets';
@@ -12,6 +13,84 @@ import { byOrder, defaultEntry, fewerEntries, grantEntry } from './helpers';
 
 const lowerFlag = byOrder([0, 1]);
 
+interface Dir {
+  path: string;
+  access: 'read' | 'write';
+}
+
+function dirList(value: CoveredValue): Dir[] | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return null;
+    const out: Dir[] = [];
+    for (const d of parsed) {
+      if (typeof d !== 'object' || d === null) return null;
+      const { path, access } = d as { path?: unknown; access?: unknown };
+      if (typeof path !== 'string' || (access !== 'read' && access !== 'write')) return null;
+      out.push({ path, access });
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The narrower of two extra-folder lists (adv-m3 tools #13): only folders in both, each with the
+ * lesser access (`read` before `write`); a malformed list never wins.
+ */
+export function narrowerDirs(a: CoveredValue, b: CoveredValue): CoveredValue {
+  const la = dirList(a);
+  const lb = dirList(b);
+  if (lb === null) return a;
+  if (la === null) return b;
+  const inB = new Map(lb.map((d) => [d.path, d.access]));
+  const kept = la
+    .filter((d) => inB.has(d.path))
+    .map((d) => ({
+      path: d.path,
+      access: d.access === 'read' || inB.get(d.path) === 'read' ? 'read' : 'write',
+    }))
+    .sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));
+  const text = JSON.stringify(kept);
+  if (dirList(a)?.length === kept.length && JSON.stringify(sortDirs(la)) === text) return a;
+  if (dirList(b)?.length === kept.length && JSON.stringify(sortDirs(lb)) === text) return b;
+  return text;
+}
+
+const sortDirs = (list: Dir[]) =>
+  [...list]
+    .map((d) => ({ path: d.path, access: d.access }))
+    .sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));
+
+/**
+ * `agents.extra_dirs`: the agent's `agent_extra_dirs` rows as one covered value, ordered by path
+ * (L10 §2; adv-m3 tools #13). A reset or merge writes the narrowed list back.
+ */
+const extraDirsColumn = {
+  select: `select coalesce(json_group_array(json_object('path', d.path, 'access', d.access)), '[]')
+    from (select path, access from agent_extra_dirs where agent_id = t.id order by path) d`,
+  write(conn: Database.Database, key: string, value: CoveredValue) {
+    const keep = new Map((dirList(value) ?? []).map((d) => [d.path, d.access]));
+    const rows = conn
+      .prepare('select path, access from agent_extra_dirs where agent_id = ?')
+      .all(key) as Dir[];
+    for (const row of rows) {
+      const access = keep.get(row.path);
+      if (access === undefined) {
+        conn
+          .prepare('delete from agent_extra_dirs where agent_id = ? and path = ?')
+          .run(key, row.path);
+      } else if (access !== row.access) {
+        conn
+          .prepare('update agent_extra_dirs set access = ? where agent_id = ? and path = ?')
+          .run(access, key, row.path);
+      }
+    }
+  },
+};
+
 export const trustedFoldersEntry: CoveredEntry = grantEntry({
   table: 'trusted_folders',
   owner: 'L03 §5.13',
@@ -22,6 +101,9 @@ export const trustedFoldersEntry: CoveredEntry = grantEntry({
 
 /** L10 §2 "Covered columns and their defaults". */
 export const AGENT_DEFAULTS: Row = {
+  // adv-m3 tools #13: the file scope an agent row grants is covered too.
+  restrict_to_output_dir: 1,
+  extra_dirs: '[]',
   perm_mode: 'ask',
   perm_send: 0,
   perm_spend: 0,
@@ -41,8 +123,13 @@ export const agentsEntry: CoveredEntry = defaultEntry({
   columns: Object.keys(AGENT_DEFAULTS),
   macColumn: 'perm_mac',
   defaults: AGENT_DEFAULTS,
+  derived: { extra_dirs: extraDirsColumn },
   narrower(column, a, b) {
     switch (column) {
+      case 'restrict_to_output_dir':
+        return byOrder([1, 0])(a, b);
+      case 'extra_dirs':
+        return narrowerDirs(a, b);
       case 'perm_mode':
         return byOrder(['plan', 'ask', 'auto-edit', 'full-access'])(a, b);
       case 'perm_audience':

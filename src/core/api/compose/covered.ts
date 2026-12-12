@@ -4,6 +4,7 @@ import type { WriteTx } from '../../db';
 import { KodaError, isKodaError } from '../../kernel';
 import {
   canonicalRow,
+  derivedSelect,
   keyOf,
   type CoveredChange,
   type CoveredEntry,
@@ -122,9 +123,13 @@ export function createCoveredSigning(deps: {
   const { registry, vault } = deps;
   const macColumn = (entry: CoveredEntry) => entry.macColumn ?? 'mac';
   const keyColumn = (entry: CoveredEntry) => entry.key[0] ?? 'id';
+  // Derived covered values (`agents.extra_dirs`) are read with the row (adv-m3 tools #13).
   const readRow = (conn: WriteTx['conn'], entry: CoveredEntry, key: string): Row | undefined =>
-    conn.prepare(`select * from ${entry.table} where ${keyColumn(entry)} = ?`).get(key) as
-      Row | undefined;
+    conn
+      .prepare(
+        `select t.*${derivedSelect(entry)} from ${entry.table} t where t.${keyColumn(entry)} = ?`,
+      )
+      .get(key) as Row | undefined;
   const rowOf = (entry: CoveredEntry, key: string, values: Readonly<Record<string, unknown>>) => {
     const row: Row = { [keyColumn(entry)]: key };
     for (const [column, value] of Object.entries(values)) row[column] = asValue(value);
