@@ -1221,7 +1221,10 @@ conversations that agent leads, so an `agents` feed row (a rename) re-reads them
    about to become); row 34 says `false`; a graceful quit (row 32) forecasts it from
    `runs.autoResume`, the kill switch, `recovery_count = 0` and the run's calls. When this step
    does not re-queue a run announced with `true`, it records `run.interrupted` again with
-   `autoResume: false` (no state change), so the inbox item of L25 §5.2 appears then.
+   `autoResume: false` (no state change), so the inbox item of L25 §5.2 appears then. A graceful
+   quit's run whose last `run.interrupted` still says `autoResume: true` stays a candidate at a
+   later boot (an earlier `boot_id`, `recovery_count = 0`) when the boot after the quit died before
+   this step ran: it is neither stranded nor left without its inbox item (adv-m3 engine #15).
 8. Re-evaluate `held` runs; then start the scheduler. The re-evaluation is the scheduler's first
    pass, which runs once every module is composed (it dispatches what step 7 re-queued).
 

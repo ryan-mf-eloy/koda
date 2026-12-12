@@ -170,18 +170,26 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
    * interrupted for the user at an earlier boot keep waiting for the user.
    */
   function resume(args: BootArgs, found: readonly string[], external: readonly string[]): string[] {
-    // Row 32 runs exist only when the previous Core shut down cleanly.
+    // Row 32 runs: those of the previous Core when it shut down cleanly, and (adv-m3 engine #15)
+    // any earlier quit's run still announced `autoResume: true` (a boot that died before this
+    // step never re-queued nor re-announced it).
     const previous = args.previousShutdown === 'clean' ? String(Number(args.bootId) - 1) : '';
     const candidates = z.array(CandidateSchema).parse(
       ctx.db.conn
         .prepare(
-          `select id, interrupted_at, recovery_count from runs where status = 'interrupted'
+          `select id, interrupted_at, recovery_count from runs r where status = 'interrupted'
              and (id in (select value from json_each(?))
-                  or (boot_id = ? and recovery_count = 0))
+                  or (recovery_count = 0
+                      and (boot_id = ?
+                           or (cast(boot_id as integer) < cast(? as integer)
+                               and (select json_extract(e.payload, '$.autoResume') from events e
+                                     where e.name = 'run.interrupted' and e.entity_kind = 'run'
+                                       and e.entity_id = r.id
+                                     order by e.seq desc limit 1) = 1))))
              and id not in (select value from json_each(?))
            order by queue_ord`,
         )
-        .all(JSON.stringify(found), previous, JSON.stringify(external)),
+        .all(JSON.stringify(found), previous, args.bootId, JSON.stringify(external)),
     );
     const at = policyAt(args);
     const resumed: string[] = [];
