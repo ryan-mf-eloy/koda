@@ -9,7 +9,12 @@ import { createToolsFacade, type ToolsFacade } from './facade';
 import { createReadLedger, fileTools } from './files/catalogue';
 import { createJobManager, type JobManager } from './jobs/jobs';
 import { toolSearchTool } from './meta/tool-search';
-import { createToolPipeline, type Pipeline, type PipelineDeps } from './pipeline/pipeline';
+import {
+  createToolPipeline,
+  type Pipeline,
+  type PipelineDeps,
+  type RunGate,
+} from './pipeline/pipeline';
 import type {
   ToolApprovals,
   ToolArgsSealer,
@@ -70,6 +75,8 @@ export interface PipelinePorts {
   limits?: PipelineLimits;
   /** M: seals the exact args of replayable calls (L08 §5.6 "Replay"). */
   sealer?: ToolArgsSealer;
+  /** S's run state: no call of a run that is not `running` starts (L06 rows 10, 23; r2 N1). */
+  runGate?: RunGate;
 }
 
 export interface ToolsModule {

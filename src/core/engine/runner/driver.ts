@@ -52,6 +52,8 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
   messageOf(runId: string): string | null;
   openMessage(runId: string, agentId: string): string;
   catchUp(runId: string): void;
+  /** L08's pipeline gate (adv-m3 r2 N1): waits until the run is `running`, terminal or aborted. */
+  untilRunning(runId: string, signal: AbortSignal): Promise<'running' | 'ended' | 'aborted'>;
   close(): void;
 } {
   const { ctx, transitions, writer, ports } = deps;
@@ -303,6 +305,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
 
   const driver = {
     toolLog,
+    untilRunning: (runId: string, signal: AbortSignal) => watch.untilRunning(runId, signal),
     messageOf: (runId: string) => runs.get(runId)?.messageId ?? opened.get(runId) ?? null,
     /** The run's open agent message, opened now when there is none (a rehydrated call's block). */
     openMessage(runId: string, agentId: string): string {

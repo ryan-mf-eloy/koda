@@ -316,6 +316,8 @@ export function buildRunner(
   });
   pipelineRef.current = m3.tools.pipeline({
     log: driver.toolLog,
+    // L06 rows 10, 23 (adv-m3 r2 N1): a call of a paused or held run waits for `running`.
+    runGate: { untilRunning: (runId, signal) => driver.untilRunning(runId, signal) },
     limits: m3.safety.limits.loop,
     guardrails: {
       decide: (input) => callApprovals.decide(input),

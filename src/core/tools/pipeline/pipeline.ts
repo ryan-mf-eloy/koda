@@ -55,12 +55,22 @@ export interface PipelineDeps {
    * A's identical-call rule (L09 §5.12, AC 29): `repeated_call` returns `guardrail.repeated_call`
    * unexecuted; `loop_detected` returns `limit.reached` unexecuted and the driver fails the run.
    */
+  /** Absent (unit tests): calls start whatever the run's state. */
+  runGate?: RunGate | undefined;
   limits?: {
     beforeToolCall(
       runId: string,
       call: { toolName: string; argsDigest: string },
     ): { kind: 'ok' | 'repeated_call' | 'loop_detected' | 'approval' };
   };
+}
+
+/**
+ * L06 rows 10, 17–23 (adv-m3 r2 N1): no call of a run that is not `running` starts. The gate waits
+ * until the run is `running` again (`running`), terminal (`ended`) or the call's signal aborts.
+ */
+export interface RunGate {
+  untilRunning(runId: string, signal: AbortSignal): Promise<'running' | 'ended' | 'aborted'>;
 }
 
 export interface Pipeline extends ToolPipeline {
@@ -110,8 +120,12 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     scope: ToolScope,
     signal: AbortSignal,
     admitted?: () => void,
+    gated = true,
   ) {
-    if (deps.killSwitch.isEngaged() || signal.aborted) {
+    // A paused, held or waiting run starts no call: it waits here, holding the step's later calls
+    // (they launch only once this one is admitted), until the run is `running` again.
+    const gate = gated && deps.runGate ? await deps.runGate.untilRunning(call.runId, signal) : null;
+    if (deps.killSwitch.isEngaged() || signal.aborted || gate === 'ended') {
       admitted?.();
       const reason = deps.killSwitch.isEngaged() ? 'killed' : 'stop';
       deps.db.write((tx) => {
@@ -195,9 +209,16 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       signal,
     );
     if (answer === 'allow-once' || answer === 'always-allow') {
-      // L06 rows 10, 23 (adv-m3 engine #7): an answer that left the run paused or held runs
-      // nothing now; the call stays `awaiting_approval` and the run's next dispatch runs it once.
-      if (runStatus.get(call.runId) !== 'running') {
+      // L06 rows 10, 23 (adv-m3 engine #7, r2 N1): an answer that left the run paused or held
+      // runs nothing now. The call waits in `start` until the run is `running` again; a quit
+      // meanwhile leaves it `awaiting_approval` with its answered approval for the next start.
+      if (deps.runGate) {
+        const gate = await deps.runGate.untilRunning(call.runId, signal);
+        if (gate === 'aborted' && (signal.reason === 'quit' || signal.reason === 'drain')) {
+          admitted?.();
+          return { status: 'awaiting_approval' as const, modelResult: '', errorCode: null };
+        }
+      } else if (runStatus.get(call.runId) !== 'running') {
         admitted?.();
         return { status: 'awaiting_approval' as const, modelResult: '', errorCode: null };
       }

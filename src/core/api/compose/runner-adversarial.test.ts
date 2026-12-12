@@ -587,3 +587,118 @@ describe(
     });
   },
 );
+
+/** Tool calls of the run in the order they started (`tool.started` events). */
+function startedOrder(h: Harness, runId: string): string[] {
+  return h.core.db.conn
+    .prepare(
+      `select c.tool_name from session_events e join tool_calls c
+          on c.step_id = json_extract(e.payload, '$.stepId')
+        where e.run_id = ? and e.type = 'tool.started' order by e.seq`,
+    )
+    .pluck()
+    .all(runId) as string[];
+}
+
+/** Lets the in-process promise chains settle without moving the fake clock. */
+async function settle() {
+  for (let i = 0; i < 30; i += 1) await new Promise((r) => setImmediate(r));
+}
+
+/** Advances the fake clock in 1 s steps until the run reaches `want` (a sleeping call ends). */
+async function until(h: Harness, runId: string, want: string) {
+  await expect
+    .poll(() => {
+      h.clock.advance(1_000);
+      return h.status(runId);
+    }, POLL)
+    .toBe(want);
+}
+
+describe(
+  'adv-m3 r2 N1: an approved call is never skipped; later approvals stay answerable (rows 10, 23)',
+  { timeout: 30_000 },
+  () => {
+    const pairScript = (done: string): FakeScriptInput => ({
+      turns: [
+        turn([call('fixture_write', { note: 'a' }), call('fixture_slow', { note: 'b' })]),
+        turn([{ text: done }], { toolResultFor: 'fixture_slow' }),
+      ],
+    });
+
+    it('[approval call, slow call]: pause → allow → resume runs the approved call first, then the slow one', async () => {
+      const h = await open(pairScript('Both ran.'), 'ask');
+      const runId = await h.send('write then wait');
+      const approval = await firstPending(h, 'tool');
+      await h.client.runs.pause({ runId });
+      await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+      await settle();
+      h.clock.advance(0);
+      await settle();
+      // Nothing of the step runs while the run is paused.
+      expect(h.status(runId)).toBe('paused');
+      expect(startedOrder(h, runId)).toEqual([]);
+      await h.client.runs.resume({ runId });
+      await until(h, runId, 'completed');
+      expect(startedOrder(h, runId)).toEqual(['fixture_write', 'fixture_slow']);
+      expect(callRows(h, runId, 'fixture_write').map((c) => c.status)).toEqual(['done']);
+      expect(agentText(h, runId)).toContain('Both ran.');
+    });
+
+    it('row 10: an allow that finds no free slot holds the run; the call runs once a slot frees, before the slow one', async () => {
+      const h = await open(pairScript('Ran after the slot freed.'), 'ask');
+      h.core.db.conn.prepare('update agents set task_limit = 1 where id = ?').run(h.agent.id);
+      const runId = await h.send('write then wait');
+      const approval = await firstPending(h, 'tool');
+      // Another run of the agent takes its only slot while this one waits.
+      const conn = h.core.db.conn;
+      conn.exec('drop table if exists temp.busy_run');
+      conn.prepare('create temp table busy_run as select * from runs where id = ?').run(runId);
+      conn.exec(
+        "update temp.busy_run set id = 'run_busy_slot', status = 'running', queue_ord = queue_ord + 1000",
+      );
+      conn.exec('insert into runs select * from temp.busy_run');
+      await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+      expect(h.status(runId)).toBe('held');
+      await settle();
+      h.clock.advance(0);
+      await settle();
+      expect(h.status(runId)).toBe('held');
+      expect(startedOrder(h, runId)).toEqual([]);
+      conn.prepare("update runs set status = 'cancelled' where id = 'run_busy_slot'").run();
+      // The scheduler's next pass (every 5 s) finds the slot free (row 4).
+      await until(h, runId, 'completed');
+      expect(startedOrder(h, runId)).toEqual(['fixture_write', 'fixture_slow']);
+      expect(agentText(h, runId)).toContain('Ran after the slot freed.');
+    });
+
+    it('[two approval calls]: the second is raised only once the run runs again, and its answer is accepted', async () => {
+      const h = await open(
+        {
+          turns: [
+            turn([call('fixture_write', { note: 'one' }), call('fixture_write', { note: 'two' })]),
+            turn([{ text: 'Two writes.' }], { toolResultFor: 'fixture_write' }),
+          ],
+        },
+        'ask',
+      );
+      const runId = await h.send('write twice');
+      const first = await firstPending(h, 'tool');
+      await h.client.runs.pause({ runId });
+      await h.client.approvals.answer({ approvalId: first.id, answer: 'allow-once' });
+      await settle();
+      h.clock.advance(0);
+      await settle();
+      // The second call is not asked about while the run is paused.
+      expect((await h.pending()).filter((a) => a.kind === 'tool')).toHaveLength(0);
+      await h.client.runs.resume({ runId });
+      await expect.poll(() => tick(h, runId), POLL).toBe('waiting_approval');
+      const second = await firstPending(h, 'tool');
+      expect(second.id).not.toBe(first.id);
+      await h.client.approvals.answer({ approvalId: second.id, answer: 'allow-once' });
+      await expect.poll(() => tick(h, runId), POLL).toBe('completed');
+      expect(callRows(h, runId, 'fixture_write').map((c) => c.status)).toEqual(['done', 'done']);
+      expect(agentText(h, runId)).toContain('Two writes.');
+    });
+  },
+);

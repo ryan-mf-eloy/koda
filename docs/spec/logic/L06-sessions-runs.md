@@ -554,10 +554,16 @@ and a steer newer than a still-open request closes it as `superseded` (row 16; r
 "Superseded = deny" holds for the run's own approvals too: a steer during a `limit` or `budget`
 approval grants nothing, and the limit or budget is evaluated again before the next model call.
 Row 20's guard "the request is still open" is a pending blocking approval or a pending agent input
-of the run. An allow that leaves the run `paused` or `held` (rows 10, 23) executes nothing at
-once: L08's pipeline re-reads the run before it starts a call, the call stays `awaiting_approval`
-with its answered approval, and the run's next start runs it once under its own step id (the
-§6.1 step 6 rebuild) before the model is called (adv-m3 engine #7).
+of the run. No call of a run that is not `running` starts (adv-m3 engine #7, r2 N1): before it
+starts any call, L08's pipeline waits until the run is `running` again (or terminal, or the call's
+signal aborts). An allow that leaves the run `paused` or `held` (rows 10, 23) therefore executes
+nothing at once: the call waits, the step's later calls wait behind it (a later call that needs
+approval is raised only once the run runs again, so its answer is a row 9 transition), and when the
+run is dispatched again (rows 4, 21) the driver, still on that step, runs the approved call first.
+A stop or the kill switch cancels the waiting call; a quit leaves it `awaiting_approval` with its
+answered approval, and the run's next start after the restart runs it once under its own step id
+(the §6.1 step 6 rebuild) before the model is called. `run_again` (row 19b) is the one exception:
+it runs whatever the run's state.
 
 ### 4.2 Hold reasons
 
