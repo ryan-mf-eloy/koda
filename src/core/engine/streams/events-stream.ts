@@ -11,7 +11,7 @@ import { liveFactsOf } from '../runs/live';
 import { NON_TERMINAL_SQL, type RunRow } from '../runs/rows';
 import { activeSession, ensureActive, readSession } from '../sessions/sessions';
 import type { LiveItem } from './hub';
-import { Waker } from './waker';
+import { Waker } from '../../kernel';
 
 /**
  * `sessions.events` (L06 §5.2). Subscribes to the live hub first and buffers, replays persisted

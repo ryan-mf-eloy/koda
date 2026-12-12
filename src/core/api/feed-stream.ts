@@ -5,7 +5,7 @@ import type { ChangeFeed, ChangeRow } from '../db';
 import { KodaError, toIso, type Clock, type EventBus, type KernelEvents } from '../kernel';
 import type { StreamCredit } from './ports';
 import { CreditWindow } from './streams';
-import { Waker } from './waker';
+import { Waker } from '../kernel';
 
 export interface FeedStreamDeps {
   clock: Clock;

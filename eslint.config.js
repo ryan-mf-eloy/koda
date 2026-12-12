@@ -186,8 +186,15 @@ const TIMER_GLOBALS = [
 const NETWORK_MESSAGE =
   'Only core/provider-net reaches the network or a model SDK (M2 breakdown §4.1); use its ports.';
 const FETCH_GLOBAL = { name: 'fetch', message: NETWORK_MESSAGE };
-/** The Core files that may open sockets: provider-net and the dev-attach loopback listener. */
-const NETWORK_FILES = ['src/core/provider-net/**/*.ts', 'src/core/host/dev-attach.ts'];
+/**
+ * The Core files that may open sockets: provider-net, the dev-attach loopback listener and the
+ * egress proxy (L09 §5.11: the loopback listener of sandboxed commands and its upstream dialer).
+ */
+const NETWORK_FILES = [
+  'src/core/provider-net/**/*.ts',
+  'src/core/host/dev-attach.ts',
+  'src/core/egress-proxy/**/*.ts',
+];
 
 const PROCESS_MESSAGE =
   'Only core/processes starts child processes (M3 breakdown §4.1 rule 1); use its ProcessSpawner.';

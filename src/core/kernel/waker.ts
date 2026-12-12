@@ -1,11 +1,12 @@
-import type { Clock } from '../kernel';
+import type { Clock } from './clock';
 
 export type WakeReason<E extends string> = E | 'timeout' | 'abort';
 
 /**
- * Lets a stream generator sleep until one of its event sources fires, a timer passes, or its
- * signal aborts, without losing an event that fired while it was busy (each kind is remembered
- * once until the next `wait`). Timers come from the injected clock (fake in tests).
+ * The one waker of the Core's stream generators (`feed.changes`, `sessions.events`): lets a
+ * generator sleep until one of its event sources fires, a timer passes, or its signal aborts,
+ * without losing an event that fired while it was busy (each kind is remembered once until the
+ * next `wait`). Timers come from the injected clock (fake in tests).
  */
 export class Waker<E extends string> {
   private readonly flagged = new Set<E>();

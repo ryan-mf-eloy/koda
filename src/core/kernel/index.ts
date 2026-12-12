@@ -57,3 +57,4 @@ export {
   type ServeOptions,
 } from './config';
 export { CORE_VERSION } from './version';
+export { Waker, type WakeReason } from './waker';

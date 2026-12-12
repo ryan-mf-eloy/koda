@@ -1,4 +1,3 @@
-// eslint-disable-next-line no-restricted-imports -- test stand-ins for the proxy's upstream and clients, loopback only (the egress guard refuses anything else)
 import { connect, createServer, type Server, type Socket } from 'node:net';
 import type { EgressApprovals, EgressDialer, EgressEvents, EgressPolicy } from './ports';
 

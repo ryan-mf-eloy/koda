@@ -1,4 +1,3 @@
-// eslint-disable-next-line no-restricted-imports -- the egress proxy is the Core's loopback listener for sandboxed commands (L09 §5.11); NETWORK_FILES does not list core/egress-proxy yet (requested from the coordinator)
 import { createServer, type Server, type Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import type { Logger } from '../kernel';

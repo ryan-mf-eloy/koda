@@ -1,5 +1,4 @@
 import { lookup } from 'node:dns/promises';
-// eslint-disable-next-line no-restricted-imports -- the egress proxy dials allowed hosts for sandboxed commands (L09 §5.11); NETWORK_FILES does not list core/egress-proxy yet (requested from the coordinator)
 import { BlockList, connect, isIP, type Socket } from 'node:net';
 import type { EgressDialer } from './ports';
 

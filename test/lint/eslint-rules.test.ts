@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 /**
  * The import rules of `eslint.config.js` (L30 §5.12, §10 #21): each case lints a snippet as if it
@@ -9,6 +9,10 @@ import { describe, expect, it } from 'vitest';
  */
 const ROOT = resolve(import.meta.dirname, '../..');
 const eslint = new ESLint({ cwd: ROOT });
+
+// Each case runs ESLint with the full config (type-aware parsing of the snippet): seconds of work
+// when other suites share the machine. The rules asserted are unchanged; only the time allowed is.
+vi.setConfig({ testTimeout: 60_000 });
 
 const RESTRICTED = [
   'no-restricted-imports',
