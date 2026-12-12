@@ -163,6 +163,8 @@ function setup(
     steerWaits?: boolean;
     /** The agent facts throw (a failure before the driver's loop, adv-m3 engine #12). */
     agentsThrow?: boolean;
+    /** A's `run_again` executions in flight for the run (adv-m3 r2 N3). */
+    againSettled?: () => Promise<void>;
   } = {},
 ) {
   const t = migratedTestDb();
@@ -247,6 +249,9 @@ function setup(
     },
     killSwitch: { isEngaged: () => false },
     commits: { onCommit: (listener) => t.bus.on('feed.appended', listener) },
+    ...(options.againSettled
+      ? { retries: { takeGrants: () => [], settled: options.againSettled } }
+      : {}),
   };
   const driver = createRunDriver({
     ctx: harness.ctx,
@@ -732,5 +737,22 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
       )
       .get(sent.runId);
     expect(first).toEqual({ status: 'cancelled', usage_event_id: useId(42) });
+  });
+
+  it('adv-m3 r2 N3: a fresh drive waits for a pending `run_again` before the next model step', async () => {
+    let finish: () => void = () => undefined;
+    const again = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const s = setup([{ text: ['after the rerun'] }], { againSettled: () => again });
+    const sent = s.h.send(s.conversationId, 'go on');
+    const driving = s.driver.start(sent.runId);
+    for (let i = 0; i < 20; i += 1) await tick();
+    // The re-execution is still running: the model is not called with a placeholder.
+    expect(s.script.count()).toBe(0);
+    finish();
+    await driving;
+    expect(s.script.count()).toBe(1);
+    expect(s.h.status(sent.runId)).toBe('completed');
   });
 });

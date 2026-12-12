@@ -550,7 +550,9 @@ Core restarted while it waited on an approval that has no step (`limit`, `budget
 transition therefore starts the driver after its commit; starting a run already driven is a no-op.
 A driver that starts a run afresh first applies what happened while nobody drove it: a `continue`
 answer to the run's last `limit` approval that no model step has used yet grants the next batch,
-and a steer newer than a still-open request closes it as `superseded` (row 16; row 16a keeps it).
+and a steer newer than a still-open request closes it as `superseded` (row 16; row 16a keeps it);
+before its first model step it waits for a `run_again` of the run still executing (§6.2), so the
+model sees that result and never a placeholder (adv-m3 r2 N3).
 "Superseded = deny" holds for the run's own approvals too: a steer during a `limit` or `budget`
 approval grants nothing, and the limit or budget is evaluated again before the next model call.
 Row 20's guard "the request is still open" is a pending blocking approval or a pending agent input

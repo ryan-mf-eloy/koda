@@ -288,6 +288,9 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       ports.limits.enterRunning(runId);
       offSteer = watch.steers(runId, () => onSteer(runId));
       catchUp(runId, true);
+      // §6.2 (adv-m3 r2 N3): a `run_again` answered while nobody drove the run (paused, held,
+      // interrupted) may still execute; the model sees its result, never a placeholder.
+      await ports.retries?.settled?.(runId);
       await loop(st, run);
     } catch (error) {
       // A Core that closed under the run (quit, test teardown) has no database to record it in:
