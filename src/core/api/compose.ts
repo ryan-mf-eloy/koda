@@ -42,6 +42,7 @@ import { buildM3, messageFitsOf } from './compose/m3';
 import { createRunActivity } from '../status';
 import { createSpend } from '../usage';
 import { buildNeedsYou } from './compose/needs-you';
+import { buildRecovery } from './compose/recovery';
 import { buildRunner, fakeModelFacade } from './compose/runner';
 import {
   activeRunsOf,
@@ -167,7 +168,8 @@ function compose(
   const redactor = ports.redactor ?? createRedactor();
   const logger = ports.redactor ? ports.logger : redactingLogger(ports.logger, redactor);
   const k = buildKernel(config, { ...ports, logger, redactor }, overrides, opened);
-  // Step 8 of L01 §5.2: L06 recovery (M3); jobs recovery is storage's (`storage.boot`).
+  // Step 8 of L01 §5.2: a test's recording stand-in for L06 recovery; the real one runs at the
+  // M3 step 11 below, once every module it drives is wired. Jobs recovery is storage's.
   overrides.recovery?.recover({
     previousShutdown: k.facts.previousShutdown,
     previousBootStable: k.facts.previousBootStable,
@@ -321,6 +323,11 @@ function compose(
   live.start();
   // M3 step 10 (A, wave 2): the inbox producers and the needs-you projection (R106).
   const needsYou = buildNeedsYou(k, { inbox });
+  // --- M3 step 11 (V): L06 §6.1 boot recovery, before the RPC server accepts commands; the
+  // scheduler now starts runs through the wrapper that finishes calls a dead Core left waiting. ---
+  const recovery = buildRecovery(k, { engineRuns: engineRuns.runs, m3, runner });
+  if (!overrides.recovery) recovery.recover(k.facts);
+  // --- end step 11 ---
   bootStorage(k, storage);
   // Background work once every port is wired (L01 §5.3): no catalogue refresh timer and no
   // provider boot work (seed, discovery, polls, stale sync) in safe mode; the RPC surface still
@@ -352,6 +359,7 @@ function compose(
       live: f?.live ?? live.facade,
       needsYou: f?.needsYou ?? needsYou,
       // M3 (N): `test.fakeModel.*` over the host's fake model (test builds only).
+      recovery: f?.recovery ?? recovery.facade,
       fakeModel:
         f?.fakeModel ??
         (__KODA_TEST_HOOKS__ && ports.fakeModel
@@ -393,13 +401,17 @@ function compose(
     info: identity.info,
     hello: identity.hello,
     hostMessage: (message) => m3.hostMessage(message),
+    // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
+    drainWork: (budgetMs) => recovery.drain(budgetMs),
     // Stops the scheduler, the catalogue timer, the M3 areas, provider-net's pooled sockets, then
-    // the data key from memory and the Secure Form sweep (L03 §4.1).
-    closeModules: () => {
+    // the data key from memory and the Secure Form sweep (L03 §4.1). A Core abandoned like a
+    // killed process writes nothing more (crash tests).
+    closeModules: (mode) => {
       engineRuns.runs.scheduler.stop();
       live.stop();
+      recovery.close();
       // L06 row 32: in-flight calls are cut and `running` runs become `interrupted`.
-      void runner.quit();
+      if (mode === 'close') void runner.quit();
       runner.close();
       catalogue.stop();
       m3.close();

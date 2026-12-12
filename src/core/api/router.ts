@@ -12,7 +12,7 @@ import type { SafetyFacade } from './routes/approvals';
 import { liveRoutes, needsYouRoutes, type LiveFacade, type NeedsYouFacade } from './routes/live';
 import { modelPolicyRoutes, type ModelPolicyFacade } from './routes/model-policy';
 import { providersRoutes, type ProvidersFacade } from './routes/providers';
-import { recoveryRoutes, type FakeModelFacade } from './routes/recovery';
+import { recoveryRoutes, type FakeModelFacade, type RecoveryFacade } from './routes/recovery';
 import { searchRoutes, type SearchFacade } from './routes/search';
 import { secretsRoutes, type SecretsFacade } from './routes/secrets';
 import { sessionsRoutes, type SessionsFacade } from './routes/sessions';
@@ -56,6 +56,8 @@ export interface ModuleFacades {
   needsYou?: NeedsYouFacade | undefined;
   /** M3 (N): `test.fakeModel.*`, test builds with a host-injected fake model only. */
   fakeModel?: FakeModelFacade | undefined;
+  /** M3 (V): `system.v1.listRuns` / `stopRuns`, and `test.crash` in test builds. */
+  recovery?: RecoveryFacade | undefined;
 }
 
 /** What the router needs from the composed Core: one facade per routes file. */
@@ -87,7 +89,7 @@ export function createRouter(deps: RouterDeps) {
   };
   const sessions = sessionsRoutes(os, deps.sessions);
   const live = liveRoutes(os, deps.live);
-  const recovery = recoveryRoutes(os, deps.fakeModel);
+  const recovery = recoveryRoutes(os, deps.fakeModel, deps.recovery);
   return os.router({
     ...system,
     system: { ...system.system, v1: { ...system.system.v1, ...recovery.v1 } },

@@ -16,9 +16,17 @@ export interface CoreParts {
   activity(): Activity;
   /** Main → Core messages owned by a module (kill switch shortcut and tray, L09 §5.16). */
   hostMessage(message: MainToCoreMessage): boolean;
-  /** Module shutdown that is not on the bus (the vault's key, for one). */
-  closeModules(): void;
+  /**
+   * Module shutdown that is not on the bus (the vault's key, for one). `abandon` (crash tests)
+   * stops timers and work without writing, as a dead process would.
+   */
+  closeModules(mode: 'close' | 'abandon'): void;
+  /** The drain's wait for work in flight (L01 §5.5: runs checkpoint within `budgetMs`). */
+  drainWork?(budgetMs: number): Promise<void>;
 }
+
+/** L01 §5.5: the drain waits for work until the deadline minus this margin. */
+export const DRAIN_MARGIN_MS = 3_000;
 
 /**
  * The `Core` object (L01 §4.2, §5.5): readiness and the step-12 stability timer, the drain, the
@@ -37,7 +45,7 @@ export function buildCoreObject(k: Kernel, parts: CoreParts): { core: Core; aban
     lifecycle.close();
     guards.streams.closeAll(new KodaError('core.shutting_down'));
     bus.emit('core.stopping', { reason: 'close' });
-    parts.closeModules();
+    parts.closeModules('close');
     try {
       db.write((tx) => meta.set(tx, 'boot.lastShutdown', 'clean'));
       db.conn.pragma('wal_checkpoint(TRUNCATE)');
@@ -101,8 +109,13 @@ export function buildCoreObject(k: Kernel, parts: CoreParts): { core: Core; aban
           logger.error('core.stopping not recorded', { error });
         }
         guards.streams.closeAll(new KodaError('core.shutting_down'));
-        // Runs and child processes arrive in M3 (L06): nothing to checkpoint or reap yet.
-        await Promise.resolve();
+        // M3 (L06 row 32, V): runs in flight are interrupted and given until the deadline
+        // minus 3 s to checkpoint; child process groups are terminated by `close` below.
+        try {
+          await parts.drainWork?.(Math.max(0, deadlineMs - DRAIN_MARGIN_MS));
+        } catch (error) {
+          logger.error('runs not drained', { error });
+        }
       }
       close();
     },
@@ -115,7 +128,7 @@ export function buildCoreObject(k: Kernel, parts: CoreParts): { core: Core; aban
     guards.streams.closeAll();
     // A dead process has no timers left: module timers stop, but nothing is written.
     bus.emit('core.stopping', { reason: 'abandoned' });
-    parts.closeModules();
+    parts.closeModules('abandon');
     db.close();
     lock.release();
   };
