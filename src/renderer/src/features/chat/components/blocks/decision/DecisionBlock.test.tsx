@@ -2,10 +2,12 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { TooltipProvider } from '@/design-system/primitives';
 import { initI18n } from '@/shared/i18n';
 import { flushHeldAnswers, resetAnswers } from '@/shared/lib/deferred-answers';
+import chatEn from '../../../i18n/en.json';
+import chatPtBR from '../../../i18n/pt-BR.json';
 import type { DecisionBlockData } from '../types';
 import { DecisionBlock, UNDO_MS } from './DecisionBlock';
 
-initI18n({}, 'en');
+initI18n({ chat: { en: chatEn, 'pt-BR': chatPtBR } }, 'en');
 
 const block: DecisionBlockData = {
   type: 'decision',
@@ -25,6 +27,39 @@ const renderDecision = (props: Partial<Parameters<typeof DecisionBlock>[0]> = {}
   );
 
 describe('DecisionBlock', () => {
+  it('translates the message keys of an approval block the Core projected', () => {
+    const projected: DecisionBlockData = {
+      type: 'decision',
+      id: 'apr_1',
+      title: 'pending.approval.tool',
+      details: [{ label: 'guardrails.detail.tool', value: 'write_file' }],
+      options: [
+        { id: 'allow-once', label: 'pending.option.allow-once', recommended: true },
+        { id: 'deny', label: 'pending.option.deny', tone: 'danger' },
+      ],
+    };
+    renderDecision({ block: projected });
+    expect(screen.getByRole('heading', { name: 'Allow write_file?' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Allow once/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Deny/ })).toBeInTheDocument();
+    expect(screen.queryByText(/pending\./)).toBeNull();
+  });
+
+  it('shows an approval that closed without an answer as expired, not as pending', () => {
+    renderDecision({
+      block: {
+        type: 'decision',
+        id: 'apr_2',
+        title: 'pending.approval.tool',
+        details: [{ label: 'guardrails.detail.tool', value: 'write_file' }],
+        options: [{ id: 'allow-once', label: 'pending.option.allow-once' }],
+        resolvedOptionId: 'expired',
+      },
+    });
+    expect(screen.getByText('Expired', { selector: 'strong' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Allow once/ })).toBeNull();
+  });
+
   afterEach(() => {
     vi.useRealTimers();
     resetAnswers();

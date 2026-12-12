@@ -52,7 +52,7 @@ export function pendingRequests(messages: Message[], streamingId?: string): Pend
 
 /**
  * Joins the requests the transcript shows with the Core's pending approvals (L09 §5.8). A block
- * whose id is an approval takes that approval's expiry and options; one whose approval is no
+ * whose id is an approval is shown as that approval (`toBlock`: its expiry and options); one whose approval is no
  * longer pending is left out (it was answered or expired elsewhere); an approval without a block
  * yet becomes a request of its own, built by `toBlock`. `approvals` is undefined while unread:
  * every block then stays.
@@ -75,15 +75,17 @@ export function withApprovals(
     const approval = byId.get(id);
     if (!approval) continue;
     shown.add(id);
-    const { block } = request;
-    // Always allow is shown only when the approval offers it (never for spend or tainted egress).
+    // The Core projects the transcript block with message keys (L09 §5.8.2): the card shows the
+    // approval itself, translated. Always allow is shown only when the approval offers it (never
+    // for spend or tainted egress).
+    const built = toBlock(approval);
     result.push({
       ...request,
       approval,
       block:
-        block.type === 'decision' && !approval.alwaysOffered
-          ? { ...block, options: block.options.filter((option) => option.id !== 'always-allow') }
-          : block,
+        built.type === 'decision' && !approval.alwaysOffered
+          ? { ...built, options: built.options.filter((option) => option.id !== 'always-allow') }
+          : built,
     });
   }
   for (const approval of approvals) {

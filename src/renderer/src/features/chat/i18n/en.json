@@ -139,6 +139,10 @@
       "skill.write": "Change a skill?",
       "remote_call": "Let a device act for you?",
       "outcome_unknown": "Did this happen?"
+    },
+    "resolution": {
+      "expired": "Expired",
+      "cancelled": "Cancelled"
     }
   },
   "status": {

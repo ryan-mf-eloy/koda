@@ -189,10 +189,10 @@ test('chat with approval: the reply streams, write_file asks, Allow once runs it
   const card = page.getByLabel(/Rhea needs a decision/);
   await expect(card).toBeVisible({ timeout: 30_000 });
   await card.getByRole('button', { name: 'Answer' }).click();
-  // The option's label is the renderer's `pending.option.allow-once` once it translates the
-  // Core's approval decision blocks (R128; renderer follow-up): either form is the option.
+  // The renderer translates the message keys of the Core's approval blocks: the option reads
+  // "Allow once", never `pending.option.allow-once`.
   await page
-    .getByRole('button', { name: /Allow once|pending\.option\.allow-once/ })
+    .getByRole('button', { name: /Allow once/ })
     .first()
     .click();
   await expect(transcript().getByText('Done: notes.md is written.')).toBeVisible({

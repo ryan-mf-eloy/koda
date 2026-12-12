@@ -3,6 +3,7 @@
  * one-level import (the lint rule forbids `../../`).
  */
 export * from '../lib/agent-links';
+export * from '../lib/approval-block';
 export * from '../lib/attachments';
 export * from '../lib/composer-menu';
 export * from '../lib/grouping';

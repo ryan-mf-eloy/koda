@@ -92,7 +92,22 @@ describe('withApprovals (L09 §5.8, L06 §5.11.1)', () => {
     expect(joined?.approval?.expiresAt).toBe('2026-12-13T10:00:00.000Z');
     expect(joined?.block.type === 'decision' && joined.block.options.map((o) => o.id)).toEqual([
       'allow-once',
+      'deny',
     ]);
+  });
+
+  it('shows a block the Core projected (message keys) as the approval card translated by toBlock', () => {
+    const projected: MessageBlock = {
+      type: 'decision',
+      id: 'apr_1',
+      title: 'pending.approval.tool',
+      options: [{ id: 'allow-once', label: 'pending.option.allow-once' }],
+    };
+    const requests = pendingRequests([message('a', [projected])]);
+    const [joined] = withApprovals(requests, [approval('apr_1')], toBlock);
+    expect(joined?.block).toMatchObject({ type: 'decision', id: 'apr_1', title: 'write_file' });
+    expect(joined?.block.type === 'decision' && joined.block.options[0]?.label).toBe('allow-once');
+    expect(joined?.messageId).toBe('a');
   });
 
   it('drops a block whose approval is no longer pending', () => {

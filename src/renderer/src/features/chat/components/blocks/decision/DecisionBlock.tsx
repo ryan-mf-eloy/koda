@@ -1,5 +1,7 @@
 import { CircleHelp } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { cn } from '@/shared/lib/cn';
 import {
   UNDO_WINDOW_MS,
@@ -14,6 +16,7 @@ import { useBlocksT } from '../use-blocks-t';
 import { useControlledBlock } from '../use-controlled-block';
 import { DecisionOptions } from './DecisionOptions';
 import { DecisionResolved } from './DecisionResolved';
+import { localizeDecision } from './localize-decision';
 
 /** How long "Undo" stays after answering (the toast duration). */
 export const UNDO_MS = UNDO_WINDOW_MS;
@@ -32,8 +35,11 @@ export interface DecisionBlockProps {
 }
 
 /** The agent asks before acting. Amber hairline and label while pending; one line once answered. */
-export function DecisionBlock({ block: input, onChange, onAnswer, compact }: DecisionBlockProps) {
+export function DecisionBlock({ block: raw, onChange, onAnswer, compact }: DecisionBlockProps) {
   const { t } = useBlocksT();
+  const { t: tChat } = useTranslation('chat');
+  // A block the Core projected for an approval carries message keys: translate them here.
+  const input = useMemo(() => localizeDecision(raw, tChat, translateMessage), [raw, tChat]);
   const [block, update] = useControlledBlock(input, onChange, Boolean(onAnswer));
   const [undoable, setUndoable] = useState(false);
   // The option chosen through the Core: shown as answered while held, sent or until the block

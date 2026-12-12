@@ -139,6 +139,10 @@
       "skill.write": "Alterar uma habilidade?",
       "remote_call": "Deixar um dispositivo agir por você?",
       "outcome_unknown": "Isso aconteceu?"
+    },
+    "resolution": {
+      "expired": "Expirou",
+      "cancelled": "Cancelado"
     }
   },
   "status": {

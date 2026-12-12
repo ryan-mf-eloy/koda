@@ -5,6 +5,7 @@ import { legacyEntityId, toApprovalCard, useQuery } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { dropHeldAnswer, useAnswerEntries } from '@/shared/lib/deferred-answers';
 import {
+  approvalBlock,
   pendingRequests,
   useChatStore,
   withApprovals,
@@ -70,21 +71,7 @@ export function usePendingRequests(): PendingRequest[] {
         agentId: approval.agentId ? legacyEntityId(approval.agentId) : null,
       };
     });
-    const toBlock = (card: PendingApproval): PendingBlock => ({
-      type: 'decision',
-      id: card.id,
-      title: t(`pending.approval.${card.kind}`, { tool: card.toolName ?? '' }),
-      ...(card.reasons.length > 0 ? { description: card.reasons.join(' ') } : {}),
-      details: card.details,
-      options: card.options.map((answer) => ({
-        id: answer,
-        label: t(`pending.option.${answer}`),
-        ...(answer === 'deny' || answer === 'stop' ? { tone: 'danger' as const } : {}),
-        ...(answer === 'allow-once' || answer === 'continue' || answer === 'happened'
-          ? { recommended: true }
-          : {}),
-      })),
-    });
+    const toBlock = (card: PendingApproval): PendingBlock => approvalBlock(card, t);
     return withApprovals(pendingRequests(messages, streamingId), cards, toBlock);
   }, [approvals.data, messages, streamingId, t, unsandboxed]);
 }
