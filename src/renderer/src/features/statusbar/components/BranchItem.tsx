@@ -1,6 +1,7 @@
 import { GitBranch } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { Repo, StatusSnapshot } from '@/domain';
+import type { Repo } from '@/domain';
+import type { StatusSnapshotEntity } from '@/services';
 import { StatusGlyph } from '@/design-system/primitives';
 import { ciStatus } from '../lib/ci';
 import { BranchPopover } from './BranchPopover';
@@ -8,7 +9,7 @@ import { Hidden, StatusItem } from './StatusItem';
 
 export interface BranchItemProps {
   branch?: string;
-  ci?: StatusSnapshot['ci'];
+  ci?: StatusSnapshotEntity['ci'];
   repos: Repo[];
   measure?: boolean;
 }

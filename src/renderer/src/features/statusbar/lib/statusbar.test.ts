@@ -1,7 +1,13 @@
 import type { Provider } from '@/domain';
-import { applyLive, initialLive, tick } from './live';
 import { planStatusBar, planWidth, type StatusMeasurements } from './overflow';
-import { byTightest, displayRatio, usageProviders, usageTone, worstTone } from './usage';
+import {
+  byTightest,
+  displayRatio,
+  usageProviders,
+  usageTone,
+  withCountdown,
+  worstTone,
+} from './usage';
 
 const measurements: StatusMeasurements = {
   usage: {
@@ -115,33 +121,27 @@ describe('status bar overflow plan', () => {
   });
 });
 
-describe('live numbers', () => {
-  it('spends tokens and money on every tick', () => {
-    const next = tick(initialLive, 4, ['p/w'], () => 0.5);
-    expect(next.elapsedSeconds).toBe(4);
-    expect(next.tokens).toBeGreaterThan(0);
-    expect(next.costUsd).toBeGreaterThan(0);
-    expect(next.bumps['p/w']).toBeGreaterThan(0);
+describe('reset countdown', () => {
+  const providers = [
+    {
+      id: 'p',
+      usage: [
+        { id: 'w', label: 'w', used: 0.5, resetsInSeconds: 100, stale: false },
+        { id: 'v', label: 'v', used: 0.2, resetsInSeconds: 3, stale: false },
+        { id: 'u', label: 'u', used: null, resetsInSeconds: null, stale: false },
+      ],
+    },
+  ] as Provider[];
+
+  it('counts the reset timers down and invents no usage', () => {
+    const [next] = withCountdown(providers, 4);
+    expect(next!.usage[0]).toMatchObject({ used: 0.5, resetsInSeconds: 96 });
+    // A window whose reset has passed shows empty until the Core reports the new figure.
+    expect(next!.usage[1]).toMatchObject({ used: 0, resetsInSeconds: 0 });
+    expect(next!.usage[2]).toMatchObject({ used: null, resetsInSeconds: null });
   });
 
-  it('counts reset timers down and applies bumps', () => {
-    const providers = [
-      {
-        id: 'p',
-        usage: [
-          { id: 'w', label: 'w', used: 0.5, resetsInSeconds: 100, stale: false },
-          { id: 'v', label: 'v', used: 0.2, resetsInSeconds: 3, stale: false },
-        ],
-      },
-    ] as Provider[];
-    const [next] = applyLive(providers, {
-      ...initialLive,
-      elapsedSeconds: 4,
-      bumps: { 'p/w': 0.01 },
-    });
-    expect(next!.usage[0]!.used).toBeCloseTo(0.51);
-    expect(next!.usage[0]!.resetsInSeconds).toBe(96);
-    expect(next!.usage[1]!.used).toBe(0);
-    expect(applyLive(providers, initialLive)).toBe(providers);
+  it('returns the same list when no time has passed', () => {
+    expect(withCountdown(providers, 0)).toBe(providers);
   });
 });

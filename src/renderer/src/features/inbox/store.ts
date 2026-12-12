@@ -1,8 +1,12 @@
 import { create } from 'zustand';
 import type { InboxItem } from '@/domain';
+import { runCommand } from '@/services';
 import { matchesFilter, setRead, type InboxFilter } from './lib/inbox-logic';
 
 export type DecisionChoice = 'approve' | 'deny';
+
+/** The approval a decision item stands for (L25: an item of an approval carries its `apr_` id). */
+export const approvalOf = (itemId: string) => (itemId.startsWith('apr_') ? itemId : undefined);
 
 interface InboxState {
   items: InboxItem[];
@@ -54,11 +58,26 @@ export const useInboxStore = create<InboxState>()((set) => ({
   snooze: (id) => set((state) => ({ snoozed: [...state.snoozed, id] })),
   unsnooze: (id) => set((state) => ({ snoozed: state.snoozed.filter((entry) => entry !== id) })),
   setShowRead: (showRead) => set({ showRead }),
-  decide: (id, choice) =>
+  decide: (id, choice) => {
     set((state) => ({
       decisions: { ...state.decisions, [id]: choice },
       items: setRead(state.items, [id], true),
-    })),
+    }));
+    const approvalId = approvalOf(id);
+    if (!approvalId) return;
+    // The first answer wins in the Core, so a decision about an approval is final: no undo, and a
+    // refusal (already answered, expired…) puts the item back as it was.
+    void runCommand('approvals.answer', {
+      approvalId: approvalId as `apr_${string}`,
+      answer: choice === 'approve' ? 'allow-once' : 'deny',
+    }).catch(() => {
+      set((state) => {
+        const decisions = { ...state.decisions };
+        delete decisions[id];
+        return { decisions, items: setRead(state.items, [id], false) };
+      });
+    });
+  },
   undoDecision: (id) =>
     set((state) => {
       const decisions = { ...state.decisions };

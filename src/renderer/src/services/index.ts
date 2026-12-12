@@ -124,6 +124,9 @@ export type {
   StatusWatchItem,
 } from '@koda/contracts/entities/status';
 export type { SessionStreamItem } from '@koda/contracts/entities/session-events';
+export type { MessageEntity } from '@koda/contracts/entities/message';
+export type { RunView } from '@koda/contracts/entities/session';
+export type { Approval, ApprovalAnswer } from '@koda/contracts/entities/approval';
 
 /**
  * The legacy read methods (L30 §5.3). Features import this, never src/mocks directly. Per target:

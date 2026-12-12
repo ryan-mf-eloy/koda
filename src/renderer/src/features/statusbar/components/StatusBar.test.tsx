@@ -1,0 +1,111 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TooltipProvider } from '@/design-system/primitives';
+import { DataLayerProvider } from '@/services';
+import { setDataLayerForTests } from '@/services/data/runtime';
+import { createHarness, fixtureId, type Harness } from '@/services/data/test-harness';
+import { initI18n } from '@/shared/i18n';
+import en from '../i18n/en.json';
+import ptBR from '../i18n/pt-BR.json';
+import { StatusBar } from './StatusBar';
+
+initI18n({ statusbar: { en, 'pt-BR': ptBR } }, 'en');
+
+let harness: Harness;
+const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+async function mount(params = 'live=off') {
+  harness = createHarness({ target: 'web', params });
+  setDataLayerForTests(harness.layer);
+  render(
+    <TooltipProvider>
+      <DataLayerProvider layer={harness.layer}>
+        <MemoryRouter>
+          <StatusBar />
+        </MemoryRouter>
+      </DataLayerProvider>
+    </TooltipProvider>,
+  );
+  await advance(1_500);
+}
+
+const send = (text: string) =>
+  harness.client.sessions.send({
+    conversationId: fixtureId('cnv', 'dm-nova'),
+    text,
+    uploadIds: [],
+    delivery: 'queue',
+  });
+
+beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+afterEach(() => {
+  setDataLayerForTests(undefined);
+  vi.useRealTimers();
+});
+
+describe('the status bar on status.watch (L22 §3.2, §9)', () => {
+  it("shows today's tokens from the snapshot and the billed money the Core reports", async () => {
+    await mount();
+    const today = await screen.findByRole('button', { name: /Today/ });
+    expect(today).toHaveTextContent(/tok/);
+    expect(harness.callsTo('status.watch').length).toBeGreaterThan(0);
+  });
+
+  it('shows nothing it has not measured: no cost, memory, ports or sync on an empty workspace', async () => {
+    await mount('live=off&seed=empty');
+    const today = await screen.findByRole('button', { name: /Today/ });
+    // Unknown money is a dash, never a number.
+    expect(today).toHaveTextContent('—');
+    // Not measured: a dash for memory, and no sync item at all (`sync: none`).
+    expect(screen.getByRole('button', { name: /^Memory/ })).toHaveTextContent('—');
+    expect(screen.queryByRole('button', { name: /^Sync/ })).toBeNull();
+  });
+
+  it('counts the running agents from the snapshot and stops one with runs.stop', async () => {
+    await mount();
+    await send('fixture:longReply');
+    await advance(3_000);
+    const agents = await screen.findByRole('button', { name: /1 running/ });
+    fireEvent.click(agents);
+    const stop = await screen.findByRole('button', { name: 'Stop' });
+    fireEvent.click(stop);
+    await advance(500);
+    expect(harness.callsTo('runs.stop')).toHaveLength(1);
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /0 running/ })).toBeInTheDocument(),
+    );
+  });
+
+  it('lists what needs you from needsYou.list (an approval) and its count', async () => {
+    await mount();
+    await send('fixture:writeNeedsApproval');
+    await advance(6_000);
+    const needs = await screen.findByRole('button', { name: /need you/ });
+    fireEvent.click(needs);
+    // The Core's row for the approval, next to the fixture tasks the web build still holds.
+    expect(await screen.findByText(/asks to use a tool: notes\.md/)).toBeInTheDocument();
+  });
+
+  it('engages the kill switch from the bar, then releases it after a confirmation that lists the paused runs', async () => {
+    await mount();
+    await send('fixture:longReply');
+    await advance(3_000);
+    fireEvent.click(await screen.findByRole('button', { name: 'Kill switch' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Pause everything' }));
+    await advance(1_500);
+    expect(harness.callsTo('guardrails.engageKillSwitch')).toHaveLength(1);
+    const engaged = await screen.findByRole('button', { name: /Kill switch on/ });
+    fireEvent.click(engaged);
+    fireEvent.click(await screen.findByRole('button', { name: 'Release' }));
+    const dialog = await screen.findByRole('dialog');
+    // Releasing resumes nothing, and the dialog says which runs stay paused.
+    expect(within(dialog).getByText(/Nothing resumes by itself/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Nova/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Release' }));
+    await advance(500);
+    expect(harness.callsTo('guardrails.releaseKillSwitch').at(-1)?.input).toMatchObject({
+      confirm: true,
+    });
+  });
+});

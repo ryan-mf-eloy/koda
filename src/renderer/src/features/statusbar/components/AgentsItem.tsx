@@ -1,10 +1,10 @@
 import { Square } from 'lucide-react';
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { Agent, AgentMood } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
 import { AnimatedNumber, Button, toast } from '@/design-system/primitives';
+import { runCommand } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import { formatDuration } from '@/shared/lib/format';
 import { useReducedMotion } from '@/shared/preferences';
@@ -18,6 +18,8 @@ export interface RunningAgent {
   mood: AgentMood;
   activity: string;
   startedAt: number;
+  /** The run the Core counts for this agent (`runs.stop` takes it). */
+  runId: string;
 }
 
 export interface AgentsItemProps {
@@ -31,19 +33,15 @@ export function AgentsItem({ running, measure }: AgentsItemProps) {
   const navigate = useNavigate();
   const reduced = useReducedMotion();
   const now = useNow(15_000);
-  const [stopped, setStopped] = useState<string[]>([]);
-  const list = running.filter((item) => !stopped.includes(item.agent.id));
+  const list = running;
   const count = list.length;
 
-  const stop = (agent: Agent) => {
-    setStopped((ids) => [...ids, agent.id]);
-    toast({
-      title: t('agents.stopped', { name: agent.name }),
-      action: {
-        label: t('common:actions.undo'),
-        onClick: () => setStopped((ids) => ids.filter((id) => id !== agent.id)),
-      },
-    });
+  /** `runs.stop` is final (the partial work stays), so there is no Undo; the list follows the Core. */
+  const stop = (agent: Agent, runId: string) => {
+    void runCommand('runs.stop', { runId: runId as `run_${string}` }).then(
+      () => toast({ title: t('agents.stopped', { name: agent.name }) }),
+      () => undefined,
+    );
   };
 
   return (
@@ -54,7 +52,7 @@ export function AgentsItem({ running, measure }: AgentsItemProps) {
           {count === 0 ? (
             <p className="px-1.5 pb-1 text-xs text-fg-muted">{t('agents.none')}</p>
           ) : null}
-          {list.map(({ agent, mood, activity, startedAt }) => (
+          {list.map(({ agent, mood, activity, startedAt, runId }) => (
             <div
               key={agent.id}
               className="group flex items-center gap-2.5 rounded-md px-1.5 py-1.5 hover:bg-hover"
@@ -77,7 +75,7 @@ export function AgentsItem({ running, measure }: AgentsItemProps) {
                 size="sm"
                 variant="outline"
                 icon={<Square strokeWidth={2} className="size-2.5 fill-current" />}
-                onClick={() => stop(agent)}
+                onClick={() => stop(agent, runId)}
               >
                 {t('agents.stop')}
               </Button>

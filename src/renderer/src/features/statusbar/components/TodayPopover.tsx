@@ -4,32 +4,38 @@ import { useNavigate } from 'react-router';
 import { ModelIcon } from '@/design-system/brands';
 import { MascotLoader } from '@/design-system/mascots';
 import { AnimatedNumber, Button, PopoverClose } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { useQuery } from '@/services';
 import { formatCost, formatPercent, formatTokens } from '@/shared/lib/format';
 import { PopoverSection } from './PopoverSection';
 
-export interface TodayPopoverProps {
-  tokens: number;
-  costUsd: number;
-}
+const MICRO = 1_000_000;
 
-/** Share of today's tokens by kind, used when the report has no breakdown yet. */
-const split = { input: 0.58, output: 0.12, cached: 0.3 } as const;
-
-/** Tokens in / out / cached, cost, top three models and a link to Reports. */
-export function TodayPopover({ tokens, costUsd }: TodayPopoverProps) {
+/**
+ * Tokens in / out / cached, money, top three models and a link to Reports, all from
+ * `usage.today` (L21 §5.9.9, L22 §9): billed money apart from the subscription work at API prices,
+ * "partial" while some request has no price, and "—" for what is unknown.
+ */
+export function TodayPopover() {
   const { t, i18n } = useTranslation('statusbar');
   const navigate = useNavigate();
-  const report = useResource(() => services.reports.usage('24h'), []);
-  const models = report.data?.byModel.slice(0, 3) ?? [];
-  const cost = (value: number) => formatCost(value, i18n.language);
+  const today = useQuery('usage.today', {});
+  const data = today.data;
+  const cost = (micro: number | null) =>
+    micro === null ? '—' : formatCost(micro / MICRO, i18n.language);
 
   return (
     <PopoverSection
       title={t('today.title')}
       meta={
         <span className="text-lg font-semibold text-fg tabular">
-          <AnimatedNumber value={costUsd} format={cost} />
+          {data?.billedMicro == null ? (
+            '—'
+          ) : (
+            <AnimatedNumber
+              value={data.billedMicro / MICRO}
+              format={(v) => formatCost(v, i18n.language)}
+            />
+          )}
         </span>
       }
       className="flex flex-col gap-3"
@@ -46,36 +52,67 @@ export function TodayPopover({ tokens, costUsd }: TodayPopoverProps) {
         </PopoverClose>
       }
     >
-      <dl className="grid grid-cols-3 gap-2">
-        {(Object.keys(split) as (keyof typeof split)[]).map((kind) => (
-          <div key={kind} className="flex flex-col gap-0.5 rounded-md bg-inset px-2 py-1.5">
-            <dt className="text-2xs text-fg-muted">{t(`today.${kind}`)}</dt>
-            <dd className="text-sm font-medium text-fg tabular">
-              <AnimatedNumber value={tokens * split[kind]} format={formatTokens} />
-            </dd>
+      {today.status === 'loading' ? <MascotLoader variant="inline" /> : null}
+      {data ? (
+        <>
+          <dl className="grid grid-cols-3 gap-2">
+            {(
+              [
+                ['input', data.inputTokens],
+                ['output', data.outputTokens],
+                ['cached', data.cachedTokens],
+              ] as const
+            ).map(([kind, value]) => (
+              <div key={kind} className="flex flex-col gap-0.5 rounded-md bg-inset px-2 py-1.5">
+                <dt className="text-2xs text-fg-muted">{t(`today.${kind}`)}</dt>
+                <dd className="text-sm font-medium text-fg tabular">
+                  <AnimatedNumber value={value} format={formatTokens} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {data.equivalentMicro ? (
+            <p className="text-xs text-fg-muted tabular">
+              {t('today.equivalent', { cost: cost(data.equivalentMicro) })}
+            </p>
+          ) : null}
+          {data.unpricedRequests > 0 ? (
+            <p className="text-xs text-fg-muted">
+              {t('today.partial', { count: data.unpricedRequests })}
+            </p>
+          ) : null}
+          {data.cliTurns > 0 ? (
+            <p className="text-xs text-fg-muted">{t('today.cliTurns', { count: data.cliTurns })}</p>
+          ) : null}
+          <div className="flex flex-col gap-1.5">
+            <h4 className="text-2xs font-medium text-fg-muted">{t('today.topModels')}</h4>
+            {data.topModels.length === 0 ? (
+              <p className="text-xs text-fg-muted">{t('today.noModels')}</p>
+            ) : null}
+            {data.topModels.map((model) => (
+              <div key={model.modelId} className="flex items-center gap-2 text-xs">
+                <ModelIcon
+                  model={model.modelId}
+                  size={14}
+                  label={null}
+                  color
+                  className="shrink-0"
+                />
+                <span className="min-w-0 flex-1 truncate text-fg-secondary">{model.label}</span>
+                <span className="w-16 overflow-hidden rounded-full bg-active">
+                  <span
+                    className="block h-1 rounded-full bg-fg-muted"
+                    style={{ width: formatPercent(model.share) }}
+                  />
+                </span>
+                <span className="w-14 text-right text-fg-muted tabular">
+                  {formatTokens(model.tokens)}
+                </span>
+              </div>
+            ))}
           </div>
-        ))}
-      </dl>
-      <div className="flex flex-col gap-1.5">
-        <h4 className="text-2xs font-medium text-fg-muted">{t('today.topModels')}</h4>
-        {report.status === 'loading' ? <MascotLoader variant="inline" /> : null}
-        {models.map((model) => (
-          <div key={model.id} className="flex items-center gap-2 text-xs">
-            <ModelIcon model={model.id} size={14} label={null} color className="shrink-0" />
-            <span className="min-w-0 flex-1 truncate text-fg-secondary">{model.label}</span>
-            <span className="w-16 overflow-hidden rounded-full bg-active">
-              <span
-                className="block h-1 rounded-full bg-fg-muted"
-                style={{ width: formatPercent(model.share) }}
-              />
-            </span>
-            {/* Today's total split by the model's share, so the rows add up to the figure above. */}
-            <span className="w-14 text-right text-fg-muted tabular">
-              {cost(model.share * costUsd)}
-            </span>
-          </div>
-        ))}
-      </div>
+        </>
+      ) : null}
     </PopoverSection>
   );
 }
