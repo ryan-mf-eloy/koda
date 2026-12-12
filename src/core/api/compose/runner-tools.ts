@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
@@ -41,24 +41,47 @@ export function toolScopesOf(
   deps: { m3: M3Area; denylist: () => string[] },
 ): ToolScopes {
   const outputDir = k.db.conn.prepare('select output_dir from agents where id = ?').pluck();
+  // Step 17 (L09 §5.10): the call's own approved `persistent_instructions` approval, one call only.
+  const approvedInstructions = k.db.conn
+    .prepare(
+      `select 1 from approvals where step_id = ? and state = 'answered'
+          and answer in ('allow-once', 'always-allow')
+          and exists (select 1 from json_each(reason_codes) where value = 'persistent_instructions')`,
+    )
+    .pluck();
   let n = 0;
   return {
     forRun(runId, _sessionId, agentId) {
       const root = (outputDir.get(agentId) as string | undefined) ?? join(k.config.dataDir, 'work');
-      const tempDir = join(k.config.dataDir, 'tmp', 'runs', runId);
+      const runsRoot = join(k.config.dataDir, 'tmp', 'runs');
+      const tempDir = join(runsRoot, runId);
       mkdirSync(root, { recursive: true, mode: 0o700 });
       mkdirSync(tempDir, { recursive: true, mode: 0o700 });
+      const readRoots = [root, tempDir];
+      const writeRoots = [root, tempDir];
+      // P2 (L09 §5.10): sandboxed commands are confined to the same roots as the guard; the
+      // overlay caches live under the run temp root, one per working root (no worktrees at M3).
+      const spawner = deps.m3.procs.spawnerFor({
+        runId,
+        agentId,
+        readRoots: [root],
+        writeRoots: [root],
+        runTempDir: tempDir,
+        cacheDir: join(
+          runsRoot,
+          'cache',
+          `wtr_${createHash('sha256').update(root).digest('hex').slice(0, 16)}`,
+        ),
+        instructionWrites: (stepId) =>
+          stepId !== null && approvedInstructions.get(stepId) !== undefined,
+      });
       const workspace = createLocalWorkspace({
-        guard: rootsGuard({
-          readRoots: [root, tempDir],
-          writeRoots: [root, tempDir],
-          denylist: deps.denylist(),
-        }),
+        guard: rootsGuard({ readRoots, writeRoots, denylist: deps.denylist() }),
         clock: k.clock,
         token: () => `${randomBytes(4).toString('hex')}${(n += 1).toString(16)}`,
         trashDir: join(k.config.dataDir, 'trash'),
         sandbox: deps.m3.procs.sandbox.status(),
-        spawner: deps.m3.streamingSpawner,
+        spawner,
       });
       return Promise.resolve({
         workingRoot: root,

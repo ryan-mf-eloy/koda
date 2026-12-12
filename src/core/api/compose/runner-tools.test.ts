@@ -161,3 +161,33 @@ describe('the tool path on a composed Core (M3 exit gate)', () => {
     expect(agentText(h, runId)).toContain('Done: notes.md is written.');
   });
 });
+
+describe('sandboxed shell in a scripted run (P2 item, L09 §5.10)', () => {
+  it('a `shell` call of a run runs under the real sandbox with the run scope', async (ctx) => {
+    const h = await open(RUN_FIXTURES.shellCall, 'ask');
+    const runId = await h.send('say hi');
+    await expect
+      .poll(
+        () =>
+          ['waiting_approval', 'completed', 'failed'].includes(h.status(runId) ?? '')
+            ? 'settled'
+            : 'no',
+        POLL,
+      )
+      .toBe('settled');
+    const [approval] = await h.pending();
+    if (approval)
+      await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const call = h.core.db.conn
+      .prepare(
+        "select status, error_code, result_preview from tool_calls where run_id = ? and tool_name = 'shell'",
+      )
+      .get(runId) as { status: string; error_code: string | null; result_preview: string | null };
+    // Where bwrap/socat are missing or namespaces are restricted, execute is refused fail-closed.
+    if (call.status === 'denied' || call.error_code === 'guardrail.denied') ctx.skip();
+    expect(call.status).toBe('done');
+    expect(call.result_preview).toContain('hi');
+    expect(call.result_preview).toContain('[exit code: 0]');
+  });
+});
