@@ -843,6 +843,8 @@
     "resetHint_one": "Esquecer {{count}} memória. Instruções e conhecimento continuam.",
     "resetHint_other": "Esquecer todas as {{count}} memórias. Instruções e conhecimento continuam.",
     "resetHint_zero": "Esquecer todas as {{count}} memórias. Instruções e conhecimento continuam.",
+    "resetHintUnknown": "Esquecer tudo o que ele lembra. Instruções e conhecimento continuam.",
+    "resetConfirmHintUnknown": "Tudo o que ele lembra será esquecido.",
     "resetAction": "Apagar memória",
     "resetConfirm": "Apagar a memória de {{name}}?",
     "resetConfirmHint_one": "{{count}} memória será esquecida.",

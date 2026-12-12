@@ -237,7 +237,8 @@ export function formToAgent(form: CreationForm, id: string, now: string): Agent 
       audience: 'only-me',
     },
     recentActivity: [],
-    contextUsage: 0,
+    // A draft has no session: unknown, not 0% (AGENTS.md rule 12).
+    contextUsage: null,
     workingCount: 0,
     createdAt: now,
   };
