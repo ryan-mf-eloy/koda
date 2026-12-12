@@ -6,6 +6,11 @@ import { deriveCallFacts } from './call-facts';
 /**
  * A call decided without T's prepared facts (the native approval retry, L09 §5.8.2 item 6) gets
  * the strict reading of its args, never a wider decision (adv-m3 guardrails #3, #4).
+ *
+ * The fixture roots (`OUT` under the fake `/home/u`) are POSIX paths that exist nowhere, so the
+ * args are realpathed on a fake file system where every path is its own realpath, as the roots
+ * are: the host's realpath would resolve `/home` through `/System/Volumes/Data/home` on macOS and
+ * onto the current drive on Windows. `scope.platforms.test.ts` covers those ancestors.
  */
 
 const derive = (
@@ -22,6 +27,7 @@ const derive = (
     tool,
     cwd: OUT,
     shellTarget: 'posix',
+    realpath: (path) => path,
   });
 
 describe('call facts derived from args (adv-m3 guardrails #4)', () => {

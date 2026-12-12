@@ -43,7 +43,10 @@ export interface DeriveOptions {
   /** What the registry declares about the tool (absent for an unknown tool). */
   tool?: ToolFacts | null;
   cwd: string;
+  /** Also the path rules the args are resolved with (`posix` | `win32`). */
   shellTarget: ShellTarget;
+  /** The realpath the scope roots were resolved with (the host's unless given; tests inject). */
+  realpath?: (path: string) => string;
 }
 
 function accessOf(classes: readonly ToolClass[]): PathTarget['access'] {
@@ -51,9 +54,14 @@ function accessOf(classes: readonly ToolClass[]): PathTarget['access'] {
   return classes.includes('write') ? 'write' : 'read';
 }
 
-function resolveLoose(text: string, cwd: string, flavour: ShellTarget): string {
+function resolveLoose(text: string, o: DeriveOptions): string {
+  const cwd = o.cwd;
   try {
-    return resolvePath(text, { cwd, flavour });
+    return resolvePath(text, {
+      cwd,
+      flavour: o.shellTarget,
+      ...(o.realpath ? { realpath: o.realpath } : {}),
+    });
   } catch {
     // The pipeline's own §5.9 check fails the call; the policy still sees a lexical path.
     return text.startsWith('/') || /^[A-Za-z]:/.test(text) ? text : `${cwd}/${text}`;
@@ -69,7 +77,7 @@ export function deriveCallFacts(o: DeriveOptions): CallFacts {
   const access = accessOf(o.classes);
   const derivedPaths: PathTarget[] = [];
   const add = (text: string | undefined, a: PathTarget['access']) => {
-    if (text) derivedPaths.push({ path: resolveLoose(text, o.cwd, o.shellTarget), access: a });
+    if (text) derivedPaths.push({ path: resolveLoose(text, o), access: a });
   };
   add(args.path, access);
   for (const p of args.paths ?? []) add(p, access);
@@ -80,7 +88,7 @@ export function deriveCallFacts(o: DeriveOptions): CallFacts {
   const paths = f.paths ?? derivedPaths;
   const writesNamedPath = paths.some((p) => p.access !== 'read');
   const shell = f.shell ?? {
-    ...(args.cwd ? { cwd: resolveLoose(args.cwd, o.cwd, o.shellTarget) } : {}),
+    ...(args.cwd ? { cwd: resolveLoose(args.cwd, o) } : {}),
     env: Object.keys(args.env ?? {}),
   };
   const command =
