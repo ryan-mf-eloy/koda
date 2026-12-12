@@ -89,18 +89,38 @@ export async function startCore(
   );
   const exited = new Promise<number | null>((done) => child.once('exit', (code) => done(code)));
   const token = await waitForFile(join(dirs.dataDir, 'dev-attach.token'), 20_000);
+  /** Dev attach serves one connection: a new one is refused until the Core saw the last close. */
+  let closedOnce = false;
   const connect = async () => {
-    const socket = new WebSocket(`ws://127.0.0.1:${port}/rpc`, {
-      headers: { Origin: DEV_ORIGIN },
-    });
-    await new Promise<void>((done, fail) => {
-      socket.once('open', () => done());
-      socket.once('error', fail);
-    });
-    socket.send(token);
-    const link = new RPCLink({ websocket: socket as unknown as globalThis.WebSocket });
-    const { client } = validatingClient(createORPCClient(link) as KodaClient);
-    return { client, close: () => socket.close() };
+    for (let attempt = 0; ; attempt += 1) {
+      const socket = new WebSocket(`ws://127.0.0.1:${port}/rpc`, {
+        headers: { Origin: DEV_ORIGIN },
+      });
+      await new Promise<void>((done, fail) => {
+        socket.once('open', () => done());
+        socket.once('error', fail);
+      });
+      // The token is bound to one socket; after a close the Core writes a fresh one.
+      socket.send(
+        attempt === 0 && !closedOnce
+          ? token
+          : await waitForFile(join(dirs.dataDir, 'dev-attach.token'), 5_000),
+      );
+      const link = new RPCLink({ websocket: socket as unknown as globalThis.WebSocket });
+      const { client } = validatingClient(createORPCClient(link) as KodaClient);
+      const close = () => {
+        closedOnce = true;
+        socket.close();
+      };
+      const accepted = await client.system.ping({}).then(
+        () => true,
+        () => false,
+      );
+      if (accepted) return { client, close };
+      close();
+      if (attempt >= 50) throw new Error('dev attach kept refusing the connection');
+      await new Promise((r) => setTimeout(r, 100));
+    }
   };
   const first = await connect();
   return {
