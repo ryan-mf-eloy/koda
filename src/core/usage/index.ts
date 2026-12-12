@@ -12,3 +12,6 @@ export {
   type ToolFees,
 } from './cost';
 export type * from './ports';
+/** M3 (package L): `spend` for L09's budgets and `usage.today` (L21 §5.4, §5.9.9). */
+export { createSpend, type Spend, type SpendQuery, type SpendTotals } from './spend';
+export { createToday, type TodaySource } from './today';
