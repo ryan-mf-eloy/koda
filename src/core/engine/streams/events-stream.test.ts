@@ -162,7 +162,9 @@ describe('sessions.events (L06 §5.2)', () => {
     const events = (items: SessionStreamItem[]) =>
       items.flatMap((i) => (i.kind === 'event' ? [`${i.seq}:${i.type}`] : []));
     expect([...events(first), ...events(resumed)]).toEqual(events(all));
-    expect(service.messagesList({ conversationId, limit: 50 }).items.map((m) => m.id)).toHaveLength(4);
+    expect(service.messagesList({ conversationId, limit: 50 }).items.map((m) => m.id)).toHaveLength(
+      4,
+    );
   });
 
   it('L06 AC 13 (adv-m3 engine #3): events committed while the last replay page is yielded are delivered', async () => {
@@ -233,13 +235,19 @@ describe('sessions.events (L06 §5.2)', () => {
     const cleared = service.clear(conversationId, 'local-desktop').value.sessionId;
     h.db.write((tx) => {
       for (let i = 0; i < 600; i += 1) {
-        h.ctx.log.append(tx, cleared, { type: 'queue.continued', principal: 'system', payload: {} });
+        h.ctx.log.append(tx, cleared, {
+          type: 'queue.continued',
+          principal: 'system',
+          payload: {},
+        });
       }
     });
     await more(stream);
     deliver?.(held.splice(0));
     const items = await more(stream);
-    const seqs = items.flatMap((i) => (i.kind === 'event' && i.sessionId === cleared ? [i.seq] : []));
+    const seqs = items.flatMap((i) =>
+      i.kind === 'event' && i.sessionId === cleared ? [i.seq] : [],
+    );
     const head = h.ctx.log.lastSeq(cleared);
     expect(head).toBeGreaterThan(600);
     expect(seqs).toEqual(Array.from({ length: head }, (_, i) => i + 1));

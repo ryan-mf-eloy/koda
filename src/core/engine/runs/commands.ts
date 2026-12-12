@@ -105,7 +105,13 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
     resume(runId: string, principal: Principal): Committed<RunView> {
       return ctx.db.write((tx) => {
         // Row 20 returns to the wait only while its request is still open.
-        transitions.apply(runId, 'resume', principal, { requestOpen: hasOpenRequest(tx, runId) }, tx);
+        transitions.apply(
+          runId,
+          'resume',
+          principal,
+          { requestOpen: hasOpenRequest(tx, runId) },
+          tx,
+        );
         return { value: view(tx, runId), changeSeq: ctx.feed.head() };
       });
     },

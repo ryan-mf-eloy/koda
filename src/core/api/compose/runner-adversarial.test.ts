@@ -213,107 +213,118 @@ const writeScript = (path: string, done: string): FakeScriptInput => ({
   ],
 });
 
-describe('adv-m3 engine #1: Retry and Continue without on a composed Core (L06 rows 13, 14)', {
-  timeout: 30_000,
-}, () => {
-  it('L09 AC 33 / L06 row 14: continue-without on an expired tool approval queues the run with the denial', async () => {
-    const h = await open(writeScript('cw.md', 'Understood, not written.'), 'ask');
-    const runId = await h.send('write cw.md');
-    const approval = await firstPending(h, 'tool');
-    h.clock.advance(DAY + 1_000);
-    await expect.poll(() => approvalRow(h, approval.id).state, POLL).toBe('expired');
-    await expect.poll(() => h.status(runId), POLL).toBe('held');
-    await h.client.approvals.continueWithout({ approvalId: approval.id });
-    expect(h.status(runId)).toBe('queued');
-    await expect.poll(() => tick(h, runId), POLL).toBe('completed');
-    expect(existsSync(join(h.outputDir, 'cw.md'))).toBe(false);
-    expect(agentText(h, runId)).toContain('Understood, not written.');
-  });
+describe(
+  'adv-m3 engine #1: Retry and Continue without on a composed Core (L06 rows 13, 14)',
+  {
+    timeout: 30_000,
+  },
+  () => {
+    it('L09 AC 33 / L06 row 14: continue-without on an expired tool approval queues the run with the denial', async () => {
+      const h = await open(writeScript('cw.md', 'Understood, not written.'), 'ask');
+      const runId = await h.send('write cw.md');
+      const approval = await firstPending(h, 'tool');
+      h.clock.advance(DAY + 1_000);
+      await expect.poll(() => approvalRow(h, approval.id).state, POLL).toBe('expired');
+      await expect.poll(() => h.status(runId), POLL).toBe('held');
+      await h.client.approvals.continueWithout({ approvalId: approval.id });
+      expect(h.status(runId)).toBe('queued');
+      await expect.poll(() => tick(h, runId), POLL).toBe('completed');
+      expect(existsSync(join(h.outputDir, 'cw.md'))).toBe(false);
+      expect(agentText(h, runId)).toContain('Understood, not written.');
+    });
 
-  it('L06 row 13: a Retry that asks again leaves the run waiting (no model call); allow runs the call once', async () => {
-    const h = await open(writeScript('retry.md', 'Written after retry.'), 'ask');
-    const runId = await h.send('write retry.md');
-    const approval = await firstPending(h, 'tool');
-    h.clock.advance(DAY + 1_000);
-    await expect.poll(() => h.status(runId), POLL).toBe('held');
-    const callsBefore = (await h.calls()).length;
-    const retried = await h.client.approvals.retry({ approvalId: approval.id });
-    const fresh = retried.value as { id?: string };
-    expect(fresh.id).toBeDefined();
-    expect(h.status(runId)).toBe('waiting_approval');
-    // Nothing dispatched the run while the new card is pending.
-    await new Promise((r) => setTimeout(r, 50));
-    expect(h.status(runId)).toBe('waiting_approval');
-    expect((await h.calls()).length).toBe(callsBefore);
-    await h.client.approvals.answer({ approvalId: fresh.id ?? '', answer: 'allow-once' });
-    await expect.poll(() => h.status(runId), POLL).toBe('completed');
-    expect(readFileSync(join(h.outputDir, 'retry.md'), 'utf8')).toBe('# x\n');
-    expect(agentText(h, runId)).toContain('Written after retry.');
-    const done = callRows(h, runId, 'write_file').filter((c) => c.status === 'done');
-    expect(done).toHaveLength(1);
-  });
-});
+    it('L06 row 13: a Retry that asks again leaves the run waiting (no model call); allow runs the call once', async () => {
+      const h = await open(writeScript('retry.md', 'Written after retry.'), 'ask');
+      const runId = await h.send('write retry.md');
+      const approval = await firstPending(h, 'tool');
+      h.clock.advance(DAY + 1_000);
+      await expect.poll(() => h.status(runId), POLL).toBe('held');
+      const callsBefore = (await h.calls()).length;
+      const retried = await h.client.approvals.retry({ approvalId: approval.id });
+      const fresh = retried.value as { id?: string };
+      expect(fresh.id).toBeDefined();
+      expect(h.status(runId)).toBe('waiting_approval');
+      // Nothing dispatched the run while the new card is pending.
+      for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r));
+    h.clock.advance(0);
+      expect(h.status(runId)).toBe('waiting_approval');
+      expect((await h.calls()).length).toBe(callsBefore);
+      await h.client.approvals.answer({ approvalId: fresh.id ?? '', answer: 'allow-once' });
+      await expect.poll(() => h.status(runId), POLL).toBe('completed');
+      expect(readFileSync(join(h.outputDir, 'retry.md'), 'utf8')).toBe('# x\n');
+      expect(agentText(h, runId)).toContain('Written after retry.');
+      const done = callRows(h, runId, 'write_file').filter((c) => c.status === 'done');
+      expect(done).toHaveLength(1);
+    });
+  },
+);
 
-describe('adv-m3 engine #2, #6: limit approvals, pause, steer (L06 rows 7, 9, 16, 18, 20)', {
-  timeout: 30_000,
-}, () => {
-  /** Five model calls with a tool call each reach `max_steps_per_run = 5`; the sixth asks. */
-  const limitScript: FakeScriptInput = {
-    turns: [
-      ...[1, 2, 3, 4, 5].map((n) => turn([call('fixture_write', { note: `n${n.toString()}` })])),
-      turn([{ text: 'Finished after the limit.' }]),
-    ],
-  };
+describe(
+  'adv-m3 engine #2, #6: limit approvals, pause, steer (L06 rows 7, 9, 16, 18, 20)',
+  {
+    timeout: 30_000,
+  },
+  () => {
+    /** Five model calls with a tool call each reach `max_steps_per_run = 5`; the sixth asks. */
+    const limitScript: FakeScriptInput = {
+      turns: [
+        ...[1, 2, 3, 4, 5].map((n) => turn([call('fixture_write', { note: `n${n.toString()}` })])),
+        turn([{ text: 'Finished after the limit.' }]),
+      ],
+    };
 
-  async function atLimit(mode: PermissionMode = 'full-access') {
-    const h = await open(limitScript, mode);
-    h.core.db.conn.prepare('update agents set max_steps_per_run = 5 where id = ?').run(h.agent.id);
-    const runId = await h.send('do one thing');
-    const limit = await firstPending(h, 'limit');
-    expect(h.status(runId)).toBe('waiting_approval');
-    return { h, runId, limit };
-  }
+    async function atLimit(mode: PermissionMode = 'full-access') {
+      const h = await open(limitScript, mode);
+      h.core.db.conn
+        .prepare('update agents set max_steps_per_run = 5 where id = ?')
+        .run(h.agent.id);
+      const runId = await h.send('do one thing');
+      const limit = await firstPending(h, 'limit');
+      expect(h.status(runId)).toBe('waiting_approval');
+      return { h, runId, limit };
+    }
 
-  it('row 18 → 20 → 9: paused on a limit approval, resumed, answered `continue`: the run is driven to the end', async () => {
-    const { h, runId, limit } = await atLimit();
-    await h.client.runs.pause({ runId });
-    expect(h.status(runId)).toBe('paused');
-    await h.client.runs.resume({ runId });
-    expect(h.status(runId)).toBe('waiting_approval');
-    await h.client.approvals.answer({ approvalId: limit.id, answer: 'continue' });
-    await expect.poll(() => h.status(runId), POLL).toBe('completed');
-    expect(agentText(h, runId)).toContain('Finished after the limit.');
-    // The `continue` grant is used: no second limit approval for the same run.
-    const asked = h.core.db.conn
-      .prepare("select count(*) from approvals where run_id = ? and kind = 'limit'")
-      .pluck()
-      .get(runId);
-    expect(asked).toBe(1);
-  });
+    it('row 18 → 20 → 9: paused on a limit approval, resumed, answered `continue`: the run is driven to the end', async () => {
+      const { h, runId, limit } = await atLimit();
+      await h.client.runs.pause({ runId });
+      expect(h.status(runId)).toBe('paused');
+      await h.client.runs.resume({ runId });
+      expect(h.status(runId)).toBe('waiting_approval');
+      await h.client.approvals.answer({ approvalId: limit.id, answer: 'continue' });
+      await expect.poll(() => h.status(runId), POLL).toBe('completed');
+      expect(agentText(h, runId)).toContain('Finished after the limit.');
+      // The `continue` grant is used: no second limit approval for the same run.
+      const asked = h.core.db.conn
+        .prepare("select count(*) from approvals where run_id = ? and kind = 'limit'")
+        .pluck()
+        .get(runId);
+      expect(asked).toBe(1);
+    });
 
-  it('#6: a steer during a limit approval is a deny: no `continue` grant, the limit asks again', async () => {
-    const { h, runId, limit } = await atLimit();
-    const callsBefore = (await h.calls()).length;
-    await h.send('actually, wait', 'steer');
-    await expect.poll(() => approvalRow(h, limit.id).state, POLL).toBe('cancelled');
-    expect(approvalRow(h, limit.id).resolution_reason).toBe('superseded');
-    // Re-evaluated at the next step: a new limit approval, and no model call was made.
-    await expect
-      .poll(
-        () =>
-          h.core.db.conn
-            .prepare(
-              "select count(*) from approvals where run_id = ? and kind = 'limit' and state = 'pending'",
-            )
-            .pluck()
-            .get(runId),
-        POLL,
-      )
-      .toBe(1);
-    expect(h.status(runId)).toBe('waiting_approval');
-    expect((await h.calls()).length).toBe(callsBefore);
-  });
-});
+    it('#6: a steer during a limit approval is a deny: no `continue` grant, the limit asks again', async () => {
+      const { h, runId, limit } = await atLimit();
+      const callsBefore = (await h.calls()).length;
+      await h.send('actually, wait', 'steer');
+      await expect.poll(() => approvalRow(h, limit.id).state, POLL).toBe('cancelled');
+      expect(approvalRow(h, limit.id).resolution_reason).toBe('superseded');
+      // Re-evaluated at the next step: a new limit approval, and no model call was made.
+      await expect
+        .poll(
+          () =>
+            h.core.db.conn
+              .prepare(
+                "select count(*) from approvals where run_id = ? and kind = 'limit' and state = 'pending'",
+              )
+              .pluck()
+              .get(runId),
+          POLL,
+        )
+        .toBe(1);
+      expect(h.status(runId)).toBe('waiting_approval');
+      expect((await h.calls()).length).toBe(callsBefore);
+    });
+  },
+);
 
 describe('adv-m3 engine #4: waiting_input (L06 rows 8, 9, 12b; §5.4)', { timeout: 30_000 }, () => {
   const askScript = (done: string): FakeScriptInput => ({
@@ -374,3 +385,96 @@ describe('adv-m3 engine #4: waiting_input (L06 rows 8, 9, 12b; §5.4)', { timeou
     expect(expired).toBe(1);
   });
 });
+
+describe(
+  'adv-m3 engine #5: a held(budget) run returns on budget.changed (L06 row 29)',
+  {
+    timeout: 30_000,
+  },
+  () => {
+    it('a budget raised (budget.changed) returns the held run to the queue, where it runs', async () => {
+      const h = await open(
+        {
+          turns: [
+            turn([
+              call('request_decision', {
+                title: 'Go on?',
+                options: [
+                  { id: 'yes', label: 'Yes' },
+                  { id: 'no', label: 'No' },
+                ],
+              }),
+            ]),
+            turn([{ text: 'First done.' }], { toolResultFor: 'request_decision' }),
+            turn([{ text: 'Second done.' }], { lastUserIncludes: 'second' }),
+          ],
+        },
+        'ask',
+      );
+      const first = await h.send('first');
+      await expect.poll(() => h.status(first), POLL).toBe('waiting_input');
+      const second = await h.send('second');
+      expect(h.status(second)).toBe('queued');
+      // Row 28a from `queued`: an agent-day budget is exceeded.
+      h.core.db.write((tx) => {
+        tx.conn
+          .prepare(
+            "update runs set status = 'held', hold_reason = 'budget', held_since = 0 where id = ?",
+          )
+          .run(second);
+      });
+      const requestId = h.core.db.conn
+        .prepare("select id from agent_inputs where run_id = ? and state = 'pending'")
+        .pluck()
+        .get(first) as string;
+      await h.client.toolInputs.answer({ requestId, optionId: 'yes' });
+      await expect.poll(() => h.status(first), POLL).toBe('completed');
+      expect(tick(h, second)).toBe('held');
+      await h.client.guardrails.setBudget({
+        scope: 'agent-day',
+        agentId: h.agent.id as never,
+        limitMicroUsd: 50_000_000,
+      });
+      await expect.poll(() => tick(h, second), POLL).toBe('completed');
+      expect(agentText(h, second)).toContain('Second done.');
+    });
+  },
+);
+
+describe(
+  'adv-m3 engine #5: an unreachable provider holds the run offline, retried after 60 s (row 31, §4.2)',
+  {
+    timeout: 30_000,
+  },
+  () => {
+    it('row 31 → held(offline); the pass after 60 s runs it again', async () => {
+      const h = await open(
+        {
+          turns: [
+            { error: { kind: 'network' } },
+            { error: { kind: 'network' } },
+            { error: { kind: 'network' } },
+            turn([{ text: 'Back online.' }]),
+          ],
+        },
+        'ask',
+      );
+      const runId = await h.send('hello');
+      // Three attempts, 1 s and 2 s apart on the Core clock (L04 §5.10).
+      await expect
+        .poll(() => {
+          h.clock.advance(1_000);
+          return h.status(runId);
+        }, POLL)
+        .toBe('held');
+      expect(
+        h.core.db.conn.prepare('select hold_reason from runs where id = ?').pluck().get(runId),
+      ).toBe('offline');
+      h.clock.advance(5_000);
+      expect(h.status(runId)).toBe('held');
+      h.clock.advance(60_000);
+      await expect.poll(() => tick(h, runId), POLL).toBe('completed');
+      expect(agentText(h, runId)).toContain('Back online.');
+    });
+  },
+);

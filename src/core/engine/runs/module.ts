@@ -11,6 +11,7 @@ import { createEngineCtx, type EngineCtx, type EngineRunsDeps } from './context'
 import { createRunRegistry, createToolFinishedRead, liveFactsForAgent } from './live';
 import type {
   EngineRunControl,
+  HoldProbe,
   LiveFacts,
   RunDriverPort,
   RunStore,
@@ -104,6 +105,11 @@ export function createEngineCore(deps: EngineRunsDeps) {
       send(ctx, transitions, () => sched.pass(), input, principal),
     attachDriver(next: RunDriverPort | undefined) {
       driver = next;
+    },
+    /** L06 §4.2: the hold conditions other modules own, read at dispatch and every pass. */
+    attachHolds(probe: HoldProbe | undefined) {
+      if (probe) ctx.holds = probe;
+      else delete ctx.holds;
     },
   };
 }

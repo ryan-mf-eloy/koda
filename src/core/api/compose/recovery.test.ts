@@ -398,7 +398,11 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     await second.client.approvals.answer({ approvalId: limit.id, answer: 'continue' });
     await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
     expect(
-      row(second.t, "select count(*) as n from approvals where run_id = ? and kind = 'limit'", runId),
+      row(
+        second.t,
+        "select count(*) as n from approvals where run_id = ? and kind = 'limit'",
+        runId,
+      ),
     ).toEqual({ n: 1 });
   });
 
@@ -414,7 +418,7 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_input');
     // A killed process writes nothing: the test Core's abandon aborts the tool's wait (and so
     // closes the input and the call); put back what the dead Core left on disk.
-    const call = row(first.t, "select step_id, status from tool_calls where run_id = ?", runId) as {
+    const call = row(first.t, 'select step_id, status from tool_calls where run_id = ?', runId) as {
       step_id: string;
       status: string;
     };

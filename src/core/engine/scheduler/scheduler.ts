@@ -72,12 +72,22 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
     return limitFull(ctx, slots, row);
   };
 
+  /**
+   * A held head this pass re-evaluates: a reason of `RECHECKED`, or `usage-limit` once its known
+   * `hold_until` has passed (§4.2: the window reset; a null `hold_until` waits for the user, row
+   * 30a; adv-m3 engine #5).
+   */
+  const rechecked = (row: RunRow, now: number) =>
+    RECHECKED.has(row.hold_reason ?? '') ||
+    (row.hold_reason === 'usage-limit' && row.hold_until !== null && row.hold_until <= now);
+
   /** The moves one pass makes: `dispatch` a queued head, or `clear` a held one whose reason changed. */
   const plan = (conn: Pick<WriteTx, 'conn'>) => {
     const slots = countSlots(conn);
     const moves: { row: RunRow; reason: HoldReason | null }[] = [];
-    for (const row of orderHeads(heads(conn), ctx.clock.now())) {
-      if (row.status === 'held' && !RECHECKED.has(row.hold_reason ?? '')) continue;
+    const now = ctx.clock.now();
+    for (const row of orderHeads(heads(conn), now)) {
+      if (row.status === 'held' && !rechecked(row, now)) continue;
       const reason = blocking(row, slots);
       if (row.status === 'held' && reason === row.hold_reason) continue;
       moves.push({ row, reason });

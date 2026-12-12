@@ -37,7 +37,12 @@ export type StepOutcome =
   /** The stream was cut: a steer (the run goes on) or an abort (stop, kill, quit). */
   | { kind: 'cut' }
   /** The budget gate stopped the call before it was made (held, or answered on an approval). */
-  | { kind: 'gated' };
+  | { kind: 'gated' }
+  /**
+   * The call failed (after its retries): the step is closed `failed` with its ledger row; the run
+   * fails (row 26) or is held (rows 27, 31). `resetAt`: when the provider said its window resets.
+   */
+  | { kind: 'failed'; error: KodaError; resetAt: number | null };
 
 /** L07 §5.4 default output reserve when the agent sets none. */
 const DEFAULT_MAX_OUTPUT = 16_000;
@@ -77,18 +82,41 @@ function sleep(ctx: EngineCtx, ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+interface Progress {
+  streamed: boolean;
+  /** The ledger row of the call, also when it failed or was cut (L21 AC 8). */
+  usageEventId: string | null;
+  resetAt: number | null;
+}
+
+/** How a finished call ended other than normally (L05 §5.2 stop reasons; adv-m3 engine #8). */
+function abnormalEnd(stopReason: string | null, calls: number): KodaError | undefined {
+  if (stopReason === 'error') {
+    return new KodaError('provider.bad_response', {
+      detail: 'the model stream ended with an error',
+    });
+  }
+  if (stopReason === 'refusal') return new KodaError('provider.content_filtered');
+  // `length` (output cap) with no complete tool call: the answer is cut, never a silent success.
+  if (stopReason === 'max-steps' && calls === 0) {
+    return new KodaError('limit.reached', { params: { limit: 'max_output_tokens' } });
+  }
+  return undefined;
+}
+
 async function stream(
   d: StepDeps,
   run: RunFacts,
   input: { stepId: string; messageId: string; assembled: AssembledTurn; attempt: number },
   signal: AbortSignal,
-  progress: { streamed: boolean },
+  progress: Progress,
 ) {
   const calls: ToolCallRequest[] = [];
   let usageEventId: string | null = null;
   let usage: UsageCounts | null = null;
   let streamed = false;
   let interrupted = false;
+  let stopReason: string | null = null;
   const slug = slugOf(run.modelId);
   for await (const event of d.ports.runtime.step({
     runId: run.runId,
@@ -137,19 +165,28 @@ async function stream(
         break;
       case 'usage.recorded':
         usageEventId = event.usageEventId;
+        progress.usageEventId = event.usageEventId;
         usage = event.usage;
+        break;
+      case 'call.failed':
+        usageEventId = event.usageEventId;
+        progress.usageEventId = event.usageEventId;
+        progress.resetAt = event.resetAt;
         break;
       case 'turn.completed':
         interrupted = event.stopReason === 'interrupted';
+        stopReason = event.stopReason;
         break;
       default:
         break;
     }
   }
+  const abnormal = interrupted ? undefined : abnormalEnd(stopReason, calls.length);
+  if (abnormal) throw abnormal;
   return { calls, usageEventId, usage, streamed, interrupted };
 }
 
-/** Runs one model step; throws the provider's `KodaError` after the step row is closed `failed`. */
+/** Runs one model step; a provider failure closes the step `failed` and returns `failed`. */
 export async function modelStep(
   d: StepDeps,
   run: RunFacts,
@@ -196,7 +233,7 @@ export async function modelStep(
     );
   for (let attempt = 0; ; attempt += 1) {
     let result: Awaited<ReturnType<typeof stream>>;
-    const progress = { streamed: false };
+    const progress: Progress = { streamed: false, usageEventId: null, resetAt: null };
     try {
       result = await stream(d, run, { stepId, messageId, assembled, attempt }, signal, progress);
     } catch (error) {
@@ -204,15 +241,15 @@ export async function modelStep(
         ? error
         : new KodaError('core.internal', { detail: 'model step failed' });
       if (signal.aborted) {
-        close('cancelled', null);
+        close('cancelled', progress.usageEventId);
         return { kind: 'cut' };
       }
       if (failure.retryable && !progress.streamed && attempt + 1 < ATTEMPTS) {
         await sleep(ctx, BACKOFF_MS[attempt] ?? 2_000, signal);
         if (!signal.aborted) continue;
       }
-      close('failed', null, failure.code);
-      throw failure;
+      close('failed', progress.usageEventId, failure.code);
+      return { kind: 'failed', error: failure, resetAt: progress.resetAt };
     }
     if (result.interrupted || signal.aborted) {
       close('cancelled', result.usageEventId);

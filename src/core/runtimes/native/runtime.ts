@@ -58,6 +58,8 @@ function event(raw: RuntimeEvent): RuntimeEvent {
 export function createNativeRuntime(deps: {
   steps: ModelSteps;
   oneShot: ModelOneShot;
+  /** The Core clock: a reset hint (`retry-after`) becomes an instant. */
+  now?: () => number;
 }): NativeRuntime {
   const active = new Map<string, AbortController>();
 
@@ -127,6 +129,14 @@ export function createNativeRuntime(deps: {
             yield event({ type: 'turn.completed', turnId, stopReason: STOP[part.finishReason] });
             break;
           }
+          case 'failed':
+            yield {
+              type: 'call.failed',
+              usageEventId: part.usageEventId,
+              resetAt:
+                part.retryAfterMs === null || !deps.now ? null : deps.now() + part.retryAfterMs,
+            };
+            break;
         }
       }
     } catch (error) {
@@ -147,7 +157,9 @@ export function createNativeRuntime(deps: {
     capabilities: () => CAPABILITIES,
     step,
     async *turn(input) {
-      for await (const e of step(input)) if (e.type !== 'usage.recorded') yield e;
+      for await (const e of step(input)) {
+        if (e.type !== 'usage.recorded' && e.type !== 'call.failed') yield e;
+      }
     },
     interrupt(runId, reason) {
       active.get(runId)?.abort(reason);

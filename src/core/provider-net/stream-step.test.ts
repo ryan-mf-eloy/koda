@@ -151,6 +151,57 @@ describe('streamStep (native runtime step)', () => {
     expect(h.recorded[0]).toMatchObject({ status: 'aborted', errorCode: 'rpc.cancelled' });
   });
 
+  it('adv-m3 engine #13, #5: a failed call yields its ledger row and the reset hint before the error', async () => {
+    const h = harness({ turns: [{ error: { kind: 'rate_limit', retryAfterS: 90 } }] });
+    const parts: StepStreamPart[] = [];
+    const failure = await (async () => {
+      for await (const part of h.stream(input())) parts.push(part);
+    })().catch((e: unknown) => e);
+    expect(failure).toMatchObject({ code: 'provider.rate_limited' });
+    expect(parts.at(-1)).toEqual({ type: 'failed', usageEventId: 'use_1', retryAfterMs: 90_000 });
+    expect(h.recorded).toHaveLength(1);
+  });
+
+  it('adv-m3 engine #13: an aborted call yields its ledger row before the error', async () => {
+    const h = harness({
+      turns: [{ stream: [{ text: 'partial ' }, { text: 'rest', delayMs: 1_000 }] }],
+    });
+    const cut = new AbortController();
+    const parts: StepStreamPart[] = [];
+    await (async () => {
+      for await (const part of h.stream(input({ signal: cut.signal }))) {
+        parts.push(part);
+        if (part.type === 'text-delta') cut.abort();
+      }
+    })().catch(() => undefined);
+    expect(parts.at(-1)).toEqual({ type: 'failed', usageEventId: 'use_1', retryAfterMs: null });
+  });
+
+  it('adv-m3 engine #8: a stream that ends with an `error` finish is an error row in the ledger', async () => {
+    const h = harness({ turns: [{ stream: [{ text: 'half' }], usage: { input: 3, output: 1 } }] });
+    const original = h.model.doStream.bind(h.model);
+    h.model.doStream = async (call) => {
+      const result = await original(call);
+      return {
+        ...result,
+        stream: result.stream.pipeThrough(
+          new TransformStream({
+            transform(part, out) {
+              out.enqueue(
+                part.type === 'finish'
+                  ? { ...part, finishReason: { unified: 'error', raw: 'error' } }
+                  : part,
+              );
+            },
+          }),
+        ),
+      };
+    };
+    const parts = await collect(h.stream(input()));
+    expect(parts.at(-1)).toMatchObject({ type: 'finish', finishReason: 'error' });
+    expect(h.recorded[0]).toMatchObject({ status: 'error', errorCode: 'provider.bad_response' });
+  });
+
   it('a vendor error is mapped to a KodaError and recorded as an error row', async () => {
     const h = harness({ turns: [{ error: { kind: 'auth' } }] });
     const failure = await collect(h.stream(input())).catch((e: unknown) => e);

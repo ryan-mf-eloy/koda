@@ -6,6 +6,7 @@ import type { MessageWriter, RunTransitions } from '../runs/ports';
 import { modelStep, type RunFacts } from './model-step';
 import type { LimitVerdict, RunDriver, RunnerPorts } from './ports';
 import { toolSessionLog } from './step-rows';
+import { createFailures } from './failure';
 import { createRunWatch } from './watch';
 
 /**
@@ -42,11 +43,6 @@ interface RunRow {
 }
 
 const NO_DETAILS: ApprovalDetails = { rows: [], external: false, global: false };
-const USAGE_LIMIT_CODES: ReadonlySet<string> = new Set([
-  'provider.usage_limit',
-  'provider.billing',
-  'provider.rate_limited',
-]);
 
 export interface DriverDeps {
   ctx: EngineCtx;
@@ -67,6 +63,12 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
   const { ctx, transitions, writer, ports } = deps;
   const runs = new Map<string, Driving>();
   const watch = createRunWatch(ctx, ports.commits);
+  const failures = createFailures({
+    transitions,
+    commits: ports.commits,
+    resetAt: (runId) => ports.usageReset?.resetAt(runId) ?? null,
+    logger: deps.logger,
+  });
   const readRun = ctx.db.conn.prepare(
     `select id, status, session_id, conversation_id, agent_id, model_id, effort, unattended,
        root_run_id, parent_run_id, steps_count from runs where id = ?`,
@@ -290,6 +292,10 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         },
       });
       st.stepCtl = null;
+      if (outcome.kind === 'failed') {
+        fail(st, run.runId, outcome.error, outcome.resetAt);
+        return;
+      }
       if (outcome.kind === 'cut' || outcome.kind === 'gated') {
         if (st.ctl.signal.aborted) return;
         continue;
@@ -326,23 +332,14 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     }
   }
 
-  /** Row 26 (failed) or 27 (held `usage-limit`) after a provider failure. */
-  function fail(st: Driving, runId: string, error: unknown) {
-    const failure = isKodaError(error)
-      ? error
-      : new KodaError('core.internal', { detail: 'run driver failed' });
+  /** Rows 26, 27, 31 after a failure (`failure.ts`); a stopped or aborted run only ends its message. */
+  function fail(st: Driving, runId: string, error: unknown, holdUntil: number | null = null) {
     if (!isKodaError(error)) deps.logger?.error('run driver failed', { runId, error });
     if (st.ctl.signal.aborted || statusOf(runId) !== 'running') {
       finishMessage(st, 'stopped');
       return;
     }
-    if (USAGE_LIMIT_CODES.has(failure.code)) {
-      finishMessage(st, 'stopped');
-      transitions.apply(runId, 'usage_limit', 'system', { holdUntil: null });
-      return;
-    }
-    finishMessage(st, 'failed');
-    transitions.apply(runId, 'error', 'system', { errorCode: failure.code });
+    failures.record(runId, error, holdUntil, (status) => finishMessage(st, status));
   }
 
   /**
@@ -438,6 +435,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     close() {
       driver.abortAll('quit');
       watch.close();
+      failures.close();
     },
   };
   return driver;

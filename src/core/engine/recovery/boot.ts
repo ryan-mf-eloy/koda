@@ -106,7 +106,8 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
       const autoResume = willResume(run.id, args, 1);
       const moved = ctx.db.write((tx) => {
         const to = transitions.apply(run.id, 'boot_found', 'system', { autoResume }, tx).to;
-        if (to === 'interrupted' && run.runtime === 'native') deps.requests.cancelInputs?.(run.id, tx);
+        if (to === 'interrupted' && run.runtime === 'native')
+          deps.requests.cancelInputs?.(run.id, tx);
         return to;
       });
       if (moved === 'interrupted') out.push(run.id);

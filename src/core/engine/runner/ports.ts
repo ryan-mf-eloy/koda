@@ -164,6 +164,8 @@ export interface RunnerPorts {
   titles?: RunnerTitles | undefined;
   /** Blocked egress of the run's commands (P2), asked about after the step's calls. */
   egress?: RunnerEgress | undefined;
+  /** L04 `limitResetAt` of the run's credential: `hold_until` when the provider sent no hint. */
+  usageReset?: { resetAt(runId: string): number | null } | undefined;
   /** Calls a Retry allowed while no step waited (L06 row 13): run first at the next dispatch. */
   retries?:
     | {
