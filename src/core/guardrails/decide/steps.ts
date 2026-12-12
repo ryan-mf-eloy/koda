@@ -134,8 +134,14 @@ function askSteps(
   if (a.dangerous) reasons.push('dangerous_command'); // 21
   if (ctx.unattended && !marked && sensitiveClass(classes)) {
     const opaque = a.line?.opaque === true;
+    // §5.10: on a target without an active sandbox an `applies_unattended` rule applies only
+    // once the target is acknowledged.
+    const acknowledged = ctx.sandbox.active || ctx.sandbox.acknowledged !== false;
     const exempt =
-      !has(classes, 'spend') && !opaque && matchingAllowRule(call, a, ctx, true) !== null;
+      acknowledged &&
+      !has(classes, 'spend') &&
+      !opaque &&
+      matchingAllowRule(call, a, ctx, true) !== null;
     if (!exempt) reasons.push('unattended_sensitive'); // 22
   }
   if (tainted && call.urls.some((url) => !ctx.urlFree(url))) reasons.push('tainted_new_url'); // 23

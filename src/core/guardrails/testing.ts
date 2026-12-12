@@ -191,7 +191,7 @@ export const fakeTools = (
 
 export class FakeEnvironment implements PolicyEnvironment {
   kill = false;
-  sandboxFacts = { required: true, active: true, allowUnsandboxed: false };
+  sandboxFacts = { required: true, active: true, allowUnsandboxed: false, acknowledged: false };
   capped = false;
   full = false;
   killEngaged(): boolean {

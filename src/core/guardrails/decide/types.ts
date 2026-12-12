@@ -84,6 +84,11 @@ export interface SandboxFacts {
   required: boolean;
   active: boolean;
   allowUnsandboxed: boolean;
+  /**
+   * The target's §5.10 acknowledgement (`unsandboxed_targets.ack_at`). Absent in pure tests:
+   * treated as acknowledged.
+   */
+  acknowledged?: boolean;
 }
 
 export interface GrantFacts {

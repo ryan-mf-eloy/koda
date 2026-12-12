@@ -183,9 +183,19 @@ export interface ToolClassesSource {
 /** Facts of other packages `decide` reads every call (each defaults to the safe value). */
 export interface PolicyEnvironment {
   killEngaged(): boolean;
-  /** P: whether the sandbox is required, active and acknowledged-off for a target. */
-  sandbox(hostId: string | null): { required: boolean; active: boolean; allowUnsandboxed: boolean };
+  /**
+   * P: whether the sandbox is required and active for a target, its `allowUnsandboxed` switch,
+   * and whether the target is acknowledged (§5.10: until then, without an active sandbox, every
+   * mode is capped at `auto-edit`, on Windows too; adv-m3 guardrails #5).
+   */
+  sandbox(hostId: string | null): {
+    required: boolean;
+    active: boolean;
+    allowUnsandboxed: boolean;
+    acknowledged: boolean;
+  };
   /** M: `review_pending` and an unconfirmed anchor cap every mode at `ask` (§5.19). */
   integrityCapped(): boolean;
-  storageFull(): boolean;
+  /** L10 `storage.assertQuota` (step 8): the agent's output folder is at its storage limit. */
+  storageFull(agentId: string, outputDir: string): boolean;
 }
