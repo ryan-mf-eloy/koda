@@ -1,3 +1,4 @@
+import type { Id } from '@koda/contracts/ids';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { Principal } from '@koda/contracts/principal';
@@ -20,8 +21,8 @@ import { capForPrincipal, enqueueRun, headRun } from './enqueue';
 export type SendDisposition = 'started' | 'queued' | 'steered' | 'queued_no_steer';
 
 export interface SendResult {
-  messageId: string;
-  runId: string;
+  messageId: Id<'msg'>;
+  runId: Id<'run'>;
   disposition: SendDisposition;
   changeSeq: number;
 }
@@ -127,7 +128,7 @@ export function send(
       input.delivery === 'steer' &&
       head !== undefined &&
       ['running', 'waiting_approval', 'waiting_input'].includes(head.status);
-    let runId: string | undefined;
+    let runId: Id<'run'> | undefined;
     let disposition: SendDisposition = 'queued';
     if (steering && head) {
       // Row 16b: a device steer joins only a head at or below `auto-edit` (L09 §5.1).

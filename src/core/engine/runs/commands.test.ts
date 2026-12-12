@@ -1,0 +1,115 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { migratedTestDb } from '../../db/testing';
+import { engineHarness, type EngineHarness } from './testing';
+
+let h: EngineHarness;
+let agentId: string;
+let conversationId: string;
+beforeEach(() => {
+  h = engineHarness(migratedTestDb());
+  ({ agentId, conversationId } = h.addAgent('Ada', { taskLimit: 8 }));
+});
+afterEach(() => h.close());
+
+/** A child run of `parentId` in a new conversation (a worker, L19). */
+function child(parentId: string, rootId: string): string {
+  const cnv = h.extraConversation(agentId);
+  const { runId } = h.send(cnv, 'sub task');
+  h.db.write((tx) =>
+    tx.conn
+      .prepare('update runs set parent_run_id = ?, root_run_id = ? where id = ?')
+      .run(parentId, rootId, runId),
+  );
+  return runId;
+}
+
+describe('run commands (L06 §3.2, §5.5)', () => {
+  it('L06 AC 44: stopping a root run cancels every non-terminal run of its tree', () => {
+    const root = h.send(conversationId, 'lead').runId;
+    const a = child(root, root);
+    const b = child(a, root);
+    const done = child(root, root);
+    h.core.transitions.apply(done, 'final', 'system');
+    const unrelated = h.send(h.extraConversation(agentId), 'other').runId;
+    h.core.commands.stop({ runId: root }, 'local-desktop');
+    expect([root, a, b].map(h.status)).toEqual(['cancelled', 'cancelled', 'cancelled']);
+    expect(h.status(done)).toBe('completed');
+    expect(h.status(unrelated)).toBe('running');
+    const aborted = h.driverCalls.filter((c) => c.kind === 'abort').map((c) => c.runId);
+    expect(aborted.sort()).toEqual([root, a, b].sort());
+  });
+
+  it('L06 AC 55: a user stop stores run.user_stopped; a system stop and the stopped children do not', () => {
+    const root = h.send(conversationId, 'lead').runId;
+    const sub = child(root, root);
+    h.core.commands.stop({ runId: root }, 'local-desktop');
+    expect(h.run(root)).toMatchObject({ status: 'cancelled', error_code: 'run.user_stopped' });
+    expect(h.run(sub)).toMatchObject({ status: 'cancelled', error_code: null });
+
+    const next = h.send(conversationId, 'again').runId;
+    h.core.commands.stop({ runId: next }, 'system');
+    expect(h.run(next)).toMatchObject({ status: 'cancelled', error_code: null });
+
+    const device = h.send(conversationId, 'phone').runId;
+    h.core.commands.stop({ conversationId }, 'device:dev_1');
+    expect(h.run(device)).toMatchObject({ status: 'cancelled', error_code: 'run.user_stopped' });
+    expect(h.core.store.view(device)?.error?.code).toBe('run.user_stopped');
+  });
+
+  it('stop completes the streaming agent message as stopped and keeps its text', () => {
+    const { runId } = h.send(conversationId, 'write');
+    const messageId = h.core.writer.startAgentMessage(runId, agentId);
+    h.core.writer.delta(messageId, 'text', 'partial answer');
+    h.core.commands.stop({ runId }, 'local-desktop');
+    const row = h.db.conn
+      .prepare('select status, text from messages where id = ?')
+      .get(messageId) as { status: string; text: string };
+    expect(row).toEqual({ status: 'stopped', text: 'partial answer' });
+  });
+
+  it('stop does not clear the queue: the next run is dispatched', () => {
+    const a = h.send(conversationId, 'a').runId;
+    const b = h.send(conversationId, 'b').runId;
+    h.core.commands.stop({ conversationId }, 'local-desktop');
+    h.core.scheduler.pass();
+    expect(h.status(a)).toBe('cancelled');
+    expect(h.status(b)).toBe('running');
+  });
+
+  it('pause parks at the next step boundary; resume requeues', () => {
+    const { runId } = h.send(conversationId, 'a');
+    h.core.commands.pause(runId, 'local-desktop');
+    expect(h.run(runId)).toMatchObject({ status: 'running', pause_requested: 1 });
+    h.core.transitions.apply(runId, 'step_boundary', 'system');
+    expect(h.run(runId)).toMatchObject({ status: 'paused', resume_to: 'queued' });
+    const resumed = h.core.commands.resume(runId, 'local-desktop');
+    expect(resumed.value.state).toBe('queued');
+  });
+
+  it('promote moves a queued run to second place; removeQueued cancels it', () => {
+    const head = h.send(conversationId, 'head').runId;
+    const b = h.send(conversationId, 'b').runId;
+    const c = h.send(conversationId, 'c').runId;
+    h.core.commands.promote(c, 'local-desktop');
+    const order = h.db.conn
+      .prepare(
+        'select id from runs where session_id = (select session_id from runs where id = ?) order by queue_ord',
+      )
+      .pluck()
+      .all(head);
+    expect(order).toEqual([head, c, b]);
+    h.core.commands.removeQueued(b, 'local-desktop');
+    expect(h.status(b)).toBe('cancelled');
+    expect(() => h.core.commands.removeQueued(head, 'local-desktop')).toThrow(
+      expect.objectContaining({ code: 'run.invalid_transition' }),
+    );
+  });
+
+  it('RunControl counts active runs and cancels them', () => {
+    h.send(conversationId, 'a');
+    h.send(h.extraConversation(agentId), 'b');
+    expect(h.core.runControl.activeRuns(agentId)).toBe(2);
+    h.core.runControl.cancelRuns(agentId);
+    expect(h.core.runControl.activeRuns(agentId)).toBe(0);
+  });
+});

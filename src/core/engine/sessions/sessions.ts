@@ -60,7 +60,7 @@ export interface OpenSessionInput {
 }
 
 /** Closes the active session (if any) and opens the next one; returns the new session's id. */
-export function openSession(ctx: EngineCtx, tx: WriteTx, input: OpenSessionInput): string {
+export function openSession(ctx: EngineCtx, tx: WriteTx, input: OpenSessionInput): Id<'ses'> {
   const previous = activeSession(tx, input.conversationId);
   const now = ctx.clock.now();
   const id = ctx.ids.next('ses');

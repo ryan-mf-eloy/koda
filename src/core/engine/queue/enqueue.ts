@@ -1,3 +1,4 @@
+import type { Id } from '@koda/contracts/ids';
 import { isKnownErrorCode } from '@koda/contracts/errors';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { Principal } from '@koda/contracts/principal';
@@ -45,7 +46,7 @@ interface ConversationModel {
   permission_mode: string | null;
 }
 
-export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): string {
+export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id<'run'> {
   const decision = decide(
     {
       state: 'new',
@@ -149,7 +150,7 @@ export function headRun(tx: Pick<WriteTx, 'conn'>, sessionId: string) {
         where session_id = ? and status in ${NON_TERMINAL_SQL} order by queue_ord limit 1`,
     )
     .get(sessionId) as
-    { id: string; status: string; agent_id: string; permission_mode: string } | undefined;
+    { id: Id<'run'>; status: string; agent_id: string; permission_mode: string } | undefined;
 }
 
 /** A failure code stored on a run is a catalogued code, or `core.internal`. */

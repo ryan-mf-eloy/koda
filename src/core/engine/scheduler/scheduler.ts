@@ -32,7 +32,7 @@ const RECHECKED: ReadonlySet<string> = new Set<HoldReason>([
 ]);
 
 /** Session heads that may move: `queued`, or `held` for a reason this pass re-evaluates. */
-function heads(tx: WriteTx): RunRow[] {
+function heads(tx: Pick<WriteTx, 'conn'>): RunRow[] {
   return tx.conn
     .prepare(
       `select r.* from runs r
@@ -72,24 +72,40 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
     return limitFull(ctx, slots, row);
   };
 
+  /** The moves one pass makes: `dispatch` a queued head, or `clear` a held one whose reason changed. */
+  const plan = (conn: Pick<WriteTx, 'conn'>) => {
+    const slots = countSlots(conn);
+    const moves: { row: RunRow; reason: HoldReason | null }[] = [];
+    for (const row of orderHeads(heads(conn), ctx.clock.now())) {
+      if (row.status === 'held' && !RECHECKED.has(row.hold_reason ?? '')) continue;
+      const reason = blocking(row, slots);
+      if (row.status === 'held' && reason === row.hold_reason) continue;
+      moves.push({ row, reason });
+      if (reason === null) take(slots, row);
+    }
+    return moves;
+  };
+
+  const waiting = ctx.db.conn.prepare(
+    "select 1 from runs where status in ('queued', 'held') limit 1",
+  );
+
   const once = (): string[] => {
-    if (ctx.killSwitch.isEngaged()) return [];
+    if (ctx.killSwitch.isEngaged() || waiting.get() === undefined) return [];
+    // Read first: a pass with nothing to move opens no write transaction (every 5 s, L06 §5.4).
+    if (plan(ctx.db).length === 0) return [];
     const started: string[] = [];
     ctx.db.write((tx) => {
-      const slots = countSlots(tx);
-      for (const row of orderHeads(heads(tx), ctx.clock.now())) {
-        if (row.status === 'held' && !RECHECKED.has(row.hold_reason ?? '')) continue;
-        const reason = blocking(row, slots);
-        if (row.status === 'held') {
-          if (reason === row.hold_reason) continue;
-          transitions.apply(row.id, 'clear', 'system', reason ? { holdReason: reason } : {}, tx);
-        } else {
-          transitions.apply(row.id, 'dispatch', 'system', reason ? { holdReason: reason } : {}, tx);
-        }
-        if (reason === null) {
-          take(slots, row);
-          started.push(row.id);
-        }
+      for (const { row, reason } of plan(tx)) {
+        const facts = reason ? { holdReason: reason } : {};
+        transitions.apply(
+          row.id,
+          row.status === 'held' ? 'clear' : 'dispatch',
+          'system',
+          facts,
+          tx,
+        );
+        if (reason === null) started.push(row.id);
       }
       tx.afterCommit(() => {
         for (const id of started) ctx.driver()?.start(id);

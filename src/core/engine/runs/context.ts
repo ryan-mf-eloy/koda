@@ -46,6 +46,7 @@ export interface EngineRunsDeps {
 /** Persisted domain events the engine writes (L18 §2.6 rows of L06 §3.4). */
 export type EngineDomainEvent = Extract<
   EventName,
+  | 'conversation.created'
   | 'run.queued'
   | 'run.started'
   | 'run.held'

@@ -10,12 +10,14 @@ import { openTestCore } from '../testing';
  * serves a procedure removes it from `M3_STUBS` below in the same change.
  */
 
+/** Package S (L06 M3) serves these. */
+const SERVED_BY_S = /^(messages|sessions|runs|queue)\.|^conversations\.(fork|switchModel|export)$/;
+
 const M3_STUBS = Object.entries(meta)
-  .filter(([, m]) => m.since === '0.4')
+  .filter(([path, m]) => m.since === '0.4' && !SERVED_BY_S.test(path))
   .map(([path]) => path);
 
 const CNV = 'cnv_01J0000000000000000000000A';
-const RUN = 'run_01J0000000000000000000000A';
 const SES = 'ses_01J0000000000000000000000A';
 const APR = 'apr_01J0000000000000000000000A';
 const SHJ = 'shj_01J0000000000000000000000A';
@@ -39,8 +41,8 @@ async function failure(call: () => Promise<unknown>) {
 }
 
 describe('M3 stubs', () => {
-  it('advertises none of the 75 new procedures', async () => {
-    expect(M3_STUBS).toHaveLength(75);
+  it('advertises none of the 50 procedures still stubbed', async () => {
+    expect(M3_STUBS).toHaveLength(50);
     const { hello } = await client.system.boot({});
     const advertised = new Set(hello.capabilities.map((c) => c.slice(0, c.lastIndexOf('@'))));
     expect(M3_STUBS.filter((path) => advertised.has(path))).toEqual([]);
@@ -48,11 +50,6 @@ describe('M3 stubs', () => {
 
   it('answers rpc.not_found for queries and commands with valid input', async () => {
     const calls: (() => Promise<unknown>)[] = [
-      () => client.messages.list({ conversationId: CNV }),
-      () => client.sessions.send({ conversationId: CNV, text: 'hi', delivery: 'queue' }),
-      () => client.runs.stop({ runId: RUN }),
-      () => client.queue.continue({ conversationId: CNV }),
-      () => client.conversations.fork({ fromMessageId: 'msg_01J0000000000000000000000A' }),
       () => client.chat.slashCommands({ conversationId: CNV }),
       () => client.tools.list({}),
       () => client.toolCalls.output({ stepId: 'stp_01J0000000000000000000000A' }),
@@ -69,9 +66,8 @@ describe('M3 stubs', () => {
     for (const call of calls) expect((await failure(call)).code).toBe('rpc.not_found');
   });
 
-  it('opens none of the four new streams', async () => {
+  it('opens none of the three stubbed streams', async () => {
     const streams: (() => Promise<unknown>)[] = [
-      async () => (await client.sessions.events({ conversationId: CNV })).next(),
       async () => (await client.shellJobs.output({ jobId: SHJ })).next(),
       async () => (await client.agents.live({})).next(),
       async () =>

@@ -59,7 +59,7 @@ export function nextOrd(tx: WriteTx, conversationId: string): number {
     .prepare('select max(ord) from messages where conversation_id = ?')
     .pluck()
     .get(conversationId) as number | null;
-  return max === null ? 0 : max + 1;
+  return max === null ? 1 : max + 1;
 }
 
 /** Appends `message.created` (plus `block_closed` for overflow blocks); returns the last seq. */
