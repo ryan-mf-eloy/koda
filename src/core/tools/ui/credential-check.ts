@@ -13,9 +13,12 @@ import type { AskField, AskUserInput } from './input-schemas';
 
 const FREE_ENTRY: ReadonlySet<AskField['kind']> = new Set(['text', 'textarea', 'number', 'date']);
 
-/** Zero-width, joiner, bidi-control, soft hyphen and other invisible format characters. */
+/**
+ * Zero-width, joiner, bidi-control, soft hyphen and other invisible format characters (invisible
+ * combining marks — variation selectors, the grapheme joiner — go with the diacritics below).
+ */
 const INVISIBLE =
-  /[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]/g;
+  /[\u00ad\u061c\u115f\u1160\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0]/g;
 
 /** Lower case, NFKC, invisible characters and diacritics removed, separators as spaces. */
 export function normaliseForCheck(text: string): string {
