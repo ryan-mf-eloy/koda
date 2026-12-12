@@ -202,7 +202,10 @@ the same applies to such an entry in section 10; every knowledge snippet wrapped
 §5.5) carrying its `ref`, title, heading path and a label `[k1]`, `[k2]`, … that the agent may cite
 (R11: every snippet is wrapped; whether it also taints is L13's origin rule, and a chunk of a file
 marked in `tainted_files` always taints, L09 §5.15; work5#3); the reply-to quote; the
-trigger payload of webhook and event runs.
+trigger payload of webhook and event runs. At M3 the reply-to quote is wrapped (source
+`message:<msg_id>`) when the run's session is tainted, and `<turn_context` / `</turn_context` inside
+the block are neutralised to `&lt;…`, so no quoted or payload text can close it (adv-m3 #30). The
+`auto` time zone is the injected clock's (`Clock.zone()`).
 
 **External-instruction runs** (`runs.instruction_source = 'external'`, L09 §5.6.1; core3#4). For
 these runs the request omits section 6 (project instructions) and section 9 (sub-agents), and
