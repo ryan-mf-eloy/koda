@@ -11,6 +11,7 @@ import type { setAllowUnsandboxed } from '@koda/contracts/rpc/guardrails';
 import type * as z from 'zod';
 import type { RpcContext } from '../context';
 import { notImplemented, type Implementer, type MaybePromise } from './shared';
+import { safetyRoutes, type SafetyFacade } from './approvals';
 
 /**
  * Package P (L09 §5.10): `guardrails.setAllowUnsandboxed` over `core/sandbox`'s unsandboxed
@@ -133,9 +134,12 @@ export function guardrailsRoutes(
   os: Implementer,
   policy?: GuardrailsPolicyFacade,
   sandbox?: SandboxFacade,
+  safety?: SafetyFacade,
 ) {
   const g = os.guardrails;
   const a = os.approvals;
+  // Package A (`./approvals.ts`): spread last in each namespace, so it replaces only A's stubs.
+  const own = safetyRoutes(os, safety);
   return {
     guardrails: {
       ...policyRoutes(os, policy),
@@ -154,6 +158,7 @@ export function guardrailsRoutes(
         notImplemented('guardrails.releaseKillSwitch'),
       ),
       reviewIntegrity: g.reviewIntegrity.handler(notImplemented('guardrails.reviewIntegrity')),
+      ...own.guardrails, // package A
     },
     approvals: {
       list: a.list.handler(notImplemented('approvals.list')),
@@ -161,6 +166,7 @@ export function guardrailsRoutes(
       answer: a.answer.handler(notImplemented('approvals.answer')),
       retry: a.retry.handler(notImplemented('approvals.retry')),
       continueWithout: a.continueWithout.handler(notImplemented('approvals.continueWithout')),
+      ...own.approvals, // package A
     },
   };
 }

@@ -28,3 +28,9 @@ export { parseCommandLine } from './argv/parse';
 export type { CommandLine, ShellTarget } from './argv/types';
 export { EGRESS_HOSTS_COVERED, GUARDRAIL_RULES_COVERED } from './rules/covered';
 export { normaliseUrl } from './taint/store';
+
+// Package A: approvals, budgets, kill switch and loop limits.
+export * from './approvals';
+export * from './budgets';
+export * from './kill-switch';
+export * from './limits';

@@ -1,0 +1,97 @@
+import type { Approval } from '@koda/contracts/entities/approval';
+import type { Principal } from '@koda/contracts/principal';
+import type { WriteTx } from '../../db';
+import { KodaError } from '../../kernel';
+import type { Decision } from '../ports';
+import { answerApproval, type AnswerInput, type AnswerOutcome } from './answer';
+import { createApprovalsContext, type ApprovalsDeps } from './context';
+import { createRetryGrants } from './grants';
+import { listApprovals, type ListApprovalsInput } from './list';
+import type { ApprovalRequest, CancelReason } from './ports';
+import { raiseApproval } from './raise';
+import { cancelPending, createExpiryTimer, expireDue, supersede } from './resolve';
+import { continueWithout, reraiseBeforeTurn, retryApproval, type RetryValue } from './retry';
+import { toApproval } from './rows';
+
+/**
+ * The approvals service of package A (L09 §4.1, §5.8): it satisfies the frozen `Approvals` port
+ * of `guardrails/ports.ts` (`raise`) and adds the RPC operations, the cancel passes other
+ * modules trigger, the expiry timer and the external-runtime retry grant.
+ */
+export interface ApprovalsService {
+  raise(input: ApprovalRequest, tx: WriteTx): { approvalId: string };
+  list(input: ListApprovalsInput): { items: Approval[]; nextCursor: string | null };
+  get(approvalId: string): Approval;
+  /** `answerable_by` of a row for the interceptor's `accessFor` (undefined: no such row). */
+  accessRow(approvalId: string): { answerableBy: 'any' | 'local-desktop' } | undefined;
+  answer(input: AnswerInput, principal: Principal): Promise<AnswerOutcome>;
+  retry(approvalId: string, principal: Principal): { value: RetryValue; changeSeq: number };
+  continueWithout(approvalId: string): { value: { ok: true }; changeSeq: number };
+  /** S on a steer (L06 rows 16, 16a): supersede the run's blocking approvals. */
+  supersede(runId: string, tx: WriteTx): { superseded: string[]; steerWaits: boolean };
+  /** Run stopped (`run_stopped`), agent deleted, Core restart of an external run, kill switch. */
+  cancel(
+    scope: { runId: string } | { agentId: string } | { all: true },
+    reason: CancelReason,
+    tx: WriteTx,
+  ): string[];
+  /** Expires every pending row due now (boot sweep, §4.1) and arms the timer. */
+  start(): string[];
+  stop(): void;
+  /** External runtimes: the CLI's repeat of a timed-out call (§5.8.2 item 7). */
+  consumeRetryGrant(
+    runId: string,
+    call: { toolName: string; inputHash: string },
+    decision: Decision,
+  ): boolean;
+  /** External runtimes: the grant lapses at turn end. */
+  endTurn(runId: string): void;
+  /** External runtimes: the `limit` / `budget` approval Retry re-raises before the turn. */
+  reraiseBeforeTurn(runId: string, tx: WriteTx): string | undefined;
+}
+
+export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
+  const ctx = createApprovalsContext(deps);
+  const grants = createRetryGrants();
+  const timer = createExpiryTimer(ctx);
+  return {
+    raise(input, tx) {
+      const raised = raiseApproval(ctx, input, tx);
+      tx.afterCommit(timer.arm);
+      return { approvalId: raised.approvalId };
+    },
+    list: (input) => listApprovals(deps.db, input),
+    get(approvalId) {
+      const row = ctx.store.get(approvalId);
+      if (!row) throw new KodaError('approval.not_found', { params: { id: approvalId } });
+      return toApproval(row);
+    },
+    accessRow(approvalId) {
+      const row = ctx.store.get(approvalId);
+      if (!row) return undefined;
+      return { answerableBy: row.answerable_by === 'local-desktop' ? 'local-desktop' : 'any' };
+    },
+    answer: (input, principal) => answerApproval(ctx, input, principal),
+    retry(approvalId, principal) {
+      const result = retryApproval(ctx, grants, approvalId, principal);
+      timer.arm();
+      return result;
+    },
+    continueWithout: (approvalId) => continueWithout(ctx, approvalId),
+    supersede: (runId, tx) => supersede(ctx, runId, tx),
+    cancel: (scope, reason, tx) => cancelPending(ctx, scope, reason, tx),
+    start() {
+      const expired = expireDue(ctx);
+      timer.arm();
+      return expired;
+    },
+    stop: timer.stop,
+    consumeRetryGrant: (runId, call, decision) => grants.consume(runId, call, decision),
+    endTurn: (runId) => grants.endTurn(runId),
+    reraiseBeforeTurn(runId, tx) {
+      const id = reraiseBeforeTurn(ctx, grants, runId, tx);
+      if (id !== undefined) tx.afterCommit(timer.arm);
+      return id;
+    },
+  };
+}

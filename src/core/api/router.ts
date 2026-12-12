@@ -7,6 +7,7 @@ import {
   type GuardrailsPolicyFacade,
   type SandboxFacade,
 } from './routes/guardrails';
+import type { SafetyFacade } from './routes/approvals';
 import { liveRoutes } from './routes/live';
 import { modelPolicyRoutes, type ModelPolicyFacade } from './routes/model-policy';
 import { providersRoutes, type ProvidersFacade } from './routes/providers';
@@ -38,6 +39,8 @@ export interface ModuleFacades {
   guardrails?: GuardrailsPolicyFacade | undefined;
   /** M3 P: `guardrails.setAllowUnsandboxed`; absent until G's `guardrails.state` exists. */
   sandbox?: SandboxFacade;
+  /** M3 package A: approvals, budgets, limits, kill switch (`routes/approvals.ts`). */
+  safety?: SafetyFacade | undefined;
 }
 
 /** What the router needs from the composed Core: one facade per routes file. */
@@ -90,7 +93,7 @@ export function createRouter(deps: RouterDeps) {
     queue: sessions.queue,
     ...contextRoutes(os, deps.context),
     ...toolsRoutes(os),
-    ...guardrailsRoutes(os, deps.guardrails, deps.sandbox),
+    ...guardrailsRoutes(os, deps.guardrails, deps.sandbox, deps.safety),
     usage: live.usage,
     status: live.status,
     needsYou: live.needsYou,

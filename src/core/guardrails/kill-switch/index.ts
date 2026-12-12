@@ -1,0 +1,9 @@
+export { createKillSwitch, type KillSwitchDeps, type KillSwitchService } from './service';
+export {
+  createKillSwitchHost,
+  toAccelerator,
+  KILL_SWITCH_SHORTCUT_ID,
+  type KillSwitchHost,
+} from './host';
+export { createNarrowings, type Narrowing, type Narrowings, type CoveredChange } from './covered';
+export type * from './ports';

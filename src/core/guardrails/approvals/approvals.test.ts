@@ -1,0 +1,529 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { ApprovalKind } from '@koda/contracts/entities/approval';
+import { createEventStore } from '../../db';
+import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { isKodaError } from '../../kernel';
+import { MAX_PENDING_PER_RUN } from './raise';
+import type { ApprovalRequest } from './ports';
+import { createApprovals, type ApprovalsService } from './service';
+import {
+  DEVICE,
+  SESSION,
+  TEST_LIMITS,
+  tid,
+  fakeBudgetExtension,
+  fakeCalls,
+  fakeKill,
+  fakeLog,
+  fakeRules,
+  fakeRuns,
+  fakeVault,
+  seedBase,
+  seedRun,
+} from './testing';
+
+const MIN = 60_000;
+const RUN1 = tid('run', 1);
+const RUN2 = tid('run', 2);
+const STP1 = tid('stp', 1);
+const STP2 = tid('stp', 2);
+
+let t: MigratedTestDb;
+let runs: ReturnType<typeof fakeRuns>;
+let calls: ReturnType<typeof fakeCalls>;
+let rules: ReturnType<typeof fakeRules>;
+let log: ReturnType<typeof fakeLog>;
+let vault: ReturnType<typeof fakeVault>;
+let kill: ReturnType<typeof fakeKill>;
+let budgets: ReturnType<typeof fakeBudgetExtension>;
+let approvals: ApprovalsService;
+
+function build(): ApprovalsService {
+  return createApprovals({
+    db: t.db,
+    feed: t.feed,
+    events: createEventStore({ db: t.db, clock: t.clock, ids: t.ids }),
+    clock: t.clock,
+    ids: t.ids,
+    logger: t.logger,
+    runs,
+    calls,
+    rules,
+    log,
+    vault,
+    kill,
+    budgets,
+    limits: () => TEST_LIMITS,
+  });
+}
+
+beforeEach(() => {
+  t = migratedTestDb();
+  seedBase(t.db);
+  runs = fakeRuns();
+  calls = fakeCalls();
+  rules = fakeRules();
+  log = fakeLog();
+  vault = fakeVault(true);
+  kill = fakeKill();
+  budgets = fakeBudgetExtension();
+  approvals = build();
+});
+afterEach(() => {
+  approvals.stop();
+  t.close();
+});
+
+function addRun(runId: string, steps: string[], fields: Parameters<typeof runs.add>[1] = {}) {
+  seedRun(t.db, runId, steps);
+  runs.add(runId, fields);
+  for (const s of steps) calls.setInfo(s);
+}
+
+function raise(
+  kind: ApprovalKind,
+  runId: string,
+  stepId: string | null,
+  extra: Partial<ApprovalRequest> = {},
+) {
+  return t.db.write((tx) =>
+    approvals.raise(
+      {
+        kind,
+        runId,
+        stepId,
+        details: { rows: [], external: false, global: false },
+        options: [],
+        reasonCodes: ['mode_ask'],
+        toolName: stepId ? 'send_email' : null,
+        classes: stepId ? ['send'] : [],
+        ...extra,
+      },
+      tx,
+    ),
+  ).approvalId;
+}
+
+async function code(p: Promise<unknown> | (() => unknown)): Promise<string | undefined> {
+  try {
+    await (typeof p === 'function' ? p() : p);
+  } catch (error) {
+    return isKodaError(error) ? error.code : String(error);
+  }
+  return undefined;
+}
+
+const events = (name: string) =>
+  t.db.conn.prepare('select payload from events where name = ?').pluck().all(name) as string[];
+
+describe('raise', () => {
+  it('stores the row, the session log line, the event and the expiry from settings', () => {
+    addRun(RUN1, [STP1]);
+    const id = raise('tool', RUN1, STP1, { options: ['allow-once', 'always-allow', 'deny'] });
+    const view = approvals.get(id);
+    expect(view.state).toBe('pending');
+    expect(view.alwaysOffered).toBe(true);
+    expect(view.options).toEqual(['allow-once', 'always-allow', 'deny']);
+    expect(Date.parse(view.expiresAt ?? '')).toBe(
+      t.clock.now() + TEST_LIMITS.attendedMinutes * MIN,
+    );
+    expect(log.lines).toEqual([{ sessionId: SESSION, type: 'approval.requested', approvalId: id }]);
+    expect(events('approval.requested')).toHaveLength(1);
+  });
+
+  it('never offers always-allow in an unattended run', () => {
+    addRun(RUN1, [STP1], { unattended: true });
+    const id = raise('tool', RUN1, STP1, { options: ['allow-once', 'always-allow', 'deny'] });
+    const view = approvals.get(id);
+    expect(view.alwaysOffered).toBe(false);
+    expect(view.options).not.toContain('always-allow');
+    expect(Date.parse(view.expiresAt ?? '')).toBe(
+      t.clock.now() + TEST_LIMITS.unattendedMinutes * MIN,
+    );
+  });
+
+  it('L09 AC 78: a run with eight pending approvals gets its ninth call denied too_many_approvals', async () => {
+    const steps = Array.from({ length: MAX_PENDING_PER_RUN + 1 }, (_, i) => tid('stp', i + 1));
+    addRun(RUN1, steps);
+    for (const s of steps.slice(0, MAX_PENDING_PER_RUN)) raise('tool', RUN1, s);
+    const last = steps.at(-1) ?? '';
+    await expect(code(() => raise('tool', RUN1, last))).resolves.toBe('guardrail.denied');
+    expect(approvals.list({ state: 'pending' }).items).toHaveLength(MAX_PENDING_PER_RUN);
+  });
+});
+
+describe('answer', () => {
+  it('L09 AC 6: always-allow on a spend approval fails approval.always_not_offered', async () => {
+    addRun(RUN1, [STP1]);
+    const id = raise('tool', RUN1, STP1, {
+      classes: ['spend'],
+      reasonCodes: ['spend'],
+      alwaysOffered: false,
+      options: ['allow-once', 'deny'],
+    });
+    await expect(
+      code(approvals.answer({ approvalId: id, answer: 'always-allow' }, 'local-desktop')),
+    ).resolves.toBe('approval.always_not_offered');
+    expect(approvals.get(id).state).toBe('pending');
+  });
+
+  it('L09 AC 15: two concurrent answers — exactly one succeeds, the other is already_resolved', async () => {
+    addRun(RUN1, [STP1]);
+    const id = raise('tool', RUN1, STP1, { options: ['allow-once', 'deny'] });
+    const results = await Promise.allSettled([
+      approvals.answer({ approvalId: id, answer: 'allow-once' }, 'local-desktop'),
+      approvals.answer({ approvalId: id, answer: 'deny' }, DEVICE),
+    ]);
+    const ok = results.filter((r) => r.status === 'fulfilled');
+    const failed = results.filter((r) => r.status === 'rejected');
+    expect(ok).toHaveLength(1);
+    expect(failed).toHaveLength(1);
+    const reason: unknown = failed[0]?.status === 'rejected' ? failed[0].reason : undefined;
+    expect(isKodaError(reason) && reason.code).toBe('approval.already_resolved');
+    expect(calls.log).toEqual([{ stepId: STP1, kind: 'allow' }]);
+    expect(runs.log.filter((e) => e.type === 'answered')).toHaveLength(1);
+    // The same answer again is an idempotent replay.
+    const replay = await approvals.answer(
+      { approvalId: id, answer: 'allow-once' },
+      'local-desktop',
+    );
+    expect(replay.approval.state).toBe('answered');
+  });
+
+  it('L09 AC 68: always-allow while locked runs the call once, ruleCreated false, no rule row', async () => {
+    vault.state.unlocked = false;
+    addRun(RUN1, [STP1]);
+    const id = raise('tool', RUN1, STP1, { options: ['allow-once', 'always-allow', 'deny'] });
+    const out = await approvals.answer({ approvalId: id, answer: 'always-allow' }, 'local-desktop');
+    expect(out.ruleCreated).toBe(false);
+    expect(out.approval.ruleId).toBeNull();
+    expect(rules.committed).toEqual([]);
+    expect(calls.log).toEqual([{ stepId: STP1, kind: 'allow' }]);
+  });
+
+  it('always-allow while unlocked commits the rule in the answer transaction', async () => {
+    addRun(RUN1, [STP1]);
+    const id = raise('tool', RUN1, STP1, {
+      options: ['allow-once', 'always-allow', 'deny'],
+      proposedRule: { effect: 'allow', matcher: { kind: 'host', host: 'example.com' } },
+    });
+    const out = await approvals.answer({ approvalId: id, answer: 'always-allow' }, 'local-desktop');
+    expect(out.ruleCreated).toBe(true);
+    expect(rules.committed).toEqual([
+      { approvalId: id, status: 'active', id: out.approval.ruleId },
+    ]);
+  });
+
+  it('a device may not answer a local-desktop-only kind', async () => {
+    addRun(RUN1, [STP1]);
+    calls.setInfo(STP1, { status: 'unknown' });
+    const id = raise('outcome_unknown', RUN1, STP1);
+    await expect(code(approvals.answer({ approvalId: id, answer: 'skip' }, DEVICE))).resolves.toBe(
+      'approval.forbidden_principal',
+    );
+  });
+
+  it('L06 AC 36: extend on a budget approval resumes the run and extends the root run; stop cancels', async () => {
+    addRun(RUN1, []);
+    addRun(RUN2, []);
+    const a = raise('budget', RUN1, null);
+    await approvals.answer({ approvalId: a, answer: 'extend' }, 'local-desktop');
+    expect(budgets.extended).toEqual([RUN1]);
+    expect(runs.get(RUN1)?.status).toBe('running');
+    const b = raise('budget', RUN2, null);
+    await approvals.answer({ approvalId: b, answer: 'stop' }, 'local-desktop');
+    expect(runs.get(RUN2)?.status).toBe('cancelled');
+  });
+});
+
+describe('expiry', () => {
+  it('L09 AC 16 / L06 AC 33: expiry denies the call, holds the run approval-expired and never runs the tool', () => {
+    addRun(RUN1, [STP1]);
+    addRun(RUN2, [STP2], { unattended: true });
+    approvals.start();
+    const attended = raise('tool', RUN1, STP1);
+    const unattended = raise('tool', RUN2, STP2);
+    t.clock.advance(TEST_LIMITS.unattendedMinutes * MIN);
+    expect(approvals.get(unattended).state).toBe('expired');
+    expect(approvals.get(attended).state).toBe('pending');
+    expect(runs.get(RUN2)?.holdReason).toBe('approval-expired');
+    t.clock.advance(TEST_LIMITS.attendedMinutes * MIN);
+    expect(approvals.get(attended).state).toBe('expired');
+    expect(runs.get(RUN1)).toMatchObject({ status: 'held', holdReason: 'approval-expired' });
+    expect(calls.log).toEqual([
+      { stepId: STP2, kind: 'deny', reason: 'approval_expired' },
+      { stepId: STP1, kind: 'deny', reason: 'approval_expired' },
+    ]);
+    expect(events('approval.expired')).toHaveLength(2);
+  });
+
+  it('L09 AC 16: a late answer after expiry fails approval.expired and runs nothing', async () => {
+    addRun(RUN1, [STP1]);
+    approvals.start();
+    const id = raise('tool', RUN1, STP1);
+    t.clock.advance(TEST_LIMITS.attendedMinutes * MIN);
+    await expect(
+      code(approvals.answer({ approvalId: id, answer: 'allow-once' }, 'local-desktop')),
+    ).resolves.toBe('approval.expired');
+    expect(calls.log.some((e) => e.kind === 'allow')).toBe(false);
+  });
+
+  it('the boot sweep expires rows that fell due while the Core was down', () => {
+    addRun(RUN1, [STP1]);
+    const id = raise('tool', RUN1, STP1);
+    approvals.stop();
+    t.clock.advance(TEST_LIMITS.attendedMinutes * MIN + 1);
+    approvals = build();
+    expect(approvals.start()).toEqual([id]);
+    expect(runs.get(RUN1)?.holdReason).toBe('approval-expired');
+  });
+
+  it('L09 AC 47: outcome_unknown expires at the unattended expiry and never for an attended run', async () => {
+    addRun(RUN1, [STP1], { unattended: true });
+    addRun(RUN2, [STP2]);
+    calls.setInfo(STP1, { status: 'unknown' });
+    approvals.start();
+    const unattended = raise('outcome_unknown', RUN1, STP1);
+    const attended = raise('outcome_unknown', RUN2, STP2);
+    expect(approvals.get(attended).expiresAt).toBeNull();
+    t.clock.advance(TEST_LIMITS.unattendedMinutes * MIN);
+    expect(approvals.get(unattended).state).toBe('expired');
+    expect(runs.get(RUN1)?.holdReason).toBe('approval-expired');
+    await expect(code(() => approvals.continueWithout(unattended))).resolves.toBe(
+      'approval.not_continuable',
+    );
+    await expect(code(() => approvals.retry(unattended, DEVICE))).resolves.toBe(
+      'approval.forbidden_principal',
+    );
+    const again = approvals.retry(unattended, 'local-desktop').value;
+    expect('id' in again && again.state).toBe('pending');
+  });
+});
+
+describe('retry and continue without it', () => {
+  async function expiredTool(
+    runId = RUN1,
+    step = STP1,
+    fields: Parameters<typeof runs.add>[1] = {},
+  ) {
+    addRun(runId, [step], fields);
+    approvals.start();
+    const id = raise('tool', runId, step);
+    t.clock.advance(TEST_LIMITS.attendedMinutes * MIN);
+    expect(approvals.get(id).state).toBe('expired');
+    return Promise.resolve(id);
+  }
+
+  it('L09 AC 16 / L06 AC 33: retry makes a new pending approval and the run waiting_approval', async () => {
+    const id = await expiredTool();
+    calls.decideNext(STP1, 'ask');
+    const out = approvals.retry(id, 'local-desktop').value;
+    expect('id' in out && out.state).toBe('pending');
+    expect(runs.get(RUN1)?.status).toBe('waiting_approval');
+  });
+
+  it('L09 AC 16 / L06 AC 33: continueWithout queues the run with the denial', async () => {
+    const id = await expiredTool();
+    approvals.continueWithout(id);
+    expect(runs.get(RUN1)?.status).toBe('queued');
+    expect(runs.log.at(-1)).toEqual({ type: 'continuedWithout', runId: RUN1, approvalId: id });
+  });
+
+  it('L09 AC 78 / L06 AC 68: two retries on the same expired approval return the same pending approval', async () => {
+    const id = await expiredTool();
+    calls.decideNext(STP1, 'ask');
+    const first = approvals.retry(id, 'local-desktop').value;
+    const second = approvals.retry(id, 'local-desktop').value;
+    expect('id' in first && 'id' in second && first.id === second.id).toBe(true);
+    expect(approvals.list({ state: 'pending' }).items).toHaveLength(1);
+  });
+
+  it('L09 AC 78: retry decides again — a call allowed meanwhile runs without asking', async () => {
+    const id = await expiredTool();
+    calls.decideNext(STP1, 'allow', ['rule_allow']);
+    expect(approvals.retry(id, 'local-desktop').value).toEqual({ ok: true });
+    expect(approvals.list({ state: 'pending' }).items).toHaveLength(0);
+    expect(runs.get(RUN1)?.status).toBe('queued');
+    expect(calls.log.filter((e) => e.kind === 'allow')).toHaveLength(1);
+  });
+
+  it('L09 AC 78 / L06 AC 68: retry after the call is denied meanwhile delivers the denial and queues', async () => {
+    const id = await expiredTool();
+    calls.decideNext(STP1, 'deny', ['agent_flag_off']);
+    expect(approvals.retry(id, 'local-desktop').value).toEqual({ ok: true });
+    expect(calls.log.at(-1)).toEqual({ stepId: STP1, kind: 'deny', reason: 'policy' });
+    expect(runs.get(RUN1)?.status).toBe('queued');
+  });
+
+  it('L09 AC 78: retry or continue without it while the kill switch is engaged fails guardrail.killed', async () => {
+    const id = await expiredTool();
+    kill.state.engaged = true;
+    await expect(code(() => approvals.retry(id, 'local-desktop'))).resolves.toBe(
+      'guardrail.killed',
+    );
+    await expect(code(() => approvals.continueWithout(id))).resolves.toBe('guardrail.killed');
+  });
+
+  it('L09 AC 78 / L06 AC 68: continueWithout on an expired limit or budget approval is not_continuable', async () => {
+    addRun(RUN1, []);
+    addRun(RUN2, []);
+    approvals.start();
+    const limit = raise('limit', RUN1, null);
+    const budget = raise('budget', RUN2, null);
+    t.clock.advance(TEST_LIMITS.attendedMinutes * MIN);
+    await expect(code(() => approvals.continueWithout(limit))).resolves.toBe(
+      'approval.not_continuable',
+    );
+    await expect(code(() => approvals.continueWithout(budget))).resolves.toBe(
+      'approval.not_continuable',
+    );
+    // Retry of a native budget approval raises a copy and waits again.
+    const again = approvals.retry(budget, 'local-desktop').value;
+    expect('kind' in again && again.kind).toBe('budget');
+    expect(runs.get(RUN2)?.status).toBe('waiting_approval');
+  });
+
+  it('L09 AC 47: an external tool retry queues the run with a one-turn grant for the identical repeat', async () => {
+    const id = await expiredTool(RUN1, STP1, { runtime: 'external' });
+    expect(approvals.retry(id, 'local-desktop').value).toEqual({ ok: true });
+    expect(runs.get(RUN1)?.status).toBe('queued');
+    const ask = {
+      decision: 'ask' as const,
+      reasonCodes: ['mode_ask' as const],
+      effectiveMode: 'ask' as const,
+      taint: 'clean' as const,
+      ruleId: null,
+      details: null,
+    };
+    const digest = 'a'.repeat(64);
+    // A changed input asks.
+    expect(
+      approvals.consumeRetryGrant(RUN1, { toolName: 'send_email', inputHash: 'b'.repeat(64) }, ask),
+    ).toBe(false);
+    expect(
+      approvals.consumeRetryGrant(RUN1, { toolName: 'send_email', inputHash: digest }, ask),
+    ).toBe(true);
+    // Allowed once only.
+    expect(
+      approvals.consumeRetryGrant(RUN1, { toolName: 'send_email', inputHash: digest }, ask),
+    ).toBe(false);
+  });
+
+  it('L09 AC 47: taint acquired between expiry and retry makes the identical repeat ask', async () => {
+    const id = await expiredTool(RUN1, STP1, { runtime: 'external' });
+    approvals.retry(id, 'local-desktop');
+    const tainted = {
+      decision: 'ask' as const,
+      reasonCodes: ['tainted_sensitive' as const],
+      effectiveMode: 'ask' as const,
+      taint: 'tainted' as const,
+      ruleId: null,
+      details: null,
+    };
+    expect(
+      approvals.consumeRetryGrant(
+        RUN1,
+        { toolName: 'send_email', inputHash: 'a'.repeat(64) },
+        tainted,
+      ),
+    ).toBe(false);
+  });
+
+  it('L09 AC 47: the grant is gone after the turn', async () => {
+    const id = await expiredTool(RUN1, STP1, { runtime: 'external' });
+    approvals.retry(id, 'local-desktop');
+    approvals.endTurn(RUN1);
+    const ask = {
+      decision: 'ask' as const,
+      reasonCodes: ['mode_ask' as const],
+      effectiveMode: 'ask' as const,
+      taint: 'clean' as const,
+      ruleId: null,
+      details: null,
+    };
+    expect(
+      approvals.consumeRetryGrant(RUN1, { toolName: 'send_email', inputHash: 'a'.repeat(64) }, ask),
+    ).toBe(false);
+  });
+
+  it('L09 AC 47: retry of an expired budget approval on an external run re-raises it before the turn', async () => {
+    addRun(RUN1, [], { runtime: 'external' });
+    approvals.start();
+    const id = raise('budget', RUN1, null);
+    t.clock.advance(TEST_LIMITS.attendedMinutes * MIN);
+    expect(approvals.retry(id, 'local-desktop').value).toEqual({ ok: true });
+    expect(runs.get(RUN1)?.status).toBe('queued');
+    const again = t.db.write((tx) => approvals.reraiseBeforeTurn(RUN1, tx));
+    expect(again && approvals.get(again)).toMatchObject({ kind: 'budget', state: 'pending' });
+  });
+});
+
+describe('cancel passes', () => {
+  it('L09 AC 17: a new user message supersedes pending blocking approvals and denies their calls', () => {
+    addRun(RUN1, [STP1, STP2]);
+    const a = raise('tool', RUN1, STP1);
+    const b = raise('tool', RUN1, STP2);
+    const out = t.db.write((tx) => approvals.supersede(RUN1, tx));
+    expect(out).toEqual({ superseded: [a, b], steerWaits: false });
+    expect(approvals.get(a)).toMatchObject({ state: 'cancelled', resolutionReason: 'superseded' });
+    expect(calls.log).toEqual([
+      { stepId: STP1, kind: 'deny', reason: 'superseded' },
+      { stepId: STP2, kind: 'deny', reason: 'superseded' },
+    ]);
+  });
+
+  it('L09 AC 17: an outcome_unknown approval stays pending and the steer waits', () => {
+    addRun(RUN1, [STP1, STP2]);
+    const tool = raise('tool', RUN1, STP1);
+    const unknown = raise('outcome_unknown', RUN1, STP2);
+    expect(t.db.write((tx) => approvals.supersede(RUN1, tx))).toEqual({
+      superseded: [],
+      steerWaits: true,
+    });
+    expect(approvals.get(tool).state).toBe('pending');
+    expect(approvals.get(unknown).state).toBe('pending');
+  });
+
+  it('L06 AC 35: the kill switch cancels pending approvals except outcome_unknown', () => {
+    addRun(RUN1, [STP1]);
+    addRun(RUN2, [STP2]);
+    const tool = raise('tool', RUN1, STP1);
+    const unknown = raise('outcome_unknown', RUN2, STP2);
+    const cancelled = t.db.write((tx) => approvals.cancel({ all: true }, 'kill_switch', tx));
+    expect(cancelled).toEqual([tool]);
+    expect(approvals.get(tool)).toMatchObject({
+      state: 'cancelled',
+      resolutionReason: 'kill_switch',
+    });
+    expect(approvals.get(unknown).state).toBe('pending');
+  });
+
+  it('L09 AC 32: an outcome_unknown approval is answerable at the desktop while killed; run_again fails', async () => {
+    addRun(RUN1, [STP1]);
+    calls.setInfo(STP1, { status: 'unknown' });
+    const id = raise('outcome_unknown', RUN1, STP1, { runAgain: true });
+    kill.state.engaged = true;
+    await expect(
+      code(approvals.answer({ approvalId: id, answer: 'run_again' }, 'local-desktop')),
+    ).resolves.toBe('guardrail.killed');
+    await approvals.answer({ approvalId: id, answer: 'skip' }, 'local-desktop');
+    expect(calls.log).toEqual([{ stepId: STP1, kind: 'resolve', resolution: 'skip' }]);
+  });
+});
+
+describe('list', () => {
+  it('pages newest first and rejects a malformed cursor', async () => {
+    addRun(RUN1, [STP1, STP2]);
+    const a = raise('tool', RUN1, STP1);
+    t.clock.advance(1000);
+    const b = raise('tool', RUN1, STP2);
+    const page = approvals.list({ state: 'pending' });
+    expect(page.items.map((i) => i.id)).toEqual([b, a]);
+    expect(page.nextCursor).toBeNull();
+    await expect(code(() => approvals.list({ state: 'pending', cursor: '!!' }))).resolves.toBe(
+      'rpc.invalid_input',
+    );
+    expect(approvals.accessRow(a)).toEqual({ answerableBy: 'any' });
+    expect(approvals.accessRow(tid('apr', 999))).toBeUndefined();
+  });
+});

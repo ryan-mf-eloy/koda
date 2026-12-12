@@ -254,6 +254,8 @@ function compose(
       context: f?.context ?? context.facade,
       guardrails: f?.guardrails ?? guardrails.facade,
       ...(f?.sandbox ? { sandbox: f.sandbox } : {}),
+      // M3 package A (`routes/approvals.ts`): composed at step 6 once `core/guardrails` exports it.
+      safety: f?.safety,
     },
     settings,
     guards: {

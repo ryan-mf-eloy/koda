@@ -1,0 +1,218 @@
+import type { BudgetBasis, BudgetScope } from '@koda/contracts/entities/guardrails';
+import type { Principal } from '@koda/contracts/principal';
+import type { WriteTx } from '../../db';
+import { KodaError, isKodaError } from '../../kernel';
+import type { CoveredTicket } from '../kill-switch/covered';
+import type { BudgetsContext } from './context';
+import { BUDGETS_TABLE, coveredValues, narrowBudget, type BudgetRow } from './store';
+
+/**
+ * Budget commands (L09 §3.2, §5.13): `setBudget`, `removeBudget`, `Budgets.copyAgentDay` and the
+ * run extension of a `budget` approval answered `extend`. Every write of a `budgets` row is a
+ * covered write (L03 §5.14) signed through M's ticket; while the vault is not `unlocked` a change
+ * that only narrows an existing row goes to the overlay, and anything else fails `vault.locked`.
+ */
+
+const USD = 1_000_000;
+/** §5.13 money ranges in µUSD. */
+export const BUDGET_RANGES: Readonly<Record<BudgetScope, { min: number; max: number }>> = {
+  run: { min: 0.01 * USD, max: 1_000 * USD },
+  'agent-day': { min: 0.01 * USD, max: 10_000 * USD },
+  'workspace-month': { min: 1 * USD, max: 1_000_000 * USD },
+};
+export const TOKEN_RANGE = { min: 100_000, max: 100_000_000 } as const;
+const DEFAULT_BASIS: Readonly<Record<BudgetScope, BudgetBasis>> = {
+  run: 'equivalent',
+  'agent-day': 'billable',
+  'workspace-month': 'billable',
+};
+
+export interface SetBudgetInput {
+  scope: BudgetScope;
+  agentId?: string | undefined;
+  limitMicroUsd: number;
+  limitTokens?: number | null | undefined;
+  basis?: BudgetBasis | undefined;
+  warnRatio?: number | undefined;
+  enabled?: boolean | undefined;
+}
+
+function outOfRange(field: string): KodaError {
+  return new KodaError('budget.out_of_range', { params: { field } });
+}
+
+function validate(input: SetBudgetInput): void {
+  const range = BUDGET_RANGES[input.scope];
+  if (input.limitMicroUsd < range.min || input.limitMicroUsd > range.max) {
+    throw outOfRange('limitMicroUsd');
+  }
+  if (input.scope === 'workspace-month' && input.agentId !== undefined) throw outOfRange('agentId');
+  const tokens = input.limitTokens;
+  if (tokens !== undefined && tokens !== null) {
+    if (input.scope !== 'run') throw outOfRange('limitTokens');
+    if (tokens < TOKEN_RANGE.min || tokens > TOKEN_RANGE.max) throw outOfRange('limitTokens');
+  }
+}
+
+/** The row the input describes, over the existing row or the scope's default. */
+function target(
+  ctx: BudgetsContext,
+  input: SetBudgetInput,
+  existing: BudgetRow | undefined,
+): BudgetRow {
+  const base = existing ?? ctx.store.own(input.scope, null);
+  return {
+    id: existing?.id ?? ctx.ids.next('bud'),
+    scope: input.scope,
+    agentId: input.agentId ?? null,
+    limitMicroUsd: input.limitMicroUsd,
+    limitTokens:
+      input.limitTokens !== undefined
+        ? input.limitTokens
+        : input.scope === 'run'
+          ? (base?.limitTokens ?? null)
+          : null,
+    basis: input.basis ?? base?.basis ?? DEFAULT_BASIS[input.scope],
+    warnRatio: input.warnRatio ?? base?.warnRatio ?? 0.8,
+    enabled: input.enabled ?? existing?.enabled ?? true,
+  };
+}
+
+/** The changed covered columns when every one of them narrows `existing`; else null. */
+function narrowingOnly(existing: BudgetRow, next: BudgetRow): Record<string, unknown> | null {
+  const before = coveredValues(existing);
+  const after = coveredValues(next);
+  const changed: Record<string, unknown> = {};
+  for (const [col, value] of Object.entries(after)) {
+    if (before[col] === value) continue;
+    const narrowed = coveredValues(narrowBudget(existing, col, value));
+    if (narrowed[col] !== value) return null;
+    changed[col] = value;
+  }
+  return changed;
+}
+
+function upsert(ctx: BudgetsContext, tx: WriteTx, row: BudgetRow, mac: string): void {
+  const now = ctx.clock.now();
+  tx.conn
+    .prepare(
+      `insert into budgets (id, scope, agent_id, limit_micro_usd, limit_tokens, basis, warn_ratio,
+         enabled, created_at, updated_at, mac)
+       values (@id, @scope, @agentId, @limitMicroUsd, @limitTokens, @basis, @warnRatio,
+         @enabled, @now, @now, @mac)
+       on conflict (id) do update set limit_micro_usd = excluded.limit_micro_usd,
+         limit_tokens = excluded.limit_tokens, basis = excluded.basis,
+         warn_ratio = excluded.warn_ratio, enabled = excluded.enabled,
+         updated_at = excluded.updated_at, mac = excluded.mac`,
+    )
+    .run({ ...row, enabled: row.enabled ? 1 : 0, now, mac });
+}
+
+function changed(ctx: BudgetsContext, tx: WriteTx, row: BudgetRow, p: Principal): number {
+  ctx.emit(tx, 'budget.changed', p, { budgetId: row.id, scope: row.scope });
+  return ctx.touch(tx, row.id);
+}
+
+async function ticketFor(
+  ctx: BudgetsContext,
+  key: string,
+  op: 'insert' | 'update' | 'delete',
+): Promise<CoveredTicket | null> {
+  if (!ctx.vault.unlocked()) return null;
+  try {
+    return await ctx.covered.prepare([{ table: BUDGETS_TABLE, key, op }]);
+  } catch (error) {
+    if (isKodaError(error) && error.code === 'vault.locked') return null;
+    throw error;
+  }
+}
+
+export async function setBudget(
+  ctx: BudgetsContext,
+  input: SetBudgetInput,
+  p: Principal,
+): Promise<{ row: BudgetRow; changeSeq: number }> {
+  validate(input);
+  const existing = ctx.store.own(input.scope, input.agentId ?? null);
+  const next = target(ctx, input, existing);
+  const ticket = await ticketFor(ctx, next.id, existing ? 'update' : 'insert');
+  if (ticket) {
+    const changeSeq = ctx.db.write((tx) => {
+      upsert(ctx, tx, next, ticket.sign(BUDGETS_TABLE, next.id, coveredValues(next), tx));
+      ctx.narrowings.clear(tx, BUDGETS_TABLE, next.id);
+      return changed(ctx, tx, next, p);
+    });
+    return { row: next, changeSeq };
+  }
+  const narrowing = existing ? narrowingOnly(existing, next) : null;
+  if (!existing || !narrowing) throw new KodaError('vault.locked');
+  const changeSeq = ctx.db.write((tx) => {
+    for (const [col, value] of Object.entries(narrowing)) {
+      ctx.narrowings.add(tx, {
+        tbl: BUDGETS_TABLE,
+        rowKey: existing.id,
+        col,
+        value,
+        at: ctx.clock.now(),
+        by: p,
+      });
+    }
+    return changed(ctx, tx, next, p);
+  });
+  return { row: ctx.store.get(existing.id) ?? next, changeSeq };
+}
+
+export async function removeBudget(
+  ctx: BudgetsContext,
+  budgetId: string,
+  p: Principal,
+): Promise<number> {
+  const row = ctx.store.get(budgetId);
+  if (!row) throw new KodaError('budget.not_found', { params: { id: budgetId } });
+  if (row.agentId === null) throw new KodaError('budget.seeded', { params: { id: budgetId } });
+  const ticket = await ticketFor(ctx, budgetId, 'delete');
+  if (!ticket) throw new KodaError('vault.locked');
+  return ctx.db.write((tx) => {
+    tx.conn.prepare('delete from budgets where id = ?').run(budgetId);
+    ctx.narrowings.clear(tx, BUDGETS_TABLE, budgetId);
+    return changed(ctx, tx, row, p);
+  });
+}
+
+/**
+ * `Budgets.copyAgentDay` (§3.2, L10 §5.3): inside the caller's transaction, copies the source
+ * agent's own `agent-day` row (never the default) with a fresh id, signed with the caller's
+ * ticket (`unsigned` without one, for M's next sealing step). `budget_state` is not copied.
+ */
+export function copyAgentDay(
+  ctx: BudgetsContext,
+  from: string,
+  to: string,
+  tx: WriteTx,
+  ticket: CoveredTicket | null,
+): string | null {
+  const source = ctx.store.own('agent-day', from);
+  if (!source) return null;
+  const copy: BudgetRow = { ...source, id: ctx.ids.next('bud'), agentId: to };
+  const mac = ticket ? ticket.sign(BUDGETS_TABLE, copy.id, coveredValues(copy), tx) : 'unsigned';
+  upsert(ctx, tx, copy, mac);
+  return copy.id;
+}
+
+/** `extend` on a `budget` approval: the run limit (and token limit) again (§5.13 "Effects"). */
+export function extendRun(
+  ctx: BudgetsContext,
+  run: { rootRunId: string; agentId: string },
+  tx: WriteTx,
+): void {
+  const row = ctx.store.effective('run', run.agentId);
+  if (!row) return;
+  tx.conn
+    .prepare(
+      `insert into run_budget_extensions (run_id, extra_micro_usd, extra_tokens) values (?, ?, ?)
+       on conflict (run_id) do update set
+         extra_micro_usd = extra_micro_usd + excluded.extra_micro_usd,
+         extra_tokens = extra_tokens + excluded.extra_tokens`,
+    )
+    .run(run.rootRunId, row.limitMicroUsd, row.limitTokens ?? 0);
+}

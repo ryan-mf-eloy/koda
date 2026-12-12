@@ -1,0 +1,308 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createEventStore } from '../../db';
+import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { isKodaError } from '../../kernel';
+import { AGENT, fakeVault, seedBase, seedRun, tid } from '../approvals/testing';
+import { fakeCovered } from '../kill-switch/testing';
+import { CLAMP_FLOOR_TOKENS } from './evaluate';
+import { localDay } from './periods';
+import { createBudgets, type BudgetsService } from './service';
+import { fakeCost, fakeSpend } from './testing';
+
+const USD = 1_000_000;
+const DAY = 86_400_000;
+const RUN_BUDGET = 'bud_00000000000000000000000001';
+const DAY_BUDGET = 'bud_00000000000000000000000002';
+const ROOT = tid('run', 1);
+const PRICED = 'prv_1:priced';
+
+let t: MigratedTestDb;
+let vault: ReturnType<typeof fakeVault>;
+let covered: ReturnType<typeof fakeCovered>;
+let spend: ReturnType<typeof fakeSpend>;
+let cost: ReturnType<typeof fakeCost>;
+let budgets: BudgetsService;
+
+function build(): BudgetsService {
+  return createBudgets({
+    db: t.db,
+    feed: t.feed,
+    events: createEventStore({ db: t.db, clock: t.clock, ids: t.ids }),
+    clock: t.clock,
+    ids: t.ids,
+    logger: t.logger,
+    covered,
+    vault,
+    cost,
+    spend,
+    zone: { zone: () => 'UTC' },
+  });
+}
+
+beforeEach(() => {
+  t = migratedTestDb();
+  seedBase(t.db);
+  vault = fakeVault(true);
+  covered = fakeCovered(() => vault.state.unlocked);
+  spend = fakeSpend();
+  cost = fakeCost();
+  // $75/M output, $3/M input (µUSD per token).
+  cost.price(PRICED, 3, 75);
+  budgets = build();
+});
+afterEach(() => {
+  budgets.stop();
+  t.close();
+});
+
+const today = () => localDay(t.clock.now(), 'UTC');
+const events = (name: string) =>
+  t.db.conn.prepare('select payload from events where name = ?').pluck().all(name) as string[];
+const call = (modelId: string, inputTokens = 1_000, maxOutputTokens = 64_000) => ({
+  rootRunId: ROOT,
+  agentId: AGENT,
+  modelId,
+  inputTokens,
+  maxOutputTokens,
+});
+
+async function code(p: Promise<unknown>): Promise<string | undefined> {
+  try {
+    await p;
+  } catch (error) {
+    return isKodaError(error) ? error.code : String(error);
+  }
+  return undefined;
+}
+
+describe('seeded rows and the view', () => {
+  it('lists the seeded run and agent-day rows; spend is unknown without Spend', () => {
+    budgets = createBudgets({
+      db: t.db,
+      feed: t.feed,
+      events: createEventStore({ db: t.db, clock: t.clock, ids: t.ids }),
+      clock: t.clock,
+      ids: t.ids,
+      logger: t.logger,
+      covered,
+      vault,
+      cost,
+      spend: undefined,
+      zone: { zone: () => 'UTC' },
+    });
+    const rows = budgets.list({ agentId: AGENT });
+    const sorted = [...rows].sort((a, b) => a.id.localeCompare(b.id));
+    expect(sorted.map((r) => [r.id, r.scope, r.basis, r.seeded])).toEqual([
+      [RUN_BUDGET, 'run', 'equivalent', true],
+      [DAY_BUDGET, 'agent-day', 'billable', true],
+    ]);
+    expect(rows.find((r) => r.id === RUN_BUDGET)).toMatchObject({
+      limitMicroUsd: 5 * USD,
+      limitTokens: 2_000_000,
+    });
+    expect(rows.every((r) => r.spentMicroUsd === null)).toBe(true);
+  });
+
+  it('L09 AC 42: an api row of $1 and a subscription row of $2 count $1 billable and $3 equivalent', async () => {
+    spend.set(
+      { scope: 'workspace-month', month: today().slice(0, 7) },
+      { billedMicro: 1 * USD, equivalentMicro: 2 * USD },
+    );
+    const billable = await budgets.set(
+      { scope: 'workspace-month', limitMicroUsd: 100 * USD, basis: 'billable' },
+      'local-desktop',
+    );
+    expect(billable.value.spentMicroUsd).toBe(1 * USD);
+    const equivalent = await budgets.set(
+      { scope: 'workspace-month', limitMicroUsd: 100 * USD, basis: 'equivalent' },
+      'local-desktop',
+    );
+    expect(equivalent.value.spentMicroUsd).toBe(3 * USD);
+  });
+});
+
+describe('pre-call evaluation', () => {
+  it('L09 AC 44: with $1 spent the call is clamped to fit and raises no approval', () => {
+    spend.set({ scope: 'run', rootRunId: ROOT }, { billedMicro: 1 * USD });
+    const verdict = budgets.evaluate(call(PRICED));
+    expect(verdict.kind).toBe('ok');
+    if (verdict.kind !== 'ok') return;
+    expect(verdict.clamped).toBe(true);
+    expect(verdict.maxOutputTokens).toBeLessThan(64_000);
+    expect(verdict.maxOutputTokens).toBeGreaterThanOrEqual(CLAMP_FLOOR_TOKENS);
+    // What it lowered to fits in the remaining $4.
+    expect(1_000 * 3 + verdict.maxOutputTokens * 75).toBeLessThanOrEqual(4 * USD);
+  });
+
+  it('L09 AC 44 / AC 30 / L06 AC 36: with $4.95 spent the call does not fit at the floor and asks', () => {
+    spend.set({ scope: 'run', rootRunId: ROOT }, { billedMicro: 4.95 * USD });
+    expect(budgets.evaluate(call(PRICED))).toEqual({ kind: 'approval', budgetId: RUN_BUDGET });
+  });
+
+  it('L09 AC 30: answering extend adds the run limit again and the call fits', () => {
+    seedRun(t.db, ROOT);
+    spend.set({ scope: 'run', rootRunId: ROOT }, { billedMicro: 4.95 * USD });
+    t.db.write((tx) => budgets.extendRun({ rootRunId: ROOT, agentId: AGENT }, tx));
+    expect(budgets.evaluate(call(PRICED))).toEqual({
+      kind: 'ok',
+      maxOutputTokens: 64_000,
+      clamped: false,
+    });
+  });
+
+  it('L09 AC 30 / L06 AC 36: an agent-day crossing holds without an approval; raising the limit clears it', async () => {
+    spend.set({ scope: 'agent-day', agentId: AGENT, day: today() }, { billedMicro: 24.9 * USD });
+    expect(budgets.evaluate(call(PRICED))).toEqual({
+      kind: 'hold',
+      budgetId: DAY_BUDGET,
+      scope: 'agent-day',
+    });
+    const changes: string[] = [];
+    budgets.onChanged((c) => changes.push(c.scope));
+    await budgets.set(
+      { scope: 'agent-day', agentId: AGENT, limitMicroUsd: 100 * USD },
+      'local-desktop',
+    );
+    expect(changes).toEqual(['agent-day']);
+    expect(budgets.evaluate(call(PRICED)).kind).toBe('ok');
+  });
+
+  it('L06 AC 36: the rollover into the next day notifies the agent-day listeners', () => {
+    const changes: string[] = [];
+    budgets.onChanged((c) => changes.push(c.budgetId));
+    budgets.start();
+    t.clock.advance(DAY);
+    expect(changes).toEqual([DAY_BUDGET]);
+    expect(events('budget.changed')).toHaveLength(1);
+  });
+
+  it('L09 AC 31: an unpriced model and a non-local model priced 0 are stopped by the 2,000,000-token cap', () => {
+    cost.unpriced('prv_1:free');
+    cost.price('prv_1:zero', 0, 0);
+    spend.set({ scope: 'run', rootRunId: ROOT }, { tokens: 1_999_000 });
+    expect(budgets.evaluate(call('prv_1:free'))).toEqual({
+      kind: 'approval',
+      budgetId: RUN_BUDGET,
+    });
+    expect(budgets.evaluate(call('prv_1:zero'))).toEqual({
+      kind: 'approval',
+      budgetId: RUN_BUDGET,
+    });
+    // A local model is bounded by steps and wall time only.
+    cost.local.add('local:llama');
+    expect(budgets.evaluate(call('local:llama')).kind).toBe('ok');
+  });
+});
+
+describe('budget_state', () => {
+  it('L09 AC 31: warned and exceeded are emitted once per period and not again after a restart', () => {
+    const usage = { runId: ROOT, rootRunId: ROOT, agentId: AGENT };
+    spend.set({ scope: 'run', rootRunId: ROOT }, { tokens: 1_700_000 });
+    budgets.onUsageRecorded(usage);
+    budgets.onUsageRecorded(usage);
+    expect(events('budget.warned')).toHaveLength(1);
+    spend.set({ scope: 'run', rootRunId: ROOT }, { tokens: 2_000_000 });
+    budgets.onUsageRecorded(usage);
+    budgets.onUsageRecorded(usage);
+    expect(events('budget.exceeded')).toHaveLength(1);
+    expect(events('budget.warned')).toHaveLength(1);
+    budgets = build();
+    budgets.onUsageRecorded(usage);
+    expect(events('budget.exceeded')).toHaveLength(1);
+  });
+});
+
+describe('commands', () => {
+  it('rejects a limit outside the scope range', async () => {
+    await expect(
+      code(budgets.set({ scope: 'run', limitMicroUsd: 1 }, 'local-desktop')),
+    ).resolves.toBe('budget.out_of_range');
+  });
+
+  it('signs every write through the covered ticket', async () => {
+    const out = await budgets.set(
+      { scope: 'agent-day', agentId: AGENT, limitMicroUsd: 10 * USD },
+      'local-desktop',
+    );
+    const mac = t.db.conn.prepare('select mac from budgets where id = ?').pluck().get(out.value.id);
+    expect(mac).toBe(`mac:budgets:${out.value.id}`);
+  });
+
+  it('while locked a narrowing goes to the overlay and a widening fails vault.locked', async () => {
+    const own = await budgets.set(
+      { scope: 'agent-day', agentId: AGENT, limitMicroUsd: 10 * USD },
+      'local-desktop',
+    );
+    vault.state.unlocked = false;
+    await budgets.set(
+      { scope: 'agent-day', agentId: AGENT, limitMicroUsd: 5 * USD },
+      'local-desktop',
+    );
+    const row = budgets.list({ agentId: AGENT }).find((b) => b.id === own.value.id);
+    expect(row?.limitMicroUsd).toBe(5 * USD);
+    const overlay = t.db.conn
+      .prepare("select count(*) from guardrail_narrowings where tbl = 'budgets'")
+      .pluck()
+      .get();
+    expect(overlay).toBe(1);
+    await expect(
+      code(
+        budgets.set(
+          { scope: 'agent-day', agentId: AGENT, limitMicroUsd: 50 * USD },
+          'local-desktop',
+        ),
+      ),
+    ).resolves.toBe('vault.locked');
+    await expect(code(budgets.remove(own.value.id, 'local-desktop'))).resolves.toBe('vault.locked');
+  });
+
+  it('a seeded row cannot be removed', async () => {
+    await expect(code(budgets.remove(RUN_BUDGET, 'local-desktop'))).resolves.toBe('budget.seeded');
+  });
+});
+
+describe('copyAgentDay', () => {
+  it('L09 AC 43: copies the own agent-day row with a fresh id and a MAC, nothing without one, and rolls back', async () => {
+    const other = tid('agt', 2);
+    const third = tid('agt', 3);
+    t.db.write((tx) => {
+      const insert = tx.conn.prepare(
+        `insert into agents (id, name, name_key, role, mascot_seed, mascot_shape, mascot_hue, output_dir, sort_key, created_at, updated_at)
+         values (?, ?, ?, 'Writer', 's', 'bean', 'fog', '/out', ?, 0, 0)`,
+      );
+      insert.run(other, 'Bo', 'bo', 2);
+      insert.run(third, 'Cy', 'cy', 3);
+    });
+    // No own row: nothing is copied.
+    expect(t.db.write((tx) => budgets.copyAgentDay(AGENT, other, tx))).toBeNull();
+    const own = await budgets.set(
+      { scope: 'agent-day', agentId: AGENT, limitMicroUsd: 10 * USD },
+      'local-desktop',
+    );
+    const ticket = await covered.prepare([{ table: 'budgets', key: 'copy', op: 'insert' }]);
+    const copied = t.db.write((tx) => budgets.copyAgentDay(AGENT, other, tx, ticket));
+    expect(copied).not.toBeNull();
+    expect(copied).not.toBe(own.value.id);
+    const row = t.db.conn
+      .prepare('select agent_id, limit_micro_usd, mac from budgets where id = ?')
+      .get(copied) as {
+      agent_id: string;
+      limit_micro_usd: number;
+      mac: string;
+    };
+    expect(row).toEqual({
+      agent_id: other,
+      limit_micro_usd: 10 * USD,
+      mac: `mac:budgets:${String(copied)}`,
+    });
+    // Rolled back with the caller's transaction.
+    const before = t.db.conn.prepare('select count(*) from budgets').pluck().get();
+    expect(() =>
+      t.db.write((tx) => {
+        budgets.copyAgentDay(AGENT, third, tx, ticket);
+        throw new Error('caller failed');
+      }),
+    ).toThrow('caller failed');
+    expect(t.db.conn.prepare('select count(*) from budgets').pluck().get()).toBe(before);
+  });
+});
