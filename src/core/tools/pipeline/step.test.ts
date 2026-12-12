@@ -243,9 +243,11 @@ describe('an aborted call never overlaps its own retry (adv-m3 tools #10)', () =
     const again = h.pipeline.runAgain(call, new AbortController().signal);
     await ticks();
     t.clock.advance(30_000);
-    await expect(again).rejects.toMatchObject({ code: 'run.invalid_transition' });
+    // Not a log line (round 2 N7): the call stays unknown and the user is asked again.
+    expect(await again).toMatchObject({ status: 'unknown' });
     expect(started).toEqual(['x']); // never a second execution beside the first
     expect(h.approvals.raised).toHaveLength(2); // asked again
+    expect(h.approvals.raised[1]?.details.rows[0]?.value).toBe('run.invalid_transition');
 
     finishFirst?.();
     await new Promise((r) => setImmediate(r));
@@ -255,7 +257,7 @@ describe('an aborted call never overlaps its own retry (adv-m3 tools #10)', () =
     expect(await retry).toMatchObject({ status: 'done' });
   });
 
-  it('run_again with other arguments is refused', async () => {
+  it('run_again never runs other arguments: it replays the recorded call', async () => {
     const { s, h } = setup();
     const ac = new AbortController();
     const call = h.call('fake_send', { id: 'a' });
@@ -263,9 +265,12 @@ describe('an aborted call never overlaps its own retry (adv-m3 tools #10)', () =
     await vi.waitFor(() => expect(s.spy.calls.length).toBeGreaterThan(0));
     ac.abort('quit');
     expect(await run).toMatchObject({ status: 'unknown' });
-    await expect(
-      h.pipeline.runAgain({ ...call, args: { id: 'b' } }, new AbortController().signal),
-    ).rejects.toMatchObject({ code: 'run.invalid_transition' });
+    s.spy.calls.length = 0;
+    s.spy.release.length = 0;
+    const again = h.pipeline.runAgain({ ...call, args: { id: 'b' } }, new AbortController().signal);
+    await vi.waitFor(() => expect(s.spy.calls).toEqual([{ name: 'fake_send', id: 'a' }]));
+    s.spy.release.forEach((r) => r());
+    await again;
   });
 });
 

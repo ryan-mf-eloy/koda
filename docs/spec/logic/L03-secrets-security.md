@@ -357,6 +357,13 @@ can be lost, so paired devices render the block with "Enter this on your compute
   key while the vault is `unlocked` (a damaged or moved ciphertext) is set to
   `status = 'unreadable'` at that read, emits `secret.updated`, and is shown like an orphaned row
   ("needs re-entry"); writing a new value returns it to `ok` (storage-secrets #19).
+- **Bound values** (adv-m3 round 2 tools N7): a value another module must keep exactly but never
+  store in the clear — the exact arguments of a tool call kept for `run_again`, Retry and a
+  resumed approval (L08 §5.6 "Replay") — is sealed with AES-256-GCM under the active data key,
+  `nonce ‖ ciphertext ‖ tag` with AAD `koda-bound-v1|<purpose>|<owner id>|<key id>` (purpose
+  `tool-call-args`, owner the step id), so it cannot be moved to another call. It is sealed and
+  opened only while the vault is `unlocked`; locked, the replay is refused `vault.locked`; a key no
+  longer held (vault reset, a finished re-key) or a damaged value is refused `vault.unreadable`.
 - **Row-MAC key**: `HKDF-SHA256(dataKey, salt = instance.id, info = "koda-row-mac-v1")`, derived at
   unlock, held in memory only (§5.14).
 - **No dependence on a code signature** (R31): the database, the wrapped key and the recovery wrap

@@ -5,7 +5,9 @@ import type { FaultPoints } from '../../kernel/faults';
 import type { Clock, RandomSource } from '../../kernel';
 import type { SecretRedactor } from '../../secrets';
 import type {
+  ReplayArgs,
   ToolApprovals,
+  ToolArgsSealer,
   ToolCallOutcome,
   ToolCallRequest,
   ToolGuardrails,
@@ -20,9 +22,11 @@ import type { ResultStore } from '../result-store/result-store';
 import { event, readCall, setStatus, type CallRow } from './calls';
 import { conclude, markUnknown, type ConcludeDeps } from './conclude';
 import { createInFlight, executeCall } from './execute';
-import { KodaError } from '../../kernel';
+import { asKodaError } from '../../kernel';
 import { prepareCall, type PreparedCall } from './prepare';
 import { recordDecision, recordFailed } from './record';
+import { createReplayStore } from './replay';
+import { createReplayRuns } from './replay-runs';
 import { touchLoaded } from '../meta/tool-search';
 import { recoverInterrupted, resolveUnknown, type Resolution } from './resolve';
 import { runStep } from './step';
@@ -44,6 +48,8 @@ export interface PipelineDeps {
   scopes: ToolScopes;
   results: ResultStore;
   redactor: SecretRedactor;
+  /** Seals the exact args of a replayable call (L08 §5.6 "Replay"); none: kept in memory. */
+  sealer?: ToolArgsSealer | undefined;
   /**
    * A's identical-call rule (L09 §5.12, AC 29): `repeated_call` returns `guardrail.repeated_call`
    * unexecuted; `loop_detected` returns `limit.reached` unexecuted and the driver fails the run.
@@ -65,12 +71,17 @@ export interface Pipeline extends ToolPipeline {
   runAgain(call: ToolCallRequest, signal: AbortSignal): Promise<ToolCallOutcome>;
   /** Boot (V): open calls found `running` become `unknown` (any set) or `failed`. */
   recoverInterrupted(): { stepId: string; status: 'unknown' | 'failed' }[];
+  /**
+   * The exact args of a recorded call (`run_again`, Retry, a Retry's fresh `decide`; adv-m3
+   * round 2 tools N7): unsealed and checked against `args_digest`, never the redacted copy.
+   */
+  replayArgs(stepId: string): ReplayArgs;
 }
 
-const NO_SIGNAL = new AbortController().signal;
 
 export function createToolPipeline(deps: PipelineDeps): Pipeline {
-  const cd: ConcludeDeps = { ...deps };
+  const replay = createReplayStore(deps);
+  const cd: ConcludeDeps = { ...deps, replayable: (stepId) => replay.available(stepId) };
   // Executors that outlived their abort (adv-m3 tools #10): `run_again` waits for them.
   const inFlight = createInFlight();
   const reject = (status: 'denied' | 'cancelled', code: string, text: string): ToolCallOutcome => ({
@@ -160,6 +171,16 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       }
       return start(call, prepared, scope, signal, admitted);
     }
+    return denyAnswered(call, answer, signal, admitted);
+  }
+
+  /** The call after an answer that did not allow it: denied, expired or cancelled. */
+  function denyAnswered(
+    call: ToolCallRequest,
+    answer: ApprovalAnswer | 'expired' | 'cancelled',
+    signal: AbortSignal,
+    admitted?: () => void,
+  ): ToolCallOutcome {
     admitted?.();
     if (answer === 'cancelled' && (signal.reason === 'quit' || signal.reason === 'drain')) {
       // Quit or drain: the approval and the row survive the restart (L08 AC 22).
@@ -196,14 +217,20 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     admitted?: () => void,
   ): Promise<ToolCallOutcome> {
     if (row.status === 'awaiting_approval' && row.approval_id) {
+      // The call as it was recorded, never the redacted copy the caller may hold (N7).
+      const exact = replay.read(call.stepId);
+      if (exact.kind === 'unavailable') {
+        return unavailableAfterApproval(call, row.approval_id, exact.code, signal, admitted);
+      }
+      const again = { ...call, args: exact.args };
       const scope = await deps.scopes.forRun(call.runId, call.sessionId, call.agentId);
       const prepared = await prepareCall(
         { ...deps, exposedNames },
-        call,
-        ctxFor(call, scope, signal),
+        again,
+        ctxFor(again, scope, signal),
       );
       if (prepared.kind === 'ok')
-        return afterApproval(call, prepared, scope, row.approval_id, signal, admitted);
+        return afterApproval(again, prepared, scope, row.approval_id, signal, admitted);
     }
     admitted?.();
     // Rebuilt as the model first got it: truncated and enveloped (adv-m3 tools #15).
@@ -262,9 +289,15 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       args: prepared.canonicalArgs,
       facts: prepared.facts,
     });
-    const approvalId = deps.db.write((tx) =>
-      recordDecision(deps, tx, call, prepared, decision, now),
-    );
+    const approvalId = deps.db.write((tx) => {
+      const id = recordDecision(deps, tx, call, prepared, decision, now);
+      // A call that may be replayed keeps its exact args sealed (L08 §5.6 "Replay", N7).
+      if (decision.decision !== 'deny' && (id !== null || prepared.unknownSet !== null)) {
+        replay.sweep(tx);
+        replay.keep(tx, call.stepId, call.args, prepared.argsJson);
+      }
+      return id;
+    });
     if (decision.decision === 'deny') {
       admitted?.();
       return reject(
@@ -278,47 +311,36 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     return start(call, prepared, scope, signal, admitted);
   }
 
+  const { runAgain, unavailableAfterApproval } = createReplayRuns({
+    deps,
+    replay,
+    inFlight,
+    exposedNames,
+    ctxFor,
+    runStatus,
+    start,
+    denyAnswered,
+  });
+
   return {
     run: (call, signal) => runOne(call, signal),
     runStep: (calls, signal) => runStep({ ...deps, runOne }, calls, signal),
     resolveUnknown: (stepId, answer) => resolveUnknown(deps, stepId, answer),
     async runAgain(call, signal) {
-      const scope = await deps.scopes.forRun(call.runId, call.sessionId, call.agentId);
-      const prepared = await prepareCall(
-        { ...deps, exposedNames },
-        call,
-        ctxFor(call, scope, NO_SIGNAL),
-      );
-      if (prepared.kind !== 'ok')
-        return { status: 'failed', modelResult: prepared.modelText, errorCode: prepared.errorCode };
-      // The same call only: the arguments the row was decided on (adv-m3 tools #10).
-      const row = readCall(deps.db, call.stepId);
-      if (row && row.args_digest !== prepared.argsDigest) {
-        throw new KodaError('run.invalid_transition', { detail: 'run_again with other arguments' });
+      try {
+        return await runAgain(call, signal);
+      } catch (error) {
+        // Never only a log line (N7): the call stays `unknown` and the user is asked again, with
+        // why the run did not happen on the card.
+        const row = readCall(deps.db, call.stepId);
+        if (row?.status !== 'unknown') throw error;
+        return markUnknown(cd, call, 'koda', asKodaError(error).code);
       }
-      // Never overlap the first execution: wait (bounded by the call's timeout) for it to settle;
-      // if it still runs, the user is asked again rather than starting a second one.
-      if (inFlight.running(call.stepId)) {
-        let cancel: (() => void) | undefined;
-        const bound = new Promise<'bound'>((resolve) => {
-          cancel = deps.clock.setTimer(prepared.timeoutMs, () => resolve('bound'));
-        });
-        const waited = await Promise.race([
-          inFlight.settled(call.stepId).then(() => 'settled' as const),
-          bound,
-        ]);
-        cancel?.();
-        if (waited === 'bound') {
-          markUnknown(cd, call, 'koda');
-          throw new KodaError('run.invalid_transition', {
-            detail: 'the previous execution is still running',
-          });
-        }
-      }
-      resolveUnknown(deps, call.stepId, 'run_again');
-      return start(call, prepared, scope, signal);
     },
-    recoverInterrupted: () =>
-      recoverInterrupted(deps, (call, executor) => markUnknown(cd, call, executor)),
+    replayArgs: (stepId) => replay.read(stepId),
+    recoverInterrupted: () => {
+      deps.db.write((tx) => replay.sweep(tx));
+      return recoverInterrupted(deps, (call, executor) => markUnknown(cd, call, executor));
+    },
   };
 }

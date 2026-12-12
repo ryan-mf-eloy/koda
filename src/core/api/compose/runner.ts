@@ -20,7 +20,7 @@ import { assemblerPortsOf } from './runner-context';
 import { titlesOf } from './runner-title';
 import { createMedia, type Media } from '../../media';
 import type { ToolScope } from '../../tools';
-import { cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
+import { argsSealerOf, cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
 import { machineDenylist } from './guardrails';
 import { shellLineClasses } from './runner-classes';
 import { egressCollector } from './runner-egress';
@@ -361,6 +361,7 @@ export function buildRunner(
     // Test builds read `KODA_FAULTS` (crash injection for recovery tests, package V).
     faults: coreFaults(),
     random: cryptoRandom,
+    sealer: argsSealerOf(deps.secrets),
   });
   // The scope of each running UI-tool call, by step id (render_block's local sources, #19).
   const workspaces = new Map<string, ToolScope>();

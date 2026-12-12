@@ -14,8 +14,10 @@ import {
   type ToolCtx,
   type ToolScope,
   type ToolScopes,
+  type ToolArgsSealer,
   type ToolsModule,
 } from '../../tools';
+import type { Secrets } from '../../secrets';
 import type { BlockHandle } from '../../tools';
 
 /** U's call context (`tools/ui/spec.ts`), shadowed by T's `ToolCtx` in the module index. */
@@ -40,6 +42,27 @@ import { inputRunsOf } from './runner-inputs';
 
 /** Crypto-backed `RandomSource` for envelope ids and temp names (L08 AC 5: fresh per call). */
 export const cryptoRandom = () => randomBytes(4).readUInt32BE(0) / 0x1_0000_0000;
+
+/**
+ * M's sealing of a call's exact args for replay (L08 §5.6 "Replay", L03 §5.1 "Bound values";
+ * adv-m3 round 2 tools N7): vault-encrypted and bound to the step id.
+ */
+export function argsSealerOf(secrets: Pick<Secrets, 'bound'>): ToolArgsSealer {
+  const PURPOSE = 'tool-call-args';
+  return {
+    seal(stepId, exactJson) {
+      const sealed = secrets.bound.seal(PURPOSE, stepId, exactJson);
+      return sealed === null ? null : { keyId: sealed.keyId, sealed: sealed.packed };
+    },
+    open(stepId, sealed) {
+      const opened = secrets.bound.open(PURPOSE, stepId, {
+        keyId: sealed.keyId,
+        packed: sealed.sealed,
+      });
+      return opened.kind === 'ok' ? { kind: 'ok', json: opened.value } : opened;
+    },
+  };
+}
 
 /**
  * The scope guard of a run's workspace: on macOS and Windows paths compare case-insensitively, so a

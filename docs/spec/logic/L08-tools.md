@@ -83,45 +83,54 @@ L06 creates the `steps` row (kind `tool`, `ord`, timestamps) in the same transac
 `tool.requested`, so the `tool_calls` row and its step exist together from `pending` on.
 `steps.status` is derived from `tool_calls.status` (§4.1) and is not written independently.
 
-| Column                   | Type    | Null | Default   | Notes                                                                      |
-| ------------------------ | ------- | ---- | --------- | -------------------------------------------------------------------------- |
-| `step_id`                | TEXT    | no   | —         | PK, FK `steps.id` (L06). Also the idempotency key                          |
-| `run_id`                 | TEXT    | no   | —         | FK `runs.id`. Index                                                        |
-| `session_id`             | TEXT    | no   | —         | FK `sessions.id`                                                           |
-| `agent_id`               | TEXT    | no   | —         | FK `agents.id`                                                             |
-| `host_id`                | TEXT    | yes  | NULL      | Execution target (L00 §4.8)                                                |
-| `executor`               | TEXT    | no   | `koda`    | `koda` (Koda runs it) \| `runtime` (an external runtime ran it, L05)       |
-| `tool_name`              | TEXT    | no   | —         | Not an FK: definitions can disappear (MCP server removed)                  |
-| `provider_call_id`       | TEXT    | yes  | NULL      | Id the provider or runtime gave the call                                   |
-| `args_json`              | TEXT    | no   | —         | Redacted canonical args (L03), ≤ 64 KB; larger args go to `args_blob`      |
-| `args_blob`              | TEXT    | yes  | NULL      | `blb_…`                                                                    |
-| `args_digest`            | TEXT    | no   | —         | sha256 of canonical args (loop detection, rules audit)                     |
-| `classes`                | TEXT    | no   | —         | Effective classes for this call (JSON)                                     |
-| `unknown_class`          | INTEGER | no   | 0         | 1 when the call is in the remote-effect, process or home-effect set (§4.1) |
-| `status`                 | TEXT    | no   | `pending` | §4.1                                                                       |
-| `decision`               | TEXT    | yes  | NULL      | `allow` \| `ask` \| `deny` (L09)                                           |
-| `decision_reason`        | TEXT    | yes  | NULL      | L09 reason code                                                            |
-| `approval_id`            | TEXT    | yes  | NULL      | FK `approvals.id`                                                          |
-| `resolution`             | TEXT    | yes  | NULL      | For calls that were `unknown`: `happened` \| `run_again` \| `skip`         |
-| `integration_account_id` | TEXT    | yes  | NULL      | `acc_…` the call acted through (integration, forge)                        |
-| `target`                 | TEXT    | yes  | NULL      | Path, command, URL or query shown in the row (redacted, ≤ 512 chars)       |
-| `view_kind`              | TEXT    | no   | —         | `ToolCall.kind`, `block` or `none` (§9.1)                                  |
-| `requested_at`           | INTEGER | no   | —         |                                                                            |
-| `started_at`             | INTEGER | yes  | NULL      | Set with `tool.started`                                                    |
-| `ended_at`               | INTEGER | yes  | NULL      |                                                                            |
-| `exit_code`              | INTEGER | yes  | NULL      | Shell only                                                                 |
-| `error_code`             | TEXT    | yes  | NULL      | `KodaError.code`                                                           |
-| `result_preview`         | TEXT    | yes  | NULL      | ≤ 2,000 chars, ANSI-stripped, redacted                                     |
-| `result_blob`            | TEXT    | yes  | NULL      | Full output when truncated                                                 |
-| `result_bytes`           | INTEGER | yes  | NULL      |                                                                            |
-| `truncated`              | INTEGER | no   | 0         |                                                                            |
-| `lost_bytes`             | INTEGER | yes  | NULL      | §5.4                                                                       |
-| `untrusted`              | INTEGER | no   | 0         | Result was wrapped as untrusted                                            |
-| `added`                  | INTEGER | yes  | NULL      | Lines added (edit/write)                                                   |
-| `removed`                | INTEGER | yes  | NULL      | Lines removed                                                              |
+| Column                   | Type    | Null | Default   | Notes                                                                                                |
+| ------------------------ | ------- | ---- | --------- | ---------------------------------------------------------------------------------------------------- |
+| `step_id`                | TEXT    | no   | —         | PK, FK `steps.id` (L06). Also the idempotency key                                                    |
+| `run_id`                 | TEXT    | no   | —         | FK `runs.id`. Index                                                                                  |
+| `session_id`             | TEXT    | no   | —         | FK `sessions.id`                                                                                     |
+| `agent_id`               | TEXT    | no   | —         | FK `agents.id`                                                                                       |
+| `host_id`                | TEXT    | yes  | NULL      | Execution target (L00 §4.8)                                                                          |
+| `executor`               | TEXT    | no   | `koda`    | `koda` (Koda runs it) \| `runtime` (an external runtime ran it, L05)                                 |
+| `tool_name`              | TEXT    | no   | —         | Not an FK: definitions can disappear (MCP server removed)                                            |
+| `provider_call_id`       | TEXT    | yes  | NULL      | Id the provider or runtime gave the call                                                             |
+| `args_json`              | TEXT    | no   | —         | Redacted canonical args (L03), ≤ 64 KB; larger: `{"truncated":true}`; never replayed (§5.6 "Replay") |
+| `args_blob`              | TEXT    | yes  | NULL      | `blb_…`                                                                                              |
+| `args_digest`            | TEXT    | no   | —         | sha256 of canonical args (loop detection, rules audit)                                               |
+| `classes`                | TEXT    | no   | —         | Effective classes for this call (JSON)                                                               |
+| `unknown_class`          | INTEGER | no   | 0         | 1 when the call is in the remote-effect, process or home-effect set (§4.1)                           |
+| `status`                 | TEXT    | no   | `pending` | §4.1                                                                                                 |
+| `decision`               | TEXT    | yes  | NULL      | `allow` \| `ask` \| `deny` (L09)                                                                     |
+| `decision_reason`        | TEXT    | yes  | NULL      | L09 reason code                                                                                      |
+| `approval_id`            | TEXT    | yes  | NULL      | FK `approvals.id`                                                                                    |
+| `resolution`             | TEXT    | yes  | NULL      | For calls that were `unknown`: `happened` \| `run_again` \| `skip`                                   |
+| `integration_account_id` | TEXT    | yes  | NULL      | `acc_…` the call acted through (integration, forge)                                                  |
+| `target`                 | TEXT    | yes  | NULL      | Path, command, URL or query shown in the row (redacted, ≤ 512 chars)                                 |
+| `view_kind`              | TEXT    | no   | —         | `ToolCall.kind`, `block` or `none` (§9.1)                                                            |
+| `requested_at`           | INTEGER | no   | —         |                                                                                                      |
+| `started_at`             | INTEGER | yes  | NULL      | Set with `tool.started`                                                                              |
+| `ended_at`               | INTEGER | yes  | NULL      |                                                                                                      |
+| `exit_code`              | INTEGER | yes  | NULL      | Shell only                                                                                           |
+| `error_code`             | TEXT    | yes  | NULL      | `KodaError.code`                                                                                     |
+| `result_preview`         | TEXT    | yes  | NULL      | ≤ 2,000 chars, ANSI-stripped, redacted                                                               |
+| `result_blob`            | TEXT    | yes  | NULL      | Full output when truncated                                                                           |
+| `result_bytes`           | INTEGER | yes  | NULL      |                                                                                                      |
+| `truncated`              | INTEGER | no   | 0         |                                                                                                      |
+| `lost_bytes`             | INTEGER | yes  | NULL      | §5.4                                                                                                 |
+| `untrusted`              | INTEGER | no   | 0         | Result was wrapped as untrusted                                                                      |
+| `added`                  | INTEGER | yes  | NULL      | Lines added (edit/write)                                                                             |
+| `removed`                | INTEGER | yes  | NULL      | Lines removed                                                                                        |
 
 Indexes: `(session_id, requested_at)`, `(run_id)`, `(tool_name, requested_at)`, partial index on
 `status` where `status IN ('pending','awaiting_approval','running','unknown')`.
+
+`tool_call_sealed_args` (adv-m3 round 2 tools N7): `step_id` (PK, FK `tool_calls.step_id` ON DELETE
+CASCADE), `key_id`, `sealed` (BLOB, L03 §5.1 "Bound values"), `created_at`. One row per call that
+may be replayed (decided `ask`, or in an unknown set of §4.1) whose `args_json` is not its exact
+canonical args (redacted, or truncated above 64 KB): the exact validated args, sealed under the
+vault and bound to the step. Deleted when the call concludes (`done`, `failed`, `cancelled`,
+`skipped`), when its run ends, and at boot for both. With no vault that can seal (none set up, or
+locked when the call was recorded) the exact args are kept in Core memory only and are lost on
+restart.
 
 ### 2.3 `shell_jobs` — background processes
 
@@ -514,7 +523,7 @@ member still alive after 3 s (L06 AC 9's grace), also when the leader has alread
 the call ends per §4.1 once its executor has observed the abort — the pipeline waits up to 5 s
 (longer than the 3 s SIGKILL grace) before concluding, so the model's retry never overlaps the
 call; an executor still running after that stays tracked, and `run_again` waits for it (bounded by
-the call's timeout; still running → the user is asked again) and refuses other arguments than the
+the call's timeout; still running → the user is asked again) and never runs other arguments than the
 call's `args_digest` (adv-m3 tools #10): process set → `cancelled` with `tool.terminated` and the output so far;
 remote-effect set → `unknown`; others → `failed` with `tool.timeout` and the output so far (plus the
 "may still be running remotely" notice for an `execute`-class call outside the process set).
@@ -523,6 +532,20 @@ with `{ reason: 'job_limit' }`); output ring file 4 MB, written
 through the streaming redactor (§3.3); all jobs of a session
 are killed when it is archived, and all jobs when the Core quits (pids are tracked in the L06
 `processes` table and reaped at boot).
+
+**Replay** (adv-m3 round 2 tools N7). `run_again`, a Retry grant (L06 row 13) and a call resumed
+while awaiting its approval run the call **exactly as it was recorded**: the pipeline reads the exact
+args (`args_json` when it is exact, else `tool_call_sealed_args` or the in-memory copy), checks them
+against `args_digest`, and ignores any args the caller hands it — never the redacted or truncated
+`args_json`. When they cannot be read the replay is refused with a catalogued code: `vault.locked`
+(the vault is locked; unlocking makes it possible again) or `vault.unreadable` (the sealed args are
+gone, or were never kept). Answering `run_again`, or Retry of an expired call, is then refused with
+that code and the card stays as it was; `run_again` is offered only while the exact args are kept;
+and a `run_again` that fails after it was accepted (args unreadable, the first execution still
+running) is never only a log line: the call stays `unknown` and a new `outcome_unknown` approval is
+raised with a row `approvals.outcomeUnknown.runAgainRefused` = the code, so the run never waits on
+an answer that cannot come and the user can still answer "it happened" or "skip". A resumed call
+whose args cannot be read waits for its answer; allowed, it fails with the code and does not run.
 
 ### 5.7 The `Workspace` port (R24)
 
