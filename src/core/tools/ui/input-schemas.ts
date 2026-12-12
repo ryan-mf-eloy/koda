@@ -91,14 +91,6 @@ export type AskField = z.infer<typeof AskFieldSchema>;
 export type AskUserInput = z.infer<typeof AskUserInputSchema>;
 export type RequestDecisionInput = z.infer<typeof RequestDecisionInputSchema>;
 
-/** L08 §5.10: a field whose id or label suggests a credential (`tool.use_request_secret`). */
-const CREDENTIAL = /password|token|secret|api ?key/i;
-
-export function looksLikeCredential(field: Pick<AskField, 'id' | 'label'>): boolean {
-  const plain = (text: string) => text.replace(/[_-]+/g, ' ');
-  return CREDENTIAL.test(plain(field.id)) || CREDENTIAL.test(plain(field.label));
-}
-
 export type AnswerValue = string | number | boolean | string[];
 
 function invalid(detail: string): KodaError {

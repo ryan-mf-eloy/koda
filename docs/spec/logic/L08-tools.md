@@ -760,8 +760,16 @@ URL in `run_urls` is redacted and stripped of userinfo; the key is the hash of t
 | `render_block`     | `{ block: RenderableBlock }` (§5.11)                                                                                        | `{ ok, block_index }`                                          | inert; _network_ when it names a remote URL | the given block                                                        |
 | `react`            | `{ message_id, emoji, on: boolean }`                                                                                        | `{ ok }`                                                       | write                                       | none (`view_kind = none`); only messages of its own conversation (L06) |
 
-`ask_user` refuses fields whose id or label suggests a credential (`password`, `token`, `secret`,
-`api key`, case-insensitive) with `tool.use_request_secret`. `request_decision` is the agent asking a
+`ask_user` refuses a form that asks for a credential with `tool.use_request_secret` (adv-m3
+tools #9): when the form has a field a value can be typed into (`text`, `textarea`, `number`,
+`date`), every text of it — title, description, and each field's id, label, placeholder, help and
+option texts — is checked after NFKC, removal of zero-width and other invisible characters and of
+diacritics, with letter-by-letter spellings joined, against credential terms in English
+(password, passphrase, passcode, PIN, one-time/verification/2FA code, token, secret, API/private/
+access/SSH key, credentials, client secret, card number, CVV, recovery phrase, …) and Portuguese
+(senha, palavra-passe, chave de API/privada/secreta/de acesso, código de verificação/segurança/
+acesso, credenciais, número do cartão, frase de recuperação, …), on whole words (`resenha` is not
+`senha`). A form of choices and switches only cannot carry a typed secret and is not checked. `request_decision` is the agent asking a
 question; it is not an approval and never grants a permission.
 
 **Memory, knowledge, skills** (semantics in L11, L13, L12; hidden when the agent's memory is off,
