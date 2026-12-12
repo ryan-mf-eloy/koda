@@ -245,7 +245,7 @@ describe('the tool path on a composed Core (M3 exit gate)', { timeout: 30_000 },
     expect(decisionBlock(h, approval.id)?.resolvedOptionId).toBe('allow-once');
   });
 
-  it('L09 §5.8.2 step 2: a superseded approval shows its block as cancelled', async () => {
+  it('L09 §5.8.2 step 2: a superseded approval shows its block closed as superseded', async () => {
     const h = await open(
       {
         turns: [
@@ -263,7 +263,7 @@ describe('the tool path on a composed Core (M3 exit gate)', { timeout: 30_000 },
     await h.send('skip it', 'steer');
     await expect
       .poll(() => decisionBlock(h, approval.id)?.resolvedOptionId, POLL)
-      .toBe('cancelled');
+      .toBe('superseded');
   });
 });
 
