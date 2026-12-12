@@ -1,8 +1,16 @@
 import { ChartColumn } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Page, PageBody, PageHeader, TabPanel, TabPanels, Tabs } from '@/design-system/primitives';
-import { services, useAgentViews, useModelViews, useResource } from '@/services';
+import {
+  ComingSoon,
+  Page,
+  PageBody,
+  PageHeader,
+  TabPanel,
+  TabPanels,
+  Tabs,
+} from '@/design-system/primitives';
+import { isUnavailable, services, useAgentViews, useModelViews, useResource } from '@/services';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { applyFilters, isEmptyReport } from '../lib/report-utils';
 import { useReportsStore } from '../lib/reports-store';
@@ -42,6 +50,8 @@ export function ReportsPage() {
 
   const body = () => {
     if (tab === 'limits') return <LimitsTab />;
+    // Desktop: the usage report is not on the Core yet (the Limits tab reads providers).
+    if (isUnavailable(report)) return <ComingSoon fill />;
     if (!ready) return <ReportsSkeleton />;
     if (isEmptyReport(data)) return <ReportsEmpty />;
     const context = { report: data, agents: agents.data, models: models.data };

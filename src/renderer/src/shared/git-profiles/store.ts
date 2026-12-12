@@ -9,9 +9,12 @@ interface GitProfilesState {
    * key means the project's stored `gitProfileId` still applies.
    */
   byRepo: Record<ID, ID | null>;
-  status: 'idle' | 'ready';
+  /** `unavailable`: the Core does not serve the profiles yet ("Coming soon"). */
+  status: 'idle' | 'ready' | 'unavailable';
   /** Fills the store once with the stored profiles (the app does this at start). */
   seed: (profiles: GitProfile[]) => void;
+  /** The profiles cannot be read on this build: nothing is invented in their place. */
+  markUnavailable: () => void;
   /** Adds a profile and returns its id. The first profile becomes the default. */
   add: (input: GitProfileInput) => ID;
   update: (id: ID, patch: Partial<GitProfileInput>) => void;
@@ -37,6 +40,9 @@ export const useGitProfilesStore = create<GitProfilesState>((set, get) => ({
   seed: (profiles) => {
     if (get().status === 'ready') return;
     set({ profiles, status: 'ready' });
+  },
+  markUnavailable: () => {
+    if (get().status === 'idle') set({ status: 'unavailable' });
   },
   add: (input) => {
     sequence += 1;

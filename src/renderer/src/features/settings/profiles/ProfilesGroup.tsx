@@ -3,8 +3,8 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { GitProfile, ID } from '@/domain';
 import { MascotLoader } from '@/design-system/mascots';
-import { Button, toast } from '@/design-system/primitives';
-import { services, useQuery, useResource } from '@/services';
+import { Button, ComingSoon, toast } from '@/design-system/primitives';
+import { isUnavailable, services, useQuery, useResource } from '@/services';
 import {
   assignedProfileId,
   assignments,
@@ -140,7 +140,9 @@ export function ProfilesGroup() {
   );
 
   let content;
-  if (!ready) {
+  if (status === 'unavailable') {
+    content = <ComingSoon />;
+  } else if (!ready) {
     content = <MascotLoader variant="inline" className="py-3" />;
   } else if (rows.length === 0) {
     content = (
@@ -183,7 +185,7 @@ export function ProfilesGroup() {
           editingId={editing.id}
           initial={editing.input}
           profiles={profiles}
-          integrations={integrations.data}
+          integrations={integrations.data ?? (isUnavailable(integrations) ? [] : undefined)}
           user={user.data}
           onSubmit={submit}
         />

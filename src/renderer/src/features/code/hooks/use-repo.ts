@@ -1,5 +1,5 @@
 import type { Repo, Worktree } from '@/domain';
-import { services, useResource } from '@/services';
+import { isUnavailable, services, useResource } from '@/services';
 import { useChangesStore } from '../store/changes-store';
 
 /** The repo of the current route plus the worktree the switcher shows. */
@@ -11,5 +11,6 @@ export function useRepo(repoId: string, worktreeId?: string) {
     data?.worktrees.find((w) => w.id === (worktreeId ?? remembered)) ??
     data?.worktrees.find((w) => w.primary) ??
     data?.worktrees[0];
-  return { status: repo.status, repo: data, worktree };
+  // Desktop: repositories are not on the Core yet ("Coming soon", never a spinner).
+  return { status: repo.status, repo: data, worktree, unavailable: isUnavailable(repo) };
 }
