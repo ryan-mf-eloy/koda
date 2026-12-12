@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/shared/lib/cn';
 import { BlockCard } from '../BlockCard';
+import { RemoteImagePlaceholder } from '../media/RemoteImagePlaceholder';
 import { VideoPlayer } from '../media/VideoPlayer';
 import type { BlockOf } from '../types';
 import { LinkFavicon } from './LinkFavicon';
@@ -16,7 +17,7 @@ export interface LinkBlockProps {
  */
 export function LinkBlock({ block }: LinkBlockProps) {
   const { i18n } = useTranslation();
-  const layout = block.layout ?? (block.image ? 'large' : 'compact');
+  const layout = block.layout ?? (block.image || block.remoteImage ? 'large' : 'compact');
   const meta = linkMeta(block, i18n.language);
   const external = { href: block.url, target: '_blank', rel: 'noreferrer' } as const;
 
@@ -58,6 +59,12 @@ export function LinkBlock({ block }: LinkBlockProps) {
             alt=""
             className="size-16 shrink-0 rounded-lg bg-inset object-cover"
           />
+        ) : block.remoteImage ? (
+          <RemoteImagePlaceholder
+            remote={block.remoteImage}
+            variant="thumb"
+            className="size-16 shrink-0 rounded-lg"
+          />
         ) : null}
       </BlockCard>
     );
@@ -80,6 +87,8 @@ export function LinkBlock({ block }: LinkBlockProps) {
             className="size-full object-cover transition-opacity duration-(--duration-fast) hover:opacity-90"
           />
         </a>
+      ) : block.remoteImage ? (
+        <RemoteImagePlaceholder remote={block.remoteImage} className="aspect-[1.91]" />
       ) : null}
       <div className="p-3.5 pt-3">{text}</div>
     </BlockCard>

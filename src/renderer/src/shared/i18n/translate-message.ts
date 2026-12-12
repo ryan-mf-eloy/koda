@@ -1,5 +1,5 @@
 import type { MessageRef } from '@/domain';
-import { i18n } from '@/shared/i18n';
+import { i18n } from './index';
 
 /**
  * Renders a Core message key (L00 §4.5): an error code from the `errors` namespace,

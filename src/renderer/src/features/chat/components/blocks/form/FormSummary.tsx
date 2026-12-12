@@ -10,7 +10,8 @@ export interface FormSummaryProps {
   title: string;
   fields: FormField[];
   values: FormValues;
-  onEdit: () => void;
+  /** Absent when the answer is final (sent to the Core): no Edit. */
+  onEdit?: () => void;
   compact?: boolean;
 }
 
@@ -22,6 +23,7 @@ export function FormSummary({ title, fields, values, onEdit, compact }: FormSumm
     yes: t('form.yes'),
     no: t('form.no'),
     empty: '—',
+    secret: t('form.secretSent'),
     formatDate: (iso: string) =>
       new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }).format(
         new Date(`${iso}T00:00:00`),
@@ -36,9 +38,11 @@ export function FormSummary({ title, fields, values, onEdit, compact }: FormSumm
           <span className="font-medium text-fg">{title}</span>
           <span className="text-fg-muted"> · {t('form.sent')}</span>
         </p>
-        <Button size="sm" variant="ghost" icon={<Pencil strokeWidth={1.75} />} onClick={onEdit}>
-          {t('common:actions.edit')}
-        </Button>
+        {onEdit ? (
+          <Button size="sm" variant="ghost" icon={<Pencil strokeWidth={1.75} />} onClick={onEdit}>
+            {t('common:actions.edit')}
+          </Button>
+        ) : null}
       </div>
       <dl className="grid grid-cols-[minmax(0,auto)_1fr] gap-x-6 gap-y-2 px-4 pt-2 pb-4 text-sm">
         {fields.map((field) => (

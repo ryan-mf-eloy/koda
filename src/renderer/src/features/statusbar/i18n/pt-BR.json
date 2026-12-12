@@ -41,7 +41,13 @@
     "cached": "Em cache",
     "cost": "Custo",
     "topModels": "Modelos mais usados",
-    "reports": "Abrir relatórios"
+    "reports": "Abrir relatórios",
+    "equivalent": "≈ {{cost}} a preços de API (estimativa)",
+    "partial_one": "Parcial: {{count}} chamada ainda sem preço",
+    "partial_other": "Parcial: {{count}} chamadas ainda sem preço",
+    "cliTurns_one": "{{count}} turno de CLI",
+    "cliTurns_other": "{{count}} turnos de CLI",
+    "noModels": "Nenhuma chamada de modelo hoje."
   },
   "branch": {
     "ahead": "{{count}} à frente",
@@ -49,7 +55,8 @@
     "ci": {
       "passing": "Verificações passando",
       "failing": "Verificações falhando",
-      "pending": "Verificações rodando"
+      "pending": "Verificações rodando",
+      "unknown": "Verificações desconhecidas"
     },
     "open": "Abrir alterações",
     "prefix": "Branch"
@@ -74,8 +81,10 @@
       "main": "Processo do app",
       "agents": "Runtime dos agentes",
       "lsp": "Servidores de linguagem",
-      "terminals": "Terminais"
-    }
+      "terminals": "Terminais",
+      "core": "Core"
+    },
+    "unknown": "Ainda não medida."
   },
   "hosts": {
     "label": "{{online}} hosts online, {{total}} no total",
@@ -113,5 +122,32 @@
   "commands": {
     "toggleDetail": "Barra de status: alternar compacta / detalhada",
     "toggleUsage": "Barra de status: mostrar uso usado / restante"
+  },
+  "killSwitch": {
+    "label": "Interruptor de emergência",
+    "title": "Interruptor de emergência",
+    "on": "Interruptor ligado",
+    "hint": "Pausa todos os agentes de uma vez e não inicia nada novo. Nada se perde; você decide o que continua.",
+    "engagedHint": "Todos os agentes estão pausados e nada novo começa. Soltar o interruptor não retoma nada sozinho.",
+    "engage": "Pausar tudo",
+    "release": "Soltar",
+    "engaged": "Interruptor ligado: todos os agentes estão pausados",
+    "released": "Interruptor solto",
+    "releaseTitle": "Soltar o interruptor de emergência?",
+    "releaseBody": "Nada retoma sozinho. Estas execuções continuam pausadas até você retomá-las:",
+    "releaseBodyNone": "Nada retoma sozinho. Nenhuma execução está pausada.",
+    "sandbox": "Sandbox: {{status}}",
+    "sandboxStatus": {
+      "active": "ligado",
+      "unavailable": "indisponível",
+      "unsandboxed": "desligado",
+      "not_applicable": "não necessário aqui"
+    },
+    "owed": {
+      "kill-switch": "Vai parar o trabalho em {{name}} quando ele reconectar",
+      "uninstall": "Vai desinstalar em {{name}} quando ele reconectar",
+      "pause": "Vai pausar {{name}} quando ele reconectar",
+      "control": "{{name}} vai seguir quando reconectar"
+    }
   }
 }

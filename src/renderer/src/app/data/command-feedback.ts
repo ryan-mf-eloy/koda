@@ -1,7 +1,7 @@
 import type { MessageRef } from '@/domain';
 import { toast } from '@/design-system/primitives';
 import type { CommandFeedback } from '@/services';
-import { translateMessage, translateReason } from './translate-message';
+import { translateMessage, translateReason } from '@/shared/i18n/translate-message';
 
 /** Reused toast id: a burst of conflicts shows one "Changed elsewhere" notice. */
 export const CHANGED_ELSEWHERE_TOAST = 'data-layer.changed-elsewhere';

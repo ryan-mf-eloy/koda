@@ -24,6 +24,13 @@ export function initialValues(fields: FormField[]): FormValues {
   );
 }
 
+/** The values with every secret field emptied (they are write-only, L03 §5.4). */
+export function withoutSecrets(fields: FormField[], values: FormValues): FormValues {
+  const next = { ...values };
+  for (const field of fields) if (field.kind === 'secret') next[field.id] = '';
+  return next;
+}
+
 export function isEmpty(value: FieldValue): boolean {
   if (value === undefined || value === null) return true;
   if (typeof value === 'string') return value.trim() === '';
@@ -47,11 +54,15 @@ export interface DisplayLabels {
   yes: string;
   no: string;
   empty: string;
+  /** What a secret field reads as once sent. */
+  secret: string;
   formatDate: (iso: string) => string;
 }
 
 /** How an answer reads in the submitted summary. */
 export function displayValue(field: FormField, value: FieldValue, labels: DisplayLabels): string {
+  // A secret is never shown again, not even as dots: only that one was sent.
+  if (field.kind === 'secret') return labels.secret;
   if (field.kind === 'toggle') return value ? labels.yes : labels.no;
   if (isEmpty(value)) return labels.empty;
   const optionLabel = (v: string) =>

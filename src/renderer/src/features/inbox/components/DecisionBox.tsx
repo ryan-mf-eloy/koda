@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, Kbd } from '@/design-system/primitives';
 import type { InboxItem } from '@/domain';
 import { cn } from '@/shared/lib/cn';
-import { useInboxStore, type DecisionChoice } from '../store';
+import { approvalOf, useInboxStore, type DecisionChoice } from '../store';
 import { DecisionAnswered } from './DecisionAnswered';
 
 export interface DecisionBoxProps {
@@ -20,7 +20,15 @@ export function DecisionBox({ item }: DecisionBoxProps) {
   const undo = useInboxStore((state) => state.undoDecision);
   const steps = (item.detail ?? '').split('\n').filter(Boolean);
 
-  if (choice) return <DecisionAnswered key={choice} choice={choice} onUndo={() => undo(item.id)} />;
+  if (choice)
+    return (
+      <DecisionAnswered
+        key={choice}
+        choice={choice}
+        // An answered approval is final in the Core (L09 §5.8), so it has no Undo.
+        onUndo={approvalOf(item.id) ? undefined : () => undo(item.id)}
+      />
+    );
 
   const options: { value: DecisionChoice; variant: 'primary' | 'secondary' }[] = [
     { value: 'approve', variant: 'primary' },

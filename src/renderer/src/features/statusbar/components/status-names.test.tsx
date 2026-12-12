@@ -29,7 +29,7 @@ describe('status bar item names', () => {
   });
 
   it('prefixes values with hidden context', () => {
-    render(<MemoryItem bytes={1.2 * 1024 ** 3} />);
+    render(<MemoryItem bytes={1.2 * 1024 ** 3} processes={null} />);
     const button = screen.getByRole('button', { name: /^Memory 1\.\d GB$/ });
     expect(button).not.toHaveAttribute('aria-label');
   });

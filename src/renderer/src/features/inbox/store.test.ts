@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InboxItem } from '@/domain';
-import { resetInboxStore, useInboxStore } from './store';
+import { setDataLayerForTests } from '@/services/data/runtime';
+import { createHarness, fixtureId } from '@/services/data/test-harness';
+import { approvalOf, resetInboxStore, useInboxStore } from './store';
 
 const item = (id: string, kind: InboxItem['kind'], read = false): InboxItem => ({
   id,
@@ -63,5 +65,63 @@ describe('inbox store', () => {
     store().select('m');
     store().setFilter('failed');
     expect(store().selectedId).toBeUndefined();
+  });
+});
+
+describe('inbox decisions about an approval (L09 §5.8, L30 §5.9 row 16)', () => {
+  const approvalItem = (id: string) => item(id, 'decision');
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    resetInboxStore();
+  });
+  afterEach(() => {
+    setDataLayerForTests(undefined);
+    vi.useRealTimers();
+  });
+
+  it('knows which items stand for an approval', () => {
+    expect(approvalOf('apr_01')).toBe('apr_01');
+    expect(approvalOf('d')).toBeUndefined();
+  });
+
+  it('approve answers allow-once and deny answers deny, through approvals.answer', async () => {
+    const harness = createHarness({ target: 'web', params: 'live=off' });
+    setDataLayerForTests(harness.layer);
+    await harness.client.sessions.send({
+      conversationId: fixtureId('cnv', 'dm-nova'),
+      text: 'fixture:writeNeedsApproval',
+      uploadIds: [],
+      delivery: 'queue',
+    });
+    await vi.advanceTimersByTimeAsync(6_000);
+    const approval = (await harness.client.approvals.list({ state: 'pending' })).items[0];
+    if (!approval) throw new Error('no approval');
+    store().seed([approvalItem(approval.id)]);
+    store().decide(approval.id, 'approve');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(harness.callsTo('approvals.answer').at(-1)?.input).toMatchObject({
+      approvalId: approval.id,
+      answer: 'allow-once',
+    });
+    expect(store().decisions[approval.id]).toBe('approve');
+  });
+
+  it('puts the item back as it was when the Core refuses the answer', async () => {
+    const harness = createHarness({ target: 'web', params: 'live=off' });
+    setDataLayerForTests(harness.layer);
+    const id = fixtureId('apr', 'unknown');
+    store().seed([approvalItem(id)]);
+    store().decide(id, 'deny');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(store().decisions[id]).toBeUndefined();
+    expect(store().items.find((entry) => entry.id === id)?.read).toBe(false);
+  });
+
+  it('a decision that is not an approval stays local and undoable', () => {
+    store().seed([approvalItem('d')]);
+    store().decide('d', 'approve');
+    store().undoDecision('d');
+    expect(store().decisions['d']).toBeUndefined();
   });
 });

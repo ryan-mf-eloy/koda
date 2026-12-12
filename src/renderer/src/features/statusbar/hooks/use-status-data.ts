@@ -5,20 +5,22 @@ import type {
   InboxItem,
   Provider,
   Repo,
-  StatusSnapshot,
   Task,
   TerminalSession,
 } from '@/domain';
 import {
   services,
+  type StatusSnapshotEntity,
   useAgentViews,
   useConversationViews,
   useProviderViews,
   useResource,
 } from '@/services';
+import { useStatusWatch } from './use-status-watch';
 
 export interface StatusData {
-  status?: StatusSnapshot;
+  /** The Core's snapshot (`status.watch`); undefined until it arrives. */
+  status?: StatusSnapshotEntity;
   providers: Provider[];
   agents: Agent[];
   conversations: Conversation[];
@@ -29,12 +31,11 @@ export interface StatusData {
   /** Terminal sessions across every worktree, with the worktree they run in. */
   terminals: (TerminalSession & { worktree: string })[];
 }
-
 const none: never[] = [];
 
 /** Everything the status bar and its popovers read. Missing lists are empty while loading. */
 export function useStatusData(): StatusData {
-  const status = useResource(() => services.session.status(), []);
+  const status = useStatusWatch();
   const providers = useProviderViews();
   const agents = useAgentViews();
   const conversations = useConversationViews();
@@ -51,7 +52,7 @@ export function useStatusData(): StatusData {
   }, [repos.data]);
 
   return {
-    status: status.data,
+    status,
     providers: providers.data ?? none,
     agents: agents.data ?? none,
     conversations: conversations.data ?? none,

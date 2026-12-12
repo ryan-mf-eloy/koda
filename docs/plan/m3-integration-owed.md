@@ -158,6 +158,13 @@ Done means wired in the real Core with a test; deferred names the package that o
 - deferred to S2: the `message` search kind (the search module's `search_docs` kinds and a `messages` feed collection; `runs.messageSearch` is ready but unregistered).
 - deferred (unclear owner, S2 or coordinator): stream-registry acks for `sessions.events`.
 
+### R-b
+
+- done: chat store on `messages.list` + `sessions.events` (one batch per frame), the run commands, the queue, the run banner (paused, held, interrupted, queue paused), the pending card over `approvals.*` and `toolInputs.answer`, Secure Forms with target origin and asking agent, status bar on `status.watch` / `usage.today` / `needsYou.list`, the kill-switch item, `agents.live` as the only writer of live moods; `services` is `legacyServices`; `app/activity` and `canned-replies.ts` are deleted; `behaviour.list.json` regenerated with a scenario per command.
+- needs a contract addition (click-to-load images): `media.allowOnce({ url }) → { token }` and `media.addHost({ host })` (L03 §3), plus the `koda-img://proxy/<b64>?t=<token>` serving in main. The placeholder is rendered; its two actions are disabled until then.
+- not done: the Electron chat scenario (`e2e/electron/chat.electron.ts`): no reply on the real Core until N's runner; `messages.search` behind the header search (still searches the loaded messages); the version switcher of `messages.versions`; `status.syncNow` and `status.openPort` (M8) are not in the contract, so Sync now and Open port show "Coming soon" on a real Core.
+- exceptions to "keep every control" (the first answer wins in the Core): no Undo on an answered decision or approval, no Edit of a sent form, no Undo after Stop in the Agents popover.
+
 ### Process
 
 - flaky under load: `CreatePreview.test.tsx` waits up to 15 s for the mock's models; `test/lint/eslint-rules.test.ts` allows 60 s per case. Assertions unchanged.

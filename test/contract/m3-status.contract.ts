@@ -55,8 +55,8 @@ for (const leg of LEGS) {
       const today = await client().usage.today({});
       expect(today).toMatchObject({ tokens: 0, requests: 0 });
       expect(today.topModels).toEqual([]);
-      // No row of a source is 0 money (L21 §5.3); the mock leg may still answer unknown (null).
-      if (leg.name === 'real') expect(today).toMatchObject({ billedMicro: 0, equivalentMicro: 0 });
+      // No row of a source is 0 money (L21 §5.3), on both legs.
+      expect(today).toMatchObject({ billedMicro: 0, equivalentMicro: 0 });
     });
 
     it('status.snapshot: the number fields equal usage.today and the M8 fields are honest', async (ctx) => {
@@ -118,8 +118,8 @@ for (const leg of LEGS) {
       controller.abort();
     });
 
-    it('agents.live: the real Core sends one item for every agent first, then changes', async (ctx) => {
-      if (leg.name !== 'real' || !served('agents.live', 'agents.list')) ctx.skip();
+    it('agents.live: one item for every agent first, then changes (both legs)', async (ctx) => {
+      if (!served('agents.live', 'agents.list')) ctx.skip();
       const agents = await client().agents.list({});
       const controller = new AbortController();
       const seen = new Map<string, string>();

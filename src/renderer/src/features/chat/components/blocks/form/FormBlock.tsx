@@ -1,4 +1,4 @@
-import { ClipboardList } from 'lucide-react';
+import { ClipboardList, Lock } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { Button } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
@@ -8,21 +8,55 @@ import { useBlocksT } from '../use-blocks-t';
 import { useControlledBlock } from '../use-controlled-block';
 import { FormField } from './FormField';
 import { FormSummary } from './FormSummary';
-import { initialValues, validateForm, type FieldValue, type FormErrors } from './form-values';
+import { SecureOrigin } from './SecureOrigin';
+import {
+  initialValues,
+  validateForm,
+  withoutSecrets,
+  type FieldValue,
+  type FormErrors,
+  type FormValues,
+} from './form-values';
 
 export interface FormBlockProps {
   block: FormBlockData;
   onChange?: (next: FormBlockData) => void;
+  /**
+   * Sends the answers to the Core: resolves `true` once it took them (L06 §5.11.1). The values
+   * leave through this call only. A form answered this way cannot be edited (the first answer wins).
+   */
+  onSubmit?: (values: Record<string, string | number | boolean | string[]>) => Promise<boolean>;
+  /** The Core takes no answer for this request yet (an MCP elicitation): the form is shown, not sendable. */
+  unavailable?: boolean;
   /** Tighter variant for the request pinned above the composer. */
   compact?: boolean;
 }
 
+/** The answers as the Core takes them: no empty entries. */
+function answersOf(values: FormValues) {
+  const answers: Record<string, string | number | boolean | string[]> = {};
+  for (const [id, value] of Object.entries(values)) {
+    if (value === undefined || value === '') continue;
+    answers[id] = value;
+  }
+  return answers;
+}
+
 /** The agent asks for structured input. Validates on submit; then shows a read-only summary. */
-export function FormBlock({ block: input, onChange, compact }: FormBlockProps) {
+export function FormBlock({
+  block: input,
+  onChange,
+  onSubmit,
+  unavailable,
+  compact,
+}: FormBlockProps) {
   const { t } = useBlocksT();
-  const [block, update] = useControlledBlock(input, onChange);
+  const [block, update] = useControlledBlock(input, onChange, Boolean(onSubmit));
   const [values, setValues] = useState(() => initialValues(block.fields));
   const [errors, setErrors] = useState<FormErrors>({});
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const secret = block.fields.some((field) => field.kind === 'secret');
   const fieldId = (id: string) => `${block.id}-${id}`;
 
   const change = (id: string, value: FieldValue) => {
@@ -40,17 +74,29 @@ export function FormBlock({ block: input, onChange, compact }: FormBlockProps) {
       (element?.matches('fieldset') ? element.querySelector('button') : element)?.focus();
       return;
     }
-    update({ ...block, submitted: true });
+    if (!onSubmit) {
+      update({ ...block, submitted: true });
+      return;
+    }
+    if (sending || unavailable) return;
+    setSending(true);
+    void onSubmit(answersOf(values)).then((accepted) => {
+      setSending(false);
+      if (!accepted) return;
+      // A secret is typed once: it is gone from this form as soon as the Core has it.
+      setValues((current) => withoutSecrets(block.fields, current));
+      setSent(true);
+    });
   };
 
-  if (block.submitted) {
+  if (block.submitted || sent) {
     return (
       <FormSummary
         title={block.title}
         fields={block.fields}
         values={values}
         compact={compact}
-        onEdit={() => update({ ...block, submitted: false })}
+        onEdit={onSubmit ? undefined : () => update({ ...block, submitted: false })}
       />
     );
   }
@@ -68,6 +114,9 @@ export function FormBlock({ block: input, onChange, compact }: FormBlockProps) {
           <h3 className="text-base font-medium text-fg">{block.title}</h3>
           {block.description ? (
             <p className="text-sm text-fg-secondary">{block.description}</p>
+          ) : null}
+          {block.targetOrigin ? (
+            <SecureOrigin origin={block.targetOrigin} agentId={block.requestingAgentId} />
           ) : null}
         </div>
         <div className={cn('flex flex-col px-4', compact ? 'gap-3 py-3' : 'gap-4 py-4')}>
@@ -88,7 +137,16 @@ export function FormBlock({ block: input, onChange, compact }: FormBlockProps) {
               {t('form.fixErrors', { count: errorCount })}
             </p>
           ) : null}
-          <Button type="submit" variant="primary">
+          {unavailable ? (
+            <p className="mr-auto text-xs text-fg-muted">{t('common:coming_soon')}</p>
+          ) : null}
+          <Button
+            type="submit"
+            variant="primary"
+            loading={sending}
+            disabled={unavailable}
+            icon={secret ? <Lock strokeWidth={1.75} /> : undefined}
+          >
             {block.submitLabel}
           </Button>
         </div>

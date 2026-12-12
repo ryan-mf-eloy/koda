@@ -89,7 +89,11 @@
     "fixErrors_other": "Faltam preencher {{count}} campos obrigatórios.",
     "sent": "enviado",
     "yes": "Sim",
-    "no": "Não"
+    "no": "Não",
+    "secretSent": "Enviado com segurança",
+    "secureTo": "Enviado somente para",
+    "requestedBy": "pedido por {{name}}",
+    "requestedByUnknown": "pedido por um agente"
   },
   "entity": {
     "loading": "Carregando…",
@@ -232,5 +236,11 @@
     "play": "Reproduzir vídeo: {{title}}",
     "pause": "Pausar",
     "replay": "Reproduzir de novo"
+  },
+  "remoteImage": {
+    "load": "Carregar imagem de {{host}}",
+    "once": "Carregar uma vez",
+    "always": "Sempre carregar de {{host}}",
+    "alwaysShort": "Sempre carregar deste site"
   }
 }

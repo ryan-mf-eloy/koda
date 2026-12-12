@@ -1,4 +1,3 @@
-import { activityScript } from '@/mocks/activity';
 import { artifactContent } from '@/mocks/artifact-content';
 import { messagesByConversation, slashCommands } from '@/mocks/chat';
 import { contextUsageFor } from '@/mocks/context';
@@ -29,7 +28,6 @@ export const mockServices: KodaServices = {
   },
   agents: {
     artifactContent: (artifact) => ok(artifactContent(artifact)),
-    activityScript: () => ok(activityScript),
   },
   skills: {
     list: () => ok(skills),

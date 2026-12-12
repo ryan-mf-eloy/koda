@@ -1,9 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { Conversation } from '@/domain';
 import { TooltipProvider } from '@/design-system/primitives';
+import { setDataLayerForTests } from '@/services/data/runtime';
+import { createHarness } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
 import en from '../../i18n/en.json';
 import ptBR from '../../i18n/pt-BR.json';
+import { seedChat } from '../../store/chat-fixtures';
 import { resetChatStore, useChatStore } from '../../store/chat-store';
 import { ChatContext, type ChatContextValue } from '../chat-context';
 import { ContextUsageButton } from './ContextUsageButton';
@@ -28,7 +31,6 @@ const context = (value: Partial<ChatContextValue> = {}): ChatContextValue => ({
   commands: [],
   providers: [],
   files: [],
-  replyTo: () => ({ agentId: 'nova', text: '' }),
   agentHref: () => undefined,
   ...value,
 });
@@ -43,11 +45,12 @@ const renderButton = (value?: Partial<ChatContextValue>) =>
   );
 
 describe('ContextUsageButton', () => {
+  afterEach(() => setDataLayerForTests(undefined));
+
   beforeEach(() => {
     resetChatStore();
-    useChatStore
-      .getState()
-      .seed('c1', [], { modelId: 'm', effort: 'medium', permissionMode: 'ask' });
+    setDataLayerForTests(createHarness({ target: 'web' }).layer);
+    seedChat('c1');
   });
 
   it('opens the full breakdown on click', () => {

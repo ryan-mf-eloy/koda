@@ -9,19 +9,23 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Presence } from '@/design-system/motion';
-import { Textarea } from '@/design-system/primitives';
+import { Textarea, toast } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { platform } from '@/shared/lib/platform';
 import { usePreferences } from '@/shared/preferences';
+import { ON_MOCK_CORE } from '@/services';
 import {
   canonicalMentions,
   mentionedAgents,
   splitMentions,
   pastedFiles,
   revokeAttachmentUrls,
+  sendMessage,
+  stopRun,
   useChatStore,
   voiceTranscript,
   type Attachment,
+  type Delivery,
 } from '../model';
 import { useChat } from '../chat-context';
 import { attachFiles } from './AddMenu';
@@ -44,10 +48,10 @@ export interface ComposerProps {
 /** The message box: text, attachments, @ and / menus, voice, model and send. */
 export function Composer({ onFocusPending }: ComposerProps) {
   const { t } = useTranslation('chat');
-  const { conversation, lead, replyTo, agents, members } = useChat();
+  const { conversation, lead, agents, members } = useChat();
   const id = conversation.id;
   const draft = useChatStore((state) => state.chats[id]?.draft ?? '');
-  const busy = useChatStore((state) => (state.chats[id]?.phase ?? 'idle') !== 'idle');
+  const busy = useChatStore((state) => state.chats[id]?.busy ?? false);
   const replyToId = useChatStore((state) => state.chats[id]?.replyToId);
   const sendWith = usePreferences((state) => state.sendWith);
   const [caret, setCaret] = useState(0);
@@ -82,36 +86,58 @@ export function Composer({ onFocusPending }: ComposerProps) {
   }, [attachments]);
   useEffect(() => () => revokeAttachmentUrls(unsent.current, URL.revokeObjectURL), []);
 
-  const submit = () => {
+  /** Enter queues behind a running reply; ⌘↵ steers it (L06 §5.3 rule 3). */
+  const submit = (delivery: Delivery = 'queue') => {
     if (!canSend) return;
     const memberIds = new Set(members.map((agent) => agent.id));
     const bringIn = mentionedAgents(draft, agents)
       .filter((agent) => !memberIds.has(agent.id))
       .map((agent) => agent.id);
-    store().send(id, { text: draft, attachments, replyToId, bringIn }, replyTo(draft));
+    const sent = { text: draft, attachments, replyToId, bringIn };
+    // The box empties at once; a refusal (the Core says why in a toast) brings the text back.
     setText('', 0);
     setAttachments([]);
     store().setReplyTo(id, undefined);
+    void sendMessage(id, sent, delivery).then((result) => {
+      if (result) {
+        if (result.disposition === 'queued_no_steer')
+          toast({ title: t('composer.queuedNoSteer'), duration: 3000 });
+        return;
+      }
+      if (store().chats[id]?.draft === '') {
+        setText(sent.text, sent.text.length);
+        setAttachments(sent.attachments);
+        store().setReplyTo(id, sent.replyToId);
+      }
+    });
   };
-
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (menu.onKeyDown(event, (next) => setText(next.text, next.caret))) return;
     if (mentions.onKeyDown(event)) return;
     const mod = platform === 'mac' ? event.metaKey : event.ctrlKey;
     const sends = sendWith === 'enter' ? !event.shiftKey && !mod : mod;
-    if (event.key === 'Enter' && !event.nativeEvent.isComposing && sends) {
+    // Steer: ⌘↵ while a run is going (with Enter to send), ⌘⇧↵ when ⌘↵ is the send key.
+    const steers =
+      busy &&
+      event.key === 'Enter' &&
+      mod &&
+      (sendWith === 'enter' ? !event.shiftKey : event.shiftKey);
+    if (event.key === 'Enter' && !event.nativeEvent.isComposing && steers) {
+      event.preventDefault();
+      submit('steer');
+    } else if (event.key === 'Enter' && !event.nativeEvent.isComposing && sends) {
       event.preventDefault();
       submit();
     } else if (event.key === 'ArrowUp' && draft === '' && onFocusPending?.()) {
       event.preventDefault();
     } else if (event.key === 'Escape') {
       if (replyToId) store().setReplyTo(id, undefined);
-      else if (busy) store().stop(id);
+      else if (busy) void stopRun(id);
     }
   };
 
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const files = pastedFiles(event.clipboardData);
+    const files = ON_MOCK_CORE ? pastedFiles(event.clipboardData) : [];
     if (files.length === 0) return;
     event.preventDefault();
     attach(attachFiles(files));
@@ -119,7 +145,8 @@ export function Composer({ onFocusPending }: ComposerProps) {
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragging(false);
-    if (event.dataTransfer.files.length) attach(attachFiles(event.dataTransfer.files));
+    if (ON_MOCK_CORE && event.dataTransfer.files.length)
+      attach(attachFiles(event.dataTransfer.files));
   };
 
   const toggleRecording = () => {
@@ -144,7 +171,7 @@ export function Composer({ onFocusPending }: ComposerProps) {
   return (
     <div
       onDragOver={(event) => {
-        if (!event.dataTransfer.types.includes('Files')) return;
+        if (!ON_MOCK_CORE || !event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
         setDragging(true);
       }}
@@ -226,7 +253,7 @@ export function Composer({ onFocusPending }: ComposerProps) {
         }
         sendMode={busy ? (canSend ? 'queue' : 'stop') : 'send'}
         canSend={canSend}
-        onSend={submit}
+        onSend={() => submit()}
         sendKbd={sendWith === 'enter' ? ['enter'] : ['mod', 'enter']}
       />
       {dragging ? (

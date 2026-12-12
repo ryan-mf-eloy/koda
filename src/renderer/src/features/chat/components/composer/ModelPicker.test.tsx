@@ -62,7 +62,6 @@ const context: ChatContextValue = {
   commands: [],
   providers,
   files: [],
-  replyTo: () => ({ agentId: 'nova', text: '' }),
   agentHref: () => undefined,
 };
 

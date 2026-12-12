@@ -150,13 +150,6 @@ describe('legacy routing to the M3 procedures (L30 §5.3)', () => {
     expect(h.callsTo('messages.list')).toHaveLength(1);
   });
 
-  it('agents.activityScript is gone: the simulator lives in the mock Core', async () => {
-    const h = createHarness({ target: 'web' });
-    const routed = legacyServices('web', h.core.client);
-    const error = await routed.agents.activityScript().catch((caught: unknown) => caught);
-    expect(isLegacyUnavailable(error)).toBe(true);
-  });
-
   it('session.status has no view when the snapshot holds unknowns (seed=empty)', async () => {
     const h = createHarness({ target: 'web', params: 'live=off&seed=empty' });
     const routed = legacyServices('desktop', h.core.client);

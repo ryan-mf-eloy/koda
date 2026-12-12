@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MascotLoader } from '@/design-system/mascots';
+import { loadOlder, useChatStore } from '../model';
 import { useChat } from '../chat-context';
-
-/** How long the (simulated) fetch of older messages takes. */
-export const HISTORY_MS = 900;
 
 export interface HistoryStartProps {
   /** The scrolling viewport the top of the transcript is watched in. */
@@ -12,41 +10,36 @@ export interface HistoryStartProps {
 }
 
 /**
- * The top of the transcript. Scrolled into view it loads earlier messages (the lead's mascot
- * waits with its eyes), then marks the start of the conversation. Fixed height: no jump.
+ * The top of the transcript. Scrolled into view it reads the next page of older messages
+ * (`messages.list` `before`; the lead's mascot waits with its eyes), then marks the start of the
+ * conversation once there are no more. Fixed height: no jump.
  */
 export function HistoryStart({ root }: HistoryStartProps) {
   const { t } = useTranslation('chat');
   const { conversation, lead } = useChat();
+  const id = conversation.id;
   const marker = useRef<HTMLDivElement>(null);
-  const [state, setState] = useState<'idle' | 'loading' | 'done'>(() =>
-    typeof IntersectionObserver === 'undefined' ? 'done' : 'idle',
-  );
+  const more = useChatStore((state) => (state.chats[id]?.nextCursor ?? null) !== null);
+  const loading = useChatStore((state) => state.chats[id]?.loadingOlder ?? false);
 
   useEffect(() => {
     const element = marker.current;
-    if (!element || state !== 'idle') return;
+    if (!element || !more || loading || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry?.isIntersecting) setState('loading');
+        if (entry?.isIntersecting) void loadOlder(id);
       },
       { root: root.current },
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [state, root]);
-
-  useEffect(() => {
-    if (state !== 'loading') return;
-    const id = window.setTimeout(() => setState('done'), HISTORY_MS);
-    return () => window.clearTimeout(id);
-  }, [state]);
+  }, [id, more, loading, root]);
 
   return (
     <div ref={marker} className="flex h-10 items-center justify-center">
-      {state === 'loading' ? (
+      {loading ? (
         <MascotLoader variant="inline" spec={lead?.mascot} label={t('transcript.historyLoading')} />
-      ) : state === 'done' ? (
+      ) : !more ? (
         <p className="text-xs text-fg-muted">
           {conversation.kind === 'dm' && lead
             ? t('transcript.historyStartDm', { name: lead.name })

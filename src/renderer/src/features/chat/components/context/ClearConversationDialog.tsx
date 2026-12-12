@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog, toast } from '@/design-system/primitives';
-import { useChatStore } from '../../store/chat-store';
+import { clearConversation } from '../../store/chat-commands';
 import { useChat } from '../chat-context';
 
 export interface ClearConversationDialogProps {
@@ -12,7 +12,6 @@ export interface ClearConversationDialogProps {
 export function ClearConversationDialog({ open, onOpenChange }: ClearConversationDialogProps) {
   const { t } = useTranslation('chat');
   const { conversation } = useChat();
-  const clear = useChatStore((state) => state.clear);
   return (
     <ConfirmDialog
       open={open}
@@ -22,8 +21,9 @@ export function ClearConversationDialog({ open, onOpenChange }: ClearConversatio
       confirmLabel={t('common:actions.clear')}
       cancelLabel={t('common:actions.cancel')}
       onConfirm={() => {
-        clear(conversation.id);
-        toast({ title: t('context.cleared') });
+        void clearConversation(conversation.id).then((cleared) => {
+          if (cleared) toast({ title: t('context.cleared') });
+        });
       }}
     />
   );

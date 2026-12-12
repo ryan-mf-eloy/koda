@@ -23,6 +23,7 @@ interface Base {
   terminals: number;
   ports: StatusSnapshotEntity['ports'];
   memoryBytes: number | null;
+  processes: StatusSnapshotEntity['processes'];
   hostsOnline: number;
   hostsTotal: number;
   sync: StatusSnapshotEntity['sync'];
@@ -36,6 +37,7 @@ function baseFor(seed: MockSeedName): Base {
       terminals: 0,
       ports: null,
       memoryBytes: null,
+      processes: null,
       hostsOnline: 1,
       hostsTotal: 1,
       sync: 'none',
@@ -49,6 +51,21 @@ function baseFor(seed: MockSeedName): Base {
     terminals: fixture.terminals,
     ports: fixture.ports.map((port) => ({ ...port, pid: null, hostId: null })),
     memoryBytes: Math.round(fixture.memoryBytes),
+    // The web demo's split of the fixture memory (the real Core measures it, L22 §3.1).
+    processes: (
+      [
+        ['agents', 0.34, 3],
+        ['renderer', 0.27, 1],
+        ['core', 0.18, 1],
+        ['main', 0.12, 1],
+        ['terminals', 0.09, 2],
+      ] as const
+    ).map(([category, share, count]) => ({
+      category,
+      bytes: Math.round(fixture.memoryBytes * share),
+      count,
+      cpuPercent: null,
+    })),
     hostsOnline: fixture.hostsOnline,
     hostsTotal: fixture.hostsTotal,
     sync: fixture.sync,
@@ -88,7 +105,9 @@ export class MockStatus {
       running,
       needsYou: approvals.list().filter((row) => row.state === 'pending').length,
       todayTokens: todayTokens + today.tokens,
-      todayCostUsd,
+      // A seeded workspace carries the fixture day's money; an empty one reads usage.today.
+      todayCostUsd:
+        todayCostUsd ?? (today.billedMicro === null ? null : today.billedMicro / 1_000_000),
       todayEquivalentUsd: null,
       today: {
         inputTokens: today.inputTokens,
@@ -109,7 +128,6 @@ export class MockStatus {
       },
       ...facts,
       cpuPercent: null,
-      processes: null,
       syncDetail: { lastSuccessAt: null, failing: 0, jobs: [] },
       usage: [],
       notificationsUnread: 0,

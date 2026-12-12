@@ -41,7 +41,13 @@
     "cached": "Cached",
     "cost": "Cost",
     "topModels": "Top models",
-    "reports": "Open reports"
+    "reports": "Open reports",
+    "equivalent": "≈ {{cost}} at API prices (estimate)",
+    "partial_one": "Partial: {{count}} request has no price yet",
+    "partial_other": "Partial: {{count}} requests have no price yet",
+    "cliTurns_one": "{{count}} CLI turn",
+    "cliTurns_other": "{{count}} CLI turns",
+    "noModels": "No model calls today."
   },
   "branch": {
     "ahead": "{{count}} ahead",
@@ -49,7 +55,8 @@
     "ci": {
       "passing": "Checks passing",
       "failing": "Checks failing",
-      "pending": "Checks running"
+      "pending": "Checks running",
+      "unknown": "Checks unknown"
     },
     "open": "Open changes",
     "prefix": "Branch"
@@ -74,8 +81,10 @@
       "main": "App process",
       "agents": "Agent runtime",
       "lsp": "Language servers",
-      "terminals": "Terminals"
-    }
+      "terminals": "Terminals",
+      "core": "Core"
+    },
+    "unknown": "Not measured yet."
   },
   "hosts": {
     "label": "{{online}} hosts online, {{total}} total",
@@ -113,5 +122,32 @@
   "commands": {
     "toggleDetail": "Status bar: switch compact / detailed",
     "toggleUsage": "Status bar: show usage used / remaining"
+  },
+  "killSwitch": {
+    "label": "Kill switch",
+    "title": "Kill switch",
+    "on": "Kill switch on",
+    "hint": "Pauses every agent at once and starts nothing new. Nothing is lost; you decide what goes on.",
+    "engagedHint": "Every agent is paused and nothing new starts. Releasing the switch does not resume anything by itself.",
+    "engage": "Pause everything",
+    "release": "Release",
+    "engaged": "Kill switch on: every agent is paused",
+    "released": "Kill switch released",
+    "releaseTitle": "Release the kill switch?",
+    "releaseBody": "Nothing resumes by itself. These runs stay paused until you resume them:",
+    "releaseBodyNone": "Nothing resumes by itself. No run is paused.",
+    "sandbox": "Sandbox: {{status}}",
+    "sandboxStatus": {
+      "active": "on",
+      "unavailable": "unavailable",
+      "unsandboxed": "off",
+      "not_applicable": "not needed here"
+    },
+    "owed": {
+      "kill-switch": "Will stop work on {{name}} when it reconnects",
+      "uninstall": "Will uninstall on {{name}} when it reconnects",
+      "pause": "Will pause {{name}} when it reconnects",
+      "control": "{{name}} will follow when it reconnects"
+    }
   }
 }

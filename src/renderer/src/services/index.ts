@@ -1,7 +1,10 @@
-import { mockServices } from './mock';
+import { getDataLayer } from './data/runtime';
+import { legacyServices } from './legacy/adapters';
+import { KODA_TARGET } from './target';
+import { deferredClient } from './transport/lazy';
 import type { KodaServices } from './types';
 
-export type { AgentActivityScript, KodaServices } from './types';
+export type { KodaServices } from './types';
 export { useResource, type Resource } from './use-resource';
 export { coreClient } from './transport';
 export { useCoreInfo, type CoreInfoState } from './use-core-info';
@@ -99,6 +102,8 @@ export {
   applySessionItem,
   chatPhase,
   emptyTranscript,
+  headRun,
+  hiddenInputs,
   queuedRuns,
   toMessageView,
   toSlashCommandView,
@@ -119,13 +124,20 @@ export type {
   StatusWatchItem,
 } from '@koda/contracts/entities/status';
 export type { SessionStreamItem } from '@koda/contracts/entities/session-events';
+export type { MessageEntity } from '@koda/contracts/entities/message';
+export type { RunView } from '@koda/contracts/entities/session';
+export type { Approval, ApprovalAnswer } from '@koda/contracts/entities/approval';
 
 /**
- * The legacy read methods. Features import this, never src/mocks directly. It stays the fixture
- * set on every target until R2 moves each store to `useQuery` (L30 §5.3, §5.9); `legacyServices`
- * is the per-target replacement.
+ * The legacy read methods (L30 §5.3). Features import this, never src/mocks directly. Per target:
+ * the web build serves the fixtures (chat and the status snapshot through the mock Core), and the
+ * desktop and PWA serve none: every method of a screen not yet on the Core rejects "Coming soon"
+ * (`isLegacyUnavailable`), so no number on a real build is made up (AGENTS.md rule 12).
  */
-export const services: KodaServices = mockServices;
+export const services: KodaServices = legacyServices(
+  KODA_TARGET,
+  deferredClient(() => getDataLayer().transport.client),
+);
 // Providers and models (L30 §5.3 row "providers", §5.9 row 18; L04).
 export {
   allModels,

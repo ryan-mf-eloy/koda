@@ -31,6 +31,12 @@ export class MockApprovals {
 
   constructor(private readonly kernel: MockKernel) {}
 
+  /** Approvals publish under `guardrails` (Q18); the needs-you rows they feed under `inbox`. */
+  private changed(): void {
+    this.kernel.change('guardrails', null);
+    this.kernel.change('inbox', null);
+  }
+
   list(): Approval[] {
     return [...this.rows.values()];
   }
@@ -85,7 +91,7 @@ export class MockApprovals {
       ruleId: null,
     };
     this.rows.set(approval.id, approval);
-    this.kernel.change('guardrails', null);
+    this.changed();
     return approval;
   }
 
@@ -107,7 +113,7 @@ export class MockApprovals {
       resolutionReason: 'answered',
     };
     this.rows.set(id, next);
-    this.kernel.change('guardrails', null);
+    this.changed();
     return { approval: next, changed: true };
   }
 
@@ -119,6 +125,6 @@ export class MockApprovals {
       this.rows.set(row.id, { ...row, state: 'cancelled', resolutionReason: 'run_stopped' });
       changed = true;
     }
-    if (changed) this.kernel.change('guardrails', null);
+    if (changed) this.changed();
   }
 }

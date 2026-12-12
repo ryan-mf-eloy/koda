@@ -43,3 +43,18 @@ export function lazyTransport(kind: TransportKind, load: Promise<Transport>): Tr
     },
   };
 }
+
+/**
+ * A client that resolves its target on each call: the window's data layer may not exist yet when a
+ * module that needs a client is loaded (`services`, for the legacy methods). Calls go through the
+ * transport's client, so the mock Core and the real one answer them the same way.
+ */
+export function deferredClient(get: () => KodaClient): KodaClient {
+  return createORPCClient({
+    call: (path, input, options) => {
+      let node: unknown = get();
+      for (const segment of path) node = (node as Record<string, unknown>)[segment];
+      return (node as (input: unknown, options: unknown) => Promise<unknown>)(input, options);
+    },
+  }) as KodaClient;
+}

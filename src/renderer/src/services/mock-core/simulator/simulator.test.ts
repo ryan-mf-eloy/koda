@@ -74,13 +74,31 @@ async function failure(promise: Promise<unknown>): Promise<KodaError> {
 }
 
 describe('mock Core simulator: agents.live (L30 §5.2)', () => {
-  it('L30 AC 18: with ?live=off there is no agents.live change for 10 s of fake time', async () => {
+  it('L30 AC 18: with ?live=off there is one initial item per agent and no change for 10 s of fake time', async () => {
     const mock = core('live=off');
     const items = await collect<AgentLiveItem>(
       (signal) => mock.client.agents.live({}, { signal }),
       10_000,
     );
-    expect(items).toEqual([]);
+    const agents = mock.state.agents.filter((agent) => agent.state !== 'archived');
+    expect(agents.length).toBeGreaterThan(0);
+    // The real Core sends every agent first (L10 §3.3); the mock's first items are those, and
+    // nothing follows them while the idle loop is off.
+    expect(items.map((item) => item.agentId).sort()).toEqual(
+      agents.map((agent) => agent.id).sort(),
+    );
+  });
+
+  it('an agent no run touched shows its stored mood in the initial item', async () => {
+    const mock = core('live=off');
+    const items = await collect<AgentLiveItem>(
+      (signal) => mock.client.agents.live({}, { signal }),
+      0,
+    );
+    for (const item of items) {
+      const agent = mock.state.agent(item.agentId);
+      expect(item).toMatchObject({ mood: agent.mood, activity: null, workingCount: 0 });
+    }
   });
 
   it('L30 AC 18: with ?live=on there is at least one agents.live change in 10 s', async () => {

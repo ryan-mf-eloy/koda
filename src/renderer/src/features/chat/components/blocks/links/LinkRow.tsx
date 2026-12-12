@@ -1,6 +1,7 @@
 import { Play } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { LinkPreview } from '@/domain';
+import { RemoteImagePlaceholder } from '../media/RemoteImagePlaceholder';
 import { LinkFavicon } from './LinkFavicon';
 import { linkMeta } from './link-meta';
 
@@ -31,6 +32,12 @@ export function LinkRow({ link }: { link: LinkPreview }) {
               </span>
             ) : null}
           </span>
+        ) : link.remoteImage ? (
+          <RemoteImagePlaceholder
+            remote={link.remoteImage}
+            variant="thumb"
+            className="h-9 w-14 shrink-0 rounded-md"
+          />
         ) : null}
       </a>
     </li>

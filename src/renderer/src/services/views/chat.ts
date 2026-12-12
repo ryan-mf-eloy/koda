@@ -1,6 +1,6 @@
 import type { MessageEntity, SessionCursor } from '@koda/contracts/entities/message';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
-import type { RunState } from '@koda/contracts/entities/session';
+import type { HoldReason, RunState } from '@koda/contracts/entities/session';
 import type { SessionStreamItem } from '@koda/contracts/entities/session-events';
 import type { Message, MessageBlock, SlashCommand } from '@/domain';
 import { legacyEntityId } from '../legacy/fixture-ids';
@@ -15,10 +15,20 @@ import { toolCallView } from './tools';
 
 export type ChatPhase = 'idle' | 'thinking' | 'working' | 'streaming';
 
-interface RunTrack {
+/** What the transcript keeps of one run (L06 §4.1): its state, hold and the message that started it. */
+export interface RunTrack {
   state: RunState;
   modelOpen: boolean;
   toolOpen: boolean;
+  /** Why a `held` run waits, and until when (L06 §4.2). */
+  holdReason?: HoldReason;
+  holdUntil?: string;
+  /** The error code of a failed run (`run.state_changed.errorCode`). */
+  errorCode?: string;
+  /** The user message this run answers; while the run is queued it shows in the queue list. */
+  inputMessageId?: string;
+  /** True once the run left `queued` for a running state: a run removed while queued never ran. */
+  ran?: boolean;
 }
 
 /** A conversation's transcript as the stream builds it. */
@@ -30,6 +40,8 @@ export interface Transcript {
   runs: Record<string, RunTrack>;
   /** Text blocks receiving deltas, `messageId:index`. */
   streaming: string[];
+  /** The queue is paused after a failed run (`queue.paused`, L06 §5.3 rule 4). */
+  queuePaused: boolean;
 }
 
 const TERMINAL: ReadonlySet<RunState> = new Set(['completed', 'failed', 'cancelled']);
@@ -47,6 +59,7 @@ export function emptyTranscript(
     messages: page?.items ?? [],
     runs: {},
     streaming: [],
+    queuePaused: false,
   };
 }
 
@@ -79,6 +92,16 @@ function track(state: Transcript, runId: string | null, patch: Partial<RunTrack>
   const run = state.runs[runId] ?? { state: 'queued', modelOpen: false, toolOpen: false };
   return { ...state, runs: { ...state.runs, [runId]: { ...run, ...patch } } };
 }
+
+/** A run that is on its way: any state but `queued` and the terminal ones. */
+const STARTED: ReadonlySet<RunState> = new Set([
+  'running',
+  'waiting_approval',
+  'waiting_input',
+  'paused',
+  'held',
+  'interrupted',
+]);
 
 function applyEvent(state: Transcript, item: Extract<SessionStreamItem, { kind: 'event' }>) {
   const p = item.payload;
@@ -145,12 +168,26 @@ function applyEvent(state: Transcript, item: Extract<SessionStreamItem, { kind: 
       });
     }
     case 'run.queued':
-      return track(state, String(p.runId), { state: 'queued' });
-    case 'run.state_changed':
       return track(state, String(p.runId), {
-        state: p.to as RunState,
-        ...(TERMINAL.has(p.to as RunState) ? { modelOpen: false, toolOpen: false } : {}),
+        state: 'queued',
+        ...(typeof p.inputMessageId === 'string' ? { inputMessageId: p.inputMessageId } : {}),
       });
+    case 'run.state_changed': {
+      const to = p.to as RunState;
+      const known = state.runs[String(p.runId)];
+      return track(state, String(p.runId), {
+        state: to,
+        holdReason: to === 'held' ? (p.holdReason as HoldReason | undefined) : undefined,
+        holdUntil: to === 'held' ? (p.holdUntil as string | undefined) : undefined,
+        errorCode: typeof p.errorCode === 'string' ? p.errorCode : known?.errorCode,
+        ...(STARTED.has(to) ? { ran: true } : {}),
+        ...(TERMINAL.has(to) ? { modelOpen: false, toolOpen: false } : {}),
+      });
+    }
+    case 'queue.paused':
+      return { ...state, queuePaused: true };
+    case 'queue.continued':
+      return { ...state, queuePaused: false };
     case 'step.started':
       return track(state, item.runId, { modelOpen: true });
     case 'step.finished':
@@ -189,6 +226,7 @@ export function applySessionItem(state: Transcript, item: SessionStreamItem): Tr
           state: run.state,
           modelOpen: run.openStep === 'model',
           toolOpen: run.openStep === 'tool',
+          ...(STARTED.has(run.state) ? { ran: true } : {}),
         });
       for (const block of item.streaming) {
         next = patchMessage(next, block.messageId, (m) => ({
@@ -224,6 +262,28 @@ export function queuedRuns(state: Transcript): string[] {
   return Object.entries(state.runs)
     .filter(([, run]) => run.state === 'queued')
     .map(([id]) => id);
+}
+
+/** The run in front of the queue: the first one that left `queued` and is not over (L06 §5.3). */
+export function headRun(state: Transcript): (RunTrack & { id: string }) | undefined {
+  for (const [id, run] of Object.entries(state.runs)) {
+    if (run.state !== 'queued' && !TERMINAL.has(run.state)) return { ...run, id };
+  }
+  return undefined;
+}
+
+/**
+ * The user messages the transcript does not show: those of runs still waiting in the queue (they
+ * sit above the composer), and of runs removed before they ever ran.
+ */
+export function hiddenInputs(state: Transcript): Set<string> {
+  const hidden = new Set<string>();
+  for (const run of Object.values(state.runs)) {
+    if (!run.inputMessageId) continue;
+    if (run.state === 'queued' || (run.state === 'cancelled' && !run.ran))
+      hidden.add(run.inputMessageId);
+  }
+  return hidden;
 }
 
 /** A stored message as the screens' `Message`: tool rows labelled, fixture ids on the web. */

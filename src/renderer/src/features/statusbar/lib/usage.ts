@@ -50,3 +50,26 @@ export function usageProviders(providers: Provider[]): Provider[] {
         (tightestWindow(knownWindows(a.usage))?.used ?? 0),
     );
 }
+
+/**
+ * Reset timers counted down by the seconds since the providers were read (L22 §9: the countdown
+ * derives from the reset time, nothing is added to what was used). A window past its reset reads
+ * empty until the Core reports the new figure.
+ */
+export function withCountdown(providers: Provider[], elapsedSeconds: number): Provider[] {
+  if (elapsedSeconds <= 0) return providers;
+  return providers.map((provider) =>
+    provider.usage.length === 0
+      ? provider
+      : {
+          ...provider,
+          usage: provider.usage.map((window) => {
+            if (window.used === null || window.resetsInSeconds === null) return window;
+            const left = window.resetsInSeconds - elapsedSeconds;
+            return left <= 0
+              ? { ...window, used: 0, resetsInSeconds: 0 }
+              : { ...window, resetsInSeconds: left };
+          }),
+        },
+  );
+}

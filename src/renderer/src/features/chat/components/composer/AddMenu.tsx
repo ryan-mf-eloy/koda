@@ -2,6 +2,7 @@ import { BookOpen, FileUp, ImagePlus, Link2, Plus } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconButton, Menu, MenuItem, MenuSub } from '@/design-system/primitives';
+import { ON_MOCK_CORE } from '@/services';
 import { filesToAttachments, type Attachment } from '../model';
 import { useChat } from '../chat-context';
 
@@ -21,6 +22,16 @@ export function AddMenu({ onAttach, onAddLink }: AddMenuProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const knowledge = lead?.knowledge.filter((item) => item.kind !== 'folder') ?? [];
+  // Uploads are the Core's from M4 (L14, Q8): on a real Core they say so instead of attaching.
+  const uploads = ON_MOCK_CORE;
+  const soon = (label: string) =>
+    uploads ? (
+      label
+    ) : (
+      <>
+        {label} <span className="text-fg-faint">· {t('common:coming_soon')}</span>
+      </>
+    );
 
   const onFiles = (files: FileList | null) => {
     if (files?.length) onAttach(attachFiles(files));
@@ -57,20 +68,27 @@ export function AddMenu({ onAttach, onAddLink }: AddMenuProps) {
           </IconButton>
         }
       >
-        <MenuItem icon={<FileUp strokeWidth={1.75} />} onSelect={() => fileInput.current?.click()}>
-          {t('composer.uploadFile')}
+        <MenuItem
+          icon={<FileUp strokeWidth={1.75} />}
+          disabled={!uploads}
+          onSelect={() => fileInput.current?.click()}
+        >
+          {soon(t('composer.uploadFile'))}
         </MenuItem>
         <MenuItem
           icon={<ImagePlus strokeWidth={1.75} />}
+          disabled={!uploads}
           onSelect={() => imageInput.current?.click()}
         >
-          {t('composer.addImage')}
+          {soon(t('composer.addImage'))}
         </MenuItem>
         <MenuItem icon={<Link2 strokeWidth={1.75} />} onSelect={onAddLink}>
           {t('composer.addLink')}
         </MenuItem>
         <MenuSub label={t('composer.fromKnowledge')} icon={<BookOpen strokeWidth={1.75} />}>
-          {knowledge.length ? (
+          {!uploads ? (
+            <MenuItem disabled>{t('common:coming_soon')}</MenuItem>
+          ) : knowledge.length ? (
             knowledge.map((item) => (
               <MenuItem
                 key={item.id}

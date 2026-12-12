@@ -4,6 +4,7 @@ import type { StatusItemId } from '../lib/overflow';
 import { AgentsItem } from './AgentsItem';
 import { BranchItem } from './BranchItem';
 import { HostsItem } from './HostsItem';
+import { KillSwitchItem } from './KillSwitchItem';
 import { MemoryItem } from './MemoryItem';
 import { NeedsYouItem } from './NeedsYouItem';
 import { NotificationsItem } from './NotificationsItem';
@@ -31,15 +32,15 @@ export function centerEntries(model: StatusModel): StatusEntry[] {
   return entries;
 }
 
-/** Environment items on the right, in display order. */
+/** Environment items on the right, in display order. What the Core does not measure is left out. */
 export function rightEntries(model: StatusModel): StatusEntry[] {
-  const { status, live } = model;
+  const { status } = model;
   if (!status) return [];
   const entries: StatusEntry[] = [
     {
       id: 'today',
       render: (measure) => (
-        <TodayItem tokens={live.todayTokens} costUsd={live.todayCostUsd} measure={measure} />
+        <TodayItem tokens={status.todayTokens} costUsd={status.todayCostUsd} measure={measure} />
       ),
     },
   ];
@@ -51,21 +52,29 @@ export function rightEntries(model: StatusModel): StatusEntry[] {
       ),
     });
   }
+  entries.push({
+    id: 'terminals',
+    render: (measure) => (
+      <TerminalsItem
+        count={model.terminals.length || status.terminals}
+        terminals={model.terminals}
+        measure={measure}
+      />
+    ),
+  });
+  // `null` is "not measured": the item says so. An empty list is "no ports": nothing to show.
+  if (status.ports === null || status.ports.length > 0) {
+    entries.push({
+      id: 'ports',
+      render: (measure) => <PortsItem ports={status.ports} measure={measure} />,
+    });
+  }
   entries.push(
     {
-      id: 'terminals',
-      render: (measure) => (
-        <TerminalsItem
-          count={model.terminals.length || status.terminals}
-          terminals={model.terminals}
-          measure={measure}
-        />
-      ),
-    },
-    { id: 'ports', render: (measure) => <PortsItem ports={status.ports} measure={measure} /> },
-    {
       id: 'memory',
-      render: (measure) => <MemoryItem bytes={status.memoryBytes} measure={measure} />,
+      render: (measure) => (
+        <MemoryItem bytes={status.memoryBytes} processes={status.processes} measure={measure} />
+      ),
     },
     {
       id: 'hosts',
@@ -78,11 +87,31 @@ export function rightEntries(model: StatusModel): StatusEntry[] {
         />
       ),
     },
-    { id: 'sync', render: (measure) => <SyncItem initial={status.sync} measure={measure} /> },
+  );
+  if (status.sync !== 'none') {
+    const sync = status.sync;
+    entries.push({
+      id: 'sync',
+      render: (measure) => (
+        <SyncItem
+          initial={sync}
+          lastSuccessAt={status.syncDetail.lastSuccessAt}
+          measure={measure}
+        />
+      ),
+    });
+  }
+  entries.push(
     {
       id: 'notifications',
       render: (measure) => (
         <NotificationsItem items={model.inbox} agents={model.agents} measure={measure} />
+      ),
+    },
+    {
+      id: 'killSwitch',
+      render: (measure) => (
+        <KillSwitchItem guardrails={status.guardrails} agents={model.agents} measure={measure} />
       ),
     },
   );

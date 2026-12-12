@@ -36,6 +36,7 @@ export interface BlockRendererProps {
 
 /** Renders any message block. The switch is exhaustive: a new block type fails to compile. */
 export function BlockRenderer({ block, context, onChange }: BlockRendererProps) {
+  const { answers } = context;
   switch (block.type) {
     case 'text':
       return <TextBlock block={block} />;
@@ -64,9 +65,22 @@ export function BlockRenderer({ block, context, onChange }: BlockRendererProps) 
     case 'chart':
       return <ChartBlock block={block} />;
     case 'decision':
-      return <DecisionBlock block={block} onChange={onChange} />;
+      return (
+        <DecisionBlock
+          block={block}
+          onChange={onChange}
+          onAnswer={answers && ((option) => answers.decide(block.id, option))}
+        />
+      );
     case 'form':
-      return <FormBlock block={block} onChange={onChange} />;
+      return (
+        <FormBlock
+          block={block}
+          onChange={onChange}
+          onSubmit={answers && ((values) => answers.submit(block.id, values))}
+          unavailable={answers ? !answers.canAnswer(block.id) : false}
+        />
+      );
     case 'task':
       return <TaskCard taskId={block.taskId} />;
     case 'pull-request':

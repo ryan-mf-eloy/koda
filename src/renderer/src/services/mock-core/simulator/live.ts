@@ -76,10 +76,15 @@ export class MockLive {
     );
   }
 
+  /** True when `after` is a cursor the ring still holds (a resume), not a start from scratch. */
+  resumable(after: number | undefined): after is number {
+    const oldest = this.items[0]?.seq ?? this.seq + 1;
+    return after !== undefined && after >= oldest - 1;
+  }
+
   /** Items after `after`; with no cursor (or one older than the ring), the current states. */
   since(after: number | undefined): AgentLiveItem[] {
-    const oldest = this.items[0]?.seq ?? this.seq + 1;
-    if (after === undefined || after < oldest - 1) return this.snapshot();
+    if (!this.resumable(after)) return this.snapshot();
     return this.items.filter((item) => item.seq > after);
   }
 

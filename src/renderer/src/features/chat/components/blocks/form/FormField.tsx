@@ -126,7 +126,17 @@ export function FormField({ field, id, value, error, onChange }: FormFieldProps)
       ) : (
         <Input
           id={id}
-          type={field.kind === 'number' ? 'number' : field.kind === 'date' ? 'date' : 'text'}
+          type={
+            field.kind === 'number'
+              ? 'number'
+              : field.kind === 'date'
+                ? 'date'
+                : field.kind === 'secret'
+                  ? 'password'
+                  : 'text'
+          }
+          autoComplete={field.kind === 'secret' ? 'off' : undefined}
+          spellCheck={field.kind === 'secret' ? false : undefined}
           placeholder={field.placeholder}
           className={field.kind === 'date' && !value ? 'text-fg-muted' : undefined}
           containerClassName={

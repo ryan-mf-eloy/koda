@@ -5,16 +5,14 @@ import { useTranslation } from 'react-i18next';
 import { AgentAvatar } from '@/design-system/mascots';
 import { fadeUp, useVariants } from '@/design-system/motion';
 import { Button, IconButton } from '@/design-system/primitives';
-import type { Message } from '@/domain';
 import { useReducedMotion } from '@/shared/preferences';
-import { pendingRequests, type PendingBlock } from '../model';
-import { revealMessage } from '../model';
-import { useChatStore } from '../model';
+import { formatDuration } from '@/shared/lib/format';
+import { useNow } from '@/shared/live';
+import { answerDecision, canAnswer, revealMessage, submitForm } from '../model';
 import { DecisionBlock, FormBlock } from '../blocks';
 import { useChat } from '../chat-context';
 import { composerInputId } from '../composer/Composer';
-
-const EMPTY: Message[] = [];
+import { usePendingRequests } from './use-pending-requests';
 
 export interface PendingRequestCardProps {
   ref?: Ref<HTMLDivElement>;
@@ -29,20 +27,27 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
   const { conversation, agentById } = useChat();
   const reduced = useReducedMotion();
   const variants = useVariants(fadeUp);
-  const messages = useChatStore((state) => state.chats[conversation.id]?.messages ?? EMPTY);
-  const pending = useMemo(() => pendingRequests(messages), [messages]);
+  const all = usePendingRequests();
+  // Answered here: gone at once, before the Core's own list and the transcript catch up.
+  const [answered, setAnswered] = useState<string[]>([]);
+  const pending = useMemo(
+    () => all.filter((item) => !answered.includes(item.key)),
+    [all, answered],
+  );
   const [cursor, setCursor] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
   const index = Math.min(cursor, Math.max(0, pending.length - 1));
   const current = pending[index];
   const local = useRef<HTMLDivElement | null>(null);
 
-  const answer = (next: PendingBlock) => {
-    if (!current) return;
-    useChatStore
-      .getState()
-      .updateBlock(conversation.id, current.messageId, current.blockIndex, next);
+  const done = (accepted: boolean) => {
+    if (accepted && current) setAnswered((keys) => [...keys, current.key]);
+    return accepted;
   };
+  const decide = (optionId: string) =>
+    current ? answerDecision(current.block.id, optionId).then(done) : Promise.resolve(false);
+  const submit = (values: Parameters<typeof submitForm>[1]) =>
+    current ? submitForm(current.block.id, values).then(done) : Promise.resolve(false);
 
   useEffect(() => {
     const element = local.current;
@@ -60,7 +65,8 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
         digit <= block.options.length
       ) {
         event.preventDefault();
-        answer({ ...block, resolvedOptionId: block.options[digit - 1]?.id });
+        const option = block.options[digit - 1];
+        if (option) void decide(option.id);
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         setCursor(
@@ -113,6 +119,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
           <span className="truncate text-sm font-medium text-fg">{current.block.title}</span>
           <span className="truncate text-xs text-fg-muted">
             {label}
+            {current.approval ? <Expiry expiresAt={current.approval.expiresAt} /> : null}
             {pending.length > 1 ? (
               <span className="tabular">
                 {' · '}
@@ -142,7 +149,8 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
         <IconButton
           label={t('pending.show')}
           size="sm"
-          onClick={() => revealMessage(current.messageId, reduced)}
+          disabled={!current.messageId}
+          onClick={() => current.messageId && revealMessage(current.messageId, reduced)}
         >
           <LocateFixed strokeWidth={1.75} />
         </IconButton>
@@ -158,12 +166,41 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
       {expanded ? (
         <div key={current.key} className="max-h-[40vh] overflow-y-auto px-1.5 pb-1.5">
           {current.block.type === 'decision' ? (
-            <DecisionBlock block={current.block} onChange={answer} compact />
+            <DecisionBlock block={current.block} onAnswer={decide} compact />
           ) : (
-            <FormBlock block={current.block} onChange={answer} compact />
+            <FormBlock
+              block={current.block}
+              onSubmit={submit}
+              unavailable={!canAnswer(current.block.id)}
+              compact
+            />
           )}
         </div>
       ) : null}
     </motion.div>
+  );
+}
+
+/** "· Expires in 23h" for an approval that expires (L09 §5.8 item 6). */
+function Expiry({ expiresAt }: { expiresAt: string | null }) {
+  const slow = useNow(30_000);
+  if (!expiresAt) return null;
+  // Close to the end the count moves by the second; far from it, by the half minute.
+  return Date.parse(expiresAt) - slow < 5 * 60_000 ? (
+    <Countdown expiresAt={expiresAt} interval={1_000} />
+  ) : (
+    <Countdown expiresAt={expiresAt} interval={30_000} />
+  );
+}
+
+function Countdown({ expiresAt, interval }: { expiresAt: string; interval: number }) {
+  const { t } = useTranslation('chat');
+  const now = useNow(interval);
+  const left = Math.max(0, Math.round((Date.parse(expiresAt) - now) / 1_000));
+  return (
+    <span className="tabular">
+      {' · '}
+      {left === 0 ? t('pending.expired') : t('pending.expires', { time: formatDuration(left) })}
+    </span>
   );
 }

@@ -165,6 +165,61 @@ const SCENARIOS: Record<string, (client: KodaClient, model: ContractModel) => Pr
       code: 'secure_form.answered',
     });
   },
+  'secrets.submitRequested': async (client) => {
+    // A Secure Form takes its value once and only from the local desktop (L03 §5.4): dev attach is
+    // not that principal, so a real Core refuses (`rpc.forbidden`, or `vault.unavailable`) and the mock, which has no
+    // principals, accepts. Either way the form leaves `pending` exactly once.
+    const form = await client.secrets.createForm({
+      purposeKey: 'providers.add_key',
+      fields: [
+        { name: 'key', label: 'API key', kind: 'secret', required: true, secretKind: 'api-key' },
+      ],
+      target: { kind: 'provider-credential' },
+    });
+    const { requestId } = form.value;
+    const outcome = await client.secrets
+      .submitRequested({ requestId, value: 'sk-behaviour-0123456789' })
+      .then(
+        () => 'accepted',
+        (error: { code?: string }) => error.code,
+      );
+    if (outcome === 'accepted') {
+      await expect(
+        client.secrets.submitRequested({ requestId, value: 'sk-behaviour-0123456789' }),
+      ).rejects.toMatchObject({ code: 'secure_form.answered' });
+    } else {
+      // The test Core holds no vault and dev attach is not the desktop: either refusal stands.
+      expect(['rpc.forbidden', 'vault.unavailable']).toContain(outcome);
+      expect(await client.secrets.cancelRequested({ requestId })).toMatchObject({
+        value: { ok: true },
+      });
+    }
+  },
+  'approvals.answer': async (client) => {
+    // No run asks in a model-less seed, so the state machine's entry is the refusal: an approval
+    // that does not exist cannot be answered, and the pending list holds none (L09 §5.8).
+    await expect(
+      client.approvals.answer({ approvalId: 'apr_01JM0CK0000000000000000099', answer: 'deny' }),
+    ).rejects.toMatchObject({ code: 'approval.not_found' });
+    expect((await client.approvals.list({ state: 'pending' })).items).toEqual([]);
+  },
+  'toolInputs.answer': async (client) => {
+    // Nothing asked: the request is not pending, for a decision and for a form (L08 §3).
+    await expect(
+      client.toolInputs.answer({ requestId: 'dec_01JM0CK0000000000000000099', optionId: 'yes' }),
+    ).rejects.toMatchObject({ code: 'tool.input_not_pending' });
+    await expect(
+      client.toolInputs.answer({ requestId: 'frm_01JM0CK0000000000000000099', values: { a: 'b' } }),
+    ).rejects.toMatchObject({ code: 'tool.input_not_pending' });
+  },
+  'runs.stop': async (client) => {
+    // A run that does not exist is refused; stopping a conversation that runs nothing is a no-op.
+    await expect(
+      client.runs.stop({ runId: 'run_01JM0CK0000000000000000099' }),
+    ).rejects.toMatchObject({ code: 'run.not_found' });
+    const dm = await dmOf(client);
+    expect((await client.runs.stop({ conversationId: dm.id })).value).toEqual({ ok: true });
+  },
   'vault.setup': async (client) => {
     await expect(
       client.vault.setup({ method: 'passphrase', passphrase: 'too short' }),

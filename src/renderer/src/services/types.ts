@@ -25,18 +25,6 @@ import type {
   UsageReport,
 } from '@/domain';
 
-/** Lines the activity simulator walks through, per agent and per mood. */
-export interface AgentActivityScript {
-  /** Working lines per agent id, walked in order and wrapping around. */
-  work: Record<ID, string[]>;
-  /** Working lines for agents without their own. */
-  fallback: string[];
-  /** Lines while an agent plans its next step. */
-  thinking: string[];
-  /** Lines while an agent replies. */
-  replying: string[];
-}
-
 /**
  * The only door between UI and data.
  *
@@ -51,8 +39,6 @@ export interface KodaServices {
   agents: {
     /** Preview content for an artifact; `undefined` when it cannot be previewed. */
     artifactContent(artifact: Artifact): Promise<ArtifactContent | undefined>;
-    /** Lines agents work through while the app simulates activity (mock phase). */
-    activityScript(): Promise<AgentActivityScript>;
   };
   skills: {
     /** The skill library: built-in, global and every agent's own skills. */
