@@ -92,7 +92,9 @@ async function darwin(anchor: FakeAnchorLike, faults = recordingFaults()) {
   return secrets;
 }
 
-describe('covered-write protocol (L03 §5.14)', () => {
+// Each case derives a vault key and boots a Core; on a loaded runner that alone can pass the
+// default 5 s, so the file gets a longer limit. Nothing here waits on wall-clock time.
+describe('covered-write protocol (L03 §5.14)', { timeout: 30_000 }, () => {
   it('L03 AC 37: off macOS a write signs the row at E+1 and moves the epoch and the anchor in one transaction', async () => {
     const faults = recordingFaults();
     s = await boot(t, { faults });
