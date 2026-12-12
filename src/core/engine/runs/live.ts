@@ -37,7 +37,19 @@ export function liveFactsOf(ctx: EngineCtx, row: RunRow): RunLiveFacts {
     openStep: open?.kind ?? (streaming && row.status === 'running' ? 'model' : null),
     streamingText: streaming,
     hasUnknownStep: unknown,
-    request: WAITING.has(row.status) ? { key: 'agent.activity.waiting' } : null,
+    // The string is "Waiting for you: {{title}}": the conversation the run waits in.
+    request: WAITING.has(row.status)
+      ? {
+          key: 'agent.activity.waiting',
+          params: {
+            title:
+              (ctx.db.conn
+                .prepare('select title from conversations where id = ?')
+                .pluck()
+                .get(row.conversation_id) as string | null | undefined) ?? '',
+          },
+        }
+      : null,
     activity:
       open?.kind === 'tool' && open.tool_name
         ? { key: 'agent.activity.tool', params: { tool: open.tool_name } }

@@ -1,0 +1,174 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { CreationForm } from '@koda/contracts/entities/agent';
+import {
+  defaultRoutes,
+  startFakeProviderServer,
+  type FakeProviderServer,
+} from '../../../../test/fake-provider-http';
+import { tempDir } from '../../kernel/testing';
+import {
+  connectFakeOllama,
+  createInProcessClient,
+  fakeHostBridge,
+  fakeOsUser,
+  openTestCore,
+  testKeyWrapper,
+} from '../testing';
+
+/**
+ * Chat end to end on a composed Core (M3 breakdown §2.5 step 9): `sessions.send` → S's scheduler
+ * → the run driver → X's assembly → the native runtime → provider-net's funnel → the fake provider
+ * server's streamed reply → the agent message, the step rows, the ledger row and L07's snapshot.
+ */
+
+const PASS = 'runner integration pass phrase';
+
+let server: FakeProviderServer;
+beforeAll(async () => {
+  server = await startFakeProviderServer([...defaultRoutes]);
+});
+afterAll(() => server.close());
+
+let t: ReturnType<typeof openTestCore> | undefined;
+let home: ReturnType<typeof tempDir> | undefined;
+afterEach(() => {
+  t?.close();
+  home?.cleanup();
+  t = undefined;
+  home = undefined;
+});
+
+function form(model: { providerId: string; modelId: string }): CreationForm {
+  return {
+    templateId: null,
+    name: 'Rune',
+    role: 'Engineer',
+    description: '',
+    mascot: { seed: 'rune', shape: 'circle', hue: 'moss', accessory: 'none' },
+    providerId: model.providerId,
+    modelId: model.modelId,
+    effort: 'medium',
+    instructions: 'You write small, well-tested changes.',
+    tools: [],
+    skills: [],
+    disabledSkills: [],
+    knowledge: [],
+    permissions: {
+      mode: 'auto-edit',
+      canSendMessages: false,
+      canSpendMoney: false,
+      canDeleteFiles: true,
+      canPublish: false,
+      audience: 'only-me',
+    },
+  } as CreationForm;
+}
+
+async function open() {
+  home = tempDir('koda-runner-home-');
+  t = openTestCore({}, undefined, {
+    ports: {
+      hostBridge: fakeHostBridge({ 'vault.anchorRead': () => ({ unsupported: true }) }),
+      keyWrapper: testKeyWrapper(),
+      osUser: fakeOsUser({ homeDir: home.path }),
+      network: { testProviderBase: server.url },
+    },
+  });
+  const client = createInProcessClient(t.core);
+  await client.vault.setup({ method: 'passphrase', passphrase: PASS });
+  const model = await connectFakeOllama(client, server.url);
+  const agent = (await client.agents.create({ form: form(model) })).value;
+  const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
+  return { client, agent, dm, core: t.core };
+}
+
+function chatBodies() {
+  return server.requests
+    .filter((r) => r.method === 'POST' && r.path.endsWith('/chat/completions'))
+    .map((r) => JSON.parse(r.body) as Record<string, unknown>);
+}
+
+describe('chat end to end (composed Core, fake provider)', () => {
+  it('L07 AC 3, AC 5 end to end: a sent message gets the model reply; run, message, step, ledger row, snapshot', async () => {
+    const { client, dm, core } = await open();
+    const before = chatBodies().length;
+    const sent = (
+      await client.sessions.send({
+        conversationId: dm.id,
+        text: 'hello there',
+        uploadIds: [],
+        delivery: 'queue',
+      })
+    ).value;
+    const status = () =>
+      core.db.conn.prepare('select status from runs where id = ?').pluck().get(sent.runId);
+    await expect.poll(status, { timeout: 10_000 }).toBe('completed');
+    const reply = core.db.conn
+      .prepare("select status, text from messages where run_id = ? and author_kind = 'agent'")
+      .get(sent.runId);
+    expect(reply).toEqual({ status: 'complete', text: 'ok' });
+    const step = core.db.conn
+      .prepare("select status, usage_event_id from steps where run_id = ? and kind = 'model'")
+      .get(sent.runId) as { status: string; usage_event_id: string | null };
+    expect(step.status).toBe('done');
+    const ledger = core.db.conn
+      .prepare('select purpose, status, run_id, input_tokens from usage_events where id = ?')
+      .get(step.usage_event_id);
+    expect(ledger).toMatchObject({ purpose: 'chat', status: 'ok', run_id: sent.runId });
+    // L07 AC 3 end to end: the request on the wire is the assembled one, sections in order.
+    const body = chatBodies()[before];
+    expect(body?.['stream']).toBe(true);
+    const messages = body?.['messages'] as { role: string; content: unknown }[];
+    expect(messages[0]?.role).toBe('system');
+    expect(messages.at(-1)).toMatchObject({ role: 'user' });
+    expect(JSON.stringify(messages.at(-1))).toContain('hello there');
+    expect(JSON.stringify(messages[0])).toContain('Rune');
+    // L07 AC 5 end to end: the snapshot's categories sum to the reported input (5 tokens).
+    const snapshot = core.db.conn
+      .prepare('select source, categories from context_snapshots order by rowid desc limit 1')
+      .get() as { source: string; categories: string } | undefined;
+    expect(snapshot).toBeDefined();
+    if (snapshot) {
+      expect(snapshot.source).toBe('provider');
+      const sum = (JSON.parse(snapshot.categories) as { tokens: number }[]).reduce(
+        (a, c) => a + c.tokens,
+        0,
+      );
+      expect(sum).toBe(5);
+    }
+  });
+
+  it('L10 AC 21: sending to an agent whose model is not reachable fails `agent.no_model`', async () => {
+    const { client, dm, core } = await open();
+    core.db.write((tx) => tx.conn.prepare('update models set available = 0').run());
+    await expect(
+      client.sessions.send({ conversationId: dm.id, text: 'hi', uploadIds: [], delivery: 'queue' }),
+    ).rejects.toMatchObject({ code: 'agent.no_model' });
+  });
+
+  it('test.fakeModel.load / calls are served over the host fake model (test builds, L28 §5.6)', async () => {
+    const loaded: unknown[] = [];
+    t = openTestCore({}, undefined, {
+      ports: {
+        fakeModel: {
+          load(_connectionId, script) {
+            loaded.push(script);
+            return { turns: 1 };
+          },
+          calls: () => [{ prompt: 'recorded' }],
+        },
+      },
+    });
+    const client = createInProcessClient(t.core);
+    const connectionId = 'prv_01JM0CK0000000000000000099';
+    const load = await client.test.fakeModel.load({
+      connectionId,
+      script: { turns: [{ stream: [{ text: 'hi' }] }] },
+    });
+    expect(load.value).toEqual({ turns: 1 });
+    expect(loaded).toHaveLength(1);
+    expect((await client.test.fakeModel.calls({ connectionId })).calls).toEqual([
+      { prompt: 'recorded' },
+    ]);
+  });
+});

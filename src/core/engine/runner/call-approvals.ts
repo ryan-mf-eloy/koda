@@ -1,0 +1,254 @@
+import * as z from 'zod';
+import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
+import { ToolClassSchema } from '@koda/contracts/entities/tool';
+import type { WriteTx } from '../../db';
+import type {
+  ApprovalCalls,
+  Approvals,
+  CallDenial,
+  Decision,
+  DecisionInput,
+  RaiseApprovalInput,
+} from '../../guardrails';
+import type { Logger } from '../../kernel';
+import type { ToolApprovals, ToolCallRequest } from '../../tools';
+import type { EngineCtx } from '../runs/context';
+import type { RunTransitions } from '../runs/ports';
+
+/**
+ * The call side of an approval (L09 §5.8, L06 rows 6, 6a, 9–14), shared by T's pipeline and A:
+ * raising a call's approval moves its run (`approval_requested`, `unknown_raised`), the pipeline
+ * waits on it, and A settles it (answer, expiry, cancel, supersede). A settle with no waiter (the
+ * Core restarted, or Retry of an expired call, row 13) records a single-use grant: the next
+ * dispatch runs that call again without asking (`allow`), or the denial stands (`deny`).
+ */
+
+type WaitResult = ApprovalAnswer | 'expired' | 'cancelled';
+
+/** The pipeline's late part A needs: resolving an `unknown` call (L06 §6.2). */
+export interface UnknownResolver {
+  resolveUnknown(stepId: string, answer: 'happened' | 'skip'): unknown;
+  runAgain(call: ToolCallRequest, signal: AbortSignal): Promise<unknown>;
+}
+
+export interface CallApprovals {
+  /** T's `ToolApprovals` (A's raise plus the wait). */
+  tool: ToolApprovals;
+  /** A's `ApprovalCalls`. */
+  calls: ApprovalCalls;
+  /** G's decide with this module's single-use Retry grants applied first. */
+  decide(input: DecisionInput): Decision;
+  /** The calls of a run allowed by Retry while no one waited (row 13), consumed. */
+  takeGrants(runId: string): ToolCallRequest[];
+}
+
+const CALL_KINDS: ReadonlySet<string> = new Set(['tool', 'instructions.write', 'egress']);
+const ClassesSchema = z.array(ToolClassSchema);
+
+interface CallRow {
+  step_id: string;
+  run_id: string;
+  session_id: string;
+  agent_id: string;
+  tool_name: string;
+  provider_call_id: string | null;
+  args_json: string;
+  args_digest: string;
+  classes: string;
+  status: string;
+  executor: string;
+}
+
+export function createCallApprovals(deps: {
+  ctx: EngineCtx;
+  transitions: RunTransitions;
+  approvals: Approvals;
+  decide(input: DecisionInput): Decision;
+  unknown: () => UnknownResolver;
+  logger?: Logger | undefined;
+}): CallApprovals {
+  const { ctx } = deps;
+  const waiters = new Map<string, (result: WaitResult) => void>();
+  /** Retry grants by run: the step ids whose call may run once without asking. */
+  const grants = new Map<string, Set<string>>();
+  const allowed = new Map<string, { toolName: string; argsDigest: string }>();
+  const select = ctx.db.conn.prepare(
+    `select step_id, run_id, session_id, agent_id, tool_name, provider_call_id, args_json,
+       args_digest, classes, status, executor from tool_calls where step_id = ?`,
+  );
+  const row = (stepId: string) => select.get(stepId) as CallRow | undefined;
+  const classesOf = (r: CallRow) => {
+    const parsed = ClassesSchema.safeParse(JSON.parse(r.classes));
+    return parsed.success ? parsed.data : [];
+  };
+  const argsOf = (r: CallRow): Record<string, unknown> => {
+    const parsed = z.record(z.string(), z.unknown()).safeParse(JSON.parse(r.args_json));
+    return parsed.success ? parsed.data : {};
+  };
+
+  const resolve = (approvalOrStep: string, result: WaitResult, tx: WriteTx) => {
+    tx.afterCommit(() => {
+      const waiter = waiters.get(approvalOrStep);
+      if (waiter) {
+        waiters.delete(approvalOrStep);
+        waiter(result);
+      }
+    });
+  };
+
+  const tool: ToolApprovals = {
+    raise(input: RaiseApprovalInput, tx) {
+      const raised = deps.approvals.raise(input, tx);
+      if (input.runId !== null) {
+        const event =
+          input.kind === 'outcome_unknown'
+            ? 'unknown_raised'
+            : CALL_KINDS.has(input.kind)
+              ? 'approval_requested'
+              : null;
+        if (event) deps.transitions.apply(input.runId, event, 'system', {}, tx);
+      }
+      return raised;
+    },
+    wait(approvalId, signal) {
+      const stepId = ctx.db.conn
+        .prepare('select step_id from approvals where id = ?')
+        .pluck()
+        .get(approvalId) as string | null | undefined;
+      const state = ctx.db.conn
+        .prepare('select state, answer from approvals where id = ?')
+        .get(approvalId) as { state: string; answer: string | null } | undefined;
+      // Already resolved (answered before the wait began, or found after a restart).
+      if (!state) return Promise.resolve('cancelled');
+      if (state.state === 'expired') return Promise.resolve('expired');
+      if (state.state !== 'pending') {
+        const answer = state.answer;
+        return Promise.resolve(
+          answer === 'allow-once' || answer === 'always-allow' ? answer : 'deny',
+        );
+      }
+      return new Promise<WaitResult>((done) => {
+        const key = stepId ?? approvalId;
+        const onAbort = () => {
+          waiters.delete(key);
+          done('cancelled');
+        };
+        if (signal.aborted) {
+          done('cancelled');
+          return;
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+        waiters.set(key, (result) => {
+          signal.removeEventListener('abort', onAbort);
+          done(result);
+        });
+      });
+    },
+  };
+
+  const calls: ApprovalCalls = {
+    info(stepId) {
+      const r = row(stepId);
+      if (!r) return undefined;
+      return {
+        status: r.status,
+        argsDigest: r.args_digest,
+        executor: r.executor === 'runtime' ? 'runtime' : 'koda',
+        classes: classesOf(r),
+      };
+    },
+    settle(stepId, outcome, tx) {
+      const reason: CallDenial | null = outcome.kind === 'deny' ? outcome.reason : null;
+      const result: WaitResult =
+        outcome.kind === 'allow'
+          ? 'allow-once'
+          : reason === 'approval_expired'
+            ? 'expired'
+            : reason === 'kill_switch'
+              ? 'cancelled'
+              : 'deny';
+      if (!waiters.has(stepId) && outcome.kind === 'allow') {
+        // Row 13: Retry allowed a call nobody waits for any more; the next dispatch runs it.
+        const r = row(stepId);
+        if (r) {
+          const set = grants.get(r.run_id) ?? new Set<string>();
+          set.add(stepId);
+          grants.set(r.run_id, set);
+        }
+      }
+      resolve(stepId, result, tx);
+    },
+    resolveUnknown(stepId, resolution, tx) {
+      tx.afterCommit(() => {
+        const resolver = deps.unknown();
+        if (resolution === 'run_again') {
+          const r = row(stepId);
+          if (!r) return;
+          const call: ToolCallRequest = {
+            runId: r.run_id,
+            stepId,
+            sessionId: r.session_id,
+            agentId: r.agent_id,
+            toolName: r.tool_name,
+            providerCallId: r.provider_call_id,
+            args: argsOf(r),
+          };
+          void resolver.runAgain(call, new AbortController().signal).catch((error: unknown) => {
+            deps.logger?.warn('run again failed', { stepId, error });
+          });
+          return;
+        }
+        resolver.resolveUnknown(stepId, resolution);
+      });
+    },
+    decideAgain(stepId) {
+      const r = row(stepId);
+      if (!r) return undefined;
+      return deps.decide({
+        runId: r.run_id,
+        stepId,
+        agentId: r.agent_id,
+        sessionId: r.session_id,
+        toolName: r.tool_name,
+        classes: classesOf(r),
+        argsDigest: r.args_digest,
+        args: argsOf(r),
+      });
+    },
+  };
+
+  return {
+    tool,
+    calls,
+    decide(input) {
+      const grant = allowed.get(input.stepId);
+      if (grant && grant.toolName === input.toolName && grant.argsDigest === input.argsDigest) {
+        allowed.delete(input.stepId);
+        return { ...deps.decide(input), decision: 'allow' };
+      }
+      return deps.decide(input);
+    },
+    takeGrants(runId) {
+      const set = grants.get(runId);
+      grants.delete(runId);
+      const out: ToolCallRequest[] = [];
+      for (const stepId of set ?? []) {
+        const r = row(stepId);
+        if (!r) continue;
+        const next = ctx.ids.next('stp');
+        allowed.set(next, { toolName: r.tool_name, argsDigest: r.args_digest });
+        out.push({
+          runId,
+          stepId: next,
+          sessionId: r.session_id,
+          agentId: r.agent_id,
+          toolName: r.tool_name,
+          // A new call of the run: keyed by its own step id in the history (L07 §5.1).
+          providerCallId: null,
+          args: argsOf(r),
+        });
+      }
+      return out;
+    },
+  };
+}

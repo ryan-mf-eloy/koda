@@ -1,0 +1,102 @@
+import type { ModelPolicy } from '../../model-policy';
+import type { NativeRuntime } from '../../runtimes';
+import type { RunnerTitles } from '../../engine';
+import type { Kernel } from './types';
+
+/**
+ * The conversation title as one role call (L04 §5.8 `title` role within R97 reach, R115): after the
+ * first completed run of a conversation still titled from its agent (`title_source = 'derived'`,
+ * not a DM). The role model comes from `resolveRole('title', { forModelId })`, so a local-model
+ * agent never reaches a cloud model it may not reach (L06 AC 73); with no callable role model the
+ * degraded rule applies (the first 60 characters of the user message). Never while the kill
+ * switch is engaged (L09 §5.16). Purpose `title` on the ledger; 60 s cap (L05 §5.12).
+ */
+
+const SYSTEM =
+  'Write a short title (at most 6 words) for a conversation that starts with the message below. Reply with the title only, no quotes.';
+const MAX_PROMPT = 2_000;
+const MAX_TITLE = 80;
+const ONE_SHOT_MS = 60_000;
+
+function degraded(text: string): string {
+  return text.replace(/\s+/g, ' ').trim().slice(0, 60);
+}
+
+export function titlesOf(
+  k: Kernel,
+  deps: {
+    runtime: Pick<NativeRuntime, 'oneShot'>;
+    policy: Pick<ModelPolicy, 'resolveRole'>;
+    killSwitch: { isEngaged(): boolean };
+  },
+): RunnerTitles {
+  const runRow = k.db.conn.prepare(
+    `select r.conversation_id, r.agent_id, r.model_id, c.kind, c.title_source,
+       (select count(*) from runs x where x.conversation_id = r.conversation_id
+          and x.status = 'completed') as completed,
+       (select m.text from messages m where m.id = r.input_message_id) as input
+       from runs r join conversations c on c.id = r.conversation_id where r.id = ?`,
+  );
+  const write = (conversationId: string, title: string) =>
+    k.db.write((tx) => {
+      const changed = tx.conn
+        .prepare(
+          `update conversations set title = ?, title_source = 'auto', updated_at = ?
+            where id = ? and title_source = 'derived'`,
+        )
+        .run(title, k.clock.now(), conversationId).changes;
+      if (changed > 0)
+        k.feed.append(tx, [{ topic: 'conversations', entityId: conversationId, op: 'upsert' }]);
+    });
+  return {
+    async afterFirstReply(runId) {
+      if (deps.killSwitch.isEngaged()) return;
+      const row = runRow.get(runId) as
+        | {
+            conversation_id: string;
+            agent_id: string;
+            model_id: string;
+            kind: string;
+            title_source: string;
+            completed: number;
+            input: string | null;
+          }
+        | undefined;
+      if (!row || row.kind === 'dm' || row.title_source !== 'derived' || row.completed !== 1)
+        return;
+      const input = (row.input ?? '').trim();
+      if (input === '') return;
+      const role = deps.policy.resolveRole('title', {
+        forModelId: row.model_id,
+        agentId: row.agent_id,
+      });
+      if (!role || role.runtime !== 'native') {
+        write(row.conversation_id, degraded(input));
+        return;
+      }
+      const cut = new AbortController();
+      const cancel = k.clock.setTimer(ONE_SHOT_MS, () => cut.abort('timeout'));
+      try {
+        const out = await deps.runtime.oneShot({
+          modelId: role.modelId,
+          purpose: 'title',
+          system: SYSTEM,
+          prompt: input.slice(0, MAX_PROMPT),
+          maxOutputTokens: 32,
+          signal: cut.signal,
+          attribution: { conversationId: row.conversation_id, runId },
+        });
+        const title = out.text
+          .replace(/\s+/g, ' ')
+          .replace(/^["']|["']$/g, '')
+          .trim();
+        write(row.conversation_id, (title || degraded(input)).slice(0, MAX_TITLE));
+      } catch {
+        // L05 §5.13: a failed role call falls back to the degraded rule for this call only.
+        write(row.conversation_id, degraded(input));
+      } finally {
+        cancel();
+      }
+    },
+  };
+}

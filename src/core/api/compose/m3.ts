@@ -2,9 +2,16 @@ import type { MainToCoreMessage } from '@koda/contracts/host-bridge';
 import { shortcutSpec } from '@koda/contracts/shortcuts';
 import type { ContextModule } from '../../context';
 import { familyOfBrand } from '../../context';
+import { KodaError } from '../../kernel';
 import type { CatalogueModule } from '../../catalogue';
 import type { EngineRuns, RunAgent } from '../../engine';
-import type { GuardrailsPolicy, KillSwitchService, ToolClassesSource } from '../../guardrails';
+import type {
+  ApprovalCalls,
+  GuardrailsPolicy,
+  KillSwitchService,
+  ToolClassesSource,
+} from '../../guardrails';
+import type { EgressApprovals } from '../../egress-proxy';
 import type { Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
@@ -41,6 +48,12 @@ export interface M3Area {
   streamingSpawner: ReturnType<typeof streamingSpawnerOf>;
   /** S's messages as U's `react` tool consumes them (for the runner's tool set). */
   messages: ReturnType<typeof messageLookupOf>;
+  /** Set at step 9 by the run driver (N): the call side of approvals, in-flight work, egress. */
+  runner: {
+    calls: Late<ApprovalCalls>;
+    abortAll: Late<() => void>;
+    egress: Late<EgressApprovals>;
+  };
   /** Main → Core `shortcut.fired` / `tray.action` (kill switch); true when handled. */
   hostMessage(message: MainToCoreMessage): boolean;
   close(): void;
@@ -65,14 +78,34 @@ export function buildM3(
   const killLate = late<KillSwitchService>('kill-switch');
   const killEngaged = () => killLate.isSet() && killLate.get().isEngaged();
   const denylist = machineDenylist(k);
+  // --- M3 step 9 (N): late hooks the run driver sets; until then the wave-1 interim behaviour. ---
+  const runner = {
+    calls: late<ApprovalCalls>('runner calls'),
+    abortAll: late<() => void>('runner abort'),
+    egress: late<EgressApprovals>('runner egress'),
+  };
+  const interim = interimCalls(k);
+  const calls: ApprovalCalls = {
+    info: (id) => (runner.calls.isSet() ? runner.calls.get() : interim).info(id),
+    settle: (id, outcome, tx) =>
+      (runner.calls.isSet() ? runner.calls.get() : interim).settle(id, outcome, tx),
+    resolveUnknown: (id, resolution, tx) =>
+      (runner.calls.isSet() ? runner.calls.get() : interim).resolveUnknown(id, resolution, tx),
+    decideAgain: (id) => (runner.calls.isSet() ? runner.calls.get() : interim).decideAgain(id),
+  };
+  // --- end step 9 hooks ---
   // 4. processes and sandbox (P): G's egress lists and denylist, A's egress approval (late).
   const procs = buildProcesses(k, {
     signing,
     effective: (row) => secrets.rowMac.reader.effective('unsandboxed_targets', row),
     denylist,
     egressPolicy: egressPolicyOf(k, policyLate, killEngaged),
-    // A's `egress` approval needs the runner's step (N); until then a blocked host is refused.
-    egressApprovals: { raise: () => undefined },
+    // A's `egress` approval through the runner's step (N, step 9); refused until it is wired.
+    egressApprovals: {
+      raise: (input) => {
+        if (runner.egress.isSet()) runner.egress.get().raise(input);
+      },
+    },
   });
   // 5. tools (T) and U's agent inputs; S's session log is set on `toolInputs` at step 8.
   const tools = createTools(k, { secrets, storage: deps.storage, signing });
@@ -127,9 +160,14 @@ export function buildM3(
       },
     },
     cost: callCostOf(deps.catalogue, deps.providers, () => k.clock.now()),
-    calls: interimCalls(k),
-    // T's background jobs are the in-flight work until the runner (N) aborts model calls too.
-    inFlight: { abortAll: () => tools.jobs.killAll() },
+    calls,
+    // T's background jobs and the runner's model and tool calls (N) are the in-flight work.
+    inFlight: {
+      abortAll: () => {
+        tools.jobs.killAll();
+        if (runner.abortAll.isSet()) runner.abortAll.get()();
+      },
+    },
     bridge: k.ports.hostBridge,
     spend: deps.spend,
     activity: deps.activity,
@@ -160,6 +198,7 @@ export function buildM3(
     }),
     streamingSpawner: streamingSpawnerOf(procs.processes.spawner, process.platform),
     messages: messageLookupOf(k),
+    runner,
     hostMessage: (message) => safety.host?.handle(message) ?? false,
     close() {
       offUnlock();
@@ -178,10 +217,12 @@ export function messageFitsOf(
 ): (text: string, agent: RunAgent) => void {
   const maxOutput = k.db.conn.prepare('select max_output_tokens from agents where id = ?').pluck();
   return (text, agent) => {
-    if (!agent.modelId) return;
+    // L10 AC 21 (N): an agent with no reachable model cannot be sent to.
+    if (!agent.modelId) throw new KodaError('agent.no_model', { params: { id: agent.id } });
     const directory = providers.get().directory;
     const model = directory.model(agent.modelId);
-    if (!model) return;
+    if (!model || !model.available || !directory.isConnected(model.connectionId))
+      throw new KodaError('agent.no_model', { params: { id: agent.id } });
     const brand = directory.connection(model.connectionId)?.brand;
     context.accounting.assertMessageFits(
       text,

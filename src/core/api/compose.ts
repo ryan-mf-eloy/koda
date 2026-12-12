@@ -42,6 +42,7 @@ import { buildM3, messageFitsOf } from './compose/m3';
 import { createRunActivity } from '../status';
 import { createSpend } from '../usage';
 import { buildNeedsYou } from './compose/needs-you';
+import { buildRunner, fakeModelFacade } from './compose/runner';
 import {
   activeRunsOf,
   agentCovered,
@@ -287,6 +288,20 @@ function compose(
   engineRunsLate.set(engineRuns.runs);
   recoverAgents(k, agents);
   m3.toolInputs.sessionLog.set(sessionLogSink(engineRunsLate));
+  // --- M3 step 9 (N): the native runtime and the run driver over S, X, T, U, G and A. ---
+  const runner = buildRunner(k, {
+    secrets,
+    storage,
+    catalogue,
+    providers: providersLate,
+    net: providerNet,
+    usage,
+    context,
+    modelPolicy,
+    m3,
+    engineRuns: engineRuns.runs,
+  });
+  // --- end step 9 ---
   const { search, inbox } = buildSearch(k, {
     agents,
     engine,
@@ -336,6 +351,12 @@ function compose(
       integrity: f?.integrity ?? integrity,
       live: f?.live ?? live.facade,
       needsYou: f?.needsYou ?? needsYou,
+      // M3 (N): `test.fakeModel.*` over the host's fake model (test builds only).
+      fakeModel:
+        f?.fakeModel ??
+        (__KODA_TEST_HOOKS__ && ports.fakeModel
+          ? fakeModelFacade(k.feed, ports.fakeModel)
+          : undefined),
     },
     activity: runActivity,
     settings,
@@ -377,6 +398,9 @@ function compose(
     closeModules: () => {
       engineRuns.runs.scheduler.stop();
       live.stop();
+      // L06 row 32: in-flight calls are cut and `running` runs become `interrupted`.
+      void runner.quit();
+      runner.close();
       catalogue.stop();
       m3.close();
       providerNet.close();

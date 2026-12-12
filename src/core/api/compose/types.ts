@@ -87,6 +87,18 @@ export interface CorePorts {
   resourcesDir?: string;
   /** How provider-net reaches vendors (L04 §7). Absent: no proxy, system DNS, no test hooks. */
   network?: CoreNetwork;
+  /**
+   * Test builds only (L28 §5.6, package N): the host's fake model behind `test.fakeModel.*`. The
+   * Core never builds one itself (L28 AC 12); without it the procedures stay stubs.
+   */
+  fakeModel?: FakeModelHost;
+}
+
+/** What a test host offers for `test.fakeModel.load` / `calls` (the model is `testModels`'). */
+export interface FakeModelHost {
+  /** Installs a script for the connection's fake model; throws `rpc.invalid_input` if refused. */
+  load(connectionId: string, script: unknown): { turns: number };
+  calls(connectionId: string): Record<string, unknown>[];
 }
 
 /** The network the host gives provider-net (`compose/provider-net.ts`). */

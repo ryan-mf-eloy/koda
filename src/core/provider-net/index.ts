@@ -142,3 +142,13 @@ export type { ProxyConfig } from './transport';
 export type { TestModelFactory } from './sdk';
 export * from './guarded';
 export type * from './ports';
+export {
+  createStepStream,
+  type StepFinishReason,
+  type StepProviderOptions,
+  type StepStream,
+  type StepStreamDeps,
+  type StepStreamInput,
+  type StepStreamPart,
+  type StepTool,
+} from './stream-step';

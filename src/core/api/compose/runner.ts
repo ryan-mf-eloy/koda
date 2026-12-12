@@ -1,0 +1,313 @@
+import type { ContextModule } from '../../context';
+import { familyOfBrand, resolveAutoCompact } from '../../context';
+import type { CatalogueModule } from '../../catalogue';
+import type { EngineRuns } from '../../engine';
+import { createCallApprovals, createRunDriver, type RunnerPorts } from '../../engine';
+import { noFaults } from '../../kernel/faults';
+import type { ModelPolicyModule } from '../../model-policy';
+import { createStepStream, type ProviderNet } from '../../provider-net';
+import type { Providers } from '../../providers';
+import { createNativeRuntime, createRuntimeRegistry, type RuntimeRegistry } from '../../runtimes';
+import type { Secrets } from '../../secrets';
+import type { Storage } from '../../storage';
+import type { UsageLedger } from '../../usage';
+import type { M3Area } from './m3';
+import type { Late } from './late';
+import { effortMapperOf } from './provider-net';
+import { assemblerPortsOf, resultCache } from './runner-context';
+import { titlesOf } from './runner-title';
+import { cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
+import { machineDenylist } from './guardrails';
+import type { Kernel } from './types';
+import type { FakeModelFacade } from '../routes/recovery';
+
+/**
+ * Step 9 of the M3 breakdown §2.5 (package N): the native runtime over provider-net's step stream
+ * and one-shot, X's assembler with its real ports, T's pipeline with G's decide, A's approvals,
+ * G's taint, A's kill switch and the run scopes, U's UI tools in T's registry, and the run driver
+ * attached to S's scheduler (`attachDriver`). A's call side, in-flight work and egress approvals
+ * are set on the late hooks of `buildM3`.
+ */
+export interface RunnerArea {
+  runtimes: RuntimeRegistry;
+  driver: ReturnType<typeof createRunDriver>;
+  /** Graceful quit (L06 row 32): cut in-flight calls, `running` → `interrupted`. */
+  quit(): Promise<void>;
+  close(): void;
+}
+
+const DEFAULT_LIMITS = { maxSteps: 60, maxRunMinutes: 30 };
+
+export function buildRunner(
+  k: Kernel,
+  deps: {
+    secrets: Secrets;
+    storage: Storage;
+    catalogue: CatalogueModule;
+    providers: Late<Providers>;
+    net: ProviderNet;
+    usage: UsageLedger;
+    context: ContextModule;
+    modelPolicy: ModelPolicyModule;
+    m3: M3Area;
+    engineRuns: EngineRuns;
+  },
+): RunnerArea {
+  const { m3, engineRuns } = deps;
+  const policy = m3.guardrails.policy;
+  const directory = () => deps.providers.get().directory;
+  const stepStream = createStepStream({
+    languageModel: (target) => deps.net.languageModel(target),
+    targets: { target: (modelId) => deps.providers.get().targets.target(modelId) },
+    effort: effortMapperOf(deps.catalogue),
+    usage: { record: (event) => deps.usage.record(event) },
+    clock: k.clock,
+    redactor: deps.secrets.redactor,
+  });
+  const runtime = createNativeRuntime({
+    steps: { stream: (input) => stepStream({ ...input, messages: [...input.messages] }) },
+    oneShot: {
+      oneShot: async (input) => {
+        const out = await deps.net.oneShot({
+          modelId: input.modelId,
+          purpose: input.purpose,
+          system: input.system,
+          prompt: input.prompt,
+          maxOutputTokens: input.maxOutputTokens,
+          signal: input.signal,
+          ...(input.attribution ? { attribution: input.attribution } : {}),
+        });
+        return { text: out.text, usage: out.usage };
+      },
+    },
+  });
+  const results = resultCache();
+  const assembler = deps.context.assembler(
+    assemblerPortsOf(k, {
+      secrets: deps.secrets,
+      storage: deps.storage,
+      providers: deps.providers,
+      policy,
+      tools: m3.tools,
+      results,
+    }),
+  );
+  const ctx = engineRuns.ctx;
+  const pipelineRef: { current?: ReturnType<M3Area['tools']['pipeline']> } = {};
+  const pipeline = () => {
+    if (!pipelineRef.current) throw new Error('pipeline not built');
+    return pipelineRef.current;
+  };
+  const callApprovals = createCallApprovals({
+    ctx,
+    transitions: engineRuns.transitions,
+    approvals: m3.safety.approvals,
+    decide: (input) => policy.guardrails.decide(input),
+    unknown: () => pipeline(),
+    logger: k.logger,
+  });
+  const agentRow = k.db.conn.prepare(
+    'select max_steps_per_run, max_run_minutes, max_output_tokens from agents where id = ?',
+  );
+  const convRow = k.db.conn.prepare(
+    `select c.auto_compact, a.compact_policy, a.max_output_tokens from runs r
+       join conversations c on c.id = r.conversation_id join agents a on a.id = r.agent_id
+      where r.id = ?`,
+  );
+  const ports: RunnerPorts = {
+    runtime,
+    assembler,
+    tools: {
+      async runStep(calls, signal) {
+        const outcomes = await pipeline().runStep(calls, signal);
+        outcomes.forEach((o, i) => {
+          const call = calls[i];
+          if (call) results.set(call.stepId, o.modelResult);
+        });
+        return outcomes;
+      },
+    },
+    limits: m3.safety.limits.loop,
+    budgets: {
+      check(input) {
+        const verdict = m3.safety.budgets.evaluate({
+          rootRunId: input.rootRunId,
+          agentId: input.agentId,
+          modelId: input.modelId,
+          inputTokens: input.inputTokens,
+          maxOutputTokens: input.maxOutputTokens,
+        });
+        if (verdict.kind === 'approval')
+          return { kind: 'ask', details: { rows: [], external: false, global: false } };
+        return verdict.kind === 'hold' ? { kind: 'hold' } : { kind: 'ok' };
+      },
+    },
+    approvals: {
+      raise: (input, tx) =>
+        m3.safety.approvals.raise(
+          {
+            kind: input.kind,
+            runId: input.runId,
+            stepId: null,
+            details: input.details,
+            options: [],
+            reasonCodes: [],
+            messageId: input.messageId,
+          },
+          tx,
+        ),
+      supersede: (runId, tx) => m3.safety.approvals.supersede(runId, tx),
+      cancelInputs: (runId, tx) => void m3.toolInputs.inputs.cancelForRun(runId, tx),
+    },
+    agents: {
+      forRun({ agentId }) {
+        const row = agentRow.get(agentId) as
+          | { max_steps_per_run: number; max_run_minutes: number; max_output_tokens: number | null }
+          | undefined;
+        return {
+          maxSteps: row?.max_steps_per_run ?? DEFAULT_LIMITS.maxSteps,
+          maxRunMinutes: row?.max_run_minutes ?? DEFAULT_LIMITS.maxRunMinutes,
+          maxOutputTokens: row?.max_output_tokens ?? null,
+        };
+      },
+    },
+    context: {
+      reported(input) {
+        const model = directory().model(input.modelId);
+        if (!model) return;
+        const brand = directory().connection(model.connectionId)?.brand ?? 'custom';
+        const row = convRow.get(input.runId) as
+          | { auto_compact: string; compact_policy: string; max_output_tokens: number | null }
+          | undefined;
+        try {
+          deps.context.accounting.recordReported({
+            sessionId: input.sessionId,
+            assembled: input.assembled,
+            modelSlug: model.slug,
+            family: familyOfBrand(brand),
+            modelId: input.modelId,
+            limit: {
+              profile: model.profile,
+              agentMaxOutputTokens: row?.max_output_tokens ?? null,
+            },
+            autoCompact: resolveAutoCompact(
+              (row?.auto_compact ?? 'inherit') as Parameters<typeof resolveAutoCompact>[0],
+              row?.compact_policy === 'off' ? 'off' : 'auto',
+            ),
+            reported: input.usage,
+            asOfSeq: engineRuns.log.lastSeq(input.sessionId),
+          });
+        } catch (error) {
+          k.logger.warn('context snapshot not recorded', { error });
+        }
+      },
+    },
+    killSwitch: m3.safety.killSwitch,
+    commits: { onCommit: (listener) => k.bus.on('feed.appended', listener) },
+    titles: titlesOf(k, {
+      runtime,
+      policy: deps.modelPolicy.policy,
+      killSwitch: m3.safety.killSwitch,
+    }),
+    retries: { takeGrants: (runId) => callApprovals.takeGrants(runId) },
+  };
+  const driver = createRunDriver({
+    ctx,
+    transitions: engineRuns.transitions,
+    writer: engineRuns.writer,
+    ports,
+    logger: k.logger.child({ module: 'runner' }),
+  });
+  pipelineRef.current = m3.tools.pipeline({
+    log: driver.toolLog,
+    guardrails: {
+      decide: (input) => callApprovals.decide(input),
+      // G has no shell-line classifier port yet: every line is `execute` (asks, never widens).
+      shellClasses: () => ['execute'],
+    },
+    approvals: callApprovals.tool,
+    taint: {
+      recordUntrusted: (tx, input) =>
+        policy.taint.raise(input.sessionId, 'tainted', input.source, tx),
+      fileTainted: (realPath, sha256) => policy.taint.fileMarked(realPath, null, sha256),
+    },
+    killSwitch: m3.safety.killSwitch,
+    scopes: toolScopesOf(k, { m3, denylist: machineDenylist(k) }),
+    faults: noFaults,
+    random: cryptoRandom,
+  });
+  registerUiTools(k, {
+    m3,
+    tools: m3.tools,
+    policy,
+    engineRuns: { set: () => undefined, get: () => engineRuns, isSet: () => true },
+    ui: {
+      messageOf: (runId) => driver.messageOf(runId),
+      appendBlock: (messageId, block) => engineRuns.writer.appendBlock(messageId, block),
+      updateBlock: (messageId, index, block) =>
+        engineRuns.writer.updateBlock(messageId, index, block, 'system'),
+    },
+  });
+  // A's late hooks (`buildM3`): the call side, in-flight work and egress approvals.
+  m3.runner.calls.set(callApprovals.calls);
+  m3.runner.abortAll.set(() => driver.abortAll('kill'));
+  m3.runner.egress.set({
+    raise(input) {
+      const stepId =
+        input.stepId ??
+        (k.db.conn
+          .prepare(
+            "select id from steps where run_id = ? and kind = 'tool' and status = 'running' order by ord desc limit 1",
+          )
+          .pluck()
+          .get(input.runId) as string | undefined) ??
+        null;
+      try {
+        k.db.write((tx) =>
+          m3.safety.approvals.raise(
+            {
+              kind: 'egress',
+              runId: input.runId,
+              stepId,
+              details: {
+                rows: [{ labelKey: 'guardrails.detail.target', value: input.host }],
+                external: false,
+                global: false,
+              },
+              options: [],
+              reasonCodes: [],
+              target: input.host,
+            },
+            tx,
+          ),
+        );
+      } catch (error) {
+        k.logger.warn('egress approval not raised', { error });
+      }
+    },
+  });
+  engineRuns.attachDriver(driver);
+  return {
+    runtimes: createRuntimeRegistry(runtime),
+    driver,
+    quit: () => driver.quit(),
+    close() {
+      driver.close();
+      runtime.dispose();
+    },
+  };
+}
+
+/** `test.fakeModel.*` (L28 §5.6) over the host's fake model; the script is the host's to parse. */
+export function fakeModelFacade(
+  feed: { head(): number },
+  host: NonNullable<Kernel['ports']['fakeModel']>,
+): FakeModelFacade {
+  return {
+    load: (connectionId, script) => ({
+      value: host.load(connectionId, script),
+      changeSeq: feed.head(),
+    }),
+    calls: (connectionId) => ({ calls: host.calls(connectionId) }),
+  };
+}

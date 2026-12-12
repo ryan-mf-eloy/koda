@@ -1,0 +1,196 @@
+import { randomBytes } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
+import type { GuardrailsPolicy } from '../../guardrails';
+import {
+  askUserTool,
+  defineTool,
+  reactTool,
+  requestDecisionTool,
+  updatePlanTool,
+  type AnyToolSpec,
+  type NativeToolSpec,
+  type ToolCtx,
+  type ToolScopes,
+  type ToolsModule,
+} from '../../tools';
+import type { BlockHandle } from '../../tools';
+
+/** U's call context (`tools/ui/spec.ts`), shadowed by T's `ToolCtx` in the module index. */
+type UiToolCtx = Parameters<NativeToolSpec<unknown, unknown>['execute']>[1];
+import { createLocalWorkspace, isWithin, rootsGuard } from '../../workspace';
+import type { M3Area } from './m3';
+import { sessionLogSink } from './m3-wiring';
+import type { Late } from './late';
+import type { EngineRuns } from '../../engine';
+import type { Kernel } from './types';
+
+/**
+ * The tool side of the run driver (M3 breakdown §2.5 step 9): the run scopes T's pipeline reads
+ * (working root, run temp dir, a `LocalWorkspace` over P's spawner and G's denylist), and U's UI
+ * tools registered in T's registry with the call context only the runner can give them (root run,
+ * conversation, `unattended`, taint, blocks in the run's current message).
+ */
+
+/** Crypto-backed `RandomSource` for envelope ids and temp names (L08 AC 5: fresh per call). */
+export const cryptoRandom = () => randomBytes(4).readUInt32BE(0) / 0x1_0000_0000;
+
+export function toolScopesOf(
+  k: Kernel,
+  deps: { m3: M3Area; denylist: () => string[] },
+): ToolScopes {
+  const outputDir = k.db.conn.prepare('select output_dir from agents where id = ?').pluck();
+  let n = 0;
+  return {
+    forRun(runId, _sessionId, agentId) {
+      const root = (outputDir.get(agentId) as string | undefined) ?? join(k.config.dataDir, 'work');
+      const tempDir = join(k.config.dataDir, 'tmp', 'runs', runId);
+      mkdirSync(root, { recursive: true, mode: 0o700 });
+      mkdirSync(tempDir, { recursive: true, mode: 0o700 });
+      const workspace = createLocalWorkspace({
+        guard: rootsGuard({
+          readRoots: [root, tempDir],
+          writeRoots: [root, tempDir],
+          denylist: deps.denylist(),
+        }),
+        clock: k.clock,
+        token: () => `${randomBytes(4).toString('hex')}${(n += 1).toString(16)}`,
+        trashDir: join(k.config.dataDir, 'trash'),
+        sandbox: deps.m3.procs.sandbox.status(),
+        spawner: deps.m3.streamingSpawner,
+      });
+      return Promise.resolve({
+        workingRoot: root,
+        tempDir,
+        hostId: null,
+        workspace,
+        async resolvePath(path) {
+          const real = await workspace.realpath(isAbsolute(path) ? path : join(root, path));
+          return { real, inRoots: isWithin(real, root) || isWithin(real, tempDir) };
+        },
+      });
+    },
+  };
+}
+
+/** What a U tool learns about its call that T's `ToolCtx` does not carry. */
+export interface UiCallContext {
+  /** The run's current agent message (the driver's). */
+  messageOf(runId: string): string | null;
+  appendBlock(messageId: string, block: MessageBlockEntity): number;
+  updateBlock(messageId: string, index: number, block: MessageBlockEntity): void;
+}
+
+/** U's `NativeToolSpec` as T's registry holds it (types erased by `defineTool`). */
+function adapt<I, O>(
+  k: Kernel,
+  spec: NativeToolSpec<I, O>,
+  deps: { policy: GuardrailsPolicy; ui: UiCallContext },
+): AnyToolSpec {
+  const runRow = k.db.conn.prepare(
+    'select root_run_id, conversation_id, unattended, host_id from runs where id = ?',
+  );
+  const plans = new Map<string, number>();
+  const dynamic = typeof spec.classes === 'function' ? spec.classes : null;
+  const fixed = typeof spec.classes === 'function' ? [] : spec.classes;
+  return defineTool<I, O>({
+    name: spec.name,
+    group: spec.group,
+    origin: 'native',
+    description: spec.description,
+    input: spec.input,
+    classes: dynamic ? (input: I) => Promise.resolve(dynamic(input)) : fixed,
+    ...(dynamic ? { listedClasses: ['read', 'write', 'network'] as const } : {}),
+    taints: spec.taints,
+    // Agent inputs have no tool timeout (they expire per L09 §5.8.1): the longest the pipeline allows.
+    timeout: spec.timeout ?? { defaultMs: 25 * 3_600_000, maxMs: 25 * 3_600_000 },
+    maxResultTokens: spec.maxResultTokens,
+    concurrency: spec.concurrency,
+    deferred: spec.deferred,
+    view: spec.view,
+    available: (ctx) =>
+      spec.available({
+        taint: ctx.tainted ? 'tainted' : deps.policy.taint.state(ctx.sessionId),
+        model: { webSearch: false, vision: false },
+        local: true,
+      }),
+    async execute(input, ctx: ToolCtx) {
+      const row = runRow.get(ctx.runId) as
+        | {
+            root_run_id: string | null;
+            conversation_id: string;
+            unattended: number;
+            host_id: string | null;
+          }
+        | undefined;
+      const showBlock = (
+        block: MessageBlockEntity,
+        options?: { replace?: 'plan' },
+      ): BlockHandle => {
+        const messageId = deps.ui.messageOf(ctx.runId);
+        if (!messageId) throw new Error('no open message');
+        const planIndex = options?.replace === 'plan' ? plans.get(ctx.runId) : undefined;
+        let index: number;
+        if (planIndex === undefined) {
+          index = deps.ui.appendBlock(messageId, block);
+          if (options?.replace === 'plan') plans.set(ctx.runId, index);
+        } else {
+          index = planIndex;
+          deps.ui.updateBlock(messageId, index, block);
+        }
+        return { index, update: (next) => deps.ui.updateBlock(messageId, index, next) };
+      };
+      const uiCtx: UiToolCtx = {
+        runId: ctx.runId,
+        rootRunId: row?.root_run_id ?? ctx.runId,
+        stepId: ctx.stepId,
+        sessionId: ctx.sessionId,
+        conversationId: row?.conversation_id ?? '',
+        agentId: ctx.agentId,
+        unattended: row?.unattended === 1,
+        local: (row?.host_id ?? null) === null,
+        taint: deps.policy.taint.state(ctx.sessionId),
+        signal: ctx.signal,
+        showBlock,
+      };
+      const result = await spec.execute(input, uiCtx);
+      return {
+        output: result.output,
+        ...(result.untrusted ? { untrusted: result.untrusted } : {}),
+      };
+    },
+  });
+}
+
+/** Registers U's UI tools (L08 §5.10 UI group) and re-syncs the definitions (L08 AC 1). */
+export function registerUiTools(
+  k: Kernel,
+  deps: {
+    m3: M3Area;
+    tools: ToolsModule;
+    policy: GuardrailsPolicy;
+    engineRuns: Late<EngineRuns>;
+    ui: UiCallContext;
+  },
+): void {
+  const inputs = { db: k.db, inputs: deps.m3.toolInputs.inputs };
+  const specs = [
+    adapt(k, askUserTool(inputs), deps),
+    adapt(k, requestDecisionTool(inputs), deps),
+    adapt(k, updatePlanTool(), deps),
+    adapt(
+      k,
+      reactTool({
+        db: k.db,
+        events: sessionLogSink(deps.engineRuns),
+        messages: deps.m3.messages,
+      }),
+      deps,
+    ),
+  ];
+  for (const spec of specs) {
+    if (!deps.tools.registry.spec(spec.name)) deps.tools.registry.register(spec);
+  }
+  deps.tools.registry.sync();
+}
