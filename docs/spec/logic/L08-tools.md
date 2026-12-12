@@ -461,15 +461,15 @@ marks the session tainted (L09 §5.15).
 
 What taints:
 
-| Source                                                                      | Taints                                                                                                                                                                                         |
-| --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| web, browser, MCP, integrations, forge reads, CI logs                       | always                                                                                                                                                                                         |
-| `computer` observations (`screenshot`, `zoom`)                              | always: a desktop screenshot can show any third-party page or message; source `{ kind: 'computer', ref: cus_… }` (L09 §5.15; integrations6#3)                                                  |
-| `shell` (foreground or job)                                                 | when the egress proxy saw a connection from its process group (L09 §5.11), or it ran without an active sandbox (L09 §5.10)                                                                     |
-| `read_tool_output`, `job_output`                                            | when the source call or job was `untrusted`: the page is re-wrapped with the source's `source`/`origin`                                                                                        |
-| `knowledge_search`                                                          | per snippet: items of origin `url`, `git` (remote or local-path repos) or `connector`, or with `force_taint`, and chunks of files carrying a matching `tainted_files` mark (L13; R11; work5#3) |
-| `read_file`                                                                 | files outside every scope root; files with a matching `tainted_files` mark (L09 §5.15)                                                                                                         |
-| `web_fetch` of a loopback port owned by the session's own shell job (§5.10) | no                                                                                                                                                                                             |
+| Source                                                                      | Taints                                                                                                                                                                                                                   |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| web, browser, MCP, integrations, forge reads, CI logs                       | always                                                                                                                                                                                                                   |
+| `computer` observations (`screenshot`, `zoom`)                              | always: a desktop screenshot can show any third-party page or message; source `{ kind: 'computer', ref: cus_… }` (L09 §5.15; integrations6#3)                                                                            |
+| `shell` (foreground or job)                                                 | when the egress proxy saw a connection from its process group (L09 §5.11; the session is tainted as the command ends, so it is never restricted by its own connections), or it ran without an active sandbox (L09 §5.10) |
+| `read_tool_output`, `job_output`                                            | when the source call or job was `untrusted`: the page is re-wrapped with the source's `source`/`origin`                                                                                                                  |
+| `knowledge_search`                                                          | per snippet: items of origin `url`, `git` (remote or local-path repos) or `connector`, or with `force_taint`, and chunks of files carrying a matching `tainted_files` mark (L13; R11; work5#3)                           |
+| `read_file`                                                                 | files outside every scope root; files with a matching `tainted_files` mark (L09 §5.15)                                                                                                                                   |
+| `web_fetch` of a loopback port owned by the session's own shell job (§5.10) | no                                                                                                                                                                                                                       |
 
 Knowledge snippets that do not taint (the user's own files and folders) and attachments are still
 wrapped as untrusted content and set the session's `exposed` state (L09 §4.3). File reads inside
@@ -489,7 +489,8 @@ roots and uploads are otherwise not wrapped.
 | browser action                               | 30 s                             | 120 s                  |
 | ask_user / request_decision / request_secret | no tool timeout; expiry per §5.9 | —                      |
 
-On timeout: SIGTERM to the process group (Windows: terminate the Job Object), 5 s grace, SIGKILL;
+On timeout: SIGTERM to the process group (Windows: terminate the Job Object), then SIGKILL to every
+member still alive after 3 s (L06 AC 9's grace), also when the leader has already exited;
 the call ends per §4.1: process set → `cancelled` with `tool.terminated` and the output so far;
 remote-effect set → `unknown`; others → `failed` with `tool.timeout` and the output so far (plus the
 "may still be running remotely" notice for an `execute`-class call outside the process set).
