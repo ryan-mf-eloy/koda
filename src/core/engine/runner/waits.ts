@@ -31,6 +31,8 @@ export function createWaits(deps: {
   ports: RunnerPorts;
   watch: RunWatch;
   statusOf(runId: string): string;
+  /** The run's open agent message, opened now when there is none. */
+  messageFor(st: Driving, run: RunFacts): string;
 }) {
   const { ctx, transitions, ports, watch, statusOf } = deps;
   const approvalAnswer = ctx.db.conn.prepare('select state, answer from approvals where id = ?');
@@ -83,9 +85,10 @@ export function createWaits(deps: {
     kind: 'limit' | 'budget',
     event: 'limit_reached' | 'budget_run',
   ): Promise<'granted' | 'denied' | 'left'> {
+    const messageId = deps.messageFor(st, run);
     const approvalId = ctx.db.write((tx) => {
       const raised = ports.approvals.raise(
-        { kind, runId: run.runId, details: NO_DETAILS, messageId: st.messageId },
+        { kind, runId: run.runId, details: NO_DETAILS, messageId },
         tx,
       );
       transitions.apply(run.runId, event, 'system', {}, tx);

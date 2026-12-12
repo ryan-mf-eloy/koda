@@ -56,6 +56,12 @@ export interface RunnerArea {
 }
 
 const DEFAULT_LIMITS = { maxSteps: 60, maxRunMinutes: 30 };
+/** Failures that mean the provider was not reached (L04 §6): the `offline` probe failed. */
+const UNREACHABLE: ReadonlySet<string> = new Set([
+  'provider.unreachable',
+  'provider.local_unreachable',
+  'provider.timeout',
+]);
 
 export function buildRunner(
   k: Kernel,
@@ -156,12 +162,26 @@ export function buildRunner(
   const sessionOfRun = k.db.conn.prepare('select session_id from runs where id = ?').pluck();
   const egressAsks = egressCollector();
   // L06 §4.2 hold conditions, row 29 and row 27's reset (adv-m3 engine #5).
+  const modelOfRun = k.db.conn.prepare('select model_id from runs where id = ?').pluck();
   const holds = wireRunHolds(k, {
     m3,
     engineRuns,
     secrets: deps.secrets,
     storage: deps.storage,
     providers: deps.providers,
+    // §4.2 `offline` (adv-m3 r2 N4): the connection's model list answers. Only a failure to reach
+    // the provider counts as offline; any answer (an error status included) is reachable.
+    async reachable(runId) {
+      const modelId = modelOfRun.get(runId) as string | undefined;
+      if (modelId === undefined || !deps.providers.isSet()) return true;
+      try {
+        const target = await deps.providers.get().targets.target(modelId);
+        await deps.net.listModels(target.connection, target.credential);
+        return true;
+      } catch (error) {
+        return !(isKodaError(error) && UNREACHABLE.has(error.code));
+      }
+    },
   });
   const ports: RunnerPorts = {
     usageReset: holds.usageReset,

@@ -591,10 +591,18 @@ states, and the event that clears it (core#21):
 
 **How M3 evaluates the conditions** (adv-m3 engine #5). The scheduler reads a hold probe at
 dispatch and on every pass (§5.4): L02's disk state `critical` → `storage`; a vault that is not
-unlocked while the run's connection's default credential is a vault secret → `credentials`; a run held `offline`
-stays so until 60 s after `held_since`, and the next pass then lets it try again (the attempt is
-the probe of the table above: it holds the run again if the provider is still unreachable).
-Mid-run (row 31) a failure `vault.locked` holds `credentials`, `provider.unreachable` and
+unlocked while the run's connection's default credential is a vault secret → `credentials`.
+A condition hold (`offline`, `storage`, `credentials`) whose condition that probe cannot see (a
+mid-run `storage.disk_full` before the disk guard reads `critical`, a `vault.locked` of another
+credential, an unreachable provider) keeps its run held for a minimum dwell (`offline` 60 s,
+`storage` and `credentials` 30 s) that doubles with each hold of the same reason since the run's
+last completed model step, up to 30 min; only then does the run try again, so a condition that
+persists never loops (adv-m3 r2 N4). An `offline` run past its dwell is not dispatched to find
+out: the provider is probed (its model list: no model call, no ledger row, nothing written to the
+run) and the hold clears only once the provider answers; a failed probe waits the next, longer
+dwell. A drive that ends before its first model step writes no agent message: the run's message
+opens with its first model step (or a card of the run's own, a `limit` approval), so a retry
+that holds again adds no empty message. Mid-run (row 31) a failure `vault.locked` holds `credentials`, `provider.unreachable` and
 `provider.local_unreachable` hold `offline`, `storage.disk_full` holds `storage`. Row 27 stores as
 `hold_until` the provider's own reset hint (`retry-after` of the last attempt), else L04
 `limitResetAt` of the connection's default credential, else null; a pass at or after a known

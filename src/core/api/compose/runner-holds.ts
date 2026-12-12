@@ -8,14 +8,18 @@ import type { Late } from './late';
 import type { Kernel } from './types';
 
 /**
- * The hold conditions of L06 §4.2 that other modules own, wired onto S (adv-m3 engine #5):
+ * The hold conditions of L06 §4.2 that other modules own, wired onto S (adv-m3 engine #5, r2 N4):
  *
  * - the `HoldProbe` the scheduler reads at dispatch and on every pass: L02's disk state
  *   `critical` → `storage`; a vault that is not unlocked while the run's connection's default
  *   credential is a vault secret → `credentials` (clears on unlock; a local server's credential
- *   has no secret and needs no vault); a run held `offline` stays so for 60 s after it was held,
- *   then the next pass lets it try again (§4.2 "a probe succeeds (every 60 s)": the retry is the
- *   probe);
+ *   has no secret and needs no vault);
+ * - a condition hold (`offline`, `storage`, `credentials`) whose condition the probe above cannot
+ *   see keeps its run held for a dwell that doubles with each hold of the same reason since the
+ *   run's last completed model step (`holdDwell`), so a condition that persists never loops.
+ *   Past its dwell an `offline` run is not dispatched to find out: the provider is probed (its
+ *   model list, no ledger row, nothing written) and the hold clears only once it answers; a
+ *   failed probe waits another, longer dwell;
  * - row 29: after every committed `budget.changed` (a limit raised, a budget disabled, the period
  *   rollover), each `held(budget)` run whose agent-day and workspace-month budgets no longer hold
  *   it returns to `queued` in place;
@@ -23,8 +27,25 @@ import type { Kernel } from './types';
  *   connection's default credential.
  */
 
-/** §4.2: how long an `offline` hold waits before the run tries again. */
-export const OFFLINE_RETRY_MS = 60_000;
+/** §4.2: the first dwell of a condition hold, by reason; each repeat doubles it. */
+export const HOLD_DWELL_MS: Readonly<Record<string, number>> = {
+  offline: 60_000,
+  storage: 30_000,
+  credentials: 30_000,
+};
+/** The longest dwell between two attempts (or probes) of a condition hold. */
+export const MAX_HOLD_DWELL_MS = 30 * 60_000;
+/** §4.2 "a probe succeeds (every 60 s)": the first `offline` probe. */
+export const OFFLINE_RETRY_MS = HOLD_DWELL_MS['offline'] ?? 60_000;
+
+/** The dwell before the `n`th attempt (1-based) of a condition hold. */
+export function holdDwell(reason: string, n: number): number {
+  const base = HOLD_DWELL_MS[reason] ?? 0;
+  return Math.min(base * 2 ** Math.max(0, Math.min(n - 1, 20)), MAX_HOLD_DWELL_MS);
+}
+
+/** Runs whose condition-hold backoff is remembered (oldest dropped). */
+const MAX_TRACKED = 1_024;
 
 export interface RunHolds {
   usageReset: { resetAt(runId: string): number | null };
@@ -39,6 +60,8 @@ export function wireRunHolds(
     secrets: Secrets;
     storage: Pick<Storage, 'diskGuard'>;
     providers: Late<Providers>;
+    /** The run's provider answers (reachable); never dispatches the run, writes nothing. */
+    reachable(runId: string): Promise<boolean>;
   },
 ): RunHolds {
   const held = k.db.conn.prepare('select status, hold_reason, held_since from runs where id = ?');
@@ -57,6 +80,71 @@ export function wireRunHolds(
     return (deps.providers.get().directory.credential(credential)?.secret ?? null) !== null;
   };
 
+  /** A run's condition-hold backoff: the attempt number and the next probe or attempt time. */
+  interface Backoff {
+    reason: string;
+    heldSince: number;
+    attempt: number;
+    nextAt: number;
+    probe: 'idle' | 'probing' | 'answered';
+  }
+  const backoff = new Map<string, Backoff>();
+  const modelStepSince = k.db.conn
+    .prepare(
+      `select 1 from steps where run_id = ? and kind = 'model' and status = 'done'
+          and ended_at >= ? limit 1`,
+    )
+    .pluck();
+  /** The run's backoff for its current hold; a new hold of the same reason is the next attempt. */
+  const track = (runId: string, reason: string, heldSince: number): Backoff => {
+    const known = backoff.get(runId);
+    if (known && known.reason === reason && known.heldSince === heldSince) return known;
+    const again =
+      known !== undefined &&
+      known.reason === reason &&
+      modelStepSince.get(runId, known.heldSince) === undefined;
+    const attempt = again ? known.attempt + 1 : 1;
+    const next: Backoff = {
+      reason,
+      heldSince,
+      attempt,
+      nextAt: heldSince + holdDwell(reason, attempt),
+      probe: 'idle',
+    };
+    backoff.delete(runId);
+    backoff.set(runId, next);
+    while (backoff.size > MAX_TRACKED) {
+      const oldest = backoff.keys().next();
+      if (oldest.done) break;
+      backoff.delete(oldest.value);
+    }
+    return next;
+  };
+  /** An `offline` run past its dwell: probe the provider; clear only once it answers. */
+  const probeOffline = (runId: string, entry: Backoff): HoldReason | null => {
+    if (entry.probe === 'answered') return null;
+    if (entry.probe === 'probing') return 'offline';
+    entry.probe = 'probing';
+    void deps.reachable(runId).then(
+      (ok) => {
+        if (backoff.get(runId) !== entry) return;
+        if (ok) {
+          entry.probe = 'answered';
+          deps.engineRuns.scheduler.poke();
+          return;
+        }
+        entry.attempt += 1;
+        entry.nextAt = k.clock.now() + holdDwell('offline', entry.attempt);
+        entry.probe = 'idle';
+      },
+      () => {
+        entry.probe = 'idle';
+        entry.nextAt = k.clock.now() + holdDwell('offline', entry.attempt);
+      },
+    );
+    return 'offline';
+  };
+
   deps.engineRuns.attachHolds({
     blocking(run): HoldReason | null {
       if (deps.storage.diskGuard.state() === 'critical') return 'storage';
@@ -65,15 +153,13 @@ export function wireRunHolds(
       }
       const row = held.get(run.id) as
         { status: string; hold_reason: string | null; held_since: number | null } | undefined;
-      if (
-        row?.status === 'held' &&
-        row.hold_reason === 'offline' &&
-        row.held_since !== null &&
-        k.clock.now() - row.held_since < OFFLINE_RETRY_MS
-      ) {
-        return 'offline';
+      const reason = row?.hold_reason ?? '';
+      if (row?.status !== 'held' || row.held_since === null || !(reason in HOLD_DWELL_MS)) {
+        return null;
       }
-      return null;
+      const entry = track(run.id, reason, row.held_since);
+      if (k.clock.now() < entry.nextAt) return reason as HoldReason;
+      return reason === 'offline' ? probeOffline(run.id, entry) : null;
     },
   });
 

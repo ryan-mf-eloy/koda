@@ -10,6 +10,7 @@ import {
   defaultRoutes,
   startFakeProviderServer,
   type FakeProviderServer,
+  type FakeRoute,
 } from '../../../../test/fake-provider-http';
 import { tempDir } from '../../kernel/testing';
 import {
@@ -31,8 +32,12 @@ const PASS = 'runner adversarial pass phrase';
 const DAY = 24 * 60 * 60_000;
 
 let server: FakeProviderServer;
+/** While set, the provider's model list resets the connection (the `offline` probe fails). */
+let providerDown = false;
+const downRoute: FakeRoute = (r) =>
+  providerDown && r.method === 'GET' ? { reset: true } : undefined;
 beforeAll(async () => {
-  server = await startFakeProviderServer([...defaultRoutes]);
+  server = await startFakeProviderServer([downRoute, ...defaultRoutes]);
 });
 afterAll(() => server.close());
 
@@ -700,5 +705,124 @@ describe(
       expect(callRows(h, runId, 'fixture_write').map((c) => c.status)).toEqual(['done', 'done']);
       expect(agentText(h, runId)).toContain('Two writes.');
     });
+  },
+);
+
+/** Rows the run has written: its steps, agent messages, session events and ledger rows. */
+function rowsOf(h: Harness, runId: string) {
+  const n = (sql: string) => h.core.db.conn.prepare(sql).pluck().get(runId) as number;
+  return {
+    steps: n('select count(*) from steps where run_id = ?'),
+    messages: n("select count(*) from messages where run_id = ? and author_kind = 'agent'"),
+    events: n('select count(*) from session_events where run_id = ?'),
+    ledger: n('select count(*) from usage_events where run_id = ?'),
+    holds: n(
+      `select count(*) from session_events where run_id = ? and type = 'run.state_changed'
+          and json_extract(payload, '$.to') = 'held'`,
+    ),
+  };
+}
+
+/** Moves the fake clock `ms` in steps of `step`, letting real I/O (the probe) settle in between. */
+async function pass(h: Harness, ms: number, step = 60_000) {
+  for (let t = 0; t < ms; t += step) {
+    h.clock.advance(step);
+    for (let i = 0; i < 40; i += 1) await new Promise((r) => setImmediate(r));
+  }
+}
+
+const HOUR = 60 * 60_000;
+const network = { error: { kind: 'network' as const } };
+
+describe(
+  'adv-m3 r2 N4: condition holds neither spin nor grow the transcript (§4.2)',
+  { timeout: 60_000 },
+  () => {
+    it('offline for 8 hours: the provider is probed without dispatching the run; nothing is written', async () => {
+      const h = await open(
+        { turns: [network, network, network, turn([{ text: 'Back.' }])] },
+        'ask',
+      );
+      const runId = await h.send('hello');
+      await until(h, runId, 'held');
+      const before = rowsOf(h, runId);
+      const probes = () => server.requests.filter((r) => r.method === 'GET').length;
+      const probesBefore = probes();
+      providerDown = true;
+      try {
+        await pass(h, 8 * HOUR);
+      } finally {
+        providerDown = false;
+      }
+      expect(h.status(runId)).toBe('held');
+      expect(rowsOf(h, runId)).toEqual(before);
+      // 60 s, then doubling to 30 min: about twenty probes in 8 hours, not 480.
+      const asked = probes() - probesBefore;
+      expect(asked).toBeGreaterThan(0);
+      expect(asked).toBeLessThanOrEqual(24);
+      // Back online: the next probe answers and the run goes on.
+      await pass(h, 30 * 60_000);
+      await until(h, runId, 'completed');
+      expect(agentText(h, runId)).toContain('Back.');
+    });
+
+    it('a provider that answers its probe but keeps failing the call is tried a bounded number of times in 8 hours', async () => {
+      const h = await open({ turns: Array.from({ length: 600 }, () => network) }, 'ask');
+      // Neither loop limit stops the run first (the wall clock runs during each try).
+      h.core.db.conn
+        .prepare('update agents set max_run_minutes = 240, max_steps_per_run = 500 where id = ?')
+        .run(h.agent.id);
+      const runId = await h.send('hello');
+      await until(h, runId, 'held');
+      await pass(h, 8 * HOUR);
+      const rows = rowsOf(h, runId);
+      expect(h.status(runId)).toBe('held');
+      // Each try doubles the dwell (60 s up to 30 min): ~20 tries, not 480.
+      expect(rows.holds).toBeLessThanOrEqual(24);
+      expect(rows.steps).toBeLessThanOrEqual(24);
+      expect(rows.messages).toBeLessThanOrEqual(24);
+    });
+
+    for (const reason of ['storage', 'credentials'] as const) {
+      it(`a ${reason} hold the probe cannot see dwells before the run tries again (no loop)`, async () => {
+        const h = await open(
+          {
+            turns: [
+              turn([
+                call('request_decision', {
+                  title: 'Go on?',
+                  options: [
+                    { id: 'yes', label: 'Yes' },
+                    { id: 'no', label: 'No' },
+                  ],
+                }),
+              ]),
+              turn([{ text: 'First done.' }], { toolResultFor: 'request_decision' }),
+              turn([{ text: `After ${reason}.` }], { lastUserIncludes: 'second' }),
+            ],
+          },
+          'ask',
+        );
+        const first = await h.send('first');
+        await expect.poll(() => h.status(first), POLL).toBe('waiting_input');
+        const second = await h.send('second');
+        // Row 31 left the run held while the disk guard and the vault look fine.
+        h.core.db.conn
+          .prepare("update runs set status = 'held', hold_reason = ?, held_since = ? where id = ?")
+          .run(reason, h.clock.now(), second);
+        const requestId = h.core.db.conn
+          .prepare("select id from agent_inputs where run_id = ? and state = 'pending'")
+          .pluck()
+          .get(first) as string;
+        await h.client.toolInputs.answer({ requestId, optionId: 'yes' });
+        await expect.poll(() => h.status(first), POLL).toBe('completed');
+        await pass(h, 25_000, 1_000);
+        expect(h.status(second)).toBe('held');
+        expect(rowsOf(h, second).steps).toBe(0);
+        await pass(h, 10_000, 1_000);
+        await until(h, second, 'completed');
+        expect(agentText(h, second)).toContain(`After ${reason}.`);
+      });
+    }
   },
 );

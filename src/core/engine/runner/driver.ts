@@ -115,7 +115,15 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     supersedeRequests(runId);
   };
 
-  const waits = createWaits({ ctx, transitions, ports, watch, statusOf });
+  const waits = createWaits({
+    ctx,
+    transitions,
+    ports,
+    watch,
+    statusOf,
+    // A card of the run's own (a `limit` approval) is shown in the run's message (r2 N4).
+    messageFor: (st, run) => st.messageId ?? newMessage(st, run),
+  });
   const { askEgress, awaitAnswers, limitsAllow, park } = waits;
 
   /**
@@ -143,7 +151,8 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
   };
 
   async function loop(st: Driving, run: RunFacts) {
-    newMessage(st, run);
+    // The run's agent message opens with its first model step (or a card of the run's own), never
+    // for a drive that ends before one: a held run tried again writes no empty message (r2 N4).
     // Row 13: a Retry that allowed an expired call runs it now, then the model sees its result.
     const granted = ports.retries?.takeGrants(run.runId) ?? [];
     if (granted.length > 0) await ports.tools.runStep(granted, st.ctl.signal);
@@ -160,8 +169,8 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       }
       if (st.steered) {
         st.steered = false;
+        // The next model step opens the run's next message.
         finishMessage(st, 'steered');
-        newMessage(st, run);
       }
       const allowed = await limitsAllow(st, run, ports.limits.step(run.runId));
       if (allowed === 'again') continue;
