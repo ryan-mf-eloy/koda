@@ -130,6 +130,28 @@ for (const leg of LEGS) {
       expect(stopped.value).toEqual({ ok: true });
     });
 
+    it('sessions.events: the first item is a live snapshot; streams.ack takes its { sessionId, seq }', async (ctx) => {
+      if (!inScope('conversations.list', 'sessions.events', 'streams.ack')) ctx.skip();
+      const conversationId = await dm();
+      const streamId = 'contract-events-01';
+      const events = await client().sessions.events({ conversationId, streamId });
+      try {
+        const first = await events.next();
+        if (first.done) throw new Error('the stream ended at once');
+        const item = first.value;
+        if (item.kind !== 'live.snapshot') throw new Error('expected a live snapshot');
+        expect((await client().streams.ack({ streamId, cursor: item.asOf })).value.ok).toBe(true);
+        if (leg.name === 'real') {
+          // A cursor that is not a session cursor is refused (L06 §5.2 item 10).
+          expect(await codeOf(client().streams.ack({ streamId, cursor: 7 }))).toBe(
+            'rpc.invalid_input',
+          );
+        }
+      } finally {
+        await events.return(undefined);
+      }
+    });
+
     it('unknown ids fail with their catalogued codes', async (ctx) => {
       if (!inScope('runs.get', 'messages.versions')) ctx.skip();
       expect(await codeOf(client().runs.get({ id: UNKNOWN_RUN }))).toBe('run.not_found');

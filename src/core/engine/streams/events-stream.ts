@@ -10,6 +10,7 @@ import type { EngineCtx } from '../runs/context';
 import { liveFactsOf } from '../runs/live';
 import { NON_TERMINAL_SQL, type RunRow } from '../runs/rows';
 import { activeSession, ensureActive, readSession } from '../sessions/sessions';
+import { createCursorPositions } from './cursor-positions';
 import type { LiveItem } from './hub';
 import { Waker } from '../../kernel';
 
@@ -21,13 +22,16 @@ import { Waker } from '../../kernel';
  * `session.switched`, then the active session from seq 0. A cursor beyond `last_seq` (restored
  * data) gets `resync`. When the subscriber's credit is spent it gets `lagged { resumeAfter }` and
  * the stream ends (L01 §5.7); resubscribing with `after: resumeAfter` continues exactly. A
- * `heartbeat` follows 15 s without items.
+ * `heartbeat` follows 15 s without items. Items count against the credit at growing positions;
+ * `streams.ack { sessionId, seq }` maps back to them through `cursor-positions.ts`.
  */
 
 /** The credit window of the subscription (L01 §5.7; structurally `api`'s `StreamCredit`). */
 export interface EventsCredit {
   exhausted(): boolean;
   sent(position: number, bytes: number): void;
+  /** Installs how an acknowledged `{ sessionId, seq }` maps to a sent position. */
+  mapCursor?(position: (cursor: unknown) => number | undefined): void;
 }
 
 export interface EventsOptions {
@@ -65,15 +69,21 @@ export async function* sessionEvents(
     buffer.push(...items);
     waker.notify('live');
   });
-  let lastFrameAt: number;
+  let lastFrameAt = ctx.clock.now();
   /** Where the client is: the session it reads and the last seq it has of it. */
   let at: SessionCursor;
   /** Text length per streaming block the snapshot already gave (deltas before it are dropped). */
   const covered = new Map<string, number>();
+  const positions = createCursorPositions();
+  options.credit?.mapCursor?.((cursor) => positions.positionOf(cursor));
+  let sentCount = 0;
 
-  const emit = (item: SessionStreamItem, position: number): SessionStreamItem | 'lagged' => {
+  /** Counts `item` against the credit; `cursor` is where the client is once it applied it. */
+  const emit = (item: SessionStreamItem, cursor?: SessionCursor): SessionStreamItem | 'lagged' => {
     if (options.credit?.exhausted()) return 'lagged';
-    options.credit?.sent(position, JSON.stringify(item).length);
+    sentCount += 1;
+    options.credit?.sent(sentCount, JSON.stringify(item).length);
+    if (cursor) positions.note(cursor, sentCount);
     lastFrameAt = ctx.clock.now();
     return item;
   };
@@ -105,7 +115,7 @@ export async function* sessionEvents(
       for (;;) {
         const page = ctx.log.read(at.sessionId, at.seq, READ_PAGE);
         for (const event of page) {
-          const out = emit(toEventItem(event), event.seq);
+          const out = emit(toEventItem(event), { sessionId: at.sessionId, seq: event.seq });
           if (out === 'lagged') {
             yield lagged();
             return;
@@ -122,12 +132,20 @@ export async function* sessionEvents(
       }
       const now = activeSession(ctx.db, conversationId);
       if (!now || now.id === at.sessionId) break;
-      yield {
-        kind: 'session.switched',
-        fromSessionId: at.sessionId,
-        toSessionId: now.id,
-        reason: now.opened_reason,
-      };
+      const switched = emit(
+        {
+          kind: 'session.switched',
+          fromSessionId: at.sessionId,
+          toSessionId: now.id,
+          reason: now.opened_reason,
+        },
+        { sessionId: now.id, seq: 0 },
+      );
+      if (switched === 'lagged') {
+        yield lagged();
+        return;
+      }
+      yield switched;
       at = { sessionId: now.id, seq: 0 };
     }
 
@@ -136,13 +154,20 @@ export async function* sessionEvents(
       covered.set(`${block.messageId}:${block.blockIndex}`, block.text.length);
       return { messageId: block.messageId, blockIndex: block.blockIndex, text: block.text };
     });
-    yield LiveSnapshotItemSchema.parse({
-      kind: 'live.snapshot',
-      asOf: { sessionId: at.sessionId, seq: at.seq },
-      runs: snapshotRuns(ctx, conversationId),
-      streaming,
-    });
-    lastFrameAt = ctx.clock.now();
+    const snapshot = emit(
+      LiveSnapshotItemSchema.parse({
+        kind: 'live.snapshot',
+        asOf: { sessionId: at.sessionId, seq: at.seq },
+        runs: snapshotRuns(ctx, conversationId),
+        streaming,
+      }),
+      { ...at },
+    );
+    if (snapshot === 'lagged') {
+      yield lagged();
+      return;
+    }
+    yield snapshot;
 
     // Live (step 4).
     while (!signal.aborted) {
@@ -151,7 +176,7 @@ export async function* sessionEvents(
         if (!item) break;
         if (item.kind === 'event') {
           if (item.sessionId !== at.sessionId || item.seq <= at.seq) continue;
-          const out = emit(item, item.seq);
+          const out = emit(item, { sessionId: item.sessionId, seq: item.seq });
           if (out === 'lagged') {
             yield lagged();
             return;
@@ -161,7 +186,7 @@ export async function* sessionEvents(
         } else if (item.kind === 'delta') {
           const seen = covered.get(`${item.messageId}:${item.blockIndex}`);
           if (seen !== undefined && item.offset + item.text.length <= seen) continue;
-          const out = emit(item, at.seq);
+          const out = emit(item);
           if (out === 'lagged') {
             yield lagged();
             return;
@@ -169,16 +194,31 @@ export async function* sessionEvents(
           yield out;
         } else {
           if (item.toSessionId === at.sessionId) continue;
-          // Events of the closing session not yet delivered come first.
-          for (const event of ctx.log.read(at.sessionId, at.seq, READ_PAGE)) {
-            yield toEventItem(event);
-          }
-          yield item;
-          at = { sessionId: item.toSessionId, seq: 0 };
-          // The new session's first events may already be in the buffer or only in the log.
-          for (const event of ctx.log.read(at.sessionId, 0, READ_PAGE)) {
-            yield toEventItem(event);
-            at = { sessionId: at.sessionId, seq: event.seq };
+          // Events of the closing session not yet delivered come first, then the switch, then
+          // the new session's first events (they may already be in the buffer or only in the log).
+          const crossing: [SessionStreamItem, SessionCursor][] = [
+            ...ctx.log
+              .read(at.sessionId, at.seq, READ_PAGE)
+              .map((e): [SessionStreamItem, SessionCursor] => [
+                toEventItem(e),
+                { sessionId: at.sessionId, seq: e.seq },
+              ]),
+            [item, { sessionId: item.toSessionId, seq: 0 }],
+            ...ctx.log
+              .read(item.toSessionId, 0, READ_PAGE)
+              .map((e): [SessionStreamItem, SessionCursor] => [
+                toEventItem(e),
+                { sessionId: item.toSessionId, seq: e.seq },
+              ]),
+          ];
+          for (const [next, cursor] of crossing) {
+            const out = emit(next, cursor);
+            if (out === 'lagged') {
+              yield lagged();
+              return;
+            }
+            yield out;
+            at = cursor;
           }
         }
       }
