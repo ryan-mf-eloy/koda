@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TooltipProvider } from '@/design-system/primitives';
+import { TooltipProvider, useToasts } from '@/design-system/primitives';
 import { DataLayerProvider } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, fixtureId, type Harness } from '@/services/data/test-harness';
@@ -75,6 +75,25 @@ describe('the status bar on status.watch (L22 §3.2, §9)', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: /0 running/ })).toBeInTheDocument(),
     );
+  });
+
+  it('keeps Undo after Stop as the honest equivalent: the stopped run runs again (runs.retry)', async () => {
+    await mount();
+    useToasts.getState().dismiss();
+    await send('fixture:longReply');
+    await advance(3_000);
+    fireEvent.click(await screen.findByRole('button', { name: /running/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+    await advance(500);
+    // Stopping is immediate and final: nothing waits for the toast.
+    expect(harness.callsTo('runs.stop')).toHaveLength(1);
+    expect(harness.callsTo('runs.retry')).toHaveLength(0);
+    const action = useToasts.getState().toasts.at(-1)?.action;
+    expect(action?.label).toBe('Undo');
+    act(() => action?.onClick());
+    await advance(500);
+    expect(harness.callsTo('runs.retry')).toHaveLength(1);
+    expect(await screen.findByRole('button', { name: 'Stop' })).toBeInTheDocument();
   });
 
   it('lists what needs you from needsYou.list (an approval) and its count', async () => {

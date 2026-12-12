@@ -36,10 +36,23 @@ export function AgentsItem({ running, measure }: AgentsItemProps) {
   const list = running;
   const count = list.length;
 
-  /** `runs.stop` is final (the partial work stays), so there is no Undo; the list follows the Core. */
+  /**
+   * `runs.stop` is immediate and final: stopping is a safety control, never deferred (L06 §5.3).
+   * Undo is the honest equivalent: the stopped run runs again (`runs.retry`, L06 §5.7).
+   */
   const stop = (agent: Agent, runId: string) => {
     void runCommand('runs.stop', { runId: runId as `run_${string}` }).then(
-      () => toast({ title: t('agents.stopped', { name: agent.name }) }),
+      () =>
+        toast({
+          title: t('agents.stopped', { name: agent.name }),
+          action: {
+            label: t('common:actions.undo'),
+            onClick: () =>
+              void runCommand('runs.retry', { runId: runId as `run_${string}` }).catch(
+                () => undefined,
+              ),
+          },
+        }),
       () => undefined,
     );
   };
