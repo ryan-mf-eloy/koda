@@ -185,4 +185,49 @@ describe('the window state a status.watch stream opens with (adv-m3 #20)', () =>
     hidden.mockRestore();
     focus.mockRestore();
   });
+
+  // The two tests above the data layer pass with the helper alone; these two fail when the stream
+  // registry is not given the hook (`refreshInput`), which is what the Core actually receives.
+  it('a stream opened while the window is hidden and unfocused tells the Core so', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    const h = createHarness();
+    await vi.advanceTimersByTimeAsync(0);
+    h.layer.subscribeStream(
+      'status.watch',
+      { clientId: 'w', visible: true, focused: true },
+      () => {},
+    );
+    await vi.advanceTimersByTimeAsync(100);
+    const [call] = h.callsTo('status.watch');
+    expect(call?.input).toMatchObject({ clientId: 'w', visible: false, focused: false });
+    hidden.mockRestore();
+    focus.mockRestore();
+  });
+
+  it('a re-opened stream sends the state of the window now, not the one it was subscribed with', async () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const h = createHarness();
+    await vi.advanceTimersByTimeAsync(0);
+    h.layer.subscribeStream(
+      'status.watch',
+      { clientId: 'w', visible: true, focused: true },
+      () => {},
+    );
+    await vi.advanceTimersByTimeAsync(100);
+    expect(h.callsTo('status.watch')[0]?.input).toMatchObject({ visible: true, focused: true });
+    // The window is hidden while the link is down; the stream re-opens on reconnect.
+    hidden.mockReturnValue(true);
+    focus.mockReturnValue(false);
+    h.transport.close();
+    await vi.advanceTimersByTimeAsync(100);
+    h.transport.open(h.client, 2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const calls = h.callsTo('status.watch');
+    expect(calls.length).toBeGreaterThan(1);
+    expect(calls.at(-1)?.input).toMatchObject({ visible: false, focused: false });
+    hidden.mockRestore();
+    focus.mockRestore();
+  });
 });

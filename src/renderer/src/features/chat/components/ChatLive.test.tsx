@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/design-system/primitives';
 import { DataLayerProvider } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
-import { createHarness, type Harness } from '@/services/data/test-harness';
+import { createHarness, wrapClient, type Harness } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
 import { resetAnswers } from '@/shared/lib/deferred-answers';
 import { RightPanelProvider } from '@/shared/layout';
@@ -138,6 +138,32 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, ()
     await type(box, 'fixture:writeNeedsApproval');
     await advance(6_000);
     await screen.findByRole('region', { name: /Sage needs a decision/ });
+    const lists = harness
+      .callsTo('approvals.list')
+      .map((call) => call.input as { sessionId?: string });
+    expect(lists.length).toBeGreaterThan(0);
+    expect(lists.every((input) => typeof input.sessionId === 'string')).toBe(true);
+  });
+
+  it('never asks for pending approvals without a session while the read point is unknown (adv-m3 #21)', async () => {
+    // The page carries no read point, so the session id only arrives with the event stream. Unguarded,
+    // the query would first list every pending approval of every conversation (no `sessionId`).
+    harness = createHarness({
+      target: 'web',
+      params: 'live=off',
+      client: (core) =>
+        wrapClient(core.client, (path, call) =>
+          path === 'messages.list'
+            ? async (input, options) => ({
+                ...((await call(input, options)) as object),
+                asOf: null,
+              })
+            : call,
+        ),
+    });
+    setDataLayerForTests(harness.layer);
+    await open('/chat/dm-sage', 'Sage');
+    await advance(2_000);
     const lists = harness
       .callsTo('approvals.list')
       .map((call) => call.input as { sessionId?: string });
