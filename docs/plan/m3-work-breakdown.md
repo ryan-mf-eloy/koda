@@ -1230,30 +1230,43 @@ read_tool_output` (stale-file check AC 7, edit uniqueness AC 8).
 
 ### 5.2 Exit gate
 
-- [ ] `pnpm check` passes (typecheck on the three configs, lint, unit).
-- [ ] `pnpm test:contract` passes on both legs for every M3 procedure; `behaviour.list.json` is
-      regenerated.
-- [ ] `pnpm e2e` passes. `pnpm e2e:electron` passes the M0 smoke test plus:
-  - chat with approval;
-  - reload the window during a run (same Core pid; the transcript rebuilds identically, L06 AC 13);
-  - Core killed mid-run → restart → resubscribe.
+Ticked at the closing pass (2026-12-12) with the evidence; open items name their owner.
+
+- [x] `pnpm check` passes (typecheck on the three configs, lint, unit): 461 files, 3 571 tests,
+      three runs in a row at the closing HEAD.
+- [x] `pnpm test:contract` passes on both legs for every M3 procedure; `behaviour.list.json` is
+      regenerated (R-b). `test:contract:real`: 25 files, 188 passed, 29 skipped (mock-only or
+      not-yet-implemented on the mock leg).
+- [x] `pnpm e2e` passes (149). `pnpm e2e:electron` passes the M0 smoke test plus (8 passed):
+  - [x] chat with approval (`e2e/electron/chat.electron.ts`);
+  - [x] reload the window during a run (same Core pid and epoch; the transcript rebuilds from the
+        stream, `chat.electron.ts`);
+  - [x] Core killed mid-run → restart → resubscribe (`run-recovery.electron.ts`).
 - [ ] The headless scenarios S1, S2, S2a, S3 and S14 (L28 §5.5) pass against a real `koda-core`
-      with the fake model.
-- [ ] Every AC listed in §3 has a test named with its number. `spec:coverage` (if built; owed from
-      M1) reports none missing for the M3 list, and the deferred list in §5.3 is explicit.
-- [ ] L28 I2 canary is clean after every integration and e2e scenario, through the interceptor.
-- [ ] The desktop bundle has no `app/activity` import (L06 AC 30) and no `test.*` procedure.
-- [ ] One manual real-provider chat on the dev build. It is recorded in the milestone notes with the
-      brand and model, never with a key: send, stream, a `write_file` approval, stop, steer.
-- [ ] Linux CI with bubblewrap: L09 AC 26 and 45 pass. macOS CI (if the runner exists; owed from
-      M1) runs the `[macos-ci]` tags, otherwise they are recorded as manual.
-- [ ] Performance: L06 AC 32 (4 fake streams ≤ 15 % CPU, p95 ≤ 80 ms), L27 AC 10, B14 on the Core.
-- [ ] Docs:
-  - L05 §11, L08 §11 and L09 §11 updated for Q1 and Q2;
-  - L07 for Q4 and Q11;
-  - L25 header for Q5;
-  - RECONCILIATION gains an R103 entry recording the decisions of §6 adopted here, like R99–R102.
-- [ ] Adversarial review closed (≤ 3 rounds) for G, M, P, T and U.
+      with the fake model: S1 and S3 (`test/contract/m3-scenarios.contract.ts`), S2 and S2a
+      (`m3-recovery.contract.ts`) pass. **S14 open (M4):** local models carry no price, so no budget
+      can be crossed headless without a priced cloud connection over the fake server (Secure Form
+      key flow); the hold is covered on the driver (L06 AC 36). S1's title-generation row is not
+      produced in a DM by the title rule (L06); covered on a composed Core (L06 AC 73) until
+      channels (M7).
+- [ ] Every AC listed in §3 has a test named with its number: all but four (closing audit):
+      L06 AC 64 and AC 70 (kill switch during a `send`; unknown call of a cancelled run, composed
+      fixture `send`) → M4; L08 AC 13 (`SshWorkspace` half) → M10; L03 AC 39 (same-machine
+      restore) → M11 / L29. `spec:coverage` is still not built (owed from M1).
+- [x] L28 I2 canary is clean after every integration and e2e scenario, through the interceptor
+      (`providers-canary.contract.ts` on both legs).
+- [x] The desktop bundle has no `app/activity` import (L06 AC 30) and no `test.*` procedure
+      (contract-real bundle checks).
+- [ ] One manual real-provider chat on the dev build: not run (no key in this environment); M17 of
+      the L28 manual checklist, blocking for release (M11).
+- [ ] Linux CI with bubblewrap: L09 AC 26 and 45 pass locally with bwrap+socat (CI step added,
+      P2). macOS CI does not exist: `[macos-ci]` tags recorded as manual.
+- [ ] Performance: L27 AC 10 passes; L06 AC 32 latency half passes on the fake clock; the 15 % CPU
+      half and B14 on the Core are measured-not-met → M11 performance review.
+- [x] Docs: L05/L08/L09 §11 (Q1, Q2), L07 (Q4, Q11), L25 header (Q5) and R103 (done at the
+      freeze); closing decisions R126–R129 with their L-doc edits.
+- [ ] Adversarial review closed (≤ 3 rounds) for G, M, P, T and U: reports are in
+      `docs/plan/adversarial-m3-code-*.md` (coordinator); closing them is the coordinator's.
 
 ### 5.3 Deferred explicitly (with owner milestone)
 

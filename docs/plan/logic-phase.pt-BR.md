@@ -679,3 +679,54 @@ smoke, esforço nas automações, pernas de macOS/Windows e e2e web com Core rea
 **Verificado** em 2026-12-11: `pnpm check` (340 arquivos, 2523 testes), `pnpm format:check`,
 `pnpm build`, `pnpm test:contract` (52 passaram, 54 só no real), `pnpm test:contract:real` (103
 passaram, 3 pulados), `pnpm e2e` (145 passaram), `pnpm e2e:electron` (5 passaram, duas vezes).
+
+## 14. M3 fechado (2026-12-12)
+
+**O que o M3 entregou.** O primeiro trabalho de verdade dentro de um run: sessões, mensagens e runs
+com a máquina de estados do L06 (fila, agendador com limites por agente, conexão e global, pausa,
+steer, stop, retomada, recuperação no boot em oito passos, fork, rewind com checkpoints `preimage`,
+export); o runtime nativo e o _driver_ de runs sobre o `streamText` do AI SDK, com o montador de
+contexto e a contabilidade de tokens do L07 (prompt de sistema versionado, calibração, checagens
+duras); o registro de ferramentas, o _pipeline_ (classes de risco, envelope não confiável, os três
+conjuntos de desconhecidos, truncamento) e as ferramentas de arquivo, shell, web, UI e meta do L08;
+o motor de guardrails do L09 (tabela de decisão, regras, taint, egress, auditoria), aprovações,
+orçamentos, limites e o kill switch; o sandbox (bubblewrap/Seatbelt via `sandbox-runtime`, proxy
+de egress próprio); a linha MAC das linhas cobertas com âncora e selagem (L03 §5.14); fatos ao vivo,
+humor e atividade, o _stream_ de status e os números de hoje; os produtores da caixa de entrada e o
+"precisa de você"; e o renderer lendo do Core no chat. A passada de fechamento acrescentou o
+"clique para carregar" de imagens remotas (`media.allowOnce`, `media.addHost`, `koda-img` em main
+pelo `GuardedFetch`, R129), os blocos de decisão das aprovações na mensagem do agente (R128),
+`run.interrupted.autoResume` correto (R126), a denylist resolvida a cada leitura e `checked-fs`
+recusado no Windows (R127), o estado da biblioteca de sandbox por processo, os cenários sem cabeça
+S1 e S3 contra um `koda-core` real e os cenários Electron "chat com aprovação" e "recarregar a
+janela durante um run".
+
+**Falha intermitente.** O teste de AC 37 do protocolo de escrita coberta travava sob carga. A causa
+era o auxiliar de teste: ele avançava o relógio falso 10 ms por volta do _event loop_ com um teto de
+2 000 voltas, e essas voltas se gastavam enquanto o scrypt rodava no _pool_ do libuv; esgotado o
+teto, o temporizador de 50 ms da âncora nunca disparava. O auxiliar virou `settleOnClock` (só avança
+quando há temporizador falso perto de vencer). No caminho apareceu um defeito real: um _hook_
+pós-commit que escrevia drenava os _hooks_ ociosos da transação externa antes dos demais _hooks_
+pós-commit, e quem lia "commitado" via falso (o passo 3 da âncora era pulado). Corrigido em
+`db/sqlite.ts` com teste de regressão.
+
+**Números.** O Core real anuncia 210 dos 212 procedimentos do contrato 0.4.0 (faltam
+`storage.importAgents` e `storage.recount`, do M4); o mock Core implementa 136. Auditoria de AC do
+§3: só quatro sem teste com o número (abaixo).
+
+**O que fica aberto e onde entra.** S14 sem cabeça (orçamento estourado num run real) precisa de uma
+conexão de nuvem com preço sobre o servidor falso, M4; `web_search` nativo do provedor (ferramenta
+do provedor no `stream-step`, partes de resultado → `recordSearch`, perfis com `webSearch`), M4,
+oculto até lá (R109); L06 AC 64 e AC 70, M4; L08 AC 13 na metade `SshWorkspace`, M10; L03 AC 39 e o
+addon `koda-keychain`, M11/L29; Job Objects e árvores órfãs no Windows, M11 (R124); a metade de CPU
+do L06 AC 32 e o B14 no Core, medidos-não-atingidos, na revisão de performance do M11; workers de
+leitura (L02 AC 2) e backup fora da thread do Core, ainda não construídos, M11; a conversa manual
+com provedor real (M17 do checklist), antes do release; pernas de CI em macOS e Windows e
+`spec:coverage`, sem marco fixo. No renderer (R-c): traduzir os blocos de decisão `apr_` vindos do
+Core (hoje mostram as chaves), ligar os dois botões do marcador de imagem remota a `media.*` e
+`koda-img`, renderizar `tool.output`. O portão de saída (`docs/plan/m3-work-breakdown.md` §5.2) tem
+sete itens marcados e seis abertos por esses motivos.
+
+**Verificado** em 2026-12-12: `pnpm check` (461 arquivos, 3 571 testes, três vezes seguidas),
+`pnpm format:check`, `pnpm build`, `pnpm test:contract:real` (188 passaram, 29 pulados),
+`pnpm e2e` (149 passaram), `pnpm e2e:electron` (8 passaram).
