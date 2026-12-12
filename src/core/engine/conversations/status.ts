@@ -21,6 +21,27 @@ export const PURGE_JOB_KIND = 'conversations.purge';
 
 type Target = 'active' | 'finished' | 'archived';
 
+const BUSY_SQL = `select 1 from runs where conversation_id = ? and status in
+  ('queued', 'running', 'waiting_approval', 'waiting_input', 'paused', 'held', 'interrupted') limit 1`;
+
+/**
+ * L06 §3.2: finish, archive and delete need no non-terminal run (`conversation.busy`); with
+ * `force`, finish and archive stop the conversation's runs first.
+ */
+function assertIdle(
+  ctx: ConversationsContext,
+  id: string,
+  principal: Principal,
+  force: boolean,
+): void {
+  if (ctx.db.conn.prepare(BUSY_SQL).get(id) === undefined) return;
+  if (force && ctx.runs.port) {
+    ctx.runs.port.stopAll(id, principal);
+    return;
+  }
+  throw new KodaError('conversation.busy', { params: { id } });
+}
+
 function transition(
   ctx: ConversationsContext,
   input: StatusInput,
@@ -28,6 +49,9 @@ function transition(
   allowed: (row: ConversationRow) => boolean,
   to: Target,
 ): CommandResult<Conversation> {
+  if (to !== 'active' && allowed(ctx.require(input.id))) {
+    assertIdle(ctx, input.id, principal, input.force === true);
+  }
   return ctx.db.write((tx) => {
     const row = ctx.require(input.id);
     if (!allowed(row)) return { value: toConversation(row), changeSeq: ctx.feed.head() };
@@ -72,6 +96,8 @@ export function remove(
   id: string,
   principal: Principal,
 ): CommandResult<{ ok: true }> {
+  ctx.require(id);
+  assertIdle(ctx, id, principal, false);
   return ctx.db.write((tx) => {
     const row = ctx.require(id);
     const now = ctx.clock.now();

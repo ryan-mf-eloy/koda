@@ -14,7 +14,7 @@ import { providersRoutes, type ProvidersFacade } from './routes/providers';
 import { recoveryRoutes } from './routes/recovery';
 import { searchRoutes, type SearchFacade } from './routes/search';
 import { secretsRoutes, type SecretsFacade } from './routes/secrets';
-import { sessionsRoutes } from './routes/sessions';
+import { sessionsRoutes, type SessionsFacade } from './routes/sessions';
 import { settingsRoutes, type SettingsFacade } from './routes/settings';
 import { createImplementer } from './routes/shared';
 import { storageRoutes, type StorageFacade } from './routes/storage';
@@ -45,6 +45,8 @@ export interface ModuleFacades {
   toolInputs?: ToolInputsFacade | undefined;
   /** M3 (T): `tools.*`, `toolCalls.*`, `shellJobs.*`. */
   tools?: ToolsFacade | undefined;
+  /** M3 (S): sessions, messages, runs, queue, fork, switchModel, export. */
+  sessions?: SessionsFacade | undefined;
 }
 
 /** What the router needs from the composed Core: one facade per routes file. */
@@ -74,7 +76,7 @@ export function createRouter(deps: RouterDeps) {
     ...providersRoutes(os, deps.providers),
     ...modelPolicyRoutes(os, deps.modelPolicy),
   };
-  const sessions = sessionsRoutes(os);
+  const sessions = sessionsRoutes(os, deps.sessions);
   const live = liveRoutes(os);
   const recovery = recoveryRoutes(os);
   return os.router({

@@ -1,9 +1,12 @@
 /**
- * The engine (L06). M1: conversations only (`engine/conversations`); sessions, runs, the queue and
- * recovery arrive in M3.
+ * The engine (L06). M1: conversations (`engine/conversations`). M3 (package S): sessions, runs,
+ * the log and its projection, the queue and scheduler, streams and checkpoints
+ * (`engine/runs/create.ts`). Recovery (V) and the run driver (N) arrive in their packages.
  */
 export { createConversations, type ConversationsModule } from './conversations/service';
 export type { ConversationsDeps } from './conversations/context';
 export { PURGE_AFTER_MS, PURGE_JOB_KIND } from './conversations/status';
 export { emptyAgentDirectory, noJobs } from './defaults';
 export type * from './ports';
+export { createEngineRuns, type EngineRuns } from './runs/create';
+export type { EngineRunsDeps } from './runs/context';

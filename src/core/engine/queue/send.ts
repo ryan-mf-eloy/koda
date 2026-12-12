@@ -1,0 +1,199 @@
+import type { Id } from '@koda/contracts/ids';
+import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
+import type { PermissionMode } from '@koda/contracts/entities/common';
+import type { Principal } from '@koda/contracts/principal';
+import type { SendInput } from '@koda/contracts/rpc/sessions';
+import { KodaError } from '../../kernel';
+import type { WriteTx } from '../../db';
+import { appendMessage, nextOrd } from '../messages/append';
+import type { EngineCtx } from '../runs/context';
+import type { RunAgent, RunTransitions } from '../runs/ports';
+import { hasUnknownStep } from '../runs/rows';
+import { ensureActive } from '../sessions/sessions';
+import { capForPrincipal, enqueueRun, headRun } from './enqueue';
+
+/**
+ * `sessions.send` (L06 §3.2, §5.3, §5.5): persists the user message, then queues a run per
+ * addressed agent or steers the head. Sending into a `finished`/`archived` conversation reopens it
+ * (§5.10); a send continues a queue paused after a failure (§5.3 rule 4).
+ */
+
+export type SendDisposition = 'started' | 'queued' | 'steered' | 'queued_no_steer';
+
+export interface SendResult {
+  messageId: Id<'msg'>;
+  runId: Id<'run'>;
+  disposition: SendDisposition;
+  changeSeq: number;
+}
+
+const MENTION = /(^|[^\p{L}\p{N}_])@([\p{L}\p{N}_.-]{1,64})/gu;
+
+/** `@handle` tokens of the text, in order, deduplicated (L19's parser arrives at M7). */
+export function mentionsOf(text: string): string[] {
+  const out: string[] = [];
+  for (const match of text.matchAll(MENTION)) {
+    const handle = match[2];
+    if (handle && !out.includes(handle.toLowerCase())) out.push(handle.toLowerCase());
+  }
+  return out;
+}
+
+interface ConversationLite {
+  id: string;
+  kind: string;
+  origin: string;
+  status: string;
+  lead_agent_id: string | null;
+  queue_state: string;
+  deleted_at: number | null;
+}
+
+function addressed(ctx: EngineCtx, conv: ConversationLite, input: SendInput): RunAgent[] {
+  const mentioned: RunAgent[] = [];
+  for (const id of input.bringIn ?? []) {
+    const agent = ctx.agents.get(id);
+    if (!agent) throw new KodaError('agent.not_found', { params: { id } });
+    mentioned.push(agent);
+  }
+  if (conv.kind === 'channel') {
+    for (const handle of mentionsOf(input.text)) {
+      const agent = ctx.agents.find(handle);
+      if (agent && !mentioned.some((a) => a.id === agent.id)) mentioned.push(agent);
+    }
+  }
+  const active = mentioned.filter((agent) => agent.state !== 'archived');
+  if (active.length > 0) return active;
+  const lead = conv.lead_agent_id ? ctx.agents.get(conv.lead_agent_id) : undefined;
+  if (!lead) throw new KodaError('agent.no_lead', { params: { conversationId: conv.id } });
+  if (lead.state === 'archived') {
+    throw new KodaError('agent.archived', { params: { id: lead.id } });
+  }
+  return [lead];
+}
+
+function userBlocks(ctx: EngineCtx, input: SendInput): MessageBlockEntity[] {
+  const blocks: MessageBlockEntity[] = [];
+  if (input.text.trim().length > 0) blocks.push({ type: 'text', markdown: input.text });
+  if (input.uploadIds.length > 0) {
+    const attached = ctx.uploads?.blocks(input.uploadIds);
+    if (!attached)
+      throw new KodaError('upload.not_found', { params: { id: input.uploadIds[0] ?? '' } });
+    blocks.push(...attached);
+  }
+  if (blocks.length === 0) throw new KodaError('message.empty');
+  return blocks;
+}
+
+function reopenAndContinue(ctx: EngineCtx, tx: WriteTx, conv: ConversationLite, sessionId: string) {
+  if (conv.status !== 'active') {
+    tx.conn
+      .prepare(
+        `update conversations set status = 'active', finished_at = null, archived_at = null,
+           rev = rev + 1, updated_at = ? where id = ?`,
+      )
+      .run(ctx.clock.now(), conv.id);
+  }
+  if (conv.queue_state === 'paused_after_failure') {
+    ctx.log.append(tx, sessionId, { type: 'queue.continued', principal: 'system', payload: {} });
+  }
+}
+
+export function send(
+  ctx: EngineCtx,
+  transitions: RunTransitions,
+  pass: () => string[],
+  input: SendInput,
+  principal: Principal,
+): SendResult {
+  const result = ctx.db.write((tx): SendResult => {
+    const conv = tx.conn
+      .prepare(
+        `select id, kind, origin, status, lead_agent_id, queue_state, deleted_at
+           from conversations where id = ?`,
+      )
+      .get(input.conversationId) as ConversationLite | undefined;
+    if (!conv || conv.deleted_at !== null) {
+      throw new KodaError('conversation.not_found', { params: { id: input.conversationId } });
+    }
+    if (conv.origin === 'import') throw new KodaError('conversation.read_only');
+    if (ctx.killSwitch.isEngaged()) throw new KodaError('guardrail.killed');
+    const blocks = userBlocks(ctx, input);
+    const agents = addressed(ctx, conv, input);
+    const session = ensureActive(ctx, tx, conv.id, principal);
+    reopenAndContinue(ctx, tx, conv, session.id);
+    const messageId = ctx.ids.next('msg');
+    const head = headRun(tx, session.id);
+    const steering =
+      input.delivery === 'steer' &&
+      head !== undefined &&
+      ['running', 'waiting_approval', 'waiting_input'].includes(head.status);
+    let runId: Id<'run'> | undefined;
+    let disposition: SendDisposition = 'queued';
+    if (steering && head) {
+      // Row 16b: a device steer joins only a head at or below `auto-edit` (L09 §5.1).
+      const mayJoin =
+        !principal.startsWith('device:') ||
+        capForPrincipal(head.permission_mode as PermissionMode, principal) === head.permission_mode;
+      const moved = transitions.apply(
+        head.id,
+        'steer',
+        principal,
+        { steerMayJoin: mayJoin, unknownPending: hasUnknownStep(tx, head.id) },
+        tx,
+      );
+      if (moved.row !== '16b') {
+        runId = head.id;
+        disposition = 'steered';
+      } else {
+        disposition = 'queued_no_steer';
+      }
+    }
+    appendMessage(
+      ctx.log,
+      tx,
+      session.id,
+      {
+        messageId,
+        ord: nextOrd(tx, conv.id),
+        author: { kind: 'user' },
+        blocks,
+        ...(input.replyToId ? { replyToId: input.replyToId } : {}),
+        ...(runId ? { runId } : {}),
+      },
+      principal,
+    );
+    if (runId) {
+      ctx.log.append(tx, session.id, {
+        type: 'run.steered',
+        principal,
+        runId,
+        messageId,
+        payload: { runId, messageId },
+      });
+    } else {
+      for (const agent of agents) {
+        const id = enqueueRun(ctx, tx, {
+          sessionId: session.id,
+          conversationId: conv.id,
+          agent,
+          principal,
+          trigger: conv.kind === 'channel' ? 'channel' : 'user',
+          inputMessageId: messageId,
+        });
+        runId ??= id;
+      }
+    }
+    if (!runId) throw new KodaError('core.internal', { detail: 'send queued no run' });
+    return { messageId, runId, disposition, changeSeq: ctx.touch(tx, conv.id) };
+  });
+  if (result.disposition === 'queued') {
+    pass();
+    const status = ctx.db.conn
+      .prepare('select status from runs where id = ?')
+      .pluck()
+      .get(result.runId);
+    if (status === 'running') return { ...result, disposition: 'started' };
+  }
+  return result;
+}

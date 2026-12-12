@@ -137,3 +137,6 @@ export interface ModelCheck {
 export interface EngineEvents {
   emit(name: 'conversation.updated', payload: EventPayload<'conversation.updated'>): void;
 }
+
+/** Ports of sessions and runs (package S, L06 §2–§6). */
+export type * from './runs/ports';

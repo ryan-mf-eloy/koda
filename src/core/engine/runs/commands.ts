@@ -1,0 +1,170 @@
+import type { Principal } from '@koda/contracts/principal';
+import type { RunView } from '@koda/contracts/entities/session';
+import { principalKind } from '@koda/contracts/principal';
+import { KodaError } from '../../kernel';
+import type { WriteTx } from '../../db';
+import { activeSession } from '../sessions/sessions';
+import type { EngineCtx } from './context';
+import type { RunTransitions } from './ports';
+import { NON_TERMINAL_SQL, TERMINAL, requireRun, toRunView, type RunRow } from './rows';
+
+/**
+ * Run commands of L06 §3.2: stop (with the run's descendants, §5.5, criterion 44), pause, resume,
+ * promote (§5.3 rule 7), remove a queued run, and `queue.continue` (§5.3 rule 4). A stop by a
+ * person (`local-desktop`, `device:*`) stores `run.user_stopped` on the run it names; runs stopped
+ * because their parent stopped carry no code (criterion 55).
+ */
+
+export interface Committed<T> {
+  value: T;
+  changeSeq: number;
+}
+
+const PERSON: ReadonlySet<string> = new Set(['local-desktop', 'device']);
+
+/** Non-terminal runs under `runId` (itself first, then children breadth-first). */
+function tree(tx: Pick<WriteTx, 'conn'>, runId: string): string[] {
+  return tx.conn
+    .prepare(
+      `with recursive t(id, depth) as (
+         select id, 0 from runs where id = ?
+         union all
+         select r.id, t.depth + 1 from runs r join t on r.parent_run_id = t.id)
+       select t.id from t join runs r on r.id = t.id
+        where r.status in ${NON_TERMINAL_SQL} order by t.depth desc`,
+    )
+    .pluck()
+    .all(runId) as string[];
+}
+
+export interface RunCommandsDeps {
+  ctx: EngineCtx;
+  transitions: RunTransitions;
+  /** Completes the run's streaming messages (`stopped`). */
+  completeRun(runId: string, status: 'stopped' | 'failed', tx: WriteTx): void;
+}
+
+export function createRunCommands({ ctx, transitions, completeRun }: RunCommandsDeps) {
+  const view = (tx: Pick<WriteTx, 'conn'>, id: string): RunView =>
+    toRunView(tx, requireRun(tx, id));
+
+  const stopTree = (tx: WriteTx, runId: string, principal: Principal) => {
+    const ids = tree(tx, runId);
+    const person = PERSON.has(principalKind(principal));
+    for (const id of ids) {
+      completeRun(id, 'stopped', tx);
+      transitions.apply(
+        id,
+        'stop',
+        id === runId ? principal : 'system',
+        id === runId && person ? { errorCode: 'run.user_stopped' } : {},
+        tx,
+      );
+      tx.afterCommit(() => ctx.driver()?.abort(id, 'stop'));
+    }
+  };
+
+  return {
+    stop(input: { runId: string } | { conversationId: string }, principal: Principal) {
+      return ctx.db.write((tx): Committed<{ ok: true }> => {
+        let runId: string | undefined;
+        if ('runId' in input) {
+          const row = requireRun(tx, input.runId);
+          if (!TERMINAL.has(row.status)) runId = row.id;
+        } else {
+          const session = activeSession(tx, input.conversationId);
+          runId = session
+            ? (tx.conn
+                .prepare(
+                  `select id from runs where session_id = ? and status in ${NON_TERMINAL_SQL}
+                    order by queue_ord limit 1`,
+                )
+                .pluck()
+                .get(session.id) as string | undefined)
+            : undefined;
+        }
+        if (runId) stopTree(tx, runId, principal);
+        return { value: { ok: true }, changeSeq: ctx.feed.head() };
+      });
+    },
+
+    pause(runId: string, principal: Principal): Committed<RunView> {
+      return ctx.db.write((tx) => {
+        transitions.apply(runId, 'pause', principal, {}, tx);
+        return { value: view(tx, runId), changeSeq: ctx.feed.head() };
+      });
+    },
+
+    resume(runId: string, principal: Principal): Committed<RunView> {
+      return ctx.db.write((tx) => {
+        transitions.apply(runId, 'resume', principal, {}, tx);
+        return { value: view(tx, runId), changeSeq: ctx.feed.head() };
+      });
+    },
+
+    /** §5.3 rule 7: a queued run moves to second place (steering it into the head is N's, M3b). */
+    promote(runId: string, principal: Principal): Committed<RunView> {
+      return ctx.db.write((tx) => {
+        const row = requireRun(tx, runId);
+        if (row.status !== 'queued') {
+          throw new KodaError('run.invalid_transition', {
+            params: { state: row.status, event: 'promote' },
+          });
+        }
+        const queue = tx.conn
+          .prepare(
+            `select id, queue_ord from runs where session_id = ? and status in ${NON_TERMINAL_SQL}
+              order by queue_ord`,
+          )
+          .all(row.session_id) as Pick<RunRow, 'id' | 'queue_ord'>[];
+        const head = queue[0];
+        if (head && head.id !== runId && queue[1]?.id !== runId) {
+          const others = queue.slice(1).filter((r) => r.id !== runId);
+          const order = [runId, ...others.map((r) => r.id)];
+          const base = head.queue_ord + 1;
+          // Shift the tail past every stored ord first so the renumbering never collides.
+          const top = (queue.at(-1)?.queue_ord ?? 0) + order.length + 1;
+          const set = tx.conn.prepare('update runs set queue_ord = ?, updated_at = ? where id = ?');
+          order.forEach((id, i) => set.run(top + i, ctx.clock.now(), id));
+          order.forEach((id, i) => set.run(base + i, ctx.clock.now(), id));
+        }
+        ctx.touch(tx, row.conversation_id, row.agent_id);
+        void principal;
+        return { value: view(tx, runId), changeSeq: ctx.feed.head() };
+      });
+    },
+
+    removeQueued(runId: string, principal: Principal): Committed<{ ok: true }> {
+      return ctx.db.write((tx) => {
+        const row = requireRun(tx, runId);
+        if (row.status !== 'queued') {
+          throw new KodaError('run.invalid_transition', {
+            params: { state: row.status, event: 'remove' },
+          });
+        }
+        transitions.apply(runId, 'stop', principal, {}, tx);
+        return { value: { ok: true }, changeSeq: ctx.feed.head() };
+      });
+    },
+
+    continueQueue(conversationId: string, principal: Principal): Committed<{ ok: true }> {
+      return ctx.db.write((tx) => {
+        const state = tx.conn
+          .prepare('select queue_state from conversations where id = ? and deleted_at is null')
+          .pluck()
+          .get(conversationId) as string | undefined;
+        if (state === undefined) {
+          throw new KodaError('conversation.not_found', { params: { id: conversationId } });
+        }
+        const session = activeSession(tx, conversationId);
+        if (state === 'paused_after_failure' && session) {
+          ctx.log.append(tx, session.id, { type: 'queue.continued', principal, payload: {} });
+          ctx.poke(tx);
+        }
+        return { value: { ok: true }, changeSeq: ctx.touch(tx, conversationId) };
+      });
+    },
+  };
+}
+
+export type RunCommands = ReturnType<typeof createRunCommands>;

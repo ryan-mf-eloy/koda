@@ -36,6 +36,7 @@ import { buildModelPolicy, modelPolicyFacade } from './compose/model-policy';
 import { buildApi } from './compose/api';
 import { buildCoreObject } from './compose/core-object';
 import { buildConversations, buildSearch } from './compose/engine';
+import { buildEngineRuns } from './compose/engine-runs';
 import { buildIdentity, buildKernel } from './compose/kernel';
 import { buildProviderNet } from './compose/provider-net';
 import { buildProcesses } from './compose/processes';
@@ -235,6 +236,13 @@ function compose(
   agentsLate.set(agents);
   const engine = buildConversations(k, { agents, storage, modelCheck: modelPolicy.modelCheck });
   engineLate.set(engine);
+  // M3 step 8 (S): sessions, runs, log, scheduler, session streams.
+  const engineRuns = buildEngineRuns(k, {
+    agents,
+    engine,
+    settings,
+    modelCheck: modelPolicy.modelCheck,
+  });
   const { search, inbox } = buildSearch(k, { agents, engine });
   searchLate.set(search);
   bootStorage(k, storage);
@@ -264,6 +272,7 @@ function compose(
       safety: f?.safety,
       toolInputs: f?.toolInputs ?? toolInputs.facade,
       tools: f?.tools ?? tools.facade,
+      sessions: f?.sessions ?? engineRuns.facade,
     },
     settings,
     guards: {

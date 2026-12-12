@@ -1,0 +1,112 @@
+import { parseEventPayload, type EventName } from '@koda/contracts/events';
+import type { Principal } from '@koda/contracts/principal';
+import { KodaError, type Clock, type IdGenerator, type Logger } from '../../kernel';
+import type { ChangeEntry, ChangeFeed, Db, EventStore, JsonValue, WriteTx } from '../../db';
+import type { EngineEvents, ModelCheck } from '../ports';
+import type { EngineLog } from '../log/log';
+import type { LiveHub } from '../streams/hub';
+import type {
+  ConnectionLimits,
+  ExportTarget,
+  HoldProbe,
+  KillSwitchRead,
+  RewindFiles,
+  RunAgentDirectory,
+  RunDriverPort,
+  RunSettings,
+  TaintSeed,
+  UploadBlocks,
+} from './ports';
+
+/** What the M3 engine (sessions, runs, messages, queue, streams) is built from (L06). */
+export interface EngineRunsDeps {
+  db: Db;
+  feed: ChangeFeed;
+  events: EventStore;
+  clock: Clock;
+  ids: IdGenerator;
+  logger?: Logger;
+  agents: RunAgentDirectory;
+  /** A (L09 §5.16); until composed, never engaged. */
+  killSwitch: KillSwitchRead;
+  /** G (L09 §4.3); until composed, copies nothing. */
+  taint: TaintSeed;
+  limits: ConnectionLimits;
+  settings: RunSettings;
+  holds?: HoldProbe;
+  bus: EngineEvents;
+  models?: ModelCheck;
+  /** Current boot id (`runs.boot_id`, L01 §2). */
+  bootId: string;
+  exportTarget?: ExportTarget;
+  rewindFiles?: RewindFiles;
+  uploads?: UploadBlocks;
+}
+
+/** Persisted domain events the engine writes (L18 §2.6 rows of L06 §3.4). */
+export type EngineDomainEvent = Extract<
+  EventName,
+  | 'conversation.created'
+  | 'run.queued'
+  | 'run.started'
+  | 'run.held'
+  | 'run.waiting'
+  | 'run.resumed'
+  | 'run.paused'
+  | 'run.completed'
+  | 'run.failed'
+  | 'run.cancelled'
+  | 'run.interrupted'
+  | 'message.created'
+  | 'message.deleted'
+>;
+
+export interface EngineCtx extends EngineRunsDeps {
+  hub: LiveHub;
+  log: EngineLog;
+  /** The run driver (N), late-bound: `start` after dispatch, `abort` on stop. */
+  driver(): RunDriverPort | undefined;
+  /** Asks the scheduler for a pass after the current transaction commits. */
+  poke(tx?: WriteTx): void;
+  inTx<T>(tx: WriteTx | undefined, fn: (tx: WriteTx) => T): T;
+  /** Feed rows for `conversation:<id>` (and `agent:<id>`, L06 §4.1); returns the last seq. */
+  touch(tx: WriteTx, conversationId: string, agentId?: string): number;
+  record(
+    tx: WriteTx,
+    name: EngineDomainEvent,
+    payload: Record<string, JsonValue>,
+    principal: Principal,
+    entity: { kind: string; id: string },
+  ): void;
+}
+
+export function createEngineCtx(
+  deps: EngineRunsDeps,
+  parts: Pick<EngineCtx, 'hub' | 'log' | 'driver' | 'poke'>,
+): EngineCtx {
+  return {
+    ...deps,
+    ...parts,
+    inTx: (tx, fn) => (tx ? fn(tx) : deps.db.write(fn)),
+    touch(tx, conversationId, agentId) {
+      const entries: ChangeEntry[] = [
+        { topic: 'conversations', entityId: conversationId, op: 'upsert' },
+      ];
+      if (agentId) entries.push({ topic: 'agents', entityId: agentId, op: 'upsert' });
+      return deps.feed.append(tx, entries);
+    },
+    record(tx, name, payload, principal, entity) {
+      const parsed = parseEventPayload(name, payload);
+      if (!parsed.success) {
+        throw new KodaError('core.internal', { detail: `invalid ${name} payload` });
+      }
+      deps.events.append(tx, {
+        name,
+        principal,
+        payload,
+        entityKind: entity.kind,
+        entityId: entity.id,
+      });
+    },
+  };
+}

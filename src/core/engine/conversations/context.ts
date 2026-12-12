@@ -1,3 +1,4 @@
+import type { RunView } from '@koda/contracts/entities/session';
 import type { Principal } from '@koda/contracts/principal';
 import { parseEventPayload } from '@koda/contracts/events';
 import type { Clock, IdGenerator } from '../../kernel';
@@ -20,7 +21,17 @@ export interface ConversationsDeps {
   models?: ModelCheck;
 }
 
+/** The run side (package S), attached after both halves of the engine are built. */
+export interface ConversationRuns {
+  /** Non-terminal runs of the conversation, queue order (`conversations.get`). */
+  nonTerminal(conversationId: string): RunView[];
+  /** Stops every non-terminal run of the conversation (`force` of finish / archive). */
+  stopAll(conversationId: string, principal: Principal): void;
+}
+
 export interface ConversationsContext extends ConversationsDeps {
+  /** Set by `attachRuns`; absent before M3's wiring (no runs exist then). */
+  runs: { port?: ConversationRuns };
   /** The live (not tombstoned) row, or undefined. */
   find(id: string): ConversationRow | undefined;
   /** The live row, or `conversation.not_found`. */
@@ -45,6 +56,7 @@ export function createContext(deps: ConversationsDeps): ConversationsContext {
   const find = (id: string) => findStmt.get(id) as ConversationRow | undefined;
   return {
     ...deps,
+    runs: {},
     find,
     require(id) {
       const row = find(id);

@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import type { SearchSource } from '../../search/ports';
 import type { ConversationsService } from '../ports';
-import { createContext, type ConversationsDeps } from './context';
+import { createContext, type ConversationRuns, type ConversationsDeps } from './context';
 import { createConversation, openDm } from './create';
 import { listConversations } from './list';
 import { conversationSearchSource } from './search-source';
@@ -16,6 +16,8 @@ export interface ConversationsModule {
   service: ConversationsService;
   /** L06's search source (L06 §5.19), for the search registry. */
   searchSource: SearchSource;
+  /** Attaches the run side (package S): `conversations.get` runs, busy and `force`. */
+  attachRuns(port: ConversationRuns): void;
 }
 
 /**
@@ -39,7 +41,10 @@ export function createConversations(deps: ConversationsDeps): ConversationsModul
       return row ? toConversation(row) : undefined;
     },
     list: (input) => listConversations(ctx, input),
-    detail: (id) => ({ conversation: toConversation(ctx.require(id)), runs: [] }),
+    detail: (id) => ({
+      conversation: toConversation(ctx.require(id)),
+      runs: ctx.runs.port?.nonTerminal(id) ?? [],
+    }),
     createFromRpc(input, principal) {
       // M1 serves `dm` only through the RPC (L06 §3.5); channels are L19's (M7), sessions L20's.
       if (input.kind !== 'dm') {
@@ -68,5 +73,11 @@ export function createConversations(deps: ConversationsDeps): ConversationsModul
     updateAccessRow: (id) => updateAccessRow(ctx, id),
     purgeExpired: () => purgeExpired(ctx),
   };
-  return { service, searchSource: conversationSearchSource(ctx) };
+  return {
+    service,
+    searchSource: conversationSearchSource(ctx),
+    attachRuns(port) {
+      ctx.runs.port = port;
+    },
+  };
 }
