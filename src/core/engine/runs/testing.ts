@@ -53,6 +53,7 @@ export function engineHarness(
   const agents = new Map<string, RunAgent>();
   let killed = false;
   let globalLimit = options.globalLimit ?? 6;
+  let autoResume: 'off' | 'safe' = 'safe';
   const connectionLimits = new Map<string, number>();
   const holds = new Map<string, HoldReason>();
   const taintSeeds: [string, string][] = [];
@@ -78,7 +79,7 @@ export function engineHarness(
     limits: {
       maxConcurrentRuns: (id) => connectionLimits.get(id) ?? options.connectionLimit ?? 4,
     },
-    settings: { globalLimit: () => globalLimit },
+    settings: { globalLimit: () => globalLimit, autoResume: () => autoResume },
     holds: { blocking: (run) => holds.get(run.agentId) ?? null },
     exportTarget: {
       write: (fileName, content) => {
@@ -178,6 +179,9 @@ export function engineHarness(
       t.db.conn.prepare('select * from runs where id = ?').get(runId) as Record<string, unknown>,
     engage(on: boolean) {
       killed = on;
+    },
+    setAutoResume(value: 'off' | 'safe') {
+      autoResume = value;
     },
     setGlobalLimit(n: number) {
       globalLimit = n;

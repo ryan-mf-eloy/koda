@@ -205,4 +205,14 @@ describe('sessions.send addressing (L06 §5.3)', () => {
     expect(device.disposition).toBe('queued_no_steer');
     expect(h.run(device.runId)).toMatchObject({ status: 'queued', permission_mode: 'auto-edit' });
   });
+
+  it('a poke after stop() arms no timer (the Core is closing)', () => {
+    h.core.scheduler.stop();
+    const before = h.clock.pendingTimers();
+    h.core.scheduler.poke();
+    expect(h.clock.pendingTimers()).toBe(before);
+    h.core.scheduler.start();
+    h.core.scheduler.poke();
+    expect(h.clock.pendingTimers()).toBeGreaterThan(before);
+  });
 });

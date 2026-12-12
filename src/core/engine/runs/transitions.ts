@@ -4,7 +4,7 @@ import { KodaError, toIso } from '../../kernel';
 import type { JsonValue, WriteTx } from '../../db';
 import type { EngineCtx, EngineDomainEvent } from './context';
 import type { RunEventName, RunTransitions, TransitionFacts, TransitionResult } from './ports';
-import { TERMINAL, requireRun, snapshotOf, type RunRow } from './rows';
+import { TERMINAL, hasOrWillHaveUnknownStep, requireRun, snapshotOf, type RunRow } from './rows';
 import { COMMAND_EVENTS, decide, type Row, type Target } from './table';
 import { countSlots, limitFull } from '../scheduler/slots';
 
@@ -51,7 +51,26 @@ function domainEventOf(from: RunState, target: Target): EngineDomainEvent | unde
   }
 }
 
-function runPayload(row: RunRow, target: Target, facts: TransitionFacts) {
+/**
+ * A quit (row 32) forecasts the next boot's resume policy (L06 §6.1 step 7: `safe`, kill switch
+ * off, no unknown step, never recovered after a crash); boot recovery re-announces the run with
+ * `autoResume: false` when the forecast does not hold then. Other rows say what the caller decided.
+ */
+function interruptedAutoResume(
+  ctx: EngineCtx,
+  tx: WriteTx,
+  row: RunRow,
+  rule: Row,
+  facts: TransitionFacts,
+): boolean {
+  if (facts.autoResume !== undefined) return facts.autoResume;
+  if (rule.id !== '32') return false;
+  if ((ctx.settings.autoResume?.() ?? 'safe') !== 'safe') return false;
+  if (ctx.killSwitch.isEngaged() || row.recovery_count !== 0) return false;
+  return !hasOrWillHaveUnknownStep(tx, row.id);
+}
+
+function runPayload(row: RunRow, target: Target, facts: TransitionFacts, autoResume: boolean) {
   const payload: Record<string, JsonValue> = {
     runId: row.id,
     sessionId: row.session_id,
@@ -65,7 +84,7 @@ function runPayload(row: RunRow, target: Target, facts: TransitionFacts) {
   if (target.state === 'failed' && (target.errorCode ?? facts.errorCode)) {
     payload['error'] = target.errorCode ?? facts.errorCode ?? 'core.internal';
   }
-  if (target.state === 'interrupted') payload['autoResume'] = false;
+  if (target.state === 'interrupted') payload['autoResume'] = autoResume;
   return payload;
 }
 
@@ -146,7 +165,12 @@ export function writeTransition(
   });
   const name = domainEventOf(from, target);
   if (name) {
-    ctx.record(tx, name, runPayload(row, target, facts), principal, { kind: 'run', id: row.id });
+    const autoResume =
+      target.state === 'interrupted' && interruptedAutoResume(ctx, tx, row, rule, facts);
+    ctx.record(tx, name, runPayload(row, target, facts, autoResume), principal, {
+      kind: 'run',
+      id: row.id,
+    });
   }
   if (target.state === 'failed' && row.unattended === 0) {
     const state = tx.conn

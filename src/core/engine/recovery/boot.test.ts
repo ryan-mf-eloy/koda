@@ -25,6 +25,17 @@ afterEach(() => {
   h.close();
 });
 
+/** The `autoResume` of each `run.interrupted` recorded for `runId`, oldest first. */
+const announced = (runId: string) =>
+  (
+    h.db.conn
+      .prepare(
+        "select payload from events where name = 'run.interrupted' and entity_id = ? order by seq",
+      )
+      .pluck()
+      .all(runId) as string[]
+  ).map((p) => (JSON.parse(p) as { autoResume?: unknown }).autoResume);
+
 const BOOT = { bootId: '2', previousShutdown: 'running' as const, previousBootStable: true };
 const dmOf = () => h.extraConversation(agentId);
 
@@ -206,5 +217,42 @@ describe('boot recovery (L06 §6.1)', () => {
       expect.objectContaining({ code: 'run.outcome_unknown' }),
     );
     expect(h.status(runId)).toBe('interrupted');
+  });
+
+  it('run.interrupted carries autoResume: true for a run step 7 re-queues, false for one left to the user (L06 §3.4, L25 §5.2)', () => {
+    const resumes = r.runIn(dm, 'running');
+    r.callIn(resumes, { status: 'running', classes: ['read'] });
+    const unknown = r.runIn(dmOf(), 'running');
+    r.callIn(unknown, { status: 'running', classes: ['send'], unknownClass: true });
+    const external = r.runIn(dmOf(), 'waiting_approval', { runtime: 'claude-cli' });
+    const report = r.boot.recover(BOOT);
+    expect(report.resumed).toEqual([resumes]);
+    expect(announced(resumes)).toEqual([true]);
+    expect(announced(unknown)).toEqual([false]);
+    expect(announced(external)).toEqual([false]);
+  });
+
+  it('a quit forecasts the resume; a boot that does not re-queue the run announces it again with autoResume: false', () => {
+    const quitOk = r.runIn(dm, 'running', { bootId: '1' });
+    const quitUnknown = r.runIn(dmOf(), 'running', { bootId: '1' });
+    r.callIn(quitUnknown, { status: 'running', classes: ['send'], unknownClass: true });
+    h.core.transitions.apply(quitOk, 'quit', 'system');
+    h.core.transitions.apply(quitUnknown, 'quit', 'system');
+    expect(announced(quitOk)).toEqual([true]);
+    expect(announced(quitUnknown)).toEqual([false]);
+
+    // The next boot finds the kill switch engaged: nothing resumes, the forecast is corrected.
+    h.engage(true);
+    const report = r.boot.recover({ ...BOOT, previousShutdown: 'clean' });
+    expect(report.resumed).toEqual([]);
+    expect(announced(quitOk)).toEqual([true, false]);
+    expect(announced(quitUnknown)).toEqual([false]);
+  });
+
+  it('with runs.autoResume off a quit announces autoResume: false', () => {
+    const quit = r.runIn(dm, 'running', { bootId: '1' });
+    h.setAutoResume('off');
+    h.core.transitions.apply(quit, 'quit', 'system');
+    expect(announced(quit)).toEqual([false]);
   });
 });

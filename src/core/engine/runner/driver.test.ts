@@ -484,4 +484,15 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
     expect(s.h.status(sent.runId)).toBe('interrupted');
     expect(s.driver.driving()).toEqual([]);
   });
+
+  it('a Core closed under a running run ends the drive without throwing (no database to write)', async () => {
+    const s = setup([{ hold: true, text: ['half'] }]);
+    const sent = s.h.send(s.conversationId, 'go');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.messages(sent.runId).length === 1 && s.script.count() === 1, 'stream');
+    s.h.db.close();
+    expect(() => s.driver.close()).not.toThrow();
+    await expect(done).resolves.toBeUndefined();
+    expect(s.driver.driving()).toEqual([]);
+  });
 });

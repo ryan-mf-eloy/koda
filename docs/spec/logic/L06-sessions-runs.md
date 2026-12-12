@@ -1162,6 +1162,12 @@ conversations that agent leads, so an `agents` feed row (a rename) re-reads them
    graceful quit interrupted (row 32: `boot_id` of the previous boot, `recovery_count = 0`, and
    the previous shutdown clean). A CLI run interrupted at a question (row 34; its request is
    gone) and a run left interrupted for the user at an earlier boot keep waiting for the user.
+   `run.interrupted.autoResume` carries this verdict (R126): rows 33 and 35 compute it when they
+   interrupt the run (a running call in the remote-effect set counts as the `unknown` step it is
+   about to become); row 34 says `false`; a graceful quit (row 32) forecasts it from
+   `runs.autoResume`, the kill switch, `recovery_count = 0` and the run's calls. When this step
+   does not re-queue a run announced with `true`, it records `run.interrupted` again with
+   `autoResume: false` (no state change), so the inbox item of L25 §5.2 appears then.
 8. Re-evaluate `held` runs; then start the scheduler. The re-evaluation is the scheduler's first
    pass, which runs once every module is composed (it dispatches what step 7 re-queued).
 

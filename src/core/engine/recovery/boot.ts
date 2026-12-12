@@ -2,7 +2,7 @@ import * as z from 'zod';
 import type { Logger } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
 import type { RunTransitions } from '../runs/ports';
-import { hasUnknownStep } from '../runs/rows';
+import { hasOrWillHaveUnknownStep, hasUnknownStep } from '../runs/rows';
 import { closeModelWork } from './model-steps';
 import { autoResumes } from './policy';
 import type {
@@ -65,9 +65,37 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
 
   const rows = (sql: string, ...args: unknown[]) =>
     z.array(RunRowSchema).parse(ctx.db.conn.prepare(sql).all(...args));
+  const recoveryCount = ctx.db.conn.prepare('select recovery_count from runs where id = ?').pluck();
+
+  function policyAt(args: BootArgs) {
+    return {
+      autoResume: deps.settings.autoResume(),
+      killEngaged: deps.killSwitch.isEngaged(),
+      safeMode: deps.safeMode,
+      previousBootStable: args.previousBootStable,
+      now: ctx.clock.now(),
+    };
+  }
+
+  /**
+   * Step 7's verdict, known when steps 2 and 4 interrupt a run (L06 §3.4: `run.interrupted`
+   * carries `autoResume`; L25 adds no inbox item when it is true). `recoveryIncrement` is row 33's.
+   */
+  function willResume(runId: string, args: BootArgs, recoveryIncrement: number): boolean {
+    const count = recoveryCount.get(runId);
+    return autoResumes(
+      {
+        hasUnknownStep: hasOrWillHaveUnknownStep(ctx.db, runId),
+        interruptedAt: ctx.clock.now(),
+        recoveryCount: (typeof count === 'number' ? count : 0) + recoveryIncrement,
+      },
+      policyAt(args),
+    );
+  }
 
   /** Steps 2 and 3: the runs of row 33, and those of row 34 (they wait for the user). */
-  function interruptRuns(bootId: string): { crashed: string[]; external: string[] } {
+  function interruptRuns(args: BootArgs): { crashed: string[]; external: string[] } {
+    const bootId = args.bootId;
     const out: string[] = [];
     const external: string[] = [];
     const running = rows(
@@ -75,7 +103,10 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
       bootId,
     );
     for (const run of running) {
-      if (transitions.apply(run.id, 'boot_found', 'system').to === 'interrupted') out.push(run.id);
+      const autoResume = willResume(run.id, args, 1);
+      if (transitions.apply(run.id, 'boot_found', 'system', { autoResume }).to === 'interrupted') {
+        out.push(run.id);
+      }
     }
     const waiting = rows(
       `select id, runtime, status from runs where status in ${WAITING} and runtime <> 'native'`,
@@ -83,7 +114,8 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
     for (const run of waiting) {
       ctx.db.write((tx) => {
         deps.requests.cancelForRun(run.id, tx);
-        if (transitions.apply(run.id, 'boot_found', 'system', {}, tx).to === 'interrupted') {
+        const moved = transitions.apply(run.id, 'boot_found', 'system', { autoResume: false }, tx);
+        if (moved.to === 'interrupted') {
           external.push(run.id);
         }
       });
@@ -92,7 +124,7 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
   }
 
   /** Step 4, then row 35 for the native waits whose calls it classified. */
-  function classifyCalls() {
+  function classifyCalls(args: BootArgs) {
     const classified = deps.calls.classifyRunning();
     const cancelled = deps.calls.cancelPending();
     const runOf = ctx.db.conn.prepare('select run_id from tool_calls where step_id = ?').pluck();
@@ -104,7 +136,10 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
       `select id, runtime, status from runs where status in ${WAITING} and runtime = 'native'`,
     )) {
       if (!touched.has(run.id)) continue;
-      const moved = transitions.apply(run.id, 'boot_found', 'system', { requestOpen: false });
+      const moved = transitions.apply(run.id, 'boot_found', 'system', {
+        requestOpen: false,
+        autoResume: willResume(run.id, args, 0),
+      });
       if (moved.to === 'interrupted') interrupted.push(run.id);
     }
     return {
@@ -135,13 +170,7 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
         )
         .all(JSON.stringify(found), previous, JSON.stringify(external)),
     );
-    const at = {
-      autoResume: deps.settings.autoResume(),
-      killEngaged: deps.killSwitch.isEngaged(),
-      safeMode: deps.safeMode,
-      previousBootStable: args.previousBootStable,
-      now: ctx.clock.now(),
-    };
+    const at = policyAt(args);
     const resumed: string[] = [];
     for (const run of candidates) {
       const eligible = autoResumes(
@@ -152,10 +181,36 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
         },
         at,
       );
-      if (!eligible) continue;
-      if (transitions.apply(run.id, 'resume', 'system').to === 'queued') resumed.push(run.id);
+      if (eligible && transitions.apply(run.id, 'resume', 'system').to === 'queued') {
+        resumed.push(run.id);
+        continue;
+      }
+      reannounce(run.id);
     }
     return resumed;
+  }
+
+  /**
+   * A run announced with `autoResume: true` (a quit's forecast, row 32) that this boot does not
+   * re-queue is announced again with `false`, so the inbox tells the user (L25 §5.2).
+   */
+  function reannounce(runId: string): void {
+    const last = ctx.db.conn
+      .prepare(
+        `select payload from events where name = 'run.interrupted'
+           and entity_kind = 'run' and entity_id = ? order by seq desc limit 1`,
+      )
+      .pluck()
+      .get(runId);
+    if (typeof last !== 'string') return;
+    const payload = z.record(z.string(), z.json()).safeParse(JSON.parse(last));
+    if (!payload.success || payload.data['autoResume'] !== true) return;
+    ctx.db.write((tx) =>
+      ctx.record(tx, 'run.interrupted', { ...payload.data, autoResume: false }, 'system', {
+        kind: 'run',
+        id: runId,
+      }),
+    );
   }
 
   return {
@@ -164,8 +219,8 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
         deps.logger?.warn('orphan processes not reaped', { error });
         return { reaped: [], skipped: [] };
       });
-      const interrupted = interruptRuns(args.bootId);
-      const calls = classifyCalls();
+      const interrupted = interruptRuns(args);
+      const calls = classifyCalls(args);
       const model = ctx.db.write((tx) => closeModelWork(ctx, tx));
       const rehydrated = deps.rehydration.park();
       const found = [...interrupted.crashed, ...calls.interrupted];

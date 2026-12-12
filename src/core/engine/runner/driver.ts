@@ -178,7 +178,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
   const finishMessage = (st: Driving, status: 'complete' | 'stopped' | 'failed' | 'steered') => {
     const id = st.messageId;
     st.messageId = null;
-    if (!id) return;
+    if (!id || !ctx.db.conn.open) return;
     try {
       writer.complete(id, status);
     } catch (error) {
@@ -299,12 +299,16 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     try {
       await loop(st, run);
     } catch (error) {
-      fail(st, runId, error);
+      // A Core that closed under the run (quit, test teardown) has no database to record it in:
+      // boot recovery finds the run `running` of another boot (L06 §6.1 step 2).
+      if (ctx.db.conn.open) fail(st, runId, error);
     } finally {
       offSteer();
       ports.limits.leaveRunning(runId);
-      const status = statusOf(runId);
-      if (['completed', 'failed', 'cancelled'].includes(status)) ports.limits.end(runId);
+      if (ctx.db.conn.open) {
+        const status = statusOf(runId);
+        if (['completed', 'failed', 'cancelled'].includes(status)) ports.limits.end(runId);
+      }
     }
   }
 

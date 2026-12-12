@@ -109,6 +109,11 @@ export interface TransitionFacts {
   requestOpen?: boolean;
   /** `cli_exit`: first exit in the run and the handle is resumable (row 36). */
   resumable?: boolean;
+  /**
+   * Into `interrupted`: whether §6.1 step 7 re-queues the run (the `run.interrupted` payload's
+   * `autoResume`, L25: no inbox item when true). Boot recovery passes the policy's verdict.
+   */
+  autoResume?: boolean;
 }
 
 export interface TransitionResult {
@@ -233,6 +238,11 @@ export interface ConnectionLimits {
 /** Settings the run side reads (L26 `runs.globalLimit`). */
 export interface RunSettings {
   globalLimit(): number;
+  /**
+   * L26 `runs.autoResume` (`off` | `safe`), read when a quit interrupts a run so `run.interrupted`
+   * can say whether the next boot will re-queue it (L06 §6.1 step 7). Absent = `safe`.
+   */
+  autoResume?(): 'off' | 'safe';
 }
 
 /**

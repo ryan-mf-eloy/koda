@@ -106,7 +106,10 @@ export function buildEngineRuns(
       maxConcurrentRuns: (id) =>
         (connectionRow.get(id) as number | null | undefined) ?? DEFAULT_CONNECTION_LIMIT,
     },
-    settings: { globalLimit: () => globalLimit },
+    settings: {
+      globalLimit: () => globalLimit,
+      autoResume: () => (k.settings.get('runs.autoResume') === 'off' ? 'off' : 'safe'),
+    },
     exportTarget: {
       async write(fileName, content) {
         await mkdir(exportsDir, { recursive: true, mode: 0o700 });

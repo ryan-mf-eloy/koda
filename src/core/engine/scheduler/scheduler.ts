@@ -134,8 +134,11 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
     }
   };
 
+  // After `stop()` (Core closing) a late poke from a commit arms nothing.
+  let stopped = false;
+
   const poke = () => {
-    if (pending) return;
+    if (stopped || pending) return;
     pending = ctx.clock.setTimer(0, () => {
       pending = undefined;
       pass();
@@ -155,9 +158,11 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
     pass,
     poke,
     start() {
+      stopped = false;
       if (!timer) tick();
     },
     stop() {
+      stopped = true;
       timer?.();
       timer = undefined;
       pending?.();

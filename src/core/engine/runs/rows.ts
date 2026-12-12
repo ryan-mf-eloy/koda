@@ -81,6 +81,21 @@ export function hasUnknownStep(db: Pick<Db, 'conn'>, runId: string): boolean {
   );
 }
 
+/**
+ * A step that is `unknown`, or will be once recovery classifies its call: a running call in the
+ * remote-effect set becomes `unknown` at boot (L08 §4.1), which blocks the resume (§6.1 step 7).
+ */
+export function hasOrWillHaveUnknownStep(db: Pick<Db, 'conn'>, runId: string): boolean {
+  return (
+    hasUnknownStep(db, runId) ||
+    db.conn
+      .prepare(
+        "select 1 from tool_calls where run_id = ? and status = 'running' and unknown_class = 1 limit 1",
+      )
+      .get(runId) !== undefined
+  );
+}
+
 export function snapshotOf(db: Pick<Db, 'conn'>, row: RunRow): RunSnapshot {
   const hold = HoldReasonSchema.safeParse(row.hold_reason);
   return {
