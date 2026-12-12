@@ -43,9 +43,15 @@ const KNOWN_OPENAI: FakeRoute = (r) =>
       }
     : undefined;
 
+/** A custom endpoint on its own path that lists the fake models (until a case scripts a 404). */
+const NO_LIST: FakeRoute = (r) =>
+  r.method === 'GET' && r.path.split('?')[0] === '/nolist/v1/models'
+    ? { status: 200, json: OPENAI_LIST }
+    : undefined;
+
 let server: FakeProviderServer;
 beforeAll(async () => {
-  server = await startFakeProviderServer([KNOWN_OPENAI, ...defaultRoutes]);
+  server = await startFakeProviderServer([KNOWN_OPENAI, NO_LIST, ...defaultRoutes]);
 });
 afterAll(() => server.close());
 
@@ -172,21 +178,37 @@ describe('providers over the composed Core and the fake provider (M2 §2.5)', ()
       await client.providers.addConnection({
         kind: 'custom',
         name: 'No list',
-        baseUrl: `${server.url}/v1`,
+        // Its own path, so no other case or boot probe shares its scripted replies.
+        baseUrl: `${server.url}/nolist/v1`,
       })
     ).value;
     const cred = (
       await client.providers.addCredential({ connectionId: conn.id, kind: 'none', label: 'Open' })
     ).value;
-    await client.providers.syncModels({ connectionId: conn.id });
+    // The save runs a system test in the background and, once it passes, the first sync (L04
+    // §5.4 "on connect"). Both list `/models`; the scripted 404 below must reach the user's test,
+    // not one of them, so wait until that chain has finished: the sync stamps `models_synced_at`
+    // in its last write. Without this wait a slow runner (Windows CI) let the sync take the 404.
+    await expect
+      .poll(() =>
+        core.core.db.conn
+          .prepare('select models_synced_at from provider_connections where id = ?')
+          .pluck()
+          .get(conn.id),
+      )
+      .not.toBeNull();
     // A custom connection enables nothing by itself (no catalogue match): the user picks one.
     const [first] = await client.providers.models({ connectionId: conn.id });
     if (!first) throw new Error('nothing listed');
     await client.providers.setModelEnabled({ modelId: first.id, enabled: true });
     const before = count(core, 'select count(*) from usage_events');
-    server.script('GET', '/v1/models', { status: 404, json: { error: 'not found' } });
+    const listings = () => server.requests.filter((r) => r.path === '/nolist/v1/models').length;
+    const listedBefore = listings();
+    server.script('GET', '/nolist/v1/models', { status: 404, json: { error: 'not found' } });
     const tested = (await client.providers.test({ credentialId: cred.id })).value;
     expect(tested).toMatchObject({ ok: true, models: 0 });
+    // Only the user's test listed after the script: nothing else could take the 404.
+    expect(listings() - listedBefore).toBe(1);
     expect(count(core, 'select count(*) from usage_events') - before).toBe(1);
     const row = core.core.db.conn
       .prepare(
