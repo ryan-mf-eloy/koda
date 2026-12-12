@@ -1,0 +1,240 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { StatusWatchItem } from '@koda/contracts/entities/status';
+import {
+  createInProcessClient,
+  fakeHostBridge,
+  openTestCore,
+  type FakeHostBridge,
+} from '../testing';
+
+/**
+ * Package L over a composed Core (M3 breakdown §2.5 step 10): `agents.live`, `usage.today`,
+ * `status.*`, A's budgets reading L's `Spend`, the tray's counts and `system.activity` — every
+ * number from the database the Core opened, the run table driven by SQL as S's engine would.
+ */
+
+let t: ReturnType<typeof openTestCore> | undefined;
+let bridge: FakeHostBridge;
+afterEach(() => {
+  t?.close();
+  t = undefined;
+});
+
+async function open() {
+  bridge = fakeHostBridge({ 'tray.setState': () => ({ ok: true }) });
+  t = openTestCore({}, undefined, { ports: { hostBridge: bridge } });
+  const client = createInProcessClient(t.core);
+  const starters = await client.onboarding.starterTeam({});
+  await client.onboarding.createTeam({
+    starters: starters.slice(0, 2).map(({ id, name, role }) => ({ id, name, role })),
+    idempotencyKey: '01JM0CK0000000000000SEED01',
+  });
+  return client;
+}
+
+function db() {
+  if (!t) throw new Error('no core');
+  return t.core.db;
+}
+
+/** A run row in `status`, with the feed row S's transition writes in the same transaction. */
+function insertRun(agentId: string, status: string, n: number): string {
+  const conn = db().conn;
+  const conversation = conn
+    .prepare('select id from conversations where lead_agent_id = ? limit 1')
+    .pluck()
+    .get(agentId) as string;
+  let session = conn
+    .prepare('select id from sessions where conversation_id = ? limit 1')
+    .pluck()
+    .get(conversation) as string | undefined;
+  const runId = `run_${String(n).padStart(26, '0')}`;
+  db().write((tx) => {
+    if (!session) {
+      session = `ses_${String(n).padStart(26, '0')}`;
+      tx.conn
+        .prepare(
+          `insert into sessions (id, conversation_id, opened_reason, seed, created_at)
+           values (?, ?, 'new', 'empty', 0)`,
+        )
+        .run(session, conversation);
+    }
+    tx.conn
+      .prepare(
+        `insert into runs (id, session_id, conversation_id, agent_id, status, trigger,
+           initiating_principal, queue_ord, runtime, model_id, provider_connection_id, effort,
+           permission_mode, root_run_id, started_at, queued_at, updated_at)
+         values (?, ?, ?, ?, ?, 'user', 'local-desktop', ?, 'native', 'prv_1:m', 'prv_1',
+           'medium', 'ask', ?, ?, 0, 0)`,
+      )
+      .run(runId, session, conversation, agentId, status, n, runId, t?.clock.now() ?? 0);
+    t?.core.feed.append(tx, [{ topic: 'agents', entityId: agentId, op: 'upsert' }]);
+  });
+  return runId;
+}
+
+describe('package L on a composed Core', () => {
+  it('serves every L procedure and answers from real state', async () => {
+    const client = await open();
+    const hello = await client.system.hello({
+      contractVersion: '0.4.0',
+      client: { kind: 'dev', version: '1' },
+    });
+    for (const path of [
+      'agents.live',
+      'usage.today',
+      'status.snapshot',
+      'status.watch',
+      'status.setFocus',
+      'status.setVisibility',
+    ]) {
+      expect(hello.capabilities).toContain(`${path}@0.4`);
+    }
+    const snapshot = await client.status.snapshot({});
+    expect(snapshot).toMatchObject({
+      runningAgents: 0,
+      needsYou: 0,
+      todayTokens: 0,
+      ports: null,
+      memoryBytes: null,
+      sync: 'none',
+      guardrails: { killSwitch: 'off', sandbox: { target: 'local' } },
+      version: '9.9.9-test',
+    });
+  });
+
+  it('L22 AC 1 and 2: running agents and runs come from the run table; two runs of an agent count once', async () => {
+    const client = await open();
+    const [agent] = (await client.agents.list({})).items;
+    if (!agent) throw new Error('no agent');
+    insertRun(agent.id, 'running', 1);
+    insertRun(agent.id, 'running', 2);
+    insertRun(agent.id, 'queued', 3);
+    const snapshot = await client.status.snapshot({});
+    expect(snapshot.runningAgents).toBe(1);
+    expect(snapshot.running).toHaveLength(2);
+    expect(snapshot.running[0]?.agentId).toBe(agent.id);
+    expect(snapshot.running[0]?.activity.key).toBe('agent.activity.thinking');
+  });
+
+  it('L22 AC 1: status.watch sends a full snapshot, then a patch within 250 ms of the run', async () => {
+    const client = await open();
+    const [agent] = (await client.agents.list({})).items;
+    if (!agent) throw new Error('no agent');
+    const controller = new AbortController();
+    const items: StatusWatchItem[] = [];
+    const frames = await client.status.watch(
+      { clientId: 'win-1', visible: true, focused: true },
+      { signal: controller.signal },
+    );
+    const done = (async () => {
+      for await (const item of frames) items.push(item);
+    })().catch(() => undefined);
+    await expect.poll(() => items.length).toBe(1);
+    expect('full' in (items[0] ?? {})).toBe(true);
+    t?.clock.advance(250);
+    insertRun(agent.id, 'running', 1);
+    t?.clock.advance(250);
+    await expect.poll(() => items.length).toBe(2);
+    expect(items[1]).toMatchObject({ patch: { runningAgents: 1 } });
+    controller.abort();
+    await done;
+  });
+
+  it('L10 §3.3: agents.live sends every agent first, then the mood of a run', async () => {
+    const client = await open();
+    const agents = (await client.agents.list({})).items;
+    const controller = new AbortController();
+    const items: { agentId: string; mood: string; workingCount: number }[] = [];
+    const frames = await client.agents.live({}, { signal: controller.signal });
+    const done = (async () => {
+      for await (const item of frames) items.push(item);
+    })().catch(() => undefined);
+    await expect.poll(() => items.length).toBe(agents.length);
+    expect(new Set(items.map((i) => i.mood))).toEqual(new Set(['idle']));
+    t?.clock.advance(250);
+    const target = agents[0];
+    if (!target) throw new Error('no agent');
+    insertRun(target.id, 'running', 1);
+    await expect.poll(() => items.at(-1)?.mood).toBe('thinking');
+    expect(items.at(-1)).toMatchObject({ agentId: target.id, workingCount: 1 });
+    controller.abort();
+    await done;
+  });
+
+  it('L21 §5.9.9 and L22 AC 3: usage.today and the snapshot read the same hourly rows', async () => {
+    const client = await open();
+    const bucket = new Date(t?.clock.now() ?? 0).toISOString().slice(0, 13);
+    db().write((tx) =>
+      tx.conn
+        .prepare(
+          `insert into usage_hourly (local_bucket, model_id, source, purpose, local_weekday, rows,
+             requests, input_tokens, output_tokens, tokens_total, billed_micro, model_label)
+           values (?, 'prv_1:m', 'api', 'chat', 0, 2, 2, 700, 300, 1000, 4500000, 'Model M')`,
+        )
+        .run(bucket),
+    );
+    const today = await client.usage.today({});
+    expect(today).toMatchObject({
+      tokens: 1_000,
+      requests: 2,
+      billedMicro: 4_500_000,
+      equivalentMicro: 0,
+    });
+    expect(today.topModels).toEqual([
+      {
+        modelId: 'prv_1:m',
+        label: 'Model M',
+        tokens: 1_000,
+        billedMicro: 4_500_000,
+        equivalentMicro: 0,
+        share: 1,
+      },
+    ]);
+    const snapshot = await client.status.snapshot({});
+    expect(snapshot).toMatchObject({
+      todayTokens: 1_000,
+      todayCostUsd: 4.5,
+      todayEquivalentUsd: 0,
+    });
+  });
+
+  it('L21 AC 11 / L09 §5.13: A reads the spend of the day for an agent`s budget', async () => {
+    const client = await open();
+    const [agent] = (await client.agents.list({})).items;
+    if (!agent) throw new Error('no agent');
+    const bucket = new Date(t?.clock.now() ?? 0).toISOString().slice(0, 13);
+    db().write((tx) =>
+      tx.conn
+        .prepare(
+          `insert into usage_hourly (local_bucket, agent_id, model_id, source, purpose, local_weekday,
+             rows, requests, tokens_total, billed_micro)
+           values (?, ?, 'prv_1:m', 'api', 'chat', 0, 1, 1, 10, 750000)`,
+        )
+        .run(bucket, agent.id),
+    );
+    const budgets = await client.guardrails.budgets({ agentId: agent.id });
+    const day = budgets.find((b) => b.scope === 'agent-day');
+    expect(day?.spentMicroUsd).toBe(750_000);
+  });
+
+  it('the tray and system.activity follow the run table', async () => {
+    const client = await open();
+    const [agent] = (await client.agents.list({})).items;
+    if (!agent) throw new Error('no agent');
+    expect((await client.system.activity({})).runningRuns).toBe(0);
+    insertRun(agent.id, 'running', 1);
+    insertRun(agent.id, 'waiting_approval', 2);
+    insertRun(agent.id, 'queued', 3);
+    t?.clock.advance(250);
+    await expect
+      .poll(() => bridge.calls.filter((c) => c.method === 'tray.setState').length)
+      .toBeGreaterThan(0);
+    const last = bridge.calls.filter((c) => c.method === 'tray.setState').at(-1);
+    expect(last?.params).toMatchObject({
+      activity: { runningRuns: 1, waitingRuns: 1, queuedRuns: 1, heldRuns: 0, keepAwake: true },
+      killSwitchEngaged: false,
+    });
+    expect(await client.system.activity({})).toMatchObject({ runningRuns: 1, waitingRuns: 1 });
+  });
+});

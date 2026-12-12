@@ -240,6 +240,15 @@ Emitted only on change, coalesced to at most one item per agent per 250 ms. On s
 sends the current state of every non-archived agent first. The run-derived fields are read from
 L06's `runs.liveFacts`. Feeds `shared/agents/live-store`.
 
+M3 as built (`core/agents/live`): `after` is accepted and ignored (the stream keeps no history, the
+first items are always the current state). `contextUsage` is L07's `ContextUsage` entity of the
+chosen session, `null` when L07 holds none for it (honest unknown; not a 0 ratio). Nothing runs
+while no stream is open: the feed and `usage.recorded` handlers and the §5.6.1 mood timers
+(`Clock.setTimer`) exist only between the first subscriber and the last. A failed run with no inbox
+item (the producers are L25's, package A) counts as unread, so `error` lasts its 10 minutes.
+`agent.activity.task` (task runs) arrives with L17; until then a task run reads `replying` or
+`thinking`.
+
 ### 3.4 Domain events
 
 L18 §2.6 is the single catalogue of persisted events (work#23). Names below are the catalogue's.
@@ -551,7 +560,13 @@ Served by a read-only worker connection (L02); cached per agent for 60 s and inv
 
 #### 5.6.4 Activity projection
 
-The `activity` consumer is durable (L18 §2.5), so it reads only persisted catalogue events.
+The `activity` consumer is durable (L18 §2.5), so it reads only persisted catalogue events. As
+built (`core/agents/live/activity.ts`): its cursor is the `events.seq` it last processed, kept in
+`kernel_meta` (`consumer.activity.cursor`) and advanced in the transaction that inserts the rows;
+it runs at boot and after every change-feed append (a stored event and its feed row commit
+together). M3 writes the run rows (`run.completed` with an assistant message, `run.failed`, the
+send/publish/spend/delete tool rows of ended runs); the task, routine, memory and skill rows arrive
+with their producers.
 
 | Event                                                                                                                                                                                                             | `kind`    | key                                              |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------ |

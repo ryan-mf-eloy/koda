@@ -37,7 +37,10 @@ import { buildCoreObject } from './compose/core-object';
 import { buildConversations, buildSearch } from './compose/engine';
 import { buildEngineRuns } from './compose/engine-runs';
 import { createCoveredSigning } from './compose/covered';
+import { buildLive } from './compose/live';
 import { buildM3, messageFitsOf } from './compose/m3';
+import { createRunActivity } from '../status';
+import { createSpend } from '../usage';
 import {
   activeRunsOf,
   agentCovered,
@@ -236,6 +239,9 @@ function compose(
   // --- end M2 ---
   // --- M3 (breakdown §2.5). Steps 4–6 (P, T, U, G, A) in `compose/m3.ts`, 7 (X) above, 8 (S)
   // below. Wave 2 adds 9 (runner, N), 10 (needs-you, A; status and live, L) and 11 (recovery, V). ---
+  // M3 step 10 (L), the part A and the tray read first: `Spend` over the ledger, the run counts.
+  const spend = createSpend({ db: k.db });
+  const runActivity = createRunActivity({ db: k.db });
   const m3 = buildM3(k, {
     secrets,
     signing,
@@ -243,6 +249,8 @@ function compose(
     catalogue,
     providers: providersLate,
     engineRuns: engineRunsLate,
+    spend,
+    activity: runActivity,
   });
 
   const agents = buildAgents(k, {
@@ -275,6 +283,17 @@ function compose(
   m3.toolInputs.sessionLog.set(sessionLogSink(engineRunsLate));
   const { search, inbox } = buildSearch(k, { agents, engine });
   searchLate.set(search);
+  // M3 step 10 (L): live facts, the status stream, `usage.today`; the activity consumer catches up.
+  const live = buildLive(k, {
+    agents,
+    engineRuns: engineRunsLate,
+    context,
+    inbox,
+    killSwitch: m3.safety.killSwitch,
+    sandboxStatus: () => m3.procs.sandbox.status(),
+    activity: runActivity,
+  });
+  live.start();
   bootStorage(k, storage);
   // Background work once every port is wired (L01 §5.3): no catalogue refresh timer and no
   // provider boot work (seed, discovery, polls, stale sync) in safe mode; the RPC surface still
@@ -303,7 +322,9 @@ function compose(
       tools: f?.tools ?? m3.tools.facade,
       sessions: f?.sessions ?? engineRuns.facade,
       integrity: f?.integrity ?? integrity,
+      live: f?.live ?? live.facade,
     },
+    activity: runActivity,
     settings,
     guards: {
       accessLoader: accessLoaders({
@@ -342,6 +363,7 @@ function compose(
     // the data key from memory and the Secure Form sweep (L03 §4.1).
     closeModules: () => {
       engineRuns.runs.scheduler.stop();
+      live.stop();
       catalogue.stop();
       m3.close();
       providerNet.close();

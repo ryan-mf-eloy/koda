@@ -123,7 +123,7 @@ Done means wired in the real Core with a test; deferred names the package that o
 - done: `compose/guardrails-safety.ts`: approvals, budgets, limits and kill switch over S's transitions and log, G's rules ("Always allow" through `rules.prepareCreate`), M's protocol (the kill switch's `guardrail_state` written by the protocol from announced values), P's sandbox rows, M's integrity block; all 12 procedures served.
 - done: access loaders `approvals.answer` / `retry` / `continueWithout`; `killSwitch.onVaultUnlocked()` on every unlock; the global shortcut registered at boot; `shortcut.fired` / `tray.action` routed by `core/host/bridge-channel.ts` (`Core.hostMessage`).
 - interim until N: `ApprovalCalls` reads `tool_calls` and settles nothing (native Retry answers `approval.not_expired`, fail closed); `InFlightWork.abortAll` kills T's background jobs.
-- deferred to L: `Spend` (spend reads as unknown); the tray's activity counts.
+- done by L (wave 2): `Spend` is `usage/spend.ts` over `usage_hourly` and the raw run rows (`compose.ts` passes it to `buildM3`, `guardrails-safety.ts` to budgets); the tray's counts are `core/status/activity.ts`, pushed as `tray.setState` on run changes and read by `system.activity`.
 - deferred to A wave 2: producers, needs-you.
 
 ### U

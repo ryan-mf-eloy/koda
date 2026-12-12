@@ -20,6 +20,8 @@ import { streamingSpawnerOf } from './streaming-spawner';
 import { createTools } from './tools';
 import { buildToolInputs, type ToolInputsModule } from './tools-ui';
 import { callCostOf } from './usage';
+import type { Spend } from '../../usage';
+import type { Activity } from '@koda/contracts/host-bridge';
 import type { Kernel } from './types';
 
 /**
@@ -53,6 +55,9 @@ export function buildM3(
     catalogue: CatalogueModule;
     providers: Late<Providers>;
     engineRuns: Late<EngineRuns>;
+    /** L's `Spend` (L21 §5.4) for A's budgets and the run table's counts for the tray. */
+    spend: Spend;
+    activity: () => Activity;
   },
 ): M3Area {
   const { secrets, signing } = deps;
@@ -126,6 +131,8 @@ export function buildM3(
     // T's background jobs are the in-flight work until the runner (N) aborts model calls too.
     inFlight: { abortAll: () => tools.jobs.killAll() },
     bridge: k.ports.hostBridge,
+    spend: deps.spend,
+    activity: deps.activity,
   });
   killLate.set(safety.killSwitch);
   // L03 §5.14 item 1, L09 AC 67: an engagement recorded while locked is signed at unlock.
