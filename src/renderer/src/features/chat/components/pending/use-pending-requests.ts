@@ -31,10 +31,13 @@ export function usePendingRequests(): PendingRequest[] {
   const messages = useChatStore((state) => state.chats[id]?.messages ?? EMPTY);
   const streamingId = useChatStore((state) => state.chats[id]?.streamingId);
   const sessionId = useChatStore((state) => state.chats[id]?.transcript.cursor?.sessionId);
-  const approvals = useQuery('approvals.list', {
-    state: 'pending',
-    ...(sessionId ? { sessionId } : {}),
-  });
+  // Only once the conversation's session is known: before, the query would list every pending
+  // approval of every conversation, and a held answer would be dropped when the filter narrows.
+  const approvals = useQuery(
+    'approvals.list',
+    { state: 'pending', ...(sessionId ? { sessionId } : {}) },
+    { enabled: sessionId !== undefined },
+  );
   // `guardrails.state` names the sandbox: a command asked without one says so on its card.
   const guardrails = useQuery('guardrails.state', {});
   const unsandboxed = guardrails.data?.sandbox.some(

@@ -133,6 +133,18 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, ()
     });
   });
 
+  it('never lists the pending approvals of other conversations while its own session is unknown (adv-m3 #21)', async () => {
+    const box = await open('/chat/dm-sage', 'Sage');
+    await type(box, 'fixture:writeNeedsApproval');
+    await advance(6_000);
+    await screen.findByRole('region', { name: /Sage needs a decision/ });
+    const lists = harness
+      .callsTo('approvals.list')
+      .map((call) => call.input as { sessionId?: string });
+    expect(lists.length).toBeGreaterThan(0);
+    expect(lists.every((input) => typeof input.sessionId === 'string')).toBe(true);
+  });
+
   describe('Undo after answering an approval (deferred commit, L06 §5.11.1)', () => {
     async function askApproval() {
       const box = await open('/chat/dm-sage', 'Sage');
