@@ -261,6 +261,76 @@ test.describe('live agents', () => {
   });
 });
 
+test.describe('chat on the Core (sessions.send, runs, approvals)', () => {
+  const box = (page: Page) => page.getByPlaceholder(/^Message Sage/);
+
+  test('Enter sends and the reply streams in; Stop ends a long one', async ({ page }) => {
+    await page.goto('/#/chat/dm-sage');
+    await box(page).fill('fixture:textReply');
+    await page.keyboard.press('Enter');
+    await expect(main(page).getByText('Hello! How can I help?')).toBeVisible();
+    await expect(box(page)).toHaveValue('');
+
+    await box(page).fill('fixture:longReply');
+    await page.keyboard.press('Enter');
+    const stop = page.getByRole('button', { name: 'Stop', exact: true });
+    await expect(stop).toBeVisible();
+    await stop.click();
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
+  });
+
+  test('a message sent while a reply runs waits above the composer, then runs', async ({
+    page,
+  }) => {
+    await page.goto('/#/chat/dm-sage');
+    await box(page).fill('fixture:longReply');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+    await box(page).fill('fixture:textReply');
+    await page.keyboard.press('Enter');
+    await expect(main(page).getByText('Queued', { exact: true })).toBeVisible();
+    // The queue is served in turn: the second reply arrives once the first is over.
+    await expect(main(page).getByText('Hello! How can I help?')).toBeVisible({ timeout: 30_000 });
+    await expect(main(page).getByText('Queued', { exact: true })).toBeHidden();
+  });
+
+  test('an approval waits in the pending card; Allow once lets the run finish', async ({
+    page,
+  }) => {
+    await page.goto('/#/chat/dm-sage');
+    await box(page).fill('fixture:writeNeedsApproval');
+    await page.keyboard.press('Enter');
+    const card = page.getByLabel(/Sage needs a decision/);
+    await expect(card.getByText('Allow write_file?')).toBeVisible();
+    await expect(card.getByText(/Expires in/)).toBeVisible();
+    await card.getByRole('button', { name: 'Answer' }).click();
+    await page.getByRole('button', { name: /Allow once/ }).click();
+    await expect(main(page).getByText('Done: notes.md is written.')).toBeVisible();
+    await expect(card).toBeHidden();
+  });
+
+  test('the kill switch pauses a run and releasing it asks first', async ({ page }) => {
+    await page.goto('/#/chat/dm-sage');
+    await box(page).fill('fixture:longReply');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Kill switch', exact: true }).click();
+    await page.getByRole('button', { name: 'Pause everything' }).click();
+    await expect(main(page).getByRole('status').getByText('This run is paused')).toBeVisible();
+    await page.getByRole('button', { name: /Kill switch on/ }).click();
+    await page.getByRole('button', { name: 'Release', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText(/Nothing resumes by itself/)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Release', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    // Releasing resumes nothing by itself: the run is still paused until Resume.
+    await main(page).getByRole('button', { name: 'Resume' }).click();
+    await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeVisible({
+      timeout: 30_000,
+    });
+  });
+});
+
 test.describe('chat blocks', () => {
   test('answers a decision box', async ({ page }) => {
     await page.goto('/#/chat/dm-rune');
