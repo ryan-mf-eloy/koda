@@ -2,7 +2,6 @@ import { mkdirSync, renameSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
-import { assertPosix } from '../../guardrails/paths/checked-fs';
 import { tempDir } from '../../kernel/testing';
 import { coveredRowsOf, denylistOf, runFactsOverDb } from './guardrails';
 import type { Kernel } from './types';
@@ -63,10 +62,4 @@ describe('guardrails wiring (M3 step 6, package G)', () => {
       }
     },
   );
-
-  it('checked-fs refuses to run on Windows (POSIX-only, exported)', () => {
-    expect(() => assertPosix('win32')).toThrow(expect.objectContaining({ code: 'core.internal' }));
-    expect(() => assertPosix('linux')).not.toThrow();
-    expect(() => assertPosix('darwin')).not.toThrow();
-  });
 });

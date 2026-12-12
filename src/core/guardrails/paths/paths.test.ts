@@ -2,7 +2,13 @@ import { linkSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSy
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tempDir } from '../../kernel/testing';
-import { listChecked, readChecked, writeChecked, type CheckedFsOptions } from './checked-fs';
+import {
+  assertPosix,
+  listChecked,
+  readChecked,
+  writeChecked,
+  type CheckedFsOptions,
+} from './checked-fs';
 import { builtInDenylist } from './denylist';
 import { checkScope, hostFlavour, realpathAll, resolvePath } from './resolve';
 import type { ScopeRoots } from './scope';
@@ -153,4 +159,10 @@ describe('path checks (L09 §5.9)', () => {
       expect(readChecked(join(out, 'deep/er/new.txt'), fsOptions()).toString()).toBe('n');
     },
   );
+
+  it('checked-fs refuses to run on Windows (POSIX-only, exported)', () => {
+    expect(() => assertPosix('win32')).toThrow(expect.objectContaining({ code: 'core.internal' }));
+    expect(() => assertPosix('linux')).not.toThrow();
+    expect(() => assertPosix('darwin')).not.toThrow();
+  });
 });
