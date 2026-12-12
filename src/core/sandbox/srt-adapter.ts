@@ -23,10 +23,37 @@ const manager = (): Promise<Manager> => {
   return loading;
 };
 
-export function createSrtBackend(): SandboxBackend {
-  let initializedPort: number | null = null;
-  let initializedRg: string | null = null;
-  let starting: Promise<void> | null = null;
+/** The subset of `SandboxManager` the adapter calls (a fake in tests). */
+export type SrtManager = Pick<
+  Manager,
+  'initialize' | 'reset' | 'wrapWithSandbox' | 'cleanupAfterCommand'
+>;
+
+/**
+ * What the library was last initialized with. The library is a process singleton, so this state
+ * is per library, not per backend: a second Core in the same process (tests, a Core restarted
+ * in-process) re-initializes it with its own proxy port instead of inheriting a dead one, and a
+ * backend that is no longer the owner does not reset the library under the one that is.
+ */
+interface LibraryState {
+  port: number | null;
+  ripgrep: string | null;
+  owner: object | null;
+  starting: Promise<void> | null;
+}
+const libraries = new WeakMap<SrtManager, LibraryState>();
+const stateOf = (lib: SrtManager): LibraryState => {
+  let state = libraries.get(lib);
+  if (!state) {
+    state = { port: null, ripgrep: null, owner: null, starting: null };
+    libraries.set(lib, state);
+  }
+  return state;
+};
+
+export function createSrtBackend(load: () => Promise<SrtManager> = manager): SandboxBackend {
+  const self = {};
+  let myPort: number | null = null;
 
   const baseConfig = (port: number, ripgrepCommand: string | null): SandboxRuntimeConfig => ({
     network: {
@@ -40,37 +67,66 @@ export function createSrtBackend(): SandboxBackend {
     ...(ripgrepCommand ? { ripgrep: { command: ripgrepCommand } } : {}),
   });
 
+  const owns = (lib: SrtManager) => {
+    const state = stateOf(lib);
+    return state.owner === self && myPort !== null && state.port === myPort;
+  };
+
   return {
     async initialize(port, ripgrepCommand = null) {
-      if (initializedPort === port && initializedRg === ripgrepCommand) return;
-      const lib = await manager();
-      if (initializedPort !== null) await lib.reset();
-      starting ??= lib.initialize(baseConfig(port, ripgrepCommand)).then(() => {
-        initializedPort = port;
-        initializedRg = ripgrepCommand;
-      });
+      const lib = await load();
+      const state = stateOf(lib);
+      while (state.starting) await state.starting.catch(() => undefined);
+      if (state.port === port && state.ripgrep === ripgrepCommand) {
+        state.owner = self;
+        myPort = port;
+        return;
+      }
+      const start = (async () => {
+        if (state.port !== null) {
+          state.port = null;
+          state.ripgrep = null;
+          await lib.reset();
+        }
+        await lib.initialize(baseConfig(port, ripgrepCommand));
+        state.port = port;
+        state.ripgrep = ripgrepCommand;
+        state.owner = self;
+        myPort = port;
+      })();
+      state.starting = start;
       try {
-        await starting;
+        await start;
       } finally {
-        starting = null;
+        if (state.starting === start) state.starting = null;
       }
     },
     async wrap({ commandLine, config }) {
-      if (initializedPort === null) throw new Error('sandbox backend not initialized');
+      const lib = await load();
+      if (!owns(lib)) throw new Error('sandbox backend not initialized');
       const custom: Partial<SandboxRuntimeConfig> = { filesystem: toFilesystem(config) };
       // The library resolves relative entries against `process.cwd()`; every entry here is
       // absolute, the child is spawned in its `cwd` and the command line changes into it first.
-      return (await manager()).wrapWithSandbox(commandLine, 'bash', custom);
+      return lib.wrapWithSandbox(commandLine, 'bash', custom);
     },
     release() {
       // Only a wrapped command releases, so the library is loaded by then.
-      if (initializedPort !== null) void manager().then((lib) => lib.cleanupAfterCommand());
+      if (myPort !== null) {
+        void load().then((lib) => {
+          if (owns(lib)) lib.cleanupAfterCommand();
+        });
+      }
     },
     async reset() {
-      if (initializedPort === null) return;
-      initializedPort = null;
-      initializedRg = null;
-      await (await manager()).reset();
+      if (myPort === null) return;
+      myPort = null;
+      const lib = await load();
+      const state = stateOf(lib);
+      if (state.owner !== self) return;
+      state.owner = null;
+      state.port = null;
+      state.ripgrep = null;
+      await lib.reset();
     },
   };
 }

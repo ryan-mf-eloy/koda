@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { createSrtBackend, type SrtManager } from './srt-adapter';
+
+/** A stand-in for the library's process-wide `SandboxManager`: records every call. */
+function fakeLibrary() {
+  const calls: string[] = [];
+  let port: number | null = null;
+  const lib = {
+    initialize(config: { network: { httpProxyPort?: number } }) {
+      if (port !== null) return Promise.reject(new Error('already initialized'));
+      port = config.network.httpProxyPort ?? null;
+      calls.push(`init:${port}`);
+      return Promise.resolve();
+    },
+    reset() {
+      calls.push(`reset:${port}`);
+      port = null;
+      return Promise.resolve();
+    },
+    wrapWithSandbox(line: string) {
+      return Promise.resolve(`[${port}] ${line}`);
+    },
+    cleanupAfterCommand() {
+      calls.push('cleanup');
+    },
+  } as unknown as SrtManager;
+  return { lib, calls, port: () => port };
+}
+
+const fs = { denyRead: [], allowRead: [], allowWrite: [], denyWrite: [] };
+
+describe('sandbox library adapter (N2: the library is a process singleton)', () => {
+  it('a second Core in the same process re-initializes the library with its own proxy port', async () => {
+    const f = fakeLibrary();
+    const load = () => Promise.resolve(f.lib);
+    const first = createSrtBackend(load);
+    await first.initialize(4001);
+    expect(await first.wrap({ commandLine: 'ls', cwd: '/', config: fs })).toBe('[4001] ls');
+    // The first Core goes away without a reset (a crash in tests); the second has a new proxy.
+    const second = createSrtBackend(load);
+    await second.initialize(5002);
+    expect(f.port()).toBe(5002);
+    expect(await second.wrap({ commandLine: 'ls', cwd: '/', config: fs })).toBe('[5002] ls');
+    // The stale backend no longer owns the library: it cannot wrap, and its reset is a no-op.
+    await expect(first.wrap({ commandLine: 'ls', cwd: '/', config: fs })).rejects.toThrow();
+    await first.reset();
+    expect(f.port()).toBe(5002);
+    expect(f.calls).toEqual(['init:4001', 'reset:4001', 'init:5002']);
+  });
+
+  it('a Core that closes resets the library; the next one starts it afresh', async () => {
+    const f = fakeLibrary();
+    const load = () => Promise.resolve(f.lib);
+    const first = createSrtBackend(load);
+    await first.initialize(4001);
+    await first.initialize(4001); // idempotent
+    await first.reset();
+    const second = createSrtBackend(load);
+    await second.initialize(4001);
+    expect(f.calls).toEqual(['init:4001', 'reset:4001', 'init:4001']);
+  });
+
+  it('concurrent initializations start the library once', async () => {
+    const f = fakeLibrary();
+    const backend = createSrtBackend(() => Promise.resolve(f.lib));
+    await Promise.all([backend.initialize(4001), backend.initialize(4001)]);
+    expect(f.calls).toEqual(['init:4001']);
+  });
+});

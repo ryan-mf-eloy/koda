@@ -90,10 +90,11 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
     platform,
     envPolicy: { isAllowedName: (name) => isListedEnvName(name) && !isNeverPassed(name) },
   });
+  const backend = createSrtBackend();
   const sandbox = createSandbox({
     platform,
     probe: processes.probe,
-    backend: createSrtBackend(),
+    backend,
     logger: k.logger.child({ module: 'sandbox' }),
     context: () => ({
       home,
@@ -160,7 +161,12 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
     egress,
     targets,
     spawnerFor: (scope) => sandboxedSpawnerOf(base, spawnDeps, scope),
-    close: () => egress.close(),
+    // The library is a process singleton: release it so the next Core in this process starts
+    // it with its own proxy port (N2's finding).
+    close: async () => {
+      await egress.close();
+      await backend.reset().catch(() => undefined);
+    },
   };
 }
 
