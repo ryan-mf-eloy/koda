@@ -1,8 +1,43 @@
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from './clock';
-import { fakeAnchor, fakeSandbox } from './testing';
+import { fakeAnchor, fakeSandbox, settleOnClock } from './testing';
 
 describe('M3 kernel fakes', () => {
+  it('FakeClock.nextDueIn reports the earliest pending timer', () => {
+    const clock = new FakeClock(0);
+    expect(clock.nextDueIn()).toBeUndefined();
+    clock.setTimer(300, () => undefined);
+    const cancel = clock.setTimer(50, () => undefined);
+    expect(clock.nextDueIn()).toBe(50);
+    cancel();
+    expect(clock.nextDueIn()).toBe(300);
+  });
+
+  // Regression (M3 closing): the row-mac tests' helper spent its fake-time budget on event-loop turns
+  // while scrypt ran on the libuv pool, then stopped advancing before the anchor armed its 50 ms
+  // timer, and the test hung. Real work must not consume the budget.
+  it('settleOnClock waits out real asynchronous work before the fake timer is armed', async () => {
+    const clock = new FakeClock(0);
+    const realWork = new Promise<void>((resolve) => setTimeout(resolve, 300));
+    const value = await settleOnClock(
+      clock,
+      realWork.then(
+        () => new Promise<string>((resolve) => clock.setTimer(50, () => resolve('ok'))),
+      ),
+    );
+    expect(value).toBe('ok');
+    expect(clock.now()).toBe(50);
+  });
+
+  it('settleOnClock does not advance into far timers while waiting on real work', async () => {
+    const clock = new FakeClock(0);
+    let fired = false;
+    clock.setTimer(60_000, () => (fired = true));
+    await settleOnClock(clock, new Promise<void>((resolve) => setTimeout(resolve, 50)));
+    expect(fired).toBe(false);
+    expect(clock.now()).toBe(0);
+  });
+
   it('fakeSandbox records profiles and never confines', () => {
     const sandbox = fakeSandbox();
     expect(sandbox.wrap('ls', ['-la'], { writeRoots: ['/w'] })).toEqual({

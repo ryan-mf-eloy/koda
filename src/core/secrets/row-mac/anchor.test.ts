@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { testKeyWrapper } from '../../api/testing';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { KodaError, isKodaError } from '../../kernel';
-import { fakeAnchor } from '../../kernel/testing';
+import { fakeAnchor, settleOnClock } from '../../kernel/testing';
 import type { Secrets } from '../create-secrets';
 import type { SecretsHostBridge } from '../ports';
 import { ANCHOR_META_KEY } from './anchor';
@@ -39,18 +39,8 @@ afterEach(() => {
   t.close();
 });
 
-async function settle<T>(promise: Promise<T>, stepMs = 10, maxMs = 20_000): Promise<T> {
-  let done = false;
-  promise.then(
-    () => (done = true),
-    () => (done = true),
-  );
-  for (let waited = 0; !done && waited <= maxMs; waited += stepMs) {
-    await tick();
-    if (!done) t.clock.advance(stepMs);
-  }
-  return promise;
-}
+/** Advances the fake clock while `promise` waits on it (see `settleOnClock`). */
+const settle = <T>(promise: Promise<T>): Promise<T> => settleOnClock(t.clock, promise);
 
 async function restart(options: BootOptions = {}): Promise<Secrets> {
   s?.close();

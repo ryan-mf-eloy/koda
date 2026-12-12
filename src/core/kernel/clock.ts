@@ -94,4 +94,13 @@ export class FakeClock implements Clock {
   pendingTimers(): number {
     return this.timers.size;
   }
+
+  /** Milliseconds until the earliest pending timer is due, `undefined` when none is pending. */
+  nextDueIn(): number | undefined {
+    let earliest: number | undefined;
+    for (const timer of this.timers) {
+      if (earliest === undefined || timer.at < earliest) earliest = timer.at;
+    }
+    return earliest === undefined ? undefined : Math.max(0, earliest - this.current);
+  }
 }

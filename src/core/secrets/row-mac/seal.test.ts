@@ -1,8 +1,7 @@
-import { setImmediate as tick } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { testKeyWrapper } from '../../api/testing';
-import { fakeAnchor } from '../../kernel/testing';
+import { fakeAnchor, settleOnClock } from '../../kernel/testing';
 import type { Secrets } from '../create-secrets';
 import { COVERED_RESET_LABEL } from './sanitizer';
 import { SEAL_MARKER_KEY } from './seal';
@@ -41,18 +40,8 @@ async function restart(options: BootOptions = {}): Promise<Secrets> {
   return s;
 }
 
-async function settle<T>(promise: Promise<T>, stepMs = 10, maxMs = 20_000): Promise<T> {
-  let done = false;
-  promise.then(
-    () => (done = true),
-    () => (done = true),
-  );
-  for (let waited = 0; !done && waited <= maxMs; waited += stepMs) {
-    await tick();
-    if (!done) t.clock.advance(stepMs);
-  }
-  return promise;
-}
+/** Advances the fake clock while `promise` waits on it (see `settleOnClock`). */
+const settle = <T>(promise: Promise<T>): Promise<T> => settleOnClock(t.clock, promise);
 
 const count = (sql: string) => t.db.conn.prepare(sql).pluck().get();
 

@@ -43,6 +43,41 @@ export function testKernel(start?: number) {
 }
 
 /**
+ * Waits for `promise` while driving `clock`: each event-loop turn it advances fake time by `stepMs`
+ * only when a fake timer is due within `horizonMs`. Turns spent on real asynchronous work (scrypt on
+ * the libuv pool, file I/O) consume no budget, so a slow runner cannot exhaust the budget before
+ * the work arms its fake timer (the cause of the intermittent M3 row-mac hang). `maxMs` caps the fake
+ * time advanced in total; past it the helper rejects instead of waiting forever.
+ */
+export async function settleOnClock<T>(
+  clock: FakeClock,
+  promise: Promise<T>,
+  options: { stepMs?: number; maxMs?: number; horizonMs?: number } = {},
+): Promise<T> {
+  const stepMs = options.stepMs ?? 10;
+  const maxMs = options.maxMs ?? 20_000;
+  const horizonMs = options.horizonMs ?? maxMs;
+  let done = false;
+  promise.then(
+    () => (done = true),
+    () => (done = true),
+  );
+  let advanced = 0;
+  while (!done) {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    if (done) break;
+    const due = clock.nextDueIn();
+    if (due === undefined || due > horizonMs) continue;
+    if (advanced >= maxMs) {
+      throw new Error(`settleOnClock: not settled after ${advanced} ms of fake time`);
+    }
+    clock.advance(stepMs);
+    advanced += stepMs;
+  }
+  return promise;
+}
+
+/**
  * M3 (breakdown §2.6): a sandbox stand-in that records every profile it was asked to apply and
  * never confines (`wrap` returns the command unchanged). Structurally matches `sandbox`'s port.
  */

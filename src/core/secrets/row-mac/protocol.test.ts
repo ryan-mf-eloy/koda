@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { isKodaError } from '../../kernel';
 import { InjectedFault, recordingFaults, type FaultPoint } from '../../kernel/faults';
-import { fakeAnchor } from '../../kernel/testing';
+import { fakeAnchor, settleOnClock } from '../../kernel/testing';
 import type { Secrets } from '../create-secrets';
 import { canonicalRow } from '../covered-rows';
 import { ANCHOR_TIMEOUT_MS } from './anchor';
@@ -37,19 +37,8 @@ afterEach(() => {
   t.close();
 });
 
-/** Advances the fake clock in small steps until `promise` settles (the bridge waits on it). */
-async function settle<T>(promise: Promise<T>, stepMs = 10, maxMs = 20_000): Promise<T> {
-  let done = false;
-  promise.then(
-    () => (done = true),
-    () => (done = true),
-  );
-  for (let waited = 0; !done && waited <= maxMs; waited += stepMs) {
-    await tick();
-    if (!done) t.clock.advance(stepMs);
-  }
-  return promise;
-}
+/** Advances the fake clock while `promise` waits on it (see `settleOnClock`). */
+const settle = <T>(promise: Promise<T>): Promise<T> => settleOnClock(t.clock, promise);
 
 const rule = (id: string) => ruleRow(id, 'ask');
 const writeRule = (secrets: Secrets, id: string) =>

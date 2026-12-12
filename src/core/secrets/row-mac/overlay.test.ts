@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { setImmediate as tick } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
-import { fakeAnchor, realTempDir, removeDir } from '../../kernel/testing';
+import { fakeAnchor, realTempDir, removeDir, settleOnClock } from '../../kernel/testing';
 import type { Secrets } from '../create-secrets';
 import { MERGE_RETRY_MS } from './engine';
 import {
@@ -54,18 +54,9 @@ async function restart(options: Parameters<typeof boot>[1] = {}): Promise<Secret
   return s;
 }
 
-async function settle<T>(promise: Promise<T>, stepMs = 10, maxMs = 60_000): Promise<T> {
-  let done = false;
-  promise.then(
-    () => (done = true),
-    () => (done = true),
-  );
-  for (let waited = 0; !done && waited <= maxMs; waited += stepMs) {
-    await tick();
-    if (!done) t.clock.advance(stepMs);
-  }
-  return promise;
-}
+/** Advances the fake clock while `promise` waits on it (see `settleOnClock`). */
+const settle = <T>(promise: Promise<T>): Promise<T> =>
+  settleOnClock(t.clock, promise, { maxMs: 60_000 });
 
 const overlayCount = () =>
   t.db.conn.prepare('select count(*) from guardrail_narrowings').pluck().get();
@@ -132,7 +123,7 @@ describe('overlay (L03 §5.14 item 1)', () => {
     s.rowMac.requestMerge();
     expect(s.rowMac.reader.effective('guardrail_rules', ruleRow('rul_allow', 'allow'))).toBeNull();
     anchor.down(false);
-    await settle(tick(), 10, 0);
+    await tick();
     t.clock.advance(MERGE_RETRY_MS);
     await settle(s.rowMac.load());
     expect(t.db.conn.prepare('select count(*) from guardrail_rules').pluck().get()).toBe(0);
