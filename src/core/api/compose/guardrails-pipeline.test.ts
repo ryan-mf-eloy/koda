@@ -182,6 +182,16 @@ async function decideCall(
       )
       .get(runId, tool) as { decision: string | null; decision_reason: string | null } | undefined;
   await expect.poll(() => row()?.decision ?? null, POLL).not.toBeNull();
+  // Every test shares one scripted connection, and a script's first turn matches any call. A run
+  // whose call was allowed or denied goes on to its next model call; if the next test loaded its
+  // script first, that late call would take the next test's first turn (seen once on a loaded
+  // machine as "no scripted turn left"). So the run must be done with the model before we return.
+  await expect
+    .poll(
+      () => db.prepare('select status from runs where id = ?').pluck().get(runId) as string,
+      POLL,
+    )
+    .toMatch(/^(waiting_approval|completed|failed|cancelled)$/);
   const decided = row();
   const page = await client.approvals.list({ state: 'pending' });
   const approval = page.items.find((a) => a.runId === runId);

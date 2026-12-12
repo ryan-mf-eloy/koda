@@ -38,7 +38,17 @@ const useId = (n: number) => `use_${String(n).padStart(26, '0')}`;
 function scriptedRuntime(turns: Turn[]) {
   const seen: RuntimeTurn[] = [];
   let n = 0;
+  const flight = { now: 0, max: 0 };
   async function* step(input: RuntimeTurn): AsyncGenerator<NativeStepEvent> {
+    flight.now += 1;
+    flight.max = Math.max(flight.max, flight.now);
+    try {
+      yield* play(input);
+    } finally {
+      flight.now -= 1;
+    }
+  }
+  async function* play(input: RuntimeTurn): AsyncGenerator<NativeStepEvent> {
     seen.push(input);
     const turn = turns[n] ?? { text: ['(no script)'] };
     n += 1;
@@ -89,7 +99,7 @@ function scriptedRuntime(turns: Turn[]) {
     oneShot: () => Promise.reject(new Error('unused')),
     dispose: () => undefined,
   };
-  return { runtime, seen, count: () => n };
+  return { runtime, seen, count: () => n, maxInFlight: () => flight.max };
 }
 
 function assembled(runId: string): AssembledTurn {
@@ -648,5 +658,32 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
     expect(s.messages(sent.runId)).toEqual([
       expect.objectContaining({ id: early, status: 'complete', text: 'answer' }),
     ]);
+  });
+
+  it('one driver per run: a second start and an answer that returns the run to `running` while it is driven add no model call', async () => {
+    const s = setup([{ calls: [{ name: 'read_file', args: { path: '.env' } }] }, { text: ['ok'] }], {
+      holdTools: true,
+    });
+    const sent = s.h.send(s.conversationId, 'read it');
+    const first = s.driver.start(sent.runId);
+    const second = s.driver.start(sent.runId);
+    await until(() => s.gate.calls.length === 1, 'tool call');
+    // The pipeline asked (row 6) and the person answered (row 9): the transition starts the
+    // driver after commit, which must be a no-op for the run being driven.
+    s.h.core.transitions.apply(sent.runId, 'approval_requested', 'system');
+    s.h.core.transitions.apply(sent.runId, 'answered', 'local-desktop', { slotFree: true });
+    expect(s.driver.driving()).toEqual([sent.runId]);
+    void s.driver.start(sent.runId);
+    s.gate.release?.();
+    await Promise.all([first, second]);
+    await until(() => s.driver.driving().length === 0, 'drive ended');
+    expect(s.h.status(sent.runId)).toBe('completed');
+    expect(s.script.count()).toBe(2);
+    expect(s.script.maxInFlight()).toBe(1);
+    const steps = s.h.db.conn
+      .prepare("select count(*) from steps where run_id = ? and kind = 'model'")
+      .pluck()
+      .get(sent.runId);
+    expect(steps).toBe(2);
   });
 });
