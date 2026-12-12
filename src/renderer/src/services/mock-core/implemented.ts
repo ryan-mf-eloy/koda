@@ -134,6 +134,8 @@ export const MOCK_IMPLEMENTED = {
   'approvals.answer': '0.4',
   'approvals.retry': '0.4',
   'approvals.continueWithout': '0.4',
+  'media.allowOnce': '0.4',
+  'media.addHost': '0.4',
   'guardrails.state': '0.4',
   'guardrails.engageKillSwitch': '0.4',
   'guardrails.releaseKillSwitch': '0.4',

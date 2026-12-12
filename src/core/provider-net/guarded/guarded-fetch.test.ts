@@ -258,6 +258,30 @@ describe('L03 AC 16: each consumer applies its own redirect count, timeout and s
     expect(svg.code).toBe('tool.unsupported_content');
   });
 
+  it('image-proxy under a media.allowOnce token needs no allow-list row on any hop (L03 §5.10)', async () => {
+    let hops = 0;
+    handler = (_req, res) => {
+      hops += 1;
+      if (hops === 1) {
+        res.writeHead(302, { location: 'http://public.example/b.png' });
+        res.end();
+        return;
+      }
+      res.writeHead(200, { 'content-type': 'image/png' });
+      res.end('png');
+    };
+    const refused = await failure(
+      harness().guard.fetch('image-proxy', 'http://public.example/a.png'),
+    );
+    expect(refused.detail).toBe('not on the media allow-list: public.example');
+    hops = 0;
+    const response = await harness().guard.fetch('image-proxy', 'http://public.example/a.png', {
+      allowedOnce: true,
+    });
+    expect(response.contentType).toBe('image/png');
+    expect(hops).toBe(2);
+  });
+
   it('sends a conditional request and answers 304 without a body', async () => {
     handler = (req, res) => {
       res.writeHead(req.headers['if-none-match'] === '"v1"' ? 304 : 200);

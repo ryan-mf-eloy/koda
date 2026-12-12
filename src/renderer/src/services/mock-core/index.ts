@@ -31,6 +31,7 @@ import {
   MOCK_CORE_VERSION,
 } from './handlers/system';
 import { approvalHandlers } from './handlers/approvals';
+import { mediaHandlers } from './handlers/media';
 import { branchHandlers } from './handlers/branches';
 import { guardrailHandlers } from './handlers/guardrails';
 import { liveHandlers } from './handlers/live';
@@ -136,6 +137,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...runHandlers,
     ...toolHandlers,
     ...approvalHandlers,
+    ...mediaHandlers,
     ...guardrailHandlers,
     ...statusHandlers,
     ...liveHandlers,

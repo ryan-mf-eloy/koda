@@ -316,6 +316,9 @@ export const PROCEDURES: Table = {
   'approvals.answer': approvalCmd,
   'approvals.retry': approvalCmd,
   'approvals.continueWithout': approvalCmd,
+  // L03 §3 click-to-load remote images (M3 closing).
+  'media.allowOnce': c,
+  'media.addHost': c,
   'agents.live': s,
   'usage.today': { ...q, topics: fixed('usage') },
   'status.snapshot': { ...q, topics: fixed('status') },
