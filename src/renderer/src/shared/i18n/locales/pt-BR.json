@@ -354,7 +354,18 @@
       "remote_call": "Um dispositivo pede para agir por você: {{title}}",
       "outcome_unknown": "{{agent}} precisa que você confira o que aconteceu: {{title}}"
     },
-    "approval_expired": "O pedido de {{agent}} expirou antes de alguém responder"
+    "approval_expired": "O pedido de {{agent}} expirou antes de alguém responder",
+    "form": "{{agent}} está esperando a sua resposta",
+    "run_failed": "A execução de {{agent}} falhou",
+    "run_interrupted": "A execução de {{agent}} foi interrompida e precisa de você",
+    "run_unknown": "{{agent}} precisa que você confira o que aconteceu",
+    "run_held": {
+      "credentials": "{{agent}} está em espera: falta um login ou uma chave",
+      "runtime-unavailable": "{{agent}} está em espera: o runtime não está disponível",
+      "storage": "{{agent}} está em espera: o armazenamento está cheio ou indisponível",
+      "budget": "{{agent}} está em espera: um orçamento foi atingido",
+      "usage-limit": "{{agent}} está em espera: o limite de uso do provedor foi atingido"
+    }
   },
   "approvals": {
     "rule_not_saved_vault_locked": "Regra não salva: o cofre está trancado. Só desta vez.",

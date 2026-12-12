@@ -50,8 +50,15 @@ export const FILTER_KINDS: Record<Exclude<InboxFilter, 'all'>, readonly string[]
   failed: ['failed'],
 };
 
-export function filterSql(filter: InboxFilter): string {
+/**
+ * With the needs-you projection (M3, L25 §5.4): items whose `needs_you_key` is a projected row,
+ * plus `review` items.
+ */
+const PROJECTED_NEEDS_YOU = `(needs_you_key in (select key from needs_you) or kind = 'review')`;
+
+export function filterSql(filter: InboxFilter, projection = false): string {
   if (filter === 'all') return '1 = 1';
+  if (filter === 'needs-you' && projection) return PROJECTED_NEEDS_YOU;
   return `kind in (${FILTER_KINDS[filter].map((kind) => `'${kind}'`).join(', ')})`;
 }
 

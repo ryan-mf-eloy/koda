@@ -41,6 +41,7 @@ import { buildLive } from './compose/live';
 import { buildM3, messageFitsOf } from './compose/m3';
 import { createRunActivity } from '../status';
 import { createSpend } from '../usage';
+import { buildNeedsYou } from './compose/needs-you';
 import {
   activeRunsOf,
   agentCovered,
@@ -303,6 +304,8 @@ function compose(
     activity: runActivity,
   });
   live.start();
+  // M3 step 10 (A, wave 2): the inbox producers and the needs-you projection (R106).
+  const needsYou = buildNeedsYou(k, { inbox });
   bootStorage(k, storage);
   // Background work once every port is wired (L01 §5.3): no catalogue refresh timer and no
   // provider boot work (seed, discovery, polls, stale sync) in safe mode; the RPC surface still
@@ -332,6 +335,7 @@ function compose(
       sessions: f?.sessions ?? engineRuns.facade,
       integrity: f?.integrity ?? integrity,
       live: f?.live ?? live.facade,
+      needsYou: f?.needsYou ?? needsYou,
     },
     activity: runActivity,
     settings,

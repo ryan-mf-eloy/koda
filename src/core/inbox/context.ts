@@ -28,19 +28,27 @@ export interface InboxContext extends InboxDeps {
   mutate<T>(fn: (tx: WriteTx) => readonly string[], result: (changeSeq: number) => T): T;
   /** Re-arms the wake-up timer after a snooze change. */
   rearm(): void;
+  /** True once the needs-you projection is attached (M3): filters and counts read it. */
+  projection(): boolean;
 }
 
 /** Feed rows per item up to this many changed items; beyond, one `invalidate` row. */
 const ROWS_PER_ITEM_MAX = 50;
 
-export function createInboxContext(deps: InboxDeps, rearm: () => void): InboxContext {
+export function createInboxContext(
+  deps: InboxDeps,
+  rearm: () => void,
+  projection: () => boolean = () => false,
+): InboxContext {
   const changed = (tx: WriteTx, ids: readonly string[]) => {
     const entries =
       ids.length > 0 && ids.length <= ROWS_PER_ITEM_MAX
         ? ids.map((id) => ({ topic: 'inbox', entityId: id, op: 'upsert' as const }))
         : [{ topic: 'inbox', entityId: null, op: 'invalidate' as const }];
     tx.afterCommit(() =>
-      deps.bus.emit('inbox.changed', { unread: countItems(deps.db, deps.clock.now()).all }),
+      deps.bus.emit('inbox.changed', {
+        unread: countItems(deps.db, deps.clock.now(), projection()).all,
+      }),
     );
     return deps.feed.append(tx, entries);
   };
@@ -55,5 +63,6 @@ export function createInboxContext(deps: InboxDeps, rearm: () => void): InboxCon
       });
     },
     rearm,
+    projection,
   };
 }

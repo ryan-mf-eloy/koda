@@ -44,7 +44,7 @@ export function markAllRead(ctx: InboxContext, filter: InboxFilter): CommandResu
       tx.conn
         .prepare(
           `update inbox_items set read_at = @now
-           where read_at is null and ${AWAKE} and ${filterSql(filter)} and ${NOT_PENDING_DECISION}
+           where read_at is null and ${AWAKE} and ${filterSql(filter, ctx.projection())} and ${NOT_PENDING_DECISION}
            returning id`,
         )
         .pluck()
@@ -55,8 +55,9 @@ export function markAllRead(ctx: InboxContext, filter: InboxFilter): CommandResu
 
 /**
  * `inbox.snooze` (L25 §3.2, §4.1): hidden until `until` (default now + 3 h, 15 min–7 days ahead),
- * then unread again, so snoozing also clears `read_at`. Clamping a pending decision to its
- * approval's expiry needs approvals (M3/M7); M1 has none.
+ * then unread again, so snoozing also clears `read_at`. A pending decision is clamped to its
+ * approval's `expires_at` (the needs-you row carries it, AC 14); the item stays in the projection
+ * and its count while snoozed.
  */
 export function snooze(
   ctx: InboxContext,
@@ -64,14 +65,23 @@ export function snooze(
   until: string | undefined,
 ): CommandResult<{ until: string }> {
   const now = ctx.clock.now();
-  const at = until === undefined ? now + INBOX_SNOOZE.defaultMs : Date.parse(until);
-  if (!(at - now >= INBOX_SNOOZE.minMs && at - now <= INBOX_SNOOZE.maxMs)) {
+  const requested = until === undefined ? now + INBOX_SNOOZE.defaultMs : Date.parse(until);
+  if (!(requested - now >= INBOX_SNOOZE.minMs && requested - now <= INBOX_SNOOZE.maxMs)) {
     throw new KodaError('inbox.snooze_range', {
       params: { minMinutes: INBOX_SNOOZE.minMs / 60_000, maxDays: INBOX_SNOOZE.maxMs / 86_400_000 },
     });
   }
+  let at = requested;
   const result = ctx.mutate(
     (tx) => {
+      const expiry = tx.conn
+        .prepare(
+          `select n.expires_at from inbox_items i join needs_you n on n.key = i.needs_you_key
+           where i.id = ? and i.kind = 'decision' and i.resolved_option_id is null`,
+        )
+        .pluck()
+        .get(id) as number | null | undefined;
+      if (typeof expiry === 'number') at = Math.min(at, expiry);
       const changes = tx.conn
         .prepare('update inbox_items set snoozed_until = ?, read_at = null where id = ?')
         .run(at, id).changes;
@@ -123,11 +133,13 @@ export function addItem(
     const twin = item.coalesceKey
       ? (inner.conn
           .prepare(
-            `select id from inbox_items where coalesce_key = @key and read_at is null and ${AWAKE}
+            `select id from inbox_items where coalesce_key = @key and read_at is null
+               and (${AWAKE} or (@needsYouKey is not null and needs_you_key = @needsYouKey))
              order by at desc limit 1`,
           )
           .pluck()
-          .get({ key: item.coalesceKey, now }) as string | undefined)
+          .get({ key: item.coalesceKey, now, needsYouKey: item.needsYouKey ?? null }) as
+          string | undefined)
       : undefined;
     if (twin) {
       inner.conn

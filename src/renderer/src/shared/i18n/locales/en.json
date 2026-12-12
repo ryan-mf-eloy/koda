@@ -354,7 +354,18 @@
       "remote_call": "A device asks to act for you: {{title}}",
       "outcome_unknown": "{{agent}} needs you to check what happened: {{title}}"
     },
-    "approval_expired": "{{agent}}'s request expired before anyone answered"
+    "approval_expired": "{{agent}}'s request expired before anyone answered",
+    "form": "{{agent}} is waiting for your answer",
+    "run_failed": "{{agent}}'s run failed",
+    "run_interrupted": "{{agent}}'s run was interrupted and needs you",
+    "run_unknown": "{{agent}} needs you to check what happened",
+    "run_held": {
+      "credentials": "{{agent}} is on hold: a sign-in or key is missing",
+      "runtime-unavailable": "{{agent}} is on hold: its runtime is not available",
+      "storage": "{{agent}} is on hold: storage is full or unavailable",
+      "budget": "{{agent}} is on hold: a budget was reached",
+      "usage-limit": "{{agent}} is on hold: the provider's usage limit was reached"
+    }
   },
   "approvals": {
     "rule_not_saved_vault_locked": "Rule not saved: the vault is locked. This time only.",

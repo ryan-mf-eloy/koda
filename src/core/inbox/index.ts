@@ -1,5 +1,13 @@
-/** The inbox shell (L25 §2.2, §3, §4.1, §5.4–§5.7), M1: no producers until M7. */
+/** The inbox (L25 §2.2, §3, §4.1, §5.4–§5.7): the M1 shell and, at M3, the needs-you producers (R106). */
 export { createInbox } from './service';
 export type { InboxDeps } from './context';
 export { MessageKeySchema, NewInboxItemSchema } from './item-input';
 export type * from './ports';
+export { createNeedsYou, type NeedsYouFacade, type NeedsYouService } from './needs-you';
+export type {
+  ApprovalSnapshot,
+  InboxConsumerDeps,
+  InboxConsumers,
+  InboxSources,
+  RunSnapshot,
+} from './producers/ports';

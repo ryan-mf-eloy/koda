@@ -5,7 +5,10 @@ import type {
 } from '@koda/contracts/entities/status';
 import type { TodayUsage } from '@koda/contracts/entities/usage';
 import type { Principal } from '@koda/contracts/principal';
+import type { NeedsYouFacade } from '../../inbox';
 import { notImplemented, type Implementer } from './shared';
+
+export type { NeedsYouFacade };
 
 interface Focus {
   conversationId?: string | undefined;
@@ -16,7 +19,7 @@ interface Focus {
  * Package L (L10 §3.3 live facts, L21 §5.9.9 today, L22 status): `agents.live`, `usage.today` and
  * `status.*`, served by `core/agents/live`, `core/usage/today` and `core/status` through this
  * facade. Without it (a router built for a test) they stay `rpc.not_found` stubs. Package A's
- * `needsYou.*` is still a stub here.
+ * `needsYou.*` is `needsYouRoutes` below.
  */
 export interface LiveFacade {
   agentsLive(signal: AbortSignal): AsyncGenerator<AgentLiveItem>;
@@ -43,10 +46,6 @@ export interface LiveFacade {
 const never = new AbortController().signal;
 
 export function liveRoutes(os: Implementer, live?: LiveFacade) {
-  const needsYou = {
-    list: os.needsYou.list.handler(notImplemented('needsYou.list')),
-    count: os.needsYou.count.handler(notImplemented('needsYou.count')),
-  };
   if (!live) {
     return {
       agents: { live: os.agents.live.handler(notImplemented('agents.live')) },
@@ -57,7 +56,6 @@ export function liveRoutes(os: Implementer, live?: LiveFacade) {
         setFocus: os.status.setFocus.handler(notImplemented('status.setFocus')),
         setVisibility: os.status.setVisibility.handler(notImplemented('status.setVisibility')),
       },
-      needsYou,
     };
   }
   const ok = () => ({ value: { ok: true as const }, changeSeq: live.head() });
@@ -96,6 +94,19 @@ export function liveRoutes(os: Implementer, live?: LiveFacade) {
         return ok();
       }),
     },
-    needsYou,
   };
 }
+
+// --- Package A (wave 2): `needsYou.*` (L25 §3.1, R106) ---
+/** `needsYou.list` and `needsYou.count`, served by the inbox module's needs-you projection. */
+export function needsYouRoutes(os: Implementer, needsYou: NeedsYouFacade | undefined) {
+  return {
+    list: os.needsYou.list.handler(
+      needsYou ? ({ input }) => needsYou.list(input) : notImplemented('needsYou.list'),
+    ),
+    count: os.needsYou.count.handler(
+      needsYou ? () => needsYou.count() : notImplemented('needsYou.count'),
+    ),
+  };
+}
+// --- end package A ---
