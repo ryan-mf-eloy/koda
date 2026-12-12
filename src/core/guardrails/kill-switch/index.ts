@@ -6,4 +6,12 @@ export {
   type KillSwitchHost,
 } from './host';
 export { createNarrowings, type Narrowing, type Narrowings, type CoveredChange } from './covered';
-export type * from './ports';
+export type {
+  CoveredTicket,
+  InFlightWork,
+  IntegrityStates,
+  KillSwitchApprovals,
+  KillSwitchBridge,
+  KillSwitchRuns,
+  SandboxStates,
+} from './ports';
