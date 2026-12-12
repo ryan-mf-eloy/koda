@@ -1,4 +1,4 @@
-import { SandboxManager, type SandboxRuntimeConfig } from '@anthropic-ai/sandbox-runtime';
+import type * as Srt from '@anthropic-ai/sandbox-runtime';
 import type { SandboxBackend, SandboxFsConfig } from './ports';
 
 /**
@@ -11,7 +11,18 @@ import type { SandboxBackend, SandboxFsConfig } from './ports';
  * command leaves through the network namespace's bridge (Linux) or the one loopback port the
  * Seatbelt profile admits (macOS), and Koda's proxy decides it. The library's own proxy never
  * starts, and its ask callback is never registered.
+ *
+ * The library is loaded on first use, not at Core boot: a Core that never confines a command
+ * (Windows, safe mode, an unavailable sandbox) never loads it, and a load failure is a refusal.
  */
+type Manager = typeof Srt.SandboxManager;
+type SandboxRuntimeConfig = Srt.SandboxRuntimeConfig;
+let loading: Promise<Manager> | null = null;
+const manager = (): Promise<Manager> => {
+  loading ??= import('@anthropic-ai/sandbox-runtime').then((m) => m.SandboxManager);
+  return loading;
+};
+
 export function createSrtBackend(options: { ripgrepCommand?: string } = {}): SandboxBackend {
   let initializedPort: number | null = null;
   let starting: Promise<void> | null = null;
@@ -30,8 +41,9 @@ export function createSrtBackend(options: { ripgrepCommand?: string } = {}): San
   return {
     async initialize(port) {
       if (initializedPort === port) return;
-      if (initializedPort !== null) await SandboxManager.reset();
-      starting ??= SandboxManager.initialize(baseConfig(port)).then(() => {
+      const lib = await manager();
+      if (initializedPort !== null) await lib.reset();
+      starting ??= lib.initialize(baseConfig(port)).then(() => {
         initializedPort = port;
       });
       try {
@@ -45,14 +57,16 @@ export function createSrtBackend(options: { ripgrepCommand?: string } = {}): San
       const custom: Partial<SandboxRuntimeConfig> = { filesystem: toFilesystem(config) };
       // The library resolves relative entries against `process.cwd()`; every entry here is
       // absolute, the child is spawned in its `cwd` and the command line changes into it first.
-      return SandboxManager.wrapWithSandbox(commandLine, 'bash', custom);
+      return (await manager()).wrapWithSandbox(commandLine, 'bash', custom);
     },
     release() {
-      SandboxManager.cleanupAfterCommand();
+      // Only a wrapped command releases, so the library is loaded by then.
+      if (initializedPort !== null) void manager().then((lib) => lib.cleanupAfterCommand());
     },
     async reset() {
+      if (initializedPort === null) return;
       initializedPort = null;
-      await SandboxManager.reset();
+      await (await manager()).reset();
     },
   };
 }

@@ -137,5 +137,19 @@ export function createUnsandboxedTargets(deps: {
         reasonKey: target === 'local' ? deps.sandbox.reasonKey() : null,
       };
     },
+    rows() {
+      const hosts = (
+        deps.db.conn
+          .prepare(
+            "SELECT target_key FROM unsandboxed_targets WHERE target_key <> 'local' ORDER BY target_key",
+          )
+          .all() as { target_key: string }[]
+      ).filter((r) => deps.hosts.status(r.target_key) !== null);
+      return ['local', ...hosts.map((r) => r.target_key)].map((target) => ({
+        ...get(target),
+        status: statusOf(target),
+        reasonKey: target === 'local' ? deps.sandbox.reasonKey() : null,
+      }));
+    },
   };
 }

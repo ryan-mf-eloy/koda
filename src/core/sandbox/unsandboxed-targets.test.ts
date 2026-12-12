@@ -161,4 +161,28 @@ describe('unsandboxed targets (L09 §2.4, §5.10)', () => {
     });
     expect(service.get('local').allowUnsandboxed).toBe(false);
   });
+
+  it('lists the guardrails.state sandbox rows: local first, then known hosts with a stored row', async () => {
+    const { service } = targets({ hosts: { [HOST]: 'active' } });
+    await service.set({ value: true, acknowledge: true, hostId: HOST }, 'local-desktop');
+    t.db.conn
+      .prepare('INSERT INTO unsandboxed_targets (target_key, allow_unsandboxed) VALUES (?, 0)')
+      .run('hst_01JM0CK0000000000000000002');
+    expect(service.rows()).toEqual([
+      {
+        target: 'local',
+        status: 'unavailable',
+        reasonKey: 'guardrails.sandbox.reason.bwrap_missing',
+        allowUnsandboxed: false,
+        acknowledged: false,
+      },
+      {
+        target: HOST,
+        status: 'active',
+        reasonKey: null,
+        allowUnsandboxed: true,
+        acknowledged: true,
+      },
+    ]);
+  });
 });

@@ -84,6 +84,17 @@ export interface UnsandboxedTargets {
   /** `auto-edit` while the target has no active sandbox and is not acknowledged, else `null`. */
   modeCap(target: TargetKey): 'auto-edit' | null;
   admitExecute(target: TargetKey): ExecuteAdmission;
+  /** The `sandbox` rows of `guardrails.state` (§3.1): `local` first, then stored host targets. */
+  rows(): SandboxTargetRow[];
+}
+
+/** One row of `GuardrailsState.sandbox`. */
+export interface SandboxTargetRow {
+  target: TargetKey;
+  status: SandboxStatus;
+  reasonKey: string | null;
+  allowUnsandboxed: boolean;
+  acknowledged: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------
