@@ -268,6 +268,33 @@ describe('guardrails policy over the database (L09)', () => {
     expect(attended.get('proxy.golang.org')).toBe('write-capable');
   });
 
+  it('adv-m3 guardrails #21: wildcard host rules allow and ask for matching hosts', () => {
+    const rule = (effect: 'allow' | 'ask', host: string) => ({
+      id: `rul_${effect}`,
+      effect,
+      matcher: { kind: 'host' as const, host },
+      toolName: null,
+      appliesUnattended: false,
+    });
+    const q = (rules: ReturnType<typeof rule>[], restricted = false) => ({
+      agentId: 'agt_01',
+      repoId: null,
+      restricted,
+      rules,
+    });
+    expect(g.egress.hostClass(q([]), 'a.corp.example')).toBeNull();
+    expect(g.egress.hostClass(q([rule('allow', '*.corp.example')]), 'A.corp.example.')).toBe(
+      'write-capable',
+    );
+    expect(g.egress.hostClass(q([rule('allow', '*.corp.example')]), 'corp.example')).toBeNull();
+    expect(
+      g.egress.hostClass(q([rule('allow', '*.corp.example')], true), 'a.corp.example'),
+    ).toBeNull();
+    expect(g.egress.hostClass(q([rule('ask', '*.pypi.org')]), 'files.pypi.org')).toBeNull();
+    expect(g.egress.hostClass(q([]), 'pypi.org')).toBe('fetch-only');
+    expect(g.egress.hostClass(q([rule('ask', '*.org')]), 'pypi.org')).toBeNull();
+  });
+
   it('egress lists: user entries are validated, signed, listed and removable', async () => {
     await expect(
       g.egress.add({ host: 'not a host', class: 'fetch-only', scope: 'global' }, 'local-desktop'),

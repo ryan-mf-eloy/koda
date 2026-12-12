@@ -3,6 +3,7 @@ import type { Principal } from '@koda/contracts/principal';
 import type { CommandResult, WriteTx } from '../../db';
 import { KodaError, toIso } from '../../kernel';
 import type { CompiledRule } from '../decide/types';
+import { hostMatches } from '../rules/matchers';
 import { canonicalBytes, EGRESS_COLUMNS, egressKey } from '../rules/covered';
 import { decodeCursor, pageOf } from '../store/cursor';
 import { guardrailsChange, type StoreContext } from '../store/context';
@@ -224,6 +225,26 @@ export function createEgressStore(ctx: StoreContext) {
       for (const rule of q.rules) {
         if (rule.effect === 'ask' && rule.matcher.kind === 'host') out.delete(rule.matcher.host);
       }
+      return out;
+    },
+
+    /**
+     * The class the proxy gives one destination for a run, or `null` when nothing allows it
+     * (§5.11). Entries and `host` rules match like every host matcher, so `*.example.com`
+     * covers `a.example.com`; any matching `ask` rule wins (adv-m3 guardrails #21).
+     */
+    hostClass(q: AllowedHostsQuery, host: string): Class | null {
+      const name = host.toLowerCase().replace(/\.$/, '');
+      const matches = (pattern: string) => hostMatches({ kind: 'host', host: pattern }, name);
+      const hostRules = q.rules.filter((r) => r.matcher.kind === 'host');
+      const pattern = (r: CompiledRule) => (r.matcher.kind === 'host' ? r.matcher.host : '');
+      if (hostRules.some((r) => r.effect === 'ask' && matches(pattern(r)))) return null;
+      let out: Class | null = null;
+      for (const [entry, cls] of this.allowedHosts({ ...q, rules: [] })) {
+        if (matches(entry)) out = out === 'write-capable' ? out : cls;
+      }
+      if (!q.restricted && hostRules.some((r) => r.effect === 'allow' && matches(pattern(r))))
+        out = 'write-capable';
       return out;
     },
   };
