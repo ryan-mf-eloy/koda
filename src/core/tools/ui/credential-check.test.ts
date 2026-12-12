@@ -41,11 +41,11 @@ describe('credential terms (adv-m3 tools #9)', () => {
     'Número do cartão',
     'Frase de recuperação',
     // Obfuscated: zero-width, full-width, soft hyphen, combining marks
-    'Pass​word',
+    'Pass\u200bword',
     'Ｐａｓｓｗｏｒｄ',
-    'pass­phrase',
-    'Sénha',
-    'S‍e‍n‍h‍a',
+    'pass\u00adphrase',
+    'Se\u0301nha',
+    'S\u200de\u200dn\u200dh\u200da',
   ])('flags %j', (text) => {
     expect(mentionsCredential(text)).toBe(true);
   });
@@ -64,7 +64,7 @@ describe('credential terms (adv-m3 tools #9)', () => {
   });
 
   it('normalises NFKC, invisible characters and diacritics', () => {
-    expect(normaliseForCheck('Ｃódigo​ de_acesso')).toBe('codigo de acesso');
+    expect(normaliseForCheck('Ｃódigo\u200b de_acesso')).toBe('codigo de acesso');
   });
 });
 
