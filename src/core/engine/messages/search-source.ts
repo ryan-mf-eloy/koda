@@ -1,11 +1,9 @@
 import type { Db } from '../../db';
-import { previewOf } from './text';
-import { blocksOf } from './conversation-projection';
 
 /**
- * L06 §5.19 / L25 §2.1 message documents: the joined text blocks (never tool output), the
- * conversation as parent, `hidden` from the conversation. A deleted, superseded or purged message
- * has none. Shaped as L25's `SearchDocument`; the search module registers it once `message` is
+ * L06 §5.19 / L25 §2.1 message documents: the conversation title, the joined text blocks (never
+ * tool output), the conversation as parent, `hidden` from the conversation. A deleted, superseded
+ * or purged message has none. Shaped as L25's `SearchDocument`; the search module registers it once `message` is
  * one of its kinds (a search-module change, reported by package S).
  */
 export interface MessageSearchDocument {
@@ -19,7 +17,7 @@ export interface MessageSearchDocument {
 
 export function messageSearchSource(db: Pick<Db, 'conn'>) {
   const row = db.conn.prepare(
-    `select m.text, m.blocks, m.conversation_id, m.updated_at, c.hidden
+    `select m.text, m.conversation_id, m.updated_at, c.hidden, c.title
        from messages m join conversations c on c.id = m.conversation_id
       where m.id = ? and m.status not in ('deleted', 'superseded') and c.deleted_at is null`,
   );
@@ -37,7 +35,7 @@ export function messageSearchSource(db: Pick<Db, 'conn'>) {
       const found = row.get(entityId) as
         | {
             text: string;
-            blocks: string;
+            title: string;
             conversation_id: string;
             updated_at: number;
             hidden: number;
@@ -45,7 +43,7 @@ export function messageSearchSource(db: Pick<Db, 'conn'>) {
         | undefined;
       if (!found || found.text.length === 0) return null;
       return {
-        title: previewOf(blocksOf(found.blocks)),
+        title: found.title,
         body: found.text,
         keywords: '',
         parentId: found.conversation_id,
