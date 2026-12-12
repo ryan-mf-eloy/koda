@@ -466,6 +466,28 @@ describe('decision algorithm (L09 §5.2)', () => {
     ).toBe('full-access');
   });
 
+  it('L09 AC 79 (caps half): integrity review pending, anchor unconfirmed and a locked vault each cap full-access at ask', () => {
+    const facts: ModeFacts = {
+      conversationMode: 'full-access',
+      agentMode: 'full-access',
+      agentMacValid: true,
+      unattended: false,
+      initiatingPrincipal: 'local-desktop',
+      instructionSource: 'owner',
+      delegationCap: null,
+      originModeCap: null,
+      runtimeMax: 'full-access',
+      unacknowledgedUnsandboxed: false,
+      reviewPending: false,
+      anchorUnconfirmed: false,
+      vaultUnlocked: true,
+    };
+    expect(effectiveMode(facts).mode).toBe('full-access');
+    expect(effectiveMode({ ...facts, reviewPending: true }).mode).toBe('ask');
+    expect(effectiveMode({ ...facts, anchorUnconfirmed: true }).mode).toBe('ask');
+    expect(effectiveMode({ ...facts, vaultUnlocked: false }).mode).toBe('ask');
+  });
+
   it('L09 AC 22: while tainted a URL from fetched content asks with the URL; the exact search-result URL is allowed', () => {
     const url = 'https://docs.example/page?q=new';
     const fetch = classCall(['network'], { toolName: 'web_fetch', urls: [url] });

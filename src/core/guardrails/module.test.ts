@@ -135,7 +135,7 @@ describe('guardrails policy over the database (L09)', () => {
     ).rejects.toMatchObject({ code: 'vault.locked' });
   });
 
-  it('§5.19: deleting an allow rule while locked revokes it through an overlay row', async () => {
+  it('L09 AC 79 (overlay half), §5.19: deleting an allow rule while locked revokes it through an overlay row', async () => {
     const created = await g.rules.create(
       { effect: 'allow', matcher: { kind: 'tool' }, toolName: 'run_tests' },
       'local-desktop',
