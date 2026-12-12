@@ -316,7 +316,9 @@ runtime tools. On resume the adapter sends a fixed notice describing the interru
 | `pending` | run stopped / new user message supersedes (L06 steer row 16; not while an `outcome_unknown` approval of the run is pending, L06 row 16a) | `cancelled` | user                   |
 
 The first answer wins: the update is `WHERE state = 'pending'`; a later answer gets
-`tool.input_already_answered`. Expiry and supersede return a result to the model (§5.9); the run
+`tool.input_already_answered`. A request read back after it ended (a call driven again) reports `cancelled`
+for a `cancelled` row — the row does not record whether a new message superseded it or the run was
+stopped; the live waiter reports `superseded` or `cancelled` as it happened (adv-m3 tools #25). Expiry and supersede return a result to the model (§5.9); the run
 then continues (L06 moves it from `waiting_input` back to `running`), because an unanswered question
 grants nothing.
 
@@ -432,6 +434,11 @@ result is recorded as reported.
 
 Model-facing results and error texts are fixed English templates; they are never shown to people
 (the UI shows translated keys, L00 §4.5).
+
+**M3 difference (adv-m3 tools #25).** The canonical arguments `args_digest` is computed over are
+the input with object keys sorted; path arguments are not realpathed into them at M3 (the
+decision's own path step still resolves every path, L09 §5.9). Two spellings of one path therefore
+digest differently, which only makes an approval or a loop-limit match less often, never more.
 
 ### 5.4 Result truncation
 

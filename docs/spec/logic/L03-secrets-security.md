@@ -541,7 +541,9 @@ Two kinds of form share the table, the block and `secrets.submitRequested`.
 **Agent forms** (`origin = 'agent'`, core#15):
 
 1. The tool `request_secret { name, purpose, host }` (L08) requires `host` (an origin, or a bare
-   host meaning `https://<host>`). It is refused with `secret.request_tainted` when the run is
+   host meaning `https://<host>`; an `http:` origin only for a loopback host — `localhost`,
+   `127.0.0.1`, `[::1]` — so a secret is never bound to a cleartext destination off this machine,
+   adv-m3 tools #25). It is refused with `secret.request_tainted` when the run is
    tainted (L09). Otherwise it creates a `secure_forms` row with `run_id`, `agent_id` and
    `target_origins = [host]`, and a session event that renders a `form` block whose fields have
    `kind: 'secret'` and whose id is the `sfm_` id (L06 §5.11, L08). The run waits (`waiting_input`,

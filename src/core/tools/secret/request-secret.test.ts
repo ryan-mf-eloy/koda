@@ -210,6 +210,10 @@ describe('request_secret (L08 §5.10, L03 §5.4 agent forms)', () => {
     expect(originOfHost('api.github.com')).toBe('https://api.github.com');
     expect(originOfHost('https://API.github.com:8443/')).toBe('https://api.github.com:8443');
     expect(originOfHost('http://localhost:3000')).toBe('http://localhost:3000');
+    // adv-m3 tools #25: never a cleartext destination off this machine.
+    expect(originOfHost('http://api.github.com')).toBeNull();
+    expect(originOfHost('http://192.168.1.5:8080')).toBeNull();
+    expect(originOfHost('http://127.0.0.1:8080')).toBe('http://127.0.0.1:8080');
     expect(originOfHost('https://github.com/path')).toBeNull();
     expect(originOfHost('ftp://github.com')).toBeNull();
     expect(originOfHost('*.github.com')).toBeNull();
