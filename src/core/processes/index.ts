@@ -1,2 +1,69 @@
-/** Processes (L06 §2.6): spawning, process groups and the `processes` table. M3 freeze: ports only. */
+/** Processes (L06 §2.6): spawning, process groups and the `processes` table. */
+import type { Db } from '../db';
+import type { Clock, IdGenerator, Logger } from '../kernel';
+import { createGroupKiller } from './kill-tree';
+import type { ChildEnvPolicy, Confiner, ProcInfo } from './ports';
+import { createProbeRunner } from './probe';
+import { createProcInfo } from './proc-info';
+import { createProcessRegistry } from './registry';
+import { createProcessRows } from './rows';
+import { createProcessSpawner } from './spawner';
+
 export type * from './ports';
+export { commandHash } from './rows';
+export { createProbeRunner } from './probe';
+
+export interface ProcessesDeps {
+  db: Db;
+  clock: Clock;
+  ids: IdGenerator;
+  logger: Logger;
+  bootId: string;
+  envPolicy: ChildEnvPolicy;
+  platform?: NodeJS.Platform;
+  procInfo?: ProcInfo;
+}
+
+/**
+ * Builds the module. The sandbox is attached afterwards (`setConfiner`): it is built from the
+ * probe runner this module offers, and until it is attached every sandboxed request is refused.
+ */
+export function createProcesses(deps: ProcessesDeps) {
+  const platform = deps.platform ?? process.platform;
+  const procInfo = deps.procInfo ?? createProcInfo(platform);
+  const rows = createProcessRows(deps.db);
+  const killer = createGroupKiller({ clock: deps.clock, procInfo, platform });
+  let confiner: Confiner | null = null;
+  const spawner = createProcessSpawner({
+    rows,
+    clock: deps.clock,
+    ids: deps.ids,
+    logger: deps.logger,
+    bootId: deps.bootId,
+    platform,
+    procInfo,
+    killer,
+    envPolicy: deps.envPolicy,
+    get confiner() {
+      return confiner;
+    },
+  });
+  const registry = createProcessRegistry({
+    rows,
+    clock: deps.clock,
+    logger: deps.logger,
+    platform,
+    procInfo,
+    killer,
+  });
+  return {
+    spawner,
+    registry,
+    probe: createProbeRunner(process.env),
+    setConfiner(next: Confiner) {
+      confiner = next;
+    },
+  };
+}
+
+export type ProcessesModule = ReturnType<typeof createProcesses>;
