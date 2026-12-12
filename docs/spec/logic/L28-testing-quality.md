@@ -128,7 +128,13 @@ type FakeScript = {
   turns: FakeTurn[]; // consumed in order, or matched by `when`
 };
 type FakeTurn = {
-  when?: { lastUserIncludes?: string; toolResultFor?: string; system?: RegExp };
+  when?: {
+    lastUserIncludes?: string;
+    toolResultFor?: string;
+    systemIncludes?: string;
+    system?: RegExp;
+  };
+  // `system` (RegExp) is for in-process tests only; scripts loaded over RPC use `systemIncludes` (R115)
   delayMs?: number; // on the fake clock
   error?:
     | { kind: 'rate_limit'; retryAfterS: number }
@@ -139,11 +145,12 @@ type FakeTurn = {
     | { kind: 'timeout' }
     | { kind: 'billing' };
   stream?: Array<
-    | { text: string; chunkSize?: number; tokensPerSecond?: number }
-    | { reasoning: string }
-    | { toolCall: { name: string; args: unknown; id?: string } }
+    | { text: string; chunkSize?: number; tokensPerSecond?: number; delayMs?: number }
+    | { reasoning: string; delayMs?: number }
+    | { toolCall: { name: string; args: unknown; id?: string }; delayMs?: number }
     | { abortAfterChunks: number } // simulate a dropped stream
-  >;
+  >; // item `delayMs`: wait on the fake clock before the item (R115)
+  usageOnAbort?: { input: number; output: number }; // reported when the call is cut (R115)
   usage?:
     | {
         input: number;

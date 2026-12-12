@@ -691,6 +691,9 @@ ANSI escapes are stripped from what the model sees.
 | `web_fetch`  | `{ url, format?='markdown'\|'text', max_bytes? }`        | `{ url (final), status, content_type, title?, content }`    | read, network; taint | http/https only; SSRF guard row `web-fetch` of L03 §5.11 (redirects, size cap, user agent); HTML → Markdown (defuddle + turndown); PDF → text (unpdf); other binary → `tool.unsupported_content`; no cookies; 15-min per-session cache |
 | `web_search` | `{ query, max_results?=8 (1–20), site?, recency_days? }` | `{ results[{ title, url, site, snippet, published_at? }] }` | read, network; taint | Backend order: the model's provider-native search when its profile has it (L04; per-request fee to L21), else a connected search integration (L16), else not exposed                                                                   |
 
+At M3 (R109, Q9) only the provider-native backend exists: where the model's profile has no search
+tool, `web_search` is absent from the definitions (never failing at call time).
+
 Every URL returned by `web_search` and every URL a person wrote in the conversation is recorded in
 `run_urls` for the root run (L09 §5.15). Loopback: on a local target, `web_fetch` may reach
 `http://localhost`, `127.0.0.1` or `[::1]` only on a port that a shell job of the same session is
@@ -1359,7 +1362,7 @@ follow).
 - M6: the git program-key list (§5.12) with its m6-verify evidence (completeness against
   `git help config`, the `GIT_PROXY_COMMAND` and merge-driver values, submodule propagation);
   error code `git.lfs_missing` (L20 §3 catalogue).
-- M7: `tool_definitions.mac` (§2.1); `vault.locked` on `tools.setOverride`.
+- M3 (R103, Q2; was M7): `tool_definitions.mac` (§2.1); `vault.locked` on `tools.setOverride`.
 - M10: `SpawnOpts.streaming`, `WatchHandle`; `delegate.on`, `delegate.wait`; the `'deferred'`
   and `'deferred_full'` statuses in the result schemas of the tools of §5.10 "Host runs";
   `Workspace.capabilities.windows?: WindowsCaps` (L24b §5.30) and `capabilities.posix?.supervisor`

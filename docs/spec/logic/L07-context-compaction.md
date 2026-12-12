@@ -221,7 +221,7 @@ other agents in a channel are presented as user-role text prefixed `[Name]:` (L1
 `deleted` and `rewound` messages (L06) are excluded; `superseded` versions are excluded. A tool
 call whose `tool_calls.status` is `unknown` is sent with the fixed result "outcome unknown: the
 user has not confirmed whether this happened; do not repeat it" (an English template in
-`src/core/engine/prompts/`), so no call is ever sent unpaired; once the call is resolved, later
+`src/core/context/prompts/`), so no call is ever sent unpaired; once the call is resolved, later
 runs send the resolution's synthetic result instead (L06 §5.5, §6.2).
 
 #### 5.1.1 Frozen turn context
@@ -246,7 +246,7 @@ This keeps BP3 valid across turns and keeps the snippets an answer cited in the 
 
 ### 5.2 Koda system prompt
 
-Stored as English Markdown templates in `src/core/engine/prompts/`, versioned by
+Stored as English Markdown templates in `src/core/context/prompts/` (module `core/context`, R105), versioned by
 `KODA_PROMPT_VERSION` (semver, recorded on every run). Base ≤ 2,500 tokens; with conditional
 sections ≤ 4,000 tokens (CI test).
 
@@ -317,6 +317,10 @@ available but not loaded. `dropped[]` lists pinned memory left out by L11's budg
 | `auto`                    | `limitTokens − bufferTokens` | default                          |
 | `0.50`–`0.95` (step 0.05) | `round(limitTokens × value)` | UI offers 0.50, 0.75, 0.90       |
 | `off`                     | none                         | no layer runs, including pruning |
+
+**At M3 (R105, Q4).** Compaction is M4: `auto` and the fixed thresholds behave as `off`, but the
+threshold is computed and stored, so M4 only adds the action. A call whose input does not fit
+fails `context.window_exceeded` and the run fails with a notice offering Clear (`sessions.clear`).
 
 `bufferTokens = min(⌊0.25 · limit⌋, outputReserve + 8,000 + ⌊0.02 · limit⌋)` where
 `outputReserve = min(profile.maxOutput, agent maxOutputTokens ?? 16,000)` and 8,000 is the summary

@@ -665,6 +665,9 @@ Two principals of the "others" column are allowed narrowly, whatever the procedu
 - The bridge-internal client of §3.6 (principal `system`): allowed only `feed.changes` and
   `settings.all`; every other procedure is `rpc.forbidden`.
 
+- Until L24 and L24b (M10) no device or host principal exists: the middleware keeps refusing a
+  `remote-with-approval` call with `rpc.forbidden` (`reason: approval`), and the `remote_call`
+  approval kind is declared in the contract without a producer (R104, M3 Q7).
 - `remote_call` approvals are answerable only by `local-desktop` (R30). The single exception is a
   device on which the user enabled "confirm on this device with biometrics" at the desktop: that
   device may answer its own parked call after a WebAuthn assertion with user verification (L24

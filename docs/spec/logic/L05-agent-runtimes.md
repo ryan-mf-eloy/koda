@@ -1414,11 +1414,12 @@ L02 §5.10 owns the list). Open:
 
 ### Contracts (coordinator, at the owning milestone)
 
-- M6: `RuntimeKind`, `RuntimeCapabilities` (with `oneShot` and `fullAccess`),
+- M3 (pulled forward from M6 by R103, Q1; the native runtime fills them, `notEnforced = []`):
+  `RuntimeKind`, `RuntimeCapabilities` (with `oneShot` and `fullAccess`),
   `EnforcementRow { guardrail, level: 'M'|'O'|'A'|'N', noteKey }` (`level` from §5.9's letters
   table only), `SessionView.notEnforced:
 string[]`; domain `PermissionMode` unchanged; `InterruptReason` gains `'hold'` (§3.1, L06 §4.1
-  row 31a); error codes of §6. (R18).
+  row 31a). The error codes of §6 stay M6 (R18).
 - Round 6 (review 04): `runtime_full_access_acks.target_key` and index `(runtime, target_key,
 revoked_at)`; `runtimes.acknowledgeFullAccess` input `{ target: { sessionId } | { agentId,
 hostId? }, rows, ackVersion }`; `runtimes.revokeFullAccess` input `{ runtime, hostId? }`; error

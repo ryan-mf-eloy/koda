@@ -1,7 +1,8 @@
 # L25 — Search, inbox and notifications
 
-Milestones M1 (search over agents and conversations, inbox shell) and M7 (full index, inbox from
-events, needs-you projection, notifications). Modules `core/search`, `core/inbox`,
+Milestones M1 (search over agents and conversations, inbox shell), M3 (the `needs_you` table,
+`needsYou.list`/`count` and its `run:` and `apr:` producers, R106) and M7 (full index, inbox from
+events, `push:` and `home:` needs-you keys, notifications, the badge). Modules `core/search`, `core/inbox`,
 `core/notifications`; OS delivery in main. Depends on L01 (main bridge, deep links), L02 (FTS5,
 read workers), L06 (messages, read markers, runs), L09 (approvals), L18 (`events` and the event
 catalogue), L24 (paired devices, escalation push), L26 (settings).
