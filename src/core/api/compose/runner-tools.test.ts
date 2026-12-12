@@ -756,3 +756,48 @@ describe('U tools in the registry (L08 §5.10 web and UI groups)', { timeout: 30
     expect(offered).not.toContain('web_search');
   });
 });
+
+describe('ledger estimates of a cut stream (L21 §5.8)', { timeout: 30_000 }, () => {
+  it('L21 AC 8: a stream stopped before it reported usage writes an estimated row from what it streamed', async () => {
+    const h = await open(
+      {
+        turns: [
+          {
+            stream: [
+              { text: 'A partial answer that is long enough to count several tokens. ' },
+              { text: 'never sent', delayMs: 600_000 },
+            ],
+          },
+        ],
+      },
+      'ask',
+    );
+    const runId = await h.send('answer slowly');
+    const streamed = () =>
+      (h.core.db.conn
+        .prepare("select count(*) from steps where run_id = ? and kind = 'model'")
+        .pluck()
+        .get(runId) as number) > 0;
+    await expect.poll(streamed, POLL).toBe(true);
+    // Let the first item stream before the stop cuts the call.
+    await new Promise((r) => setTimeout(r, 200));
+    await h.client.runs.stop({ runId });
+    await expect.poll(() => h.status(runId), POLL).toBe('cancelled');
+    const row = () =>
+      h.core.db.conn
+        .prepare(
+          'select status, estimated, estimate_reason, output_tokens from usage_events where run_id = ?',
+        )
+        .get(runId) as
+        | {
+            status: string;
+            estimated: number;
+            estimate_reason: string | null;
+            output_tokens: number;
+          }
+        | undefined;
+    await expect.poll(() => row()?.status, POLL).toBe('aborted');
+    expect(row()).toMatchObject({ estimated: 1, estimate_reason: 'aborted' });
+    expect(row()?.output_tokens).toBeGreaterThan(0);
+  });
+});

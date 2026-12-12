@@ -118,9 +118,11 @@ async function stream(
         streamed = true;
         progress.streamed = true;
         d.writer.delta(input.messageId, 'text', event.text);
+        d.ports.context.streamed?.(input.stepId, event.text);
         break;
       case 'reasoning.delta':
         d.writer.delta(input.messageId, 'reasoning', event.text);
+        d.ports.context.streamed?.(input.stepId, event.text);
         break;
       case 'tool.requested':
         calls.push({

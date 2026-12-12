@@ -223,6 +223,7 @@ export function buildRunner(
       },
     },
     context: {
+      streamed: (stepId, text) => deps.context.accounting.noteStreamed(stepId, text),
       reported(input) {
         const model = directory().model(input.modelId);
         if (!model) return;

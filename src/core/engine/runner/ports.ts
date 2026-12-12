@@ -122,6 +122,11 @@ export interface RunnerAgentFacts {
 
 /** X: the snapshot from reported usage and the calibration (L07 §5.3, AC 5 and 6). */
 export interface RunnerContextReport {
+  /**
+   * L21 §5.8, AC 8: the step's streamed text and reasoning, so a call cut before it reported usage
+   * is estimated from what it streamed (X's `accounting.noteStreamed`).
+   */
+  streamed?(stepId: string, text: string): void;
   reported(input: {
     runId: string;
     sessionId: string;
