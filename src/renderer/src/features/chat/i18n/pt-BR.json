@@ -139,6 +139,20 @@
       "skill.write": "Alterar uma habilidade?",
       "remote_call": "Deixar um dispositivo agir por você?",
       "outcome_unknown": "Isso aconteceu?"
+    },
+    "resolution": {
+      "expired": "Expirou",
+      "cancelled": "Cancelado"
+    },
+    "announce": {
+      "held": "Sua resposta fica retida por alguns segundos. Você pode desfazer.",
+      "expired": "Este pedido expirou.",
+      "expiresMinute": "Este pedido expira em menos de um minuto.",
+      "expiresSoon": "Este pedido expira em menos de 5 minutos."
+    },
+    "target": {
+      "egress": "Host: {{target}}.",
+      "default": "Alvo: {{target}}."
     }
   },
   "status": {

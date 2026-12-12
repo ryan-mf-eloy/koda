@@ -139,6 +139,20 @@
       "skill.write": "Change a skill?",
       "remote_call": "Let a device act for you?",
       "outcome_unknown": "Did this happen?"
+    },
+    "resolution": {
+      "expired": "Expired",
+      "cancelled": "Cancelled"
+    },
+    "announce": {
+      "held": "Your answer is held for a few seconds. Undo is available.",
+      "expired": "This request has expired.",
+      "expiresMinute": "This request expires in under a minute.",
+      "expiresSoon": "This request expires in under 5 minutes."
+    },
+    "target": {
+      "egress": "Host: {{target}}.",
+      "default": "Target: {{target}}."
     }
   },
   "status": {

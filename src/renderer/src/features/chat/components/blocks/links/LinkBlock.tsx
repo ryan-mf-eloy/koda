@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/shared/lib/cn';
 import { BlockCard } from '../BlockCard';
-import { RemoteImagePlaceholder } from '../media/RemoteImagePlaceholder';
+import { RemoteImage } from '../media/RemoteImage';
 import { VideoPlayer } from '../media/VideoPlayer';
 import type { BlockOf } from '../types';
 import { LinkFavicon } from './LinkFavicon';
@@ -60,7 +60,7 @@ export function LinkBlock({ block }: LinkBlockProps) {
             className="size-16 shrink-0 rounded-lg bg-inset object-cover"
           />
         ) : block.remoteImage ? (
-          <RemoteImagePlaceholder
+          <RemoteImage
             remote={block.remoteImage}
             variant="thumb"
             className="size-16 shrink-0 rounded-lg"
@@ -88,7 +88,7 @@ export function LinkBlock({ block }: LinkBlockProps) {
           />
         </a>
       ) : block.remoteImage ? (
-        <RemoteImagePlaceholder remote={block.remoteImage} className="aspect-[1.91]" />
+        <RemoteImage remote={block.remoteImage} className="aspect-[1.91]" />
       ) : null}
       <div className="p-3.5 pt-3">{text}</div>
     </BlockCard>

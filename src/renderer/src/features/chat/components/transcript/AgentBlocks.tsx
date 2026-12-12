@@ -1,4 +1,5 @@
 import type { Agent, Message } from '@/domain';
+import { approvalFacts } from '@/shared/lib/approval-facts';
 import { cn } from '@/shared/lib/cn';
 import { answerDecision, canAnswer, canUndo, submitForm } from '../model';
 import { BlockRenderer, type BlockAnswers } from '../blocks';
@@ -11,6 +12,7 @@ const answers: BlockAnswers = {
   submit: submitForm,
   canAnswer,
   undoable: canUndo,
+  expiresAt: (id) => approvalFacts(id)?.expiresAt,
 };
 
 export interface AgentBlocksProps {

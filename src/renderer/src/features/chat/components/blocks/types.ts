@@ -26,6 +26,8 @@ export interface BlockAnswers {
   canAnswer: (blockId: string) => boolean;
   /** True when the answer may wait for the undo window; false for a Secure Form (no undo). */
   undoable: (blockId: string) => boolean;
+  /** When the request expires: its undo window never outlives it (L06 §5.11.1). */
+  expiresAt?: (blockId: string) => string | null | undefined;
 }
 
 export type BlockOf<T extends MessageBlockType> = Extract<MessageBlock, { type: T }>;

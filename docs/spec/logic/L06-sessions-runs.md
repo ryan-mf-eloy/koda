@@ -974,13 +974,22 @@ answer wins across clients; later answers get that command's single "already ans
 | `form` Secure Form                 | `sfm_`     | `secrets.submitRequested` (L03, local-only)            | as L03 defines                |
 
 **Undo (client-side, R-c).** Because the first answer is final, the renderer holds the answer of a
-`decision`, an approval or a `form` for the 5-second undo window and sends it when the window
-closes, or at once when the person navigates away, sends another message or the window unloads;
-an answer is never dropped. Undo (and Edit on a just-sent form) inside the window cancels the send
-and restores the card; if the Core resolves the request meanwhile (it expired, another window
-answered), the held answer is forgotten and the real state is shown. A Secure Form (`sfm_`), a form
-with a secret field and the kill switch are never held: a secret is not kept in renderer state, and
-stopping is a safety control.
+`decision`, an approval or a `form` for the undo window and sends it when the window closes, or at
+once when the person navigates away, sends another message or the window unloads. The window is
+5 seconds, **clamped to the time the request has left**: for an approval it is
+`min(5 s, expiresAt − now − 2 s)`, and when under 1 s would remain (the approval expires within about
+3 s, or already has) the answer is sent at once, with no Undo. So the window never outlives the
+request, and an answer given while the request is open reaches the Core while it is still open.
+Undo (and Edit on a just-sent form) inside the window cancels the send and restores the card. An
+answer is never dropped _silently_: if the Core resolves the request meanwhile anyway (another window
+answered, the run was stopped, the kill switch fired), the held answer is not sent (the Core would
+refuse it), the real state is shown and the person is told with a notice ("this request was closed
+before your answer went out"). If a held answer is sent and the Core refuses it (the approval
+expired between send and receipt), the command's own error shows. Held answers live in memory only:
+a renderer crash or a Core restart inside the window loses the click and the request is still
+pending when the app returns; sent answers are forgotten once the request shows as resolved. A
+Secure Form (`sfm_`), a form with a secret field and the kill switch are never held: a secret is not
+kept in renderer state, and stopping is a safety control.
 
 ### 5.12 Idempotency of side effects
 

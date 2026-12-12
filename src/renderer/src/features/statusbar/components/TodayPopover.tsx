@@ -6,6 +6,7 @@ import { MascotLoader } from '@/design-system/mascots';
 import { AnimatedNumber, Button, PopoverClose } from '@/design-system/primitives';
 import { useQuery } from '@/services';
 import { formatCost, formatPercent, formatTokens } from '@/shared/lib/format';
+import { todayMark } from '../lib/counts';
 import { PopoverSection } from './PopoverSection';
 
 const MICRO = 1_000_000;
@@ -33,7 +34,7 @@ export function TodayPopover() {
           ) : (
             <AnimatedNumber
               value={data.billedMicro / MICRO}
-              format={(v) => formatCost(v, i18n.language)}
+              format={(v) => `${todayMark(data)}${formatCost(v, i18n.language)}`}
             />
           )}
         </span>
@@ -74,6 +75,11 @@ export function TodayPopover() {
           {data.equivalentMicro ? (
             <p className="text-xs text-fg-muted tabular">
               {t('today.equivalent', { cost: cost(data.equivalentMicro) })}
+            </p>
+          ) : null}
+          {data.estimatedRequests > 0 ? (
+            <p className="text-xs text-fg-muted">
+              {t('today.estimated', { count: data.estimatedRequests })}
             </p>
           ) : null}
           {data.unpricedRequests > 0 ? (

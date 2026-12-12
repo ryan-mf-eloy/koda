@@ -53,8 +53,8 @@ export function usageProviders(providers: Provider[]): Provider[] {
 
 /**
  * Reset timers counted down by the seconds since the providers were read (L22 §9: the countdown
- * derives from the reset time, nothing is added to what was used). A window past its reset reads
- * empty until the Core reports the new figure.
+ * derives from the reset time, nothing is added to what was used). A window past its reset is
+ * unknown (never "0% used") until the Core reports the new figure: `knownWindows` leaves it out.
  */
 export function withCountdown(providers: Provider[], elapsedSeconds: number): Provider[] {
   if (elapsedSeconds <= 0) return providers;
@@ -67,9 +67,22 @@ export function withCountdown(providers: Provider[], elapsedSeconds: number): Pr
             if (window.used === null || window.resetsInSeconds === null) return window;
             const left = window.resetsInSeconds - elapsedSeconds;
             return left <= 0
-              ? { ...window, used: 0, resetsInSeconds: 0 }
+              ? { ...window, used: null, resetsInSeconds: null }
               : { ...window, resetsInSeconds: left };
           }),
         },
+  );
+}
+
+/** True when a window that had a reset time has run past it: time to read the usage again. */
+export function hasPassedReset(providers: Provider[], elapsedSeconds: number): boolean {
+  if (elapsedSeconds <= 0) return false;
+  return providers.some((provider) =>
+    provider.usage.some(
+      (window) =>
+        window.used !== null &&
+        window.resetsInSeconds !== null &&
+        window.resetsInSeconds - elapsedSeconds <= 0,
+    ),
   );
 }

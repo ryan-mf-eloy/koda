@@ -1,5 +1,5 @@
 import type { CardItem } from '@/domain';
-import { RemoteImagePlaceholder } from '../media/RemoteImagePlaceholder';
+import { RemoteImage } from '../media/RemoteImage';
 import { BlockActionButton } from '../shared/BlockActionButton';
 import { BlockVisualView } from '../shared/BlockVisualView';
 
@@ -14,7 +14,7 @@ export function CardTile({ card }: CardTileProps) {
       {card.image ? (
         <img src={card.image} alt="" className="aspect-[16/10] w-full bg-inset object-cover" />
       ) : card.remoteImage ? (
-        <RemoteImagePlaceholder remote={card.remoteImage} className="aspect-[16/10] w-full" />
+        <RemoteImage remote={card.remoteImage} className="aspect-[16/10] w-full" />
       ) : null}
       <div className="flex flex-1 flex-col gap-1 p-3.5">
         {!card.image && !card.remoteImage && card.visual ? (

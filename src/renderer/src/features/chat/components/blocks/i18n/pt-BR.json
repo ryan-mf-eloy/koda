@@ -241,6 +241,11 @@
     "load": "Carregar imagem de {{host}}",
     "once": "Carregar uma vez",
     "always": "Sempre carregar de {{host}}",
-    "alwaysShort": "Sempre carregar deste site"
+    "alwaysShort": "Sempre carregar deste site",
+    "failed": "Não foi possível carregar a imagem de {{host}}.",
+    "alwaysTitle": "Sempre carregar imagens de {{host}}?",
+    "alwaysBody": "Isso permite todas as imagens de {{host}}, não só esta. O Koda busca as imagens por você; o site nunca vê o seu endereço.",
+    "alwaysConfirm": "Sempre carregar",
+    "cancel": "Cancelar"
   }
 }

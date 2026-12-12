@@ -28,7 +28,9 @@ class FakeStream implements AsyncIterator<unknown> {
   }
 }
 
-function setup() {
+function setup(
+  refreshInput?: (path: string, input: Record<string, unknown>) => Record<string, unknown>,
+) {
   const opened: { input: Record<string, unknown>; stream: FakeStream }[] = [];
   const acks: { streamId: string; cursor: unknown; at: number }[] = [];
   let ids = 0;
@@ -43,6 +45,7 @@ function setup() {
       return Promise.resolve(stream);
     },
     ack: (streamId, cursor) => acks.push({ streamId, cursor, at: Date.now() }),
+    ...(refreshInput ? { refreshInput } : {}),
   });
   const last = () => {
     const entry = opened.at(-1);
@@ -67,6 +70,18 @@ afterEach(() => {
 });
 
 describe('streams (L30 §5.7)', () => {
+  it('computes the input again on every open, so a reconnect sends the state of the moment (adv-m3 #20)', async () => {
+    let visible = false;
+    const { registry, opened } = setup((_path, input) => ({ ...input, visible }));
+    registry.subscribe('status.watch', { clientId: 'win_1' }, () => {}, undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(opened[0]?.input).toMatchObject({ clientId: 'win_1', visible: false });
+    visible = true;
+    registry.reopenAll();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(opened[1]?.input).toMatchObject({ clientId: 'win_1', visible: true });
+  });
+
   it('L30 AC 34: acks within 250 ms of an applied frame', async () => {
     const { registry, acks, last } = setup();
     registry.subscribe('feed.changes', {}, () => {}, 0);

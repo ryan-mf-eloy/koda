@@ -1,8 +1,11 @@
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Kbd } from '@/design-system/primitives';
 import type { InboxItem } from '@/domain';
+import { useQuery } from '@/services';
+import { rememberApprovals } from '@/shared/lib/approval-facts';
 import { cn } from '@/shared/lib/cn';
-import { useInboxStore, type DecisionChoice } from '../store';
+import { approvalOf, useInboxStore, type DecisionChoice } from '../store';
 import { DecisionAnswered } from './DecisionAnswered';
 
 export interface DecisionBoxProps {
@@ -19,6 +22,18 @@ export function DecisionBox({ item }: DecisionBoxProps) {
   const decide = useInboxStore((state) => state.decide);
   const undo = useInboxStore((state) => state.undoDecision);
   const steps = (item.detail ?? '').split('\n').filter(Boolean);
+
+  // An item of an approval: read the approval, so Approve and Deny map to the options it offers
+  // and an answer is held no longer than the approval lives (L09 §5.8, L06 §5.11.1).
+  const approvalId = approvalOf(item.id) as `apr_${string}` | undefined;
+  const approval = useQuery(
+    'approvals.get',
+    { approvalId: approvalId ?? 'apr_none' },
+    { enabled: approvalId !== undefined },
+  );
+  useEffect(() => {
+    if (approval.data) rememberApprovals([approval.data]);
+  }, [approval.data]);
 
   if (choice)
     return (

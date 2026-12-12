@@ -42,6 +42,18 @@ export function bootSeeds(boot: Boot): [QueryPath, unknown, unknown][] {
 }
 
 /**
+ * `status.watch` carries the state of the window (L22 §3.2): it is read when the stream opens or
+ * re-opens, so a reconnect while the window is hidden does not tell the Core it is visible.
+ */
+export function windowStateOf(
+  path: string,
+  input: Record<string, unknown>,
+): Record<string, unknown> {
+  if (path !== 'status.watch' || typeof document === 'undefined') return input;
+  return { ...input, visible: !document.hidden, focused: document.hasFocus() };
+}
+
+/**
  * One window's data layer (L30): the connection machine (§4.1), the query cache (§5.6), commands
  * (§4.2, §5.4), streams (§5.7), boot (§5.8) and reconnect/resync (§5.5), over one transport.
  */
@@ -74,6 +86,7 @@ export class DataLayer {
       newStreamId: options.newId,
       seen: () => this.connection.seen(),
       open: (path, input, signal) => this.openStream(path, input, signal),
+      refreshInput: windowStateOf,
       ack: (streamId, cursor) => {
         void this.raw('streams.ack', { streamId, cursor }).catch(() => undefined);
       },

@@ -3,8 +3,8 @@ import { optionalKey, result } from '../kernel';
 import { StreamQueue } from '../simulator/stream-queue';
 import type { MockContext, MockHandlers } from './types';
 
-/** L01 §5.12: status streams coalesce for 1 000 ms. */
-export const STATUS_COALESCE_MS = 1_000;
+/** L22 §3.2: changes are recomputed at most once per 250 ms for everyone (as the Core does). */
+export const STATUS_COALESCE_MS = 250;
 
 type Field = keyof StatusSnapshotEntity;
 
@@ -21,7 +21,7 @@ function diff(
   return patch as Partial<StatusSnapshotEntity>;
 }
 
-/** `status.watch`: a `full` snapshot, then patches at most once a second, heartbeats between. */
+/** `status.watch`: a `full` snapshot, then patches at most every 250 ms, heartbeats between. */
 async function* watch(ctx: MockContext): AsyncGenerator<StatusWatchItem, void, undefined> {
   const queue = new StreamQueue<true>(ctx.kernel.timers, ctx.signal);
   const off = ctx.kernel.onChange(() => queue.push(true));

@@ -3,7 +3,8 @@ import type { InboxItem } from '@/domain';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, fixtureId } from '@/services/data/test-harness';
 import { resetAnswers, flushHeldAnswers, UNDO_WINDOW_MS } from '@/shared/lib/deferred-answers';
-import { approvalOf, resetInboxStore, useInboxStore } from './store';
+import { rememberApprovals, resetApprovalFacts } from '@/shared/lib/approval-facts';
+import { answerFor, approvalOf, resetInboxStore, useInboxStore } from './store';
 
 const item = (id: string, kind: InboxItem['kind'], read = false): InboxItem => ({
   id,
@@ -163,6 +164,66 @@ describe('inbox decisions about an approval (L09 §5.8, L30 §5.9 row 16)', () =
     store().decide(id, 'approve');
     expect(harness.callsTo('approvals.answer')).toHaveLength(0);
     await flushHeldAnswers();
+    expect(harness.callsTo('approvals.answer')).toHaveLength(1);
+  });
+});
+
+describe('inbox Approve and Deny map to the approval’s own options (adv-m3 #26)', () => {
+  it('picks the first option of its kind that the approval offers', () => {
+    expect(answerFor('approve', ['allow-once', 'always-allow', 'deny'])).toBe('allow-once');
+    expect(answerFor('deny', ['allow-once', 'always-allow', 'deny'])).toBe('deny');
+    // A limit and a budget approval offer continue/stop and extend/stop.
+    expect(answerFor('approve', ['continue', 'stop'])).toBe('continue');
+    expect(answerFor('deny', ['continue', 'stop'])).toBe('stop');
+    expect(answerFor('approve', ['extend', 'stop'])).toBe('extend');
+    // Did this happen?: confirming it happened is Approve; Skip is the way out.
+    expect(answerFor('approve', ['happened', 'run_again', 'skip'])).toBe('happened');
+    expect(answerFor('deny', ['happened', 'run_again', 'skip'])).toBe('skip');
+  });
+
+  it('falls back to allow-once and deny while the options are not known', () => {
+    expect(answerFor('approve', undefined)).toBe('allow-once');
+    expect(answerFor('deny', undefined)).toBe('deny');
+  });
+});
+
+describe('inbox decisions use the approval’s expiry and options (adv-m3 #3, #26)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    resetInboxStore();
+    resetAnswers();
+    resetApprovalFacts();
+  });
+  afterEach(() => {
+    setDataLayerForTests(undefined);
+    vi.useRealTimers();
+  });
+
+  it('sends Approve of a budget approval as extend, not allow-once', async () => {
+    const harness = createHarness({ target: 'web', params: 'live=off' });
+    setDataLayerForTests(harness.layer);
+    const id = fixtureId('apr', 'budget');
+    rememberApprovals([{ id, expiresAt: null, options: ['extend', 'stop'] }]);
+    store().seed([item(id, 'decision')]);
+    store().decide(id, 'approve');
+    await flushHeldAnswers();
+    expect(harness.callsTo('approvals.answer').at(-1)?.input).toMatchObject({ answer: 'extend' });
+  });
+
+  it('sends at once when the approval is about to expire', async () => {
+    const harness = createHarness({ target: 'web', params: 'live=off' });
+    setDataLayerForTests(harness.layer);
+    const id = fixtureId('apr', 'soon');
+    rememberApprovals([
+      {
+        id,
+        expiresAt: new Date(Date.now() + 2_000).toISOString(),
+        options: ['allow-once', 'deny'],
+      },
+    ]);
+    store().seed([item(id, 'decision')]);
+    store().decide(id, 'approve');
+    await vi.advanceTimersByTimeAsync(50);
     expect(harness.callsTo('approvals.answer')).toHaveLength(1);
   });
 });

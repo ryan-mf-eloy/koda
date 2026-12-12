@@ -25,6 +25,8 @@ export function useStatusWatch(): StatusSnapshotEntity | undefined {
     if (frame.type !== 'snapshot') return;
     setEntity((current) => applyStatusItem(current, frame.value as StatusWatchItem));
   }, []);
+  // The key of the stream is stable; `visible` and `focused` are replaced with the state of the
+  // window each time the stream opens or re-opens (`windowStateOf`).
   useStream('status.watch', { clientId, visible: true, focused: true }, onFrame);
   useStatusFocus(clientId);
 

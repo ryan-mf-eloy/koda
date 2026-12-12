@@ -8,6 +8,7 @@ import {
   setCommandFeedback,
   type LegacyImportOutcome,
 } from '@/services';
+import { connectAnswerNotice } from './answer-notice';
 import { toastFeedback } from './command-feedback';
 
 let started = false;
@@ -23,6 +24,7 @@ export function startDataLayer(): void {
   started = true;
   const layer = getDataLayer();
   setCommandFeedback(toastFeedback);
+  connectAnswerNotice();
   connectSettingsProjection();
   connectSidebarFlags();
   void layer.connection.whenReady().then(() => migrateLegacyStorage());

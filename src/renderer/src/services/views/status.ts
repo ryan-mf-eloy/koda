@@ -56,6 +56,15 @@ export interface AgentLiveView {
   /** The translated activity line; null when idle. */
   activity: string | null;
   workingCount: number;
+  /** Share (0–1) of the context window in use; null when the Core has no snapshot. */
+  contextUsage: number | null;
+}
+
+/** The used share of the window of a context snapshot; null when it is empty of a limit. */
+export function contextShare(usage: AgentLiveItem['contextUsage']): number | null {
+  if (!usage || usage.limitTokens <= 0) return null;
+  const used = usage.categories.reduce((sum, category) => sum + category.tokens, 0);
+  return Math.min(1, used / usage.limitTokens);
 }
 
 export function toAgentLiveView(item: AgentLiveItem, translate: Translate): AgentLiveView {
@@ -64,5 +73,6 @@ export function toAgentLiveView(item: AgentLiveItem, translate: Translate): Agen
     mood: item.mood,
     activity: activityLine(item.activity, translate),
     workingCount: item.workingCount,
+    contextUsage: contextShare(item.contextUsage),
   };
 }

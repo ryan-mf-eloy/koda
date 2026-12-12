@@ -1,9 +1,12 @@
 import { CircleHelp } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { cn } from '@/shared/lib/cn';
 import {
   UNDO_WINDOW_MS,
   dropHeldAnswer,
+  forgetSentAnswer,
   holdAnswer,
   undoHeldAnswer,
   useAnswerEntry,
@@ -14,6 +17,7 @@ import { useBlocksT } from '../use-blocks-t';
 import { useControlledBlock } from '../use-controlled-block';
 import { DecisionOptions } from './DecisionOptions';
 import { DecisionResolved } from './DecisionResolved';
+import { localizeDecision } from './localize-decision';
 
 /** How long "Undo" stays after answering (the toast duration). */
 export const UNDO_MS = UNDO_WINDOW_MS;
@@ -27,13 +31,27 @@ export interface DecisionBlockProps {
    * leaves (L06 §5.11.1, `holdAnswer`); Undo inside the window cancels the send.
    */
   onAnswer?: (optionId: string) => Promise<boolean>;
+  /** When the request expires (an approval): the undo window never outlives it. */
+  expiresAt?: () => string | null | undefined;
   /** Smaller variant for the request pinned above the composer: no details inset. */
   compact?: boolean;
 }
 
 /** The agent asks before acting. Amber hairline and label while pending; one line once answered. */
-export function DecisionBlock({ block: input, onChange, onAnswer, compact }: DecisionBlockProps) {
+export function DecisionBlock({
+  block: raw,
+  onChange,
+  onAnswer,
+  expiresAt,
+  compact,
+}: DecisionBlockProps) {
   const { t } = useBlocksT();
+  const { t: tChat } = useTranslation('chat');
+  // A block the Core projected for an approval carries message keys: translate them here.
+  const input = useMemo(
+    () => localizeDecision(raw, (key, params) => tChat(key, params ?? {}), translateMessage),
+    [raw, tChat],
+  );
   const [block, update] = useControlledBlock(input, onChange, Boolean(onAnswer));
   const [undoable, setUndoable] = useState(false);
   // The option chosen through the Core: shown as answered while held, sent or until the block
@@ -48,15 +66,18 @@ export function DecisionBlock({ block: input, onChange, onAnswer, compact }: Dec
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  // The Core resolved the request while ours waited (another window, an expiry): show that.
+  // The Core resolved the request while ours waited (another window, an expiry): show that and
+  // say the answer was not sent. Once it is resolved after our answer, the block shows the choice.
   useEffect(() => {
-    if (block.resolvedOptionId !== undefined && held) dropHeldAnswer(block.id);
-  }, [block.id, block.resolvedOptionId, held]);
+    if (block.resolvedOptionId === undefined) return;
+    if (held) dropHeldAnswer(block.id);
+    else if (answer?.phase === 'sent') forgetSentAnswer(block.id);
+  }, [block.id, block.resolvedOptionId, held, answer?.phase]);
 
   const choose = (optionId: string) => {
     if (onAnswer) {
       if (answer) return;
-      holdAnswer(block.id, { optionId }, () => onAnswer(optionId));
+      holdAnswer(block.id, { optionId }, () => onAnswer(optionId), { expiresAt: expiresAt?.() });
       return;
     }
     update({ ...block, resolvedOptionId: optionId });

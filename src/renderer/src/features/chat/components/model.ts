@@ -3,12 +3,14 @@
  * one-level import (the lint rule forbids `../../`).
  */
 export * from '../lib/agent-links';
+export * from '../lib/approval-block';
 export * from '../lib/attachments';
 export * from '../lib/composer-menu';
 export * from '../lib/grouping';
 export * from '../lib/mentions';
 export * from '../lib/message-text';
 export * from '../lib/pending';
+export * from '../lib/pending-live';
 export * from '../lib/reveal';
 export * from '../lib/use-hue-text';
 export * from '../lib/voice';

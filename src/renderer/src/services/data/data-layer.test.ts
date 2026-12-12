@@ -170,3 +170,19 @@ describe('reconnect and resync (L30 §5.5)', () => {
     expect(h.layer.cache.entry('agents.get', { id: nova }).snapshot.status).toBe('ready');
   });
 });
+
+describe('the window state a status.watch stream opens with (adv-m3 #20)', () => {
+  it('is the real visibility and focus, only for status.watch', async () => {
+    const { windowStateOf } = await import('./data-layer');
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    expect(windowStateOf('status.watch', { clientId: 'w', visible: true, focused: true })).toEqual({
+      clientId: 'w',
+      visible: false,
+      focused: false,
+    });
+    expect(windowStateOf('agents.live', { a: 1 })).toEqual({ a: 1 });
+    hidden.mockRestore();
+    focus.mockRestore();
+  });
+});

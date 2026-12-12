@@ -70,6 +70,7 @@ export function BlockRenderer({ block, context, onChange }: BlockRendererProps) 
           block={block}
           onChange={onChange}
           onAnswer={answers && ((option) => answers.decide(block.id, option))}
+          expiresAt={answers?.expiresAt && (() => answers.expiresAt?.(block.id))}
         />
       );
     case 'form':

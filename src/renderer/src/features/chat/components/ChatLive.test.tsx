@@ -119,7 +119,9 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, ()
     const box = await open('/chat/dm-sage', 'Sage');
     await type(box, 'fixture:writeNeedsApproval');
     await advance(6_000);
-    const card = await screen.findByLabelText(/Sage needs a decision/);
+    // The card is a named region, with a polite live line for the hold and the expiry.
+    const card = await screen.findByRole('region', { name: /Sage needs a decision/ });
+    expect(card.querySelector('[aria-live="polite"]')).not.toBeNull();
     expect(within(card).getByText('Allow write_file?')).toBeInTheDocument();
     expect(within(card).getByText(/Expires in/)).toBeInTheDocument();
     fireEvent.click(within(card).getByRole('button', { name: 'Answer' }));
@@ -129,6 +131,18 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, ()
     expect(harness.callsTo('approvals.answer').at(-1)?.input).toMatchObject({
       answer: 'allow-once',
     });
+  });
+
+  it('never lists the pending approvals of other conversations while its own session is unknown (adv-m3 #21)', async () => {
+    const box = await open('/chat/dm-sage', 'Sage');
+    await type(box, 'fixture:writeNeedsApproval');
+    await advance(6_000);
+    await screen.findByRole('region', { name: /Sage needs a decision/ });
+    const lists = harness
+      .callsTo('approvals.list')
+      .map((call) => call.input as { sessionId?: string });
+    expect(lists.length).toBeGreaterThan(0);
+    expect(lists.every((input) => typeof input.sessionId === 'string')).toBe(true);
   });
 
   describe('Undo after answering an approval (deferred commit, L06 §5.11.1)', () => {
