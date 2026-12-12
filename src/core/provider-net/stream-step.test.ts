@@ -33,7 +33,7 @@ function harness(script: FakeScriptInput) {
       },
     },
     clock,
-    redactor: { redact: (text: string) => ({ text, found: [] }) },
+    redactor: { redact: (text: string) => ({ text, hits: 0 }) },
   });
   return { clock, model, recorded, stream };
 }

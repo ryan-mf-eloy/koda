@@ -59,6 +59,8 @@ export interface DriverDeps {
 export function createRunDriver(deps: DriverDeps): RunDriver & {
   /** L08's `ToolSessionLog` over this driver's messages (the pipeline's S side). */
   toolLog: ReturnType<typeof toolSessionLog>;
+  /** The run's open agent message (U's blocks go there). */
+  messageOf(runId: string): string | null;
   close(): void;
 } {
   const { ctx, transitions, writer, ports } = deps;
@@ -265,6 +267,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
 
   const driver = {
     toolLog,
+    messageOf: (runId: string) => runs.get(runId)?.messageId ?? null,
     start(runId: string): Promise<void> {
       const current = runs.get(runId);
       if (current) return current.done;

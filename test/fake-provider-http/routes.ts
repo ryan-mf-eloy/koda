@@ -136,8 +136,32 @@ export const LMSTUDIO_LIST = {
 };
 
 /** Chat completions (OpenAI-compatible, DeepSeek, Mistral, OpenRouter with `usage.cost`). */
+/**
+ * An OpenAI-compatible SSE stream (`stream: true`, the native runtime's `streamText`): one text
+ * delta, the finish, then the usage chunk (`stream_options.include_usage`).
+ */
+export function chatCompletionStream(model: string, text = 'ok'): FakeReply {
+  const base = { id: 'chatcmpl-fake', object: 'chat.completion.chunk', created: 0, model };
+  const line = (o: unknown) => `data: ${JSON.stringify(o)}\n\n`;
+  return {
+    status: 200,
+    headers: { 'content-type': 'text/event-stream' },
+    chunks: [
+      line({ ...base, choices: [{ index: 0, delta: { role: 'assistant', content: text } }] }),
+      line({ ...base, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }),
+      line({
+        ...base,
+        choices: [],
+        usage: { prompt_tokens: 5, completion_tokens: 1, total_tokens: 6 },
+      }),
+      'data: [DONE]\n\n',
+    ],
+  };
+}
+
 function chatCompletion(r: RecordedRequest): FakeReply {
   const openRouter = pathOf(r).startsWith('/api/v1/');
+  if (bodyOf(r)['stream'] === true) return chatCompletionStream(modelOf(r));
   return {
     status: 200,
     json: {
