@@ -181,7 +181,8 @@ export function workspaceContract(name: string, make: () => WorkspaceFixture) {
       expect(sha).toBe(sha256Hex(bytes('rewind')));
       const file = await f.ws.read(path);
       expect(file?.sha256).toBe(sha);
-      expect(file?.mode).toBe(0o600);
+      // Windows keeps only the read-only bit: a writable file reads back as 0o666 (Node's mapping).
+      expect(file?.mode).toBe(f.ws.platform === 'win32' ? 0o666 : 0o600);
       expect(await f.ws.read(join(f.root, 'none'))).toBeNull();
       await f.ws.trash(path);
       expect(await f.ws.read(path)).toBeNull();

@@ -33,10 +33,22 @@ export function insideGitDir(path: string): boolean {
   return path.split(/[\\/]+/).some((part) => part.toLowerCase() === '.git');
 }
 
+/**
+ * Win32 drops trailing dots and spaces when it opens a name (`.ssh.` is `.ssh`). The denylist also
+ * matches that spelling on every platform: it only ever denies more.
+ */
+function win32Spelling(path: string): string {
+  return path
+    .split(/[\\/]/)
+    .map((part) => part.replace(/[. ]+$/, '') || part)
+    .join('/');
+}
+
 export function rootsGuard(options: RootsGuardOptions): ScopeGuard {
   const fold = options.caseInsensitive ?? false;
+  const denied = (path: string) => options.denylist.some((d) => isWithin(path, d, fold));
   return (realPath, access) => {
-    if (options.denylist.some((d) => isWithin(realPath, d, fold))) return 'denylisted_path';
+    if (denied(realPath) || denied(win32Spelling(realPath))) return 'denylisted_path';
     if (access === 'write' && insideGitDir(realPath)) return 'git_internal';
     const roots = access === 'write' ? options.writeRoots : options.readRoots;
     const inRoots =

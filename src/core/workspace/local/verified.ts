@@ -16,6 +16,16 @@ import type { ScopeGuard, WorkspaceStat } from '../ports';
 
 const { O_NOFOLLOW, O_RDONLY, O_DIRECTORY } = constants;
 
+/**
+ * Windows has no `O_NOFOLLOW` (Node leaves it undefined, so the open follows links and
+ * junctions): a final reparse point is refused by `lstat` before the open (§5.9 step 4, "Windows:
+ * reject reparse points"), and a swap between that `lstat` and the open still fails the `dev`/`ino`
+ * comparison of the handle with a fresh `lstat` below.
+ */
+function lacksNoFollow(env: FsEnv): boolean {
+  return env.platform === 'win32' || !O_NOFOLLOW;
+}
+
 export interface FsEnv {
   guard: ScopeGuard;
   platform: NodeJS.Platform;
@@ -90,6 +100,9 @@ export async function openVerified(
   access: 'read' | 'write',
   flags = O_RDONLY,
 ): Promise<Verified> {
+  if (lacksNoFollow(env) && (await fsp.lstat(path).catch(() => null))?.isSymbolicLink()) {
+    throw scopeRace(path);
+  }
   let fh: FileHandle;
   try {
     fh = await fsp.open(path, flags | O_NOFOLLOW);

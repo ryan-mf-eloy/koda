@@ -55,7 +55,9 @@ describe('secrets.reveal / secrets.copy (L03 §5.3)', () => {
     expect((await failure(s.api.revealSecret({ id: oauth }, P))).code).toBe(
       'secret.not_revealable',
     );
-    expect(bridge.calls).toHaveLength(0);
+    // No confirmation and no clipboard: nothing reached the user. (On macOS the row MAC's anchor
+    // also goes through the bridge, `vault.anchor*`, L03 §5.14; that is not this AC.)
+    expect(bridge.calls.filter((c) => !c.method.startsWith('vault.anchor'))).toEqual([]);
   });
 
   it('L03 AC 6: a reveal writes a secret.revealed audit event without the value; the sixth in a minute is rate limited', async () => {

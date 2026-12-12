@@ -979,14 +979,23 @@ inside the denylist is refused when saved (L10).
 **Path checks** for every path argument (local; hosts below):
 
 1. Make absolute against the session working root and normalise to NFC; reject NUL, length >
-   4,096, and on Windows `\\?\` prefixes, device names (`CON`, `NUL`, …), alternate data streams and
+   4,096, and on Windows `\\?\` prefixes, device names (`CON`, `NUL`, …), alternate data streams,
+   components ending in a dot or a space (Win32 drops them when it opens the name, so
+   `~\.vault-token.` would create `~\.vault-token` past a step 3 that compares it as written) and
    UNC paths outside roots (`guardrail.invalid_path`).
 2. `realpath` of the deepest existing ancestor (Windows: resolves junctions and reparse points),
    then append the remaining components; `..` among them is rejected.
 3. Compare component-wise (case-insensitively on macOS and Windows) with realpathed roots and the
-   realpathed denylist (`guardrail.outside_scope`, `guardrail.denylisted_path`).
-4. Open the final component with `O_NOFOLLOW` (Windows: reject reparse points); re-resolve the
-   opened handle's path (`/proc/self/fd/N` on Linux, `F_GETPATH` on macOS,
+   realpathed denylist (`guardrail.outside_scope`, `guardrail.denylisted_path`). Roots and denylist
+   entries, built-in and `guardrails.denylistExtra` alike, are realpathed as step 2 does it: the
+   deepest existing ancestor, then the missing rest, so an entry that does not exist yet still
+   matches the argument that would create it through a symlinked ancestor (macOS `/home`), a
+   junction or an 8.3 short name (Windows). The denylist also matches each path with trailing
+   dots and spaces dropped from its components (the Win32 spelling, on every platform: it only
+   ever denies more), so a path that reached a check without step 1 cannot name `~\.ssh.`.
+4. Open the final component with `O_NOFOLLOW` (Windows, which has no such flag: reject a final
+   reparse point by `lstat` before the open; a swap after it fails the `dev`/`ino` comparison
+   below); re-resolve the opened handle's path (`/proc/self/fd/N` on Linux, `F_GETPATH` on macOS,
    `GetFinalPathNameByHandleW` on Windows) and also compare `dev`/`ino` of the handle with a fresh
    `lstat`; abort with `guardrail.scope_race` if the handle left scope or they differ. The handle
    check catches a swapped parent directory, which an `lstat` comparison alone does not.

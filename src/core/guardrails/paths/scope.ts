@@ -48,8 +48,19 @@ export function samePath(a: string, b: string, caseInsensitive: boolean): boolea
 export const inAny = (path: string, roots: readonly string[], ci: boolean) =>
   roots.some((root) => isWithin(path, root, ci));
 
+/**
+ * `path` with trailing dots and spaces dropped from each component, as Win32 opens names. The
+ * denylist also matches this spelling, on every platform (it only ever denies more), so a path
+ * that step 1 did not see (a lexical fallback, another layer's check) cannot reach `~\.ssh.`.
+ */
+export function win32Spelling(path: string): string {
+  const parts = components(path).map((part) => part.replace(/[. ]+$/, '') || part);
+  return /^[A-Za-z]:$/.test(parts[0] ?? '') ? parts.join('/') : `/${parts.join('/')}`;
+}
+
 export function isDenylisted(path: string, scope: ScopeRoots): boolean {
-  return inAny(path, scope.denylist, scope.caseInsensitive);
+  const ci = scope.caseInsensitive;
+  return inAny(path, scope.denylist, ci) || inAny(win32Spelling(path), scope.denylist, ci);
 }
 
 export function insideGit(path: string): boolean {
