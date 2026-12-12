@@ -633,6 +633,12 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
 9. Without `after` the stream starts at the head of the active session: it sends the live snapshot
    and later events only (the client reads history with `messages.list`, whose `asOf` it passes
    on its next subscription).
+10. Credit (L01 §5.7): every item but `heartbeat` counts at a stream position that grows with
+    each item sent (a session's `seq` restarts at a clear or rewind, so it is not the position).
+    `streams.ack` carries the last `{ sessionId, seq }` the client applied; the Core maps it to the
+    position of the last item that brought the stream to that session at or below that seq.
+    Deltas move no cursor, so they are freed only by a later acknowledged cursor; a well-formed
+    cursor the stream never reached frees nothing, any other cursor is `rpc.invalid_input`.
 
 ### 5.3 Queue
 
