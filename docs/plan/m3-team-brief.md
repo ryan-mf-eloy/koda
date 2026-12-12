@@ -228,6 +228,18 @@ another package implements is faked in your own `core/<module>/testing.ts`.
     worktree; N and V also run `pnpm test:contract:real`; R-b also `pnpm e2e` and
     `xvfb-run -a pnpm e2e:electron`.
 
+## Model per package (owner's rule, 2026-12-12)
+
+Implementers are not all the same model. The coordinator picks per task, for productivity and cost:
+
+- **Sonnet**: well-bounded work on a known pattern — wiring renderer stores, mock Core handlers,
+  strings and translations, contract suites, projections and producers, small test fixes.
+- **Opus**: hard design or security risk — the native runtime and run driver, crash recovery,
+  guardrails, the vault and row MAC, the sandbox, and integrations that cross several modules.
+- Effort follows the size of the task. Adversarial audits stay on the model the owner set for them.
+- The machine is memory-constrained: at most about four implementers at once, and each runs one
+  heavy command at a time.
+
 ## Wave 1 (9 implementers, start together)
 
 | Pkg | Goal (breakdown §3)                                         | Owns                                                                                                                                                                                                                                                        | Contract suite                 |
