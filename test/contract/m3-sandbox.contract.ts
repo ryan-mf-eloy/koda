@@ -72,6 +72,15 @@ for (const leg of LEGS) {
 
     it('returns the guardrails state and a change seq; the local row keeps the acknowledgement', async (ctx) => {
       if (!ready().inScope(PATH) || !served) ctx.skip();
+      // Turning the switch on widens a covered row: it is signed, so the vault must be unlocked
+      // (L03 §5.14); a fresh Core has none yet.
+      const vault = await client().vault.status({});
+      if (vault.state === 'uninitialized') {
+        await client().vault.setup({
+          method: 'passphrase',
+          passphrase: 'contract pass phrase one',
+        });
+      }
       const on = await client().guardrails.setAllowUnsandboxed({
         value: true,
         acknowledge: true,

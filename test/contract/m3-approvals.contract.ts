@@ -109,11 +109,12 @@ for (const leg of LEGS) {
       );
     });
 
-    it('guardrails.setLimits: out of range is limit.out_of_range', async (ctx) => {
+    it('guardrails.setLimits: a narrowing applies at once, with or without an unlocked vault', async (ctx) => {
       if (!served('guardrails.setLimits')) ctx.skip();
-      expect(await codeOf(client().guardrails.setLimits({ identicalCalls: 99 }))).toBe(
-        'limit.out_of_range',
-      );
+      // The contract's input bounds equal the registry's ranges, so an out-of-range value is
+      // refused at the RPC boundary (`rpc.invalid_input`) before `limit.out_of_range` can apply.
+      const result = await client().guardrails.setLimits({ identicalCalls: 2 });
+      expect(result.value.identicalCalls).toBe(2);
     });
 
     it('guardrails.state: released, with the integrity keys of L09 AC 69', async (ctx) => {

@@ -13,9 +13,18 @@ import type { MockContext, MockHandlers } from './types';
  * The composer's commands (L07 §3): the web fixtures with the contract's `/name` form. At M3
  * `/compact` is absent (context compaction is M4).
  */
+const M3_COMMANDS = new Set(['clear', 'model', 'fork', 'plan', 'export', 'help']);
+/**
+ * As the Core answers at M3 (L07 §5.10): the six commands every runtime supports, with the
+ * message key `chat.slash.<id>` as description (the composer translates by id).
+ */
 const SLASH_COMMANDS = slashCommands
-  .filter((command) => command.id !== 'compact')
-  .map((command) => ({ ...command, name: `/${command.name}` }));
+  .filter((command) => M3_COMMANDS.has(command.id))
+  .map((command) => ({
+    ...command,
+    name: `/${command.name}`,
+    description: `chat.slash.${command.id}`,
+  }));
 
 function sessionView(ctx: MockContext, log: ConversationLog): SessionView {
   return {
@@ -99,6 +108,15 @@ function clear(input: Record<string, unknown>, ctx: MockContext) {
   if (log.runs.some((run) => !isTerminal(run))) fail('conversation.busy', log.conversationId);
   const from = log.sessionId;
   const next = ctx.kernel.newId('ses');
+  log.closed = [
+    ...(log.closed ?? []),
+    {
+      id: from,
+      createdAt: log.createdAt,
+      closedAt: ctx.kernel.iso(),
+      messageCount: log.messages.length,
+    },
+  ];
   ctx.sim.sessions.append(log, 'context.cleared', { newSessionId: next }, null);
   log.sessionId = next;
   log.events = [];
@@ -116,9 +134,15 @@ function clear(input: Record<string, unknown>, ctx: MockContext) {
 }
 
 export const sessionHandlers: MockHandlers = {
-  'sessions.list': (input, ctx) => [
-    sessionView(ctx, ctx.sim.sessions.log(str(input, 'conversationId'))),
-  ],
+  'sessions.list': (input, ctx) => {
+    const log = ctx.sim.sessions.log(str(input, 'conversationId'));
+    const closed: SessionView[] = (log.closed ?? []).map((session) => ({
+      ...sessionView(ctx, log),
+      ...session,
+      status: 'closed',
+    }));
+    return [sessionView(ctx, log), ...closed.reverse()];
+  },
   'sessions.send': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'sessions.send', () => send(input, ctx)),
   'sessions.clear': (input, ctx) =>

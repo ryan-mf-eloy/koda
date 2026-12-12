@@ -36,6 +36,8 @@ export interface ConversationLog {
   streaming: Map<string, StreamingBlock>;
   listeners: Set<(item: SessionStreamItem) => void>;
   nextOrd: number;
+  /** Sessions closed by `/clear`, oldest first (`sessions.list` lists them after the active one). */
+  closed?: { id: `ses_${string}`; createdAt: string; closedAt: string; messageCount: number }[];
 }
 
 type Author = MessageEntity['author'];
