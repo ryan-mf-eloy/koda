@@ -52,11 +52,11 @@ describe('the status bar on status.watch (L22 §3.2, §9)', () => {
     expect(harness.callsTo('status.watch').length).toBeGreaterThan(0);
   });
 
-  it('shows nothing it has not measured: no cost, memory, ports or sync on an empty workspace', async () => {
+  it('shows nothing it has not measured: a dash for memory and no sync on an empty workspace', async () => {
     await mount('live=off&seed=empty');
     const today = await screen.findByRole('button', { name: /Today/ });
-    // Unknown money is a dash, never a number.
-    expect(today).toHaveTextContent('—');
+    // A day with no request is a measured zero, not a dash; unknown money would be a dash.
+    expect(today).toHaveTextContent('0 tok');
     // Not measured: a dash for memory, and no sync item at all (`sync: none`).
     expect(screen.getByRole('button', { name: /^Memory/ })).toHaveTextContent('—');
     expect(screen.queryByRole('button', { name: /^Sync/ })).toBeNull();
