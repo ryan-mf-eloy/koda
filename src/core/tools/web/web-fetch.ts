@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import type { Clock } from '../../kernel';
 import { KodaError } from '../../kernel';
-import type { GuardedFetch, GuardedResponse } from '../../provider-net';
+import { contentClass, type GuardedFetch, type GuardedResponse } from '../../provider-net';
 import type { NativeToolSpec } from '../ui/spec';
 import { htmlToMarkdown, htmlToText, titleOf } from './html';
 import { normaliseUrl } from './run-urls';
@@ -65,10 +65,9 @@ function render(response: GuardedResponse, format: WebFetchInput['format']): Web
   if (TEXTUAL.test(type) || (type === '' && response.body.byteLength === 0)) {
     return { ...base, content: decode(response) };
   }
-  throw new KodaError('tool.unsupported_content', {
-    detail: type === '' ? 'unknown type' : type,
-    params: { contentType: type },
-  });
+  // Never the remote `Content-Type` itself: it is attacker-chosen text (adv-m3 tools #6).
+  const kind = contentClass(type === '' ? null : type);
+  throw new KodaError('tool.unsupported_content', { detail: kind, params: { contentType: kind } });
 }
 
 interface Cached {
