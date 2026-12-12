@@ -9,7 +9,15 @@ import type { StreamingProcess, StreamingSpawner } from '../../workspace';
  * process group of the leader (POSIX: `pgid = pid`; Windows: none). A sandboxed request keeps its
  * `profile`, so confinement stays P's (`{ sandboxed: true, profile }`, never `Sandbox.wrap`).
  * A pseudo-terminal is not offered by P at M3: a `pty` request is refused, never downgraded.
+ *
+ * `kill('SIGTERM')` is P's group stop (L06 AC 9, L08 AC 11): SIGTERM to the whole group now and
+ * SIGKILL to any member still alive after the grace, whether or not the leader is still there. The
+ * workspace's own SIGKILL follow-up is skipped once the leader has exited, so without this a
+ * grandchild that ignores SIGTERM and left the pipes would outlive its command.
  */
+/** SIGTERM → SIGKILL grace of a group stop (L06 AC 9: within 3 s). */
+export const TERM_GRACE_MS = 3_000;
+
 export function streamingSpawnerOf(
   spawner: ProcessSpawner,
   platform: NodeJS.Platform,
@@ -25,7 +33,10 @@ export function streamingSpawnerOf(
         processId: child.processId,
         pid: child.pid,
         pgid: platform === 'win32' ? null : child.pid,
-        kill: (signal) => child.kill(signal),
+        kill(signal) {
+          if (signal === 'SIGKILL') child.kill('SIGKILL');
+          else void child.stop(TERM_GRACE_MS);
+        },
         exited: child.exited,
         stdin: child.stdin,
         stdout: child.stdout,

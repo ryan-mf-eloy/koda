@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
 import type { EgressListener } from '../../egress-proxy';
 import { KodaError } from '../../kernel';
+import type { ProcessSpawner } from '../../processes';
 import { testKernel } from '../../kernel/testing';
 import type { StreamingProcess, StreamingSpawner } from '../../workspace';
 import { readExtraOf, sandboxedSpawnerOf, type SandboxScope } from './sandboxed-spawner';
+import { streamingSpawnerOf, TERM_GRACE_MS } from './streaming-spawner';
 
 /**
  * M3 P2: the spawner of a run's scope (L09 §5.10, §5.11, §5.15) over a recording base spawner and
@@ -198,5 +200,36 @@ describe('guardrails.sandboxReadExtra (L09 §5.10)', () => {
       'C:\\tools',
     ]);
     expect(readExtraOf(null, '/home/u')).toEqual([]);
+  });
+});
+
+describe('streamingSpawnerOf kill (L06 AC 9, L08 AC 11)', () => {
+  it('SIGTERM is a group stop with the 3 s grace; SIGKILL is sent at once', async () => {
+    const calls: string[] = [];
+    const spawner: ProcessSpawner = {
+      spawn: () =>
+        Promise.resolve({
+          processId: 'prc_fake',
+          pid: 7,
+          kill: (signal) => calls.push(`kill ${signal ?? 'SIGTERM'}`),
+          stop: (grace) => {
+            calls.push(`stop ${grace ?? 'default'}`);
+            return Promise.resolve({ escalated: false });
+          },
+          exited: Promise.resolve({ exitCode: 0, signal: null }),
+          stdin: null,
+          stdout: null,
+          stderr: null,
+        }),
+    };
+    const proc = await streamingSpawnerOf(spawner, 'linux').spawn({
+      ...request(),
+      sandboxed: false,
+    });
+    proc.kill('SIGTERM');
+    proc.kill();
+    proc.kill('SIGKILL');
+    expect(calls).toEqual([`stop ${TERM_GRACE_MS}`, `stop ${TERM_GRACE_MS}`, 'kill SIGKILL']);
+    expect(TERM_GRACE_MS).toBe(3_000);
   });
 });
