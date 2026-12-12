@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { EffectiveMode } from '@koda/contracts/entities/guardrails';
 import type { PolicyContext } from '../decide/types';
 import { effectiveMode as computeMode, type ModeCap } from '../modes/effective';
-import { countEntries } from '../paths/checked-fs';
+import { countEntries } from '../paths/count';
 import { isSensitiveName } from '../paths/patterns';
 import { realpathAll } from '../paths/resolve';
 import type { ScopeRoots } from '../paths/scope';
