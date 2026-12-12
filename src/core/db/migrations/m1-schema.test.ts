@@ -46,7 +46,54 @@ const M1_TABLES: Record<string, readonly string[]> = {
   ],
   '20261218000100_model_defaults': ['model_defaults'],
   '20261218000200_usage_init': ['usage_events', 'usage_hourly', 'usage_cumulative'],
+  // M3 (m3-work-breakdown §2.4); their own tests are in m3-schema.test.ts.
+  '20261221000000_engine_sessions': [
+    'sessions',
+    'runs',
+    'steps',
+    'session_events',
+    'projections',
+    'messages',
+    'message_reactions',
+    'checkpoints',
+    'file_preimages',
+  ],
+  '20261221000100_engine_processes': ['processes'],
+  '20261221000200_context_init': [
+    'context_snapshots',
+    'message_token_estimates',
+    'section_token_cache',
+    'token_calibration',
+  ],
+  '20261221000300_tools_init': [
+    'tool_definitions',
+    'tool_definitions_fts',
+    'tool_calls',
+    'shell_jobs',
+    'session_tools',
+    'agent_inputs',
+  ],
+  '20261221000400_guardrails_init': [
+    'guardrail_rules',
+    'approvals',
+    'budgets',
+    'budget_state',
+    'run_budget_extensions',
+    'guardrail_decisions',
+    'session_taint',
+    'run_urls',
+    'tainted_files',
+    'guardrail_first_use',
+    'guardrail_recipients',
+    'egress_hosts',
+    'guardrail_state',
+    'unsandboxed_targets',
+  ],
+  '20261221000500_row_mac': ['guardrail_narrowings'],
+  '20261221000600_needs_you': ['needs_you'],
 };
+
+const M3_FIRST = '20261221000000_engine_sessions';
 
 let t: MigratedTestDb;
 beforeEach(() => {
@@ -76,19 +123,20 @@ function indexes(table: string): string[] {
 }
 
 describe('M1 schema', () => {
-  it('registers the ten M1 and three M2 migrations and applies them in id order', () => {
+  it('registers the ten M1, three M2 and seven M3 migrations and applies them in id order', () => {
     const ids = MIGRATIONS.map((m) => m.id).sort();
     expect(ids).toEqual(Object.keys(M1_TABLES).sort());
-    expect(ids).toHaveLength(13);
-    expect(SCHEMA_HEAD).toBe('20261218000200_usage_init');
+    expect(ids).toHaveLength(20);
+    expect(SCHEMA_HEAD).toBe('20261221000600_needs_you');
     expect(t.db.conn.prepare('select id from schema_migrations order by id').pluck().all()).toEqual(
       ids,
     );
   });
 
-  it('creates exactly the M1 and M2 tables, every ordinary table STRICT', () => {
+  it('creates exactly the M1, M2 and M3 tables, every ordinary table STRICT', () => {
     const expected = ['schema_migrations', ...Object.values(M1_TABLES).flat()].sort();
-    const shadow = /^search_(fts|titles_tri)_(data|idx|docsize|config|content)$/;
+    const shadow =
+      /^(search_fts|search_titles_tri|tool_definitions_fts)_(data|idx|docsize|config|content)$/;
     const actual = (
       t.db.conn
         .prepare(
@@ -103,7 +151,7 @@ describe('M1 schema', () => {
     for (const table of expected) {
       const sql = sqlOf(table);
       if (sql.startsWith('CREATE VIRTUAL TABLE')) continue;
-      expect(sql, table).toMatch(/STRICT$/);
+      expect(sql, table).toMatch(/STRICT(, WITHOUT ROWID)?$/);
     }
   });
 
@@ -128,6 +176,8 @@ describe('M1 schema', () => {
     expect(indexes('agents')).toEqual(['ix_agents_state_sort', 'ux_agents_name_key']);
     expect(indexes('agent_activity')).toEqual(['agent_activity_agent_at']);
     expect(indexes('conversations')).toEqual([
+      'conversations_active_session',
+      'conversations_external_thread_key',
       'conversations_lead_agent_id',
       'conversations_list',
       'conversations_parent_conversation_id',
@@ -149,6 +199,8 @@ describe('M1 schema', () => {
   });
 
   it('leaves out every column whose foreign key targets a later milestone (R98)', () => {
+    t.close();
+    t = migratedTestDb({ migrations: MIGRATIONS.filter((m) => m.id < M3_FIRST) });
     const conv = columns('conversations');
     for (const later of [
       'task_id',

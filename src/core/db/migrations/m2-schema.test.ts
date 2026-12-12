@@ -125,7 +125,7 @@ describe('M1 → M2 upgrade', () => {
         .run(),
     );
     const result = runMigrations(t.db, {
-      migrations: MIGRATIONS,
+      migrations: MIGRATIONS.filter((m) => m.id < '20261221000000'),
       appVersion: 'test',
       clock: t.clock,
       logger: t.logger,

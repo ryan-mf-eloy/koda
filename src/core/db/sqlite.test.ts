@@ -46,7 +46,11 @@ describe('writer connection', () => {
     const seen: boolean[] = [];
     t.db.setBeforeCommit((tx) => seen.push(tx.conn.inTransaction));
     t.db.write((tx) => {
-      tx.conn.prepare("insert into settings values ('a', '1', 0, 'system')").run();
+      tx.conn
+        .prepare(
+          "insert into settings (key, value, updated_at, updated_by) values ('a', '1', 0, 'system')",
+        )
+        .run();
     });
     expect(seen).toEqual([true]);
     t.db.setBeforeCommit(() => {
@@ -54,7 +58,11 @@ describe('writer connection', () => {
     });
     expect(() =>
       t.db.write((tx) => {
-        tx.conn.prepare("insert into settings values ('b', '1', 0, 'system')").run();
+        tx.conn
+          .prepare(
+            "insert into settings (key, value, updated_at, updated_by) values ('b', '1', 0, 'system')",
+          )
+          .run();
       }),
     ).toThrow();
     expect(count()).toBe(1);

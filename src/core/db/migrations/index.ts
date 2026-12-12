@@ -11,6 +11,13 @@ import { inboxInit } from './20261214000700_inbox_init';
 import { providersInit } from './20261218000000_providers_init';
 import { modelDefaults } from './20261218000100_model_defaults';
 import { usageInit } from './20261218000200_usage_init';
+import { engineSessions } from './20261221000000_engine_sessions';
+import { engineProcesses } from './20261221000100_engine_processes';
+import { contextInit } from './20261221000200_context_init';
+import { toolsInit } from './20261221000300_tools_init';
+import { guardrailsInit } from './20261221000400_guardrails_init';
+import { rowMac } from './20261221000500_row_mac';
+import { needsYou } from './20261221000600_needs_you';
 import type { Migration } from './types';
 
 export type { Migration } from './types';
@@ -30,6 +37,13 @@ export const MIGRATIONS: readonly Migration[] = [
   providersInit,
   modelDefaults,
   usageInit,
+  engineSessions,
+  engineProcesses,
+  contextInit,
+  toolsInit,
+  guardrailsInit,
+  rowMac,
+  needsYou,
 ];
 
 /** The newest migration id: the `schema.head` of a database this binary has migrated. */

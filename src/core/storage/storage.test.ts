@@ -105,7 +105,9 @@ describe('disk guard (L02 §5.12)', () => {
       doc.indexOf('The members declared at M1'),
       doc.indexOf('Later milestones add theirs'),
     );
-    const listed = [...section.matchAll(/`([a-z]+\.[A-Za-z]+)`/g)].map((m) => m[1]).sort();
+    const listed = [...section.matchAll(/`([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+)`/g)]
+      .map((m) => m[1])
+      .sort();
     const declared = Object.entries(procedureMetas)
       .filter(([, m]) => (m as { allowedAtCriticalDisk?: boolean }).allowedAtCriticalDisk)
       .map(([path]) => path)

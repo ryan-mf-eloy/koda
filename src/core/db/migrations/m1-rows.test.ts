@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../testing';
 
 /**
- * R98 (L02 §5.4): open the M1 schema with `foreign_keys = ON` and insert one minimal row into
+ * R98 (L02 §5.4): open the M1–M3 schema with `foreign_keys = ON` and insert one minimal row into
  * every table. A `REFERENCES` clause naming a missing table makes every write to its table fail,
  * so this catches a column pulled forward from a later milestone.
  */
 const ROWS: Record<string, string> = {
   kernel_meta: `insert into kernel_meta values ('test.key', '1', 0)`,
-  settings: `insert into settings values ('appearance.theme', '"dark"', 0, 'local-desktop')`,
+  settings: `insert into settings (key, value, updated_at, updated_by) values ('appearance.theme', '"dark"', 0, 'local-desktop')`,
   change_feed: `insert into change_feed (topic, op, at) values ('agents', 'invalidate', 0)`,
   events: `insert into events (id, name, at, principal, origin) values ('evt_1', 'agent.created', 0, 'local-desktop', null)`,
   idempotency_keys: `insert into idempotency_keys values ('k', 'local-desktop', 'agents.create', 'h', '{}', 0)`,
@@ -50,18 +50,56 @@ const ROWS: Record<string, string> = {
   usage_events: `insert into usage_events (id, at, started_at, idempotency_key, purpose, runtime, source, provider_brand, provider_label, model_id, model_slug, model_label, cost_source, status, local_bucket, local_weekday) values ('use_1', 0, 0, 'k', 'connection-test', 'native', 'api', 'anthropic', 'Anthropic', 'prv_1:m', 'm', 'M', 'none', 'ok', '2026-01-01T00', 3)`,
   usage_hourly: `insert into usage_hourly (local_bucket, source, purpose, local_weekday) values ('2026-01-01T00', 'api', 'connection-test', 3)`,
   usage_cumulative: `insert into usage_cumulative values ('codex', 't', 'm', '{}', 0)`,
+  // M3 (L06 §2, L07 §2, L08 §2, L09 §2, L03 §2, L25 §2.4).
+  sessions: `insert into sessions (id, conversation_id, opened_reason, seed, created_at) values ('ses_1', 'cnv_1', 'new', 'empty', 0)`,
+  runs: `insert into runs (id, session_id, conversation_id, agent_id, trigger, initiating_principal, queue_ord, runtime, model_id, provider_connection_id, effort, permission_mode, root_run_id, queued_at, updated_at) values ('run_1', 'ses_1', 'cnv_1', 'agt_1', 'user', 'local-desktop', 1, 'native', 'prv_1:m', 'prv_1', 'medium', 'ask', 'run_1', 0, 0)`,
+  steps: `insert into steps (id, run_id, session_id, ord, kind, status, created_at) values ('stp_1', 'run_1', 'ses_1', 0, 'tool', 'pending', 0)`,
+  session_events: `insert into session_events values ('ses_1', 1, 'session.opened', 1, 0, 'local-desktop', null, null, null, '{}')`,
+  projections: `insert into projections values ('messages', 1, 0)`,
+  messages: `insert into messages (id, conversation_id, session_id, ord, author_kind, status, blocks, first_seq, last_seq, created_at, updated_at) values ('msg_1', 'cnv_1', 'ses_1', 1, 'user', 'complete', '[]', 1, 1, 0, 0)`,
+  message_reactions: `insert into message_reactions values ('msg_1', '+1', 'user', 0)`,
+  checkpoints: `insert into checkpoints (id, session_id, run_id, kind, status, created_at) values ('chk_1', 'ses_1', 'run_1', 'preimage', 'ok', 0)`,
+  file_preimages: `insert into file_preimages (checkpoint_id, path, blob_id) values ('chk_1', '/work/a.txt', 'blb_1')`,
+  processes: `insert into processes (id, owner, pid, command_hash, boot_id, started_at) values ('prc_1', 'tool', 42, 'h', 'boot', 0)`,
+  context_snapshots: `insert into context_snapshots (session_id, auto_compact, source, updated_at) values ('ses_1', 'auto', 'unknown', 0)`,
+  message_token_estimates: `insert into message_token_estimates values ('msg_1', 10, 0)`,
+  section_token_cache: `insert into section_token_cache (hash, estimate, created_at) values ('${'a'.repeat(64)}', 10, 0)`,
+  token_calibration: `insert into token_calibration values ('m', 1.1, 3, 0)`,
+  tool_definitions: `insert into tool_definitions (name, origin, group_key, description, input_schema, classes, timeout_ms, timeout_max_ms, definition_hash, token_estimate, updated_at) values ('read_file', 'native', 'files', 'Read a file', '{}', '["read"]', 1000, 2000, '${'b'.repeat(64)}', 50, 0)`,
+  tool_definitions_fts: `select 1 from tool_definitions_fts where tool_definitions_fts match 'read'`,
+  tool_calls: `insert into tool_calls (step_id, run_id, session_id, agent_id, tool_name, args_json, args_digest, classes, view_kind, requested_at) values ('stp_1', 'run_1', 'ses_1', 'agt_1', 'read_file', '{}', '${'c'.repeat(64)}', '["read"]', 'read', 0)`,
+  shell_jobs: `insert into shell_jobs (id, session_id, step_id, command, cwd, started_at, expires_at, output_path) values ('shj_1', 'ses_1', 'stp_1', 'ls', '/work', 0, 1, '/logs/shj_1')`,
+  session_tools: `insert into session_tools values ('ses_1', 'read_file', 0, 0)`,
+  agent_inputs: `insert into agent_inputs (id, step_id, run_id) values ('frm_1', 'stp_1', 'run_1')`,
+  approvals: `insert into approvals (id, kind, blocking, run_id, session_id, conversation_id, step_id, reason_codes, details, options, requested_at) values ('apr_1', 'tool', 1, 'run_1', 'ses_1', 'cnv_1', 'stp_1', '[]', '[]', '["allow-once","deny"]', 0)`,
+  guardrail_rules: `insert into guardrail_rules (id, agent_id, effect, matcher, status, source, approval_id, created_by, created_at) values ('rul_1', 'agt_1', 'allow', '{}', 'active', 'approval', 'apr_1', 'local-desktop', 0)`,
+  budgets: `insert into budgets (id, scope, agent_id, limit_micro_usd, basis, created_at, updated_at) values ('bud_1', 'agent-day', 'agt_1', 1000, 'billable', 0, 0)`,
+  budget_state: `insert into budget_state values ('bud_1', '2026-01-01', 'ok', 0)`,
+  run_budget_extensions: `insert into run_budget_extensions values ('run_1', 100, 0)`,
+  guardrail_decisions: `insert into guardrail_decisions (at, run_id, agent_id, principal, tool_name, classes, effective_mode, taint_state, unattended, decision, reason_codes, args_digest) values (0, 'run_1', 'agt_1', 'local-desktop', 'read_file', '[]', 'ask', 'clean', 0, 'allow', '[]', 'h')`,
+  session_taint: `insert into session_taint (session_id, state, exposed_at) values ('ses_1', 'exposed', 0)`,
+  run_urls: `insert into run_urls values ('run_1', '${'d'.repeat(64)}', 'https://example.com/', 'user', 0)`,
+  tainted_files: `insert into tainted_files values ('/work/a.txt', null, '${'e'.repeat(64)}', 'ses_1', 'run_1', 0)`,
+  guardrail_first_use: `insert into guardrail_first_use values ('agt_1', 'read_file', 'read', 'apr_1', 0)`,
+  guardrail_recipients: `insert into guardrail_recipients (agent_id, account_id, recipient_hash, first_at) values ('agt_1', 'acc_1', '${'f'.repeat(64)}', 0)`,
+  egress_hosts: `insert into egress_hosts (host, class, scope, scope_id, source, created_at) values ('example.com', 'write-capable', 'agent', 'agt_1', 'user', 0)`,
+  guardrail_state: `update guardrail_state set kill_engaged = 1, engaged_at = 0, engaged_by = 'local-desktop'`,
+  unsandboxed_targets: `insert into unsandboxed_targets (target_key, allow_unsandboxed) values ('local', 0)`,
+  guardrail_narrowings: `insert into guardrail_narrowings (tbl, row_key, col, value, at, by) values ('agents', 'agt_1', 'permission_mode', '"ask"', 0, 'local-desktop')`,
+  needs_you: `insert into needs_you (key, reason, run_id, title_key, href, pending_since) values ('run:run_1', 'approval', 'run_1', 'inbox.k', '/', 0)`,
 };
 
 let t: MigratedTestDb | undefined;
 afterEach(() => t?.close());
 
-describe('M1 and M2 schema with foreign_keys = ON (R98)', () => {
+describe('M1, M2 and M3 schema with foreign_keys = ON (R98)', () => {
   it('takes a minimal row in every table', () => {
     t = migratedTestDb();
     const conn = t.db.conn;
     expect(conn.pragma('foreign_keys', { simple: true })).toBe(1);
 
-    const shadow = /^search_(fts|titles_tri)_(data|idx|docsize|config|content)$/;
+    const shadow =
+      /^(search_fts|search_titles_tri|tool_definitions_fts)_(data|idx|docsize|config|content)$/;
     const tables = (
       conn
         .prepare(

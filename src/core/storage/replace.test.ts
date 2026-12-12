@@ -180,7 +180,11 @@ describe('restore (L02 §4.4, §5.8)', SLOW, () => {
   it('L02 AC 21: a backup older than kernel_m1 (no jobs table) restores and migrates at boot', async () => {
     // Review M1 #6: sealing touched `jobs` unconditionally and failed on the oldest heads.
     const old = migratedTestDb({ migrations: MIGRATIONS.slice(0, 1) });
-    old.db.conn.prepare("insert into settings values ('theme', '\"dark\"', 1, 'system')").run();
+    old.db.conn
+      .prepare(
+        "insert into settings (key, value, updated_at, updated_by) values ('theme', '\"dark\"', 1, 'system')",
+      )
+      .run();
     old.db.close();
     const a = boot(data.path);
     a.t.core.settings.set('theme', 'light', 'system');
