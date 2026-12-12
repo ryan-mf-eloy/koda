@@ -172,12 +172,15 @@ export function createCallApprovals(deps: {
               ? 'cancelled'
               : 'deny';
       if (!waiters.has(stepId) && outcome.kind === 'allow') {
-        // Row 13: Retry allowed a call nobody waits for any more; the next dispatch runs it.
+        // Row 13: Retry allowed a call nobody waits for any more; the next dispatch runs it. The
+        // grant exists only once the answer commits: a rolled-back answer grants nothing.
         const r = row(stepId);
         if (r) {
-          const set = grants.get(r.run_id) ?? new Set<string>();
-          set.add(stepId);
-          grants.set(r.run_id, set);
+          tx.afterCommit(() => {
+            const set = grants.get(r.run_id) ?? new Set<string>();
+            set.add(stepId);
+            grants.set(r.run_id, set);
+          });
         }
       }
       resolve(stepId, result, tx);
