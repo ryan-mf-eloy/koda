@@ -725,7 +725,7 @@ com provedor real (M17 do checklist), antes do release; pernas de CI em macOS e 
 `spec:coverage`, sem marco fixo. No renderer (R-c): traduzir os blocos de decisão `apr_` vindos do
 Core (hoje mostram as chaves), ligar os dois botões do marcador de imagem remota a `media.*` e
 `koda-img`, renderizar `tool.output`. O portão de saída (`docs/plan/m3-work-breakdown.md` §5.2) tem
-sete itens marcados e seis abertos por esses motivos.
+seis itens marcados e seis abertos por esses motivos.
 
 **Verificado** em 2026-12-12: `pnpm check` (461 arquivos, 3 571 testes, três vezes seguidas),
 `pnpm format:check`, `pnpm build`, `pnpm test:contract:real` (188 passaram, 29 pulados),
