@@ -1119,7 +1119,8 @@ conversations that agent leads, so an `agents` feed row (a rename) re-reads them
 1. **Reap processes.** For each `processes` row with an old `boot_id` and `ended_at IS NULL`: if the
    pid is alive and its OS start time equals `proc_start_time`, send SIGTERM to the process group,
    wait 5 s, SIGKILL; Windows children are in Job Objects with `KILL_ON_JOB_CLOSE`, so they are gone
-   with the old Core and only rows are closed. Rows get `ended_at`, `exit_code = null`.
+   with the old Core and only rows are closed. Rows get `ended_at`, `exit_code = null`. The
+   signals are sent at once but the 5 s wait does not hold boot: the next steps run meanwhile.
 2. **Interrupt runs.** `running` runs with an old `boot_id` → `interrupted`, `recovery_count += 1`
    (row 33).
 3. **External-runtime waits.** `waiting_approval` / `waiting_input` runs whose runtime is not
@@ -1133,7 +1134,9 @@ conversations that agent leads, so an `agents` feed row (a rename) re-reads them
    model the call did not complete and to re-check state before retrying. Rows in `pending` (never
    decided) → `cancelled`. A native `waiting_*` run with any call classified here → `interrupted`
    (row 35).
-5. **Model steps** in `running` → `failed`; partial text stays (message `stopped`).
+5. **Model steps** in `running` → `failed` (`run.interrupted`); partial text stays (message
+   `stopped`): the open block's last `message.block_snapshot` becomes its `block_closed`, the
+   snapshots are deleted and `message.completed { status: 'stopped' }` is appended (§5.1).
 6. **Native waits are rehydrated.** A native run still `waiting_approval` or `waiting_input` keeps
    its state. Its calls in `awaiting_approval` stay; when the approval is answered after the restart
    the engine rebuilds the run from the log and `tool_calls`: an allowed call re-enters L08 §5.3 step
@@ -1148,8 +1151,13 @@ conversations that agent leads, so an `agents` feed row (a rename) re-reads them
    (`previousBootStable`: it reached 60 s after `ready` or shut down cleanly, L01 §5.2). Runs interrupted by a graceful quit (row 32) count as
    `recovery_count = 0`. All other interrupted runs wait for the user, with an inbox item (L25)
    (core#27). While the kill switch is engaged nothing is re-queued automatically (the §4.1
-   invariant, core5#3); the runs wait for the user after release.
-8. Re-evaluate `held` runs; then start the scheduler.
+   invariant, core5#3); the runs wait for the user after release. The policy looks only at the
+   runs the previous Core left: those this boot interrupted (rows 33 and 35) and those its
+   graceful quit interrupted (row 32: `boot_id` of the previous boot, `recovery_count = 0`, and
+   the previous shutdown clean). A CLI run interrupted at a question (row 34; its request is
+   gone) and a run left interrupted for the user at an earlier boot keep waiting for the user.
+8. Re-evaluate `held` runs; then start the scheduler. The re-evaluation is the scheduler's first
+   pass, which runs once every module is composed (it dispatches what step 7 re-queued).
 
 L01's drain on graceful quit calls `interrupt(reason: 'shutdown')` on every running run and expects
 the abort and the row-32 transition within its deadline minus 3 s (L01 §5.5).

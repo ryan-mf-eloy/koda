@@ -1,0 +1,597 @@
+import { join } from 'node:path';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { CreationForm } from '@koda/contracts/entities/agent';
+import type { KodaClient } from '@koda/contracts/rpc';
+import {
+  defaultRoutes,
+  startFakeProviderServer,
+  type FakeProviderServer,
+  type FakeReply,
+  type FakeRoute,
+} from '../../../../test/fake-provider-http';
+import { tempDir } from '../../kernel/testing';
+import { openDb } from '../../db';
+import { createProcesses } from '../../processes';
+import { BOOT_STABLE_AFTER_MS } from './types';
+import {
+  connectFakeOllama,
+  createInProcessClient,
+  fakeHostBridge,
+  fakeOsUser,
+  openTestCore,
+  testKeyWrapper,
+} from '../testing';
+
+/**
+ * Kill-and-reboot on a composed Core (M3 step 11, package V; L06 §6.1): a Core is abandoned the
+ * way a killed process leaves its data dir (no clean-shutdown mark, lock released), a new Core
+ * boots on the same directory, and boot recovery runs before any RPC is served. The model is the
+ * fake provider server; `replies` scripts the next streamed answers (default: "ok").
+ */
+
+const PASS = 'recovery integration pass phrase';
+const replies: FakeReply[] = [];
+const scripted: FakeRoute = (r) =>
+  r.method === 'POST' && r.path.endsWith('/chat/completions') ? replies.shift() : undefined;
+
+let server: FakeProviderServer;
+beforeAll(async () => {
+  server = await startFakeProviderServer([scripted, ...defaultRoutes]);
+});
+afterAll(() => server.close());
+
+const line = (o: unknown) => `data: ${JSON.stringify(o)}\n\n`;
+const chunk = (delta: unknown, finish: string | null = null) => ({
+  id: 'chatcmpl-fake',
+  object: 'chat.completion.chunk',
+  created: 0,
+  model: 'fake',
+  choices: [{ index: 0, delta, finish_reason: finish }],
+});
+const usage = line({
+  ...chunk({}),
+  choices: [],
+  usage: { prompt_tokens: 5, completion_tokens: 1 },
+});
+const SSE = { 'content-type': 'text/event-stream' };
+
+/** A reply whose stream starts and never ends: the run is mid-stream when the Core dies. */
+const stalled = (text: string): FakeReply => ({
+  status: 200,
+  headers: SSE,
+  chunks: [line(chunk({ role: 'assistant', content: text }))],
+  stall: true,
+});
+
+/** One tool call, then the end of the step. */
+const toolCall = (name: string, args: Record<string, unknown>): FakeReply => ({
+  status: 200,
+  headers: SSE,
+  chunks: [
+    line(
+      chunk({
+        role: 'assistant',
+        tool_calls: [
+          {
+            index: 0,
+            id: 'call_1',
+            type: 'function',
+            function: { name, arguments: JSON.stringify(args) },
+          },
+        ],
+      }),
+    ),
+    line(chunk({}, 'tool_calls')),
+    usage,
+    'data: [DONE]\n\n',
+  ],
+});
+
+type Opened = ReturnType<typeof openTestCore>;
+let cores: Opened[] = [];
+let home: ReturnType<typeof tempDir> | undefined;
+let data: ReturnType<typeof tempDir> | undefined;
+afterEach(() => {
+  for (const c of cores) {
+    try {
+      c.close();
+    } catch {
+      // abandoned already
+    }
+  }
+  cores = [];
+  replies.length = 0;
+  home?.cleanup();
+  data?.cleanup();
+  home = undefined;
+  data = undefined;
+});
+
+function boot(clockStart?: number) {
+  const t = openTestCore({}, data?.path, {
+    ...(clockStart === undefined ? {} : { clockStart }),
+    ports: {
+      hostBridge: fakeHostBridge({ 'vault.anchorRead': () => ({ unsupported: true }) }),
+      keyWrapper: testKeyWrapper(),
+      osUser: fakeOsUser({ homeDir: home?.path ?? '' }),
+      network: { testProviderBase: server.url },
+    },
+  });
+  cores.push(t);
+  return { t, client: createInProcessClient(t.core) };
+}
+
+function form(model: { providerId: string; modelId: string }): CreationForm {
+  return {
+    templateId: null,
+    name: 'Vera',
+    role: 'Engineer',
+    description: '',
+    mascot: { seed: 'vera', shape: 'circle', hue: 'moss', accessory: 'none' },
+    providerId: model.providerId,
+    modelId: model.modelId,
+    effort: 'medium',
+    instructions: 'You write small, well-tested changes.',
+    tools: [],
+    skills: [],
+    disabledSkills: [],
+    knowledge: [],
+    permissions: {
+      mode: 'ask',
+      canSendMessages: true,
+      canSpendMoney: false,
+      canDeleteFiles: true,
+      canPublish: false,
+      audience: 'only-me',
+    },
+  } as CreationForm;
+}
+
+async function setup() {
+  home = tempDir('koda-recovery-home-');
+  data = tempDir('koda-recovery-data-');
+  const first = boot();
+  await first.client.vault.setup({ method: 'passphrase', passphrase: PASS });
+  const model = await connectFakeOllama(first.client, server.url);
+  const agent = (await first.client.agents.create({ form: form(model) })).value;
+  const dm = (await first.client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
+  return { first, agentId: agent.id, conversationId: dm.id };
+}
+
+/** The Core dies; a new one boots on the same data dir (recovery runs inside `openCore`). */
+async function reboot(dead: Opened, options: { stable?: boolean } = {}) {
+  if (options.stable) {
+    dead.core.markReady();
+    dead.clock.advance(BOOT_STABLE_AFTER_MS + 1_000);
+  }
+  dead.crash();
+  const next = boot(dead.clock.now() + 1_000);
+  await next.client.vault.unlock({ passphrase: PASS });
+  // §6.1 step 8: the scheduler's first pass (a poke, on the fake clock).
+  next.t.clock.advance(1);
+  return next;
+}
+
+/** The run's model call is on the wire (its scripted reply taken): the Core is mid-stream. */
+async function midStream(t: Opened, runId: string) {
+  await expect
+    .poll(
+      () =>
+        row(
+          t,
+          "select count(*) as n from steps where run_id = ? and kind = 'model' and status = 'running'",
+          runId,
+        )?.['n'],
+      { timeout: 10_000 },
+    )
+    .toBe(1);
+  await expect.poll(() => replies.length, { timeout: 10_000 }).toBe(0);
+}
+
+const send = async (client: KodaClient, conversationId: string, text = 'hello') =>
+  (
+    await client.sessions.send({
+      conversationId: conversationId as never,
+      text,
+      uploadIds: [],
+      delivery: 'queue',
+    })
+  ).value.runId;
+
+const row = (t: Opened, sql: string, ...args: unknown[]) =>
+  t.core.db.conn.prepare(sql).get(...args) as Record<string, unknown> | undefined;
+const status = (t: Opened, runId: string) =>
+  row(t, 'select status from runs where id = ?', runId)?.['status'];
+
+/** A tool call the dead Core had started (`tool.started` committed, L08 §5.3 step 5). */
+function startedCall(
+  t: Opened,
+  runId: string,
+  classes: string[],
+  unknownClass: boolean,
+  executor: 'koda' | 'runtime' = 'koda',
+) {
+  const stepId = t.ids.next('stp');
+  const run = row(t, 'select session_id, agent_id from runs where id = ?', runId) as {
+    session_id: string;
+    agent_id: string;
+  };
+  t.core.db.write((tx) => {
+    const ord = tx.conn
+      .prepare('select coalesce(max(ord), -1) + 1 from steps where run_id = ?')
+      .pluck()
+      .get(runId) as number;
+    tx.conn
+      .prepare(
+        `insert into steps (id, run_id, session_id, ord, kind, status, created_at)
+         values (?, ?, ?, ?, 'tool', 'running', 0)`,
+      )
+      .run(stepId, runId, run.session_id, ord);
+    tx.conn
+      .prepare(
+        `insert into tool_calls (step_id, run_id, session_id, agent_id, executor, tool_name,
+           args_json, args_digest, classes, unknown_class, status, view_kind, requested_at,
+           started_at)
+         values (?, ?, ?, ?, ?, 'fixture_tool', '{}', ?, ?, ?, 'running', 'tool', 0, 0)`,
+      )
+      .run(
+        stepId,
+        runId,
+        run.session_id,
+        run.agent_id,
+        executor,
+        '0'.repeat(64),
+        JSON.stringify(classes),
+        unknownClass ? 1 : 0,
+      );
+  });
+  return stepId;
+}
+
+describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () => {
+  it('a Core killed mid-stream restarts with the run interrupted, the partial reply stopped; resume completes it', async () => {
+    const { first, conversationId } = await setup();
+    replies.push(stalled('Half a rep'));
+    const runId = await send(first.client, conversationId);
+    await midStream(first.t, runId);
+    const second = await reboot(first.t);
+    // Row 33 and step 5; the previous boot never became stable, so the run waits for the user.
+    expect(row(second.t, 'select status, recovery_count from runs where id = ?', runId)).toEqual({
+      status: 'interrupted',
+      recovery_count: 1,
+    });
+    expect(
+      row(second.t, "select status from steps where run_id = ? and kind = 'model'", runId),
+    ).toEqual({ status: 'failed' });
+    expect(
+      row(
+        second.t,
+        "select status from messages where run_id = ? and author_kind = 'agent'",
+        runId,
+      ),
+    ).toEqual({ status: 'stopped' });
+    expect((await second.client.runs.get({ id: runId })).state).toBe('interrupted');
+    expect(
+      row(
+        second.t,
+        "select count(*) as n from inbox_items where run_id = ? and title_key = 'inbox.run_interrupted'",
+        runId,
+      ),
+    ).toEqual({ n: 1 });
+    // Nothing of the session log was lost: the user message and the stopped reply are there.
+    const page = await second.client.messages.list({ conversationId: conversationId as never });
+    expect(page.items.map((m) => m.author.kind)).toEqual(['user', 'agent']);
+
+    await second.client.runs.resume({ runId: runId as never });
+    second.t.clock.advance(1); // the scheduler's poke (L06 §5.4)
+    await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
+  });
+
+  it('L06 AC 18: a read-class call cut by the kill fails with run.interrupted and the run resumes on its own (safe)', async () => {
+    const { first, conversationId } = await setup();
+    replies.push(stalled('Reading'));
+    const runId = await send(first.client, conversationId);
+    await midStream(first.t, runId);
+    const stepId = startedCall(first.t, runId, ['read'], false);
+    const second = await reboot(first.t, { stable: true });
+    expect(
+      row(second.t, 'select status, error_code from tool_calls where step_id = ?', stepId),
+    ).toEqual({
+      status: 'failed',
+      error_code: 'run.interrupted',
+    });
+    expect(row(second.t, 'select count(*) as n from approvals where step_id = ?', stepId)).toEqual({
+      n: 0,
+    });
+    await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
+    expect(row(second.t, 'select recovery_count from runs where id = ?', runId)).toEqual({
+      recovery_count: 1,
+    });
+  });
+
+  it('L06 AC 17, L28 S2: a send-class and a process-set call cut by the kill are unknown, ask "Did this happen?", and block resume', async () => {
+    const { first, conversationId } = await setup();
+    replies.push(stalled('Sending'));
+    const runId = await send(first.client, conversationId);
+    await midStream(first.t, runId);
+    const sent = startedCall(first.t, runId, ['send'], true);
+    const shell = startedCall(first.t, runId, ['execute'], true);
+    const second = await reboot(first.t, { stable: true });
+    for (const stepId of [sent, shell]) {
+      expect(row(second.t, 'select status from tool_calls where step_id = ?', stepId)).toEqual({
+        status: 'unknown',
+      });
+    }
+    expect(status(second.t, runId)).toBe('interrupted');
+    const pending = (await second.client.approvals.list({ kind: 'outcome_unknown' })).items;
+    expect(pending.map((a) => a.stepId).sort()).toEqual([sent, shell].sort());
+    expect(pending[0]?.options).toEqual(['happened', 'run_again', 'skip']);
+    // L06 AC 51 (attended half): an attended run's outcome_unknown approval never expires.
+    expect(pending.map((a) => a.expiresAt)).toEqual([null, null]);
+    await expect
+      .poll(
+        () =>
+          row(
+            second.t,
+            "select count(*) as n from inbox_items where kind = 'decision' and approval_id in (select id from approvals where kind = 'outcome_unknown')",
+          )?.['n'],
+      )
+      .toBe(2);
+    await expect(second.client.runs.resume({ runId: runId as never })).rejects.toMatchObject({
+      code: 'run.outcome_unknown',
+    });
+    for (const approval of pending) {
+      await second.client.approvals.answer({ approvalId: approval.id, answer: 'skip' });
+    }
+    expect(row(second.t, 'select status from tool_calls where step_id = ?', sent)).toEqual({
+      status: 'skipped',
+    });
+    // Neither call was started again by the Core on its own.
+    expect(
+      row(
+        second.t,
+        "select count(*) as n from session_events where type = 'tool.started' and step_id in (?, ?)",
+        sent,
+        shell,
+      ),
+    ).toEqual({ n: 0 });
+    await second.client.runs.resume({ runId: runId as never });
+    second.t.clock.advance(1); // the scheduler's poke (L06 §5.4)
+    await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
+  });
+
+  it('L06 AC 38, L08 AC 22: a native run waiting for an approval survives; the answer runs the call once', async () => {
+    const { first, conversationId } = await setup();
+    replies.push(toolCall('write_file', { path: 'notes.txt', content: 'written once' }));
+    const runId = await send(first.client, conversationId, 'write the notes');
+    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+    const second = await reboot(first.t);
+    expect(status(second.t, runId)).toBe('waiting_approval');
+    const [approval] = (await second.client.approvals.list({ kind: 'tool' })).items;
+    expect(approval).toBeDefined();
+    if (!approval) return;
+    await second.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+    await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
+    expect(
+      row(second.t, "select status, step_id from tool_calls where tool_name = 'write_file'"),
+    ).toEqual({ status: 'done', step_id: approval.stepId });
+    expect(
+      row(second.t, "select count(*) as n from session_events where type = 'tool.started'"),
+    ).toEqual({ n: 1 });
+  });
+
+  it('L06 AC 38: a claude-cli run waiting at boot is interrupted, its approval cancelled core_restart, with an inbox item', async () => {
+    const { first, conversationId } = await setup();
+    replies.push(toolCall('write_file', { path: 'cli.txt', content: 'x' }));
+    const runId = await send(first.client, conversationId, 'write');
+    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+    first.t.core.db.write((tx) =>
+      tx.conn.prepare("update runs set runtime = 'claude-cli' where id = ?").run(runId),
+    );
+    const second = await reboot(first.t);
+    expect(status(second.t, runId)).toBe('interrupted');
+    expect(
+      row(second.t, 'select state, resolution_reason from approvals where run_id = ?', runId),
+    ).toEqual({ state: 'cancelled', resolution_reason: 'core_restart' });
+    await expect
+      .poll(
+        () =>
+          row(
+            second.t,
+            "select count(*) as n from inbox_items where run_id = ? and title_key = 'inbox.run_interrupted'",
+            runId,
+          )?.['n'],
+      )
+      .toBe(1);
+  });
+
+  it('L06 row 32, L01 §5.5: a graceful quit interrupts the run in flight; the next start resumes it', async () => {
+    const { first, conversationId } = await setup();
+    replies.push(stalled('Quitting'));
+    const runId = await send(first.client, conversationId);
+    await midStream(first.t, runId);
+    await first.t.core.drain('quit', 15_000);
+    const second = boot(first.t.clock.now() + 1_000);
+    await second.client.vault.unlock({ passphrase: PASS });
+    second.t.clock.advance(1);
+    expect(second.t.core.boot.previousShutdown).toBe('clean');
+    await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
+    expect(row(second.t, 'select recovery_count from runs where id = ?', runId)).toEqual({
+      recovery_count: 0,
+    });
+  });
+
+  it('L06 AC 39, L08 AC 21: a graceful quit with a send call open leaves it unknown, not cancelled, and the run is not auto-resumed', async () => {
+    const { first, conversationId } = await setup();
+    replies.push(stalled('Sending on quit'));
+    const runId = await send(first.client, conversationId);
+    await midStream(first.t, runId);
+    const sent = startedCall(first.t, runId, ['send'], true);
+    first.t.core.markReady();
+    await first.t.core.drain('quit', 15_000);
+    const second = boot(first.t.clock.now() + 1_000);
+    await second.client.vault.unlock({ passphrase: PASS });
+    second.t.clock.advance(1);
+    expect(second.t.core.boot).toMatchObject({
+      previousShutdown: 'clean',
+      previousBootStable: true,
+    });
+    expect(row(second.t, 'select status from tool_calls where step_id = ?', sent)).toEqual({
+      status: 'unknown',
+    });
+    expect(row(second.t, 'select status, recovery_count from runs where id = ?', runId)).toEqual({
+      status: 'interrupted',
+      recovery_count: 0,
+    });
+    const [approval] = (await second.client.approvals.list({ kind: 'outcome_unknown' })).items;
+    expect(approval).toBeDefined();
+    if (!approval) return;
+    await second.client.approvals.answer({ approvalId: approval.id, answer: 'happened' });
+    expect(
+      row(second.t, 'select status, resolution from tool_calls where step_id = ?', sent),
+    ).toEqual({ status: 'done', resolution: 'happened' });
+  });
+
+  it('L06 AC 40: after the first crash the run resumes on its own; after the second it stays interrupted, also at the next boot', async () => {
+    const { first, conversationId } = await setup();
+    replies.push(stalled('First try'));
+    const runId = await send(first.client, conversationId);
+    await midStream(first.t, runId);
+    replies.push(stalled('Second try'));
+    const second = await reboot(first.t, { stable: true });
+    // Auto-resumed (recovery_count 1) and mid-stream again when the Core dies a second time.
+    await midStream(second.t, runId);
+    const third = await reboot(second.t, { stable: true });
+    expect(row(third.t, 'select status, recovery_count from runs where id = ?', runId)).toEqual({
+      status: 'interrupted',
+      recovery_count: 2,
+    });
+    await expect
+      .poll(
+        () =>
+          row(
+            third.t,
+            "select count(*) as n from inbox_items where run_id = ? and title_key = 'inbox.run_interrupted'",
+            runId,
+          )?.['n'],
+      )
+      .toBeGreaterThan(0);
+    const fourth = await reboot(third.t, { stable: true });
+    expect(status(fourth.t, runId)).toBe('interrupted');
+  });
+
+  it('L06 AC 41: an unknown call executed by a runtime offers happened and skip only; run_again is refused', async () => {
+    const { first, conversationId } = await setup();
+    replies.push(stalled('Runtime call'));
+    const runId = await send(first.client, conversationId);
+    await midStream(first.t, runId);
+    startedCall(first.t, runId, ['send'], true, 'runtime');
+    const second = await reboot(first.t);
+    const [approval] = (await second.client.approvals.list({ kind: 'outcome_unknown' })).items;
+    expect(approval?.options).toEqual(['happened', 'skip']);
+    if (!approval) return;
+    await expect(
+      second.client.approvals.answer({ approvalId: approval.id, answer: 'run_again' }),
+    ).rejects.toMatchObject({ code: 'approval.invalid_answer' });
+  });
+
+  it("L06 AC 51: an unattended run's outcome_unknown approval expires and the call stays unknown; continueWithout is refused, retry raises a new one; an attended one never expires", async () => {
+    const { first, conversationId } = await setup();
+    replies.push(stalled('Unattended'));
+    const runId = await send(first.client, conversationId);
+    await midStream(first.t, runId);
+    const stepId = startedCall(first.t, runId, ['send'], true);
+    first.t.core.db.write((tx) =>
+      tx.conn.prepare('update runs set unattended = 1 where id = ?').run(runId),
+    );
+    const second = await reboot(first.t);
+    const [approval] = (await second.client.approvals.list({ kind: 'outcome_unknown' })).items;
+    expect(approval?.expiresAt).not.toBeNull();
+    if (!approval) return;
+    second.t.clock.advance(31 * 60_000);
+    await expect
+      .poll(async () => (await second.client.approvals.get({ approvalId: approval.id })).state)
+      .toBe('expired');
+    expect(row(second.t, 'select status from tool_calls where step_id = ?', stepId)).toEqual({
+      status: 'unknown',
+    });
+    // Row 12c: an interrupted run is not moved by the expiry.
+    expect(status(second.t, runId)).toBe('interrupted');
+    await expect(
+      second.client.approvals.continueWithout({ approvalId: approval.id }),
+    ).rejects.toMatchObject({ code: 'approval.not_continuable' });
+    await second.client.approvals.retry({ approvalId: approval.id });
+    const pending = (await second.client.approvals.list({ kind: 'outcome_unknown' })).items;
+    expect(pending.map((a) => a.stepId)).toEqual([stepId]);
+    expect(status(second.t, runId)).toBe('interrupted');
+  });
+
+  it.skipIf(process.platform !== 'linux')(
+    'L06 AC 19: orphans of the dead Core are gone after boot; a live pid whose start time differs is not signalled',
+    async () => {
+      const { first } = await setup();
+      // The dead Core's spawner, on its own connection: its exit handlers outlive the Core.
+      const own = openDb(join(data?.path ?? '', 'koda.db'), {
+        clock: first.t.clock,
+        logger: first.t.logger,
+      });
+      const procs = createProcesses({
+        db: own,
+        clock: first.t.clock,
+        ids: first.t.ids,
+        logger: first.t.logger,
+        bootId: first.t.core.boot.bootId,
+        envPolicy: { isAllowedName: (name) => name === 'PATH' },
+      });
+      const sleeper = () =>
+        procs.spawner.spawn({
+          owner: 'tool',
+          runId: null,
+          stepId: null,
+          command: '/bin/sh',
+          args: ['-c', 'sleep 30'],
+          cwd: home?.path ?? '.',
+          env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin' },
+          sandboxed: false,
+        });
+      const orphan = await sleeper();
+      const reused = await sleeper();
+      // `reused` stands for a pid the OS gave to another process: its recorded start time differs.
+      own.write((tx) =>
+        tx.conn
+          .prepare('update processes set proc_start_time = proc_start_time + 1 where id = ?')
+          .run(reused.processId),
+      );
+      let gone = false;
+      void orphan.exited.then(() => (gone = true));
+      try {
+        const second = await reboot(first.t);
+        const ended = (id: string) =>
+          row(second.t, 'select ended_at from processes where id = ?', id)?.['ended_at'];
+        await expect
+          .poll(() => {
+            second.t.clock.advance(50);
+            return ended(orphan.processId) !== null && ended(reused.processId) !== null;
+          })
+          .toBe(true);
+        await expect.poll(() => gone).toBe(true);
+        expect(() => process.kill(reused.pid, 0)).not.toThrow();
+      } finally {
+        process.kill(-reused.pid, 'SIGKILL');
+        await reused.exited;
+        own.close();
+      }
+    },
+  );
+
+  it('system.v1.listRuns and stopRuns serve the run table', async () => {
+    const { first, conversationId } = await setup();
+    replies.push(stalled('Listing'));
+    const runId = await send(first.client, conversationId);
+    await midStream(first.t, runId);
+    const listed = await first.client.system.v1.listRuns({ states: ['running'] });
+    expect(listed.items.map((i) => i.runId)).toEqual([runId]);
+    expect(await first.client.system.v1.stopRuns({})).toEqual({ stopped: 1 });
+    expect(status(first.t, runId)).toBe('cancelled');
+  });
+});

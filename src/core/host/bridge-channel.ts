@@ -34,6 +34,8 @@ import { EXIT_CODES, KodaError, asKodaError, toIso, type CancelTimer, type Clock
 
 /** L01 §7: main crashed → drain with a 5 s deadline. */
 export const PARENT_GONE_DEADLINE_MS = 5_000;
+/** L01 §3.6: `activity` is pushed on every change, debounced. */
+export const ACTIVITY_DEBOUNCE_MS = 250;
 /** Deadline of a drain the Core starts itself (`system.leaveSafeMode`), as for a quit (§5.5). */
 export const SELF_DRAIN_DEADLINE_MS = 15_000;
 /**
@@ -85,6 +87,24 @@ export function createHostChannel(deps: HostChannelDeps): HostChannel {
   let stopping: Promise<void> | undefined;
   let exited = false;
   let cancelWatchdog: CancelTimer | undefined;
+  let lastActivity = '';
+  let activityTimer: CancelTimer | undefined;
+  let offActivity: (() => void) | undefined;
+
+  /** The quit gate's input (L01 §5.5): the run counts after a change, when they moved. */
+  const pushActivity = (opened: Core): void => {
+    activityTimer = undefined;
+    if (exited || stopping) return;
+    try {
+      const activity = opened.activity();
+      const key = JSON.stringify(activity);
+      if (key === lastActivity) return;
+      lastActivity = key;
+      send({ type: 'activity', activity });
+    } catch (error) {
+      opened.ports.logger.warn('activity not sent', { error });
+    }
+  };
 
   const exit = (code: number): void => {
     if (exited) return;
@@ -123,6 +143,8 @@ export function createHostChannel(deps: HostChannelDeps): HostChannel {
   ) => {
     if (stopping) return stopping;
     cancelWatchdog?.();
+    activityTimer?.();
+    offActivity?.();
     bridge.failAll(new KodaError('core.shutting_down'));
     const opened = core;
     stopping = (async () => {
@@ -230,7 +252,11 @@ export function createHostChannel(deps: HostChannelDeps): HostChannel {
         safeMode: opened.config.safeMode,
       });
       opened.markReady();
-      send({ type: 'activity', activity: opened.activity() });
+      pushActivity(opened);
+      // Every committed change can move a run; the counts are read at most every 250 ms.
+      offActivity = opened.bus.on('feed.appended', () => {
+        activityTimer ??= deps.clock.setTimer(ACTIVITY_DEBOUNCE_MS, () => pushActivity(opened));
+      });
       armWatchdog();
     },
     fatal(error, exitCode) {

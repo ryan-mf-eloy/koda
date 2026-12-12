@@ -25,9 +25,15 @@ function procedureAt(client: KodaClient, path: string): ((input: unknown) => unk
  * smoke tests (`electronApp.evaluate`), so a case can drive procedures no screen calls yet through
  * a real window-type port. Never exposed to the renderer, and absent from release builds.
  */
-export function exposeTestRpc(source: HarnessPortSource, enabled = __KODA_TEST_HOOKS__): void {
+export function exposeTestRpc(
+  source: HarnessPortSource,
+  enabled = __KODA_TEST_HOOKS__,
+  /** The supervisor's Core epoch: a restarted Core gets a new port (crash tests, L06 §6.1). */
+  epoch: () => number = () => 0,
+): void {
   if (!enabled) return;
   let client: Promise<KodaClient> | undefined;
+  let clientEpoch = epoch();
   const connect = () =>
     new Promise<KodaClient>((resolve) => {
       source((port) => {
@@ -36,6 +42,10 @@ export function exposeTestRpc(source: HarnessPortSource, enabled = __KODA_TEST_H
       });
     });
   const call = async (path: string, input: unknown): Promise<TestRpcOutcome> => {
+    if (epoch() !== clientEpoch) {
+      clientEpoch = epoch();
+      client = undefined;
+    }
     client ??= connect();
     const procedure = procedureAt(await client, path);
     if (!procedure) return { ok: false, code: 'rpc.not_found' };

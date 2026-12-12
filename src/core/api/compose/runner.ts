@@ -3,7 +3,6 @@ import { familyOfBrand, resolveAutoCompact } from '../../context';
 import type { CatalogueModule } from '../../catalogue';
 import type { EngineRuns } from '../../engine';
 import { createCallApprovals, createRunDriver, type RunnerPorts } from '../../engine';
-import { noFaults } from '../../kernel/faults';
 import type { ModelPolicyModule } from '../../model-policy';
 import { createStepStream, type ProviderNet } from '../../provider-net';
 import type { Providers } from '../../providers';
@@ -20,6 +19,7 @@ import { cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
 import { machineDenylist } from './guardrails';
 import type { Kernel } from './types';
 import type { FakeModelFacade } from '../routes/recovery';
+import { coreFaults } from './recovery';
 
 /**
  * Step 9 of the M3 breakdown §2.5 (package N): the native runtime over provider-net's step stream
@@ -31,6 +31,9 @@ import type { FakeModelFacade } from '../routes/recovery';
 export interface RunnerArea {
   runtimes: RuntimeRegistry;
   driver: ReturnType<typeof createRunDriver>;
+  /** T's pipeline as built here, and the approval wait it uses (boot recovery, package V). */
+  pipeline(): ReturnType<M3Area['tools']['pipeline']>;
+  waits: ReturnType<typeof createCallApprovals>['tool'];
   /** Graceful quit (L06 row 32): cut in-flight calls, `running` → `interrupted`. */
   quit(): Promise<void>;
   close(): void;
@@ -233,7 +236,8 @@ export function buildRunner(
     },
     killSwitch: m3.safety.killSwitch,
     scopes: toolScopesOf(k, { m3, denylist: machineDenylist(k) }),
-    faults: noFaults,
+    // Test builds read `KODA_FAULTS` (crash injection for recovery tests, package V).
+    faults: coreFaults(),
     random: cryptoRandom,
   });
   registerUiTools(k, {
@@ -290,6 +294,8 @@ export function buildRunner(
   return {
     runtimes: createRuntimeRegistry(runtime),
     driver,
+    pipeline,
+    waits: callApprovals.tool,
     quit: () => driver.quit(),
     close() {
       driver.close();

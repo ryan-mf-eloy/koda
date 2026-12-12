@@ -1,3 +1,6 @@
+import type * as z from 'zod';
+import type { Principal } from '@koda/contracts/principal';
+import type { V1RunsSchema } from '@koda/contracts/rpc/system';
 import { notImplemented, type Implementer } from './shared';
 
 /**
@@ -10,19 +13,59 @@ export interface FakeModelFacade {
   calls(connectionId: string): { calls: Record<string, unknown>[] };
 }
 
+// --- Package V: `system.v1.listRuns` / `stopRuns` and `test.crash` ---------------------------
+
+/**
+ * Package V (L01 §3.3, §5.9; L28 §5.6): the frozen run procedures of `system.v1` over L06's run
+ * table, and `test.crash`, present only in test builds.
+ */
+export interface RecoveryFacade {
+  listRuns(
+    states: readonly ('running' | 'waiting' | 'queued' | 'held')[] | undefined,
+  ): z.infer<typeof V1RunsSchema>;
+  stopRuns(runIds: readonly string[] | undefined, principal: Principal): { stopped: number };
+  /** Test builds only: the Core dies like a killed process shortly after answering. */
+  crash?(target: 'core' | 'renderer' | 'driver'): { value: { ok: true }; changeSeq: number };
+}
+
+function v1Routes(os: Implementer, recovery: RecoveryFacade | undefined) {
+  return {
+    listRuns: os.system.v1.listRuns.handler(
+      recovery
+        ? ({ input }) => recovery.listRuns(input.states)
+        : notImplemented('system.v1.listRuns'),
+    ),
+    stopRuns: os.system.v1.stopRuns.handler(
+      recovery
+        ? ({ input, context }) => recovery.stopRuns(input.runIds, context.principal)
+        : notImplemented('system.v1.stopRuns'),
+    ),
+  };
+}
+
+function crashRoute(os: Implementer, recovery: RecoveryFacade | undefined) {
+  const crash = __KODA_TEST_HOOKS__ ? recovery?.crash : undefined;
+  return os.test.crash.handler(
+    crash ? ({ input }) => crash(input.process) : notImplemented('test.crash'),
+  );
+}
+
+// --- end package V ----------------------------------------------------------------------------
+
 /**
  * Packages V and N (M3): the frozen `system.v1.listRuns` / `stopRuns` (V, merged into
  * `system.v1`) and the test hooks `test.*` (N: `fakeModel`; V: `crash`). The test hooks are served
  * only by a Core built with `__KODA_TEST_HOOKS__`; in every other build they stay these stubs, so
  * they answer `rpc.not_found` and are absent from capabilities (L28 §5.6).
  */
-export function recoveryRoutes(os: Implementer, fakeModel?: FakeModelFacade) {
+export function recoveryRoutes(
+  os: Implementer,
+  fakeModel?: FakeModelFacade,
+  recovery?: RecoveryFacade,
+) {
   const fm = __KODA_TEST_HOOKS__ ? fakeModel : undefined;
   return {
-    v1: {
-      listRuns: os.system.v1.listRuns.handler(notImplemented('system.v1.listRuns')),
-      stopRuns: os.system.v1.stopRuns.handler(notImplemented('system.v1.stopRuns')),
-    },
+    v1: v1Routes(os, recovery),
     test: {
       fakeModel: {
         load: os.test.fakeModel.load.handler(
@@ -34,7 +77,7 @@ export function recoveryRoutes(os: Implementer, fakeModel?: FakeModelFacade) {
           fm ? ({ input }) => fm.calls(input.connectionId) : notImplemented('test.fakeModel.calls'),
         ),
       },
-      crash: os.test.crash.handler(notImplemented('test.crash')),
+      crash: crashRoute(os, recovery),
     },
   };
 }

@@ -68,14 +68,14 @@ file and packaging refuses a marked or incomplete `out/` twice: `pnpm package` c
 calls electron-builder (`scripts/release-bundle.ts`), and electron-builder's `beforePack` hook
 (`scripts/before-pack.mjs`) runs the same check when electron-builder is called directly.
 
-| Name                                    | Shape   | Purpose                                                          | Principal  |
-| --------------------------------------- | ------- | ---------------------------------------------------------------- | ---------- |
-| `test.clock.set` / `test.clock.advance` | command | drive `kernel/clock`                                             | local-only |
-| `test.fakeModel.load`                   | command | install a fake-model script for a provider connection            | local-only |
-| `test.fakeModel.calls`                  | query   | the requests the fake model received                             | local-only |
-| `test.crash`                            | command | `{ process: 'core' \| 'renderer' \| 'driver' }` crash on purpose | local-only |
-| `test.seed`                             | command | `{ workload: 'W-small' \| 'W-large' }`                           | local-only |
-| `test.scan`                             | query   | run the canary scanner over every location of I2                 | local-only |
+| Name                                    | Shape   | Purpose                                                                                                                                                                                                    | Principal  |
+| --------------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| `test.clock.set` / `test.clock.advance` | command | drive `kernel/clock`                                                                                                                                                                                       | local-only |
+| `test.fakeModel.load`                   | command | install a fake-model script for a provider connection                                                                                                                                                      | local-only |
+| `test.fakeModel.calls`                  | query   | the requests the fake model received                                                                                                                                                                       | local-only |
+| `test.crash`                            | command | `{ process: 'core' \| 'renderer' \| 'driver' }` crash on purpose (M3: `core` only, killed after the reply; the others answer `rpc.invalid_input` until L05's external runtimes and a main-side hook exist) | local-only |
+| `test.seed`                             | command | `{ workload: 'W-small' \| 'W-large' }`                                                                                                                                                                     | local-only |
+| `test.scan`                             | query   | run the canary scanner over every location of I2                                                                                                                                                           | local-only |
 
 No events.
 

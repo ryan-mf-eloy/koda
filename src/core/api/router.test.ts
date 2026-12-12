@@ -59,7 +59,7 @@ describe('system procedures', () => {
 
   it('advertises only the procedures it serves, not the stubs (L01 §5.9)', async () => {
     const { hello } = await client.system.boot({});
-    expect(hello.capabilities.slice(0, 12)).toEqual([
+    expect(hello.capabilities.slice(0, 14)).toEqual([
       'system.ping@0.1',
       'system.info@0.1',
       'system.hello@0.2',
@@ -69,6 +69,9 @@ describe('system procedures', () => {
       'system.leaveSafeMode@0.2',
       'system.v1.version@0.2',
       'system.v1.metrics@0.2',
+      // M3 (V): the frozen run procedures of `system.v1`.
+      'system.v1.listRuns@0.4',
+      'system.v1.stopRuns@0.4',
       'feed.changes@0.1',
       'streams.cancel@0.2',
       'streams.ack@0.2',

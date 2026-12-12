@@ -22,4 +22,18 @@ describe('main test RPC hook', () => {
     expect(source).toHaveBeenCalledTimes(1);
     delete (globalThis as { kodaTestRpc?: unknown }).kodaTestRpc;
   });
+
+  it('asks for a new port once the Core restarted (a new epoch)', () => {
+    const source = vi.fn();
+    let epoch = 1;
+    exposeTestRpc(source, true, () => epoch);
+    const call = (globalThis as { kodaTestRpc?: (p: string, i: unknown) => Promise<unknown> })
+      .kodaTestRpc;
+    void call?.('system.ping', {});
+    epoch = 2;
+    void call?.('system.ping', {});
+    void call?.('system.ping', {});
+    expect(source).toHaveBeenCalledTimes(2);
+    delete (globalThis as { kodaTestRpc?: unknown }).kodaTestRpc;
+  });
 });

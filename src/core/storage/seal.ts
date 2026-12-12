@@ -3,6 +3,7 @@ import type { ImportReport } from '@koda/contracts/entities/storage';
 import { parseEventPayload, type EventName } from '@koda/contracts/events';
 import { KodaError, toIso, type Clock, type IdGenerator } from '../kernel';
 import { clearImported } from './import-clear';
+import { sealLiveWork } from './seal-work';
 import type { StorageLayout } from './layout';
 import type { ImportSanitizer } from './ports';
 
@@ -53,8 +54,9 @@ function insertEvent(
 
 /**
  * The `sanitizing` (import) and `sealing` steps (L02 §4.4, §5.10) in one transaction of
- * `koda.db.next`. M1 tables only: steps 1–2 and 4–7 name tables of later milestones (runs,
- * approvals, automations, processes, guardrail rows, devices) and join with them.
+ * `koda.db.next`. Steps 1, 2 and 5 (runs, approvals, agent inputs, processes) are
+ * `seal-work.ts` (M3); steps 4, 6 and 7 name tables of later milestones (automations, guardrail
+ * rows, devices) and join with them.
  */
 export function sealNext(
   layout: StorageLayout,
@@ -99,6 +101,8 @@ export function sealNext(
         devicesRevoked: options.devicesRevoked ?? 0,
       };
       meta.run('import.lastReport', JSON.stringify(report), now);
+      // Steps 1, 2 and 5 (M3): no live work survives into the replacement (L06 §6.3).
+      sealLiveWork(conn, has, now);
       // Step 3: jobs that belong to the source machine's process (an import kept none).
       if (has('jobs')) {
         conn.prepare("delete from jobs where portable = 0 or status = 'leased'").run();
