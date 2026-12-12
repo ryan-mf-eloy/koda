@@ -1,6 +1,7 @@
 import type { AutoCompactSetting, ComposerSettings } from '@/domain';
 import { KODA_TARGET, coreEntityId, coreModelId, errorCode, runCommand } from '@/services';
 import { flushHeldAnswers } from '@/shared/lib/deferred-answers';
+import { loadTranscript } from './chat-load';
 import { useChatStore } from './chat-store';
 import type { Delivery, OutgoingMessage } from './chat-types';
 
@@ -117,15 +118,26 @@ export async function forkFrom(messageId: string): Promise<string | undefined> {
   return forked?.id;
 }
 
-/** Rewinds the conversation to a message; the file changes are kept or restored (L06 §5.6). */
-export function rewindTo(id: string, messageId: string, files: 'restore' | 'keep') {
-  return attempt(() =>
+/**
+ * Rewinds the conversation to a message; the file changes are kept or restored (L06 §5.6). The
+ * transcript is read again from the new session, and the rewound message's text goes back to the
+ * composer (ahead of anything already typed there).
+ */
+export async function rewindTo(id: string, messageId: string, files: 'restore' | 'keep') {
+  const done = await attempt(() =>
     runCommand('sessions.rewind', {
       conversationId: conversation(id),
       toMessageId: messageId as MessageId,
       files,
     }),
   );
+  if (!done) return undefined;
+  const composer = useChatStore.getState().chats[id]?.composer;
+  if (composer) await loadTranscript(id, composer).catch(() => undefined);
+  const typed = useChatStore.getState().chats[id]?.draft ?? '';
+  const text = [done.composerText, typed].filter((part) => part !== '').join('\n');
+  useChatStore.getState().setDraft(id, text);
+  return done;
 }
 
 /**

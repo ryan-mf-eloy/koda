@@ -28,6 +28,8 @@ const PATHS = [
   'sessions.list',
   'sessions.send',
   'sessions.clear',
+  'sessions.rewind',
+  'conversations.fork',
   'runs.get',
   'runs.listActive',
   'runs.stop',
@@ -151,6 +153,26 @@ for (const leg of LEGS) {
       } finally {
         await events.return(undefined);
       }
+    });
+
+    it('conversations.fork and sessions.rewind refuse a message that does not exist', async (ctx) => {
+      if (!inScope('conversations.list', 'conversations.fork', 'sessions.rewind')) ctx.skip();
+      const conversationId = await dm();
+      const before = (await client().messages.list({ conversationId })).items.length;
+      expect(await codeOf(client().conversations.fork({ fromMessageId: UNKNOWN_MESSAGE }))).toBe(
+        'message.not_found',
+      );
+      expect(
+        await codeOf(
+          client().sessions.rewind({
+            conversationId,
+            toMessageId: UNKNOWN_MESSAGE,
+            files: 'keep',
+          }),
+        ),
+      ).toBe('message.not_found');
+      // A refused fork or rewind leaves nothing behind.
+      expect((await client().messages.list({ conversationId })).items).toHaveLength(before);
     });
 
     it('unknown ids fail with their catalogued codes', async (ctx) => {

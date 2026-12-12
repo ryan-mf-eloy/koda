@@ -20,7 +20,6 @@ import {
   toast,
 } from '@/design-system/primitives';
 import type { Message } from '@/domain';
-import { ON_MOCK_CORE } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import {
   deleteMessage,
@@ -114,22 +113,18 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
         >
           {t('toolbar.copyLink')}
         </MenuItem>
-        {/* Fork and rewind are the Core's (L06 §5.6): the web demo's mock serves neither. */}
-        {ON_MOCK_CORE ? null : (
-          <>
-            <MenuItem
-              icon={<GitFork strokeWidth={1.75} />}
-              onSelect={() =>
-                void forkFrom(message.id).then((forked) => forked && navigate(`/chat/${forked}`))
-              }
-            >
-              {t('toolbar.fork')}
-            </MenuItem>
-            <MenuItem icon={<History strokeWidth={1.75} />} onSelect={() => setConfirm('rewind')}>
-              {t('toolbar.rewind')}
-            </MenuItem>
-          </>
-        )}
+        {/* Fork and rewind are the Core's (L06 §5.6); the web demo's mock Core serves both. */}
+        <MenuItem
+          icon={<GitFork strokeWidth={1.75} />}
+          onSelect={() =>
+            void forkFrom(message.id).then((forked) => forked && navigate(`/chat/${forked}`))
+          }
+        >
+          {t('toolbar.fork')}
+        </MenuItem>
+        <MenuItem icon={<History strokeWidth={1.75} />} onSelect={() => setConfirm('rewind')}>
+          {t('toolbar.rewind')}
+        </MenuItem>
         <MenuSeparator />
         <MenuItem
           icon={<Trash2 strokeWidth={1.75} />}

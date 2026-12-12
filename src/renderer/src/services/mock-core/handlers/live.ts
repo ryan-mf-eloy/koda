@@ -52,7 +52,7 @@ async function* agentsLive(
 
 /** The needs-you rows of the pending approvals (`apr:` keys, L25 §2.4; Q5). */
 function needsYou(ctx: MockContext): NeedsYouItem[] {
-  const approvals = ctx.sim.approvals
+  const approvals: NeedsYouItem[] = ctx.sim.approvals
     .list()
     .filter((row) => row.state === 'pending')
     .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt))
