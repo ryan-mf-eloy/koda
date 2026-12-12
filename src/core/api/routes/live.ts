@@ -22,7 +22,7 @@ interface Focus {
  * `needsYou.*` is `needsYouRoutes` below.
  */
 export interface LiveFacade {
-  agentsLive(signal: AbortSignal): AsyncGenerator<AgentLiveItem>;
+  agentsLive(signal: AbortSignal, principal: Principal): AsyncGenerator<AgentLiveItem>;
   usageToday(): TodayUsage;
   statusSnapshot(principal: Principal): StatusSnapshotEntity;
   statusWatch(options: {
@@ -62,7 +62,7 @@ export function liveRoutes(os: Implementer, live?: LiveFacade) {
   return {
     agents: {
       live: os.agents.live.handler(({ signal, context }) =>
-        live.agentsLive(context.stream?.signal ?? signal ?? never),
+        live.agentsLive(context.stream?.signal ?? signal ?? never, context.principal),
       ),
     },
     usage: { today: os.usage.today.handler(() => live.usageToday()) },

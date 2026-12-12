@@ -162,7 +162,7 @@ export function buildLive(
     tools: { toolFinished: (runId) => deps.engineRuns.get().sessionEvents.toolFinished(runId) },
   });
   const facade: LiveFacade = {
-    agentsLive: (signal) => agentLive.watch(signal),
+    agentsLive: (signal, principal) => agentLive.watch(signal, principal),
     usageToday: () => today.today(),
     statusSnapshot: (principal) => status.view(principal),
     statusWatch: (options) => status.watch(options),

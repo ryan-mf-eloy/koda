@@ -241,7 +241,10 @@ sends the current state of every non-archived agent first. The run-derived field
 L06's `runs.liveFacts`. Feeds `shared/agents/live-store`.
 
 M3 as built (`core/agents/live`): `after` is accepted and ignored (the stream keeps no history, the
-first items are always the current state). `contextUsage` is L07's `ContextUsage` entity of the
+first items are always the current state). A remote principal receives `activity` without params
+(conversation titles and tool targets stay on this computer, as on `status.watch`); streams are
+capped as L22 §5.7 caps `status.watch` (16, 8 per principal, 4 reserved for this computer;
+`agents.too_many_subscribers`; adv-m3 #12). `contextUsage` is L07's `ContextUsage` entity of the
 chosen session, `null` when L07 holds none for it (honest unknown; not a 0 ratio). Nothing runs
 while no stream is open: the feed and `usage.recorded` handlers and the §5.6.1 mood timers
 (`Clock.setTimer`) exist only between the first subscriber and the last. A failed run with no inbox

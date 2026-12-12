@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentLiveItem } from '@koda/contracts/entities/status';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
-import { createDomainBus } from '../../kernel';
-import { AGENT_COALESCE_MS, createAgentLive, type AgentLive } from './live';
+import type { Principal } from '@koda/contracts/principal';
+import { createDomainBus, isKodaError } from '../../kernel';
+import { AGENT_COALESCE_MS, MAX_LIVE_STREAMS, createAgentLive, type AgentLive } from './live';
 import { AGENT, AGENT_2, fact, fakeContext, fakeFacts, seedBase } from './testing';
 
 /** `agents.live` (L10 §3.3, §5.6): the stream, its coalescing and its idle behaviour. */
@@ -197,5 +198,47 @@ describe('agents.live', () => {
     expect(spy).toHaveBeenCalledWith(
       ['activity', 'agentId', 'contextUsage', 'mood', 'seq', 'workingCount'].sort(),
     );
+  });
+
+  it('adv-m3 renderer #12: a paired device gets activity keys without params', async () => {
+    facts.set(AGENT, [fact({ runId: 'run_1', openStep: 'model' })]);
+    const device: Principal = 'device:dev_00000000000000000000000001';
+    const items: AgentLiveItem[] = [];
+    const remote = new AbortController();
+    const done = (async () => {
+      for await (const item of live.watch(remote.signal, device)) items.push(item);
+    })();
+    start();
+    await flush();
+    expect(items.find((i) => i.agentId === AGENT)?.activity).toEqual({
+      key: 'agent.activity.thinking',
+    });
+    expect(of(AGENT)[0]?.activity).toMatchObject({ params: { conversation: 'Plan' } });
+    remote.abort();
+    await done;
+  });
+
+  it('adv-m3 renderer #12: streams are capped; devices never take the desktop`s reserved slots', async () => {
+    const ctrls: AbortController[] = [];
+    const pumps: Promise<unknown>[] = [];
+    const open = (principal: Principal) => {
+      const c = new AbortController();
+      ctrls.push(c);
+      const it = live.watch(c.signal, principal);
+      const first = it.next();
+      pumps.push(
+        first.then(async () => {
+          for (;;) if ((await it.next()).done) return;
+        }),
+      );
+      return first;
+    };
+    const device = (n: number): Principal => `device:dev_${String(n).padStart(26, '0')}`;
+    for (let i = 0; i < MAX_LIVE_STREAMS - 4; i++) await open(device(i));
+    const refused = await open(device(50)).catch((e: unknown) => e);
+    expect(isKodaError(refused) && refused.code).toBe('agents.too_many_subscribers');
+    await expect(open('local-desktop')).resolves.toMatchObject({ done: false });
+    for (const c of ctrls) c.abort();
+    await Promise.allSettled(pumps);
   });
 });

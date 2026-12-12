@@ -1,7 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
 import { AgentLiveItemSchema, type AgentLiveItem } from '@koda/contracts/entities/status';
 import type { ChangeFeed } from '../../db';
+import { isRemotePrincipal, type Principal } from '@koda/contracts/principal';
 import {
+  KodaError,
   Waker,
   type CancelTimer,
   type Clock,
@@ -61,8 +63,12 @@ export interface AgentLive {
   snapshot(): AgentLiveItem[];
   /** One agent's current facts (no stream, no timers): what the agent views show. */
   factsOf(agent: { id: string; paused: boolean }): Omit<AgentLiveItem, 'seq'>;
-  /** All agents first, then changes; ends when `signal` aborts. */
-  watch(signal: AbortSignal): AsyncGenerator<AgentLiveItem>;
+  /**
+   * All agents first, then changes; ends when `signal` aborts. A remote principal gets activity
+   * lines without params (conversation titles, tool targets stay on the desktop, as on
+   * `status.watch`); streams are capped like L22's (adv-m3 renderer #12).
+   */
+  watch(signal: AbortSignal, principal?: Principal): AsyncGenerator<AgentLiveItem>;
   /** Streams currently open (tests, idle checks). */
   streams(): number;
   stop(): void;
@@ -71,6 +77,18 @@ export interface AgentLive {
 interface Subscriber {
   items: Map<string, AgentLiveItem>;
   waker: Waker<'item'>;
+  principal: Principal;
+}
+
+/** The same caps as `status.watch` (L22 §5.7): 16 in all, 8 per principal, 4 for this computer. */
+export const MAX_LIVE_STREAMS = 16;
+const MAX_PER_PRINCIPAL = 8;
+const LOCAL_RESERVED = 4;
+
+/** What a principal may see of an item: a remote one gets activity keys without params. */
+export function liveForPrincipal(item: AgentLiveItem, principal: Principal): AgentLiveItem {
+  if (!isRemotePrincipal(principal) || item.activity === null) return item;
+  return { ...item, activity: { key: item.activity.key } };
 }
 
 export function createAgentLive(deps: AgentLiveDeps): AgentLive {
@@ -232,10 +250,21 @@ export function createAgentLive(deps: AgentLiveDeps): AgentLive {
     },
     factsOf: (agent) => evaluate(agent, false),
     streams: () => subs.size,
-    async *watch(signal) {
+    async *watch(signal, principal = 'local-desktop') {
       if (signal.aborted) return;
+      const all = [...subs];
+      const remote = isRemotePrincipal(principal);
+      if (
+        all.filter((s) => s.principal === principal).length >= MAX_PER_PRINCIPAL ||
+        all.length >= MAX_LIVE_STREAMS ||
+        (remote &&
+          all.filter((s) => isRemotePrincipal(s.principal)).length >=
+            MAX_LIVE_STREAMS - LOCAL_RESERVED)
+      ) {
+        throw new KodaError('agents.too_many_subscribers');
+      }
       if (subs.size === 0) attach();
-      const sub: Subscriber = { items: new Map(), waker: new Waker(clock) };
+      const sub: Subscriber = { items: new Map(), waker: new Waker(clock), principal };
       subs.add(sub);
       try {
         for (const agent of deps.agents.list()) {
@@ -245,7 +274,7 @@ export function createAgentLive(deps: AgentLiveDeps): AgentLive {
             last.set(agent.id, value);
             lastEmitAt.set(agent.id, clock.now());
           }
-          yield { seq: ++seq, ...value };
+          yield liveForPrincipal({ seq: ++seq, ...value }, principal);
         }
         while (!signal.aborted) {
           if (sub.items.size === 0) {
@@ -254,7 +283,7 @@ export function createAgentLive(deps: AgentLiveDeps): AgentLive {
           }
           const batch = [...sub.items.values()].sort((a, b) => a.seq - b.seq);
           sub.items.clear();
-          for (const item of batch) yield item;
+          for (const item of batch) yield liveForPrincipal(item, principal);
         }
       } finally {
         subs.delete(sub);
