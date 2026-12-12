@@ -268,6 +268,18 @@ describe('guardrails policy over the database (L09)', () => {
     expect(attended.get('proxy.golang.org')).toBe('write-capable');
   });
 
+  it('adv-m3 guardrails #25: an automation-scoped rule never applies outside its automation', () => {
+    t.db.conn
+      .prepare(
+        `insert into guardrail_rules (id, agent_id, automation_id, effect, matcher, tool_name,
+           applies_unattended, status, source, created_by, enabled, match_count, created_at, mac)
+         values ('rul_auto', null, 'aut_1', 'ask', '{"kind":"tool"}', 'web_fetch', 0, 'active',
+           'automation_editor', 'local-desktop', 1, 0, 0, 'x')`,
+      )
+      .run();
+    expect(g.rules.compiled('agt_01').some((r) => r.id === 'rul_auto')).toBe(false);
+  });
+
   it('adv-m3 guardrails #21: wildcard host rules allow and ask for matching hosts', () => {
     const rule = (effect: 'allow' | 'ask', host: string) => ({
       id: `rul_${effect}`,

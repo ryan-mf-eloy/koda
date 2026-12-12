@@ -12,7 +12,12 @@ export type { TaintStore } from './taint/store';
 export type { EgressStore, EgressInput } from './egress/store';
 export type { AuditStore, AuditFilter } from './audit/store';
 export type { FirstUseStore } from './audit/first-use';
-export { builtInDenylist, expandDenyEntries, type DenyPlatform } from './paths/denylist';
+export {
+  builtInDenylist,
+  expandDenyEntries,
+  type DenyEnv,
+  type DenyPlatform,
+} from './paths/denylist';
 export { checkScope, realpathAll, resolvePath, type ResolveOptions } from './paths/resolve';
 export { countEntries } from './paths/count';
 export type { ScopeRoots } from './paths/scope';

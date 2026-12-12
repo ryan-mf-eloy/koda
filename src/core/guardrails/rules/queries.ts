@@ -47,13 +47,20 @@ const revoked = (db: Db, id: string): boolean =>
  * Rules `decide` evaluates for an agent's run (agent-scoped and global): every active, enabled
  * `ask` rule; `allow` rules only while unlocked, with a verifying `mac` and not revoked (§5.19).
  */
-export function compiledRules(db: Db, covered: CoveredRows, agentId: string): CompiledRule[] {
+export function compiledRules(
+  db: Db,
+  covered: CoveredRows,
+  agentId: string,
+  /** The run's automation; an automation-scoped rule applies only to its runs (§5.14; #25). */
+  automationId: string | null = null,
+): CompiledRule[] {
   const rows = db.conn
     .prepare(
       `SELECT * FROM guardrail_rules WHERE enabled = 1 AND status = 'active'
-         AND (agent_id IS NULL OR agent_id = ?) ORDER BY created_at, id`,
+         AND (agent_id IS NULL OR agent_id = ?)
+         AND (automation_id IS NULL OR automation_id = ?) ORDER BY created_at, id`,
     )
-    .all(agentId) as RuleRow[];
+    .all(agentId, automationId ?? '') as RuleRow[];
   const unlocked = covered.unlocked();
   return rows
     .filter((row) => {

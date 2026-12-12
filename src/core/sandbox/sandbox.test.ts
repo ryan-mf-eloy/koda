@@ -1,5 +1,7 @@
+import { existsSync, lstatSync, mkdirSync, readdirSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { testKernel } from '../kernel/testing';
+import { tempDir, testKernel } from '../kernel/testing';
 import { createSandbox, commandLine, proxyExports } from './sandbox';
 import { isRestrictingUbuntu, probeSandbox } from './status';
 import { fakeBackend, fakeProbe } from './testing';
@@ -208,6 +210,30 @@ describe('confine (L09 §5.10, R109 fail closed)', () => {
     confined.release();
     confined.release();
     expect(backend.released).toBe(1);
+  });
+
+  it('adv-m3 guardrails #25: a tampered overlay cache is rebuilt, never followed', async () => {
+    const dir = tempDir('koda-cache-');
+    try {
+      const cache = join(dir.path, 'cache');
+      const elsewhere = join(dir.path, 'elsewhere');
+      mkdirSync(join(cache, 'cargo'), { recursive: true });
+      mkdirSync(elsewhere);
+      symlinkSync(join(dir.path, 'missing'), join(cache, 'npm'));
+      symlinkSync(elsewhere, join(cache, 'cargo', 'bin'));
+      const { sandbox } = sandboxWith('linux');
+      await sandbox.probe();
+      const confined = await sandbox.confine({
+        ...request,
+        profile: { ...request.profile, cacheDir: cache },
+      });
+      confined.release();
+      expect(lstatSync(join(cache, 'npm')).isDirectory()).toBe(true);
+      expect(existsSync(join(cache, 'cargo', 'bin'))).toBe(false);
+      expect(readdirSync(elsewhere)).toEqual([]);
+    } finally {
+      dir.cleanup();
+    }
   });
 
   it('on macOS the proxy variables name the listener itself, at 127.0.0.1', () => {

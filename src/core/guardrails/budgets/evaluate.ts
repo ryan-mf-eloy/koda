@@ -77,6 +77,10 @@ export function evaluateCall(
   const run = inputs.runBudget;
   if (!run || !run.enabled) return { kind: 'ok', maxOutputTokens: wanted, clamped: false };
   const totals = inputs.spendOf(run);
+  // The run's unpriced tokens past `limit_tokens` have the effect of a crossed money limit for
+  // every next call, priced or not (§5.13 "Unpriced calls"; adv-m3 guardrails #25).
+  if (run.limitTokens !== null && totals.tokens >= run.limitTokens + inputs.extension.extraTokens)
+    return { kind: 'approval', budgetId: run.id };
   if (priced) {
     const limit = run.limitMicroUsd + inputs.extension.extraMicroUsd;
     const spent = spentIn(run.basis, totals);

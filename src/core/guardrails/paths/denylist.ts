@@ -99,10 +99,63 @@ const WIN32 = [
 
 const LINUX_DATA = ['.config/Koda', '.config/Koda Dev', '.config/koda-core'];
 
+/** Browser and password-manager profiles of snap and flatpak installs (adv-m3 guardrails #25). */
+const LINUX_SANDBOXED_APPS = [
+  'snap/chromium',
+  'snap/firefox',
+  'snap/brave',
+  'snap/bitwarden',
+  '.var/app/com.google.Chrome',
+  '.var/app/org.chromium.Chromium',
+  '.var/app/com.microsoft.Edge',
+  '.var/app/com.brave.Browser',
+  '.var/app/org.mozilla.firefox',
+  '.var/app/com.bitwarden.desktop',
+  '.var/app/com.onepassword.OnePassword',
+];
+
+/**
+ * Where the platform's configuration roots really are: `XDG_CONFIG_HOME` / `XDG_DATA_HOME` on
+ * Linux and macOS, a redirected `%APPDATA%` / `%LOCALAPPDATA%` on Windows. Each entry under the
+ * default root is also denied under the redirected one (adv-m3 guardrails #25).
+ */
+export interface DenyEnv {
+  XDG_CONFIG_HOME?: string | undefined;
+  XDG_DATA_HOME?: string | undefined;
+  APPDATA?: string | undefined;
+  LOCALAPPDATA?: string | undefined;
+}
+
+const REDIRECTS: readonly [keyof DenyEnv, string][] = [
+  ['XDG_CONFIG_HOME', '.config/'],
+  ['XDG_DATA_HOME', '.local/share/'],
+  ['APPDATA', 'AppData/Roaming/'],
+  ['LOCALAPPDATA', 'AppData/Local/'],
+];
+
+const isAbsolute = (path: string) => path.startsWith('/') || /^[A-Za-z]:[\\/]/.test(path);
+
+function redirected(entries: readonly string[], env: DenyEnv): string[] {
+  const out: string[] = [];
+  for (const [name, prefix] of REDIRECTS) {
+    const root = env[name]?.replace(/\\/g, '/').replace(/\/+$/, '');
+    if (!root || !isAbsolute(root)) continue;
+    for (const entry of entries) {
+      if (entry.startsWith(prefix)) out.push(`${root}/${entry.slice(prefix.length)}`);
+    }
+  }
+  return out;
+}
+
 const ABSOLUTE_POSIX = ['/etc/shadow', '/etc/sudoers'];
 
 /** Absolute (not yet realpathed) entries for a platform, plus Koda's own data directory. */
-export function builtInDenylist(home: string, platform: DenyPlatform, dataDir: string): string[] {
+export function builtInDenylist(
+  home: string,
+  platform: DenyPlatform,
+  dataDir: string,
+  env: DenyEnv = {},
+): string[] {
   const base = home.replace(/\\/g, '/').replace(/\/+$/, '');
   const fromHome = (rel: string) => `${base}/${rel}`;
   const shared = [...CREDENTIALS, ...AGENT_CLIS, ...HISTORIES, ...KODA_HOME];
@@ -111,8 +164,9 @@ export function builtInDenylist(home: string, platform: DenyPlatform, dataDir: s
       ? DARWIN
       : platform === 'win32'
         ? WIN32
-        : [...LINUX_BROWSERS, ...LINUX_DATA];
+        : [...LINUX_BROWSERS, ...LINUX_DATA, ...LINUX_SANDBOXED_APPS];
   const out = [...shared, ...specific].map(fromHome);
+  out.push(...redirected([...shared, ...specific], env));
   if (platform !== 'win32') out.push(...ABSOLUTE_POSIX);
   out.push(dataDir.replace(/\\/g, '/'));
   return [...new Set(out)];

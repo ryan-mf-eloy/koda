@@ -7,6 +7,7 @@ import {
   expandDenyEntries,
   realpathAll,
   type CoveredRows,
+  type DenyEnv,
   type DenyPlatform,
   type GuardrailsPolicy,
   type PolicyEnvironment,
@@ -184,6 +185,13 @@ export function machineDenylist(k: Kernel): () => string[] {
     platform: platformOf(),
     dataDir: k.config.dataDir,
     extra: () => stringList(k.settings.get('guardrails.denylistExtra')),
+    // Redirected configuration roots (adv-m3 guardrails #25).
+    env: {
+      XDG_CONFIG_HOME: process.env['XDG_CONFIG_HOME'],
+      XDG_DATA_HOME: process.env['XDG_DATA_HOME'],
+      APPDATA: process.env['APPDATA'],
+      LOCALAPPDATA: process.env['LOCALAPPDATA'],
+    },
   });
 }
 
@@ -198,8 +206,9 @@ export function denylistOf(input: {
   platform: DenyPlatform;
   dataDir: string;
   extra: () => string[];
+  env?: DenyEnv;
 }): () => string[] {
-  const builtIn = builtInDenylist(input.home, input.platform, input.dataDir);
+  const builtIn = builtInDenylist(input.home, input.platform, input.dataDir, input.env ?? {});
   // User entries are realpathed like the built-in ones (§5.9 step 3 compares realpaths): an
   // entry under a symlinked or short-named ancestor would otherwise never match.
   return () => [

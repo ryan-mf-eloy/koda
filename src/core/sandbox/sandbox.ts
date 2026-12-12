@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, symlinkSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readlinkSync, symlinkSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SandboxStatus } from '@koda/contracts/entities/guardrails';
@@ -107,9 +107,10 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
             : []),
         ],
       });
-      if (profile.cacheDir) prepareCache(profile.cacheDir, deps.context().home);
       let wrapped: string;
       try {
+        // Inside the try: a cache a confined command tampered with refuses the command.
+        if (profile.cacheDir) prepareCache(profile.cacheDir, deps.context().home);
         await deps.backend.initialize(profile.proxyPort, rgCommand);
         wrapped = await deps.backend.wrap({
           commandLine: commandLine(command, args, cwd, {
@@ -216,14 +217,35 @@ export function tempExports(profile: SandboxProfile): Record<string, string> {
   return dir ? { TMPDIR: dir, TMP: dir, TEMP: dir } : {};
 }
 
-/** Creates the overlay cache dirs and links `CARGO_HOME/bin` to the user's (§5.10). */
+/**
+ * Creates the overlay cache dirs and links `CARGO_HOME/bin` to the user's (§5.10). The cache is
+ * writable by confined commands and this runs unconfined, so nothing in it is followed: an entry
+ * that is not a real directory (a planted link, a file) is removed and made again, and the
+ * `bin` link is checked by `lstat` and replaced unless it is Koda's (adv-m3 guardrails #25).
+ */
 function prepareCache(cacheDir: string, home: string): void {
-  for (const dir of Object.values(cacheEnv(cacheDir))) {
+  const realDir = (dir: string) => {
+    const stat = lstatOrNull(dir);
+    if (stat && !stat.isDirectory()) unlinkSync(dir);
+    if (!stat || !stat.isDirectory()) mkdirSync(dir, { mode: 0o700 });
+  };
+  mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+  if (!lstatOrNull(cacheDir)?.isDirectory()) throw new Error('cache is not a directory');
+  for (const dir of [...Object.values(cacheEnv(cacheDir)), join(cacheDir, 'm2')]) {
     if (dir.startsWith('-D')) continue;
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    realDir(dir);
   }
-  mkdirSync(join(cacheDir, 'm2'), { recursive: true, mode: 0o700 });
   const userBin = join(home, '.cargo', 'bin');
   const link = join(cacheDir, 'cargo', 'bin');
-  if (existsSync(userBin) && !existsSync(link)) symlinkSync(userBin, link);
+  const current = lstatOrNull(link);
+  if (current && !(current.isSymbolicLink() && readlinkSync(link) === userBin)) unlinkSync(link);
+  if (existsSync(userBin) && !lstatOrNull(link)) symlinkSync(userBin, link);
+}
+
+function lstatOrNull(path: string) {
+  try {
+    return lstatSync(path);
+  } catch {
+    return null;
+  }
 }

@@ -10,7 +10,9 @@ import { components, inAny, isDenylisted, type ScopeRoots } from './scope';
  */
 
 export const MAX_PATH = 4_096;
-const DEVICE = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
+/** Win32 device names, `CONIN$`/`CONOUT$` and the superscript-digit ports included (#25). */
+const DEVICE =
+  /^(con|prn|aux|nul|conin\$|conout\$|clock\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])(\..*)?$/i;
 
 export type PathFlavour = 'posix' | 'win32';
 
