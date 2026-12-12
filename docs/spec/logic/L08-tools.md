@@ -524,7 +524,12 @@ the call ends per §4.1 once its executor has observed the abort — the pipelin
 (longer than the 3 s SIGKILL grace) before concluding, so the model's retry never overlaps the
 call; an executor still running after that stays tracked, and `run_again` waits for it (bounded by
 the call's timeout; still running → the user is asked again) and never runs other arguments than the
-call's `args_digest` (adv-m3 tools #10): process set → `cancelled` with `tool.terminated` and the output so far;
+call's `args_digest` (adv-m3 tools #10). It is also tracked by what it touches — each resolved path
+of a file tool and the tool's target (a shell's command line, a URL) — until it really settles: a
+later call of any step (the model's retry has a new step id) that would touch the same path or
+target waits for it before it starts, bounded by its own timeout, and if it is still running then
+fails `tool.timeout` with "an earlier call on the same target is still running" without running
+(adv-m3 round 2 tools #10). Process set → `cancelled` with `tool.terminated` and the output so far;
 remote-effect set → `unknown`; others → `failed` with `tool.timeout` and the output so far (plus the
 "may still be running remotely" notice for an `execute`-class call outside the process set).
 Background jobs: max 8 running per session and 32 per workspace (one more fails `tool.unavailable`

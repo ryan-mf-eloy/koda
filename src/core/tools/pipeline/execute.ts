@@ -42,28 +42,51 @@ export type ExecOutcome =
       untrusted: UntrustedMark | null;
     };
 
-/** Executors that have not settled yet, by step id (a call that outlived its abort). */
+/**
+ * Executors that have not settled yet (a call that outlived its abort), by step id and by what
+ * they touch: the paths of a file tool and the tool's target (a shell's command line, a URL), so
+ * a later call — the model's retry has a new step id — that would touch the same thing waits for
+ * the hung one instead of overlapping it (adv-m3 round 2 tools #10).
+ */
 export interface InFlight {
   /** Resolves when the step's executor has settled (at once when none is running). */
   settled(stepId: string): Promise<void>;
   running(stepId: string): boolean;
-  add(stepId: string, done: Promise<unknown>): void;
+  add(stepId: string, done: Promise<unknown>, keys?: readonly string[]): void;
+  /** Resolves when every executor touching any of `keys` has settled; `null` when none runs. */
+  touching(keys: readonly string[]): Promise<void> | null;
+}
+
+/** What a call touches, as `InFlight` keys: its resolved paths and its tool's target. */
+export function touchKeys(prepared: PreparedCall): string[] {
+  const keys = (prepared.facts.paths ?? []).map((p) => `path:${p.path}`);
+  if (prepared.target !== null) keys.push(`target:${prepared.spec.name}:${prepared.target}`);
+  return keys;
 }
 
 export function createInFlight(): InFlight {
-  const map = new Map<string, Promise<void>>();
+  const map = new Map<string, { settled: Promise<void>; keys: readonly string[] }>();
   return {
-    settled: (stepId) => map.get(stepId) ?? Promise.resolve(),
+    settled: (stepId) => map.get(stepId)?.settled ?? Promise.resolve(),
     running: (stepId) => map.has(stepId),
-    add(stepId, done) {
+    add(stepId, done, keys = []) {
       const settled = done.then(
         () => undefined,
         () => undefined,
       );
-      map.set(stepId, settled);
+      const entry = { settled, keys };
+      map.set(stepId, entry);
       void settled.then(() => {
-        if (map.get(stepId) === settled) map.delete(stepId);
+        if (map.get(stepId) === entry) map.delete(stepId);
       });
+    },
+    touching(keys) {
+      if (keys.length === 0) return null;
+      const wanted = new Set(keys);
+      const busy = [...map.values()].filter((e) => e.keys.some((k) => wanted.has(k)));
+      return busy.length === 0
+        ? null
+        : Promise.all(busy.map((e) => e.settled)).then(() => undefined);
     },
   };
 }
@@ -160,7 +183,7 @@ export async function executeCall(
       });
       const settled = await Promise.race([run.then(() => 'settled' as const), grace]);
       cancelGrace?.();
-      if (settled === 'grace') deps.inFlight?.add(call.stepId, run);
+      if (settled === 'grace') deps.inFlight?.add(call.stepId, run, touchKeys(prepared));
       return {
         kind: 'aborted',
         cause: cause ?? 'stop',

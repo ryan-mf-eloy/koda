@@ -21,7 +21,7 @@ import type { Registry } from '../registry/registry';
 import type { ResultStore } from '../result-store/result-store';
 import { event, readCall, setStatus, type CallRow } from './calls';
 import { conclude, markUnknown, type ConcludeDeps } from './conclude';
-import { createInFlight, executeCall } from './execute';
+import { createInFlight, executeCall, touchKeys } from './execute';
 import { asKodaError } from '../../kernel';
 import { prepareCall, type PreparedCall } from './prepare';
 import { recordDecision, recordFailed } from './record';
@@ -78,7 +78,6 @@ export interface Pipeline extends ToolPipeline {
   replayArgs(stepId: string): ReplayArgs;
 }
 
-
 export function createToolPipeline(deps: PipelineDeps): Pipeline {
   const replay = createReplayStore(deps);
   const cd: ConcludeDeps = { ...deps, replayable: (stepId) => replay.available(stepId) };
@@ -130,6 +129,13 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
         `Cancelled (${reason}).`,
       );
     }
+    // A hung executor of an earlier call on the same path or target (its abort grace over) is
+    // never overlapped: wait for it, bounded by this call's timeout, else fail (round 2 #10).
+    const busy = inFlight.touching(touchKeys(prepared));
+    if (busy && !(await settledWithin(busy, prepared.timeoutMs))) {
+      admitted?.();
+      return failBusy(call, prepared);
+    }
     const write = prepared.unknownSet
       ? deps.db.writeDurable.bind(deps.db)
       : deps.db.write.bind(deps.db);
@@ -148,6 +154,33 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     const outcome = await executeCall({ ...deps, inFlight }, call, prepared, scope, signal);
     deps.faults.hit('tool.beforeFinished');
     return conclude(cd, call, prepared, scope, outcome);
+  }
+
+  async function settledWithin(busy: Promise<void>, ms: number): Promise<boolean> {
+    let cancel: (() => void) | undefined;
+    const bound = new Promise<false>((resolve) => {
+      cancel = deps.clock.setTimer(ms, () => resolve(false));
+    });
+    const done = await Promise.race([busy.then(() => true as const), bound]);
+    cancel?.();
+    return done;
+  }
+
+  function failBusy(call: ToolCallRequest, prepared: PreparedCall): ToolCallOutcome {
+    const seconds = Math.round(prepared.timeoutMs / 1000);
+    const text = `Error tool.timeout: an earlier call on the same target is still running after ${seconds} s; this call did not run. Re-check its state before retrying.`;
+    deps.db.write((tx) => {
+      setStatus(deps.log, tx, call.stepId, 'failed', deps.clock.now(), {
+        error_code: 'tool.timeout',
+        result_preview: text,
+      });
+      event(deps.log, tx, call, 'tool.failed', {
+        stepId: call.stepId,
+        runId: call.runId,
+        errorCode: 'tool.timeout',
+      });
+    });
+    return { status: 'failed', modelResult: text, errorCode: 'tool.timeout' };
   }
 
   async function afterApproval(
