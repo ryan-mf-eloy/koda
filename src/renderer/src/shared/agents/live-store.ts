@@ -6,6 +6,13 @@ export interface AgentLive {
   mood: AgentMood;
   /** One line on the current activity. `undefined` keeps the stored line; `null` clears it. */
   activity?: string | null;
+  /** Runs working now (`agents.live`). `undefined`: the live feed did not say. */
+  workingCount?: number;
+  /**
+   * Share (0–1) of the context window in use, from the Core's snapshot (`agents.live`). `null`: the
+   * Core has no snapshot, so the figure is unknown. `undefined`: the live feed did not say.
+   */
+  contextUsage?: number | null;
 }
 
 interface AgentLiveState {
@@ -47,6 +54,39 @@ export function resolveAgentLive(agent: LiveSource, live: AgentLive | undefined)
 export function useAgentLive(agent: LiveSource) {
   const live = useAgentLiveStore((state) => state.live[agent.id]);
   return resolveAgentLive(agent, live);
+}
+
+/**
+ * The context-window share an agent screen shows: the live feed's when it has spoken (`null` is
+ * its answer "no snapshot", shown as unknown), else the stored view's, else unknown. Never a
+ * default 0 (AGENTS.md rule 12).
+ */
+export function resolveContextUsage(
+  stored: number | null | undefined,
+  live: AgentLive | undefined,
+): number | null {
+  if (live && live.contextUsage !== undefined) return live.contextUsage;
+  return stored ?? null;
+}
+
+/** The working count an agent screen shows: the live feed's when it has spoken, else the stored. */
+export function resolveWorkingCount(stored: number | undefined, live: AgentLive | undefined) {
+  return live?.workingCount ?? stored ?? 0;
+}
+
+/** Context share of an agent (0–1), or null while unknown. */
+export function useAgentContextUsage(agent: {
+  id: ID;
+  contextUsage?: number | null;
+}): number | null {
+  const live = useAgentLiveStore((state) => state.live[agent.id]);
+  return resolveContextUsage(agent.contextUsage, live);
+}
+
+/** How many runs of an agent are working now. */
+export function useAgentWorkingCount(agent: { id: ID; workingCount?: number }): number {
+  const live = useAgentLiveStore((state) => state.live[agent.id]);
+  return resolveWorkingCount(agent.workingCount, live);
 }
 
 /** Current mood only (cheaper selector for avatars). */

@@ -12,14 +12,19 @@ function isAgentLiveItem(item: unknown): item is AgentLiveItem {
 
 /**
  * Applies `agents.live` items to the live store (L30 §5.7, §5.9 row 28): the only writer of an
- * agent's live mood and activity line. The chat store never writes to it (L06 §9).
+ * agent's live mood, activity line, working count and context share. The chat store never writes to it (L06 §9).
  */
 export function applyAgentLiveItems(items: readonly unknown[]): void {
   for (const item of items) {
     if (!isAgentLiveItem(item)) continue;
     const store = useAgentLiveStore.getState();
     const view = toAgentLiveView(item, translateMessage);
-    store.setLive(view.agentId, { mood: view.mood, activity: view.activity });
+    store.setLive(view.agentId, {
+      mood: view.mood,
+      activity: view.activity,
+      workingCount: view.workingCount,
+      contextUsage: view.contextUsage,
+    });
   }
 }
 

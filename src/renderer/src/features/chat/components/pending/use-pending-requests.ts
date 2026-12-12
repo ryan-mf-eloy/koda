@@ -80,7 +80,8 @@ export function usePendingRequests(): PendingRequest[] {
         agentId: approval.agentId ? legacyEntityId(approval.agentId) : null,
       };
     });
-    const toBlock = (card: PendingApproval): PendingBlock => approvalBlock(card, t);
+    const toBlock = (card: PendingApproval): PendingBlock =>
+      approvalBlock(card, (key, params) => t(key, params ?? {}));
     return withApprovals(pendingRequests(messages, streamingId), cards, toBlock);
   }, [approvals.data, messages, streamingId, t, unsandboxed]);
 }

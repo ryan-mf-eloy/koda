@@ -48,7 +48,10 @@ export function DecisionBlock({
   const { t } = useBlocksT();
   const { t: tChat } = useTranslation('chat');
   // A block the Core projected for an approval carries message keys: translate them here.
-  const input = useMemo(() => localizeDecision(raw, tChat, translateMessage), [raw, tChat]);
+  const input = useMemo(
+    () => localizeDecision(raw, (key, params) => tChat(key, params ?? {}), translateMessage),
+    [raw, tChat],
+  );
   const [block, update] = useControlledBlock(input, onChange, Boolean(onAnswer));
   const [undoable, setUndoable] = useState(false);
   // The option chosen through the Core: shown as answered while held, sent or until the block
