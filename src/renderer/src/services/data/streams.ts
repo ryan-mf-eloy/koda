@@ -171,6 +171,13 @@ export class StreamRegistry {
     }
   }
 
+  /** After the first boot: open the streams subscribed while the connection was not ready. */
+  startPending(): void {
+    for (const stream of this.streams.values()) {
+      if (stream.handlers.size > 0 && !stream.ended && !stream.controller) this.start(stream);
+    }
+  }
+
   /** The link dropped: forget the server side (the iterators already failed). */
   dropAll(): void {
     for (const stream of this.streams.values()) this.stop(stream);

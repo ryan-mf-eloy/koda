@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { itemFrame } from './streams';
+import { describe, expect, it, vi } from 'vitest';
+import { itemFrame, type StreamFrame } from './streams';
+import { createHarness } from './test-harness';
 
 const cursor = { sessionId: 'ses_a', seq: 3 };
 
@@ -56,5 +57,25 @@ describe('M3 stream items as frames (L06 §3.3, L10 §3.3, L22 §3.2)', () => {
   it('passes L01 frames of the other streams through unchanged', () => {
     const frame = { type: 'heartbeat', at: 'now' };
     expect(itemFrame('jobs.watch', frame, null)).toBe(frame);
+  });
+});
+
+describe('streams subscribed before the first boot (L30 §5.7)', () => {
+  it('open once the Core is ready', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = createHarness({ target: 'web', params: 'live=on', closed: true });
+      const frames: StreamFrame[] = [];
+      h.layer.subscribeStream('agents.live', {}, (frame) => {
+        frames.push(frame);
+      });
+      h.transport.open(h.client, 1);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(h.callsTo('agents.live')).toHaveLength(1);
+      expect(frames.some((frame) => frame.type === 'items')).toBe(true);
+      h.core.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

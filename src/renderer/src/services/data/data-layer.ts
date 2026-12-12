@@ -171,6 +171,8 @@ export class DataLayer {
     this.booted = true;
     this.connection.setState('ready');
     this.openFeed();
+    // Streams a screen subscribed before the first boot finished start now (L30 §5.7).
+    this.streams.startPending();
     this.cache.recheckAvailability();
   }
 
