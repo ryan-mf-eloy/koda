@@ -20,8 +20,10 @@ export interface ShellDeps {
   redactor: SecretRedactor;
   /** L03 §5.5 `agent-shell` row; throws `env.secret_name` for a secret-looking user variable. */
   childEnv(ctx: ToolCtx, userVars: Readonly<Record<string, string>>): Record<string, string>;
-  /** `/bin/bash`, or `/bin/sh` where bash is absent. */
+  /** `/bin/bash`, or `/bin/sh` where bash is absent; `pwsh` or `powershell.exe` on Windows. */
   shellPath: string;
+  /** The flags before the command line: `-c` (default), on Windows `-NoProfile -NonInteractive -Command`. */
+  shellArgs?: readonly string[];
 }
 
 export const SHELL_TERM = 'xterm-256color';
@@ -58,7 +60,13 @@ async function prepare(deps: ShellDeps, input: Input, ctx: ToolCtx) {
   if (sandbox === 'unavailable') {
     throw new KodaError('guardrail.denied', { params: { reason: 'sandbox_unavailable' } });
   }
-  return { env, cwd, sandboxed: sandbox === 'active', argv: [deps.shellPath, '-c', input.command] };
+  const flags = deps.shellArgs ?? ['-c'];
+  return {
+    env,
+    cwd,
+    sandboxed: sandbox === 'active',
+    argv: [deps.shellPath, ...flags, input.command],
+  };
 }
 
 async function foreground(deps: ShellDeps, input: Input, ctx: ToolCtx) {
