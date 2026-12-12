@@ -176,6 +176,53 @@ describe('rewind (L06 §5.6, §5.13)', () => {
   });
 });
 
+describe('deep links (L06 §5.18)', () => {
+  it('L06 AC 46: ?session= and ?message= deep links resolve through messages.list { sessionId } and messages.around', () => {
+    const first = reply('one');
+    reply('two');
+    const before = service.sessionsList(conversationId).at(-1)?.id ?? '';
+    service.clear(conversationId, 'local-desktop');
+    const third = reply('three');
+    // The active session's range no longer holds the cleared messages …
+    const active = service.messagesList({ conversationId, limit: 50 }).items.map((m) => m.id);
+    expect(active).not.toContain(first.messageId);
+    expect(active).toContain(third.messageId);
+    // … `?session=` reads the predecessor by id …
+    const old = service.messagesList({ conversationId, sessionId: before, limit: 50 });
+    expect(old.items.map((m) => m.id)).toContain(first.messageId);
+    expect(old.items.map((m) => m.id)).not.toContain(third.messageId);
+    // … and `?message=` centres any message, in whichever session it lives.
+    const around = service.messagesAround({
+      conversationId,
+      messageId: first.agentMessageId,
+      before: 1,
+      after: 1,
+    });
+    expect(around.items.map((m) => m.id)).toEqual([
+      first.messageId,
+      first.agentMessageId,
+      expect.any(String),
+    ]);
+    expect(() =>
+      service.messagesAround({
+        conversationId,
+        messageId: 'msg_01JM0CK0000000000000000099',
+        before: 1,
+        after: 1,
+      }),
+    ).toThrow(expect.objectContaining({ code: 'message.not_found' }));
+    // Hidden conversations stay out of the list unless asked for (the list half, conversations.test.ts).
+    const hidden = h.extraConversation(agentId);
+    h.db.write((tx) =>
+      tx.conn.prepare('update conversations set hidden = 1 where id = ?').run(hidden),
+    );
+    const ids = (includeHidden: boolean) =>
+      h.conversations.list({ limit: 50, includeHidden }, 'local-desktop').items.map((c) => c.id);
+    expect(ids(false)).not.toContain(hidden);
+    expect(ids(true)).toContain(hidden);
+  });
+});
+
 describe('conversation side effects (L06 §3.2, §5.10)', () => {
   it('L06 AC 26: markRead from one client clears the count for all; markUnread sets it before the latest agent message', () => {
     reply('one');
