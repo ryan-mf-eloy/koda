@@ -125,7 +125,13 @@ export function commandLine(
   return `${exportLine}cd ${shellQuote(cwd)} && exec ${argv}`;
 }
 
-/** The proxy variables of one command (L09 §5.11): its token in the userinfo. */
+/**
+ * The proxy variables of one command (L09 §5.11): its token in the userinfo. On Linux they name
+ * the bridge inside the network namespace (the library's relay serves IPv6 and IPv4 there). On
+ * macOS they name Koda's listener itself, which binds 127.0.0.1 only: the address is spelled out,
+ * so a client to which `localhost` is `::1` first still reaches it; the Seatbelt profile's
+ * `(remote ip "localhost:<port>")` admits 127.0.0.1 (library 0.0.83, macos-sandbox-utils).
+ */
 export function proxyExports(
   profile: SandboxProfile,
   platform: NodeJS.Platform,
@@ -136,8 +142,9 @@ export function proxyExports(
   const httpPort = linux ? LINUX_HTTP_PORT : profile.proxyPort;
   const socksPort = linux ? LINUX_SOCKS_PORT : profile.proxyPort;
   const auth = `${url.username}:${url.password}@`;
-  const http = `http://${auth}localhost:${httpPort}`;
-  const socks = `socks5h://${auth}localhost:${socksPort}`;
+  const host = linux ? 'localhost' : '127.0.0.1';
+  const http = `http://${auth}${host}:${httpPort}`;
+  const socks = `socks5h://${auth}${host}:${socksPort}`;
   return {
     HTTP_PROXY: http,
     HTTPS_PROXY: http,

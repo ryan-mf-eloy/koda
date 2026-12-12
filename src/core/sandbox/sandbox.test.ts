@@ -157,10 +157,10 @@ describe('confine (L09 §5.10, R109 fail closed)', () => {
     expect(backend.released).toBe(1);
   });
 
-  it('on macOS the proxy variables name the listener port itself', () => {
+  it('on macOS the proxy variables name the listener itself, at 127.0.0.1', () => {
     const exports = proxyExports(request.profile, 'darwin');
-    expect(exports['http_proxy']).toBe('http://koda:TOKEN123@localhost:4100');
-    expect(exports['all_proxy']).toBe('socks5h://koda:TOKEN123@localhost:4100');
+    expect(exports['http_proxy']).toBe('http://koda:TOKEN123@127.0.0.1:4100');
+    expect(exports['all_proxy']).toBe('socks5h://koda:TOKEN123@127.0.0.1:4100');
     expect(proxyExports({ ...request.profile, proxyUrl: null }, 'darwin')).toEqual({});
   });
 

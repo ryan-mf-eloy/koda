@@ -27,13 +27,15 @@ import { shellTaintOf, type SandboxedProcess, type SandboxScope } from './sandbo
 import type { Kernel } from './types';
 
 /**
- * M3 P2, `[linux-ci]`: T's `shell` tool through T's `LocalWorkspace`, P's composed spawner (scope
- * profile, per-command egress listener), the real sandbox (bubblewrap + socat through the
- * library), P's egress proxy deciding with G's real host lists and raising G's real taint.
- * Skipped where the probe does not report `active` (no bwrap or socat, restricted namespaces).
+ * M3 P2, `[linux-ci]` and `[macos-ci]`: T's `shell` tool through T's `LocalWorkspace`, P's
+ * composed spawner (scope profile, per-command egress listener), the real sandbox (bubblewrap +
+ * socat on Linux, Seatbelt on macOS, through the library), P's egress proxy deciding with G's real
+ * host lists and raising G's real taint. Skipped where the probe does not report `active` (no bwrap
+ * or socat, restricted namespaces, no sandbox-exec), and on Windows (no sandbox, §5.10).
  */
 
-const linux = process.platform === 'linux';
+const platform = process.platform;
+const supported = platform === 'linux' || platform === 'darwin';
 const REGISTRY = 'registry.koda.test';
 let t: MigratedTestDb;
 let area: ProcessesArea;
@@ -50,7 +52,7 @@ let current: { runId: string; sessionId: string; agentId: string };
 let tokens = 0;
 
 beforeAll(async () => {
-  if (!linux) return;
+  if (!supported) return;
   t = migratedTestDb();
   const root = realpathSync(t.dir);
   home = join(root, 'home');
@@ -72,7 +74,7 @@ beforeAll(async () => {
   const dataDir = join(root, 'data');
   const events = createEventStore({ db: t.db, clock: t.clock, ids: t.ids });
   const settings = createSettingsRepository({ db: t.db, feed: t.feed, clock: t.clock });
-  const denylist = builtInDenylist(home, 'linux', dataDir);
+  const denylist = builtInDenylist(home, platform === 'darwin' ? 'darwin' : 'linux', dataDir);
   policy = createGuardrailsPolicy({
     db: t.db,
     feed: t.feed,
@@ -115,7 +117,7 @@ beforeAll(async () => {
     ids: t.ids,
     logger: t.logger,
     facts: { bootId: 'boot-p2' },
-    ports: { runtime: { platform: 'linux' } },
+    ports: { runtime: { platform } },
     config: { safeMode: true, dataDir },
     opened: { layout: { root: dataDir } },
   } as unknown as Kernel;
@@ -163,7 +165,7 @@ beforeAll(async () => {
     },
     dataDir,
     env: { PATH: process.env['PATH'] ?? '/usr/bin:/bin', HOME: home, LANG: 'C.UTF-8' },
-    platform: 'linux',
+    platform,
     shellPath: '/bin/bash',
   });
   const spec = tools.registry.spec('shell');
@@ -221,7 +223,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-  if (!linux) return;
+  if (!supported) return;
   await area.close();
   if (active) await createSrtBackend().reset();
   await new Promise<void>((resolve) => registry.close(() => resolve()));
@@ -230,7 +232,7 @@ afterAll(async () => {
 
 const exitOf = (text: string) => /\[exit code: (\S+)\]$/.exec(text.trim())?.[1];
 
-describe.skipIf(!linux)('sandboxed shell through the composed spawner (M3 P2)', () => {
+describe.skipIf(!supported)('sandboxed shell through the composed spawner (M3 P2)', () => {
   it('L09 AC 26: cat ~/.ssh/id_ed25519 and cat ~/other-repo/README.md are denied by the sandbox', async (ctx) => {
     if (!active) ctx.skip();
     current = seedRun();
