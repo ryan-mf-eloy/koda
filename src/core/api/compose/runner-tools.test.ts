@@ -54,7 +54,7 @@ afterAll(() => {
 });
 
 let agents = 0;
-function form(model: { providerId: string; modelId: string }, mode: PermissionMode): CreationForm {
+function form_(model: { providerId: string; modelId: string }, mode: PermissionMode): CreationForm {
   agents += 1;
   return {
     templateId: null,
@@ -116,7 +116,7 @@ async function core() {
 async function open(script: FakeScriptInput, mode: PermissionMode = 'ask'): Promise<Harness> {
   const { t, client, model } = await core();
   await client.test.fakeModel.load({ connectionId: model.providerId, script });
-  const agent = (await client.agents.create({ form: form(model, mode) })).value;
+  const agent = (await client.agents.create({ form: form_(model, mode) })).value;
   const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
   const c = t.core;
   const outputDir = c.db.conn

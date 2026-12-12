@@ -211,7 +211,54 @@ function responsesReply(r: RecordedRequest): FakeReply {
   };
 }
 
+/**
+ * Anthropic `POST /v1/messages` with `stream: true` (L07 AC 25): the SSE event sequence of the
+ * Messages API (`message_start`, a text block, `message_delta` with the usage, `message_stop`),
+ * as `@ai-sdk/anthropic` parses it.
+ */
+function anthropicMessageStream(model: string): FakeReply {
+  const event = (name: string, data: unknown) =>
+    `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
+  return {
+    status: 200,
+    headers: { 'content-type': 'text/event-stream' },
+    chunks: [
+      event('message_start', {
+        type: 'message_start',
+        message: {
+          id: 'msg_fake',
+          type: 'message',
+          role: 'assistant',
+          model,
+          content: [],
+          stop_reason: null,
+          stop_sequence: null,
+          usage: { input_tokens: 5, output_tokens: 1 },
+        },
+      }),
+      event('content_block_start', {
+        type: 'content_block_start',
+        index: 0,
+        content_block: { type: 'text', text: '' },
+      }),
+      event('content_block_delta', {
+        type: 'content_block_delta',
+        index: 0,
+        delta: { type: 'text_delta', text: 'ok' },
+      }),
+      event('content_block_stop', { type: 'content_block_stop', index: 0 }),
+      event('message_delta', {
+        type: 'message_delta',
+        delta: { stop_reason: 'end_turn', stop_sequence: null },
+        usage: { output_tokens: 1 },
+      }),
+      event('message_stop', { type: 'message_stop' }),
+    ],
+  };
+}
+
 function anthropicMessage(r: RecordedRequest): FakeReply {
+  if (bodyOf(r)['stream'] === true) return anthropicMessageStream(modelOf(r));
   return {
     status: 200,
     json: {
