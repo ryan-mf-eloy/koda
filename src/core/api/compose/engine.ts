@@ -6,7 +6,7 @@ import {
   type ModelCheck,
 } from '../../engine';
 import { createInbox } from '../../inbox';
-import { createSearch } from '../../search';
+import { createSearch, type SearchSource } from '../../search';
 import type { Storage } from '../../storage';
 import type { Kernel } from './types';
 
@@ -54,7 +54,10 @@ export function buildConversations(
  * Step 6 of the M1 breakdown §2.5 (L25 M1): quick search over the agents and conversations
  * sources (both registered before `start`), and the inbox shell.
  */
-export function buildSearch(k: Kernel, deps: { agents: Agents; engine: ConversationsModule }) {
+export function buildSearch(
+  k: Kernel,
+  deps: { agents: Agents; engine: ConversationsModule; messages?: SearchSource },
+) {
   const search = createSearch({
     db: k.db,
     feed: k.feed,
@@ -74,6 +77,8 @@ export function buildSearch(k: Kernel, deps: { agents: Agents; engine: Conversat
     entityIds: () => agentDocs.entityIds(),
   });
   search.register(deps.engine.searchSource);
+  // M3 (S2): L06 §5.19 message documents, reached through their conversation's feed rows.
+  if (deps.messages) search.register(deps.messages);
   search.start();
   // L01 §5.3: search indexing runs in safe mode; the inbox wake timer is not armed.
   const inbox = createInbox({

@@ -269,11 +269,20 @@ function compose(
     killSwitch: m3.safety.killSwitch,
     taint: m3.guardrails.policy.taint,
     messageFits: messageFitsOf(k, context, providersLate),
+    messageIndex: {
+      matches: (conversationId, q, limit) =>
+        searchLate.get().messageMatches(conversationId, q, limit),
+    },
+    storage,
   });
   engineRunsLate.set(engineRuns.runs);
   recoverAgents(k, agents);
   m3.toolInputs.sessionLog.set(sessionLogSink(engineRunsLate));
-  const { search, inbox } = buildSearch(k, { agents, engine });
+  const { search, inbox } = buildSearch(k, {
+    agents,
+    engine,
+    messages: engineRuns.runs.messageSearch,
+  });
   searchLate.set(search);
   bootStorage(k, storage);
   // Background work once every port is wired (L01 §5.3): no catalogue refresh timer and no

@@ -1,17 +1,22 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { EffortLevelSchema } from '@koda/contracts/entities/common';
 import type { Agents } from '../../agents';
 import {
   createEngineRuns,
+  localRewindFiles,
   type ConversationsModule,
   type EngineRuns,
+  type MessageIndex,
   type ModelCheck,
   type RunAgent,
   type TaintSeed,
 } from '../../engine';
 import type { SettingsService } from '../../settings';
+import type { Storage } from '../../storage';
 import type { SessionsFacade } from '../routes/sessions';
+import { machineDenylist } from './guardrails';
 import type { Kernel } from './types';
 
 /** Default `provider_connections.max_concurrent_runs` when a row has none (L06 §5.4). */
@@ -36,6 +41,10 @@ export function buildEngineRuns(
     taint: TaintSeed;
     /** X's `sessions.send` size check (L07 AC 26). */
     messageFits: (text: string, agent: RunAgent) => void;
+    /** L25's message index for `messages.search` (S2), read late: search is built after S. */
+    messageIndex?: MessageIndex;
+    /** L02 blobs: the preimages a rewind restores (S2). */
+    storage?: Storage;
   },
 ): { runs: EngineRuns; facade: SessionsFacade } {
   const agentRow = k.db.conn.prepare('select task_limit, effort from agents where id = ?');
@@ -92,6 +101,7 @@ export function buildEngineRuns(
     killSwitch: deps.killSwitch,
     taint: deps.taint,
     messageFits: deps.messageFits,
+    ...(deps.messageIndex ? { messageIndex: deps.messageIndex } : {}),
     limits: {
       maxConcurrentRuns: (id) =>
         (connectionRow.get(id) as number | null | undefined) ?? DEFAULT_CONNECTION_LIMIT,
@@ -106,9 +116,33 @@ export function buildEngineRuns(
       },
     },
     ...(deps.modelCheck ? { models: deps.modelCheck } : {}),
+    ...(deps.storage ? { rewindFiles: rewindFilesOf(k, deps.storage) } : {}),
     readConversation: (id) => deps.engine.service.get(id),
   });
   deps.engine.attachRuns(runs.conversationRuns);
   if (!k.config.safeMode) runs.scheduler.start();
   return { runs, facade: runs.service };
+}
+
+/**
+ * S2 (L06 §5.13): preimage restore through a `LocalWorkspace` per path (G's machine denylist,
+ * `.git` refused, handle re-checks), the run's created files moved to `<data dir>/trash`, the
+ * preimages read from L02's blob files (their content address is checked before any write).
+ */
+function rewindFilesOf(k: Kernel, storage: Storage) {
+  return localRewindFiles({
+    clock: k.clock,
+    token: () => randomBytes(4).toString('hex'),
+    trashDir: join(k.opened.layout.root, 'trash'),
+    denylist: machineDenylist(k),
+    caseInsensitive: process.platform !== 'linux',
+    async readBlob(blobId) {
+      if (!storage.blobs.info(blobId)) return null;
+      try {
+        return await readFile(storage.blobs.pathOf(blobId));
+      } catch {
+        return null;
+      }
+    },
+  });
 }
