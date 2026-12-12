@@ -61,6 +61,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
   toolLog: ReturnType<typeof toolSessionLog>;
   /** The run's open agent message (U's blocks go there). */
   messageOf(runId: string): string | null;
+  catchUp(runId: string): void;
   close(): void;
 } {
   const { ctx, transitions, writer, ports } = deps;
@@ -74,6 +75,44 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     (ctx.db.conn.prepare('select status from runs where id = ?').pluck().get(runId) as
       string | undefined) ?? 'cancelled';
   const toolLog = toolSessionLog(ctx, (runId) => runs.get(runId)?.messageId ?? null);
+  const approvalAnswer = ctx.db.conn.prepare('select state, answer from approvals where id = ?');
+  /** The run's own approval was answered with its grant (`continue`, `extend`). */
+  const grantedBy = (approvalId: string) => {
+    const row = approvalAnswer.get(approvalId) as
+      { state: string; answer: string | null } | undefined;
+    return row?.state === 'answered' && (row.answer === 'continue' || row.answer === 'extend');
+  };
+  /** The run's last `limit` approval, if answered `continue` and not yet used by a model step. */
+  const lastLimit = ctx.db.conn.prepare(
+    `select a.state, a.answer, e.seq from approvals a
+       join session_events e on e.run_id = a.run_id and e.type = 'approval.requested'
+                            and json_extract(e.payload, '$.approvalId') = a.id
+      where a.run_id = ? and a.kind = 'limit' order by e.seq desc limit 1`,
+  );
+  const stepAfter = ctx.db.conn
+    .prepare(
+      "select 1 from session_events where run_id = ? and type = 'step.started' and seq > ? limit 1",
+    )
+    .pluck();
+  const unusedContinue = (runId: string) => {
+    const last = lastLimit.get(runId) as
+      { state: string; answer: string | null; seq: number } | undefined;
+    if (last?.state !== 'answered' || last.answer !== 'continue') return false;
+    return stepAfter.get(runId, last.seq) === undefined;
+  };
+  /** A request of the run opened before its last steer and still open (rows 16, 16a). */
+  const openBeforeSteer = ctx.db.conn
+    .prepare(
+      `select 1 from session_events e
+        where e.run_id = ? and e.seq < ?
+          and ((e.type = 'approval.requested' and exists (select 1 from approvals a
+                  where a.id = json_extract(e.payload, '$.approvalId') and a.state = 'pending'
+                    and a.blocking = 1))
+            or (e.type = 'input.requested' and exists (select 1 from agent_inputs i
+                  where i.id = json_extract(e.payload, '$.requestId') and i.state = 'pending')))
+        limit 1`,
+    )
+    .pluck();
 
   const facts = (row: RunRow): RunFacts => {
     const agent = ports.agents.forRun({ agentId: row.agent_id, modelId: row.model_id });
@@ -91,40 +130,52 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     };
   };
 
+  /**
+   * Rows 16, 16a: the steer closes the run's open requests, unless an `outcome_unknown` approval
+   * is pending (16a): then nothing is superseded and the run's agent inputs stay open too.
+   */
+  const supersedeRequests = (runId: string) => {
+    const status = statusOf(runId);
+    if (status !== 'running' && status !== 'waiting_approval' && status !== 'waiting_input') return;
+    ctx.db.write((tx) => {
+      if (ports.approvals.supersede(runId, tx).steerWaits) return;
+      ports.approvals.cancelInputs(runId, tx);
+    });
+  };
+
   /** Steer (L06 §5.5): cut the stream, or close the run's open requests (rows 16, 16a). */
   const onSteer = (runId: string) => {
     const st = runs.get(runId);
     if (!st) return;
     st.steered = true;
     st.stepCtl?.abort('steer');
-    const status = statusOf(runId);
-    if (status === 'running' || status === 'waiting_approval' || status === 'waiting_input') {
-      ctx.db.write((tx) => {
-        ports.approvals.supersede(runId, tx);
-        ports.approvals.cancelInputs(runId, tx);
-      });
-    }
+    supersedeRequests(runId);
   };
 
-  /** Raises the run's own approval and waits for its answer; true when the run runs again. */
+  /**
+   * Raises the run's own approval and waits for its answer. `granted`: answered `continue` or
+   * `extend`; `denied`: back in `running` without that answer (a steer superseded it, row 16:
+   * "superseded = deny"); `left`: the run left `running` (stop, pause, hold, quit).
+   */
   async function park(
     st: Driving,
     run: RunFacts,
     kind: 'limit' | 'budget',
     event: 'limit_reached' | 'budget_run',
-  ): Promise<boolean> {
-    ctx.db.write((tx) => {
-      ports.approvals.raise(
+  ): Promise<'granted' | 'denied' | 'left'> {
+    const approvalId = ctx.db.write((tx) => {
+      const raised = ports.approvals.raise(
         { kind, runId: run.runId, details: NO_DETAILS, messageId: st.messageId },
         tx,
       );
       transitions.apply(run.runId, event, 'system', {}, tx);
+      return raised.approvalId;
     });
     ports.limits.leaveRunning(run.runId);
     const state = await watch.settled(run.runId, st.ctl.signal);
-    if (state !== 'running') return false;
+    if (state !== 'running') return 'left';
     ports.limits.enterRunning(run.runId);
-    return true;
+    return grantedBy(approvalId) ? 'granted' : 'denied';
   }
 
   /**
@@ -158,15 +209,23 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     return true;
   }
 
-  /** A's limits before a step: true to go on (the run may have waited on a `limit` approval). */
-  async function limitsAllow(st: Driving, run: RunFacts, verdict: LimitVerdict) {
-    if (verdict.kind === 'ok' || verdict.kind === 'repeated_call') return true;
+  /**
+   * A's limits before a step (the run may wait on a `limit` approval): `go`, `again` (a steer
+   * superseded the approval: no grant, the limit is evaluated again at the next step, row 16) or
+   * `stop` (the run left `running`).
+   */
+  async function limitsAllow(
+    st: Driving,
+    run: RunFacts,
+    verdict: LimitVerdict,
+  ): Promise<'go' | 'again' | 'stop'> {
+    if (verdict.kind === 'ok' || verdict.kind === 'repeated_call') return 'go';
     if (verdict.kind === 'loop_detected') {
       throw new KodaError('limit.reached', { params: { limit: 'loop_detected' } });
     }
-    const resumed = await park(st, run, 'limit', 'limit_reached');
-    if (resumed) ports.limits.continued(run.runId, verdict.limit);
-    return resumed;
+    const parked = await park(st, run, 'limit', 'limit_reached');
+    if (parked === 'granted') ports.limits.continued(run.runId, verdict.limit);
+    return parked === 'granted' ? 'go' : parked === 'denied' ? 'again' : 'stop';
   }
 
   const newMessage = (st: Driving, run: RunFacts) => {
@@ -207,7 +266,9 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         finishMessage(st, 'steered');
         newMessage(st, run);
       }
-      if (!(await limitsAllow(st, run, ports.limits.step(run.runId)))) {
+      const allowed = await limitsAllow(st, run, ports.limits.step(run.runId));
+      if (allowed === 'again') continue;
+      if (allowed === 'stop') {
         finishMessage(st, statusOf(run.runId) === 'cancelled' ? 'stopped' : 'complete');
         return;
       }
@@ -224,7 +285,8 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
             transitions.apply(run.runId, 'budget_hold', 'system');
             return false;
           }
-          return park(st, run, 'budget', 'budget_run');
+          // Superseded by a steer = deny (row 16): no call now; the next step asks again.
+          return (await park(st, run, 'budget', 'budget_run')) === 'granted';
         },
       });
       st.stepCtl = null;
@@ -283,20 +345,38 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     transitions.apply(runId, 'error', 'system', { errorCode: failure.code });
   }
 
+  /**
+   * A run driven afresh (a dispatch, or an answer or steer that returned it to `running` while no
+   * driver waited on it: a pause, a restart): a `continue` the user gave its `limit` approval
+   * meanwhile is granted (row 9), and a steer that arrived meanwhile closes the requests it
+   * supersedes (rows 16, 16a).
+   */
+  function catchUp(runId: string, limits: boolean) {
+    if (limits && unusedContinue(runId)) {
+      ports.limits.continued(runId, 'steps');
+    }
+    const steer = watch.lastSteer(runId);
+    if (steer > 0 && openBeforeSteer.get(runId, steer) !== undefined) supersedeRequests(runId);
+  }
+
   async function drive(runId: string, st: Driving) {
     const row = readRun.get(runId) as RunRow | undefined;
     if (!row || row.status !== 'running') return;
-    const run = facts(row);
-    const agent = ports.agents.forRun({ agentId: row.agent_id, modelId: row.model_id });
-    ports.limits.begin(runId, {
-      maxSteps: agent.maxSteps,
-      maxRunMinutes: agent.maxRunMinutes,
-      unattended: run.unattended,
-      steps: row.steps_count,
-    });
-    ports.limits.enterRunning(runId);
-    const offSteer = watch.steers(runId, () => onSteer(runId));
+    let offSteer = () => undefined as void;
     try {
+      // Inside the try (adv-m3 engine #12): a failure here fails the run instead of leaving it
+      // `running` with no driver.
+      const run = facts(row);
+      const agent = ports.agents.forRun({ agentId: row.agent_id, modelId: row.model_id });
+      ports.limits.begin(runId, {
+        maxSteps: agent.maxSteps,
+        maxRunMinutes: agent.maxRunMinutes,
+        unattended: run.unattended,
+        steps: row.steps_count,
+      });
+      ports.limits.enterRunning(runId);
+      offSteer = watch.steers(runId, () => onSteer(runId));
+      catchUp(runId, true);
       await loop(st, run);
     } catch (error) {
       // A Core that closed under the run (quit, test teardown) has no database to record it in:
@@ -342,6 +422,10 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       for (const runId of [...runs.keys()]) driver.abort(runId, reason);
     },
     driving: () => [...runs.keys()],
+    /** Rows 16, 16a for a run no driver watched when it was steered (the wrapper calls it). */
+    catchUp: (runId: string) => {
+      if (!runs.has(runId)) catchUp(runId, false);
+    },
     async quit() {
       const ids = [...runs.keys()];
       const pending = ids.map((id) => runs.get(id)?.done);

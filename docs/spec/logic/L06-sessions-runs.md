@@ -540,6 +540,19 @@ answer always resumes it; expiry, pause and mid-run holds interrupt the turn
 the next dispatch starts a new turn on the same CLI session with a fixed notice in
 `TurnInput.preamble`.
 
+**Who drives a run that returns to `running`** (adv-m3 engine #2, #6). Rows 2 and 4 are the
+scheduler's, which starts the driver. Rows 9, 12b and 16 (an answer, an input expiry, a steer) can
+reach a native run no driver waits on any more: it was paused and resumed (rows 18, 20), or the
+Core restarted while it waited on an approval that has no step (`limit`, `budget`, `egress`). The
+transition therefore starts the driver after its commit; starting a run already driven is a no-op.
+A driver that starts a run afresh first applies what happened while nobody drove it: a `continue`
+answer to the run's last `limit` approval that no model step has used yet grants the next batch,
+and a steer newer than a still-open request closes it as `superseded` (row 16; row 16a keeps it).
+"Superseded = deny" holds for the run's own approvals too: a steer during a `limit` or `budget`
+approval grants nothing, and the limit or budget is evaluated again before the next model call.
+Row 20's guard "the request is still open" is a pending blocking approval or a pending agent input
+of the run.
+
 ### 4.2 Hold reasons
 
 The canonical list is L00 §5.1. Each reason, who owns the condition, when it is set, from which

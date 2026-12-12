@@ -6,7 +6,14 @@ import type { WriteTx } from '../../db';
 import { activeSession } from '../sessions/sessions';
 import type { EngineCtx } from './context';
 import type { RunTransitions } from './ports';
-import { NON_TERMINAL_SQL, TERMINAL, requireRun, toRunView, type RunRow } from './rows';
+import {
+  NON_TERMINAL_SQL,
+  TERMINAL,
+  hasOpenRequest,
+  requireRun,
+  toRunView,
+  type RunRow,
+} from './rows';
 
 /**
  * Run commands of L06 §3.2: stop (with the run's descendants, §5.5, criterion 44), pause, resume,
@@ -97,7 +104,8 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
 
     resume(runId: string, principal: Principal): Committed<RunView> {
       return ctx.db.write((tx) => {
-        transitions.apply(runId, 'resume', principal, {}, tx);
+        // Row 20 returns to the wait only while its request is still open.
+        transitions.apply(runId, 'resume', principal, { requestOpen: hasOpenRequest(tx, runId) }, tx);
         return { value: view(tx, runId), changeSeq: ctx.feed.head() };
       });
     },

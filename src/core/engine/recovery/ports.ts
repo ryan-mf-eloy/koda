@@ -78,6 +78,8 @@ export interface DriverHandle {
   abort(runId: string, reason: 'stop' | 'kill' | 'quit'): void;
   driving(): readonly string[];
   quit(): Promise<void>;
+  /** Rows 16, 16a: a steer that arrived while no driver watched the run closes its requests. */
+  catchUp?(runId: string): void;
 }
 
 /** L26 `runs.autoResume` and A's kill switch, read at boot. */

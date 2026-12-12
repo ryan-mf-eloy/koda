@@ -121,7 +121,10 @@ function boot(clockStart?: number) {
   return { t, client: createInProcessClient(t.core) };
 }
 
-function form(model: { providerId: string; modelId: string }): CreationForm {
+function form(
+  model: { providerId: string; modelId: string },
+  mode: 'ask' | 'full-access' = 'ask',
+): CreationForm {
   return {
     templateId: null,
     name: 'Vera',
@@ -137,7 +140,7 @@ function form(model: { providerId: string; modelId: string }): CreationForm {
     disabledSkills: [],
     knowledge: [],
     permissions: {
-      mode: 'ask',
+      mode,
       canSendMessages: true,
       canSpendMoney: false,
       canDeleteFiles: true,
@@ -147,13 +150,13 @@ function form(model: { providerId: string; modelId: string }): CreationForm {
   } as CreationForm;
 }
 
-async function setup() {
+async function setup(mode: 'ask' | 'full-access' = 'ask') {
   home = tempDir('koda-recovery-home-');
   data = tempDir('koda-recovery-data-');
   const first = boot();
   await first.client.vault.setup({ method: 'passphrase', passphrase: PASS });
   const model = await connectFakeOllama(first.client, server.url);
-  const agent = (await first.client.agents.create({ form: form(model) })).value;
+  const agent = (await first.client.agents.create({ form: form(model, mode) })).value;
   const dm = (await first.client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
   return { first, agentId: agent.id, conversationId: dm.id };
 }
@@ -377,6 +380,25 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     ).toEqual({ status: 'done', step_id: approval.stepId });
     expect(
       row(second.t, "select count(*) as n from session_events where type = 'tool.started'"),
+    ).toEqual({ n: 1 });
+  });
+
+  it('adv-m3 engine #2: a native run waiting on a `limit` approval (no step) survives; `continue` after the restart drives it to the end', async () => {
+    const { first, agentId, conversationId } = await setup('full-access');
+    first.t.core.db.write((tx) =>
+      tx.conn.prepare('update agents set max_steps_per_run = 5 where id = ?').run(agentId),
+    );
+    for (let n = 0; n < 5; n += 1) replies.push(toolCall('fixture_write', { note: `n${n}` }));
+    const runId = await send(first.client, conversationId, 'write five notes');
+    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+    const second = await reboot(first.t);
+    expect(status(second.t, runId)).toBe('waiting_approval');
+    const [limit] = (await second.client.approvals.list({ kind: 'limit' })).items;
+    if (!limit) throw new Error('no limit approval');
+    await second.client.approvals.answer({ approvalId: limit.id, answer: 'continue' });
+    await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
+    expect(
+      row(second.t, "select count(*) as n from approvals where run_id = ? and kind = 'limit'", runId),
     ).toEqual({ n: 1 });
   });
 

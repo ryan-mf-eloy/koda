@@ -110,6 +110,8 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
       return Promise.resolve();
     }
     if (![...parked.values()].some((c) => c.run_id === runId)) return drive(runId);
+    // A steer that returned the run to `running` supersedes its parked calls' approvals first.
+    driver.catchUp?.(runId);
     const work = settleCalls(runId)
       .catch((error: unknown) => deps.logger?.warn('waiting calls not resumed', { runId, error }))
       .finally(() => busy.delete(runId));
