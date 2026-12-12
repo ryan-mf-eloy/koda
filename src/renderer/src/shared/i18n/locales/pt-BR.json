@@ -136,7 +136,8 @@
     "online": "Online",
     "offline": "Offline",
     "enabled": "Ativado",
-    "disabled": "Desativado"
+    "disabled": "Desativado",
+    "today_excludes_host": "Não inclui o trabalho em {{host}} desde {{since}}"
   },
   "effort": {
     "low": "Baixo",
@@ -287,6 +288,140 @@
     "copy": {
       "confirm_title": "Copiar este segredo?",
       "confirm_detail": "O valor é copiado para a área de transferência e apagado dela pouco depois."
+    }
+  },
+  "agent": {
+    "activity": {
+      "waiting": "Esperando por você: {{title}}",
+      "replying": "Respondendo em {{conversation}}",
+      "tool": "Usando {{tool}}",
+      "thinking": "Pensando em {{conversation}}",
+      "task": "Trabalhando em {{key}}: {{title}}"
+    },
+    "feed": {
+      "replied": "Respondeu em {{conversation}}",
+      "run_failed": "Uma execução falhou em {{conversation}} ({{code}})",
+      "tool": "Usou {{tool}}",
+      "task_moved": "Moveu {{key}} para {{status}}",
+      "routine_ran": "Executou a rotina {{routine}}: {{outcome}}",
+      "routine_written": "Escreveu a rotina {{routine}}",
+      "remembered": "Memorizou “{{title}}”"
+    }
+  },
+  "tool": {
+    "label": {
+      "thought": "Pensou",
+      "read": "Leu",
+      "searched": "Pesquisou",
+      "created": "Criou",
+      "edited": "Editou",
+      "deleted": "Excluiu",
+      "ran": "Executou",
+      "running": "Executando",
+      "fetched": "Buscou",
+      "searched_web": "Pesquisou na web",
+      "used": "Usou {{tool}}"
+    },
+    "activity": {
+      "reading": "Lendo {{target}}",
+      "searching": "Pesquisando {{target}}",
+      "creating": "Criando {{target}}",
+      "editing": "Editando {{target}}",
+      "deleting": "Excluindo {{target}}",
+      "running": "Executando {{target}}",
+      "fetching": "Buscando {{target}}",
+      "searching_web": "Pesquisando na web por {{target}}",
+      "using": "Usando {{tool}}"
+    }
+  },
+  "inbox": {
+    "decision": {
+      "tool": "{{agent}} pede para usar uma ferramenta: {{title}}",
+      "instructions": {
+        "write": "{{agent}} pede para mudar as próprias instruções: {{title}}"
+      },
+      "egress": "{{agent}} pede acesso à rede: {{title}}",
+      "limit": "{{agent}} atingiu um limite: {{title}}",
+      "budget": "{{agent}} atingiu um orçamento: {{title}}",
+      "memory": {
+        "write": "{{agent}} pede para salvar uma memória: {{title}}",
+        "delete": "{{agent}} pede para excluir uma memória: {{title}}"
+      },
+      "skill": {
+        "write": "{{agent}} pede para mudar uma habilidade: {{title}}"
+      },
+      "remote_call": "Um dispositivo pede para agir por você: {{title}}",
+      "outcome_unknown": "{{agent}} precisa que você confira o que aconteceu: {{title}}"
+    },
+    "approval_expired": "O pedido de {{agent}} expirou antes de alguém responder"
+  },
+  "approvals": {
+    "rule_not_saved_vault_locked": "Regra não salva: o cofre está trancado. Só desta vez."
+  },
+  "guardrails": {
+    "unsandboxed": {
+      "ack": "Sem sandbox, um comando que você aprova roda com todos os seus direitos. Ele pode ler ou mudar tudo o que sua conta pode, inclusive os dados do próprio Koda e estas proteções."
+    },
+    "sandbox": {
+      "ubuntu_userns": "O Ubuntu restringe os namespaces de usuário de que o sandbox precisa. Instale o perfil AppArmor do Koda (o pacote .deb faz isso) ou aplique a configuração sysctl documentada, ou continue sem sandbox."
+    },
+    "anchor_unconfirmed": {
+      "title": "Confirme estas permissões",
+      "stricter_removed": "Configurações mais rígidas que o padrão (um interruptor de emergência ligado, regras de perguntar, modos e orçamentos menores, caminhos extras bloqueados) podem ter sido removidas; confira."
+    },
+    "reply_in_place_risk": "{{agent}} pode responder na conversa que escreveu para ele sem perguntar a você toda vez.",
+    "reason": {
+      "killed": "O interruptor de emergência está ligado.",
+      "not_exposed": "Esta ferramenta não está disponível para o agente.",
+      "audience": "O destino não aceita trabalho deste agente.",
+      "denylisted_path": "O caminho está na lista protegida.",
+      "git_internal": "Arquivos dentro de uma pasta .git são protegidos.",
+      "outside_scope": "O caminho está fora das pastas do agente.",
+      "grant_read_only": "O agente só pode ler por esta conexão.",
+      "storage_full": "O armazenamento do agente está cheio.",
+      "sandbox_unavailable": "O sandbox não inicia, e comandos sem ele estão desligados.",
+      "preauthorised_send": "Uma resposta onde a mensagem chegou.",
+      "rule_ask": "Uma das suas regras pergunta antes.",
+      "grant_ask_first": "Esta conexão está configurada para perguntar antes.",
+      "spend": "Gasta dinheiro.",
+      "tainted_sensitive": "A conversa leu conteúdo de fora; ações arriscadas perguntam antes.",
+      "tainted_persistent": "A conversa leu conteúdo de fora; mudanças duradouras perguntam antes.",
+      "protected_record": "Muda um registro que você protege.",
+      "pin_request": "Fixa uma memória.",
+      "persistent_instructions": "Muda instruções ou uma rotina que continuam rodando.",
+      "sensitive_file": "Lê um arquivo sensível.",
+      "new_recipient": "Um destinatário para quem o agente ainda não escreveu.",
+      "bulk_delete": "Exclui muitos arquivos.",
+      "dangerous_command": "O comando corresponde a um padrão perigoso.",
+      "unattended_sensitive": "Ninguém está acompanhando esta execução.",
+      "tainted_new_url": "Um endereço que a conversa não recebeu de você nem de uma pesquisa.",
+      "grant_borrowed": "Usa uma conexão que o agente que chamou não tem.",
+      "external_read": "Lê a conta que escreveu para o agente.",
+      "rule_allow": "Uma das suas regras permite.",
+      "first_use": "A primeira vez que este agente usa esta ferramenta assim.",
+      "too_many_approvals": "Há pedidos demais esperando nesta execução.",
+      "decision_timeout": "A verificação demorou demais.",
+      "flag_send": "Enviar mensagens está desligado para este agente.",
+      "flag_spend": "Gastar dinheiro está desligado para este agente.",
+      "flag_delete": "Excluir arquivos está desligado para este agente.",
+      "flag_publish": "Publicar está desligado para este agente.",
+      "mode_plan": "O modo Planejar só lê.",
+      "mode_ask": "O modo Perguntar pede antes de mudanças.",
+      "mode_auto-edit": "O modo Edição automática pede antes de comandos e envios."
+    }
+  },
+  "run": {
+    "notice": {
+      "model_switched": "Trocou de {{from}} para {{to}}",
+      "model_fallback": "{{from}} estava indisponível; continuou com {{to}}",
+      "model_effort_adjusted": "{{model}} não aceita esforço {{from}}; usou {{to}}",
+      "model_fallback_blocked": "Não trocou para {{to}}: é de outro provedor",
+      "queue_paused": "A fila está pausada depois de uma execução que falhou",
+      "context_cleared": "Contexto limpo",
+      "context_compacted": "As mensagens anteriores foram resumidas",
+      "context_compaction_failed": "Não foi possível resumir as mensagens anteriores",
+      "context_window_exceeded": "A conversa não cabe mais no modelo. Limpe-a para continuar.",
+      "runtime_full_access_capped": "O acesso total foi limitado em {{target}}"
     }
   }
 }

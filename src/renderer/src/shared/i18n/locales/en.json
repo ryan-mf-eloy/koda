@@ -136,7 +136,8 @@
     "online": "Online",
     "offline": "Offline",
     "enabled": "Enabled",
-    "disabled": "Disabled"
+    "disabled": "Disabled",
+    "today_excludes_host": "Does not include work on {{host}} since {{since}}"
   },
   "effort": {
     "low": "Low",
@@ -287,6 +288,140 @@
     "copy": {
       "confirm_title": "Copy this secret?",
       "confirm_detail": "The value is copied to the clipboard and cleared from it shortly after."
+    }
+  },
+  "agent": {
+    "activity": {
+      "waiting": "Waiting for you: {{title}}",
+      "replying": "Replying in {{conversation}}",
+      "tool": "Using {{tool}}",
+      "thinking": "Thinking in {{conversation}}",
+      "task": "Working on {{key}}: {{title}}"
+    },
+    "feed": {
+      "replied": "Replied in {{conversation}}",
+      "run_failed": "A run failed in {{conversation}} ({{code}})",
+      "tool": "Used {{tool}}",
+      "task_moved": "Moved {{key}} to {{status}}",
+      "routine_ran": "Ran the routine {{routine}}: {{outcome}}",
+      "routine_written": "Wrote the routine {{routine}}",
+      "remembered": "Remembered “{{title}}”"
+    }
+  },
+  "tool": {
+    "label": {
+      "thought": "Thought",
+      "read": "Read",
+      "searched": "Searched",
+      "created": "Created",
+      "edited": "Edited",
+      "deleted": "Deleted",
+      "ran": "Ran",
+      "running": "Running",
+      "fetched": "Fetched",
+      "searched_web": "Searched the web",
+      "used": "Used {{tool}}"
+    },
+    "activity": {
+      "reading": "Reading {{target}}",
+      "searching": "Searching {{target}}",
+      "creating": "Creating {{target}}",
+      "editing": "Editing {{target}}",
+      "deleting": "Deleting {{target}}",
+      "running": "Running {{target}}",
+      "fetching": "Fetching {{target}}",
+      "searching_web": "Searching the web for {{target}}",
+      "using": "Using {{tool}}"
+    }
+  },
+  "inbox": {
+    "decision": {
+      "tool": "{{agent}} asks to use a tool: {{title}}",
+      "instructions": {
+        "write": "{{agent}} asks to change its instructions: {{title}}"
+      },
+      "egress": "{{agent}} asks for network access: {{title}}",
+      "limit": "{{agent}} reached a limit: {{title}}",
+      "budget": "{{agent}} reached a budget: {{title}}",
+      "memory": {
+        "write": "{{agent}} asks to save a memory: {{title}}",
+        "delete": "{{agent}} asks to delete a memory: {{title}}"
+      },
+      "skill": {
+        "write": "{{agent}} asks to change a skill: {{title}}"
+      },
+      "remote_call": "A device asks to act for you: {{title}}",
+      "outcome_unknown": "{{agent}} needs you to check what happened: {{title}}"
+    },
+    "approval_expired": "{{agent}}'s request expired before anyone answered"
+  },
+  "approvals": {
+    "rule_not_saved_vault_locked": "Rule not saved: the vault is locked. This time only."
+  },
+  "guardrails": {
+    "unsandboxed": {
+      "ack": "Without a sandbox, a command you approve runs with your full rights. It can read or change anything your account can, including Koda's own data and these guardrails."
+    },
+    "sandbox": {
+      "ubuntu_userns": "Ubuntu restricts the user namespaces the sandbox needs. Install Koda's AppArmor profile (the .deb package does this) or apply the documented sysctl setting, or continue without a sandbox."
+    },
+    "anchor_unconfirmed": {
+      "title": "Confirm these permissions",
+      "stricter_removed": "Settings that were stricter than the defaults (an engaged kill switch, ask rules, lower modes and budgets, extra denied paths) may have been removed; check them."
+    },
+    "reply_in_place_risk": "{{agent}} may answer in the thread that wrote to it without asking you each time.",
+    "reason": {
+      "killed": "The kill switch is on.",
+      "not_exposed": "This tool is not available to the agent.",
+      "audience": "The target does not accept work from this agent.",
+      "denylisted_path": "The path is on the protected list.",
+      "git_internal": "Files inside a .git folder are protected.",
+      "outside_scope": "The path is outside the agent's folders.",
+      "grant_read_only": "The agent may only read through this connection.",
+      "storage_full": "The agent's storage is full.",
+      "sandbox_unavailable": "The sandbox cannot start, and commands without one are off.",
+      "preauthorised_send": "A reply where the message came from.",
+      "rule_ask": "One of your rules asks first.",
+      "grant_ask_first": "This connection is set to ask first.",
+      "spend": "It spends money.",
+      "tainted_sensitive": "The conversation read outside content; risky actions ask first.",
+      "tainted_persistent": "The conversation read outside content; lasting changes ask first.",
+      "protected_record": "It changes a record you protect.",
+      "pin_request": "It pins a memory.",
+      "persistent_instructions": "It changes instructions or a routine that keep running.",
+      "sensitive_file": "It reads a sensitive file.",
+      "new_recipient": "A recipient the agent has not written to before.",
+      "bulk_delete": "It deletes many files.",
+      "dangerous_command": "The command matches a dangerous pattern.",
+      "unattended_sensitive": "Nobody is watching this run.",
+      "tainted_new_url": "A web address the conversation has not seen from you or a search.",
+      "grant_borrowed": "It uses a connection the calling agent does not hold.",
+      "external_read": "It reads the account that wrote to the agent.",
+      "rule_allow": "One of your rules allows it.",
+      "first_use": "The first time this agent uses this tool this way.",
+      "too_many_approvals": "Too many requests are waiting in this run.",
+      "decision_timeout": "The check took too long.",
+      "flag_send": "Sending messages is off for this agent.",
+      "flag_spend": "Spending money is off for this agent.",
+      "flag_delete": "Deleting files is off for this agent.",
+      "flag_publish": "Publishing is off for this agent.",
+      "mode_plan": "Plan mode only reads.",
+      "mode_ask": "Ask mode asks before changes.",
+      "mode_auto-edit": "Auto-edit asks before commands and sends."
+    }
+  },
+  "run": {
+    "notice": {
+      "model_switched": "Switched from {{from}} to {{to}}",
+      "model_fallback": "{{from}} was unavailable; continued with {{to}}",
+      "model_effort_adjusted": "{{model}} does not support {{from}} effort; used {{to}}",
+      "model_fallback_blocked": "Not switched to {{to}}: it is on another provider",
+      "queue_paused": "The queue is paused after a failed run",
+      "context_cleared": "Context cleared",
+      "context_compacted": "Earlier messages were summarised",
+      "context_compaction_failed": "Summarising earlier messages failed",
+      "context_window_exceeded": "The conversation no longer fits the model. Clear it to continue.",
+      "runtime_full_access_capped": "Full access was capped on {{target}}"
     }
   }
 }
