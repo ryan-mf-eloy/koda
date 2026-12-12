@@ -11,6 +11,7 @@ import {
   tooLarge,
   utf8,
   type FileToolDeps,
+  recordWrite,
 } from './common';
 
 /** `write_file` and `edit_file` (L08 §5.10; AC 7, AC 8). */
@@ -75,6 +76,7 @@ export function writeFileTool(deps: FileToolDeps) {
         stat ? { expectMtimeMs: stat.mtimeMs } : {},
       );
       await ctx.scope.checkpoints?.after(ctx.runId, real);
+      recordWrite(deps, ctx, real, bytes);
       deps.ledger.record(ctx.sessionId, real, written.mtimeMs);
       const created = stat === null;
       return {
@@ -168,6 +170,7 @@ export function editFileTool(deps: FileToolDeps) {
       await ctx.scope.checkpoints?.before(ctx.runId, real);
       const written = await ws.writeFileAtomic(real, next, { expectSha256: sha256Hex(bytes) });
       await ctx.scope.checkpoints?.after(ctx.runId, real);
+      recordWrite(deps, ctx, real, next);
       // A read that was current stays current after the agent's own edit.
       const readAt = deps.ledger.readAt(ctx.sessionId, real);
       if (before && readAt !== null && readAt >= before.mtimeMs) {

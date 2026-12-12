@@ -1,6 +1,7 @@
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import { dangerousCommand, recursiveDeleteTargets, writesGitConfig } from '../argv/dangerous';
 import type { PathJudge } from '../argv/judge';
+import { withCallEnv } from '../argv/command';
 import { parseCommandLine } from '../argv/parse';
 import { classifyReadOnly } from '../argv/readonly';
 import { expandedCommands, type CommandLine } from '../argv/types';
@@ -19,7 +20,8 @@ export interface Analysis {
   line: CommandLine | null;
   classes: ToolClass[];
   paths: PathTarget[];
-  sensitiveRead: string | null;
+  /** Every sensitive-pattern read target (step 18 asks unless a read rule covers each). */
+  sensitiveReads: string[];
   scanFound: boolean;
   dangerous: boolean;
   gitConfigWrite: boolean;
@@ -29,10 +31,12 @@ export interface Analysis {
   judge: PathJudge;
 }
 
-export function judgeFor(ctx: PolicyContext): PathJudge {
+export function judgeFor(ctx: PolicyContext, cwd: string = ctx.scope.cwd): PathJudge {
   const ci = ctx.scope.caseInsensitive;
+  const real = ctx.realpath ?? ((abs: string) => abs);
   return {
-    resolve: (text) => resolveAgainst(ctx.scope.cwd, text),
+    resolve: (text) => resolveAgainst(cwd, text),
+    real,
     inReadRoots: (abs) => inAny(abs, ctx.scope.read, ci),
     inWriteRoots: (abs) => inAny(abs, ctx.scope.write, ci),
     isWriteRoot: (abs) => ctx.scope.write.some((root) => samePath(abs, root, ci)),
@@ -40,14 +44,17 @@ export function judgeFor(ctx: PolicyContext): PathJudge {
   };
 }
 
+/** Redirection targets that name the process's own streams, not a file. */
+const STREAMS = new Set(['/dev/null', '/dev/stdout', '/dev/stderr', '/dev/stdin', '/dev/tty']);
+
 function shellPaths(line: CommandLine, judge: PathJudge): PathTarget[] {
   const out: PathTarget[] = [];
   for (const command of expandedCommands(line)) {
     for (const redirect of command.redirects) {
       const target = redirect.target;
-      if (!target?.literal || redirect.op === '2>&1' || target.text === '/dev/null') continue;
+      if (!target?.literal || redirect.op === '2>&1' || STREAMS.has(target.text)) continue;
       out.push({
-        path: judge.resolve(target.text),
+        path: judge.real(judge.resolve(target.text)),
         access: redirect.op === '<' ? 'read' : 'write',
       });
     }
@@ -56,7 +63,8 @@ function shellPaths(line: CommandLine, judge: PathJudge): PathTarget[] {
 }
 
 export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
-  const judge = judgeFor(ctx);
+  const cwd = call.command?.cwd ?? ctx.scope.cwd;
+  const judge = judgeFor(ctx, cwd);
   const classes = new Set<ToolClass>(call.classes);
   const paths: PathTarget[] = [...call.paths];
   let line: CommandLine | null = null;
@@ -65,8 +73,16 @@ export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
   let gitConfigWrite = false;
   const recursiveTargets: string[] = [];
   if (call.command) {
-    line = parseCommandLine(call.command.line, call.command.target);
+    line = withCallEnv(
+      parseCommandLine(call.command.line, call.command.target),
+      call.command.env ?? [],
+    );
     paths.push(...shellPaths(line, judge));
+    // A working directory outside the read roots is a read outside them (adv-m3 #3).
+    if (call.command.cwd !== undefined && !inAny(cwd, ctx.scope.read, ctx.scope.caseInsensitive)) {
+      classes.add('read');
+      paths.push({ path: cwd, access: 'read' });
+    }
     const sandboxed = ctx.sandbox.active && line.target === 'posix';
     const ro = sandboxed ? classifyReadOnly(line, judge) : null;
     let readOnly = ro?.readOnly === true;
@@ -101,13 +117,16 @@ export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
   if (fileWrites.some((p) => isWorkflowFile(p.path))) classes.add('execute');
   const instructionWrite =
     call.skillFolderWrite || fileWrites.some((p) => isInstructionFile(p.path));
-  const sensitiveRead =
-    paths.find((p) => p.access === 'read' && isSensitiveFile(p.path))?.path ?? null;
+  const sensitiveReads = [
+    ...new Set(
+      paths.filter((p) => p.access === 'read' && isSensitiveFile(p.path)).map((p) => p.path),
+    ),
+  ];
   return {
     line,
     classes: [...classes],
     paths,
-    sensitiveRead,
+    sensitiveReads,
     scanFound,
     dangerous,
     gitConfigWrite,

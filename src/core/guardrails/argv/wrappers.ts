@@ -106,11 +106,20 @@ const OTHER = new Set([
   'make',
 ]);
 
+/**
+ * Versioned and alternative interpreter names of the `OTHER` group (`python3.12`, `nodejs`,
+ * `perl5.36`) and script runners that take code on the command line (`php -r`, `awk`,
+ * `osascript -e`): matched by pattern so a version suffix never escapes the list (adv-m3 #14).
+ */
+const INTERPRETER =
+  /^(python[0-9.]*|pypy[0-9.]*|node(js)?|perl[0-9.]*|ruby[0-9.]*|php[0-9.]*|lua[0-9.]*|luajit|[gmn]?awk|busybox|osascript|tclsh[0-9.]*|wish[0-9.]*|rscript|julia|jshell|groovy|ghci|runghc|ts-node|tsx)$/;
+
 const FIND_EXEC = new Set(['-exec', '-execdir', '-ok', '-okdir']);
 
 /** True for every program of the three groups (`rule.too_broad` with `rest: 'any'`). */
 export function isWrapperProgram(name: string): boolean {
   return (
+    INTERPRETER.test(name.toLowerCase()) ||
     COMMAND_STRING.has(name) ||
     Object.hasOwn(UNWRAPPING, name) ||
     OTHER.has(name) ||

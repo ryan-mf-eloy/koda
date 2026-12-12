@@ -82,6 +82,8 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
   const overlay = () =>
     narrowings.of(STATE_TABLE, STATE_KEY).find((n) => n.col === COL && n.value === 1);
   let engaged = row().kill_engaged === 1 || overlay() !== undefined;
+  /** The engagement is in the database (signed row or overlay); retried until it is. */
+  let persisted = engaged;
   const listeners = new Set<(engaged: boolean) => void>();
 
   const notify = () => {
@@ -169,22 +171,38 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
   return {
     isEngaged: () => engaged,
     async engage(p) {
-      if (engaged) return { value: state(), changeSeq: deps.feed.head() };
+      if (engaged && persisted) return { value: state(), changeSeq: deps.feed.head() };
+      // The in-memory flag denies every new call at once; the write and the aborts follow. A
+      // failed write never leaves work running or the next engage a no-op (adv-m3 #12).
       engaged = true;
       const at = deps.clock.now();
-      const changeSeq = deps.db.write((tx) => {
-        deps.approvals.cancel({ all: true }, 'kill_switch', tx);
-        deps.runs.pauseAll(tx);
-        narrowings.add(tx, { tbl: STATE_TABLE, rowKey: STATE_KEY, col: COL, value: 1, at, by: p });
-        return record(tx, 'guardrails.kill_engaged', p);
-      });
+      let changeSeq = deps.feed.head();
       try {
-        deps.inFlight.abortAll();
+        changeSeq = deps.db.write((tx) => {
+          deps.approvals.cancel({ all: true }, 'kill_switch', tx);
+          deps.runs.pauseAll(tx);
+          narrowings.add(tx, {
+            tbl: STATE_TABLE,
+            rowKey: STATE_KEY,
+            col: COL,
+            value: 1,
+            at,
+            by: p,
+          });
+          return record(tx, 'guardrails.kill_engaged', p);
+        });
+        persisted = true;
       } catch (error) {
-        deps.logger.error('kill switch abort failed', { error });
+        deps.logger.error('kill switch not persisted; the next engage writes it again', { error });
+      } finally {
+        try {
+          deps.inFlight.abortAll();
+        } catch (error) {
+          deps.logger.error('kill switch abort failed', { error });
+        }
+        notify();
       }
-      notify();
-      await sign(at, p);
+      if (persisted) await sign(at, p);
       return { value: state(), changeSeq };
     },
     async release(p) {
@@ -204,6 +222,7 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
         return record(tx, 'guardrails.kill_released', p);
       });
       engaged = false;
+      persisted = false;
       notify();
       return { value: state(), changeSeq };
     },

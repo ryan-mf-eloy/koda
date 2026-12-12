@@ -119,7 +119,9 @@ describe('bundled ripgrep (L09 §5.10)', () => {
       cwd: wt,
       env: { PATH: toolDir, HOME: home },
       sandboxed: true,
-      profile: { readRoots: [], writeRoots: [wt], proxyPort: 1, proxyUrl: null },
+      // The PATH directory lives under the temp root, which the profile no longer reads by
+      // default (adv-m3 guardrails #10): it is this command's read root.
+      profile: { readRoots: [toolDir], writeRoots: [wt], proxyPort: 1, proxyUrl: null },
     });
     let out = '';
     child.stdout?.on('data', (c: Buffer) => (out += c.toString()));

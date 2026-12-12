@@ -14,6 +14,8 @@ export type Token =
 const NAME_START = /[A-Za-z_]/;
 const NAME_CHAR = /[A-Za-z0-9_]/;
 const SPECIAL_PARAM = /[?$#@*!\-0-9]/;
+/** `${NAME}`, `${#NAME}`, `${1}`, `${@}`: a parameter with no operator. */
+const SIMPLE_PARAM = /^#?([A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!-])$/;
 const META = new Set([' ', '\t', '\n', '\r', '|', '&', ';', '<', '>', '(', ')']);
 
 export interface LexResult {
@@ -66,13 +68,89 @@ export function lexPosix(line: string): LexResult {
     return push('other', true, width);
   };
 
+  /**
+   * `$` at `i` (unquoted, or inside double quotes when `quoted`). Returns the characters it
+   * consumed. Anything bash would evaluate beyond a plain `$NAME`, `${NAME}` or special parameter
+   * makes the word opaque (`$(…)`, `$((…))`, `$[…]`, `$'…'`, `$"…"`, `${…}` with an operator,
+   * a nested expansion, a quote or a backtick): the lexer does not read it, so it never guesses
+   * where the word ends or what runs (adv-m3 guardrails #1, #2).
+   */
+  const dollar = (quoted: boolean, mark: (opaque: boolean) => void): string => {
+    const e = at(i + 1);
+    if (e === '(' || e === '[') {
+      mark(true);
+      return skipBalanced(e === '(' ? '(' : '[', e === '(' ? ')' : ']');
+    }
+    if (!quoted && e === "'") {
+      mark(true);
+      return skipAnsiC();
+    }
+    if (!quoted && e === '"') {
+      mark(true);
+      i++;
+      return '$';
+    }
+    if (e === '{') {
+      const start = i;
+      const close = line.indexOf('}', i + 2);
+      const body = close < 0 ? '' : line.slice(i + 2, close);
+      if (close >= 0 && SIMPLE_PARAM.test(body)) {
+        mark(false);
+        i = close + 1;
+        return line.slice(start, i);
+      }
+      mark(true);
+      return skipBalanced('{', '}');
+    }
+    if (NAME_START.test(e) || SPECIAL_PARAM.test(e)) mark(false);
+    i++;
+    return '$';
+  };
+
+  /** From the `$` at `i`, past the bracket that matches the next one (quotes skipped). */
+  const skipBalanced = (open: string, closeCh: string): string => {
+    const start = i;
+    i += 2;
+    let depth = 1;
+    while (i < n && depth > 0) {
+      const c = at(i);
+      if (c === '\\') i++;
+      else if (c === "'") {
+        const end = line.indexOf("'", i + 1);
+        i = end < 0 ? n : end;
+      } else if (c === open) depth++;
+      else if (c === closeCh) depth--;
+      i++;
+    }
+    if (depth > 0) opaque = true;
+    return line.slice(start, i);
+  };
+
+  /** `$'…'` with its backslash escapes (`\'` does not end it). */
+  const skipAnsiC = (): string => {
+    const start = i;
+    i += 2;
+    while (i < n && at(i) !== "'") i += at(i) === '\\' ? 2 : 1;
+    if (i >= n) opaque = true;
+    i = Math.min(i + 1, n);
+    return line.slice(start, i);
+  };
+
   const word = (): Word => {
     let text = '';
     let literal = true;
     let glob = false;
+    let wordOpaque = false;
     let quotedYet = false;
     let assignment: string | null = null;
     const start = i;
+    const mark = (isOpaque: boolean) => {
+      literal = false;
+      if (isOpaque) {
+        wordOpaque = true;
+        opaque = true;
+      }
+    };
     while (i < n && !META.has(at(i))) {
       const c = at(i);
       if (c === '=' && assignment === null && !quotedYet) {
@@ -85,7 +163,7 @@ export function lexPosix(line: string): LexResult {
         quotedYet = true;
         const end = line.indexOf("'", i + 1);
         if (end < 0) {
-          opaque = true;
+          mark(true);
           text += line.slice(i + 1);
           i = n;
           break;
@@ -110,16 +188,15 @@ export function lexPosix(line: string): LexResult {
             i += 2;
             continue;
           }
-          if (d === '`') opaque = true;
+          if (d === '`') mark(true);
           if (d === '$') {
-            const e = at(i + 1);
-            if (e === '(') opaque = true;
-            else if (e === '{' || NAME_START.test(e) || SPECIAL_PARAM.test(e)) literal = false;
+            text += dollar(true, mark);
+            continue;
           }
           text += d;
           i++;
         }
-        if (!closed) opaque = true;
+        if (!closed) mark(true);
         continue;
       }
       if (c === '\\') {
@@ -127,18 +204,10 @@ export function lexPosix(line: string): LexResult {
         i += 2;
         continue;
       }
-      if (c === '`') opaque = true;
+      if (c === '`') mark(true);
       if (c === '$') {
-        const e = at(i + 1);
-        if (e === '(') opaque = true;
-        else if (e === '{') {
-          literal = false;
-          const end = line.indexOf('}', i);
-          if (end < 0) opaque = true;
-          text += line.slice(i, end < 0 ? n : end + 1);
-          i = end < 0 ? n : end + 1;
-          continue;
-        } else if (NAME_START.test(e) || SPECIAL_PARAM.test(e)) literal = false;
+        text += dollar(false, mark);
+        continue;
       }
       if (c === '*' || c === '?' || c === '[') {
         glob = true;
@@ -149,7 +218,9 @@ export function lexPosix(line: string): LexResult {
       text += c;
       i++;
     }
-    return { text, literal, glob, assignment };
+    return wordOpaque
+      ? { text, literal: false, glob, assignment, opaque: true }
+      : { text, literal, glob, assignment };
   };
 
   while (i < n) {

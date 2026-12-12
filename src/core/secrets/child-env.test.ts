@@ -113,6 +113,17 @@ describe('child environment (L03 §5.5)', () => {
     expect((error as KodaError).code).toBe('env.secret_name');
   });
 
+  it('a user variable never replaces a value Koda sets for the consumer (adv-m3 guardrails #3)', () => {
+    const env = buildChildEnv({
+      consumer: 'agent-shell',
+      source: {},
+      platform: 'linux',
+      set: { TMPDIR: '/run/tmp', KODA_RUN: 'run_1', PAGER: 'cat' },
+      userVars: { TMPDIR: '/elsewhere', KODA_RUN: 'run_2', PAGER: 'sh -c x', FOO: 'bar' },
+    });
+    expect(env).toMatchObject({ TMPDIR: '/run/tmp', KODA_RUN: 'run_1', PAGER: 'cat', FOO: 'bar' });
+  });
+
   it('L03 AC 53: a spawn setting a name outside its row fails', () => {
     expect(() =>
       buildChildEnv({

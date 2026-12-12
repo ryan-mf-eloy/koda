@@ -6,6 +6,11 @@
 export interface PathJudge {
   /** The absolute form of a literal operand, resolved against the session working root. */
   resolve(text: string): string;
+  /**
+   * The realpath of an absolute path (deepest existing ancestor, then the missing rest), so a
+   * committed symlink `docs/readme.txt -> ../.env` is checked as `.env` (adv-m3 #8).
+   */
+  real(abs: string): string;
   inReadRoots(abs: string): boolean;
   inWriteRoots(abs: string): boolean;
   /** True when `abs` is exactly one of the write roots (`rm -rf <root>`). */

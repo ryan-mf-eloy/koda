@@ -216,6 +216,22 @@ describe('guardrails policy over the database (L09)', () => {
     expect(g.taint.fileMarked('/w/b.txt', null, 'a'.repeat(64))).toBe(false);
   });
 
+  it('adv-m3 guardrails #13: a file-tool write marks the file in a tainted session and drops the mark otherwise', () => {
+    const write = (sessionId: string, sha: string) =>
+      t.db.write((tx) =>
+        g.taint.fileWritten(
+          { path: '/w/n.md', hostId: null, sha256: sha, sessionId, runId: 'run_01' },
+          tx,
+        ),
+      );
+    t.db.write((tx) => g.taint.raise(S1, 'tainted', 'web_fetch', tx));
+    write(S1, 'a'.repeat(64));
+    expect(g.taint.fileMarked('/w/n.md', null, 'a'.repeat(64))).toBe(true);
+    write(sessionId(9), 'b'.repeat(64));
+    expect(g.taint.fileMarked('/w/n.md', null, 'a'.repeat(64))).toBe(false);
+    expect(g.taint.fileMarked('/w/n.md', null, 'b'.repeat(64))).toBe(false);
+  });
+
   it('L09 AC 46 (seed half): a handoff or rewind of a tainted session starts tainted', () => {
     t.db.write((tx) => g.taint.raise(S1, 'tainted', 'web_fetch', tx));
     t.db.write((tx) => g.taint.seed(S1, sessionId(2), tx));
@@ -250,6 +266,45 @@ describe('guardrails policy over the database (L09)', () => {
       rules: [],
     });
     expect(attended.get('proxy.golang.org')).toBe('write-capable');
+  });
+
+  it('adv-m3 guardrails #25: an automation-scoped rule never applies outside its automation', () => {
+    t.db.conn
+      .prepare(
+        `insert into guardrail_rules (id, agent_id, automation_id, effect, matcher, tool_name,
+           applies_unattended, status, source, created_by, enabled, match_count, created_at, mac)
+         values ('rul_auto', null, 'aut_1', 'ask', '{"kind":"tool"}', 'web_fetch', 0, 'active',
+           'automation_editor', 'local-desktop', 1, 0, 0, 'x')`,
+      )
+      .run();
+    expect(g.rules.compiled('agt_01').some((r) => r.id === 'rul_auto')).toBe(false);
+  });
+
+  it('adv-m3 guardrails #21: wildcard host rules allow and ask for matching hosts', () => {
+    const rule = (effect: 'allow' | 'ask', host: string) => ({
+      id: `rul_${effect}`,
+      effect,
+      matcher: { kind: 'host' as const, host },
+      toolName: null,
+      appliesUnattended: false,
+    });
+    const q = (rules: ReturnType<typeof rule>[], restricted = false) => ({
+      agentId: 'agt_01',
+      repoId: null,
+      restricted,
+      rules,
+    });
+    expect(g.egress.hostClass(q([]), 'a.corp.example')).toBeNull();
+    expect(g.egress.hostClass(q([rule('allow', '*.corp.example')]), 'A.corp.example.')).toBe(
+      'write-capable',
+    );
+    expect(g.egress.hostClass(q([rule('allow', '*.corp.example')]), 'corp.example')).toBeNull();
+    expect(
+      g.egress.hostClass(q([rule('allow', '*.corp.example')], true), 'a.corp.example'),
+    ).toBeNull();
+    expect(g.egress.hostClass(q([rule('ask', '*.pypi.org')]), 'files.pypi.org')).toBeNull();
+    expect(g.egress.hostClass(q([]), 'pypi.org')).toBe('fetch-only');
+    expect(g.egress.hostClass(q([rule('ask', '*.org')]), 'pypi.org')).toBeNull();
   });
 
   it('egress lists: user entries are validated, signed, listed and removable', async () => {

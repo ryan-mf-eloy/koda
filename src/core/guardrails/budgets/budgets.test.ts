@@ -192,6 +192,11 @@ describe('pre-call evaluation', () => {
     cost.local.add('local:llama');
     expect(budgets.evaluate(call('local:llama')).kind).toBe('ok');
   });
+
+  it('adv-m3 guardrails #25: past the token cap a priced call asks too', () => {
+    spend.set({ scope: 'run', rootRunId: ROOT }, { tokens: 2_000_000 });
+    expect(budgets.evaluate(call(PRICED))).toEqual({ kind: 'approval', budgetId: RUN_BUDGET });
+  });
 });
 
 describe('budget_state', () => {

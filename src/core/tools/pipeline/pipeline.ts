@@ -225,6 +225,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       classes: prepared.classes,
       argsDigest: prepared.argsDigest,
       args: prepared.canonicalArgs,
+      facts: prepared.facts,
     });
     const approvalId = deps.db.write((tx) =>
       recordDecision(deps, tx, call, prepared, decision, now),

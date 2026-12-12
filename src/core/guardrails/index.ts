@@ -12,17 +12,14 @@ export type { TaintStore } from './taint/store';
 export type { EgressStore, EgressInput } from './egress/store';
 export type { AuditStore, AuditFilter } from './audit/store';
 export type { FirstUseStore } from './audit/first-use';
-export { builtInDenylist, expandDenyEntries, type DenyPlatform } from './paths/denylist';
-export { checkScope, realpathAll, resolvePath, type ResolveOptions } from './paths/resolve';
 export {
-  countEntries,
-  listChecked,
-  mkdirChecked,
-  readChecked,
-  writeChecked,
-  type CheckedFsOptions,
-  type ListedEntry,
-} from './paths/checked-fs';
+  builtInDenylist,
+  expandDenyEntries,
+  type DenyEnv,
+  type DenyPlatform,
+} from './paths/denylist';
+export { checkScope, realpathAll, resolvePath, type ResolveOptions } from './paths/resolve';
+export { countEntries } from './paths/count';
 export type { ScopeRoots } from './paths/scope';
 export { parseCommandLine } from './argv/parse';
 export type { CommandLine, ShellTarget } from './argv/types';

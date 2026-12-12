@@ -85,7 +85,14 @@ export function toolScopesOf(
           stepId !== null && approvedInstructions.get(stepId) !== undefined,
       });
       const workspace = createLocalWorkspace({
-        guard: rootsGuard({ readRoots, writeRoots, denylist: deps.denylist() }),
+        // macOS and Windows compare paths case-insensitively (L09 §5.9 step 3): `~/.NPMRC` is
+        // `~/.npmrc` there even before it exists (adv-m3 guardrails #22).
+        guard: rootsGuard({
+          readRoots,
+          writeRoots,
+          denylist: deps.denylist(),
+          caseInsensitive: process.platform !== 'linux',
+        }),
         clock: k.clock,
         token: () => `${randomBytes(4).toString('hex')}${(n += 1).toString(16)}`,
         trashDir: join(k.config.dataDir, 'trash'),

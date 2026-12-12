@@ -45,6 +45,20 @@ export interface TaintStore extends Taint {
   fileMarked(path: string, hostId: string | null, sha: string): boolean;
   /** An untainted write or an outside change drops the mark. */
   dropFileMark(path: string, hostId: string | null, tx: WriteTx): void;
+  /**
+   * A native file tool wrote `path` (§5.15 effect 5; adv-m3 guardrails #13): a tainted
+   * session's write records the mark, any other write drops it.
+   */
+  fileWritten(
+    input: {
+      path: string;
+      hostId: string | null;
+      sha256: string;
+      sessionId: string;
+      runId: string;
+    },
+    tx: WriteTx,
+  ): void;
   clearFileTaint(path: string, hostId: string | null, by: Principal): CommandResult<{ ok: true }>;
   recordUrl(rootRunId: string, url: string, source: 'search' | 'user', tx: WriteTx): void;
   urlFree(rootRunId: string, url: string): boolean;
@@ -176,6 +190,11 @@ export function createTaintStore(ctx: StoreContext): TaintStore {
       tx.conn
         .prepare("DELETE FROM tainted_files WHERE IFNULL(host_id, '') = ? AND path = ?")
         .run(hostId ?? '', path);
+    },
+
+    fileWritten(input, tx) {
+      if (state(input.sessionId) === 'tainted') this.markFile(input, tx);
+      else this.dropFileMark(input.path, input.hostId, tx);
     },
 
     clearFileTaint(path, hostId) {

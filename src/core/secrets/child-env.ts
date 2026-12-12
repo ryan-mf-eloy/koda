@@ -184,15 +184,30 @@ export function buildChildEnv(options: ChildEnvOptions): Record<string, string> 
     }
     env[name] = value;
   }
+  const fixed = new Set(Object.keys(options.set ?? {}));
   for (const [name, value] of Object.entries(options.userVars ?? {})) {
     if (SECRET_ENV_NAME.test(name)) throw new KodaError('env.secret_name', { params: { name } });
-    if (!isNeverPassed(name)) env[name] = value;
+    // What Koda sets for the consumer (`TMPDIR` = the run temp dir, `KODA_RUN`, `PAGER=cat`)
+    // is never replaced by a user or model variable (adv-m3 guardrails #3).
+    if (!isNeverPassed(name) && !fixed.has(name)) env[name] = value;
   }
   for (const [name, value] of Object.entries(options.serverEnv ?? {})) {
     if (!isNeverPassed(name)) env[name] = value;
   }
   return env;
 }
+
+/**
+ * The `-c` options every Koda-initiated git call passes before its subcommand (L08 §5.12; adv-m3
+ * guardrails #6): a repository's own fsmonitor command and hooks never run, so config a confined
+ * command planted is inert for Koda's own git.
+ */
+export const GIT_HARDENING_ARGS = [
+  '-c',
+  'core.fsmonitor=false',
+  '-c',
+  'core.hooksPath=/dev/null',
+] as const;
 
 /** The constant part of every Koda-initiated git call (§5.5 git row; L08 §5.12 owns the `-c`s). */
 export function gitEnv(sshRemote: boolean): Record<string, string> {

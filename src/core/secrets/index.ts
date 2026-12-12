@@ -15,6 +15,7 @@ export {
   PLATFORM_ENV,
   buildChildEnv,
   gitEnv,
+  GIT_HARDENING_ARGS,
   isListedEnvName,
   isNeverPassed,
   type ChildEnvOptions,

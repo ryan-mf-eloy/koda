@@ -268,6 +268,19 @@ describe('expiry', () => {
     expect(calls.log.some((e) => e.kind === 'allow')).toBe(false);
   });
 
+  it('adv-m3 guardrails #24: an answer past expires_at fails approval.expired even when the timer is late', async () => {
+    addRun(RUN1, [STP1]);
+    const id = raise('tool', RUN1, STP1);
+    // The expiry timer does not fire (a machine that slept): stopped before the clock moves.
+    approvals.stop();
+    t.clock.advance(TEST_LIMITS.attendedMinutes * MIN);
+    await expect(
+      code(approvals.answer({ approvalId: id, answer: 'allow-once' }, 'local-desktop')),
+    ).resolves.toBe('approval.expired');
+    expect(calls.log.some((e) => e.kind === 'allow')).toBe(false);
+    expect(approvals.get(id).state).not.toBe('answered');
+  });
+
   it('the boot sweep expires rows that fell due while the Core was down', () => {
     addRun(RUN1, [STP1]);
     const id = raise('tool', RUN1, STP1);

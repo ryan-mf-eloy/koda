@@ -42,8 +42,15 @@ export interface DecisionInput {
   facts?: DecisionFacts;
 }
 
-/** G: optional call facts of `DecisionInput.facts` (see `decide/types.ts` `CallFacts`). */
-export type DecisionFacts = Partial<Omit<CallFacts, 'toolName' | 'classes'>>;
+/**
+ * G: optional call facts of `DecisionInput.facts` (see `decide/types.ts` `CallFacts`). T builds
+ * them in the prepare step from the `ToolSpec` (adv-m3 guardrails #4); `shell` carries the shell
+ * tool's working directory (realpath) and the names of its `env` (#3).
+ */
+export type DecisionFacts = Partial<Omit<CallFacts, 'toolName' | 'classes' | 'command'>> & {
+  command?: CallFacts['command'];
+  shell?: { cwd?: string; env?: readonly string[] };
+};
 
 export interface Decision {
   decision: 'allow' | 'ask' | 'deny';
@@ -163,15 +170,32 @@ export interface RunFactsSource {
 
 /** The registry's classes of a tool (T, L08 §5.3 step 2); null for an unknown tool. */
 export interface ToolClassesSource {
-  lookup(toolName: string): { classes: readonly ToolClass[]; dynamicClasses: boolean } | null;
+  lookup(toolName: string): {
+    classes: readonly ToolClass[];
+    dynamicClasses: boolean;
+    /** The spec's persistence (L08 §2.1), for calls decided without T's facts (a retry). */
+    persistence?: 'memory' | 'skill' | 'routine' | 'instructions' | null;
+    /** A native file tool (`group: 'files'`): steps 4 and 17 apply. */
+    fileTool?: boolean;
+  } | null;
 }
 
 /** Facts of other packages `decide` reads every call (each defaults to the safe value). */
 export interface PolicyEnvironment {
   killEngaged(): boolean;
-  /** P: whether the sandbox is required, active and acknowledged-off for a target. */
-  sandbox(hostId: string | null): { required: boolean; active: boolean; allowUnsandboxed: boolean };
+  /**
+   * P: whether the sandbox is required and active for a target, its `allowUnsandboxed` switch,
+   * and whether the target is acknowledged (§5.10: until then, without an active sandbox, every
+   * mode is capped at `auto-edit`, on Windows too; adv-m3 guardrails #5).
+   */
+  sandbox(hostId: string | null): {
+    required: boolean;
+    active: boolean;
+    allowUnsandboxed: boolean;
+    acknowledged: boolean;
+  };
   /** M: `review_pending` and an unconfirmed anchor cap every mode at `ask` (§5.19). */
   integrityCapped(): boolean;
-  storageFull(): boolean;
+  /** L10 `storage.assertQuota` (step 8): the agent's output folder is at its storage limit. */
+  storageFull(agentId: string, outputDir: string): boolean;
 }

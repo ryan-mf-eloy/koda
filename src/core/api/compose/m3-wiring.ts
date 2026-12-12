@@ -111,17 +111,15 @@ export function egressPolicyOf(
       const p = policy.get();
       const restricted = run.unattended === 1 || p.taint.state(run.session_id) === 'tainted';
       const name = host.toLowerCase().replace(/\.$/, '');
-      const allowed = p.egress.allowedHosts({
-        agentId,
-        repoId: null,
-        restricted,
-        rules: p.rules.compiled(agentId),
-      });
-      const found = allowed.get(name);
-      if (found) return { allow: true };
+      // No session repository before L20's worktrees: `repoId` is null, so no repo remote or
+      // repo-scoped entry applies yet. Wildcard entries and rules match (adv-m3 #21).
+      const rules = p.rules.compiled(agentId);
+      const query = { agentId, repoId: null, restricted, rules };
+      if (p.egress.hostClass(query, name) !== null) return { allow: true };
       if (allowedOnce.get(runId, name) !== undefined) return { allow: true };
-      const open = p.egress.allowedHosts({ agentId, repoId: null, restricted: false, rules: [] });
-      const unrestricted = open.get(name);
+      const unrestricted =
+        p.egress.hostClass({ agentId, repoId: null, restricted: false, rules: [] }, name) ??
+        undefined;
       return unrestricted === 'write-capable' && restricted
         ? { allow: false, reason: 'write_on_fetch_only', hostClass: 'write-capable' }
         : { allow: false, reason: 'not_allowed', hostClass: unrestricted ?? 'write-capable' };

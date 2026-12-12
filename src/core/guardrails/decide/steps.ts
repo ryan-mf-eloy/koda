@@ -29,6 +29,10 @@ const outsideReadNetwork = (classes: readonly ToolClass[]) =>
 const sensitiveClass = (classes: readonly ToolClass[]) =>
   classes.some((c) => SENSITIVE.has(c)) || (has(classes, 'write') && has(classes, 'network'));
 
+/** Sensitive read targets no active read `path` rule covers (step 18). */
+const uncoveredSensitive = (a: Analysis, ctx: PolicyContext): string[] =>
+  a.sensitiveReads.filter((path) => !readRuleFor(path, ctx));
+
 function result(
   decision: Evaluation['decision'],
   reasons: ReasonCode[],
@@ -57,11 +61,8 @@ function denyStep(call: CallFacts, a: Analysis, ctx: PolicyContext): ReasonCode 
   if (call.audienceRefused) return 'audience'; // 2
   if (a.paths.some((p) => isDenylisted(p.path, ctx.scope))) return 'denylisted_path'; // 3
   if (call.fileTool && writes.some((p) => a.judge.insideGit(p.path))) return 'git_internal'; // 4
-  if (
-    ctx.restrictToOutputDir &&
-    call.fileTool &&
-    writes.some((p) => !inAny(p.path, ctx.scope.write, ci))
-  ) {
+  // Every write target, a shell redirection's included (adv-m3 guardrails #19).
+  if (ctx.restrictToOutputDir && writes.some((p) => !inAny(p.path, ctx.scope.write, ci))) {
     return 'outside_scope'; // 5
   }
   for (const cls of FLAGGED) {
@@ -112,14 +113,15 @@ function askSteps(
       !(has(classes, 'write') && has(classes, 'network'));
     if (!(call.computerOwnObservationOnly && onlyComputer)) reasons.push('tainted_sensitive'); // 14
   }
-  if (ctx.taint !== 'clean' && call.persistence !== null) reasons.push('tainted_persistent'); // 15
+  // §5.15 effect 2: instruction-file writes are protected writes too, in every mode.
+  if (ctx.taint !== 'clean' && (call.persistence !== null || a.instructionWrite))
+    reasons.push('tainted_persistent'); // 15
   if (call.protectedRecord) reasons.push(call.protectedRecord.reason); // 16
   const instruction = a.instructionWrite && ctx.mode !== 'full-access';
   if (call.persistence === 'routine' || instruction || a.gitConfigWrite)
     reasons.push('persistent_instructions'); // 17
-  const sensitivePath = a.sensitiveRead;
-  if ((sensitivePath && !readRuleFor(sensitivePath, ctx)) || a.scanFound)
-    reasons.push('sensitive_file'); // 18
+  // Every sensitive read target needs its own read rule (adv-m3 #9).
+  if (uncoveredSensitive(a, ctx).length > 0 || a.scanFound) reasons.push('sensitive_file'); // 18
   if (!marked && call.recipient && has(classes, 'send') && !ctx.recipientKnown(call.recipient))
     reasons.push('new_recipient'); // 19
   const bulk =
@@ -129,8 +131,14 @@ function askSteps(
   if (a.dangerous) reasons.push('dangerous_command'); // 21
   if (ctx.unattended && !marked && sensitiveClass(classes)) {
     const opaque = a.line?.opaque === true;
+    // §5.10: on a target without an active sandbox an `applies_unattended` rule applies only
+    // once the target is acknowledged.
+    const acknowledged = ctx.sandbox.active || ctx.sandbox.acknowledged !== false;
     const exempt =
-      !has(classes, 'spend') && !opaque && matchingAllowRule(call, a, ctx, true) !== null;
+      acknowledged &&
+      !has(classes, 'spend') &&
+      !opaque &&
+      matchingAllowRule(call, a, ctx, true) !== null;
     if (!exempt) reasons.push('unattended_sensitive'); // 22
   }
   if (tainted && call.urls.some((url) => !ctx.urlFree(url))) reasons.push('tainted_new_url'); // 23
@@ -149,7 +157,14 @@ function offer(
 ): { alwaysOffered: boolean; proposedRule: RuleFields | null } {
   const none = { alwaysOffered: false, proposedRule: null };
   if (ctx.unattended) return none;
-  const proposed = proposeRule(call, a, reasons, agentId, dynamicClasses);
+  const proposed = proposeRule(
+    call,
+    a,
+    reasons,
+    agentId,
+    dynamicClasses,
+    uncoveredSensitive(a, ctx),
+  );
   if (!proposed) return none;
   if (proposed.matcher.kind === 'path' && pathTooBroad(proposed.matcher.glob, ctx.matchEnv))
     return none;

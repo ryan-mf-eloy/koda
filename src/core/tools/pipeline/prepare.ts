@@ -4,7 +4,9 @@ import type { SecretRedactor } from '../../secrets';
 import type { ToolCallRequest } from '../ports';
 import type { Registry } from '../registry/registry';
 import type { AnyToolSpec, ToolCtx, ViewKind } from '../registry/spec';
+import type { DecisionFacts } from '../../guardrails';
 import { canonicalJson } from './calls';
+import { decisionFactsFor } from './decision-facts';
 import { unknownSetOf } from './unknown';
 
 /**
@@ -23,6 +25,8 @@ export interface PreparedCall {
   argsJson: string;
   argsDigest: string;
   canonicalArgs: Record<string, unknown>;
+  /** What `decide` needs beyond the args, from the spec and the resolved input (L09 §5.1). */
+  facts: DecisionFacts;
   target: string | null;
   viewKind: ViewKind;
   timeoutMs: number;
@@ -126,6 +130,7 @@ export async function prepareCall(
   const requested = spec.requestedTimeoutMs?.(parsed.data);
   const timeoutMs = Math.min(requested ?? spec.timeout.defaultMs, spec.timeout.maxMs);
   const targetRaw = spec.view.target?.(parsed.data) ?? null;
+  const facts = await decisionFactsFor(spec, parsed.data, classes, ctx.scope);
   const canonical = JSON.parse(canonicalJson(deps.redactor.redactValue(parsed.data))) as unknown;
   return {
     kind: 'ok',
@@ -136,6 +141,7 @@ export async function prepareCall(
     ...cols,
     canonicalArgs:
       canonical && typeof canonical === 'object' ? (canonical as Record<string, unknown>) : {},
+    facts,
     target: targetRaw === null ? null : deps.redactor.redact(targetRaw).text.slice(0, 512),
     viewKind: spec.view.kind,
     timeoutMs,

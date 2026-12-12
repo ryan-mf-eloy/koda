@@ -3,8 +3,9 @@ import { join } from 'node:path';
 import type { EffectiveMode } from '@koda/contracts/entities/guardrails';
 import type { PolicyContext } from '../decide/types';
 import { effectiveMode as computeMode, type ModeCap } from '../modes/effective';
-import { countEntries } from '../paths/checked-fs';
+import { countEntries } from '../paths/count';
 import { isSensitiveName } from '../paths/patterns';
+import { realpathAll } from '../paths/resolve';
 import type { ScopeRoots } from '../paths/scope';
 import type { RunPolicyFacts } from '../ports';
 import type { FirstUseStore } from '../audit/first-use';
@@ -50,7 +51,9 @@ export function modeOf(
     delegationCap: facts.delegationCap,
     originModeCap: facts.originModeCap,
     runtimeMax: 'full-access',
-    unacknowledgedUnsandboxed: sandbox.required && !sandbox.active && !sandbox.allowUnsandboxed,
+    // §5.10: a target without an active sandbox caps at `auto-edit` until it is acknowledged,
+    // whatever its switch says and whether or not a sandbox is required there (Windows).
+    unacknowledgedUnsandboxed: !sandbox.active && !sandbox.acknowledged,
     reviewPending: deps.env.integrityCapped(),
     anchorUnconfirmed: false,
     vaultUnlocked: deps.machine.vaultUnlocked(),
@@ -126,7 +129,7 @@ export function policyContextFor(
     scope,
     matchEnv: { home: deps.machine.home, caseInsensitive: deps.machine.caseInsensitive },
     outputDir: facts.outputDir,
-    storageFull: deps.env.storageFull(),
+    storageFull: deps.env.storageFull(facts.agentId, facts.outputDir),
     sandbox: deps.env.sandbox(facts.hostId),
     grant: extra.grant,
     rules: deps.rules.compiled(facts.agentId),
@@ -135,6 +138,8 @@ export function policyContextFor(
     urlFree: (url) => rootRunId !== null && deps.taint.urlFree(rootRunId, url),
     countEntries,
     sensitiveUnder: scanSensitive,
+    // Shell operands are realpathed like file-tool paths (§5.9 step 2; adv-m3 #8).
+    realpath: (abs) => realpathAll([abs])[0] ?? abs,
   };
   return { ctx, caps };
 }

@@ -1,5 +1,5 @@
 import type { GuardrailLimits } from '@koda/contracts/entities/guardrails';
-import type { Clock } from '../../kernel';
+import { KodaError, type Clock } from '../../kernel';
 
 /**
  * Loop limits of L09 §5.12, per run, in memory: steps (model calls + tool calls), wall time
@@ -71,6 +71,17 @@ export function createLoopLimits(clock: Clock, limits: () => GuardrailLimits): L
   const elapsed = (c: RunCounters) =>
     c.runningMs + (c.runningSince === null ? 0 : clock.now() - c.runningSince);
   const counters = (runId: string): RunCounters | undefined => runs.get(runId);
+  /**
+   * The counters of a run that takes a step or a call. A run the driver did not `begin` (a
+   * resume that skipped it, a restart) has no step, wall-time, identical-call or failure limit,
+   * so it is refused rather than let through (adv-m3 guardrails #16); `begin` seeds a resumed
+   * run from its persisted counts.
+   */
+  const required = (runId: string): RunCounters => {
+    const c = runs.get(runId);
+    if (!c) throw new KodaError('core.internal', { detail: 'loop limits: run not begun' });
+    return c;
+  };
 
   return {
     begin(runId, config) {
@@ -107,16 +118,14 @@ export function createLoopLimits(clock: Clock, limits: () => GuardrailLimits): L
       c.runningSince = null;
     },
     step(runId) {
-      const c = counters(runId);
-      if (!c) return { kind: 'ok' };
+      const c = required(runId);
       if (elapsed(c) >= c.wallLimitMs) return { kind: 'approval', limit: 'wall_time' };
       if (c.steps >= c.stepLimit) return { kind: 'approval', limit: 'steps' };
       c.steps += 1;
       return { kind: 'ok' };
     },
     beforeToolCall(runId, call) {
-      const c = counters(runId);
-      if (!c) return { kind: 'ok' };
+      const c = required(runId);
       const key = `${call.toolName}\u0000${call.argsDigest}`;
       c.identical = c.lastCall === key ? c.identical + 1 : 1;
       c.lastCall = key;
@@ -127,8 +136,7 @@ export function createLoopLimits(clock: Clock, limits: () => GuardrailLimits): L
         : { kind: 'repeated_call' };
     },
     afterToolCall(runId, ok) {
-      const c = counters(runId);
-      if (!c) return { kind: 'ok' };
+      const c = required(runId);
       c.failures = ok ? 0 : c.failures + 1;
       return c.failures >= limits().consecutiveFailures
         ? { kind: 'approval', limit: 'consecutive_failures' }

@@ -24,7 +24,11 @@ let order: string[];
 let kill: KillSwitchService;
 
 function build(): KillSwitchService {
-  return createKillSwitch({
+  return createKillSwitch(killDeps());
+}
+
+function killDeps(): Parameters<typeof createKillSwitch>[0] {
+  return {
     db: t.db,
     feed: t.feed,
     events: createEventStore({ db: t.db, clock: t.clock, ids: t.ids }),
@@ -53,7 +57,7 @@ function build(): KillSwitchService {
     sandbox: fakeSandboxStates(),
     integrity: undefined,
     limits: () => TEST_LIMITS,
-  });
+  };
 }
 
 beforeEach(() => {
@@ -109,6 +113,31 @@ describe('engage', () => {
     });
     expect(overlayRows()).toBe(0);
     expect(events('guardrails.kill_engaged')).toBe(1);
+  });
+
+  it('adv-m3 guardrails #12: a failed write still aborts work in flight, and the next engage writes it', async () => {
+    let fail = true;
+    kill = createKillSwitch({
+      ...killDeps(),
+      runs: {
+        pauseAll(tx) {
+          if (fail) throw new Error('disk full');
+          runs.pauseAll(tx);
+        },
+      },
+    });
+    await kill.engage('local-desktop');
+    expect(kill.isEngaged()).toBe(true);
+    expect(order).toContain('abort');
+    expect(stored().kill_engaged).toBe(0);
+    expect(overlayRows()).toBe(0);
+    fail = false;
+    await kill.engage('local-desktop');
+    expect(stored()).toMatchObject({ kill_engaged: 1, engaged_by: 'local-desktop' });
+    expect(runs.state.calls).toBe(1);
+    expect(events('guardrails.kill_engaged')).toBe(1);
+    // A restart now comes up engaged.
+    expect(build().isEngaged()).toBe(true);
   });
 
   it('engaging twice is idempotent', async () => {

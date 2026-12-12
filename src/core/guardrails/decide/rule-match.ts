@@ -36,7 +36,7 @@ function matchesAny(rule: CompiledRule, call: CallFacts, a: Analysis, ctx: Polic
       const line = a.line;
       if (!line) return false;
       if (line.opaque && opaqueLineMentions(m.program, line.words, line.target)) return true;
-      return expandedCommands(line).some((c) => commandMatches(m, c, line.target));
+      return expandedCommands(line).some((c) => commandMatches(m, c, line.target, rule.effect));
     }
     case 'path':
       return a.paths.some((p) => pathMatches(m, p.path, pathAccess(p.access), ctx.matchEnv));
@@ -118,40 +118,38 @@ export function matchingAllowRule(
   if (a.line) return lineAllowed(rules, a, ctx);
   const byTool = rules.find((r) => r.matcher.kind === 'tool' && r.toolName === call.toolName);
   if (byTool) return byTool;
+  // Every kind of target the call has must be covered by a rule (adv-m3 guardrails #19): a
+  // recipient or host rule says nothing about the paths of the same call.
+  if (!call.recipient && call.urls.length === 0 && a.paths.length === 0) return null;
+  let first: CompiledRule | null = null;
   if (call.recipient) {
     const recipient = call.recipient;
-    return (
-      rules.find((r) => r.matcher.kind === 'recipient' && recipientMatches(r.matcher, recipient)) ??
-      null
+    const rule = rules.find(
+      (r) => r.matcher.kind === 'recipient' && recipientMatches(r.matcher, recipient),
     );
+    if (!rule) return null;
+    first = rule;
   }
-  if (call.urls.length > 0) {
-    let first: CompiledRule | null = null;
-    for (const url of call.urls) {
-      const host = hostOf(url);
-      const rule =
-        host === null
-          ? undefined
-          : rules.find((r) => r.matcher.kind === 'host' && hostMatches(r.matcher, host));
-      if (!rule) return null;
-      first ??= rule;
-    }
-    return first;
+  for (const url of call.urls) {
+    const host = hostOf(url);
+    const rule =
+      host === null
+        ? undefined
+        : rules.find((r) => r.matcher.kind === 'host' && hostMatches(r.matcher, host));
+    if (!rule) return null;
+    first ??= rule;
   }
-  if (a.paths.length > 0) {
-    let first: CompiledRule | null = null;
-    for (const p of a.paths) {
-      const rule = rules.find(
-        (r) =>
-          r.matcher.kind === 'path' &&
-          pathMatches(r.matcher, p.path, pathAccess(p.access), ctx.matchEnv),
-      );
-      if (!rule) return null;
-      first ??= rule;
-    }
-    return first;
+  for (const p of a.paths) {
+    // A `write` path rule never allows a delete: no matcher expresses one (contract request).
+    const access = p.access;
+    if (access === 'delete') return null;
+    const rule = rules.find(
+      (r) => r.matcher.kind === 'path' && pathMatches(r.matcher, p.path, access, ctx.matchEnv),
+    );
+    if (!rule) return null;
+    first ??= rule;
   }
-  return null;
+  return first;
 }
 
 /** Step 18's exception: an active allow `path` rule with `access: 'read'` matches the file. */

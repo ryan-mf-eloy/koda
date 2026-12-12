@@ -79,6 +79,7 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
       classes: input.classes,
       args: input.args,
       facts: input.facts,
+      tool: deps.tools.lookup(input.toolName),
       cwd: ctx.scope.cwd,
       shellTarget: deps.shellTarget,
     });

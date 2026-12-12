@@ -1,3 +1,5 @@
+import { isIP } from 'node:net';
+
 /**
  * The HTTP proxy side of the listener (L09 §5.11): a `CONNECT host:port` tunnel or a plain-HTTP
  * request in absolute form. Pure parsing; the server owns the sockets.
@@ -16,12 +18,28 @@ export interface ProxyRequest {
 }
 
 const PROXY_USER = 'koda';
+/** Removed before forwarding; `host` is set again from the request's own authority. */
 const HOP_HEADERS = new Set([
   'proxy-authorization',
   'proxy-connection',
   'connection',
   'keep-alive',
+  'host',
 ]);
+
+const LABEL = /^[a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?$/;
+
+/**
+ * A destination the policy may compare: an IP literal, or a DNS name of letters, digits, `-` and
+ * `_` labels (one trailing dot dropped). NUL, `%`, spaces and other bytes never reach the policy or
+ * the resolver (adv-m3 guardrails #20). Returns the normalised name, or `null`.
+ */
+export function normaliseHost(raw: string): string | null {
+  const host = raw.toLowerCase().replace(/\.$/, '');
+  if (isIP(host) !== 0) return host;
+  if (host.length === 0 || host.length > 253) return null;
+  return host.split('.').every((label) => LABEL.test(label)) ? host : null;
+}
 
 export function parseProxyHead(head: string): ProxyRequest | null {
   const lines = head.split('\r\n');
@@ -53,8 +71,11 @@ export function parseProxyHead(head: string): ProxyRequest | null {
   const authority = parseAuthority(url.host, 80);
   if (!authority) return null;
   const kept = headers.filter(([name]) => !HOP_HEADERS.has(name.toLowerCase()));
+  // The upstream sees the authority the policy allowed, never the client's own `Host` (which
+  // could front another site on the same CDN; adv-m3 guardrails #20).
   const upstreamHead =
     `${method} ${url.pathname}${url.search} HTTP/1.1\r\n` +
+    `Host: ${url.host}\r\n` +
     kept.map(([name, value]) => `${name}: ${value}\r\n`).join('') +
     'Connection: close\r\n\r\n';
   return { method, target, ...authority, token, upstreamHead };
@@ -67,7 +88,7 @@ export function parseAuthority(
 ): { host: string; port: number } | null {
   const match = /^(\[[0-9a-fA-F:.]+\]|[^:[\]/\s]+)(?::(\d{1,5}))?$/.exec(authority);
   if (!match) return null;
-  const host = (match[1] ?? '').replace(/^\[|\]$/g, '').toLowerCase();
+  const host = normaliseHost((match[1] ?? '').replace(/^\[|\]$/g, ''));
   const port = match[2] === undefined ? defaultPort : Number(match[2]);
   if (port === null || !Number.isInteger(port) || port < 1 || port > 65_535 || !host) return null;
   return { host, port };

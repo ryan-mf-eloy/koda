@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import type * as Srt from '@anthropic-ai/sandbox-runtime';
 import type { SandboxBackend, SandboxFsConfig } from './ports';
@@ -16,6 +17,24 @@ import type { SandboxBackend, SandboxFsConfig } from './ports';
  * The library is loaded on first use, not at Core boot: a Core that never confines a command
  * (Windows, safe mode, an unavailable sandbox) never loads it, and a load failure is a refusal.
  */
+/**
+ * The library's own directory (its `vendor` helpers such as `apply-seccomp` run inside the
+ * sandbox): read back under a denied home or temp root, so a Core installed there (a development
+ * checkout, an AppImage mounted under `/tmp`) still confines. `null` when it cannot be found.
+ */
+export function libraryDirs(): string[] {
+  try {
+    const pkg = createRequire(import.meta.url).resolve(
+      '@anthropic-ai/sandbox-runtime/package.json',
+    );
+    const dir = dirname(pkg);
+    const unpacked = dir.replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
+    return unpacked === dir ? [dir] : [dir, unpacked];
+  } catch {
+    return [];
+  }
+}
+
 type Manager = typeof Srt.SandboxManager;
 type SandboxRuntimeConfig = Srt.SandboxRuntimeConfig;
 let loading: Promise<Manager> | null = null;

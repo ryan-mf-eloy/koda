@@ -99,6 +99,11 @@ export interface ToolTaint {
   ): void;
   /** A `tainted_files` mark matches this file (L09 §5.15). */
   fileTainted(realPath: string, sha256: string): boolean;
+  /**
+   * A file tool wrote this file (L09 §5.15 effect 5): G marks it when the session is tainted
+   * and drops a stale mark otherwise (adv-m3 guardrails #13). Optional for test ports.
+   */
+  fileWritten?(input: { sessionId: string; runId: string; realPath: string; sha256: string }): void;
 }
 
 /** A: raising approvals (frozen `Approvals`) and waiting for the answer (requested of A). */

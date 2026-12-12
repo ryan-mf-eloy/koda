@@ -14,6 +14,11 @@ export interface Word {
   glob: boolean;
   /** Set for `NAME=value` words whose name part is unquoted: the name. */
   assignment: string | null;
+  /**
+   * The word holds something the lexer does not read (`$(…)`, `${x:-…}`, `$'…'`, a backtick):
+   * the line is opaque, and the word matches no rule token (adv-m3 guardrails #2).
+   */
+  opaque?: true;
 }
 
 export type RedirectOp = '>' | '>>' | '<' | '2>' | '2>&1' | '&>' | 'other';
@@ -33,6 +38,12 @@ export interface SimpleCommand {
    * trailing `.exe`/`.cmd`/`.bat`/`.ps1`, with the built-in alias resolved (also lower-cased).
    */
   name: string | null;
+  /**
+   * The program's basename, normalised like `name` (`/usr/bin/git` → `git`, `C:\\x\\CMD.EXE` →
+   * `cmd`). Opacity, unwrapping, the dangerous table, publish and `ask` rules read this; allow
+   * rules match `name` as written (adv-m3 guardrails #7).
+   */
+  base: string | null;
   args: Word[];
   redirects: Redirect[];
   /** Index of the pipeline (`|`) the command belongs to. */

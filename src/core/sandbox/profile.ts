@@ -65,8 +65,51 @@ export const INSTRUCTION_PATHS = [
 /** Git internals that stay unwritable inside a writable gitdir (§5.9). */
 export const GIT_PROTECTED = ['config', 'config.worktree', 'hooks', 'info'] as const;
 
+/**
+ * Files that redirect git to another directory's config and hooks: `<gitdir>/commondir`, and a
+ * linked worktree's `gitdir` (adv-m3 guardrails #6). Denied when they exist; an absent one is
+ * denied on macOS (Seatbelt refuses its creation by path) and watched on Linux, where the
+ * library can only block creation with a placeholder that git itself cannot read
+ * (`git-guard.ts`).
+ */
+export const GIT_REDIRECTS = ['commondir', 'gitdir'] as const;
+
+/**
+ * Directories outside the §5.10 toolchain paths that hold other people's or other runs' data:
+ * removable media and mounts, shared and per-user temp roots, `/Users/Shared`, and the user's
+ * runtime directory (D-Bus, keyring and agent sockets). Denied for reading where they exist
+ * (adv-m3 guardrails #10). Other users' homes are closed by their own permissions, and the
+ * user's home is denied as a whole (Koda itself may be installed under a home).
+ */
+export const SYSTEM_DENIED_READ = [
+  '/mnt',
+  '/media',
+  '/srv',
+  '/tmp',
+  '/var/tmp',
+  '/run/user',
+  '/Volumes',
+  '/Users/Shared',
+  '/private/tmp',
+  '/private/var/tmp',
+  '/private/var/folders',
+  '/var/folders',
+  '/Network',
+] as const;
+
 export interface ProfileContext {
   home: string;
+  /**
+   * Whether a deny may name a path that does not exist yet (macOS: Seatbelt matches paths; on
+   * Linux the library mounts a placeholder there, which git cannot read).
+   */
+  denyAbsent?: boolean;
+  /** `lstat` kind of a path, `null` when absent (the sandbox's `fs`; tests fake it). */
+  kind?: (path: string) => 'file' | 'dir' | 'other' | null;
+  /** Paths the library itself needs inside a denied directory (`sandbox.ts`). */
+  libraryPaths?: readonly string[];
+  /** Existing instruction paths below a write root's top level (`instruction-guard.ts`). */
+  nestedInstructions?: (root: string) => readonly string[];
   /** Koda's data directories (this one and the other channels', §5.9 Koda row). */
   dataDirs: readonly string[];
   /** G's built-in denylist plus `guardrails.denylistExtra`, absolute and expanded. */
@@ -91,22 +134,58 @@ export function buildFsConfig(profile: SandboxProfile, ctx: ProfileContext): San
     ...(profile.readExtra ?? []),
     ...allowWrite,
   ]);
+  const kind = ctx.kind ?? (() => null);
   const denyWrite = unique([
     ...denied,
     ...(profile.gitDirs ?? []).flatMap((gitDir) => gitProtected(gitDir, ctx)),
+    // A write root's `.git` file names the gitdir: rewriting it redirects git (#6).
+    ...profile.writeRoots.map((root) => join(root, '.git')).filter((p) => kind(p) === 'file'),
     ...(profile.allowInstructionWrites
       ? []
-      : profile.writeRoots.flatMap((root) => INSTRUCTION_PATHS.map((p) => join(root, p)))),
+      : profile.writeRoots.flatMap((root) => instructionDenies(root, ctx))),
   ]);
-  return { denyRead: unique([ctx.home, ...denied]), allowRead, allowWrite, denyWrite };
+  const systemDenied = SYSTEM_DENIED_READ.filter((path) => kind(path) !== null);
+  return {
+    denyRead: unique([ctx.home, ...systemDenied, ...denied]),
+    // The library's own per-command files in the temp root (Linux: the network bridge sockets)
+    // stay reachable under the denied temp root.
+    allowRead: unique([...allowRead, ...(ctx.libraryPaths ?? [])]),
+    allowWrite,
+    denyWrite,
+  };
 }
 
-/** `<gitdir>/{config,config.worktree,hooks,info}` and the same under every `modules/<name>`. */
+/**
+ * The instruction files and CI config of a write root, at its top level and at any depth below
+ * it (`packages/x/CLAUDE.md`, `sub/.claude/…`; adv-m3 guardrails #10).
+ */
+function instructionDenies(root: string, ctx: ProfileContext): string[] {
+  return [
+    ...INSTRUCTION_PATHS.map((p) => join(root, p)),
+    ...(ctx.nestedInstructions?.(root) ?? []),
+    // Seatbelt matches patterns, so new nested ones are refused too; bubblewrap binds literal
+    // paths only (Linux: `instruction-guard.ts`).
+    ...(ctx.denyAbsent ? INSTRUCTION_PATHS.map((p) => join(root, '**', p)) : []),
+  ];
+}
+
+/**
+ * `<gitdir>/{config,config.worktree,hooks,info}`, its redirect files, the same under every
+ * `modules/<name>`, and the redirect files and worktree config of every `worktrees/<name>`.
+ */
 function gitProtected(gitDir: string, ctx: ProfileContext): string[] {
-  const out = GIT_PROTECTED.map((p) => join(gitDir, p));
+  const kind = ctx.kind ?? (() => null);
+  const redirects = (dir: string) =>
+    GIT_REDIRECTS.map((p) => join(dir, p)).filter((p) => ctx.denyAbsent || kind(p) !== null);
+  const out = [...GIT_PROTECTED.map((p) => join(gitDir, p)), ...redirects(gitDir)];
   const modules = join(gitDir, 'modules');
   for (const name of ctx.listDir(modules)) {
     out.push(...gitProtected(join(modules, name), ctx));
+  }
+  const worktrees = join(gitDir, 'worktrees');
+  for (const name of ctx.listDir(worktrees)) {
+    const linked = join(worktrees, name);
+    out.push(join(linked, 'config.worktree'), ...redirects(linked));
   }
   return out;
 }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { KodaError } from '../../kernel';
 import { insideGitDir, scopeError } from '../../workspace';
 import type { ResultStore } from '../result-store/result-store';
@@ -32,7 +33,13 @@ export function createReadLedger(): ReadLedger {
 export interface FileToolDeps {
   ledger: ReadLedger;
   results: ResultStore;
-  taint: Pick<ToolTaint, 'fileTainted'>;
+  taint: Pick<ToolTaint, 'fileTainted' | 'fileWritten'>;
+}
+
+/** Tells G a file tool wrote `realPath` with `bytes` (L09 §5.15 effect 5). */
+export function recordWrite(deps: FileToolDeps, ctx: ToolCtx, realPath: string, bytes: Uint8Array) {
+  const sha256 = createHash('sha256').update(bytes).digest('hex');
+  deps.taint.fileWritten?.({ sessionId: ctx.sessionId, runId: ctx.runId, realPath, sha256 });
 }
 
 export const FILE_BASE = {

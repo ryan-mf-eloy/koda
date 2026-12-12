@@ -151,4 +151,15 @@ describe('loop limits', () => {
       limit: 'consecutive_failures',
     });
   });
+
+  it('adv-m3 guardrails #16: a run that was never begun takes no step and no call', () => {
+    expect(() => limits.loop.step('run_unbegun')).toThrow(/not begun/);
+    expect(() => limits.loop.beforeToolCall('run_unbegun', CALL)).toThrow(/not begun/);
+    expect(() => limits.loop.afterToolCall('run_unbegun', false)).toThrow(/not begun/);
+  });
+
+  it('a resumed run is seeded with its persisted steps', () => {
+    begin({ maxSteps: 3, steps: 3 });
+    expect(limits.loop.step(RUN)).toEqual({ kind: 'approval', limit: 'steps' });
+  });
 });
