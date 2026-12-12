@@ -10,15 +10,26 @@ import { openTestCore } from '../testing';
  * serves a procedure removes it from `M3_STUBS` below in the same change.
  */
 
+/** Served by T (tools, tool calls and background jobs, L08). */
+const SERVED = new Set([
+  'tools.list',
+  'tools.get',
+  'tools.forSession',
+  'tools.setOverride',
+  'toolCalls.get',
+  'toolCalls.output',
+  'shellJobs.list',
+  'shellJobs.kill',
+  'shellJobs.output',
+]);
+
 const M3_STUBS = Object.entries(meta)
-  .filter(([, m]) => m.since === '0.4')
+  .filter(([path, m]) => m.since === '0.4' && !SERVED.has(path))
   .map(([path]) => path);
 
 const CNV = 'cnv_01J0000000000000000000000A';
 const RUN = 'run_01J0000000000000000000000A';
-const SES = 'ses_01J0000000000000000000000A';
 const APR = 'apr_01J0000000000000000000000A';
-const SHJ = 'shj_01J0000000000000000000000A';
 const AGT = 'agt_01J0000000000000000000000A';
 
 let t: ReturnType<typeof openTestCore>;
@@ -39,8 +50,8 @@ async function failure(call: () => Promise<unknown>) {
 }
 
 describe('M3 stubs', () => {
-  it('advertises none of the 75 new procedures', async () => {
-    expect(M3_STUBS).toHaveLength(75);
+  it('advertises none of the 66 procedures still stubbed', async () => {
+    expect(M3_STUBS).toHaveLength(66);
     const { hello } = await client.system.boot({});
     const advertised = new Set(hello.capabilities.map((c) => c.slice(0, c.lastIndexOf('@'))));
     expect(M3_STUBS.filter((path) => advertised.has(path))).toEqual([]);
@@ -54,9 +65,6 @@ describe('M3 stubs', () => {
       () => client.queue.continue({ conversationId: CNV }),
       () => client.conversations.fork({ fromMessageId: 'msg_01J0000000000000000000000A' }),
       () => client.chat.slashCommands({ conversationId: CNV }),
-      () => client.tools.list({}),
-      () => client.toolCalls.output({ stepId: 'stp_01J0000000000000000000000A' }),
-      () => client.shellJobs.list({ sessionId: SES }),
       () => client.guardrails.state({}),
       () => client.guardrails.engageKillSwitch({}),
       () => client.approvals.answer({ approvalId: APR, answer: 'allow-once' }),
@@ -69,10 +77,9 @@ describe('M3 stubs', () => {
     for (const call of calls) expect((await failure(call)).code).toBe('rpc.not_found');
   });
 
-  it('opens none of the four new streams', async () => {
+  it('opens none of the three new streams still stubbed', async () => {
     const streams: (() => Promise<unknown>)[] = [
       async () => (await client.sessions.events({ conversationId: CNV })).next(),
-      async () => (await client.shellJobs.output({ jobId: SHJ })).next(),
       async () => (await client.agents.live({})).next(),
       async () =>
         (await client.status.watch({ clientId: AGT, visible: true, focused: true })).next(),

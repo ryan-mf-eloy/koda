@@ -88,7 +88,7 @@ export function readFileTool(deps: FileToolDeps) {
 
 const ReadOutputInput = z
   .object({
-    ref: z.string().regex(/^(blb|stp)_[0-9A-Za-z]{1,60}$/),
+    ref: z.string().regex(/^(blb|stp)_[0-9A-Za-z]{1,128}$/),
     offset: z.number().int().min(0).default(0),
     limit_bytes: z.number().int().min(1).max(64_000).default(32_000),
   })

@@ -41,6 +41,7 @@ import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
 import { bootStorage, buildStorage } from './compose/storage';
 import { buildUsage } from './compose/usage';
+import { createTools } from './compose/tools';
 import type { Core, CoreOverrides, CorePorts, Opened } from './compose/types';
 
 export {
@@ -209,6 +210,8 @@ function compose(
   // 9. runtimes and runner (N, `core/engine/runner`): resolves `agents.runs`, active runs, activity
   // 10. inbox producers and needs-you (A), status and live (L)  11. recovery (V), before RPC serves.
   // Until then the M3 routes answer `rpc.not_found` (`routes/*`, m3-stubs.test). ---
+  // 5. tools (T): registry, result store, background jobs and the RPC facade (`compose/tools.ts`).
+  const tools = createTools(k, { secrets, storage });
 
   const agents = buildAgents(k, {
     secrets,
@@ -241,6 +244,7 @@ function compose(
       catalogue: f?.catalogue ?? catalogue.api,
       providers: f?.providers ?? providers.facade,
       modelPolicy: f?.modelPolicy ?? modelPolicyFacade(modelPolicy),
+      tools: f?.tools ?? tools.facade,
     },
     settings,
     guards: {

@@ -14,7 +14,7 @@ import { settingsRoutes, type SettingsFacade } from './routes/settings';
 import { createImplementer } from './routes/shared';
 import { storageRoutes, type StorageFacade } from './routes/storage';
 import { systemRoutes, type SystemFacade } from './routes/system';
-import { toolsRoutes } from './routes/tools';
+import { toolsRoutes, type ToolsFacade } from './routes/tools';
 
 /** The module facades; a module that has not landed yet is `undefined` and its routes are stubs. */
 export interface ModuleFacades {
@@ -28,6 +28,7 @@ export interface ModuleFacades {
   catalogue: CatalogueFacade | undefined;
   providers: ProvidersFacade | undefined;
   modelPolicy: ModelPolicyFacade | undefined;
+  tools?: ToolsFacade | undefined;
 }
 
 /** What the router needs from the composed Core: one facade per routes file. */
@@ -79,7 +80,7 @@ export function createRouter(deps: RouterDeps) {
     runs: sessions.runs,
     queue: sessions.queue,
     ...contextRoutes(os),
-    ...toolsRoutes(os),
+    ...toolsRoutes(os, deps.tools),
     ...guardrailsRoutes(os),
     usage: live.usage,
     status: live.status,
