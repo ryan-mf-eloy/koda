@@ -159,6 +159,12 @@ export function editFileTool(deps: FileToolDeps) {
       const { real } = await resolveFor(ctx, input.path, 'write');
       const ws = ctx.scope.workspace;
       const before = await ws.lstat(real);
+      if (!before) throw new KodaError('fs.not_found', { params: { path: input.path } });
+      // A regular file only, and never more than can be written back (adv-m3 tools #8).
+      if (before.kind !== 'file') {
+        throw new KodaError('tool.invalid_input', { detail: 'not a regular file' });
+      }
+      if (before.size > MAX_WRITE_BYTES) throw tooLarge(`${before.size} bytes`);
       const bytes = await ws.readFile(real);
       if (looksBinary(bytes))
         throw new KodaError('tool.binary_file', { params: { path: input.path } });

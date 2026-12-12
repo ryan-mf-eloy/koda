@@ -1,8 +1,8 @@
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
-import { sha256Hex } from '../../workspace';
+import { createHash } from 'node:crypto';
 import { estimateTokens } from '../registry/definition';
-import { defineTool, type ToolResult } from '../registry/spec';
+import { defineTool, type ToolCtx, type ToolResult } from '../registry/spec';
 import { FILE_BASE, looksBinary, resolveFor, type FileToolDeps } from './common';
 
 /** `read_file` and `read_tool_output` (L08 §5.10, §5.4, §5.5). */
@@ -26,9 +26,66 @@ export interface ReadFileOutput {
   sha256: string;
 }
 
+/** Bytes read per range while paging a file (adv-m3 tools #8). */
+export const READ_CHUNK_BYTES = 1024 * 1024;
+/** The most characters of one line kept while paging (longer lines are cut). */
+const LINE_CAP = 1024 * 1024;
+
+/**
+ * The lines of a file streamed by range (adv-m3 tools #8): memory stays bounded by one chunk and
+ * the page, whatever the file's size; the whole file is still hashed and its lines counted. The
+ * call's signal (timeout, stop) ends a long scan.
+ */
+async function pageLines(
+  ctx: ToolCtx,
+  real: string,
+  size: number,
+  want: { start: number; limit: number; budget: number; path: string },
+): Promise<{ taken: string[]; totalLines: number; sha256: string }> {
+  const ws = ctx.scope.workspace;
+  const hash = createHash('sha256');
+  const decoder = new TextDecoder();
+  const taken: string[] = [];
+  let chars = 0;
+  let full = false;
+  let line = 0;
+  let carry = '';
+  const take = (text: string) => {
+    if (!full && line >= want.start && taken.length < want.limit) {
+      if (taken.length > 0 && chars + text.length + 1 > want.budget) full = true;
+      else {
+        taken.push(text);
+        chars += text.length + 1;
+      }
+    }
+    line += 1;
+  };
+  for (let offset = 0; offset < size; offset += READ_CHUNK_BYTES) {
+    if (ctx.signal.aborted) throw new KodaError('tool.timeout');
+    const bytes = await ws.readFile(real, { offset, length: READ_CHUNK_BYTES });
+    if (bytes.length === 0) break;
+    if (offset === 0 && looksBinary(bytes))
+      throw new KodaError('tool.binary_file', { params: { path: want.path } });
+    hash.update(bytes);
+    const parts = decoder.decode(bytes, { stream: true }).split('\n');
+    // One line is held at most to `LINE_CAP` chars: a file that is one huge line stays bounded.
+    const head = parts.shift() ?? '';
+    if (carry.length < LINE_CAP) carry += head.slice(0, LINE_CAP - carry.length);
+    if (parts.length === 0) continue;
+    take(carry);
+    carry = parts.pop() ?? '';
+    for (const part of parts) take(part.slice(0, LINE_CAP));
+    carry = carry.slice(0, LINE_CAP);
+  }
+  if (carry.length < LINE_CAP) carry += decoder.decode().slice(0, LINE_CAP - carry.length);
+  if (carry !== '') take(carry);
+  return { taken, totalLines: line, sha256: hash.digest('hex') };
+}
+
 /**
  * Whole lines from `offset_line` up to `limit_lines` and the result budget (never head/tail
- * truncated, §5.4). Binary files fail `tool.binary_file` (images and PDF need L14, M5).
+ * truncated, §5.4). Binary files fail `tool.binary_file` (images and PDF need L14, M5). Any size
+ * is read, by range (adv-m3 tools #8).
  */
 export function readFileTool(deps: FileToolDeps) {
   return defineTool<z.infer<typeof ReadFileInput>, ReadFileOutput>({
@@ -49,29 +106,20 @@ export function readFileTool(deps: FileToolDeps) {
       if (stat.kind !== 'file') {
         throw new KodaError('tool.invalid_input', { detail: 'not a regular file' });
       }
-      const bytes = await ws.readFile(real);
-      if (looksBinary(bytes))
-        throw new KodaError('tool.binary_file', { params: { path: input.path } });
-      const sha256 = sha256Hex(bytes);
+      const { taken, totalLines, sha256 } = await pageLines(ctx, real, stat.size, {
+        start: input.offset_line - 1,
+        limit: input.limit_lines,
+        budget: FILE_BASE.maxResultTokens * 3.5 * 0.9,
+        path: input.path,
+      });
       deps.ledger.record(ctx.sessionId, real, stat.mtimeMs);
-      const lines = new TextDecoder().decode(bytes).split('\n');
-      if (lines.at(-1) === '') lines.pop();
       const start = input.offset_line - 1;
-      const budget = FILE_BASE.maxResultTokens * 3.5 * 0.9;
-      const taken: string[] = [];
-      let chars = 0;
-      for (let i = start; i < lines.length && taken.length < input.limit_lines; i += 1) {
-        const line = lines[i] ?? '';
-        if (taken.length > 0 && chars + line.length + 1 > budget) break;
-        taken.push(line);
-        chars += line.length + 1;
-      }
       const next = start + taken.length;
       const output: ReadFileOutput = {
         path: input.path,
         content: taken.join('\n'),
-        total_lines: lines.length,
-        ...(next < lines.length ? { next_offset: next + 1 } : {}),
+        total_lines: totalLines,
+        ...(next < totalLines ? { next_offset: next + 1 } : {}),
         mime: 'text/plain',
         sha256,
       };

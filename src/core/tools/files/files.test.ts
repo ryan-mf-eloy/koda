@@ -6,10 +6,12 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { openSync, closeSync, ftruncateSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
-import { purgeTrash } from '../../workspace';
+import { MAX_WHOLE_READ_BYTES, purgeTrash } from '../../workspace';
 import { toolHarness, type ToolHarness } from '../testing/harness';
 import { testSpecs } from '../testing/specs';
 import { createReadLedger, fileTools } from './catalogue';
@@ -210,5 +212,52 @@ describe('file tools (L08 §5.10)', () => {
     expect((await run('move_path', { from: 'n.txt', to: join(t.dir, 'n.txt') })).errorCode).toBe(
       'guardrail.outside_scope',
     );
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'adv-m3 tools #8: read_file and edit_file refuse a FIFO without blocking',
+    async () => {
+      const fifo = join(root, 'pipe');
+      expect(spawnSync('mkfifo', [fifo]).status).toBe(0);
+      expect(await run('read_file', { path: 'pipe' })).toMatchObject({
+        status: 'failed',
+        errorCode: 'tool.invalid_input',
+      });
+      const edit = await run('edit_file', {
+        path: 'pipe',
+        edits: [{ old_string: 'a', new_string: 'b' }],
+      });
+      expect(edit).toMatchObject({ status: 'failed', errorCode: 'tool.invalid_input' });
+      // The workspace refuses it at the handle too (a race between lstat and open).
+      await expect(h.scopes.scope.workspace.readFile(fifo)).rejects.toMatchObject({
+        code: 'tool.invalid_input',
+      });
+    },
+  );
+
+  it('adv-m3 tools #8: whole-file reads are capped; read_file pages a large file by range', async () => {
+    const big = join(root, 'big.log');
+    writeFileSync(big, 'first line\nsecond line\n');
+    const fd = openSync(big, 'r+');
+    ftruncateSync(fd, MAX_WHOLE_READ_BYTES + 1); // sparse: no disk or memory used
+    closeSync(fd);
+    await expect(h.scopes.scope.workspace.readFile(big)).rejects.toMatchObject({
+      code: 'tool.invalid_input',
+      detail: expect.stringContaining(`${MAX_WHOLE_READ_BYTES + 1} bytes`),
+    });
+    // edit_file never loads more than it could write back.
+    const edit = await run('edit_file', {
+      path: 'big.log',
+      edits: [{ old_string: 'first', new_string: 'one' }],
+    });
+    expect(edit.status).toBe('failed');
+    // A text file larger than the cap is still readable page by page.
+    const text = join(root, 'long.txt');
+    writeFileSync(text, Array.from({ length: 3_000 }, (_, i) => `line ${i + 1}`).join('\n'));
+    const out = await run('read_file', { path: 'long.txt', offset_line: 2_999, limit_lines: 5 });
+    expect(json(out.modelResult)).toMatchObject({
+      content: 'line 2999\nline 3000',
+      total_lines: 3_000,
+    });
   });
 });

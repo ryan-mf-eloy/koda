@@ -696,6 +696,13 @@ Until L14 lands (M5), `read_file` of any binary file, images and PDF included, f
 Core restart forgets them, so the first overwrite after a restart needs a fresh `read_file`.
 `edit_file` needs no prior read: its exact-match rule is its own staleness check.
 
+File reads are bounded (adv-m3 tools #8): the Workspace opens a file for reading non-blocking and
+refuses anything but a regular file (`tool.invalid_input`, a FIFO or device would block an I/O
+thread forever); a whole-file read loads at most 64 MiB (`tool.invalid_input`, `reason:
+'too_large'`); `read_file` streams any file by 1 MiB ranges (one page and one chunk in memory, a
+line kept to 1 Mi characters, the whole file still hashed and its lines counted); `edit_file`
+refuses a file larger than `write_file`'s 10 MB before reading it.
+
 **Shell** (group `shell`)
 
 | Tool         | Input                                                                         | Output                                                   | Classes                                                            | Notes                                                                                        |
