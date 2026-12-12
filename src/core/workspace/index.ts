@@ -8,3 +8,4 @@ export { rootsGuard, isWithin, insideGitDir, scopeError, type RootsGuardOptions 
 export { purgeTrash } from './local/tree-ops';
 export { KILL_GRACE_MS } from './local/process';
 export { sha256Hex } from './local/fs-ops';
+export { allListeners, listeningSockets } from './local/listening';

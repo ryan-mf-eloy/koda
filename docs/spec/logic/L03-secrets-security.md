@@ -829,6 +829,16 @@ as held by a process owned by the same session (its shell jobs or terminals), on
 execution target, and never on a port Koda itself listens on (remote server, dev attach, OAuth
 redirect listeners). Every other loopback or private address stays blocked. Browser navigation
 (L23) applies the address rules through its proxy listener (L23 §5.1, L09 §5.11).
+The match is on the **exact address and port** (adv-m3 tools #4): a listener owned by the session's
+job must accept the address the socket connects to (`127.0.0.1` matches a `127.0.0.1`, `0.0.0.0`
+or dual-stack `::` listener; `::1` a `::1` or `::` one; `localhost` tries `127.0.0.1`, then
+`::1`), the socket connects to that literal, and no listener of any other process may accept the
+same address and port (a shared port is refused). The exception never applies to a hop reached by
+a redirect from a hop that was not itself a loopback target. Koda's own ports are the dev-attach
+default (7317) and every socket the Core and main hold themselves (read from the process table,
+without descendants). Listeners are read from `/proc` on Linux; macOS and Windows report none at
+M3, so the exception fails closed there (L08 AC 26 holds on Linux only until a listener reader
+exists for those platforms).
 
 Hosts the user explicitly configured (custom provider base URL, local model server, MCP HTTP URL,
 SSH hosts) are not subject to the private-address rule; they are not reachable through previews,

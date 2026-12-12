@@ -200,6 +200,7 @@ export function createGuardedFetch(deps: GuardedFetchDeps): GuardedFetch {
       policy,
       sessionId: options.sessionId,
       local: options.local ?? false,
+      afterRemoteHop: false,
     };
     try {
       for (let hops = 0; ; hops += 1) {
@@ -224,6 +225,8 @@ export function createGuardedFetch(deps: GuardedFetchDeps): GuardedFetch {
           } catch {
             throw new KodaError('net.blocked_scheme', { detail: 'bad redirect location' });
           }
+          // Once a hop was not a loopback target, no later hop may use the loopback exception.
+          if (!target.loopback) ctx.afterRemoteHop = true;
           continue;
         }
         const response = toResponse(

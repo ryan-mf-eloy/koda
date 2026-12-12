@@ -91,7 +91,12 @@ function harness(
       return found ? Promise.resolve(found) : Promise.reject(new Error('nxdomain'));
     },
     transport: options.transport ?? remapTransport(createTransport({}), pinned),
-    sessionPorts: { forSession: () => Promise.resolve(options.ports ?? []) },
+    sessionPorts: {
+      forSession: () =>
+        Promise.resolve((options.ports ?? []).map((p) => ({ address: '127.0.0.1', port: p }))),
+      all: () =>
+        Promise.resolve((options.ports ?? []).map((p) => ({ address: '127.0.0.1', port: p }))),
+    },
     kodaPorts: { list: () => [] },
     mediaAllowlist: { allows: options.media ?? (() => false) },
   });

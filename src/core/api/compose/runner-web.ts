@@ -20,21 +20,24 @@ import {
   type SessionEventSink,
 } from '../../tools';
 import {
+  allListeners,
   createLocalWorkspace,
+  listeningSockets,
   rootsGuard,
   type StreamingSpawner,
   type Workspace,
 } from '../../workspace';
-import { KodaError } from '../../kernel';
+import { DEFAULT_LISTEN, KodaError } from '../../kernel';
 import type { Kernel } from './types';
 
 /**
  * U's web and secret tools in T's registry (M3 breakdown §2.5 step 9, package N2): `web_fetch`
  * and `render_block` through `net.guardedFetch` (L03 §5.11; its own transport, never the provider
  * funnel), `request_secret` over the vault's agent forms (refs only, L03 §5.4), and `web_search`.
- * `SessionPorts.forSession` is the loopback ports held by the session's own running shell jobs
- * (and their children), the only loopback a `web-fetch` may reach. No Koda listener is a job's
- * child, so `kodaPorts` lists none at M3 (the remote server and OAuth listeners arrive later).
+ * `SessionPorts.forSession` is the listeners (address and port) held by the session's own running
+ * shell jobs (and their children), the only loopback a `web-fetch` may reach, and `all` every
+ * listener of the machine so a port shared with another process is refused. `kodaPorts` lists the
+ * dev-attach port and every socket the Core and main hold themselves (adv-m3 tools #4).
  *
  * `web_search` is provider-native only (R109, Q9) and the native runtime does not declare a
  * provider's search tool yet, so it is registered but never exposed (never a call-time failure).
@@ -69,10 +72,23 @@ export function webTools(
     sandbox: deps.sandbox,
     spawner: deps.spawner,
   });
+  const linux = process.platform === 'linux';
   const sessionPorts: SessionPorts = {
     async forSession(sessionId) {
       const pids = jobPids.all(sessionId) as number[];
-      return pids.length === 0 ? [] : probe.listListeningPorts(pids);
+      if (pids.length === 0) return [];
+      return (await probe.listeningSockets(pids)).map(({ address, port }) => ({ address, port }));
+    },
+    all: () => (linux ? allListeners('/proc') : Promise.resolve([])),
+  };
+  // Koda's own listeners (adv-m3 tools #4): the dev-attach default port, and every socket the Core
+  // and its parent (main) hold themselves — dev attach, the egress proxy, OAuth redirects.
+  const kodaPorts = {
+    async list(): Promise<number[]> {
+      const own = linux
+        ? await listeningSockets('/proc', [process.pid, process.ppid], { descendants: false })
+        : [];
+      return [DEFAULT_LISTEN.port, ...own.map((s) => s.port)];
     },
   };
   const network = k.ports.network ?? {};
@@ -82,7 +98,7 @@ export function webTools(
     proxy: network.proxy,
     resolver: network.resolver,
     sessionPorts,
-    kodaPorts: { list: () => [] },
+    kodaPorts,
     mediaAllowlist: allowlist,
   });
   const media = createBlockMedia({

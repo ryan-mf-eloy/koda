@@ -129,7 +129,16 @@ describe('L08 AC 26: web_fetch of http://localhost:<port>', () => {
     const guarded = createSystemGuardedFetch({
       clock: new FakeClock(),
       resolver: () => Promise.reject(new Error('no DNS in this test')),
-      sessionPorts: { forSession: (id) => Promise.resolve(held[id] ?? []) },
+      sessionPorts: {
+        forSession: (id) =>
+          Promise.resolve((held[id] ?? []).map((p) => ({ address: '127.0.0.1', port: p }))),
+        all: () =>
+          Promise.resolve(
+            Object.values(held)
+              .flat()
+              .map((p) => ({ address: '127.0.0.1', port: p })),
+          ),
+      },
       kodaPorts: { list: () => [] },
       mediaAllowlist: { allows: () => false },
     });

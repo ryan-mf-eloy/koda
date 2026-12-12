@@ -3,6 +3,8 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeClock, KodaError } from '../../kernel';
 import { createTransport } from '../transport';
+import { checkTarget, type Listener } from './address';
+import { CONSUMERS } from './consumers';
 import { createGuardedFetch, type GuardedFetchOptions } from './guarded-fetch';
 
 /**
@@ -30,16 +32,27 @@ afterEach(async () => {
   await new Promise((resolve) => server.close(resolve));
 });
 
-function guard(options: { held?: Record<string, number[]>; koda?: number[] } = {}) {
+type Held = number | Listener;
+
+/** Listeners as `/proc/net/tcp` shows them; a bare port is a `127.0.0.1` listener. */
+const asListener = (h: Held): Listener =>
+  typeof h === 'number' ? { address: '127.0.0.1', port: h } : h;
+
+function guard(
+  options: { held?: Record<string, Held[]>; others?: Listener[]; koda?: number[] } = {},
+) {
   const transport = createTransport({ httpsProxy: 'http://127.0.0.1:9' });
+  const held = options.held ?? {};
   return createGuardedFetch({
     clock: new FakeClock(),
     resolver: () => Promise.reject(new Error('no DNS for loopback')),
     transport,
     sessionPorts: {
-      forSession: (sessionId) => Promise.resolve(options.held?.[sessionId] ?? []),
+      forSession: (sessionId) => Promise.resolve((held[sessionId] ?? []).map(asListener)),
+      all: () =>
+        Promise.resolve([...Object.values(held).flat().map(asListener), ...(options.others ?? [])]),
     },
-    kodaPorts: { list: () => options.koda ?? [] },
+    kodaPorts: { list: () => Promise.resolve(options.koda ?? []) },
     mediaAllowlist: { allows: () => false },
   });
 }
@@ -106,6 +119,70 @@ describe('L03 AC 17 / L08 AC 26: web_fetch reaches a loopback port its own sessi
       res.end();
     });
     const g = guard({ held: { ses_A: [port] } });
+    expect(await code(g.fetch('web-fetch', `http://127.0.0.1:${port}/`, own))).toBe(
+      'net.ssrf_blocked',
+    );
+  });
+
+  it('adv-m3 tools #4: a session listener on [::1] does not open 127.0.0.1 on the same port', async () => {
+    const g = guard({ held: { ses_A: [{ address: '::1', port }] } });
+    expect(await code(g.fetch('web-fetch', `http://127.0.0.1:${port}/`, own))).toBe(
+      'net.ssrf_blocked',
+    );
+    expect(requests).toEqual([]);
+  });
+
+  it('adv-m3 tools #4: a session listener on a LAN address opens no loopback address', async () => {
+    const g = guard({ held: { ses_A: [{ address: '192.168.1.20', port }] } });
+    for (const host of ['127.0.0.1', 'localhost', '[::1]']) {
+      expect(await code(g.fetch('web-fetch', `http://${host}:${port}/`, own))).toBe(
+        'net.ssrf_blocked',
+      );
+    }
+    expect(requests).toEqual([]);
+  });
+
+  it('adv-m3 tools #4: a port another process also listens on is refused', async () => {
+    const g = guard({
+      held: { ses_A: [{ address: '::', port }] },
+      others: [{ address: '127.0.0.1', port }],
+    });
+    expect(await code(g.fetch('web-fetch', `http://127.0.0.1:${port}/`, own))).toBe(
+      'net.ssrf_blocked',
+    );
+  });
+
+  it('adv-m3 tools #4: a dual-stack (::) listener of the session is reached on 127.0.0.1', async () => {
+    const g = guard({ held: { ses_A: [{ address: '0:0:0:0:0:0:0:0', port }] } });
+    const response = await g.fetch('web-fetch', `http://localhost:${port}/x`, own);
+    expect(response.loopback).toBe(true);
+    expect(requests).toEqual(['/x']);
+  });
+
+  it('adv-m3 tools #4: never on a hop reached by a redirect from a non-loopback hop', async () => {
+    const deps = {
+      resolver: () => Promise.reject(new Error('no DNS')),
+      sessionPorts: {
+        forSession: () => Promise.resolve([{ address: '127.0.0.1', port }]),
+        all: () => Promise.resolve([{ address: '127.0.0.1', port }]),
+      },
+      kodaPorts: { list: () => [] },
+    };
+    const ctx = {
+      consumer: 'web-fetch' as const,
+      policy: CONSUMERS['web-fetch'],
+      sessionId: 'ses_A',
+      local: true,
+    };
+    const url = new URL(`http://127.0.0.1:${port}/`);
+    await expect(checkTarget(url, ctx, deps)).resolves.toMatchObject({ loopback: true });
+    await expect(checkTarget(url, { ...ctx, afterRemoteHop: true }, deps)).rejects.toMatchObject({
+      code: 'net.ssrf_blocked',
+    });
+  });
+
+  it('adv-m3 tools #4: a Koda port listed asynchronously (dev attach) is refused', async () => {
+    const g = guard({ held: { ses_A: [port] }, koda: [7317, port] });
     expect(await code(g.fetch('web-fetch', `http://127.0.0.1:${port}/`, own))).toBe(
       'net.ssrf_blocked',
     );
