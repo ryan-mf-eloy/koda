@@ -58,6 +58,7 @@ export {
 } from './settings-defaults';
 export { parseMockParams, type MockParams } from './params';
 export { MOCK_CORE_VERSION } from './handlers/system';
+export { STATUS_COALESCE_MS as MOCK_STATUS_COALESCE_MS } from './handlers/status';
 
 /**
  * Marker string of the mock Core. The bundle check (L30 §10 criterion 1) greps the desktop and PWA

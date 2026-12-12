@@ -1,5 +1,6 @@
 import type { NeedsYouItem } from '@koda/contracts/entities/inbox';
 import type { AgentLiveItem } from '@koda/contracts/entities/status';
+import { fail } from '../kernel';
 import { StreamQueue } from '../simulator/stream-queue';
 import type { MockContext, MockHandlers } from './types';
 
@@ -50,14 +51,17 @@ async function* agentsLive(
   }
 }
 
-/** The needs-you rows of the pending approvals (`apr:` keys, L25 §2.4; Q5). */
+/**
+ * The needs-you rows of the pending approvals, as the Core projects them (L25 §5.13, `core/inbox`):
+ * an approval that blocks a run shares that run's row (`run:<id>`), any other has its own
+ * (`apr:<id>`); the title names the tool (`tool_name ?? target`); the link carries the message.
+ */
 function needsYou(ctx: MockContext): NeedsYouItem[] {
   const approvals: NeedsYouItem[] = ctx.sim.approvals
     .list()
     .filter((row) => row.state === 'pending')
-    .sort((a, b) => a.requestedAt.localeCompare(b.requestedAt))
     .map((row) => ({
-      key: `apr:${row.id}`,
+      key: row.blocking && row.runId ? `run:${row.runId}` : `apr:${row.id}`,
       reason: 'approval',
       runId: row.runId,
       approvalId: row.id,
@@ -69,21 +73,76 @@ function needsYou(ctx: MockContext): NeedsYouItem[] {
         key: `inbox.decision.${row.kind}`,
         params: {
           agent: ctx.state.agents.find((agent) => agent.id === row.agentId)?.name ?? '',
-          title: row.target ?? row.toolName ?? '',
+          title: row.toolName ?? row.target ?? '',
         },
       },
-      href: row.conversationId ? `/chat/${row.conversationId}` : '/inbox',
+      href: !row.conversationId
+        ? '/inbox'
+        : row.messageId
+          ? `/chat/${row.conversationId}?message=${row.messageId}`
+          : `/chat/${row.conversationId}`,
       pendingSince: row.requestedAt,
       expiresAt: row.expiresAt,
     }));
   // The idle workers the web demo shows waiting come after the real requests.
-  return [...approvals, ...ctx.sim.ambient.needsYou()];
+  return [...approvals, ...ctx.sim.ambient.needsYou()].sort(
+    (a, b) => Date.parse(a.pendingSince) - Date.parse(b.pendingSince) || (a.key < b.key ? -1 : 1),
+  );
+}
+
+const NEEDS_YOU_LIMIT_DEFAULT = 50;
+const NEEDS_YOU_LIMIT_MAX = 100;
+
+/** The Core's cursor: base64url of `[pendingSince as epoch ms, key]` (`core/inbox/needs-you`). */
+function decodeCursor(text: string): [number, string] {
+  try {
+    const parsed: unknown = JSON.parse(atob(text.replace(/-/g, '+').replace(/_/g, '/')));
+    if (
+      Array.isArray(parsed) &&
+      parsed.length === 2 &&
+      typeof parsed[0] === 'number' &&
+      typeof parsed[1] === 'string'
+    )
+      return [parsed[0], parsed[1]];
+  } catch {
+    // fall through
+  }
+  return fail('rpc.invalid_input', 'cursor');
+}
+
+function encodeCursor(row: NeedsYouItem): string {
+  return btoa(JSON.stringify([Date.parse(row.pendingSince), row.key]))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '');
+}
+
+/** `needsYou.list`: oldest first, `limit` rows (default 50, at most 100), a cursor to the next. */
+function listNeedsYou(
+  ctx: MockContext,
+  input: { limit?: unknown; cursor?: unknown },
+): { items: NeedsYouItem[]; nextCursor: string | null } {
+  const limit = Math.min(
+    typeof input.limit === 'number' ? input.limit : NEEDS_YOU_LIMIT_DEFAULT,
+    NEEDS_YOU_LIMIT_MAX,
+  );
+  let rows = needsYou(ctx);
+  if (typeof input.cursor === 'string') {
+    const [since, key] = decodeCursor(input.cursor);
+    rows = rows.filter((row) => {
+      const at = Date.parse(row.pendingSince);
+      return at > since || (at === since && row.key > key);
+    });
+  }
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  return { items: page, nextCursor: rows.length > limit && last ? encodeCursor(last) : null };
 }
 
 export const liveHandlers: MockHandlers = {
   'agents.live': (input, ctx) =>
     agentsLive(ctx, typeof input.after === 'number' ? input.after : undefined),
-  'needsYou.list': (_input, ctx) => ({ items: needsYou(ctx).slice(0, 100), nextCursor: null }),
+  'needsYou.list': (input, ctx) => listNeedsYou(ctx, input),
   'needsYou.count': (_input, ctx) => {
     const rows = needsYou(ctx);
     const oldest = rows[0];
