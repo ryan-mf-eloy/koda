@@ -88,7 +88,7 @@ export function createApprovalStore(db: Db): ApprovalStore {
   const answerStmt = c.prepare(
     `update approvals set state = 'answered', answer = ?, answered_by = ?, answered_at = ?,
        resolution_reason = 'answered', rule_id = ?
-     where id = ? and state = 'pending'`,
+     where id = ? and state = 'pending' and (expires_at is null or expires_at > ?)`,
   );
   const expireStmt = c.prepare(
     `update approvals set state = 'expired', resolution_reason = 'expired'
@@ -130,7 +130,9 @@ export function createApprovalStore(db: Db): ApprovalStore {
     pendingOfStep: (stepId) => ofStep.get(stepId) as ApprovalRow | undefined,
     pendingOfRun: (runId, kind) => ofRun.get(runId, kind) as ApprovalRow | undefined,
     answer: (_tx, id, answer, by, at, ruleId) =>
-      answerStmt.run(answer, by, at, ruleId, id).changes === 1,
+      // An answer at or past `expires_at` never wins, even when the expiry timer is late (a
+      // machine that slept; adv-m3 guardrails #24).
+      answerStmt.run(answer, by, at, ruleId, id, at).changes === 1,
     expire: (_tx, id) => expireStmt.run(id).changes === 1,
     cancel: (_tx, id, reason) => cancelStmt.run(reason, id).changes === 1,
     due: (now) => dueStmt.all(now) as ApprovalRow[],

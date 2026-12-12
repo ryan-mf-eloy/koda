@@ -33,7 +33,12 @@ function requireRow(ctx: ApprovalsContext, id: string): ApprovalRow {
 }
 
 /** The replay of the same answer (idempotent per `(approvalId, answer)`), or the conflict. */
-function settled(ctx: ApprovalsContext, row: ApprovalRow, answer: ApprovalAnswer): AnswerOutcome {
+function settled(
+  ctx: ApprovalsContext,
+  row: ApprovalRow,
+  answer: ApprovalAnswer,
+  now: number = ctx.clock.now(),
+): AnswerOutcome {
   if (row.state === 'answered' && row.answer === answer) {
     return {
       approval: toApproval(row),
@@ -41,7 +46,10 @@ function settled(ctx: ApprovalsContext, row: ApprovalRow, answer: ApprovalAnswer
       changeSeq: ctx.feed.head(),
     };
   }
-  if (row.state === 'expired') throw new KodaError('approval.expired', { params: { id: row.id } });
+  const due = row.state === 'pending' && row.expires_at !== null && row.expires_at <= now;
+  if (row.state === 'expired' || due) {
+    throw new KodaError('approval.expired', { params: { id: row.id } });
+  }
   throw new KodaError('approval.already_resolved', { params: { id: row.id } });
 }
 
