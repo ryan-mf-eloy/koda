@@ -1,0 +1,234 @@
+import {
+  jsonSchema,
+  streamText,
+  tool,
+  type ModelMessage,
+  type ProviderMetadata,
+  type ToolSet,
+} from 'ai';
+import * as z from 'zod';
+import type { EffortLevel } from '@koda/contracts/entities/model';
+import type {
+  UsageCounts,
+  UsageEventInput,
+  UsagePurpose,
+  UsageStatus,
+} from '@koda/contracts/entities/usage';
+import { KodaError, type Clock } from '../kernel';
+import type { SecretRedactor } from '../secrets';
+import { providerOptionsFor } from './one-shot';
+import type { EffortMapper, ModelTarget, ModelTargets, UsageRecorder } from './ports';
+import { sdkFailure } from './sdk-errors';
+import { providerCostMicro, usageCounts } from './usage-map';
+
+/**
+ * One native-runtime step (L05 §5.2; M3 breakdown §3 N): one `streamText` call whose tools are
+ * declared **without `execute`** (L05 AC 3), so the SDK only reports the calls and Koda runs them
+ * through L09 and L08. The AI SDK's URL download is refused for every URL (R115, Q16). Exactly
+ * one ledger row is written per call whatever the outcome (L21 §5.1): an aborted or failed call
+ * reports no usage and the ledger estimates it from the step's attribution (L21 §5.8, AC 8).
+ * Retries belong to the caller (`maxRetries: 0`).
+ */
+
+export interface StepTool {
+  name: string;
+  description: string;
+  inputSchema: Readonly<Record<string, unknown>>;
+  /** Tool-level options (the BP1 cache marker of L07 §5.9 rides on the last tool). */
+  providerOptions?: StepProviderOptions | undefined;
+}
+
+/** JSON objects by provider name, as `providerOptions` takes them. */
+export type StepProviderOptions = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
+
+export interface StepStreamInput {
+  /** `<prv_id>:<slug>`, resolved through `ModelTargets`. */
+  modelId: string;
+  purpose: UsagePurpose;
+  /** L21 §5.2 key: `<run id>:<step id>:<attempt>:<slug>:0`. */
+  idempotencyKey: string;
+  /** The assembled request (L07 §5.1): the AI SDK `ModelMessage` shape, passed unchanged. */
+  messages: readonly ModelMessage[];
+  tools: readonly StepTool[];
+  providerOptions?: StepProviderOptions | undefined;
+  maxOutputTokens?: number | undefined;
+  effort?: EffortLevel | undefined;
+  attribution?: UsageEventInput['attribution'];
+  signal: AbortSignal;
+}
+
+export type StepFinishReason =
+  'stop' | 'length' | 'content-filter' | 'tool-calls' | 'error' | 'other';
+
+export type StepStreamPart =
+  | { type: 'text-delta'; text: string }
+  | { type: 'reasoning-delta'; text: string }
+  | { type: 'tool-call'; toolCallId: string; toolName: string; input: unknown }
+  | {
+      type: 'finish';
+      finishReason: StepFinishReason;
+      /** As written to the ledger; `null` when the vendor reported none. */
+      usage: UsageCounts | null;
+      costMicro: number | undefined;
+      /** The ledger row (`use_…`). */
+      usageEventId: string | null;
+    };
+
+export interface StepStreamDeps {
+  languageModel(target: ModelTarget): Parameters<typeof streamText>[0]['model'];
+  targets: ModelTargets;
+  effort: EffortMapper;
+  usage: UsageRecorder;
+  clock: Clock;
+  redactor: Pick<SecretRedactor, 'redact'>;
+}
+
+type SdkProviderOptions = NonNullable<Parameters<typeof streamText>[0]['providerOptions']>;
+/** Call- and tool-level options are JSON objects by provider (checked before they reach the SDK). */
+const OptionsSchema = z.record(z.string().min(1), z.record(z.string(), z.json()));
+
+const RecordedSchema = z.object({ usageEventId: z.string().min(1) }).loose();
+const FINISH = new Set<StepFinishReason>([
+  'stop',
+  'length',
+  'content-filter',
+  'tool-calls',
+  'error',
+  'other',
+]);
+
+/** R115: the SDK never fetches a URL of the prompt or of a generated file. */
+const refuseDownloads = (requests: readonly unknown[]) =>
+  requests.length === 0
+    ? Promise.resolve([])
+    : Promise.reject(
+        new KodaError('provider.invalid_url', { detail: 'model URL download refused' }),
+      );
+
+function toolSet(tools: readonly StepTool[]): ToolSet {
+  const out: ToolSet = {};
+  for (const t of tools) {
+    // No `execute`: the SDK reports the call and stops the step (L05 AC 3).
+    out[t.name] = tool({
+      description: t.description,
+      inputSchema: jsonSchema({ ...t.inputSchema }),
+      ...(t.providerOptions
+        ? { providerOptions: OptionsSchema.parse(t.providerOptions) as SdkProviderOptions }
+        : {}),
+    });
+  }
+  return out;
+}
+
+function baseEvent(
+  input: StepStreamInput,
+  target: ModelTarget,
+  startedAt: number,
+): Omit<UsageEventInput, 'at' | 'usage' | 'status'> {
+  const { connection, credential } = target;
+  return {
+    startedAt,
+    idempotencyKey: input.idempotencyKey,
+    purpose: input.purpose,
+    runtime: 'native',
+    source: target.source,
+    providerId: connection.id as UsageEventInput['providerId'],
+    credentialId: (credential?.id ?? null) as UsageEventInput['credentialId'],
+    providerBrand: connection.brand,
+    providerLabel: (connection.name ?? connection.brand).slice(0, 80),
+    modelId: target.modelId,
+    modelSlug: target.slug,
+    modelLabel: target.profile.name.slice(0, 200),
+    ...(input.attribution ? { attribution: input.attribution } : {}),
+    calls: 1,
+  };
+}
+
+export function createStepStream(deps: StepStreamDeps) {
+  return async function* streamStep(input: StepStreamInput): AsyncGenerator<StepStreamPart> {
+    const target = await deps.targets.target(input.modelId);
+    const startedAt = deps.clock.now();
+    const base = baseEvent(input, target, startedAt);
+    let firstAt: number | undefined;
+    const record = (row: Pick<UsageEventInput, 'usage' | 'status'> & Partial<UsageEventInput>) => {
+      const at = deps.clock.now();
+      const result = deps.usage.record({
+        ...base,
+        ...row,
+        at,
+        latencyMs: Math.max(0, at - startedAt),
+        ...(firstAt === undefined ? {} : { ttftMs: Math.max(0, firstAt - startedAt) }),
+      });
+      const parsed = RecordedSchema.safeParse(result);
+      return parsed.success ? parsed.data.usageEventId : null;
+    };
+    const providerOptions = {
+      ...(input.providerOptions ?? {}),
+      ...(providerOptionsFor(deps, target, { effort: input.effort }) ?? {}),
+    };
+    let recorded = false;
+    const recordOnce = (row: Parameters<typeof record>[0]) => {
+      recorded = true;
+      return record(row);
+    };
+    try {
+      const result = streamText({
+        model: deps.languageModel(target),
+        messages: [...input.messages],
+        allowSystemInMessages: true,
+        ...(input.tools.length > 0 ? { tools: toolSet(input.tools) } : {}),
+        ...(input.maxOutputTokens === undefined ? {} : { maxOutputTokens: input.maxOutputTokens }),
+        ...(Object.keys(providerOptions).length > 0
+          ? { providerOptions: OptionsSchema.parse(providerOptions) as SdkProviderOptions }
+          : {}),
+        maxRetries: 0,
+        abortSignal: input.signal,
+        experimental_download: refuseDownloads,
+      });
+      let usage: UsageCounts | null = null;
+      let metadata: ProviderMetadata | undefined;
+      let reason: StepFinishReason = 'other';
+      for await (const part of result.fullStream) {
+        firstAt ??= deps.clock.now();
+        if (part.type === 'text-delta') yield { type: 'text-delta', text: part.text };
+        else if (part.type === 'reasoning-delta')
+          yield { type: 'reasoning-delta', text: part.text };
+        else if (part.type === 'tool-call')
+          yield {
+            type: 'tool-call',
+            toolCallId: part.toolCallId,
+            toolName: part.toolName,
+            input: part.input,
+          };
+        else if (part.type === 'finish-step') {
+          usage = usageCounts(part.usage, part.providerMetadata);
+          metadata = part.providerMetadata;
+          reason = FINISH.has(part.finishReason as StepFinishReason)
+            ? (part.finishReason as StepFinishReason)
+            : 'other';
+        } else if (part.type === 'error') throw part.error;
+        else if (part.type === 'abort') throw new KodaError('rpc.cancelled');
+      }
+      const cost = providerCostMicro(metadata);
+      const usageEventId = recordOnce({
+        status: 'ok',
+        usage,
+        ...(usage === null ? { estimateReason: 'no-usage' as const } : {}),
+        ...(cost === undefined ? {} : { providerCostMicro: cost }),
+      });
+      yield { type: 'finish', finishReason: reason, usage, costMicro: cost, usageEventId };
+    } catch (error) {
+      if (recorded) throw error;
+      const { error: mapped } = sdkFailure(error, deps.redactor, deps.clock.now(), input.signal);
+      const status: UsageStatus = mapped.code === 'rpc.cancelled' ? 'aborted' : 'error';
+      // No usage came back: the ledger estimates an aborted stream from the step (L21 AC 8).
+      recordOnce({ status, usage: null, errorCode: mapped.code });
+      throw mapped;
+    } finally {
+      // The consumer stopped reading (a steer cut the stream): the call was aborted.
+      if (!recorded) recordOnce({ status: 'aborted', usage: null, errorCode: 'rpc.cancelled' });
+    }
+  };
+}
+
+export type StepStream = ReturnType<typeof createStepStream>;

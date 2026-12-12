@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest';
+import type { UsageEventInput } from '@koda/contracts/entities/usage';
+import { FakeLanguageModel, type FakeScriptInput } from '../../../test/fake-model';
+import { FakeClock, KodaError } from '../kernel';
+import type { ModelTarget } from './ports';
+import { createStepStream, type StepStreamInput, type StepStreamPart } from './stream-step';
+import { PROFILE, connection } from './testing';
+
+/** The native runtime's step (L05 §5.2, AC 3; L21 §5.1, AC 8; R115) against the fake model. */
+
+const conn = connection('anthropic');
+const TARGET: ModelTarget = {
+  modelId: `${conn.id ?? 'draft'}:fake-model`,
+  slug: 'fake-model',
+  profile: { ...PROFILE, slug: 'fake-model' },
+  connection: conn,
+  credential: null,
+  source: 'api',
+};
+
+function harness(script: FakeScriptInput) {
+  const clock = new FakeClock(1_000);
+  const model = new FakeLanguageModel(script, 'fake-model', { clock });
+  const recorded: UsageEventInput[] = [];
+  const stream = createStepStream({
+    languageModel: () => model,
+    targets: { target: () => TARGET },
+    effort: { resolve: (saved) => ({ effective: saved, adjusted: false }), native: () => null },
+    usage: {
+      record(event) {
+        recorded.push(event);
+        return { usageEventId: `use_${recorded.length}`, recorded: true };
+      },
+    },
+    clock,
+    redactor: { redact: (text: string) => ({ text, found: [] }) },
+  });
+  return { clock, model, recorded, stream };
+}
+
+function input(over: Partial<StepStreamInput> = {}): StepStreamInput {
+  return {
+    modelId: TARGET.modelId,
+    purpose: 'chat',
+    idempotencyKey: 'run_1:stp_1:0:fake-model:0',
+    messages: [
+      { role: 'system', content: 'You are Rune.' },
+      { role: 'user', content: [{ type: 'text', text: 'hello' }] },
+    ],
+    tools: [
+      {
+        name: 'write_file',
+        description: 'Writes a file.',
+        inputSchema: {
+          type: 'object',
+          properties: { path: { type: 'string' } },
+          required: ['path'],
+        },
+      },
+    ],
+    attribution: { runId: 'run_1', stepId: 'stp_1' },
+    signal: new AbortController().signal,
+    ...over,
+  };
+}
+
+async function collect(parts: AsyncIterable<StepStreamPart>) {
+  const out: StepStreamPart[] = [];
+  for await (const part of parts) out.push(part);
+  return out;
+}
+
+describe('streamStep (native runtime step)', () => {
+  it('maps text, reasoning and the finish with usage, writing one ledger row', async () => {
+    const h = harness({
+      turns: [
+        {
+          stream: [{ reasoning: 'thinking' }, { text: 'Hello there' }],
+          usage: { input: 12, output: 4 },
+          finish: 'stop',
+        },
+      ],
+    });
+    const parts = await collect(h.stream(input()));
+    expect(
+      parts
+        .filter((p) => p.type === 'text-delta')
+        .map((p) => p.text)
+        .join(''),
+    ).toBe('Hello there');
+    expect(parts.some((p) => p.type === 'reasoning-delta')).toBe(true);
+    const finish = parts.at(-1);
+    expect(finish).toMatchObject({ type: 'finish', finishReason: 'stop', usageEventId: 'use_1' });
+    expect(h.recorded).toHaveLength(1);
+    expect(h.recorded[0]).toMatchObject({
+      purpose: 'chat',
+      status: 'ok',
+      calls: 1,
+      attribution: { runId: 'run_1', stepId: 'stp_1' },
+      usage: { inputTokens: 12, outputTokens: 4 },
+    });
+  });
+
+  it('L05 AC 3: tools reach the model without execute; the call is reported, never run', async () => {
+    const h = harness({
+      turns: [
+        {
+          stream: [{ toolCall: { name: 'write_file', args: { path: 'a.txt' }, id: 'call_1' } }],
+          usage: { input: 5, output: 2 },
+          finish: 'tool-calls',
+        },
+      ],
+    });
+    const parts = await collect(h.stream(input()));
+    expect(parts).toContainEqual({
+      type: 'tool-call',
+      toolCallId: 'call_1',
+      toolName: 'write_file',
+      input: { path: 'a.txt' },
+    });
+    expect(parts.at(-1)).toMatchObject({ type: 'finish', finishReason: 'tool-calls' });
+    // The SDK received the definition only: there is nothing it could execute.
+    const tools = h.model.calls[0]?.tools ?? [];
+    expect(tools.map((t) => t.name)).toEqual(['write_file']);
+    expect(parts.filter((p) => p.type === 'tool-call')).toHaveLength(1);
+  });
+
+  it('L21 AC 8: an aborted stream writes an aborted row with no usage (the ledger estimates it)', async () => {
+    const h = harness({
+      turns: [{ stream: [{ text: 'partial ' }, { text: 'rest', delayMs: 1_000 }] }],
+    });
+    const cut = new AbortController();
+    const parts: StepStreamPart[] = [];
+    const run = (async () => {
+      for await (const part of h.stream(input({ signal: cut.signal }))) {
+        parts.push(part);
+        if (part.type === 'text-delta') cut.abort();
+      }
+    })();
+    await expect(run).rejects.toMatchObject({ code: 'rpc.cancelled' });
+    expect(h.recorded).toHaveLength(1);
+    expect(h.recorded[0]).toMatchObject({ status: 'aborted', usage: null });
+  });
+
+  it('a consumer that stops reading (steer) still leaves one aborted row', async () => {
+    const h = harness({ turns: [{ stream: [{ text: 'one' }, { text: 'two' }] }] });
+    for await (const part of h.stream(input())) {
+      if (part.type === 'text-delta') break;
+    }
+    expect(h.recorded).toHaveLength(1);
+    expect(h.recorded[0]).toMatchObject({ status: 'aborted', errorCode: 'rpc.cancelled' });
+  });
+
+  it('a vendor error is mapped to a KodaError and recorded as an error row', async () => {
+    const h = harness({ turns: [{ error: { kind: 'auth' } }] });
+    const failure = await collect(h.stream(input())).catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(KodaError);
+    expect(h.recorded[0]).toMatchObject({ status: 'error' });
+  });
+});
+
+describe('R115: no URL download by the SDK', () => {
+  it('a prompt image URL is refused, never fetched', async () => {
+    const h = harness({ turns: [{ stream: [{ text: 'never' }] }] });
+    const messages = [
+      {
+        role: 'user' as const,
+        content: [{ type: 'image' as const, image: new URL('https://example.org/cat.png') }],
+      },
+    ];
+    const failure = await collect(h.stream(input({ messages }))).catch((e: unknown) => e);
+    expect(failure).toBeInstanceOf(KodaError);
+    expect(h.model.calls).toHaveLength(0);
+  });
+});

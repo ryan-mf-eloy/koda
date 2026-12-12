@@ -38,7 +38,7 @@ const FragmentSchema = z.record(z.string().min(1), z.record(z.string(), z.json()
 
 type ProviderOptions = NonNullable<Parameters<typeof generateText>[0]['providerOptions']>;
 
-function providerOptionsFor(
+export function providerOptionsFor(
   deps: Pick<OneShotDeps, 'effort'>,
   target: ModelTarget,
   input: Pick<OneShotInput, 'effort'>,
