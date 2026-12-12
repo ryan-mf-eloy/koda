@@ -30,7 +30,6 @@ Items of `docs/plan/m3-work-breakdown.md` §5.4, checked 2026-12-12 on the pinne
   0.5–2.0 clamp are implemented in `src/core/context/tokens/calibration.ts`; the EMA moves them
   toward reported usage (`calibration.test.ts`, L07 AC 6). Real ratios need vendor usage reports.
 - **Result:** open (smoke).
-  Items of `docs/plan/m3-work-breakdown.md` §5.4.
 
 ### `m3-verify` item 5: `@anthropic-ai/sandbox-runtime` (package P)
 
@@ -90,6 +89,31 @@ a29kYTp0b2sxMjM=` (`koda:tok123`) from `curl` inside the sandbox, and a direct c
   and the reaper does not signal a Windows pid it cannot match (it only closes the row).
 - **Result:** Linux verified; macOS implemented, open; Windows Job Objects not available
   (residual: an orphan tree after a Core crash is not reaped on Windows).
+
+### `m3-verify` item 4: provider-native web search (package U)
+
+- **Document:** breakdown §5.4 item 4 and Q9; L08 §5.10 (`web_search` row), R109.
+- **Checked:** 2026-12-12, against the installed provider packages (type declarations in
+  `node_modules/@ai-sdk/*/dist/index.d.ts`).
+- **Evidence:** provider-executed search tools exist in `@ai-sdk/anthropic` 4.0.119
+  (`tools.webSearch_20250305`, `webSearch_20260209`, `webSearch_20260318`), `@ai-sdk/openai`
+  4.0.133 (`tools.webSearch`, `webSearchPreview`), `@ai-sdk/google` 4.0.138 (`tools.googleSearch`),
+  `@ai-sdk/xai` 5.0.61 (`tools.webSearch`), `@ai-sdk/mistral` 4.0.98 (`tools.webSearch`,
+  `webSearchPremium`) and `@ai-sdk/deepseek` 3.0.97 (`tools.webSearch`). `@openrouter/ai-sdk-provider`
+  exposes search as a request plugin, not a tool; `@ai-sdk/openai-compatible` and Ollama have none.
+  The per-request fee has no source in the catalogue: models.dev `cost` carries token prices only.
+- **Result:** brands with a tool are as listed; which models of a brand accept it stays a profile
+  flag (`webSearch`, L04) and is open for the smoke run. `web_search` is exposed only where the
+  profile has it (`web-tools.test.ts`); the fee is unknown (L00 §1.6) until a price source exists,
+  so U records none and the ledger row of purpose `tool` (Q9) is not written at M3.
+
+### Not a numbered item: HTML to Markdown for `web_fetch` (breakdown §2.6)
+
+- **Checked:** 2026-12-12, `turndown` 7.2.5 as pinned.
+- **Evidence:** in Node it parses with its bundled DOM-less parser and makes no network request;
+  `web-tools.test.ts` converts a page with a script, a style and a link offline under the egress
+  guard.
+- **Result:** turndown alone at M3 (L08 §5.10 note); defuddle and unpdf are not installed.
 
 ## M2
 

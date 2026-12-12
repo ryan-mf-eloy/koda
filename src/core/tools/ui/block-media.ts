@@ -1,0 +1,116 @@
+import { KodaError, isKodaError } from '../../kernel';
+import type { GuardedFetch, MediaAllowlist } from '../../provider-net';
+import type { Blobs } from '../../storage';
+import type { Workspace } from '../../workspace';
+import { imageMime, imageSize, type ImageSize } from './image-size';
+import type { ToolCtx } from './spec';
+
+/**
+ * Where the images and files of a `render_block` come from (L08 §5.11, L03 §5.10):
+ *
+ * - **Remote** (`https`): fetched at tool time only for a host on `media_allowlist` and only in an
+ *   untainted session, through the guard (`image-proxy`); stored as a blob and rendered from
+ *   `koda-blob://`. Otherwise nothing is requested (`null`) and the URL stays for the placeholder.
+ * - **Local**: a path in scope through `Workspace` (whose reads apply L09 §5.9; a path outside
+ *   scope is refused), or an existing `blb_` image. Artifacts (`art_`) arrive with L14 (M4).
+ */
+
+export interface StoredImage extends ImageSize {
+  blobId: string;
+}
+
+export interface FileFacts {
+  name: string;
+  sizeBytes: number;
+  mime: string;
+}
+
+export interface BlockMedia {
+  remoteImage(url: string, ctx: ToolCtx): Promise<StoredImage | null>;
+  localImage(source: string, ctx: ToolCtx): Promise<StoredImage>;
+  file(source: string, ctx: ToolCtx): Promise<FileFacts>;
+}
+
+export interface BlockMediaDeps {
+  guarded: GuardedFetch;
+  allowlist: MediaAllowlist;
+  blobs: Pick<Blobs, 'put' | 'info' | 'resolve' | 'addRef'>;
+  /** The run's workspace (its working root, L08 §5.10). */
+  workspace: (ctx: ToolCtx) => Workspace;
+}
+
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+const MIME_BY_EXT: Readonly<Record<string, string>> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  pdf: 'application/pdf',
+  txt: 'text/plain',
+  md: 'text/markdown',
+  csv: 'text/csv',
+  json: 'application/json',
+  html: 'text/html',
+};
+
+function mimeOfName(name: string): string {
+  const ext = name.toLowerCase().split('.').pop() ?? '';
+  return MIME_BY_EXT[ext] ?? 'application/octet-stream';
+}
+
+function baseName(path: string): string {
+  return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+}
+
+export function createBlockMedia(deps: BlockMediaDeps): BlockMedia {
+  const owner = (ctx: ToolCtx) => ({ kind: 'tool_result' as const, id: ctx.stepId });
+
+  async function store(bytes: Uint8Array, ctx: ToolCtx): Promise<StoredImage> {
+    const mime = imageMime(bytes);
+    if (mime === null) throw new KodaError('tool.unsupported_content', { detail: 'not an image' });
+    const { id } = await deps.blobs.put(bytes, owner(ctx), { mime });
+    return { blobId: id, ...imageSize(bytes) };
+  }
+
+  async function remoteImage(url: string, ctx: ToolCtx): Promise<StoredImage | null> {
+    // L09 §5.15 effect 6: no automatic remote image in a tainted session, allow-listed or not.
+    if (ctx.taint === 'tainted' || !deps.allowlist.allows(new URL(url))) return null;
+    try {
+      const response = await deps.guarded.fetch('image-proxy', url, { signal: ctx.signal });
+      if (response.status !== 200) return null;
+      return await store(response.body, ctx);
+    } catch (error) {
+      // A refused hop or a failed fetch leaves the placeholder; aborts propagate.
+      if (isKodaError(error)) return null;
+      throw error;
+    }
+  }
+
+  async function localImage(source: string, ctx: ToolCtx): Promise<StoredImage> {
+    if (source.startsWith('blb_')) {
+      const info = deps.blobs.info(source);
+      if (info?.status !== 'ok' || !info.mime.startsWith('image/'))
+        throw new KodaError('tool.invalid_block', { detail: 'blob' });
+      const file = deps.blobs.resolve(source);
+      if (!file) throw new KodaError('tool.invalid_block', { detail: 'blob' });
+      return { blobId: source, width: 0, height: 0 };
+    }
+    if (source.startsWith('art_')) throw new KodaError('tool.unavailable', { detail: 'artifacts' });
+    const file = await deps.workspace(ctx).read(source);
+    if (!file) throw new KodaError('tool.invalid_block', { detail: 'not found' });
+    if (file.bytes.byteLength > MAX_IMAGE_BYTES) throw new KodaError('tool.invalid_block');
+    return store(file.bytes, ctx);
+  }
+
+  async function file(source: string, ctx: ToolCtx): Promise<FileFacts> {
+    if (source.startsWith('art_')) throw new KodaError('tool.unavailable', { detail: 'artifacts' });
+    const found = await deps.workspace(ctx).read(source);
+    if (!found) throw new KodaError('tool.invalid_block', { detail: 'not found' });
+    const name = baseName(source);
+    return { name, sizeBytes: found.bytes.byteLength, mime: mimeOfName(name) };
+  }
+
+  return { remoteImage, localImage, file };
+}

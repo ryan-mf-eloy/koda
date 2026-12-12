@@ -700,6 +700,13 @@ Every URL returned by `web_search` and every URL a person wrote in the conversat
 listening on (`Workspace.listListeningPorts`), so an agent can fetch its own dev server; every other
 private or loopback address stays blocked by the SSRF guard. Such fetches do not taint.
 
+At M3 `web_fetch` converts HTML with turndown alone (its DOM-less parser; script, style and embedded
+content dropped) and has no PDF text extraction: a PDF is `tool.unsupported_content` like other
+binary content until unpdf and defuddle are added. The provider runs `web_search` inside the model
+call; the engine passes the provider's result to `recordSearch` (`core/tools/web`), which keeps only
+`http(s)` URLs, shapes `{ results }` and records them in `run_urls` before the model sees them. The
+URL in `run_urls` is redacted and stripped of userinfo; the key is the hash of the normalised URL.
+
 **UI** (group `ui`)
 
 | Tool               | Input                                                                                                                       | Output                                                         | Classes                                     | Block                                                                  |

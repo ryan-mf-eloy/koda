@@ -42,6 +42,7 @@ import { buildProcesses } from './compose/processes';
 import { buildProviders } from './compose/providers';
 import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
+import { buildToolInputs } from './compose/tools-ui';
 import { bootStorage, buildStorage } from './compose/storage';
 import { buildUsage } from './compose/usage';
 import type { Core, CoreOverrides, CorePorts, Opened } from './compose/types';
@@ -219,6 +220,8 @@ function compose(
   // 4. processes and sandbox (P): spawner, registry, sandbox confiner, egress proxy, unsandboxed
   //    targets; `guardrails.setAllowUnsandboxed` is served once G's state reader exists.
   const procs = buildProcesses(k, { vault: secrets.vault });
+  // 5 (U): agent inputs behind `toolInputs.answer`; S sets `toolInputs.sessionLog` (step 8).
+  const toolInputs = buildToolInputs(k);
 
   const agents = buildAgents(k, {
     secrets,
@@ -256,6 +259,7 @@ function compose(
       ...(f?.sandbox ? { sandbox: f.sandbox } : {}),
       // M3 package A (`routes/approvals.ts`): composed at step 6 once `core/guardrails` exports it.
       safety: f?.safety,
+      toolInputs: f?.toolInputs ?? toolInputs.facade,
     },
     settings,
     guards: {

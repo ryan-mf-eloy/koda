@@ -19,7 +19,7 @@ import { settingsRoutes, type SettingsFacade } from './routes/settings';
 import { createImplementer } from './routes/shared';
 import { storageRoutes, type StorageFacade } from './routes/storage';
 import { systemRoutes, type SystemFacade } from './routes/system';
-import { toolsRoutes } from './routes/tools';
+import { toolsRoutes, type ToolInputsFacade } from './routes/tools';
 
 /** The module facades; a module that has not landed yet is `undefined` and its routes are stubs. */
 export interface ModuleFacades {
@@ -41,6 +41,8 @@ export interface ModuleFacades {
   sandbox?: SandboxFacade;
   /** M3 package A: approvals, budgets, limits, kill switch (`routes/approvals.ts`). */
   safety?: SafetyFacade | undefined;
+  /** M3 (U): optional so routers built for M1/M2 tests need not name it. */
+  toolInputs?: ToolInputsFacade | undefined;
 }
 
 /** What the router needs from the composed Core: one facade per routes file. */
@@ -92,7 +94,7 @@ export function createRouter(deps: RouterDeps) {
     runs: sessions.runs,
     queue: sessions.queue,
     ...contextRoutes(os, deps.context),
-    ...toolsRoutes(os),
+    ...toolsRoutes(os, deps.toolInputs),
     ...guardrailsRoutes(os, deps.guardrails, deps.sandbox, deps.safety),
     usage: live.usage,
     status: live.status,
