@@ -82,11 +82,7 @@ export function createRunWatch(ctx: EngineCtx, commits: RunnerCommits): RunWatch
   return {
     settled: (runId, signal) => waitFor(runId, signal, (state) => !WAITING.has(state)),
     async untilRunning(runId, signal) {
-      const state = await waitFor(
-        runId,
-        signal,
-        (s) => s === 'running' || TERMINAL.has(s),
-      );
+      const state = await waitFor(runId, signal, (s) => s === 'running' || TERMINAL.has(s));
       return state === 'aborted' ? 'aborted' : state === 'running' ? 'running' : 'ended';
     },
     steers(runId, onSteer) {
