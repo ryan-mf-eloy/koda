@@ -42,9 +42,15 @@ afterEach(() => {
   removeDir(scratch);
 });
 
-async function restart(): Promise<Secrets> {
+/**
+ * Folder trust realpaths on this machine's file system with its path rules (L03 §5.13), so the
+ * cases that trust a real temp folder boot with the host platform (`boot` defaults to `linux`).
+ */
+const HOST = { platform: process.platform };
+
+async function restart(options: Parameters<typeof boot>[1] = {}): Promise<Secrets> {
   s?.close();
-  s = await boot(t);
+  s = await boot(t, options);
   return s;
 }
 
@@ -83,11 +89,11 @@ function switchableAnchor() {
 
 describe('overlay (L03 §5.14 item 1)', () => {
   it('L03 AC 49: with the vault locked folders.untrust succeeds at once; after unlock the row is gone with no row_mac.invalid', async () => {
-    s = await boot(t);
+    s = await boot(t, HOST);
     await setUp(s);
     await s.api.trustFolder({ path: project }, P);
     expect(s.folders.isTrusted(project)).toBe(true);
-    await restart();
+    await restart(HOST);
     expect(s.vault.state()).toBe('locked');
     await s.api.untrustFolder({ path: project }, P);
     expect(s.folders.isTrusted(project)).toBe(false);
@@ -100,10 +106,10 @@ describe('overlay (L03 §5.14 item 1)', () => {
   });
 
   it('L03 AC 49: deleting the overlay row with a foreign connection before unlock restores only the row as it was signed', async () => {
-    s = await boot(t);
+    s = await boot(t, HOST);
     await setUp(s);
     await s.api.trustFolder({ path: project }, P);
-    await restart();
+    await restart(HOST);
     await s.api.untrustFolder({ path: project }, P);
     t.db.conn.prepare('delete from guardrail_narrowings').run();
     await unlock(s);

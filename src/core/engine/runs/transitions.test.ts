@@ -26,6 +26,11 @@ const STATES: RunState[] = [
   'cancelled',
 ];
 const EVENTS = [...new Set(TRANSITIONS.map((r) => r.event))] as RunEventName[];
+/**
+ * The exhaustive cases below create one run per (state, event) pair, each with a few database
+ * writes: about 1 s on a Linux runner, over 5 s on a loaded Windows runner (slower file sync).
+ */
+const EXHAUSTIVE = { timeout: 30_000 };
 
 /** A run of the harness put directly into `state` (the row under test's source). */
 function runIn(state: RunState, snapshot: Partial<RunSnapshot> = {}, hold?: string): string {
@@ -77,7 +82,7 @@ function covered(state: RunState, event: RunEventName): boolean {
 const sources = (row: Row) => row.from.filter((s): s is RunState => s !== 'new');
 
 describe('the run state machine (L06 §4.1)', () => {
-  it('L06 AC 5: every row of the table applies with its sample facts', () => {
+  it('L06 AC 5: every row of the table applies with its sample facts', EXHAUSTIVE, () => {
     let exercised = 0;
     for (const row of TRANSITIONS) {
       for (const from of sources(row)) {
@@ -113,23 +118,27 @@ describe('the run state machine (L06 §4.1)', () => {
     expect(exercised).toBeGreaterThan(TRANSITIONS.length);
   });
 
-  it('L06 AC 5: commands for pairs not in the table fail run.invalid_transition; system events change nothing', () => {
-    for (const state of STATES) {
-      for (const event of EVENTS) {
-        if (covered(state, event)) continue;
-        const runId = runIn(state);
-        if (COMMAND_EVENTS.has(event)) {
-          expect(
-            () => h.core.transitions.apply(runId, event, 'local-desktop'),
-            `${state}/${event}`,
-          ).toThrow(expect.objectContaining({ code: 'run.invalid_transition' }));
-        } else {
-          expect(h.core.transitions.apply(runId, event, 'system').row).toBeNull();
+  it(
+    'L06 AC 5: commands for pairs not in the table fail run.invalid_transition; system events change nothing',
+    EXHAUSTIVE,
+    () => {
+      for (const state of STATES) {
+        for (const event of EVENTS) {
+          if (covered(state, event)) continue;
+          const runId = runIn(state);
+          if (COMMAND_EVENTS.has(event)) {
+            expect(
+              () => h.core.transitions.apply(runId, event, 'local-desktop'),
+              `${state}/${event}`,
+            ).toThrow(expect.objectContaining({ code: 'run.invalid_transition' }));
+          } else {
+            expect(h.core.transitions.apply(runId, event, 'system').row).toBeNull();
+          }
+          expect(h.status(runId)).toBe(state);
         }
-        expect(h.status(runId)).toBe(state);
       }
-    }
-  });
+    },
+  );
 
   it('L06 AC 5: row 2 waits while the session copy is running (copy_state = copying)', () => {
     const { runId } = h.send(conversationId, 'first');
