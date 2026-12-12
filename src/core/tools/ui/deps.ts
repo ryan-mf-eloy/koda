@@ -1,4 +1,4 @@
-import type * as z from 'zod';
+import * as z from 'zod';
 import type {
   SESSION_EVENT_PAYLOADS,
   SessionEventType,
@@ -39,3 +39,19 @@ export interface InputExpiry {
 export const DEFAULT_INPUT_EXPIRY: InputExpiry = {
   expiryMs: (unattended) => (unattended ? 30 * 60_000 : 24 * 3_600_000),
 };
+
+const Minutes = z.number().int().positive();
+
+/** The expiry read from the settings at each request (a changed setting applies to new ones). */
+export function settingsExpiry(settings: { get(key: string): unknown }): InputExpiry {
+  const minutes = (key: string, fallback: number) => {
+    const parsed = Minutes.safeParse(settings.get(key));
+    return (parsed.success ? parsed.data : fallback) * 60_000;
+  };
+  return {
+    expiryMs: (unattended) =>
+      unattended
+        ? minutes('guardrails.approvalExpiry.unattendedMinutes', 30)
+        : minutes('guardrails.approvalExpiry.attendedMinutes', 1_440),
+  };
+}

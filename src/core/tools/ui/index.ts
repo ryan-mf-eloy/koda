@@ -14,6 +14,7 @@ export type { AnswerInput, InputOutcome } from './answer-check';
 export { createBlockMedia, type BlockMedia, type BlockMediaDeps } from './block-media';
 export {
   DEFAULT_INPUT_EXPIRY,
+  settingsExpiry,
   type InputExpiry,
   type RunFacts,
   type SessionEventSink,
