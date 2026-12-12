@@ -11,7 +11,7 @@ import {
   unconfirmedRows,
   writeMeta,
 } from './report';
-import { STATE_TABLE, readState } from './state';
+import { STATE_TABLE, readState, stateMacValid } from './state';
 import type { Row } from './types';
 
 /**
@@ -116,11 +116,15 @@ export function createIntegrity(deps: IntegrityDeps) {
     );
     if (!yes) throw new KodaError('rpc.cancelled');
     const state = readState(deps.db.conn);
-    // An `unsigned` state is processed as the reset case; otherwise the rows keep their MACs.
+    // An `unsigned` state is processed as the reset case; a state whose MAC verifies keeps its
+    // rows' MACs; any other state is a full failure (adv-m3 tools #12): its `row_versions` and
+    // values were written without the key and are never signed as found.
     const judgement =
       state.mac === 'unsigned'
         ? ({ mode: 'reset_case' } as const)
-        : ({ mode: 'mac_only' } as const);
+        : stateMacValid(state, deps.keyFor)
+          ? ({ mode: 'mac_only' } as const)
+          : ({ mode: 'full_failure' } as const);
     const findings = classify(deps.db.conn, deps.registry, judgement, [], deps.keyFor);
     const plan = buildPlan({
       registry: deps.registry,
