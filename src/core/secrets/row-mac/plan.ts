@@ -1,0 +1,173 @@
+import type { CoveredRows } from '../covered-rows';
+import { keyOf, narrowerOf } from '../covered-rows';
+import type { Finding, Judgement } from './classify';
+import { REVOKED_COLUMN, applyOverlay, type OverlayRow } from './overlay';
+import { STATE_TABLE } from './state';
+import type { CoveredEntry, ResetRecord, Row, StateRow } from './types';
+
+/**
+ * Turns the findings of a load into one covered write (L03 §5.14 items 1–3): resets of failing
+ * rows, re-signing of every row in the reset case and the full failure, the merge of the overlay
+ * rows, and the next `guardrail_state` values (`review_pending`, the kill switch).
+ */
+
+export type Op =
+  | { kind: 'update'; entry: CoveredEntry; key: string; row: Row }
+  | { kind: 'insert'; entry: CoveredEntry; key: string; row: Row }
+  | { kind: 'delete'; entry: CoveredEntry; key: string }
+  /** The key leaves `row_versions` without a SQL change (an expected delete). */
+  | { kind: 'forget'; entry: CoveredEntry; key: string };
+
+export interface Plan {
+  ops: Op[];
+  resets: ResetRecord[];
+  overlayIds: number[];
+  state: Pick<StateRow, 'kill_engaged' | 'engaged_at' | 'engaged_by' | 'review_pending'>;
+  /** Start `row_versions` from `{}` (reset case, full failure): found versions are not trusted. */
+  replaceVersions: boolean;
+}
+
+function covered(entry: CoveredEntry, row: Row): Row {
+  return Object.fromEntries(entry.columns.map((c) => [c, row[c] ?? null]));
+}
+
+function sameCovered(entry: CoveredEntry, a: Row, b: Row): boolean {
+  return entry.columns.every((c) => (a[c] ?? null) === (b[c] ?? null));
+}
+
+/** The implicit row of an absent key in a table whose absent rows are the default. */
+function absentDefault(entry: CoveredEntry, o: OverlayRow): Row | undefined {
+  const [keyColumn] = entry.key;
+  if (!entry.absentIsDefault || !entry.defaultFor || entry.key.length !== 1 || !keyColumn)
+    return undefined;
+  if (o.col === REVOKED_COLUMN) return undefined;
+  const dflt = entry.defaultFor({ [keyColumn]: o.row_key });
+  return { ...covered(entry, dflt), [keyColumn]: o.row_key };
+}
+
+export function buildPlan(input: {
+  registry: CoveredRows;
+  judgement: Judgement;
+  findings: readonly Finding[];
+  overlay: readonly OverlayRow[];
+  state: StateRow;
+  /** Merge the overlay (unlocked with the anchor reachable). */
+  merge: boolean;
+}): Plan {
+  const { registry, judgement, findings } = input;
+  const signAll = judgement.mode === 'reset_case' || judgement.mode === 'full_failure';
+  const ops = new Map<string, Op>();
+  const resets: ResetRecord[] = [];
+  const live = new Map<string, Row>();
+  const id = (table: string, key: string) => `${table}\u0000${key}`;
+
+  for (const f of findings) {
+    const k = id(f.entry.table, f.key);
+    if (f.row === null) {
+      if (f.expectedDelete) {
+        ops.set(k, { kind: 'forget', entry: f.entry, key: f.key });
+        continue;
+      }
+      resets.push({
+        table: f.entry.table,
+        key: f.key,
+        cause: 'missing_row',
+        action: 'removed',
+        found: {},
+        caps: true,
+      });
+      const seeded = f.entry.seeded?.().find((s) => keyOf(f.entry, s) === f.key);
+      if (seeded) {
+        ops.set(k, { kind: 'insert', entry: f.entry, key: f.key, row: { ...seeded } });
+        live.set(k, seeded);
+      } else {
+        ops.set(k, { kind: 'forget', entry: f.entry, key: f.key });
+      }
+      continue;
+    }
+    if (f.status === 'ok') {
+      live.set(k, f.row);
+      if (signAll) ops.set(k, { kind: 'update', entry: f.entry, key: f.key, row: f.row });
+      continue;
+    }
+    const reset = f.entry.sanitize(f.row);
+    resets.push({
+      table: f.entry.table,
+      key: f.key,
+      cause: f.cause ?? 'mac_mismatch',
+      action: reset.action,
+      found: covered(f.entry, f.row),
+      caps: f.caps ?? true,
+    });
+    if (reset.row === null) {
+      ops.set(k, { kind: 'delete', entry: f.entry, key: f.key });
+    } else {
+      ops.set(k, { kind: 'update', entry: f.entry, key: f.key, row: reset.row });
+      live.set(k, reset.row);
+    }
+  }
+
+  // State: in the reset case and the full failure the found values are not trusted beyond the
+  // narrower of found and default (the kill switch stays engaged if found engaged).
+  const stateEntry = registry.get(STATE_TABLE);
+  let state: Plan['state'] = {
+    kill_engaged: input.state.kill_engaged,
+    engaged_at: input.state.engaged_at,
+    engaged_by: input.state.engaged_by,
+    review_pending: input.state.review_pending,
+  };
+  if (stateEntry && judgement.mode === 'full_failure') {
+    resets.push({
+      table: STATE_TABLE,
+      key: '1',
+      cause: input.state.mac === 'unsigned' ? 'unsigned' : 'anchor',
+      action: 'kept_narrower',
+      found: covered(stateEntry, state as Row),
+      caps: true,
+    });
+  }
+
+  const overlayIds: number[] = [];
+  if (input.merge) {
+    for (const o of input.overlay) {
+      overlayIds.push(o.id);
+      if (o.tbl === STATE_TABLE && stateEntry && o.col !== REVOKED_COLUMN) {
+        state = {
+          ...state,
+          [o.col]: narrowerOf(stateEntry, '1', o.col, (state as Row)[o.col] ?? null, o.value),
+        };
+        continue;
+      }
+      const entry = registry.get(o.tbl);
+      if (!entry) continue;
+      const k = id(o.tbl, o.row_key);
+      const row = live.get(k) ?? absentDefault(entry, o);
+      if (!row) continue; // its covered row no longer exists: the overlay row is just deleted
+      const absent = !live.has(k);
+      const merged = applyOverlay(registry, [o], o.tbl, o.row_key, row);
+      if (merged === null) {
+        ops.set(k, { kind: 'delete', entry, key: o.row_key });
+        live.delete(k);
+      } else if (!sameCovered(entry, merged, row)) {
+        ops.set(k, { kind: absent ? 'insert' : 'update', entry, key: o.row_key, row: merged });
+        live.set(k, merged);
+      }
+    }
+  }
+
+  if (resets.some((r) => r.caps)) state = { ...state, review_pending: 1 };
+  if (state.kill_engaged === 1 && state.engaged_at === null) state = { ...state, engaged_at: 0 };
+  return { ops: [...ops.values()], resets, overlayIds, state, replaceVersions: signAll };
+}
+
+/** True when the plan changes nothing (a verified load with nothing to merge). */
+export function isEmptyPlan(plan: Plan, state: StateRow): boolean {
+  return (
+    plan.ops.length === 0 &&
+    plan.overlayIds.length === 0 &&
+    plan.state.kill_engaged === state.kill_engaged &&
+    plan.state.review_pending === state.review_pending &&
+    plan.state.engaged_at === state.engaged_at &&
+    plan.state.engaged_by === state.engaged_by
+  );
+}

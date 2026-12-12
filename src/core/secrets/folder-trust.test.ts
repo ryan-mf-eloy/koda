@@ -72,8 +72,8 @@ describe('folder trust (L03 §4.3, §5.13)', () => {
     expect(out.value.configFiles.sort()).toEqual(['.claude/skills/', '.mcp.json', 'AGENTS.md']);
     expect(m.folders.isTrusted(join(project, 'src', 'index.ts'))).toBe(true);
     expect(m.folders.isTrusted(`${project}-other`)).toBe(false);
-    const row = t.db.conn.prepare('select mac from trusted_folders').get();
-    expect(row).toEqual({ mac: 'unsigned' }); // row MAC is M3 (R98)
+    const row = t.db.conn.prepare('select mac from trusted_folders').get() as { mac: string };
+    expect(row.mac).toMatch(/^vk_[0-9A-Z]+:\d+:/); // signed through the row MAC (M3, L03 §5.14)
     await m.api.untrustFolder({ path: project }, P);
     expect(m.folders.isTrusted(join(project, 'src', 'index.ts'))).toBe(false);
     expect((await m.api.listFolders()).items).toEqual([]);

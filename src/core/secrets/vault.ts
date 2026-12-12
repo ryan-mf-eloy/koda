@@ -4,6 +4,7 @@ import type { Principal } from '@koda/contracts/principal';
 import type { KodaInputs } from '@koda/contracts/rpc';
 import { KodaError, toIso } from '../kernel';
 import type { VaultInfo } from './ports';
+import type { RowMac } from './row-mac/engine';
 import { createVaultCommands } from './vault-commands';
 import { createVaultLifecycle } from './vault-lifecycle';
 import { createReencrypt } from './vault-reencrypt';
@@ -33,12 +34,20 @@ export interface Vault extends VaultInfo {
   keyFor(keyId: string): Buffer | undefined;
   /** Shutdown: keys zeroed, state `locked` (§4.1). */
   close(): void;
+  /** Attaches the row MAC (§5.14) that the covered-write members delegate to. */
+  bindRowMac(engine: RowMac): void;
 }
 
-const M3 = 'row MAC arrives in M3 (L03 §5.14, R98)';
+const UNBOUND = 'row MAC not bound (L03 §5.14)';
 
 export function createVault(deps: VaultDeps): Vault {
   const ctx = createVaultContext(deps);
+  let rowMac: RowMac | undefined;
+  const unbound = () => new KodaError('core.internal', { detail: UNBOUND });
+  const bound = (): RowMac => {
+    if (!rowMac) throw unbound();
+    return rowMac;
+  };
   const re = createReencrypt(ctx);
   const commands = createVaultCommands(ctx, re);
   const lifecycle = createVaultLifecycle(ctx, re);
@@ -79,7 +88,9 @@ export function createVault(deps: VaultDeps): Vault {
     setRecoveryPassphrase: (input, principal) =>
       serial(() => commands.setRecoveryPassphrase(input, principal)),
     rekey: (input, principal) => serial(() => lifecycle.rekey(input, principal)),
-    reset: (principal) => serial(() => lifecycle.reset(principal)),
+    // §5.2, §5.14: the reset seals the covered rows in its own transaction (never re-signed as found).
+    reset: (principal) =>
+      serial(() => lifecycle.reset(principal, (tx) => rowMac?.sealForReset(tx.conn))),
 
     requireUnlocked() {
       switch (ctx.state) {
@@ -113,12 +124,17 @@ export function createVault(deps: VaultDeps): Vault {
     },
     keyFor: (keyId) => ctx.keys.get(keyId),
 
-    prepareCovered: () => Promise.reject(new KodaError('core.internal', { detail: M3 })),
-    rowMac() {
-      throw new KodaError('core.internal', { detail: M3 });
-    },
-    verifyRowMac() {
-      throw new KodaError('core.internal', { detail: M3 });
+    prepareCovered: (changes) =>
+      rowMac ? rowMac.prepareCovered(changes) : Promise.reject(unbound()),
+    rowMac: (table, key, canonical, tx, ticket) =>
+      bound().rowMac(table, key, canonical, tx, ticket),
+    verifyRowMac: (table, key, canonical, mac) => bound().verifyRowMac(table, key, canonical, mac),
+    applyCovered: (tx, ticket) => bound().applyCovered(tx, ticket),
+    narrowCovered: (tx, table, key, column, value, by) =>
+      bound().narrow(tx, table, key, column, value, by),
+    revokeCovered: (tx, table, key, by) => bound().revoke(tx, table, key, by),
+    bindRowMac(engine) {
+      rowMac = engine;
     },
 
     close() {

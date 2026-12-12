@@ -10,6 +10,7 @@ import type {
 import type { BridgeParams, BridgeResult, CoreToMainMethod } from '@koda/contracts/host-bridge';
 import type { Principal } from '@koda/contracts/principal';
 import type { KodaInputs, KodaOutputs } from '@koda/contracts/rpc';
+import type { CoveredValue } from '@koda/contracts/security/covered-rows';
 import type { WriteTx } from '../db';
 
 /**
@@ -87,12 +88,39 @@ export interface VaultInfo {
   status(): Promise<VaultStatus>;
   /** Runs `fn` after every transition to `unlocked`. Returns an unsubscribe function. */
   onUnlocked(fn: () => void): () => void;
-  /** §5.14 write protocol: M3. Declared now; throws `core.internal`. */
-  prepareCovered(changes: readonly CoveredChange[]): Promise<never>;
-  /** §5.14: M3. Declared now; throws `core.internal`. */
-  rowMac(table: string, key: string, canonical: Buffer, tx: WriteTx, ticket: unknown): never;
-  /** §5.14: M3. Declared now; throws `core.internal`. */
-  verifyRowMac(table: string, key: string, canonical: Buffer, mac: string): never;
+  /**
+   * §5.14 write protocol, step 1 (awaited before the owner's `db.write`): takes the covered-write
+   * mutex and returns the ticket `rowMac` signs with. Fails `vault.locked` / `vault.unavailable`
+   * while not unlocked, and `vault.locked` with `params.reason = 'anchor_unavailable'` when main
+   * does not answer the anchor call within 2 s (narrowings then take the overlay path).
+   */
+  prepareCovered(changes: readonly CoveredChange[]): Promise<CoveredTicket>;
+  /**
+   * Inside the owner's `db.write`: the MAC of one announced row at version `E+1`, written with the
+   * next `guardrail_state` in the same transaction. Fails `db.conflict` when the stored epoch is no
+   * longer the ticket's (the command retries).
+   */
+  rowMac(table: string, key: string, canonical: Buffer, tx: WriteTx, ticket: unknown): string;
+  /** True when `mac` verifies for the row (any key this process holds). */
+  verifyRowMac(table: string, key: string, canonical: Buffer, mac: string): boolean;
+  /** For a change set with no signed row (deletes only, `guardrail_state` only). */
+  applyCovered(tx: WriteTx, ticket: unknown): void;
+  /** §5.14 item 1: a narrowing of a covered column in the overlay, in the caller's transaction. */
+  narrowCovered(
+    tx: WriteTx,
+    table: string,
+    key: string,
+    column: string,
+    value: CoveredValue,
+    by: Principal,
+  ): void;
+  /** §5.14 item 1: a revocation or system delete in the overlay (`col = '*'`). */
+  revokeCovered(tx: WriteTx, table: string, key: string, by: Principal): void;
+}
+
+/** The covered-write ticket (opaque; passed back to `rowMac` / `applyCovered`). */
+export interface CoveredTicket {
+  readonly epoch: number;
 }
 
 export interface CoveredChange {
