@@ -2,7 +2,7 @@ import { RouterProvider } from 'react-router';
 import { Toaster, TooltipProvider } from '@/design-system/primitives';
 import { DataLayerProvider, getDataLayer } from '@/services';
 import { PreferencesEffects } from '@/shared/preferences';
-import { ActivitySimulator } from './activity/ActivitySimulator';
+import { AgentsLiveFeed } from './data/AgentsLiveFeed';
 import { ReconnectingBanner } from './data/ReconnectingBanner';
 import { GitProfilesLoader } from './git-profiles/GitProfilesLoader';
 import { router } from './router';
@@ -12,7 +12,7 @@ export function App() {
     <DataLayerProvider layer={getDataLayer()}>
       <TooltipProvider>
         <PreferencesEffects />
-        <ActivitySimulator />
+        <AgentsLiveFeed />
         <GitProfilesLoader />
         <RouterProvider router={router} />
         <ReconnectingBanner />

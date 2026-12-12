@@ -429,10 +429,26 @@ export default tseslint.config(
   },
   {
     // L06 AC 30: the browser-only activity simulator (`app/activity`) never reaches the desktop
-    // bundle; the Core's live facts replace it (M3). `App.tsx` is the one import site until
-    // package R-a moves the simulator behind the mock transport and deletes this exemption.
+    // bundle; the Core's live facts replace it (`agents.live`, M3). Package R-a moved the
+    // simulator into the mock Core (`services/mock-core/simulator`), so no file outside
+    // `app/activity` may import it, `App.tsx` included.
     files: [`${renderer}/**/*.{ts,tsx}`],
-    ignores: [`${renderer}/app/activity/**`, `${renderer}/app/App.tsx`, '**/*.test.{ts,tsx}'],
+    ignores: [`${renderer}/app/activity/**`, '**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'ImportDeclaration[source.value=/^(@\\/app\\/activity|(\\.{1,2}\\/)+(.*\\/)?app\\/activity)(\\/|$)/]',
+          message: 'app/activity is browser-only and never in the desktop build (L06 AC 30).',
+        },
+      ],
+    },
+  },
+  {
+    // L06 AC 30, inside `app/`: a relative `activity` folder is `app/activity`.
+    files: [`${renderer}/app/**/*.{ts,tsx}`],
+    ignores: [`${renderer}/app/activity/**`, '**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-syntax': [
         'error',

@@ -121,7 +121,7 @@ describe('renderer import rules (L30 §5.12)', () => {
 });
 
 describe('M3 renderer rules', () => {
-  it('L06 AC 30: app/activity is not imported outside itself (App.tsx exempt until R-a)', async () => {
+  it('L06 AC 30: app/activity is not imported outside itself, App.tsx included', async () => {
     const code =
       "import { ActivitySimulator } from '@/app/activity/ActivitySimulator';\nvoid ActivitySimulator;";
     expect(await rulesFired(FEATURE, code)).toContain('no-restricted-syntax');
@@ -137,6 +137,25 @@ describe('M3 renderer rules', () => {
         "import { x } from './activity-engine';\nvoid x;",
       ),
     ).toEqual([]);
+    expect(
+      await rulesFired(
+        'src/renderer/src/app/App.tsx',
+        "import { ActivitySimulator } from './activity/ActivitySimulator';\nvoid ActivitySimulator;",
+      ),
+    ).toContain('no-restricted-syntax');
+    expect(
+      await rulesFired(
+        'src/renderer/src/features/chat/lint-fixture.ts',
+        "import { x } from '../../app/activity/activity-engine';\nvoid x;",
+      ),
+    ).toContain('no-restricted-syntax');
+    // The mock Core's own simulator (`services/mock-core/simulator/activity`) is not app/activity.
+    expect(
+      await rulesFired(
+        'src/renderer/src/services/mock-core/simulator/lint-fixture.ts',
+        "import { x } from './activity';\nvoid x;",
+      ),
+    ).not.toContain('no-restricted-syntax');
   });
 });
 

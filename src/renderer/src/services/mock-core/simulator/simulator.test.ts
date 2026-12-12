@@ -1,0 +1,270 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { KodaError } from '@koda/contracts/errors';
+import type { AgentLiveItem } from '@koda/contracts/entities/status';
+import type { SessionStreamItem } from '@koda/contracts/entities/session-events';
+import { RUN_FIXTURES } from '../../../../../../test/fixtures/runs';
+import { applySessionItem, chatPhase, emptyTranscript } from '../../views/chat';
+import { createMockCore, fixtureId, type MockCore } from '..';
+import { MOCK_RUN_SCRIPTS, SETTLE_MS } from '.';
+
+const dm = fixtureId('cnv', 'dm-nova');
+let keys = 0;
+const key = () => `01JM0CK${String(++keys).padStart(19, '0')}`;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+const cores: MockCore[] = [];
+function core(search = 'live=off'): MockCore {
+  const mock = createMockCore({ params: new URLSearchParams(search) });
+  cores.push(mock);
+  return mock;
+}
+afterEach(() => {
+  for (const mock of cores.splice(0)) mock.dispose();
+});
+
+/** Reads a stream while fake time runs for `ms`, then closes it. */
+async function collect<T>(
+  open: (signal: AbortSignal) => Promise<AsyncIterable<T>>,
+  ms: number,
+  during?: () => Promise<void>,
+): Promise<T[]> {
+  const controller = new AbortController();
+  const items: T[] = [];
+  const iterable = await open(controller.signal);
+  const done = (async () => {
+    for await (const item of iterable) items.push(item);
+  })().catch(() => undefined);
+  await vi.advanceTimersByTimeAsync(0);
+  await during?.();
+  await vi.advanceTimersByTimeAsync(ms);
+  controller.abort();
+  await vi.advanceTimersByTimeAsync(20_000);
+  await done;
+  return items;
+}
+
+async function send(mock: MockCore, text: string, conversationId = dm) {
+  const out = await mock.client.sessions.send({
+    conversationId,
+    text,
+    uploadIds: [],
+    delivery: 'queue',
+    idempotencyKey: key(),
+  });
+  return out.value;
+}
+
+const events = (items: SessionStreamItem[]) =>
+  items.flatMap((item) => (item.kind === 'event' ? [item] : []));
+
+async function failure(promise: Promise<unknown>): Promise<KodaError> {
+  return promise.then(
+    () => {
+      throw new Error('expected a failure');
+    },
+    (error: KodaError) => error,
+  );
+}
+
+describe('mock Core simulator: agents.live (L30 §5.2)', () => {
+  it('L30 AC 18: with ?live=off there is no agents.live change for 10 s of fake time', async () => {
+    const mock = core('live=off');
+    const items = await collect<AgentLiveItem>(
+      (signal) => mock.client.agents.live({}, { signal }),
+      10_000,
+    );
+    expect(items).toEqual([]);
+  });
+
+  it('L30 AC 18: with ?live=on there is at least one agents.live change in 10 s', async () => {
+    const mock = core('live=on');
+    const items = await collect<AgentLiveItem>(
+      (signal) => mock.client.agents.live({}, { signal }),
+      10_000,
+    );
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((item, i) => i === 0 || item.seq > (items[i - 1]?.seq ?? 0))).toBe(true);
+  });
+
+  it('resumes agents.live after a seq without repeating items', async () => {
+    const mock = core('live=on');
+    const first = await collect<AgentLiveItem>(
+      (signal) => mock.client.agents.live({}, { signal }),
+      5_000,
+    );
+    const last = first[first.length - 1]?.seq ?? 0;
+    const again = await collect<AgentLiveItem>(
+      (signal) => mock.client.agents.live({ after: last }, { signal }),
+      0,
+    );
+    expect(again.every((item) => item.seq > last)).toBe(true);
+  });
+
+  it('the idle loop rests while the window is hidden', async () => {
+    const mock = core('live=on');
+    mock.sim.setHidden(true);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const items = await collect<AgentLiveItem>(
+      (signal) =>
+        mock.client.agents.live({ after: mock.sim.live.snapshot().at(-1)?.seq ?? 0 }, { signal }),
+      60_000,
+    );
+    expect(items).toEqual([]);
+  });
+});
+
+describe('mock Core simulator: sessions.send (L30 §5.2)', () => {
+  it('L30 AC 19: sessions.send produces run.started, a text delta, a block snapshot and run.completed', async () => {
+    const mock = core();
+    let sent: Awaited<ReturnType<typeof send>> | undefined;
+    const items = await collect<SessionStreamItem>(
+      (signal) => mock.client.sessions.events({ conversationId: dm }, { signal }),
+      30_000,
+      async () => {
+        sent = await send(mock, 'fixture:textReply');
+      },
+    );
+    expect(sent?.disposition).toBe('started');
+    const states = events(items)
+      .filter((item) => item.type === 'run.state_changed')
+      .map((item) => item.payload['to']);
+    expect(states).toContain('running');
+    expect(states.at(-1)).toBe('completed');
+    expect(items.some((item) => item.kind === 'delta' && item.channel === 'text')).toBe(true);
+    expect(events(items).some((item) => item.type === 'message.block_snapshot')).toBe(true);
+    expect(events(items).some((item) => item.type === 'message.completed')).toBe(true);
+
+    // The chat half (R-b) reads the same items: the transcript ends with the reply, idle.
+    const transcript = items.reduce(applySessionItem, emptyTranscript(dm));
+    expect(chatPhase(transcript)).toBe('idle');
+    const last = transcript.messages.at(-1)?.blocks.find((block) => block.type === 'text');
+    expect(last?.type === 'text' ? last.markdown : '').toBe('Hello! How can I help?');
+    const page = await mock.client.messages.list({ conversationId: dm, limit: 5 });
+    const reply = page.items.at(-1);
+    const text = reply?.blocks.find((block) => block.type === 'text');
+    expect(text?.type === 'text' ? text.markdown : '').toBe('Hello! How can I help?');
+  });
+
+  it('L30 AC 19: a plain message gets a canned reply through the same events', async () => {
+    const mock = core();
+    const items = await collect<SessionStreamItem>(
+      (signal) => mock.client.sessions.events({ conversationId: dm }, { signal }),
+      60_000,
+      async () => {
+        await send(mock, 'hello there');
+      },
+    );
+    const states = events(items)
+      .filter((item) => item.type === 'run.state_changed')
+      .map((item) => item.payload['to']);
+    expect(states).toContain('running');
+    expect(states.at(-1)).toBe('completed');
+    expect(items.some((item) => item.kind === 'delta')).toBe(true);
+  });
+
+  it('a send while a run is open is queued, and runs after the first one', async () => {
+    const mock = core();
+    const first = await send(mock, 'fixture:longReply');
+    const second = await send(mock, 'fixture:textReply');
+    expect(first.disposition).toBe('started');
+    expect(second.disposition).toBe('queued');
+    expect((await mock.client.runs.get({ id: second.runId })).state).toBe('queued');
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect((await mock.client.runs.get({ id: first.runId })).state).toBe('completed');
+    expect((await mock.client.runs.get({ id: second.runId })).state).toBe('completed');
+  });
+
+  it('runs.stop cancels the open run with run.user_stopped', async () => {
+    const mock = core();
+    const sent = await send(mock, 'fixture:longReply');
+    await vi.advanceTimersByTimeAsync(1_500);
+    await mock.client.runs.stop({ runId: sent.runId, idempotencyKey: key() });
+    const run = await mock.client.runs.get({ id: sent.runId });
+    expect(run.state).toBe('cancelled');
+    expect(run.error?.code).toBe('run.user_stopped');
+  });
+
+  it('a repeated idempotency key starts one run', async () => {
+    const mock = core();
+    const input = {
+      conversationId: dm,
+      text: 'fixture:textReply',
+      uploadIds: [],
+      delivery: 'queue' as const,
+      idempotencyKey: key(),
+    };
+    const a = await mock.client.sessions.send(input);
+    const b = await mock.client.sessions.send(input);
+    expect(b.value.runId).toBe(a.value.runId);
+  });
+
+  it('refuses empty text and uploads', async () => {
+    const mock = core();
+    expect((await failure(send(mock, '   '))).code).toBe('message.empty');
+    const upload = mock.client.sessions.send({
+      conversationId: dm,
+      text: 'hi',
+      uploadIds: ['upl_01JM0CK0000000000000000001'],
+      delivery: 'queue',
+    });
+    expect((await failure(upload)).code).toBe('upload.not_found');
+  });
+});
+
+describe('mock Core simulator: approvals and the kill switch (L09)', () => {
+  it('the approval fixture waits for an answer, then completes on allow', async () => {
+    const mock = core();
+    const sent = await send(mock, 'fixture:writeNeedsApproval');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await mock.client.runs.get({ id: sent.runId })).state).toBe('waiting_approval');
+    const pending = await mock.client.approvals.list({ state: 'pending' });
+    const approval = pending.items[0];
+    expect(approval?.runId).toBe(sent.runId);
+    expect((await mock.client.needsYou.count({})).count).toBe(1);
+    if (!approval) return;
+    const answered = await mock.client.approvals.answer({
+      approvalId: approval.id,
+      answer: 'allow-once',
+      idempotencyKey: key(),
+    });
+    expect(answered.value.state).toBe('answered');
+    expect(answered.value.answer).toBe('allow-once');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect((await mock.client.runs.get({ id: sent.runId })).state).toBe('completed');
+    expect((await mock.client.needsYou.count({})).count).toBe(0);
+  });
+
+  it('the kill switch parks the open run and refuses new sends until released', async () => {
+    const mock = core();
+    const sent = await send(mock, 'fixture:longReply');
+    await vi.advanceTimersByTimeAsync(1_500);
+    await mock.client.guardrails.engageKillSwitch({ idempotencyKey: key() });
+    expect((await mock.client.guardrails.state({})).killSwitch.engaged).toBe(true);
+    expect((await mock.client.runs.get({ id: sent.runId })).state).toBe('paused');
+    expect((await failure(send(mock, 'again'))).code).toBe('guardrail.killed');
+    await mock.client.guardrails.releaseKillSwitch({ confirm: true, idempotencyKey: key() });
+    expect((await mock.client.guardrails.state({})).killSwitch.engaged).toBe(false);
+  });
+});
+
+describe('mock Core simulator: fixtures', () => {
+  it('plays the same run scripts as test/fixtures/runs', () => {
+    expect(MOCK_RUN_SCRIPTS).toEqual(RUN_FIXTURES);
+  });
+
+  it('keeps an agent busy for SETTLE_MS after a reply, then idle', async () => {
+    const mock = core();
+    await send(mock, 'fixture:textReply');
+    await vi.advanceTimersByTimeAsync(20_000);
+    const nova = fixtureId('agt', 'nova');
+    expect(mock.sim.live.get(nova)?.mood).toBe('idle');
+    expect(SETTLE_MS).toBe(2_400);
+  });
+});

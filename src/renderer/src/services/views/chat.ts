@@ -1,0 +1,257 @@
+import type { MessageEntity, SessionCursor } from '@koda/contracts/entities/message';
+import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
+import type { RunState } from '@koda/contracts/entities/session';
+import type { SessionStreamItem } from '@koda/contracts/entities/session-events';
+import type { Message, MessageBlock, SlashCommand } from '@/domain';
+import { legacyEntityId } from '../legacy/fixture-ids';
+import type { Translate } from './agents';
+import { toolCallView } from './tools';
+
+/**
+ * The chat view mapper (L30 §5.3, §5.9 row 13): stored messages as the screens' `Message`, and a
+ * pure reducer that folds `sessions.events` items into a conversation's transcript, from which
+ * the chat phase is derived (L06 §9). The store applies it; this file never fetches.
+ */
+
+export type ChatPhase = 'idle' | 'thinking' | 'working' | 'streaming';
+
+interface RunTrack {
+  state: RunState;
+  modelOpen: boolean;
+  toolOpen: boolean;
+}
+
+/** A conversation's transcript as the stream builds it. */
+export interface Transcript {
+  conversationId: string;
+  /** The read point `sessions.events` resumes from (`after`). */
+  cursor: SessionCursor | null;
+  messages: MessageEntity[];
+  runs: Record<string, RunTrack>;
+  /** Text blocks receiving deltas, `messageId:index`. */
+  streaming: string[];
+}
+
+const TERMINAL: ReadonlySet<RunState> = new Set(['completed', 'failed', 'cancelled']);
+
+export function emptyTranscript(
+  conversationId: string,
+  page?: {
+    items: MessageEntity[];
+    asOf: SessionCursor;
+  },
+): Transcript {
+  return {
+    conversationId,
+    cursor: page?.asOf ?? null,
+    messages: page?.items ?? [],
+    runs: {},
+    streaming: [],
+  };
+}
+
+function patchMessage(
+  state: Transcript,
+  id: string,
+  patch: (message: MessageEntity) => MessageEntity,
+): Transcript {
+  return {
+    ...state,
+    messages: state.messages.map((message) => (message.id === id ? patch(message) : message)),
+  };
+}
+
+function setBlock(blocks: MessageBlockEntity[], index: number, block: MessageBlockEntity) {
+  const next = [...blocks];
+  next[index] = block;
+  return next;
+}
+
+/** L06 §5.2 rule 5: append at the end, trim an overlap, drop a gap. */
+function appendDelta(block: MessageBlockEntity | undefined, offset: number, text: string) {
+  const current = block?.type === 'text' ? block.markdown : '';
+  if (offset > current.length) return undefined;
+  return { type: 'text' as const, markdown: current.slice(0, offset) + text };
+}
+
+function track(state: Transcript, runId: string | null, patch: Partial<RunTrack>): Transcript {
+  if (!runId) return state;
+  const run = state.runs[runId] ?? { state: 'queued', modelOpen: false, toolOpen: false };
+  return { ...state, runs: { ...state.runs, [runId]: { ...run, ...patch } } };
+}
+
+function applyEvent(state: Transcript, item: Extract<SessionStreamItem, { kind: 'event' }>) {
+  const p = item.payload;
+  const messageId = typeof p.messageId === 'string' ? p.messageId : '';
+  const key = `${messageId}:${String(p.index)}`;
+  switch (item.type) {
+    case 'message.created': {
+      const busy = Object.values(state.runs).some((run) => run.state === 'running');
+      const author = p.author as MessageEntity['author'];
+      const streaming = busy && author.kind === 'agent';
+      const message: MessageEntity = {
+        id: messageId as MessageEntity['id'],
+        conversationId: state.conversationId as MessageEntity['conversationId'],
+        author,
+        createdAt: item.at,
+        blocks: (p.blocks as MessageBlockEntity[] | undefined) ?? [],
+        ...(typeof p.replyToId === 'string'
+          ? { replyToId: p.replyToId as MessageEntity['id'] }
+          : {}),
+        ...(p.notice ? { notice: p.notice as MessageEntity['notice'] } : {}),
+        ...(streaming ? { streaming: true, status: 'streaming' as const } : {}),
+      };
+      if (state.messages.some((row) => row.id === message.id)) return state;
+      return { ...state, messages: [...state.messages, message] };
+    }
+    case 'message.block_snapshot':
+    case 'message.block_updated':
+    case 'message.block_closed': {
+      const block = p.block as MessageBlockEntity;
+      const index = Number(p.index);
+      const next = patchMessage(state, messageId, (m) => ({
+        ...m,
+        blocks: setBlock(m.blocks, index, block),
+      }));
+      const open = item.type === 'message.block_snapshot' && block.type === 'text';
+      const streaming = next.streaming.filter((row) => row !== key);
+      return { ...next, streaming: open ? [...streaming, key] : streaming };
+    }
+    case 'message.completed': {
+      const status = p.status as 'complete' | 'stopped' | 'failed' | 'steered';
+      const next = patchMessage(state, messageId, ({ streaming: _s, ...m }) => ({
+        ...m,
+        status: status === 'steered' ? 'complete' : status,
+      }));
+      return {
+        ...next,
+        streaming: next.streaming.filter((row) => !row.startsWith(`${messageId}:`)),
+      };
+    }
+    case 'message.deleted':
+      return patchMessage(state, messageId, ({ reactions: _r, ...m }) => ({
+        ...m,
+        blocks: [],
+        status: 'deleted',
+      }));
+    case 'reaction.set': {
+      const emoji = String(p.emoji);
+      const on = p.on === true;
+      return patchMessage(state, messageId, (m) => {
+        const current = m.reactions?.find((row) => row.emoji === emoji);
+        const count = (current?.count ?? 0) - (current?.mine ? 1 : 0) + (on ? 1 : 0);
+        const rest = (m.reactions ?? []).filter((row) => row.emoji !== emoji);
+        return { ...m, reactions: count > 0 ? [...rest, { emoji, count, mine: on }] : rest };
+      });
+    }
+    case 'run.queued':
+      return track(state, String(p.runId), { state: 'queued' });
+    case 'run.state_changed':
+      return track(state, String(p.runId), {
+        state: p.to as RunState,
+        ...(TERMINAL.has(p.to as RunState) ? { modelOpen: false, toolOpen: false } : {}),
+      });
+    case 'step.started':
+      return track(state, item.runId, { modelOpen: true });
+    case 'step.finished':
+      return track(state, item.runId, { modelOpen: false });
+    case 'tool.started':
+      return track(state, item.runId, { toolOpen: true });
+    case 'tool.finished':
+    case 'tool.failed':
+    case 'tool.denied':
+    case 'tool.cancelled':
+      return track(state, item.runId, { toolOpen: false });
+    default:
+      return state;
+  }
+}
+
+/** Folds one `sessions.events` item into the transcript (L06 §5.2, L30 §5.7). */
+export function applySessionItem(state: Transcript, item: SessionStreamItem): Transcript {
+  switch (item.kind) {
+    case 'event': {
+      const next = applyEvent(state, item);
+      return { ...next, cursor: { sessionId: item.sessionId, seq: item.seq } };
+    }
+    case 'delta': {
+      const key = `${item.messageId}:${item.blockIndex}`;
+      const next = patchMessage(state, item.messageId, (m) => {
+        const block = appendDelta(m.blocks[item.blockIndex], item.offset, item.text);
+        return block ? { ...m, blocks: setBlock(m.blocks, item.blockIndex, block) } : m;
+      });
+      return next.streaming.includes(key) ? next : { ...next, streaming: [...next.streaming, key] };
+    }
+    case 'live.snapshot': {
+      let next: Transcript = { ...state, cursor: item.asOf };
+      for (const run of item.runs)
+        next = track(next, run.runId, {
+          state: run.state,
+          modelOpen: run.openStep === 'model',
+          toolOpen: run.openStep === 'tool',
+        });
+      for (const block of item.streaming) {
+        next = patchMessage(next, block.messageId, (m) => ({
+          ...m,
+          blocks: setBlock(m.blocks, block.blockIndex, { type: 'text', markdown: block.text }),
+        }));
+        const key = `${block.messageId}:${block.blockIndex}`;
+        if (!next.streaming.includes(key)) next = { ...next, streaming: [...next.streaming, key] };
+      }
+      return next;
+    }
+    case 'session.switched':
+      return { ...state, cursor: { sessionId: item.toSessionId, seq: 0 } };
+    default:
+      return state;
+  }
+}
+
+/**
+ * The chat phase from the head run (L06 §9): a tool step → `working`, text streaming →
+ * `streaming`, a model step without text → `thinking`, else `idle`.
+ */
+export function chatPhase(state: Transcript): ChatPhase {
+  const head = Object.values(state.runs).find((run) => run.state === 'running');
+  if (!head) return 'idle';
+  if (head.toolOpen) return 'working';
+  if (state.streaming.length > 0) return 'streaming';
+  return 'thinking';
+}
+
+/** The ids of the runs waiting in the queue (`queue` of the chat store). */
+export function queuedRuns(state: Transcript): string[] {
+  return Object.entries(state.runs)
+    .filter(([, run]) => run.state === 'queued')
+    .map(([id]) => id);
+}
+
+/** A stored message as the screens' `Message`: tool rows labelled, fixture ids on the web. */
+export function toMessageView(entity: MessageEntity, translate: Translate): Message {
+  const author: Message['author'] =
+    entity.author.kind === 'agent'
+      ? { kind: 'agent', agentId: legacyEntityId(entity.author.agentId) }
+      : entity.author;
+  const blocks = entity.blocks.map((block): MessageBlock =>
+    block.type === 'work'
+      ? { ...block, calls: block.calls.map((call) => toolCallView(call, translate)) }
+      : (block as MessageBlock),
+  );
+  const { author: _author, blocks: _blocks, conversationId, notice, ...rest } = entity;
+  return {
+    ...rest,
+    conversationId: legacyEntityId(conversationId),
+    author,
+    blocks,
+    ...(notice?.kind === 'agent-joined'
+      ? { notice: { kind: 'agent-joined', agentId: legacyEntityId(notice.agentId) } }
+      : notice
+        ? { notice }
+        : {}),
+  };
+}
+
+/** The contract's `/name` commands as the composer's (`name` without the slash). */
+export function toSlashCommandView(command: SlashCommand): SlashCommand {
+  return { ...command, name: command.name.replace(/^\//, '') };
+}

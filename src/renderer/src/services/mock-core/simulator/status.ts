@@ -1,0 +1,126 @@
+import type { StatusSnapshotEntity } from '@koda/contracts/entities/status';
+import { statusSnapshot as fixture } from '../../../mocks/workspace';
+import type { MockKernel } from '../kernel';
+import type { MockSeedName } from '../seed';
+import type { MockApprovals } from './approvals';
+import type { MockRuns } from './runs';
+import type { MockUsage } from './usage';
+
+export interface StatusDeps {
+  kernel: MockKernel;
+  runs: MockRuns;
+  approvals: MockApprovals;
+  usage: MockUsage;
+  version: string;
+}
+
+/** The workspace facts no M3 module measures, from the web fixtures (default seed only). */
+interface Base {
+  todayTokens: number;
+  todayCostUsd: number | null;
+  branch?: string;
+  ci?: StatusSnapshotEntity['ci'];
+  terminals: number;
+  ports: StatusSnapshotEntity['ports'];
+  memoryBytes: number | null;
+  hostsOnline: number;
+  hostsTotal: number;
+  sync: StatusSnapshotEntity['sync'];
+}
+
+function baseFor(seed: MockSeedName): Base {
+  if (seed === 'empty') {
+    return {
+      todayTokens: 0,
+      todayCostUsd: null,
+      terminals: 0,
+      ports: null,
+      memoryBytes: null,
+      hostsOnline: 1,
+      hostsTotal: 1,
+      sync: 'none',
+    };
+  }
+  return {
+    todayTokens: fixture.todayTokens,
+    todayCostUsd: fixture.todayCostUsd,
+    ...(fixture.branch ? { branch: fixture.branch } : {}),
+    ...(fixture.ci ? { ci: fixture.ci } : {}),
+    terminals: fixture.terminals,
+    ports: fixture.ports.map((port) => ({ ...port, pid: null, hostId: null })),
+    memoryBytes: Math.round(fixture.memoryBytes),
+    hostsOnline: fixture.hostsOnline,
+    hostsTotal: fixture.hostsTotal,
+    sync: fixture.sync,
+  };
+}
+
+/**
+ * `status.snapshot` of the mock Core (L22 §3.1): running agents, needs-you and the kill switch
+ * from the simulator, today's tokens from the scripted runs on top of the fixture day. Fields no
+ * module measures at M3 come from the web fixtures (a seeded workspace) or are unknown (`null`).
+ */
+export class MockStatus {
+  private readonly base: Base;
+
+  constructor(
+    private readonly deps: StatusDeps,
+    seed: MockSeedName,
+  ) {
+    this.base = baseFor(seed);
+  }
+
+  snapshot(): StatusSnapshotEntity {
+    const { kernel, runs, approvals, usage } = this.deps;
+    const active = runs.active().filter((run) => run.state !== 'queued' && run.startedAt);
+    const running = active.map((run) => ({
+      agentId: run.agentId,
+      runId: run.id,
+      sessionId: run.sessionId,
+      conversationId: run.conversationId,
+      startedAt: run.startedAt ?? run.queuedAt,
+      activity: { key: 'agent.activity.tool', params: { tool: run.runtime } },
+    }));
+    const today = usage.today();
+    const { todayTokens, todayCostUsd, ...facts } = this.base;
+    return {
+      runningAgents: new Set(running.map((row) => row.agentId)).size,
+      running,
+      needsYou: approvals.list().filter((row) => row.state === 'pending').length,
+      todayTokens: todayTokens + today.tokens,
+      todayCostUsd,
+      todayEquivalentUsd: null,
+      today: {
+        inputTokens: today.inputTokens,
+        outputTokens: today.outputTokens,
+        cachedTokens: today.cachedTokens,
+        requests: today.requests,
+        cliTurns: today.cliTurns,
+        unpricedRequests: today.unpricedRequests,
+        estimatedRequests: today.estimatedRequests,
+        topModels: today.topModels.map((row) => ({
+          modelId: row.modelId,
+          label: row.label,
+          tokens: row.tokens,
+          billedUsd: null,
+          equivalentUsd: null,
+          share: row.share,
+        })),
+      },
+      ...facts,
+      cpuPercent: null,
+      processes: null,
+      syncDetail: { lastSuccessAt: null, failing: 0, jobs: [] },
+      usage: [],
+      notificationsUnread: 0,
+      guardrails: {
+        killSwitch: runs.killSwitch ? 'engaged' : 'off',
+        sandbox: null,
+        owedOnHosts: [],
+      },
+      autonomousHosts: [],
+      version: this.deps.version,
+      sampledAt: kernel.iso(),
+    };
+  }
+}

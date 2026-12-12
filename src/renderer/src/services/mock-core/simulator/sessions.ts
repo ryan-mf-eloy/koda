@@ -1,0 +1,260 @@
+import type { MessageEntity } from '@koda/contracts/entities/message';
+import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
+import type { RunView } from '@koda/contracts/entities/session';
+import type {
+  SessionEventItem,
+  SessionEventType,
+  SessionStreamItem,
+} from '@koda/contracts/entities/session-events';
+import type { Message as LegacyMessage } from '@/domain';
+import { messagesByConversation } from '../../../mocks/chat';
+import { fail, fixtureId, type MockKernel } from '../kernel';
+import type { MockState } from '../state';
+
+/** One stored message and its position in the conversation (L06 §2.5 `ord`). */
+export interface StoredMessage {
+  ord: number;
+  message: MessageEntity;
+}
+
+/** The text of a block that is still streaming (the `live.snapshot` source, L06 §5.2). */
+export interface StreamingBlock {
+  messageId: MessageEntity['id'];
+  blockIndex: number;
+  text: string;
+}
+
+/** Everything the mock keeps per conversation: its one session, messages, events and runs. */
+export interface ConversationLog {
+  conversationId: string;
+  sessionId: `ses_${string}`;
+  createdAt: string;
+  messages: StoredMessage[];
+  events: SessionEventItem[];
+  /** Every run of the session, oldest first (`queueOrd` order). */
+  runs: RunView[];
+  streaming: Map<string, StreamingBlock>;
+  listeners: Set<(item: SessionStreamItem) => void>;
+  nextOrd: number;
+}
+
+type Author = MessageEntity['author'];
+
+/** Fixture conversation slug of a mock Core conversation id (web fixtures, L30 §5.2). */
+function fixtureSlugs(): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const slug of Object.keys(messagesByConversation)) map.set(fixtureId('cnv', slug), slug);
+  return map;
+}
+
+/**
+ * Sessions, messages, events and runs of the mock Core (L06 at M3, web target only). Seeded
+ * conversations load their fixture transcript on first use, under contract ids; every write
+ * appends a session event and invalidates `conversation:<id>` (L06 §5.10).
+ */
+export class MockSessions {
+  private readonly logs = new Map<string, ConversationLog>();
+  private slugs: Map<string, string> | undefined;
+
+  constructor(
+    private readonly kernel: MockKernel,
+    private readonly state: MockState,
+  ) {}
+
+  /** The conversation's log; `conversation.not_found` when the conversation does not exist. */
+  log(conversationId: string): ConversationLog {
+    const existing = this.logs.get(conversationId);
+    if (existing) return existing;
+    const conversation = this.state.conversation(conversationId);
+    const log: ConversationLog = {
+      conversationId,
+      sessionId: this.kernel.newId('ses'),
+      createdAt: conversation.createdAt,
+      messages: [],
+      events: [],
+      runs: [],
+      streaming: new Map(),
+      listeners: new Set(),
+      nextOrd: 1,
+    };
+    this.logs.set(conversationId, log);
+    this.append(log, 'session.opened', { reason: 'new', seed: 'empty' }, null);
+    this.seedFixture(log);
+    return log;
+  }
+
+  /** Every log created so far (status, live facts and approvals look across them). */
+  all(): ConversationLog[] {
+    return [...this.logs.values()];
+  }
+
+  /** Appends one persisted event and hands it to the conversation's subscribers. */
+  append(
+    log: ConversationLog,
+    type: SessionEventType,
+    payload: Record<string, unknown>,
+    runId: RunView['id'] | null,
+  ): SessionEventItem {
+    const item: SessionEventItem = {
+      kind: 'event',
+      sessionId: log.sessionId,
+      seq: log.events.length + 1,
+      type,
+      v: 1,
+      at: this.kernel.iso(),
+      runId,
+      payload,
+    };
+    log.events.push(item);
+    this.publish(log, item);
+    return item;
+  }
+
+  publish(log: ConversationLog, item: SessionStreamItem): void {
+    for (const listener of [...log.listeners]) listener(item);
+  }
+
+  /** Records a change of the conversation's messages or runs (L06 §5.10). */
+  touch(log: ConversationLog): number {
+    return this.kernel.change('conversations', log.conversationId);
+  }
+
+  /** Adds a message with the next `ord` and records `message.created`. */
+  addMessage(
+    log: ConversationLog,
+    author: Author,
+    blocks: MessageBlockEntity[],
+    extra: Partial<MessageEntity> = {},
+  ): MessageEntity {
+    const message: MessageEntity = {
+      id: this.kernel.newId('msg'),
+      conversationId: log.conversationId as MessageEntity['conversationId'],
+      author,
+      createdAt: this.kernel.iso(),
+      blocks,
+      ...extra,
+    };
+    const ord = log.nextOrd;
+    log.nextOrd += 1;
+    log.messages.push({ ord, message });
+    this.append(
+      log,
+      'message.created',
+      {
+        messageId: message.id,
+        ord,
+        author,
+        blocks,
+        ...(message.replyToId ? { replyToId: message.replyToId } : {}),
+        ...(message.notice ? { notice: message.notice } : {}),
+      },
+      null,
+    );
+    return message;
+  }
+
+  /** The stored message and its log; `message.not_found` when no conversation has it. */
+  find(messageId: string): { log: ConversationLog; stored: StoredMessage } {
+    for (const log of this.logs.values()) {
+      const stored = log.messages.find((row) => row.message.id === messageId);
+      if (stored) return { log, stored };
+    }
+    fail('message.not_found', messageId);
+  }
+
+  /** The run and its log; `run.not_found` when no session has it. */
+  run(runId: string): { log: ConversationLog; run: RunView } {
+    for (const log of this.logs.values()) {
+      const run = log.runs.find((row) => row.id === runId);
+      if (run) return { log, run };
+    }
+    fail('run.not_found', runId);
+  }
+
+  /** Writes a new version of a run (state, steps, timestamps). */
+  putRun(log: ConversationLog, next: RunView): RunView {
+    const stamped = { ...next, updatedAt: this.kernel.iso() };
+    const index = log.runs.findIndex((row) => row.id === next.id);
+    if (index >= 0) log.runs[index] = stamped;
+    else log.runs.push(stamped);
+    return stamped;
+  }
+
+  /** Loads the conversation's fixture transcript (web fixtures) under contract ids, once. */
+  private seedFixture(log: ConversationLog): void {
+    this.slugs ??= fixtureSlugs();
+    const slug = this.slugs.get(log.conversationId);
+    if (!slug) return;
+    const ids = new Map<string, MessageEntity['id']>();
+    for (const legacy of messagesByConversation[slug] ?? []) {
+      ids.set(legacy.id, fixtureId('msg', `${slug}:${legacy.id}`));
+    }
+    for (const legacy of messagesByConversation[slug] ?? []) {
+      const message = fromFixture(legacy, log.conversationId, ids);
+      log.messages.push({ ord: log.nextOrd, message });
+      log.nextOrd += 1;
+    }
+  }
+}
+
+const URL_MAX = 2_048;
+const blobUrls = new Map<string, string>();
+
+/**
+ * The fixture images are `data:` URLs longer than the contract's 2,048 characters: the mock serves
+ * them as `blob:` URLs of the same bytes, so the transcript keeps its pictures.
+ */
+function shortUrl(url: string): string {
+  // jsdom has no object URLs; nothing there renders the picture.
+  if (
+    url.length <= URL_MAX ||
+    !url.startsWith('data:') ||
+    typeof URL.createObjectURL !== 'function'
+  )
+    return url;
+  const known = blobUrls.get(url);
+  if (known) return known;
+  const comma = url.indexOf(',');
+  const header = url.slice(5, comma).split(';');
+  const data = url.slice(comma + 1);
+  const body = header.includes('base64')
+    ? Uint8Array.from(atob(data), (char) => char.charCodeAt(0))
+    : decodeURIComponent(data);
+  const blob = URL.createObjectURL(new Blob([body], { type: header[0] || 'text/plain' }));
+  blobUrls.set(url, blob);
+  return blob;
+}
+
+function fromFixture(
+  legacy: LegacyMessage,
+  conversationId: string,
+  ids: Map<string, MessageEntity['id']>,
+): MessageEntity {
+  const author: Author =
+    legacy.author.kind === 'agent'
+      ? { kind: 'agent', agentId: fixtureId('agt', legacy.author.agentId) }
+      : legacy.author;
+  const replyToId = legacy.replyToId ? ids.get(legacy.replyToId) : undefined;
+  return {
+    id: ids.get(legacy.id) ?? fixtureId('msg', legacy.id),
+    conversationId: conversationId as MessageEntity['conversationId'],
+    author,
+    createdAt: legacy.createdAt,
+    // Fixture blocks are the view shape, which the block schema mirrors (views/chat.ts).
+    blocks: legacy.blocks as MessageBlockEntity[],
+    ...(legacy.reactions ? { reactions: legacy.reactions } : {}),
+    ...(replyToId ? { replyToId } : {}),
+    ...(legacy.attachments
+      ? {
+          attachments: legacy.attachments.map((file) =>
+            file.url ? { ...file, url: shortUrl(file.url) } : file,
+          ),
+        }
+      : {}),
+    ...(legacy.notice?.kind === 'agent-joined'
+      ? { notice: { kind: 'agent-joined', agentId: fixtureId('agt', legacy.notice.agentId) } }
+      : legacy.notice
+        ? { notice: legacy.notice }
+        : {}),
+  };
+}

@@ -171,6 +171,8 @@ export class DataLayer {
     this.booted = true;
     this.connection.setState('ready');
     this.openFeed();
+    // Streams a screen subscribed before the first boot finished start now (L30 §5.7).
+    this.streams.startPending();
     this.cache.recheckAvailability();
   }
 
@@ -281,6 +283,10 @@ export class DataLayer {
     input: unknown,
     signal: AbortSignal,
   ): Promise<AsyncIterator<unknown>> {
+    // A stream the Core does not serve yet is not opened (L30 §5.3 capability gate).
+    if (!this.connection.serves(path)) {
+      throw new KodaError('rpc.not_found', { detail: `${path} is not in capabilities` });
+    }
     const result = await procedureCall(this.transport.client, path)(input, { signal });
     if (typeof result !== 'object' || result === null || !(Symbol.asyncIterator in result)) {
       throw new KodaError('core.internal', { detail: `${path} returned no iterator` });

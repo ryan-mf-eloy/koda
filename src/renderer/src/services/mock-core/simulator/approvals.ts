@@ -1,0 +1,124 @@
+import type { Approval, ApprovalAnswer } from '@koda/contracts/entities/approval';
+import type { RunView } from '@koda/contracts/entities/session';
+import { fail, type MockKernel } from '../kernel';
+
+/** L09 §5.8 default expiry of an attended approval (`approvalExpiry.attendedMinutes`, 24 h). */
+export const ATTENDED_MINUTES = 1_440;
+
+const TOOL_CLASSES: Record<string, Approval['classes']> = {
+  write_file: ['write'],
+  edit_file: ['write'],
+  shell: ['execute'],
+  fixture_send: ['send'],
+};
+
+/** What a scripted tool call asks about. */
+export interface ApprovalRequest {
+  run: RunView;
+  messageId: Approval['messageId'];
+  stepId: NonNullable<Approval['stepId']>;
+  toolName: string;
+  target: string | null;
+}
+
+/**
+ * Approvals of the mock Core (L09 §4, §5.8 at M3): one per asking tool call of a scripted run.
+ * Answers are idempotent per `(approvalId, answer)`; a different second answer is
+ * `approval.already_resolved` (L09 AC 15). Approvals publish under `guardrails` (Q18).
+ */
+export class MockApprovals {
+  private readonly rows = new Map<string, Approval>();
+
+  constructor(private readonly kernel: MockKernel) {}
+
+  list(): Approval[] {
+    return [...this.rows.values()];
+  }
+
+  get(id: string): Approval {
+    const row = this.rows.get(id);
+    if (!row) fail('approval.not_found', id);
+    return row;
+  }
+
+  pendingFor(runId: string): Approval | undefined {
+    return this.list().find((row) => row.runId === runId && row.state === 'pending');
+  }
+
+  create(request: ApprovalRequest): Approval {
+    const { run } = request;
+    const classes = TOOL_CLASSES[request.toolName] ?? ['write'];
+    const always = !classes.includes('spend');
+    const approval: Approval = {
+      id: this.kernel.newId('apr'),
+      kind: 'tool',
+      state: 'pending',
+      answerableBy: 'any',
+      blocking: true,
+      runId: run.id,
+      sessionId: run.sessionId,
+      conversationId: run.conversationId,
+      messageId: request.messageId,
+      stepId: request.stepId,
+      agentId: run.agentId,
+      toolName: request.toolName,
+      classes,
+      reasonCodes: ['mode_ask'],
+      target: request.target,
+      details: {
+        rows: request.target
+          ? [{ labelKey: 'approvals.detail.target', value: request.target }]
+          : [],
+        external: false,
+        global: false,
+      },
+      options: always ? ['allow-once', 'always-allow', 'deny'] : ['allow-once', 'deny'],
+      alwaysOffered: always,
+      proposedRule: null,
+      unattended: false,
+      requestedAt: this.kernel.iso(),
+      expiresAt: new Date(this.kernel.now() + ATTENDED_MINUTES * 60_000).toISOString(),
+      answeredAt: null,
+      answeredBy: null,
+      answer: null,
+      resolutionReason: null,
+      ruleId: null,
+    };
+    this.rows.set(approval.id, approval);
+    this.kernel.change('guardrails', null);
+    return approval;
+  }
+
+  /**
+   * Records an answer. Returns `changed: false` for a repeat of the same answer; a different
+   * answer to a resolved approval fails `approval.already_resolved`.
+   */
+  answer(id: string, answer: ApprovalAnswer): { approval: Approval; changed: boolean } {
+    const row = this.get(id);
+    if (row.state === 'answered' && row.answer === answer) return { approval: row, changed: false };
+    if (row.state !== 'pending') fail('approval.already_resolved', id);
+    if (!row.options.includes(answer)) fail('approval.invalid_answer', answer);
+    const next: Approval = {
+      ...row,
+      state: 'answered',
+      answer,
+      answeredAt: this.kernel.iso(),
+      answeredBy: 'local-desktop' as Approval['answeredBy'],
+      resolutionReason: 'answered',
+    };
+    this.rows.set(id, next);
+    this.kernel.change('guardrails', null);
+    return { approval: next, changed: true };
+  }
+
+  /** A stopped run takes its pending approvals with it (`run_stopped`). */
+  cancelFor(runId: string): void {
+    let changed = false;
+    for (const row of this.rows.values()) {
+      if (row.runId !== runId || row.state !== 'pending') continue;
+      this.rows.set(row.id, { ...row, state: 'cancelled', resolutionReason: 'run_stopped' });
+      changed = true;
+    }
+    if (changed) this.kernel.change('guardrails', null);
+  }
+}
