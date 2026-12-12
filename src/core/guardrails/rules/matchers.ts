@@ -1,5 +1,6 @@
 import { RuleMatcherSchema, type RuleMatcher } from '@koda/contracts/entities/guardrails';
 import { KodaError } from '../../kernel';
+import { programBase } from '../argv/command';
 import { normaliseWinParameter, normaliseWinProgram } from '../argv/pwsh-aliases';
 import type { ShellTarget, SimpleCommand } from '../argv/types';
 import { isWrapperProgram } from '../argv/wrappers';
@@ -71,9 +72,10 @@ export function validateRule(rule: RuleShape, env: MatchEnv, tools: ToolNameChec
   }
   if (m.kind === 'command') {
     if (/\s/.test(m.program)) throw invalid('program with whitespace');
-    const name = m.program.toLowerCase().replace(/\.(exe|cmd|bat|ps1)$/, '');
-    const wrapper = isWrapperProgram(m.program) || isWrapperProgram(normaliseWinProgram(m.program));
-    if (m.rest === 'any' && (wrapper || isWrapperProgram(name)))
+    // The basename decides (`/usr/bin/env` is `env`; adv-m3 #7), on both spellings.
+    const posix = programBase(m.program, 'posix');
+    const win = programBase(m.program, 'win32');
+    if (m.rest === 'any' && (isWrapperProgram(posix) || isWrapperProgram(win)))
       throw tooBroad('wrapper with rest any');
   }
   if (m.kind === 'path' && pathTooBroad(m.glob, env)) throw tooBroad('path glob');
@@ -87,8 +89,19 @@ export function validateRule(rule: RuleShape, env: MatchEnv, tools: ToolNameChec
 
 // ------------------------------------------------------------------------------------------
 
-function sameProgram(rule: string, command: SimpleCommand, target: ShellTarget): boolean {
-  if (command.name === null) return false;
+/**
+ * Allow rules compare the program as written (a bare name matches only bare names, a path only
+ * that path); ask rules compare basenames, so `/usr/bin/git push` meets an ask rule for `git`
+ * and an ask rule for `/usr/bin/git` meets `git` (adv-m3 #7).
+ */
+function sameProgram(
+  rule: string,
+  command: SimpleCommand,
+  target: ShellTarget,
+  effect: 'allow' | 'ask',
+): boolean {
+  if (command.name === null || command.base === null) return false;
+  if (effect === 'ask') return programBase(rule, target) === command.base;
   if (target === 'win32') return normaliseWinProgram(rule) === command.name;
   return rule === command.name;
 }
@@ -101,17 +114,25 @@ function sameArg(rule: string, word: string, program: string, target: ShellTarge
   return rule.toLowerCase() === word.toLowerCase();
 }
 
-/** `argv[0]` equals `program`, `argv[1..n]` equal `args` token by token, `rest` decides the tail. */
+/**
+ * `argv[0]` equals `program`, `argv[1..n]` equal `args` token by token, `rest` decides the tail.
+ * For an allow rule the matched tokens must be literal and no word may be opaque (`npm test
+ * ${x:-$(curl …)}` never matches `npm test`; adv-m3 #2); an ask rule matches as widely as it can.
+ */
 export function commandMatches(
   m: Extract<RuleMatcher, { kind: 'command' }>,
   command: SimpleCommand,
   target: ShellTarget,
+  effect: 'allow' | 'ask' = 'allow',
 ): boolean {
-  if (!sameProgram(m.program, command, target)) return false;
+  if (!sameProgram(m.program, command, target, effect)) return false;
   if (command.args.length < m.args.length) return false;
+  const strict = effect === 'allow';
+  if (strict && (command.program?.opaque || command.args.some((w) => w.opaque))) return false;
   for (let i = 0; i < m.args.length; i++) {
     const word = command.args[i];
-    if (!word || !sameArg(m.args[i] ?? '', word.text, command.name ?? '', target)) return false;
+    if (!word || (strict && !word.literal)) return false;
+    if (!sameArg(m.args[i] ?? '', word.text, command.base ?? '', target)) return false;
   }
   return m.rest === 'any' || command.args.length === m.args.length;
 }
@@ -122,8 +143,7 @@ export function opaqueLineMentions(
   words: readonly string[],
   target: ShellTarget,
 ): boolean {
-  const name = target === 'win32' ? normaliseWinProgram(program) : program;
-  return words.includes(name);
+  return words.includes(programBase(program, target));
 }
 
 export function pathMatches(

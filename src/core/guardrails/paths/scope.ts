@@ -67,15 +67,19 @@ export function insideGit(path: string): boolean {
   return hasGitComponent(path);
 }
 
-/** Joins a relative operand to the working root (lexically; the caller realpaths when it can). */
+/**
+ * Joins a relative operand to the working root and folds `.` and `..` (lexically; the caller
+ * realpaths when it can). An absolute operand is folded too: `<root>/../../etc/shadow` must not
+ * compare as inside `<root>` (adv-m3 #8).
+ */
 export function resolveAgainst(cwd: string, text: string): string {
-  if (/^[A-Za-z]:[\\/]/.test(text)) return text.replace(/\\/g, '/');
-  if (text.startsWith('/')) return text;
-  const parts = components(cwd);
-  for (const part of components(text)) {
-    if (part === '..') parts.pop();
-    else parts.push(part);
+  const absolute = /^[A-Za-z]:[\\/]/.test(text) || text.startsWith('/');
+  const base = absolute ? (/^[A-Za-z]:/.test(text) ? text.slice(0, 2) : '/') : cwd;
+  const parts = components(base);
+  const drive = /^[A-Za-z]:/.test(base);
+  for (const part of components(absolute ? text.slice(base === '/' ? 0 : 2) : text)) {
+    if (part !== '..') parts.push(part);
+    else if (parts.length > (drive ? 1 : 0)) parts.pop();
   }
-  const drive = /^[A-Za-z]:/.test(cwd);
   return drive ? parts.join('/') : `/${parts.join('/')}`;
 }

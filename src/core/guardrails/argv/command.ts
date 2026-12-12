@@ -1,5 +1,5 @@
 import { normaliseWinProgram } from './pwsh-aliases';
-import type { Redirect, ShellTarget, SimpleCommand, Word } from './types';
+import type { CommandLine, Redirect, ShellTarget, SimpleCommand, Word } from './types';
 import { isCommandString, unwrap } from './wrappers';
 
 /**
@@ -8,9 +8,13 @@ import { isCommandString, unwrap } from './wrappers';
  * wrappers, and unwrapping wrappers whose inner command cannot be located (recursively).
  */
 
-/** Assignments that make the line opaque: they change what or how a program runs. */
-const OPAQUE_ASSIGNMENT =
-  /^(PATH|LD_.*|DYLD_.*|NODE_OPTIONS|PYTHONPATH|BASH_ENV|ENV|PROMPT_COMMAND|IFS|GIT_.*)$/;
+/**
+ * Assignments that make the line opaque: they change what or how a program runs. The §5.7.2 list,
+ * plus the names that make an interpreter, a shell or a tool load code or config from elsewhere
+ * (adv-m3 #3: a `shell { env }` entry is read exactly like a leading assignment).
+ */
+export const OPAQUE_ASSIGNMENT =
+  /^(PATH|LD_.*|DYLD_.*|NODE_OPTIONS|NODE_PATH|PYTHON.*|BASH_ENV|ENV|PROMPT_COMMAND|IFS|GIT_.*|HOME|SHELL|ZDOTDIR|PERL5OPT|PERL5LIB|PERLLIB|RUBYOPT|RUBYLIB|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|JDK_JAVA_OPTIONS|npm_config_.*|NPM_CONFIG_.*|.*_PROXY|.*_proxy)$/;
 
 const OPAQUE_PROGRAMS = new Set(['eval', 'exec', 'source', '.']);
 
@@ -51,6 +55,19 @@ export function programName(text: string, target: ShellTarget): string {
   return target === 'win32' ? normaliseWinProgram(text) : text;
 }
 
+/**
+ * The normalised basename of a program word (`/bin/bash` → `bash`, `./rm` → `rm`, on `win32`
+ * `C:\\Windows\\System32\\cmd.exe` → `cmd`). Every name-based check reads it, so a path-qualified
+ * program never evades one (adv-m3 guardrails #7).
+ */
+export function programBase(text: string, target: ShellTarget): string {
+  const cut =
+    target === 'win32'
+      ? Math.max(text.lastIndexOf('/'), text.lastIndexOf('\\'))
+      : text.lastIndexOf('/');
+  return programName(cut < 0 ? text : text.slice(cut + 1), target);
+}
+
 export function buildCommand(
   words: readonly Word[],
   redirects: Redirect[],
@@ -73,14 +90,16 @@ export function buildCommand(
     assignments,
     program,
     name: program ? programName(program.text, target) : null,
+    base: program ? programBase(program.text, target) : null,
     args,
     redirects,
     pipeline,
     inner: [],
   };
-  if (!program || command.name === null) return command;
-  const name = command.name;
-  if (!program.literal || OPAQUE_PROGRAMS.has(name) || RESERVED.has(name)) state.opaque = true;
+  if (!program || command.base === null) return command;
+  const name = command.base;
+  if (name === '' || !program.literal || OPAQUE_PROGRAMS.has(name) || RESERVED.has(name))
+    state.opaque = true;
   if (isCommandString(name, args, target)) {
     if (depth === 0) state.commandString = true;
     else state.opaque = true;
@@ -97,6 +116,23 @@ export function buildCommand(
     );
   }
   return command;
+}
+
+/**
+ * The line as it runs with variables the call sets out of band (`shell { env }`): each top-level
+ * command carries them as leading assignments (so no allow rule and no read-only class matches),
+ * and a name of `OPAQUE_ASSIGNMENT` makes the line opaque (adv-m3 #3).
+ */
+export function withCallEnv(line: CommandLine, names: readonly string[]): CommandLine {
+  if (names.length === 0) return line;
+  const out: CommandLine = {
+    ...line,
+    opaque: line.opaque || names.some((name) => OPAQUE_ASSIGNMENT.test(name)),
+    commands: line.commands.map((c) => ({ ...c, assignments: [...names, ...c.assignments] })),
+  };
+  // An exact full-argv rule never matches a call that also sets variables.
+  delete out.exactArgv;
+  return out;
 }
 
 /** Name-like tokens of a line, for the opaque-line lookups of ask rules and §5.7.4. */

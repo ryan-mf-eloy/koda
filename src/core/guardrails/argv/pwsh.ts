@@ -7,6 +7,15 @@ import type { Word } from './types';
  * PowerShell would evaluate makes the line opaque.
  */
 
+const SMART_QUOTES = ['\u2018', '\u2019', '\u201a', '\u201b', '\u201c', '\u201d', '\u201e'];
+
+/**
+ * `–r`, `—Force`, `––%` as PowerShell reads them: an en dash, em dash or horizontal bar starts a
+ * parameter like `-` does (adv-m3 #17).
+ */
+const asciiDashes = (token: string): string =>
+  token.replace(/^[-\u2013\u2014\u2015]{1,2}/, (dashes) => '-'.repeat(dashes.length));
+
 /** Characters that are opaque outside a literal string. */
 const OPAQUE_CHARS = new Set([
   ';',
@@ -25,6 +34,9 @@ const OPAQUE_CHARS = new Set([
   '<',
   '#',
   ',',
+  // PowerShell also reads typographic quotes as quotes: `'a’; rm x; ’b'` closes at `’`. The
+  // tokenizer does not model them, so any of them makes the line opaque (adv-m3 #17).
+  ...SMART_QUOTES,
 ]);
 
 const ENCODED_COMMAND = 'encodedcommand';
@@ -77,6 +89,7 @@ export function tokenizePwsh(line: string): PwshTokens {
         }
         if (!closed) opaque = true;
         if (d === '"' && (body.includes('`') || body.includes('$'))) opaque = true;
+        if (SMART_QUOTES.some((q) => body.includes(q))) opaque = true;
         text += body;
         continue;
       }
@@ -84,6 +97,7 @@ export function tokenizePwsh(line: string): PwshTokens {
       text += d;
       i++;
     }
+    if (!quoted) text = asciiDashes(text);
     if (!quoted && (text === '--%' || isEncodedCommand(text))) opaque = true;
     // A quoted command word is a string expression, not a command: `literal` false marks it.
     const literal = !(quoted && words.length === 0);

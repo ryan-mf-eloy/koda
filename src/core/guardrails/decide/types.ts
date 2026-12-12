@@ -37,8 +37,14 @@ export interface CallFacts {
   /** Step 2: a delegation or assignment target the §5.6.2/§5.6.3 rules refuse. */
   audienceRefused: boolean;
   paths: readonly PathTarget[];
-  /** A shell line and its target (`win32` lines use the PowerShell tokenizer). */
-  command: { line: string; target: ShellTarget } | null;
+  /**
+   * A shell line and its target (`win32` lines use the PowerShell tokenizer), with the call's own
+   * working directory (realpath; relative operands resolve against it, and outside the read roots
+   * it is a read outside them) and the names of the variables the call sets out of band (`shell
+   * { env }`): any of them means no allow rule and no read-only class, as a leading `NAME=value`
+   * does (adv-m3 guardrails #3).
+   */
+  command: { line: string; target: ShellTarget; cwd?: string; env?: readonly string[] } | null;
   /** URLs of a native fetch (`web_fetch`, `browser_open`, a remote `render_block` URL). */
   urls: readonly string[];
   recipient: Recipient | null;
@@ -110,6 +116,11 @@ export interface PolicyContext {
   countEntries(path: string, limit: number): number;
   /** Whether a sensitive-pattern file exists under `path` (§5.7.3 glob rule, 10,000 entries). */
   sensitiveUnder(path: string): 'none' | 'found' | 'over_cap';
+  /**
+   * The realpath of an absolute path (deepest existing ancestor, then the rest), for shell
+   * operands (adv-m3 #8). Absent: lexical (pure tests over fake paths).
+   */
+  realpath?: (abs: string) => string;
 }
 
 export interface Evaluation {

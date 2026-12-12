@@ -47,7 +47,9 @@ const DANGEROUS_NAMES = new Set([
   'dotnet',
 ]);
 
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish']);
+/** Programs that run what is piped into them: shells and script interpreters. */
+const PIPE_RUNNERS =
+  /^(sh|bash|zsh|dash|ksh|mksh|fish|csh|tcsh|ash|busybox|python[0-9.]*|perl[0-9.]*|ruby[0-9.]*|node(js)?|php[0-9.]*|deno|bun|lua[0-9.]*|tclsh|osascript|pwsh|powershell|iex|invoke-expression)$/;
 
 /** `git` global options before the subcommand; the ones in `GIT_VALUE` take the next word. */
 const GIT_VALUE = new Set([
@@ -63,12 +65,20 @@ const GIT_VALUE = new Set([
 
 const shortCluster = (text: string, letter: string) =>
   new RegExp(`^-[A-Za-z]*${letter}[A-Za-z]*$`).test(text);
+/**
+ * A GNU/getopt long option or any abbreviation of it (`--rec` for `--recursive`, `--forc=x` for
+ * `--force`): ambiguous prefixes are counted too, which only ever asks more (adv-m3 #17).
+ */
+export const longOption = (text: string, full: string): boolean => {
+  const name = text.split('=')[0] ?? text;
+  return name.length > 2 && name.startsWith('--') && full.startsWith(name);
+};
 const hasArg = (args: readonly Word[], test: (t: string) => boolean) =>
   args.some((a) => test(a.text));
 
 /** The subcommand of a `git` call and its arguments, global options skipped. */
 export function gitSubcommand(command: SimpleCommand): { sub: string; args: Word[] } | null {
-  if (command.name !== 'git') return null;
+  if (command.base !== 'git') return null;
   const args = command.args;
   let i = 0;
   while (i < args.length) {
@@ -82,13 +92,16 @@ export function gitSubcommand(command: SimpleCommand): { sub: string; args: Word
 
 /** Path operands of a recursive delete (`rm -r`, `find -delete`, `Remove-Item -Recurse`, `rd /s`). */
 export function recursiveDeleteTargets(command: SimpleCommand): (Word | null)[] | null {
-  const name = command.name;
+  const name = command.base;
   const args = command.args;
   const operands = (list: readonly Word[]) => {
     const found = list.filter((a) => !a.text.startsWith('-') && !a.text.startsWith('/'));
     return found.length > 0 ? found : [null];
   };
-  if (name === 'rm' && hasArg(args, (t) => t === '--recursive' || shortCluster(t, '[rR]'))) {
+  if (
+    name === 'rm' &&
+    hasArg(args, (t) => longOption(t, '--recursive') || shortCluster(t, '[rR]'))
+  ) {
     return args.filter((a) => !a.text.startsWith('-')).length > 0
       ? args.filter((a) => !a.text.startsWith('-'))
       : [null];
@@ -129,28 +142,30 @@ function gitDangerous(command: SimpleCommand): boolean {
     return hasArg(
       args,
       (t) =>
-        t === '--force' ||
-        t.startsWith('--force-with-lease') ||
-        t === '--delete' ||
+        longOption(t, '--force') ||
+        longOption(t, '--force-with-lease') ||
+        longOption(t, '--force-if-includes') ||
+        longOption(t, '--delete') ||
+        longOption(t, '--mirror') ||
         shortCluster(t, '[fd]') ||
         (t.startsWith(':') && t.length > 1) ||
         t.startsWith('+'),
     );
   }
-  if (sub === 'reset') return hasArg(args, (t) => t === '--hard');
-  if (sub === 'clean') return hasArg(args, (t) => t === '--force' || shortCluster(t, 'f'));
+  if (sub === 'reset') return hasArg(args, (t) => longOption(t, '--hard'));
+  if (sub === 'clean') return hasArg(args, (t) => longOption(t, '--force') || shortCluster(t, 'f'));
   return false;
 }
 
 function commandDangerous(command: SimpleCommand, line: CommandLine, judge: PathJudge): boolean {
-  const name = command.name ?? '';
+  const name = command.base ?? '';
   const args = command.args;
   const targets = recursiveDeleteTargets(command);
   if (targets && targets.some((t) => outsideOrRoot(t, judge))) return true;
   if (gitDangerous(command)) return true;
   if (
     (name === 'chmod' || name === 'chown') &&
-    hasArg(args, (t) => t === '--recursive' || shortCluster(t, 'R'))
+    hasArg(args, (t) => longOption(t, '--recursive') || shortCluster(t, 'R'))
   )
     return true;
   if (name === 'icacls' && hasArg(args, (t) => /^\/t$/i.test(t))) return true;
@@ -182,21 +197,34 @@ function commandDangerous(command: SimpleCommand, line: CommandLine, judge: Path
   )
     return true;
   if (name === 'invoke-expression') return true;
-  if (name === 'curl' || name === 'wget') {
-    return line.commands.some(
-      (c) =>
-        c.pipeline === command.pipeline &&
-        c !== command &&
-        SHELLS.has(c.name ?? '') &&
-        line.commands.indexOf(c) > line.commands.indexOf(command),
-    );
-  }
+  if (name === 'curl' || name === 'wget') return pipedIntoRunner(command, line);
   return publishes(command);
 }
 
+/**
+ * A later command of the same pipeline is, or unwraps to, a shell or an interpreter
+ * (`curl … | sudo sh`, `wget -O- | env bash`; adv-m3 #17).
+ */
+function pipedIntoRunner(command: SimpleCommand, line: CommandLine): boolean {
+  const top = line.commands.find((c) => c === command || expandedOf(c).includes(command));
+  if (!top) return false;
+  const at = line.commands.indexOf(top);
+  return line.commands.some(
+    (c, k) =>
+      k > at &&
+      c.pipeline === top.pipeline &&
+      expandedOf(c).some((inner) => PIPE_RUNNERS.test(inner.base ?? '')),
+  );
+}
+
+const expandedOf = (command: SimpleCommand): SimpleCommand[] => [
+  command,
+  ...command.inner.flatMap(expandedOf),
+];
+
 /** Package publish commands: they add class `publish`. */
 export function publishes(command: SimpleCommand): boolean {
-  const name = command.name ?? '';
+  const name = command.base ?? '';
   const first = command.args[0]?.text.toLowerCase() ?? '';
   if ((name === 'npm' || name === 'cargo') && first === 'publish') return true;
   if (name === 'twine' && first === 'upload') return true;

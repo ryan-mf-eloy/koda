@@ -1,5 +1,5 @@
 import type { PathJudge } from './judge';
-import type { CommandLine, SimpleCommand, Word } from './types';
+import { literalWord, type CommandLine, type SimpleCommand, type Word } from './types';
 
 /**
  * Read-only command classification (L09 §5.7.3). Only for a POSIX line while the sandbox is
@@ -34,7 +34,8 @@ const TABLE: Readonly<Record<string, readonly string[]>> = {
   sort: ['-o', '--output', '--compress-program', '--files0-from', '--random-source'],
   uniq: [],
   tree: ['-o'],
-  date: ['-s', '--set'],
+  // `-f FILE` reads dates from a file and prints each bad line: a reader (adv-m3 #8).
+  date: ['-s', '--set', '-f', '--file'],
   file: ['-C', '--compile', '-m', '--magic-file'],
   grep: ['--pre', '--pre-glob', '--hostname-bin'],
   rg: ['--pre', '--pre-glob', '--hostname-bin'],
@@ -96,13 +97,16 @@ export interface ReadOnlyResult {
 
 const NOT_READ: ReadOnlyResult = { readOnly: false, readPaths: [], scanPaths: [] };
 
-/** True when `arg` names a forbidden option of `program` (exact, attached value, cluster, prefix). */
+/**
+ * True when `arg` names a forbidden option of `program`: exact, with an attached value, in a
+ * short cluster, or any abbreviation of a long option (`--o` for `--output`; adv-m3 #8).
+ */
 function forbidden(program: string, arg: string): boolean {
   if (program === 'find') return (TABLE.find ?? []).includes(arg);
   for (const option of TABLE[program] ?? []) {
     if (option.startsWith('--')) {
       const name = arg.split('=')[0] ?? arg;
-      if (name.length > 3 && option.startsWith(name)) return true;
+      if (name.length > 2 && name.startsWith('--') && option.startsWith(name)) return true;
     } else if (/^-[A-Za-z]+$/.test(arg) && !arg.startsWith('--') && arg.includes(option.slice(1))) {
       return true;
     } else if (arg.startsWith(option)) {
@@ -127,11 +131,52 @@ function operandsOf(command: SimpleCommand): Word[] {
 }
 
 const recursiveFlag = (args: readonly Word[]) =>
-  args.some((a) => a.text === '--recursive' || /^-[A-Za-z]*[rR][A-Za-z]*$/.test(a.text));
+  args.some(
+    (a) =>
+      (a.text.length > 2 && '--recursive'.startsWith(a.text.split('=')[0] ?? '')) ||
+      a.text.startsWith('--dereference-recursive') ||
+      a.text === 'recurse' ||
+      a.text.endsWith('=recurse') ||
+      a.text === '-drecurse' ||
+      /^-[A-Za-z]*[rR][A-Za-z]*$/.test(a.text),
+  );
+
+/**
+ * The value attached to an option word (`--from-file=.env` → `.env`, `-f.env` → `.env`), which
+ * may name a file the program reads: it is checked as a read path (adv-m3 #8). A value that is
+ * not a path resolves inside the working root and changes nothing.
+ */
+function attachedValue(arg: string): string | null {
+  if (arg.startsWith('--')) {
+    const eq = arg.indexOf('=');
+    return eq > 0 && eq < arg.length - 1 ? arg.slice(eq + 1) : null;
+  }
+  return arg.startsWith('-') && arg.length > 2 ? arg.slice(2) : null;
+}
+
+/** `find`'s options before its start paths (`-H`, `-L`, `-P`, `-D x`, `-O3`). */
+function findStarts(args: readonly Word[]): Word[] | null {
+  let i = 0;
+  while (i < args.length) {
+    const text = args[i]?.text ?? '';
+    // `-L` follows symlinks out of the roots the start paths were checked against.
+    if (text === '-L' || text === '-follow') return null;
+    if (text === '-H' || text === '-P' || /^-O[0-9]*$/.test(text)) i++;
+    else if (text === '-D') i += 2;
+    else break;
+  }
+  const rest = args.slice(i);
+  if (rest.some((a) => a.text === '-follow')) return null;
+  const end = rest.findIndex((a) => /^[-(!]/.test(a.text));
+  const starts = (end < 0 ? rest : rest.slice(0, end)).filter((a) => a.literal);
+  return starts.length > 0 ? starts : [literalWord('.')];
+}
 
 function classifyCommand(command: SimpleCommand, judge: PathJudge, out: ReadOnlyResult): boolean {
   const name = command.name;
-  if (!name || command.assignments.length > 0 || !Object.hasOwn(TABLE, name)) return false;
+  // A path-qualified program (`./cat`, `/tmp/ls`) may be anything the run wrote (adv-m3 #7).
+  if (!name || name !== command.base || name.includes('/')) return false;
+  if (command.assignments.length > 0 || !Object.hasOwn(TABLE, name)) return false;
   if (command.inner.length > 0) return false;
   for (const arg of command.args) if (forbidden(name, arg.text)) return false;
   for (const arg of command.args) {
@@ -149,27 +194,38 @@ function classifyCommand(command: SimpleCommand, judge: PathJudge, out: ReadOnly
     }
   }
   if (name === 'find') {
-    const end = command.args.findIndex((a) => /^[-(!]/.test(a.text));
-    operands = (end < 0 ? command.args : command.args.slice(0, end)).filter((a) => a.literal);
-    if (operands.length === 0)
-      operands = [{ text: '.', literal: true, glob: false, assignment: null }];
+    const starts = findStarts(command.args);
+    if (!starts) return false;
+    operands = starts;
   }
   if (NO_PATHS.has(name)) return true;
+  const read = (text: string) => out.readPaths.push(judge.real(judge.resolve(text)));
+  if (name !== 'find') {
+    for (const arg of command.args) {
+      const value = attachedValue(arg.text);
+      if (value !== null) read(value);
+    }
+  }
   const hasPattern = command.args.some((a) => /^(-e|-f|--regexp|--file)/.test(a.text));
   const paths = PATTERN_FIRST.has(name) && !hasPattern ? operands.slice(1) : operands;
   for (const word of paths) {
     if (word.glob) {
+      // The glob's base directory is both scanned and checked as a read target: `cat
+      // /mnt/other/c*` reads outside the roots (adv-m3 #8).
       const dir = word.text.slice(0, Math.max(0, word.text.search(/[*?[]/)));
       const base = dir.includes('/') ? dir.slice(0, dir.lastIndexOf('/') + 1) : '.';
-      out.scanPaths.push(judge.resolve(base === '' ? '/' : base));
+      const abs = judge.real(judge.resolve(base === '' ? '/' : base));
+      out.scanPaths.push(abs);
+      out.readPaths.push(abs);
     } else {
-      out.readPaths.push(judge.resolve(word.text));
+      read(word.text);
     }
   }
-  if (name === 'rg' && paths.length === 0) out.scanPaths.push(judge.resolve('.'));
+  const here = judge.real(judge.resolve('.'));
+  if (name === 'rg' && paths.length === 0) out.scanPaths.push(here);
   else if (CONTENT_READERS.has(name) && recursiveFlag(command.args)) {
     const targets =
-      paths.length === 0 ? [judge.resolve('.')] : paths.map((w) => judge.resolve(w.text));
+      paths.length === 0 ? [here] : paths.map((w) => judge.real(judge.resolve(w.text)));
     out.scanPaths.push(...targets);
   }
   return true;
@@ -183,7 +239,7 @@ export function classifyReadOnly(line: CommandLine, judge: PathJudge): ReadOnlyR
       const target = redirect.target;
       if (redirect.op === '2>&1') continue;
       if (redirect.op === '<' && target?.literal) {
-        out.readPaths.push(judge.resolve(target.text));
+        out.readPaths.push(judge.real(judge.resolve(target.text)));
         continue;
       }
       const output =

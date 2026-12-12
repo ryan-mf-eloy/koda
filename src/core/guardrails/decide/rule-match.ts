@@ -36,7 +36,7 @@ function matchesAny(rule: CompiledRule, call: CallFacts, a: Analysis, ctx: Polic
       const line = a.line;
       if (!line) return false;
       if (line.opaque && opaqueLineMentions(m.program, line.words, line.target)) return true;
-      return expandedCommands(line).some((c) => commandMatches(m, c, line.target));
+      return expandedCommands(line).some((c) => commandMatches(m, c, line.target, rule.effect));
     }
     case 'path':
       return a.paths.some((p) => pathMatches(m, p.path, pathAccess(p.access), ctx.matchEnv));

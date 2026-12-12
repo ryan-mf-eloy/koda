@@ -5,6 +5,7 @@ import type { PolicyContext } from '../decide/types';
 import { effectiveMode as computeMode, type ModeCap } from '../modes/effective';
 import { countEntries } from '../paths/checked-fs';
 import { isSensitiveName } from '../paths/patterns';
+import { realpathAll } from '../paths/resolve';
 import type { ScopeRoots } from '../paths/scope';
 import type { RunPolicyFacts } from '../ports';
 import type { FirstUseStore } from '../audit/first-use';
@@ -135,6 +136,8 @@ export function policyContextFor(
     urlFree: (url) => rootRunId !== null && deps.taint.urlFree(rootRunId, url),
     countEntries,
     sensitiveUnder: scanSensitive,
+    // Shell operands are realpathed like file-tool paths (§5.9 step 2; adv-m3 #8).
+    realpath: (abs) => realpathAll([abs])[0] ?? abs,
   };
   return { ctx, caps };
 }

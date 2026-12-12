@@ -29,6 +29,10 @@ const outsideReadNetwork = (classes: readonly ToolClass[]) =>
 const sensitiveClass = (classes: readonly ToolClass[]) =>
   classes.some((c) => SENSITIVE.has(c)) || (has(classes, 'write') && has(classes, 'network'));
 
+/** Sensitive read targets no active read `path` rule covers (step 18). */
+const uncoveredSensitive = (a: Analysis, ctx: PolicyContext): string[] =>
+  a.sensitiveReads.filter((path) => !readRuleFor(path, ctx));
+
 function result(
   decision: Evaluation['decision'],
   reasons: ReasonCode[],
@@ -117,9 +121,8 @@ function askSteps(
   const instruction = a.instructionWrite && ctx.mode !== 'full-access';
   if (call.persistence === 'routine' || instruction || a.gitConfigWrite)
     reasons.push('persistent_instructions'); // 17
-  const sensitivePath = a.sensitiveRead;
-  if ((sensitivePath && !readRuleFor(sensitivePath, ctx)) || a.scanFound)
-    reasons.push('sensitive_file'); // 18
+  // Every sensitive read target needs its own read rule (adv-m3 #9).
+  if (uncoveredSensitive(a, ctx).length > 0 || a.scanFound) reasons.push('sensitive_file'); // 18
   if (!marked && call.recipient && has(classes, 'send') && !ctx.recipientKnown(call.recipient))
     reasons.push('new_recipient'); // 19
   const bulk =
@@ -149,7 +152,14 @@ function offer(
 ): { alwaysOffered: boolean; proposedRule: RuleFields | null } {
   const none = { alwaysOffered: false, proposedRule: null };
   if (ctx.unattended) return none;
-  const proposed = proposeRule(call, a, reasons, agentId, dynamicClasses);
+  const proposed = proposeRule(
+    call,
+    a,
+    reasons,
+    agentId,
+    dynamicClasses,
+    uncoveredSensitive(a, ctx),
+  );
   if (!proposed) return none;
   if (proposed.matcher.kind === 'path' && pathTooBroad(proposed.matcher.glob, ctx.matchEnv))
     return none;
