@@ -39,6 +39,18 @@ import { toolCheckpointsOf } from './runner-checkpoints';
 /** Crypto-backed `RandomSource` for envelope ids and temp names (L08 AC 5: fresh per call). */
 export const cryptoRandom = () => randomBytes(4).readUInt32BE(0) / 0x1_0000_0000;
 
+/**
+ * The scope guard of a run's workspace: on macOS and Windows paths compare case-insensitively, so a
+ * denylisted path spelled in another case inside a root is still matched (adv-m3 tools #21; as
+ * `compose/guardrails.ts` configures G).
+ */
+export function scopeGuard(
+  roots: { readRoots: string[]; writeRoots: string[]; denylist: string[] },
+  platform: string,
+) {
+  return rootsGuard({ ...roots, caseInsensitive: platform !== 'linux' });
+}
+
 export function toolScopesOf(
   k: Kernel,
   deps: {
@@ -84,7 +96,7 @@ export function toolScopesOf(
           stepId !== null && approvedInstructions.get(stepId) !== undefined,
       });
       const workspace = createLocalWorkspace({
-        guard: rootsGuard({ readRoots, writeRoots, denylist: deps.denylist() }),
+        guard: scopeGuard({ readRoots, writeRoots, denylist: deps.denylist() }, process.platform),
         clock: k.clock,
         token: () => `${randomBytes(4).toString('hex')}${(n += 1).toString(16)}`,
         trashDir: join(k.config.dataDir, 'trash'),

@@ -66,7 +66,12 @@ export function webTools(
     .pluck();
   // A workspace with no roots: only `listListeningPorts` is used (it reads the process table).
   const probe = createLocalWorkspace({
-    guard: rootsGuard({ readRoots: [], writeRoots: [], denylist: [] }),
+    guard: rootsGuard({
+      readRoots: [],
+      writeRoots: [],
+      denylist: [],
+      caseInsensitive: process.platform !== 'linux',
+    }),
     clock: k.clock,
     token: () => randomBytes(4).toString('hex'),
     trashDir: join(k.config.dataDir, 'trash'),
