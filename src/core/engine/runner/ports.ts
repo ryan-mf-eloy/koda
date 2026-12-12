@@ -72,6 +72,19 @@ export interface RunnerBudgets {
   }): { kind: 'ok' } | { kind: 'ask'; details: ApprovalDetails } | { kind: 'hold' };
 }
 
+/** A host P's egress proxy refused for a sandboxed command of the run (L09 §5.11). */
+export interface EgressRequest {
+  host: string;
+  hostClass: 'fetch-only' | 'write-capable';
+  stepId: string | null;
+}
+
+/** P's blocked connections, collected per run until the step's calls have ended. */
+export interface RunnerEgress {
+  /** The run's blocked hosts not yet asked about (each host once per run), consumed. */
+  take(runId: string): EgressRequest[];
+}
+
 /** A: raising the run's own approvals (`limit`, `budget`) and superseding on a steer. */
 export interface RunnerApprovals {
   raise(
@@ -81,6 +94,11 @@ export interface RunnerApprovals {
       details: ApprovalDetails;
       messageId: string | null;
     },
+    tx: WriteTx,
+  ): { approvalId: string };
+  /** L09 §5.11: "Allow network access to <host>" for a host the run's command was refused. */
+  raiseEgress(
+    input: { runId: string; request: EgressRequest; messageId: string | null },
     tx: WriteTx,
   ): { approvalId: string };
   /** L06 rows 16, 16a: the run's blocking approvals are superseded (`steerWaits` on unknown). */
@@ -135,6 +153,8 @@ export interface RunnerPorts {
   killSwitch: RunnerKillSwitch;
   commits: RunnerCommits;
   titles?: RunnerTitles | undefined;
+  /** Blocked egress of the run's commands (P2), asked about after the step's calls. */
+  egress?: RunnerEgress | undefined;
   /** Calls a Retry allowed while no step waited (L06 row 13): run first at the next dispatch. */
   retries?: { takeGrants(runId: string): ToolCallRequest[] } | undefined;
 }

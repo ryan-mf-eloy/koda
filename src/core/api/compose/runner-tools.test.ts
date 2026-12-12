@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { KodaClient } from '@koda/contracts/rpc';
@@ -35,19 +35,30 @@ beforeAll(async () => {
 });
 afterAll(() => server.close());
 
-let t: ReturnType<typeof openTestCore> | undefined;
-let home: ReturnType<typeof tempDir> | undefined;
-afterEach(() => {
-  t?.close();
-  home?.cleanup();
-  t = undefined;
-  home = undefined;
+/**
+ * One composed Core for the whole file: the sandbox library is a process singleton, and a second
+ * Core in the same process would find it bound to the first one's closed egress proxy. Each test
+ * gets its own agent, conversation and script.
+ */
+let shared:
+  | {
+      t: ReturnType<typeof openTestCore>;
+      home: ReturnType<typeof tempDir>;
+      client: KodaClient;
+      model: { providerId: string; modelId: string };
+    }
+  | undefined;
+afterAll(() => {
+  shared?.t.close();
+  shared?.home.cleanup();
 });
 
+let agents = 0;
 function form(model: { providerId: string; modelId: string }, mode: PermissionMode): CreationForm {
+  agents += 1;
   return {
     templateId: null,
-    name: 'Rune',
+    name: `Rune ${agents.toString()}`,
     role: 'Engineer',
     description: '',
     mascot: { seed: 'rune', shape: 'circle', hue: 'moss', accessory: 'none' },
@@ -70,7 +81,7 @@ function form(model: { providerId: string; modelId: string }, mode: PermissionMo
   } as CreationForm;
 }
 
-export interface Harness {
+interface Harness {
   client: KodaClient;
   core: ReturnType<typeof openTestCore>['core'];
   clock: ReturnType<typeof openTestCore>['clock'];
@@ -81,11 +92,13 @@ export interface Harness {
   send(text: string, delivery?: 'queue' | 'steer'): Promise<string>;
   status(runId: string): string | undefined;
   pending(): Promise<{ id: string; kind: string; runId: string | null }[]>;
+  calls(): Promise<Record<string, unknown>[]>;
 }
 
-async function open(script: FakeScriptInput, mode: PermissionMode = 'ask'): Promise<Harness> {
-  home = tempDir('koda-runner-tools-home-');
-  const opened = openTestCore({}, undefined, {
+async function core() {
+  if (shared) return shared;
+  const home = tempDir('koda-runner-tools-home-');
+  const t = openTestCore({}, undefined, {
     ports: {
       hostBridge: fakeHostBridge({ 'vault.anchorRead': () => ({ unsupported: true }) }),
       keyWrapper: testKeyWrapper(),
@@ -93,22 +106,27 @@ async function open(script: FakeScriptInput, mode: PermissionMode = 'ask'): Prom
       network: { testProviderBase: server.url },
     },
   });
-  t = opened;
-  const client = createInProcessClient(opened.core);
+  const client = createInProcessClient(t.core);
   await client.vault.setup({ method: 'passphrase', passphrase: PASS });
   const model = await connectFakeOllama(client, server.url);
+  shared = { t, home, client, model };
+  return shared;
+}
+
+async function open(script: FakeScriptInput, mode: PermissionMode = 'ask'): Promise<Harness> {
+  const { t, client, model } = await core();
   await client.test.fakeModel.load({ connectionId: model.providerId, script });
   const agent = (await client.agents.create({ form: form(model, mode) })).value;
   const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
-  const core = opened.core;
-  const outputDir = core.db.conn
+  const c = t.core;
+  const outputDir = c.db.conn
     .prepare('select output_dir from agents where id = ?')
     .pluck()
     .get(agent.id) as string;
   return {
     client,
-    core,
-    clock: opened.clock,
+    core: c,
+    clock: t.clock,
     dm,
     agent,
     model,
@@ -123,12 +141,16 @@ async function open(script: FakeScriptInput, mode: PermissionMode = 'ask'): Prom
       return sent.value.runId;
     },
     status: (runId) =>
-      core.db.conn.prepare('select status from runs where id = ?').pluck().get(runId) as
+      c.db.conn.prepare('select status from runs where id = ?').pluck().get(runId) as
         string | undefined,
     async pending() {
       const page = await client.approvals.list({ state: 'pending' });
-      return page.items.map((a) => ({ id: a.id, kind: a.kind, runId: a.runId ?? null }));
+      return page.items
+        .filter((a) => a.conversationId === dm.id)
+        .map((a) => ({ id: a.id, kind: a.kind, runId: a.runId ?? null }));
     },
+    calls: async () =>
+      (await client.test.fakeModel.calls({ connectionId: model.providerId })).calls,
   };
 }
 
@@ -189,5 +211,89 @@ describe('sandboxed shell in a scripted run (P2 item, L09 §5.10)', () => {
     expect(call.status).toBe('done');
     expect(call.result_preview).toContain('hi');
     expect(call.result_preview).toContain('[exit code: 0]');
+  });
+});
+
+describe('egress approvals (L09 §5.11, AC 26 approval half)', () => {
+  const blockedHost = 'blocked.koda.test';
+  const curlScript = {
+    turns: [
+      {
+        stream: [
+          {
+            toolCall: {
+              name: 'shell',
+              args: {
+                command: `curl -s -m 10 -o /dev/null -w "%{http_code}" http://${blockedHost}/x; echo`,
+              },
+            },
+          },
+        ],
+        usage: { input: 150, output: 12 },
+      },
+      {
+        when: { toolResultFor: 'shell' },
+        stream: [{ text: 'The host was blocked.' }],
+        usage: { input: 190, output: 10 },
+      },
+    ],
+  } satisfies FakeScriptInput;
+
+  async function untilEgress(h: Harness, runId: string) {
+    // The shell call itself asks first in `ask` mode.
+    await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
+    const [tool] = await h.pending();
+    if (tool?.kind === 'tool')
+      await h.client.approvals.answer({ approvalId: tool.id, answer: 'allow-once' });
+    // Settled: an egress approval is pending, or the run ended (no sandbox: execute refused).
+    await expect
+      .poll(
+        async () =>
+          (await h.pending()).some((a) => a.kind === 'egress') ||
+          ['completed', 'failed'].includes(h.status(runId) ?? ''),
+        { timeout: 20_000 },
+      )
+      .toBe(true);
+    return (await h.pending()).find((a) => a.kind === 'egress');
+  }
+
+  it('L09 AC 26: a blocked host raises an egress approval; allow-once lets this run reach it', async (ctx) => {
+    const h = await open(curlScript, 'ask');
+    const runId = await h.send('fetch it');
+    const approval = await untilEgress(h, runId);
+    // No working sandbox (bwrap/socat missing, restricted namespaces): execute was refused.
+    if (!approval) ctx.skip();
+    if (!approval) return;
+    expect(h.status(runId)).toBe('waiting_approval');
+    const preview = h.core.db.conn
+      .prepare("select result_preview from tool_calls where run_id = ? and tool_name = 'shell'")
+      .pluck()
+      .get(runId) as string;
+    expect(preview).toContain(`[blocked hosts: ${blockedHost}]`);
+    const full = await h.client.approvals.get({ approvalId: approval.id });
+    expect(full.options).toEqual(expect.arrayContaining(['allow-once', 'always-allow', 'deny']));
+    await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const granted = h.core.db.conn
+      .prepare("select answer from approvals where run_id = ? and kind = 'egress' and target = ?")
+      .pluck()
+      .get(runId, blockedHost);
+    expect(granted).toBe('allow-once');
+  });
+
+  it('L09 §5.11: always-allow on an egress approval creates an agent host rule', async (ctx) => {
+    const h = await open(curlScript, 'ask');
+    const runId = await h.send('fetch it');
+    const approval = await untilEgress(h, runId);
+    if (!approval) ctx.skip();
+    if (!approval) return;
+    const answered = await h.client.approvals.answer({
+      approvalId: approval.id,
+      answer: 'always-allow',
+    });
+    expect(answered.value.ruleCreated).toBe(true);
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const rules = await h.client.guardrails.rules({});
+    expect(JSON.stringify(rules)).toContain(blockedHost);
   });
 });

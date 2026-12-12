@@ -2,7 +2,12 @@ import type { ContextModule } from '../../context';
 import { familyOfBrand, resolveAutoCompact } from '../../context';
 import type { CatalogueModule } from '../../catalogue';
 import type { EngineRuns } from '../../engine';
-import { createCallApprovals, createRunDriver, type RunnerPorts } from '../../engine';
+import {
+  createCallApprovals,
+  createRunDriver,
+  type EgressRequest,
+  type RunnerPorts,
+} from '../../engine';
 import { noFaults } from '../../kernel/faults';
 import type { ModelPolicyModule } from '../../model-policy';
 import { createStepStream, type ProviderNet } from '../../provider-net';
@@ -114,6 +119,9 @@ export function buildRunner(
        join conversations c on c.id = r.conversation_id join agents a on a.id = r.agent_id
       where r.id = ?`,
   );
+  const agentOfRun = k.db.conn.prepare('select agent_id from runs where id = ?').pluck();
+  const sessionOfRun = k.db.conn.prepare('select session_id from runs where id = ?').pluck();
+  const egressAsks = egressCollector();
   const ports: RunnerPorts = {
     runtime,
     assembler,
@@ -156,6 +164,39 @@ export function buildRunner(
           },
           tx,
         ),
+      raiseEgress: ({ runId, request, messageId }, tx) => {
+        const agentId = agentOfRun.get(runId) as string | undefined;
+        const sessionId = sessionOfRun.get(runId) as string | undefined;
+        const tainted = sessionId !== undefined && policy.taint.state(sessionId) === 'tainted';
+        // §5.11: never offered in a tainted run for a write-capable host (A drops it unattended).
+        const always = !(tainted && request.hostClass === 'write-capable');
+        return m3.safety.approvals.raise(
+          {
+            kind: 'egress',
+            runId,
+            stepId: null,
+            details: {
+              rows: [{ labelKey: 'guardrails.detail.target', value: request.host }],
+              external: false,
+              global: false,
+            },
+            options: always ? ['allow-once', 'always-allow', 'deny'] : ['allow-once', 'deny'],
+            reasonCodes: [],
+            target: request.host,
+            alwaysOffered: always,
+            proposedRule:
+              agentId === undefined
+                ? null
+                : {
+                    agentId: agentId as `agt_${string}`,
+                    effect: 'allow',
+                    matcher: { kind: 'host', host: request.host },
+                  },
+            messageId,
+          },
+          tx,
+        );
+      },
       supersede: (runId, tx) => m3.safety.approvals.supersede(runId, tx),
       cancelInputs: (runId, tx) => void m3.toolInputs.inputs.cancelForRun(runId, tx),
     },
@@ -210,6 +251,7 @@ export function buildRunner(
       killSwitch: m3.safety.killSwitch,
     }),
     retries: { takeGrants: (runId) => callApprovals.takeGrants(runId) },
+    egress: { take: (runId) => egressAsks.take(runId) },
   };
   const driver = createRunDriver({
     ctx,
@@ -251,41 +293,8 @@ export function buildRunner(
   // A's late hooks (`buildM3`): the call side, in-flight work and egress approvals.
   m3.runner.calls.set(callApprovals.calls);
   m3.runner.abortAll.set(() => driver.abortAll('kill'));
-  m3.runner.egress.set({
-    raise(input) {
-      const stepId =
-        input.stepId ??
-        (k.db.conn
-          .prepare(
-            "select id from steps where run_id = ? and kind = 'tool' and status = 'running' order by ord desc limit 1",
-          )
-          .pluck()
-          .get(input.runId) as string | undefined) ??
-        null;
-      try {
-        k.db.write((tx) =>
-          m3.safety.approvals.raise(
-            {
-              kind: 'egress',
-              runId: input.runId,
-              stepId,
-              details: {
-                rows: [{ labelKey: 'guardrails.detail.target', value: input.host }],
-                external: false,
-                global: false,
-              },
-              options: [],
-              reasonCodes: [],
-              target: input.host,
-            },
-            tx,
-          ),
-        );
-      } catch (error) {
-        k.logger.warn('egress approval not raised', { error });
-      }
-    },
-  });
+  // P's blocked connections: asked about after the step's calls (L09 §5.11, `askEgress`).
+  m3.runner.egress.set({ raise: (input) => egressAsks.add(input.runId, input) });
   engineRuns.attachDriver(driver);
   return {
     runtimes: createRuntimeRegistry(runtime),
@@ -294,6 +303,29 @@ export function buildRunner(
     close() {
       driver.close();
       runtime.dispose();
+    },
+  };
+}
+
+/**
+ * Blocked hosts per run, each asked about once per run: P reports them while the command runs;
+ * the driver takes them once the step's calls have ended.
+ */
+function egressCollector() {
+  const pending = new Map<string, EgressRequest[]>();
+  const asked = new Map<string, Set<string>>();
+  return {
+    add(runId: string, request: EgressRequest) {
+      const seen = asked.get(runId) ?? new Set<string>();
+      if (seen.has(request.host)) return;
+      seen.add(request.host);
+      asked.set(runId, seen);
+      pending.set(runId, [...(pending.get(runId) ?? []), request]);
+    },
+    take(runId: string): EgressRequest[] {
+      const out = pending.get(runId) ?? [];
+      pending.delete(runId);
+      return out;
     },
   };
 }

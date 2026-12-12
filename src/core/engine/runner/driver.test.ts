@@ -189,6 +189,10 @@ function setup(
         raised.push({ kind: input.kind, runId: input.runId });
         return { approvalId: `apr_${raised.length}` };
       },
+      raiseEgress(input) {
+        raised.push({ kind: 'egress', runId: input.runId });
+        return { approvalId: `apr_${raised.length}` };
+      },
       supersede(runId) {
         superseded.push(runId);
         return { superseded: [], steerWaits: false };

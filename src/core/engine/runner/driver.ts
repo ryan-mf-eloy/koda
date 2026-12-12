@@ -127,6 +127,26 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     return true;
   }
 
+  /**
+   * L09 §5.11: after a step's calls, one `egress` approval per host the run's commands were
+   * refused; the run waits for the answers (allow lets the run reach the host from then on).
+   */
+  async function askEgress(st: Driving, run: RunFacts): Promise<boolean> {
+    const requests = ports.egress?.take(run.runId) ?? [];
+    if (requests.length === 0 || statusOf(run.runId) !== 'running') return true;
+    ctx.db.write((tx) => {
+      for (const request of requests) {
+        ports.approvals.raiseEgress({ runId: run.runId, request, messageId: st.messageId }, tx);
+      }
+      transitions.apply(run.runId, 'approval_requested', 'system', {}, tx);
+    });
+    ports.limits.leaveRunning(run.runId);
+    const state = await watch.settled(run.runId, st.ctl.signal);
+    if (state !== 'running') return false;
+    ports.limits.enterRunning(run.runId);
+    return true;
+  }
+
   /** A's limits before a step: true to go on (the run may have waited on a `limit` approval). */
   async function limitsAllow(st: Driving, run: RunFacts, verdict: LimitVerdict) {
     if (verdict.kind === 'ok' || verdict.kind === 'repeated_call') return true;
@@ -217,6 +237,11 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         if (verdict.kind === 'loop_detected') {
           throw new KodaError('limit.reached', { params: { limit: 'loop_detected' } });
         }
+      }
+      if (!(await askEgress(st, run))) {
+        if (st.ctl.signal.aborted) return;
+        finishMessage(st, statusOf(run.runId) === 'cancelled' ? 'stopped' : 'complete');
+        return;
       }
     }
   }
