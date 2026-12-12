@@ -96,6 +96,8 @@ describe('tools facade', () => {
     expect((await failure(() => client.shellJobs.kill({ jobId: SHJ }))).code).toBe(
       'tool.job_not_found',
     );
+    const opened = async () => (await client.shellJobs.output({ jobId: SHJ })).next();
+    expect((await failure(opened)).code).toBe('tool.job_not_found');
     expect(await client.shellJobs.list({ sessionId: SES })).toEqual({
       items: [],
       nextCursor: null,
