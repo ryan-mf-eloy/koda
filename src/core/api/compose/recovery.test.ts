@@ -158,7 +158,7 @@ async function setup(mode: 'ask' | 'full-access' = 'ask') {
   const model = await connectFakeOllama(first.client, server.url);
   const agent = (await first.client.agents.create({ form: form(model, mode) })).value;
   const dm = (await first.client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
-  return { first, agentId: agent.id, conversationId: dm.id };
+  return { first, agentId: agent.id, conversationId: dm.id, model };
 }
 
 /** The Core dies; a new one boots on the same data dir (recovery runs inside `openCore`). */
@@ -490,6 +490,58 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     expect(row(second.t, 'select recovery_count from runs where id = ?', runId)).toEqual({
       recovery_count: 0,
     });
+  });
+
+  it('adv-m3 engine #19: during the drain the scheduler dispatches nothing (no started/interrupted pairs)', async () => {
+    const { first, conversationId, model } = await setup();
+    await first.client.settings.set({ key: 'runs.globalLimit', value: 1 });
+    replies.push(stalled('Busy'));
+    const busy = await send(first.client, conversationId);
+    await midStream(first.t, busy);
+    const otherAgent = (
+      await first.client.agents.create({ form: { ...form(model), name: 'Wren' } })
+    ).value;
+    const other = (
+      await first.client.conversations.create({ kind: 'dm', agentIds: [otherAgent.id] })
+    ).value;
+    const waiting = await send(first.client, other.id);
+    expect(row(first.t, 'select status, hold_reason from runs where id = ?', waiting)).toEqual({
+      status: 'held',
+      hold_reason: 'task-limit',
+    });
+    // The scheduler's poke is a 0 ms timer on the fake clock: let every one fire during the drain.
+    let drained = false;
+    const draining = first.t.core.drain('quit', 15_000).then(() => {
+      drained = true;
+    });
+    await expect
+      .poll(
+        () => {
+          if (!drained) first.t.clock.advance(0);
+          return drained;
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(true);
+    await draining;
+    // Read what the drained Core left (before the next Core's first scheduler pass).
+    const second = boot(first.t.clock.now() + 1_000);
+    // The busy run was interrupted (row 32; this boot's step 7 may already have re-queued it).
+    expect(
+      row(
+        second.t,
+        "select count(*) as n from events where name = 'run.interrupted' and entity_id = ?",
+        busy,
+      ),
+    ).toEqual({ n: 1 });
+    expect(status(second.t, waiting)).toBe('held');
+    expect(
+      row(
+        second.t,
+        "select count(*) as n from events where name = 'run.started' and entity_id = ?",
+        waiting,
+      ),
+    ).toEqual({ n: 0 });
   });
 
   it('L06 AC 39, L08 AC 21: a graceful quit with a send call open leaves it unknown, not cancelled, and the run is not auto-resumed', async () => {

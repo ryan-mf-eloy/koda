@@ -130,8 +130,12 @@ export function buildRecovery(
           }
         : {}),
     },
-    drain: (budgetMs) =>
-      drainRuns({ clock: k.clock, driver: runner.driver, rehydration }, budgetMs),
+    drain: (budgetMs) => {
+      // L01 §5.5 (adv-m3 engine #19): nothing is dispatched once the drain starts, so no queued
+      // or held run is started only to be interrupted.
+      engineRuns.scheduler.stop();
+      return drainRuns({ clock: k.clock, driver: runner.driver, rehydration }, budgetMs);
+    },
     close: () => rehydration.close(),
   };
 }
