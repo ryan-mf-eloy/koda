@@ -293,6 +293,20 @@ export function buildRunner(
       recordUntrusted: (tx, input) =>
         policy.taint.raise(input.sessionId, 'tainted', input.source, tx),
       fileTainted: (realPath, sha256) => policy.taint.fileMarked(realPath, null, sha256),
+      // §5.15 effect 5: a tainted run's file-tool write is marked (adv-m3 guardrails #13).
+      fileWritten: (input) =>
+        k.db.write((tx) =>
+          policy.taint.fileWritten(
+            {
+              path: input.realPath,
+              hostId: null,
+              sha256: input.sha256,
+              sessionId: input.sessionId,
+              runId: input.runId,
+            },
+            tx,
+          ),
+        ),
     },
     killSwitch: m3.safety.killSwitch,
     scopes: toolScopesOf(k, {
