@@ -1,4 +1,5 @@
 import { homedir } from 'node:os';
+import { join } from 'node:path';
 import type { EffectiveMode } from '@koda/contracts/entities/guardrails';
 import {
   builtInDenylist,
@@ -28,6 +29,8 @@ import type { Kernel } from './types';
 const MODES: readonly EffectiveMode[] = ['plan', 'ask', 'auto-edit', 'full-access'];
 const asMode = (value: unknown, fallback: EffectiveMode): EffectiveMode =>
   MODES.includes(value as EffectiveMode) ? (value as EffectiveMode) : fallback;
+const narrowerMode = (a: EffectiveMode, b: EffectiveMode): EffectiveMode =>
+  MODES.indexOf(a) <= MODES.indexOf(b) ? a : b;
 
 /**
  * M's protocol (L03 §5.14). Any throw from the vault is a refusal: nothing unsigned applies. G
@@ -91,12 +94,19 @@ export function runFactsOverDb(
     sessionId: row.session_id,
     agentId: row.agent_id,
     unattended: row.unattended === 1,
-    principal: row.initiating_principal ?? 'local-desktop',
+    // Unknown values read as the strictest (adv-m3 #15): a device principal (capped at
+    // `auto-edit`) and an external instruction source (capped at `ask`).
+    principal: row.initiating_principal ?? 'device:unknown',
     instructionSource:
-      row.instruction_source === 'agent' || row.instruction_source === 'external'
+      row.instruction_source === 'owner' || row.instruction_source === 'agent'
         ? row.instruction_source
-        : 'owner',
-    conversationMode: asMode(row.run_mode ?? row.conversation_mode ?? row.perm_mode, 'ask'),
+        : 'external',
+    // The run's mode and the conversation's current mode, whichever is narrower: a tightening
+    // applies at the next step, a widening only to the next run (L06 §5.8; adv-m3 #15).
+    conversationMode: narrowerMode(
+      asMode(row.run_mode ?? row.conversation_mode ?? row.perm_mode, 'ask'),
+      asMode(row.conversation_mode ?? row.run_mode ?? row.perm_mode, 'ask'),
+    ),
     agentMode: asMode(row.perm_mode, 'ask'),
     agentMacValid: agentMacValid(row.agent_id),
     delegationCap: null,
@@ -112,9 +122,11 @@ export function runFactsOverDb(
     restrictToOutputDir: row.restrict_to_output_dir === 1,
     outputDir: row.output_dir,
     extraDirs: extraDirs(row.agent_id),
+    // No worktrees at M3 (L20); the run temp dir is the one the run scope creates and the
+    // sandbox profile writes (`runner-tools.ts`), so G's roots equal the scope's (adv-m3 #15).
     worktree: null,
     repoRoot: null,
-    tempDir: null,
+    tempDir: row.run_id === null ? null : join(k.config.dataDir, 'tmp', 'runs', row.run_id),
   });
   return {
     forRun(runId) {

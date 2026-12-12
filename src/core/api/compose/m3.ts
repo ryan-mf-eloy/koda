@@ -19,6 +19,7 @@ import type { ToolsModule } from '../../tools';
 import type { CoveredSigning } from './covered';
 import { createApprovalBlocks, type ApprovalBlocks } from './approval-blocks';
 import { buildGuardrails, machineDenylist, type guardrailsFacade } from './guardrails';
+import { storageQuotaOf } from './guardrails-storage';
 import { buildSafety, killSwitchKeys, type SafetyArea } from './guardrails-safety';
 import { interimCalls } from './safety-adapters';
 import { late, type Late } from './late';
@@ -141,14 +142,17 @@ export function buildM3(
       sandbox(hostId) {
         const target = hostId ?? 'local';
         const status = target === 'local' ? procs.sandbox.status() : 'unavailable';
+        const row = procs.targets.get(target);
         return {
           required: !(target === 'local' && process.platform === 'win32'),
           active: status === 'active',
-          allowUnsandboxed: procs.targets.get(target).allowUnsandboxed,
+          allowUnsandboxed: row.allowUnsandboxed,
+          // §5.10: the cap keys on the acknowledgement, not on the switch (adv-m3 #5).
+          acknowledged: row.acknowledged,
         };
       },
       integrityCapped: () => secrets.rowMac.reader.capAtAsk(),
-      storageFull: () => false,
+      storageFull: storageQuotaOf(k),
     },
   });
   policyLate.set(guardrails.policy);
