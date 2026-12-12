@@ -9,6 +9,7 @@ import { bridgeKeyWrapper, type Core } from '../api';
 import { openTestCore } from '../api/testing';
 import { EXIT_CODES, KodaError, type FakeClock } from '../kernel';
 import {
+  ACTIVITY_DEBOUNCE_MS,
   createHostChannel,
   EXIT_FLUSH_MS,
   PARENT_GONE_DEADLINE_MS,
@@ -63,6 +64,29 @@ describe('host channel', () => {
     expect(sent.map((m) => m.type)).toEqual(['ready', 'activity']);
     expect(sent[0]).toMatchObject({ coreEpoch: 1, bootMs: 12, safeMode: false });
     expect(core.lifecycle.state).toBe('ready');
+  });
+
+  it('L01 §5.5: pushes activity to the quit gate when a change moves the run counts (250 ms)', () => {
+    const { core, channel, server, sent, clock } = setup();
+    let running = 0;
+    const counted: Core = {
+      ...core,
+      activity: () => ({ ...core.activity(), runningRuns: running }),
+    };
+    channel.ready(counted, server, 1);
+    const activities = () => sent.filter((m) => m.type === 'activity');
+    expect(activities()).toHaveLength(1);
+    running = 1;
+    core.bus.emit('feed.appended', { head: 1 });
+    core.bus.emit('feed.appended', { head: 2 });
+    expect(activities()).toHaveLength(1);
+    clock.advance(ACTIVITY_DEBOUNCE_MS);
+    expect(activities().at(-1)).toMatchObject({ activity: { runningRuns: 1 } });
+    expect(activities()).toHaveLength(2);
+    // A change that leaves the counts as they were sends nothing.
+    core.bus.emit('feed.appended', { head: 3 });
+    clock.advance(ACTIVITY_DEBOUNCE_MS);
+    expect(activities()).toHaveLength(2);
   });
 
   it('answers ping with the lifecycle state and event-loop lag (pong)', () => {
