@@ -16,6 +16,7 @@ import { syncLoginItem } from './login-item';
 import { completeOnboarding, onboardingStatus } from './onboarding';
 import type {
   ActiveRuns,
+  SettingsCoveredWrites,
   AgentDirectory,
   AppFolders,
   BuildInfo,
@@ -50,6 +51,8 @@ export interface SettingsDeps {
   agents: AgentDirectory;
   conversations: Conversations;
   activeRuns: ActiveRuns;
+  /** M (L03 §5.14): signs the workspace `guardrails.*` rows; absent in unit tests. */
+  covered?: SettingsCoveredWrites;
 }
 
 type About = KodaOutputs['app']['about'];

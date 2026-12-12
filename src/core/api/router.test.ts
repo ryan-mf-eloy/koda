@@ -163,11 +163,14 @@ describe('feed.changes', () => {
     for (const key of ['a', 'b', 'c']) t.core.settings.set(key, 1, 'system');
     t.clock.advance(25 * 60 * 60 * 1000);
     t.core.feed.prune({ keepNewest: 1 });
+    // The day boundary also publishes (budget rollover, L09 §5.13): read the head, do not assume it.
+    const head = t.core.feed.head();
+    expect(head).toBeGreaterThanOrEqual(3);
     const stream = await client.feed.changes({ after: 0 });
-    expect(await take(stream, 1)).toEqual([{ type: 'resync', head: 3 }]);
+    expect(await take(stream, 1)).toEqual([{ type: 'resync', head }]);
     const pending = take(stream, 1);
     t.core.settings.set('d', 1, 'system');
-    expect((await pending)[0]).toMatchObject({ type: 'items', cursor: 4 });
+    expect((await pending)[0]).toMatchObject({ type: 'items', cursor: head + 1 });
     await stream.return?.();
   });
 

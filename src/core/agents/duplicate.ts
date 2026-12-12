@@ -9,6 +9,7 @@ import {
   type AgentsContext,
 } from './context';
 import { agentsRoot, pickOutputDir } from './folders';
+import { refuseWiderWhileLocked, signNewAgents } from './covered';
 import { insertAgent } from './insert';
 import { freshSeed, uniqueName } from './names';
 import type { CallContext } from './ports';
@@ -35,7 +36,15 @@ export async function duplicate(
       throw new KodaError('agent.name_taken');
     return input.name;
   };
-  requireAgent(ctx, input.id);
+  const original = requireAgent(ctx, input.id);
+  refuseWiderWhileLocked(ctx, {
+    mode: original.perm_mode,
+    send: original.perm_send === 1,
+    spend: original.perm_spend === 1,
+    delete: original.perm_delete === 1,
+    publish: original.perm_publish === 1,
+    audience: original.perm_audience,
+  });
   pickName();
   assertRoomForAgents(ctx);
   const root = await agentsRoot(ctx.folders);
@@ -100,5 +109,6 @@ export async function duplicate(
     return { id, outputDir, changeSeq: ctx.feed.head() };
   });
   ensureOutputDir(ctx, result.outputDir);
+  await signNewAgents(ctx, [result.id]);
   return { value: agentOf(requireAgent(ctx, result.id), ctx.views), changeSeq: result.changeSeq };
 }

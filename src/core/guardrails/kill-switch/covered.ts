@@ -14,12 +14,19 @@ export interface CoveredChange {
   table: string;
   key: string;
   op: 'insert' | 'update' | 'delete';
+  /**
+   * The new covered values. Required for `guardrail_state`: M's protocol computes the next state
+   * row from them at `prepare` and writes it (with its MAC) when the ticket is applied.
+   */
+  values?: Readonly<Record<string, unknown>>;
 }
 
 /** A ticket from `prepare`: signs each changed row inside the write transaction. */
 export interface CoveredTicket {
   /** The row's MAC over its registered covered columns (`values` keyed by column name). */
   sign(table: string, key: string, values: Readonly<Record<string, unknown>>, tx: WriteTx): string;
+  /** Commits a ticket whose changes sign no row (deletes only): M's `applyCovered`. */
+  apply?(tx: WriteTx): void;
 }
 
 /** M: the split write protocol (`prepareCovered` then `rowMac` in the transaction). */

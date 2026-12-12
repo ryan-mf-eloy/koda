@@ -173,6 +173,7 @@ export async function removeBudget(
   const ticket = await ticketFor(ctx, budgetId, 'delete');
   if (!ticket) throw new KodaError('vault.locked');
   return ctx.db.write((tx) => {
+    ticket.apply?.(tx);
     tx.conn.prepare('delete from budgets where id = ?').run(budgetId);
     ctx.narrowings.clear(tx, BUDGETS_TABLE, budgetId);
     return changed(ctx, tx, row, p);

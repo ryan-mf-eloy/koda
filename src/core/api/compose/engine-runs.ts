@@ -8,6 +8,7 @@ import {
   type EngineRuns,
   type ModelCheck,
   type RunAgent,
+  type TaintSeed,
 } from '../../engine';
 import type { SettingsService } from '../../settings';
 import type { SessionsFacade } from '../routes/sessions';
@@ -20,8 +21,7 @@ const DEFAULT_GLOBAL_LIMIT = 6;
 /**
  * Step 8 of the M3 breakdown §2.5 (package S): sessions, runs, the log, the scheduler and the
  * session streams over the agents directory, the settings' `runs.globalLimit` and the provider
- * connections' `max_concurrent_runs`. The kill switch (A) and taint (G) are composed by their
- * packages; until then the switch is never engaged and no taint is copied.
+ * connections' `max_concurrent_runs`, with A's kill switch, G's taint seed and X's size check.
  */
 export function buildEngineRuns(
   k: Kernel,
@@ -30,6 +30,12 @@ export function buildEngineRuns(
     engine: ConversationsModule;
     settings: SettingsService;
     modelCheck: ModelCheck | undefined;
+    /** A's kill switch (L09 §5.16), late: the safety area is composed after S's tables exist. */
+    killSwitch: { isEngaged(): boolean };
+    /** G's taint store (L09 §4.3, R56): a fork copies the source session's taint. */
+    taint: TaintSeed;
+    /** X's `sessions.send` size check (L07 AC 26). */
+    messageFits: (text: string, agent: RunAgent) => void;
   },
 ): { runs: EngineRuns; facade: SessionsFacade } {
   const agentRow = k.db.conn.prepare('select task_limit, effort from agents where id = ?');
@@ -83,8 +89,9 @@ export function buildEngineRuns(
         return id ? agent(id) : undefined;
       },
     },
-    killSwitch: { isEngaged: () => false },
-    taint: { seed: () => undefined },
+    killSwitch: deps.killSwitch,
+    taint: deps.taint,
+    messageFits: deps.messageFits,
     limits: {
       maxConcurrentRuns: (id) =>
         (connectionRow.get(id) as number | null | undefined) ?? DEFAULT_CONNECTION_LIMIT,

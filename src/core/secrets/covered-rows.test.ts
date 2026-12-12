@@ -42,11 +42,14 @@ describe('COVERED_ROWS registry (L03 §5.14)', () => {
     expect(missing).toEqual([]);
   });
 
-  it('L03 AC 38: production registers every entry except the tables whose owners do not sign yet (listed)', () => {
+  it('L03 AC 38: production registers every M3 entry (every owner signs, R102 consents included)', () => {
     const live = liveCoveredEntries('linux').map((e) => e.table);
     const all = m3CoveredEntries('linux').map((e) => e.table);
-    expect(all.filter((table) => !live.includes(table))).toEqual([...AWAITING_OWNER_SIGNING]);
-    expect([...AWAITING_OWNER_SIGNING].sort()).toEqual(['agents', 'settings']);
+    expect(live).toEqual(all);
+    expect([...AWAITING_OWNER_SIGNING]).toEqual([]);
+    expect(all).toEqual(
+      expect.arrayContaining(['agents', 'settings', 'model_defaults', 'provider_credentials']),
+    );
   });
 
   it('L03 AC 38: every registered table exists with its key, covered and MAC columns', () => {

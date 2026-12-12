@@ -10,6 +10,7 @@ import { KodaError } from '../kernel';
 import type { ChangeEntry, CommandResult, WriteTx } from '../db';
 import type { SettingsContext } from './context';
 import type { SettingChange } from './ports';
+import { coveredCommit, type CoveredCommit } from './covered';
 import { folderProblem } from './folder-rules';
 import { dropFromReview } from './review-store';
 import { canonical, deviceOwner } from './store';
@@ -179,6 +180,7 @@ export function commitWrites(
   plans: readonly PlannedWrite[],
   principal: Principal,
   extra?: (tx: WriteTx) => void,
+  covered: CoveredCommit = { skip: new Set(), inTx: () => undefined },
 ): number {
   const entries: ChangeEntry[] = plans.map((p) => ({
     topic: 'settings',
@@ -187,6 +189,7 @@ export function commitWrites(
   }));
   const changeSeq = ctx.db.write((tx) => {
     for (const p of plans) {
+      if (covered.skip.has(p.key)) continue;
       if (p.scope === 'workspace') {
         if (p.isDefault) ctx.store.deleteWorkspace(tx, p.key);
         else ctx.store.putWorkspace(tx, p.key, p.value, principal);
@@ -198,6 +201,7 @@ export function commitWrites(
       ctx.meta,
       plans.map((p) => p.key),
     );
+    covered.inTx(tx);
     extra?.(tx);
     const seq = entries.length > 0 ? ctx.feed.append(tx, entries) : ctx.feed.head();
     tx.afterCommit(() => {
@@ -222,8 +226,9 @@ export async function applyWrites(
   principal: Principal,
 ): Promise<number> {
   await checkState(ctx, plans);
+  const covered = await coveredCommit(ctx.covered, plans, principal);
   await applyLoginItem(ctx, plans);
-  return commitWrites(ctx, plans, principal);
+  return commitWrites(ctx, plans, principal, undefined, covered);
 }
 
 /** `settings.set` (§3). */

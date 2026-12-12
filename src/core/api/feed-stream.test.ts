@@ -59,13 +59,16 @@ describe('feed.changes resync (L01 §5.8)', () => {
     for (const key of ['a', 'b', 'c']) t.core.settings.set(key, 1, 'system');
     t.clock.advance(25 * 60 * 60 * 1000);
     t.core.feed.prune({ keepNewest: 1 });
+    // The day boundary also publishes (budget rollover, L09 §5.13): read the head, do not assume it.
+    const head = t.core.feed.head();
+    expect(head).toBeGreaterThanOrEqual(3);
     const old = await client.feed.changes({ after: 0 });
-    expect(await frames(old, (g) => g.length >= 1)).toEqual([{ type: 'resync', head: 3 }]);
+    expect(await frames(old, (g) => g.length >= 1)).toEqual([{ type: 'resync', head }]);
     await old.return?.();
 
     // After a restore the client may hold a cursor the database never reached.
     const ahead = await client.feed.changes({ after: 99 });
-    expect(await frames(ahead, (g) => g.length >= 1)).toEqual([{ type: 'resync', head: 3 }]);
+    expect(await frames(ahead, (g) => g.length >= 1)).toEqual([{ type: 'resync', head }]);
     await ahead.return?.();
   });
 });

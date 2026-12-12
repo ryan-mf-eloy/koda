@@ -6,7 +6,8 @@
  * - Core → main calls go through `bridge` (correlation ids, 10 s timeout, `host-bridge.ts`).
  * - main → Core: `attachClient`/`detachClient` serve client ports; `prepareShutdown` drains with
  *   main's deadline and exits 0; `suspend`/`resume` move the lifecycle and emit `power.*`;
- *   `screen.*`/`network.changed` are re-emitted on the bus; `ping` is answered with a pong.
+ *   `screen.*`/`network.changed` are re-emitted on the bus; `ping` is answered with a pong;
+ *   `shortcut.fired`/`tray.action` go to the Core's module that owns them (the kill switch).
  * - main gone (L01 §7 "Main crash"): no message from main for `MISSED_PONGS_LIMIT` ping intervals
  *   after `ready` (not counting time suspended) means `parentPort` is closed, because a utility
  *   process has no close event; the Core drains with a 5 s deadline and exits.
@@ -196,6 +197,13 @@ export function createHostChannel(deps: HostChannelDeps): HostChannel {
         return;
       case 'network.changed':
         opened.bus.emit('network.changed', { online: message.online });
+        return;
+      case 'shortcut.fired':
+      case 'tray.action':
+        // L09 §5.16: the kill switch from the global shortcut or the tray, vault locked or not.
+        if (!opened.hostMessage(message)) {
+          opened.ports.logger.debug('host message not handled', { type: message.type });
+        }
         return;
     }
   };

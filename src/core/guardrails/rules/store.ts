@@ -81,11 +81,16 @@ export function createRuleStore(deps: RuleStoreDeps) {
     list: (filter: Parameters<typeof listRules>[1]) => listRules(db, filter),
 
     /** Creates a rule; `pending` for a device's "Always allow" (§5.8.3). */
-    async create(
+    /**
+     * Step 1 of a rule insert (validation, covered-write ticket) and the commit to run inside the
+     * caller's transaction: `create` and A's "Always allow" (§5.8.2 item 5, the answer's own
+     * transaction) share it. Fails `vault.locked` when the rule cannot be signed now.
+     */
+    async prepareCreate(
       fields: RuleFields,
       by: Principal,
       options: { source?: RuleSource; pending?: boolean; approvalId?: string } = {},
-    ): Promise<CommandResult<GuardrailRule>> {
+    ): Promise<{ id: string; commit(tx: WriteTx): string }> {
       const matcher = check(fields);
       if (!covered.unlocked()) throw new KodaError('vault.locked');
       const id = ids.next('rul');
@@ -113,23 +118,38 @@ export function createRuleStore(deps: RuleStoreDeps) {
           values: row as unknown as Record<string, unknown>,
         },
       ]);
+      return {
+        id,
+        commit(tx) {
+          const count = tx.conn.prepare('SELECT count(*) AS n FROM guardrail_rules').get() as {
+            n: number;
+          };
+          if (count.n >= MAX_RULES) throw new KodaError('rule.limit_reached');
+          tx.conn
+            .prepare(
+              `INSERT INTO guardrail_rules (id, agent_id, automation_id, effect, matcher, tool_name,
+                 applies_unattended, status, source, approval_id, created_by, enabled, created_at)
+               VALUES (@id, @agent_id, @automation_id, @effect, @matcher, @tool_name, @applies_unattended,
+                 @status, @source, @approval, @by, @enabled, @created_at)`,
+            )
+            .run({ ...row, approval: options.approvalId ?? null, by });
+          sign(tx, row, ticket);
+          event(tx, options.pending ? 'rule.pending_confirmation' : 'rule.created', row, by);
+          deps.feed.append(tx, [guardrailsChange(id)]);
+          return id;
+        },
+      };
+    },
+
+    async create(
+      fields: RuleFields,
+      by: Principal,
+      options: { source?: RuleSource; pending?: boolean; approvalId?: string } = {},
+    ): Promise<CommandResult<GuardrailRule>> {
+      const prepared = await this.prepareCreate(fields, by, options);
       return db.write((tx) => {
-        const count = tx.conn.prepare('SELECT count(*) AS n FROM guardrail_rules').get() as {
-          n: number;
-        };
-        if (count.n >= MAX_RULES) throw new KodaError('rule.limit_reached');
-        tx.conn
-          .prepare(
-            `INSERT INTO guardrail_rules (id, agent_id, automation_id, effect, matcher, tool_name,
-               applies_unattended, status, source, approval_id, created_by, enabled, created_at)
-             VALUES (@id, @agent_id, @automation_id, @effect, @matcher, @tool_name, @applies_unattended,
-               @status, @source, @approval, @by, @enabled, @created_at)`,
-          )
-          .run({ ...row, approval: options.approvalId ?? null, by });
-        sign(tx, row, ticket);
-        event(tx, options.pending ? 'rule.pending_confirmation' : 'rule.created', row, by);
-        const changeSeq = deps.feed.append(tx, [guardrailsChange(id)]);
-        return { value: view(require(id)), changeSeq };
+        const id = prepared.commit(tx);
+        return { value: view(require(id)), changeSeq: deps.feed.head() };
       });
     },
 
@@ -202,8 +222,9 @@ export function createRuleStore(deps: RuleStoreDeps) {
           };
         });
       }
-      await covered.prepare([{ table: 'guardrail_rules', key: id, op: 'delete' }]);
+      const ticket = await covered.prepare([{ table: 'guardrail_rules', key: id, op: 'delete' }]);
       return db.write((tx) => {
+        covered.apply(tx, ticket);
         tx.conn.prepare('DELETE FROM guardrail_rules WHERE id = ?').run(id);
         tx.conn
           .prepare("DELETE FROM guardrail_narrowings WHERE tbl = 'guardrail_rules' AND row_key = ?")

@@ -1,0 +1,86 @@
+import type { Readable } from 'node:stream';
+import { KodaError } from '../../kernel';
+import type { ProcessSpawner } from '../../processes';
+import type { StreamingProcess, StreamingSpawner } from '../../workspace';
+
+/**
+ * P's `ProcessSpawner` as T's workspace consumes it (L08 §5.7, M3 integration): one output stream
+ * (stdout then stderr chunks in arrival order), `write`/`endInput` over the child's stdin, the
+ * process group of the leader (POSIX: `pgid = pid`; Windows: none). A sandboxed request keeps its
+ * `profile`, so confinement stays P's (`{ sandboxed: true, profile }`, never `Sandbox.wrap`).
+ * A pseudo-terminal is not offered by P at M3: a `pty` request is refused, never downgraded.
+ */
+export function streamingSpawnerOf(
+  spawner: ProcessSpawner,
+  platform: NodeJS.Platform,
+): StreamingSpawner {
+  return {
+    async spawn(request) {
+      if (request.pty) {
+        throw new KodaError('tool.invalid_input', { detail: 'pty is not available' });
+      }
+      const { pty: _pty, stdin, ...rest } = request;
+      const child = await spawner.spawn({ ...rest, stdin: stdin === 'pipe' ? 'pipe' : 'ignore' });
+      const proc: StreamingProcess = {
+        processId: child.processId,
+        pid: child.pid,
+        pgid: platform === 'win32' ? null : child.pid,
+        kill: (signal) => child.kill(signal),
+        exited: child.exited,
+        stdin: child.stdin,
+        stdout: child.stdout,
+        stderr: child.stderr,
+        stop: (graceMs) => child.stop(graceMs),
+        output: merged([child.stdout, child.stderr]),
+        write(data) {
+          child.stdin?.write(data);
+        },
+        endInput() {
+          child.stdin?.end();
+        },
+      };
+      return proc;
+    },
+  };
+}
+
+/** The chunks of every stream as they arrive; ends when all of them ended. */
+async function* merged(streams: readonly (Readable | null)[]): AsyncGenerator<Uint8Array> {
+  const queue: Uint8Array[] = [];
+  let open = 0;
+  let wake: (() => void) | null = null;
+  const notify = () => {
+    const w = wake;
+    wake = null;
+    w?.();
+  };
+  for (const stream of streams) {
+    if (!stream) continue;
+    open += 1;
+    stream.on('data', (chunk: Buffer | string) => {
+      queue.push(
+        typeof chunk === 'string' ? new TextEncoder().encode(chunk) : new Uint8Array(chunk),
+      );
+      notify();
+    });
+    let ended = false;
+    const done = () => {
+      if (ended) return;
+      ended = true;
+      open -= 1;
+      notify();
+    };
+    stream.once('end', done);
+    stream.once('close', done);
+    stream.once('error', done);
+  }
+  for (;;) {
+    const chunk = queue.shift();
+    if (chunk) {
+      yield chunk;
+      continue;
+    }
+    if (open <= 0) return;
+    await new Promise<void>((resolve) => (wake = resolve));
+  }
+}

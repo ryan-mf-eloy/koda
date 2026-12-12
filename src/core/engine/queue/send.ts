@@ -120,6 +120,10 @@ export function send(
     if (ctx.killSwitch.isEngaged()) throw new KodaError('guardrail.killed');
     const blocks = userBlocks(ctx, input);
     const agents = addressed(ctx, conv, input);
+    // L07 AC 26: the hard size check runs before anything is written.
+    if (ctx.messageFits && input.text.length > 0) {
+      for (const agent of agents) ctx.messageFits(input.text, agent);
+    }
     const session = ensureActive(ctx, tx, conv.id, principal);
     reopenAndContinue(ctx, tx, conv, session.id);
     const messageId = ctx.ids.next('msg');

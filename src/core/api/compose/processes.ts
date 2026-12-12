@@ -1,12 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import type { ChangeFeed, JsonValue } from '../../db';
+import type { ChangeFeed, JsonValue, WriteTx } from '../../db';
 import { parseEventPayload } from '@koda/contracts/events';
 import type { GuardrailsState } from '@koda/contracts/entities/guardrails';
 import {
   createDialer,
   createEgressProxy,
   randomToken,
+  type EgressApprovals,
   type EgressEvents,
   type EgressPolicy,
   type EgressProxy,
@@ -17,12 +18,14 @@ import {
   createSandbox,
   createSrtBackend,
   createUnsandboxedTargets,
+  type CoveredRowChange,
   type CoveredWriter,
   type LocalSandbox,
   type UnsandboxedTargets,
 } from '../../sandbox';
-import { isListedEnvName, isNeverPassed, type VaultInfo } from '../../secrets';
+import { isListedEnvName, isNeverPassed } from '../../secrets';
 import type { SandboxFacade } from '../routes/guardrails';
+import type { CoveredSigning } from './covered';
 import type { Kernel } from './types';
 
 export interface ProcessesArea {
@@ -38,11 +41,22 @@ export interface ProcessesArea {
  * Step 4 of the M3 breakdown §2.5 (package P, L06 §2.6, L09 §5.10, §5.11): the process spawner and
  * registry, the sandbox (attached to the spawner as its confiner) and the egress proxy.
  *
- * Until the packages behind them land, the consumed ports fail closed: G's egress policy refuses
- * every host (`not_allowed`), A's `egress` approval is not raised, G's denylist is empty (home and
- * the data dirs are denied wholesale either way), and M's covered write refuses to widen.
+ * The consumed ports are the real ones: G's egress lists and denylist, A's `egress` approval and
+ * M's covered write (`compose/covered.ts`), each read late where its owner is composed after P.
  */
-export function buildProcesses(k: Kernel, deps: { vault: VaultInfo }): ProcessesArea {
+export interface ProcessesDeps {
+  signing: CoveredSigning;
+  /** M's reader over `unsandboxed_targets` (overlay and locked-vault narrowing). */
+  effective: (row: Record<string, string | number | null>) => Record<string, unknown> | null;
+  /** G's built-in denylist plus `guardrails.denylistExtra`, expanded (L09 §5.9, §5.10). */
+  denylist: () => readonly string[];
+  /** G's per-run host lists (L09 §5.11), late: G is composed after P. */
+  egressPolicy: EgressPolicy;
+  /** A's `egress` approval (L09 §5.8), late. */
+  egressApprovals: EgressApprovals;
+}
+
+export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
   const platform = k.ports.runtime.platform as NodeJS.Platform;
   const logger = k.logger.child({ module: 'processes' });
   const processes = createProcesses({
@@ -59,7 +73,11 @@ export function buildProcesses(k: Kernel, deps: { vault: VaultInfo }): Processes
     probe: processes.probe,
     backend: createSrtBackend(),
     logger: k.logger.child({ module: 'sandbox' }),
-    context: () => ({ home: homedir(), dataDirs: [k.opened.layout.root], denylist: [] }),
+    context: () => ({
+      home: homedir(),
+      dataDirs: [k.opened.layout.root],
+      denylist: deps.denylist(),
+    }),
     listDir: (path) => {
       try {
         return readdirSync(path);
@@ -77,8 +95,8 @@ export function buildProcesses(k: Kernel, deps: { vault: VaultInfo }): Processes
   });
   processes.setConfiner(sandbox);
   const egress = createEgressProxy({
-    policy: denyAll,
-    approvals: { raise: () => undefined },
+    policy: deps.egressPolicy,
+    approvals: deps.egressApprovals,
     events: egressEvents(k),
     dialer: createDialer(),
     token: randomToken,
@@ -90,18 +108,23 @@ export function buildProcesses(k: Kernel, deps: { vault: VaultInfo }): Processes
     platform,
     sandbox,
     hosts: { status: () => null },
-    covered: coveredWriter(k, deps.vault),
+    covered: coveredWriter(k, deps.signing),
     feed: k.feed,
+    effective: (row) => {
+      const out = deps.effective({ ...row });
+      return out === null
+        ? null
+        : {
+            allow_unsandboxed: Number(out.allow_unsandboxed ?? 0),
+            ack_at: typeof out.ack_at === 'number' ? out.ack_at : null,
+            ack_source: typeof out.ack_source === 'string' ? out.ack_source : null,
+          };
+    },
   });
   // The probe spawns two short-lived binaries; safe mode starts no background work (L01 §5.3).
   if (!k.config.safeMode) void sandbox.probe();
   return { processes, sandbox, egress, targets, close: () => egress.close() };
 }
-
-/** G's policy until it lands: every host is refused, never allowed by default (R109). */
-const denyAll: EgressPolicy = {
-  decide: () => ({ allow: false, reason: 'not_allowed', hostClass: 'write-capable' }),
-};
 
 /** The stored `egress.blocked` event (L09 §3.4), host only. */
 export function egressEvents(k: Pick<Kernel, 'db' | 'events'>): EgressEvents {
@@ -123,18 +146,33 @@ export function egressEvents(k: Pick<Kernel, 'db' | 'events'>): EgressEvents {
 }
 
 /**
- * M's covered write (L03 §5.14) as the sandbox consumes it. Widening goes through the vault's
- * `prepareCovered`, which refuses until M lands; narrowing applies at once.
+ * M's covered write (L03 §5.14) as the sandbox consumes it (`compose/covered.ts`). A widening is
+ * signed (`vault.locked` while locked); a narrowing is signed when the vault is unlocked and goes
+ * to the overlay otherwise, read back through M's reader (`effective`) until the merge.
  */
-function coveredWriter(k: Kernel, vault: VaultInfo): CoveredWriter {
+export function coveredWriter(
+  k: Pick<Kernel, 'db' | 'feed'>,
+  signing: CoveredSigning,
+): CoveredWriter {
+  const signed = (change: CoveredRowChange, apply: (tx: WriteTx) => void) =>
+    signing.write([change], (tx, ticket) => {
+      apply(tx);
+      signing.signStored(tx, change.table, change.key, ticket);
+    });
   return {
-    async widen(change) {
-      if (vault.state() !== 'unlocked') throw new KodaError('vault.locked');
-      await vault.prepareCovered([change]);
+    async widen(change, apply) {
+      if (!signing.unlocked()) throw new KodaError('vault.locked');
+      await signed(change, apply);
     },
-    narrow(_change, apply) {
-      k.db.write(apply);
-      return Promise.resolve();
+    async narrow(change, apply) {
+      if (signing.unlocked()) {
+        await signed(change, apply);
+        return;
+      }
+      k.db.write((tx) => {
+        signing.narrowLocked(tx, change.table, change.key, change.values, 'system');
+        k.feed.append(tx, [{ topic: 'guardrails', entityId: null, op: 'invalidate' }]);
+      });
     },
   };
 }

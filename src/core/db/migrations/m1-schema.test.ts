@@ -91,6 +91,7 @@ const M1_TABLES: Record<string, readonly string[]> = {
   ],
   '20261221000500_row_mac': ['guardrail_narrowings'],
   '20261221000600_needs_you': ['needs_you'],
+  '20261221000700_providers_row_mac': [],
 };
 
 const M3_FIRST = '20261221000000_engine_sessions';
@@ -123,11 +124,11 @@ function indexes(table: string): string[] {
 }
 
 describe('M1 schema', () => {
-  it('registers the ten M1, three M2 and seven M3 migrations and applies them in id order', () => {
+  it('registers the ten M1, three M2 and eight M3 migrations and applies them in id order', () => {
     const ids = MIGRATIONS.map((m) => m.id).sort();
     expect(ids).toEqual(Object.keys(M1_TABLES).sort());
-    expect(ids).toHaveLength(20);
-    expect(SCHEMA_HEAD).toBe('20261221000600_needs_you');
+    expect(ids).toHaveLength(21);
+    expect(SCHEMA_HEAD).toBe('20261221000700_providers_row_mac');
     expect(t.db.conn.prepare('select id from schema_migrations order by id').pluck().all()).toEqual(
       ids,
     );

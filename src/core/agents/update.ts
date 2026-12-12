@@ -8,7 +8,7 @@ import {
 } from '@koda/contracts/entities/agent';
 import { isWideningPatch, type AgentAccessRow } from '@koda/contracts/rpc/agents';
 import type { UpdateInputSchema } from '@koda/contracts/rpc/agents';
-import { KodaError } from '../kernel';
+import { KodaError, isKodaError } from '../kernel';
 import {
   agentChange,
   emit,
@@ -20,7 +20,7 @@ import {
 import { validationContext } from './create';
 import { assertApart, checkDir } from './folders';
 import { writeInstructions } from './instructions';
-import type { CallContext } from './ports';
+import type { AgentCoveredWrites, CallContext } from './ports';
 import type { AgentColumns, AgentRow } from './store';
 import { agentOf, permissionsOf } from './view';
 
@@ -211,6 +211,7 @@ export async function update(
   if (fields.length === 1 && errors.name === 'nameTaken') throw new KodaError('agent.name_taken');
   if (fields.length > 0) throw new KodaError('agent.invalid', { params: errors });
   const folders = await checkFolders(ctx, id, patch);
+  const covered = await coveredPlan(ctx, stored, patch);
 
   const changeSeq = ctx.db.write((tx) => {
     // Re-read under the write lock: the folder checks above awaited.
@@ -240,16 +241,67 @@ export async function update(
     if (patch.disabledSkills) ctx.skills.setDisabled(tx, id, patch.disabledSkills);
     columns.rev = row.rev + 1;
     columns.updated_at = ctx.clock.now();
+    if (covered.kind === 'overlay') {
+      // Locked vault: the narrowing goes to the overlay, the signed row is left as it is.
+      const narrowed: Record<string, unknown> = {};
+      for (const column of covered.columns) {
+        narrowed[column] = columns[column as keyof typeof columns];
+        delete columns[column as keyof typeof columns];
+      }
+      covered.port.narrow(tx, id, narrowed, call.principal);
+    }
     try {
       ctx.store.update(id, columns);
     } catch (error) {
       if (isUniqueViolation(error)) throw new KodaError('agent.name_taken');
       throw error;
     }
+    if (covered.kind === 'signed') covered.port.sign(tx, id, covered.ticket);
     emit(ctx, tx, 'agent.updated', call.principal, { agentId: id, fields: Object.keys(patch) });
     return ctx.feed.append(tx, [agentChange(id)]);
   });
   return { value: agentOf(requireAgent(ctx, id), ctx.views), changeSeq };
+}
+
+type CoveredPlan =
+  | { kind: 'none' }
+  | { kind: 'signed'; port: AgentCoveredWrites; ticket: unknown }
+  | { kind: 'overlay'; port: AgentCoveredWrites; columns: string[] };
+
+/**
+ * L03 §5.14 for a patch that changes covered columns (`perm_*`, `external_*`, fallback consent):
+ * signed in the update's transaction while the vault is unlocked; while it is locked a narrowing
+ * goes to the overlay and a widening fails `vault.locked` (nothing unsigned may widen).
+ */
+async function coveredPlan(
+  ctx: AgentsContext,
+  stored: AgentRow,
+  patch: AgentPatch,
+): Promise<CoveredPlan> {
+  const port = ctx.covered;
+  if (!port) return { kind: 'none' };
+  const columns = Object.keys(columnsOf(patch)).filter((c) => port.columns.includes(c));
+  if (columns.length === 0) return { kind: 'none' };
+  if (port.unlocked()) {
+    try {
+      return { kind: 'signed', port, ticket: await port.prepare([stored.id]) };
+    } catch (error) {
+      if (!(isKodaError(error) && error.code === 'vault.locked')) throw error;
+    }
+  } else if (!port.locked()) {
+    return { kind: 'none' };
+  }
+  const coveredOnly: AgentPatch = {
+    ...(patch.permissions ? { permissions: patch.permissions } : {}),
+    ...(patch.fallbackAllowCrossing !== undefined
+      ? { fallbackAllowCrossing: patch.fallbackAllowCrossing }
+      : {}),
+    ...(patch.externalRuntimeAcks ? { externalRuntimeAcks: patch.externalRuntimeAcks } : {}),
+  };
+  if (isWideningPatch(coveredOnly, accessRowOf(ctx, stored, coveredOnly))) {
+    throw new KodaError('vault.locked');
+  }
+  return { kind: 'overlay', port, columns };
 }
 
 /** `agents.restoreInstructions`: the chosen version's text becomes the newest version. */

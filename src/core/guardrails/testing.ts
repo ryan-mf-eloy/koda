@@ -121,6 +121,14 @@ export class FakeCoveredRows implements CoveredRows {
   verify(table: string, key: string, canonical: Buffer, mac: string): boolean {
     return mac === fakeMac(table, key, canonical);
   }
+  readonly applied: unknown[] = [];
+  readonly revoked: string[] = [];
+  apply(_tx: unknown, ticket: unknown): void {
+    this.applied.push(ticket);
+  }
+  revoke(_tx: unknown, table: string, key: string): void {
+    this.revoked.push(`${table}/${key}`);
+  }
 }
 
 const fakeMac = (table: string, key: string, canonical: Buffer) =>

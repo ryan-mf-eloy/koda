@@ -108,6 +108,8 @@ describe('M2 schema', () => {
         effort: 'medium',
         rev: 1,
         updated_at: 0,
+        // R102 at M3 (`20261221000700_providers_row_mac`).
+        mac: 'unsigned',
       },
     ]);
   });

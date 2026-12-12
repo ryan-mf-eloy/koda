@@ -1,6 +1,5 @@
 import { existsSync } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { KodaError } from '../../kernel';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import {
@@ -9,6 +8,7 @@ import {
   type ToolCoveredWrites,
   type ToolsModule,
 } from '../../tools';
+import type { CoveredSigning } from './covered';
 import type { Kernel } from './types';
 
 /**
@@ -17,27 +17,81 @@ import type { Kernel } from './types';
  * `toolCalls.*` and `shellJobs.*`. The pipeline is built by the runner once S, G and A are composed
  * (`tools.pipeline(ports)`).
  */
-export function createTools(k: Kernel, deps: { secrets: Secrets; storage: Storage }): ToolsModule {
-  const { vault } = deps.secrets;
-  // L03 §5.14 through M's row MAC. Until M lands the vault's declared ports throw `core.internal`,
-  // so `tools.setOverride` of a covered column fails closed; the uncovered `deferred` works.
-  const covered: ToolCoveredWrites = {
-    vaultUnlocked: () => vault.state() === 'unlocked',
+export function createTools(
+  k: Kernel,
+  deps: { secrets: Secrets; storage: Storage; signing: CoveredSigning },
+): ToolsModule {
+  const tools = createToolsModule({
+    db: k.db,
+    feed: k.feed,
+    events: k.events,
+    settings: k.settings,
+    clock: k.clock,
+    ids: k.ids,
+    redactor: deps.secrets.redactor,
+    covered: toolCoveredWrites(k, deps.signing),
+    blobs: toolBlobsOf(deps.storage),
+    dataDir: k.opened.layout.root,
+    env: process.env,
+    platform: process.platform,
+    shellPath: existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh',
+  });
+  // Boot runs its synchronous part now (definitions upserted, jobs of a previous Core marked lost)
+  // so the first `tools.list` already answers; the trash purge finishes in the background.
+  void tools.boot().catch((error: unknown) => k.logger.warn('tools boot failed', { error }));
+  k.bus.on('core.stopping', () => tools.close());
+  return tools;
+}
+
+/**
+ * L03 §5.14 through M's row MAC (`compose/covered.ts`): a widening signs the stored row, a
+ * narrowing while locked goes to the overlay and is read back with the row until M merges it.
+ */
+export function toolCoveredWrites(
+  k: Pick<Kernel, 'db'>,
+  signing: CoveredSigning,
+): ToolCoveredWrites {
+  const overlayRows = k.db.conn.prepare(
+    `select col, value from guardrail_narrowings
+      where tbl = 'tool_definitions' and row_key = ? order by id`,
+  );
+  return {
+    vaultUnlocked: () => signing.unlocked(),
     prepare: (change) =>
-      vault.prepareCovered([
+      signing.prepare([
         { table: change.table, key: change.key, op: 'update', values: change.values },
       ]),
-    rowMac: (tx, key, canonical, ticket) =>
-      vault.rowMac('tool_definitions', key, canonical, tx, ticket),
-    narrow: () => {
-      throw new KodaError('core.internal', {
-        detail: 'covered-row overlay arrives with the row MAC',
-      });
+    rowMac: (tx, key, _canonical, ticket) => {
+      signing.signStored(tx, 'tool_definitions', key, ticket);
     },
-    overlay: () => null,
+    narrow: (tx, key, column, value) =>
+      signing.narrowLocked(
+        tx,
+        'tool_definitions',
+        key,
+        { [column]: column === 'enabled' ? Number(value) : value },
+        'local-desktop',
+      ),
+    overlay(key) {
+      const rows = overlayRows.all(key) as { col: string; value: string }[];
+      if (rows.length === 0) return null;
+      const out: { classesOverride?: string; enabled?: string } = {};
+      for (const row of rows) {
+        const value: unknown = JSON.parse(row.value);
+        if (row.col === 'classes_override' && typeof value === 'string')
+          out.classesOverride = value;
+        if (row.col === 'enabled' && (typeof value === 'number' || typeof value === 'string')) {
+          out.enabled = String(value);
+        }
+      }
+      return out;
+    },
   };
-  const { blobs } = deps.storage;
-  const toolBlobs: ToolBlobs = {
+}
+
+function toolBlobsOf(storage: Storage): ToolBlobs {
+  const { blobs } = storage;
+  return {
     put: async (bytes, owner) => ({
       id: (await blobs.put(bytes, owner, { mime: 'text/plain' })).id,
     }),
@@ -53,24 +107,4 @@ export function createTools(k: Kernel, deps: { secrets: Secrets; storage: Storag
       }
     },
   };
-  const tools = createToolsModule({
-    db: k.db,
-    feed: k.feed,
-    events: k.events,
-    settings: k.settings,
-    clock: k.clock,
-    ids: k.ids,
-    redactor: deps.secrets.redactor,
-    covered,
-    blobs: toolBlobs,
-    dataDir: k.opened.layout.root,
-    env: process.env,
-    platform: process.platform,
-    shellPath: existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh',
-  });
-  // Boot runs its synchronous part now (definitions upserted, jobs of a previous Core marked lost)
-  // so the first `tools.list` already answers; the trash purge finishes in the background.
-  void tools.boot().catch((error: unknown) => k.logger.warn('tools boot failed', { error }));
-  k.bus.on('core.stopping', () => tools.close());
-  return tools;
 }

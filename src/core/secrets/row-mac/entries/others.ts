@@ -152,3 +152,25 @@ export const guardrailSettingsEntry: CoveredEntry = defaultEntry({
   narrowerAt: (key, _column, a, b) => narrowerSetting(key, a, b),
   defaultFor: (row) => ({ key: row.key ?? null, value: settingDefault(String(row.key ?? '')) }),
 });
+
+/**
+ * R102 (L04 §2.2): the two provider consents of the same kind as `agents.fallback_allow_crossing`.
+ * A missing or failing row reads as consent withheld (0).
+ */
+export const modelDefaultsEntry: CoveredEntry = defaultEntry({
+  table: 'model_defaults',
+  owner: 'L04 §2.5, R102',
+  key: ['id'],
+  columns: ['fallback_allow_crossing'],
+  defaults: { fallback_allow_crossing: 0 },
+  narrower: (_column, a, b) => lowerFlag(a, b),
+});
+
+export const providerCredentialsEntry: CoveredEntry = defaultEntry({
+  table: 'provider_credentials',
+  owner: 'L04 §2.2, R102',
+  key: ['id'],
+  columns: ['rotate_on_limit'],
+  defaults: { rotate_on_limit: 0 },
+  narrower: (_column, a, b) => lowerFlag(a, b),
+});

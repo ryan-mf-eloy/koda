@@ -282,3 +282,27 @@ export interface AgentFs {
   /** `mkdir -p`, mode 0700 on POSIX. */
   mkdirp(path: string): void;
 }
+
+/**
+ * M (L03 §5.14) through compose: the covered columns of `agents` signed into `perm_mac`. Absent in
+ * unit tests and before the vault exists: rows stay `unsigned` and their modes are not trusted
+ * above `ask` (L09 §5.19).
+ */
+export interface AgentCoveredWrites {
+  /** The `COVERED_ROWS` columns of `agents`. */
+  readonly columns: readonly string[];
+  unlocked(): boolean;
+  /** A vault exists and is locked (no vault at all: rows are written unsigned, as before M3). */
+  locked(): boolean;
+  /** Step 1 for the agents about to change; `null` when nothing can be signed now. */
+  prepare(agentIds: readonly string[]): Promise<unknown>;
+  /** Inside the write: signs the stored row of `agentId` (`perm_mac`). */
+  sign(tx: WriteTx, agentId: string, ticket: unknown): void;
+  /** A narrowing while locked: overlay rows for the covered columns (§5.14 item 1). */
+  narrow(
+    tx: WriteTx,
+    agentId: string,
+    values: Readonly<Record<string, unknown>>,
+    by: Principal,
+  ): void;
+}

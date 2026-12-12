@@ -8,6 +8,7 @@ export {
 export { createNarrowings, type Narrowing, type Narrowings, type CoveredChange } from './covered';
 export type {
   CoveredTicket,
+  CoveredWrites,
   InFlightWork,
   IntegrityStates,
   KillSwitchApprovals,

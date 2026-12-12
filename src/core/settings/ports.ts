@@ -2,6 +2,7 @@ import type { EventName, EventPayload } from '@koda/contracts/events';
 import type { BridgeParams, BridgeResult, CoreToMainMethod } from '@koda/contracts/host-bridge';
 import type { Principal } from '@koda/contracts/principal';
 import type { SettingKey, SettingValue } from '@koda/contracts/settings';
+import type { WriteTx } from '../db';
 
 /**
  * Ports of the settings module (L26): what it offers to the rest of the Core and what it needs
@@ -106,6 +107,27 @@ export interface Conversations {
 /** L06 (M3): runs that are active now. Always 0 in M1. */
 export interface ActiveRuns {
   count(): number;
+}
+
+/**
+ * M (L03 §5.14, L09 §2.5) through compose: the workspace `guardrails.*` rows are covered. A write
+ * is signed in its own transaction while the vault is unlocked; while it is locked a narrowing goes
+ * to the overlay and a widening fails `vault.locked`. Absent in unit tests (rows stay unsigned).
+ */
+export interface SettingsCoveredWrites {
+  covers(key: string): boolean;
+  unlocked(): boolean;
+  /** A vault exists and is locked (no vault at all: written unsigned, as before M3). */
+  locked(): boolean;
+  prepare(changes: readonly { key: string; op: 'update' | 'delete' }[]): Promise<unknown>;
+  /** Signs the stored row of `key` (`settings.mac`). */
+  sign(tx: WriteTx, key: string, ticket: unknown): void;
+  /** Commits a ticket whose changes sign no row (a key reset to its default is deleted). */
+  apply(tx: WriteTx, ticket: unknown): void;
+  /** True when `next` allows no more than `previous` (the entry's `narrower`). */
+  narrows(key: string, previous: unknown, next: unknown): boolean;
+  /** Overlay row for `key` while locked (§5.14 item 1). */
+  narrow(tx: WriteTx, key: string, value: unknown, by: Principal): void;
 }
 
 /** The events this module emits on the in-process bus (L26 §3, `stored: false`). */

@@ -19,14 +19,23 @@ describe('guardrails wiring (M3 step 6, package G)', () => {
     const throwing = () => {
       throw new Error('not yet');
     };
-    const covered = coveredRowsOf({
-      state: () => 'unlocked',
-      prepareCovered: () => Promise.reject(new Error('not yet')),
-      rowMac: throwing,
-      verifyRowMac: throwing,
-    } as never);
+    const covered = coveredRowsOf(
+      {
+        state: () => 'unlocked',
+        prepareCovered: () => Promise.reject(new Error('not yet')),
+        rowMac: throwing,
+        verifyRowMac: throwing,
+      } as never,
+      {
+        verifyStored: () => false,
+        signStored: throwing,
+      } as never,
+    );
     expect(covered.unlocked()).toBe(true);
     expect(covered.verify('guardrail_rules', 'rul_x', Buffer.from('[]'), 'mac')).toBe(false);
+    expect(() =>
+      covered.sign('guardrail_rules', 'rul_x', Buffer.from('[]'), {} as never, {}),
+    ).toThrow();
     await expect(covered.prepare([])).rejects.toThrow('not yet');
   });
 });

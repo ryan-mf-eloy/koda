@@ -14,6 +14,7 @@ import {
   type AgentsContext,
 } from './context';
 import { agentsRoot, pickOutputDir } from './folders';
+import { signNewAgents } from './covered';
 import { defaultPermissions, insertAgent } from './insert';
 import { uniqueName } from './names';
 import type { CallContext } from './ports';
@@ -145,6 +146,10 @@ export async function createTeam(ctx: AgentsContext, input: Input, call: CallCon
   });
 
   for (const p of planned) ensureOutputDir(ctx, p.outputDir);
+  await signNewAgents(
+    ctx,
+    planned.flatMap((p) => existing.get(p.starterId) ?? []),
+  );
   const agents = input.starters.map((s) => {
     const id = existing.get(s.id);
     if (!id) throw new KodaError('core.internal', { detail: `starter ${s.id} has no agent` });

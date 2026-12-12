@@ -1,4 +1,4 @@
-import type { Activity, BootPhaseSchema } from '@koda/contracts/host-bridge';
+import type { Activity, BootPhaseSchema, MainToCoreMessage } from '@koda/contracts/host-bridge';
 import type { WipeStepResult } from '@koda/contracts/entities/storage';
 import type { Principal } from '@koda/contracts/principal';
 import type { Hello, SystemInfo } from '@koda/contracts/rpc';
@@ -146,6 +146,11 @@ export interface Core {
   info(): SystemInfo;
   hello(principal: Principal): Hello;
   activity(): Activity;
+  /**
+   * Main → Core `shortcut.fired` / `tray.action` (L01 §3.6, L09 §5.16): handed to the module that
+   * owns them (the kill switch). Returns false when no module took the message.
+   */
+  hostMessage(message: MainToCoreMessage): boolean;
   /** `ready` was sent (L01 §5.2 step 11): starts the step-12 stability timer. */
   markReady(): void;
   /**

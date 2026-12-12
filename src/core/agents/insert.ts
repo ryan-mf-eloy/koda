@@ -56,7 +56,7 @@ export function defaultPermissions(ctx: AgentsContext): NewAgent['permissions'] 
 /**
  * Inserts the agent inside `tx`, claims the lead when none is set (§5.11), emits `agent.created`
  * and appends its change-feed row. A taken name fails `agent.name_taken`. Returns the new id.
- * `perm_mac` keeps its `'unsigned'` default: the row MAC arrives in M3 (R98 c).
+ * `perm_mac` starts `'unsigned'`; the caller signs the new row afterwards (`covered.ts`, L03 §5.14).
  */
 export function insertAgent(
   ctx: AgentsContext,

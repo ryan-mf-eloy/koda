@@ -9,6 +9,7 @@ import type {
   RuleFields,
   TaintState,
 } from '@koda/contracts/entities/guardrails';
+import type { Principal } from '@koda/contracts/principal';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { WriteTx } from '../db';
 import type { CallFacts } from './decide/types';
@@ -113,6 +114,10 @@ export interface CoveredRows {
   sign(table: string, key: string, canonical: Buffer, tx: WriteTx, ticket: unknown): string;
   /** False on a bad MAC and whenever verification is unavailable. */
   verify(table: string, key: string, canonical: Buffer, mac: string): boolean;
+  /** Commits a ticket whose changes sign no row (deletes only) inside the write (M `applyCovered`). */
+  apply(tx: WriteTx, ticket: unknown): void;
+  /** A revocation recorded in the overlay while locked (M `revokeCovered`, §5.14 item 1). */
+  revoke(tx: WriteTx, table: string, key: string, by: Principal): void;
 }
 
 export interface CoveredRowChange {

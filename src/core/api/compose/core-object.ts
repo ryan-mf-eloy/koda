@@ -1,4 +1,4 @@
-import type { Activity } from '@koda/contracts/host-bridge';
+import type { Activity, MainToCoreMessage } from '@koda/contracts/host-bridge';
 import { isRemotePrincipal, type Principal } from '@koda/contracts/principal';
 import type { Hello, SystemInfo } from '@koda/contracts/rpc';
 import { KodaError } from '../../kernel';
@@ -14,6 +14,8 @@ export interface CoreParts {
   info(): SystemInfo;
   hello(principal: Principal): Hello;
   activity(): Activity;
+  /** Main → Core messages owned by a module (kill switch shortcut and tray, L09 §5.16). */
+  hostMessage(message: MainToCoreMessage): boolean;
   /** Module shutdown that is not on the bus (the vault's key, for one). */
   closeModules(): void;
 }
@@ -59,6 +61,7 @@ export function buildCoreObject(k: Kernel, parts: CoreParts): { core: Core; aban
     info: parts.info,
     hello: parts.hello,
     activity: parts.activity,
+    hostMessage: parts.hostMessage,
     markReady() {
       if (closed || cancelStable) return;
       lifecycle.ready();

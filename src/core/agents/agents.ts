@@ -16,6 +16,7 @@ import {
 import { createTeam } from './onboarding';
 import type {
   AgentConversations,
+  AgentCoveredWrites,
   AgentDirectory,
   AgentFs,
   AgentSearchSource,
@@ -61,6 +62,8 @@ export interface AgentsDeps {
   trust: FolderTrust;
   skills: SkillsPort;
   grants: IntegrationGrants;
+  /** M (L03 §5.14): signs `perm_mac`; absent in unit tests. */
+  covered?: AgentCoveredWrites;
 }
 
 export interface Agents {

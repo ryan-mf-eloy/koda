@@ -38,7 +38,7 @@ function sqlOf(name: string): string {
 }
 
 describe('M3 schema', () => {
-  it('registers the seven M3 migrations', () => {
+  it('registers the eight M3 migrations', () => {
     expect(M3_IDS).toEqual([
       '20261221000000_engine_sessions',
       '20261221000100_engine_processes',
@@ -47,7 +47,18 @@ describe('M3 schema', () => {
       '20261221000400_guardrails_init',
       '20261221000500_row_mac',
       '20261221000600_needs_you',
+      '20261221000700_providers_row_mac',
     ]);
+  });
+
+  it('R102: model_defaults and provider_credentials carry a row MAC, unsigned by default', () => {
+    expect(columns('model_defaults')).toContain('mac');
+    expect(columns('provider_credentials')).toContain('mac');
+    expect(t.db.conn.prepare('select mac from model_defaults where id = 1').pluck().get()).toBe(
+      'unsigned',
+    );
+    expect(sqlOf('model_defaults')).toMatch(/STRICT$/);
+    expect(sqlOf('provider_credentials')).toMatch(/STRICT$/);
   });
 
   it('adds the R98 columns M1 left out', () => {

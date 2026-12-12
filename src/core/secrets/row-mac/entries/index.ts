@@ -6,7 +6,13 @@ import {
   guardrailStateEntry,
   unsandboxedTargetsEntry,
 } from './guardrails';
-import { agentsEntry, guardrailSettingsEntry, toolDefinitionsEntry } from './others';
+import {
+  agentsEntry,
+  guardrailSettingsEntry,
+  modelDefaultsEntry,
+  providerCredentialsEntry,
+  toolDefinitionsEntry,
+} from './others';
 
 export { DEFAULT_EGRESS, SEEDED_BUDGETS } from './guardrails';
 export { AGENT_DEFAULTS, narrowerSetting } from './others';
@@ -27,18 +33,18 @@ export function m3CoveredEntries(platform: string): CoveredEntry[] {
     agentsEntry,
     toolDefinitionsEntry,
     guardrailSettingsEntry,
+    modelDefaultsEntry,
+    providerCredentialsEntry,
   ];
 }
 
 /**
- * Covered tables whose in-process writers do not sign yet: `agents` (L10 `insertAgent`,
- * `updateAgent`, `duplicate`; the agents context has no vault port and `compose/agents.ts` is
- * frozen) and `settings` (`settings.set` of `guardrails.*` keys through `db/settings.ts`). A
- * registered table whose owner writes `unsigned` rows would see every such write reset and every
- * mode capped at the next unlock, so production leaves them out until each owner signs through
- * `prepareCovered` / `rowMac` (listed for the coordinator). Tests register every entry.
+ * Every M3 entry is registered in production: each owner signs through `prepareCovered` /
+ * `rowMac` (M3 integration: `agents` writers sign `perm_mac`, `settings.set` signs the workspace
+ * `guardrails.*` rows, the R102 consents are signed after their write). Kept as an (empty) list so
+ * a later owner that cannot sign yet can be held back explicitly.
  */
-export const AWAITING_OWNER_SIGNING: ReadonlySet<string> = new Set(['agents', 'settings']);
+export const AWAITING_OWNER_SIGNING: ReadonlySet<string> = new Set<string>();
 
 /** The entries compose registers today: every M3 entry whose writers sign. */
 export function liveCoveredEntries(platform: string): CoveredEntry[] {

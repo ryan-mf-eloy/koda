@@ -14,7 +14,7 @@ import { modelRefsOverDb, type Agents } from '../agents';
 import type { ModelPolicyModule } from '../model-policy';
 import type { ProviderNet } from '../provider-net';
 import type { Providers } from '../providers';
-import type { ConversationsModule } from '../engine';
+import type { ConversationsModule, EngineRuns } from '../engine';
 import type { SearchService } from '../search';
 import {
   createRedactor,
@@ -28,26 +28,34 @@ import { createLifecycle } from './lifecycle';
 import { accessLoaders, idOf } from './compose/access';
 import { late } from './compose/late';
 import { bootProgressOf } from './compose/migrate-progress';
-import { buildAgents } from './compose/agents';
+import { buildAgents, recoverAgents } from './compose/agents';
 import { buildCatalogue } from './compose/catalogue';
 import { buildContext } from './compose/context';
-import { buildGuardrails } from './compose/guardrails';
 import { buildModelPolicy, modelPolicyFacade } from './compose/model-policy';
 import { buildApi } from './compose/api';
 import { buildCoreObject } from './compose/core-object';
 import { buildConversations, buildSearch } from './compose/engine';
 import { buildEngineRuns } from './compose/engine-runs';
+import { createCoveredSigning } from './compose/covered';
+import { buildM3, messageFitsOf } from './compose/m3';
+import {
+  activeRunsOf,
+  agentCovered,
+  approvalRow,
+  consentingPolicy,
+  consentingProviders,
+  sessionLogSink,
+  settingsCovered,
+  switchModelAccessRow,
+} from './compose/m3-wiring';
 import { buildIdentity, buildKernel } from './compose/kernel';
 import { buildProviderNet } from './compose/provider-net';
-import { buildProcesses } from './compose/processes';
 import { buildProviders } from './compose/providers';
 import { buildRowMac } from './compose/row-mac';
 import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
-import { buildToolInputs } from './compose/tools-ui';
 import { bootStorage, buildStorage } from './compose/storage';
 import { buildUsage } from './compose/usage';
-import { createTools } from './compose/tools';
 import type { Core, CoreOverrides, CorePorts, Opened } from './compose/types';
 
 export {
@@ -173,18 +181,35 @@ function compose(
   const netLate = late<ProviderNet>('provider-net');
   const policyLate = late<ModelPolicyModule>('model-policy');
   const secrets = buildSecrets(k, redactor);
-  // M3 step 2 (M): COVERED_ROWS, the one-time seal and the load at unlock (breakdown §2.5).
+  // M3 step 2 (M): COVERED_ROWS, the one-time seal and the load at unlock (breakdown §2.5); every
+  // owner signs through the one adapter over M's registry and protocol (`compose/covered.ts`).
   const integrity = buildRowMac(k, secrets);
+  const signing = createCoveredSigning({
+    db: k.db,
+    registry: secrets.coveredRows,
+    vault: secrets.vault,
+  });
+  const engineRunsLate = late<EngineRuns>('engine-runs');
   const storage = buildStorage(k, { secrets, search: searchLate, providers: providersLate });
-  const settings = buildSettings(k, agentsLate, engineLate);
+  const settings = buildSettings(k, agentsLate, engineLate, {
+    covered: settingsCovered(signing),
+    activeRuns: activeRunsOf(k),
+  });
 
   // --- M2, steps 2 to 6 of the breakdown §2.5. Step 1 (`k.domainBus`) is in `buildKernel`, step 7
   // (the facades and the `providers.setDefault` loader) in `buildApi` below, step 8 (providers'
   // import sanitizer, L02 AC 41) in `buildStorage`. Every port between them is the real one. ---
   // 2. catalogue: bundled snapshot, `CatalogueFetch` from provider-net, rows from providers.
   const catalogue = buildCatalogue(k, { settings, net: netLate, providers: providersLate });
+  // M3 step 7 (X) is built here, before usage: the ledger counts a call without usage with X's
+  // estimator; `chat.slashCommands` reads the engine late.
+  const context = buildContext(k, { engine: engineLate });
   // 3. usage: catalogue price rules by model id through providers' directory; `isLocal`.
-  const usage = buildUsage(k, { catalogue, providers: providersLate });
+  const usage = buildUsage(k, {
+    catalogue,
+    providers: providersLate,
+    estimator: context.estimator,
+  });
   // 4. provider-net: vault, redactor, ledger, effort, model targets and user hosts (providers).
   const providerNet = buildProviderNet(k, {
     secrets,
@@ -209,32 +234,28 @@ function compose(
   const modelPolicy = buildModelPolicy(k, { directory: providers.directory, agentRefs });
   policyLate.set(modelPolicy);
   // --- end M2 ---
-  // --- M3 (breakdown §2.5; each package adds its `compose/<area>.ts` and one call here, in order):
-  // 2. secrets with row MAC (M): `prepareCovered`, `rowMac`, COVERED_ROWS, legacy seal (R104),
-  //    load-time verification — runs right after `buildSecrets`, before anything reads covered rows.
-  // 4. processes and sandbox (P)  5. workspace and tools (T, U), `GuardedFetch` (R109)
-  // 6. guardrails (G, A), decision cache after step 2  7. context (X, `core/context`, R105)
-  // 8. engine runs (S): log, projector, run store, scheduler, streams; message search source
-  // 9. runtimes and runner (N, `core/engine/runner`): resolves `agents.runs`, active runs, activity
-  // 10. inbox producers and needs-you (A), status and live (L)  11. recovery (V), before RPC serves.
-  // Until then the M3 routes answer `rpc.not_found` (`routes/*`, m3-stubs.test). ---
-  // 7. context (X): token accounting and `chat.slashCommands` (the engine read late).
-  const context = buildContext(k, { engine: engineLate });
-  // 6. guardrails, package G (L09 policy): rules, taint, egress lists, audit; A adds its block here.
-  const guardrails = buildGuardrails(k, { secrets });
-  // 4. processes and sandbox (P): spawner, registry, sandbox confiner, egress proxy, unsandboxed
-  //    targets; `guardrails.setAllowUnsandboxed` is served once G's state reader exists.
-  const procs = buildProcesses(k, { vault: secrets.vault });
-  // 5 (U): agent inputs behind `toolInputs.answer`; S sets `toolInputs.sessionLog` (step 8).
-  const toolInputs = buildToolInputs(k);
-  // 5. tools (T): registry, result store, background jobs and the RPC facade (`compose/tools.ts`).
-  const tools = createTools(k, { secrets, storage });
+  // --- M3 (breakdown §2.5). Steps 4–6 (P, T, U, G, A) in `compose/m3.ts`, 7 (X) above, 8 (S)
+  // below. Wave 2 adds 9 (runner, N), 10 (needs-you, A; status and live, L) and 11 (recovery, V). ---
+  const m3 = buildM3(k, {
+    secrets,
+    signing,
+    storage,
+    catalogue,
+    providers: providersLate,
+    engineRuns: engineRunsLate,
+  });
 
   const agents = buildAgents(k, {
     secrets,
     settings,
     engine: engineLate,
     catalog: modelPolicy.catalog,
+    // S's run control (L10 `agents.runs`): active runs and cancelling them on archive or pause.
+    runs: {
+      activeRuns: (agentId) => engineRunsLate.get().runControl.activeRuns(agentId),
+      cancelRuns: (agentId) => engineRunsLate.get().runControl.cancelRuns(agentId),
+    },
+    covered: agentCovered(signing),
   });
   agentsLate.set(agents);
   const engine = buildConversations(k, { agents, storage, modelCheck: modelPolicy.modelCheck });
@@ -245,7 +266,13 @@ function compose(
     engine,
     settings,
     modelCheck: modelPolicy.modelCheck,
+    killSwitch: m3.safety.killSwitch,
+    taint: m3.guardrails.policy.taint,
+    messageFits: messageFitsOf(k, context, providersLate),
   });
+  engineRunsLate.set(engineRuns.runs);
+  recoverAgents(k, agents);
+  m3.toolInputs.sessionLog.set(sessionLogSink(engineRunsLate));
   const { search, inbox } = buildSearch(k, { agents, engine });
   searchLate.set(search);
   bootStorage(k, storage);
@@ -266,15 +293,14 @@ function compose(
       conversations: f?.conversations ?? engine.service,
       search: f?.search ?? { search, inbox },
       catalogue: f?.catalogue ?? catalogue.api,
-      providers: f?.providers ?? providers.facade,
-      modelPolicy: f?.modelPolicy ?? modelPolicyFacade(modelPolicy),
+      providers: f?.providers ?? consentingProviders(k, signing, providers.facade),
+      modelPolicy: f?.modelPolicy ?? consentingPolicy(k, signing, modelPolicyFacade(modelPolicy)),
       context: f?.context ?? context.facade,
-      guardrails: f?.guardrails ?? guardrails.facade,
-      ...(f?.sandbox ? { sandbox: f.sandbox } : {}),
-      // M3 package A (`routes/approvals.ts`): composed at step 6 once `core/guardrails` exports it.
-      safety: f?.safety,
-      toolInputs: f?.toolInputs ?? toolInputs.facade,
-      tools: f?.tools ?? tools.facade,
+      guardrails: f?.guardrails ?? m3.guardrails.facade,
+      sandbox: f?.sandbox ?? m3.sandbox,
+      safety: f?.safety ?? m3.safety.facade,
+      toolInputs: f?.toolInputs ?? m3.toolInputs.facade,
+      tools: f?.tools ?? m3.tools.facade,
       sessions: f?.sessions ?? engineRuns.facade,
       integrity: f?.integrity ?? integrity,
     },
@@ -289,6 +315,15 @@ function compose(
         // M2 step 7: model-policy's `DefaultsAccessRow` (L04 §3, §5.9).
         'providers.setDefault': (_path, input) =>
           Promise.resolve(modelPolicy.accessLoader.load(input)),
+        // M3: who may answer an approval (L09 §5.8, `answerable_by`).
+        'approvals.answer': (_path, input) => Promise.resolve(approvalRow(m3, input)),
+        'approvals.retry': (_path, input) => Promise.resolve(approvalRow(m3, input)),
+        'approvals.continueWithout': (_path, input) => Promise.resolve(approvalRow(m3, input)),
+        // M3 (L06 AC 31): the connection of the model in force; a crossing switch is refused.
+        'conversations.switchModel': (_path, input) => {
+          const id = idOf(input);
+          return Promise.resolve(id === undefined ? undefined : switchModelAccessRow(k, id));
+        },
       }),
       disk: storage.diskGuard,
     },
@@ -302,13 +337,14 @@ function compose(
     lifecycle,
     info: identity.info,
     hello: identity.hello,
-    // Stops the catalogue timer, drops provider-net's pooled sockets, then the data key from
-    // memory and the Secure Form sweep (L03 §4.1).
+    hostMessage: (message) => m3.hostMessage(message),
+    // Stops the scheduler, the catalogue timer, the M3 areas, provider-net's pooled sockets, then
+    // the data key from memory and the Secure Form sweep (L03 §4.1).
     closeModules: () => {
+      engineRuns.runs.scheduler.stop();
       catalogue.stop();
-      guardrails.policy.stop();
+      m3.close();
       providerNet.close();
-      void procs.close();
       secrets.close();
     },
   });

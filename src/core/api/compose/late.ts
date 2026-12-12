@@ -7,6 +7,8 @@ import { KodaError } from '../../kernel';
 export interface Late<T> {
   set(value: T): void;
   get(): T;
+  /** True once `set` ran (a reader that has a safe default before then). */
+  isSet(): boolean;
 }
 
 export function late<T>(name: string): Late<T> {
@@ -20,5 +22,6 @@ export function late<T>(name: string): Late<T> {
         throw new KodaError('core.internal', { detail: `${name} not wired` });
       return value;
     },
+    isSet: () => value !== undefined,
   };
 }

@@ -180,6 +180,7 @@ describe('compose adapters between M2 modules', () => {
         },
       }),
       set: () => {},
+      isSet: () => true,
     });
     const request = { etag: 'e0', timeoutMs: 15_000, maxBytes: 1 };
     expect(await fetch.fetchCatalogue(request)).toEqual({ notModified: true });

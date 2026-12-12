@@ -6,8 +6,10 @@ import {
   nodeAgentFs,
   settingsOverDb,
   unknownModels,
+  type AgentCoveredWrites,
   type Agents,
   type ModelCatalog,
+  type RunControl,
 } from '../../agents';
 import type { ConversationsModule } from '../../engine';
 import type { Secrets } from '../../secrets';
@@ -17,8 +19,8 @@ import type { Kernel } from './types';
 
 /**
  * Step 4 of the M1 breakdown §2.5 (L10): agents, templates, drafts and the starter team. Its
- * later-milestone ports stay their honest defaults: runs (M3), skills (M4) and integration grants
- * (M5). The model catalogue is model-policy's (M2), or `unknownModels` while it has no directory.
+ * later-milestone ports stay their honest defaults: skills (M4) and integration grants (M5); runs
+ * and the row MAC are M3's. The model catalogue is model-policy's (M2), or `unknownModels` while it has no directory.
  */
 export function buildAgents(
   k: Kernel,
@@ -28,6 +30,9 @@ export function buildAgents(
     engine: Late<ConversationsModule>;
     /** M2 step 6: model-policy's catalogue; absent until providers is composed. */
     catalog: ModelCatalog | undefined;
+    /** M3: S's run control (late) and M's covered writes of `perm_mac`. */
+    runs?: RunControl;
+    covered?: AgentCoveredWrites;
   },
 ): Agents {
   const { ports } = k;
@@ -63,16 +68,22 @@ export function buildAgents(
         engine.get().service.deleteDms(agentId);
       },
     },
-    runs: noRuns, // M3
+    runs: deps.runs ?? noRuns,
     catalog: deps.catalog ?? unknownModels,
     trust: deps.secrets.folders,
     skills: noSkills, // M4
     grants: noGrants, // M5
+    ...(deps.covered ? { covered: deps.covered } : {}),
   });
-  // Boot recovery (delete cascades, template purge, missing output folders) does not run in safe
-  // mode (L01 §5.3): a cascade that crashed the Core is not replayed until a normal start.
-  if (!k.config.safeMode) {
-    agents.recover().catch((error: unknown) => k.logger.error('agents recovery failed', { error }));
-  }
   return agents;
+}
+
+/**
+ * Boot recovery (delete cascades, template purge, missing output folders), once S's run control
+ * is wired (a cascade cancels the agent's runs). Not in safe mode (L01 §5.3): a cascade that
+ * crashed the Core is not replayed until a normal start.
+ */
+export function recoverAgents(k: Kernel, agents: Agents): void {
+  if (k.config.safeMode) return;
+  agents.recover().catch((error: unknown) => k.logger.error('agents recovery failed', { error }));
 }

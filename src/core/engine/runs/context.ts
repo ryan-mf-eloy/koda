@@ -11,6 +11,7 @@ import type {
   HoldProbe,
   KillSwitchRead,
   RewindFiles,
+  RunAgent,
   RunAgentDirectory,
   RunDriverPort,
   RunSettings,
@@ -41,6 +42,11 @@ export interface EngineRunsDeps {
   exportTarget?: ExportTarget;
   rewindFiles?: RewindFiles;
   uploads?: UploadBlocks;
+  /**
+   * X (L07 §6, AC 26): `sessions.send` refuses a text estimated above half the window of an
+   * addressed agent's model (`context.message_too_large`). Absent in unit tests.
+   */
+  messageFits?: (text: string, agent: RunAgent) => void;
 }
 
 /** Persisted domain events the engine writes (L18 §2.6 rows of L06 §3.4). */

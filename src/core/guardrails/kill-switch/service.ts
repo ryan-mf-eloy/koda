@@ -147,11 +147,11 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
   const sign = async (at: number, by: Principal): Promise<void> => {
     if (!deps.vault.unlocked()) return;
     try {
+      const values = { kill_engaged: 1, engaged_at: at, engaged_by: by };
       const ticket = await deps.covered.prepare([
-        { table: STATE_TABLE, key: STATE_KEY, op: 'update' },
+        { table: STATE_TABLE, key: STATE_KEY, op: 'update', values },
       ]);
       deps.db.write((tx) => {
-        const values = { kill_engaged: 1, engaged_at: at, engaged_by: by };
         tx.conn
           .prepare(
             'update guardrail_state set kill_engaged = 1, engaged_at = ?, engaged_by = ?, mac = ? where id = 1',
@@ -190,11 +190,11 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
     async release(p) {
       if (!engaged) return { value: state(), changeSeq: deps.feed.head() };
       if (!deps.vault.unlocked()) throw new KodaError('vault.locked');
+      const values = { kill_engaged: 0, engaged_at: null, engaged_by: null };
       const ticket = await deps.covered.prepare([
-        { table: STATE_TABLE, key: STATE_KEY, op: 'update' },
+        { table: STATE_TABLE, key: STATE_KEY, op: 'update', values },
       ]);
       const changeSeq = deps.db.write((tx) => {
-        const values = { kill_engaged: 0, engaged_at: null, engaged_by: null };
         tx.conn
           .prepare(
             'update guardrail_state set kill_engaged = 0, engaged_at = null, engaged_by = null, mac = ? where id = 1',

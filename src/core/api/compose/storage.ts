@@ -78,8 +78,10 @@ export function buildStorage(
       },
     },
     restart: coreRestart(ports.host, k.logger),
-    // L02 §5.10, AC 41: providers resets imported credentials and lists custom endpoints.
-    sanitizers: [providersSanitizer(deps.providers)],
+    // L02 §5.10, AC 41: providers resets imported credentials and lists custom endpoints; M's
+    // `COVERED_ROWS` sanitizer resets covered rows and seals them (L03 §5.14 lifecycle) on an
+    // import and a foreign restore.
+    sanitizers: [providersSanitizer(deps.providers), deps.secrets.rowMac.sanitizer],
     // Wipe participants (L02 §5.11 steps 2–4, 6) and further import sanitizers arrive with their
     // owners (M3 runs and hooks, M5 MCP and integrations, M6 worktrees, M10 devices and hosts).
     ...overrides.storage,

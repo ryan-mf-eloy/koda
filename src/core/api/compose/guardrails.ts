@@ -6,6 +6,7 @@ import {
   expandDenyEntries,
   realpathAll,
   type CoveredRows,
+  type DenyPlatform,
   type GuardrailsPolicy,
   type PolicyEnvironment,
   type RunFactsSource,
@@ -14,33 +15,33 @@ import {
 } from '../../guardrails';
 import type { Secrets } from '../../secrets';
 import type { GuardrailsPolicyFacade } from '../routes/guardrails';
+import type { CoveredSigning } from './covered';
 import type { Kernel } from './types';
 
 /**
  * Step 6 of the M3 breakdown §2.5 (L09, package G): the policy module over the kernel, M's row
- * MAC (through `CoveredRows`, failing closed while M's methods are absent) and the run facts of
- * the runs, agents and conversations tables. Ports other packages have not landed yet take their
- * safe values: no tool is known to `explain`, the sandbox is required and inactive off Windows,
- * and the kill switch reads A's state once A wires it.
+ * MAC (`compose/covered.ts`) and the run facts of the runs, agents and conversations tables. The
+ * environment (A's kill switch, P's sandbox, M's integrity) and T's registry are injected by
+ * `compose.ts`, read late where their owner is composed after G.
  */
 
 const MODES: readonly EffectiveMode[] = ['plan', 'ask', 'auto-edit', 'full-access'];
 const asMode = (value: unknown, fallback: EffectiveMode): EffectiveMode =>
   MODES.includes(value as EffectiveMode) ? (value as EffectiveMode) : fallback;
 
-/** M's protocol (L03 §5.14). Any throw from the vault is a refusal: nothing unsigned applies. */
-export function coveredRowsOf(vault: Secrets['vault']): CoveredRows {
+/**
+ * M's protocol (L03 §5.14). Any throw from the vault is a refusal: nothing unsigned applies. G
+ * signs after writing the row; the canonical bytes are recomputed from the stored row and its
+ * `COVERED_ROWS` entry (`compose/covered.ts`), so G's own column list never diverges from M's.
+ */
+export function coveredRowsOf(vault: Secrets['vault'], signing: CoveredSigning): CoveredRows {
   return {
     unlocked: () => vault.state() === 'unlocked',
     prepare: (changes) => vault.prepareCovered(changes),
-    sign: (table, key, canonical, tx, ticket) => vault.rowMac(table, key, canonical, tx, ticket),
-    verify(table, key, canonical, mac) {
-      try {
-        return (vault.verifyRowMac(table, key, canonical, mac) as unknown) === true;
-      } catch {
-        return false;
-      }
-    },
+    sign: (table, key, _canonical, tx, ticket) => signing.signStored(tx, table, key, ticket),
+    verify: (table, key) => signing.verifyStored(table, key),
+    apply: (tx, ticket) => vault.applyCovered(tx, ticket),
+    revoke: (tx, table, key, by) => vault.revokeCovered(tx, table, key, by),
   };
 }
 
@@ -68,8 +69,15 @@ interface FactsRow {
 const AGENT_COLUMNS = `a.id AS agent_id, a.perm_mode, a.perm_send, a.perm_spend, a.perm_delete, a.perm_publish,
   a.output_dir, a.restrict_to_output_dir`;
 
-/** Run facts from the runs, agents and conversations tables (owners: S, L10, L06). */
-export function runFactsOverDb(k: Kernel): RunFactsSource {
+/**
+ * Run facts from the runs, agents and conversations tables (owners: S, L10, L06). `agentMacValid`
+ * is M's verification of the agent's `perm_mac` (L03 §5.14); an agent whose row does not verify
+ * is not trusted above `ask`.
+ */
+export function runFactsOverDb(
+  k: Kernel,
+  agentMacValid: (agentId: string) => boolean = () => false,
+): RunFactsSource {
   const extraDirs = (agentId: string) =>
     k.db.conn
       .prepare('SELECT path, access FROM agent_extra_dirs WHERE agent_id = ?')
@@ -90,8 +98,7 @@ export function runFactsOverDb(k: Kernel): RunFactsSource {
         : 'owner',
     conversationMode: asMode(row.run_mode ?? row.conversation_mode ?? row.perm_mode, 'ask'),
     agentMode: asMode(row.perm_mode, 'ask'),
-    // M verifies `perm_mac` (L03 §5.14); until it does, the agent's mode is not trusted above ask.
-    agentMacValid: false,
+    agentMacValid: agentMacValid(row.agent_id),
     delegationCap: null,
     originModeCap: null,
     runtime: row.runtime ?? 'native',
@@ -148,48 +155,55 @@ export function runFactsOverDb(k: Kernel): RunFactsSource {
   };
 }
 
-/** Until T's registry is wired, no tool is known (explain answers `tool.not_found`). */
-const NO_TOOLS: ToolClassesSource = { lookup: () => null };
-
-/** Until P and A land: the sandbox is required and inactive off Windows; nothing else caps. */
-const PENDING_ENVIRONMENT: PolicyEnvironment = {
-  killEngaged: () => false,
-  sandbox: () => ({
-    required: process.platform !== 'win32',
-    active: false,
-    allowUnsandboxed: false,
-  }),
-  integrityCapped: () => false,
-  storageFull: () => false,
-};
-
 const stringList = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
 
-export function buildGuardrails(k: Kernel, deps: { secrets: Secrets }) {
+const platformOf = (): DenyPlatform =>
+  process.platform === 'darwin' || process.platform === 'win32' ? process.platform : 'linux';
+
+/**
+ * G's built-in denylist plus `guardrails.denylistExtra` (L09 §5.9): the file tools' checks and
+ * P's sandbox profile read the same list (security rule 1, "the denylist applies … inside the
+ * sandbox profile").
+ */
+export function machineDenylist(k: Kernel): () => string[] {
   const home = homedir();
-  const platform =
-    process.platform === 'darwin' || process.platform === 'win32' ? process.platform : 'linux';
-  const builtIn = realpathAll(builtInDenylist(home, platform, k.config.dataDir));
+  const builtIn = realpathAll(builtInDenylist(home, platformOf(), k.config.dataDir));
+  return () => [
+    ...builtIn,
+    ...expandDenyEntries(stringList(k.settings.get('guardrails.denylistExtra')), home),
+  ];
+}
+
+export interface GuardrailsDeps {
+  secrets: Secrets;
+  signing: CoveredSigning;
+  denylist: () => string[];
+  /** Kill switch (A), sandbox (P) and integrity (M), each read late. */
+  env: PolicyEnvironment;
+  /** T's registry (`explain`, dynamic shell classes). */
+  tools: ToolClassesSource;
+}
+
+export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
+  const home = homedir();
+  const platform = platformOf();
   const policy: GuardrailsPolicy = createGuardrailsPolicy({
     db: k.db,
     feed: k.feed,
     events: k.events,
     clock: k.clock,
     ids: k.ids,
-    covered: coveredRowsOf(deps.secrets.vault),
+    covered: coveredRowsOf(deps.secrets.vault, deps.signing),
     machine: {
       home,
       caseInsensitive: platform !== 'linux',
-      denylist: () => [
-        ...builtIn,
-        ...expandDenyEntries(stringList(k.settings.get('guardrails.denylistExtra')), home),
-      ],
+      denylist: deps.denylist,
       vaultUnlocked: () => deps.secrets.vault.state() === 'unlocked',
     },
-    env: PENDING_ENVIRONMENT,
-    runs: runFactsOverDb(k),
-    tools: NO_TOOLS,
+    env: deps.env,
+    runs: runFactsOverDb(k, (agentId) => deps.signing.verifyStored('agents', agentId)),
+    tools: deps.tools,
     shellTarget: platform === 'win32' ? 'win32' : 'posix',
     auditRetentionDays: () => {
       const days = k.settings.get('guardrails.auditRetentionDays');

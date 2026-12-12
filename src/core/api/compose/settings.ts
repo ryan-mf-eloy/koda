@@ -6,6 +6,8 @@ import {
   createSettings,
   localBuildInfo,
   withFullName,
+  type ActiveRuns,
+  type SettingsCoveredWrites,
   type SettingsService,
 } from '../../settings';
 import { noHostBridge } from '../port-defaults';
@@ -20,6 +22,7 @@ export function buildSettings(
   k: Kernel,
   agents: Late<Agents>,
   engine: Late<ConversationsModule>,
+  m3: { covered: SettingsCoveredWrites; activeRuns: ActiveRuns } | undefined = undefined,
 ): SettingsService {
   const { ports, opened } = k;
   const platform = ports.runtime.platform;
@@ -51,8 +54,9 @@ export function buildSettings(
       openDm: (agentId) =>
         Promise.resolve({ id: engine.get().service.openDm(agentId).conversation.id }),
     },
-    // L06 runs arrive in M3: no run is ever active before then.
-    activeRuns: NO_ACTIVE_RUNS,
+    // L06 runs (M3, S) and M's covered `guardrails.*` rows (L09 §2.5).
+    activeRuns: m3?.activeRuns ?? NO_ACTIVE_RUNS,
+    ...(m3 ? { covered: m3.covered } : {}),
   });
   if (ports.hostBridge) {
     // L30 §5.10.1: the UI-phase settings are read from main and imported once (not in safe mode,

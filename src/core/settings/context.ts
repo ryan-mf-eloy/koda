@@ -8,6 +8,7 @@ import type {
   EmitEvent,
   HostCalls,
   SettingChange,
+  SettingsCoveredWrites,
 } from './ports';
 import type { ProfileStore } from './profile';
 import type { SettingsStore } from './store';
@@ -32,4 +33,6 @@ export interface SettingsContext {
   /** The machine's defaults environment; also creates the profile on the first boot. */
   base(): Promise<EnvBase>;
   listeners: Set<(change: SettingChange) => void>;
+  /** M's covered writes for `guardrails.*` (compose); absent in unit tests. */
+  covered?: SettingsCoveredWrites | undefined;
 }

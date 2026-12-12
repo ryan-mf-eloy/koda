@@ -18,6 +18,7 @@ import {
 } from './context';
 import { draftOwner } from './drafts';
 import { agentsRoot, pickOutputDir } from './folders';
+import { refuseWiderWhileLocked, signNewAgents } from './covered';
 import { defaultPermissions, insertAgent, type NewAgent } from './insert';
 import type { CallContext } from './ports';
 import { insertTemplate, valuesFromForm } from './templates';
@@ -82,6 +83,8 @@ export async function create(
   const local = call.principal === 'local-desktop';
   const root = await agentsRoot(ctx.folders);
   const template = input.saveAsTemplate ? valuesFromForm(form) : null;
+  const permissions = permissionsFor(ctx, form, local);
+  refuseWiderWhileLocked(ctx, permissions);
 
   const result = ctx.db.write((tx) => {
     // Under the write lock (the root was awaited): limits, the name index and other folders.
@@ -103,7 +106,7 @@ export async function create(
         outputDir,
         origin: form.templateId ? 'template' : 'created',
         originRef: form.templateId,
-        permissions: permissionsFor(ctx, form, local),
+        permissions,
       },
       call.principal,
     );
@@ -123,6 +126,7 @@ export async function create(
     return { id, outputDir, changeSeq: ctx.feed.head() };
   });
   ensureOutputDir(ctx, result.outputDir);
+  await signNewAgents(ctx, [result.id]);
   const row = ctx.store.get(result.id);
   if (!row) throw new KodaError('agent.not_found');
   return { value: agentOf(row, ctx.views), changeSeq: result.changeSeq };

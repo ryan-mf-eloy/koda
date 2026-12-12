@@ -41,13 +41,22 @@ export function createUnsandboxedTargets(deps: {
   covered: CoveredWriter;
   /** The change feed: `guardrails.state` subscribers re-read on the `guardrails` topic. */
   feed: Pick<ChangeFeed, 'append'>;
+  /**
+   * M's reader (L03 §5.14): the row as decisions see it — overlay narrowings applied, and every
+   * row narrowed to its default until the vault is unlocked and verified. Absent in unit tests.
+   */
+  effective?: (row: Row & { target_key: string }) => Row | null;
 }): UnsandboxedTargets {
-  const read = (target: TargetKey): Row | undefined =>
-    deps.db.conn
+  const read = (target: TargetKey): Row | undefined => {
+    const row = deps.db.conn
       .prepare(
-        'SELECT allow_unsandboxed, ack_at, ack_source FROM unsandboxed_targets WHERE target_key = ?',
+        `SELECT target_key, allow_unsandboxed, ack_at, ack_source FROM unsandboxed_targets
+          WHERE target_key = ?`,
       )
-      .get(target) as Row | undefined;
+      .get(target) as (Row & { target_key: string }) | undefined;
+    if (!row || !deps.effective) return row;
+    return deps.effective(row) ?? undefined;
+  };
 
   const get = (target: TargetKey): UnsandboxedTarget => {
     const row = read(target);

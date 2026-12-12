@@ -70,23 +70,33 @@ export function createEgressStore(ctx: StoreContext) {
   function valid(row: HostRow): boolean {
     if (row.source === 'default') return true;
     if (!covered.unlocked() || row.mac === 'unsigned') return false;
+    // The covered key is the row id (`COVERED_ROWS` entry `egress_hosts`, key `id`).
     return covered.verify(
       'egress_hosts',
-      egressKey(row.host, row.scope, row.scope_id),
+      String(row.id),
       canonicalBytes(EGRESS_COLUMNS, row),
       row.mac,
     );
   }
 
-  function sign(tx: WriteTx, row: Omit<HostRow, 'id' | 'mac' | 'created_at'>, ticket: unknown) {
-    const key = egressKey(row.host, row.scope, row.scope_id);
+  function sign(
+    tx: WriteTx,
+    id: number,
+    row: Omit<HostRow, 'id' | 'mac' | 'created_at'>,
+    ticket: unknown,
+  ) {
+    const key = String(id);
     const mac = covered.sign('egress_hosts', key, canonicalBytes(EGRESS_COLUMNS, row), tx, ticket);
-    tx.conn
-      .prepare(
-        "UPDATE egress_hosts SET mac = ? WHERE host = ? AND scope = ? AND IFNULL(scope_id, '') = ?",
-      )
-      .run(mac, row.host, row.scope, row.scope_id ?? '');
+    tx.conn.prepare('UPDATE egress_hosts SET mac = ? WHERE id = ?').run(mac, id);
   }
+
+  const idOf = (host: string, scope: Scope, scopeId: string | null) =>
+    db.conn
+      .prepare(
+        "SELECT id FROM egress_hosts WHERE host = ? AND scope = ? AND IFNULL(scope_id, '') = ?",
+      )
+      .pluck()
+      .get(host, scope, scopeId ?? '') as number | undefined;
 
   return {
     list(filter: {
@@ -122,22 +132,39 @@ export function createEgressStore(ctx: StoreContext) {
         source: 'user' as const,
       };
       const key = egressKey(host, input.scope, scopeId);
+      // The row id is the covered key: an existing row keeps its id, a new one takes the next id
+      // (covered writes are serialised by the protocol's mutex, so it is still free in the write).
+      const existing = idOf(host, input.scope, scopeId);
+      const id =
+        existing ??
+        (db.conn
+          .prepare('SELECT coalesce(max(id), 0) + 1 FROM egress_hosts')
+          .pluck()
+          .get() as number);
       const ticket = await covered.prepare([
-        { table: 'egress_hosts', key, op: 'insert', values: row },
+        {
+          table: 'egress_hosts',
+          key: String(id),
+          op: existing === undefined ? 'insert' : 'update',
+          values: row,
+        },
       ]);
       return db.write((tx) => {
+        if (idOf(host, input.scope, scopeId) !== existing) {
+          throw new KodaError('db.conflict', { detail: 'egress host changed' });
+        }
         const { n } = tx.conn
           .prepare("SELECT count(*) AS n FROM egress_hosts WHERE source = 'user'")
           .get() as { n: number };
         if (n >= MAX_USER_HOSTS) throw new KodaError('egress.limit_reached');
         tx.conn
           .prepare(
-            `INSERT INTO egress_hosts (host, class, scope, scope_id, source, created_at)
-             VALUES (@host, @class, @scope, @scope_id, 'user', @at)
+            `INSERT INTO egress_hosts (id, host, class, scope, scope_id, source, created_at)
+             VALUES (@id, @host, @class, @scope, @scope_id, 'user', @at)
              ON CONFLICT (host, scope, IFNULL(scope_id, '')) DO UPDATE SET class = @class, source = 'user'`,
           )
-          .run({ ...row, at: clock.now() });
-        sign(tx, row, ticket);
+          .run({ ...row, id, at: clock.now() });
+        sign(tx, id, row, ticket);
         return {
           value: { ok: true as const },
           changeSeq: ctx.feed.append(tx, [guardrailsChange(key)]),
@@ -145,10 +172,23 @@ export function createEgressStore(ctx: StoreContext) {
       });
     },
 
-    /** Removing narrows: allowed while locked (a deleted row grants nothing). */
-    remove(input: EgressInput, _by: Principal): CommandResult<{ ok: true }> {
+    /**
+     * Removing narrows: allowed while locked (a deleted row grants nothing). Unlocked, the delete
+     * goes through the covered-write protocol; locked, it is recorded as a revocation in the
+     * overlay in the same transaction, so the next load reads it as an expected delete (§5.14).
+     */
+    async remove(input: EgressInput, by: Principal): Promise<CommandResult<{ ok: true }>> {
       const { host, scopeId } = normaliseHost(input);
+      const id = idOf(host, input.scope, scopeId);
+      const ticket =
+        id !== undefined && covered.unlocked()
+          ? await covered.prepare([{ table: 'egress_hosts', key: String(id), op: 'delete' }])
+          : undefined;
       return db.write((tx) => {
+        if (id !== undefined) {
+          if (ticket !== undefined) covered.apply(tx, ticket);
+          else covered.revoke(tx, 'egress_hosts', String(id), by);
+        }
         tx.conn
           .prepare(
             "DELETE FROM egress_hosts WHERE host = ? AND scope = ? AND IFNULL(scope_id, '') = ?",

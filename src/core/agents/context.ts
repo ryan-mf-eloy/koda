@@ -5,6 +5,7 @@ import { KodaError, type Clock, type IdGenerator, type Logger } from '../kernel'
 import type { FolderDeps } from './folders';
 import type {
   AgentConversations,
+  AgentCoveredWrites,
   AgentFs,
   AgentSettings,
   FolderTrust,
@@ -35,6 +36,8 @@ export interface AgentsContext {
   grants: IntegrationGrants;
   settings: AgentSettings;
   fs: AgentFs;
+  /** M's covered writes (compose); absent in unit tests (rows stay `unsigned`). */
+  covered?: AgentCoveredWrites | undefined;
 }
 
 /** Appends a catalogued, persisted domain event (L18 §2.6) inside `tx`. */
