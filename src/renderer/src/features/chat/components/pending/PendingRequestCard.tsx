@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { AgentAvatar } from '@/design-system/mascots';
 import { fadeUp, useVariants } from '@/design-system/motion';
 import { Button, IconButton } from '@/design-system/primitives';
+import { approvalFacts } from '@/shared/lib/approval-facts';
 import { useAnswerEntries } from '@/shared/lib/deferred-answers';
 import { useReducedMotion } from '@/shared/preferences';
 import { formatDuration } from '@/shared/lib/format';
@@ -181,7 +182,9 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
             <DecisionBlock
               block={current.block}
               onAnswer={decide}
-              expiresAt={() => current.approval?.expiresAt}
+              expiresAt={() =>
+                current.approval?.expiresAt ?? approvalFacts(current.block.id)?.expiresAt
+              }
               compact
             />
           ) : (
@@ -190,6 +193,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
               onSubmit={submit}
               undoable={canUndo(current.block.id)}
               unavailable={!canAnswer(current.block.id)}
+              expiresAt={() => approvalFacts(current.block.id)?.expiresAt}
               compact
             />
           )}

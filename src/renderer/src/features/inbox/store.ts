@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { InboxItem } from '@/domain';
 import { readQuery, runCommand, type ApprovalAnswer } from '@/services';
 import { approvalFacts, rememberApprovals } from '@/shared/lib/approval-facts';
-import { holdAnswer, undoHeldAnswer } from '@/shared/lib/deferred-answers';
+import { holdAnswer, isUnloading, undoHeldAnswer } from '@/shared/lib/deferred-answers';
 import { matchesFilter, setRead, type InboxFilter } from './lib/inbox-logic';
 
 export type DecisionChoice = 'approve' | 'deny';
@@ -114,8 +114,11 @@ export const useInboxStore = create<InboxState>()((set) => ({
       id,
       { choice },
       async () => {
-        const answer = answerFor(choice, await optionsOf(apr));
-        return runCommand('approvals.answer', { approvalId: apr, answer }).then(
+        const leaving = isUnloading() ? { immediate: true } : undefined;
+        // Known options leave no awaited hop before the send (the page may be unloading).
+        const options = approvalFacts(apr)?.options ?? (await optionsOf(apr));
+        const answer = answerFor(choice, options);
+        return runCommand('approvals.answer', { approvalId: apr, answer }, leaving).then(
           () => true,
           putBack,
         );

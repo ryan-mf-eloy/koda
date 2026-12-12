@@ -87,6 +87,17 @@ function setEntry(key: string, entry: AnswerEntry | undefined) {
   });
 }
 
+let unloading = false;
+
+/**
+ * True while the page is leaving and held answers are being sent: a sender passes this on so its
+ * command is posted at once (no queue behind other commands, no awaited hop before the message
+ * leaves), because the page may be destroyed right after the event handlers return.
+ */
+export function isUnloading(): boolean {
+  return unloading;
+}
+
 /** Sends one held answer now: `sending` until the Core takes or refuses it. */
 async function commit(key: string): Promise<void> {
   const held = commits.get(key);
@@ -94,21 +105,32 @@ async function commit(key: string): Promise<void> {
   if (!held || !entry) return;
   window.clearTimeout(held.timer);
   commits.delete(key);
-  setEntry(key, { ...entry, phase: 'sending' });
+  const sending: AnswerEntry = { ...entry, phase: 'sending' };
+  setEntry(key, sending);
   let accepted = false;
   try {
     accepted = await held.run();
-  } finally {
-    // Refused (answered elsewhere, expired…): the request is back as the Core has it.
-    setEntry(key, accepted ? { ...entry, phase: 'sent' } : undefined);
+  } catch {
+    // A send that threw is a send the Core did not take: the person is told below, never silently.
+    accepted = false;
   }
+  // The answer was given again while this one was on its way: that one owns the entry now.
+  if (useDeferred.getState().entries[key] !== sending) return;
+  if (accepted) {
+    setEntry(key, { ...entry, phase: 'sent' });
+    return;
+  }
+  // Refused (answered elsewhere, expired…) or failed: the request is back as the Core has it, and
+  // the person is told their answer did not go out.
+  setEntry(key, undefined);
+  dropSink?.(key);
 }
 
 /** The page is going away: send what waits, now (best effort, never drop). */
 function guard() {
   if (guarded || typeof window === 'undefined') return;
   guarded = true;
-  const leave = () => void flushHeldAnswers();
+  const leave = () => void flushHeldAnswers(true);
   window.addEventListener('pagehide', leave);
   window.addEventListener('beforeunload', leave);
 }
@@ -163,8 +185,17 @@ export function forgetSentAnswer(key: string): boolean {
 }
 
 /** Sends every held answer now (navigation, another message, the window unloading). */
-export async function flushHeldAnswers(): Promise<void> {
-  await Promise.all([...commits.keys()].map((key) => commit(key)));
+export async function flushHeldAnswers(leaving = false): Promise<void> {
+  // Every `send` is called synchronously from here (each `commit` runs up to its `run()` call
+  // before its first await), so with `leaving` set the messages are posted within this task.
+  unloading = leaving;
+  let pending: Promise<void>[];
+  try {
+    pending = [...commits.keys()].map((key) => commit(key));
+  } finally {
+    unloading = false;
+  }
+  await Promise.all(pending);
 }
 
 /** The answer state of a request, or undefined when nothing was answered through the screen. */

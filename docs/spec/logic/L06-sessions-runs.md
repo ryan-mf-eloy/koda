@@ -1031,7 +1031,15 @@ answer is never dropped _silently_: if the Core resolves the request meanwhile a
 answered, the run was stopped, the kill switch fired), the held answer is not sent (the Core would
 refuse it), the real state is shown and the person is told with a notice ("this request was closed
 before your answer went out"). If a held answer is sent and the Core refuses it (the approval
-expired between send and receipt), the command's own error shows. Held answers live in memory only:
+expired between send and receipt), the command's own error shows, and so does the same notice (a send
+that is refused or throws never vanishes silently; an answer given again while the first is on its
+way owns the entry, the first result is ignored). The window clamp applies to every answerable block
+that has an expiry: `apr_` approvals and `ask_user` / `request_decision` inputs (`frm_` / `dec_`,
+L08 §2.5; attended 24 h, unattended 30 min). When the window unloads (`pagehide`, `beforeunload`) the
+held answers are posted in that same task: the command skips the entity queue and has no awaited
+hop before the message leaves (`runCommand` option `immediate`). If the window is destroyed before
+the Core answers, nothing is lost silently: the Core either took the answer, or the request stays
+pending and the open window shows it again. Held answers live in memory only:
 a renderer crash or a Core restart inside the window loses the click and the request is still
 pending when the app returns; sent answers are forgotten once the request shows as resolved. A
 Secure Form (`sfm_`), a form with a secret field and the kill switch are never held: a secret is not

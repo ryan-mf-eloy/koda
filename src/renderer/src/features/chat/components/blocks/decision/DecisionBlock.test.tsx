@@ -126,6 +126,15 @@ describe('DecisionBlock', () => {
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('merge');
   });
 
+  it('sends at once when a request_decision (dec_) expires within the margin', async () => {
+    vi.useFakeTimers();
+    const onAnswer = vi.fn().mockResolvedValue(true);
+    renderDecision({ onAnswer, expiresAt: () => new Date(Date.now() + 2_000).toISOString() });
+    fireEvent.click(screen.getByRole('button', { name: /Merge now/ }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('merge');
+  });
+
   it('drops the held answer when the Core resolved the request meanwhile (expired, other window)', async () => {
     vi.useFakeTimers();
     const onAnswer = vi.fn().mockResolvedValue(true);

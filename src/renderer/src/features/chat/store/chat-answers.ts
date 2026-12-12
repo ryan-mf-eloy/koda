@@ -1,6 +1,6 @@
 import { errorCode, runCommand, type ApprovalAnswer } from '@/services';
 import { approvalFacts } from '@/shared/lib/approval-facts';
-import { answerEntry, holdAnswer } from '@/shared/lib/deferred-answers';
+import { answerEntry, holdAnswer, isUnloading } from '@/shared/lib/deferred-answers';
 
 /**
  * Each answerable block carries one id and exactly one command answers it (L06 §5.11.1): an
@@ -34,6 +34,9 @@ export const canUndo = (id: string) => {
   return kind === 'approval' || kind === 'decision' || kind === 'form';
 };
 
+/** Options of an answer's command: posted at once while the page is leaving. */
+const leaving = () => (isUnloading() ? { immediate: true } : undefined);
+
 async function settle(call: () => Promise<unknown>): Promise<boolean> {
   try {
     await call();
@@ -50,14 +53,15 @@ export function answerDecision(id: string, optionId: string): Promise<boolean> {
   switch (requestKind(id)) {
     case 'approval':
       return settle(() =>
-        runCommand('approvals.answer', {
-          approvalId: id as `apr_${string}`,
-          answer: optionId as ApprovalAnswer,
-        }),
+        runCommand(
+          'approvals.answer',
+          { approvalId: id as `apr_${string}`, answer: optionId as ApprovalAnswer },
+          leaving(),
+        ),
       );
     case 'decision':
       return settle(() =>
-        runCommand('toolInputs.answer', { requestId: id as `dec_${string}`, optionId }),
+        runCommand('toolInputs.answer', { requestId: id as `dec_${string}`, optionId }, leaving()),
       );
     default:
       return Promise.resolve(false);
@@ -80,7 +84,7 @@ export function submitForm(id: string, values: AnswerValues): Promise<boolean> {
   switch (requestKind(id)) {
     case 'form':
       return settle(() =>
-        runCommand('toolInputs.answer', { requestId: id as `frm_${string}`, values }),
+        runCommand('toolInputs.answer', { requestId: id as `frm_${string}`, values }, leaving()),
       );
     case 'secure-form': {
       const secrets: Record<string, string> = {};

@@ -81,6 +81,7 @@ export function BlockRenderer({ block, context, onChange }: BlockRendererProps) 
           onSubmit={answers && ((values) => answers.submit(block.id, values))}
           undoable={answers ? answers.undoable(block.id) : false}
           unavailable={answers ? !answers.canAnswer(block.id) : false}
+          expiresAt={answers?.expiresAt && (() => answers.expiresAt?.(block.id))}
         />
       );
     case 'task':
