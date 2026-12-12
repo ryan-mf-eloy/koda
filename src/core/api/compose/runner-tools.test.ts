@@ -580,7 +580,9 @@ describe(
       await expect.poll(() => h.status(runId), POLL).toBe('cancelled');
       h.clock.advance(3_000);
       await expect.poll(() => alive(pid), { timeout: 5_000 }).toBe(false);
-      // The call concludes once its process is gone (adv-m3 tools #10).
+      // The call concludes once its process is gone, at the latest when the 5 s abort grace ends
+      // (adv-m3 tools #10).
+      h.clock.advance(5_000);
       await expect.poll(() => callRows(h, runId, 'shell')[0]?.status, POLL).toBe('cancelled');
     });
 
