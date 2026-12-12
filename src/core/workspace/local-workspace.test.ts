@@ -70,6 +70,22 @@ function localFixture(): WorkspaceFixture {
 
 workspaceContract('LocalWorkspace', localFixture);
 
+describe('rootsGuard (L09 §5.9 step 3)', () => {
+  it('compares components, folds case where asked and denies the Win32 spelling of a name', () => {
+    const guard = rootsGuard({
+      readRoots: [],
+      writeRoots: ['C:\\Users\\ada\\Koda'],
+      denylist: ['C:/Users/ada/.ssh', 'C:/Users/ada/.vault-token'],
+      caseInsensitive: true,
+    });
+    expect(guard('c:\\users\\ADA\\koda\\a.txt', 'write')).toBe('ok');
+    expect(guard('C:\\Users\\ada\\Kodax\\a.txt', 'write')).toBe('outside_scope');
+    expect(guard('C:\\Users\\ada\\.SSH\\id', 'read')).toBe('denylisted_path');
+    expect(guard('C:\\Users\\ada\\.ssh.\\id', 'read')).toBe('denylisted_path');
+    expect(guard('C:\\Users\\ada\\.vault-token. ', 'write')).toBe('denylisted_path');
+  });
+});
+
 describe('LocalWorkspace helpers', () => {
   it('parses /proc/net/tcp listeners only', () => {
     const text =
