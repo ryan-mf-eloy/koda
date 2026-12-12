@@ -2,6 +2,7 @@ import { Buffer } from 'node:buffer';
 import type { BridgeParams, BridgeResult, CoreToMainMethod } from '@koda/contracts/host-bridge';
 import { KodaError } from '@koda/contracts/errors';
 import { isOpenableExternalUrl } from '@koda/contracts/security/external-url';
+import { createVaultAnchorHandlers, type AnchorKeychain } from './bridge/vault-anchor';
 import type { MainClock } from './crash-history';
 import type { MainStrings } from './strings';
 
@@ -50,6 +51,8 @@ export function createBridgeHandlers(deps: {
   host: HostApi;
   clock: MainClock;
   strings: MainStrings;
+  /** macOS only, with the `koda-keychain` addon loaded (L03 §5.14). */
+  anchorKeychain?: AnchorKeychain;
 }): (method: CoreToMainMethod, params: unknown) => Promise<unknown> {
   const { host, strings } = deps;
   const title = (key: string | undefined) => (key ? strings.t(key) : undefined);
@@ -134,12 +137,11 @@ export function createBridgeHandlers(deps: {
     'loginItem.remove': () => Promise.resolve(host.removeLoginItem()),
     // Wake entries arrive with L18 (M3+): Koda has created none, so none are removed.
     'power.cancelAllWakes': () => Promise.resolve({ ok: true, removed: 0 }),
-    // M3 freeze: declared in the contract, built by their packages (M: the Keychain anchor on
-    // macOS; L: app metrics; A: tray and the kill-switch shortcut). Until then the anchor is
-    // `unsupported` (the Core keeps it in kernel_meta, L03 §5.14) and the rest refuse honestly.
-    'vault.anchorRead': () => Promise.resolve({ unsupported: true as const }),
-    'vault.anchorWrite': () => Promise.resolve({ unsupported: true as const }),
-    'vault.anchorDelete': () => Promise.resolve({ unsupported: true as const }),
+    // L03 §5.14: the Keychain anchor on macOS when the `koda-keychain` addon is given (it does
+    // not exist yet, m3-verify); otherwise `unsupported` and the Core keeps it in kernel_meta.
+    ...createVaultAnchorHandlers(deps.anchorKeychain),
+    // M3 freeze: declared in the contract, built by their packages (L: app metrics; A: tray and
+    // the kill-switch shortcut). Until then they refuse honestly.
     'os.appMetrics': () => notYet('os.appMetrics'),
     'os.globalShortcut.register': () => notYet('os.globalShortcut.register'),
     'os.globalShortcut.unregister': () => notYet('os.globalShortcut.unregister'),
