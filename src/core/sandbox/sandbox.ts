@@ -6,6 +6,7 @@ import { KodaError, type Logger } from '../kernel';
 import type { Confiner, ProbeRunner } from '../processes';
 import type { Sandbox, SandboxBackend, SandboxProfile, SandboxReason } from './ports';
 import { guardGitRedirects } from './git-guard';
+import { libraryDirs } from './srt-adapter';
 import { guardNestedInstructions, nestedInstructionPaths } from './instruction-guard';
 import { buildFsConfig, cacheEnv, type ProfileContext } from './profile';
 import { probeSandbox, type ProbeOutcome } from './status';
@@ -99,10 +100,12 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
         kind: lstatKind,
         denyAbsent: deps.platform === 'darwin',
         nestedInstructions: nestedInstructionPaths,
-        libraryPaths:
-          deps.platform === 'linux'
+        libraryPaths: [
+          ...libraryDirs(),
+          ...(deps.platform === 'linux'
             ? [join(tmpdir(), 'claude-http-*.sock'), join(tmpdir(), 'claude-socks-*.sock')]
-            : [],
+            : []),
+        ],
       });
       if (profile.cacheDir) prepareCache(profile.cacheDir, deps.context().home);
       let wrapped: string;

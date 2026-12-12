@@ -304,4 +304,15 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
     // Only the profile's own roots show through the temp root; nothing of other runs.
     expect(out.out).not.toMatch(/claude-0|koda-m3-|other-run/);
   }, 60_000);
+
+  it('the library still confines when it is installed under the denied home (a dev checkout, an AppImage)', async (ctx) => {
+    if (!active) ctx.skip();
+    const saved = home;
+    home = process.cwd();
+    try {
+      expect(await run('echo confined', null)).toEqual({ code: 0, out: 'confined\n' });
+    } finally {
+      home = saved;
+    }
+  }, 60_000);
 });
