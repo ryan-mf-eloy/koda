@@ -206,7 +206,9 @@ for approvals (`apr_` ids, including "Did this happen?"), and `secrets.submitReq
 | `shellJobs.output` | `{ jobId, after: byteOffset }` | chunks `{ offset, text }`, then `{ exited, exitCode }` | remote-allowed |
 
 Live output of a foreground shell call travels on `sessions.events` (L06) as ephemeral
-`tool.output` deltas, coalesced every 50 ms; only the final preview and blob are persisted.
+`tool.output` deltas, coalesced every 50 ms; only the final preview and blob are persisted. The item
+is `{ kind: 'tool.output', sessionId, runId, stepId, offset, text }` (L06 §3.3), published to the
+session's conversation stream only.
 
 **Streaming redaction** (core6#11). Every `tool.output` delta, every write to a shell job's ring
 file (§2.3 `output_path`) and every `shellJobs.output` chunk passes through

@@ -13,6 +13,9 @@ import type { EngineCtx } from '../runs/context';
 
 export type ModelStepStatus = 'done' | 'failed' | 'cancelled';
 
+/** `tool.output` text per stream item (the contract's cap). */
+const MAX_OUTPUT_ITEM = 65_536;
+
 function insertStep(
   ctx: EngineCtx,
   tx: WriteTx,
@@ -125,6 +128,17 @@ export function toolSessionLog(
   ctx: EngineCtx,
   messageOf: (runId: string) => string | null,
 ): ToolSessionLog {
+  const session = ctx.db.conn.prepare('select conversation_id from sessions where id = ?');
+  const runOf = ctx.db.conn.prepare('select run_id from steps where id = ?').pluck();
+  /** Characters of live output sent per call (bounded: oldest calls dropped). */
+  const offsets = new Map<string, number>();
+  const trim = () => {
+    while (offsets.size > 1_024) {
+      const oldest = offsets.keys().next();
+      if (oldest.done) break;
+      offsets.delete(oldest.value);
+    }
+  };
   return {
     openToolStep(tx, step) {
       insertStep(ctx, tx, { ...step, kind: 'tool', messageId: messageOf(step.runId) });
@@ -152,7 +166,28 @@ export function toolSessionLog(
         payload: event.payload,
       });
     },
-    // `sessions.events` has no `tool.output` item in contract 0.4: live output is not streamed.
-    publishOutput: () => undefined,
+    // L08 §3.4: live output (already redacted and coalesced by the pipeline) on the session's
+    // conversation stream; never persisted.
+    publishOutput(sessionId, stepId, text) {
+      if (text === '') return;
+      const row = session.get(sessionId) as { conversation_id: string } | undefined;
+      const runId = runOf.get(stepId) as string | undefined;
+      if (!row || runId === undefined || !isId('ses', sessionId) || !isId('stp', stepId)) return;
+      if (!isId('run', runId)) return;
+      const offset = offsets.get(stepId) ?? 0;
+      offsets.set(stepId, offset + text.length);
+      trim();
+      for (let at = 0; at < text.length; at += MAX_OUTPUT_ITEM) {
+        const piece = text.slice(at, at + MAX_OUTPUT_ITEM);
+        ctx.hub.publish(row.conversation_id, {
+          kind: 'tool.output',
+          sessionId,
+          runId,
+          stepId,
+          offset: offset + at,
+          text: piece,
+        });
+      }
+    },
   };
 }

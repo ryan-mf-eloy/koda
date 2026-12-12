@@ -365,14 +365,20 @@ owners' definitions. The message key of each code is
 
 ### 3.3 Streams
 
-| Name              | Input                                            | Items                                                                                                              | Principal      |
-| ----------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | -------------- |
-| `sessions.events` | `{ conversationId, after?: { sessionId, seq } }` | `event` (persisted, with `seq`), `delta`, `live.snapshot`, `session.switched`, plus L01's `lagged` and `heartbeat` | remote-allowed |
+| Name              | Input                                            | Items                                                                                                                             | Principal      |
+| ----------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `sessions.events` | `{ conversationId, after?: { sessionId, seq } }` | `event` (persisted, with `seq`), `delta`, `tool.output`, `live.snapshot`, `session.switched`, plus L01's `lagged` and `heartbeat` | remote-allowed |
 
 `agents.live` (mood, activity, `workingCount`) is owned by L10 §3.3 and computed from L06's run
 facts (§5.14).
 
 Delta item: `{ kind: 'delta', messageId, blockIndex, channel: 'text' \| 'reasoning' \| 'tool_args', offset, text, afterSeq }`.
+
+Tool output item (L08 §3.4; added in 0.4.0 by M3 N2): `{ kind: 'tool.output', sessionId, runId,
+stepId, offset, text }` — a running call's live output, already redacted and coalesced; `offset` counts
+the characters of that call's output sent before it. Live only: it is never persisted, never replayed
+and not part of `live.snapshot`; a client that missed some reads the final result from
+`tool.finished` / `toolCalls.get`.
 `offset` is the character offset in that block where `text` starts. §5.2 defines replay.
 
 ### 3.4 Event catalogue (`session_events.type`)

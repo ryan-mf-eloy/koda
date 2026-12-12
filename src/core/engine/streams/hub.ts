@@ -14,7 +14,10 @@ export const COALESCE_MS = 16;
 export const MAX_ITEMS_PER_FRAME = 500;
 
 /** Items the hub carries live (`live.snapshot`, `lagged`, `heartbeat`, `resync` are per stream). */
-export type LiveItem = Extract<SessionStreamItem, { kind: 'event' | 'delta' | 'session.switched' }>;
+export type LiveItem = Extract<
+  SessionStreamItem,
+  { kind: 'event' | 'delta' | 'tool.output' | 'session.switched' }
+>;
 
 export interface OpenBlock {
   messageId: Id<'msg'>;

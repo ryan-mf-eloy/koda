@@ -241,6 +241,27 @@ describe('mock Core simulator: approvals and the kill switch (L09)', () => {
     expect((await mock.client.needsYou.count({})).count).toBe(0);
   });
 
+  it('a shell call streams an ephemeral tool.output item (L08 §3.4)', async () => {
+    const mock = core();
+    const items = await collect<SessionStreamItem>(
+      (signal) => mock.client.sessions.events({ conversationId: dm }, { signal }),
+      30_000,
+      async () => {
+        await send(mock, 'fixture:shellCall');
+        await vi.advanceTimersByTimeAsync(10_000);
+        const [approval] = (await mock.client.approvals.list({ state: 'pending' })).items;
+        if (approval)
+          await mock.client.approvals.answer({
+            approvalId: approval.id,
+            answer: 'allow-once',
+            idempotencyKey: key(),
+          });
+      },
+    );
+    const output = items.find((item) => item.kind === 'tool.output');
+    expect(output?.kind === 'tool.output' ? output.text : '').toBe('$ echo hi\n');
+  });
+
   it('the kill switch parks the open run and refuses new sends until released', async () => {
     const mock = core();
     const sent = await send(mock, 'fixture:longReply');

@@ -66,7 +66,7 @@ describe('M3 entities (m3-work-breakdown §2.1)', () => {
     expect(HOLD_REASONS).toContain('home');
   });
 
-  it('gives every session event type a payload schema and streams the seven item kinds', () => {
+  it('gives every session event type a payload schema and streams the eight item kinds', () => {
     expect(SESSION_EVENT_TYPES.length).toBe(Object.keys(SESSION_EVENT_PAYLOADS).length);
     const kinds = SessionStreamItemSchema.options.map((o) => o.shape.kind.value);
     expect(kinds.sort()).toEqual(
@@ -78,6 +78,7 @@ describe('M3 entities (m3-work-breakdown §2.1)', () => {
         'live.snapshot',
         'resync',
         'session.switched',
+        'tool.output',
       ].sort(),
     );
     const delta = SessionStreamItemSchema.parse({
@@ -90,6 +91,15 @@ describe('M3 entities (m3-work-breakdown §2.1)', () => {
       afterSeq: 3,
     });
     expect(delta.kind).toBe('delta');
+    const output = SessionStreamItemSchema.safeParse({
+      kind: 'tool.output',
+      sessionId: SES,
+      runId: 'run_01JM0CK0000000000000000004',
+      stepId: 'stp_01JM0CK0000000000000000005',
+      offset: 0,
+      text: 'building…\n',
+    });
+    expect(output.success).toBe(true);
     expect(
       SessionStreamItemSchema.safeParse({ kind: 'lagged', resumeAfter: { sessionId: SES, seq: 2 } })
         .success,

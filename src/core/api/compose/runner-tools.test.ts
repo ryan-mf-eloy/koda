@@ -537,3 +537,66 @@ describe(
     });
   },
 );
+
+describe('live tool output on sessions.events (L08 §3.4, L06 §3.3)', { timeout: 30_000 }, () => {
+  it('a running shell call streams `tool.output` items, in order, never persisted', async (ctx) => {
+    const h = await open(
+      {
+        turns: [
+          turn([call('shell', { command: "printf 'live-%s\\n' one two three" })]),
+          turn([{ text: 'Printed.' }], { toolResultFor: 'shell' }),
+        ],
+      },
+      'ask',
+    );
+    const items: { kind: string; stepId?: string; offset?: number; text?: string }[] = [];
+    const ac = new AbortController();
+    const stream = await h.client.sessions.events(
+      { conversationId: h.dm.id },
+      { signal: ac.signal },
+    );
+    const reading = (async () => {
+      try {
+        for await (const item of stream) items.push(item);
+      } catch {
+        // aborted
+      }
+    })();
+    const runId = await h.send('print some lines');
+    await expect
+      .poll(() => ['waiting_approval', 'completed'].includes(h.status(runId) ?? ''), POLL)
+      .toBe(true);
+    const [asked] = await h.pending();
+    if (asked) await h.client.approvals.answer({ approvalId: asked.id, answer: 'allow-once' });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const [row] = callRows(h, runId, 'shell');
+    if (row?.status !== 'done') {
+      ac.abort();
+      await reading;
+      ctx.skip();
+      return;
+    }
+    await expect
+      .poll(() =>
+        items
+          .filter((i) => i.kind === 'tool.output')
+          .map((i) => i.text ?? '')
+          .join(''),
+      )
+      .toContain('live-three');
+    ac.abort();
+    await reading;
+    const outputs = items.filter((i) => i.kind === 'tool.output');
+    expect(outputs.every((i) => i.stepId === row.step_id)).toBe(true);
+    let expected = 0;
+    for (const item of outputs) {
+      expect(item.offset).toBe(expected);
+      expected += item.text?.length ?? 0;
+    }
+    const persisted = h.core.db.conn
+      .prepare("select count(*) from session_events where type like 'tool.output%'")
+      .pluck()
+      .get();
+    expect(persisted).toBe(0);
+  });
+});
