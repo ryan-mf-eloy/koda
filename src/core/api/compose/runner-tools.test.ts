@@ -772,15 +772,30 @@ describe('ledger estimates of a cut stream (L21 §5.8)', { timeout: 30_000 }, ()
       },
       'ask',
     );
+    // Watch the live stream for the first text delta, then stop: the call is cut mid-stream.
+    const ac = new AbortController();
+    const stream = await h.client.sessions.events(
+      { conversationId: h.dm.id },
+      { signal: ac.signal },
+    );
+    let deltas = 0;
+    const reading = (async () => {
+      try {
+        for await (const item of stream) if (item.kind === 'delta') deltas += 1;
+      } catch {
+        // aborted
+      }
+    })();
     const runId = await h.send('answer slowly');
-    const streamed = () =>
-      (h.core.db.conn
-        .prepare("select count(*) from steps where run_id = ? and kind = 'model'")
-        .pluck()
-        .get(runId) as number) > 0;
-    await expect.poll(streamed, POLL).toBe(true);
-    // Let the first item stream before the stop cuts the call.
-    await new Promise((r) => setTimeout(r, 200));
+    // Deltas are coalesced on the Core clock (16 ms frames): move it a frame per poll.
+    await expect
+      .poll(() => {
+        h.clock.advance(20);
+        return deltas;
+      }, POLL)
+      .toBeGreaterThan(0);
+    ac.abort();
+    await reading;
     await h.client.runs.stop({ runId });
     await expect.poll(() => h.status(runId), POLL).toBe('cancelled');
     const row = () =>
