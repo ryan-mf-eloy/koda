@@ -22,6 +22,7 @@ import { conclude, markUnknown, type ConcludeDeps } from './conclude';
 import { executeCall } from './execute';
 import { prepareCall, type PreparedCall } from './prepare';
 import { recordDecision, recordFailed } from './record';
+import { touchLoaded } from '../meta/tool-search';
 import { recoverInterrupted, resolveUnknown, type Resolution } from './resolve';
 import { runStep } from './step';
 
@@ -108,6 +109,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       : deps.db.write.bind(deps.db);
     write((tx) => {
       setStatus(deps.log, tx, call.stepId, 'running', deps.clock.now());
+      touchLoaded(tx, call.sessionId, prepared.spec.name, deps.clock.now());
       event(deps.log, tx, call, 'tool.started', {
         stepId: call.stepId,
         runId: call.runId,

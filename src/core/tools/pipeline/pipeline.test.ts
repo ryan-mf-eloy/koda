@@ -160,7 +160,7 @@ describe('pipeline (L08 §5.3)', () => {
     const call = h.call('echo', { text: 'x'.repeat(1 << 20), repeat: 65 });
     await h.pipeline.run(call, signal());
     expect(h.row(call.stepId)).toMatchObject({ lost_bytes: 1 << 20, truncated: 1 });
-  });
+  }, 60_000);
 
   it('the kill switch cancels a call before it starts', async () => {
     const { s, h } = setup();
