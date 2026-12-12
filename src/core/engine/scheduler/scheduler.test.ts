@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
-import { engineHarness, type EngineHarness } from '../runs/testing';
+import { PRV_A, PRV_B, engineHarness, type EngineHarness } from '../runs/testing';
 import { PASS_INTERVAL_MS, orderHeads } from './scheduler';
 
 let h: EngineHarness;
@@ -61,13 +61,13 @@ describe('queue and scheduler (L06 §5.3, §5.4)', () => {
     finish(b.runId);
 
     h.setGlobalLimit(32);
-    h.setConnectionLimit('prv_conn_a', 1);
+    h.setConnectionLimit(PRV_A, 1);
     const c = h.send(ada.conversationId, 'c');
     const d = h.send(h.extraConversation(ada.agentId), 'd');
     expect(h.status(c.runId)).toBe('running');
     expect(h.run(d.runId)).toMatchObject({ status: 'held', hold_reason: 'task-limit' });
     // A run on another connection is not limited by the first one's slot.
-    const bob = h.addAgent('Bob', { providerConnectionId: 'prv_conn_b' });
+    const bob = h.addAgent('Bob', { providerConnectionId: PRV_B });
     expect(h.status(h.send(bob.conversationId, 'e').runId)).toBe('running');
   });
 

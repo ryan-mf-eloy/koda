@@ -1,3 +1,4 @@
+import { unreadCount } from '../messages/conversation-projection';
 import type { Conversation } from '@koda/contracts/entities/conversation';
 import { PermissionModeSchema } from '@koda/contracts/entities/conversation';
 import { splitModelId } from '@koda/contracts/entities/model';
@@ -118,29 +119,64 @@ export function updateConversation(
 }
 
 /**
- * Read markers (L06 §5.10). M1 has no messages, so the count is 0 except the `markUnread` override
- * (1, "just before the latest agent message"). `markRead` with or without `upToMessageId` clears
- * it; read markers do not move `updated_at`. An unchanged marker writes nothing.
+ * Read markers (L06 §5.10). `markRead` moves `last_read_ord` up to the given message (or the
+ * latest), `markUnread` to just before the latest complete agent message, and `unread` is the
+ * count of complete agent messages after the marker on the current branch. With no agent message
+ * `markUnread` keeps the M1 override (1). Read markers do not move `updated_at`; an unchanged
+ * marker writes nothing.
  */
-function setUnread(
+function setMarker(
   ctx: ConversationsContext,
   id: string,
-  unread: number,
+  marker: (row: ConversationRow) => { ord: number; unread: number },
 ): CommandResult<{ unread: number }> {
   return ctx.db.write((tx) => {
     const row = ctx.require(id);
-    if (row.unread_count === unread) return { value: { unread }, changeSeq: ctx.feed.head() };
-    const next = applyChange(ctx, tx, row, new Map([['unread_count', unread]]), []);
-    return { value: { unread: next.row.unread_count }, changeSeq: next.changeSeq };
+    const next = marker(row);
+    if (row.unread_count === next.unread && row.last_read_ord === next.ord) {
+      return { value: { unread: next.unread }, changeSeq: ctx.feed.head() };
+    }
+    const set = new Map<Column, Value>([
+      ['unread_count', next.unread],
+      ['last_read_ord', next.ord],
+    ]);
+    const changed = applyChange(ctx, tx, row, set, []);
+    return { value: { unread: changed.row.unread_count }, changeSeq: changed.changeSeq };
   });
 }
 
+const maxOrd = (ctx: ConversationsContext, id: string) =>
+  (ctx.db.conn
+    .prepare('select max(ord) from messages where conversation_id = ?')
+    .pluck()
+    .get(id) as number | null) ?? 0;
+
 export function markRead(ctx: ConversationsContext, input: MarkReadInput) {
-  return setUnread(ctx, input.id, 0);
+  return setMarker(ctx, input.id, (row) => {
+    const upTo = input.upToMessageId
+      ? (ctx.db.conn
+          .prepare('select ord from messages where id = ? and conversation_id = ?')
+          .pluck()
+          .get(input.upToMessageId, row.id) as number | undefined)
+      : undefined;
+    const ord = Math.max(row.last_read_ord, upTo ?? maxOrd(ctx, row.id));
+    return { ord, unread: unreadCount(ctx.db, row.id, ord) };
+  });
 }
 
 export function markUnread(ctx: ConversationsContext, id: string) {
-  return setUnread(ctx, id, 1);
+  return setMarker(ctx, id, (row) => {
+    const latest = ctx.db.conn
+      .prepare(
+        `select max(ord) from messages where conversation_id = ? and author_kind = 'agent'
+           and status = 'complete' and branch = 'current'`,
+      )
+      .pluck()
+      .get(row.id) as number | null;
+    if (latest === null) return { ord: row.last_read_ord, unread: 1 };
+    const ord = latest - 1;
+    return { ord, unread: unreadCount(ctx.db, row.id, ord) };
+  });
 }
 
 /** The connection a model choice runs on: the explicit one, else the model id's prefix. */

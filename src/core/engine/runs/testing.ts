@@ -14,6 +14,11 @@ import type { RunAgent, RunDriverPort } from './ports';
  * fake clock and ids, the conversations module for DMs, and fakes of every consumed port.
  */
 
+export const PRV_A = 'prv_01J0000000000000000000000A';
+export const PRV_B = 'prv_01J0000000000000000000000B';
+export const MODEL_A = `${PRV_A}:model-a`;
+export const MODEL_B = `${PRV_A}:model-b`;
+
 export interface DriverCall {
   kind: 'start' | 'abort';
   runId: string;
@@ -37,13 +42,14 @@ export function engineHarness(
   const directory = fakeAgentDirectory(t.db, t.ids);
   const bus = recordingBus();
   const events = createEventStore({ db: t.db, clock: t.clock, ids: t.ids });
-  const conversations = createConversations({
+  const conversationsModule = createConversations({
     ...t,
     events,
     directory,
     jobs: recordingJobs(),
     bus,
-  }).service;
+  });
+  const conversations = conversationsModule.service;
   const agents = new Map<string, RunAgent>();
   let killed = false;
   let globalLimit = options.globalLimit ?? 6;
@@ -87,6 +93,13 @@ export function engineHarness(
     abort: (runId, reason) => void driverCalls.push({ kind: 'abort', runId, reason }),
   };
   core.attachDriver(driver);
+  conversationsModule.attachRuns({
+    nonTerminal: (id) => core.store.nonTerminal(id),
+    stopAll(id, principal) {
+      for (const run of core.store.nonTerminal(id))
+        core.commands.stop({ runId: run.id }, principal);
+    },
+  });
 
   const addAgent = (
     name: string,
@@ -98,8 +111,8 @@ export function engineHarness(
       name,
       state: 'active',
       taskLimit: 2,
-      providerConnectionId: 'prv_conn_a',
-      modelId: 'model-a',
+      providerConnectionId: PRV_A,
+      modelId: MODEL_A,
       effort: 'medium',
       permissionMode: 'ask',
       ...patch,

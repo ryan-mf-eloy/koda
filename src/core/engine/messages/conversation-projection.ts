@@ -21,7 +21,7 @@ interface LastRow {
   created_at: number;
 }
 
-function blocksOf(json: string): MessageBlockEntity[] {
+export function blocksOf(json: string): MessageBlockEntity[] {
   const value: unknown = JSON.parse(json);
   if (!Array.isArray(value)) return [];
   return value.flatMap((block) => {
