@@ -1068,6 +1068,10 @@ run a trivial profile. Until the probe has answered, the status is `unavailable`
 (`@anthropic-ai/sandbox-runtime`, evidence in `docs/testing/verify-log.md`) confines a command
 asynchronously, so confinement happens in L06's `ProcessSpawner` (`sandboxed: true` with the
 profile), and any failure there refuses the command (`sandbox_unavailable`), never runs it bare.
+The profile is built per command from the run's scope (the runner's roots, run temp dir and
+overlay cache; the gitdirs of the write roots, for a linked worktree its gitdir and the common dir
+that holds `config` and `hooks`; the step's approved `persistent_instructions`;
+`guardrails.sandboxReadExtra`), with its own egress listener.
 Residual: the library keeps `/tmp/claude` writable for every confined command and shared between
 them; Koda points `TMPDIR`, `TMP` and `TEMP` at the run's own temp directory instead.
 
@@ -1134,7 +1138,12 @@ are refused (`guardrail.unsandboxed_ack_required`).
   visible in the command line of the confined process to other processes of the same OS user
   (residual: those can reach the network without the sandbox anyway).
 - The egress proxy reports, per process group, whether any connection was made; L08 uses it for
-  shell taint (§5.15).
+  shell taint (§5.15). The result is the taint source, so the session is tainted when the command
+  ends, before its result is read: a command is never refused by its own connections (an
+  `npm install` fetching the packument and then the tarball), and the commands after it get the
+  tainted lists. A running background job reports the connection live, for its `job_output` pages.
+  On macOS the proxy variables name Koda's listener at `127.0.0.1` (it binds IPv4 loopback only),
+  which the Seatbelt profile's `localhost:<port>` rule admits.
 - Native network tools (`web_fetch`, `web_search`, integrations, MCP over HTTP, forge APIs) are not
   bound by this list; they are bound by the L03 SSRF guard and, while tainted, the URL rule (step
   23).
