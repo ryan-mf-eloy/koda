@@ -1,7 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TooltipProvider } from '@/design-system/primitives';
-import { agents } from '@/mocks/agents';
 import type { AgentView } from '@/services';
 import { useAgentLiveStore } from '@/shared/agents';
 import { initI18n } from '@/shared/i18n';
@@ -11,10 +10,23 @@ import { DraftProvider } from '../store/draft-context';
 import { createDraftStore } from '../store/draft-store';
 import { EditorPreviewPanel } from './EditorPreviewPanel';
 
+const MASCOT = { seed: 's', shape: 'circle', hue: 'coral', accessory: 'none' } as const;
+
 initI18n({ agents: { en, 'pt-BR': ptBR } }, 'en');
 
-const base = agents[0];
-if (!base) throw new Error('no fixture agent');
+const base = {
+  id: 'nova',
+  name: 'Nova',
+  role: 'Researcher',
+  description: '',
+  mascot: MASCOT,
+  mood: 'idle',
+  providerId: 'anthropic',
+  modelId: 'claude-sonnet-5-5',
+  effort: 'medium',
+  memory: [],
+  storage: { usedBytes: 0, limitBytes: null, breakdown: {} },
+};
 const view = (contextUsage: number | null): AgentView =>
   ({
     ...base,
@@ -55,7 +67,7 @@ describe('context usage on the editor preview (adv-m3 #1)', () => {
     act(() =>
       useAgentLiveStore
         .getState()
-        .setLive(base.id, { mood: 'idle', workingCount: 0, contextUsage: 0.6 }),
+        .setLive('nova', { mood: 'idle', workingCount: 0, contextUsage: 0.6 }),
     );
     expect(screen.getByText('Context usage').nextElementSibling).toHaveTextContent('60%');
     expect(meter()).toHaveAttribute('aria-valuenow', '60');
@@ -63,7 +75,7 @@ describe('context usage on the editor preview (adv-m3 #1)', () => {
 
   it('goes back to unknown when the snapshot goes away', () => {
     show(0.3);
-    act(() => useAgentLiveStore.getState().setLive(base.id, { mood: 'idle', contextUsage: null }));
+    act(() => useAgentLiveStore.getState().setLive('nova', { mood: 'idle', contextUsage: null }));
     expect(screen.getByText('Context usage').nextElementSibling).toHaveTextContent('—');
   });
 });

@@ -56,8 +56,8 @@ describe('the mock Core projects needs-you rows like the real Core', () => {
     expect(row.key).toBe(
       approvalKey({ id: approval.id, blocking: approval.blocking, runId: approval.runId } as never),
     );
-    expect(row.title.key).toBe(`inbox.decision.${approval.kind}`);
     expect(row.title).toMatchObject({
+      key: `inbox.decision.${approval.kind}`,
       params: { title: approval.toolName ?? approval.target ?? '' },
     });
     expect(row.href).toBe(chatHref(approval.conversationId, approval.messageId));

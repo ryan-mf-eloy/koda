@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TooltipProvider } from '@/design-system/primitives';
-import { agents } from '@/mocks/agents';
+import type { Agent } from '@/domain';
 import { useAgentLiveStore } from '@/shared/agents';
 import { initI18n } from '@/shared/i18n';
 import en from '../i18n/en.json';
@@ -11,9 +11,14 @@ import { CurrentActivity } from './CurrentActivity';
 
 initI18n({ agents: { en, 'pt-BR': ptBR } }, 'en');
 
-const base = agents[0];
-if (!base) throw new Error('no fixture agent');
-const agent = { ...base, workingCount: 0 };
+const agent = {
+  id: 'nova',
+  name: 'Nova',
+  mood: 'idle',
+  mascot: { seed: 's', shape: 'circle', hue: 'coral', accessory: 'none' },
+  routines: [],
+  workingCount: 0,
+} as unknown as Agent;
 
 afterEach(() => useAgentLiveStore.getState().reset());
 
