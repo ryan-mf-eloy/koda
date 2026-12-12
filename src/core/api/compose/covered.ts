@@ -75,11 +75,14 @@ const asValue = (value: unknown): string | number | null =>
  * adv-m3 tools #2): verified at this read, else its reset (consent withheld).
  */
 export function consentHolds(
-  signing: Pick<CoveredSigning, 'effective'>,
+  signing: Pick<CoveredSigning, 'effective' | 'stored' | 'unlocked' | 'locked'>,
   table: string,
   key: string,
   column: string,
 ): boolean {
+  // Without any vault nothing can be signed or verified: rows are written and read as before M3
+  // (L03 §5.14 M3 notes) and the first load treats them once a vault exists.
+  if (!signing.unlocked() && !signing.locked()) return signing.stored(table, key)?.[column] === 1;
   return signing.effective(table, key)?.[column] === 1;
 }
 
@@ -90,7 +93,7 @@ export function consentHolds(
  */
 export function verifiedModelRefs(
   refs: AgentModelRefs,
-  signing: Pick<CoveredSigning, 'effective'>,
+  signing: Pick<CoveredSigning, 'effective' | 'stored' | 'unlocked' | 'locked'>,
 ): AgentModelRefs {
   const checked = (ref: AgentModelRef): AgentModelRef =>
     ref.fallbackAllowCrossing

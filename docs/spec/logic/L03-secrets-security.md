@@ -1068,8 +1068,10 @@ that guardrail_state> }` goes in as `pending` of the current anchor (write-proto
   unsandboxed targets, L03's trusted folders and the R102 consents (`model_defaults`,
   `provider_credentials`, `agents.fallback_allow_crossing`). With the anchor unreadable the
   in-memory record holds no versions and rows verify by MAC only (every mode is capped then).
-  Without a vault, or before the first load, nothing verifies: every `default` row reads as the
-  narrower of stored and default and no grant applies (as while locked).
+  Before the first load with a vault, nothing verifies: every `default` row reads as the narrower
+  of stored and default and no grant applies (as while locked). With no vault at all
+  (`uninitialized`, `unavailable`), the `guardrails.*` settings and the R102 consents are read as
+  stored, as before M3 (nothing can be signed or verified; the first load treats them).
 
   With `guardrail_state` verified, every covered row's MAC verifies and its `(key, ver)` equals the
   entry in `row_versions`. A key in `row_versions` with no row is a **deleted** row, unless a
