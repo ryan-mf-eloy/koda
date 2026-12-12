@@ -195,10 +195,9 @@ function adapt<I, O>(
       };
       deps.workspaces?.set(ctx.runId, ctx.scope.workspace);
       const result = await spec.execute(input, uiCtx);
-      return {
-        output: result.output,
-        ...(result.untrusted ? { untrusted: result.untrusted } : {}),
-      };
+      // `null` is an explicit "not untrusted" (a loopback fetch of the session's own dev server,
+      // L08 §5.5): passed through, so the pipeline does not fall back to the static taint (#16).
+      return { output: result.output, untrusted: result.untrusted };
     },
   });
 }

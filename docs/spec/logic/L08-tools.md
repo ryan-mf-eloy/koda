@@ -477,6 +477,17 @@ Knowledge snippets that do not taint (the user's own files and folders) and atta
 wrapped as untrusted content and set the session's `exposed` state (L09 §4.3). File reads inside
 roots and uploads are otherwise not wrapped.
 
+**Partial output (adv-m3 tools #5).** A call that fails, times out or is cancelled after its
+executor produced output gives the model that output, so it is marked the same way: a tool that
+always taints wraps it and taints; any other tool wraps it and taints when its executor reported,
+while it ran, that the output is untrusted (`ToolCtx.markUntrusted`; `shell`: no active sandbox, or
+the egress proxy saw a connection). Terminal escapes are stripped from partial output as from a
+result. A call that ends with no output carries only Koda's own error text, which is not wrapped:
+no remote bytes are ever put into an error text — a refused media type is named by a fixed class
+(`image`, `pdf`, `archive`, `binary`, `unknown`, …), never by the remote `Content-Type`
+(adv-m3 tools #6). An executor's explicit `untrusted: null` (the `web_fetch` of the session's own
+dev server) overrides the static `taints` (adv-m3 tools #16).
+
 ### 5.6 Timeouts and process limits
 
 | Tool group                                   | Default                          | Max a call may request |
@@ -493,7 +504,11 @@ roots and uploads are otherwise not wrapped.
 
 On timeout: SIGTERM to the process group (Windows: terminate the Job Object), then SIGKILL to every
 member still alive after 3 s (L06 AC 9's grace), also when the leader has already exited;
-the call ends per §4.1: process set → `cancelled` with `tool.terminated` and the output so far;
+the call ends per §4.1 once its executor has observed the abort — the pipeline waits up to 5 s
+(longer than the 3 s SIGKILL grace) before concluding, so the model's retry never overlaps the
+call; an executor still running after that stays tracked, and `run_again` waits for it (bounded by
+the call's timeout; still running → the user is asked again) and refuses other arguments than the
+call's `args_digest` (adv-m3 tools #10): process set → `cancelled` with `tool.terminated` and the output so far;
 remote-effect set → `unknown`; others → `failed` with `tool.timeout` and the output so far (plus the
 "may still be running remotely" notice for an `execute`-class call outside the process set).
 Background jobs: max 8 running per session and 32 per workspace (one more fails `tool.unavailable`

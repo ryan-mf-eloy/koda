@@ -1,6 +1,7 @@
 import type { Approvals, KillSwitch } from '../../guardrails';
 import type { ToolCallOutcome, ToolScope } from '../ports';
-import type { ToolCtx } from '../registry/spec';
+import type { ToolCtx, UntrustedMark } from '../registry/spec';
+import { stripAnsi } from '../truncate/truncate';
 import { event, setStatus } from './calls';
 import type { ExecOutcome } from './execute';
 import { finishCall, type FinishDeps } from './finish';
@@ -42,6 +43,22 @@ export function markUnknown(
   return { status: 'unknown' as const, modelResult: '', errorCode: 'run.outcome_unknown' };
 }
 
+/**
+ * The mark of output that reached the model on a failed, timed-out or cancelled call (L08 §5.5,
+ * AC 24; adv-m3 tools #5): a tool that always taints marks any partial output; any other tool
+ * marks what its executor reported while it ran (a shell unsandboxed or one that reached the
+ * network). No partial output: nothing remote reaches the model, nothing is marked.
+ */
+function partialMark(
+  prepared: PreparedCall,
+  partial: string,
+  reported: UntrustedMark | null,
+): UntrustedMark | null {
+  if (partial === '') return null;
+  if (prepared.spec.taints === true) return { source: prepared.spec.name, origin: prepared.target };
+  return reported;
+}
+
 export async function conclude(
   deps: ConcludeDeps,
   call: Call,
@@ -72,7 +89,11 @@ export async function conclude(
         ? prepared.spec.taints(prepared.input, result, ctx)
         : prepared.spec.taints;
     const untrusted =
-      result.untrusted ?? (taints ? { source: prepared.spec.name, origin: prepared.target } : null);
+      result.untrusted !== undefined
+        ? result.untrusted
+        : taints
+          ? { source: prepared.spec.name, origin: prepared.target }
+          : null;
     return finishCall(deps, {
       ...base,
       status: 'done',
@@ -89,14 +110,18 @@ export async function conclude(
       event: { type: 'tool.finished', payload: {} },
     });
   }
+  // Partial output is shown as the tool printed it, without terminal escapes (L08 §5.4).
+  const partial = stripAnsi(outcome.partial);
+  const untrusted = partialMark(prepared, partial, outcome.untrusted);
   if (outcome.kind === 'error') {
     const code = outcome.error.code;
     const detail = outcome.error.detail ? `: ${outcome.error.detail}` : '';
     return finishCall(deps, {
       ...base,
+      untrusted,
       status: 'failed',
       errorCode: code,
-      text: `Error ${code}${detail}${outcome.partial ? `\n${outcome.partial}` : ''}`,
+      text: `Error ${code}${detail}${partial ? `\n${partial}` : ''}`,
       event: { type: 'tool.failed', payload: { errorCode: code } },
     });
   }
@@ -105,9 +130,10 @@ export async function conclude(
   if (prepared.unknownSet === 'process') {
     return finishCall(deps, {
       ...base,
+      untrusted,
       status: 'cancelled',
       errorCode: 'tool.terminated',
-      text: `${outcome.partial}\n${terminatedNotice(seconds)}`,
+      text: `${partial}\n${terminatedNotice(seconds)}`,
       event: { type: 'tool.cancelled', payload: { reason: 'terminated' } },
     });
   }
@@ -115,17 +141,19 @@ export async function conclude(
     const notice = prepared.classes.includes('execute') ? `\n${REMOTE_NOTICE}` : '';
     return finishCall(deps, {
       ...base,
+      untrusted,
       status: 'failed',
       errorCode: 'tool.timeout',
-      text: `Error tool.timeout after ${seconds} s\n${outcome.partial}${notice}`,
+      text: `Error tool.timeout after ${seconds} s\n${partial}${notice}`,
       event: { type: 'tool.failed', payload: { errorCode: 'tool.timeout' } },
     });
   }
   return finishCall(deps, {
     ...base,
+    untrusted,
     status: 'cancelled',
     errorCode: null,
-    text: `Cancelled (${outcome.cause}).${outcome.partial ? `\n${outcome.partial}` : ''}`,
+    text: `Cancelled (${outcome.cause}).${partial ? `\n${partial}` : ''}`,
     event: { type: 'tool.cancelled', payload: { reason: outcome.cause } },
   });
 }

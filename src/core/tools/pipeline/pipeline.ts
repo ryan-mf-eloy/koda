@@ -19,7 +19,8 @@ import type { Registry } from '../registry/registry';
 import type { ResultStore } from '../result-store/result-store';
 import { event, readCall, setStatus, type CallRow } from './calls';
 import { conclude, markUnknown, type ConcludeDeps } from './conclude';
-import { executeCall } from './execute';
+import { createInFlight, executeCall } from './execute';
+import { KodaError } from '../../kernel';
 import { prepareCall, type PreparedCall } from './prepare';
 import { recordDecision, recordFailed } from './record';
 import { touchLoaded } from '../meta/tool-search';
@@ -59,6 +60,8 @@ const NO_SIGNAL = new AbortController().signal;
 
 export function createToolPipeline(deps: PipelineDeps): Pipeline {
   const cd: ConcludeDeps = { ...deps };
+  // Executors that outlived their abort (adv-m3 tools #10): `run_again` waits for them.
+  const inFlight = createInFlight();
   const reject = (status: 'denied' | 'cancelled', code: string, text: string): ToolCallOutcome => ({
     status,
     modelResult: text,
@@ -119,7 +122,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     });
     admitted?.();
     deps.faults.hit('tool.afterStarted');
-    const outcome = await executeCall(deps, call, prepared, scope, signal);
+    const outcome = await executeCall({ ...deps, inFlight }, call, prepared, scope, signal);
     deps.faults.hit('tool.beforeFinished');
     return conclude(cd, call, prepared, scope, outcome);
   }
@@ -247,6 +250,30 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       );
       if (prepared.kind !== 'ok')
         return { status: 'failed', modelResult: prepared.modelText, errorCode: prepared.errorCode };
+      // The same call only: the arguments the row was decided on (adv-m3 tools #10).
+      const row = readCall(deps.db, call.stepId);
+      if (row && row.args_digest !== prepared.argsDigest) {
+        throw new KodaError('run.invalid_transition', { detail: 'run_again with other arguments' });
+      }
+      // Never overlap the first execution: wait (bounded by the call's timeout) for it to settle;
+      // if it still runs, the user is asked again rather than starting a second one.
+      if (inFlight.running(call.stepId)) {
+        let cancel: (() => void) | undefined;
+        const bound = new Promise<'bound'>((resolve) => {
+          cancel = deps.clock.setTimer(prepared.timeoutMs, () => resolve('bound'));
+        });
+        const waited = await Promise.race([
+          inFlight.settled(call.stepId).then(() => 'settled' as const),
+          bound,
+        ]);
+        cancel?.();
+        if (waited === 'bound') {
+          markUnknown(cd, call, 'koda');
+          throw new KodaError('run.invalid_transition', {
+            detail: 'the previous execution is still running',
+          });
+        }
+      }
       resolveUnknown(deps, call.stepId, 'run_again');
       return start(call, prepared, scope, signal);
     },
