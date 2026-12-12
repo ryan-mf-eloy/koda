@@ -153,6 +153,12 @@ export const RunViewSchema = z.object({
   startedAt: IsoTime.nullable(),
   endedAt: IsoTime.nullable(),
   updatedAt: IsoTime,
+  /**
+   * The taint of the run's session (L09 §5.15), for what the renderer may do without a click
+   * (L03 §5.10: an allow-listed image host loads directly only in a `clean` run). Absent: not
+   * reported (an older Core, the mock); treat as not clean. Additive at 0.4.0.
+   */
+  sessionTaint: z.enum(['clean', 'exposed', 'tainted']).optional(),
 });
 
 /**
