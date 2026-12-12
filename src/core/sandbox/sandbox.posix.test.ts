@@ -81,6 +81,8 @@ beforeAll(async () => {
     context: () => ({ home, dataDirs: [join(root, 'koda-data')], denylist: [join(home, '.ssh')] }),
     listDir: (path) => (existsSync(path) ? readdirSync(path) : []),
     osRelease: () => null,
+    // The shipped ripgrep, as compose resolves it: the suite must not depend on `rg` on PATH.
+    ripgrep: () => import('@vscode/ripgrep').then((m) => m.rgPath),
   });
   active = (await sandbox.probe()) === 'active';
   if (!active) return;

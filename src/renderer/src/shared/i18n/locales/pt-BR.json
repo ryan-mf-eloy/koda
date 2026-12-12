@@ -382,6 +382,7 @@
       "reason": {
         "bwrap_missing": "O sandbox precisa do bubblewrap (bwrap). Instale-o pelo gerenciador de pacotes ou continue sem sandbox.",
         "socat_missing": "O sandbox precisa do socat para acesso à rede. Instale-o pelo gerenciador de pacotes ou continue sem sandbox.",
+        "rg_missing": "O sandbox precisa do ripgrep (rg) e não o encontrou. Reinstale o Koda ou continue sem sandbox.",
         "userns_restricted": "Este sistema não permite os namespaces de usuário de que o sandbox precisa. Permita-os ou continue sem sandbox.",
         "seatbelt_failed": "O sandbox do macOS não pôde iniciar. Reinicie o Koda ou continue sem sandbox."
       }

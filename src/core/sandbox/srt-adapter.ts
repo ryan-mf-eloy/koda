@@ -23,11 +23,12 @@ const manager = (): Promise<Manager> => {
   return loading;
 };
 
-export function createSrtBackend(options: { ripgrepCommand?: string } = {}): SandboxBackend {
+export function createSrtBackend(): SandboxBackend {
   let initializedPort: number | null = null;
+  let initializedRg: string | null = null;
   let starting: Promise<void> | null = null;
 
-  const baseConfig = (port: number): SandboxRuntimeConfig => ({
+  const baseConfig = (port: number, ripgrepCommand: string | null): SandboxRuntimeConfig => ({
     network: {
       allowedDomains: [],
       deniedDomains: [],
@@ -35,16 +36,18 @@ export function createSrtBackend(options: { ripgrepCommand?: string } = {}): San
       socksProxyPort: port,
     },
     filesystem: { denyRead: [], allowRead: [], allowWrite: [], denyWrite: [] },
-    ...(options.ripgrepCommand ? { ripgrep: { command: options.ripgrepCommand } } : {}),
+    // Linux deny-path scan: the library defaults to `rg` on PATH, which users do not have.
+    ...(ripgrepCommand ? { ripgrep: { command: ripgrepCommand } } : {}),
   });
 
   return {
-    async initialize(port) {
-      if (initializedPort === port) return;
+    async initialize(port, ripgrepCommand = null) {
+      if (initializedPort === port && initializedRg === ripgrepCommand) return;
       const lib = await manager();
       if (initializedPort !== null) await lib.reset();
-      starting ??= lib.initialize(baseConfig(port)).then(() => {
+      starting ??= lib.initialize(baseConfig(port, ripgrepCommand)).then(() => {
         initializedPort = port;
+        initializedRg = ripgrepCommand;
       });
       try {
         await starting;
@@ -66,6 +69,7 @@ export function createSrtBackend(options: { ripgrepCommand?: string } = {}): San
     async reset() {
       if (initializedPort === null) return;
       initializedPort = null;
+      initializedRg = null;
       await (await manager()).reset();
     },
   };

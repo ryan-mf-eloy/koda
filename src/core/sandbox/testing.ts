@@ -28,16 +28,19 @@ export function fakeProbe(answers: Record<string, Partial<ProbeResult>>): ProbeR
 export function fakeBackend(): SandboxBackend & {
   wraps: { commandLine: string; config: SandboxFsConfig }[];
   ports: number[];
+  ripgrep: (string | null | undefined)[];
   released: number;
   fail: boolean;
 } {
   const state = {
     wraps: [] as { commandLine: string; config: SandboxFsConfig }[],
     ports: [] as number[],
+    ripgrep: [] as (string | null | undefined)[],
     released: 0,
     fail: false,
-    initialize(port: number) {
+    initialize(port: number, ripgrepCommand?: string | null) {
       state.ports.push(port);
+      state.ripgrep.push(ripgrepCommand);
       return Promise.resolve();
     },
     wrap(input: { commandLine: string; cwd: string; config: SandboxFsConfig }) {

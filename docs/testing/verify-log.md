@@ -94,6 +94,24 @@ a29kYTp0b2sxMjM=` (`koda:tok123`) from `curl` inside the sandbox, and a direct c
   variables on macOS now say `127.0.0.1`. The library realpaths existing profile entries
   (`normalizePathForSandbox`); the tests use realpathed temp dirs. `sandbox.posix.test.ts` and
   `sandboxed-shell.test.ts` run on macOS and skip where the probe is not `active`.
+- **Ripgrep on Linux (found by CI at 9987529, fixed 2026-12-12):** `SandboxManager.wrapWithSandbox`
+  expands deny patterns with ripgrep on Linux (`config.ripgrep`, default `{ command: 'rg' }`);
+  `checkDependencies` reports `ripgrep (rg) not found` and the wrap fails when it is absent
+  (`dist/sandbox/sandbox-manager.js`, `checkDependenciesCommon`; `dist/utils/ripgrep.js`
+  spawns it). Koda's probe checked only bwrap and socat, so on GitHub's runner (no `rg` on PATH)
+  the probe said `active` and all 10 sandboxed spawns of `sandbox.posix.test.ts` and
+  `sandboxed-shell.test.ts` were refused with `sandbox_unavailable`. Reproduced here by running
+  both suites with a PATH holding bwrap, socat, bash and the basics but no `rg`: exactly those
+  10 tests failed (`/tmp/.../RG-repro.log`); after the fix the same run passes 10 of 10, not
+  skipped. A user's machine has no `rg` either, so this was a product bug: before the fix a
+  packaged Linux app would have refused every sandboxed command unless the user happened to
+  have ripgrep installed. Fix: `core/api/compose/ripgrep.ts` resolves the bundled
+  `@vscode/ripgrep` binary (mapped into `app.asar.unpacked`, which `asarUnpack` already
+  covers), injected into the sandbox as a resolver; the adapter hands it to the library's
+  `ripgrep` config and the probe runs the same command with `--version`, reporting `rg_missing`
+  when it does not run. Regression: `src/core/api/compose/sandbox-without-rg.test.ts` (real
+  library, `rg` absent from PATH; it reports `rg_missing` when the resolver is withheld).
+  The log of a refused wrap now carries the library's error message (first 300 characters).
 - **Result:** adopted for Linux (verified end to end, module and composed, skipped where the probe
   is not `active`). macOS Seatbelt runs the same suites on the `macos-ci` job (not run here: no
   macOS host); the AppArmor-restricted host stays manual (L09 AC 40). The frozen synchronous `Sandbox.wrap` cannot call the async library and
