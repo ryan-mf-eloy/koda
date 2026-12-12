@@ -169,7 +169,7 @@ describe('row MAC lifecycle (L03 §5.14)', () => {
     expect(t.db.conn.prepare('select perm_mode from agents').pluck().get()).toBe('ask');
     expect(eventsNamed(t.db, 'row_mac.invalid')[0]).toMatchObject({
       table: 'agents',
-      cause: 'version_rollback',
+      cause: 'replayed',
     });
     expect(s.rowMac.integrity.view().reviewPending).toBe(true);
   });
@@ -192,8 +192,9 @@ describe('row MAC lifecycle (L03 §5.14)', () => {
     expect(ids[0]?.mac).toMatch(/^vk_/);
     const reports = eventsNamed(t.db, 'row_mac.invalid');
     expect(reports.map((r) => [r.id, r.cause, r.action])).toEqual([
-      ['rul_allow', 'unsigned', 'removed'],
-      ['rul_bad', 'mac_mismatch', 'removed'],
+      // L03 AC 26: rows with no recorded version are `inserted`, whatever their MAC shows.
+      ['rul_allow', 'inserted', 'removed'],
+      ['rul_bad', 'inserted', 'removed'],
     ]);
     expect(eventsNamed(t.db, 'guardrails.integrity_failed')).toHaveLength(2);
     // L09 AC 69: the integrity surface has exactly its three keys and lists the reset rows.
@@ -249,8 +250,8 @@ describe('row MAC lifecycle (L03 §5.14)', () => {
     const reports = eventsNamed(t.db, 'row_mac.invalid');
     expect(reports).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ id: 'rul_ask', cause: 'missing_row' }),
-        expect.objectContaining({ id: 'rul_allow', cause: 'version_rollback', action: 'removed' }),
+        expect.objectContaining({ id: 'rul_ask', cause: 'deleted' }),
+        expect.objectContaining({ id: 'rul_allow', cause: 'replayed', action: 'removed' }),
       ]),
     );
     expect(s.rowMac.reader.capAtAsk()).toBe(true);

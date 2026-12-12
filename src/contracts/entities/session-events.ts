@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
+import { BlobIdSchema } from './storage';
 import { MessageBlockSchema } from './message-blocks';
 import { ConversationNoticeSchema, MessageAuthorSchema, SessionCursorSchema } from './message';
 import {
@@ -128,7 +129,7 @@ export const SESSION_EVENT_PAYLOADS = {
   }),
   'turn.context': z.object({
     runId: RunIdSchema,
-    blobId: idSchema('blb'),
+    blobId: BlobIdSchema,
     sha256: z.string().regex(/^[0-9a-f]{64}$/),
     tokens: Count,
     categories: z.record(z.string().max(32), Count),

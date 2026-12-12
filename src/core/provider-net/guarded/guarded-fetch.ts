@@ -86,6 +86,9 @@ function asNetError(error: unknown): unknown {
   if (error.code === 'provider.unreachable' && detail.startsWith('proxy refused')) {
     return new KodaError('net.ssrf_blocked', { detail });
   }
+  // L03 §5.11: a host that cannot be reached (DNS, connect) is `net.unreachable` for every
+  // consumer of the guard; `provider.unreachable` stays the model providers' own code.
+  if (error.code === 'provider.unreachable') return new KodaError('net.unreachable', { detail });
   return error;
 }
 

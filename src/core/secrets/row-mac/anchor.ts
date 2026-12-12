@@ -66,10 +66,15 @@ function parseAnchor(text: string): Anchor | null {
   }
 }
 
-function anchorAad(conn: Database.Database): string {
+/** `kernel_meta.instance.id` ('' when absent): the anchor's AAD and the Keychain item name. */
+export function instanceIdOf(conn: Database.Database): string {
   const raw = conn.prepare("select value from kernel_meta where key = 'instance.id'").pluck().get();
   const id = typeof raw === 'string' ? (JSON.parse(raw) as unknown) : '';
-  return `koda-anchor-v1|${typeof id === 'string' ? id : ''}`;
+  return typeof id === 'string' ? id : '';
+}
+
+function anchorAad(conn: Database.Database): string {
+  return `koda-anchor-v1|${instanceIdOf(conn)}`;
 }
 
 export function metaAnchor(deps: {
@@ -158,7 +163,11 @@ export function withTimeout<T>(clock: Clock, ms: number, promise: Promise<T>): P
   });
 }
 
-export function bridgeAnchor(deps: { bridge: SecretsHostBridge; clock: Clock }): AnchorStore {
+export function bridgeAnchor(deps: {
+  bridge: SecretsHostBridge;
+  clock: Clock;
+  instanceId: () => string;
+}): AnchorStore {
   return {
     kind: 'bridge',
     async read() {
@@ -166,7 +175,7 @@ export function bridgeAnchor(deps: { bridge: SecretsHostBridge; clock: Clock }):
         const answer = await withTimeout(
           deps.clock,
           ANCHOR_TIMEOUT_MS,
-          deps.bridge.call('vault.anchorRead', {}),
+          deps.bridge.call('vault.anchorRead', { instanceId: deps.instanceId() }),
         );
         if ('unsupported' in answer) return { status: 'unreadable' };
         if (answer.anchor === null) return { status: 'missing' };
@@ -182,7 +191,10 @@ export function bridgeAnchor(deps: { bridge: SecretsHostBridge; clock: Clock }):
         answer = await withTimeout(
           deps.clock,
           ANCHOR_TIMEOUT_MS,
-          deps.bridge.call('vault.anchorWrite', { anchor: JSON.stringify(anchor) }),
+          deps.bridge.call('vault.anchorWrite', {
+            instanceId: deps.instanceId(),
+            anchor: JSON.stringify(anchor),
+          }),
         );
       } catch {
         throw anchorUnavailable();
@@ -204,13 +216,14 @@ export async function resolveAnchorStore(deps: {
   bridge: SecretsHostBridge;
   clock: Clock;
   meta: AnchorStore;
+  instanceId: () => string;
 }): Promise<AnchorStore> {
   if (deps.platform !== 'darwin') return deps.meta;
   try {
     const answer = await withTimeout(
       deps.clock,
       ANCHOR_TIMEOUT_MS,
-      deps.bridge.call('vault.anchorRead', {}),
+      deps.bridge.call('vault.anchorRead', { instanceId: deps.instanceId() }),
     );
     return 'unsupported' in answer ? deps.meta : bridgeAnchor(deps);
   } catch (error) {

@@ -21,6 +21,22 @@ export const BlockImageSrcSchema = z
   .max(2_000_000)
   .refine((v) => v.startsWith('data:') || v.startsWith('koda-blob://'), 'data: or koda-blob://');
 
+/**
+ * A remote image the Core did not load (L03 §5.10: its host is not on `media_allowlist`, or the
+ * run is tainted). The renderer shows the "Load image from <host>" placeholder with Load once and
+ * Always load from this host; nothing is fetched until the person clicks.
+ */
+export const RemoteImageSchema = z.object({
+  url: z
+    .string()
+    .max(2_048)
+    .regex(/^https?:\/\//),
+  host: z.string().min(1).max(253),
+});
+
+/** `MediaItem.src` of an item that is only a `remote` placeholder (an empty `data:` URL). */
+export const REMOTE_IMAGE_PLACEHOLDER_SRC = 'data:,';
+
 const BlockIcon = z.enum([
   'file',
   'doc',
@@ -58,6 +74,8 @@ const LinkPreview = z.object({
   title: Short,
   description: Short.optional(),
   image: BlockImageSrcSchema.optional(),
+  /** `og:image` of a host not allow-listed: shown as the click-to-load placeholder (L03 §5.10). */
+  remoteImage: RemoteImageSchema.optional(),
   imageAlt: Short.optional(),
   favicon: BlockImageSrcSchema.optional(),
   brand: Label.optional(),
@@ -68,7 +86,10 @@ const LinkPreview = z.object({
 
 const MediaItem = z.object({
   id: Id,
+  /** `REMOTE_IMAGE_PLACEHOLDER_SRC` when the item is only a `remote` placeholder. */
   src: BlockImageSrcSchema,
+  /** A remote image not loaded: the click-to-load placeholder (L03 §5.10). */
+  remote: RemoteImageSchema.optional(),
   alt: Short,
   width: Count,
   height: Count,
@@ -81,6 +102,8 @@ const CardItem = z.object({
   description: Short.optional(),
   meta: Short.optional(),
   image: BlockImageSrcSchema.optional(),
+  /** A cover image of a host not allow-listed: the click-to-load placeholder (L03 §5.10). */
+  remoteImage: RemoteImageSchema.optional(),
   visual: BlockVisual.optional(),
   action: BlockAction.optional(),
 });
@@ -271,6 +294,12 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
     fields: z.array(FormField).max(20),
     submitLabel: Label,
     submitted: z.boolean().optional(),
+    /**
+     * An agent-origin Secure Form (`request_secret`, L03 §5.4): the exact origin the value may be
+     * sent to and the agent that asked, shown to the person before they type the secret.
+     */
+    targetOrigin: z.string().max(500).optional(),
+    requestingAgentId: Id.optional(),
   }),
   z.object({ type: t('task'), taskId: Id }),
   z.object({ type: t('pull-request'), repoId: Id, number: Count }),

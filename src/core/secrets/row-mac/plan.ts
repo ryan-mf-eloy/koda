@@ -71,7 +71,7 @@ export function buildPlan(input: {
       resets.push({
         table: f.entry.table,
         key: f.key,
-        cause: 'missing_row',
+        cause: 'deleted',
         action: 'removed',
         found: {},
         caps: true,

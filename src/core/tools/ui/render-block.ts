@@ -1,4 +1,7 @@
-import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
+import {
+  REMOTE_IMAGE_PLACEHOLDER_SRC,
+  type MessageBlockEntity,
+} from '@koda/contracts/entities/message-blocks';
 import type { BlockMedia } from './block-media';
 import { bareUrlPreview, type LinkPreviews } from './link-preview';
 import { checkBlock, remoteUrls, sourceKind } from './render-check';
@@ -24,12 +27,27 @@ export interface RenderBlockDeps {
 
 const blobSrc = (id: string) => `koda-blob://${id}`;
 
+/**
+ * A remote source the Core did not fetch (host not on `media_allowlist`, or a tainted run): kept as
+ * the click-to-load placeholder (L03 §5.10), never dropped and never loaded directly.
+ */
+function remoteOf(source: string): { url: string; host: string } | null {
+  if (sourceKind(source) !== 'remote') return null;
+  try {
+    const url = new URL(source);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    return { url: url.href.slice(0, 2_048), host: url.hostname };
+  } catch {
+    return null;
+  }
+}
+
 async function imageSrc(source: string, deps: RenderBlockDeps, ctx: ToolCtx) {
   if (sourceKind(source) === 'remote') return deps.media.remoteImage(source, ctx);
   return deps.media.localImage(source, ctx);
 }
 
-/** The block as stored: Core-filled fields set, unresolvable remote images left out. */
+/** The block as stored: Core-filled fields set, remote images not fetched kept as placeholders. */
 export async function resolveBlock(
   block: RenderableBlock,
   deps: RenderBlockDeps,
@@ -40,7 +58,14 @@ export async function resolveBlock(
       const cards = [];
       for (const { image, ...card } of block.cards) {
         const stored = image === undefined ? null : await imageSrc(image, deps, ctx);
-        cards.push(stored ? { ...card, image: blobSrc(stored.blobId) } : card);
+        const remote = image === undefined || stored ? null : remoteOf(image);
+        cards.push(
+          stored
+            ? { ...card, image: blobSrc(stored.blobId) }
+            : remote
+              ? { ...card, remoteImage: remote }
+              : card,
+        );
       }
       return { ...block, cards };
     }
@@ -48,7 +73,20 @@ export async function resolveBlock(
       const images = [];
       for (const [i, image] of block.images.entries()) {
         const stored = await imageSrc(image.source, deps, ctx);
-        if (!stored) continue;
+        if (!stored) {
+          const remote = remoteOf(image.source);
+          if (remote) {
+            images.push({
+              id: `img_${i}`,
+              src: REMOTE_IMAGE_PLACEHOLDER_SRC,
+              remote,
+              alt: image.alt,
+              width: 0,
+              height: 0,
+            });
+          }
+          continue;
+        }
         const { blobId, width, height } = stored;
         images.push({ id: `img_${i}`, src: blobSrc(blobId), alt: image.alt, width, height });
       }

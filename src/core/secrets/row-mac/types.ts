@@ -71,7 +71,14 @@ export type AnchorRead =
 
 /** Why a covered row was reset (`row_mac.invalid.cause`, contract enum). */
 export type ResetCause =
-  'mac_mismatch' | 'missing_row' | 'version_rollback' | 'unsigned' | 'anchor';
+  | 'mac_mismatch'
+  | 'missing_row'
+  | 'version_rollback'
+  | 'unsigned'
+  | 'anchor'
+  | 'inserted'
+  | 'deleted'
+  | 'replayed';
 
 /** One row the load (or the review) found failing and reset. */
 export interface ResetRecord {

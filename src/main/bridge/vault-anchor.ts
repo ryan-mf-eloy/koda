@@ -11,9 +11,9 @@ import type { BridgeParams, BridgeResult } from '@koda/contracts/host-bridge';
  */
 
 export interface AnchorKeychain {
-  /** The stored anchor of the running instance, or `null` when no item exists. */
-  read(): Promise<string | null>;
-  write(anchor: string): Promise<void>;
+  /** The stored anchor of `instanceId`, or `null` when no item exists. */
+  read(instanceId: string): Promise<string | null>;
+  write(instanceId: string, anchor: string): Promise<void>;
   /** Removes the item of `instanceId` (a wipe or a new instance after import). */
   remove(instanceId: string): Promise<void>;
 }
@@ -45,11 +45,11 @@ export function createVaultAnchorHandlers(
     };
   }
   return {
-    async 'vault.anchorRead'() {
-      return { anchor: await keychain.read() };
+    async 'vault.anchorRead'({ instanceId }) {
+      return { anchor: await keychain.read(instanceId) };
     },
-    async 'vault.anchorWrite'({ anchor }) {
-      await keychain.write(anchor);
+    async 'vault.anchorWrite'({ instanceId, anchor }) {
+      await keychain.write(instanceId, anchor);
       return OK;
     },
     async 'vault.anchorDelete'({ instanceId }) {

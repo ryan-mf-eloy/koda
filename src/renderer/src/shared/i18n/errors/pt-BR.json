@@ -78,7 +78,8 @@
     "blocked_scheme": "Este tipo de link não pode ser aberto.",
     "ssrf_blocked": "Este endereço não é permitido.",
     "timeout": "A solicitação demorou demais.",
-    "too_large": "A resposta é grande demais."
+    "too_large": "A resposta é grande demais.",
+    "unreachable": "Não foi possível acessar o endereço."
   },
   "path": {
     "grant_invalid": "Escolha o arquivo ou a pasta de novo."
@@ -276,12 +277,16 @@
     "seeded": "Orçamentos padrão podem ser desativados, mas não removidos."
   },
   "limit": {
-    "out_of_range": "Este limite está fora do intervalo permitido."
+    "out_of_range": "Este limite está fora do intervalo permitido.",
+    "reached": "Esta execução parou em um limite."
   },
   "row_mac": {
     "invalid": "Uma configuração protegida falhou na verificação de integridade e foi redefinida."
   },
   "status": {
     "too_many_subscribers": "Há janelas demais acompanhando o status. Feche uma e tente de novo."
+  },
+  "data": {
+    "replaced": "Esta execução foi cancelada porque os dados do Koda foram restaurados ou importados."
   }
 }

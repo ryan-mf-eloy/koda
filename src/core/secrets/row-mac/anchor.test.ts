@@ -188,7 +188,7 @@ describe.each([
     await restart(options);
     await settle(unlock(s));
     expect(eventsNamed(t.db, 'row_mac.invalid')).toEqual([
-      expect.objectContaining({ table: 'guardrail_rules', id: 'rul_ask', cause: 'missing_row' }),
+      expect.objectContaining({ table: 'guardrail_rules', id: 'rul_ask', cause: 'deleted' }),
     ]);
     expect(s.rowMac.reader.capAtAsk()).toBe(true);
   });

@@ -120,6 +120,12 @@ export interface BlockAction {
   href?: string;
 }
 
+/** A remote image not loaded (L03 §5.10): the "Load image from <host>" placeholder. */
+export interface RemoteImage {
+  url: string;
+  host: string;
+}
+
 /** Open Graph data of a shared URL, resolved when the message was written. */
 export interface LinkPreview {
   url: string;
@@ -129,6 +135,8 @@ export interface LinkPreview {
   description?: string;
   /** `og:image`: a data URL or a `koda-blob://` URL (L08 §9.3); never a remote load. */
   image?: string;
+  /** `og:image` of a host not allow-listed: click-to-load placeholder, never a direct load. */
+  remoteImage?: RemoteImage;
   imageAlt?: string;
   /** Small site icon (data URL). */
   favicon?: string;
@@ -149,7 +157,10 @@ export interface LinkBlock extends LinkPreview {
 /** One image or video in a gallery. `src` is the image, or the video's poster. */
 export interface MediaItem {
   id: ID;
+  /** An empty `data:,` when the item is only a `remote` placeholder. */
   src: string;
+  /** A remote image not loaded: click-to-load placeholder (L03 §5.10). */
+  remote?: RemoteImage;
   alt: string;
   width: number;
   height: number;
@@ -166,6 +177,8 @@ export interface CardItem {
   meta?: string;
   /** Cover image (data URL). Without one, `visual` is drawn on a tile. */
   image?: string;
+  /** A cover of a host not allow-listed: click-to-load placeholder (L03 §5.10). */
+  remoteImage?: RemoteImage;
   visual?: BlockVisual;
   action?: BlockAction;
 }
@@ -297,6 +310,9 @@ export type MessageBlock =
       fields: FormField[];
       submitLabel: string;
       submitted?: boolean;
+      /** Agent-origin Secure Form (L03 §5.4): where the value may go, and who asked. */
+      targetOrigin?: string;
+      requestingAgentId?: ID;
     }
   | { type: 'task'; taskId: ID }
   | { type: 'pull-request'; repoId: ID; number: number }

@@ -78,7 +78,8 @@
     "blocked_scheme": "This kind of link cannot be opened.",
     "ssrf_blocked": "This address is not allowed.",
     "timeout": "The request took too long.",
-    "too_large": "The response is too large."
+    "too_large": "The response is too large.",
+    "unreachable": "The address could not be reached."
   },
   "path": {
     "grant_invalid": "Choose the file or folder again."
@@ -276,12 +277,16 @@
     "seeded": "Default budgets can be turned off but not removed."
   },
   "limit": {
-    "out_of_range": "This limit is outside the allowed range."
+    "out_of_range": "This limit is outside the allowed range.",
+    "reached": "This run stopped at a limit."
   },
   "row_mac": {
     "invalid": "A protected setting failed its integrity check and was reset."
   },
   "status": {
     "too_many_subscribers": "Too many windows are watching the status. Close one and try again."
+  },
+  "data": {
+    "replaced": "This run was cancelled because Koda's data was restored or imported."
   }
 }

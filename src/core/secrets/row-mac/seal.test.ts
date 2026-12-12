@@ -192,7 +192,7 @@ describe('sealing step (L03 §5.14)', () => {
     await restart({ platform: 'win32' });
     await unlock(s);
     expect(eventsNamed(t.db, 'row_mac.invalid')).toEqual([
-      expect.objectContaining({ table: 'unsandboxed_targets', id: 'local', cause: 'missing_row' }),
+      expect.objectContaining({ table: 'unsandboxed_targets', id: 'local', cause: 'deleted' }),
     ]);
     expect(s.rowMac.reader.capAtAsk()).toBe(true);
   });
@@ -231,7 +231,7 @@ describe('sealing step (L03 §5.14)', () => {
     await settle(unlock(s));
     expect(count('select count(*) from guardrail_rules')).toBe(0);
     expect(eventsNamed(t.db, 'row_mac.invalid')).toEqual([
-      expect.objectContaining({ table: 'guardrail_rules', id: 'rul_allow', cause: 'unsigned' }),
+      expect.objectContaining({ table: 'guardrail_rules', id: 'rul_allow', cause: 'inserted' }),
     ]);
   });
 

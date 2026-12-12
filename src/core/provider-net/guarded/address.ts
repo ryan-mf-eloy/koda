@@ -109,10 +109,10 @@ export async function checkTarget(
     try {
       addresses = await deps.resolver(host);
     } catch {
-      throw new KodaError('provider.unreachable', { detail: 'dns lookup failed' });
+      throw new KodaError('net.unreachable', { detail: 'dns lookup failed' });
     }
   }
-  if (addresses.length === 0) throw new KodaError('provider.unreachable', { detail: 'no address' });
+  if (addresses.length === 0) throw new KodaError('net.unreachable', { detail: 'no address' });
   // Every answer must be global: a mixed answer is a rebinding attempt.
   for (const answer of addresses) {
     if (classifyAddress(bareHost(answer)) !== 'global') throw blocked('address');

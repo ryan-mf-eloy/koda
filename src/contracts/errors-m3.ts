@@ -29,6 +29,10 @@ export const M3_ERROR_CATALOGUE = {
   'agent.no_lead': { retryable: false },
   /** M3 answers any non-empty `uploadIds` with it until L14 (M4); Q8, R111. */
   'upload.not_found': { retryable: false },
+  /** L02 §3.1: a run cancelled because the database was restored or imported (L06 §3.5). */
+  'data.replaced': { retryable: false },
+  /** L06 §4.1 row 11: a run stopped at a loop-limit or budget approval (L09 §5.12). */
+  'limit.reached': { retryable: false },
   // L07 §6
   'context.message_too_large': { retryable: false },
   'context.prefix_too_large': { retryable: false },
@@ -88,6 +92,8 @@ export const M3_ERROR_CATALOGUE = {
   'limit.out_of_range': { retryable: false },
   // L03 §3.5 (net.guardedFetch, row MAC)
   'net.ssrf_blocked': { retryable: false },
+  /** L03 §5.11: the guarded fetch could not reach the host (DNS, connect); M3 integration. */
+  'net.unreachable': { retryable: true },
   'net.timeout': { retryable: true },
   'net.too_large': { retryable: false },
   'row_mac.invalid': { retryable: false },

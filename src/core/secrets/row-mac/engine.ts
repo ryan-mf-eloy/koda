@@ -8,7 +8,7 @@ import { noFaults, type FaultPoints } from '../../kernel/faults';
 import type { RandomBytes } from '../crypto';
 import { canonicalRow, keyOf, type CoveredRows } from '../covered-rows';
 import type { SecretRedactor, SecretsHostBridge } from '../ports';
-import { metaAnchor, resolveAnchorStore, type AnchorStore } from './anchor';
+import { instanceIdOf, metaAnchor, resolveAnchorStore, type AnchorStore } from './anchor';
 import { createIntegrity, type ReviewInput } from './integrity';
 import { verifyRow } from './mac';
 import { createOverlay } from './overlay';
@@ -63,6 +63,7 @@ export function createRowMac(deps: RowMacDeps) {
       bridge: deps.bridge,
       clock,
       meta,
+      instanceId: () => instanceIdOf(db.conn),
     }));
   const protocol = createProtocol({ db, clock, logger, faults, registry, keys, anchor });
   const reporter = createReporter({ events: deps.events, redactor: deps.redactor, logger });

@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
+import { BlobIdSchema } from './storage';
 
 /**
  * Context usage and the per-turn context reference (L07 §3; M3 freeze §2.1). At M3 `ContextUsage`
@@ -61,7 +62,7 @@ export const ContextUsageSchema = z.object({
 /** The `turn.context` blob of a native run's first model call (L07 §5.1.1). */
 export const TurnContextRefSchema = z.object({
   runId: idSchema('run'),
-  blobId: idSchema('blb'),
+  blobId: BlobIdSchema,
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
   tokens: Count,
   categories: z.record(ContextCategoryIdSchema, Count),

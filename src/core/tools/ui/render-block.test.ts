@@ -165,19 +165,36 @@ describe('render_block (L08 §5.10, §5.11)', () => {
     });
   });
 
-  it('L08 AC 14: a remote image on another host, or in a tainted session, makes no Core request', async () => {
+  it('L08 AC 14 / L03 §5.10: a remote image on another host, or in a tainted session, makes no Core request and stays as the click-to-load placeholder', async () => {
     pages.set('https://img.example.com/a.png', { contentType: 'image/png', body: png(10, 20) });
     const other = {
       block: { type: 'images', images: [{ source: 'https://cdn.other.test/a.png', alt: 'A' }] },
     };
     const { blocks } = await run(other);
     expect(requests).toEqual([]);
-    expect(blocks[0]).toEqual({ type: 'images', images: [] });
+    const placeholder = {
+      type: 'images',
+      images: [
+        {
+          id: 'img_0',
+          src: 'data:,',
+          remote: { url: 'https://cdn.other.test/a.png', host: 'cdn.other.test' },
+          alt: 'A',
+          width: 0,
+          height: 0,
+        },
+      ],
+    };
+    expect(blocks[0]).toEqual(placeholder);
+    expect(MessageBlockSchema.parse(blocks[0])).toEqual(placeholder);
     const allowed = {
       block: { type: 'images', images: [{ source: 'https://img.example.com/a.png', alt: 'A' }] },
     };
-    await run(allowed, 'tainted');
+    const tainted = await run(allowed, 'tainted');
     expect(requests).toEqual([]);
+    expect(tainted.blocks[0]).toMatchObject({
+      images: [{ remote: { host: 'img.example.com' } }],
+    });
   });
 
   it('L08 AC 14: a block naming a remote URL is class network (denied in plan mode); others are inert', () => {

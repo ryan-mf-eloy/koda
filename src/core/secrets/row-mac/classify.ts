@@ -62,15 +62,23 @@ function judgeRow(
   }
   const recorded = judgement.versions[entry.table]?.[key];
   if (mac === UNSIGNED) {
-    // Inserted at its defaults while locked (no recorded version) caps only when wider.
-    return { status: 'failing', cause: 'unsigned', caps: recorded !== undefined || wider };
+    // Inserted (no recorded version, e.g. at its defaults while locked) caps only when wider.
+    return recorded === undefined
+      ? { status: 'failing', cause: 'inserted', caps: wider }
+      : { status: 'failing', cause: 'unsigned', caps: true };
   }
-  if (ver === null) return { status: 'failing', cause: 'mac_mismatch', caps: true };
+  if (ver === null) {
+    return {
+      status: 'failing',
+      cause: recorded === undefined ? 'inserted' : 'mac_mismatch',
+      caps: true,
+    };
+  }
   if (recorded === undefined) {
     // A validly signed row whose key is not recorded: written back after its delete (replay).
-    return { status: 'failing', cause: 'version_rollback', caps: wider };
+    return { status: 'failing', cause: 'replayed', caps: wider };
   }
-  if (ver !== recorded) return { status: 'failing', cause: 'version_rollback', caps: true };
+  if (ver !== recorded) return { status: 'failing', cause: 'replayed', caps: true };
   return { status: 'ok' };
 }
 
@@ -99,7 +107,7 @@ export function classify(
         key,
         row: null,
         status: expected ? 'ok' : 'failing',
-        ...(expected ? { expectedDelete: true } : { cause: 'missing_row' as const, caps: true }),
+        ...(expected ? { expectedDelete: true } : { cause: 'deleted' as const, caps: true }),
       });
     }
   }

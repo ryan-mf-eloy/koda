@@ -267,7 +267,8 @@
       "media_removed": "Image host removed from the allow list.",
       "job_removed": "Queued background job removed.",
       "table_emptied": "Data not carried over from the archive.",
-      "file_skipped": "File skipped: its path points outside the agents folder."
+      "file_skipped": "File skipped: its path points outside the agents folder.",
+      "covered_reset": "A permission from the archive was reset to its default."
     },
     "integrity_failed": "Koda found a problem in its database. Restore a backup to fix it.",
     "wipe": {
@@ -366,7 +367,13 @@
       "ack": "Without a sandbox, a command you approve runs with your full rights. It can read or change anything your account can, including Koda's own data and these guardrails."
     },
     "sandbox": {
-      "ubuntu_userns": "Ubuntu restricts the user namespaces the sandbox needs. Install Koda's AppArmor profile (the .deb package does this) or apply the documented sysctl setting, or continue without a sandbox."
+      "ubuntu_userns": "Ubuntu restricts the user namespaces the sandbox needs. Install Koda's AppArmor profile (the .deb package does this) or apply the documented sysctl setting, or continue without a sandbox.",
+      "reason": {
+        "bwrap_missing": "The sandbox needs bubblewrap (bwrap). Install it with your package manager, or continue without a sandbox.",
+        "socat_missing": "The sandbox needs socat for network access. Install it with your package manager, or continue without a sandbox.",
+        "userns_restricted": "This system does not allow the user namespaces the sandbox needs. Allow them, or continue without a sandbox.",
+        "seatbelt_failed": "The macOS sandbox could not start. Restart Koda, or continue without a sandbox."
+      }
     },
     "anchor_unconfirmed": {
       "title": "Confirm these permissions",
@@ -411,6 +418,22 @@
       "mode_plan": "Plan mode only reads.",
       "mode_ask": "Ask mode asks before changes.",
       "mode_auto-edit": "Auto-edit asks before commands and sends."
+    },
+    "rule": {
+      "preview": {
+        "command": "Run {{program}} {{args}}",
+        "path": "{{access}} {{glob}}",
+        "host": "Connect to {{host}}",
+        "recipient": "Send to {{target}}",
+        "tool": "Use {{toolName}}"
+      }
+    },
+    "detail": {
+      "tool": "Tool",
+      "target": "Target",
+      "command": "Command",
+      "url": "Address",
+      "recipient": "Recipient"
     }
   },
   "run": {
@@ -424,7 +447,23 @@
       "context_compacted": "Earlier messages were summarised",
       "context_compaction_failed": "Summarising earlier messages failed",
       "context_window_exceeded": "The conversation no longer fits the model. Clear it to continue.",
-      "runtime_full_access_capped": "Full access was capped on {{target}}"
+      "runtime_full_access_capped": "Full access was capped on {{target}}",
+      "forked_from": "Forked from {{title}}"
+    }
+  },
+  "chat": {
+    "slash": {
+      "clear": "Start a fresh session; the conversation stays",
+      "model": "Switch the model for the next reply",
+      "fork": "Continue in a new conversation from here",
+      "plan": "Plan only: the agent proposes, nothing is changed",
+      "export": "Export this conversation as Markdown",
+      "help": "Show the commands you can use here"
+    }
+  },
+  "secure_form": {
+    "purpose": {
+      "agent_request": "An agent asked for a secret"
     }
   }
 }

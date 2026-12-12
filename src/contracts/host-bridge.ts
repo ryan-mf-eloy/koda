@@ -238,8 +238,12 @@ export const CORE_TO_MAIN_CALLS = {
    * `{ unsupported: true }` and the Core keeps the anchor in `kernel_meta`. Never awaited inside
    * a `db.write` transaction. The anchor is a sealed state hash, never a secret.
    */
+  /**
+   * `instanceId` (kernel_meta `instance.id`) names the Keychain item
+   * `dev.koda.guardrail-anchor.<instanceId>`, so a data dir never reads another instance's anchor.
+   */
   'vault.anchorRead': {
-    params: NoParams,
+    params: z.strictObject({ instanceId: z.string().min(1).max(64) }),
     result: z.union([
       z.object({ anchor: z.string().max(4_096).nullable() }),
       z.object({ unsupported: z.literal(true) }),
@@ -247,7 +251,10 @@ export const CORE_TO_MAIN_CALLS = {
     timeoutMs: 2_000,
   },
   'vault.anchorWrite': {
-    params: z.strictObject({ anchor: z.string().min(1).max(4_096) }),
+    params: z.strictObject({
+      instanceId: z.string().min(1).max(64),
+      anchor: z.string().min(1).max(4_096),
+    }),
     result: z.union([Ok, z.object({ unsupported: z.literal(true) })]),
     timeoutMs: 2_000,
   },

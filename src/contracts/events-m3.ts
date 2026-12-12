@@ -68,7 +68,21 @@ export const M3_EVENT_CATALOGUE = {
     payload: z.strictObject({
       table: Table,
       id: RowRef,
-      cause: z.enum(['mac_mismatch', 'missing_row', 'version_rollback', 'unsigned', 'anchor']),
+      /**
+       * `inserted` (a row with no recorded version), `deleted` (a recorded key with no row) and
+       * `replayed` (a row at a lower or unknown version) name the L03 §5.14 cases (M3 integration,
+       * R119); the other causes are the row's MAC or the state holder's.
+       */
+      cause: z.enum([
+        'mac_mismatch',
+        'missing_row',
+        'version_rollback',
+        'unsigned',
+        'anchor',
+        'inserted',
+        'deleted',
+        'replayed',
+      ]),
       action: IntegrityAction,
       /** Redacted summary of the values found (L03 §5.14); never a secret. */
       found: z.record(z.string().max(64), z.union([z.string().max(256), z.number(), z.boolean()])),

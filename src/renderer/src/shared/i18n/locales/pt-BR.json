@@ -267,7 +267,8 @@
       "media_removed": "Servidor de imagens removido da lista de permitidos.",
       "job_removed": "Tarefa em segundo plano na fila removida.",
       "table_emptied": "Dados não trazidos do arquivo.",
-      "file_skipped": "Arquivo ignorado: o caminho aponta para fora da pasta dos agentes."
+      "file_skipped": "Arquivo ignorado: o caminho aponta para fora da pasta dos agentes.",
+      "covered_reset": "Uma permissão do arquivo foi redefinida para o padrão."
     },
     "integrity_failed": "O Koda encontrou um problema no banco de dados. Restaure um backup para corrigir.",
     "wipe": {
@@ -366,7 +367,13 @@
       "ack": "Sem sandbox, um comando que você aprova roda com todos os seus direitos. Ele pode ler ou mudar tudo o que sua conta pode, inclusive os dados do próprio Koda e estas proteções."
     },
     "sandbox": {
-      "ubuntu_userns": "O Ubuntu restringe os namespaces de usuário de que o sandbox precisa. Instale o perfil AppArmor do Koda (o pacote .deb faz isso) ou aplique a configuração sysctl documentada, ou continue sem sandbox."
+      "ubuntu_userns": "O Ubuntu restringe os namespaces de usuário de que o sandbox precisa. Instale o perfil AppArmor do Koda (o pacote .deb faz isso) ou aplique a configuração sysctl documentada, ou continue sem sandbox.",
+      "reason": {
+        "bwrap_missing": "O sandbox precisa do bubblewrap (bwrap). Instale-o pelo gerenciador de pacotes ou continue sem sandbox.",
+        "socat_missing": "O sandbox precisa do socat para acesso à rede. Instale-o pelo gerenciador de pacotes ou continue sem sandbox.",
+        "userns_restricted": "Este sistema não permite os namespaces de usuário de que o sandbox precisa. Permita-os ou continue sem sandbox.",
+        "seatbelt_failed": "O sandbox do macOS não pôde iniciar. Reinicie o Koda ou continue sem sandbox."
+      }
     },
     "anchor_unconfirmed": {
       "title": "Confirme estas permissões",
@@ -411,6 +418,22 @@
       "mode_plan": "O modo Planejar só lê.",
       "mode_ask": "O modo Perguntar pede antes de mudanças.",
       "mode_auto-edit": "O modo Edição automática pede antes de comandos e envios."
+    },
+    "rule": {
+      "preview": {
+        "command": "Executar {{program}} {{args}}",
+        "path": "{{access}} {{glob}}",
+        "host": "Conectar a {{host}}",
+        "recipient": "Enviar para {{target}}",
+        "tool": "Usar {{toolName}}"
+      }
+    },
+    "detail": {
+      "tool": "Ferramenta",
+      "target": "Alvo",
+      "command": "Comando",
+      "url": "Endereço",
+      "recipient": "Destinatário"
     }
   },
   "run": {
@@ -424,7 +447,23 @@
       "context_compacted": "As mensagens anteriores foram resumidas",
       "context_compaction_failed": "Não foi possível resumir as mensagens anteriores",
       "context_window_exceeded": "A conversa não cabe mais no modelo. Limpe-a para continuar.",
-      "runtime_full_access_capped": "O acesso total foi limitado em {{target}}"
+      "runtime_full_access_capped": "O acesso total foi limitado em {{target}}",
+      "forked_from": "Ramificado de {{title}}"
+    }
+  },
+  "chat": {
+    "slash": {
+      "clear": "Começar uma sessão nova; a conversa continua",
+      "model": "Trocar o modelo da próxima resposta",
+      "fork": "Continuar a partir daqui em uma nova conversa",
+      "plan": "Só planejar: o agente propõe, nada é alterado",
+      "export": "Exportar esta conversa em Markdown",
+      "help": "Mostrar os comandos que você pode usar aqui"
+    }
+  },
+  "secure_form": {
+    "purpose": {
+      "agent_request": "Um agente pediu um segredo"
     }
   }
 }

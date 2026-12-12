@@ -110,6 +110,8 @@ export function requestSecretTool(deps: {
           },
         ],
         submitLabel: '',
+        targetOrigin: origin,
+        requestingAgentId: ctx.agentId,
       };
       const handle = ctx.showBlock(block);
       const outcome = await deps.forms.wait(id, ctx.signal);
