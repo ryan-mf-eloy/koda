@@ -37,6 +37,7 @@ import { buildCoreObject } from './compose/core-object';
 import { buildConversations, buildSearch } from './compose/engine';
 import { buildEngineRuns } from './compose/engine-runs';
 import { consentHolds, createCoveredSigning, verifiedModelRefs } from './compose/covered';
+import { killJobsOnArchive } from './compose/tools';
 import { buildLive } from './compose/live';
 import { buildM3, messageFitsOf } from './compose/m3';
 import { createRunActivity } from '../status';
@@ -354,7 +355,8 @@ function compose(
       storage: f?.storage ?? storage.service,
       agents: f?.agents ?? agents.service,
       settings: f?.settings ?? settings,
-      conversations: f?.conversations ?? engine.service,
+      // Archiving kills the sessions' background jobs (L08 §5.6, adv-m3 tools #14).
+      conversations: f?.conversations ?? killJobsOnArchive(k, engine.service, m3.tools.jobs),
       search: f?.search ?? { search, inbox },
       catalogue: f?.catalogue ?? catalogue.api,
       providers: f?.providers ?? consentingProviders(k, signing, providers.facade),

@@ -10,6 +10,7 @@ import {
   type ToolCoveredWrites,
   type ToolsModule,
 } from '../../tools';
+import type { ConversationsFacade } from '../routes/conversations';
 import type { CoveredSigning } from './covered';
 import type { Kernel } from './types';
 
@@ -130,6 +131,33 @@ function toolBlobsOf(storage: Storage): ToolBlobs {
       } finally {
         await handle.close();
       }
+    },
+  };
+}
+
+/**
+ * L08 §5.6, AC 12 (adv-m3 tools #14): archiving a conversation kills the background jobs of its
+ * sessions — their dev servers stop and their ports leave the `web_fetch` loopback exception.
+ * Wraps the conversations facade's `archive`; the jobs are killed once the archive committed.
+ */
+export function killJobsOnArchive<F extends ConversationsFacade>(
+  k: Pick<Kernel, 'db' | 'logger'>,
+  facade: F,
+  jobs: Pick<ToolsModule['jobs'], 'killForSession'>,
+): F {
+  const sessionsOf = k.db.conn.prepare('select id from sessions where conversation_id = ?').pluck();
+  return {
+    ...facade,
+    async archive(input, principal) {
+      const result = await facade.archive(input, principal);
+      for (const sessionId of sessionsOf.all(input.id) as string[]) {
+        try {
+          jobs.killForSession(sessionId);
+        } catch (error) {
+          k.logger.warn('jobs of an archived session not killed', { error });
+        }
+      }
+      return result;
     },
   };
 }
