@@ -6,7 +6,8 @@ interface ModelTotals {
 
 /**
  * Today's usage of the mock Core (`usage.today`, L21 §3): the token counts of the scripted runs'
- * fixture usage. Money is unknown (`null`): the mock has no prices, and the desktop never runs it.
+ * fixture usage. As the real Core answers (L21 §5.3): a day with no request is 0 money, and a day
+ * whose requests are all unpriced (the mock has no prices) is unknown (`null`).
  */
 export class MockUsage {
   private input = 0;
@@ -48,8 +49,8 @@ export class MockUsage {
       tokens: total,
       requests: this.requests,
       cliTurns: 0,
-      billedMicro: null,
-      equivalentMicro: null,
+      billedMicro: this.requests === 0 ? 0 : null,
+      equivalentMicro: this.requests === 0 ? 0 : null,
       unpricedRequests: this.requests,
       estimatedRequests: 0,
       topModels: top,

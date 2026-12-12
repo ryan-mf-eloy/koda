@@ -2,6 +2,7 @@ import type { Agent } from '@koda/contracts/entities/agent';
 import type { Conversation } from '@koda/contracts/entities/conversation';
 import { fail, optionalKey, result, str } from '../kernel';
 import { newConversation } from '../seed';
+import { isTerminal } from '../simulator/runs';
 import { conversationPage } from './lists';
 import type { MockContext, MockHandlers } from './types';
 
@@ -99,7 +100,8 @@ export const conversationHandlers: MockHandlers = {
   'conversations.list': (input, ctx) => conversationPage(ctx, input),
   'conversations.get': (input, ctx) => ({
     conversation: ctx.state.conversation(str(input, 'id')),
-    runs: [],
+    // The non-terminal runs (L06 §3.1): what a window opening the conversation starts from.
+    runs: ctx.sim.sessions.log(str(input, 'id')).runs.filter((run) => !isTerminal(run)),
   }),
   'conversations.create': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'conversations.create', () => create(input, ctx)),

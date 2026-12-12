@@ -3,7 +3,25 @@ import type { AgentLiveItem } from '@koda/contracts/entities/status';
 import { StreamQueue } from '../simulator/stream-queue';
 import type { MockContext, MockHandlers } from './types';
 
-/** `agents.live` (L10 §3.3): the items after `after` (or the current states), then live ones. */
+/**
+ * The first items of a stream started from scratch: one per agent that is not archived, as the
+ * real Core sends them (L10 §3.3), oldest change first. An agent no run or simulator touched yet
+ * gets its first item now, with its stored mood.
+ */
+function initialItems(ctx: MockContext): AgentLiveItem[] {
+  const agents = ctx.state.agents.filter((agent) => agent.state !== 'archived');
+  for (const agent of agents) {
+    if (!ctx.sim.live.get(agent.id))
+      ctx.sim.live.set(agent.id, { mood: agent.mood, activity: null, workingCount: 0 });
+  }
+  const ids = new Set(agents.map((agent) => agent.id as string));
+  return ctx.sim.live
+    .snapshot()
+    .filter((item) => ids.has(item.agentId))
+    .sort((a, b) => a.seq - b.seq);
+}
+
+/** `agents.live` (L10 §3.3): the items after `after` (or one per agent), then live ones. */
 async function* agentsLive(
   ctx: MockContext,
   after: number | undefined,
@@ -12,7 +30,8 @@ async function* agentsLive(
   const off = ctx.sim.live.subscribe((item) => queue.push(item));
   try {
     let sent = after ?? 0;
-    for (const item of ctx.sim.live.since(after)) {
+    const first = ctx.sim.live.resumable(after) ? ctx.sim.live.since(after) : initialItems(ctx);
+    for (const item of first) {
       sent = Math.max(sent, item.seq);
       yield item;
     }

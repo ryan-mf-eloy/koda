@@ -164,6 +164,47 @@ export class MockSessions {
     fail('message.not_found', messageId);
   }
 
+  /**
+   * The decision or form block with this request id (`dec_`, `frm_`), with its message and index;
+   * undefined when no conversation has one.
+   */
+  findBlock(
+    requestId: string,
+  ):
+    | { log: ConversationLog; stored: StoredMessage; index: number; block: MessageBlockEntity }
+    | undefined {
+    for (const log of this.logs.values()) {
+      for (const stored of log.messages) {
+        const index = stored.message.blocks.findIndex(
+          (block) => (block.type === 'decision' || block.type === 'form') && block.id === requestId,
+        );
+        const block = stored.message.blocks[index];
+        if (block) return { log, stored, index, block };
+      }
+    }
+    return undefined;
+  }
+
+  /** Replaces one block of a stored message and records `message.block_updated` (L06 §3.4). */
+  updateBlock(
+    log: ConversationLog,
+    stored: StoredMessage,
+    index: number,
+    block: MessageBlockEntity,
+    by: string,
+  ): void {
+    const blocks = [...stored.message.blocks];
+    blocks[index] = block;
+    stored.message = { ...stored.message, blocks };
+    this.append(
+      log,
+      'message.block_updated',
+      { messageId: stored.message.id, index, block, by },
+      null,
+    );
+    this.touch(log);
+  }
+
   /** The run and its log; `run.not_found` when no session has it. */
   run(runId: string): { log: ConversationLog; run: RunView } {
     for (const log of this.logs.values()) {
@@ -192,7 +233,7 @@ export class MockSessions {
       ids.set(legacy.id, fixtureId('msg', `${slug}:${legacy.id}`));
     }
     for (const legacy of messagesByConversation[slug] ?? []) {
-      const message = fromFixture(legacy, log.conversationId, ids);
+      const message = fromFixture(legacy, log.conversationId, ids, slug);
       log.messages.push({ ord: log.nextOrd, message });
       log.nextOrd += 1;
     }
@@ -227,10 +268,25 @@ function shortUrl(url: string): string {
   return blob;
 }
 
+/**
+ * Fixture decisions and forms carry the ids the Core gives agent requests (`dec_`, `frm_`): a
+ * block is answered with `toolInputs.answer` by its id, here and on the real Core (L06 §5.11.1).
+ */
+function requestIds(blocks: LegacyMessage['blocks'], slug: string): MessageBlockEntity[] {
+  return blocks.map((block) => {
+    if (block.type === 'decision')
+      return { ...block, id: fixtureId('dec', `${slug}:${block.id}`) } as MessageBlockEntity;
+    if (block.type === 'form')
+      return { ...block, id: fixtureId('frm', `${slug}:${block.id}`) } as MessageBlockEntity;
+    return block as MessageBlockEntity;
+  });
+}
+
 function fromFixture(
   legacy: LegacyMessage,
   conversationId: string,
   ids: Map<string, MessageEntity['id']>,
+  slug: string,
 ): MessageEntity {
   const author: Author =
     legacy.author.kind === 'agent'
@@ -243,7 +299,7 @@ function fromFixture(
     author,
     createdAt: legacy.createdAt,
     // Fixture blocks are the view shape, which the block schema mirrors (views/chat.ts).
-    blocks: legacy.blocks as MessageBlockEntity[],
+    blocks: requestIds(legacy.blocks, slug),
     ...(legacy.reactions ? { reactions: legacy.reactions } : {}),
     ...(replyToId ? { replyToId } : {}),
     ...(legacy.attachments
