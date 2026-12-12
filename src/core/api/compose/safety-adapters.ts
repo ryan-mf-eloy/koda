@@ -1,3 +1,4 @@
+import type { ApprovalBlocks } from './approval-blocks';
 import type { WriteTx } from '../../db';
 import type { EngineRuns } from '../../engine';
 import type {
@@ -122,9 +123,14 @@ export function approvalRunsOf(k: Pick<Kernel, 'db'>, runs: Late<EngineRuns>): A
 }
 
 /** S's session log lines of an approval (L06 §3.4). */
-export function approvalLogOf(runs: Late<EngineRuns>): ApprovalLog {
+export function approvalLogOf(
+  runs: Late<EngineRuns>,
+  blocks?: Pick<ApprovalBlocks, 'onLine'>,
+): ApprovalLog {
   return {
     append(sessionId, event, tx) {
+      // L09 §5.8.2 step 2: the decision block on the agent message follows the line.
+      blocks?.onLine(event, tx);
       const runId = event.type === 'approval.requested' ? event.runId : undefined;
       runs.get().log.append(tx, sessionId, {
         type: event.type,

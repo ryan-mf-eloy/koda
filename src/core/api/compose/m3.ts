@@ -17,6 +17,7 @@ import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import type { ToolsModule } from '../../tools';
 import type { CoveredSigning } from './covered';
+import { createApprovalBlocks, type ApprovalBlocks } from './approval-blocks';
 import { buildGuardrails, machineDenylist, type guardrailsFacade } from './guardrails';
 import { buildSafety, killSwitchKeys, type SafetyArea } from './guardrails-safety';
 import { interimCalls } from './safety-adapters';
@@ -54,6 +55,8 @@ export interface M3Area {
     calls: Late<ApprovalCalls>;
     abortAll: Late<() => void>;
     egress: Late<EgressApprovals>;
+    /** The decision blocks of approvals: the runner attaches its driver's message side. */
+    blocks: ApprovalBlocks;
   };
   /** Main → Core `shortcut.fired` / `tray.action` (kill switch); true when handled. */
   hostMessage(message: MainToCoreMessage): boolean;
@@ -84,6 +87,7 @@ export function buildM3(
     calls: late<ApprovalCalls>('runner calls'),
     abortAll: late<() => void>('runner abort'),
     egress: late<EgressApprovals>('runner egress'),
+    blocks: createApprovalBlocks(k),
   };
   const interim = interimCalls(k);
   const calls: ApprovalCalls = {
@@ -150,6 +154,7 @@ export function buildM3(
     signing,
     policy: guardrails.policy,
     engineRuns: deps.engineRuns,
+    blocks: runner.blocks,
     sandboxRows: () => procs.targets.rows(),
     integrity: {
       state: () => {

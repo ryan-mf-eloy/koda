@@ -21,6 +21,7 @@ import {
 } from '../../guardrails';
 import type { Spend } from '../../usage';
 import type { SafetyFacade } from '../routes/approvals';
+import type { ApprovalBlocks } from './approval-blocks';
 import { approvalLogOf, approvalRulesOf, approvalRunsOf, safetyCovered } from './safety-adapters';
 import type { CoveredSigning } from './covered';
 import type { Late } from './late';
@@ -56,6 +57,8 @@ export interface SafetyDeps {
   calls: ApprovalCalls;
   inFlight: InFlightWork;
   bridge: KillSwitchBridge | undefined;
+  /** The decision blocks of approvals on the agent message (L09 §5.8.2 step 2). */
+  blocks?: Pick<ApprovalBlocks, 'onLine'>;
   /** L's `Spend` (L21 §5.4): without it budget levels stay unknown. */
   spend: Spend | undefined;
   /** L's L01 §5.5 counts for the tray. */
@@ -107,7 +110,7 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     runs: approvalRunsOf(k, deps.engineRuns),
     calls: deps.calls,
     rules: approvalRulesOf(deps.policy),
-    log: approvalLogOf(deps.engineRuns),
+    log: approvalLogOf(deps.engineRuns, deps.blocks),
     vault,
     kill: { isEngaged: () => killRef.current?.isEngaged() ?? false },
     budgets,

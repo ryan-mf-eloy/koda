@@ -182,7 +182,70 @@ describe('the tool path on a composed Core (M3 exit gate)', { timeout: 30_000 },
     expect(readFileSync(file, 'utf8')).toBe('# Notes\n');
     expect(agentText(h, runId)).toContain('Done: notes.md is written.');
   });
+
+  it('L09 §5.8.2 step 2: the approval is a decision block on the agent message; the answer resolves it', async () => {
+    const h = await open(RUN_FIXTURES.writeNeedsApproval, 'ask');
+    const runId = await h.send('please write notes');
+    await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
+    const [approval] = await h.pending();
+    if (!approval) throw new Error('no approval');
+    await expect
+      .poll(() => decisionBlock(h, approval.id), POLL)
+      .toMatchObject({
+        type: 'decision',
+        id: approval.id,
+        title: 'pending.approval.tool',
+        options: expect.arrayContaining([
+          expect.objectContaining({ id: 'allow-once', label: 'pending.option.allow-once' }),
+          expect.objectContaining({ id: 'deny', tone: 'danger' }),
+        ]),
+      });
+    expect(decisionBlock(h, approval.id)?.resolvedOptionId).toBeUndefined();
+    await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    expect(decisionBlock(h, approval.id)?.resolvedOptionId).toBe('allow-once');
+  });
+
+  it('L09 §5.8.2 step 2: a superseded approval shows its block as cancelled', async () => {
+    const h = await open(
+      {
+        turns: [
+          turn([call('write_file', { path: 'sup.md', content: 'x' })]),
+          turn([{ text: 'Fine.' }], { lastUserIncludes: 'skip it' }),
+        ],
+      },
+      'ask',
+    );
+    const runId = await h.send('write sup.md');
+    await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
+    const [approval] = await h.pending();
+    if (!approval) throw new Error('no approval');
+    await expect.poll(() => decisionBlock(h, approval.id)?.id, POLL).toBe(approval.id);
+    await h.send('skip it', 'steer');
+    await expect
+      .poll(() => decisionBlock(h, approval.id)?.resolvedOptionId, POLL)
+      .toBe('cancelled');
+  });
 });
+
+/** The decision block of an approval as the transcript shows it (latest close or update). */
+function decisionBlock(h: Harness, approvalId: string) {
+  const payload = h.core.db.conn
+    .prepare(
+      `select payload from session_events
+         where type in ('message.block_closed', 'message.block_updated')
+           and json_extract(payload, '$.block.id') = ?
+         order by seq desc limit 1`,
+    )
+    .pluck()
+    .get(approvalId) as string | undefined;
+  if (!payload) return undefined;
+  return (
+    JSON.parse(payload) as {
+      block: { type: string; id: string; resolvedOptionId?: string; title: string };
+    }
+  ).block;
+}
 
 describe('sandboxed shell in a scripted run (P2 item, L09 §5.10)', { timeout: 30_000 }, () => {
   it('a `shell` call of a run runs under the real sandbox with the run scope', async (ctx) => {

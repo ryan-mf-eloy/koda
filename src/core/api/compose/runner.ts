@@ -330,6 +330,13 @@ export function buildRunner(
   m3.runner.abortAll.set(() => driver.abortAll('kill'));
   // P's blocked connections: asked about after the step's calls (L09 §5.11, `askEgress`).
   m3.runner.egress.set({ raise: (input) => egressAsks.add(input.runId, input) });
+  // L09 §5.8.2 step 2: approvals project their decision block onto the run's open message.
+  m3.runner.blocks.attach({
+    messageOf: (runId) => driver.messageOf(runId),
+    appendBlock: (messageId, block) => engineRuns.writer.appendBlock(messageId, block),
+    updateBlock: (messageId, index, block) =>
+      engineRuns.writer.updateBlock(messageId, index, block, 'system'),
+  });
   engineRuns.attachDriver(driver);
   return {
     runtimes: createRuntimeRegistry(runtime),

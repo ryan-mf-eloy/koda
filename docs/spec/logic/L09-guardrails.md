@@ -851,9 +851,12 @@ unattended run (§5.2 "Unattended runs"). Limit approvals never create rules.
    domain event, audit row. For non-blocking kinds the tool runs in proposal mode instead and
    returns `pending_approval` (L11, L12).
 2. The message projector appends a `decision` block to the current agent message: `id = apr_…`;
-   `title`/`description` keys by kind and reason (`approval.title.<kind>`, params `{ tool, agent }`);
-   `details` = action target (the full URL for `tainted_new_url`), risk classes, why (reason keys),
-   proposed rule, expiry, and "no sandbox" when §5.10 applies; `options` per §5.8.1.
+   `title` is the key `pending.approval.<kind>` (the block has no params: the renderer joins the
+   block with the `ApprovalView` of the same id for `{ tool, agent }`, the reasons, the expiry
+   and "no sandbox" when §5.10 applies); `details` = the approval's rows (label = `labelKey`);
+   `options` per §5.8.1, labels `pending.option.<answer>`. On resolution the block's
+   `resolvedOptionId` is the answer, or `expired` / `cancelled` (R128). An approval raised while
+   the run has no open agent message has no block (its card and inbox item still show it).
 3. L25 creates an `InboxItem` (`kind: 'decision'`, `approvalId`, `href` to the message, `source` =
    conversation label or task key, `detail` = one "what will happen" line per detail) and notifies
    per user preferences.
