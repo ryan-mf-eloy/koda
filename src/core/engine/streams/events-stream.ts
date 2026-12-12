@@ -53,6 +53,23 @@ function snapshotRuns(ctx: EngineCtx, conversationId: string) {
   return rows.map((row) => liveFactsOf(ctx, row));
 }
 
+/** Every persisted event of `sessionId` after `afterSeq`, read in pages of 500. */
+function* logTail(
+  ctx: EngineCtx,
+  sessionId: string,
+  afterSeq: number,
+): Generator<readonly [SessionStreamItem, SessionCursor]> {
+  let seq = afterSeq;
+  for (;;) {
+    const page = ctx.log.read(sessionId, seq, READ_PAGE);
+    for (const event of page) {
+      seq = event.seq;
+      yield [toEventItem(event), { sessionId, seq: event.seq }];
+    }
+    if (page.length < READ_PAGE) return;
+  }
+}
+
 export async function* sessionEvents(
   ctx: EngineCtx,
   options: EventsOptions,
@@ -113,6 +130,10 @@ export async function* sessionEvents(
     // Persisted events (step 2), crossing to the active session when the cursor is older (step 6).
     for (;;) {
       for (;;) {
+        // The head is read before the page (adv-m3 engine #3): a seq at or below it that the page
+        // skips is a tombstoned or pruned row; anything appended while the page is yielded has a
+        // higher seq and arrives through the live buffer.
+        const head = ctx.log.lastSeq(at.sessionId);
         const page = ctx.log.read(at.sessionId, at.seq, READ_PAGE);
         for (const event of page) {
           const out = emit(toEventItem(event), { sessionId: at.sessionId, seq: event.seq });
@@ -124,7 +145,6 @@ export async function* sessionEvents(
           at = { sessionId: at.sessionId, seq: event.seq };
         }
         // Tombstoned rows are skipped by `read`: move past them too.
-        const head = ctx.log.lastSeq(at.sessionId);
         if (page.length < READ_PAGE) {
           at = { sessionId: at.sessionId, seq: Math.max(at.seq, head) };
           break;
@@ -204,21 +224,12 @@ export async function* sessionEvents(
         } else {
           if (item.toSessionId === at.sessionId) continue;
           // Events of the closing session not yet delivered come first, then the switch, then
-          // the new session's first events (they may already be in the buffer or only in the log).
-          const crossing: [SessionStreamItem, SessionCursor][] = [
-            ...ctx.log
-              .read(at.sessionId, at.seq, READ_PAGE)
-              .map((e): [SessionStreamItem, SessionCursor] => [
-                toEventItem(e),
-                { sessionId: at.sessionId, seq: e.seq },
-              ]),
-            [item, { sessionId: item.toSessionId, seq: 0 }],
-            ...ctx.log
-              .read(item.toSessionId, 0, READ_PAGE)
-              .map((e): [SessionStreamItem, SessionCursor] => [
-                toEventItem(e),
-                { sessionId: item.toSessionId, seq: e.seq },
-              ]),
+          // the new session's events (they may already be in the buffer or only in the log). Both
+          // are read page after page (adv-m3 engine #16): a crossing is never cut at 500.
+          const crossing = [
+            ...logTail(ctx, at.sessionId, at.seq),
+            [item, { sessionId: item.toSessionId, seq: 0 }] as const,
+            ...logTail(ctx, item.toSessionId, 0),
           ];
           for (const [next, cursor] of crossing) {
             const out = emit(next, cursor);
