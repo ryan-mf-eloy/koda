@@ -52,6 +52,7 @@ export interface CallApprovals {
   drained(): Promise<void>;
 }
 
+const MAX_KEPT_FACTS = 1_024;
 const CALL_KINDS: ReadonlySet<string> = new Set(['tool', 'instructions.write', 'egress']);
 const ClassesSchema = z.array(ToolClassSchema);
 
@@ -82,6 +83,22 @@ export function createCallApprovals(deps: {
   /** Retry grants by run: the step ids whose call may run once without asking. */
   const grants = new Map<string, Set<string>>();
   const allowed = new Map<string, { toolName: string; argsDigest: string }>();
+  /**
+   * The facts the pipeline prepared for each decided call (paths resolved, shell env and cwd), so a
+   * Retry decides again with them (guardrails fixer's request); after a restart `decide` derives
+   * them strictly from the args. Bounded, oldest dropped.
+   */
+  const preparedFacts = new Map<string, NonNullable<DecisionInput['facts']>>();
+  const keepFacts = (stepId: string, facts: DecisionInput['facts']) => {
+    if (!facts) return;
+    preparedFacts.delete(stepId);
+    preparedFacts.set(stepId, facts);
+    while (preparedFacts.size > MAX_KEPT_FACTS) {
+      const oldest = preparedFacts.keys().next();
+      if (oldest.done) break;
+      preparedFacts.delete(oldest.value);
+    }
+  };
   /** `run_again` executions in flight, by run: the driver waits for them before the next step. */
   const runningAgain = new Map<string, Promise<void>>();
   /** The controller each run's `run_again` executions run under. */
@@ -239,6 +256,7 @@ export function createCallApprovals(deps: {
     decideAgain(stepId) {
       const r = row(stepId);
       if (!r) return undefined;
+      const facts = preparedFacts.get(stepId);
       return deps.decide({
         runId: r.run_id,
         stepId,
@@ -248,6 +266,7 @@ export function createCallApprovals(deps: {
         classes: classesOf(r),
         argsDigest: r.args_digest,
         args: argsOf(r),
+        ...(facts ? { facts } : {}),
       });
     },
   };
@@ -256,6 +275,7 @@ export function createCallApprovals(deps: {
     tool,
     calls,
     decide(input) {
+      keepFacts(input.stepId, input.facts);
       const grant = allowed.get(input.stepId);
       if (grant && grant.toolName === input.toolName && grant.argsDigest === input.argsDigest) {
         allowed.delete(input.stepId);

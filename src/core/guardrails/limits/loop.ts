@@ -29,9 +29,14 @@ export interface RunLimitConfig {
   unattended: boolean;
   /** The automation's max run time (L18), unattended runs only. */
   automationMaxMinutes?: number | null;
-  /** Seeds after a restart. */
+  /** Seeds after a restart (or a new drive of the same run: a resume). */
   steps?: number;
   runningMs?: number;
+  failures?: number;
+  repeatedResults?: number;
+  /** The last call's `tool \0 args_digest` and how many identical calls ended the run so far. */
+  lastCall?: string | null;
+  identical?: number;
 }
 
 interface RunCounters {
@@ -101,10 +106,10 @@ export function createLoopLimits(clock: Clock, limits: () => GuardrailLimits): L
         steps: config.steps ?? 0,
         runningMs: config.runningMs ?? 0,
         runningSince: null,
-        lastCall: null,
-        identical: 0,
-        repeatedResults: 0,
-        failures: 0,
+        lastCall: config.lastCall ?? null,
+        identical: config.identical ?? 0,
+        repeatedResults: config.repeatedResults ?? 0,
+        failures: config.failures ?? 0,
       });
     },
     enterRunning(runId) {

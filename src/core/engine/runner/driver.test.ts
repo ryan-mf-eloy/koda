@@ -151,6 +151,8 @@ function setup(
   turns: Turn[],
   options: {
     step?: (runId: string) => LimitVerdict;
+    /** A's verdict after each counted tool call (the consecutive-failure rule). */
+    afterTool?: (ok: boolean) => LimitVerdict;
     budget?: () => 'ok' | 'ask' | 'hold';
     /** The output clamp A's budgets apply to an `ok` verdict (L09 AC 44). */
     clamp?: number;
@@ -170,6 +172,8 @@ function setup(
   const inputsCancelled: string[] = [];
   const reported: string[] = [];
   const closedSteps: string[] = [];
+  const begun: Record<string, unknown>[] = [];
+  const continued: string[] = [];
   const gate: ToolGate = { calls: [], hold: options.holdTools ?? false, signals: [] };
   let budgetAsked = false;
   const ports: RunnerPorts = {
@@ -193,12 +197,12 @@ function setup(
       },
     },
     limits: {
-      begin: () => undefined,
+      begin: (runId, config) => void begun.push({ runId, ...config }),
       enterRunning: () => undefined,
       leaveRunning: () => undefined,
       step: (runId) => options.step?.(runId) ?? { kind: 'ok' },
-      afterToolCall: () => ({ kind: 'ok' }),
-      continued: () => undefined,
+      afterToolCall: (_runId, ok) => options.afterTool?.(ok) ?? { kind: 'ok' },
+      continued: (_runId, limit) => void continued.push(limit),
       end: () => undefined,
     },
     budgets: {
@@ -277,6 +281,8 @@ function setup(
     inputsCancelled,
     reported,
     closedSteps,
+    begun,
+    continued,
     gate,
     agentId,
     conversationId,
@@ -695,5 +701,19 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
       .pluck()
       .get(sent.runId);
     expect(steps).toBe(2);
+  });
+
+  it('L09 §5.12: consecutive failed calls raise a `limit` approval before the model goes on', async () => {
+    const s = setup([{ calls: [{ name: 'read_file', args: {} }] }, { text: ['end'] }], {
+      afterTool: () => ({ kind: 'approval', limit: 'consecutive_failures' }),
+    });
+    const sent = s.h.send(s.conversationId, 'try');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.h.status(sent.runId) === 'waiting_approval', 'limit approval');
+    expect(s.raised).toEqual([{ kind: 'limit', runId: sent.runId }]);
+    expect(s.script.count()).toBe(1);
+    s.h.core.transitions.apply(sent.runId, 'answered', 'local-desktop');
+    await done;
+    expect(s.h.status(sent.runId)).toBe('completed');
   });
 });

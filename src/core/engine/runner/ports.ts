@@ -50,11 +50,23 @@ export type LimitVerdict =
 export interface RunnerLimits {
   begin(
     runId: string,
-    config: { maxSteps: number; maxRunMinutes: number; unattended: boolean; steps?: number },
+    config: {
+      maxSteps: number;
+      maxRunMinutes: number;
+      unattended: boolean;
+      steps?: number;
+      runningMs?: number;
+      failures?: number;
+      repeatedResults?: number;
+      lastCall?: string | null;
+      identical?: number;
+    },
   ): void;
   enterRunning(runId: string): void;
   leaveRunning(runId: string): void;
   step(runId: string): LimitVerdict;
+  /** Before a tool call (the pipeline asks): the identical-call rule (L09 AC 29). */
+  beforeToolCall?(runId: string, call: { toolName: string; argsDigest: string }): LimitVerdict;
   afterToolCall(runId: string, ok: boolean): LimitVerdict;
   continued(runId: string, limit: 'steps' | 'wall_time' | 'consecutive_failures'): void;
   end(runId: string): void;
@@ -166,6 +178,11 @@ export interface RunnerPorts {
   titles?: RunnerTitles | undefined;
   /** Blocked egress of the run's commands (P2), asked about after the step's calls. */
   egress?: RunnerEgress | undefined;
+  /**
+   * G (L09 §5.15 effect 3): notes the URLs of the root run's user messages as free, before each
+   * model step (a steer may have brought new ones).
+   */
+  urls?: { noteUserUrls(runId: string): void } | undefined;
   /** L04 `limitResetAt` of the run's credential: `hold_until` when the provider sent no hint. */
   usageReset?: { resetAt(runId: string): number | null } | undefined;
   /** Calls a Retry allowed while no step waited (L06 row 13): run first at the next dispatch. */

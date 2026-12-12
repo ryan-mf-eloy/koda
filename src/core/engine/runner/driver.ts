@@ -3,11 +3,12 @@ import { KodaError, isKodaError, type Logger } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
 import type { MessageWriter, RunTransitions } from '../runs/ports';
 import { modelStep, type RunFacts } from './model-step';
-import type { RunDriver, RunnerPorts } from './ports';
+import type { LimitVerdict, RunDriver, RunnerPorts } from './ports';
 import { toolSessionLog } from './step-rows';
 import { createFailures } from './failure';
 import { createRunWatch } from './watch';
 import { createWaits, type Driving } from './waits';
+import { loopSeedReader } from './seed';
 
 /**
  * The run driver (L06 §4.1, §5.5 with L05 §5.2; package N). Per step: the step boundary (pause,
@@ -18,6 +19,9 @@ import { createWaits, type Driving } from './waits';
  * graceful quit cut the call in flight through the run's signal (§5.5); the driver never writes a
  * transition the command already wrote.
  */
+
+/** Tool call ends that A's consecutive-failure rule counts (done resets it). */
+const COUNTED: ReadonlySet<string> = new Set(['done', 'failed', 'denied']);
 
 interface RunRow {
   id: string;
@@ -53,6 +57,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
   const { ctx, transitions, writer, ports } = deps;
   const runs = new Map<string, Driving>();
   const watch = createRunWatch(ctx, ports.commits);
+  const seedOf = loopSeedReader(ctx);
   const failures = createFailures({
     transitions,
     commits: ports.commits,
@@ -162,6 +167,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         finishMessage(st, statusOf(run.runId) === 'cancelled' ? 'stopped' : 'complete');
         return;
       }
+      ports.urls?.noteUserUrls(run.runId);
       const stepCtl = new AbortController();
       st.stepCtl = stepCtl;
       const messageId = st.messageId ?? newMessage(st, run);
@@ -199,11 +205,19 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         return;
       }
       const outcomes = await ports.tools.runStep(outcome.calls, st.ctl.signal);
+      // L09 AC 29: the pipeline refused a call as the third `repeated_call` result.
+      if (outcomes.some((o) => o.errorCode === 'limit.reached')) {
+        throw new KodaError('limit.reached', { params: { limit: 'loop_detected' } });
+      }
+      let failuresVerdict: LimitVerdict | null = null;
       for (const result of outcomes) {
+        // Only ended calls count; a refused repeat never ran (it is not a tool failure).
+        if (!COUNTED.has(result.status) || result.errorCode === 'guardrail.repeated_call') continue;
         const verdict = ports.limits.afterToolCall(run.runId, result.status === 'done');
         if (verdict.kind === 'loop_detected') {
           throw new KodaError('limit.reached', { params: { limit: 'loop_detected' } });
         }
+        if (verdict.kind === 'approval') failuresVerdict = verdict;
       }
       // Row 6a: a call became `unknown` (its `outcome_unknown` approval is pending). The run
       // waits here; an answer resumes it (row 9) once a `run_again` has run.
@@ -216,6 +230,14 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         if (st.ctl.signal.aborted) return;
         finishMessage(st, statusOf(run.runId) === 'cancelled' ? 'stopped' : 'complete');
         return;
+      }
+      // L09 §5.12: consecutive failures ask a `limit` approval before the model goes on (row 7).
+      if (failuresVerdict && statusOf(run.runId) === 'running') {
+        const allowed = await limitsAllow(st, run, failuresVerdict);
+        if (allowed === 'stop') {
+          finishMessage(st, statusOf(run.runId) === 'cancelled' ? 'stopped' : 'complete');
+          return;
+        }
       }
     }
   }
@@ -253,11 +275,13 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       // `running` with no driver.
       const run = facts(row);
       const agent = ports.agents.forRun({ agentId: row.agent_id, modelId: row.model_id });
+      // Seeded from the stored run, so a restart or a resume never resets the loop limits.
       ports.limits.begin(runId, {
         maxSteps: agent.maxSteps,
         maxRunMinutes: agent.maxRunMinutes,
         unattended: run.unattended,
         steps: row.steps_count,
+        ...seedOf(runId),
       });
       ports.limits.enterRunning(runId);
       offSteer = watch.steers(runId, () => onSteer(runId));
