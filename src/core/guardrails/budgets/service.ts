@@ -1,0 +1,147 @@
+import { BudgetSchema, type Budget, type BudgetState } from '@koda/contracts/entities/guardrails';
+import type { Principal } from '@koda/contracts/principal';
+import type { WriteTx } from '../../db';
+import type { CoveredTicket } from '../kill-switch/covered';
+import { copyAgentDay, extendRun, removeBudget, setBudget, type SetBudgetInput } from './commands';
+import { createBudgetsContext, type BudgetsDeps } from './context';
+import { evaluateCall, spentIn, type BudgetVerdict, type CallEstimate } from './evaluate';
+import { periodKey } from './periods';
+import { createRolloverTimer } from './rollover';
+import { levelOf, onUsageRecorded, storedLevel, type UsageRecorded } from './state';
+import type { BudgetRow } from './store';
+
+/**
+ * The budgets service of package A (L09 §2.3, §5.13): the `guardrails.budgets` view, the two
+ * commands, the pre-call evaluation the run driver calls, the `usage.recorded` handler and the
+ * ports other modules consume (`copyAgentDay`, `extendRun`). Listeners hear every budget change
+ * (`budget.changed`; S re-evaluates `held(budget)` runs, L06 row 29).
+ */
+export interface BudgetsService {
+  list(input: { agentId?: string | undefined }): Budget[];
+  set(input: SetBudgetInput, p: Principal): Promise<{ value: Budget; changeSeq: number }>;
+  remove(budgetId: string, p: Principal): Promise<{ value: { ok: true }; changeSeq: number }>;
+  evaluate(call: CallEstimate): BudgetVerdict;
+  onUsageRecorded(event: UsageRecorded): void;
+  copyAgentDay(
+    fromAgentId: string,
+    toAgentId: string,
+    tx: WriteTx,
+    ticket?: CoveredTicket,
+  ): string | null;
+  extendRun(run: { rootRunId: string; agentId: string }, tx: WriteTx): void;
+  /** Called after each committed `budget.changed`; returns the unsubscribe function. */
+  onChanged(listener: (change: { budgetId: string; scope: Budget['scope'] }) => void): () => void;
+  /** Arms the period rollover timer (local midnight, §5.13). */
+  start(): void;
+  stop(): void;
+}
+
+export function createBudgets(deps: BudgetsDeps): BudgetsService {
+  const ctx = createBudgetsContext(deps);
+  const listeners = new Set<(change: { budgetId: string; scope: Budget['scope'] }) => void>();
+  const notify = (row: BudgetRow) => {
+    for (const listener of [...listeners]) {
+      try {
+        listener({ budgetId: row.id, scope: row.scope });
+      } catch (error) {
+        deps.logger.error('budget listener failed', { error });
+      }
+    }
+  };
+
+  const rollover = createRolloverTimer(deps.clock, deps.zone.zone, (monthChanged) => {
+    const rows = ctx.store
+      .all()
+      .filter((r) => r.scope === 'agent-day' || (monthChanged && r.scope === 'workspace-month'));
+    if (rows.length === 0) return;
+    deps.db.write((tx) => {
+      for (const row of rows) {
+        ctx.emit(tx, 'budget.changed', 'system', { budgetId: row.id, scope: row.scope });
+        ctx.touch(tx, row.id);
+      }
+    });
+    rows.forEach(notify);
+  });
+
+  const view = (row: BudgetRow, agentId: string | undefined): Budget => {
+    const subjectAgent = row.agentId ?? agentId;
+    const totals =
+      row.scope === 'run'
+        ? null
+        : ctx.totals(row, subjectAgent === undefined ? {} : { agentId: subjectAgent });
+    let state: BudgetState = 'ok';
+    if (totals) state = levelOf(row, totals, { extraMicroUsd: 0, extraTokens: 0 });
+    else if (row.scope !== 'run' && (row.scope === 'workspace-month' || subjectAgent)) {
+      const key = periodKey(
+        row,
+        { rootRunId: '', agentId: subjectAgent ?? '' },
+        deps.clock.now(),
+        deps.zone.zone(),
+      );
+      state = storedLevel(ctx, row.id, key);
+    }
+    return BudgetSchema.parse({
+      id: row.id,
+      scope: row.scope,
+      agentId: row.agentId,
+      limitMicroUsd: row.limitMicroUsd,
+      limitTokens: row.limitTokens,
+      basis: row.basis,
+      warnRatio: row.warnRatio,
+      enabled: row.enabled,
+      seeded: row.agentId === null,
+      spentMicroUsd: totals ? spentIn(row.basis, totals) : null,
+      state,
+    });
+  };
+
+  return {
+    list({ agentId }) {
+      return ctx.store
+        .all()
+        .filter((row) => agentId === undefined || row.agentId === null || row.agentId === agentId)
+        .map((row) => view(row, agentId));
+    },
+    async set(input, p) {
+      const { row, changeSeq } = await setBudget(ctx, input, p);
+      notify(row);
+      return { value: view(ctx.store.get(row.id) ?? row, input.agentId), changeSeq };
+    },
+    async remove(budgetId, p) {
+      const row = ctx.store.get(budgetId);
+      const changeSeq = await removeBudget(ctx, budgetId, p);
+      if (row) notify(row);
+      return { value: { ok: true }, changeSeq };
+    },
+    evaluate(call) {
+      const runBudget = ctx.store.effective('run', call.agentId);
+      const periodBudgets = [
+        ctx.store.effective('agent-day', call.agentId),
+        ctx.store.own('workspace-month', null),
+      ].filter((r): r is BudgetRow => r !== undefined);
+      const zero = {
+        billedMicro: 0,
+        equivalentMicro: 0,
+        unpricedRequests: 0,
+        tokens: 0,
+        estimatedRequests: 0,
+      };
+      return evaluateCall(deps.cost, call, {
+        runBudget,
+        periodBudgets,
+        extension: ctx.extension(call.rootRunId),
+        spendOf: (row) =>
+          ctx.totals(row, { rootRunId: call.rootRunId, agentId: call.agentId }) ?? zero,
+      });
+    },
+    onUsageRecorded: (event) => onUsageRecorded(ctx, event),
+    copyAgentDay: (from, to, tx, ticket) => copyAgentDay(ctx, from, to, tx, ticket ?? null),
+    extendRun: (run, tx) => extendRun(ctx, run, tx),
+    onChanged(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    start: rollover.start,
+    stop: rollover.stop,
+  };
+}
