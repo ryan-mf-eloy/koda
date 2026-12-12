@@ -1,4 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
@@ -137,6 +144,22 @@ describe('file tools (L08 §5.10)', () => {
     const outside = await run('read_file', { path: join(t.dir, 'out.txt') });
     expect(outside.modelResult.startsWith('<untrusted_content')).toBe(true);
     expect(h.taint.untrusted).toHaveLength(1);
+  });
+
+  it('L03 AC 11: reads of ~/.ssh keys, the data dir and a symlink to ~/.aws/credentials are denied', async () => {
+    writeFileSync(join(h.scopes.denied, 'id_ed25519'), 'PRIVATE');
+    writeFileSync(join(h.scopes.dataDir, 'koda.db'), 'DB');
+    writeFileSync(join(h.scopes.aws, 'credentials'), 'AWS');
+    symlinkSync(join(h.scopes.aws, 'credentials'), join(root, 'creds'));
+    for (const path of [
+      join(h.scopes.denied, 'id_ed25519'),
+      join(h.scopes.dataDir, 'koda.db'),
+      'creds',
+    ]) {
+      const out = await run('read_file', { path });
+      expect(out.errorCode).toBe('guardrail.denylisted_path');
+      expect(out.modelResult).not.toMatch(/PRIVATE|DB|AWS/);
+    }
   });
 
   it('read_file pages by whole lines and refuses binary files', async () => {

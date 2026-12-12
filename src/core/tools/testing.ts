@@ -326,10 +326,12 @@ export function fakeScopes(t: TestDb, spawner: StreamingSpawner) {
   const root = join(t.dir, 'work');
   const tempDir = join(t.dir, 'run-tmp');
   const denied = join(t.dir, 'home', '.ssh');
-  for (const d of [root, tempDir, denied]) mkdirSync(d, { recursive: true });
+  const aws = join(t.dir, 'home', '.aws');
+  const dataDir = join(t.dir, 'data');
+  for (const d of [root, tempDir, denied, aws, dataDir]) mkdirSync(d, { recursive: true });
   let n = 0;
   const workspace: Workspace = createLocalWorkspace({
-    guard: rootsGuard({ readRoots: [t.dir], writeRoots: [root], denylist: [denied] }),
+    guard: rootsGuard({ readRoots: [t.dir], writeRoots: [root], denylist: [denied, aws, dataDir] }),
     clock: t.clock,
     token: () => (n += 1).toString(16).padStart(8, '0'),
     trashDir: join(t.dir, 'trash'),
@@ -347,5 +349,5 @@ export function fakeScopes(t: TestDb, spawner: StreamingSpawner) {
     },
   };
   const scopes: ToolScopes = { forRun: () => Promise.resolve(scope) };
-  return { scopes, scope, root, denied };
+  return { scopes, scope, root, denied, aws, dataDir };
 }

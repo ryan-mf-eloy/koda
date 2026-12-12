@@ -75,10 +75,12 @@ export async function executeCall(
   const ctx = { ...call, signal: controller.signal, scope, clock: deps.clock, emitOutput };
   const elapsed = () => deps.clock.now() - started;
   try {
-    const run = prepared.spec.execute(prepared.input, ctx).then(
-      (result) => ({ ok: true as const, result }),
-      (error: unknown) => ({ ok: false as const, error }),
-    );
+    const run = Promise.resolve()
+      .then(() => prepared.spec.execute(prepared.input, ctx))
+      .then(
+        (result) => ({ ok: true as const, result }),
+        (error: unknown) => ({ ok: false as const, error }),
+      );
     const first = await Promise.race([run, aborted]);
     if (first === 'aborted' || cause !== null) {
       return { kind: 'aborted', cause: cause ?? 'stop', partial, elapsedMs: elapsed() };
