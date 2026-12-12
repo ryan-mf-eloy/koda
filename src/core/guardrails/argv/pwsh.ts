@@ -41,6 +41,16 @@ const OPAQUE_CHARS = new Set([
 
 const ENCODED_COMMAND = 'encodedcommand';
 
+/**
+ * Positive grammar (adv-m3 round 2 N10): PowerShell splits words on Unicode whitespace too and
+ * reads look-alike punctuation, so outside a quoted string only printable ASCII is read; a control
+ * character (tab, CR, newline …) anywhere, or a separator, format or control character inside a
+ * string, makes the line opaque.
+ */
+const CONTROL = /[\u0000-\u001f\u007f]/;
+const UNSAFE_QUOTED = /[\p{Z}\p{C}]/u;
+const isAscii = (c: string) => c.charCodeAt(0) < 0x80;
+
 export interface PwshTokens {
   words: Word[];
   opaque: boolean;
@@ -54,7 +64,7 @@ function isEncodedCommand(token: string): boolean {
 
 export function tokenizePwsh(line: string): PwshTokens {
   const words: Word[] = [];
-  let opaque = false;
+  let opaque = CONTROL.test(line);
   let i = 0;
   const n = line.length;
   while (i < n) {
@@ -90,15 +100,18 @@ export function tokenizePwsh(line: string): PwshTokens {
         if (!closed) opaque = true;
         if (d === '"' && (body.includes('`') || body.includes('$'))) opaque = true;
         if (SMART_QUOTES.some((q) => body.includes(q))) opaque = true;
+        if (UNSAFE_QUOTED.test(body.replace(/[ -~]/g, ''))) opaque = true;
         text += body;
         continue;
       }
-      if (OPAQUE_CHARS.has(d)) opaque = true;
+      if (OPAQUE_CHARS.has(d) || !isAscii(d)) opaque = true;
       text += d;
       i++;
     }
     if (!quoted) text = asciiDashes(text);
     if (!quoted && (text === '--%' || isEncodedCommand(text))) opaque = true;
+    // `-Recurse:1`, `-Path:C:\x`: a parameter with an attached value is not read (N10).
+    if (!quoted && /^-[^:]+:/.test(text)) opaque = true;
     // A quoted command word is a string expression, not a command: `literal` false marks it.
     const literal = !(quoted && words.length === 0);
     words.push({ text, literal, glob: false, assignment: null });

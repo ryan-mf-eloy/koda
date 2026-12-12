@@ -707,22 +707,43 @@ proposal is shown on the card and editable from Settings.
 
 #### 5.7.2 Command parsing (never substrings)
 
-The `guardrails/argv` parser handles the POSIX subset: simple commands, pipelines (`|`), lists
-(`;`, `&&`, `||`, `&`), redirections (`>`, `>>`, `<`, `2>`, `2>&1`, `&>`), single and double quotes,
-backslash escapes, and leading `NAME=value` assignments. A command line is **opaque** if it contains
-command substitution (`$(…)`, backticks), arithmetic (`$((…))`, `$[…]`), ANSI-C or locale quoting
-(`$'…'`, `$"…"`), a parameter expansion other than a plain `$NAME`, `${NAME}`, `${#NAME}` or
-special parameter (an operator, a nested expansion, a quote or a backtick inside `${…}`), process
-substitution, here-documents, subshells or groups (`( )`, `{ }`), function definitions, `eval`,
-`exec`, `source`, `.`, a variable or glob in program position, `sh|bash|zsh -c`, or an assignment to
-`PATH LD_* DYLD_* NODE_OPTIONS NODE_PATH PYTHON* BASH_ENV ENV PROMPT_COMMAND IFS GIT_* HOME SHELL
-ZDOTDIR PERL5OPT PERL5LIB PERLLIB RUBYOPT RUBYLIB JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_JAVA_OPTIONS
-npm_config_* NPM_CONFIG_* *_PROXY`, or a command-string wrapper (below) anywhere in program
-position (adv-m3 guardrails #1–#3). The lexer never guesses: whatever it does not read exactly is
-opaque. Variables the call sets out of band (`shell { env }`, L08 §5.10) are read exactly like
-leading assignments of every command of the line (no allow rule, never read-only; a listed name
-makes the line opaque), and the call's `cwd` is the working directory relative operands resolve
-against; a `cwd` outside the read roots makes the call a read outside them. Every name-based check
+The `guardrails/argv` parser reads a **positive grammar** (adv-m3 round 2 N2, N5, N6, N10): a line
+is readable only when every character and construct belongs to it, and anything else makes the
+whole line **opaque**; it does not enumerate dangerous constructs. The POSIX grammar: printable
+ASCII outside quotes (a non-ASCII character only inside quotes, and never a Unicode separator,
+format or control character there); plain words; single-quoted strings; double-quoted strings with
+the escapes bash honours there; `\x` escapes (not at the end of the line); the plain parameters
+`$NAME`, `${NAME}`, `${#NAME}` and the special parameters; leading `NAME=value` and `NAME+=value`
+assignments; the operators `;`, `&&`, `||` and `|`; the redirections `<`, `>`, `>>`, `>|`, `2>`,
+`2>>`, `&>`, `&>>`, `2>&1` and `>&2`; and a trailing `#` comment (`~` is accepted but never
+literal). Outside it, hence opaque: any control character (CR, newline and tab included), brace
+expansion, `&`, `|&`, here-documents and here-strings, `<>`, `<&`, `>&word`, any other descriptor,
+command, arithmetic and process substitution, ANSI-C and locale quoting, a parameter expansion
+with an operator, subshells, groups and function definitions, `eval`, `exec`, `source`, `.`, a
+variable or glob in program position, an assignment to `PATH LD_* DYLD_* NODE_OPTIONS NODE_PATH
+PYTHON* BASH_ENV ENV PROMPT_COMMAND IFS GIT_* HOME SHELL ZDOTDIR PERL5OPT PERL5LIB PERLLIB RUBYOPT
+RUBYLIB JAVA_TOOL_OPTIONS _JAVA_OPTIONS JDK_JAVA_OPTIONS npm_config_* NPM_CONFIG_* *_PROXY`, and,
+per simple command (`argv/grammar.ts`): a state-changing builtin (`cd pushd popd trap alias unalias
+export declare typeset local readonly set shopt unset enable hash let read readarray mapfile
+getopts shift fc bind complete compgen compopt ulimit umask history disown`); a non-literal word
+(variable, glob, `~`) as an argument of any program outside the read-only table of §5.7.3, or as
+a redirection target; a shell name in an argument position (`strace bash …`); and a program that
+runs code it is handed: the shell family (`sh bash rbash zsh dash ksh mksh oksh csh tcsh ash yash
+posh fish pwsh powershell cmd su script`) with any argument or reading its stdin, `env` with a
+program, `xargs`, `watch`, `find -exec`/`-execdir`/`-ok`/`-okdir`, `npx bunx pnpx dlx uvx`, `npm
+exec|x|create|init`, `pnpm`/`yarn` `exec|dlx|create`, `bun x|exec|create`, `deno eval|repl`, `pipx
+run`, `uv run|tool`, `poetry run`, `bundle exec`, `make --eval`, `git -c`/`--config-env`/
+`--exec-path`, `sudo -s`/`-i`, an interpreter with a code option (`-c -e -E -p -r -x -i --eval
+--print --require --import --loader --command`) or reading its program from stdin, and `awk`
+without `-f`. **Opaque means ask, never deny**: an opaque line matches no allow rule (one exception
+below), is never read-only, is never exempt from step 22, and counts as matching the §5.7.4 table
+in every mode, so it asks in `full-access` too; the user can still allow it once, so no command
+becomes impossible. A property test runs generated lines of the grammar through real bash and
+compares the argv (`argv/bash-property.test.ts`, Linux). Variables the call sets out of band
+(`shell { env }`, L08 §5.10) are read exactly like leading assignments of every command of the line
+(no allow rule, never read-only; a listed name makes the line opaque), and the call's `cwd` is the
+working directory relative operands resolve against; a `cwd` outside the read roots makes the call
+a read outside them. Every name-based check
 (opacity, unwrapping, `ask` rules, §5.7.4, publish, `too_broad`) reads the program's **basename**
 (`/usr/bin/env sh -c` is `env` then `sh -c`; `C:\Windows\System32\cmd.exe` is `cmd`); allow
 rules match the program as written (below), and a path-qualified program is never read-only. Lines for a `win32` target are parsed by the PowerShell tokenizer below, never by the
@@ -733,10 +754,13 @@ command-argument mode for a single pipeline-free command: words are separated by
 single-quoted strings are literal with `''` as an embedded quote; double-quoted strings are literal
 only when they contain no `` ` `` and no `$` (otherwise the line is opaque), with `""` as an embedded
 quote. A line is **opaque** if, outside a literal string, it contains any of ``; | & $ ( ) @ { } ` ``,
-a newline or carriage return, `>`, `<`, `#`, `,`, a typographic quote (`‘ ’ ‚ ‛ “ ” „`, which
+any control character (newline, carriage return and tab included) anywhere, any non-ASCII
+character outside a string and a Unicode separator, format or control character inside one
+(PowerShell also splits words on Unicode whitespace; adv-m3 round 2 N10), a parameter with an
+attached value (`-Recurse:1`, `-Path:C:\x`), `>`, `<`, `#`, `,`, a typographic quote (`‘ ’ ‚ ‛ “ ” „`, which
 PowerShell also reads as quotes, inside a string or not), the token `--%`, or a parameter token that is a
 case-insensitive prefix of `-EncodedCommand` of length ≥ 2 (`-e`, `-en`, `-enc`, …, also with `/`;
-an en dash, em dash or horizontal bar starting a parameter is read as `-`, as PowerShell does),
+an en dash, em dash or horizontal bar is non-ASCII, so such a line is opaque),
 or if its command word is not a literal name or path or is a command-string wrapper (below). Program matching on `win32` is
 case-insensitive, strips one trailing `.exe`, `.cmd`, `.bat` or `.ps1`, and resolves the fixed
 built-in alias table (compiled in, pinned from the default aliases of Windows PowerShell 5.1 and
@@ -771,9 +795,12 @@ matches no allow rule (`ask` rules, step 20 and §5.7.4 still match it): no name
 (`MAKEFLAGS`, `RUBYOPT`, `JAVA_TOOL_OPTIONS`, `npm_config_script_shell`, `RUSTC_WRAPPER`, `PAGER`,
 …), so the list above decides only opacity. One exception to opacity for allow rules (so the
 full-argv proposal of §5.7.1 can match): a line that is opaque **only** because it is a single
-top-level command-string wrapper whose words are all literal (`cmd /c dir`, `sh -c 'make lint'`),
-with no assignment or redirection, is matched by an allow rule with `rest: 'none'` whose program and
-`args` equal its argv exactly; ask rules, steps 21–22 and §5.7.4 treat it as opaque as before.
+top-level command that runs code it is handed, with every word literal (`cmd /c dir`, `sh -c 'make
+lint'`, `npx prettier --check .`, `python3 -c 'print(1)'`), with no assignment or redirection, is
+matched by an allow rule with `rest: 'none'` whose program and `args` equal its argv exactly; ask
+rules and step 22 treat it as opaque as before, and step 21 judges it by its parsed `sh -c` string,
+its unwrapped inner commands, or else the words of its arguments (so the exact rule can be offered
+and match).
 Otherwise a line is allowed by rules only if it is not opaque,
 **every** simple command matches an allow rule, no ask rule matches any of them or their inner
 commands, every output redirection target is inside write roots and outside every `.git`
@@ -826,10 +853,15 @@ Without an active sandbox every shell command is `execute`.
 #### 5.7.4 Dangerous patterns (step 21)
 
 Matched after the parsing and alias resolution of §5.7.2 (so `GIT.EXE push --force` and `ri -r -fo
-C:\x` match), against every simple command and every inner command of an unwrapping wrapper
-(`timeout 5 git push --force`, `sudo rm -rf /`, `xargs rm -rf`, `command git push -f`). An opaque
-line that contains one of these program names (or an alias of one) is treated as matching, so
-`powershell -c "ri -r -fo C:\x"` and `cmd /c "del /s /q C:\x & curl …"` ask. A path operand that
+C:\x` match), against every simple command, every inner command of an unwrapping wrapper
+(`timeout 5 git push --force`, `sudo rm -rf /`, `command git push -f`) and every argument tail that
+starts with one of the table's program names (`strace rm -rf ~`: an unknown program that runs its
+arguments never hides one). **Every opaque line is treated as matching** (adv-m3 round 2), except a
+lone exact-argv command (§5.7.2), which matches when its parsed `sh -c` string matches or is opaque,
+when an inner command matches, or when the words of its arguments name a program of the table; so
+`powershell -c "ri -r -fo C:\x"` and `cmd /c "del /s /q C:\x & curl …"` ask. An opaque line whose
+words name a publish command (`npm`/`pnpm`/`yarn`/`cargo` `publish`, `twine upload`, `gem push`,
+`nuget push`) gets class `publish` too, so `canPublish = false` denies it. A path operand that
 is not a literal (`rm -rf "$DIR"`, `rm -rf *`) or is absent (`xargs rm -rf`) counts as outside write
 roots; `git` global options (`-C <dir>`, `-c <k=v>`, `--git-dir`, `--work-tree`, `--no-pager`, …)
 are skipped before the subcommand, so `git -C x push -f` and `git -c k=v push -f` match "`git

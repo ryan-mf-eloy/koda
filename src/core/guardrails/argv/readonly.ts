@@ -53,6 +53,9 @@ const TABLE: Readonly<Record<string, readonly string[]>> = {
   jq: [],
 };
 
+/** The programs of the table: the only ones whose arguments may be non-literal (§5.7.2). */
+export const READ_ONLY_PROGRAMS: ReadonlySet<string> = new Set(Object.keys(TABLE));
+
 /** Programs whose operands are not paths. */
 const NO_PATHS = new Set([
   'pwd',

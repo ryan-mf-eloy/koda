@@ -1,4 +1,6 @@
 import { hasGitComponent, type PathJudge } from './judge';
+import { lineWords } from './command';
+import { parseCommandLine } from './parse';
 import { normaliseWinParameter } from './pwsh-aliases';
 import { expandedCommands, type CommandLine, type SimpleCommand, type Word } from './types';
 
@@ -46,6 +48,9 @@ const DANGEROUS_NAMES = new Set([
   'publish-script',
   'dotnet',
 ]);
+
+/** POSIX shells whose `-c` string is parsed for step 21 when the line is a lone exact argv. */
+const POSIX_SHELLS = new Set(['sh', 'bash', 'rbash', 'zsh', 'dash', 'ksh', 'mksh', 'ash', 'yash']);
 
 /** Programs that run what is piped into them: shells and script interpreters. */
 const PIPE_RUNNERS =
@@ -240,12 +245,79 @@ export interface DangerResult {
   publish: boolean;
 }
 
+/**
+ * A literal argument that names a program of the table starts a command that may run: an unknown
+ * program that executes its arguments (`strace rm -rf ~`, `caffeinate git push -f`) never hides
+ * one from step 21. Asking for `echo rm -rf ~` in `full-access` is the accepted cost.
+ */
+function argumentCommands(command: SimpleCommand): SimpleCommand[] {
+  const out: SimpleCommand[] = [];
+  command.args.forEach((word, k) => {
+    if (!word.literal) return;
+    const base = word.text.slice(word.text.lastIndexOf('/') + 1);
+    if (!DANGEROUS_NAMES.has(base)) return;
+    out.push({
+      ...command,
+      program: word,
+      name: word.text,
+      base,
+      args: command.args.slice(k + 1),
+      inner: [],
+    });
+  });
+  return out;
+}
+
+/** `npm publish`, `twine upload` … named by an opaque line's words (adds class `publish`). */
+const PUBLISH_WORDS: readonly (readonly string[])[] = [
+  ['npm', 'publish'],
+  ['pnpm', 'publish'],
+  ['yarn', 'publish'],
+  ['cargo', 'publish'],
+  ['twine', 'upload'],
+  ['gem', 'push'],
+  ['nuget', 'push'],
+  ['publish-module'],
+  ['publish-script'],
+];
+
+/** The `-c` string of a lone `sh -c '…'` line (§5.7.1 exact argv), parsed like any line. */
+function commandStringOf(line: CommandLine): CommandLine | null {
+  const argv = line.exactArgv;
+  const shell = line.commands[0]?.base ?? '';
+  if (!argv || line.target !== 'posix' || !POSIX_SHELLS.has(shell)) return null;
+  const flag = argv.findIndex((a, k) => k > 0 && /^-[A-Za-z]*c[A-Za-z]*$/.test(a));
+  const text = flag < 0 ? undefined : argv[flag + 1];
+  return text === undefined ? null : parseCommandLine(text, 'posix');
+}
+
 export function dangerousCommand(line: CommandLine, judge: PathJudge): DangerResult {
   const commands = expandedCommands(line);
-  const publish = commands.some(publishes);
-  if (line.opaque && line.words.some((w) => DANGEROUS_NAMES.has(w)))
-    return { dangerous: true, publish };
-  return { dangerous: commands.some((c) => commandDangerous(c, line, judge)), publish };
+  let publish = commands.some(publishes);
+  const inner = commandStringOf(line);
+  if (line.opaque) {
+    publish ||= PUBLISH_WORDS.some((pair) => pair.every((w) => line.words.includes(w)));
+    // An opaque line counts as matching (adv-m3 round 2 N2, N5, N6): what it runs cannot be
+    // read. A lone exact-argv command (§5.7.1) is judged instead by its parsed `sh -c` string,
+    // its unwrapped inner commands, or else the words of its arguments (`python3 -c '…rm…'`),
+    // so the full-argv rule "Always allow" proposes can still be offered and match.
+    if (!line.exactArgv) return { dangerous: true, publish };
+    if (inner) {
+      if (inner.opaque || dangerousCommand(inner, judge).dangerous)
+        return { dangerous: true, publish };
+    } else {
+      const top = line.commands[0];
+      const argWords = (top?.args ?? []).flatMap((w) => lineWords(w.text, line.target));
+      if (top?.inner.length === 0 && argWords.some((w) => DANGEROUS_NAMES.has(w)))
+        return { dangerous: true, publish };
+    }
+  }
+  const dangerous = commands.some(
+    (c) =>
+      commandDangerous(c, line, judge) ||
+      argumentCommands(c).some((arg) => commandDangerous(arg, line, judge)),
+  );
+  return { dangerous, publish };
 }
 
 /** Step 17: `git config` setting, adding, replacing or unsetting a key, or `-e`; or `> .git/…`. */

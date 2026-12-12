@@ -11,8 +11,20 @@ import type { ShellTarget, Word } from './types';
 const COMMAND_STRING = new Set([
   'sh',
   'bash',
+  'rbash',
   'zsh',
+  'dash',
+  'ksh',
+  'mksh',
+  'oksh',
+  'csh',
+  'tcsh',
+  'ash',
+  'yash',
+  'posh',
   'fish',
+  'su',
+  'script',
   'cmd',
   'powershell',
   'pwsh',
@@ -116,6 +128,11 @@ const INTERPRETER =
 
 const FIND_EXEC = new Set(['-exec', '-execdir', '-ok', '-okdir']);
 
+/** An interpreter that runs a script file or code it is given (`python3`, `node`, `awk` …). */
+export function isInterpreter(name: string): boolean {
+  return INTERPRETER.test(name.toLowerCase()) || ['python', 'node', 'perl', 'ruby'].includes(name);
+}
+
 /** True for every program of the three groups (`rule.too_broad` with `rest: 'any'`). */
 export function isWrapperProgram(name: string): boolean {
   return (
@@ -134,7 +151,7 @@ const isOption = (text: string, target: ShellTarget) =>
 /** A command-string wrapper in program position (`bash -c`, `cmd /c`, `pwsh …`, `iex`). */
 export function isCommandString(name: string, args: readonly Word[], target: ShellTarget): boolean {
   if (!COMMAND_STRING.has(name)) return false;
-  if (['sh', 'bash', 'zsh', 'fish'].includes(name)) {
+  if (!['cmd', 'powershell', 'pwsh', 'wsl'].includes(name) && !name.includes('-')) {
     return args.some(
       (a) => a.text === '--command' || /^-[A-Za-z]*c[A-Za-z]*$/.test(a.text) || !a.literal,
     );

@@ -1,9 +1,15 @@
 import type { RedirectOp, Word } from './types';
 
 /**
- * A hand-written lexer for the POSIX subset of L09 §5.7.2 (no regex backtracking, §8): words with
- * single and double quotes and backslash escapes, the list and pipeline operators and the
- * redirections. Anything outside the subset sets `opaque`; it never guesses.
+ * A hand-written lexer for the POSIX grammar of L09 §5.7.2 (no regex backtracking, §8). The
+ * grammar is **positive** (adv-m3 round 2, N2/N5/N6): a line is readable only when every
+ * character belongs to it — printable ASCII outside quotes (non-ASCII letters only inside quotes),
+ * plain words, `'…'`, `"…"` with the escapes bash honours there, `\x` escapes, the plain parameter
+ * forms, `NAME=value`/`NAME+=value` assignments, the operators `;` `&&` `||` `|`, the simple
+ * redirections (`<`, `>`, `>>`, `>|`, `2>`, `2>>`, `&>`, `&>>`, `2>&1`, `>&2`) and a trailing
+ * comment. Anything else (a control character such as CR or a newline, Unicode whitespace, `&`,
+ * `|&`, braces, a here-string, another descriptor, a trailing backslash …) sets `opaque`: the
+ * lexer still splits the line as well as it can, for the word lookups, but never guesses.
  */
 
 export type Token =
@@ -17,6 +23,11 @@ const SPECIAL_PARAM = /[?$#@*!\-0-9]/;
 /** `${NAME}`, `${#NAME}`, `${1}`, `${@}`: a parameter with no operator. */
 const SIMPLE_PARAM = /^#?([A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!-])$/;
 const META = new Set([' ', '\t', '\n', '\r', '|', '&', ';', '<', '>', '(', ')']);
+/** Control characters (C0, DEL): bash reads CR as a word character, other tools differ. */
+const CONTROL = /[\u0000-\u001f\u007f]/;
+/** Inside quotes a non-ASCII character is data, unless it is a separator, format or control. */
+const UNSAFE_QUOTED = /[\p{Z}\p{C}]/u;
+const isAscii = (c: string) => c.charCodeAt(0) < 0x80;
 
 export interface LexResult {
   tokens: Token[];
@@ -29,43 +40,42 @@ export function lexPosix(line: string): LexResult {
   let i = 0;
   const n = line.length;
   const at = (k: number) => line.charAt(k);
+  if (CONTROL.test(line)) opaque = true;
 
+  /**
+   * A redirection at `i` (after its descriptor digits `fd`). Only the simple forms of the
+   * grammar are read; every other one (`<<`, `<<<`, `<>`, `<&`, `>&word`, a descriptor other
+   * than 0, 1 or 2) makes the line opaque.
+   */
   const redirect = (fd: string): void => {
     const c = at(i);
     const push = (op: RedirectOp, needsTarget: boolean, width: number) => {
+      if (op === 'other') opaque = true;
       tokens.push({ type: 'redirect', op, needsTarget });
       i += width;
     };
+    if (fd !== '' && fd !== '0' && fd !== '1' && fd !== '2') return push('other', true, 1);
     if (c === '<') {
       const next = at(i + 1);
-      if (next === '<') {
-        if (at(i + 2) === '<') return push('other', true, 3);
-        opaque = true; // here-document
-        return push('other', false, 2);
-      }
-      if (next === '(') {
-        opaque = true; // process substitution
-        return push('other', false, 1);
-      }
-      if (next === '>' || next === '&') return push('other', next === '>', 2);
+      if (next === '<' || next === '(' || next === '>' || next === '&')
+        return push('other', next !== '(', next === '(' ? 1 : 2);
       return push(fd === '' || fd === '0' ? '<' : 'other', true, 1);
     }
+    if (fd === '0') return push('other', true, 1);
     const next = at(i + 1);
-    if (next === '(') {
-      opaque = true;
-      return push('other', false, 1);
-    }
+    if (next === '(') return push('other', false, 1);
     if (next === '&') {
-      if (fd === '2' && at(i + 2) === '1' && META.has(at(i + 3) || ' '))
-        return push('2>&1', false, 3);
-      const dup = /[0-9-]/.test(at(i + 2));
-      return push('other', !dup, dup ? 3 : 2);
+      const dup = at(i + 2);
+      const ends = META.has(at(i + 3) || ' ');
+      if (fd === '2' && dup === '1' && ends) return push('2>&1', false, 3);
+      // `>&2`, `1>&2`: stdout to stderr, a stream and not a file (read like `2>&1`).
+      if ((fd === '' || fd === '1') && dup === '2' && ends) return push('2>&1', false, 3);
+      return push('other', true, 2);
     }
     const append = next === '>';
     const width = append || next === '|' ? 2 : 1;
     if (fd === '' || fd === '1') return push(append ? '>>' : '>', true, width);
-    if (fd === '2') return push('2>', true, width);
-    return push('other', true, width);
+    return push('2>', true, width);
   };
 
   /**
@@ -154,7 +164,9 @@ export function lexPosix(line: string): LexResult {
     while (i < n && !META.has(at(i))) {
       const c = at(i);
       if (c === '=' && assignment === null && !quotedYet) {
-        const name = line.slice(start, i);
+        const head = line.slice(start, i);
+        // `NAME+=value` appends: still an assignment, not a program (N5).
+        const name = head.endsWith('+') ? head.slice(0, -1) : head;
         if (NAME_START.test(name.charAt(0)) && [...name].every((ch) => NAME_CHAR.test(ch))) {
           assignment = name;
         }
@@ -168,7 +180,9 @@ export function lexPosix(line: string): LexResult {
           i = n;
           break;
         }
-        text += line.slice(i + 1, end);
+        const body = line.slice(i + 1, end);
+        if (UNSAFE_QUOTED.test(body.replace(/[ -~]/g, ''))) mark(true);
+        text += body;
         i = end + 1;
         continue;
       }
@@ -193,6 +207,7 @@ export function lexPosix(line: string): LexResult {
             text += dollar(true, mark);
             continue;
           }
+          if (!isAscii(d) && UNSAFE_QUOTED.test(d)) mark(true);
           text += d;
           i++;
         }
@@ -200,10 +215,15 @@ export function lexPosix(line: string): LexResult {
         continue;
       }
       if (c === '\\') {
-        if (at(i + 1) !== '\n') text += at(i + 1);
+        // A trailing backslash is kept by bash as a literal; an escaped non-ASCII character is
+        // outside the grammar.
+        const next = at(i + 1);
+        if (i + 1 >= n || !isAscii(next)) mark(true);
+        if (next !== '\n') text += next;
         i += 2;
         continue;
       }
+      if (!isAscii(c)) mark(true);
       if (c === '`') mark(true);
       if (c === '$') {
         text += dollar(false, mark);
@@ -213,8 +233,10 @@ export function lexPosix(line: string): LexResult {
         glob = true;
         literal = false;
       }
-      if (c === '{' || c === '}') literal = false;
-      if (c === '~' && i === start) literal = false;
+      // Brace expansion is outside the grammar (`rm -{r,f}`); `~` expands at a word's start and
+      // after `=` or `:` in assignment-like words, so it is never literal anywhere.
+      if (c === '{' || c === '}') mark(true);
+      if (c === '~') literal = false;
       text += c;
       i++;
     }
@@ -230,6 +252,7 @@ export function lexPosix(line: string): LexResult {
       continue;
     }
     if (c === '\n' || c === '\r') {
+      opaque = true;
       tokens.push({ type: 'op', op: ';' });
       i++;
       continue;
@@ -239,6 +262,7 @@ export function lexPosix(line: string): LexResult {
       continue;
     }
     if (c === '|') {
+      if (at(i + 1) === '&') opaque = true;
       if (at(i + 1) === '|') tokens.push({ type: 'op', op: '||' });
       else tokens.push({ type: 'op', op: '|' });
       i += at(i + 1) === '|' || at(i + 1) === '&' ? 2 : 1;
@@ -252,6 +276,7 @@ export function lexPosix(line: string): LexResult {
         tokens.push({ type: 'redirect', op: '&>', needsTarget: true });
         i += at(i + 2) === '>' ? 3 : 2;
       } else {
+        opaque = true; // a background job is outside the grammar
         tokens.push({ type: 'op', op: '&' });
         i++;
       }
