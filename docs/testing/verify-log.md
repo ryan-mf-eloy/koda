@@ -7,6 +7,30 @@ exercised by a test through provider-net's funnel against the fake provider serv
 Koda sends and parses, not what a vendor answers today. Items that need a live vendor stay open
 until the opt-in smoke run (L28 §5.8, `pnpm test:smoke`).
 
+## M3
+
+Items of `docs/plan/m3-work-breakdown.md` §5.4, checked 2026-12-12 on the pinned packages.
+
+### `m3-verify` item 3: prompt caching per family (package X)
+
+- **Document:** L07 §5.9.
+- **Evidence:** `@ai-sdk/anthropic` 4.0.119 reads `providerOptions.anthropic.cacheControl`
+  (`{ type: 'ephemeral', ttl?: '5m' | '1h' }`) on a message and applies it to that message's last
+  part, and it refuses more than `MAX_CACHE_BREAKPOINTS` (4) breakpoints (`dist/index.js`, the
+  cache-control validator). `@ai-sdk/openai` 4.0.133 accepts `providerOptions.openai.promptCacheKey`
+  (`dist/index.d.ts`, the Responses options schema). Google caches implicitly; Koda sends nothing.
+  `src/core/context/assembly/cache.test.ts` (L07 AC 25, AC 3) checks the assembled request carries
+  these fragments, at most four marks, and a 1h mark only where the model profile lists it.
+- **Result:** verified (package); vendor acceptance of the 1h TTL open (smoke).
+
+### `m3-verify` item 9: tokenizer ratios per family
+
+- **Document:** L07 §5.3.
+- **Evidence:** the initial ratios (OpenAI 1.00, Anthropic 1.10, Google 1.05, others 1.10) and the
+  0.5–2.0 clamp are implemented in `src/core/context/tokens/calibration.ts`; the EMA moves them
+  toward reported usage (`calibration.test.ts`, L07 AC 6). Real ratios need vendor usage reports.
+- **Result:** open (smoke).
+
 ## M2
 
 Items of `docs/plan/m2-work-breakdown.md` §5.4, checked 2026-12-11 on the pins of item 2.

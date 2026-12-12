@@ -1,5 +1,58 @@
 /**
- * Context (L07): assembly, the Koda prompt (`prompts/`, Q11), token estimates and calibration.
- * M3 freeze: the port declarations only.
+ * Context (L07, the M3 half): assembly of each model call (§5.1), the Koda prompt (`prompts/`,
+ * R105), token estimates, calibration and the context snapshot (§5.3, §5.4), the hard checks of
+ * §6 and `chat.slashCommands` (§5.10). Compaction is M4.
  */
+import type { Db } from '../db';
+import type { Clock } from '../kernel';
+import { createAssembler, type AssemblerDeps } from './assembly/assembler';
+import type { ContextAssembler, ContextFacade, ConversationsRead } from './ports';
+import { createSlashCommands } from './slash-commands';
+import { createTokenAccounting, type TokenAccountingModule } from './tokens/accounting';
+import { calibrationStore } from './tokens/calibration';
+import { estimateCaches } from './tokens/estimates';
+import { stepEstimates, usageEstimator } from './tokens/step-estimates';
+
 export type * from './ports';
+export type { TokenAccountingModule } from './tokens/accounting';
+export { KODA_PROMPT_VERSION } from './prompts/version';
+export { familyOfBrand } from './tokens/calibration';
+export { resolveAutoCompact } from './tokens/snapshot-row';
+export {
+  bufferTokensFor,
+  compactionThreshold,
+  limitTokensOf,
+  outputReserveOf,
+} from './tokens/thresholds';
+
+/** The assembler's ports that other modules provide (S, T, G, catalogue, agents, storage). */
+export type AssemblerPorts = Omit<
+  AssemblerDeps,
+  'db' | 'clock' | 'caches' | 'calibration' | 'steps'
+>;
+
+export interface ContextModule {
+  accounting: TokenAccountingModule;
+  /** For `usage`'s ledger (L21 §5.8), offered through compose. */
+  estimator: ReturnType<typeof usageEstimator>;
+  facade: ContextFacade;
+  /** Builds the assembler once S, T and G are composed (breakdown §2.5 steps 7–9). */
+  assembler(ports: AssemblerPorts): ContextAssembler;
+}
+
+export function createContext(deps: {
+  db: Db;
+  clock: Clock;
+  conversations: ConversationsRead;
+}): ContextModule {
+  const { db, clock } = deps;
+  const calibration = calibrationStore({ db, clock });
+  const caches = estimateCaches({ db, clock });
+  const steps = stepEstimates();
+  return {
+    accounting: createTokenAccounting({ db, clock, calibration, steps }),
+    estimator: usageEstimator({ steps, calibration }),
+    facade: createSlashCommands({ conversations: deps.conversations }),
+    assembler: (ports) => createAssembler({ ...ports, db, clock, caches, calibration, steps }),
+  };
+}

@@ -10,8 +10,11 @@ import { openTestCore } from '../testing';
  * serves a procedure removes it from `M3_STUBS` below in the same change.
  */
 
+/** M3 procedures already served by a landed package. */
+const SERVED = new Set(['chat.slashCommands']);
+
 const M3_STUBS = Object.entries(meta)
-  .filter(([, m]) => m.since === '0.4')
+  .filter(([path, m]) => m.since === '0.4' && !SERVED.has(path))
   .map(([path]) => path);
 
 const CNV = 'cnv_01J0000000000000000000000A';
@@ -39,8 +42,8 @@ async function failure(call: () => Promise<unknown>) {
 }
 
 describe('M3 stubs', () => {
-  it('advertises none of the 75 new procedures', async () => {
-    expect(M3_STUBS).toHaveLength(75);
+  it('advertises none of the new procedures still stubbed (75 new, less those served)', async () => {
+    expect(M3_STUBS).toHaveLength(75 - SERVED.size);
     const { hello } = await client.system.boot({});
     const advertised = new Set(hello.capabilities.map((c) => c.slice(0, c.lastIndexOf('@'))));
     expect(M3_STUBS.filter((path) => advertised.has(path))).toEqual([]);
@@ -53,7 +56,6 @@ describe('M3 stubs', () => {
       () => client.runs.stop({ runId: RUN }),
       () => client.queue.continue({ conversationId: CNV }),
       () => client.conversations.fork({ fromMessageId: 'msg_01J0000000000000000000000A' }),
-      () => client.chat.slashCommands({ conversationId: CNV }),
       () => client.tools.list({}),
       () => client.toolCalls.output({ stepId: 'stp_01J0000000000000000000000A' }),
       () => client.shellJobs.list({ sessionId: SES }),

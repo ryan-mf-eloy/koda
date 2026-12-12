@@ -30,6 +30,7 @@ import { late } from './compose/late';
 import { bootProgressOf } from './compose/migrate-progress';
 import { buildAgents } from './compose/agents';
 import { buildCatalogue } from './compose/catalogue';
+import { buildContext } from './compose/context';
 import { buildModelPolicy, modelPolicyFacade } from './compose/model-policy';
 import { buildApi } from './compose/api';
 import { buildCoreObject } from './compose/core-object';
@@ -209,6 +210,8 @@ function compose(
   // 9. runtimes and runner (N, `core/engine/runner`): resolves `agents.runs`, active runs, activity
   // 10. inbox producers and needs-you (A), status and live (L)  11. recovery (V), before RPC serves.
   // Until then the M3 routes answer `rpc.not_found` (`routes/*`, m3-stubs.test). ---
+  // 7. context (X): token accounting and `chat.slashCommands` (the engine read late).
+  const context = buildContext(k, { engine: engineLate });
 
   const agents = buildAgents(k, {
     secrets,
@@ -241,6 +244,7 @@ function compose(
       catalogue: f?.catalogue ?? catalogue.api,
       providers: f?.providers ?? providers.facade,
       modelPolicy: f?.modelPolicy ?? modelPolicyFacade(modelPolicy),
+      context: f?.context ?? context.facade,
     },
     settings,
     guards: {
