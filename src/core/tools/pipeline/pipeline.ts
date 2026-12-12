@@ -1,0 +1,254 @@
+import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
+import type { Db } from '../../db';
+import type { KillSwitch } from '../../guardrails';
+import type { FaultPoints } from '../../kernel/faults';
+import type { Clock, RandomSource } from '../../kernel';
+import type { SecretRedactor } from '../../secrets';
+import type {
+  ToolApprovals,
+  ToolCallOutcome,
+  ToolCallRequest,
+  ToolGuardrails,
+  ToolPipeline,
+  ToolScope,
+  ToolScopes,
+  ToolSessionLog,
+  ToolTaint,
+} from '../ports';
+import type { Registry } from '../registry/registry';
+import type { ResultStore } from '../result-store/result-store';
+import { event, readCall, setStatus, type CallRow } from './calls';
+import { conclude, markUnknown, type ConcludeDeps } from './conclude';
+import { executeCall } from './execute';
+import { prepareCall, type PreparedCall } from './prepare';
+import { recordDecision, recordFailed } from './record';
+import { recoverInterrupted, resolveUnknown, type Resolution } from './resolve';
+import { runStep } from './step';
+
+/** The call pipeline of L08 §5.3 (steps 1–8) and the call state machine of §4.1. */
+
+export interface PipelineDeps {
+  db: Db;
+  clock: Clock;
+  random: RandomSource;
+  faults: FaultPoints;
+  registry: Registry;
+  log: ToolSessionLog;
+  guardrails: ToolGuardrails;
+  approvals: ToolApprovals;
+  taint: ToolTaint;
+  killSwitch: KillSwitch;
+  scopes: ToolScopes;
+  results: ResultStore;
+  redactor: SecretRedactor;
+}
+
+export interface Pipeline extends ToolPipeline {
+  /** One step's calls in emission order (parallel reads, at most 16 calls; core6#8). */
+  runStep(calls: readonly ToolCallRequest[], signal: AbortSignal): Promise<ToolCallOutcome[]>;
+  /** `outcome_unknown` answered `happened` or `skip` (A calls it with the answer). */
+  resolveUnknown(stepId: string, answer: Resolution): ToolCallOutcome;
+  /** `run_again`: the same step id and idempotency key, only while the run is non-terminal. */
+  runAgain(call: ToolCallRequest, signal: AbortSignal): Promise<ToolCallOutcome>;
+  /** Boot (V): open calls found `running` become `unknown` (any set) or `failed`. */
+  recoverInterrupted(): { stepId: string; status: 'unknown' | 'failed' }[];
+}
+
+const NO_SIGNAL = new AbortController().signal;
+
+export function createToolPipeline(deps: PipelineDeps): Pipeline {
+  const cd: ConcludeDeps = { ...deps };
+  const reject = (status: 'denied' | 'cancelled', code: string, text: string): ToolCallOutcome => ({
+    status,
+    modelResult: text,
+    errorCode: code,
+  });
+
+  const ctxFor = (call: ToolCallRequest, scope: ToolScope, signal: AbortSignal) => ({
+    runId: call.runId,
+    stepId: call.stepId,
+    sessionId: call.sessionId,
+    agentId: call.agentId,
+    signal,
+    scope,
+    clock: deps.clock,
+    emitOutput: () => undefined,
+  });
+
+  const exposedNames = () => deps.registry.specs().map((s) => s.name);
+
+  async function start(
+    call: ToolCallRequest,
+    prepared: PreparedCall,
+    scope: ToolScope,
+    signal: AbortSignal,
+    admitted?: () => void,
+  ) {
+    if (deps.killSwitch.isEngaged() || signal.aborted) {
+      admitted?.();
+      const reason = deps.killSwitch.isEngaged() ? 'killed' : 'stop';
+      deps.db.write((tx) => {
+        setStatus(deps.log, tx, call.stepId, 'cancelled', deps.clock.now(), {
+          error_code: reason === 'killed' ? 'guardrail.killed' : null,
+        });
+        event(deps.log, tx, call, 'tool.cancelled', {
+          stepId: call.stepId,
+          runId: call.runId,
+          reason,
+        });
+      });
+      return reject(
+        'cancelled',
+        reason === 'killed' ? 'guardrail.killed' : 'run.user_stopped',
+        `Cancelled (${reason}).`,
+      );
+    }
+    const write = prepared.unknownSet
+      ? deps.db.writeDurable.bind(deps.db)
+      : deps.db.write.bind(deps.db);
+    write((tx) => {
+      setStatus(deps.log, tx, call.stepId, 'running', deps.clock.now());
+      event(deps.log, tx, call, 'tool.started', {
+        stepId: call.stepId,
+        runId: call.runId,
+        idempotencyKey: call.stepId,
+        activityKey: prepared.spec.view.activityKey,
+      });
+    });
+    admitted?.();
+    deps.faults.hit('tool.afterStarted');
+    const outcome = await executeCall(deps, call, prepared, scope, signal);
+    deps.faults.hit('tool.beforeFinished');
+    return conclude(cd, call, prepared, scope, outcome);
+  }
+
+  async function afterApproval(
+    call: ToolCallRequest,
+    prepared: PreparedCall,
+    scope: ToolScope,
+    approvalId: string,
+    signal: AbortSignal,
+    admitted?: () => void,
+  ) {
+    const answer: ApprovalAnswer | 'expired' | 'cancelled' = await deps.approvals.wait(
+      approvalId,
+      signal,
+    );
+    if (answer === 'allow-once' || answer === 'always-allow')
+      return start(call, prepared, scope, signal, admitted);
+    admitted?.();
+    if (answer === 'cancelled' && (signal.reason === 'quit' || signal.reason === 'drain')) {
+      // Quit or drain: the approval and the row survive the restart (L08 AC 22).
+      return { status: 'awaiting_approval' as const, modelResult: '', errorCode: null };
+    }
+    const cancelled = answer === 'cancelled';
+    const reason = answer === 'expired' ? 'approval_expired' : 'user_denied';
+    deps.db.write((tx) => {
+      setStatus(deps.log, tx, call.stepId, cancelled ? 'cancelled' : 'denied', deps.clock.now(), {
+        error_code: cancelled ? null : 'guardrail.denied',
+      });
+      if (cancelled)
+        event(deps.log, tx, call, 'tool.cancelled', {
+          stepId: call.stepId,
+          runId: call.runId,
+          reason: 'stop',
+        });
+      else
+        event(deps.log, tx, call, 'tool.denied', {
+          stepId: call.stepId,
+          runId: call.runId,
+          reasonCodes: [reason],
+        });
+    });
+    return cancelled
+      ? reject('cancelled', 'run.user_stopped', 'Cancelled (stop).')
+      : reject('denied', 'guardrail.denied', `Error guardrail.denied: ${reason}`);
+  }
+
+  async function resume(
+    row: CallRow,
+    call: ToolCallRequest,
+    signal: AbortSignal,
+    admitted?: () => void,
+  ): Promise<ToolCallOutcome> {
+    if (row.status === 'awaiting_approval' && row.approval_id) {
+      const scope = await deps.scopes.forRun(call.runId, call.sessionId, call.agentId);
+      const prepared = await prepareCall(
+        { ...deps, exposedNames },
+        call,
+        ctxFor(call, scope, signal),
+      );
+      if (prepared.kind === 'ok')
+        return afterApproval(call, prepared, scope, row.approval_id, signal, admitted);
+    }
+    admitted?.();
+    return { status: row.status, modelResult: row.result_preview ?? '', errorCode: row.error_code };
+  }
+
+  async function runOne(
+    call: ToolCallRequest,
+    signal: AbortSignal,
+    admitted?: () => void,
+  ): Promise<ToolCallOutcome> {
+    const existing = readCall(deps.db, call.stepId);
+    if (existing) return resume(existing, call, signal, admitted);
+    const scope = await deps.scopes.forRun(call.runId, call.sessionId, call.agentId);
+    const prepared = await prepareCall(
+      { ...deps, exposedNames },
+      call,
+      ctxFor(call, scope, signal),
+    );
+    const now = deps.clock.now();
+    if (prepared.kind === 'rejected') {
+      admitted?.();
+      deps.db.write((tx) =>
+        recordFailed(deps.log, tx, call, { ...prepared, text: prepared.modelText, now }),
+      );
+      return { status: 'failed', modelResult: prepared.modelText, errorCode: prepared.errorCode };
+    }
+    const decision = deps.guardrails.decide({
+      runId: call.runId,
+      stepId: call.stepId,
+      agentId: call.agentId,
+      sessionId: call.sessionId,
+      toolName: prepared.spec.name,
+      classes: prepared.classes,
+      argsDigest: prepared.argsDigest,
+      args: prepared.canonicalArgs,
+    });
+    const approvalId = deps.db.write((tx) =>
+      recordDecision(deps, tx, call, prepared, decision, now),
+    );
+    if (decision.decision === 'deny') {
+      admitted?.();
+      return reject(
+        'denied',
+        'guardrail.denied',
+        `Error guardrail.denied: ${decision.reasonCodes.join(', ') || 'denied'}`,
+      );
+    }
+    if (approvalId !== null)
+      return afterApproval(call, prepared, scope, approvalId, signal, admitted);
+    return start(call, prepared, scope, signal, admitted);
+  }
+
+  return {
+    run: (call, signal) => runOne(call, signal),
+    runStep: (calls, signal) => runStep({ ...deps, runOne }, calls, signal),
+    resolveUnknown: (stepId, answer) => resolveUnknown(deps, stepId, answer),
+    async runAgain(call, signal) {
+      const scope = await deps.scopes.forRun(call.runId, call.sessionId, call.agentId);
+      const prepared = await prepareCall(
+        { ...deps, exposedNames },
+        call,
+        ctxFor(call, scope, NO_SIGNAL),
+      );
+      if (prepared.kind !== 'ok')
+        return { status: 'failed', modelResult: prepared.modelText, errorCode: prepared.errorCode };
+      resolveUnknown(deps, call.stepId, 'run_again');
+      return start(call, prepared, scope, signal);
+    },
+    recoverInterrupted: () =>
+      recoverInterrupted(deps, (call, executor) => markUnknown(cd, call, executor)),
+  };
+}

@@ -1,0 +1,114 @@
+import type { ToolClass, ToolDefinitionView } from '@koda/contracts/entities/tool';
+import type { ChangeFeed, CommandResult, Db, EventStore, WriteTx } from '../../db';
+import { KodaError } from '../../kernel';
+import type { ToolCoveredWrites } from '../ports';
+import { effectiveClasses, removesClasses, sortClasses } from './effective';
+import type { Registry } from './registry';
+import { coveredValues, declaredOf, readRow } from './rows';
+
+/**
+ * `tools.setOverride` (L08 §3.2): a covered write of `classes_override` and `enabled` through M's
+ * protocol, and the uncovered `deferred_override`. Native classes can only be added to
+ * (`tool.override_narrows_native`). A widening while the vault is locked fails `vault.locked`; a
+ * narrowing goes to L03's overlay and takes effect at once (AC 46).
+ */
+
+export interface OverrideInput {
+  name: string;
+  enabled?: boolean | undefined;
+  classes?: readonly ToolClass[] | null | undefined;
+  deferred?: boolean | null | undefined;
+}
+
+export interface OverrideDeps {
+  db: Db;
+  feed: ChangeFeed;
+  events: EventStore;
+  covered: ToolCoveredWrites;
+  registry: Registry;
+}
+
+/** The MAC's canonical bytes over the two covered columns (L03 §5.14). */
+export function overrideCanonical(classesOverride: string | null, enabled: number): Buffer {
+  return Buffer.from(JSON.stringify([classesOverride, enabled]));
+}
+
+export async function setOverride(
+  deps: OverrideDeps,
+  input: OverrideInput,
+): Promise<CommandResult<ToolDefinitionView>> {
+  const row = readRow(deps.db, input.name);
+  if (!row) throw new KodaError('tool.not_found', { params: { name: input.name } });
+  const spec = deps.registry.spec(input.name);
+  const declared = declaredOf(row, spec);
+  const current = coveredValues(row, deps.covered);
+  const nextOverride =
+    input.classes === undefined
+      ? current.override
+      : input.classes === null
+        ? null
+        : sortClasses(input.classes);
+  if (row.origin === 'native' && nextOverride && removesClasses(declared, nextOverride)) {
+    throw new KodaError('tool.override_narrows_native', { params: { name: input.name } });
+  }
+  const before = effectiveClasses({ origin: row.origin, declared, override: current.override });
+  const after = effectiveClasses({ origin: row.origin, declared, override: nextOverride });
+  const nextEnabled = input.enabled ?? current.enabled;
+  const coveredChange = input.classes !== undefined || input.enabled !== undefined;
+  const widens = removesClasses(before, after) || (nextEnabled && !current.enabled);
+  const overrideText = nextOverride === null ? null : JSON.stringify(nextOverride);
+
+  const finish = (write: (tx: WriteTx) => void) =>
+    deps.db.write((tx) => {
+      write(tx);
+      if (input.deferred !== undefined) {
+        const value = input.deferred === null ? null : input.deferred ? 1 : 0;
+        tx.conn
+          .prepare('update tool_definitions set deferred_override = ? where name = ?')
+          .run(value, input.name);
+      }
+      deps.events.append(tx, {
+        name: 'tool.definition_changed',
+        principal: 'local-desktop',
+        payload: {
+          name: input.name,
+          origin: row.origin === 'native' ? 'native' : row.origin === 'mcp' ? 'mcp' : 'integration',
+          change: 'override',
+        },
+        entityKind: 'tool',
+        entityId: input.name,
+      });
+      return deps.feed.append(tx, [{ topic: 'tools', entityId: input.name, op: 'upsert' }]);
+    });
+
+  let changeSeq: number;
+  if (!coveredChange) {
+    changeSeq = finish(() => undefined);
+  } else if (!deps.covered.vaultUnlocked()) {
+    if (widens) throw new KodaError('vault.locked');
+    changeSeq = finish((tx) => {
+      if (input.classes !== undefined && overrideText !== null)
+        deps.covered.narrow(tx, input.name, 'classes_override', overrideText);
+      if (input.enabled === false) deps.covered.narrow(tx, input.name, 'enabled', '0');
+    });
+  } else {
+    const values = { classes_override: overrideText, enabled: nextEnabled ? 1 : 0 };
+    const ticket = await deps.covered.prepare({
+      table: 'tool_definitions',
+      key: input.name,
+      values,
+    });
+    changeSeq = finish((tx) => {
+      tx.conn
+        .prepare('update tool_definitions set classes_override = ?, enabled = ? where name = ?')
+        .run(values.classes_override, values.enabled, input.name);
+      deps.covered.rowMac(
+        tx,
+        input.name,
+        overrideCanonical(values.classes_override, values.enabled),
+        ticket,
+      );
+    });
+  }
+  return { value: deps.registry.view(input.name), changeSeq };
+}
