@@ -54,7 +54,7 @@ async function code(promise: Promise<unknown>): Promise<string> {
   return 'ok';
 }
 
-const own: GuardedFetchOptions = { sessionId: 'ses_A' };
+const own: GuardedFetchOptions = { sessionId: 'ses_A', local: true };
 
 describe('L03 AC 17 / L08 AC 26: web_fetch reaches a loopback port its own session holds', () => {
   it('succeeds for the port held by a shell job of the same session, without the proxy', async () => {

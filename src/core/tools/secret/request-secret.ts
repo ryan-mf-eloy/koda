@@ -38,10 +38,11 @@ export function originOfHost(host: string): string | null {
 export const RequestSecretInputSchema = z.strictObject({
   name: z.string().min(1).max(120),
   purpose: z.string().min(1).max(500),
+  // A host name is at most 253 characters; the origin is shown in the form block (≤ 500).
   host: z
     .string()
     .min(1)
-    .max(2_048)
+    .max(300)
     .refine((host) => originOfHost(host) !== null, 'an origin or a host name'),
 });
 
