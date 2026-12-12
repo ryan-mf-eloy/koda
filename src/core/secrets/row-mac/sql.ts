@@ -19,12 +19,20 @@ export function updateCovered(
   row: Row,
   mac: string,
 ): number {
-  const sets = entry.columns.map((c) => `${c} = ?`).join(', ');
-  return conn
-    .prepare(
-      `update ${entry.table} set ${sets}, ${macColumnOf(entry)} = ? where ${keyColumn(entry)} = ?`,
-    )
-    .run(...entry.columns.map((c) => row[c] ?? null), mac, key).changes;
+  const stored = entry.columns.filter((c) => !entry.derived?.[c]);
+  const sets = [...stored.map((c) => `${c} = ?`), `${macColumnOf(entry)} = ?`].join(', ');
+  const changes = conn
+    .prepare(`update ${entry.table} set ${sets} where ${keyColumn(entry)} = ?`)
+    .run(...stored.map((c) => row[c] ?? null), mac, key).changes;
+  writeDerived(conn, entry, key, row);
+  return changes;
+}
+
+/** Writes the derived covered values of a row back to their own table. */
+function writeDerived(conn: Database.Database, entry: CoveredEntry, key: string, row: Row) {
+  for (const [column, derived] of Object.entries(entry.derived ?? {})) {
+    if (column in row) derived.write(conn, key, row[column] ?? null);
+  }
 }
 
 export function setMac(conn: Database.Database, entry: CoveredEntry, key: string, mac: string) {
@@ -39,7 +47,7 @@ export function deleteCovered(conn: Database.Database, entry: CoveredEntry, key:
 
 /** Inserts a full row (a re-created seeded row), with its MAC. */
 export function insertRow(conn: Database.Database, entry: CoveredEntry, row: Row, mac: string) {
-  const columns = Object.keys(row);
+  const columns = Object.keys(row).filter((c) => !entry.derived?.[c]);
   const values: CoveredValue[] = columns.map((c) => row[c] ?? null);
   conn
     .prepare(
@@ -48,6 +56,7 @@ export function insertRow(conn: Database.Database, entry: CoveredEntry, row: Row
         .join(', ')}, ?)`,
     )
     .run(...values, mac);
+  writeDerived(conn, entry, String(row[keyColumn(entry)] ?? ''), row);
 }
 
 /** Every covered row of a table marked `unsigned` (sealing steps). */

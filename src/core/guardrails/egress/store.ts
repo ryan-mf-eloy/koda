@@ -69,8 +69,10 @@ export function createEgressStore(ctx: StoreContext) {
   const { db, clock, covered } = ctx;
 
   function valid(row: HostRow): boolean {
-    if (row.source === 'default') return true;
-    if (!covered.unlocked() || row.mac === 'unsigned') return false;
+    // Every row, a seeded default one included, is checked by M at each read (L03 §5.14, adv-m3
+    // tools #2): a `source = 'default'` row written or changed by another process is not a
+    // default. While locked M honours only the compiled default list.
+    if (row.source !== 'default' && (!covered.unlocked() || row.mac === 'unsigned')) return false;
     // The covered key is the row id (`COVERED_ROWS` entry `egress_hosts`, key `id`).
     return covered.verify(
       'egress_hosts',

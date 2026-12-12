@@ -93,6 +93,18 @@ export interface SettingsRepository {
   get(key: string): JsonValue | undefined;
   all(): Record<string, JsonValue>;
   set(key: string, value: JsonValue, principal: Principal): CommandResult<JsonValue>;
+  /**
+   * Installs the read filter of covered keys (L03 §5.14, adv-m3 tools #2): `get` and `all` pass
+   * the stored JSON text of every key it covers through `read`, which returns the value decisions
+   * may use (verified, else its reset). Installed once by compose's row-MAC step.
+   */
+  coverReads?(filter: SettingsReadFilter): void;
+}
+
+export interface SettingsReadFilter {
+  covers(key: string): boolean;
+  /** `raw` is the stored JSON text, `undefined` when the key has no row. */
+  read(key: string, raw: string | undefined): JsonValue | undefined;
 }
 
 export interface KernelMeta {

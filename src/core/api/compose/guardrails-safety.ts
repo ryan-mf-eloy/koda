@@ -76,6 +76,8 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     bus: k.domainBus,
     covered,
     vault,
+    // `guardrails.*` through the kernel's settings, verified by M (adv-m3 tools #2).
+    read: (key) => k.settings.get(key),
     events: k.events,
     agentOf: (runId) => agentOf.get(runId) as string | undefined,
   });
@@ -90,6 +92,7 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     vault,
     cost: deps.cost,
     spend: deps.spend,
+    verified: (id) => deps.signing.effective('budgets', id),
     zone: {
       zone: () => {
         const value = k.settings.get('timezone');

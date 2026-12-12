@@ -1,12 +1,12 @@
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { Db } from '../../db';
+import { credentialAskedIn } from './credential-check';
 import { KodaError } from '../../kernel';
 import type { AgentInputsService } from './agent-inputs';
 import type { InputOutcome } from './answer-check';
 import {
   AskUserInputSchema,
   RequestDecisionInputSchema,
-  looksLikeCredential,
   type AnswerValue,
   type AskUserInput,
   type RequestDecisionInput,
@@ -75,8 +75,9 @@ export function askUserTool(deps: InputToolDeps): NativeToolSpec<AskUserInput, F
       'Ask the person to fill in a short form (1 to 12 fields) and wait for the answer. Never ask for passwords, tokens or keys here: use request_secret.',
     input: AskUserInputSchema,
     async execute(input, ctx) {
-      const credential = input.fields.find(looksLikeCredential);
-      if (credential) throw new KodaError('tool.use_request_secret', { detail: credential.id });
+      const credential = credentialAskedIn(input);
+      if (credential !== null)
+        throw new KodaError('tool.use_request_secret', { detail: credential });
       const { outcome, update, shown } = await ask(deps, ctx, 'ask_user', (id) => ({
         type: 'form',
         id,

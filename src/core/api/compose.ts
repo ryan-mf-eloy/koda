@@ -36,7 +36,8 @@ import { buildApi } from './compose/api';
 import { buildCoreObject } from './compose/core-object';
 import { buildConversations, buildSearch } from './compose/engine';
 import { buildEngineRuns } from './compose/engine-runs';
-import { createCoveredSigning } from './compose/covered';
+import { consentHolds, createCoveredSigning, verifiedModelRefs } from './compose/covered';
+import { killJobsOnArchive } from './compose/tools';
 import { buildLive } from './compose/live';
 import { buildM3, messageFitsOf } from './compose/m3';
 import { createRunActivity } from '../status';
@@ -228,7 +229,11 @@ function compose(
   });
   netLate.set(providerNet);
   // 5. providers: the one `AgentModelRefs` of the agents table, model-policy's hooks (late).
-  const agentRefs = modelRefsOverDb({ db: k.db, feed: k.feed, clock: k.clock });
+  // Covered consents are read through M's verification (adv-m3 tools #2, `compose/covered.ts`).
+  const agentRefs = verifiedModelRefs(
+    modelRefsOverDb({ db: k.db, feed: k.feed, clock: k.clock }),
+    signing,
+  );
   const providers = buildProviders(k, {
     secrets,
     storage,
@@ -236,10 +241,15 @@ function compose(
     net: providerNet,
     agentRefs,
     policy: policyLate,
+    rotationConsent: (id) => consentHolds(signing, 'provider_credentials', id, 'rotate_on_limit'),
   });
   providersLate.set(providers);
   // 6. model-policy over providers' directory; agents and the engine consume its checks.
-  const modelPolicy = buildModelPolicy(k, { directory: providers.directory, agentRefs });
+  const modelPolicy = buildModelPolicy(k, {
+    directory: providers.directory,
+    agentRefs,
+    crossingConsent: () => consentHolds(signing, 'model_defaults', '1', 'fallback_allow_crossing'),
+  });
   policyLate.set(modelPolicy);
   // --- end M2 ---
   // --- M3 (breakdown §2.5). Steps 4–6 (P, T, U, G, A) in `compose/m3.ts`, 7 (X) above, 8 (S)
@@ -345,7 +355,8 @@ function compose(
       storage: f?.storage ?? storage.service,
       agents: f?.agents ?? agents.service,
       settings: f?.settings ?? settings,
-      conversations: f?.conversations ?? engine.service,
+      // Archiving kills the sessions' background jobs (L08 §5.6, adv-m3 tools #14).
+      conversations: f?.conversations ?? killJobsOnArchive(k, engine.service, m3.tools.jobs),
       search: f?.search ?? { search, inbox },
       catalogue: f?.catalogue ?? catalogue.api,
       providers: f?.providers ?? consentingProviders(k, signing, providers.facade),

@@ -4,7 +4,7 @@ import { isKodaError, type Clock, type Logger } from '../../kernel';
 import type { CoveredRows } from '../covered-rows';
 import { canonicalRow, isWider, keyOf, readCoveredRows } from '../covered-rows';
 import type { AnchorStore } from './anchor';
-import { classify, type Judgement } from './classify';
+import { classify, type Finding, type Judgement } from './classify';
 import { applyOverlay, readOverlay } from './overlay';
 import { buildPlan, isEmptyPlan, type Plan } from './plan';
 import type { Protocol } from './protocol';
@@ -18,6 +18,7 @@ import {
 import { dataEpochOf } from './seal';
 import { deleteCovered, insertRow, updateCovered } from './sql';
 import { STATE_TABLE, readState, stateHash, stateMacValid } from './state';
+import type { Trusted } from './trusted';
 import type { Anchor, CoveredChangeInput, StateRow } from './types';
 
 /**
@@ -41,6 +42,8 @@ export interface LoadDeps {
   anchor(): Promise<AnchorStore>;
   /** Publishes the `guardrails` topic in the write's transaction (L01 §5.8). */
   publish?(tx: WriteTx): void;
+  /** What decisions verify rows against (adv-m3 tools #2). */
+  trusted: Trusted;
 }
 
 function judge(
@@ -145,10 +148,18 @@ function changesDecisions(plan: Plan, before: StateRow): boolean {
 }
 
 /** Writes `plan` through the protocol; a stale ticket (`db.conflict`) is retried once. */
-export async function executePlan(deps: LoadDeps, plan: Plan, extra?: (tx: WriteTx) => void) {
+export async function executePlan(
+  deps: LoadDeps,
+  plan: Plan,
+  extra?: (tx: WriteTx) => void,
+  fromLoad = false,
+  expectStateHash?: string,
+) {
   for (let attempt = 0; ; attempt++) {
     const ticket = await deps.protocol.prepare(changesOf(plan), {
       replaceVersions: plan.replaceVersions,
+      fromLoad,
+      ...(expectStateHash !== undefined ? { expectStateHash } : {}),
     });
     try {
       deps.db.write((tx) => {
@@ -185,16 +196,42 @@ export async function runLoad(deps: LoadDeps): Promise<LoadStatus> {
     merge: true,
   });
   if (!isEmptyPlan(plan, state)) {
-    await executePlan(deps, plan);
-  } else if (verdict.pending && store.kind === 'bridge') {
-    // Finish write-protocol step 3 of a commit whose step 3 never ran.
-    await store.writeAsync({ v: 1, epoch: state.epoch, stateHash: stateHash(state) });
+    // The commit records the signed state as what decisions verify against.
+    // Judged on `state`: a covered write committed meanwhile makes the plan stale (db.conflict).
+    await executePlan(deps, plan, undefined, true, stateHash(state));
+    rememberVerified(deps, findings);
+  } else {
+    // Nothing to write: the state judged above is the reference — unless a covered write
+    // committed while the load awaited the anchor, whose own commit already set a newer one.
+    if (stateHash(readState(deps.db.conn)) === stateHash(state)) {
+      rememberVerified(deps, findings);
+      deps.trusted.fromState(state);
+    }
+    if (verdict.pending && store.kind === 'bridge') {
+      // Finish write-protocol step 3 of a commit whose step 3 never ran.
+      await store.writeAsync({ v: 1, epoch: state.epoch, stateHash: stateHash(state) });
+    }
   }
   return verdict.status;
 }
 
+/** The covered values of every row the load found verified (adv-m3 tools #2). */
+function rememberVerified(deps: LoadDeps, findings: readonly Finding[]) {
+  for (const f of findings) {
+    if (f.status !== 'ok' || f.row === null) continue;
+    const row = f.row;
+    deps.trusted.remember(
+      f.entry.table,
+      f.key,
+      Object.fromEntries(f.entry.columns.map((c) => [c, row[c] ?? null])),
+    );
+  }
+}
+
 /** "Anchor unreadable": rows by MAC only, the wider rows listed, every mode capped. */
 async function unconfirmed(deps: LoadDeps, state: StateRow): Promise<LoadStatus> {
+  // Without the anchor only MACs can be checked (every mode stays capped at `ask`).
+  deps.trusted.macOnly();
   if (state.mac !== 'unsigned' && stateMacValid(state, deps.keyFor)) {
     const findings = classify(deps.db.conn, deps.registry, { mode: 'mac_only' }, [], deps.keyFor);
     const plan = buildPlan({
@@ -207,7 +244,7 @@ async function unconfirmed(deps: LoadDeps, state: StateRow): Promise<LoadStatus>
     });
     if (plan.resets.length > 0) {
       try {
-        await executePlan(deps, plan);
+        await executePlan(deps, plan, undefined, true);
       } catch (error) {
         deps.logger.warn('integrity resets deferred: anchor unavailable', { error });
       }

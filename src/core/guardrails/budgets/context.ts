@@ -25,6 +25,11 @@ export interface BudgetsDeps {
   /** L's `Spend`; absent until it lands, when spend reads as unknown (`null`, L00 rule 12). */
   spend: Spend | undefined;
   zone: Zone;
+  /**
+   * M's verified read of a stored `budgets` row (L03 §5.14, adv-m3 tools #2): MAC and version, else
+   * the narrower of found, default and the last verified value. Absent in tests without a row MAC.
+   */
+  verified?: (id: string) => Record<string, unknown> | null | undefined;
 }
 
 type BudgetEvent = 'budget.warned' | 'budget.exceeded' | 'budget.changed';
@@ -68,7 +73,7 @@ export function createBudgetsContext(deps: BudgetsDeps): BudgetsContext {
   };
   return {
     ...deps,
-    store: createBudgetStore(deps.db, narrowings),
+    store: createBudgetStore(deps.db, narrowings, deps.verified),
     narrowings,
     emit(tx, name, principal, payload) {
       const parsed = parseEventPayload(name, payload);

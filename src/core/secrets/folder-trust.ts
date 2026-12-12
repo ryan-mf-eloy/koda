@@ -71,8 +71,20 @@ export function createFolderTrust(deps: FolderTrustDeps) {
          where n.tbl = 'trusted_folders' and n.row_key = f.path and n.col = '*')
      order by path`,
   );
+  const grantStmt = deps.db.conn.prepare(
+    `select path, granted_at, granted_by, config_hash, revoked_at from trusted_folders
+      where revoked_at is null`,
+  );
   /** Rows a revocation overlay hides are absent at once (§5.14 item 1). */
   const rows = () => listStmt.all() as Row[];
+  /**
+   * The grants decisions honour: each row verified by M at this read, MAC and version (adv-m3
+   * tools #2), so a row inserted or copied back after the load trusts nothing.
+   */
+  const grants = () =>
+    (grantStmt.all() as Record<string, string | number | null>[])
+      .filter((r) => deps.vault.effectiveCovered(TABLE, r) !== null)
+      .map((r) => String(r.path));
   const visible = (path: string) => rows().some((r) => r.path === path);
 
   const list = (): TrustedFolder[] =>
@@ -188,7 +200,7 @@ export function createFolderTrust(deps: FolderTrustDeps) {
     isTrusted(path) {
       // Resolved first: a lexical prefix test would trust `<trusted>/../x` or a link inside.
       const target = resolvedForCheck(path.normalize('NFC'), api);
-      return target !== undefined && rows().some((r) => isWithin(r.path, target, api));
+      return target !== undefined && grants().some((p) => isWithin(p, target, api));
     },
   };
 

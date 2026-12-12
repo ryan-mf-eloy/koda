@@ -66,7 +66,9 @@ export function createAgentInputs(deps: AgentInputsDeps) {
   function outcomeOf(row: Row): InputOutcome | undefined {
     if (row.state === 'pending') return undefined;
     if (row.state === 'answered' && row.answer !== null) return answeredOutcome(row.answer);
-    return { answered: false, reason: row.state === 'expired' ? 'expired' : 'superseded' };
+    // A stored `cancelled` row does not say whether a new message superseded it or the run was
+    // stopped: it reads `cancelled`, never a cause it cannot know (adv-m3 tools #25).
+    return { answered: false, reason: row.state === 'expired' ? 'expired' : 'cancelled' };
   }
 
   function sessionOf(runId: string): string {

@@ -17,7 +17,15 @@ import {
 
 /** File reads and writes of `LocalWorkspace` (L08 §5.7; L09 §5.9 steps 4–5). */
 
-const { O_WRONLY, O_CREAT, O_EXCL, O_NOFOLLOW } = constants;
+const { O_WRONLY, O_CREAT, O_EXCL, O_NOFOLLOW, O_RDONLY } = constants;
+/** Opening a FIFO for reading must not wait for a writer (absent on Windows: 0). */
+const O_NONBLOCK = (constants as { O_NONBLOCK?: number }).O_NONBLOCK ?? 0;
+
+/**
+ * The most a whole-file read loads into memory (adv-m3 tools #8). Larger files are read by range
+ * (`read_file` pages them by lines); a whole read of one fails `tool.invalid_input` `too_large`.
+ */
+export const MAX_WHOLE_READ_BYTES = 64 * 1024 * 1024;
 
 export interface WriteEnv extends FsEnv {
   /** Fresh suffix for temp files (injected randomness, AGENTS.md rule 4). */
@@ -33,7 +41,9 @@ export async function readFileVerified(
   path: string,
   range?: { offset: number; length: number },
 ): Promise<{ bytes: Uint8Array; stat: WorkspaceStat }> {
-  const v = await openVerified(env, path, 'read');
+  // Non-blocking open, then a regular file only: a FIFO or device would block a libuv thread
+  // forever (adv-m3 tools #8).
+  const v = await openVerified(env, path, 'read', O_RDONLY | O_NONBLOCK);
   try {
     if (v.stat.isDirectory()) {
       throw new KodaError('tool.invalid_input', {
@@ -41,7 +51,29 @@ export async function readFileVerified(
         detail: basename(path),
       });
     }
-    if (!range) return { bytes: new Uint8Array(await v.fh.readFile()), stat: toStat(v.stat) };
+    if (!v.stat.isFile()) {
+      throw new KodaError('tool.invalid_input', {
+        params: { reason: 'not_regular_file' },
+        detail: basename(path),
+      });
+    }
+    if (!range) {
+      if (v.stat.size > MAX_WHOLE_READ_BYTES) {
+        throw new KodaError('tool.invalid_input', {
+          params: { reason: 'too_large' },
+          detail: `${basename(path)}: ${v.stat.size} bytes`,
+        });
+      }
+      // Bounded by the size seen at open: a file that grows meanwhile is not read past it.
+      const buffer = Buffer.alloc(v.stat.size);
+      let at = 0;
+      while (at < buffer.length) {
+        const { bytesRead } = await v.fh.read(buffer, at, buffer.length - at, at);
+        if (bytesRead === 0) break;
+        at += bytesRead;
+      }
+      return { bytes: new Uint8Array(buffer.subarray(0, at)), stat: toStat(v.stat) };
+    }
     const length = Math.max(0, Math.min(range.length, v.stat.size - range.offset));
     const buffer = Buffer.alloc(length);
     const { bytesRead } = await v.fh.read(buffer, 0, length, range.offset);

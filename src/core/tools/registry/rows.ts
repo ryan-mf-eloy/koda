@@ -45,8 +45,16 @@ export function readRows(db: Db): DefinitionRow[] {
   return raw.map((r) => DefinitionRowSchema.parse(r));
 }
 
-/** The row's covered values with L03's not-yet-merged narrowing overlay applied. */
+/**
+ * The row's covered values as decisions use them: M's verified read when composed (overlay, MAC
+ * and version, adv-m3 tools #2), else L03's not-yet-merged narrowing overlay applied.
+ */
 export function coveredValues(row: DefinitionRow, covered: ToolCoveredWrites) {
+  if (covered.effective) {
+    const read = covered.effective(row);
+    if (read === null) return { enabled: false, override: parseClassList(row.classes_override) };
+    return { enabled: read.enabled === 1, override: parseClassList(read.classesOverride) };
+  }
   const overlay = covered.overlay(row.name);
   const enabled = overlay?.enabled !== undefined ? overlay.enabled === '1' : row.enabled === 1;
   const stored = parseClassList(row.classes_override);

@@ -83,9 +83,12 @@ export function buildProviders(
     net: ProviderNet;
     agentRefs: AgentModelRefs;
     policy: Late<ModelPolicyModule>;
+    /** M's verified read of the R102 consent (adv-m3 tools #2). */
+    rotationConsent?: (credentialId: string) => boolean;
   },
 ): Providers {
   const providers = createProviders({
+    ...(deps.rotationConsent ? { rotationConsent: deps.rotationConsent } : {}),
     db: k.db,
     feed: k.feed,
     events: k.events,

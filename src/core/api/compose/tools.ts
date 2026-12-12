@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { win32 } from 'node:path';
-import type { Secrets } from '../../secrets';
+import type { CoveredReader, Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import {
   FIXTURE_TOOL_DATA,
@@ -11,6 +11,7 @@ import {
   type ToolCoveredWrites,
   type ToolsModule,
 } from '../../tools';
+import type { ConversationsFacade } from '../routes/conversations';
 import type { CoveredSigning } from './covered';
 import type { Kernel } from './types';
 
@@ -32,7 +33,7 @@ export function createTools(
     clock: k.clock,
     ids: k.ids,
     redactor: deps.secrets.redactor,
-    covered: toolCoveredWrites(k, deps.signing),
+    covered: toolCoveredWrites(k, deps.signing, deps.secrets.rowMac.reader),
     blobs: toolBlobsOf(deps.storage),
     dataDir: k.opened.layout.root,
     env: process.env,
@@ -81,6 +82,7 @@ export function localShell(
 export function toolCoveredWrites(
   k: Pick<Kernel, 'db'>,
   signing: CoveredSigning,
+  reader?: Pick<CoveredReader, 'effective'>,
 ): ToolCoveredWrites {
   const overlayRows = k.db.conn.prepare(
     `select col, value from guardrail_narrowings
@@ -103,6 +105,24 @@ export function toolCoveredWrites(
         { [column]: column === 'enabled' ? Number(value) : value },
         'local-desktop',
       ),
+    ...(reader
+      ? {
+          effective(row: {
+            name: string;
+            classes: string;
+            classes_override: string | null;
+            enabled: number;
+          }) {
+            const read = reader.effective('tool_definitions', { ...row });
+            if (read === null) return null;
+            const override = read.classes_override;
+            return {
+              classesOverride: typeof override === 'string' ? override : null,
+              enabled: read.enabled === 1 ? 1 : 0,
+            };
+          },
+        }
+      : {}),
     overlay(key) {
       const rows = overlayRows.all(key) as { col: string; value: string }[];
       if (rows.length === 0) return null;
@@ -136,6 +156,33 @@ function toolBlobsOf(storage: Storage): ToolBlobs {
       } finally {
         await handle.close();
       }
+    },
+  };
+}
+
+/**
+ * L08 §5.6, AC 12 (adv-m3 tools #14): archiving a conversation kills the background jobs of its
+ * sessions — their dev servers stop and their ports leave the `web_fetch` loopback exception.
+ * Wraps the conversations facade's `archive`; the jobs are killed once the archive committed.
+ */
+export function killJobsOnArchive<F extends ConversationsFacade>(
+  k: Pick<Kernel, 'db' | 'logger'>,
+  facade: F,
+  jobs: Pick<ToolsModule['jobs'], 'killForSession'>,
+): F {
+  const sessionsOf = k.db.conn.prepare('select id from sessions where conversation_id = ?').pluck();
+  return {
+    ...facade,
+    async archive(input, principal) {
+      const result = await facade.archive(input, principal);
+      for (const sessionId of sessionsOf.all(input.id) as string[]) {
+        try {
+          jobs.killForSession(sessionId);
+        } catch (error) {
+          k.logger.warn('jobs of an archived session not killed', { error });
+        }
+      }
+      return result;
     },
   };
 }

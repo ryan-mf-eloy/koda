@@ -1,8 +1,10 @@
 import type { Principal } from '@koda/contracts/principal';
+import type { AgentModelRef, AgentModelRefs } from '../../agents';
 import type { WriteTx } from '../../db';
 import { KodaError, isKodaError } from '../../kernel';
 import {
   canonicalRow,
+  derivedSelect,
   keyOf,
   type CoveredChange,
   type CoveredEntry,
@@ -41,8 +43,18 @@ export interface CoveredSigning {
     tx: WriteTx,
     ticket: unknown,
   ): string;
-  /** True when the stored row under `key` carries a valid MAC. */
+  /**
+   * True when the stored row under `key` carries a valid MAC at the version this process
+   * verified at load or signed since (adv-m3 tools #2).
+   */
   verifyStored(table: string, key: string): boolean;
+  /**
+   * The stored row under `key` as decisions may use it (adv-m3 tools #2): verified, else read as
+   * its reset; `null` when it grants nothing (revoked, a failing grant). `undefined`: no row.
+   */
+  effective(table: string, key: string): Row | null | undefined;
+  /** The stored row under `key` as found (no verification); `undefined` when there is none. */
+  stored(table: string, key: string): Row | undefined;
   /** A narrowing while locked: one overlay row per covered column of `values` (§5.14 item 1). */
   narrowLocked(
     tx: WriteTx,
@@ -53,10 +65,52 @@ export interface CoveredSigning {
   ): void;
 }
 
-type Row = Record<string, string | number | null>;
+export type Row = Record<string, string | number | null>;
 
 const asValue = (value: unknown): string | number | null =>
   typeof value === 'string' || typeof value === 'number' ? value : value === null ? null : null;
+
+/**
+ * True when the stored consent column of a covered row is 1 as decisions may read it (R102;
+ * adv-m3 tools #2): verified at this read, else its reset (consent withheld).
+ */
+export function consentHolds(
+  signing: Pick<CoveredSigning, 'effective' | 'stored' | 'unlocked' | 'locked'>,
+  table: string,
+  key: string,
+  column: string,
+): boolean {
+  // Without any vault nothing can be signed or verified: rows are written and read as before M3
+  // (L03 §5.14 M3 notes) and the first load treats them once a vault exists.
+  if (!signing.unlocked() && !signing.locked()) return signing.stored(table, key)?.[column] === 1;
+  return signing.effective(table, key)?.[column] === 1;
+}
+
+/**
+ * The agents' model references with `fallbackAllowCrossing` read through M's verification of the
+ * agent row (L10 §2 covered column; adv-m3 tools #2): a consent written to the database after the
+ * load is not honoured.
+ */
+export function verifiedModelRefs(
+  refs: AgentModelRefs,
+  signing: Pick<CoveredSigning, 'effective' | 'stored' | 'unlocked' | 'locked'>,
+): AgentModelRefs {
+  const checked = (ref: AgentModelRef): AgentModelRef =>
+    ref.fallbackAllowCrossing
+      ? {
+          ...ref,
+          fallbackAllowCrossing: consentHolds(signing, 'agents', ref.id, 'fallback_allow_crossing'),
+        }
+      : ref;
+  return {
+    ...refs,
+    get(agentId) {
+      const ref = refs.get(agentId);
+      return ref === undefined ? undefined : checked(ref);
+    },
+    referencing: (modelId) => refs.referencing(modelId).map(checked),
+  };
+}
 
 export function entryOf(registry: CoveredRows, table: string): CoveredEntry {
   const entry = registry.get(table);
@@ -72,9 +126,13 @@ export function createCoveredSigning(deps: {
   const { registry, vault } = deps;
   const macColumn = (entry: CoveredEntry) => entry.macColumn ?? 'mac';
   const keyColumn = (entry: CoveredEntry) => entry.key[0] ?? 'id';
+  // Derived covered values (`agents.extra_dirs`) are read with the row (adv-m3 tools #13).
   const readRow = (conn: WriteTx['conn'], entry: CoveredEntry, key: string): Row | undefined =>
-    conn.prepare(`select * from ${entry.table} where ${keyColumn(entry)} = ?`).get(key) as
-      Row | undefined;
+    conn
+      .prepare(
+        `select t.*${derivedSelect(entry)} from ${entry.table} t where t.${keyColumn(entry)} = ?`,
+      )
+      .get(key) as Row | undefined;
   const rowOf = (entry: CoveredEntry, key: string, values: Readonly<Record<string, unknown>>) => {
     const row: Row = { [keyColumn(entry)]: key };
     for (const [column, value] of Object.entries(values)) row[column] = asValue(value);
@@ -123,6 +181,12 @@ export function createCoveredSigning(deps: {
       } catch {
         return false;
       }
+    },
+    stored: (table, key) => readRow(deps.db.conn, entryOf(registry, table), key),
+    effective(table, key) {
+      const entry = entryOf(registry, table);
+      const row = readRow(deps.db.conn, entry, key);
+      return row === undefined ? undefined : vault.effectiveCovered(table, row);
     },
     narrowLocked(tx, table, key, values, by) {
       const entry = entryOf(registry, table);

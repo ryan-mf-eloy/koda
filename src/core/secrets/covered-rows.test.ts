@@ -59,7 +59,8 @@ describe('COVERED_ROWS registry (L03 §5.14)', () => {
         .pluck()
         .all(entry.table) as string[];
       expect(columns.length, entry.table).toBeGreaterThan(0);
-      for (const column of [...entry.key, ...entry.columns, ...(entry.context ?? [])]) {
+      const stored = entry.columns.filter((c) => !entry.derived?.[c]);
+      for (const column of [...entry.key, ...stored, ...(entry.context ?? [])]) {
         expect(columns, `${entry.table}.${column}`).toContain(column);
       }
       expect(columns, entry.table).toContain(entry.macColumn ?? 'mac');

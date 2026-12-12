@@ -20,6 +20,13 @@ export interface ToolCtx {
   clock: Clock;
   /** Live output (the pipeline redacts and coalesces it into `tool.output` deltas). */
   emitOutput(text: string): void;
+  /**
+   * Reports, while the executor runs, whether the output so far is untrusted (L08 §5.5; adv-m3
+   * tools #5). A function is asked when the call fails, times out or is cancelled, so partial
+   * output that reached the model is wrapped and taints like a result. Absent outside the
+   * pipeline.
+   */
+  markUntrusted?(mark: UntrustedMark | (() => UntrustedMark | null)): void;
 }
 
 export interface UntrustedMark {
@@ -32,8 +39,12 @@ export interface ToolResult<O = unknown> {
   output: O;
   /** Model-facing text; defaults to the JSON of `output`. */
   text?: string;
-  /** Wraps the result even when the tool does not always taint (§5.5 "when …" rows). */
-  untrusted?: UntrustedMark;
+  /**
+   * Wraps the result even when the tool does not always taint (§5.5 "when …" rows). `null`: the
+   * executor established that this result is not untrusted (a `web_fetch` of the session's own
+   * dev server), which overrides a static `taints: true`; absent: the static taint decides.
+   */
+  untrusted?: UntrustedMark | null;
   /** The result already fits (read_file pages by lines, §5.4): never head/tail truncated. */
   selfLimited?: boolean;
   viewKind?: ViewKind;

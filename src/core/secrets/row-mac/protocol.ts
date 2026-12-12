@@ -6,7 +6,8 @@ import type { CoveredRows } from '../covered-rows';
 import { anchorUnavailable, type AnchorStore } from './anchor';
 import { rowMacKey, signRow } from './mac';
 import { STATE_TABLE, copyVersions, readState, signState, stateHash, writeState } from './state';
-import type { CoveredChangeInput, StateRow } from './types';
+import type { Trusted } from './trusted';
+import type { CoveredChangeInput, CoveredValue, StateRow } from './types';
 
 /**
  * The covered-write protocol (L03 §5.14 "Write protocol", storage-secrets #3). `prepare` takes
@@ -33,11 +34,25 @@ export interface ProtocolDeps {
   registry: CoveredRows;
   keys: ProtocolKeys;
   anchor(): Promise<AnchorStore>;
+  /** What this process verified or signed last (adv-m3 tools #2). */
+  trusted: Trusted;
+  /** `guardrail_state` differs from what this process last verified or signed: re-run the load. */
+  onTamper(): void;
 }
 
 export interface PrepareOptions {
   /** The load's rewrite after a reset case or a full failure: `row_versions` starts from `{}`. */
   replaceVersions?: boolean;
+  /**
+   * The load (and "Confirm these permissions") judges the stored state itself against the anchor;
+   * every other write must start from the state this process verified or signed last.
+   */
+  fromLoad?: boolean;
+  /**
+   * The load's plan was judged on this `guardrail_state`: a covered write committed since makes
+   * the plan stale (`db.conflict`; the load runs again later) instead of overwriting newer rows.
+   */
+  expectStateHash?: string;
 }
 
 /** Opaque to owners: they pass it back to `rowMac` / `applyCovered`. */
@@ -50,6 +65,8 @@ interface TicketState {
   next: Omit<StateRow, 'mac'>;
   nextHash: string;
   changes: Map<string, CoveredChangeInput['op']>;
+  /** Canonical bytes of the rows signed with this ticket, remembered at the commit. */
+  signed: Map<string, { table: string; key: string; canonical: Buffer }>;
   status: 'issued' | 'applied' | 'done';
   store: AnchorStore;
   release: () => void;
@@ -115,6 +132,20 @@ export function createProtocol(deps: ProtocolDeps) {
       deps.keys.requireSigning(); // the vault may have locked while waiting
       const store = await deps.anchor();
       const state = readState(deps.db.conn);
+      const snap = deps.trusted.get();
+      if (
+        options.fromLoad !== true &&
+        snap?.mode === 'versions' &&
+        snap.hash !== stateHash(state)
+      ) {
+        // `guardrail_state` was changed outside this process since the load (adv-m3 tools #2):
+        // never sign on top of it. The load judges it against the anchor; the owner retries.
+        deps.onTamper();
+        throw new KodaError('db.conflict', { detail: 'guardrail state changed outside the Core' });
+      }
+      if (options.expectStateHash !== undefined && options.expectStateHash !== stateHash(state)) {
+        throw new KodaError('db.conflict', { detail: 'guardrail state moved during the load' });
+      }
       const next = nextState(state, changes, options.replaceVersions === true);
       const nextHash = stateHash(next);
       if (store.kind === 'bridge') {
@@ -132,6 +163,7 @@ export function createProtocol(deps: ProtocolDeps) {
         next,
         nextHash,
         changes: new Map(changes.map((c) => [`${c.table}\u0000${c.key}`, c.op])),
+        signed: new Map(),
         status: 'issued',
         store,
         release,
@@ -162,6 +194,27 @@ export function createProtocol(deps: ProtocolDeps) {
       .writeAsync({ v: 1, epoch: ts.next.epoch, stateHash: ts.nextHash })
       .catch((error: unknown) => deps.logger.warn('anchor step 3 failed', { error }))
       .finally(ts.release);
+  }
+
+  const changes = (ts: TicketState) => [...ts.changes.entries()];
+
+  /** At the commit: the signed rows' values become the reference; deleted keys are forgotten. */
+  function remember(ts: TicketState, all: [string, CoveredChangeInput['op']][]) {
+    for (const [id, op] of all) {
+      const [table = '', key = ''] = id.split('\u0000');
+      const signed = ts.signed.get(id);
+      const entry = deps.registry.get(table);
+      if (op === 'delete' || !signed || !entry) {
+        deps.trusted.forget(table, key);
+        continue;
+      }
+      const values = JSON.parse(signed.canonical.toString('utf8')) as CoveredValue[];
+      deps.trusted.remember(
+        table,
+        key,
+        Object.fromEntries(entry.columns.map((c, i) => [c, values[i] ?? null])),
+      );
+    }
   }
 
   function hitAfterStep2() {
@@ -196,7 +249,12 @@ export function createProtocol(deps: ProtocolDeps) {
     ts.status = 'applied';
     ts.cancel();
     let committed = false;
-    tx.afterCommit(() => (committed = true));
+    tx.afterCommit(() => {
+      committed = true;
+      // Decisions verify rows against what this process signed, from the commit on.
+      deps.trusted.fromState(ts.next);
+      remember(ts, changes(ts));
+    });
     deps.db.whenIdle(() => finish(ts, committed));
     return ts;
   }
@@ -209,6 +267,7 @@ export function createProtocol(deps: ProtocolDeps) {
       throw new KodaError('core.internal', { detail: `row not announced: ${table}` });
     }
     apply(tx, ticket);
+    ts.signed.set(`${table}\u0000${key}`, { table, key, canonical });
     const active = deps.keys.activeKey();
     return signRow(active.id, rowMacKey(active.key), table, key, ts.next.epoch, canonical);
   }

@@ -14,7 +14,16 @@ export function createMediaAllowlist(db: Db): MediaAllowlist {
       const row = byHost.get(url.hostname.toLowerCase()) as
         { path_prefix: string | null } | undefined;
       if (!row) return false;
-      return row.path_prefix === null || url.pathname.startsWith(row.path_prefix);
+      return row.path_prefix === null || withinPrefix(url.pathname, row.path_prefix);
     },
   };
+}
+
+/**
+ * `path` is `prefix` or below it on a segment boundary (adv-m3 tools #20): `/u` admits `/u` and
+ * `/u/x`, never `/uploads-evil`. A prefix that ends with `/` is a directory already.
+ */
+export function withinPrefix(path: string, prefix: string): boolean {
+  if (!path.startsWith(prefix)) return false;
+  return prefix.endsWith('/') || path.length === prefix.length || path[prefix.length] === '/';
 }

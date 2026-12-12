@@ -73,3 +73,66 @@ export function matchesPattern(text: string): boolean {
     return found;
   });
 }
+
+/** The most a stream holds back for a layer-2 secret that has started but not ended. */
+export const PATTERN_HOLD_MAX = 16 * 1024;
+
+const TOKEN_PREFIXES = [
+  'eyj',
+  'ghp_',
+  'gho_',
+  'ghu_',
+  'ghs_',
+  'ghr_',
+  'github_pat_',
+  'glpat-',
+  'xoxa-',
+  'xoxb-',
+  'xoxp-',
+  'xoxr-',
+  'xoxs-',
+  'sk-',
+  'akia',
+];
+
+function isTokenChar(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) ||
+    (code >= 65 && code <= 90) ||
+    (code >= 97 && code <= 122) ||
+    code === 95 || // _
+    code === 45 || // -
+    code === 46 // .
+  );
+}
+
+/**
+ * Where a layer-2 secret that may still be growing starts in `text` (adv-m3 tools #17): an open
+ * `-----BEGIN … PRIVATE KEY-----` block with no END yet, an `Authorization` header on the last
+ * line, or a token run reaching the end that holds a known token prefix (`eyJ…` of a JWT,
+ * `ghp_`, `sk-`, …). `text.length` when none. Only the last `PATTERN_HOLD_MAX` characters are
+ * looked at, so a stream never holds more than that for a pattern; the work is linear.
+ */
+export function pendingSecretStart(text: string): number {
+  const from = Math.max(0, text.length - PATTERN_HOLD_MAX);
+  const tail = text.slice(from);
+  const lower = tail.toLowerCase();
+  let start = tail.length;
+  const begin = tail.lastIndexOf('-----BEGIN');
+  if (begin >= 0 && !/-----END [A-Z0-9 ]*PRIVATE KEY-----/.test(tail.slice(begin))) {
+    start = Math.min(start, begin);
+  }
+  const auth = lower.lastIndexOf('authorization');
+  if (auth >= 0 && !tail.slice(auth).includes('\n')) start = Math.min(start, auth);
+  let run = tail.length;
+  while (run > 0 && isTokenChar(tail.charCodeAt(run - 1))) run -= 1;
+  if (run < tail.length) {
+    const word = lower.slice(run);
+    const at = Math.min(
+      ...TOKEN_PREFIXES.map((p) => word.indexOf(p)).filter((i) => i >= 0),
+      Number.POSITIVE_INFINITY,
+    );
+    if (Number.isFinite(at)) start = Math.min(start, run + at);
+  }
+  return start === tail.length ? text.length : from + start;
+}

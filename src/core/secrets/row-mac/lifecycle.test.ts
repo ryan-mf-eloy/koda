@@ -126,6 +126,8 @@ describe('row MAC lifecycle (L03 §5.14)', () => {
         external_knowledge: 0,
         external_runtime_acks: '[]',
         fallback_allow_crossing: 0,
+        restrict_to_output_dir: 1,
+        extra_dirs: '[]',
       },
       (conn, mac) => {
         conn
@@ -153,6 +155,8 @@ describe('row MAC lifecycle (L03 §5.14)', () => {
         external_knowledge: 0,
         external_runtime_acks: '[]',
         fallback_allow_crossing: 0,
+        restrict_to_output_dir: 1,
+        extra_dirs: '[]',
       },
       (conn, mac) => {
         conn

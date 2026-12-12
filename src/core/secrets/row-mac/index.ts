@@ -10,6 +10,7 @@ export {
   AGENT_DEFAULTS,
   DEFAULT_EGRESS,
   SEEDED_BUDGETS,
+  settingDefault,
 } from './entries';
 export type { CoveredReader } from './reader';
 export type { IntegrityView, ReviewInput } from './integrity';
@@ -22,3 +23,4 @@ export {
   type GuardrailsStateSource,
   type IntegrityFacade,
 } from './facade';
+export { coveredSettingsFilter } from './settings-filter';

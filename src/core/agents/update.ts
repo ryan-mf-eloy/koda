@@ -211,7 +211,7 @@ export async function update(
   if (fields.length === 1 && errors.name === 'nameTaken') throw new KodaError('agent.name_taken');
   if (fields.length > 0) throw new KodaError('agent.invalid', { params: errors });
   const folders = await checkFolders(ctx, id, patch);
-  const covered = await coveredPlan(ctx, stored, patch);
+  const covered = await coveredPlan(ctx, stored, patch, folders.extraDirs);
 
   const changeSeq = ctx.db.write((tx) => {
     // Re-read under the write lock: the folder checks above awaited.
@@ -226,7 +226,12 @@ export async function update(
       assertApart(ctx.folders, dir.path, others, 'extraDirs');
     const columns = columnsOf(patch);
     if (folders.outputDir !== undefined) columns.output_dir = folders.outputDir;
-    if (folders.extraDirs) ctx.store.replaceExtraDirs(id, folders.extraDirs, ctx.clock.now());
+    // Extra folders are covered (`agents.extra_dirs`, adv-m3 tools #13): while locked a narrowing
+    // goes to the overlay like any covered column and the rows stay as signed.
+    const dirsInOverlay = covered.kind === 'overlay' && covered.columns.includes('extra_dirs');
+    if (folders.extraDirs && !dirsInOverlay) {
+      ctx.store.replaceExtraDirs(id, folders.extraDirs, ctx.clock.now());
+    }
     if (patch.instructions !== undefined) {
       columns.instructions_version = writeInstructions(
         ctx,
@@ -245,6 +250,10 @@ export async function update(
       // Locked vault: the narrowing goes to the overlay, the signed row is left as it is.
       const narrowed: Record<string, unknown> = {};
       for (const column of covered.columns) {
+        if (column === 'extra_dirs') {
+          narrowed[column] = dirsJson(folders.extraDirs ?? []);
+          continue;
+        }
         narrowed[column] = columns[column as keyof typeof columns];
         delete columns[column as keyof typeof columns];
       }
@@ -273,14 +282,36 @@ type CoveredPlan =
  * signed in the update's transaction while the vault is unlocked; while it is locked a narrowing
  * goes to the overlay and a widening fails `vault.locked` (nothing unsigned may widen).
  */
+/** `agents.extra_dirs` as M reads it: `[{ path, access }]` ordered by path. */
+function dirsJson(dirs: readonly { path: string; access: string }[]): string {
+  return JSON.stringify(
+    [...dirs]
+      .map((d) => ({ path: d.path, access: d.access }))
+      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+  );
+}
+
+/** True when `next` grants a folder or a write access `current` does not (adv-m3 tools #13). */
+function widensDirs(
+  current: readonly { path: string; access: string }[],
+  next: readonly { path: string; access: string }[],
+): boolean {
+  const had = new Map(current.map((d) => [d.path, d.access]));
+  return next.some(
+    (d) => !had.has(d.path) || (d.access === 'write' && had.get(d.path) !== 'write'),
+  );
+}
+
 async function coveredPlan(
   ctx: AgentsContext,
   stored: AgentRow,
   patch: AgentPatch,
+  extraDirs?: readonly { path: string; access: string }[],
 ): Promise<CoveredPlan> {
   const port = ctx.covered;
   if (!port) return { kind: 'none' };
   const columns = Object.keys(columnsOf(patch)).filter((c) => port.columns.includes(c));
+  if (extraDirs !== undefined && port.columns.includes('extra_dirs')) columns.push('extra_dirs');
   if (columns.length === 0) return { kind: 'none' };
   if (port.unlocked()) {
     try {
@@ -299,6 +330,17 @@ async function coveredPlan(
     ...(patch.externalRuntimeAcks ? { externalRuntimeAcks: patch.externalRuntimeAcks } : {}),
   };
   if (isWideningPatch(coveredOnly, accessRowOf(ctx, stored, coveredOnly))) {
+    throw new KodaError('vault.locked');
+  }
+  // The file scope widens when the output-folder restriction is lifted or a folder is added.
+  const lifted =
+    columns.includes('restrict_to_output_dir') &&
+    patch.storage?.restrictToOutputDir === false &&
+    stored.restrict_to_output_dir === 1;
+  if (
+    lifted ||
+    (extraDirs !== undefined && widensDirs(ctx.store.extraDirs(stored.id), extraDirs))
+  ) {
     throw new KodaError('vault.locked');
   }
   return { kind: 'overlay', port, columns };

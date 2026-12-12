@@ -29,6 +29,11 @@ export interface ModelPolicyDeps {
    */
   directory: PolicyDirectory | null;
   agents: AgentModelRefs;
+  /**
+   * L03 §5.14 (R102, adv-m3 tools #2): true when the stored `fallback_allow_crossing` consent of
+   * `model_defaults` verifies now. Absent (tests without a row MAC): the stored value is used.
+   */
+  crossingConsent?: () => boolean;
 }
 
 export interface ModelPolicyModule {
@@ -45,7 +50,13 @@ export interface ModelPolicyModule {
 /** Builds model-policy (L04 §5.8, §5.9; M2 breakdown §3 C). */
 export function createModelPolicy(deps: ModelPolicyDeps): ModelPolicyModule {
   const { db, feed, events, clock, directory: dir, agents } = deps;
-  const store = createDefaultsStore({ db, feed, events, clock });
+  const store = createDefaultsStore({
+    db,
+    feed,
+    events,
+    clock,
+    ...(deps.crossingConsent ? { crossingConsent: deps.crossingConsent } : {}),
+  });
   const defaults = () => store.read();
   const reach = (from: string, to: string, agentId: string | null) =>
     isReachable({ dir, agents, defaults }, from, to, agentId);

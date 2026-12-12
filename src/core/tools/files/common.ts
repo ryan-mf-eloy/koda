@@ -17,13 +17,28 @@ export interface ReadLedger {
   forget(sessionId: string): void;
 }
 
+/** Bounds of the in-memory ledger (adv-m3 tools #24): oldest entries are dropped first. */
+export const LEDGER_FILES_PER_SESSION = 5_000;
+export const LEDGER_SESSIONS = 200;
+
 export function createReadLedger(): ReadLedger {
   const sessions = new Map<string, Map<string, number>>();
   return {
     record(sessionId, realPath, mtimeMs) {
       const files = sessions.get(sessionId) ?? new Map<string, number>();
+      // Most recent last: a dropped entry only means a fresh read_file before an overwrite.
+      files.delete(realPath);
       files.set(realPath, mtimeMs);
+      if (files.size > LEDGER_FILES_PER_SESSION) {
+        const oldest = files.keys().next().value;
+        if (oldest !== undefined) files.delete(oldest);
+      }
+      sessions.delete(sessionId);
       sessions.set(sessionId, files);
+      if (sessions.size > LEDGER_SESSIONS) {
+        const oldest = sessions.keys().next().value;
+        if (oldest !== undefined) sessions.delete(oldest);
+      }
     },
     readAt: (sessionId, realPath) => sessions.get(sessionId)?.get(realPath) ?? null,
     forget: (sessionId) => void sessions.delete(sessionId),

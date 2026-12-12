@@ -1,6 +1,6 @@
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError, type Clock } from '../kernel';
-import type { ChangeFeed, Db, JsonValue, SettingsRepository } from './ports';
+import type { ChangeFeed, Db, JsonValue, SettingsReadFilter, SettingsRepository } from './ports';
 
 const KEY = /^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9]*)*$/;
 
@@ -23,14 +23,27 @@ export function createSettingsRepository(deps: {
      updated_by = excluded.updated_by`,
   );
 
+  let filter: SettingsReadFilter | undefined;
+  const parse = (raw: string | undefined) =>
+    raw === undefined ? undefined : (JSON.parse(raw) as JsonValue);
+  const value = (key: string, raw: string | undefined) =>
+    filter?.covers(key) ? filter.read(key, raw) : parse(raw);
+
   return {
     get(key) {
-      const raw = getStmt.get(key) as string | undefined;
-      return raw === undefined ? undefined : (JSON.parse(raw) as JsonValue);
+      return value(key, getStmt.get(key) as string | undefined);
     },
     all() {
       const rows = allStmt.all() as { key: string; value: string }[];
-      return Object.fromEntries(rows.map((r) => [r.key, JSON.parse(r.value) as JsonValue]));
+      const out: Record<string, JsonValue> = {};
+      for (const r of rows) {
+        const v = value(r.key, r.value);
+        if (v !== undefined) out[r.key] = v;
+      }
+      return out;
+    },
+    coverReads(next) {
+      filter = next;
     },
     set(key: string, value: JsonValue, principal: Principal) {
       if (!KEY.test(key))

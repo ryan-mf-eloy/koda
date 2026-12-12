@@ -52,6 +52,8 @@ export interface ProvidersContext {
   defaults: DefaultsHooks;
   jobs: PullJobs;
   settings: ProviderSettings;
+  /** L03 §5.14: the stored `rotate_on_limit` consent verifies now (absent: trusted as stored). */
+  rotationConsent?: ((credentialId: string) => boolean) | undefined;
   boot: BootState;
   /** Work started after a command commits (the system test after a key save, a first sync). */
   background(task: () => Promise<unknown>): void;

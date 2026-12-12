@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import * as z from 'zod';
+import { defineTool, type ToolResult } from '../registry/spec';
 import { toolHarness } from '../testing/harness';
 import { testSpecs } from '../testing/specs';
 
@@ -196,6 +198,92 @@ describe('unknown sets by cause (L08 §4.1, R52)', () => {
   });
 });
 
+/** Lets pending promise chains reach their next timer. */
+async function ticks(n = 20) {
+  for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r));
+}
+
+describe('an aborted call never overlaps its own retry (adv-m3 tools #10)', () => {
+  it('run_again waits for the first execution; while it still runs the user is asked again', async () => {
+    const started: string[] = [];
+    let finishFirst: (() => void) | undefined;
+    const stuck = defineTool({
+      name: 'stuck_send',
+      group: 'meta',
+      origin: 'native',
+      description: 'test tool',
+      classes: ['network', 'send'],
+      taints: false,
+      timeout: { defaultMs: 30_000, maxMs: 120_000 },
+      maxResultTokens: 1_000,
+      deferred: false,
+      available: () => true,
+      input: z.object({ id: z.string() }).strict(),
+      concurrency: 'serial',
+      view: { kind: 'tool', labelKey: 'tool.label.used', activityKey: 'tool.activity.using' },
+      // Ignores its abort signal: the effect is still in flight after the call ended.
+      execute: (input) => {
+        started.push(input.id);
+        return new Promise<ToolResult>((resolve) => {
+          finishFirst = () => resolve({ output: 'sent' });
+        });
+      },
+    });
+    const h = toolHarness(t, { specs: [stuck] });
+    const call = h.call('stuck_send', { id: 'x' });
+    const ac = new AbortController();
+    const run = h.pipeline.run(call, ac.signal);
+    await vi.waitFor(() => expect(started).toEqual(['x']));
+    ac.abort('quit');
+    await ticks();
+    t.clock.advance(5_000); // the abort grace ends with the executor still running
+    expect(await run).toMatchObject({ status: 'unknown' });
+    expect(h.approvals.raised).toHaveLength(1);
+
+    const again = h.pipeline.runAgain(call, new AbortController().signal);
+    await ticks();
+    t.clock.advance(30_000);
+    await expect(again).rejects.toMatchObject({ code: 'run.invalid_transition' });
+    expect(started).toEqual(['x']); // never a second execution beside the first
+    expect(h.approvals.raised).toHaveLength(2); // asked again
+
+    finishFirst?.();
+    await new Promise((r) => setImmediate(r));
+    const retry = h.pipeline.runAgain(call, new AbortController().signal);
+    await vi.waitFor(() => expect(started).toEqual(['x', 'x']));
+    finishFirst?.();
+    expect(await retry).toMatchObject({ status: 'done' });
+  });
+
+  it('run_again with other arguments is refused', async () => {
+    const { s, h } = setup();
+    const ac = new AbortController();
+    const call = h.call('fake_send', { id: 'a' });
+    const run = h.pipeline.run(call, ac.signal);
+    await vi.waitFor(() => expect(s.spy.calls.length).toBeGreaterThan(0));
+    ac.abort('quit');
+    expect(await run).toMatchObject({ status: 'unknown' });
+    await expect(
+      h.pipeline.runAgain({ ...call, args: { id: 'b' } }, new AbortController().signal),
+    ).rejects.toMatchObject({ code: 'run.invalid_transition' });
+  });
+});
+
 function toolHarnessReboot(h: ReturnType<typeof toolHarness>) {
   return h.pipeline.recoverInterrupted();
 }
+
+describe('bounded bookkeeping (adv-m3 tools #24)', () => {
+  it('calls past the per-step limit get an answer each, but at most 48 failed rows', async () => {
+    const { h } = setup();
+    const calls = Array.from({ length: 200 }, (_, i) => h.call('note', { id: String(i) }));
+    const outcomes = await h.pipeline.runStep(calls, new AbortController().signal);
+    expect(outcomes).toHaveLength(200);
+    expect(outcomes.slice(16).every((o) => o.errorCode === 'tool.too_many_calls')).toBe(true);
+    const rows = t.db.conn
+      .prepare("select count(*) from tool_calls where error_code = 'tool.too_many_calls'")
+      .pluck()
+      .get();
+    expect(rows).toBe(48);
+  });
+});

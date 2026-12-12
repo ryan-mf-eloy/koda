@@ -1,4 +1,5 @@
 import type { ToolClass, ToolDefinitionView } from '@koda/contracts/entities/tool';
+import type { Principal } from '@koda/contracts/principal';
 import type { ChangeFeed, CommandResult, Db, EventStore, WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { ToolCoveredWrites } from '../ports';
@@ -14,6 +15,8 @@ import { coveredValues, declaredOf, readRow } from './rows';
  */
 
 export interface OverrideInput {
+  /** Who asks (adv-m3 tools #24): only `local-desktop` may override (also the meta's rule). */
+  principal?: Principal | undefined;
   name: string;
   enabled?: boolean | undefined;
   classes?: readonly ToolClass[] | null | undefined;
@@ -37,6 +40,9 @@ export async function setOverride(
   deps: OverrideDeps,
   input: OverrideInput,
 ): Promise<CommandResult<ToolDefinitionView>> {
+  if (input.principal !== undefined && input.principal !== 'local-desktop') {
+    throw new KodaError('rpc.forbidden', { params: { reason: 'local_only' } });
+  }
   const row = readRow(deps.db, input.name);
   if (!row) throw new KodaError('tool.not_found', { params: { name: input.name } });
   const spec = deps.registry.spec(input.name);
@@ -69,7 +75,7 @@ export async function setOverride(
       }
       deps.events.append(tx, {
         name: 'tool.definition_changed',
-        principal: 'local-desktop',
+        principal: input.principal ?? 'local-desktop',
         payload: {
           name: input.name,
           origin: row.origin === 'native' ? 'native' : row.origin === 'mcp' ? 'mcp' : 'integration',

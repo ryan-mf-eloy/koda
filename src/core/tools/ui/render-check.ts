@@ -63,6 +63,28 @@ export function remoteUrls(block: RenderableBlock): string[] {
   }
 }
 
+/** Every local file the block reads: image and file paths (not blobs or remote URLs). */
+export function localSources(block: RenderableBlock): string[] {
+  const local = (s: string | undefined) => {
+    if (s === undefined) return [];
+    try {
+      return sourceKind(s) === 'path' ? [s] : [];
+    } catch {
+      return [];
+    }
+  };
+  switch (block.type) {
+    case 'images':
+      return block.images.flatMap((i) => local(i.source));
+    case 'cards':
+      return block.cards.flatMap((c) => local(c.image));
+    case 'file':
+      return local(block.source);
+    default:
+      return [];
+  }
+}
+
 function checkSource(source: string, path: string): void {
   try {
     sourceKind(source);

@@ -212,6 +212,37 @@ describe('anchor unreadable (L03 §5.14)', () => {
     expect(s.rowMac.integrity.status()).toBe('verified');
   });
 
+  it('adv-m3 tools #12: a guardrail_state with a bad MAC is a full failure, never re-signed as found by the confirmation', async () => {
+    s = await restart();
+    await setUp(s);
+    await signedRule(s, 'rul_allow', 'allow');
+    t.db.conn.prepare('delete from kernel_meta where key = ?').run(ANCHOR_META_KEY);
+    // A writer without the key: forged row_versions (hiding a deleted ask rule) under a junk MAC.
+    t.db.conn
+      .prepare(
+        `update guardrail_state set row_versions = '{"guardrail_rules":{"rul_allow":1}}',
+           mac = 'vk_forged:1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='`,
+      )
+      .run();
+    const { bridge } = confirming(anchorBridge(null), true);
+    await restart({ bridge });
+    await unlock(s);
+    await s.rowMac.review({ confirmAnchor: true });
+    const state = t.db.conn
+      .prepare('select row_versions, review_pending, mac from guardrail_state')
+      .get() as {
+      row_versions: string;
+      review_pending: number;
+      mac: string;
+    };
+    // Every row was reset (the allow rule deleted), the cap stands, and the found versions are gone.
+    expect(ruleIds()).toEqual([]);
+    expect(state.review_pending).toBe(1);
+    expect(state.mac).toMatch(/^vk_/);
+    expect(JSON.parse(state.row_versions)).not.toHaveProperty('guardrail_rules.rul_allow');
+    expect(s.rowMac.reader.capAtAsk()).toBe(true);
+  });
+
   it('L03 AC 50: the confirmation lists the wider rows; with No nothing changes and the cap stays', async () => {
     s = await restart();
     await setUp(s);

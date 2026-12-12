@@ -87,6 +87,11 @@ async function foreground(deps: ShellDeps, input: Input, ctx: ToolCtx) {
   const proc = input.tty
     ? await ws.spawn(argv, { ...opts, pty: { cols: 120, rows: 40, term: SHELL_TERM } })
     : await ws.exec(argv[0] ?? deps.shellPath, argv.slice(1), opts);
+  // Output that reaches the model before a failure, timeout or cancel is marked the same way as a
+  // result (L08 §5.5, AC 24; adv-m3 tools #5): unsandboxed, or the network was reached.
+  ctx.markUntrusted?.(() =>
+    !sandboxed || proc.egress?.connected() === true ? { source: 'shell', origin: null } : null,
+  );
   const decoder = new TextDecoder();
   let output = '';
   for await (const chunk of proc.output) {

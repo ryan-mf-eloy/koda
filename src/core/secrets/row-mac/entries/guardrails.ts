@@ -1,5 +1,5 @@
 import type { CoveredEntry, CoveredValue, Row } from '../types';
-import { byOrder, defaultEntry, grantEntry, higherNumber, lowerNumber } from './helpers';
+import { byOrder, defaultEntry, grantEntry, lowerNumber } from './helpers';
 
 /**
  * L09's covered tables (L09 §5.19, L03 §5.14 table): `guardrail_rules` (grant, `ask` rows kept),
@@ -134,7 +134,8 @@ export const budgetsEntry: CoveredEntry = defaultEntry({
       case 'basis':
         return byOrder(['equivalent', 'billable'])(a, b);
       case 'enabled':
-        return higherNumber(a, b);
+        // An enabled budget limits more; only 0 and 1 are values (adv-m3 tools #1).
+        return byOrder([1, 0])(a, b);
       default:
         return keepFirst(a);
     }
@@ -180,7 +181,7 @@ export const guardrailStateEntry: CoveredEntry = {
     columns: ['kill_engaged', 'engaged_at', 'engaged_by', 'review_pending'],
     defaults: { kill_engaged: 0, engaged_at: null, engaged_by: null, review_pending: 0 },
     narrower(column, a, b) {
-      if (column === 'kill_engaged' || column === 'review_pending') return higherNumber(a, b);
+      if (column === 'kill_engaged' || column === 'review_pending') return byOrder([1, 0])(a, b);
       return a === null ? b : a;
     },
   }),

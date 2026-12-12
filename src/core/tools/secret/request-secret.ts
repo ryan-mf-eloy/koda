@@ -27,6 +27,11 @@ export function originOfHost(host: string): string | null {
     return null;
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  // A secret is never bound to a cleartext destination, except a server on this machine (a local
+  // dev API): `http:` only for a loopback host (adv-m3 tools #25).
+  if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
+    return null;
+  }
   if (url.username !== '' || url.password !== '' || url.hostname === '') return null;
   if ((url.pathname !== '/' && url.pathname !== '') || url.search !== '' || url.hash !== '') {
     return null;

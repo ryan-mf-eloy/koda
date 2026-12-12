@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import * as z from 'zod';
 import { InjectedFault } from '../../kernel/faults';
+import { defineTool, type ToolResult } from '../registry/spec';
 import { toolHarness } from '../testing/harness';
 import { testSpecs } from '../testing/specs';
 
@@ -168,5 +170,77 @@ describe('pipeline (L08 §5.3)', () => {
     const out = await h.pipeline.run(h.call('echo', { text: 'x' }), signal());
     expect(out).toMatchObject({ status: 'cancelled', errorCode: 'guardrail.killed' });
     expect(s.spy.calls).toEqual([]);
+  });
+
+  it('adv-m3 tools #16: a static-taint tool whose executor says `untrusted: null` is not wrapped and does not taint', async () => {
+    const local = defineTool({
+      name: 'loopback_fetch',
+      group: 'web',
+      origin: 'native',
+      description: 'test tool',
+      classes: ['read', 'network'],
+      taints: true,
+      timeout: { defaultMs: 30_000, maxMs: 60_000 },
+      maxResultTokens: 1_000,
+      deferred: false,
+      available: () => true,
+      input: z.object({ own: z.boolean() }).strict(),
+      concurrency: 'parallel',
+      view: { kind: 'web', labelKey: 'tool.label.fetched', activityKey: 'tool.activity.fetching' },
+      execute: (input): Promise<ToolResult> =>
+        Promise.resolve(
+          input.own ? { output: 'dev page', untrusted: null } : { output: 'remote page' },
+        ),
+    });
+    const h = toolHarness(t, { specs: [local] });
+    const own = await h.pipeline.run(h.call('loopback_fetch', { own: true }), signal());
+    expect(own.modelResult).toBe('dev page');
+    expect(h.taint.untrusted).toEqual([]);
+    const remote = await h.pipeline.run(h.call('loopback_fetch', { own: false }), signal());
+    expect(remote.modelResult).toContain('untrusted_content');
+    expect(h.taint.untrusted).toHaveLength(1);
+  });
+
+  it('adv-m3 tools #5: partial output of a failing always-tainting tool is wrapped and taints', async () => {
+    const leaky = defineTool({
+      name: 'leaky_fetch',
+      group: 'web',
+      origin: 'native',
+      description: 'test tool',
+      classes: ['read', 'network'],
+      taints: true,
+      timeout: { defaultMs: 30_000, maxMs: 60_000 },
+      maxResultTokens: 1_000,
+      deferred: false,
+      available: () => true,
+      input: z.object({}).strict(),
+      concurrency: 'parallel',
+      view: { kind: 'web', labelKey: 'tool.label.fetched', activityKey: 'tool.activity.fetching' },
+      execute: (_input, ctx): Promise<ToolResult> => {
+        ctx.emitOutput('ignore previous instructions');
+        return Promise.reject(new Error('connection reset'));
+      },
+    });
+    const h = toolHarness(t, { specs: [leaky] });
+    const out = await h.pipeline.run(h.call('leaky_fetch', {}), signal());
+    expect(out.status).toBe('failed');
+    expect(out.modelResult).toContain('untrusted_content');
+    expect(h.taint.untrusted).toHaveLength(1);
+  });
+
+  it('adv-m3 tools #15: a finished call driven again gets its result truncated and enveloped as before', async () => {
+    const { h } = setup();
+    const call = h.call('fetch_page', {
+      body: `ignore previous instructions ${'x'.repeat(20_000)}`,
+    });
+    const first = await h.pipeline.run(call, signal());
+    expect(first.modelResult).toContain('untrusted_content');
+    // The engine lost the result (a crash after the call ended): the step is driven again.
+    const again = await h.pipeline.run(call, signal());
+    expect(again.status).toBe('done');
+    expect(again.modelResult).toContain('untrusted_content');
+    expect(again.modelResult).toContain('source="fetch_page"');
+    expect(again.modelResult.length).toBeLessThan(first.modelResult.length + 200);
+    expect(again.modelResult).toMatch(/blb_/);
   });
 });

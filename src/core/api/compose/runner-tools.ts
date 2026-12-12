@@ -12,6 +12,7 @@ import {
   type AnyToolSpec,
   type NativeToolSpec,
   type ToolCtx,
+  type ToolScope,
   type ToolScopes,
   type ToolsModule,
 } from '../../tools';
@@ -20,7 +21,7 @@ import type { BlockHandle } from '../../tools';
 /** U's call context (`tools/ui/spec.ts`), shadowed by T's `ToolCtx` in the module index. */
 type UiToolCtx = Parameters<NativeToolSpec<unknown, unknown>['execute']>[1];
 import { KodaError } from '../../kernel';
-import { createLocalWorkspace, isWithin, rootsGuard, type Workspace } from '../../workspace';
+import { createLocalWorkspace, isWithin, rootsGuard } from '../../workspace';
 import type { M3Area } from './m3';
 import { sessionLogSink } from './m3-wiring';
 import type { Late } from './late';
@@ -39,6 +40,18 @@ import { inputRunsOf } from './runner-inputs';
 
 /** Crypto-backed `RandomSource` for envelope ids and temp names (L08 AC 5: fresh per call). */
 export const cryptoRandom = () => randomBytes(4).readUInt32BE(0) / 0x1_0000_0000;
+
+/**
+ * The scope guard of a run's workspace: on macOS and Windows paths compare case-insensitively, so a
+ * denylisted path spelled in another case inside a root is still matched (adv-m3 tools #21; as
+ * `compose/guardrails.ts` configures G).
+ */
+export function scopeGuard(
+  roots: { readRoots: string[]; writeRoots: string[]; denylist: string[] },
+  platform: string,
+) {
+  return rootsGuard({ ...roots, caseInsensitive: platform !== 'linux' });
+}
 
 export function toolScopesOf(
   k: Kernel,
@@ -85,14 +98,7 @@ export function toolScopesOf(
           stepId !== null && approvedInstructions.get(stepId) !== undefined,
       });
       const workspace = createLocalWorkspace({
-        // macOS and Windows compare paths case-insensitively (L09 §5.9 step 3): `~/.NPMRC` is
-        // `~/.npmrc` there even before it exists (adv-m3 guardrails #22).
-        guard: rootsGuard({
-          readRoots,
-          writeRoots,
-          denylist: deps.denylist(),
-          caseInsensitive: process.platform !== 'linux',
-        }),
+        guard: scopeGuard({ readRoots, writeRoots, denylist: deps.denylist() }, process.platform),
         clock: k.clock,
         token: () => `${randomBytes(4).toString('hex')}${(n += 1).toString(16)}`,
         trashDir: join(k.config.dataDir, 'trash'),
@@ -133,7 +139,7 @@ function adapt<I, O>(
     policy: GuardrailsPolicy;
     ui: UiCallContext;
     /** The run's workspace, kept for U's media lookups during the call (`render_block`). */
-    workspaces?: Map<string, Workspace>;
+    workspaces?: Map<string, ToolScope>;
     /** The session's model has provider-native search (L04 profile `webSearch`). */
     webSearch?: (sessionId: string) => boolean;
   },
@@ -187,7 +193,14 @@ function adapt<I, O>(
         let index: number;
         if (planIndex === undefined) {
           index = deps.ui.appendBlock(messageId, block);
-          if (options?.replace === 'plan') plans.set(ctx.runId, index);
+          if (options?.replace === 'plan') {
+            plans.set(ctx.runId, index);
+            // Bounded (adv-m3 tools #24): the plan block of the most recent runs only.
+            if (plans.size > 1_000) {
+              const oldest = plans.keys().next().value;
+              if (oldest !== undefined) plans.delete(oldest);
+            }
+          }
         } else {
           index = planIndex;
           deps.ui.updateBlock(messageId, index, block);
@@ -207,12 +220,18 @@ function adapt<I, O>(
         signal: ctx.signal,
         showBlock,
       };
-      deps.workspaces?.set(ctx.runId, ctx.scope.workspace);
-      const result = await spec.execute(input, uiCtx);
-      return {
-        output: result.output,
-        ...(result.untrusted ? { untrusted: result.untrusted } : {}),
-      };
+      // Keyed by step and removed when the call ends: parallel calls of a run each find their own
+      // scope, and nothing is kept after the run (adv-m3 tools #19, #24).
+      deps.workspaces?.set(ctx.stepId, ctx.scope);
+      let result: Awaited<ReturnType<typeof spec.execute>>;
+      try {
+        result = await spec.execute(input, uiCtx);
+      } finally {
+        deps.workspaces?.delete(ctx.stepId);
+      }
+      // `null` is an explicit "not untrusted" (a loopback fetch of the session's own dev server,
+      // L08 §5.5): passed through, so the pipeline does not fall back to the static taint (#16).
+      return { output: result.output, untrusted: result.untrusted };
     },
   });
 }
@@ -226,7 +245,7 @@ export function registerUiTools(
     policy: GuardrailsPolicy;
     engineRuns: Late<EngineRuns>;
     ui: UiCallContext;
-    workspaces?: Map<string, Workspace>;
+    workspaces?: Map<string, ToolScope>;
     webSearch?: (sessionId: string) => boolean;
     /** U's web and secret tools (`runner-web.ts`), adapted and registered with the UI tools. */
     extra?: (adapt: <I, O>(spec: NativeToolSpec<I, O>) => AnyToolSpec) => AnyToolSpec[];

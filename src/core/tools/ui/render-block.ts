@@ -4,7 +4,7 @@ import {
 } from '@koda/contracts/entities/message-blocks';
 import type { BlockMedia } from './block-media';
 import { bareUrlPreview, type LinkPreviews } from './link-preview';
-import { checkBlock, remoteUrls, sourceKind } from './render-check';
+import { checkBlock, localSources, remoteUrls, sourceKind } from './render-check';
 import {
   RenderBlockInputSchema,
   type RenderBlockInput,
@@ -123,7 +123,12 @@ export function renderBlockTool(
     description:
       'Show a rich block in your message: cards, list, stats, table, chart, link, links, images, sources or file. Use it for structured results the person should see, not for plain text.',
     input: RenderBlockInputSchema,
-    classes: (input) => (remoteUrls(input.block).length > 0 ? ['network'] : []),
+    // A local source is a file read (adv-m3 tools #19): `read` goes through the decision, which
+    // applies the path rules and the sensitive-name check like `read_file`.
+    classes: (input) => [
+      ...(remoteUrls(input.block).length > 0 ? (['network'] as const) : []),
+      ...(localSources(input.block).length > 0 ? (['read'] as const) : []),
+    ],
     taints: false,
     timeout: { defaultMs: 30_000, maxMs: 60_000 },
     maxResultTokens: 1_000,

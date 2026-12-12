@@ -85,6 +85,14 @@ describe('registry (L08 §5.1)', () => {
     expect(res.value.effectiveClasses).toEqual(['write', 'execute']);
   });
 
+  it('adv-m3 tools #24: only local-desktop may override, and the event names the caller', async () => {
+    const { deps } = setup();
+    await expect(
+      setOverride(deps, { principal: 'device:dev_1', name: 'note', enabled: false }),
+    ).rejects.toMatchObject({ code: 'rpc.forbidden' });
+    await setOverride(deps, { principal: 'local-desktop', name: 'note', enabled: false });
+  });
+
   it('L08 AC 46: setOverride while locked fails vault.locked for a widening, overlays a narrowing', async () => {
     const { h, deps } = setup();
     insertForeign('mcp_deploy', ['execute', 'network']);

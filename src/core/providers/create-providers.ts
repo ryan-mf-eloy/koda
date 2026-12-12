@@ -41,6 +41,11 @@ export interface ProvidersDeps {
   defaults: DefaultsHooks;
   jobs: PullJobs;
   settings: ProviderSettings;
+  /**
+   * L03 §5.14 (R102, adv-m3 tools #2): true when the stored `rotate_on_limit` consent of the
+   * credential verifies now. Absent (tests without a row MAC): the stored value is used.
+   */
+  rotationConsent?: (credentialId: string) => boolean;
 }
 
 export interface Providers {

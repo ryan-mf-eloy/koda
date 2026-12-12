@@ -19,17 +19,33 @@ export function byOrder(order: readonly CoveredValue[]) {
   return (a: CoveredValue, b: CoveredValue): CoveredValue => (rank(b) < rank(a) ? b : a);
 }
 
-/** A lower number allows less; `null` means unlimited (the widest). */
+/** A finite number, or the JSON text of one (`settings` values); anything else is `NaN`. */
+function numeric(v: CoveredValue): number {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : Number.NaN;
+  if (typeof v !== 'string' || !/^-?\d+(\.\d+)?$/.test(v)) return Number.NaN;
+  return Number(v);
+}
+
+/**
+ * A lower number allows less; `null` means unlimited (the widest). A value that is not a number
+ * never wins (adv-m3 tools #1: an overlay row cannot put a malformed value into a signed row).
+ */
 export function lowerNumber(a: CoveredValue, b: CoveredValue): CoveredValue {
+  const nb = numeric(b);
+  if (b !== null && Number.isNaN(nb)) return a;
   if (a === null) return b;
   if (b === null) return a;
-  return Number(b) < Number(a) ? b : a;
+  const na = numeric(a);
+  return Number.isNaN(na) || nb < na ? b : a;
 }
 
 export function higherNumber(a: CoveredValue, b: CoveredValue): CoveredValue {
+  const nb = numeric(b);
+  if (b !== null && Number.isNaN(nb)) return a;
   if (a === null) return b;
   if (b === null) return a;
-  return Number(b) > Number(a) ? b : a;
+  const na = numeric(a);
+  return Number.isNaN(na) || nb > na ? b : a;
 }
 
 /** A JSON array of grants: the narrower is the intersection (elements compared as JSON). */

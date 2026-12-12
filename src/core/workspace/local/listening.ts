@@ -78,11 +78,14 @@ async function withDescendants(procRoot: string, pids: readonly number[]): Promi
 export async function listeningSockets(
   procRoot: string,
   pids: readonly number[],
+  options: { descendants?: boolean } = {},
 ): Promise<ListeningSocket[]> {
   const byInode = await listeners(procRoot);
   if (byInode.size === 0 || pids.length === 0) return [];
   const out: ListeningSocket[] = [];
-  for (const pid of await withDescendants(procRoot, pids)) {
+  const owners =
+    options.descendants === false ? new Set(pids) : await withDescendants(procRoot, pids);
+  for (const pid of owners) {
     const fdDir = join(procRoot, String(pid), 'fd');
     for (const fd of await fsp.readdir(fdDir).catch(() => [] as string[])) {
       const link = await fsp.readlink(join(fdDir, fd)).catch(() => '');
@@ -99,4 +102,15 @@ export async function allListeningPorts(procRoot: string): Promise<number[]> {
   const ports = new Set<number>();
   for (const l of (await listeners(procRoot)).values()) ports.add(l.port);
   return [...ports].sort((a, b) => a - b);
+}
+
+/**
+ * Every TCP listener on this machine, whoever owns it (address and port; L03 §5.11 loopback rule,
+ * adv-m3 tools #4: a port another process also listens on is never the session's own server).
+ */
+export async function allListeners(procRoot: string): Promise<{ address: string; port: number }[]> {
+  return [...(await listeners(procRoot)).values()].map((l) => ({
+    address: l.address,
+    port: l.port,
+  }));
 }

@@ -31,6 +31,7 @@ export type { Vault } from './vault';
 export {
   createCoveredRows,
   canonicalRow,
+  derivedSelect,
   keyOf,
   narrowerOf,
   tablesWithMac,
@@ -42,6 +43,7 @@ export {
   m3CoveredEntries,
   liveCoveredEntries,
   AWAITING_OWNER_SIGNING,
+  coveredSettingsFilter,
   type CoveredEntry,
   type CoveredReader,
   type GuardrailsStateSource,

@@ -316,7 +316,9 @@ runtime tools. On resume the adapter sends a fixed notice describing the interru
 | `pending` | run stopped / new user message supersedes (L06 steer row 16; not while an `outcome_unknown` approval of the run is pending, L06 row 16a) | `cancelled` | user                   |
 
 The first answer wins: the update is `WHERE state = 'pending'`; a later answer gets
-`tool.input_already_answered`. Expiry and supersede return a result to the model (§5.9); the run
+`tool.input_already_answered`. A request read back after it ended (a call driven again) reports `cancelled`
+for a `cancelled` row — the row does not record whether a new message superseded it or the run was
+stopped; the live waiter reports `superseded` or `cancelled` as it happened (adv-m3 tools #25). Expiry and supersede return a result to the model (§5.9); the run
 then continues (L06 moves it from `waiting_input` back to `running`), because an unanswered question
 grants nothing.
 
@@ -433,6 +435,11 @@ result is recorded as reported.
 Model-facing results and error texts are fixed English templates; they are never shown to people
 (the UI shows translated keys, L00 §4.5).
 
+**M3 difference (adv-m3 tools #25).** The canonical arguments `args_digest` is computed over are
+the input with object keys sorted; path arguments are not realpathed into them at M3 (the
+decision's own path step still resolves every path, L09 §5.9). Two spellings of one path therefore
+digest differently, which only makes an approval or a loop-limit match less often, never more.
+
 ### 5.4 Result truncation
 
 | Rule                        | Value                                                                                                                                                                                          |
@@ -477,6 +484,17 @@ Knowledge snippets that do not taint (the user's own files and folders) and atta
 wrapped as untrusted content and set the session's `exposed` state (L09 §4.3). File reads inside
 roots and uploads are otherwise not wrapped.
 
+**Partial output (adv-m3 tools #5).** A call that fails, times out or is cancelled after its
+executor produced output gives the model that output, so it is marked the same way: a tool that
+always taints wraps it and taints; any other tool wraps it and taints when its executor reported,
+while it ran, that the output is untrusted (`ToolCtx.markUntrusted`; `shell`: no active sandbox, or
+the egress proxy saw a connection). Terminal escapes are stripped from partial output as from a
+result. A call that ends with no output carries only Koda's own error text, which is not wrapped:
+no remote bytes are ever put into an error text — a refused media type is named by a fixed class
+(`image`, `pdf`, `archive`, `binary`, `unknown`, …), never by the remote `Content-Type`
+(adv-m3 tools #6). An executor's explicit `untrusted: null` (the `web_fetch` of the session's own
+dev server) overrides the static `taints` (adv-m3 tools #16).
+
 ### 5.6 Timeouts and process limits
 
 | Tool group                                   | Default                          | Max a call may request |
@@ -493,7 +511,11 @@ roots and uploads are otherwise not wrapped.
 
 On timeout: SIGTERM to the process group (Windows: terminate the Job Object), then SIGKILL to every
 member still alive after 3 s (L06 AC 9's grace), also when the leader has already exited;
-the call ends per §4.1: process set → `cancelled` with `tool.terminated` and the output so far;
+the call ends per §4.1 once its executor has observed the abort — the pipeline waits up to 5 s
+(longer than the 3 s SIGKILL grace) before concluding, so the model's retry never overlaps the
+call; an executor still running after that stays tracked, and `run_again` waits for it (bounded by
+the call's timeout; still running → the user is asked again) and refuses other arguments than the
+call's `args_digest` (adv-m3 tools #10): process set → `cancelled` with `tool.terminated` and the output so far;
 remote-effect set → `unknown`; others → `failed` with `tool.timeout` and the output so far (plus the
 "may still be running remotely" notice for an `execute`-class call outside the process set).
 Background jobs: max 8 running per session and 32 per workspace (one more fails `tool.unavailable`
@@ -681,6 +703,13 @@ Until L14 lands (M5), `read_file` of any binary file, images and PDF included, f
 Core restart forgets them, so the first overwrite after a restart needs a fresh `read_file`.
 `edit_file` needs no prior read: its exact-match rule is its own staleness check.
 
+File reads are bounded (adv-m3 tools #8): the Workspace opens a file for reading non-blocking and
+refuses anything but a regular file (`tool.invalid_input`, a FIFO or device would block an I/O
+thread forever); a whole-file read loads at most 64 MiB (`tool.invalid_input`, `reason:
+'too_large'`); `read_file` streams any file by 1 MiB ranges (one page and one chunk in memory, a
+line kept to 1 Mi characters, the whole file still hashed and its lines counted); `edit_file`
+refuses a file larger than `write_file`'s 10 MB before reading it.
+
 **Shell** (group `shell`)
 
 | Tool         | Input                                                                         | Output                                                   | Classes                                                            | Notes                                                                                        |
@@ -718,7 +747,12 @@ private or loopback address stays blocked by the SSRF guard. Such fetches do not
 
 At M3 `web_fetch` converts HTML with turndown alone (its DOM-less parser; script, style and embedded
 content dropped) and has no PDF text extraction: a PDF is `tool.unsupported_content` like other
-binary content until unpdf and defuddle are added. The provider runs `web_search` inside the model
+binary content until unpdf and defuddle are added. The conversion is bounded work (adv-m3 tools #7): the
+converters see at most the first 2 MiB of the decoded page; comments and dropped elements are
+removed by a linear scanner (an element never closed drops the rest, as a browser would), text and
+title extraction are linear scanners, and turndown — quadratic on deeply nested markup — runs under
+a 1 s hard limit (a `node:vm` timeout), past which the page is returned as plain text. Measured on
+10 MiB hostile inputs: scanner ≤ 0.4 s, text ≤ 0.12 s, Markdown ≤ 1.2 s. The provider runs `web_search` inside the model
 call; the engine passes the provider's result to `recordSearch` (`core/tools/web`), which keeps only
 `http(s)` URLs, shapes `{ results }` and records them in `run_urls` before the model sees them. The
 URL in `run_urls` is redacted and stripped of userinfo; the key is the hash of the normalised URL.
@@ -733,8 +767,16 @@ URL in `run_urls` is redacted and stripped of userinfo; the key is the hash of t
 | `render_block`     | `{ block: RenderableBlock }` (§5.11)                                                                                        | `{ ok, block_index }`                                          | inert; _network_ when it names a remote URL | the given block                                                        |
 | `react`            | `{ message_id, emoji, on: boolean }`                                                                                        | `{ ok }`                                                       | write                                       | none (`view_kind = none`); only messages of its own conversation (L06) |
 
-`ask_user` refuses fields whose id or label suggests a credential (`password`, `token`, `secret`,
-`api key`, case-insensitive) with `tool.use_request_secret`. `request_decision` is the agent asking a
+`ask_user` refuses a form that asks for a credential with `tool.use_request_secret` (adv-m3
+tools #9): when the form has a field a value can be typed into (`text`, `textarea`, `number`,
+`date`), every text of it — title, description, and each field's id, label, placeholder, help and
+option texts — is checked after NFKC, removal of zero-width and other invisible characters and of
+diacritics, with letter-by-letter spellings joined, against credential terms in English
+(password, passphrase, passcode, PIN, one-time/verification/2FA code, token, secret, API/private/
+access/SSH key, credentials, client secret, card number, CVV, recovery phrase, …) and Portuguese
+(senha, palavra-passe, chave de API/privada/secreta/de acesso, código de verificação/segurança/
+acesso, credenciais, número do cartão, frase de recuperação, …), on whole words (`resenha` is not
+`senha`). A form of choices and switches only cannot carry a typed secret and is not checked. `request_decision` is the agent asking a
 question; it is not an approval and never grants a permission.
 
 **Memory, knowledge, skills** (semantics in L11, L13, L12; hidden when the agent's memory is off,
@@ -929,6 +971,13 @@ Rules for remote resources (link previews, `og:image`, images, favicons), aligne
 - Otherwise the Core stores the URL only, and the renderer shows L03's placeholder ("Load image from
   `<host>`", "Show preview"); no Core request is made until the person clicks.
 - The renderer never loads a remote URL (L03).
+
+Local sources (adv-m3 tools #19): a block that names a local path (an image, a card image, a file)
+gets class `read`, so the decision applies the path rules and the sensitive-name check as for
+`read_file`; the path is resolved like `read_file`'s (against the working root, through L09 §5.9
+steps 1–3). A `blb_` source is accepted only for a blob a call of the same session stored. Stored
+images are not counted against a quota at M3 (blobs have no per-session quota yet; each image is
+capped at 10 MB).
 
 `BlockAction.href` must be an app route matching the router table or an `https:`/`http:` URL; any
 other scheme is rejected with `tool.invalid_href`. `BlockVisual.agentId` must exist. Validation

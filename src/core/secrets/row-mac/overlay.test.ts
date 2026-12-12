@@ -96,6 +96,25 @@ describe('overlay (L03 §5.14 item 1)', () => {
     expect(s.rowMac.reader.capAtAsk()).toBe(false);
   });
 
+  it('adv-m3 tools #2: a trusted_folders row written back after its signed delete trusts nothing', async () => {
+    s = await boot(t, HOST);
+    await setUp(s);
+    await s.api.trustFolder({ path: project }, P);
+    const copy = t.db.conn.prepare('select * from trusted_folders').get() as Record<
+      string,
+      unknown
+    >;
+    await s.api.untrustFolder({ path: project }, P);
+    expect(s.folders.isTrusted(project)).toBe(false);
+    t.db.conn
+      .prepare(
+        `insert into trusted_folders (path, granted_at, granted_by, config_hash, revoked_at, mac)
+         values (@path, @granted_at, @granted_by, @config_hash, @revoked_at, @mac)`,
+      )
+      .run(copy);
+    expect(s.folders.isTrusted(project)).toBe(false);
+  });
+
   it('L03 AC 49: deleting the overlay row with a foreign connection before unlock restores only the row as it was signed', async () => {
     s = await boot(t, HOST);
     await setUp(s);

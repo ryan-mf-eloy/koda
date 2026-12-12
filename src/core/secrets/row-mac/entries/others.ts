@@ -1,13 +1,9 @@
+import type Database from 'better-sqlite3';
+import { TOOL_CLASSES } from '@koda/contracts/entities/tool';
 import { SETTINGS_REGISTRY, isSettingKey } from '@koda/contracts/settings';
+import { narrowerList, narrowerSetting } from './sets';
 import type { CoveredEntry, CoveredValue, Row } from '../types';
-import {
-  byOrder,
-  defaultEntry,
-  fewerEntries,
-  grantEntry,
-  higherNumber,
-  lowerNumber,
-} from './helpers';
+import { byOrder, defaultEntry, fewerEntries, grantEntry } from './helpers';
 
 /**
  * The covered tables of L03 (`trusted_folders`), L10 (`agents` permission columns under
@@ -16,6 +12,84 @@ import {
  */
 
 const lowerFlag = byOrder([0, 1]);
+
+interface Dir {
+  path: string;
+  access: 'read' | 'write';
+}
+
+function dirList(value: CoveredValue): Dir[] | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return null;
+    const out: Dir[] = [];
+    for (const d of parsed) {
+      if (typeof d !== 'object' || d === null) return null;
+      const { path, access } = d as { path?: unknown; access?: unknown };
+      if (typeof path !== 'string' || (access !== 'read' && access !== 'write')) return null;
+      out.push({ path, access });
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The narrower of two extra-folder lists (adv-m3 tools #13): only folders in both, each with the
+ * lesser access (`read` before `write`); a malformed list never wins.
+ */
+export function narrowerDirs(a: CoveredValue, b: CoveredValue): CoveredValue {
+  const la = dirList(a);
+  const lb = dirList(b);
+  if (lb === null) return a;
+  if (la === null) return b;
+  const inB = new Map(lb.map((d) => [d.path, d.access]));
+  const kept = la
+    .filter((d) => inB.has(d.path))
+    .map((d) => ({
+      path: d.path,
+      access: d.access === 'read' || inB.get(d.path) === 'read' ? 'read' : 'write',
+    }))
+    .sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));
+  const text = JSON.stringify(kept);
+  if (dirList(a)?.length === kept.length && JSON.stringify(sortDirs(la)) === text) return a;
+  if (dirList(b)?.length === kept.length && JSON.stringify(sortDirs(lb)) === text) return b;
+  return text;
+}
+
+const sortDirs = (list: Dir[]) =>
+  [...list]
+    .map((d) => ({ path: d.path, access: d.access }))
+    .sort((x, y) => (x.path < y.path ? -1 : x.path > y.path ? 1 : 0));
+
+/**
+ * `agents.extra_dirs`: the agent's `agent_extra_dirs` rows as one covered value, ordered by path
+ * (L10 §2; adv-m3 tools #13). A reset or merge writes the narrowed list back.
+ */
+const extraDirsColumn = {
+  select: `select coalesce(json_group_array(json_object('path', d.path, 'access', d.access)), '[]')
+    from (select path, access from agent_extra_dirs where agent_id = t.id order by path) d`,
+  write(conn: Database.Database, key: string, value: CoveredValue) {
+    const keep = new Map((dirList(value) ?? []).map((d) => [d.path, d.access]));
+    const rows = conn
+      .prepare('select path, access from agent_extra_dirs where agent_id = ?')
+      .all(key) as Dir[];
+    for (const row of rows) {
+      const access = keep.get(row.path);
+      if (access === undefined) {
+        conn
+          .prepare('delete from agent_extra_dirs where agent_id = ? and path = ?')
+          .run(key, row.path);
+      } else if (access !== row.access) {
+        conn
+          .prepare('update agent_extra_dirs set access = ? where agent_id = ? and path = ?')
+          .run(access, key, row.path);
+      }
+    }
+  },
+};
 
 export const trustedFoldersEntry: CoveredEntry = grantEntry({
   table: 'trusted_folders',
@@ -27,6 +101,9 @@ export const trustedFoldersEntry: CoveredEntry = grantEntry({
 
 /** L10 §2 "Covered columns and their defaults". */
 export const AGENT_DEFAULTS: Row = {
+  // adv-m3 tools #13: the file scope an agent row grants is covered too.
+  restrict_to_output_dir: 1,
+  extra_dirs: '[]',
   perm_mode: 'ask',
   perm_send: 0,
   perm_spend: 0,
@@ -46,8 +123,13 @@ export const agentsEntry: CoveredEntry = defaultEntry({
   columns: Object.keys(AGENT_DEFAULTS),
   macColumn: 'perm_mac',
   defaults: AGENT_DEFAULTS,
+  derived: { extra_dirs: extraDirsColumn },
   narrower(column, a, b) {
     switch (column) {
+      case 'restrict_to_output_dir':
+        return byOrder([1, 0])(a, b);
+      case 'extra_dirs':
+        return narrowerDirs(a, b);
       case 'perm_mode':
         return byOrder(['plan', 'ask', 'auto-edit', 'full-access'])(a, b);
       case 'perm_audience':
@@ -66,7 +148,12 @@ function classList(value: CoveredValue): string[] | null {
   if (typeof value !== 'string') return null;
   try {
     const parsed: unknown = JSON.parse(value);
-    return Array.isArray(parsed) && parsed.every((c) => typeof c === 'string') ? parsed : null;
+    // Only catalogue classes count (L00 §4.9): an unknown name neither narrows nor is kept.
+    return Array.isArray(parsed) &&
+      parsed.length <= TOOL_CLASSES.length &&
+      parsed.every((c) => typeof c === 'string' && (TOOL_CLASSES as readonly string[]).includes(c))
+      ? (parsed as string[])
+      : null;
   } catch {
     return null;
   }
@@ -77,24 +164,31 @@ const toolsBase = defaultEntry({
   owner: 'L08 §2.1',
   key: ['name'],
   columns: ['classes_override', 'enabled'],
-  context: ['classes'],
+  context: ['classes', 'origin'],
   defaults: { classes_override: null, enabled: 1 },
   narrower(column, a, b) {
     if (column === 'enabled') return lowerFlag(a, b);
-    // More effective classes allow less: the override that names more classes.
-    const la = classList(a)?.length ?? -1;
-    const lb = classList(b)?.length ?? -1;
-    return lb > la ? b : a;
+    // More effective classes allow less: compared as sets, the union narrows (adv-m3 tools #1,
+    // #23). `null` (no override) is the widest; a malformed list never wins.
+    const valid = (list: unknown[]) => classList(JSON.stringify(list)) !== null;
+    if (a === null) return classList(b) !== null ? b : a;
+    if (b === null) return a;
+    return narrowerList('more', a, b, valid);
   },
 });
 
 export const toolDefinitionsEntry: CoveredEntry = {
   ...toolsBase,
-  // `classes_override` is kept only when it only adds classes (L08 §5.3 step 3, core5#2).
+  // `classes_override` is kept only when it only adds classes (L08 §5.3 step 3, core5#2). A
+  // native tool's effective classes are always its code-declared ones plus the override, so any
+  // valid override only adds; the uncovered `classes` cache is never trusted for it (adv-m3
+  // tools #23). Other origins (M5) compare as sets against their declared classes.
   sanitize(found) {
-    const declared = classList(found.classes ?? null) ?? [];
     const override = classList(found.classes_override ?? null);
-    const keepsOverride = override !== null && declared.every((c) => override.includes(c));
+    const declared = classList(found.classes ?? null) ?? [];
+    const keepsOverride =
+      override !== null &&
+      (found.origin === 'native' || declared.every((c) => override.includes(c)));
     const enabled = lowerFlag(found.enabled ?? 1, 1);
     const row: Row = {
       ...found,
@@ -107,36 +201,10 @@ export const toolDefinitionsEntry: CoveredEntry = {
   },
 };
 
-function parseJson(value: CoveredValue): unknown {
-  try {
-    return typeof value === 'string' ? (JSON.parse(value) as unknown) : value;
-  } catch {
-    return undefined;
-  }
-}
+export { narrowerSetting };
 
-/** The narrower of two stored JSON values of a `guardrails.*` key (L09 §2.5). */
-export function narrowerSetting(key: string, a: CoveredValue, b: CoveredValue): CoveredValue {
-  if (!isSettingKey(key)) return a;
-  const def = SETTINGS_REGISTRY[key] as { covered?: { narrower: string } };
-  const direction = def.covered?.narrower;
-  const va = parseJson(a);
-  const vb = parseJson(b);
-  if (direction === 'lower' || direction === 'higher') {
-    if (typeof va !== 'number') return b;
-    if (typeof vb !== 'number') return a;
-    return direction === 'lower' ? lowerNumber(a, b) : higherNumber(a, b);
-  }
-  const la = Array.isArray(va) ? va.length : -1;
-  const lb = Array.isArray(vb) ? vb.length : -1;
-  if (la < 0) return b;
-  if (lb < 0) return a;
-  if (direction === 'longer-list') return lb > la ? b : a;
-  if (direction === 'shorter-list') return lb < la ? b : a;
-  return a;
-}
-
-function settingDefault(key: string): CoveredValue {
+/** The registry default of a `guardrails.*` key as stored JSON text (`null` when derived). */
+export function settingDefault(key: string): CoveredValue {
   if (!isSettingKey(key)) return null;
   const spec = SETTINGS_REGISTRY[key].default as { value?: unknown };
   return 'value' in spec ? JSON.stringify(spec.value) : null;

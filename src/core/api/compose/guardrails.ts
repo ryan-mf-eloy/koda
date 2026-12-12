@@ -43,10 +43,27 @@ export function coveredRowsOf(vault: Secrets['vault'], signing: CoveredSigning):
     unlocked: () => vault.state() === 'unlocked',
     prepare: (changes) => vault.prepareCovered(changes),
     sign: (table, key, _canonical, tx, ticket) => signing.signStored(tx, table, key, ticket),
-    verify: (table, key) => signing.verifyStored(table, key),
+    verify: (table, key) => holds(signing, table, key),
     apply: (tx, ticket) => vault.applyCovered(tx, ticket),
     revoke: (tx, table, key, by) => vault.revokeCovered(tx, table, key, by),
   };
+}
+
+/**
+ * True when the stored row under `key` applies as stored (adv-m3 tools #2): M reads it as it is,
+ * verified (MAC and version, overlay applied) — or, while locked, it equals its reset (a seeded
+ * egress default on the compiled list). A row that fails reads as its reset, which differs.
+ */
+function holds(signing: CoveredSigning, table: string, key: string): boolean {
+  try {
+    const entry = signing.registry.get(table);
+    const stored = signing.stored(table, key);
+    if (!entry || stored === undefined) return false;
+    const seen = signing.effective(table, key);
+    return seen != null && entry.columns.every((c) => (seen[c] ?? null) === (stored[c] ?? null));
+  } catch {
+    return false; // nothing unverified applies (fails closed)
+  }
 }
 
 interface FactsRow {
@@ -70,6 +87,26 @@ interface FactsRow {
   host_id: string | null;
 }
 
+/** `agents.extra_dirs` as M reads it (`[{ path, access }]`); anything malformed grants nothing. */
+function coveredDirs(
+  covered: Record<string, string | number | null> | null,
+): { path: string; access: 'read' | 'write' }[] {
+  const raw = covered?.extra_dirs;
+  if (typeof raw !== 'string') return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((d: unknown) => {
+      const { path, access } = (d ?? {}) as { path?: unknown; access?: unknown };
+      return typeof path === 'string' && (access === 'read' || access === 'write')
+        ? [{ path, access }]
+        : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
 const AGENT_COLUMNS = `a.id AS agent_id, a.perm_mode, a.perm_send, a.perm_spend, a.perm_delete, a.perm_publish,
   a.output_dir, a.restrict_to_output_dir`;
 
@@ -81,6 +118,11 @@ const AGENT_COLUMNS = `a.id AS agent_id, a.perm_mode, a.perm_send, a.perm_spend,
 export function runFactsOverDb(
   k: Kernel,
   agentMacValid: (agentId: string) => boolean = () => false,
+  /**
+   * M's read of the agent's covered columns (overlay applied, verified or narrowed; adv-m3 tools
+   * #2, #11): a narrowing made while locked (a lower mode, a flag off) applies at once.
+   */
+  agentCovered?: (agentId: string) => Record<string, string | number | null> | null | undefined,
 ): RunFactsSource {
   const extraDirs = (agentId: string) =>
     k.db.conn
@@ -89,46 +131,57 @@ export function runFactsOverDb(
       path: string;
       access: 'read' | 'write';
     }[];
-  const toFacts = (row: FactsRow): RunPolicyFacts => ({
-    runId: row.run_id,
-    rootRunId: row.root_run_id,
-    sessionId: row.session_id,
-    agentId: row.agent_id,
-    unattended: row.unattended === 1,
-    // Unknown values read as the strictest (adv-m3 #15): a device principal (capped at
-    // `auto-edit`) and an external instruction source (capped at `ask`).
-    principal: row.initiating_principal ?? 'device:unknown',
-    instructionSource:
-      row.instruction_source === 'owner' || row.instruction_source === 'agent'
-        ? row.instruction_source
-        : 'external',
-    // The run's mode and the conversation's current mode, whichever is narrower: a tightening
-    // applies at the next step, a widening only to the next run (L06 §5.8; adv-m3 #15).
-    conversationMode: narrowerMode(
-      asMode(row.run_mode ?? row.conversation_mode ?? row.perm_mode, 'ask'),
-      asMode(row.conversation_mode ?? row.run_mode ?? row.perm_mode, 'ask'),
-    ),
-    agentMode: asMode(row.perm_mode, 'ask'),
-    agentMacValid: agentMacValid(row.agent_id),
-    delegationCap: null,
-    originModeCap: null,
-    runtime: row.runtime ?? 'native',
-    hostId: row.host_id,
-    flags: {
-      send: row.perm_send === 1,
-      spend: row.perm_spend === 1,
-      delete: row.perm_delete === 1,
-      publish: row.perm_publish === 1,
-    },
-    restrictToOutputDir: row.restrict_to_output_dir === 1,
-    outputDir: row.output_dir,
-    extraDirs: extraDirs(row.agent_id),
-    // No worktrees at M3 (L20); the run temp dir is the one the run scope creates and the
-    // sandbox profile writes (`runner-tools.ts`), so G's roots equal the scope's (adv-m3 #15).
-    worktree: null,
-    repoRoot: null,
-    tempDir: row.run_id === null ? null : join(k.config.dataDir, 'tmp', 'runs', row.run_id),
-  });
+  const toFacts = (row: FactsRow): RunPolicyFacts => {
+    // An agent row that does not verify now (adv-m3 tools #2) grants no flag: the narrower of
+    // found and the L10 defaults (every flag 0); its mode is capped at `ask` by `agent_verified`.
+    const valid = agentMacValid(row.agent_id);
+    const covered = agentCovered?.(row.agent_id);
+    const value = (column: keyof FactsRow) =>
+      covered === undefined ? row[column] : (covered?.[column] ?? null);
+    const flag = (column: keyof FactsRow) => valid && value(column) === 1;
+    const agentMode = asMode(value('perm_mode'), 'ask');
+    return {
+      runId: row.run_id,
+      rootRunId: row.root_run_id,
+      sessionId: row.session_id,
+      agentId: row.agent_id,
+      unattended: row.unattended === 1,
+      // Unknown values read as the strictest (adv-m3 guardrails #15): a device principal (capped
+      // at `auto-edit`) and an external instruction source (capped at `ask`).
+      principal: row.initiating_principal ?? 'device:unknown',
+      instructionSource:
+        row.instruction_source === 'owner' || row.instruction_source === 'agent'
+          ? row.instruction_source
+          : 'external',
+      // The run's mode and the conversation's current mode, whichever is narrower: a tightening
+      // applies at the next step, a widening only to the next run (L06 §5.8; guardrails #15).
+      conversationMode: narrowerMode(
+        asMode(row.run_mode ?? row.conversation_mode ?? agentMode, 'ask'),
+        asMode(row.conversation_mode ?? row.run_mode ?? agentMode, 'ask'),
+      ),
+      agentMode,
+      agentMacValid: valid,
+      delegationCap: null,
+      originModeCap: null,
+      runtime: row.runtime ?? 'native',
+      hostId: row.host_id,
+      flags: {
+        send: flag('perm_send'),
+        spend: flag('perm_spend'),
+        delete: flag('perm_delete'),
+        publish: flag('perm_publish'),
+      },
+      // The file scope is covered too (`restrict_to_output_dir`, `extra_dirs`; adv-m3 tools #13).
+      restrictToOutputDir: value('restrict_to_output_dir') === 1,
+      outputDir: row.output_dir,
+      extraDirs: covered === undefined ? extraDirs(row.agent_id) : coveredDirs(covered),
+      // No worktrees at M3 (L20); the run temp dir is the one the run scope creates and the
+      // sandbox profile writes (`runner-tools.ts`), so G's roots equal the scope's (guardrails #15).
+      worktree: null,
+      repoRoot: null,
+      tempDir: row.run_id === null ? null : join(k.config.dataDir, 'tmp', 'runs', row.run_id),
+    };
+  };
   return {
     forRun(runId) {
       const row = k.db.conn
@@ -244,7 +297,11 @@ export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
       vaultUnlocked: () => deps.secrets.vault.state() === 'unlocked',
     },
     env: deps.env,
-    runs: runFactsOverDb(k, (agentId) => deps.signing.verifyStored('agents', agentId)),
+    runs: runFactsOverDb(
+      k,
+      (agentId) => deps.signing.verifyStored('agents', agentId),
+      (agentId) => deps.signing.effective('agents', agentId),
+    ),
     tools: deps.tools,
     shellTarget: platform === 'win32' ? 'win32' : 'posix',
     auditRetentionDays: () => {

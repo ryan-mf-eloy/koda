@@ -87,15 +87,31 @@ export function isWider(entry: CoveredEntry, row: Row): boolean {
   return entry.columns.some((c) => (reset[c] ?? null) !== (row[c] ?? null));
 }
 
+/** The select list of a covered row: stored columns, derived values (`as` their name). */
+export function selectList(entry: CoveredEntry, columns: readonly string[]): string {
+  return columns
+    .map((c) => {
+      const derived = entry.derived?.[c];
+      return derived ? `(${derived.select}) as ${c}` : `t.${c}`;
+    })
+    .join(', ');
+}
+
+/** Every derived covered value of `entry`, as extra select items (empty when none). */
+export function derivedSelect(entry: CoveredEntry): string {
+  const names = Object.keys(entry.derived ?? {});
+  return names.length === 0 ? '' : `, ${selectList(entry, names)}`;
+}
+
 /** Reads every covered row of `entry`, with its key, context columns and MAC (`__mac`). */
 export function readCoveredRows(
   conn: Database.Database,
   entry: CoveredEntry,
 ): (Row & { __mac: string })[] {
   const columns = [...new Set([...entry.key, ...entry.columns, ...(entry.context ?? [])])];
-  const sql = `select ${columns.join(', ')}, ${macColumnOf(entry)} as __mac from ${entry.table}${
-    entry.where ? ` where ${entry.where}` : ''
-  }`;
+  const sql = `select ${selectList(entry, columns)}, t.${macColumnOf(entry)} as __mac from ${
+    entry.table
+  } t${entry.where ? ` where ${entry.where}` : ''}`;
   return conn.prepare(sql).all() as (Row & { __mac: string })[];
 }
 
