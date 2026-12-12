@@ -68,11 +68,13 @@ export function writeFileTool(deps: FileToolDeps) {
       } else if (input.create_dirs) {
         await mkdirs(ctx, dirname(real));
       }
+      await ctx.scope.checkpoints?.before(ctx.runId, real);
       const written = await ws.writeFileAtomic(
         real,
         bytes,
         stat ? { expectMtimeMs: stat.mtimeMs } : {},
       );
+      await ctx.scope.checkpoints?.after(ctx.runId, real);
       deps.ledger.record(ctx.sessionId, real, written.mtimeMs);
       const created = stat === null;
       return {
@@ -163,7 +165,9 @@ export function editFileTool(deps: FileToolDeps) {
       const result = applyEdits(new TextDecoder().decode(bytes), input.edits);
       const next = utf8.encode(result.text);
       if (next.length > MAX_WRITE_BYTES) throw tooLarge(`${next.length} bytes`);
+      await ctx.scope.checkpoints?.before(ctx.runId, real);
       const written = await ws.writeFileAtomic(real, next, { expectSha256: sha256Hex(bytes) });
+      await ctx.scope.checkpoints?.after(ctx.runId, real);
       // A read that was current stays current after the agent's own edit.
       const readAt = deps.ledger.readAt(ctx.sessionId, real);
       if (before && readAt !== null && readAt >= before.mtimeMs) {

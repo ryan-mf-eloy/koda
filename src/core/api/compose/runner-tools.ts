@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
@@ -19,12 +19,14 @@ import type { BlockHandle } from '../../tools';
 
 /** U's call context (`tools/ui/spec.ts`), shadowed by T's `ToolCtx` in the module index. */
 type UiToolCtx = Parameters<NativeToolSpec<unknown, unknown>['execute']>[1];
-import { createLocalWorkspace, isWithin, rootsGuard } from '../../workspace';
+import { createLocalWorkspace, isWithin, rootsGuard, type Workspace } from '../../workspace';
 import type { M3Area } from './m3';
 import { sessionLogSink } from './m3-wiring';
 import type { Late } from './late';
 import type { EngineRuns } from '../../engine';
 import type { Kernel } from './types';
+import type { Storage } from '../../storage';
+import { toolCheckpointsOf } from './runner-checkpoints';
 
 /**
  * The tool side of the run driver (M3 breakdown §2.5 step 9): the run scopes T's pipeline reads
@@ -38,29 +40,59 @@ export const cryptoRandom = () => randomBytes(4).readUInt32BE(0) / 0x1_0000_0000
 
 export function toolScopesOf(
   k: Kernel,
-  deps: { m3: M3Area; denylist: () => string[] },
+  deps: {
+    m3: M3Area;
+    denylist: () => string[];
+    /** S's preimage checkpoints and L02's blobs (absent: no checkpoints are recorded). */
+    checkpoints?: { store: EngineRuns['checkpoints']; storage: Pick<Storage, 'blobs'> };
+  },
 ): ToolScopes {
   const outputDir = k.db.conn.prepare('select output_dir from agents where id = ?').pluck();
+  // Step 17 (L09 §5.10): the call's own approved `persistent_instructions` approval, one call only.
+  const approvedInstructions = k.db.conn
+    .prepare(
+      `select 1 from approvals where step_id = ? and state = 'answered'
+          and answer in ('allow-once', 'always-allow')
+          and exists (select 1 from json_each(reason_codes) where value = 'persistent_instructions')`,
+    )
+    .pluck();
   let n = 0;
   return {
     forRun(runId, _sessionId, agentId) {
       const root = (outputDir.get(agentId) as string | undefined) ?? join(k.config.dataDir, 'work');
-      const tempDir = join(k.config.dataDir, 'tmp', 'runs', runId);
+      const runsRoot = join(k.config.dataDir, 'tmp', 'runs');
+      const tempDir = join(runsRoot, runId);
       mkdirSync(root, { recursive: true, mode: 0o700 });
       mkdirSync(tempDir, { recursive: true, mode: 0o700 });
+      const readRoots = [root, tempDir];
+      const writeRoots = [root, tempDir];
+      // P2 (L09 §5.10): sandboxed commands are confined to the same roots as the guard; the
+      // overlay caches live under the run temp root, one per working root (no worktrees at M3).
+      const spawner = deps.m3.procs.spawnerFor({
+        runId,
+        agentId,
+        readRoots: [root],
+        writeRoots: [root],
+        runTempDir: tempDir,
+        cacheDir: join(
+          runsRoot,
+          'cache',
+          `wtr_${createHash('sha256').update(root).digest('hex').slice(0, 16)}`,
+        ),
+        instructionWrites: (stepId) =>
+          stepId !== null && approvedInstructions.get(stepId) !== undefined,
+      });
       const workspace = createLocalWorkspace({
-        guard: rootsGuard({
-          readRoots: [root, tempDir],
-          writeRoots: [root, tempDir],
-          denylist: deps.denylist(),
-        }),
+        guard: rootsGuard({ readRoots, writeRoots, denylist: deps.denylist() }),
         clock: k.clock,
         token: () => `${randomBytes(4).toString('hex')}${(n += 1).toString(16)}`,
         trashDir: join(k.config.dataDir, 'trash'),
         sandbox: deps.m3.procs.sandbox.status(),
-        spawner: deps.m3.streamingSpawner,
+        spawner,
       });
+      const cp = deps.checkpoints;
       return Promise.resolve({
+        ...(cp ? { checkpoints: toolCheckpointsOf(k, { ...cp, workspace }) } : {}),
         workingRoot: root,
         tempDir,
         hostId: null,
@@ -86,7 +118,14 @@ export interface UiCallContext {
 function adapt<I, O>(
   k: Kernel,
   spec: NativeToolSpec<I, O>,
-  deps: { policy: GuardrailsPolicy; ui: UiCallContext },
+  deps: {
+    policy: GuardrailsPolicy;
+    ui: UiCallContext;
+    /** The run's workspace, kept for U's media lookups during the call (`render_block`). */
+    workspaces?: Map<string, Workspace>;
+    /** The session's model has provider-native search (L04 profile `webSearch`). */
+    webSearch?: (sessionId: string) => boolean;
+  },
 ): AnyToolSpec {
   const runRow = k.db.conn.prepare(
     'select root_run_id, conversation_id, unattended, host_id from runs where id = ?',
@@ -112,7 +151,7 @@ function adapt<I, O>(
     available: (ctx) =>
       spec.available({
         taint: ctx.tainted ? 'tainted' : deps.policy.taint.state(ctx.sessionId),
-        model: { webSearch: false, vision: false },
+        model: { webSearch: deps.webSearch?.(ctx.sessionId) ?? false, vision: false },
         local: true,
       }),
     async execute(input, ctx: ToolCtx) {
@@ -154,6 +193,7 @@ function adapt<I, O>(
         signal: ctx.signal,
         showBlock,
       };
+      deps.workspaces?.set(ctx.runId, ctx.scope.workspace);
       const result = await spec.execute(input, uiCtx);
       return {
         output: result.output,
@@ -172,6 +212,10 @@ export function registerUiTools(
     policy: GuardrailsPolicy;
     engineRuns: Late<EngineRuns>;
     ui: UiCallContext;
+    workspaces?: Map<string, Workspace>;
+    webSearch?: (sessionId: string) => boolean;
+    /** U's web and secret tools (`runner-web.ts`), adapted and registered with the UI tools. */
+    extra?: (adapt: <I, O>(spec: NativeToolSpec<I, O>) => AnyToolSpec) => AnyToolSpec[];
   },
 ): void {
   const inputs = { db: k.db, inputs: deps.m3.toolInputs.inputs };
@@ -188,6 +232,7 @@ export function registerUiTools(
       }),
       deps,
     ),
+    ...(deps.extra?.((spec) => adapt(k, spec, deps)) ?? []),
   ];
   for (const spec of specs) {
     if (!deps.tools.registry.spec(spec.name)) deps.tools.registry.register(spec);

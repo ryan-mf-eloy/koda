@@ -214,6 +214,18 @@ export class RunPlayer {
       activityKey: activity.key,
     });
     this.live('working', activity);
+    // L08 §3.4: a shell call's live output, ephemeral like a delta (the mock echoes the command).
+    const command = action.args['command'];
+    if (action.name === 'shell' && typeof command === 'string') {
+      this.deps.sessions.publish(this.log, {
+        kind: 'tool.output',
+        sessionId: this.log.sessionId,
+        runId: this.runId as RunView['id'],
+        stepId: this.toolStep.id as `stp_${string}`,
+        offset: 0,
+        text: `$ ${command}\n`,
+      });
+    }
   }
 
   private finishTool(): void {

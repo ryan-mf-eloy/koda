@@ -183,6 +183,15 @@ export async function* sessionEvents(
           }
           yield out;
           at = { sessionId: at.sessionId, seq: item.seq };
+        } else if (item.kind === 'tool.output') {
+          // Live tool output (L08 §3.4): only for the session the client reads; never replayed.
+          if (item.sessionId !== at.sessionId) continue;
+          const out = emit(item);
+          if (out === 'lagged') {
+            yield lagged();
+            return;
+          }
+          yield out;
         } else if (item.kind === 'delta') {
           const seen = covered.get(`${item.messageId}:${item.blockIndex}`);
           if (seen !== undefined && item.offset + item.text.length <= seen) continue;

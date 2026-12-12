@@ -12,6 +12,7 @@ import { KodaError } from '../kernel';
 import type { Funnel } from './funnel';
 import type { ConcurrencyLimiter } from './limiter';
 import type { ModelTarget } from './ports';
+import type { ScriptedModels } from './scripted/registry';
 import { LIMITS, endpointOf, policyFor, type Endpoint } from './targets';
 
 /**
@@ -33,6 +34,8 @@ export interface SdkDeps {
   limiter: ConcurrencyLimiter;
   testBase: string | undefined;
   testModels: TestModelFactory | undefined;
+  /** Test builds only (R125): connections answered by the scripted player. */
+  scripted?: ScriptedModels | undefined;
 }
 
 /** Wraps a fetch so each call holds a slot of the connection until its body ends (L04 §5.10). */
@@ -137,6 +140,10 @@ function build(
 export function createSdkFactory(deps: SdkDeps) {
   return function languageModel(target: ModelTarget): LanguageModel {
     const { connection, credential, slug } = target;
+    // Test builds only (R125): a connection with a loaded script is answered by the player.
+    const scripted = __KODA_TEST_HOOKS__ ? deps.scripted : undefined;
+    if (scripted && connection.id && scripted.has(connection.id))
+      return scripted.model(connection.id, slug);
     if (connection.brand === TEST_PROVIDER_BRAND) {
       // Only test builds register the fake brand (L28 §5.2, AC 12): release builds compile this out.
       if (__KODA_TEST_HOOKS__ && deps.testModels) return deps.testModels(slug);

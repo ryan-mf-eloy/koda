@@ -19,7 +19,7 @@ export {
 export type { EngineRunsDeps } from './runs/context';
 // Package N: the run driver (`engine/runner`), wired by compose at step 9.
 export { createCallApprovals, createRunDriver, type CallApprovals } from './runner';
-export type { RunDriver, RunnerPorts, RunnerTitles } from './runner';
+export type { EgressRequest, RunDriver, RunnerPorts, RunnerTitles } from './runner';
 // Package V: boot recovery, the run half of the quit drain, `system.v1` runs (`engine/recovery`).
 export {
   createBootRecovery,

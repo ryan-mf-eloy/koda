@@ -95,6 +95,13 @@ export function egressPolicyOf(
   const runRow = k.db.conn.prepare(
     'select session_id, unattended from runs where id = ? and agent_id = ?',
   );
+  // §5.11 "Allow once (this run)": an answered `egress` approval of the run for that host.
+  const allowedOnce = k.db.conn
+    .prepare(
+      `select 1 from approvals where run_id = ? and kind = 'egress' and target = ?
+          and state = 'answered' and answer in ('allow-once', 'always-allow') limit 1`,
+    )
+    .pluck();
   return {
     decide({ runId, agentId, host }) {
       if (killEngaged()) return { allow: false, reason: 'killed', hostClass: 'write-capable' };
@@ -112,6 +119,7 @@ export function egressPolicyOf(
       });
       const found = allowed.get(name);
       if (found) return { allow: true };
+      if (allowedOnce.get(runId, name) !== undefined) return { allow: true };
       const open = p.egress.allowedHosts({ agentId, repoId: null, restricted: false, rules: [] });
       const unrestricted = open.get(name);
       return unrestricted === 'write-capable' && restricted

@@ -68,7 +68,10 @@ export function jobTools(deps: { jobs: JobManager; db: Db }) {
         output: out,
         text: `${skipped}${out.text}\n[next_offset: ${page.nextOffset}; ${status}]`,
         selfLimited: true,
-        ...(row.untrusted === 1 ? { untrusted: { source: 'shell', origin: null } } : {}),
+        // P2: a sandboxed job whose group reached the network is untrusted from then on.
+        ...(row.untrusted === 1 || liveJob?.proc?.egress?.connected() === true
+          ? { untrusted: { source: 'shell', origin: null } }
+          : {}),
       });
     },
   });

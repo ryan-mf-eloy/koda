@@ -69,7 +69,24 @@ export interface RunnerBudgets {
     modelId: string;
     inputTokens: number;
     maxOutputTokens: number;
-  }): { kind: 'ok' } | { kind: 'ask'; details: ApprovalDetails } | { kind: 'hold' };
+  }):
+    /** `maxOutputTokens`: the output clamp (L09 AC 44), lower than asked when the budget is near. */
+    | { kind: 'ok'; maxOutputTokens?: number }
+    | { kind: 'ask'; details: ApprovalDetails }
+    | { kind: 'hold' };
+}
+
+/** A host P's egress proxy refused for a sandboxed command of the run (L09 §5.11). */
+export interface EgressRequest {
+  host: string;
+  hostClass: 'fetch-only' | 'write-capable';
+  stepId: string | null;
+}
+
+/** P's blocked connections, collected per run until the step's calls have ended. */
+export interface RunnerEgress {
+  /** The run's blocked hosts not yet asked about (each host once per run), consumed. */
+  take(runId: string): EgressRequest[];
 }
 
 /** A: raising the run's own approvals (`limit`, `budget`) and superseding on a steer. */
@@ -81,6 +98,11 @@ export interface RunnerApprovals {
       details: ApprovalDetails;
       messageId: string | null;
     },
+    tx: WriteTx,
+  ): { approvalId: string };
+  /** L09 §5.11: "Allow network access to <host>" for a host the run's command was refused. */
+  raiseEgress(
+    input: { runId: string; request: EgressRequest; messageId: string | null },
     tx: WriteTx,
   ): { approvalId: string };
   /** L06 rows 16, 16a: the run's blocking approvals are superseded (`steerWaits` on unknown). */
@@ -100,6 +122,11 @@ export interface RunnerAgentFacts {
 
 /** X: the snapshot from reported usage and the calibration (L07 §5.3, AC 5 and 6). */
 export interface RunnerContextReport {
+  /**
+   * L21 §5.8, AC 8: the step's streamed text and reasoning, so a call cut before it reported usage
+   * is estimated from what it streamed (X's `accounting.noteStreamed`).
+   */
+  streamed?(stepId: string, text: string): void;
   reported(input: {
     runId: string;
     sessionId: string;
@@ -135,6 +162,14 @@ export interface RunnerPorts {
   killSwitch: RunnerKillSwitch;
   commits: RunnerCommits;
   titles?: RunnerTitles | undefined;
+  /** Blocked egress of the run's commands (P2), asked about after the step's calls. */
+  egress?: RunnerEgress | undefined;
   /** Calls a Retry allowed while no step waited (L06 row 13): run first at the next dispatch. */
-  retries?: { takeGrants(runId: string): ToolCallRequest[] } | undefined;
+  retries?:
+    | {
+        takeGrants(runId: string): ToolCallRequest[];
+        /** `run_again` calls of the run still executing (L06 §6.2): awaited before a step. */
+        settled?(runId: string): Promise<void>;
+      }
+    | undefined;
 }

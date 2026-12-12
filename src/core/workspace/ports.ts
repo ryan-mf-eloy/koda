@@ -93,6 +93,19 @@ export interface ProcessHandle {
   /** Kills the whole process group (L08 AC 11). */
   kill(signal?: 'SIGTERM' | 'SIGKILL'): void;
   readonly exited: Promise<{ exitCode: number | null; signal: string | null }>;
+  /**
+   * P2: what the egress proxy saw for a sandboxed command (its own listener); `null` or absent
+   * when the command was not sandboxed or the spawner has no proxy.
+   */
+  readonly egress?: ProcessEgress | null;
+}
+
+/** The egress proxy's view of one sandboxed command (L09 §5.11, L08 §5.5). */
+export interface ProcessEgress {
+  /** The command reached the network through the proxy (it is then untrusted, AC 24). */
+  connected(): boolean;
+  /** Hosts the proxy refused for it (`blocked_hosts` of the shell result). */
+  blockedHosts(): readonly string[];
 }
 
 export type ExecHandle = ProcessHandle;
@@ -189,6 +202,8 @@ export type ScopeGuard = (realPath: string, access: 'read' | 'write') => ScopeVe
  */
 export interface StreamingProcess extends SpawnedProcess {
   readonly pgid: number | null;
+  /** P2's sandboxed spawner reports the command's egress (`ProcessHandle.egress`). */
+  readonly egress?: ProcessEgress | null;
   readonly output: AsyncIterable<Uint8Array>;
   write(data: Uint8Array): void;
   endInput(): void;

@@ -17,12 +17,14 @@ export interface FixtureToolData {
   behaviour:
     | { kind: 'echo' }
     | { kind: 'fail'; errorCode: string }
-    | { kind: 'sleep'; ms: number }
+    | { kind: 'sleep'; ms: number; once?: boolean }
     | { kind: 'exit'; code: number };
 }
 
 export function specFromFixture(tool: FixtureToolData, exit: (code: number) => void): AnyToolSpec {
   const remote = tool.classes.some((c) => ['send', 'spend', 'publish', 'delete'].includes(c));
+  /** Step ids already executed (`sleep` with `once`: a run-again echoes). */
+  const executed = new Set<string>();
   return defineTool<Record<string, unknown>, unknown>({
     name: tool.name,
     group: 'meta',
@@ -44,6 +46,10 @@ export function specFromFixture(tool: FixtureToolData, exit: (code: number) => v
         const code = isKnownErrorCode(b.errorCode) ? b.errorCode : 'core.internal';
         return Promise.reject(new KodaError(code));
       }
+      if (b.kind === 'sleep' && b.once === true && executed.has(ctx.stepId)) {
+        return Promise.resolve({ output: input });
+      }
+      executed.add(ctx.stepId);
       if (b.kind === 'exit') {
         exit(b.code);
         return Promise.reject(new KodaError('core.internal'));

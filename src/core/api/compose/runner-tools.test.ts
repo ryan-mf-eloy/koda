@@ -1,0 +1,984 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { CreationForm } from '@koda/contracts/entities/agent';
+import type { PermissionMode } from '@koda/contracts/entities/common';
+import type { KodaClient } from '@koda/contracts/rpc';
+import type { FakeScriptInput } from '../../../../test/fake-model';
+import {
+  defaultRoutes,
+  startFakeProviderServer,
+  type FakeProviderServer,
+} from '../../../../test/fake-provider-http';
+import { RUN_FIXTURES } from '../../../../test/fixtures/runs';
+import { tempDir } from '../../kernel/testing';
+import {
+  connectFakeOllama,
+  createInProcessClient,
+  fakeHostBridge,
+  fakeOsUser,
+  openTestCore,
+  testKeyWrapper,
+} from '../testing';
+
+/**
+ * The tool path of the run driver on a composed Core (M3 exit gate): the Core's scripted player
+ * (R125) answers the fake Ollama connection, the model calls a tool, L09 decides, A asks, the
+ * answer runs the tool through L08's pipeline and the run completes.
+ */
+
+const PASS = 'runner tools pass phrase';
+
+let server: FakeProviderServer;
+beforeAll(async () => {
+  server = await startFakeProviderServer([...defaultRoutes]);
+});
+afterAll(() => server.close());
+
+/**
+ * One composed Core for the whole file: the sandbox library is a process singleton, and a second
+ * Core in the same process would find it bound to the first one's closed egress proxy. Each test
+ * gets its own agent, conversation and script.
+ */
+let shared:
+  | {
+      t: ReturnType<typeof openTestCore>;
+      home: ReturnType<typeof tempDir>;
+      client: KodaClient;
+      model: { providerId: string; modelId: string };
+    }
+  | undefined;
+afterAll(() => {
+  shared?.t.close();
+  shared?.home.cleanup();
+});
+
+let agents = 0;
+function form_(model: { providerId: string; modelId: string }, mode: PermissionMode): CreationForm {
+  agents += 1;
+  return {
+    templateId: null,
+    name: `Rune ${agents.toString()}`,
+    role: 'Engineer',
+    description: '',
+    mascot: { seed: 'rune', shape: 'circle', hue: 'moss', accessory: 'none' },
+    providerId: model.providerId,
+    modelId: model.modelId,
+    effort: 'medium',
+    instructions: 'You write small, well-tested changes.',
+    tools: [],
+    skills: [],
+    disabledSkills: [],
+    knowledge: [],
+    permissions: {
+      mode,
+      canSendMessages: true,
+      canSpendMoney: false,
+      canDeleteFiles: true,
+      canPublish: false,
+      audience: 'only-me',
+    },
+  } as CreationForm;
+}
+
+interface Harness {
+  client: KodaClient;
+  core: ReturnType<typeof openTestCore>['core'];
+  clock: ReturnType<typeof openTestCore>['clock'];
+  dm: { id: string };
+  agent: { id: string };
+  model: { providerId: string; modelId: string };
+  outputDir: string;
+  send(text: string, delivery?: 'queue' | 'steer'): Promise<string>;
+  status(runId: string): string | undefined;
+  pending(): Promise<{ id: string; kind: string; runId: string | null }[]>;
+  calls(): Promise<Record<string, unknown>[]>;
+}
+
+async function core() {
+  if (shared) return shared;
+  const home = tempDir('koda-runner-tools-home-');
+  const t = openTestCore({}, undefined, {
+    ports: {
+      hostBridge: fakeHostBridge({ 'vault.anchorRead': () => ({ unsupported: true }) }),
+      keyWrapper: testKeyWrapper(),
+      osUser: fakeOsUser({ homeDir: home.path }),
+      network: { testProviderBase: server.url },
+    },
+  });
+  const client = createInProcessClient(t.core);
+  await client.vault.setup({ method: 'passphrase', passphrase: PASS });
+  const model = await connectFakeOllama(client, server.url);
+  shared = { t, home, client, model };
+  return shared;
+}
+
+async function open(script: FakeScriptInput, mode: PermissionMode = 'ask'): Promise<Harness> {
+  const { t, client, model } = await core();
+  await client.test.fakeModel.load({ connectionId: model.providerId, script });
+  const agent = (await client.agents.create({ form: form_(model, mode) })).value;
+  const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
+  const c = t.core;
+  const outputDir = c.db.conn
+    .prepare('select output_dir from agents where id = ?')
+    .pluck()
+    .get(agent.id) as string;
+  return {
+    client,
+    core: c,
+    clock: t.clock,
+    dm,
+    agent,
+    model,
+    outputDir,
+    async send(text, delivery = 'queue') {
+      const sent = await client.sessions.send({
+        conversationId: dm.id,
+        text,
+        uploadIds: [],
+        delivery,
+      });
+      return sent.value.runId;
+    },
+    status: (runId) =>
+      c.db.conn.prepare('select status from runs where id = ?').pluck().get(runId) as
+        string | undefined,
+    async pending() {
+      const page = await client.approvals.list({ state: 'pending' });
+      return page.items
+        .filter((a) => a.conversationId === dm.id)
+        .map((a) => ({ id: a.id, kind: a.kind, runId: a.runId ?? null }));
+    },
+    calls: async () =>
+      (await client.test.fakeModel.calls({ connectionId: model.providerId })).calls,
+  };
+}
+
+const POLL = { timeout: 10_000 };
+
+function agentText(h: Harness, runId: string): string {
+  return (
+    (h.core.db.conn
+      .prepare(
+        "select group_concat(text, '') from messages where run_id = ? and author_kind = 'agent'",
+      )
+      .pluck()
+      .get(runId) as string | null) ?? ''
+  );
+}
+
+describe('the tool path on a composed Core (M3 exit gate)', { timeout: 30_000 }, () => {
+  it('L06 §5 exit gate: a write that needs approval waits; allow-once runs it and the run completes', async () => {
+    const h = await open(RUN_FIXTURES.writeNeedsApproval, 'ask');
+    const runId = await h.send('please write notes');
+    await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
+    const [approval] = await h.pending();
+    expect(approval).toMatchObject({ kind: 'tool', runId });
+    const file = join(h.outputDir, 'notes.md');
+    expect(existsSync(file)).toBe(false);
+    if (!approval) return;
+    await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    expect(readFileSync(file, 'utf8')).toBe('# Notes\n');
+    expect(agentText(h, runId)).toContain('Done: notes.md is written.');
+  });
+});
+
+describe('sandboxed shell in a scripted run (P2 item, L09 §5.10)', { timeout: 30_000 }, () => {
+  it('a `shell` call of a run runs under the real sandbox with the run scope', async (ctx) => {
+    const h = await open(RUN_FIXTURES.shellCall, 'ask');
+    const runId = await h.send('say hi');
+    await expect
+      .poll(
+        () =>
+          ['waiting_approval', 'completed', 'failed'].includes(h.status(runId) ?? '')
+            ? 'settled'
+            : 'no',
+        POLL,
+      )
+      .toBe('settled');
+    const [approval] = await h.pending();
+    if (approval)
+      await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const call = h.core.db.conn
+      .prepare(
+        "select status, error_code, result_preview from tool_calls where run_id = ? and tool_name = 'shell'",
+      )
+      .get(runId) as { status: string; error_code: string | null; result_preview: string | null };
+    // Where bwrap/socat are missing or namespaces are restricted, execute is refused fail-closed.
+    if (call.status === 'denied' || call.error_code === 'guardrail.denied') ctx.skip();
+    expect(call.status).toBe('done');
+    expect(call.result_preview).toContain('hi');
+    expect(call.result_preview).toContain('[exit code: 0]');
+  });
+});
+
+describe('egress approvals (L09 §5.11, AC 26 approval half)', { timeout: 30_000 }, () => {
+  const blockedHost = 'blocked.koda.test';
+  const curlScript = {
+    turns: [
+      {
+        stream: [
+          {
+            toolCall: {
+              name: 'shell',
+              args: {
+                command: `curl -s -m 10 -o /dev/null -w "%{http_code}" http://${blockedHost}/x; echo`,
+              },
+            },
+          },
+        ],
+        usage: { input: 150, output: 12 },
+      },
+      {
+        when: { toolResultFor: 'shell' },
+        stream: [{ text: 'The host was blocked.' }],
+        usage: { input: 190, output: 10 },
+      },
+    ],
+  } satisfies FakeScriptInput;
+
+  async function untilEgress(h: Harness, runId: string) {
+    // The shell call itself asks first in `ask` mode.
+    await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
+    const [tool] = await h.pending();
+    if (tool?.kind === 'tool')
+      await h.client.approvals.answer({ approvalId: tool.id, answer: 'allow-once' });
+    // Settled: an egress approval is pending, or the run ended (no sandbox: execute refused).
+    await expect
+      .poll(
+        async () =>
+          (await h.pending()).some((a) => a.kind === 'egress') ||
+          ['completed', 'failed'].includes(h.status(runId) ?? ''),
+        { timeout: 20_000 },
+      )
+      .toBe(true);
+    return (await h.pending()).find((a) => a.kind === 'egress');
+  }
+
+  it('L09 AC 26: a blocked host raises an egress approval; allow-once lets this run reach it', async (ctx) => {
+    const h = await open(curlScript, 'ask');
+    const runId = await h.send('fetch it');
+    const approval = await untilEgress(h, runId);
+    // No working sandbox (bwrap/socat missing, restricted namespaces): execute was refused.
+    if (!approval) ctx.skip();
+    if (!approval) return;
+    expect(h.status(runId)).toBe('waiting_approval');
+    const preview = h.core.db.conn
+      .prepare("select result_preview from tool_calls where run_id = ? and tool_name = 'shell'")
+      .pluck()
+      .get(runId) as string;
+    expect(preview).toContain(`[blocked hosts: ${blockedHost}]`);
+    const full = await h.client.approvals.get({ approvalId: approval.id });
+    expect(full.options).toEqual(expect.arrayContaining(['allow-once', 'always-allow', 'deny']));
+    await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const granted = h.core.db.conn
+      .prepare("select answer from approvals where run_id = ? and kind = 'egress' and target = ?")
+      .pluck()
+      .get(runId, blockedHost);
+    expect(granted).toBe('allow-once');
+  });
+
+  it('L09 §5.11: always-allow on an egress approval creates an agent host rule', async (ctx) => {
+    const h = await open(curlScript, 'ask');
+    const runId = await h.send('fetch it');
+    const approval = await untilEgress(h, runId);
+    if (!approval) ctx.skip();
+    if (!approval) return;
+    const answered = await h.client.approvals.answer({
+      approvalId: approval.id,
+      answer: 'always-allow',
+    });
+    expect(answered.value.ruleCreated).toBe(true);
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const rules = await h.client.guardrails.rules({});
+    expect(JSON.stringify(rules)).toContain(blockedHost);
+  });
+});
+
+const turn = (
+  stream: FakeScriptInput['turns'][number]['stream'],
+  when?: Record<string, string>,
+) => ({
+  ...(when ? { when } : {}),
+  stream,
+  usage: { input: 100, output: 10 },
+});
+const call = (name: string, args: Record<string, unknown>) => ({ toolCall: { name, args } });
+
+function approvalRow(h: Harness, id: string) {
+  return h.core.db.conn
+    .prepare('select state, answer, resolution_reason from approvals where id = ?')
+    .get(id) as { state: string; answer: string | null; resolution_reason: string | null };
+}
+
+function callRows(h: Harness, runId: string, tool: string) {
+  return h.core.db.conn
+    .prepare(
+      `select c.step_id, c.status, c.error_code from tool_calls c join steps s on s.id = c.step_id
+        where c.run_id = ? and c.tool_name = ? order by s.ord`,
+    )
+    .all(runId, tool) as { step_id: string; status: string; error_code: string | null }[];
+}
+
+async function answerFirst(
+  h: Harness,
+  runId: string,
+  answer: 'allow-once' | 'always-allow' | 'deny',
+) {
+  await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
+  const [approval] = await h.pending();
+  if (!approval) throw new Error('no pending approval');
+  const out = await h.client.approvals.answer({ approvalId: approval.id, answer });
+  return { approval, ruleCreated: out.value.ruleCreated };
+}
+
+describe('approvals on the tool path (L09 §5.8 with L06 rows 9–16)', { timeout: 30_000 }, () => {
+  it('L09 §5.8: deny — the call is not executed, the model gets the denial and the run completes', async () => {
+    const h = await open(RUN_FIXTURES.writeNeedsApproval, 'ask');
+    const runId = await h.send('please write notes');
+    await answerFirst(h, runId, 'deny');
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    expect(existsSync(join(h.outputDir, 'notes.md'))).toBe(false);
+    expect(callRows(h, runId, 'write_file')).toMatchObject([
+      { status: 'denied', error_code: 'guardrail.denied' },
+    ]);
+    const second = (await h.calls()).at(-1);
+    expect(JSON.stringify(second)).toContain('guardrail.denied');
+  });
+
+  it('L09 §5.8.2 item 5: always-allow creates a rule; the next identical call does not ask', async () => {
+    const args = { note: 'same' };
+    const h = await open(
+      {
+        turns: [
+          turn([call('fixture_write', args)]),
+          turn([call('fixture_write', args)], { toolResultFor: 'fixture_write' }),
+          turn([{ text: 'Both written.' }], { toolResultFor: 'fixture_write' }),
+        ],
+      },
+      'ask',
+    );
+    const runId = await h.send('write twice');
+    const first = await answerFirst(h, runId, 'always-allow');
+    expect(first.ruleCreated).toBe(true);
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    expect(callRows(h, runId, 'fixture_write').map((c) => c.status)).toEqual(['done', 'done']);
+    const asked = h.core.db.conn
+      .prepare("select count(*) from approvals where run_id = ? and kind = 'tool'")
+      .pluck()
+      .get(runId);
+    expect(asked).toBe(1);
+  });
+
+  it('L09 AC 17: a steer while an approval is pending supersedes it; the run answers the steer', async () => {
+    const h = await open(
+      {
+        turns: [
+          turn([call('write_file', { path: 'steer.md', content: 'x' })]),
+          turn([{ text: 'OK, I will not write it.' }], { lastUserIncludes: 'never mind' }),
+        ],
+      },
+      'ask',
+    );
+    const runId = await h.send('write steer.md');
+    await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
+    const [approval] = await h.pending();
+    if (!approval) throw new Error('no approval');
+    await h.send('never mind, do not write it', 'steer');
+    await expect.poll(() => approvalRow(h, approval.id).state, POLL).toBe('cancelled');
+    expect(approvalRow(h, approval.id).resolution_reason).toBe('superseded');
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    expect(existsSync(join(h.outputDir, 'steer.md'))).toBe(false);
+    expect(agentText(h, runId)).toContain('OK, I will not write it.');
+  });
+
+  it('L09 AC 4 (visibility half): in `plan` mode the model is not offered write or execute tools', async () => {
+    const h = await open(RUN_FIXTURES.textReply, 'plan');
+    const runId = await h.send('plan something');
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const request = (await h.calls()).at(-1) as { tools?: { name: string }[] } | undefined;
+    const names = (request?.tools ?? []).map((t) => t.name);
+    expect(names).toContain('read_file');
+    // `shell` stays: a read-only command line is a `read` call (its listed classes include read).
+    for (const hidden of ['write_file', 'edit_file', 'fixture_write', 'fixture_execute'])
+      expect(names).not.toContain(hidden);
+  });
+});
+
+describe('outcome unknown (L06 rows 6a, 12; AC 20, 50; L09 AC 47)', { timeout: 30_000 }, () => {
+  const unknownScript = {
+    turns: [
+      turn([call('fixture_send_slow', { to: 'someone@example.com' })]),
+      turn([{ text: 'The message went out.' }], { toolResultFor: 'fixture_send_slow' }),
+    ],
+  } satisfies FakeScriptInput;
+
+  async function untilUnknown(h: Harness, runId: string) {
+    await answerFirst(h, runId, 'allow-once');
+    await expect
+      .poll(() => callRows(h, runId, 'fixture_send_slow')[0]?.status, POLL)
+      .toBe('running');
+    // L06 AC 20: `tool.started` is committed before the executor runs.
+    const started = h.core.db.conn
+      .prepare("select count(*) from session_events where run_id = ? and type = 'tool.started'")
+      .pluck()
+      .get(runId);
+    expect(started).toBe(1);
+    h.clock.advance(30_000);
+    await expect
+      .poll(() => callRows(h, runId, 'fixture_send_slow')[0]?.status, POLL)
+      .toBe('unknown');
+    await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
+    const unknown = (await h.pending()).find((a) => a.kind === 'outcome_unknown');
+    if (!unknown) throw new Error('no outcome_unknown approval');
+    return unknown;
+  }
+
+  it('L06 AC 50: a remote-effect call past its timeout asks; `happened` resumes with a synthetic success', async () => {
+    const h = await open(unknownScript, 'ask');
+    const runId = await h.send('send it');
+    const unknown = await untilUnknown(h, runId);
+    await h.client.approvals.answer({ approvalId: unknown.id, answer: 'happened' });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    expect(agentText(h, runId)).toContain('The message went out.');
+  });
+
+  it('L09 AC 47 / L06 row 12: `run_again` runs the call exactly once more', async () => {
+    const h = await open(unknownScript, 'ask');
+    const runId = await h.send('send it');
+    const unknown = await untilUnknown(h, runId);
+    const [row] = callRows(h, runId, 'fixture_send_slow');
+    await h.client.approvals.answer({ approvalId: unknown.id, answer: 'run_again' });
+    await expect.poll(() => callRows(h, runId, 'fixture_send_slow')[0]?.status, POLL).toBe('done');
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const starts = h.core.db.conn
+      .prepare("select count(*) from session_events where step_id = ? and type = 'tool.started'")
+      .pluck()
+      .get(row?.step_id);
+    expect(starts).toBe(2);
+    expect(callRows(h, runId, 'fixture_send_slow')).toHaveLength(1);
+  });
+});
+
+describe(
+  'stop and the kill switch end a running shell (L06 AC 9, L09 AC 32 shell half)',
+  { timeout: 30_000 },
+  () => {
+    const sleepScript = {
+      turns: [
+        turn([call('shell', { command: 'echo started; sleep 600' })]),
+        turn([{ text: 'unused' }], { toolResultFor: 'shell' }),
+      ],
+    } satisfies FakeScriptInput;
+
+    function alive(pid: number): boolean {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function runningShell(h: Harness, runId: string) {
+      await answerFirst(h, runId, 'allow-once');
+      await expect
+        .poll(() => callRows(h, runId, 'shell')[0]?.status, { timeout: 15_000 })
+        .toMatch(/running|denied|failed/);
+      const [row] = callRows(h, runId, 'shell');
+      if (row?.status !== 'running') return null;
+      await expect
+        .poll(
+          () =>
+            h.core.db.conn
+              .prepare('select pid from processes where run_id = ? and ended_at is null')
+              .pluck()
+              .get(runId) as number | undefined,
+          POLL,
+        )
+        .toBeGreaterThan(0);
+      return h.core.db.conn
+        .prepare('select pid from processes where run_id = ? and ended_at is null')
+        .pluck()
+        .get(runId) as number;
+    }
+
+    it('L06 AC 9: stop kills the shell process group and leaves the run cancelled', async (ctx) => {
+      const h = await open(sleepScript, 'ask');
+      const runId = await h.send('sleep');
+      const pid = await runningShell(h, runId);
+      if (pid === null) ctx.skip();
+      if (pid === null) return;
+      expect(alive(pid)).toBe(true);
+      await h.client.runs.stop({ runId });
+      await expect.poll(() => h.status(runId), POLL).toBe('cancelled');
+      h.clock.advance(3_000);
+      await expect.poll(() => alive(pid), { timeout: 5_000 }).toBe(false);
+      expect(callRows(h, runId, 'shell')[0]).toMatchObject({ status: 'cancelled' });
+    });
+
+    it('L09 AC 32 (shell half): engaging the kill switch kills a running shell', async (ctx) => {
+      const h = await open(sleepScript, 'ask');
+      const runId = await h.send('sleep');
+      const pid = await runningShell(h, runId);
+      if (pid === null) ctx.skip();
+      if (pid === null) return;
+      await h.client.guardrails.engageKillSwitch({});
+      try {
+        h.clock.advance(3_000);
+        await expect.poll(() => alive(pid), { timeout: 5_000 }).toBe(false);
+        await expect.poll(() => h.status(runId), POLL).not.toBe('running');
+      } finally {
+        await h.client.guardrails.releaseKillSwitch({ confirm: true });
+      }
+    });
+  },
+);
+
+describe('live tool output on sessions.events (L08 §3.4, L06 §3.3)', { timeout: 30_000 }, () => {
+  it('a running shell call streams `tool.output` items, in order, never persisted', async (ctx) => {
+    const h = await open(
+      {
+        turns: [
+          turn([call('shell', { command: "printf 'live-%s\\n' one two three" })]),
+          turn([{ text: 'Printed.' }], { toolResultFor: 'shell' }),
+        ],
+      },
+      'ask',
+    );
+    const items: { kind: string; stepId?: string; offset?: number; text?: string }[] = [];
+    const ac = new AbortController();
+    const stream = await h.client.sessions.events(
+      { conversationId: h.dm.id },
+      { signal: ac.signal },
+    );
+    const reading = (async () => {
+      try {
+        for await (const item of stream) items.push(item);
+      } catch {
+        // aborted
+      }
+    })();
+    const runId = await h.send('print some lines');
+    await expect
+      .poll(() => ['waiting_approval', 'completed'].includes(h.status(runId) ?? ''), POLL)
+      .toBe(true);
+    const [asked] = await h.pending();
+    if (asked) await h.client.approvals.answer({ approvalId: asked.id, answer: 'allow-once' });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const [row] = callRows(h, runId, 'shell');
+    if (row?.status !== 'done') {
+      ac.abort();
+      await reading;
+      ctx.skip();
+      return;
+    }
+    await expect
+      .poll(() =>
+        items
+          .filter((i) => i.kind === 'tool.output')
+          .map((i) => i.text ?? '')
+          .join(''),
+      )
+      .toContain('live-three');
+    ac.abort();
+    await reading;
+    const outputs = items.filter((i) => i.kind === 'tool.output');
+    expect(outputs.every((i) => i.stepId === row.step_id)).toBe(true);
+    let expected = 0;
+    for (const item of outputs) {
+      expect(item.offset).toBe(expected);
+      expected += item.text?.length ?? 0;
+    }
+    const persisted = h.core.db.conn
+      .prepare("select count(*) from session_events where type like 'tool.output%'")
+      .pluck()
+      .get();
+    expect(persisted).toBe(0);
+  });
+});
+
+describe(
+  'preimage checkpoints of file tools (L06 §2.6, §5.13; AC 21, 22)',
+  { timeout: 30_000 },
+  () => {
+    const write = (path: string, content: string) => call('write_file', { path, content });
+    const script = {
+      turns: [
+        // Run 1 (the rewind target): reads b.txt, creates a.txt, changes b.txt.
+        turn([call('read_file', { path: 'b.txt' })]),
+        turn([write('a.txt', 'A1'), write('b.txt', 'B1')], { toolResultFor: 'read_file' }),
+        turn([{ text: 'Run one done.' }], { toolResultFor: 'write_file' }),
+        // Run 2 (later): changes both again.
+        turn([write('a.txt', 'A2'), write('b.txt', 'B2')]),
+        turn([{ text: 'Run two done.' }], { toolResultFor: 'write_file' }),
+      ],
+    } satisfies FakeScriptInput;
+
+    async function twoRuns() {
+      const h = await open(script, 'auto-edit');
+      const file = (name: string) => join(h.outputDir, name);
+      mkdirSync(h.outputDir, { recursive: true });
+      writeFileSync(file('b.txt'), 'B0');
+      const first = await h.client.sessions.send({
+        conversationId: h.dm.id,
+        text: 'run one',
+        uploadIds: [],
+        delivery: 'queue',
+      });
+      await expect.poll(() => h.status(first.value.runId), POLL).toBe('completed');
+      const second = await h.send('run two');
+      await expect.poll(() => h.status(second), POLL).toBe('completed');
+      expect(readFileSync(file('a.txt'), 'utf8')).toBe('A2');
+      expect(readFileSync(file('b.txt'), 'utf8')).toBe('B2');
+      return { h, file, target: first.value.messageId };
+    }
+
+    it('L06 AC 21 (preimage): restore returns both files to before the target run; a user file stays', async () => {
+      const { h, file, target } = await twoRuns();
+      writeFileSync(file('c.txt'), 'C, the user`s own');
+      const out = await h.client.sessions.rewind({
+        conversationId: h.dm.id,
+        toMessageId: target,
+        files: 'restore',
+      });
+      expect([...out.value.restoredPaths].sort()).toEqual([file('a.txt'), file('b.txt')].sort());
+      expect(existsSync(file('a.txt'))).toBe(false);
+      expect(readFileSync(file('b.txt'), 'utf8')).toBe('B0');
+      expect(readFileSync(file('c.txt'), 'utf8')).toBe('C, the user`s own');
+      // The preimage is a blob owned by the run (`file_preimage`).
+      const owners = h.core.db.conn
+        .prepare("select count(*) from blob_refs where owner_kind = 'file_preimage'")
+        .pluck()
+        .get() as number;
+      expect(owners).toBeGreaterThan(0);
+    });
+
+    it('L06 AC 22 (preimage): a user edit after the last run is a conflict; `force` restores', async () => {
+      const { h, file, target } = await twoRuns();
+      writeFileSync(file('b.txt'), 'B, edited by the user');
+      await expect(
+        h.client.sessions.rewind({
+          conversationId: h.dm.id,
+          toMessageId: target,
+          files: 'restore',
+        }),
+      ).rejects.toMatchObject({ code: 'rewind.conflict' });
+      expect(readFileSync(file('b.txt'), 'utf8')).toBe('B, edited by the user');
+      await h.client.sessions.rewind({
+        conversationId: h.dm.id,
+        toMessageId: target,
+        files: 'restore',
+        force: true,
+      });
+      expect(readFileSync(file('b.txt'), 'utf8')).toBe('B0');
+      expect(existsSync(file('a.txt'))).toBe(false);
+    });
+  },
+);
+
+describe('request_secret in a run (L08 §5.10, L03 §5.4, AC 8)', { timeout: 30_000 }, () => {
+  const CANARY = 'koda-canary-9f8e7d6c5b4a39281706';
+
+  it('shows the Secure Form block; the run only ever sees `{ secret_ref }`; the value is nowhere', async () => {
+    const h = await open(
+      {
+        turns: [
+          turn([
+            call('request_secret', {
+              name: 'Weather API key',
+              purpose: 'To read the forecast.',
+              host: 'api.weather.example',
+            }),
+          ]),
+          turn([{ text: 'Thanks, I have the key reference.' }], {
+            toolResultFor: 'request_secret',
+          }),
+        ],
+      },
+      'ask',
+    );
+    const runId = await h.send('get the forecast');
+    const formBlock = () => {
+      const rows = h.core.db.conn
+        .prepare("select blocks from messages where run_id = ? and author_kind = 'agent'")
+        .pluck()
+        .all(runId) as string[];
+      for (const row of rows) {
+        const blocks = JSON.parse(row) as { type: string; id?: string; targetOrigin?: string }[];
+        const form = blocks.find((b) => b.type === 'form');
+        if (form) return form;
+      }
+      return undefined;
+    };
+    await expect.poll(() => formBlock()?.id, POLL).toMatch(/^sfm_/);
+    const form = formBlock();
+    expect(form?.targetOrigin).toBe('https://api.weather.example');
+    await h.client.secrets.submitRequested({
+      requestId: form?.id as `sfm_${string}`,
+      value: CANARY,
+    });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const calls = await h.calls();
+    const toModel = JSON.stringify(calls.at(-1));
+    expect(toModel).toContain('secret://');
+    // The canary scan (L28 I2): events, messages, tool calls, approvals, logs, model requests.
+    const db = h.core.db.conn;
+    const dumps = [
+      ...(db.prepare('select payload from session_events').pluck().all() as string[]),
+      ...(db.prepare('select payload from events').pluck().all() as string[]),
+      ...(db.prepare('select blocks from messages').pluck().all() as string[]),
+      ...(db.prepare('select text from messages').pluck().all() as string[]),
+      JSON.stringify(db.prepare('select * from tool_calls').all()),
+      JSON.stringify(db.prepare('select * from approvals').all()),
+      JSON.stringify(shared?.t.sink.records ?? []),
+      JSON.stringify(calls),
+    ];
+    for (const dump of dumps) expect(dump).not.toContain(CANARY);
+  });
+});
+
+describe('U tools in the registry (L08 §5.10 web and UI groups)', { timeout: 30_000 }, () => {
+  it('web_fetch, render_block and request_secret reach the model; web_search is registered but not exposed (R109)', async () => {
+    const h = await open(RUN_FIXTURES.textReply, 'ask');
+    const listed = (await h.client.tools.list({})).items.map((t) => t.name);
+    for (const name of ['web_fetch', 'web_search', 'render_block', 'request_secret'])
+      expect(listed).toContain(name);
+    const runId = await h.send('hello');
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const request = (await h.calls()).at(-1) as { tools?: { name: string }[] } | undefined;
+    const offered = (request?.tools ?? []).map((t) => t.name);
+    for (const name of ['web_fetch', 'render_block', 'request_secret'])
+      expect(offered).toContain(name);
+    expect(offered).not.toContain('web_search');
+  });
+});
+
+describe('ledger estimates of a cut stream (L21 §5.8)', { timeout: 30_000 }, () => {
+  it('L21 AC 8: a stream stopped before it reported usage writes an estimated row from what it streamed', async () => {
+    const h = await open(
+      {
+        turns: [
+          {
+            stream: [
+              { text: 'A partial answer that is long enough to count several tokens. ' },
+              { text: 'never sent', delayMs: 600_000 },
+            ],
+          },
+        ],
+      },
+      'ask',
+    );
+    // Watch the live stream for the first text delta, then stop: the call is cut mid-stream.
+    const ac = new AbortController();
+    const stream = await h.client.sessions.events(
+      { conversationId: h.dm.id },
+      { signal: ac.signal },
+    );
+    let deltas = 0;
+    const reading = (async () => {
+      try {
+        for await (const item of stream) if (item.kind === 'delta') deltas += 1;
+      } catch {
+        // aborted
+      }
+    })();
+    const runId = await h.send('answer slowly');
+    // Deltas are coalesced on the Core clock (16 ms frames): move it a frame per poll.
+    await expect
+      .poll(() => {
+        h.clock.advance(20);
+        return deltas;
+      }, POLL)
+      .toBeGreaterThan(0);
+    ac.abort();
+    await reading;
+    await h.client.runs.stop({ runId });
+    await expect.poll(() => h.status(runId), POLL).toBe('cancelled');
+    const row = () =>
+      h.core.db.conn
+        .prepare(
+          'select status, estimated, estimate_reason, output_tokens from usage_events where run_id = ?',
+        )
+        .get(runId) as
+        | {
+            status: string;
+            estimated: number;
+            estimate_reason: string | null;
+            output_tokens: number;
+          }
+        | undefined;
+    await expect.poll(() => row()?.status, POLL).toBe('aborted');
+    expect(row()).toMatchObject({ estimated: 1, estimate_reason: 'aborted' });
+    expect(row()?.output_tokens).toBeGreaterThan(0);
+  });
+});
+
+describe('the conversation title (L04 §5.8, R97)', { timeout: 30_000 }, () => {
+  it('L06 AC 73 (local half): a local-model agent`s channel is titled without any other connection', async () => {
+    const h = await open(
+      {
+        strict: false,
+        turns: [
+          turn([{ text: 'Sure, here is the forecast.' }], { lastUserIncludes: 'forecast' }),
+          turn([{ text: 'Weather forecast chat' }]),
+        ],
+      },
+      'ask',
+    );
+    // Channels arrive with L19 (M7); the title rule skips DMs, so the test turns the DM into one.
+    const channel = h.dm;
+    h.core.db.write((tx) =>
+      tx.conn
+        .prepare("update conversations set kind = 'channel', title_source = 'derived' where id = ?")
+        .run(channel.id),
+    );
+    const sent = await h.client.sessions.send({
+      conversationId: channel.id,
+      text: 'what is the forecast for tomorrow?',
+      uploadIds: [],
+      delivery: 'queue',
+    });
+    await expect.poll(() => h.status(sent.value.runId), POLL).toBe('completed');
+    const titleSource = () =>
+      h.core.db.conn
+        .prepare('select title_source from conversations where id = ?')
+        .pluck()
+        .get(channel.id);
+    await expect.poll(titleSource, POLL).toBe('auto');
+    // Every model call of this conversation, the title's included, went to the agent's own
+    // local connection: a local-model agent never reaches a cloud model for a role call.
+    const providers = h.core.db.conn
+      .prepare('select distinct provider_id from usage_events where conversation_id = ?')
+      .pluck()
+      .all(channel.id);
+    expect(providers).toEqual([h.model.providerId]);
+  });
+});
+
+describe('calibration from reported usage (L07 §5.3)', { timeout: 30_000 }, () => {
+  it('L07 AC 6 end to end: each reported call moves the ratio by the EMA rule, within 0.5–2.0', async () => {
+    const h = await open(
+      {
+        turns: [
+          { stream: [{ text: 'one' }], usage: { input: 3_000_000, output: 1 } },
+          { stream: [{ text: 'two' }], usage: { input: 1, output: 1 } },
+        ],
+      },
+      'ask',
+    );
+    const slug = h.core.db.conn
+      .prepare('select slug from models where id = ?')
+      .pluck()
+      .get(h.model.modelId) as string;
+    const ratio = () =>
+      h.core.db.conn
+        .prepare('select ratio, samples from token_calibration where model_slug = ?')
+        .get(slug) as { ratio: number; samples: number } | undefined;
+    const before = ratio();
+    const first = await h.send('first');
+    await expect.poll(() => h.status(first), POLL).toBe('completed');
+    const high = ratio();
+    expect(high?.samples).toBe((before?.samples ?? 0) + 1);
+    // A report far above the estimate raises the ratio, capped at 2.0.
+    expect(high?.ratio).toBeGreaterThan(before?.ratio ?? 1);
+    expect(high?.ratio).toBeLessThanOrEqual(2);
+    const second = await h.send('second');
+    await expect.poll(() => h.status(second), POLL).toBe('completed');
+    const low = ratio();
+    expect(low?.samples).toBe((high?.samples ?? 0) + 1);
+    expect(low?.ratio).toBeLessThan(high?.ratio ?? 0);
+    expect(low?.ratio).toBeGreaterThanOrEqual(0.5);
+  });
+});
+
+describe(
+  'four concurrent streams (L06 §5.15, AC 32 as a bounded benchmark)',
+  { timeout: 60_000 },
+  () => {
+    it('L06 AC 32: 4 streams on the fake clock — p95 token-to-frame ≤ 80 ms on the fake clock, no frame amplification, text intact', async () => {
+      const TOKEN_MS = 20; // 50 tokens/s per stream
+      const TOKENS = 60;
+      const token = (n: number, i: number) => `s${n.toString()}t${String(i).padStart(2, '0')} `;
+      const text = (n: number) => Array.from({ length: TOKENS }, (_, i) => token(n, i)).join('');
+      const h = await open(
+        {
+          turns: [0, 1, 2, 3].map((n) => ({
+            when: { lastUserIncludes: `stream ${n.toString()}` },
+            stream: [{ text: text(n), chunkSize: token(n, 0).length, tokensPerSecond: 50 }],
+            usage: { input: 10, output: TOKENS },
+          })),
+        },
+        'ask',
+      );
+      const { client } = await core();
+      const subs: { conversationId: string; frames: { at: number; text: string }[] }[] = [];
+      const ac = new AbortController();
+      const readers: Promise<void>[] = [];
+      const runs: string[] = [];
+      for (const n of [0, 1, 2, 3]) {
+        const agent = (await client.agents.create({ form: form_(h.model, 'ask') })).value;
+        const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
+        const sub = { conversationId: dm.id, frames: [] as { at: number; text: string }[] };
+        subs.push(sub);
+        const stream = await client.sessions.events(
+          { conversationId: dm.id },
+          { signal: ac.signal },
+        );
+        readers.push(
+          (async () => {
+            try {
+              for await (const item of stream)
+                if (item.kind === 'delta') sub.frames.push({ at: h.clock.now(), text: item.text });
+            } catch {
+              // aborted
+            }
+          })(),
+        );
+        const sent = await client.sessions.send({
+          conversationId: dm.id,
+          text: `stream ${n.toString()}`,
+          uploadIds: [],
+          delivery: 'queue',
+        });
+        runs.push(sent.value.runId);
+      }
+      const start = h.clock.now();
+      const done = () => runs.every((id) => h.status(id) === 'completed');
+      await expect
+        .poll(
+          () => {
+            h.clock.advance(4);
+            return done();
+          },
+          { timeout: 50_000, interval: 2 },
+        )
+        .toBe(true);
+      ac.abort();
+      await Promise.all(readers);
+      const latencies: number[] = [];
+      subs.forEach((sub, n) => {
+        expect(sub.frames.map((f) => f.text).join('')).toBe(text(n));
+        // Frame budget: deltas are merged within the 16 ms window (an event flushes them early),
+        // so a stream never gets more frames than it streamed tokens.
+        expect(sub.frames.length).toBeLessThanOrEqual(TOKENS);
+        // Token-to-frame latency: token i is due at its stream's start + (i + 1) × 20 ms.
+        let seen = 0;
+        for (const frame of sub.frames) {
+          const tokens = frame.text.split(' ').filter((w) => w !== '').length;
+          for (let k = 0; k < tokens; k += 1) {
+            latencies.push(frame.at - (start + (seen + 1) * TOKEN_MS));
+            seen += 1;
+          }
+        }
+      });
+      latencies.sort((a, b) => a - b);
+      const p95 = latencies[Math.floor(latencies.length * 0.95)] ?? Infinity;
+      expect(latencies.length).toBe(4 * TOKENS);
+      expect(p95).toBeLessThanOrEqual(80);
+    });
+  },
+);

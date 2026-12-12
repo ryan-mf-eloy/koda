@@ -1126,7 +1126,10 @@ are refused (`guardrail.unsandboxed_ack_required`).
   lifecycle of §5.8.2 item 5 and §5.8.3: from a device it is `pending_confirmation` and lets only
   this run connect; never offered in unattended runs, nor in tainted runs for a `write-capable`
   host), Deny. No approval answer writes `egress_hosts`; only `guardrails.addEgressHost`
-  (local-only) does.
+  (local-only) does. A native run raises its `egress` approvals (one per host per run) when the
+  step's tool calls have ended, moves to `waiting_approval` and waits for the answers before the
+  next model call; Allow once is the answered approval itself, which the proxy's policy reads for
+  that run and host (M3 N2).
 - **Local commands.** The proxy listens on one loopback port; each process group gets its own
   listener identity with a 128-bit random token, given only in that command's proxy variables
   (`HTTP_PROXY`, `HTTPS_PROXY` in both letter cases, `ALL_PROXY` as `socks5h://`, each with

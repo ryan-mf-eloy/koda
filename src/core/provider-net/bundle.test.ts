@@ -55,6 +55,18 @@ describe('no fake model in production code (L28 §5.2)', () => {
     }
   });
 
+  it('L28 AC 12: every use of the scripted player (R125) is behind __KODA_TEST_HOOKS__', async () => {
+    for (const name of ['sdk.ts', 'index.ts', '../api/compose/provider-net.ts']) {
+      const text = await readFile(resolve(import.meta.dirname, name), 'utf8');
+      const uses = text
+        .split('\n')
+        .filter((line) => /\b(deps\.scripted|createScriptedModels\()/.test(line));
+      expect(uses.length, name).toBeGreaterThan(0);
+      for (const line of uses)
+        expect(line, `${name}: ${line.trim()}`).toContain('__KODA_TEST_HOOKS__');
+    }
+  });
+
   it('reads KODA_TEST_PROVIDER_BASE only in test builds', async () => {
     const text = await readFile(resolve(import.meta.dirname, 'index.ts'), 'utf8');
     const gate = /function testBaseOf[\s\S]*?\n}/.exec(text)?.[0] ?? '';

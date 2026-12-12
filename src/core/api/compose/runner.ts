@@ -17,7 +17,12 @@ import { assemblerPortsOf, resultCache } from './runner-context';
 import { titlesOf } from './runner-title';
 import { cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
 import { machineDenylist } from './guardrails';
-import type { Kernel } from './types';
+import { shellLineClasses } from './runner-classes';
+import { egressCollector } from './runner-egress';
+import { webTools } from './runner-web';
+import { sessionLogSink } from './m3-wiring';
+import type { Workspace } from '../../workspace';
+import type { FakeModelHost, Kernel } from './types';
 import type { FakeModelFacade } from '../routes/recovery';
 import { coreFaults } from './recovery';
 
@@ -106,7 +111,14 @@ export function buildRunner(
     transitions: engineRuns.transitions,
     approvals: m3.safety.approvals,
     decide: (input) => policy.guardrails.decide(input),
-    unknown: () => pipeline(),
+    unknown: () => ({
+      resolveUnknown: (stepId, answer) => pipeline().resolveUnknown(stepId, answer),
+      async runAgain(call, signal) {
+        const outcome = await pipeline().runAgain(call, signal);
+        results.set(call.stepId, outcome.modelResult);
+        return outcome;
+      },
+    }),
     logger: k.logger,
   });
   const agentRow = k.db.conn.prepare(
@@ -117,6 +129,9 @@ export function buildRunner(
        join conversations c on c.id = r.conversation_id join agents a on a.id = r.agent_id
       where r.id = ?`,
   );
+  const agentOfRun = k.db.conn.prepare('select agent_id from runs where id = ?').pluck();
+  const sessionOfRun = k.db.conn.prepare('select session_id from runs where id = ?').pluck();
+  const egressAsks = egressCollector();
   const ports: RunnerPorts = {
     runtime,
     assembler,
@@ -142,7 +157,10 @@ export function buildRunner(
         });
         if (verdict.kind === 'approval')
           return { kind: 'ask', details: { rows: [], external: false, global: false } };
-        return verdict.kind === 'hold' ? { kind: 'hold' } : { kind: 'ok' };
+        if (verdict.kind === 'hold') return { kind: 'hold' };
+        return verdict.clamped
+          ? { kind: 'ok', maxOutputTokens: verdict.maxOutputTokens }
+          : { kind: 'ok' };
       },
     },
     approvals: {
@@ -159,6 +177,39 @@ export function buildRunner(
           },
           tx,
         ),
+      raiseEgress: ({ runId, request, messageId }, tx) => {
+        const agentId = agentOfRun.get(runId) as string | undefined;
+        const sessionId = sessionOfRun.get(runId) as string | undefined;
+        const tainted = sessionId !== undefined && policy.taint.state(sessionId) === 'tainted';
+        // §5.11: never offered in a tainted run for a write-capable host (A drops it unattended).
+        const always = !(tainted && request.hostClass === 'write-capable');
+        return m3.safety.approvals.raise(
+          {
+            kind: 'egress',
+            runId,
+            stepId: null,
+            details: {
+              rows: [{ labelKey: 'guardrails.detail.target', value: request.host }],
+              external: false,
+              global: false,
+            },
+            options: always ? ['allow-once', 'always-allow', 'deny'] : ['allow-once', 'deny'],
+            reasonCodes: [],
+            target: request.host,
+            alwaysOffered: always,
+            proposedRule:
+              agentId === undefined
+                ? null
+                : {
+                    agentId: agentId as `agt_${string}`,
+                    effect: 'allow',
+                    matcher: { kind: 'host', host: request.host },
+                  },
+            messageId,
+          },
+          tx,
+        );
+      },
       supersede: (runId, tx) => m3.safety.approvals.supersede(runId, tx),
       cancelInputs: (runId, tx) => void m3.toolInputs.inputs.cancelForRun(runId, tx),
     },
@@ -175,6 +226,7 @@ export function buildRunner(
       },
     },
     context: {
+      streamed: (stepId, text) => deps.context.accounting.noteStreamed(stepId, text),
       reported(input) {
         const model = directory().model(input.modelId);
         if (!model) return;
@@ -212,7 +264,11 @@ export function buildRunner(
       policy: deps.modelPolicy.policy,
       killSwitch: m3.safety.killSwitch,
     }),
-    retries: { takeGrants: (runId) => callApprovals.takeGrants(runId) },
+    retries: {
+      takeGrants: (runId) => callApprovals.takeGrants(runId),
+      settled: (runId) => callApprovals.settled(runId),
+    },
+    egress: { take: (runId) => egressAsks.take(runId) },
   };
   const driver = createRunDriver({
     ctx,
@@ -225,8 +281,7 @@ export function buildRunner(
     log: driver.toolLog,
     guardrails: {
       decide: (input) => callApprovals.decide(input),
-      // G has no shell-line classifier port yet: every line is `execute` (asks, never widens).
-      shellClasses: () => ['execute'],
+      shellClasses: shellLineClasses,
     },
     approvals: callApprovals.tool,
     taint: {
@@ -235,15 +290,33 @@ export function buildRunner(
       fileTainted: (realPath, sha256) => policy.taint.fileMarked(realPath, null, sha256),
     },
     killSwitch: m3.safety.killSwitch,
-    scopes: toolScopesOf(k, { m3, denylist: machineDenylist(k) }),
+    scopes: toolScopesOf(k, {
+      m3,
+      denylist: machineDenylist(k),
+      checkpoints: { store: engineRuns.checkpoints, storage: deps.storage },
+    }),
     // Test builds read `KODA_FAULTS` (crash injection for recovery tests, package V).
     faults: coreFaults(),
     random: cryptoRandom,
+  });
+  const workspaces = new Map<string, Workspace>();
+  const web = webTools(k, {
+    secrets: deps.secrets,
+    storage: deps.storage,
+    events: sessionLogSink({ set: () => undefined, get: () => engineRuns, isSet: () => true }),
+    spawner: m3.streamingSpawner,
+    sandbox: m3.procs.sandbox.status(),
+    workspaces,
   });
   registerUiTools(k, {
     m3,
     tools: m3.tools,
     policy,
+    workspaces,
+    // R109: provider-native search only, and the native runtime declares no provider search tool
+    // yet, so `web_search` is never exposed (it never fails at call time either).
+    webSearch: () => false,
+    extra: (adapt) => web.specs(adapt),
     engineRuns: { set: () => undefined, get: () => engineRuns, isSet: () => true },
     ui: {
       messageOf: (runId) => driver.messageOf(runId),
@@ -255,41 +328,8 @@ export function buildRunner(
   // A's late hooks (`buildM3`): the call side, in-flight work and egress approvals.
   m3.runner.calls.set(callApprovals.calls);
   m3.runner.abortAll.set(() => driver.abortAll('kill'));
-  m3.runner.egress.set({
-    raise(input) {
-      const stepId =
-        input.stepId ??
-        (k.db.conn
-          .prepare(
-            "select id from steps where run_id = ? and kind = 'tool' and status = 'running' order by ord desc limit 1",
-          )
-          .pluck()
-          .get(input.runId) as string | undefined) ??
-        null;
-      try {
-        k.db.write((tx) =>
-          m3.safety.approvals.raise(
-            {
-              kind: 'egress',
-              runId: input.runId,
-              stepId,
-              details: {
-                rows: [{ labelKey: 'guardrails.detail.target', value: input.host }],
-                external: false,
-                global: false,
-              },
-              options: [],
-              reasonCodes: [],
-              target: input.host,
-            },
-            tx,
-          ),
-        );
-      } catch (error) {
-        k.logger.warn('egress approval not raised', { error });
-      }
-    },
-  });
+  // P's blocked connections: asked about after the step's calls (L09 §5.11, `askEgress`).
+  m3.runner.egress.set({ raise: (input) => egressAsks.add(input.runId, input) });
   engineRuns.attachDriver(driver);
   return {
     runtimes: createRuntimeRegistry(runtime),
@@ -299,16 +339,14 @@ export function buildRunner(
     quit: () => driver.quit(),
     close() {
       driver.close();
+      web.guarded.close();
       runtime.dispose();
     },
   };
 }
 
 /** `test.fakeModel.*` (L28 §5.6) over the host's fake model; the script is the host's to parse. */
-export function fakeModelFacade(
-  feed: { head(): number },
-  host: NonNullable<Kernel['ports']['fakeModel']>,
-): FakeModelFacade {
+export function fakeModelFacade(feed: { head(): number }, host: FakeModelHost): FakeModelFacade {
   return {
     load: (connectionId, script) => ({
       value: host.load(connectionId, script),

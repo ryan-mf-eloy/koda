@@ -127,6 +127,37 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     return true;
   }
 
+  /**
+   * L09 §5.11: after a step's calls, one `egress` approval per host the run's commands were
+   * refused; the run waits for the answers (allow lets the run reach the host from then on).
+   */
+  async function askEgress(st: Driving, run: RunFacts): Promise<boolean> {
+    const requests = ports.egress?.take(run.runId) ?? [];
+    if (requests.length === 0 || statusOf(run.runId) !== 'running') return true;
+    ctx.db.write((tx) => {
+      for (const request of requests) {
+        ports.approvals.raiseEgress({ runId: run.runId, request, messageId: st.messageId }, tx);
+      }
+      transitions.apply(run.runId, 'approval_requested', 'system', {}, tx);
+    });
+    ports.limits.leaveRunning(run.runId);
+    const state = await watch.settled(run.runId, st.ctl.signal);
+    if (state !== 'running') return false;
+    ports.limits.enterRunning(run.runId);
+    return true;
+  }
+
+  /** The run left `running` during its calls (row 6a): wait for the answer; true to go on. */
+  async function awaitAnswers(st: Driving, run: RunFacts): Promise<boolean> {
+    if (statusOf(run.runId) !== 'waiting_approval') return true;
+    ports.limits.leaveRunning(run.runId);
+    const state = await watch.settled(run.runId, st.ctl.signal);
+    if (state !== 'running') return false;
+    await ports.retries?.settled?.(run.runId);
+    ports.limits.enterRunning(run.runId);
+    return true;
+  }
+
   /** A's limits before a step: true to go on (the run may have waited on a `limit` approval). */
   async function limitsAllow(st: Driving, run: RunFacts, verdict: LimitVerdict) {
     if (verdict.kind === 'ok' || verdict.kind === 'repeated_call') return true;
@@ -188,7 +219,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         signal: AbortSignal.any([st.ctl.signal, stepCtl.signal]),
         gate: async (estimate) => {
           const verdict = ports.budgets.check({ ...run, ...estimate });
-          if (verdict.kind === 'ok') return true;
+          if (verdict.kind === 'ok') return verdict.maxOutputTokens ?? true;
           if (verdict.kind === 'hold') {
             transitions.apply(run.runId, 'budget_hold', 'system');
             return false;
@@ -217,6 +248,18 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         if (verdict.kind === 'loop_detected') {
           throw new KodaError('limit.reached', { params: { limit: 'loop_detected' } });
         }
+      }
+      // Row 6a: a call became `unknown` (its `outcome_unknown` approval is pending). The run
+      // waits here; an answer resumes it (row 9) once a `run_again` has run.
+      if (!(await awaitAnswers(st, run))) {
+        if (st.ctl.signal.aborted) return;
+        finishMessage(st, statusOf(run.runId) === 'cancelled' ? 'stopped' : 'complete');
+        return;
+      }
+      if (!(await askEgress(st, run))) {
+        if (st.ctl.signal.aborted) return;
+        finishMessage(st, statusOf(run.runId) === 'cancelled' ? 'stopped' : 'complete');
+        return;
       }
     }
   }

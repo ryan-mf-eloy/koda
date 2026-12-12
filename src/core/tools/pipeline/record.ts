@@ -89,6 +89,12 @@ export function recordDecision(
         details: decision.details ?? { rows: [], external: false, global: false },
         options: always ? ['allow-once', 'always-allow', 'deny'] : ['allow-once', 'deny'],
         reasonCodes,
+        toolName: prepared.spec.name,
+        classes: prepared.classes,
+        target: prepared.target,
+        // G decides whether "Always allow" is offered and which rule it creates (§5.2, §5.8.2).
+        alwaysOffered: always && (decision.alwaysOffered ?? false),
+        proposedRule: decision.proposedRule ?? null,
       },
       tx,
     ).approvalId;

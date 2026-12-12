@@ -251,6 +251,22 @@ export const SessionDeltaItemSchema = z.object({
   afterSeq: Count,
 });
 
+/**
+ * L08 §3.4 `tool.output`: live output of a running tool call (a shell's merged output), already
+ * passed through the streaming redactor and coalesced (50 ms). Ephemeral, never persisted (L06
+ * §3.4); `offset` counts the characters of the call's output sent before this item, so a client
+ * appends in order and drops what it already has. The final result comes with `tool.finished`.
+ * Added in 0.4.0 (additive; M3 N2).
+ */
+export const SessionToolOutputItemSchema = z.object({
+  kind: z.literal('tool.output'),
+  sessionId: SessionIdSchema,
+  runId: RunIdSchema,
+  stepId: StepIdSchema,
+  offset: Count,
+  text: z.string().max(65_536),
+});
+
 /** The live state a (re)subscriber starts from (L06 §5.2): open runs and streaming text. */
 export const LiveSnapshotItemSchema = z.object({
   kind: z.literal('live.snapshot'),
@@ -274,6 +290,7 @@ export const SessionSwitchedItemSchema = z.object({
 export const SessionStreamItemSchema = z.discriminatedUnion('kind', [
   SessionEventItemSchema,
   SessionDeltaItemSchema,
+  SessionToolOutputItemSchema,
   LiveSnapshotItemSchema,
   SessionSwitchedItemSchema,
   z.object({ kind: z.literal('lagged'), resumeAfter: SessionCursorSchema }),
@@ -292,4 +309,5 @@ export type SessionEventUpcasterTable = Partial<
 
 export type SessionEventItem = z.infer<typeof SessionEventItemSchema>;
 export type SessionDeltaItem = z.infer<typeof SessionDeltaItemSchema>;
+export type SessionToolOutputItem = z.infer<typeof SessionToolOutputItemSchema>;
 export type SessionStreamItem = z.infer<typeof SessionStreamItemSchema>;

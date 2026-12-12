@@ -3,7 +3,9 @@ import { open } from 'node:fs/promises';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import {
+  FIXTURE_TOOL_DATA,
   createToolsModule,
+  specFromFixture,
   type ToolBlobs,
   type ToolCoveredWrites,
   type ToolsModule,
@@ -35,6 +37,10 @@ export function createTools(
     env: process.env,
     platform: process.platform,
     shellPath: existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh',
+    // Test builds only (M3 breakdown §2.6): a fixture tool of every risk class for scripted runs.
+    extraSpecs: __KODA_TEST_HOOKS__
+      ? FIXTURE_TOOL_DATA.map((tool) => specFromFixture(tool, (code) => process.exit(code)))
+      : [],
   });
   // Boot runs its synchronous part now (definitions upserted, jobs of a previous Core marked lost)
   // so the first `tools.list` already answers; the trash purge finishes in the background.
