@@ -11,7 +11,7 @@ export const PRODUCTION_CSP = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  "img-src 'self' data: blob: koda-img:",
   "media-src 'self' data: blob:",
   "font-src 'self' data:",
   "connect-src 'self'",
@@ -26,7 +26,7 @@ export const DEV_CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
+  "img-src 'self' data: blob: koda-img:",
   "media-src 'self' data: blob:",
   "font-src 'self' data:",
   "connect-src 'self' ws://localhost:* http://localhost:*",
@@ -37,6 +37,7 @@ export const DEV_CSP = [
 export function registerAppScheme(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
+    { scheme: IMAGE_SCHEME, privileges: { standard: true, secure: true } },
   ]);
 }
 
@@ -69,5 +70,66 @@ export function applyDevCsp(devServerUrl: string): void {
     callback({
       responseHeaders: { ...details.responseHeaders, 'Content-Security-Policy': [DEV_CSP] },
     });
+  });
+}
+
+/** Remote images through the Core (L03 §5.8): `koda-img://proxy/<base64url(url)>[?t=<token>]`. */
+export const IMAGE_SCHEME = 'koda-img';
+
+export type FetchImage = (params: { url: string; token?: string }) => Promise<unknown>;
+
+/**
+ * Parses a `koda-img` request: host `proxy`, one path segment that is the base64url of an
+ * absolute URL, an optional `t` token. Anything else is `null` (404).
+ */
+export function parseImageRequest(raw: string): { url: string; token?: string } | null {
+  let request: URL;
+  try {
+    request = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (request.protocol !== `${IMAGE_SCHEME}:` || request.host !== 'proxy') return null;
+  const segment = request.pathname.replace(/^\//, '');
+  if (segment === '' || segment.includes('/') || !/^[A-Za-z0-9_-]+$/.test(segment)) return null;
+  const url = Buffer.from(segment, 'base64url').toString('utf8');
+  if (url.length === 0 || url.length > 2_048) return null;
+  const token = request.searchParams.get('t');
+  return token ? { url, token } : { url };
+}
+
+/**
+ * The answer to a parsed request from the Core's `media.fetchImage` result: the image with
+ * `nosniff` and no caching by the renderer beyond the session; a blocked URL is 403 with the host
+ * in `X-Koda-Blocked-Host` (the placeholder names it); anything else 502.
+ */
+export function imageResponse(result: unknown): Response {
+  const r = result as { status?: unknown; contentType?: unknown; data?: unknown; host?: unknown };
+  if (r.status === 'ok' && typeof r.contentType === 'string' && typeof r.data === 'string') {
+    return new Response(Buffer.from(r.data, 'base64'), {
+      status: 200,
+      headers: {
+        'Content-Type': r.contentType,
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'private, max-age=600',
+      },
+    });
+  }
+  if (r.status === 'blocked' && typeof r.host === 'string') {
+    return new Response(null, { status: 403, headers: { 'X-Koda-Blocked-Host': r.host } });
+  }
+  return new Response(null, { status: 502 });
+}
+
+/** Serves `koda-img:` by asking the Core; main never fetches a remote URL itself. */
+export function serveImages(fetchImage: FetchImage): void {
+  protocol.handle(IMAGE_SCHEME, async (request) => {
+    const parsed = parseImageRequest(request.url);
+    if (!parsed) return new Response(null, { status: 404 });
+    try {
+      return imageResponse(await fetchImage(parsed));
+    } catch {
+      return new Response(null, { status: 502 });
+    }
   });
 }

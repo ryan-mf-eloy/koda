@@ -90,6 +90,11 @@ export class CoreSupervisor {
     this.machine.restart();
   }
 
+  /** A main → Core module call (`media.fetchImage` for `koda-img`, L03 §5.8). */
+  callCore(method: 'media.fetchImage', params: unknown, timeoutMs: number): Promise<unknown> {
+    return this.machine.callCore(method, params, timeoutMs);
+  }
+
   retry(): void {
     this.machine.retry();
   }

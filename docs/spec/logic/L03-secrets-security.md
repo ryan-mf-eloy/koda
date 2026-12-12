@@ -742,7 +742,11 @@ the expected origin for the build: `app://koda` when packaged, the dev-server or
   click. `koda-img` fetches go through the SSRF guard (§5.11). A redirect from an allow-listed URL
   is followed only when the next hop also matches `media_allowlist`; any other hop ends as the
   placeholder naming the new host (storage-secrets #8). A `media.allowOnce` token covers the
-  redirects of its one URL.
+  redirects of its one URL. Tokens live in the Core's memory; the first fetch that reaches the
+  network uses the token up, and for the rest of its 10 minutes the token serves that URL from the
+  `cache/img` copy only (a re-render does not ask again). Main answers `koda-img` with the image
+  (`nosniff`), `403` with `X-Koda-Blocked-Host: <host>` for a URL the Core will not fetch, and
+  `502` for a failure; it never fetches a remote URL itself (R129).
 - **Agent-rendered blocks** (core#14): blocks an agent produces with `render_block` (L08 §5.11),
   and any card or link block from a tool, resolve remote resources (link previews, `og:image`,
   favicons, images) at tool time only for hosts in `media_allowlist`; for any other host the Core

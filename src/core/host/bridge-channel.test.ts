@@ -101,6 +101,34 @@ describe('host channel', () => {
     });
   });
 
+  it('L03 §5.8: answers media.fetchImage from the Core media module (a host off the list is blocked)', async () => {
+    const { core, channel, server, sent } = setup();
+    channel.ready(core, server, 1);
+    channel.handle(
+      {
+        type: 'call',
+        id: 9,
+        method: 'media.fetchImage',
+        params: { url: 'https://evil.example/a.png' },
+      },
+      [],
+    );
+    await flush();
+    expect(sent.at(-1)).toEqual({
+      type: 'reply',
+      id: 9,
+      ok: true,
+      result: { status: 'blocked', host: 'evil.example' },
+    });
+    channel.handle(
+      { type: 'call', id: 10, method: 'media.fetchImage', params: { url: 42 } as never },
+      [],
+    );
+    await flush();
+    // A malformed call is dropped at the boundary (the bridge schema), never answered.
+    expect(sent.some((m) => m.type === 'reply' && m.id === 10)).toBe(false);
+  });
+
   it('serves attached client ports and detaches them', () => {
     const { core, channel, server, attached, detached } = setup();
     channel.ready(core, server, 1);

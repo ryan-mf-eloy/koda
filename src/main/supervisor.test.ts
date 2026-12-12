@@ -386,4 +386,26 @@ describe('failed dialog (L01 §6)', () => {
       expect(failedChoices(code)).toEqual(['open-logs', 'quit']);
     }
   });
+
+  it('L03 §5.8: callCore answers by id; pings stay pongs; a Core exit rejects what is pending', async () => {
+    const t = setup();
+    t.supervisor.start();
+    const child = t.cores.last();
+    child.send(READY);
+    await expect(setup().supervisor.callCore('media.fetchImage', {}, 1_000)).rejects.toThrow(
+      'core.unavailable',
+    );
+    const asked = t.supervisor.callCore('media.fetchImage', { url: 'https://x/a.png' }, 10_000);
+    const call = child.posted.map((p) => p.message).find((m) => m.type === 'call');
+    if (call?.type !== 'call') throw new Error('no call posted');
+    expect(call).toMatchObject({ method: 'media.fetchImage', params: { url: 'https://x/a.png' } });
+    child.send({ type: 'reply', id: call.id, ok: true, result: { status: 'blocked', host: 'x' } });
+    await expect(asked).resolves.toEqual({ status: 'blocked', host: 'x' });
+    const failing = t.supervisor.callCore('media.fetchImage', { url: 'https://x/b.png' }, 10_000);
+    const timedOut = t.supervisor.callCore('media.fetchImage', { url: 'https://x/c.png' }, 50);
+    t.clock.advance(50);
+    await expect(timedOut).rejects.toThrow('core.host_timeout');
+    child.exit(1);
+    await expect(failing).rejects.toThrow('core.unavailable');
+  });
 });

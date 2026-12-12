@@ -1,0 +1,59 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { KodaClient } from '@koda/contracts/rpc';
+import { LEGS, type ContractBackend } from './transport';
+
+/**
+ * `media.allowOnce` / `media.addHost` (L03 §3, click-to-load remote images) on both legs: a token
+ * for an `http(s)` URL, `net.blocked_scheme` for any other scheme, a host-wide row for a host
+ * name and `rpc.invalid_input` for anything else.
+ */
+
+async function codeOf(call: Promise<unknown>): Promise<string> {
+  try {
+    await call;
+  } catch (error) {
+    return (error as { code?: string }).code ?? 'unknown';
+  }
+  return 'ok';
+}
+
+for (const leg of LEGS) {
+  describe.skipIf(!leg.enabled)(`media on the ${leg.name} Core (L03 §3)`, () => {
+    let backend: ContractBackend | undefined;
+    const ready = (): ContractBackend => {
+      if (!backend) throw new Error(`the ${leg.name} backend did not start`);
+      return backend;
+    };
+    const client = (): KodaClient => ready().client;
+
+    beforeAll(async () => {
+      backend = await leg.factory('empty');
+    }, 30_000);
+    afterAll(async () => {
+      await backend?.close();
+      backend = undefined;
+    });
+
+    it('media.allowOnce gives a token for an http(s) URL and refuses other schemes', async (ctx) => {
+      if (!ready().inScope('media.allowOnce')) ctx.skip();
+      const { token } = await client().media.allowOnce({ url: 'https://img.example/cat.png' });
+      expect(token.length).toBeGreaterThanOrEqual(16);
+      expect(await codeOf(client().media.allowOnce({ url: 'javascript:alert(1)' }))).toBe(
+        'net.blocked_scheme',
+      );
+      expect(await codeOf(client().media.allowOnce({ url: 'file:///etc/passwd' }))).toBe(
+        'net.blocked_scheme',
+      );
+    });
+
+    it('media.addHost adds a host and refuses what is not a host name', async (ctx) => {
+      if (!ready().inScope('media.addHost')) ctx.skip();
+      const added = await client().media.addHost({ host: 'img.example' });
+      expect(added.value).toEqual({ ok: true });
+      expect(added.changeSeq).toBeGreaterThan(0);
+      expect(await codeOf(client().media.addHost({ host: 'https://x.example/path' }))).toBe(
+        'rpc.invalid_input',
+      );
+    });
+  });
+}

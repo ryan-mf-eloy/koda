@@ -20,6 +20,9 @@ import {
 
 export * from './supervisor-ports';
 
+/** Ids of main → Core calls other than `ping` start here; pings count up from 1. */
+const CALL_ID_BASE = 2 ** 40;
+
 /**
  * The supervisor state machine of L01 §4.1, free of Electron so it runs on a fake clock and a fake
  * Core. It owns the crash history, the start timer (restarted by `boot.progress`), ping/pong, the
@@ -38,6 +41,12 @@ export class Supervisor<P> {
   private pinger: Pinger | undefined;
   private stopping: { promise: Promise<void>; resolve: () => void } | undefined;
   private readonly broker: PortBroker<P>;
+  /** Main → Core calls other than `ping`, by id (ids from `CALL_ID_BASE`, apart from pings). */
+  private readonly calls = new Map<
+    number,
+    { resolve: (result: unknown) => void; reject: (error: KodaErrorData) => void; cancel(): void }
+  >();
+  private nextCallId = CALL_ID_BASE;
 
   constructor(private readonly deps: SupervisorDeps<P>) {
     this.history = new CrashHistory(deps.clock);
@@ -50,6 +59,30 @@ export class Supervisor<P> {
 
   get serving(): boolean {
     return this.state === 'running' || this.state === 'safe-running';
+  }
+
+  /**
+   * A main → Core call answered by a module (`media.fetchImage` for `koda-img`, L03 §5.8). Fails
+   * `core.unavailable` while no Core serves, `core.host_timeout` after the call's limit.
+   */
+  callCore(method: 'media.fetchImage', params: unknown, timeoutMs: number): Promise<unknown> {
+    const child = this.child;
+    if (!child || !this.serving) {
+      return Promise.reject(new Error('core.unavailable'));
+    }
+    const id = this.nextCallId++;
+    return new Promise((resolve, reject) => {
+      const cancel = this.deps.clock.setTimer(timeoutMs, () => {
+        this.calls.delete(id);
+        reject(new Error('core.host_timeout'));
+      });
+      this.calls.set(id, {
+        resolve,
+        reject: (error) => reject(new Error(error.code)),
+        cancel,
+      });
+      child.post({ type: 'call', id, method, params } as MainToCoreMessage);
+    });
   }
 
   start(): void {
@@ -145,10 +178,19 @@ export class Supervisor<P> {
         this.activity = message.activity;
         this.deps.onActivity?.(message.activity);
         return;
-      case 'reply':
-        // Only `ping` is called main → Core in M1: any reply is a pong.
-        this.pinger?.pong();
+      case 'reply': {
+        const pending = this.calls.get(message.id);
+        if (!pending) {
+          // Every other reply answers a `ping`: a pong.
+          this.pinger?.pong();
+          return;
+        }
+        this.calls.delete(message.id);
+        pending.cancel();
+        if (message.ok) pending.resolve(message.result);
+        else pending.reject(message.error);
         return;
+      }
       case 'call':
         void answerCall(child, message, this.deps.handleCall);
         return;
@@ -195,6 +237,11 @@ export class Supervisor<P> {
   private onExit(child: CoreChild<P>, code: number | null): void {
     if (child !== this.child) return;
     this.child = undefined;
+    for (const pending of this.calls.values()) {
+      pending.cancel();
+      pending.reject({ code: 'core.unavailable' } as KodaErrorData);
+    }
+    this.calls.clear();
     this.clearTimers();
     this.hideUpdating();
     this.deps.onSystemPort?.(undefined);

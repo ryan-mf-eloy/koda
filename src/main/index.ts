@@ -1,3 +1,4 @@
+import { MAIN_TO_CORE_CALLS } from '@koda/contracts/host-bridge';
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain, powerMonitor } from 'electron';
 import { CORE_PORT_REQUEST_CHANNEL, QUIT_REQUEST_CHANNEL } from '@koda/contracts/desktop-ipc';
@@ -5,7 +6,7 @@ import { CoreSupervisor } from './core-supervisor';
 import { askQuit, supervisorUi } from './dialogs';
 import { electronHost } from './electron-host';
 import { hardenSessions } from './hardening';
-import { applyDevCsp, registerAppScheme, serveRenderer } from './protocol';
+import { applyDevCsp, registerAppScheme, serveImages, serveRenderer } from './protocol';
 import { decideQuit, holdOsShutdown, type QuitTrigger } from './quit-gate';
 import { claimSingleInstance } from './single-instance';
 import { mainStrings, type MainStrings } from './strings';
@@ -104,6 +105,14 @@ if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(
     hardenSessions();
     if (devServerUrl) applyDevCsp(devServerUrl);
     else serveRenderer(join(import.meta.dirname, '../renderer'));
+    // L03 §5.8: remote images only through the Core's guarded fetch.
+    serveImages((params) =>
+      supervisor.callCore(
+        'media.fetchImage',
+        params,
+        MAIN_TO_CORE_CALLS['media.fetchImage'].timeoutMs,
+      ),
+    );
     supervisor.start();
     createMainWindow(devServerUrl);
     app.on('activate', () => {
