@@ -21,7 +21,16 @@ export interface EgressListener {
 
 export interface EgressProxy {
   /** One listener per process group, scoped to the run's allowed hosts. */
-  open(input: { runId: string; agentId: string; stepId?: string }): Promise<EgressListener>;
+  open(input: {
+    runId: string;
+    agentId: string;
+    stepId?: string;
+    /**
+     * P2: called once, synchronously, when the group's first connection is established (L08
+     * §5.5 shell taint, AC 24): a background job taints its session while it runs, not at exit.
+     */
+    onConnected?: () => void;
+  }): Promise<EgressListener>;
   /** P: the loopback port every listener shares (started on first use). */
   port(): Promise<number>;
   /** P: stops the server and refuses every listener. */
