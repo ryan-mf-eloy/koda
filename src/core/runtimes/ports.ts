@@ -44,7 +44,13 @@ export interface RuntimeTurn {
  * was written as (`steps.usage_event_id`, `step.finished`), and the counts as recorded.
  */
 export type NativeStepEvent =
-  RuntimeEvent | { type: 'usage.recorded'; usageEventId: string | null; usage: UsageCounts | null };
+  | RuntimeEvent
+  | { type: 'usage.recorded'; usageEventId: string | null; usage: UsageCounts | null }
+  /**
+   * The call failed or was cut: its ledger row (linked to the step, L21 AC 8) and when the
+   * provider said its window resets (epoch ms; L06 row 27 `hold_until`), before the error.
+   */
+  | { type: 'call.failed'; usageEventId: string | null; resetAt: number | null };
 
 export interface Runtime {
   kind: RuntimeKind;
@@ -117,7 +123,8 @@ export type ModelStepPart =
       usage: UsageCounts | null;
       costMicro: number | undefined;
       usageEventId: string | null;
-    };
+    }
+  | { type: 'failed'; usageEventId: string | null; retryAfterMs: number | null };
 
 /** provider-net's `createStepStream` (one `streamText` call, one ledger row). */
 export interface ModelSteps {

@@ -42,6 +42,14 @@ export interface CallApprovals {
   takeGrants(runId: string): ToolCallRequest[];
   /** Resolves once the run's `run_again` calls in flight have ended (row 19b, L06 §6.2). */
   settled(runId: string): Promise<void>;
+  /**
+   * Cuts the run's `run_again` executions (stop, kill switch, quit; L06 §5.5, row 19, L01 §5.5):
+   * they run under a controller of their run, never an orphan one (adv-m3 engine #10).
+   */
+  abort(runId: string, reason: 'stop' | 'kill' | 'quit'): void;
+  abortAll(reason: 'kill' | 'quit'): void;
+  /** Resolves once every `run_again` in flight has ended (the quit drain waits for it). */
+  drained(): Promise<void>;
 }
 
 const CALL_KINDS: ReadonlySet<string> = new Set(['tool', 'instructions.write', 'egress']);
@@ -76,6 +84,15 @@ export function createCallApprovals(deps: {
   const allowed = new Map<string, { toolName: string; argsDigest: string }>();
   /** `run_again` executions in flight, by run: the driver waits for them before the next step. */
   const runningAgain = new Map<string, Promise<void>>();
+  /** The controller each run's `run_again` executions run under. */
+  const againCtl = new Map<string, AbortController>();
+  const controllerOf = (runId: string) => {
+    const current = againCtl.get(runId);
+    if (current && !current.signal.aborted) return current;
+    const next = new AbortController();
+    againCtl.set(runId, next);
+    return next;
+  };
   const select = ctx.db.conn.prepare(
     `select step_id, run_id, session_id, agent_id, tool_name, provider_call_id, args_json,
        args_digest, classes, status, executor from tool_calls where step_id = ?`,
@@ -172,12 +189,15 @@ export function createCallApprovals(deps: {
               ? 'cancelled'
               : 'deny';
       if (!waiters.has(stepId) && outcome.kind === 'allow') {
-        // Row 13: Retry allowed a call nobody waits for any more; the next dispatch runs it.
+        // Row 13: Retry allowed a call nobody waits for any more; the next dispatch runs it. The
+        // grant exists only once the answer commits: a rolled-back answer grants nothing.
         const r = row(stepId);
         if (r) {
-          const set = grants.get(r.run_id) ?? new Set<string>();
-          set.add(stepId);
-          grants.set(r.run_id, set);
+          tx.afterCommit(() => {
+            const set = grants.get(r.run_id) ?? new Set<string>();
+            set.add(stepId);
+            grants.set(r.run_id, set);
+          });
         }
       }
       resolve(stepId, result, tx);
@@ -198,7 +218,7 @@ export function createCallApprovals(deps: {
             args: argsOf(r),
           };
           const again = resolver
-            .runAgain(call, new AbortController().signal)
+            .runAgain(call, controllerOf(r.run_id).signal)
             .then(() => undefined)
             .catch((error: unknown) => {
               deps.logger?.warn('run again failed', { stepId, error });
@@ -207,7 +227,9 @@ export function createCallApprovals(deps: {
           const both = Promise.all([prior, again]).then(() => undefined);
           runningAgain.set(r.run_id, both);
           void both.then(() => {
-            if (runningAgain.get(r.run_id) === both) runningAgain.delete(r.run_id);
+            if (runningAgain.get(r.run_id) !== both) return;
+            runningAgain.delete(r.run_id);
+            againCtl.delete(r.run_id);
           });
           return;
         }
@@ -242,6 +264,13 @@ export function createCallApprovals(deps: {
       return deps.decide(input);
     },
     settled: (runId) => runningAgain.get(runId) ?? Promise.resolve(),
+    abort(runId, reason) {
+      againCtl.get(runId)?.abort(reason);
+    },
+    abortAll(reason) {
+      for (const ctl of againCtl.values()) ctl.abort(reason);
+    },
+    drained: () => Promise.allSettled([...runningAgain.values()]).then(() => undefined),
     takeGrants(runId) {
       const set = grants.get(runId);
       grants.delete(runId);

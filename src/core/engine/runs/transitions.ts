@@ -187,6 +187,12 @@ export function writeTransition(
   }
   ctx.touch(tx, row.conversation_id, row.agent_id);
   ctx.poke(tx);
+  // Rows 9, 12b, 16: a waiting run an answer, an expiry or a steer returns to `running` may have
+  // no driver any more (it left on a pause, or the Core restarted): start it. `start` is
+  // idempotent for a run being driven (adv-m3 engine #2).
+  if (target.state === 'running' && (from === 'waiting_approval' || from === 'waiting_input')) {
+    tx.afterCommit(() => void ctx.driver()?.start(row.id));
+  }
 }
 
 export function createRunTransitions(ctx: EngineCtx): RunTransitions {

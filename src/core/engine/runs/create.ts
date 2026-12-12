@@ -27,6 +27,7 @@ export function createEngineRuns(deps: EngineRunsDeps & { readConversation(id: s
     /** L06 §5.19 message documents (registered once L25 has a `message` kind). */
     messageSearch: messageSearchSource(core.ctx.db),
     attachDriver: core.attachDriver,
+    attachHolds: core.attachHolds,
     /** The engine context the run driver (N, `engine/runner`) works in. */
     ctx: core.ctx,
     /** For `ConversationsModule.attachRuns`. */

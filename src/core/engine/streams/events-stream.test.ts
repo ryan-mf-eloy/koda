@@ -6,6 +6,7 @@ import { migratedTestDb } from '../../db/testing';
 import { createSessionsService } from '../runs/service';
 import { engineHarness, type EngineHarness } from '../runs/testing';
 import { sessionEvents, type EventsCredit } from './events-stream';
+import type { LiveItem } from './hub';
 
 let h: EngineHarness;
 let agentId: string;
@@ -149,12 +150,39 @@ describe('sessions.events (L06 §5.2)', () => {
     a.apply(first);
     const lagged = first.at(-1);
     const resume = open(lagged?.kind === 'lagged' ? lagged.resumeAfter : undefined);
-    a.apply(await drain(resume));
-    b.apply(await drain(fast));
+    const resumed = await drain(resume);
+    a.apply(resumed);
+    const all = await drain(fast);
+    b.apply(all);
     const seqs = (items: SessionStreamItem[]) =>
       items.flatMap((i) => (i.kind === 'event' ? [i.seq] : []));
     expect(a.cursor).toEqual(b.cursor);
     expect(seqs(first).length).toBeGreaterThan(0);
+    // adv-m3 engine #20: the same transcript, not only the same cursor — every event once, in order.
+    const events = (items: SessionStreamItem[]) =>
+      items.flatMap((i) => (i.kind === 'event' ? [`${i.seq}:${i.type}`] : []));
+    expect([...events(first), ...events(resumed)]).toEqual(events(all));
+    expect(service.messagesList({ conversationId, limit: 50 }).items.map((m) => m.id)).toHaveLength(
+      4,
+    );
+  });
+
+  it('L06 AC 13 (adv-m3 engine #3): events committed while the last replay page is yielded are delivered', async () => {
+    const asOf = service.messagesList({ conversationId, limit: 50 }).asOf;
+    h.send(conversationId, 'before reload');
+    const stream = open(asOf);
+    const first = await stream.next();
+    expect(first.done).toBe(false);
+    // The client applies the first replayed event; meanwhile a run commits more events.
+    h.send(conversationId, 'during replay');
+    const rest = await drain(stream);
+    const items = [first.value as SessionStreamItem, ...rest];
+    const seqs = items.flatMap((i) => (i.kind === 'event' ? [i.seq] : []));
+    const head = h.ctx.log.lastSeq(asOf.sessionId);
+    expect(seqs.at(-1)).toBe(head);
+    expect(seqs).toEqual(Array.from({ length: head - asOf.seq }, (_, i) => asOf.seq + 1 + i));
+    const snapshot = items.find((i) => i.kind === 'live.snapshot');
+    expect(snapshot?.kind === 'live.snapshot' ? snapshot.asOf.seq : -1).toBeLessThanOrEqual(head);
   });
 
   it('L06 AC 47: a cursor beyond last_seq gets resync', async () => {
@@ -185,6 +213,44 @@ describe('sessions.events (L06 §5.2)', () => {
     // A resubscriber holding the old session's cursor is moved over the same way.
     const late = await drain(open(asOf));
     expect(late.some((i) => i.kind === 'session.switched')).toBe(true);
+  });
+
+  it('adv-m3 engine #16: a switch reached after more than one page of the new session crosses every event', async () => {
+    // The switch item is held back until the new session already has 600 events in the log (the
+    // order a hub may deliver them in): the crossing must read past the first page of 500.
+    const hub = h.ctx.hub;
+    const subscribe = hub.subscribe.bind(hub);
+    const held: LiveItem[] = [];
+    let deliver: ((items: readonly LiveItem[]) => void) | undefined;
+    hub.subscribe = (id, listener) =>
+      subscribe(id, (items) => {
+        deliver = listener;
+        held.push(...items.filter((i) => i.kind === 'session.switched'));
+        const rest = items.filter((i) => i.kind !== 'session.switched');
+        if (rest.length > 0) listener(rest);
+      });
+    const asOf = service.messagesList({ conversationId, limit: 50 }).asOf;
+    const stream = open(asOf);
+    await drain(stream);
+    const cleared = service.clear(conversationId, 'local-desktop').value.sessionId;
+    h.db.write((tx) => {
+      for (let i = 0; i < 600; i += 1) {
+        h.ctx.log.append(tx, cleared, {
+          type: 'queue.continued',
+          principal: 'system',
+          payload: {},
+        });
+      }
+    });
+    await more(stream);
+    deliver?.(held.splice(0));
+    const items = await more(stream);
+    const seqs = items.flatMap((i) =>
+      i.kind === 'event' && i.sessionId === cleared ? [i.seq] : [],
+    );
+    const head = h.ctx.log.lastSeq(cleared);
+    expect(head).toBeGreaterThan(600);
+    expect(seqs).toEqual(Array.from({ length: head }, (_, i) => i + 1));
   });
 
   it('sends a heartbeat after 15 s without items', async () => {

@@ -19,6 +19,7 @@ import type { BlockHandle } from '../../tools';
 
 /** U's call context (`tools/ui/spec.ts`), shadowed by T's `ToolCtx` in the module index. */
 type UiToolCtx = Parameters<NativeToolSpec<unknown, unknown>['execute']>[1];
+import { KodaError } from '../../kernel';
 import { createLocalWorkspace, isWithin, rootsGuard, type Workspace } from '../../workspace';
 import type { M3Area } from './m3';
 import { sessionLogSink } from './m3-wiring';
@@ -27,6 +28,7 @@ import type { EngineRuns } from '../../engine';
 import type { Kernel } from './types';
 import type { Storage } from '../../storage';
 import { toolCheckpointsOf } from './runner-checkpoints';
+import { inputRunsOf } from './runner-inputs';
 
 /**
  * The tool side of the run driver (M3 breakdown §2.5 step 9): the run scopes T's pipeline reads
@@ -110,6 +112,8 @@ export function toolScopesOf(
 export interface UiCallContext {
   /** The run's current agent message (the driver's). */
   messageOf(runId: string): string | null;
+  /** Opens the run's agent message when none is open (a call rehydrated before its run's drive). */
+  openMessage?(runId: string, agentId: string): string;
   appendBlock(messageId: string, block: MessageBlockEntity): number;
   updateBlock(messageId: string, index: number, block: MessageBlockEntity): void;
 }
@@ -167,8 +171,11 @@ function adapt<I, O>(
         block: MessageBlockEntity,
         options?: { replace?: 'plan' },
       ): BlockHandle => {
-        const messageId = deps.ui.messageOf(ctx.runId);
-        if (!messageId) throw new Error('no open message');
+        const messageId =
+          deps.ui.messageOf(ctx.runId) ?? deps.ui.openMessage?.(ctx.runId, ctx.agentId) ?? null;
+        if (!messageId) {
+          throw new KodaError('core.internal', { detail: 'no open message for the block' });
+        }
         const planIndex = options?.replace === 'plan' ? plans.get(ctx.runId) : undefined;
         let index: number;
         if (planIndex === undefined) {
@@ -218,7 +225,14 @@ export function registerUiTools(
     extra?: (adapt: <I, O>(spec: NativeToolSpec<I, O>) => AnyToolSpec) => AnyToolSpec[];
   },
 ): void {
-  const inputs = { db: k.db, inputs: deps.m3.toolInputs.inputs };
+  // Row 8 / 9 / 12b: the requests move the run through `waiting_input` (adv-m3 engine #4).
+  const inputs = {
+    db: k.db,
+    inputs: inputRunsOf(k, deps.m3.toolInputs.inputs, {
+      runs: deps.engineRuns,
+      limits: deps.m3.safety.limits.loop,
+    }),
+  };
   const specs = [
     adapt(k, askUserTool(inputs), deps),
     adapt(k, requestDecisionTool(inputs), deps),

@@ -249,6 +249,15 @@ describe('boot recovery (L06 §6.1)', () => {
     expect(announced(quitUnknown)).toEqual([false]);
   });
 
+  it('adv-m3 engine #15: a run a quit announced with autoResume: true is still resumed after a boot that died before recovery', () => {
+    const quit = r.runIn(dm, 'running', { bootId: '1' });
+    h.core.transitions.apply(quit, 'quit', 'system');
+    expect(announced(quit)).toEqual([true]);
+    // Boot 2 died before step 7 ran (no clean shutdown); boot 3 recovers.
+    const report = r.boot.recover({ ...BOOT, bootId: '3', previousShutdown: 'running' });
+    expect(report.resumed).toEqual([quit]);
+  });
+
   it('with runs.autoResume off a quit announces autoResume: false', () => {
     const quit = r.runIn(dm, 'running', { bootId: '1' });
     h.setAutoResume('off');

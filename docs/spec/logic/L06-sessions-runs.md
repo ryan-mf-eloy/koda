@@ -540,6 +540,22 @@ answer always resumes it; expiry, pause and mid-run holds interrupt the turn
 the next dispatch starts a new turn on the same CLI session with a fixed notice in
 `TurnInput.preamble`.
 
+**Who drives a run that returns to `running`** (adv-m3 engine #2, #6). Rows 2 and 4 are the
+scheduler's, which starts the driver. Rows 9, 12b and 16 (an answer, an input expiry, a steer) can
+reach a native run no driver waits on any more: it was paused and resumed (rows 18, 20), or the
+Core restarted while it waited on an approval that has no step (`limit`, `budget`, `egress`). The
+transition therefore starts the driver after its commit; starting a run already driven is a no-op.
+A driver that starts a run afresh first applies what happened while nobody drove it: a `continue`
+answer to the run's last `limit` approval that no model step has used yet grants the next batch,
+and a steer newer than a still-open request closes it as `superseded` (row 16; row 16a keeps it).
+"Superseded = deny" holds for the run's own approvals too: a steer during a `limit` or `budget`
+approval grants nothing, and the limit or budget is evaluated again before the next model call.
+Row 20's guard "the request is still open" is a pending blocking approval or a pending agent input
+of the run. An allow that leaves the run `paused` or `held` (rows 10, 23) executes nothing at
+once: L08's pipeline re-reads the run before it starts a call, the call stays `awaiting_approval`
+with its answered approval, and the run's next start runs it once under its own step id (the
+§6.1 step 6 rebuild) before the model is called (adv-m3 engine #7).
+
 ### 4.2 Hold reasons
 
 The canonical list is L00 §5.1. Each reason, who owns the condition, when it is set, from which
@@ -561,6 +577,22 @@ states, and the event that clears it (core#21):
 | `computer-busy`       | L23                    | the run asks for the screen or a browser profile another session controls                                                                       | `running`                                                                                           | `computer.session_ended` for that session                                                                                                                                                                                                                                                                                               |
 | `storage`             | L02 / L21              | an event or ledger append fails for lack of space, or L02's disk state is `critical` at dispatch                                                | `running`, `queued`                                                                                 | L02's disk state leaves `critical`                                                                                                                                                                                                                                                                                                      |
 | `home`                | L24b / L19             | a host run waits for a deferred home call it asked to wait for (row 31b), or the host's deferred backlog is full (row 31c); only on a host Core | `running`                                                                                           | row 31b: the call's result arrives at replay (L24b §5.19, reconnect step 6, §5.28: the call finishes with it); row 31c: the backlog has drained below the cap, or L09's unattended expiry (§5.8.1) passes: the call finishes `{ status: 'deferred', callId }` and the later result reaches the conversation as a worker card (L19 §5.4) |
+
+**How M3 evaluates the conditions** (adv-m3 engine #5). The scheduler reads a hold probe at
+dispatch and on every pass (§5.4): L02's disk state `critical` → `storage`; a vault that is not
+unlocked while the run's connection's default credential is a vault secret → `credentials`; a run held `offline`
+stays so until 60 s after `held_since`, and the next pass then lets it try again (the attempt is
+the probe of the table above: it holds the run again if the provider is still unreachable).
+Mid-run (row 31) a failure `vault.locked` holds `credentials`, `provider.unreachable` and
+`provider.local_unreachable` hold `offline`, `storage.disk_full` holds `storage`. Row 27 stores as
+`hold_until` the provider's own reset hint (`retry-after` of the last attempt), else L04
+`limitResetAt` of the connection's default credential, else null; a pass at or after a known
+`hold_until` clears the hold (row 4 or 5; at most one 5 s pass late), a null one waits for row 30
+or 30a. Row 29 runs after every committed `budget.changed` (a limit raised or disabled, and the
+period rollover, which emits it): each `held(budget)` run whose agent-day and workspace-month
+budgets no longer hold it on spend alone returns to `queued` in place; if the next call's
+projection still crosses, row 28a holds it again. `host.status_changed` (L24b) and
+`runtime-unavailable` (L05, external runtimes) arrive with their owners (M10, M6).
 
 A `held(home)` run releases its slots like any hold. Its `delegate` call is the only tool call that
 stays `running` while its run is held; boot recovery (§6.1) leaves it as it is, because its
@@ -652,7 +684,8 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
    `waiting_*`; runs behind it wait in `queued` whatever the head's state (paused, held, waiting,
    interrupted), or in `paused`/`held` when the kill switch or a hold parked them (rows 19a, 31;
    they keep their `queue_ord` and return to `queued` in place, row 21).
-2. At most **20** `queued` runs per session (`queue.full`).
+2. At most **20** runs wait behind the head per session (`queue.full`): `queued` ones and those
+   parked in place (`paused` with `resume_to = queued`, `held`, `interrupted`; adv-m3 engine #14).
 3. Enter while a run is active queues (`delivery: 'queue'`); ⌘↵ steers (`delivery: 'steer'`). Only a
    steer supersedes the head's pending approvals and inputs (row 16), and never an
    `outcome_unknown` approval: while one is pending the steer is persisted and waits (row 16a). A
@@ -670,9 +703,11 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
    after another, lead first. Parallel work in a channel happens through workers, which are child
    conversations (`origin = 'worker'`) with their own sessions. Mentions in `sessions.send` text are
    parsed with L19's canonical parser (including `@everyone`) before the runs are enqueued.
-7. `runs.promote` turns a queued run into a steer of the head when the head is `running`, its
-   runtime steers and the steer may join it (rule 3, row 16b); otherwise it moves the run to second
-   place.
+7. `runs.promote` turns a queued run into a steer of the head when the head is `running` or
+   `waiting_*` (rows 15, 16, 16a), its runtime steers and the steer may join it (rule 3, row 16b):
+   the head gets `run.steered` with the queued run's input message, the queued run ends
+   `cancelled` (no error code: its message now belongs to the head) and the command returns the
+   head's view. Otherwise it moves the run to second place.
 8. **External-instruction runs** (`instruction_source = 'external'`, L09 §5.6.1; core3#4) are
    enqueued only into a conversation whose `external_thread_key` is the delivering
    `(account, thread or sender)` pair; for a chat bridge the key always includes the sender
@@ -790,7 +825,10 @@ run can move, so an idle Core does no write every 5 s.
   and `handoff` parents up to `parent_seq`, recursively); `messages.list` without `sessionId` and
   `messages.around` read that range. A conversation with no session yet gets its first one
   (`opened_reason = 'new'`, `seed = 'empty'`) when a read needs a read point (`asOf`).
-- Rewind and clear require no non-terminal run in the session (`conversation.busy`). Fork does not:
+- Rewind and clear require no non-terminal run in the session (`conversation.busy`). From that
+  check until its commit (or failure) a rewind holds the conversation under maintenance: a
+  `sessions.send` or any enqueue into it is refused `conversation.busy`, so no run can write the
+  files being restored or make the commit refuse after they were (adv-m3 engine #9). Fork does not:
   its point is a `complete` message, which a running run cannot change, and the copy reads the
   committed log.
 
@@ -799,7 +837,10 @@ run can move, so an idle Core does no write every 5 s.
 Retry on the session's last agent message starts a run with `trigger = 'retry'` and the same input;
 the old message becomes `superseded`, the new one has `version_of` set, and the message shows a
 version switcher. Retry on an earlier agent message performs a rewind with `files: 'keep'` to the
-user message before it, then runs that message again; the client confirms first. The `error`
+user message before it, then runs that message again; the client confirms first. The rewind and
+the send commit in one transaction, so a refused send (kill switch, size check, agent) leaves the
+conversation as it was; a message whose run is not terminal (a `steered` message of a run still
+going) is `message.not_retryable` (adv-m3 engine #18). The `error`
 block's Retry and the inbox's Retry (L25, `{ runId }`) are the same command on the failed run's
 message.
 
@@ -1156,8 +1197,12 @@ conversations that agent leads, so an `agents` feed row (a rename) re-reads them
    its state. Its calls in `awaiting_approval` stay; when the approval is answered after the restart
    the engine rebuilds the run from the log and `tool_calls`: an allowed call re-enters L08 §5.3 step
    5 (commit `running`, then execute once), a denied or expired one returns its denial, and the run
-   continues per §4.1. A pending agent input is delivered to the model the same way when answered.
-   The same rebuild happens when an `interrupted` native run is resumed: answered calls proceed and
+   continues per §4.1. A pending agent input does not survive a crash: its `ask_user` or
+   `request_decision` call was `running`, so step 4 failed it with `run.interrupted`, row 35 (row
+   33 for a run still `running`) interrupted the run, and the input is closed `cancelled` in the
+   same transaction; when the run resumes (step 7 or the user) the model sees the failed call and
+   asks again (adv-m3 engine #4: an inert question repeated is safe, and nothing waits on a card
+   no call can receive). The same rebuild happens when an `interrupted` native run is resumed: answered calls proceed and
    calls still `awaiting_approval` put the run back in `waiting_approval`.
 7. **Resume policy** (setting `runs.autoResume`, `off` \| `safe`, default `safe`): with `safe`, an
    interrupted run is re-queued (head) automatically only when it has no `unknown` step,
@@ -1176,12 +1221,18 @@ conversations that agent leads, so an `agents` feed row (a rename) re-reads them
    about to become); row 34 says `false`; a graceful quit (row 32) forecasts it from
    `runs.autoResume`, the kill switch, `recovery_count = 0` and the run's calls. When this step
    does not re-queue a run announced with `true`, it records `run.interrupted` again with
-   `autoResume: false` (no state change), so the inbox item of L25 §5.2 appears then.
+   `autoResume: false` (no state change), so the inbox item of L25 §5.2 appears then. A graceful
+   quit's run whose last `run.interrupted` still says `autoResume: true` stays a candidate at a
+   later boot (an earlier `boot_id`, `recovery_count = 0`) when the boot after the quit died before
+   this step ran: it is neither stranded nor left without its inbox item (adv-m3 engine #15).
 8. Re-evaluate `held` runs; then start the scheduler. The re-evaluation is the scheduler's first
    pass, which runs once every module is composed (it dispatches what step 7 re-queued).
 
 L01's drain on graceful quit calls `interrupt(reason: 'shutdown')` on every running run and expects
-the abort and the row-32 transition within its deadline minus 3 s (L01 §5.5).
+the abort and the row-32 transition within its deadline minus 3 s (L01 §5.5). The scheduler stops
+at the start of the drain, so no queued or held run is started only to be interrupted (adv-m3
+engine #19). A `run_again` execution (§6.2) runs under its run: a stop, the kill switch and the
+quit cut it, and the drain waits for it like any call in flight (adv-m3 engine #10).
 
 ### 6.2 Outcome unknown
 
@@ -1243,21 +1294,22 @@ What the run does (§4.1):
 
 ### 6.3 Other failures
 
-| Failure                                              | User sees                                                                                   | Retry                                             |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| Provider transient error (429, 5xx, timeout)         | work row stays running                                                                      | L04 backoff; then fallback, then row 27 or 26     |
-| Tool error                                           | failed call row                                                                             | the model decides                                 |
-| Event append fails for lack of space (`SQLITE_FULL`) | run `held(storage)` with the disk-full banner                                               | automatic when L02's disk state leaves `critical` |
-| Event append fails for another reason                | error block, run `failed` with `db.write_failed`                                            | no; L02 surfaces the cause                        |
-| Renderer reload or crash                             | nothing lost                                                                                | client resubscribes with `asOf`                   |
-| Remote client offline                                | —                                                                                           | resubscribe; `resync` if too far behind           |
-| Data restored or imported (cursor past head)         | client reloads the conversation                                                             | `resync` (§5.2 step 8)                            |
-| Data restored or imported (sealing, L02 §4.4)        | every non-terminal run `cancelled` with `data.replaced`; its approvals and inputs cancelled | the user sends again                              |
-| Projection mismatch                                  | conversation skeleton while rebuilding                                                      | automatic rebuild                                 |
-| Handoff summary fails                                | `handoff.failed`; old model kept                                                            | user retries                                      |
-| Rewind restore conflict                              | dialog listing changed paths                                                                | user forces or cancels                            |
-| A run crashes the Core again after automatic resume  | run stays `interrupted` with an inbox item                                                  | user resumes or stops                             |
-| Mirror link down                                     | mirror shows "reconnecting"; forwarded commands other than stop fail `host.offline`         | pull resumes on reconnect (§5.17, L24b §5.28)     |
+| Failure                                                                                                                           | User sees                                                                                                                                                                                                                                | Retry                                                                 |
+| --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Provider transient error (429, 5xx, timeout)                                                                                      | work row stays running                                                                                                                                                                                                                   | L04 backoff; then fallback, then row 27 or 26                         |
+| Tool error                                                                                                                        | failed call row                                                                                                                                                                                                                          | the model decides                                                     |
+| Event append fails for lack of space (`SQLITE_FULL`)                                                                              | run `held(storage)` with the disk-full banner                                                                                                                                                                                            | automatic when L02's disk state leaves `critical`                     |
+| Event append fails for another reason                                                                                             | error block, run `failed` with `db.write_failed` (`core.internal` until the code is catalogued, adv-m3 engine #12)                                                                                                                       | no; L02 surfaces the cause                                            |
+| The model's stream ends with finish `error`, a refusal (`content-filter`) or the output cap (`length`) with no complete tool call | error block, run `failed` with `provider.bad_response`, `provider.content_filtered` or `limit.reached { limit: 'max_output_tokens' }`; the partial text stays; the ledger row of an `error` finish has status `error` (adv-m3 engine #8) | `provider.bad_response` before any text: L04 backoff; otherwise Retry |
+| Renderer reload or crash                                                                                                          | nothing lost                                                                                                                                                                                                                             | client resubscribes with `asOf`                                       |
+| Remote client offline                                                                                                             | —                                                                                                                                                                                                                                        | resubscribe; `resync` if too far behind                               |
+| Data restored or imported (cursor past head)                                                                                      | client reloads the conversation                                                                                                                                                                                                          | `resync` (§5.2 step 8)                                                |
+| Data restored or imported (sealing, L02 §4.4)                                                                                     | every non-terminal run `cancelled` with `data.replaced`; its approvals and inputs cancelled                                                                                                                                              | the user sends again                                                  |
+| Projection mismatch                                                                                                               | conversation skeleton while rebuilding                                                                                                                                                                                                   | automatic rebuild                                                     |
+| Handoff summary fails                                                                                                             | `handoff.failed`; old model kept                                                                                                                                                                                                         | user retries                                                          |
+| Rewind restore conflict                                                                                                           | dialog listing changed paths                                                                                                                                                                                                             | user forces or cancels                                                |
+| A run crashes the Core again after automatic resume                                                                               | run stays `interrupted` with an inbox item                                                                                                                                                                                               | user resumes or stops                                                 |
+| Mirror link down                                                                                                                  | mirror shows "reconnecting"; forwarded commands other than stop fail `host.offline`                                                                                                                                                      | pull resumes on reconnect (§5.17, L24b §5.28)                         |
 
 ## 7. Security
 

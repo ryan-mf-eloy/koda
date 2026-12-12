@@ -1,6 +1,6 @@
 import type { ApprovalBlocks } from './approval-blocks';
 import type { WriteTx } from '../../db';
-import type { EngineRuns } from '../../engine';
+import type { EngineRuns, TransitionFacts } from '../../engine';
 import type {
   ApprovalCalls,
   ApprovalLog,
@@ -56,19 +56,12 @@ export function approvalRunsOf(k: Pick<Kernel, 'db'>, runs: Late<EngineRuns>): A
     runId: string,
     event: Parameters<EngineRuns['transitions']['apply']>[1],
     tx: WriteTx,
-    approvalKind?: string,
+    facts: TransitionFacts = {},
   ) => {
-    runs
-      .get()
-      .transitions.apply(
-        runId,
-        event,
-        'system',
-        approvalKind === undefined ? {} : { approvalKind },
-        tx,
-      );
+    runs.get().transitions.apply(runId, event, 'system', facts, tx);
   };
   const status = k.db.conn.prepare('select status from runs where id = ?').pluck();
+  const kindOf = k.db.conn.prepare('select kind from approvals where id = ?').pluck();
   return {
     facts(runId): RunFacts | undefined {
       const row = select.get(runId) as
@@ -102,7 +95,7 @@ export function approvalRunsOf(k: Pick<Kernel, 'db'>, runs: Late<EngineRuns>): A
         runId,
         approval.kind === 'outcome_unknown' ? 'unknown_expired' : 'approval_expired',
         tx,
-        approval.kind,
+        { approvalKind: approval.kind },
       );
     },
     answered(runId, approval, effect, tx) {
@@ -111,13 +104,16 @@ export function approvalRunsOf(k: Pick<Kernel, 'db'>, runs: Late<EngineRuns>): A
         // Row 19b: a paused, interrupted or held run whose unknown call is resolved.
         apply(runId, 'unknown_resolved', tx);
       // Row 9: answered while waiting (an `outcome_unknown` answer included, L06 §4.1).
-      else apply(runId, 'answered', tx, approval.kind);
+      else apply(runId, 'answered', tx, { approvalKind: approval.kind });
     },
-    retried(runId, _outcome, tx) {
-      apply(runId, 'retry', tx);
+    // Row 13: a Retry that asked again leaves the run waiting on the new card (adv-m3 engine #1).
+    retried(runId, outcome, tx) {
+      apply(runId, 'retry', tx, { requestOpen: outcome.kind === 'waiting_approval' });
     },
-    continuedWithout(runId, _approvalId, tx) {
-      apply(runId, 'continue_without', tx);
+    // Row 14's guard reads the expired approval's kind (`tool`, `instructions.write`, `egress`).
+    continuedWithout(runId, approvalId, tx) {
+      const kind = kindOf.get(approvalId) as string | undefined;
+      apply(runId, 'continue_without', tx, kind === undefined ? {} : { approvalKind: kind });
     },
   };
 }

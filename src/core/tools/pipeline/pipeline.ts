@@ -77,6 +77,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
   });
 
   const exposedNames = () => deps.registry.specs().map((s) => s.name);
+  const runStatus = deps.db.conn.prepare('select status from runs where id = ?').pluck();
 
   async function start(
     call: ToolCallRequest,
@@ -136,8 +137,15 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       approvalId,
       signal,
     );
-    if (answer === 'allow-once' || answer === 'always-allow')
+    if (answer === 'allow-once' || answer === 'always-allow') {
+      // L06 rows 10, 23 (adv-m3 engine #7): an answer that left the run paused or held runs
+      // nothing now; the call stays `awaiting_approval` and the run's next dispatch runs it once.
+      if (runStatus.get(call.runId) !== 'running') {
+        admitted?.();
+        return { status: 'awaiting_approval' as const, modelResult: '', errorCode: null };
+      }
       return start(call, prepared, scope, signal, admitted);
+    }
     admitted?.();
     if (answer === 'cancelled' && (signal.reason === 'quit' || signal.reason === 'drain')) {
       // Quit or drain: the approval and the row survive the restart (L08 AC 22).

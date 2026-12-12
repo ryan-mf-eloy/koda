@@ -229,6 +229,35 @@ describe('projection (L06 §5.9)', () => {
     });
   });
 
+  it('adv-m3 engine #18: retry on an earlier message rewinds and sends in one commit; a refused send rewinds nothing', async () => {
+    const first = reply('v1');
+    reply('v2');
+    const sessionsBefore = service.sessionsList(conversationId).length;
+    h.engage(true);
+    await expect(
+      service.retry({ messageId: first.messageId }, 'local-desktop'),
+    ).rejects.toMatchObject({ code: 'guardrail.killed' });
+    expect(service.sessionsList(conversationId)).toHaveLength(sessionsBefore);
+    expect(
+      h.db.conn.prepare("select count(*) from messages where branch = 'rewound'").pluck().get(),
+    ).toBe(0);
+    h.engage(false);
+    const done = await service.retry({ messageId: first.messageId }, 'local-desktop');
+    expect(done.value.rewound).toBe(true);
+    expect(h.status(done.value.runId)).toBeDefined();
+    expect(service.sessionsList(conversationId)).toHaveLength(sessionsBefore + 1);
+  });
+
+  it('adv-m3 engine #18: a `steered` message whose run is still going is not retried beside it', async () => {
+    const { runId } = h.send(conversationId, 'question');
+    const steered = h.core.writer.startAgentMessage(runId, agentId);
+    h.core.writer.delta(steered, 'text', 'partial');
+    h.core.writer.complete(steered, 'steered');
+    await expect(service.retry({ messageId: steered }, 'local-desktop')).rejects.toMatchObject({
+      code: 'message.not_retryable',
+    });
+  });
+
   it('exports the current branch as Markdown', async () => {
     reply('exported text');
     const result = await service.exportMarkdown(conversationId, 'local-desktop');

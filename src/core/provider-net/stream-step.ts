@@ -72,7 +72,13 @@ export type StepStreamPart =
       costMicro: number | undefined;
       /** The ledger row (`use_…`). */
       usageEventId: string | null;
-    };
+    }
+  /**
+   * The call failed or was aborted (yielded just before the error is thrown): its ledger row, so
+   * the step links it (L06 §2.3 `steps.usage_event_id`, L21 AC 8), and the provider's reset hint
+   * (`retry-after`) when it gave one (L06 row 27 `hold_until`).
+   */
+  | { type: 'failed'; usageEventId: string | null; retryAfterMs: number | null };
 
 export interface StepStreamDeps {
   languageModel(target: ModelTarget): Parameters<typeof streamText>[0]['model'];
@@ -210,19 +216,23 @@ export function createStepStream(deps: StepStreamDeps) {
         else if (part.type === 'abort') throw new KodaError('rpc.cancelled');
       }
       const cost = providerCostMicro(metadata);
+      // A stream that ended with an `error` finish is a failed call in the ledger (adv-m3 #8).
       const usageEventId = recordOnce({
-        status: 'ok',
+        status: reason === 'error' ? 'error' : 'ok',
         usage,
+        ...(reason === 'error' ? { errorCode: 'provider.bad_response' } : {}),
         ...(usage === null ? { estimateReason: 'no-usage' as const } : {}),
         ...(cost === undefined ? {} : { providerCostMicro: cost }),
       });
       yield { type: 'finish', finishReason: reason, usage, costMicro: cost, usageEventId };
     } catch (error) {
       if (recorded) throw error;
-      const { error: mapped } = sdkFailure(error, deps.redactor, deps.clock.now(), input.signal);
+      const failure = sdkFailure(error, deps.redactor, deps.clock.now(), input.signal);
+      const mapped = failure.error;
       const status: UsageStatus = mapped.code === 'rpc.cancelled' ? 'aborted' : 'error';
       // No usage came back: the ledger estimates an aborted stream from the step (L21 AC 8).
-      recordOnce({ status, usage: null, errorCode: mapped.code });
+      const usageEventId = recordOnce({ status, usage: null, errorCode: mapped.code });
+      yield { type: 'failed', usageEventId, retryAfterMs: failure.retryAfterMs ?? null };
       throw mapped;
     } finally {
       // The consumer stopped reading (a steer cut the stream): the call was aborted.

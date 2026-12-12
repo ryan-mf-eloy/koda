@@ -121,7 +121,10 @@ function boot(clockStart?: number) {
   return { t, client: createInProcessClient(t.core) };
 }
 
-function form(model: { providerId: string; modelId: string }): CreationForm {
+function form(
+  model: { providerId: string; modelId: string },
+  mode: 'ask' | 'full-access' = 'ask',
+): CreationForm {
   return {
     templateId: null,
     name: 'Vera',
@@ -137,7 +140,7 @@ function form(model: { providerId: string; modelId: string }): CreationForm {
     disabledSkills: [],
     knowledge: [],
     permissions: {
-      mode: 'ask',
+      mode,
       canSendMessages: true,
       canSpendMoney: false,
       canDeleteFiles: true,
@@ -147,15 +150,15 @@ function form(model: { providerId: string; modelId: string }): CreationForm {
   } as CreationForm;
 }
 
-async function setup() {
+async function setup(mode: 'ask' | 'full-access' = 'ask') {
   home = tempDir('koda-recovery-home-');
   data = tempDir('koda-recovery-data-');
   const first = boot();
   await first.client.vault.setup({ method: 'passphrase', passphrase: PASS });
   const model = await connectFakeOllama(first.client, server.url);
-  const agent = (await first.client.agents.create({ form: form(model) })).value;
+  const agent = (await first.client.agents.create({ form: form(model, mode) })).value;
   const dm = (await first.client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
-  return { first, agentId: agent.id, conversationId: dm.id };
+  return { first, agentId: agent.id, conversationId: dm.id, model };
 }
 
 /** The Core dies; a new one boots on the same data dir (recovery runs inside `openCore`). */
@@ -380,6 +383,74 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     ).toEqual({ n: 1 });
   });
 
+  it('adv-m3 engine #2: a native run waiting on a `limit` approval (no step) survives; `continue` after the restart drives it to the end', async () => {
+    const { first, agentId, conversationId } = await setup('full-access');
+    first.t.core.db.write((tx) =>
+      tx.conn.prepare('update agents set max_steps_per_run = 5 where id = ?').run(agentId),
+    );
+    for (let n = 0; n < 5; n += 1) replies.push(toolCall('fixture_write', { note: `n${n}` }));
+    const runId = await send(first.client, conversationId, 'write five notes');
+    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+    const second = await reboot(first.t);
+    expect(status(second.t, runId)).toBe('waiting_approval');
+    const [limit] = (await second.client.approvals.list({ kind: 'limit' })).items;
+    if (!limit) throw new Error('no limit approval');
+    await second.client.approvals.answer({ approvalId: limit.id, answer: 'continue' });
+    await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
+    expect(
+      row(
+        second.t,
+        "select count(*) as n from approvals where run_id = ? and kind = 'limit'",
+        runId,
+      ),
+    ).toEqual({ n: 1 });
+  });
+
+  it('adv-m3 engine #4: a native run waiting on an agent input at a crash is interrupted (row 35); the input is closed, the run re-asks on resume', async () => {
+    const { first, conversationId } = await setup();
+    replies.push(
+      toolCall('ask_user', {
+        title: 'Which colour?',
+        fields: [{ id: 'colour', kind: 'text', label: 'Colour' }],
+      }),
+    );
+    const runId = await send(first.client, conversationId, 'pick a colour');
+    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_input');
+    // A killed process writes nothing: the test Core's abandon aborts the tool's wait (and so
+    // closes the input and the call); put back what the dead Core left on disk.
+    const call = row(first.t, 'select step_id, status from tool_calls where run_id = ?', runId) as {
+      step_id: string;
+      status: string;
+    };
+    first.t.crash();
+    const own = openDb(join(data?.path ?? '', 'koda.db'), {
+      clock: first.t.clock,
+      logger: first.t.logger,
+    });
+    own.write((tx) => {
+      tx.conn.prepare("update agent_inputs set state = 'pending' where run_id = ?").run(runId);
+      tx.conn
+        .prepare('update tool_calls set status = ?, ended_at = null where step_id = ?')
+        .run(call.status, call.step_id);
+      tx.conn.prepare('update steps set status = ? where id = ?').run(call.status, call.step_id);
+    });
+    own.close();
+    const second = boot(first.t.clock.now() + 1_000);
+    await second.client.vault.unlock({ passphrase: PASS });
+    second.t.clock.advance(1);
+    expect(call.status).toBe('running');
+    expect(status(second.t, runId)).toBe('interrupted');
+    expect(row(second.t, 'select state from agent_inputs where run_id = ?', runId)).toEqual({
+      state: 'cancelled',
+    });
+    expect(
+      row(second.t, "select status, error_code from tool_calls where tool_name = 'ask_user'"),
+    ).toEqual({ status: 'failed', error_code: 'run.interrupted' });
+    await second.client.runs.resume({ runId: runId as never });
+    second.t.clock.advance(1);
+    await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
+  });
+
   it('L06 AC 38: a claude-cli run waiting at boot is interrupted, its approval cancelled core_restart, with an inbox item', async () => {
     const { first, conversationId } = await setup();
     replies.push(toolCall('write_file', { path: 'cli.txt', content: 'x' }));
@@ -419,6 +490,58 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     expect(row(second.t, 'select recovery_count from runs where id = ?', runId)).toEqual({
       recovery_count: 0,
     });
+  });
+
+  it('adv-m3 engine #19: during the drain the scheduler dispatches nothing (no started/interrupted pairs)', async () => {
+    const { first, conversationId, model } = await setup();
+    await first.client.settings.set({ key: 'runs.globalLimit', value: 1 });
+    replies.push(stalled('Busy'));
+    const busy = await send(first.client, conversationId);
+    await midStream(first.t, busy);
+    const otherAgent = (
+      await first.client.agents.create({ form: { ...form(model), name: 'Wren' } })
+    ).value;
+    const other = (
+      await first.client.conversations.create({ kind: 'dm', agentIds: [otherAgent.id] })
+    ).value;
+    const waiting = await send(first.client, other.id);
+    expect(row(first.t, 'select status, hold_reason from runs where id = ?', waiting)).toEqual({
+      status: 'held',
+      hold_reason: 'task-limit',
+    });
+    // The scheduler's poke is a 0 ms timer on the fake clock: let every one fire during the drain.
+    let drained = false;
+    const draining = first.t.core.drain('quit', 15_000).then(() => {
+      drained = true;
+    });
+    await expect
+      .poll(
+        () => {
+          if (!drained) first.t.clock.advance(0);
+          return drained;
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(true);
+    await draining;
+    // Read what the drained Core left (before the next Core's first scheduler pass).
+    const second = boot(first.t.clock.now() + 1_000);
+    // The busy run was interrupted (row 32; this boot's step 7 may already have re-queued it).
+    expect(
+      row(
+        second.t,
+        "select count(*) as n from events where name = 'run.interrupted' and entity_id = ?",
+        busy,
+      ),
+    ).toEqual({ n: 1 });
+    expect(status(second.t, waiting)).toBe('held');
+    expect(
+      row(
+        second.t,
+        "select count(*) as n from events where name = 'run.started' and entity_id = ?",
+        waiting,
+      ),
+    ).toEqual({ n: 0 });
   });
 
   it('L06 AC 39, L08 AC 21: a graceful quit with a send call open leaves it unknown, not cancelled, and the run is not auto-resumed', async () => {

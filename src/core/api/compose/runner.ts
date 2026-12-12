@@ -23,6 +23,7 @@ import { machineDenylist } from './guardrails';
 import { shellLineClasses } from './runner-classes';
 import { egressCollector } from './runner-egress';
 import { webTools } from './runner-web';
+import { wireRunHolds } from './runner-holds';
 import { sessionLogSink } from './m3-wiring';
 import type { Workspace } from '../../workspace';
 import type { FakeModelHost, Kernel } from './types';
@@ -78,6 +79,7 @@ export function buildRunner(
     redactor: deps.secrets.redactor,
   });
   const runtime = createNativeRuntime({
+    now: () => k.clock.now(),
     steps: { stream: (input) => stepStream({ ...input, messages: [...input.messages] }) },
     oneShot: {
       oneShot: async (input) => {
@@ -137,7 +139,16 @@ export function buildRunner(
   const agentOfRun = k.db.conn.prepare('select agent_id from runs where id = ?').pluck();
   const sessionOfRun = k.db.conn.prepare('select session_id from runs where id = ?').pluck();
   const egressAsks = egressCollector();
+  // L06 §4.2 hold conditions, row 29 and row 27's reset (adv-m3 engine #5).
+  const holds = wireRunHolds(k, {
+    m3,
+    engineRuns,
+    secrets: deps.secrets,
+    storage: deps.storage,
+    providers: deps.providers,
+  });
   const ports: RunnerPorts = {
+    usageReset: holds.usageReset,
     runtime,
     assembler,
     tools: {
@@ -272,6 +283,9 @@ export function buildRunner(
     retries: {
       takeGrants: (runId) => callApprovals.takeGrants(runId),
       settled: (runId) => callApprovals.settled(runId),
+      abort: (runId, reason) => callApprovals.abort(runId, reason),
+      abortAll: (reason) => callApprovals.abortAll(reason),
+      drained: () => callApprovals.drained(),
     },
     egress: { take: (runId) => egressAsks.take(runId) },
   };
@@ -325,6 +339,7 @@ export function buildRunner(
     engineRuns: { set: () => undefined, get: () => engineRuns, isSet: () => true },
     ui: {
       messageOf: (runId) => driver.messageOf(runId),
+      openMessage: (runId, agentId) => driver.openMessage(runId, agentId),
       appendBlock: (messageId, block) => engineRuns.writer.appendBlock(messageId, block),
       updateBlock: (messageId, index, block) =>
         engineRuns.writer.updateBlock(messageId, index, block, 'system'),
@@ -360,6 +375,7 @@ export function buildRunner(
     waits: callApprovals.tool,
     quit: () => driver.quit(),
     close() {
+      holds.close();
       driver.close();
       web.guarded.close();
       runtime.dispose();

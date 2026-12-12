@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RuntimeEventSchema } from '@koda/contracts/entities/runtime';
 import type { ModelStepInput, ModelStepPart, NativeStepEvent, RuntimeTurn } from '../ports';
+import { KodaError } from '../../kernel';
 import { createNativeRuntime } from './runtime';
 
 /** The native runtime's mapping (L05 §3.2, §5.2) over a scripted step stream. */
@@ -134,5 +135,29 @@ describe('native runtime', () => {
       oneShot: noOneShot,
     });
     await expect(all(runtime.step(TURN))).rejects.toMatchObject({ code: 'provider.bad_response' });
+  });
+
+  it('adv-m3 engine #5, #13: a failed call reports its ledger row and the reset instant, then throws', async () => {
+    const steps = {
+      stream(): AsyncIterable<ModelStepPart> {
+        return (async function* () {
+          yield { type: 'failed', usageEventId: 'use_9', retryAfterMs: 90_000 } as ModelStepPart;
+          throw new KodaError('provider.rate_limited');
+        })();
+      },
+    };
+    const runtime = createNativeRuntime({ steps, oneShot: noOneShot, now: () => 1_000 });
+    const events: NativeStepEvent[] = [];
+    const failure = await (async () => {
+      for await (const e of runtime.step(TURN)) events.push(e);
+    })().catch((e: unknown) => e);
+    expect(failure).toMatchObject({ code: 'provider.rate_limited' });
+    expect(events.at(-1)).toEqual({ type: 'call.failed', usageEventId: 'use_9', resetAt: 91_000 });
+    // `turn` (L05 §3.2's normalised events) never carries it.
+    const turnEvents: string[] = [];
+    await (async () => {
+      for await (const e of runtime.turn(TURN)) turnEvents.push(e.type);
+    })().catch(() => undefined);
+    expect(turnEvents).not.toContain('call.failed');
   });
 });

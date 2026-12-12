@@ -71,7 +71,13 @@ function laterRuns(db: Pick<Db, 'conn'>, chain: string[], target: MessageRow): s
     .all(JSON.stringify(chain), target.ord) as string[];
 }
 
-function commit(ctx: EngineCtx, tx: WriteTx, input: RewindInput, principal: Principal) {
+/** The rewind's writes in the caller's transaction (re-validated there; `files` is not read). */
+export function commitRewind(
+  ctx: EngineCtx,
+  tx: WriteTx,
+  input: RewindInput,
+  principal: Principal,
+) {
   const { target, chain } = validate(tx, input);
   const active = chain[0];
   if (active) requireIdle(tx, active);
@@ -113,9 +119,27 @@ export async function rewind(ctx: EngineCtx, input: RewindInput, principal: Prin
   if (conv.origin === 'import') throw new KodaError('conversation.read_only');
   const { target, chain } = validate(ctx.db, input);
   // Busy is checked again in the commit; checking it first keeps a refused rewind from touching
-  // any file.
+  // any file. From here until the commit (or a failure) the conversation is under maintenance:
+  // a send or an enqueue is refused `conversation.busy`, so no run can write the files being
+  // restored or make the commit refuse after they were (adv-m3 engine #9).
   const active = chain[0];
   if (active) requireIdle(ctx.db, active);
+  if (ctx.maintenance.has(input.conversationId)) throw new KodaError('conversation.busy');
+  ctx.maintenance.add(input.conversationId);
+  try {
+    return await restoreAndCommit(ctx, input, principal, target, chain);
+  } finally {
+    ctx.maintenance.delete(input.conversationId);
+  }
+}
+
+async function restoreAndCommit(
+  ctx: EngineCtx,
+  input: RewindInput,
+  principal: Principal,
+  target: MessageRow,
+  chain: string[],
+) {
   let restoredPaths: string[] = [];
   if (input.files === 'restore') {
     const runs = laterRuns(ctx.db, chain, target);
@@ -145,7 +169,7 @@ export async function rewind(ctx: EngineCtx, input: RewindInput, principal: Prin
     for (const item of plan) await files.restore(item.path, item.blobId, item.mode);
     restoredPaths = plan.map((item) => item.path);
   }
-  const done = ctx.db.write((tx) => commit(ctx, tx, input, principal));
+  const done = ctx.db.write((tx) => commitRewind(ctx, tx, input, principal));
   return {
     value: { sessionId: done.sessionId, restoredPaths, composerText: done.composerText },
     changeSeq: done.changeSeq,

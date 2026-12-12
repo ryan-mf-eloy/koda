@@ -73,6 +73,22 @@ export function requireRun(db: Pick<Db, 'conn'>, id: string): RunRow {
   return row;
 }
 
+/**
+ * The request a paused run waits on is still open (row 20): a pending blocking approval (L09) or
+ * a pending agent input (L08 §2.5) of the run.
+ */
+export function hasOpenRequest(db: Pick<Db, 'conn'>, runId: string): boolean {
+  return (
+    db.conn
+      .prepare(
+        `select 1 from approvals where run_id = ? and state = 'pending' and blocking = 1
+         union all
+         select 1 from agent_inputs where run_id = ? and state = 'pending' limit 1`,
+      )
+      .get(runId, runId) !== undefined
+  );
+}
+
 export function hasUnknownStep(db: Pick<Db, 'conn'>, runId: string): boolean {
   return (
     db.conn

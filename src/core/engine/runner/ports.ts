@@ -164,12 +164,19 @@ export interface RunnerPorts {
   titles?: RunnerTitles | undefined;
   /** Blocked egress of the run's commands (P2), asked about after the step's calls. */
   egress?: RunnerEgress | undefined;
+  /** L04 `limitResetAt` of the run's credential: `hold_until` when the provider sent no hint. */
+  usageReset?: { resetAt(runId: string): number | null } | undefined;
   /** Calls a Retry allowed while no step waited (L06 row 13): run first at the next dispatch. */
   retries?:
     | {
         takeGrants(runId: string): ToolCallRequest[];
         /** `run_again` calls of the run still executing (L06 §6.2): awaited before a step. */
         settled?(runId: string): Promise<void>;
+        /** Cuts them with the run (stop, kill switch, quit; adv-m3 engine #10). */
+        abort?(runId: string, reason: 'stop' | 'kill' | 'quit'): void;
+        abortAll?(reason: 'kill' | 'quit'): void;
+        /** Every `run_again` in flight has ended (the quit drain waits for it). */
+        drained?(): Promise<void>;
       }
     | undefined;
 }

@@ -60,10 +60,17 @@ export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id
     { killEngaged: ctx.killSwitch.isEngaged() },
   );
   if (decision.kind === 'refuse') throw new KodaError(decision.code);
+  if (ctx.maintenance.has(input.conversationId)) throw new KodaError('conversation.busy');
+  // §5.3 rule 2 (adv-m3 engine #14): every run waiting behind the head counts, whether it is
+  // `queued` or was parked in place (`paused` with `resume_to = queued`, `held`, `interrupted`).
   const queued = tx.conn
-    .prepare(`select count(*) from runs where session_id = ? and status = 'queued'`)
+    .prepare(
+      `select count(*) from runs where session_id = ? and status in ${NON_TERMINAL_SQL}
+          and queue_ord > (select min(queue_ord) from runs
+                            where session_id = ? and status in ${NON_TERMINAL_SQL})`,
+    )
     .pluck()
-    .get(input.sessionId) as number;
+    .get(input.sessionId, input.sessionId) as number;
   if (queued >= QUEUE_MAX) {
     throw new KodaError('queue.full', { params: { max: QUEUE_MAX } });
   }

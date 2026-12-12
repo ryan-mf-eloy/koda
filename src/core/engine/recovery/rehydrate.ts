@@ -57,6 +57,8 @@ export interface RehydrationDeps {
 export function createRehydration(deps: RehydrationDeps): Rehydration {
   const { ctx, transitions, driver } = deps;
   const parked = new Map<string, Parked>();
+  /** Steps already taken once: a call the pipeline left waiting again is not retaken in a loop. */
+  const taken = new Set<string>();
   const busy = new Map<string, Promise<void>>();
   const closing = new AbortController();
   let draining = false;
@@ -83,6 +85,7 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
     for (const call of calls) {
       call.ctl.abort('handover');
       parked.delete(call.step_id);
+      taken.add(call.step_id);
       const state = ctx.db.conn
         .prepare('select state from approvals where id = ?')
         .pluck()
@@ -102,6 +105,28 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
       deps.logger?.warn('run driver stopped', { runId, error });
     });
 
+  /**
+   * L06 rows 10, 23 (adv-m3 engine #7): a call whose approval was answered while its run was not
+   * `running` was left `awaiting_approval` by the pipeline (nothing ran). Its run's next start
+   * takes it like a parked call, under its own step id, before the model continues. A run being
+   * driven still has the pipeline's own wait on its calls: those are never taken here.
+   */
+  const answeredCalls = ctx.db.conn.prepare(
+    `select c.step_id, c.run_id, c.session_id, c.agent_id, c.tool_name, c.provider_call_id,
+            c.args_json, c.approval_id
+       from tool_calls c join steps s on s.id = c.step_id join approvals a on a.id = c.approval_id
+      where c.run_id = ? and c.status = 'awaiting_approval' and a.state <> 'pending'
+      order by s.ord`,
+  );
+  function adopt(runId: string) {
+    if (driver.driving().includes(runId)) return;
+    for (const row of z.array(CallSchema).parse(answeredCalls.all(runId))) {
+      if (parked.has(row.step_id) || taken.has(row.step_id)) continue;
+      taken.add(row.step_id);
+      parked.set(row.step_id, { ...row, ctl: new AbortController() });
+    }
+  }
+
   function start(runId: string): Promise<void> {
     const pending = busy.get(runId);
     if (pending) return pending.then(() => start(runId));
@@ -109,7 +134,10 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
       if (status(runId) === 'running') transitions.apply(runId, 'quit', 'system');
       return Promise.resolve();
     }
+    adopt(runId);
     if (![...parked.values()].some((c) => c.run_id === runId)) return drive(runId);
+    // A steer that returned the run to `running` supersedes its parked calls' approvals first.
+    driver.catchUp?.(runId);
     const work = settleCalls(runId)
       .catch((error: unknown) => deps.logger?.warn('waiting calls not resumed', { runId, error }))
       .finally(() => busy.delete(runId));

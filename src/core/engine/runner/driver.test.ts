@@ -14,9 +14,15 @@ import type { LimitVerdict, RunnerPorts } from './ports';
  */
 
 type Turn =
-  | { text?: string[]; calls?: { name: string; args: unknown }[]; usage?: boolean }
+  | {
+      text?: string[];
+      calls?: { name: string; args: unknown }[];
+      usage?: boolean;
+      /** The stop reason of `turn.completed` (default `end`). */
+      stop?: 'end' | 'max-steps' | 'refusal' | 'error';
+    }
   | { hold: true; text?: string[] }
-  | { error: KodaError };
+  | { error: KodaError; failed?: { usageEventId: string | null; resetAt: number | null } };
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 async function until(cond: () => boolean, label = 'condition') {
@@ -37,7 +43,10 @@ function scriptedRuntime(turns: Turn[]) {
     const turn = turns[n] ?? { text: ['(no script)'] };
     n += 1;
     yield { type: 'turn.started', turnId: input.stepId, model: input.model.slug, effort: null };
-    if ('error' in turn) throw turn.error;
+    if ('error' in turn) {
+      if (turn.failed) yield { type: 'call.failed', ...turn.failed };
+      throw turn.error;
+    }
     for (const text of turn.text ?? []) {
       yield { type: 'text.delta', blockId: 'b', text };
     }
@@ -63,7 +72,7 @@ function scriptedRuntime(turns: Turn[]) {
       usageEventId: turn.usage === false ? null : useId(n),
       usage: turn.usage === false ? null : { inputTokens: 10, outputTokens: 2 },
     };
-    yield { type: 'turn.completed', turnId: input.stepId, stopReason: 'end' };
+    yield { type: 'turn.completed', turnId: input.stepId, stopReason: turn.stop ?? 'end' };
   }
   const runtime: NativeRuntime = {
     kind: 'native',
@@ -136,6 +145,10 @@ function setup(
     /** The output clamp A's budgets apply to an `ok` verdict (L09 AC 44). */
     clamp?: number;
     holdTools?: boolean;
+    /** A's supersede answers `steerWaits` (an `outcome_unknown` approval is pending, row 16a). */
+    steerWaits?: boolean;
+    /** The agent facts throw (a failure before the driver's loop, adv-m3 engine #12). */
+    agentsThrow?: boolean;
   } = {},
 ) {
   const t = migratedTestDb();
@@ -144,6 +157,7 @@ function setup(
   const script = scriptedRuntime(turns);
   const raised: { kind: string; runId: string }[] = [];
   const superseded: string[] = [];
+  const inputsCancelled: string[] = [];
   const reported: string[] = [];
   const gate: ToolGate = { calls: [], hold: options.holdTools ?? false, signals: [] };
   let budgetAsked = false;
@@ -200,12 +214,15 @@ function setup(
       },
       supersede(runId) {
         superseded.push(runId);
-        return { superseded: [], steerWaits: false };
+        return { superseded: [], steerWaits: options.steerWaits ?? false };
       },
-      cancelInputs: () => undefined,
+      cancelInputs: (runId) => void inputsCancelled.push(runId),
     },
     agents: {
-      forRun: () => ({ maxSteps: 60, maxRunMinutes: 30, maxOutputTokens: null }),
+      forRun: () => {
+        if (options.agentsThrow) throw new KodaError('agent.not_found');
+        return { maxSteps: 60, maxRunMinutes: 30, maxOutputTokens: null };
+      },
     },
     context: { reported: (input) => void reported.push(input.runId) },
     killSwitch: { isEngaged: () => false },
@@ -243,6 +260,7 @@ function setup(
     script,
     raised,
     superseded,
+    inputsCancelled,
     reported,
     gate,
     agentId,
@@ -494,5 +512,141 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
     expect(() => s.driver.close()).not.toThrow();
     await expect(done).resolves.toBeUndefined();
     expect(s.driver.driving()).toEqual([]);
+  });
+
+  it('adv-m3 engine #5 / row 27: a rate limit with a reset hint holds `usage-limit` until it; the pass after it runs the run', async () => {
+    const reset = 1_000_000;
+    const s = setup([
+      {
+        error: new KodaError('provider.rate_limited', { retryable: false }),
+        failed: { usageEventId: useId(9), resetAt: Date.UTC(2026, 0, 1) + reset },
+      },
+      { text: ['back'] },
+    ]);
+    const sent = s.h.send(s.conversationId, 'hello');
+    await s.driver.start(sent.runId);
+    expect(s.h.run(sent.runId)).toMatchObject({
+      status: 'held',
+      hold_reason: 'usage-limit',
+      hold_until: Date.UTC(2026, 0, 1) + reset,
+    });
+    s.h.core.scheduler.pass();
+    expect(s.h.status(sent.runId)).toBe('held');
+    s.h.clock.set(Date.UTC(2026, 0, 1) + reset);
+    s.h.core.scheduler.pass();
+    await until(() => s.h.status(sent.runId) === 'completed', 'run after the reset');
+  });
+
+  it('adv-m3 engine #5 / row 31: a locked vault holds `credentials`, an unreachable provider `offline`', async () => {
+    for (const [code, reason] of [
+      ['vault.locked', 'credentials'],
+      ['provider.unreachable', 'offline'],
+    ] as const) {
+      const s = setup([{ error: new KodaError(code, { retryable: false }) }]);
+      const sent = s.h.send(s.conversationId, 'hello');
+      await s.driver.start(sent.runId);
+      expect(s.h.run(sent.runId)).toMatchObject({ status: 'held', hold_reason: reason });
+      expect(s.messages(sent.runId)[0]?.status).toBe('stopped');
+      close?.();
+      s.h.close();
+      h = undefined;
+      close = undefined;
+    }
+  });
+
+  it('adv-m3 engine #13: a failed call is linked from its step and appends `usage.recorded`', async () => {
+    const s = setup([
+      {
+        error: new KodaError('provider.auth_failed'),
+        failed: { usageEventId: useId(7), resetAt: null },
+      },
+    ]);
+    const sent = s.h.send(s.conversationId, 'hello');
+    await s.driver.start(sent.runId);
+    expect(
+      s.h.db.conn.prepare("select status, usage_event_id from steps where kind = 'model'").get(),
+    ).toEqual({ status: 'failed', usage_event_id: useId(7) });
+    const recorded = s.h.db.conn
+      .prepare("select count(*) from session_events where run_id = ? and type = 'usage.recorded'")
+      .pluck()
+      .get(sent.runId);
+    expect(recorded).toBe(1);
+  });
+
+  it('adv-m3 engine #8: an `error` finish fails the run (provider.bad_response), never `completed`', async () => {
+    const s = setup([{ text: ['half an answer'], stop: 'error' }]);
+    const sent = s.h.send(s.conversationId, 'hello');
+    await s.driver.start(sent.runId);
+    expect(s.h.run(sent.runId)).toMatchObject({
+      status: 'failed',
+      error_code: 'provider.bad_response',
+    });
+    expect(s.messages(sent.runId)[0]).toMatchObject({ status: 'failed', text: 'half an answer' });
+    expect(
+      s.h.db.conn.prepare("select status, usage_event_id from steps where kind = 'model'").get(),
+    ).toEqual({ status: 'failed', usage_event_id: useId(1) });
+  });
+
+  it('adv-m3 engine #8: a refusal fails `provider.content_filtered`; a cut answer fails `limit.reached`', async () => {
+    const refused = setup([{ text: ['no'], stop: 'refusal' }]);
+    const a = refused.h.send(refused.conversationId, 'hello');
+    await refused.driver.start(a.runId);
+    expect(refused.h.run(a.runId)).toMatchObject({
+      status: 'failed',
+      error_code: 'provider.content_filtered',
+    });
+    close?.();
+    refused.h.close();
+    h = undefined;
+    close = undefined;
+    const cut = setup([{ text: ['a very long'], stop: 'max-steps' }]);
+    const b = cut.h.send(cut.conversationId, 'hello');
+    await cut.driver.start(b.runId);
+    expect(cut.h.run(b.runId)).toMatchObject({ status: 'failed', error_code: 'limit.reached' });
+    expect(JSON.parse(String(cut.h.run(b.runId)['error_params']))).toEqual({
+      limit: 'max_output_tokens',
+    });
+  });
+
+  it('adv-m3 engine #8: a `length` finish with complete tool calls runs them and goes on', async () => {
+    const s = setup([
+      { calls: [{ name: 'read_file', args: { path: 'a' } }], stop: 'max-steps' },
+      { text: ['done'] },
+    ]);
+    const sent = s.h.send(s.conversationId, 'read');
+    await s.driver.start(sent.runId);
+    expect(s.gate.calls).toHaveLength(1);
+    expect(s.h.status(sent.runId)).toBe('completed');
+  });
+
+  it('adv-m3 engine #11 / row 16a: a steer while an `outcome_unknown` approval is pending leaves agent inputs open', async () => {
+    const s = setup([{ hold: true, text: ['x'] }, { text: ['after'] }], { steerWaits: true });
+    const sent = s.h.send(s.conversationId, 'go');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.script.count() === 1, 'stream');
+    s.h.send(s.conversationId, 'steer', 'local-desktop', { delivery: 'steer' });
+    await done;
+    expect(s.superseded).toEqual([sent.runId]);
+    expect(s.inputsCancelled).toEqual([]);
+  });
+
+  it('adv-m3 engine #12: a failure before the loop (agent facts) fails the run instead of leaving it running', async () => {
+    const s = setup([{ text: ['never'] }], { agentsThrow: true });
+    const sent = s.h.send(s.conversationId, 'hello');
+    await s.driver.start(sent.runId);
+    expect(s.h.run(sent.runId)).toMatchObject({ status: 'failed', error_code: 'agent.not_found' });
+    expect(s.driver.driving()).toEqual([]);
+  });
+
+  it('adv-m3 engine #17: a message opened for a rehydrated call before the drive is the drive`s first message', async () => {
+    const s = setup([{ text: ['answer'] }]);
+    const sent = s.h.send(s.conversationId, 'hi');
+    const early = s.driver.openMessage(sent.runId, s.agentId);
+    expect(s.driver.messageOf(sent.runId)).toBe(early);
+    expect(s.driver.openMessage(sent.runId, s.agentId)).toBe(early);
+    await s.driver.start(sent.runId);
+    expect(s.messages(sent.runId)).toEqual([
+      expect.objectContaining({ id: early, status: 'complete', text: 'answer' }),
+    ]);
   });
 });

@@ -104,9 +104,13 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
     );
     for (const run of running) {
       const autoResume = willResume(run.id, args, 1);
-      if (transitions.apply(run.id, 'boot_found', 'system', { autoResume }).to === 'interrupted') {
-        out.push(run.id);
-      }
+      const moved = ctx.db.write((tx) => {
+        const to = transitions.apply(run.id, 'boot_found', 'system', { autoResume }, tx).to;
+        if (to === 'interrupted' && run.runtime === 'native')
+          deps.requests.cancelInputs?.(run.id, tx);
+        return to;
+      });
+      if (moved === 'interrupted') out.push(run.id);
     }
     const waiting = rows(
       `select id, runtime, status from runs where status in ${WAITING} and runtime <> 'native'`,
@@ -136,11 +140,20 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
       `select id, runtime, status from runs where status in ${WAITING} and runtime = 'native'`,
     )) {
       if (!touched.has(run.id)) continue;
-      const moved = transitions.apply(run.id, 'boot_found', 'system', {
-        requestOpen: false,
-        autoResume: willResume(run.id, args, 0),
+      const autoResume = willResume(run.id, args, 0);
+      const moved = ctx.db.write((tx) => {
+        const to = transitions.apply(
+          run.id,
+          'boot_found',
+          'system',
+          { requestOpen: false, autoResume },
+          tx,
+        ).to;
+        // A waiting agent input has no call left to deliver it to (adv-m3 engine #4).
+        if (to === 'interrupted') deps.requests.cancelInputs?.(run.id, tx);
+        return to;
       });
-      if (moved.to === 'interrupted') interrupted.push(run.id);
+      if (moved === 'interrupted') interrupted.push(run.id);
     }
     return {
       unknown: classified.filter((c) => c.status === 'unknown').map((c) => c.stepId),
@@ -157,18 +170,26 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
    * interrupted for the user at an earlier boot keep waiting for the user.
    */
   function resume(args: BootArgs, found: readonly string[], external: readonly string[]): string[] {
-    // Row 32 runs exist only when the previous Core shut down cleanly.
+    // Row 32 runs: those of the previous Core when it shut down cleanly, and (adv-m3 engine #15)
+    // any earlier quit's run still announced `autoResume: true` (a boot that died before this
+    // step never re-queued nor re-announced it).
     const previous = args.previousShutdown === 'clean' ? String(Number(args.bootId) - 1) : '';
     const candidates = z.array(CandidateSchema).parse(
       ctx.db.conn
         .prepare(
-          `select id, interrupted_at, recovery_count from runs where status = 'interrupted'
+          `select id, interrupted_at, recovery_count from runs r where status = 'interrupted'
              and (id in (select value from json_each(?))
-                  or (boot_id = ? and recovery_count = 0))
+                  or (recovery_count = 0
+                      and (boot_id = ?
+                           or (cast(boot_id as integer) < cast(? as integer)
+                               and (select json_extract(e.payload, '$.autoResume') from events e
+                                     where e.name = 'run.interrupted' and e.entity_kind = 'run'
+                                       and e.entity_id = r.id
+                                     order by e.seq desc limit 1) = 1))))
              and id not in (select value from json_each(?))
            order by queue_ord`,
         )
-        .all(JSON.stringify(found), previous, JSON.stringify(external)),
+        .all(JSON.stringify(found), previous, args.bootId, JSON.stringify(external)),
     );
     const at = policyAt(args);
     const resumed: string[] = [];
