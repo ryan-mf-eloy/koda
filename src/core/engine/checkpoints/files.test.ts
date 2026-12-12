@@ -104,7 +104,10 @@ describe('rewind with restore over the workspace (L06 §5.13 preimage case)', ()
     );
     expect(existsSync(join(work, 'a.txt'))).toBe(false);
     expect(read('b.txt')).toBe('b original');
-    expect(statSync(join(work, 'b.txt')).mode & 0o777).toBe(0o640);
+    // Windows keeps only the read-only bit, so a writable file always reads back as 0o666.
+    expect(statSync(join(work, 'b.txt')).mode & 0o777).toBe(
+      process.platform === 'win32' ? 0o666 : 0o640,
+    );
     expect(read('c.txt')).toBe('the user made this');
     // The created file went to Koda's trash, not away.
     expect(existsSync(join(dir.path, 'trash'))).toBe(true);
