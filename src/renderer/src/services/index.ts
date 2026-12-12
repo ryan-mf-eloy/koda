@@ -128,6 +128,7 @@ export type { SessionStreamItem } from '@koda/contracts/entities/session-events'
 export type { MessageEntity } from '@koda/contracts/entities/message';
 export type { RunView } from '@koda/contracts/entities/session';
 export type { Approval, ApprovalAnswer } from '@koda/contracts/entities/approval';
+export type { InboxItem as CoreInboxItem } from '@koda/contracts/entities/inbox';
 
 /**
  * The legacy read methods (L30 §5.3). Features import this, never src/mocks directly. Per target:

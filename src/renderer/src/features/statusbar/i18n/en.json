@@ -24,13 +24,16 @@
     "stop": "Stop",
     "stopped": "{{name}} stopped",
     "elapsed": "for {{time}}",
-    "running": "running"
+    "running": "running",
+    "unnamed": "An agent"
   },
   "needsYou": {
     "title": "Waiting on you",
     "open": "Open",
     "inbox": "Open inbox",
-    "suffix": "need you"
+    "suffix": "need you",
+    "more_one": "{{count}} more in the inbox",
+    "more_other": "{{count}} more in the inbox"
   },
   "today": {
     "label": "Today",
@@ -47,7 +50,11 @@
     "partial_other": "Partial: {{count}} requests have no price yet",
     "cliTurns_one": "{{count}} CLI turn",
     "cliTurns_other": "{{count}} CLI turns",
-    "noModels": "No model calls today."
+    "noModels": "No model calls today.",
+    "partialShort": "At least:",
+    "estimatedShort": "includes estimates",
+    "estimated_one": "{{count}} request is an estimate (the provider reported no usage)",
+    "estimated_other": "{{count}} requests are estimates (the provider reported no usage)"
   },
   "branch": {
     "ahead": "{{count}} ahead",
@@ -117,7 +124,9 @@
     "unread": "{{count}} unread notifications",
     "title": "Notifications",
     "empty": "You're all caught up.",
-    "all": "Open inbox"
+    "all": "Open inbox",
+    "unreadBody_one": "{{count}} unread notification",
+    "unreadBody_other": "{{count}} unread notifications"
   },
   "commands": {
     "toggleDetail": "Status bar: switch compact / detailed",

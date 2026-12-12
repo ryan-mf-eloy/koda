@@ -24,13 +24,16 @@
     "stop": "Parar",
     "stopped": "{{name}} parou",
     "elapsed": "há {{time}}",
-    "running": "em execução"
+    "running": "em execução",
+    "unnamed": "Um agente"
   },
   "needsYou": {
     "title": "Esperando por você",
     "open": "Abrir",
     "inbox": "Abrir caixa de entrada",
-    "suffix": "esperando você"
+    "suffix": "esperando você",
+    "more_one": "mais {{count}} na caixa de entrada",
+    "more_other": "mais {{count}} na caixa de entrada"
   },
   "today": {
     "label": "Hoje",
@@ -47,7 +50,11 @@
     "partial_other": "Parcial: {{count}} chamadas ainda sem preço",
     "cliTurns_one": "{{count}} turno de CLI",
     "cliTurns_other": "{{count}} turnos de CLI",
-    "noModels": "Nenhuma chamada de modelo hoje."
+    "noModels": "Nenhuma chamada de modelo hoje.",
+    "partialShort": "No mínimo:",
+    "estimatedShort": "inclui estimativas",
+    "estimated_one": "{{count}} requisição é uma estimativa (o provedor não informou o uso)",
+    "estimated_other": "{{count}} requisições são estimativas (o provedor não informou o uso)"
   },
   "branch": {
     "ahead": "{{count}} à frente",
@@ -117,7 +124,9 @@
     "unread": "{{count}} notificações não lidas",
     "title": "Notificações",
     "empty": "Tudo em dia por aqui.",
-    "all": "Abrir caixa de entrada"
+    "all": "Abrir caixa de entrada",
+    "unreadBody_one": "{{count}} notificação não lida",
+    "unreadBody_other": "{{count}} notificações não lidas"
   },
   "commands": {
     "toggleDetail": "Barra de status: alternar compacta / detalhada",

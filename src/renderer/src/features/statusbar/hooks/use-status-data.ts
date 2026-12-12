@@ -10,6 +10,8 @@ import type {
 } from '@/domain';
 import {
   services,
+  useQuery,
+  type CoreInboxItem,
   type StatusSnapshotEntity,
   useAgentViews,
   useConversationViews,
@@ -30,6 +32,12 @@ export interface StatusData {
   repos: Repo[];
   /** Terminal sessions across every worktree, with the worktree they run in. */
   terminals: (TerminalSession & { worktree: string })[];
+  /** The Core's latest inbox items (`inbox.latest`); `undefined` while unread or not served. */
+  latestInbox: CoreInboxItem[] | undefined;
+  /** What each item is drawn from: false until a source serves it (L22 §9, AGENTS.md rule 12). */
+  served: { hosts: boolean; terminals: boolean; inbox: boolean };
+  /** Reads the providers' usage again (a window ran past its reset). */
+  refetchProviders: () => Promise<void>;
 }
 const none: never[] = [];
 
@@ -43,6 +51,7 @@ export function useStatusData(): StatusData {
   const inbox = useResource(() => services.inbox.list(), []);
   const hosts = useResource(() => services.code.hosts(), []);
   const repos = useResource(() => services.code.repos(), []);
+  const latest = useQuery('inbox.latest', { count: 5 });
   const terminals = useResource(async () => {
     const worktrees = (repos.data ?? []).flatMap((repo) => repo.worktrees);
     const lists = await Promise.all(worktrees.map((w) => services.code.terminals(w.id)));
@@ -61,5 +70,12 @@ export function useStatusData(): StatusData {
     hosts: hosts.data ?? none,
     repos: repos.data ?? none,
     terminals: terminals.data ?? none,
+    latestInbox: latest.data,
+    served: {
+      hosts: hosts.status === 'ready',
+      terminals: terminals.status === 'ready',
+      inbox: inbox.status === 'ready',
+    },
+    refetchProviders: providers.refetch,
   };
 }

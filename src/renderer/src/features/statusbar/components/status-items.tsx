@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { StatusModel } from '../hooks/use-status-model';
+import type { BellRow } from '../lib/bell';
 import type { StatusItemId } from '../lib/overflow';
 import { AgentsItem } from './AgentsItem';
 import { BranchItem } from './BranchItem';
@@ -18,15 +19,43 @@ export interface StatusEntry {
   render: (measure?: boolean) => ReactNode;
 }
 
+/**
+ * The bell's rows: the Core's latest items where it serves them, and the web build's fixture
+ * inbox next to them; `undefined` when no source serves rows (the popover then says so).
+ */
+function notificationRows(model: StatusModel): BellRow[] | undefined {
+  const legacy: BellRow[] = model.served.inbox
+    ? model.inbox.map((item) => ({
+        id: item.id,
+        title: item.title,
+        body: item.body,
+        href: item.href,
+        at: item.at,
+        read: item.read,
+        ...(item.agentId ? { agentId: item.agentId } : {}),
+      }))
+    : [];
+  if (!model.bellRows && !model.served.inbox) return undefined;
+  return [...(model.bellRows ?? []), ...legacy];
+}
+
 /** Activity items shown after the usage chips. */
 export function centerEntries(model: StatusModel): StatusEntry[] {
+  const { counts } = model;
   const entries: StatusEntry[] = [
-    { id: 'agents', render: (measure) => <AgentsItem running={model.running} measure={measure} /> },
+    {
+      id: 'agents',
+      render: (measure) => (
+        <AgentsItem running={model.running} count={counts.running} measure={measure} />
+      ),
+    },
   ];
-  if (model.pending.length > 0) {
+  // The count is the Core's; the chip shows while anything waits, however few rows came back.
+  if (counts.needsYou !== null && counts.needsYou > 0) {
+    const count = counts.needsYou;
     entries.push({
       id: 'needsYou',
-      render: (measure) => <NeedsYouItem pending={model.pending} measure={measure} />,
+      render: (measure) => <NeedsYouItem pending={model.pending} count={count} measure={measure} />,
     });
   }
   return entries;
@@ -34,13 +63,19 @@ export function centerEntries(model: StatusModel): StatusEntry[] {
 
 /** Environment items on the right, in display order. What the Core does not measure is left out. */
 export function rightEntries(model: StatusModel): StatusEntry[] {
-  const { status } = model;
+  const { status, counts } = model;
   if (!status) return [];
   const entries: StatusEntry[] = [
     {
       id: 'today',
       render: (measure) => (
-        <TodayItem tokens={status.todayTokens} costUsd={status.todayCostUsd} measure={measure} />
+        <TodayItem
+          tokens={status.todayTokens}
+          costUsd={status.todayCostUsd}
+          unpricedRequests={status.today.unpricedRequests}
+          estimatedRequests={status.today.estimatedRequests}
+          measure={measure}
+        />
       ),
     },
   ];
@@ -52,16 +87,20 @@ export function rightEntries(model: StatusModel): StatusEntry[] {
       ),
     });
   }
-  entries.push({
-    id: 'terminals',
-    render: (measure) => (
-      <TerminalsItem
-        count={model.terminals.length || status.terminals}
-        terminals={model.terminals}
-        measure={measure}
-      />
-    ),
-  });
+  // Terminals and hosts have a source on the web build only until the Core measures them: an
+  // item with no source says nothing instead of "0" or "1/1" above an empty list.
+  if (model.served.terminals || status.terminals > 0) {
+    entries.push({
+      id: 'terminals',
+      render: (measure) => (
+        <TerminalsItem
+          count={model.terminals.length || status.terminals}
+          terminals={model.terminals}
+          measure={measure}
+        />
+      ),
+    });
+  }
   // `null` is "not measured": the item says so. An empty list is "no ports": nothing to show.
   if (status.ports === null || status.ports.length > 0) {
     entries.push({
@@ -69,14 +108,14 @@ export function rightEntries(model: StatusModel): StatusEntry[] {
       render: (measure) => <PortsItem ports={status.ports} measure={measure} />,
     });
   }
-  entries.push(
-    {
-      id: 'memory',
-      render: (measure) => (
-        <MemoryItem bytes={status.memoryBytes} processes={status.processes} measure={measure} />
-      ),
-    },
-    {
+  entries.push({
+    id: 'memory',
+    render: (measure) => (
+      <MemoryItem bytes={status.memoryBytes} processes={status.processes} measure={measure} />
+    ),
+  });
+  if (model.served.hosts) {
+    entries.push({
       id: 'hosts',
       render: (measure) => (
         <HostsItem
@@ -86,8 +125,8 @@ export function rightEntries(model: StatusModel): StatusEntry[] {
           measure={measure}
         />
       ),
-    },
-  );
+    });
+  }
   if (status.sync !== 'none') {
     const sync = status.sync;
     entries.push({
@@ -105,7 +144,12 @@ export function rightEntries(model: StatusModel): StatusEntry[] {
     {
       id: 'notifications',
       render: (measure) => (
-        <NotificationsItem items={model.inbox} agents={model.agents} measure={measure} />
+        <NotificationsItem
+          unread={counts.unread}
+          rows={notificationRows(model)}
+          agents={model.agents}
+          measure={measure}
+        />
       ),
     },
     {

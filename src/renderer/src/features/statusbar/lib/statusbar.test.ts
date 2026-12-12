@@ -1,8 +1,10 @@
 import type { Provider } from '@/domain';
+import { knownWindows } from '@/shared/models';
 import { planStatusBar, planWidth, type StatusMeasurements } from './overflow';
 import {
   byTightest,
   displayRatio,
+  hasPassedReset,
   usageProviders,
   usageTone,
   withCountdown,
@@ -136,12 +138,19 @@ describe('reset countdown', () => {
   it('counts the reset timers down and invents no usage', () => {
     const [next] = withCountdown(providers, 4);
     expect(next!.usage[0]).toMatchObject({ used: 0.5, resetsInSeconds: 96 });
-    // A window whose reset has passed shows empty until the Core reports the new figure.
-    expect(next!.usage[1]).toMatchObject({ used: 0, resetsInSeconds: 0 });
+    // A window past its reset is unknown until the Core reports the new figure: never 0% used.
+    expect(next!.usage[1]).toMatchObject({ used: null, resetsInSeconds: null });
+    expect(knownWindows(next!.usage).map((window) => window.id)).toEqual(['w']);
     expect(next!.usage[2]).toMatchObject({ used: null, resetsInSeconds: null });
   });
 
   it('returns the same list when no time has passed', () => {
     expect(withCountdown(providers, 0)).toBe(providers);
+  });
+
+  it('says when a window ran past its reset, so the figure can be read again', () => {
+    expect(hasPassedReset(providers, 2)).toBe(false);
+    expect(hasPassedReset(providers, 4)).toBe(true);
+    expect(hasPassedReset(providers, 0)).toBe(false);
   });
 });
