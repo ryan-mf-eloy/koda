@@ -56,7 +56,7 @@ function snapshotRuns(ctx: EngineCtx, conversationId: string) {
 /** Every persisted event of `sessionId` after `afterSeq`, read in pages of 500. */
 function* logTail(
   ctx: EngineCtx,
-  sessionId: string,
+  sessionId: SessionCursor['sessionId'],
   afterSeq: number,
 ): Generator<readonly [SessionStreamItem, SessionCursor]> {
   let seq = afterSeq;
