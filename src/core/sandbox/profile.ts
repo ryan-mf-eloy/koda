@@ -1,5 +1,11 @@
-import { join } from 'node:path';
+import { posix } from 'node:path';
 import type { SandboxFsConfig, SandboxProfile } from './ports';
+
+/**
+ * The profile is POSIX (bubblewrap, Seatbelt; also built on the desktop for an agentless SSH
+ * host, §5.10), so its paths join with `/` whatever the host the Core runs on.
+ */
+const { join } = posix;
 
 /**
  * The filesystem scope of a sandboxed process (L09 §5.10), as the four lists the library takes.
