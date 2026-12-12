@@ -24,6 +24,8 @@ export interface ApiParts {
   info(): SystemInfo;
   hello(principal: Principal): Hello;
   buildId: string;
+  /** L01 §5.5 counts (`core/status`); absent = idle (a router built for a test). */
+  activity?: () => Activity;
 }
 
 /**
@@ -53,7 +55,7 @@ export function buildApi(
     ...facades,
     settings: facades.settings ?? parts.settings,
   });
-  const activity = (): Activity => IDLE_ACTIVITY;
+  const activity = parts.activity ?? ((): Activity => IDLE_ACTIVITY);
   const system = createSystemFacade({
     clock,
     bus: k.bus,

@@ -1,4 +1,5 @@
 import type { GuardrailsState } from '@koda/contracts/entities/guardrails';
+import type { Activity } from '@koda/contracts/host-bridge';
 import type { EngineRuns } from '../../engine';
 import {
   createApprovals,
@@ -18,6 +19,7 @@ import {
   type KillSwitchService,
   type LimitsService,
 } from '../../guardrails';
+import type { Spend } from '../../usage';
 import type { SafetyFacade } from '../routes/approvals';
 import { approvalLogOf, approvalRulesOf, approvalRunsOf, safetyCovered } from './safety-adapters';
 import type { CoveredSigning } from './covered';
@@ -29,8 +31,8 @@ import type { Kernel } from './types';
  * approvals, budgets, loop limits and the kill switch over the real ports — M's covered writes
  * (`compose/covered.ts`), G's rules, S's run transitions and session log (late: S is composed
  * after guardrails), P's sandbox rows and M's integrity block. What wave 2 owns stays explicit:
- * the tool-call side of an approval (`calls`, `inFlight`) is the runner's (N) and L's `Spend` is
- * absent (spend reads as unknown, L00 rule 12).
+ * the tool-call side of an approval (`calls`, `inFlight`) is the runner's (N); L's `Spend` and the
+ * tray's activity counts arrive through `deps`.
  */
 export interface SafetyArea {
   approvals: ApprovalsService;
@@ -54,6 +56,10 @@ export interface SafetyDeps {
   calls: ApprovalCalls;
   inFlight: InFlightWork;
   bridge: KillSwitchBridge | undefined;
+  /** L's `Spend` (L21 §5.4): without it budget levels stay unknown. */
+  spend: Spend | undefined;
+  /** L's L01 §5.5 counts for the tray. */
+  activity: (() => Activity) | undefined;
 }
 
 export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
@@ -80,7 +86,7 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     covered,
     vault,
     cost: deps.cost,
-    spend: undefined, // L (wave 2): spend reads as unknown until `usage/spend.ts` lands.
+    spend: deps.spend,
     zone: {
       zone: () => {
         const value = k.settings.get('timezone');
@@ -141,7 +147,7 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
         killSwitch: engaged,
         bridge: deps.bridge,
         logger: k.logger.child({ module: 'kill-switch' }),
-        activity: undefined, // L (wave 2): the tray's activity counts.
+        activity: deps.activity,
       })
     : undefined;
   // Budget levels move with recorded usage (§5.13); with no `Spend` they stay unknown.
