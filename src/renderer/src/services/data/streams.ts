@@ -23,8 +23,54 @@ export const STREAM_TIMING = {
   laggedResubscribeMs: 0,
 } as const;
 
-/** Latest-value streams send no ack (L30 §5.7); `status.watch` joins at M3. */
+/** Latest-value streams send no ack (L30 §5.7). */
 const NO_ACK: ReadonlySet<string> = new Set(['status.watch']);
+
+function isNotServed(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && 'code' in error && error.code === 'rpc.not_found'
+  );
+}
+
+function isFrame(value: unknown): value is StreamFrame {
+  return typeof value === 'object' && value !== null && 'type' in value;
+}
+
+/**
+ * The M3 streams yield their items, not L01 frames (L06 §3.3, L10 §3.3, L22 §3.2): each item is
+ * read as the frame it stands for, so cursors, acks, `lagged` and `resync` work the same way.
+ * `sessions.events` resumes from `{ sessionId, seq }` (deltas leave it unchanged), `agents.live`
+ * from the item's `seq`, and `status.watch` is a latest-value stream (`snapshot`).
+ */
+export function itemFrame(path: StreamPath, item: unknown, cursor: unknown): StreamFrame {
+  const row = (typeof item === 'object' && item !== null ? item : {}) as Record<string, unknown>;
+  if (path === 'status.watch') return { type: 'snapshot', value: item, cursor: row['seq'] };
+  if (path === 'agents.live') return { type: 'items', items: [item], cursor: row['seq'] };
+  // Session events carry their own `type` (`run.started`…), so only other streams send frames.
+  if (path !== 'sessions.events') {
+    return isFrame(item) ? item : { type: 'items', items: [item], cursor };
+  }
+  switch (row['kind']) {
+    case 'lagged':
+      return { type: 'lagged', resumeAfter: row['resumeAfter'] };
+    case 'resync':
+      return { type: 'resync', head: row['head'] };
+    case 'heartbeat':
+      return { type: 'heartbeat', at: String(row['at']) };
+    case 'event':
+      return {
+        type: 'items',
+        items: [item],
+        cursor: { sessionId: row['sessionId'], seq: row['seq'] },
+      };
+    case 'live.snapshot':
+      return { type: 'items', items: [item], cursor: row['asOf'] };
+    case 'session.switched':
+      return { type: 'items', items: [item], cursor: { sessionId: row['toSessionId'], seq: 0 } };
+    default:
+      return { type: 'items', items: [item], cursor };
+  }
+}
 
 export interface StreamHost {
   timers: Timers;
@@ -163,13 +209,15 @@ export class StreamRegistry {
         if (next.done) return;
         this.host.seen();
         this.armWatchdog(stream);
-        const frame = next.value as StreamFrame;
+        const frame = itemFrame(stream.path, next.value, stream.cursor);
         await this.deliver(stream, frame);
         if (stream.generation !== generation) return;
         if (!this.afterFrame(stream, frame)) return;
       }
-    } catch {
+    } catch (error) {
       // The link dropped (core.unavailable) or the stream was aborted; reopenAll resumes it.
+      // A stream the Core does not serve waits for the next hello instead of the watchdog.
+      if (isNotServed(error) && stream.generation === generation) this.disarm(stream);
     }
   }
 
@@ -233,6 +281,11 @@ export class StreamRegistry {
     stream.framesSinceAck = 0;
     stream.pendingAck = undefined;
     if (cursor !== undefined) this.host.ack(stream.streamId, cursor);
+  }
+
+  private disarm(stream: Shared): void {
+    if (stream.watchdog !== undefined) this.host.timers.clearTimeout(stream.watchdog);
+    stream.watchdog = undefined;
   }
 
   private armWatchdog(stream: Shared): void {

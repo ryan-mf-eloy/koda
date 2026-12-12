@@ -32,7 +32,7 @@ export type { ConnectionState, ConnectionView } from './data/connection';
 export type { QueryStatus } from './data/entry';
 export { DATA_LAYER_KEYS, setCommandFeedback, type CommandFeedback } from './data/feedback';
 export { getDataLayer } from './data/runtime';
-export type { FrameHandler, StreamFrame } from './data/streams';
+export { itemFrame, type FrameHandler, type StreamFrame } from './data/streams';
 export type { CommandPath, InputOf, OutputOf, QueryPath, StreamPath } from './procedures';
 export { KODA_TARGET, type KodaTarget } from './target';
 export { isLegacyUnavailable, legacyServices } from './legacy/adapters';
@@ -94,6 +94,31 @@ export {
   useConversationViews,
 } from './conversations';
 export { loadProfile, useProfile } from './profile';
+// M3 view mappers (L30 §5.3): chat transcript, tool rows, approvals, status and live facts.
+export {
+  applySessionItem,
+  chatPhase,
+  emptyTranscript,
+  queuedRuns,
+  toMessageView,
+  toSlashCommandView,
+  type ChatPhase as TranscriptPhase,
+  type Transcript,
+} from './views/chat';
+export { activityLine, toolCallView } from './views/tools';
+export { reasonKey, toApprovalCard, type ApprovalCardView } from './views/approvals';
+export {
+  applyStatusItem,
+  toAgentLiveView,
+  toLegacyStatus,
+  type AgentLiveView,
+} from './views/status';
+export type {
+  AgentLiveItem,
+  StatusSnapshotEntity,
+  StatusWatchItem,
+} from '@koda/contracts/entities/status';
+export type { SessionStreamItem } from '@koda/contracts/entities/session-events';
 
 /**
  * The legacy read methods. Features import this, never src/mocks directly. It stays the fixture

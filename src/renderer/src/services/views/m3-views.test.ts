@@ -1,0 +1,197 @@
+import { describe, expect, it } from 'vitest';
+import type { Approval } from '@koda/contracts/entities/approval';
+import type { MessageEntity } from '@koda/contracts/entities/message';
+import type { SessionStreamItem } from '@koda/contracts/entities/session-events';
+import type { StatusSnapshotEntity } from '@koda/contracts/entities/status';
+import type { MessageRef } from '@koda/contracts/errors';
+import { toApprovalCard } from './approvals';
+import {
+  applySessionItem,
+  chatPhase,
+  emptyTranscript,
+  queuedRuns,
+  toSlashCommandView,
+} from './chat';
+import { applyStatusItem, toAgentLiveView, toLegacyStatus } from './status';
+import { activityLine, toolCallView } from './tools';
+
+const ses = 'ses_01JM0CK0000000000000000001' as const;
+const cnv = 'cnv_01JM0CK0000000000000000001';
+const msg = 'msg_01JM0CK0000000000000000001' as MessageEntity['id'];
+const run = 'run_01JM0CK0000000000000000001';
+const at = '2026-01-01T00:00:00.000Z';
+const translate = (ref: MessageRef) =>
+  ref.key === 'missing' ? '' : `${ref.key}${ref.params ? JSON.stringify(ref.params) : ''}`;
+
+let seq = 0;
+function event(type: string, payload: Record<string, unknown>, runId: string | null = run) {
+  seq += 1;
+  return {
+    kind: 'event',
+    sessionId: ses,
+    seq,
+    type,
+    v: 1,
+    at,
+    runId,
+    payload,
+  } as SessionStreamItem;
+}
+
+const delta = (offset: number, text: string): SessionStreamItem => ({
+  kind: 'delta',
+  messageId: msg,
+  blockIndex: 0,
+  channel: 'text',
+  offset,
+  text,
+  afterSeq: seq,
+});
+
+describe('chat view mapper (L06 §5.2, §9)', () => {
+  const started = [
+    event('run.state_changed', { runId: run, from: 'queued', to: 'running' }),
+    event('message.created', { messageId: msg, author: { kind: 'agent', agentId: 'agt_x' } }),
+    event('step.started', { stepIndex: 0 }),
+  ];
+
+  it('derives the chat phase: thinking, streaming, working, idle', () => {
+    let state = started.reduce(applySessionItem, emptyTranscript(cnv));
+    expect(chatPhase(state)).toBe('thinking');
+    state = applySessionItem(
+      state,
+      event('message.block_snapshot', {
+        messageId: msg,
+        index: 0,
+        block: { type: 'text', markdown: '' },
+      }),
+    );
+    expect(chatPhase(state)).toBe('streaming');
+    state = applySessionItem(state, event('tool.started', { callId: 'c1' }));
+    expect(chatPhase(state)).toBe('working');
+    state = applySessionItem(state, event('tool.finished', { callId: 'c1' }));
+    state = applySessionItem(
+      state,
+      event('message.completed', { messageId: msg, status: 'complete' }),
+    );
+    state = applySessionItem(state, event('run.state_changed', { runId: run, to: 'completed' }));
+    expect(chatPhase(state)).toBe('idle');
+    expect(state.cursor).toEqual({ sessionId: ses, seq });
+  });
+
+  it('applies a delta at the end, trims an overlap and drops a gap (L06 §5.2 rule 5)', () => {
+    let state = started.reduce(applySessionItem, emptyTranscript(cnv));
+    state = applySessionItem(state, delta(0, 'Hel'));
+    state = applySessionItem(state, delta(1, 'ello'));
+    state = applySessionItem(state, delta(20, 'gap'));
+    const block = state.messages[0]?.blocks[0];
+    expect(block).toEqual({ type: 'text', markdown: 'Hello' });
+  });
+
+  it('starts from a live snapshot and follows a session switch', () => {
+    let state = applySessionItem(emptyTranscript(cnv), {
+      kind: 'live.snapshot',
+      asOf: { sessionId: ses, seq: 4 },
+      runs: [
+        {
+          runId: run as `run_${string}`,
+          conversationId: cnv as `cnv_${string}`,
+          state: 'running',
+          openStep: 'tool',
+          streamingText: false,
+          hasUnknownStep: false,
+          request: null,
+          activity: null,
+          endedAt: null,
+        },
+      ],
+      streaming: [],
+    });
+    expect(chatPhase(state)).toBe('working');
+    state = applySessionItem(state, {
+      kind: 'session.switched',
+      fromSessionId: ses,
+      toSessionId: 'ses_01JM0CK0000000000000000002',
+      reason: 'clear',
+    });
+    expect(state.cursor).toEqual({ sessionId: 'ses_01JM0CK0000000000000000002', seq: 0 });
+  });
+
+  it('lists queued runs and strips the slash of commands', () => {
+    const state = applySessionItem(emptyTranscript(cnv), event('run.queued', { runId: run }));
+    expect(queuedRuns(state)).toEqual([run]);
+    const command = toSlashCommandView({ id: 'clear', name: '/clear', description: 'x' });
+    expect(command.name).toBe('clear');
+  });
+});
+
+describe('status view mapper (L22 §3; AGENTS.md rule 12)', () => {
+  const full = {
+    runningAgents: 1,
+    needsYou: 0,
+    todayTokens: 10,
+    todayCostUsd: null,
+    memoryBytes: null,
+    sync: 'none',
+  } as unknown as StatusSnapshotEntity;
+
+  it('a patch overwrites whole fields; a full item replaces', () => {
+    const one = applyStatusItem(undefined, { seq: 1, full });
+    const two = applyStatusItem(one, { seq: 2, patch: { needsYou: 3 } });
+    expect(two?.needsYou).toBe(3);
+    expect(applyStatusItem(undefined, { seq: 3, patch: { needsYou: 1 } })).toBeUndefined();
+  });
+
+  it('has no older view when money, memory or sync is unknown (never an invented number)', () => {
+    expect(toLegacyStatus(full)).toBeUndefined();
+  });
+
+  it('maps an agents.live item to the live store entry', () => {
+    const view = toAgentLiveView(
+      {
+        seq: 1,
+        agentId: 'agt_01JM0CK0000000000000000001',
+        mood: 'working',
+        activity: { key: 'tool.activity.using', params: { tool: 'shell' } },
+        workingCount: 1,
+        contextUsage: null,
+      },
+      translate,
+    );
+    expect(view.mood).toBe('working');
+    expect(view.activity).toBe('tool.activity.using{"tool":"shell"}');
+    expect(activityLine(null, translate)).toBeNull();
+    expect(activityLine({ key: 'missing' }, translate)).toBeNull();
+  });
+});
+
+describe('tool and approval view mappers (L08 §9, L09 §5.8)', () => {
+  it('labels a tool row from its key, else keeps its label', () => {
+    const row = { id: 'c1', kind: 'shell', label: 'shell', status: 'running' } as const;
+    expect(toolCallView({ ...row, labelKey: 'tool.label.shell' }, translate).label).toBe(
+      'tool.label.shell{"tool":"shell"}',
+    );
+    expect(toolCallView(row, translate).label).toBe('shell');
+  });
+
+  it('hides always-allow unless offered and translates reasons', () => {
+    const approval = {
+      id: 'apr_01JM0CK0000000000000000001',
+      kind: 'tool',
+      toolName: 'write_file',
+      target: 'notes.md',
+      reasonCodes: ['mode_ask'],
+      details: { rows: [{ labelKey: 'approvals.detail.target', value: 'notes.md' }] },
+      options: ['allow-once', 'always-allow', 'deny'],
+      alwaysOffered: false,
+      expiresAt: null,
+      state: 'pending',
+      answer: null,
+    } as unknown as Approval;
+    const card = toApprovalCard(approval, translate);
+    expect(card.options).toEqual(['allow-once', 'deny']);
+    expect(card.reasons).toEqual(['guardrails.reason.mode_ask']);
+    expect(card.details[0]?.value).toBe('notes.md');
+    expect(card.pending).toBe(true);
+  });
+});

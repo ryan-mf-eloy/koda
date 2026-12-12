@@ -60,7 +60,8 @@ export interface KodaServices {
   };
   chat: {
     messages(conversationId: ID): Promise<Message[]>;
-    slashCommands(): Promise<SlashCommand[]>;
+    /** With a conversation, the Core's list for it (`chat.slashCommands`, L07 §3). */
+    slashCommands(conversationId?: ID): Promise<SlashCommand[]>;
     /** Context-window breakdown of the conversation's lead agent. */
     contextUsage(conversationId: ID): Promise<ContextUsage | undefined>;
   };
