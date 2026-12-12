@@ -9,7 +9,7 @@ import {
   type SandboxFacade,
 } from './routes/guardrails';
 import type { SafetyFacade } from './routes/approvals';
-import { liveRoutes } from './routes/live';
+import { liveRoutes, needsYouRoutes, type NeedsYouFacade } from './routes/live';
 import { modelPolicyRoutes, type ModelPolicyFacade } from './routes/model-policy';
 import { providersRoutes, type ProvidersFacade } from './routes/providers';
 import { recoveryRoutes } from './routes/recovery';
@@ -50,6 +50,8 @@ export interface ModuleFacades {
   sessions?: SessionsFacade | undefined;
   /** M3 (M): `guardrails.reviewIntegrity`. */
   integrity?: IntegrityFacade | undefined;
+  /** M3 (A, wave 2): `needsYou.list`, `needsYou.count` (R106). */
+  needsYou?: NeedsYouFacade | undefined;
 }
 
 /** What the router needs from the composed Core: one facade per routes file. */
@@ -105,7 +107,7 @@ export function createRouter(deps: RouterDeps) {
     ...guardrailsRoutes(os, deps.guardrails, deps.sandbox, deps.safety, deps.integrity),
     usage: live.usage,
     status: live.status,
-    needsYou: live.needsYou,
+    needsYou: needsYouRoutes(os, deps.needsYou),
     test: recovery.test,
   });
 }

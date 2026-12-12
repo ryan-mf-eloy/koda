@@ -1,0 +1,139 @@
+import {
+  createNeedsYou,
+  type ApprovalSnapshot,
+  type InboxService,
+  type InboxSources,
+  type NeedsYouService,
+  type RunSnapshot,
+} from '../../inbox';
+import type { Db } from '../../db';
+import type { Kernel } from './types';
+
+/**
+ * Package A wave 2 (L25 §5.13, R106): the inbox producers and the needs-you projection over the
+ * run and approval stores. The consumers see them only as `InboxSources`; the SQL below is the one
+ * place that reads `runs`, `approvals` and `tool_calls` for them.
+ */
+
+interface RunRow {
+  id: string;
+  agent_id: string;
+  conversation_id: string;
+  status: string;
+  hold_reason: string | null;
+  hold_until: number | null;
+  parent_run_id: string | null;
+  input_message_id: string | null;
+  task_id: string | null;
+  updated_at: number;
+  unknown_step: number;
+}
+
+interface ApprovalRow {
+  id: string;
+  kind: string;
+  state: ApprovalSnapshot['state'];
+  run_id: string | null;
+  agent_id: string | null;
+  conversation_id: string | null;
+  message_id: string | null;
+  tool_name: string | null;
+  target: string | null;
+  blocking: number;
+  requested_at: number;
+  expires_at: number | null;
+}
+
+const RUN_SELECT = `select id, agent_id, conversation_id, status, hold_reason, hold_until,
+  parent_run_id, input_message_id, task_id, updated_at,
+  exists (select 1 from tool_calls t where t.run_id = runs.id and t.status = 'unknown') as unknown_step
+  from runs`;
+
+const APPROVAL_SELECT = `select a.id, a.kind, a.state, a.run_id, a.agent_id,
+  coalesce(a.conversation_id, r.conversation_id) as conversation_id, a.message_id, a.tool_name,
+  a.target, a.blocking, a.requested_at, a.expires_at
+  from approvals a left join runs r on r.id = a.run_id`;
+
+function runOf(row: RunRow): RunSnapshot {
+  return {
+    id: row.id,
+    agentId: row.agent_id,
+    conversationId: row.conversation_id,
+    status: row.status,
+    holdReason: row.hold_reason,
+    holdUntil: row.hold_until,
+    parentRunId: row.parent_run_id,
+    inputMessageId: row.input_message_id,
+    taskId: row.task_id,
+    changedAt: row.updated_at,
+    hasUnknownStep: row.unknown_step === 1,
+  };
+}
+
+function approvalOf(row: ApprovalRow): ApprovalSnapshot {
+  return {
+    id: row.id,
+    kind: row.kind,
+    state: row.state,
+    runId: row.run_id,
+    agentId: row.agent_id,
+    conversationId: row.conversation_id,
+    messageId: row.message_id,
+    title: row.tool_name ?? row.target ?? '',
+    blocking: row.blocking === 1,
+    requestedAt: row.requested_at,
+    expiresAt: row.expires_at,
+  };
+}
+
+export function inboxSourcesOf(db: Db): InboxSources {
+  const run = db.conn.prepare(`${RUN_SELECT} where id = ?`);
+  const approval = db.conn.prepare(`${APPROVAL_SELECT} where a.id = ?`);
+  const blocking = db.conn.prepare(
+    `${APPROVAL_SELECT} where a.run_id = ? and a.blocking = 1 and a.state = 'pending'
+     order by a.requested_at, a.id`,
+  );
+  const standalone = db.conn.prepare(
+    `${APPROVAL_SELECT} where a.state = 'pending' and (a.blocking = 0 or a.run_id is null)
+     order by a.requested_at, a.id`,
+  );
+  const candidates = db.conn.prepare(
+    `${RUN_SELECT} where status in ('waiting_approval', 'waiting_input', 'held', 'interrupted')
+       or (status not in ('completed', 'failed', 'cancelled')
+         and exists (select 1 from tool_calls t where t.run_id = runs.id and t.status = 'unknown'))`,
+  );
+  const agent = db.conn.prepare('select name from agents where id = ?').pluck();
+  return {
+    run: (id) => {
+      const row = run.get(id) as RunRow | undefined;
+      return row ? runOf(row) : undefined;
+    },
+    approval: (id) => {
+      const row = approval.get(id) as ApprovalRow | undefined;
+      return row ? approvalOf(row) : undefined;
+    },
+    pendingBlocking: (runId) => (blocking.all(runId) as ApprovalRow[]).map(approvalOf),
+    pendingStandalone: () => (standalone.all() as ApprovalRow[]).map(approvalOf),
+    candidateRuns: () => (candidates.all() as RunRow[]).map(runOf),
+    agentName: (id) => agent.get(id) as string | undefined,
+  };
+}
+
+/** Builds the consumers over the kernel's database and starts them (safe mode too: the rows follow the stored events). */
+export function buildNeedsYou(k: Kernel, deps: { inbox: InboxService }): NeedsYouService {
+  const service = createNeedsYou({
+    db: k.db,
+    feed: k.feed,
+    meta: k.meta,
+    clock: k.clock,
+    inbox: deps.inbox,
+    sources: inboxSourcesOf(k.db),
+    bus: { emit: (name, payload) => k.domainBus.emit(name, payload) },
+    warn: (message, fields) => k.logger.warn(message, fields),
+    onFeedAppended: (handler) => k.bus.on('feed.appended', () => handler()),
+  });
+  deps.inbox.attachNeedsYou();
+  service.start();
+  k.bus.on('core.stopping', () => service.stop());
+  return service;
+}

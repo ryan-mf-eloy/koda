@@ -38,6 +38,7 @@ import { buildConversations, buildSearch } from './compose/engine';
 import { buildEngineRuns } from './compose/engine-runs';
 import { createCoveredSigning } from './compose/covered';
 import { buildM3, messageFitsOf } from './compose/m3';
+import { buildNeedsYou } from './compose/needs-you';
 import {
   activeRunsOf,
   agentCovered,
@@ -275,6 +276,8 @@ function compose(
   m3.toolInputs.sessionLog.set(sessionLogSink(engineRunsLate));
   const { search, inbox } = buildSearch(k, { agents, engine });
   searchLate.set(search);
+  // M3 step 10 (A, wave 2): the inbox producers and the needs-you projection (R106).
+  const needsYou = buildNeedsYou(k, { inbox });
   bootStorage(k, storage);
   // Background work once every port is wired (L01 §5.3): no catalogue refresh timer and no
   // provider boot work (seed, discovery, polls, stale sync) in safe mode; the RPC surface still
@@ -303,6 +306,7 @@ function compose(
       tools: f?.tools ?? m3.tools.facade,
       sessions: f?.sessions ?? engineRuns.facade,
       integrity: f?.integrity ?? integrity,
+      needsYou: f?.needsYou ?? needsYou,
     },
     settings,
     guards: {

@@ -23,10 +23,26 @@ export interface InboxWriter {
   add(item: NewInboxItem, tx?: WriteTx): { id: string; coalesced: boolean };
 }
 
+/** Which unread items a resolution closes (L25 §4.1). */
+export type InboxMatch =
+  | { approvalId: string }
+  | { needsYouKey: string }
+  /** Form items of a run: `coalesce_key` `input:<run>:<waitSeq>`. */
+  | { formsOfRun: string };
+
+/** The write port that closes items when the thing they ask about is gone (L25 §4.1). */
+export interface InboxResolver {
+  /**
+   * Marks the matching unread items (snoozed too) read in `tx`; a `decision` gets
+   * `resolved_option_id = resolution` (the answer, `expired`, `closed`). Returns the ids closed.
+   */
+  resolve(match: InboxMatch, resolution: string, tx: WriteTx): string[];
+}
+
 export type InboxListInput = z.output<typeof InboxListInputSchema>;
 
 /** The `inbox.*` handlers' facade. */
-export interface InboxService extends InboxWriter {
+export interface InboxService extends InboxWriter, InboxResolver {
   list(input: InboxListInput): { items: InboxItem[]; nextCursor: string | null };
   counts(): InboxCounts;
   latest(count: number | undefined): InboxItem[];
@@ -34,6 +50,11 @@ export interface InboxService extends InboxWriter {
   markAllRead(filter: InboxFilter): CommandResult<{ ok: true }>;
   snooze(id: string, until: string | undefined): CommandResult<{ until: string }>;
   unsnooze(id: string): CommandResult<{ ok: true }>;
+  /**
+   * Switches `needs-you` filtering and counting to the projection (L25 §5.4, §5.7), once the
+   * `needs_you` consumer runs (M3). Until then the M1 definition (unread decisions and reviews).
+   */
+  attachNeedsYou(): void;
   /** Arms the wake-up of snoozed items (a feed row when one wakes). */
   start(): void;
   stop(): void;

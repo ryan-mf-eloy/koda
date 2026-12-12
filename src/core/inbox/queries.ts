@@ -47,9 +47,10 @@ export function listItems(
   db: Db,
   now: number,
   input: InboxListInput,
+  projection = false,
 ): { items: InboxItem[]; nextCursor: string | null } {
   const limit = input.limit ?? INBOX_LIST_LIMIT_DEFAULT;
-  const where = [AWAKE, filterSql(input.filter)];
+  const where = [AWAKE, filterSql(input.filter, projection)];
   if (input.showRead === false) where.push('read_at is null');
   const bind: Record<string, string | number> = { now, limit: limit + 1 };
   if (input.cursor) {
@@ -59,7 +60,7 @@ export function listItems(
   }
   const rows = db.conn
     .prepare(
-      `select * from (select ${INBOX_COLUMNS}, ${SORT_KEY} from inbox_items)
+      `select * from (select ${INBOX_COLUMNS}, needs_you_key, ${SORT_KEY} from inbox_items)
        where ${where.join(' and ')}
        order by k_read, k_urgency, k_at, id limit @limit`,
     )
@@ -76,7 +77,7 @@ export function listItems(
 }
 
 /** Unread, awake items per filter (L25 §5.7; needs-you at M1: see `FILTER_KINDS`). */
-export function countItems(db: Db, now: number): InboxCounts {
+export function countItems(db: Db, now: number, projection = false): InboxCounts {
   const sum = (kinds: readonly string[]) =>
     `sum(kind in (${kinds.map((kind) => `'${kind}'`).join(', ')}))`;
   const row = db.conn
@@ -87,9 +88,19 @@ export function countItems(db: Db, now: number): InboxCounts {
        from inbox_items where read_at is null and ${AWAKE}`,
     )
     .get({ now }) as Record<'total' | 'needs_you' | 'mentions' | 'finished' | 'failed', number>;
+  // L25 §5.7: `needsYou.count` (every projected row, snoozed or not) plus unread `review` items.
+  const needsYou = projection
+    ? (db.conn.prepare('select count(*) from needs_you').pluck().get() as number) +
+      (db.conn
+        .prepare(
+          `select count(*) from inbox_items where kind = 'review' and read_at is null and ${AWAKE}`,
+        )
+        .pluck()
+        .get({ now }) as number)
+    : (row.needs_you ?? 0);
   return {
     all: row.total,
-    needsYou: row.needs_you ?? 0,
+    needsYou,
     mentions: row.mentions ?? 0,
     finished: row.finished ?? 0,
     failed: row.failed ?? 0,
