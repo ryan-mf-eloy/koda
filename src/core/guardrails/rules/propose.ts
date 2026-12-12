@@ -67,6 +67,8 @@ export function proposeRule(
   }
   if (a.line) return commandRule(a, agentId);
   const writes = a.paths.filter((p) => p.access !== 'read');
+  // No rule can allow a delete (a `write` path rule never does), so none is proposed for one.
+  if (writes.some((p) => p.access === 'delete')) return null;
   if (call.fileTool && writes.length > 0) {
     const dirs = new Set(writes.map((p) => dirOf(p.path)));
     if (dirs.size !== 1) return null;

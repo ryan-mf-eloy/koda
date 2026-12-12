@@ -61,11 +61,8 @@ function denyStep(call: CallFacts, a: Analysis, ctx: PolicyContext): ReasonCode 
   if (call.audienceRefused) return 'audience'; // 2
   if (a.paths.some((p) => isDenylisted(p.path, ctx.scope))) return 'denylisted_path'; // 3
   if (call.fileTool && writes.some((p) => a.judge.insideGit(p.path))) return 'git_internal'; // 4
-  if (
-    ctx.restrictToOutputDir &&
-    call.fileTool &&
-    writes.some((p) => !inAny(p.path, ctx.scope.write, ci))
-  ) {
+  // Every write target, a shell redirection's included (adv-m3 guardrails #19).
+  if (ctx.restrictToOutputDir && writes.some((p) => !inAny(p.path, ctx.scope.write, ci))) {
     return 'outside_scope'; // 5
   }
   for (const cls of FLAGGED) {

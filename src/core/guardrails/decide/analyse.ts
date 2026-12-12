@@ -44,12 +44,15 @@ export function judgeFor(ctx: PolicyContext, cwd: string = ctx.scope.cwd): PathJ
   };
 }
 
+/** Redirection targets that name the process's own streams, not a file. */
+const STREAMS = new Set(['/dev/null', '/dev/stdout', '/dev/stderr', '/dev/stdin', '/dev/tty']);
+
 function shellPaths(line: CommandLine, judge: PathJudge): PathTarget[] {
   const out: PathTarget[] = [];
   for (const command of expandedCommands(line)) {
     for (const redirect of command.redirects) {
       const target = redirect.target;
-      if (!target?.literal || redirect.op === '2>&1' || target.text === '/dev/null') continue;
+      if (!target?.literal || redirect.op === '2>&1' || STREAMS.has(target.text)) continue;
       out.push({
         path: judge.real(judge.resolve(target.text)),
         access: redirect.op === '<' ? 'read' : 'write',
