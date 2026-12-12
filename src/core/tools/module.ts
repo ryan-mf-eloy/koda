@@ -9,7 +9,7 @@ import { createToolsFacade, type ToolsFacade } from './facade';
 import { createReadLedger, fileTools } from './files/catalogue';
 import { createJobManager, type JobManager } from './jobs/jobs';
 import { toolSearchTool } from './meta/tool-search';
-import { createToolPipeline, type Pipeline } from './pipeline/pipeline';
+import { createToolPipeline, type Pipeline, type PipelineDeps } from './pipeline/pipeline';
 import type {
   ToolApprovals,
   ToolBlobs,
@@ -54,6 +54,8 @@ export interface ToolsModuleDeps {
   extraSpecs?: readonly AnyToolSpec[];
 }
 
+export type PipelineLimits = NonNullable<PipelineDeps['limits']>;
+
 export interface PipelinePorts {
   log: ToolSessionLog;
   guardrails: ToolGuardrails;
@@ -63,6 +65,8 @@ export interface PipelinePorts {
   scopes: ToolScopes;
   faults: FaultPoints;
   random: RandomSource;
+  /** A's identical-call rule (L09 §5.12, AC 29), asked before the decision. */
+  limits?: PipelineLimits;
 }
 
 export interface ToolsModule {

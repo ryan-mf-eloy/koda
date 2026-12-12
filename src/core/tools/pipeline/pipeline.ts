@@ -42,6 +42,16 @@ export interface PipelineDeps {
   scopes: ToolScopes;
   results: ResultStore;
   redactor: SecretRedactor;
+  /**
+   * A's identical-call rule (L09 §5.12, AC 29): `repeated_call` returns `guardrail.repeated_call`
+   * unexecuted; `loop_detected` returns `limit.reached` unexecuted and the driver fails the run.
+   */
+  limits?: {
+    beforeToolCall(
+      runId: string,
+      call: { toolName: string; argsDigest: string },
+    ): { kind: 'ok' | 'repeated_call' | 'loop_detected' | 'approval' };
+  };
 }
 
 export interface Pipeline extends ToolPipeline {
@@ -215,6 +225,22 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
         recordFailed(deps.log, tx, call, { ...prepared, text: prepared.modelText, now }),
       );
       return { status: 'failed', modelResult: prepared.modelText, errorCode: prepared.errorCode };
+    }
+    const limit = deps.limits?.beforeToolCall(call.runId, {
+      toolName: prepared.spec.name,
+      argsDigest: prepared.argsDigest,
+    }).kind;
+    if (limit === 'repeated_call' || limit === 'loop_detected') {
+      admitted?.();
+      const errorCode = limit === 'repeated_call' ? 'guardrail.repeated_call' : 'limit.reached';
+      const text =
+        limit === 'repeated_call'
+          ? 'Error guardrail.repeated_call: the same call ran too many times in a row; this call did not run.'
+          : 'Error limit.reached: loop_detected; this call did not run.';
+      deps.db.write((tx) =>
+        recordFailed(deps.log, tx, call, { ...prepared, errorCode, text, now }),
+      );
+      return { status: 'failed', modelResult: text, errorCode };
     }
     const decision = deps.guardrails.decide({
       runId: call.runId,
