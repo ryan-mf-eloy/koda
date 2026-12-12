@@ -339,6 +339,7 @@ export function buildRunner(
     engineRuns: { set: () => undefined, get: () => engineRuns, isSet: () => true },
     ui: {
       messageOf: (runId) => driver.messageOf(runId),
+      openMessage: (runId, agentId) => driver.openMessage(runId, agentId),
       appendBlock: (messageId, block) => engineRuns.writer.appendBlock(messageId, block),
       updateBlock: (messageId, index, block) =>
         engineRuns.writer.updateBlock(messageId, index, block, 'system'),

@@ -1,13 +1,13 @@
-import type { ApprovalDetails } from '@koda/contracts/entities/approval';
 import { EffortLevelSchema } from '@koda/contracts/entities/common';
 import { KodaError, isKodaError, type Logger } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
 import type { MessageWriter, RunTransitions } from '../runs/ports';
 import { modelStep, type RunFacts } from './model-step';
-import type { LimitVerdict, RunDriver, RunnerPorts } from './ports';
+import type { RunDriver, RunnerPorts } from './ports';
 import { toolSessionLog } from './step-rows';
 import { createFailures } from './failure';
 import { createRunWatch } from './watch';
+import { createWaits, type Driving } from './waits';
 
 /**
  * The run driver (L06 §4.1, §5.5 with L05 §5.2; package N). Per step: the step boundary (pause,
@@ -18,15 +18,6 @@ import { createRunWatch } from './watch';
  * graceful quit cut the call in flight through the run's signal (§5.5); the driver never writes a
  * transition the command already wrote.
  */
-
-interface Driving {
-  ctl: AbortController;
-  /** The model step in flight (a steer cuts it, §5.5). */
-  stepCtl: AbortController | null;
-  messageId: string | null;
-  steered: boolean;
-  done: Promise<void>;
-}
 
 interface RunRow {
   id: string;
@@ -42,8 +33,6 @@ interface RunRow {
   steps_count: number;
 }
 
-const NO_DETAILS: ApprovalDetails = { rows: [], external: false, global: false };
-
 export interface DriverDeps {
   ctx: EngineCtx;
   transitions: RunTransitions;
@@ -57,6 +46,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
   toolLog: ReturnType<typeof toolSessionLog>;
   /** The run's open agent message (U's blocks go there). */
   messageOf(runId: string): string | null;
+  openMessage(runId: string, agentId: string): string;
   catchUp(runId: string): void;
   close(): void;
 } {
@@ -76,46 +66,10 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
   const statusOf = (runId: string) =>
     (ctx.db.conn.prepare('select status from runs where id = ?').pluck().get(runId) as
       string | undefined) ?? 'cancelled';
-  const toolLog = toolSessionLog(ctx, (runId) => runs.get(runId)?.messageId ?? null);
-  const approvalAnswer = ctx.db.conn.prepare('select state, answer from approvals where id = ?');
-  /** The run's own approval was answered with its grant (`continue`, `extend`). */
-  const grantedBy = (approvalId: string) => {
-    const row = approvalAnswer.get(approvalId) as
-      { state: string; answer: string | null } | undefined;
-    return row?.state === 'answered' && (row.answer === 'continue' || row.answer === 'extend');
-  };
-  /** The run's last `limit` approval, if answered `continue` and not yet used by a model step. */
-  const lastLimit = ctx.db.conn.prepare(
-    `select a.state, a.answer, e.seq from approvals a
-       join session_events e on e.run_id = a.run_id and e.type = 'approval.requested'
-                            and json_extract(e.payload, '$.approvalId') = a.id
-      where a.run_id = ? and a.kind = 'limit' order by e.seq desc limit 1`,
+  const toolLog = toolSessionLog(
+    ctx,
+    (runId) => runs.get(runId)?.messageId ?? opened.get(runId) ?? null,
   );
-  const stepAfter = ctx.db.conn
-    .prepare(
-      "select 1 from session_events where run_id = ? and type = 'step.started' and seq > ? limit 1",
-    )
-    .pluck();
-  const unusedContinue = (runId: string) => {
-    const last = lastLimit.get(runId) as
-      { state: string; answer: string | null; seq: number } | undefined;
-    if (last?.state !== 'answered' || last.answer !== 'continue') return false;
-    return stepAfter.get(runId, last.seq) === undefined;
-  };
-  /** A request of the run opened before its last steer and still open (rows 16, 16a). */
-  const openBeforeSteer = ctx.db.conn
-    .prepare(
-      `select 1 from session_events e
-        where e.run_id = ? and e.seq < ?
-          and ((e.type = 'approval.requested' and exists (select 1 from approvals a
-                  where a.id = json_extract(e.payload, '$.approvalId') and a.state = 'pending'
-                    and a.blocking = 1))
-            or (e.type = 'input.requested' and exists (select 1 from agent_inputs i
-                  where i.id = json_extract(e.payload, '$.requestId') and i.state = 'pending')))
-        limit 1`,
-    )
-    .pluck();
-
   const facts = (row: RunRow): RunFacts => {
     const agent = ports.agents.forRun({ agentId: row.agent_id, modelId: row.model_id });
     return {
@@ -154,84 +108,18 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     supersedeRequests(runId);
   };
 
-  /**
-   * Raises the run's own approval and waits for its answer. `granted`: answered `continue` or
-   * `extend`; `denied`: back in `running` without that answer (a steer superseded it, row 16:
-   * "superseded = deny"); `left`: the run left `running` (stop, pause, hold, quit).
-   */
-  async function park(
-    st: Driving,
-    run: RunFacts,
-    kind: 'limit' | 'budget',
-    event: 'limit_reached' | 'budget_run',
-  ): Promise<'granted' | 'denied' | 'left'> {
-    const approvalId = ctx.db.write((tx) => {
-      const raised = ports.approvals.raise(
-        { kind, runId: run.runId, details: NO_DETAILS, messageId: st.messageId },
-        tx,
-      );
-      transitions.apply(run.runId, event, 'system', {}, tx);
-      return raised.approvalId;
-    });
-    ports.limits.leaveRunning(run.runId);
-    const state = await watch.settled(run.runId, st.ctl.signal);
-    if (state !== 'running') return 'left';
-    ports.limits.enterRunning(run.runId);
-    return grantedBy(approvalId) ? 'granted' : 'denied';
-  }
+  const waits = createWaits({ ctx, transitions, ports, watch, statusOf });
+  const { askEgress, awaitAnswers, limitsAllow, park } = waits;
 
   /**
-   * L09 §5.11: after a step's calls, one `egress` approval per host the run's commands were
-   * refused; the run waits for the answers (allow lets the run reach the host from then on).
+   * Agent messages opened for a run no driver drives yet (a call rehydrated before the drive shows
+   * a block, adv-m3 engine #17): the drive adopts it as its first message.
    */
-  async function askEgress(st: Driving, run: RunFacts): Promise<boolean> {
-    const requests = ports.egress?.take(run.runId) ?? [];
-    if (requests.length === 0 || statusOf(run.runId) !== 'running') return true;
-    ctx.db.write((tx) => {
-      for (const request of requests) {
-        ports.approvals.raiseEgress({ runId: run.runId, request, messageId: st.messageId }, tx);
-      }
-      transitions.apply(run.runId, 'approval_requested', 'system', {}, tx);
-    });
-    ports.limits.leaveRunning(run.runId);
-    const state = await watch.settled(run.runId, st.ctl.signal);
-    if (state !== 'running') return false;
-    ports.limits.enterRunning(run.runId);
-    return true;
-  }
-
-  /** The run left `running` during its calls (row 6a): wait for the answer; true to go on. */
-  async function awaitAnswers(st: Driving, run: RunFacts): Promise<boolean> {
-    if (statusOf(run.runId) !== 'waiting_approval') return true;
-    ports.limits.leaveRunning(run.runId);
-    const state = await watch.settled(run.runId, st.ctl.signal);
-    if (state !== 'running') return false;
-    await ports.retries?.settled?.(run.runId);
-    ports.limits.enterRunning(run.runId);
-    return true;
-  }
-
-  /**
-   * A's limits before a step (the run may wait on a `limit` approval): `go`, `again` (a steer
-   * superseded the approval: no grant, the limit is evaluated again at the next step, row 16) or
-   * `stop` (the run left `running`).
-   */
-  async function limitsAllow(
-    st: Driving,
-    run: RunFacts,
-    verdict: LimitVerdict,
-  ): Promise<'go' | 'again' | 'stop'> {
-    if (verdict.kind === 'ok' || verdict.kind === 'repeated_call') return 'go';
-    if (verdict.kind === 'loop_detected') {
-      throw new KodaError('limit.reached', { params: { limit: 'loop_detected' } });
-    }
-    const parked = await park(st, run, 'limit', 'limit_reached');
-    if (parked === 'granted') ports.limits.continued(run.runId, verdict.limit);
-    return parked === 'granted' ? 'go' : parked === 'denied' ? 'again' : 'stop';
-  }
-
+  const opened = new Map<string, string>();
   const newMessage = (st: Driving, run: RunFacts) => {
-    st.messageId = writer.startAgentMessage(run.runId, run.agentId);
+    const early = opened.get(run.runId);
+    opened.delete(run.runId);
+    st.messageId = early ?? writer.startAgentMessage(run.runId, run.agentId);
     return st.messageId;
   };
 
@@ -349,11 +237,11 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
    * supersedes (rows 16, 16a).
    */
   function catchUp(runId: string, limits: boolean) {
-    if (limits && unusedContinue(runId)) {
+    if (limits && waits.unusedContinue(runId)) {
       ports.limits.continued(runId, 'steps');
     }
     const steer = watch.lastSteer(runId);
-    if (steer > 0 && openBeforeSteer.get(runId, steer) !== undefined) supersedeRequests(runId);
+    if (steer > 0 && waits.openBeforeSteer(runId, steer)) supersedeRequests(runId);
   }
 
   async function drive(runId: string, st: Driving) {
@@ -391,7 +279,15 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
 
   const driver = {
     toolLog,
-    messageOf: (runId: string) => runs.get(runId)?.messageId ?? null,
+    messageOf: (runId: string) => runs.get(runId)?.messageId ?? opened.get(runId) ?? null,
+    /** The run's open agent message, opened now when there is none (a rehydrated call's block). */
+    openMessage(runId: string, agentId: string): string {
+      const current = runs.get(runId)?.messageId ?? opened.get(runId);
+      if (current) return current;
+      const id = writer.startAgentMessage(runId, agentId);
+      opened.set(runId, id);
+      return id;
+    },
     start(runId: string): Promise<void> {
       const current = runs.get(runId);
       if (current) return current.done;

@@ -19,6 +19,7 @@ import type { BlockHandle } from '../../tools';
 
 /** U's call context (`tools/ui/spec.ts`), shadowed by T's `ToolCtx` in the module index. */
 type UiToolCtx = Parameters<NativeToolSpec<unknown, unknown>['execute']>[1];
+import { KodaError } from '../../kernel';
 import { createLocalWorkspace, isWithin, rootsGuard, type Workspace } from '../../workspace';
 import type { M3Area } from './m3';
 import { sessionLogSink } from './m3-wiring';
@@ -111,6 +112,8 @@ export function toolScopesOf(
 export interface UiCallContext {
   /** The run's current agent message (the driver's). */
   messageOf(runId: string): string | null;
+  /** Opens the run's agent message when none is open (a call rehydrated before its run's drive). */
+  openMessage?(runId: string, agentId: string): string;
   appendBlock(messageId: string, block: MessageBlockEntity): number;
   updateBlock(messageId: string, index: number, block: MessageBlockEntity): void;
 }
@@ -168,8 +171,11 @@ function adapt<I, O>(
         block: MessageBlockEntity,
         options?: { replace?: 'plan' },
       ): BlockHandle => {
-        const messageId = deps.ui.messageOf(ctx.runId);
-        if (!messageId) throw new Error('no open message');
+        const messageId =
+          deps.ui.messageOf(ctx.runId) ?? deps.ui.openMessage?.(ctx.runId, ctx.agentId) ?? null;
+        if (!messageId) {
+          throw new KodaError('core.internal', { detail: 'no open message for the block' });
+        }
         const planIndex = options?.replace === 'plan' ? plans.get(ctx.runId) : undefined;
         let index: number;
         if (planIndex === undefined) {

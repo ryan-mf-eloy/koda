@@ -637,4 +637,16 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
     expect(s.h.run(sent.runId)).toMatchObject({ status: 'failed', error_code: 'agent.not_found' });
     expect(s.driver.driving()).toEqual([]);
   });
+
+  it('adv-m3 engine #17: a message opened for a rehydrated call before the drive is the drive`s first message', async () => {
+    const s = setup([{ text: ['answer'] }]);
+    const sent = s.h.send(s.conversationId, 'hi');
+    const early = s.driver.openMessage(sent.runId, s.agentId);
+    expect(s.driver.messageOf(sent.runId)).toBe(early);
+    expect(s.driver.openMessage(sent.runId, s.agentId)).toBe(early);
+    await s.driver.start(sent.runId);
+    expect(s.messages(sent.runId)).toEqual([
+      expect.objectContaining({ id: early, status: 'complete', text: 'answer' }),
+    ]);
+  });
 });
