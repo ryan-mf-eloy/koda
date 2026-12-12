@@ -816,3 +816,45 @@ describe('ledger estimates of a cut stream (L21 §5.8)', { timeout: 30_000 }, ()
     expect(row()?.output_tokens).toBeGreaterThan(0);
   });
 });
+
+describe('the conversation title (L04 §5.8, R97)', { timeout: 30_000 }, () => {
+  it('L06 AC 73 (local half): a local-model agent`s channel is titled without any other connection', async () => {
+    const h = await open(
+      {
+        strict: false,
+        turns: [
+          turn([{ text: 'Sure, here is the forecast.' }], { lastUserIncludes: 'forecast' }),
+          turn([{ text: 'Weather forecast chat' }]),
+        ],
+      },
+      'ask',
+    );
+    // Channels arrive with L19 (M7); the title rule skips DMs, so the test turns the DM into one.
+    const channel = h.dm;
+    h.core.db.write((tx) =>
+      tx.conn
+        .prepare("update conversations set kind = 'channel', title_source = 'derived' where id = ?")
+        .run(channel.id),
+    );
+    const sent = await h.client.sessions.send({
+      conversationId: channel.id,
+      text: 'what is the forecast for tomorrow?',
+      uploadIds: [],
+      delivery: 'queue',
+    });
+    await expect.poll(() => h.status(sent.value.runId), POLL).toBe('completed');
+    const titleSource = () =>
+      h.core.db.conn
+        .prepare('select title_source from conversations where id = ?')
+        .pluck()
+        .get(channel.id);
+    await expect.poll(titleSource, POLL).toBe('auto');
+    // Every model call of this conversation, the title's included, went to the agent's own
+    // local connection: a local-model agent never reaches a cloud model for a role call.
+    const providers = h.core.db.conn
+      .prepare('select distinct provider_id from usage_events where conversation_id = ?')
+      .pluck()
+      .all(channel.id);
+    expect(providers).toEqual([h.model.providerId]);
+  });
+});
