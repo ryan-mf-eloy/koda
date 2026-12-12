@@ -140,4 +140,5 @@ export { createConcurrencyLimiter, AIMD, type ConcurrencyLimiter, type Slot } fr
 export type { HostResolver } from './egress';
 export type { ProxyConfig } from './transport';
 export type { TestModelFactory } from './sdk';
+export * from './guarded';
 export type * from './ports';
