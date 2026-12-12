@@ -37,6 +37,7 @@ import { buildConversations, buildSearch } from './compose/engine';
 import { buildIdentity, buildKernel } from './compose/kernel';
 import { buildProviderNet } from './compose/provider-net';
 import { buildProviders } from './compose/providers';
+import { buildRowMac } from './compose/row-mac';
 import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
 import { bootStorage, buildStorage } from './compose/storage';
@@ -166,6 +167,8 @@ function compose(
   const netLate = late<ProviderNet>('provider-net');
   const policyLate = late<ModelPolicyModule>('model-policy');
   const secrets = buildSecrets(k, redactor);
+  // M3 step 2 (M): COVERED_ROWS, the one-time seal and the load at unlock (breakdown §2.5).
+  const integrity = buildRowMac(k, secrets);
   const storage = buildStorage(k, { secrets, search: searchLate, providers: providersLate });
   const settings = buildSettings(k, agentsLate, engineLate);
 
@@ -241,6 +244,7 @@ function compose(
       catalogue: f?.catalogue ?? catalogue.api,
       providers: f?.providers ?? providers.facade,
       modelPolicy: f?.modelPolicy ?? modelPolicyFacade(modelPolicy),
+      integrity: f?.integrity ?? integrity,
     },
     settings,
     guards: {

@@ -10,8 +10,13 @@ import { openTestCore } from '../testing';
  * serves a procedure removes it from `M3_STUBS` below in the same change.
  */
 
+/** M3 procedures already served by a landed package. */
+const SERVED: ReadonlySet<string> = new Set([
+  'guardrails.reviewIntegrity', // M (L09 §5.19)
+]);
+
 const M3_STUBS = Object.entries(meta)
-  .filter(([, m]) => m.since === '0.4')
+  .filter(([path, m]) => m.since === '0.4' && !SERVED.has(path))
   .map(([path]) => path);
 
 const CNV = 'cnv_01J0000000000000000000000A';
@@ -39,8 +44,8 @@ async function failure(call: () => Promise<unknown>) {
 }
 
 describe('M3 stubs', () => {
-  it('advertises none of the 75 new procedures', async () => {
-    expect(M3_STUBS).toHaveLength(75);
+  it('advertises none of the 75 new procedures until served', async () => {
+    expect(M3_STUBS.length + SERVED.size).toBe(75);
     const { hello } = await client.system.boot({});
     const advertised = new Set(hello.capabilities.map((c) => c.slice(0, c.lastIndexOf('@'))));
     expect(M3_STUBS.filter((path) => advertised.has(path))).toEqual([]);

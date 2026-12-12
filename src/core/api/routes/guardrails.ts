@@ -1,4 +1,7 @@
+import type { IntegrityFacade } from '../../secrets';
 import { notImplemented, type Implementer } from './shared';
+
+export type { IntegrityFacade };
 
 /**
  * Packages G, A, P and M (L09 M3): `guardrails.*` and `approvals.*`, served by `core/guardrails`
@@ -6,7 +9,7 @@ import { notImplemented, type Implementer } from './shared';
  * `rpc.not_found` stubs; each package replaces its own procedures and adds its facade to
  * `ModuleFacades` in `router.ts` (see m3-team-brief for the split).
  */
-export function guardrailsRoutes(os: Implementer) {
+export function guardrailsRoutes(os: Implementer, integrity?: IntegrityFacade) {
   const g = os.guardrails;
   const a = os.approvals;
   return {
@@ -35,7 +38,12 @@ export function guardrailsRoutes(os: Implementer) {
       releaseKillSwitch: g.releaseKillSwitch.handler(
         notImplemented('guardrails.releaseKillSwitch'),
       ),
-      reviewIntegrity: g.reviewIntegrity.handler(notImplemented('guardrails.reviewIntegrity')),
+      // Package M (L09 §5.19, L03 §5.14 item 4).
+      reviewIntegrity: integrity
+        ? g.reviewIntegrity.handler(({ input, context }) =>
+            integrity.reviewIntegrity(input, context.principal),
+          )
+        : g.reviewIntegrity.handler(notImplemented('guardrails.reviewIntegrity')),
     },
     approvals: {
       list: a.list.handler(notImplemented('approvals.list')),
