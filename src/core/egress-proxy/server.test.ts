@@ -70,45 +70,6 @@ describe('egress proxy listeners (L09 §5.11)', () => {
     expect(listener.blockedHosts()).toEqual([]);
   });
 
-  it('L08 AC 24: onConnected fires once, at the first established connection only', async () => {
-    let calls = 0;
-    const listener = await build().open({
-      runId: RUN,
-      agentId: AGENT,
-      onConnected: () => {
-        calls += 1;
-      },
-    });
-    const token = tokenOf(listener.proxyUrl);
-    await exchange(listener.port, [connectRequest('evil.test', token)], has('403'));
-    expect(calls).toBe(0);
-    for (let i = 0; i < 2; i += 1) {
-      await exchange(
-        listener.port,
-        [connectRequest('pypi.org', token), 'PING\r\n'],
-        has('upstream:PING'),
-      );
-    }
-    expect(calls).toBe(1);
-  });
-
-  it('a throwing onConnected does not break the tunnel', async () => {
-    const listener = await build().open({
-      runId: RUN,
-      agentId: AGENT,
-      onConnected: () => {
-        throw new Error('taint store down');
-      },
-    });
-    const received = await exchange(
-      listener.port,
-      [connectRequest('pypi.org', tokenOf(listener.proxyUrl)), 'PING\r\n'],
-      has('upstream:PING'),
-    );
-    expect(received.toString('latin1')).toContain('upstream:PING');
-    expect(listener.connected()).toBe(true);
-  });
-
   it('L08 AC 24: a group that made no connection is not marked', async () => {
     const listener = await build().open({ runId: RUN, agentId: AGENT });
     await exchange(

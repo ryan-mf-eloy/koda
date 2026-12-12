@@ -39,7 +39,6 @@ interface ListenerState {
   agentId: string;
   stepId: string | null;
   connected: boolean;
-  onConnected: (() => void) | null;
   blocked: string[];
   closed: boolean;
   sockets: Set<Socket | Duplex>;
@@ -124,18 +123,7 @@ export function createEgressProxy(deps: EgressProxyDeps): EgressProxy {
       upstream.destroy();
       return false;
     }
-    if (!state.connected) {
-      state.connected = true;
-      const first = state.onConnected;
-      state.onConnected = null;
-      try {
-        first?.();
-      } catch (error) {
-        deps.logger.warn('egress.on_connected_failed', {
-          error: error instanceof Error ? error.name : 'unknown',
-        });
-      }
-    }
+    state.connected = true;
     state.sockets.add(upstream);
     upstream.once('close', () => state.sockets.delete(upstream));
     upstream.on('error', () => client.destroy());
@@ -206,7 +194,6 @@ export function createEgressProxy(deps: EgressProxyDeps): EgressProxy {
         agentId: input.agentId,
         stepId: input.stepId ?? null,
         connected: false,
-        onConnected: input.onConnected ?? null,
         blocked: [],
         closed: false,
         sockets: new Set(),
