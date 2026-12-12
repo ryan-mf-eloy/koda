@@ -16,6 +16,7 @@ import { interimCalls } from './safety-adapters';
 import { late, type Late } from './late';
 import { egressPolicyOf, messageLookupOf } from './m3-wiring';
 import { buildProcesses, sandboxFacade, type ProcessesArea } from './processes';
+import { shellTaintOf } from './sandboxed-spawner';
 import { streamingSpawnerOf } from './streaming-spawner';
 import { createTools } from './tools';
 import { buildToolInputs, type ToolInputsModule } from './tools-ui';
@@ -73,6 +74,7 @@ export function buildM3(
     egressPolicy: egressPolicyOf(k, policyLate, killEngaged),
     // A's `egress` approval needs the runner's step (N); until then a blocked host is refused.
     egressApprovals: { raise: () => undefined },
+    shellTaint: shellTaintOf(k, policyLate),
   });
   // 5. tools (T) and U's agent inputs; S's session log is set on `toolInputs` at step 8.
   const tools = createTools(k, { secrets, storage: deps.storage, signing });
