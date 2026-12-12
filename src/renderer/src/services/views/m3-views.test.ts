@@ -125,6 +125,57 @@ describe('chat view mapper (L06 §5.2, §9)', () => {
   });
 });
 
+describe('live tool output (L08 §3.4, L06 §5.15, follow-up C)', () => {
+  const stp = 'stp_01JM0CK0000000000000000001' as const;
+  const out = (offset: number, text: string, stepId: string = stp): SessionStreamItem => ({
+    kind: 'tool.output',
+    sessionId: ses,
+    runId: run as `run_${string}`,
+    stepId: stepId as `stp_${string}`,
+    offset,
+    text,
+  });
+  const tail = (state: ReturnType<typeof emptyTranscript>, step: string = stp) =>
+    state.liveOutput[step]?.tail;
+
+  it('appends the output of a running step in order, keyed by its step id', () => {
+    let state = emptyTranscript(cnv);
+    state = applySessionItem(state, out(0, '$ ls\n'));
+    state = applySessionItem(state, out(5, 'a.txt\n'));
+    state = applySessionItem(state, out(0, 'other\n', 'stp_01JM0CK0000000000000000002'));
+    expect(tail(state)).toBe('$ ls\na.txt\n');
+    expect(tail(state, 'stp_01JM0CK0000000000000000002')).toBe('other\n');
+  });
+
+  it('drops what it already has and what it cannot place (offset rules)', () => {
+    let state = applySessionItem(emptyTranscript(cnv), out(0, 'abc'));
+    state = applySessionItem(state, out(0, 'abc'));
+    state = applySessionItem(state, out(1, 'bcde'));
+    state = applySessionItem(state, out(50, 'gap'));
+    expect(tail(state)).toBe('abcde');
+  });
+
+  it('keeps only the tail of a long output', () => {
+    const state = applySessionItem(emptyTranscript(cnv), out(0, 'x'.repeat(10_000)));
+    expect(tail(state)?.length).toBeLessThanOrEqual(4_000);
+    expect(state.liveOutput[stp]?.length).toBe(10_000);
+  });
+
+  it('drops the output when the tool finishes, and ignores a straggler after it', () => {
+    let state = applySessionItem(emptyTranscript(cnv), out(0, 'abc'));
+    state = applySessionItem(state, event('tool.finished', { stepId: stp, runId: run }));
+    expect(state.liveOutput[stp]).toBeUndefined();
+    state = applySessionItem(state, out(3, 'late'));
+    expect(state.liveOutput[stp]).toBeUndefined();
+  });
+
+  it.each(['tool.failed', 'tool.denied', 'tool.cancelled'])('drops it on %s too', (type) => {
+    let state = applySessionItem(emptyTranscript(cnv), out(0, 'abc'));
+    state = applySessionItem(state, event(type, { stepId: stp, runId: run }));
+    expect(state.liveOutput[stp]).toBeUndefined();
+  });
+});
+
 describe('status view mapper (L22 §3; AGENTS.md rule 12)', () => {
   const full = {
     runningAgents: 1,

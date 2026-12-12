@@ -42,7 +42,25 @@ export interface Transcript {
   streaming: string[];
   /** The queue is paused after a failed run (`queue.paused`, L06 §5.3 rule 4). */
   queuePaused: boolean;
+  /**
+   * Live output of the running tool steps (`tool.output`, L08 §3.4), by step id: how many
+   * characters came in and the last of them. Ephemeral; dropped when the step ends.
+   */
+  liveOutput: Record<string, LiveOutput>;
+  /** Steps whose tool ended, so a late `tool.output` for one of them is ignored (the last 64). */
+  endedSteps: string[];
 }
+
+export interface LiveOutput {
+  /** Characters received so far (the `offset` the next item must carry). */
+  length: number;
+  /** The last characters, enough for a preview. */
+  tail: string;
+}
+
+/** How much of a running tool's output the transcript keeps for its row. */
+export const LIVE_OUTPUT_TAIL = 4_000;
+const ENDED_STEPS_KEPT = 64;
 
 const TERMINAL: ReadonlySet<RunState> = new Set(['completed', 'failed', 'cancelled']);
 
@@ -60,6 +78,38 @@ export function emptyTranscript(
     runs: {},
     streaming: [],
     queuePaused: false,
+    liveOutput: {},
+    endedSteps: [],
+  };
+}
+
+/** Appends a `tool.output` item: in order, dropping what is already there and what leaves a gap. */
+function appendOutput(
+  state: Transcript,
+  item: Extract<SessionStreamItem, { kind: 'tool.output' }>,
+) {
+  if (state.endedSteps.includes(item.stepId)) return state;
+  const current = state.liveOutput[item.stepId] ?? { length: 0, tail: '' };
+  if (item.offset > current.length) return state;
+  const fresh = item.text.slice(current.length - item.offset);
+  if (fresh.length === 0) return state;
+  const next: LiveOutput = {
+    length: current.length + fresh.length,
+    tail: (current.tail + fresh).slice(-LIVE_OUTPUT_TAIL),
+  };
+  return { ...state, liveOutput: { ...state.liveOutput, [item.stepId]: next } };
+}
+
+/** A tool ended: its live output goes, and the step is remembered as ended. */
+function endStep(state: Transcript, stepId: unknown): Transcript {
+  if (typeof stepId !== 'string') return state;
+  const { [stepId]: _gone, ...rest } = state.liveOutput;
+  return {
+    ...state,
+    liveOutput: rest,
+    endedSteps: [...state.endedSteps.filter((id) => id !== stepId), stepId].slice(
+      -ENDED_STEPS_KEPT,
+    ),
   };
 }
 
@@ -198,7 +248,7 @@ function applyEvent(state: Transcript, item: Extract<SessionStreamItem, { kind: 
     case 'tool.failed':
     case 'tool.denied':
     case 'tool.cancelled':
-      return track(state, item.runId, { toolOpen: false });
+      return endStep(track(state, item.runId, { toolOpen: false }), p.stepId);
     default:
       return state;
   }
@@ -219,8 +269,10 @@ export function applySessionItem(state: Transcript, item: SessionStreamItem): Tr
       });
       return next.streaming.includes(key) ? next : { ...next, streaming: [...next.streaming, key] };
     }
+    case 'tool.output':
+      return appendOutput(state, item);
     case 'live.snapshot': {
-      let next: Transcript = { ...state, cursor: item.asOf };
+      let next: Transcript = { ...state, cursor: item.asOf, liveOutput: {} };
       for (const run of item.runs)
         next = track(next, run.runId, {
           state: run.state,

@@ -149,6 +149,10 @@
       "expired": "This request has expired.",
       "expiresMinute": "This request expires in under a minute.",
       "expiresSoon": "This request expires in under 5 minutes."
+    },
+    "target": {
+      "egress": "Host: {{target}}.",
+      "default": "Target: {{target}}."
     }
   },
   "status": {

@@ -28,6 +28,29 @@ function viewOf(entity: MessageEntity, translate: Translate): Message {
   return view;
 }
 
+/**
+ * The running rows of a message show the output the tool has produced so far (`tool.output`,
+ * L08 §3.4). A row that is not running keeps what the Core stored; the same message comes back
+ * when nothing of it is running, so the cached view stays one object.
+ */
+function withLiveOutput(view: Message, live: Transcript['liveOutput']): Message {
+  let changed = false;
+  const blocks = view.blocks.map((block) => {
+    if (block.type !== 'work') return block;
+    let touched = false;
+    const calls = block.calls.map((call) => {
+      const tail = call.status === 'running' ? live[call.id]?.tail : undefined;
+      if (tail === undefined) return call;
+      touched = true;
+      return { ...call, output: tail };
+    });
+    if (!touched) return block;
+    changed = true;
+    return { ...block, calls };
+  });
+  return changed ? { ...view, blocks } : view;
+}
+
 const textOf = (entity: MessageEntity | undefined) =>
   entity?.blocks.find((block) => block.type === 'text')?.markdown ?? '';
 
@@ -52,8 +75,11 @@ export function deriveChat(
 ): Derived {
   const hidden = hiddenInputs(transcript);
   const shown = transcript.messages.filter((entity) => isShown(entity) && !hidden.has(entity.id));
+  const live = transcript.liveOutput;
+  const hasLive = Object.keys(live).length > 0;
   const messages = shown.map((entity) => {
-    const view = viewOf(entity, translate);
+    const base = viewOf(entity, translate);
+    const view = hasLive ? withLiveOutput(base, live) : base;
     const local = attachments[entity.id];
     return local && !view.attachments ? { ...view, attachments: local } : view;
   });

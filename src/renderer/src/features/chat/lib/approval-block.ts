@@ -10,11 +10,22 @@ type Translate = (key: string, params?: Record<string, unknown>) => string;
  * an approval whose transcript block is not there yet (L09 §5.8).
  */
 export function approvalBlock(card: PendingApproval, t: Translate): DecisionBlock {
+  // What the approval is about comes first in the line under the title (the pending card is
+  // compact: it shows no detail rows): the host of a network request, the target of a tool call.
+  // A target the Core already lists among its rows is not repeated.
+  const shown = card.details.some((row) => row.value === card.target);
+  const target =
+    card.target && !shown
+      ? t(card.kind === 'egress' ? 'pending.target.egress' : 'pending.target.default', {
+          target: card.target,
+        })
+      : undefined;
+  const lines = [...(target ? [target] : []), ...card.reasons];
   return {
     type: 'decision',
     id: card.id,
     title: t(`pending.approval.${card.kind}`, { tool: card.toolName ?? '' }),
-    ...(card.reasons.length > 0 ? { description: card.reasons.join(' ') } : {}),
+    ...(lines.length > 0 ? { description: lines.join(' ') } : {}),
     details: card.details,
     options: card.options.map((answer) => ({
       id: answer,

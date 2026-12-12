@@ -149,6 +149,10 @@
       "expired": "Este pedido expirou.",
       "expiresMinute": "Este pedido expira em menos de um minuto.",
       "expiresSoon": "Este pedido expira em menos de 5 minutos."
+    },
+    "target": {
+      "egress": "Host: {{target}}.",
+      "default": "Alvo: {{target}}."
     }
   },
   "status": {
