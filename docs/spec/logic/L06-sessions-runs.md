@@ -1093,6 +1093,12 @@ titles; tool output excluded), keywords: author name, parentId: conversation id,
 conversation's `hidden`or the message is`deleted`, updatedAt }`, and `null` for a purged or
 deleted message. Messages of mirror sessions are documents like any other (L25 §2.1).
 
+M3 (S2): the feed has no `messages` collection (L01 §5.8), so the `message` source declares no
+topic of its own; every `conversations` row re-reads, as its dependents, the messages of that
+conversation whose `last_seq` moved since the source last answered (a per-session mark held in
+memory). Completing a message appends a `conversations` row (its preview changed). Keywords stay
+empty at M3 (the author's name would make every agent rename re-read all its messages).
+
 M1: the `conversation` source also declares the change-feed topic it writes (`conversations`) and
 lists its live ids (`entityIds()`) so search can rebuild (L25 §2.1); keywords are the tag and the
 lead agent's name, and `updatedAt` falls back to `updated_at` before the first message. Because

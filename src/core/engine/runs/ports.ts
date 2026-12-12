@@ -255,6 +255,18 @@ export interface ExportTarget {
   write(fileName: string, content: string): Promise<string>;
 }
 
+/**
+ * L25 (S2): the message index of `messages.search` (L06 §3.1): messages of one conversation whose
+ * body matches `q`, with snippet and ranges. Absent (unit tests) = a scan of `messages.text`.
+ */
+export interface MessageIndex {
+  matches(
+    conversationId: string,
+    q: string,
+    limit: number,
+  ): readonly { messageId: string; snippet: string; ranges: [number, number][] }[];
+}
+
 /** T/S2 (L06 §5.13): the workspace side of a preimage restore. */
 export interface RewindFiles {
   /** sha256 of the path's current content, null when absent. */

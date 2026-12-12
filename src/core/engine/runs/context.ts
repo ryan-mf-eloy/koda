@@ -10,6 +10,7 @@ import type {
   ExportTarget,
   HoldProbe,
   KillSwitchRead,
+  MessageIndex,
   RewindFiles,
   RunAgent,
   RunAgentDirectory,
@@ -41,6 +42,8 @@ export interface EngineRunsDeps {
   bootId: string;
   exportTarget?: ExportTarget;
   rewindFiles?: RewindFiles;
+  /** L25's index for `messages.search` (S2); absent = the scan. */
+  messageIndex?: MessageIndex;
   uploads?: UploadBlocks;
   /**
    * X (L07 §6, AC 26): `sessions.send` refuses a text estimated above half the window of an
