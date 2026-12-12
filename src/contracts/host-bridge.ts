@@ -232,6 +232,71 @@ export const CORE_TO_MAIN_CALLS = {
     result: Ok,
     timeoutMs: BRIDGE_TIMEOUT_MS,
   },
+  /**
+   * M3 (L01 §3.6, L03 §5.14): the guardrail anchor in the macOS Keychain item
+   * `dev.koda.guardrail-anchor.<instance.id>`, written only by main. Other platforms answer
+   * `{ unsupported: true }` and the Core keeps the anchor in `kernel_meta`. Never awaited inside
+   * a `db.write` transaction. The anchor is a sealed state hash, never a secret.
+   */
+  'vault.anchorRead': {
+    params: NoParams,
+    result: z.union([
+      z.object({ anchor: z.string().max(4_096).nullable() }),
+      z.object({ unsupported: z.literal(true) }),
+    ]),
+    timeoutMs: 2_000,
+  },
+  'vault.anchorWrite': {
+    params: z.strictObject({ anchor: z.string().min(1).max(4_096) }),
+    result: z.union([Ok, z.object({ unsupported: z.literal(true) })]),
+    timeoutMs: 2_000,
+  },
+  'vault.anchorDelete': {
+    params: z.strictObject({ instanceId: z.string().min(1).max(64) }),
+    result: z.union([Ok, z.object({ unsupported: z.literal(true) })]),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** M3 (L01 §3.6, L22): Electron `app.getAppMetrics()` plus main's online state. */
+  'os.appMetrics': {
+    params: NoParams,
+    result: z.object({
+      processes: z
+        .array(
+          z.object({
+            pid: z.number().int().min(0),
+            type: z.string().min(1).max(64),
+            memoryBytes: z.number().int().min(0).nullable(),
+            cpuPercent: z.number().min(0).nullable(),
+          }),
+        )
+        .max(256),
+      online: z.boolean(),
+    }),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** M3 (L01 §3.6, L26): global shortcuts of the catalogue (`kill-switch`, …). */
+  'os.globalShortcut.register': {
+    params: z.strictObject({
+      accelerator: z.string().min(1).max(128),
+      id: z.string().min(1).max(64),
+    }),
+    result: z.object({ ok: z.boolean() }),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'os.globalShortcut.unregister': {
+    params: z.strictObject({
+      accelerator: z.string().min(1).max(128),
+      id: z.string().min(1).max(64),
+    }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  /** M3 (L01 §3.6, L09): tray menu state, including the kill switch item. */
+  'tray.setState': {
+    params: z.strictObject({ activity: ActivitySchema, killSwitchEngaged: z.boolean() }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
   /** Removes the login item by every method L29 may have used (L02 §5.11 wipe, L29 §5.11). */
   'loginItem.remove': {
     params: NoParams,
@@ -288,6 +353,13 @@ const CoreToMainCallSchema = z.discriminatedUnion('method', [
   callSchema('os.setThemeSource', C['os.setThemeSource'].params),
   callSchema('loginItem.remove', C['loginItem.remove'].params),
   callSchema('power.cancelAllWakes', C['power.cancelAllWakes'].params),
+  callSchema('vault.anchorRead', C['vault.anchorRead'].params),
+  callSchema('vault.anchorWrite', C['vault.anchorWrite'].params),
+  callSchema('vault.anchorDelete', C['vault.anchorDelete'].params),
+  callSchema('os.appMetrics', C['os.appMetrics'].params),
+  callSchema('os.globalShortcut.register', C['os.globalShortcut.register'].params),
+  callSchema('os.globalShortcut.unregister', C['os.globalShortcut.unregister'].params),
+  callSchema('tray.setState', C['tray.setState'].params),
 ]);
 
 /** The answer to a call of the other direction; `result` is checked with `parseBridgeResult`. */
@@ -328,6 +400,12 @@ export const MainToCoreMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('screen.unlocked') }),
   /** Main's `net.isOnline()` changed. */
   z.object({ type: z.literal('network.changed'), online: z.boolean() }),
+  /** M3 (L01 §3.6): user input on OS surfaces. */
+  z.object({ type: z.literal('shortcut.fired'), id: z.string().min(1).max(64) }),
+  z.object({
+    type: z.literal('tray.action'),
+    action: z.enum(['engage-kill-switch', 'open', 'quit']),
+  }),
   MainToCoreCallSchema,
   BridgeReplySchema,
 ]);
@@ -420,8 +498,6 @@ export const DEFERRED_BRIDGE_MESSAGES = {
   // main → Core
   presence: 'M7',
   'notify.clicked': 'M7',
-  'shortcut.fired': 'M3',
-  'tray.action': 'M3',
   'computer.stopped': 'M9',
   'ptyHost.port': 'M6',
   'update.state': 'M11',
@@ -431,20 +507,13 @@ export const DEFERRED_BRIDGE_MESSAGES = {
   'artifacts.resolveFrame': 'M4',
   'paths.grant': 'M4',
   // Core → main
-  'vault.anchorRead': 'M3',
-  'vault.anchorWrite': 'M3',
-  'vault.anchorDelete': 'M3',
   'os.openPath': 'M4',
-  'os.appMetrics': 'M3',
   'os.idleTime': 'M7',
   'os.setBadge': 'M7',
   'notify.show': 'M7',
   'notify.withdraw': 'M7',
-  'os.globalShortcut.register': 'M3',
-  'os.globalShortcut.unregister': 'M3',
   'power.scheduleWake': 'M7',
   'power.cancelWake': 'M7',
-  'tray.setState': 'M3',
   'update.check': 'M11',
   'update.download': 'M11',
   'update.install': 'M11',

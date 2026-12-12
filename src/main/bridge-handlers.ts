@@ -134,12 +134,26 @@ export function createBridgeHandlers(deps: {
     'loginItem.remove': () => Promise.resolve(host.removeLoginItem()),
     // Wake entries arrive with L18 (M3+): Koda has created none, so none are removed.
     'power.cancelAllWakes': () => Promise.resolve({ ok: true, removed: 0 }),
+    // M3 freeze: declared in the contract, built by their packages (M: the Keychain anchor on
+    // macOS; L: app metrics; A: tray and the kill-switch shortcut). Until then the anchor is
+    // `unsupported` (the Core keeps it in kernel_meta, L03 §5.14) and the rest refuse honestly.
+    'vault.anchorRead': () => Promise.resolve({ unsupported: true as const }),
+    'vault.anchorWrite': () => Promise.resolve({ unsupported: true as const }),
+    'vault.anchorDelete': () => Promise.resolve({ unsupported: true as const }),
+    'os.appMetrics': () => notYet('os.appMetrics'),
+    'os.globalShortcut.register': () => notYet('os.globalShortcut.register'),
+    'os.globalShortcut.unregister': () => notYet('os.globalShortcut.unregister'),
+    'tray.setState': () => notYet('tray.setState'),
   };
 
   return (method, params) => {
     const handler = handlers[method] as (params: unknown) => Promise<unknown>;
     return handler(params);
   };
+}
+
+function notYet(method: CoreToMainMethod): Promise<never> {
+  return Promise.reject(new KodaError('core.internal', { detail: `${method} is not built yet` }));
 }
 
 function dropUndefined<T extends Record<string, unknown>>(value: T): T {
