@@ -218,6 +218,13 @@ Consumes the L18 catalogue through durable consumers `inbox`, `needs-you`, `noti
 consumes, in process, `app.started` (L29 §3): with `previousVersion` set, the renderer shows the
 "What's new" toast of L29 (§5.10 suppression does not apply; no inbox item, no OS notification).
 
+At M3 the `inbox` and `needs-you` consumers read the stored `events` rows after their own cursor
+(`kernel_meta` keys `consumer.inbox`, `consumer.needs-you`), woken by the change feed's
+`feed.appended` and at boot. A batch commits with its cursor; the `inbox` consumer runs first so a
+row finds the item that stands for it. A row is derived from the current state of its run or
+approval (not from the event alone), so a replay changes nothing. A missing `needs-you` cursor runs
+the rebuild of §2.4 and takes the events head as its cursor.
+
 ## 4. State machines
 
 ### 4.1 Inbox item
@@ -400,8 +407,9 @@ items whose `needs_you_key` is in the projection (§5.13) plus unread `review` i
 mention; finished = finished + automation; failed = failed; `notice` items appear under all only.
 Snoozed items are excluded from lists until they wake.
 
-Until the needs-you projection exists (M7), needs-you = unread `decision` and `review` items, and
-a decision counts as pending while it has a `needs_you_key` and no resolved option. An item that
+Until the needs-you projection is attached (M3, `InboxService.attachNeedsYou`: the `run:` and
+`apr:` rows; `push:` and `home:` follow at M7), needs-you = unread `decision` and `review` items,
+and a decision counts as pending while it has a `needs_you_key` and no resolved option. An item that
 wakes (or is unsnoozed) keeps its past `snoozed_until`; awake means `snoozed_until` is null or not
 after now. When the earliest snooze ends, a Core timer appends an `inbox` invalidation to the
 change feed and emits `inbox.changed`. In safe mode (L01 §5.3) the timer is not armed: lists and

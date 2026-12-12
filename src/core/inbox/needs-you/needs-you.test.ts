@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createEventStore, createKernelMeta } from '../../db';
+import { createEventStore, createKernelMeta, type JsonValue } from '../../db';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { createInbox } from '../service';
 import type { InboxService } from '../ports';
@@ -49,7 +49,7 @@ function make(): NeedsYouService {
   });
 }
 
-let record: (name: string, payload: Record<string, unknown>) => void;
+let record: (name: string, payload: Record<string, JsonValue>) => void;
 
 beforeEach(() => {
   t = migratedTestDb();
@@ -106,14 +106,14 @@ function approval(patch: Partial<ApprovalSnapshot> = {}): ApprovalSnapshot {
   return value;
 }
 
-const payload = (runId: string, extra: Record<string, unknown> = {}) => ({
+const payload = (runId: string, extra: Record<string, JsonValue> = {}) => ({
   runId,
   sessionId: nid('ses', 1),
   trigger: 'user',
   ...extra,
 });
 
-function emitRun(name: string, extra: Record<string, unknown> = {}, runId = RUN): void {
+function emitRun(name: string, extra: Record<string, JsonValue> = {}, runId = RUN): void {
   record(name, payload(runId, extra));
 }
 

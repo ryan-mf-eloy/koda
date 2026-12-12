@@ -1,7 +1,7 @@
 import type { WriteTx } from '../../db';
 import { createProjection } from '../needs-you/project';
 import { countRows } from '../needs-you/store';
-import { eventsHead, readEvents, type ConsumedEvent } from './events';
+import { eventsHead, hasEventsAfter, readEvents, type ConsumedEvent } from './events';
 import { createProducers } from './handle';
 import type { InboxConsumerDeps, InboxConsumers } from './ports';
 
@@ -48,19 +48,19 @@ export function createInboxConsumers(deps: InboxConsumerDeps): InboxConsumers {
     cursorKey: string,
     handle: (event: ConsumedEvent, tx: WriteTx) => boolean,
   ): boolean {
+    const stored = meta.get(cursorKey);
+    const start = typeof stored === 'number' ? stored : 0;
+    if (!hasEventsAfter(db.conn, start)) return false;
     return db.write((tx) => {
-      const stored = meta.get(cursorKey);
-      const cursor = typeof stored === 'number' ? stored : 0;
-      const { events, last } = readEvents(tx, cursor, BATCH);
+      const { events, last, full } = readEvents(tx, start, BATCH);
       let changed = false;
       for (const event of events) {
         if (guarded(tx, event, () => handle(event, tx))) changed = true;
       }
-      const full = last !== undefined && events.length >= BATCH;
       const next = last === undefined || !full ? eventsHead(tx) : last;
-      if (next !== cursor) meta.set(tx, cursorKey, next);
+      if (next !== start) meta.set(tx, cursorKey, next);
       if (changed) announce(tx);
-      return next !== cursor && last !== undefined;
+      return last !== undefined;
     });
   }
 
@@ -73,9 +73,10 @@ export function createInboxConsumers(deps: InboxConsumerDeps): InboxConsumers {
 
   function rebuild(): void {
     db.write((tx) => {
+      const had = countRows(tx);
       projection.rebuild(tx);
       meta.set(tx, NEEDS_YOU_CURSOR, eventsHead(tx));
-      announce(tx);
+      if (had > 0 || countRows(tx) > 0) announce(tx);
     });
   }
 

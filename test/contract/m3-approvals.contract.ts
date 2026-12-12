@@ -61,6 +61,13 @@ for (const leg of LEGS) {
       });
     });
 
+    it('needsYou.list and needsYou.count: a fresh install has nothing blocked on the user (L25 §3.1, R106)', async (ctx) => {
+      if (!served('needsYou.list', 'needsYou.count')) ctx.skip();
+      expect(await client().needsYou.list({})).toEqual({ items: [], nextCursor: null });
+      expect(await client().needsYou.list({ limit: 100 })).toEqual({ items: [], nextCursor: null });
+      expect(await client().needsYou.count({})).toEqual({ count: 0 });
+    });
+
     it('approvals.get and approvals.answer: an unknown id is approval.not_found', async (ctx) => {
       if (!served('approvals.get', 'approvals.answer')) ctx.skip();
       expect(await codeOf(client().approvals.get({ approvalId: UNKNOWN_APPROVAL }))).toBe(

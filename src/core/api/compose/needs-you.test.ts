@@ -1,16 +1,79 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createEventStore, createKernelMeta } from '../../db';
+import { createEventStore, createKernelMeta, type Db } from '../../db';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { createInbox, createNeedsYou, type InboxService, type NeedsYouService } from '../../inbox';
+import { CONTRACT_VERSION } from '@koda/contracts/version';
+import { tempDir } from '../../kernel/testing';
 import {
-  AGENT,
-  CONVERSATION,
-  SESSION,
-  seedBase,
-  seedRun,
-  tid,
-} from '../../guardrails/approvals/testing';
+  createInProcessClient,
+  fakeHostBridge,
+  fakeOsUser,
+  openTestCore,
+  testKeyWrapper,
+} from '../testing';
 import { inboxSourcesOf } from './needs-you';
+
+const tid = (prefix: string, n: number): string => `${prefix}_${String(n).padStart(26, '0')}`;
+const AGENT = tid('agt', 1);
+const CONVERSATION = tid('cnv', 1);
+const SESSION = tid('ses', 1);
+const DIGEST = 'a'.repeat(64);
+let queueOrd = 0;
+
+/** Agent, conversation and session the runs hang on. */
+function seedBase(db: Db): void {
+  db.write((tx) => {
+    tx.conn
+      .prepare(
+        `insert into agents (id, name, name_key, role, mascot_seed, mascot_shape, mascot_hue, output_dir, sort_key, created_at, updated_at)
+         values (?, 'Ada', 'ada', 'Writer', 's', 'bean', 'fog', '/out', 1, 0, 0)`,
+      )
+      .run(AGENT);
+    tx.conn
+      .prepare(
+        `insert into conversations (id, kind, title, lead_agent_id, created_at, updated_at)
+         values (?, 'dm', 'Ada', ?, 0, 0)`,
+      )
+      .run(CONVERSATION, AGENT);
+    tx.conn
+      .prepare(
+        `insert into sessions (id, conversation_id, opened_reason, seed, created_at)
+         values (?, ?, 'new', 'empty', 0)`,
+      )
+      .run(SESSION, CONVERSATION);
+  });
+}
+
+/** A `runs` row and one `steps` + `tool_calls` row per step id. */
+function seedRun(db: Db, runId: string, stepIds: readonly string[] = []): void {
+  db.write((tx) => {
+    queueOrd += 1;
+    tx.conn
+      .prepare(
+        `insert into runs (id, session_id, conversation_id, agent_id, trigger, initiating_principal,
+           queue_ord, runtime, model_id, provider_connection_id, effort, permission_mode,
+           root_run_id, queued_at, updated_at)
+         values (?, ?, ?, ?, 'user', 'local-desktop', ?, 'native', 'prv_1:m',
+           'prv_1', 'medium', 'ask', ?, 0, 0)`,
+      )
+      .run(runId, SESSION, CONVERSATION, AGENT, queueOrd, runId);
+    stepIds.forEach((stepId, i) => {
+      tx.conn
+        .prepare(
+          `insert into steps (id, run_id, session_id, ord, kind, status, created_at)
+           values (?, ?, ?, ?, 'tool', 'awaiting_approval', 0)`,
+        )
+        .run(stepId, runId, SESSION, i);
+      tx.conn
+        .prepare(
+          `insert into tool_calls (step_id, run_id, session_id, agent_id, tool_name, args_json,
+             args_digest, classes, status, view_kind, requested_at)
+           values (?, ?, ?, ?, 'send_email', '{}', ?, '["send"]', 'awaiting_approval', 'generic', 0)`,
+        )
+        .run(stepId, runId, SESSION, AGENT, DIGEST);
+    });
+  });
+}
 
 /**
  * The adapters of package A wave 2 over the real `runs`, `approvals` and `tool_calls` tables:
@@ -151,5 +214,80 @@ describe('inboxSourcesOf over the real tables', () => {
     set('delete from needs_you');
     ny.rebuild();
     expect(shape()).toEqual(before);
+  });
+});
+
+let core: ReturnType<typeof openTestCore> | undefined;
+let dirs: ReturnType<typeof tempDir>[] = [];
+afterEach(() => {
+  core?.close();
+  for (const dir of dirs) dir.cleanup();
+  core = undefined;
+  dirs = [];
+});
+
+describe('needs-you in the composed Core', () => {
+  it('serves needsYou.list and needsYou.count and follows a held run through the feed', async () => {
+    const home = tempDir('koda-ny-home-');
+    const data = tempDir('koda-ny-data-');
+    dirs = [home, data];
+    core = openTestCore({}, data.path, {
+      ports: {
+        hostBridge: fakeHostBridge({}),
+        keyWrapper: testKeyWrapper(),
+        osUser: fakeOsUser({ homeDir: home.path }),
+      },
+    });
+    const client = createInProcessClient(core.core);
+    await client.vault.setup({ method: 'passphrase', passphrase: 'needs you pass phrase' });
+    const hello = await client.system.hello({
+      contractVersion: CONTRACT_VERSION,
+      client: { kind: 'dev', version: '1' },
+    });
+    expect(hello.capabilities).toEqual(
+      expect.arrayContaining(['needsYou.list@0.4', 'needsYou.count@0.4']),
+    );
+    expect(await client.needsYou.count({})).toEqual({ count: 0 });
+    expect(await client.needsYou.list({})).toEqual({ items: [], nextCursor: null });
+
+    // S's transition and its event, as the run store writes them (one transaction).
+    const db = core.core.db;
+    seedBase(db);
+    const run = tid('run', 1);
+    seedRun(db, run);
+    db.write((tx) => {
+      tx.conn
+        .prepare("update runs set status = 'held', hold_reason = 'credentials' where id = ?")
+        .run(run);
+      tx.conn
+        .prepare(
+          `insert into events (id, name, at, principal, payload)
+           values (?, 'run.held', 1, 'system', ?)`,
+        )
+        .run(
+          tid('evt', 1),
+          JSON.stringify({
+            runId: run,
+            sessionId: SESSION,
+            trigger: 'user',
+            reason: 'credentials',
+          }),
+        );
+      core?.core.feed.append(tx, [
+        { topic: 'conversations', entityId: CONVERSATION, op: 'upsert' },
+      ]);
+    });
+    expect(await client.needsYou.count({})).toMatchObject({ count: 1 });
+    const { items } = await client.needsYou.list({});
+    expect(items).toMatchObject([
+      {
+        key: `run:${run}`,
+        reason: 'credentials',
+        agentId: AGENT,
+        title: { key: 'inbox.run_held.credentials', params: { agent: 'Ada' } },
+      },
+    ]);
+    const inbox = await client.inbox.counts({});
+    expect(inbox.needsYou).toBe(1);
   });
 });

@@ -38,12 +38,22 @@ interface EventRow {
 
 const NAMES_SQL = CONSUMED_EVENTS.map((name) => `'${name}'`).join(', ');
 
+/** True when an event the consumers care about follows `cursor` (a read, no transaction). */
+export function hasEventsAfter(conn: Pick<WriteTx['conn'], 'prepare'>, cursor: number): boolean {
+  return (
+    conn
+      .prepare(`select 1 from events where seq > ? and name in (${NAMES_SQL}) limit 1`)
+      .pluck()
+      .get(cursor) === 1
+  );
+}
+
 /** Events after `cursor` the consumers care about, oldest first. */
 export function readEvents(
   tx: WriteTx,
   cursor: number,
   limit: number,
-): { events: ConsumedEvent[]; last: number | undefined } {
+): { events: ConsumedEvent[]; last: number | undefined; full: boolean } {
   const rows = tx.conn
     .prepare(
       `select seq, name, at, payload from events where seq > ? and name in (${NAMES_SQL})
@@ -64,7 +74,7 @@ export function readEvents(
       events.push({ seq: row.seq, at: row.at, name, payload: parsed.data } as ConsumedEvent);
     }
   }
-  return { events, last: rows.at(-1)?.seq };
+  return { events, last: rows.at(-1)?.seq, full: rows.length >= limit };
 }
 
 export function eventsHead(tx: Pick<WriteTx, 'conn'>): number {

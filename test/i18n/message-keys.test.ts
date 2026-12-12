@@ -28,7 +28,28 @@ const CONFIRM_TEMPLATE = /confirm\(\s*`([^`]+)`,\s*`([^`]+)`/g;
 const HOST_CALL = /(?:bridge|host)\.call\('os\.(?:confirm|pick\w+)'|confirm\(/;
 
 const STORAGE_CONFIRMS = ['restore', 'delete_backup', 'export', 'import', 'wipe'];
+const APPROVAL_KINDS = [
+  'tool',
+  'instructions.write',
+  'egress',
+  'limit',
+  'budget',
+  'memory.write',
+  'memory.delete',
+  'skill.write',
+  'remote_call',
+  'outcome_unknown',
+];
+const HELD_ITEM_REASONS = [
+  'credentials',
+  'runtime-unavailable',
+  'storage',
+  'budget',
+  'usage-limit',
+];
 const TEMPLATES: Record<string, string[]> = {
+  'inbox.decision.${approval.kind}': APPROVAL_KINDS.map((kind) => `inbox.decision.${kind}`),
+  'inbox.run_held.${reason}': HELD_ITEM_REASONS.map((reason) => `inbox.run_held.${reason}`),
   'settings.chooseFolder.${input.purpose}': ['workspace', 'worktrees', 'projects'].map(
     (purpose) => `settings.chooseFolder.${purpose}`,
   ),
