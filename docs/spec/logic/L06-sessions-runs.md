@@ -975,6 +975,13 @@ paths, force })`, which sets each affected path to its content in C, deleting it
    absence) differs from the `after_sha256` of the **latest** checkpoint in K that has a row for it
    (absent when that value is null) → `rewind.conflict` listing them, unless `force`. Paths in no
    row are never touched. The same path checks as file tools apply (L09 §5.9).
+   M3 (S2): K is ordered by the `ord` of each run's input message (times can tie); busy
+   (`conversation.busy`) is checked before any file is touched; each path is written through a
+   `LocalWorkspace` whose only root is the path's directory (handle re-checks, the machine
+   denylist, nothing inside `.git`); a path to delete is moved to `<data dir>/trash`, not
+   unlinked; a preimage blob whose bytes do not hash to its id fails `storage.blob_corrupt` and a
+   missing one `storage.blob_missing`, and nothing more is written. A target run whose
+   checkpoint row is `skipped` returns `rewind.no_checkpoint` (step 2) in the preimage case too.
 5. **Pruning.** Checkpoints are pruned after 14 days or beyond 200 per session, oldest first, in step
    with L20's ref pruning.
 

@@ -56,15 +56,19 @@ function validate(
   return { target, chain };
 }
 
+/**
+ * The target run and every later run of the chain, oldest first: runs whose input message comes
+ * at or after the target in the conversation's `ord` (times can tie within a millisecond).
+ */
 function laterRuns(db: Pick<Db, 'conn'>, chain: string[], target: MessageRow): string[] {
   return db.conn
     .prepare(
-      `select id from runs where session_id in (select value from json_each(?))
-          and (input_message_id = ? or queued_at > ?)
-        order by queued_at, queue_ord`,
+      `select r.id from runs r join messages m on m.id = r.input_message_id
+        where r.session_id in (select value from json_each(?)) and m.ord >= ?
+        order by m.ord, r.queue_ord`,
     )
     .pluck()
-    .all(JSON.stringify(chain), target.id, target.created_at) as string[];
+    .all(JSON.stringify(chain), target.ord) as string[];
 }
 
 function commit(ctx: EngineCtx, tx: WriteTx, input: RewindInput, principal: Principal) {
@@ -108,6 +112,10 @@ export async function rewind(ctx: EngineCtx, input: RewindInput, principal: Prin
   const conv = requireConversation(ctx.db, input.conversationId);
   if (conv.origin === 'import') throw new KodaError('conversation.read_only');
   const { target, chain } = validate(ctx.db, input);
+  // Busy is checked again in the commit; checking it first keeps a refused rewind from touching
+  // any file.
+  const active = chain[0];
+  if (active) requireIdle(ctx.db, active);
   let restoredPaths: string[] = [];
   if (input.files === 'restore') {
     const runs = laterRuns(ctx.db, chain, target);
@@ -116,8 +124,15 @@ export async function rewind(ctx: EngineCtx, input: RewindInput, principal: Prin
         "select 1 from checkpoints where run_id in (select value from json_each(?)) and status = 'ok'",
       )
       .get(JSON.stringify(runs));
+    // §5.13 step 2: the target run's checkpoint was skipped (budget), so it cannot be restored.
+    const skipped = ctx.db.conn
+      .prepare(
+        `select 1 from checkpoints c join runs r on r.id = c.run_id
+          where r.input_message_id = ? and c.status = 'skipped' limit 1`,
+      )
+      .get(target.id);
     const files = ctx.rewindFiles;
-    if (!checkpointed || !files) {
+    if (!checkpointed || skipped || !files) {
       throw new KodaError('rewind.no_checkpoint', { params: { messageId: target.id } });
     }
     const plan = planRestore(ctx.db, runs);

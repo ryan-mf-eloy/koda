@@ -9,4 +9,11 @@ export { PURGE_AFTER_MS, PURGE_JOB_KIND } from './conversations/status';
 export { emptyAgentDirectory, noJobs } from './defaults';
 export type * from './ports';
 export { createEngineRuns, type EngineRuns } from './runs/create';
+export {
+  localRewindFiles,
+  workspaceRewindFiles,
+  type LocalRewindDeps,
+  type RestoreWorkspace,
+  type WorkspaceRewindDeps,
+} from './checkpoints/files';
 export type { EngineRunsDeps } from './runs/context';
