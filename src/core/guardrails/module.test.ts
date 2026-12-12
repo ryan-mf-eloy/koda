@@ -216,6 +216,22 @@ describe('guardrails policy over the database (L09)', () => {
     expect(g.taint.fileMarked('/w/b.txt', null, 'a'.repeat(64))).toBe(false);
   });
 
+  it('adv-m3 guardrails #13: a file-tool write marks the file in a tainted session and drops the mark otherwise', () => {
+    const write = (sessionId: string, sha: string) =>
+      t.db.write((tx) =>
+        g.taint.fileWritten(
+          { path: '/w/n.md', hostId: null, sha256: sha, sessionId, runId: 'run_01' },
+          tx,
+        ),
+      );
+    t.db.write((tx) => g.taint.raise(S1, 'tainted', 'web_fetch', tx));
+    write(S1, 'a'.repeat(64));
+    expect(g.taint.fileMarked('/w/n.md', null, 'a'.repeat(64))).toBe(true);
+    write(sessionId(9), 'b'.repeat(64));
+    expect(g.taint.fileMarked('/w/n.md', null, 'a'.repeat(64))).toBe(false);
+    expect(g.taint.fileMarked('/w/n.md', null, 'b'.repeat(64))).toBe(false);
+  });
+
   it('L09 AC 46 (seed half): a handoff or rewind of a tainted session starts tainted', () => {
     t.db.write((tx) => g.taint.raise(S1, 'tainted', 'web_fetch', tx));
     t.db.write((tx) => g.taint.seed(S1, sessionId(2), tx));
