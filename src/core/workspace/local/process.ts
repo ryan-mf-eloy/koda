@@ -1,0 +1,61 @@
+import type { Clock } from '../../kernel';
+import type { ProcessHandle, SpawnOpts, StreamingSpawner } from '../ports';
+
+/**
+ * `exec` and `spawn` of `LocalWorkspace` (L08 §5.7): no shell of their own (the shell tool passes
+ * `[shell, '-c', command]`), every child through P's spawner in its own process group, abort and
+ * timeout kill the group: SIGTERM, then SIGKILL after the grace (L08 §5.6).
+ */
+
+export const KILL_GRACE_MS = 5_000;
+
+export async function spawnLocal(
+  spawner: StreamingSpawner,
+  clock: Clock,
+  argv: readonly string[],
+  opts: SpawnOpts,
+): Promise<ProcessHandle> {
+  const [command, ...args] = argv;
+  if (command === undefined) throw new TypeError('empty argv');
+  const proc = await spawner.spawn({
+    owner: opts.owner ?? 'tool',
+    runId: opts.runId ?? null,
+    stepId: opts.stepId ?? null,
+    command,
+    args,
+    cwd: opts.cwd,
+    env: opts.env,
+    sandboxed: opts.sandboxed ?? false,
+    stdin: opts.stdin === undefined ? 'null' : 'pipe',
+    ...(opts.pty ? { pty: opts.pty } : {}),
+  });
+  if (opts.stdin instanceof Uint8Array) {
+    proc.write(opts.stdin);
+    proc.endInput();
+  }
+  let exited = false;
+  const cancels: (() => void)[] = [];
+  const terminate = () => {
+    if (exited) return;
+    proc.kill('SIGTERM');
+    cancels.push(clock.setTimer(KILL_GRACE_MS, () => exited || proc.kill('SIGKILL')));
+  };
+  if (opts.signal.aborted) terminate();
+  else opts.signal.addEventListener('abort', terminate, { once: true });
+  if (opts.timeoutMs > 0) cancels.push(clock.setTimer(opts.timeoutMs, terminate));
+  const done = proc.exited.then((result) => {
+    exited = true;
+    for (const cancel of cancels) cancel();
+    opts.signal.removeEventListener('abort', terminate);
+    return result;
+  });
+  return {
+    pid: proc.pid,
+    pgid: proc.pgid,
+    output: proc.output,
+    write: (data) => proc.write(data),
+    endInput: () => proc.endInput(),
+    kill: (signal) => proc.kill(signal ?? 'SIGKILL'),
+    exited: done,
+  };
+}

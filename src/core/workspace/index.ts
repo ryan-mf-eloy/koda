@@ -1,2 +1,10 @@
-/** Workspace (L08 §5.7): the file system seen by tools and rewind. M3 freeze: ports only. */
+/**
+ * Workspace (L08 §5.7): the file system and processes seen by tools and rewind. `LocalWorkspace`
+ * at M3; `SshWorkspace` and the remote-Core relay arrive with L24b (M10).
+ */
 export type * from './ports';
+export { createLocalWorkspace, type LocalWorkspaceDeps } from './local/local-workspace';
+export { rootsGuard, isWithin, insideGitDir, scopeError, type RootsGuardOptions } from './guard';
+export { purgeTrash } from './local/tree-ops';
+export { KILL_GRACE_MS } from './local/process';
+export { sha256Hex } from './local/fs-ops';

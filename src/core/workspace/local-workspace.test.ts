@@ -1,0 +1,160 @@
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { FakeClock } from '../kernel';
+import { tempDir } from '../kernel/testing';
+import { workspaceContract, type WorkspaceFixture } from './contract';
+import { rootsGuard } from './guard';
+import { createLocalWorkspace } from './local/local-workspace';
+import { parseGitignore } from './local/gitignore';
+import { parseProcNet } from './local/listening';
+import { parseRgLine, rgArgs } from './local/search';
+import { fakeSpawner } from './testing';
+
+/** A fixture `/proc` with one listener (port 5173) held by pid 101, a child of pid 100. */
+function fakeProc(dir: string): string {
+  const proc = join(dir, 'proc');
+  mkdirSync(join(proc, 'net'), { recursive: true });
+  const header =
+    '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n';
+  writeFileSync(
+    join(proc, 'net', 'tcp'),
+    `${header}   0: 0100007F:1435 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 777 1\n` +
+      `   1: 0100007F:2328 00000000:0000 01 00000000:00000000 00:00000000 00000000  1000        0 778 1\n`,
+  );
+  writeFileSync(join(proc, 'net', 'tcp6'), header);
+  for (const [pid, ppid] of [
+    [100, 1],
+    [101, 100],
+    [200, 1],
+  ] as const) {
+    mkdirSync(join(proc, String(pid), 'fd'), { recursive: true });
+    writeFileSync(join(proc, String(pid), 'stat'), `${pid} (node) S ${ppid} ${pid} ${pid}`);
+  }
+  symlinkSync('socket:[777]', join(proc, '101', 'fd', '3'));
+  symlinkSync('socket:[999]', join(proc, '200', 'fd', '3'));
+  return proc;
+}
+
+function localFixture(): WorkspaceFixture {
+  const dir = tempDir();
+  const root = join(dir.path, 'root');
+  const outside = join(dir.path, 'outside');
+  const denied = join(dir.path, 'home', '.ssh');
+  const trashDir = join(dir.path, 'data', 'trash');
+  for (const d of [root, outside, denied]) mkdirSync(d, { recursive: true });
+  const clock = new FakeClock();
+  const { spawner, children } = fakeSpawner(() => undefined);
+  let n = 0;
+  const ws = createLocalWorkspace({
+    guard: rootsGuard({ readRoots: [], writeRoots: [root], denylist: [denied] }),
+    clock,
+    token: () => (n += 1).toString(16).padStart(8, '0'),
+    trashDir,
+    sandbox: 'active',
+    spawner,
+    procRoot: fakeProc(dir.path),
+  });
+  return {
+    ws,
+    root,
+    outside,
+    denied,
+    trashDir,
+    clock,
+    children,
+    procRoot: 'fake',
+    cleanup: dir.cleanup,
+  };
+}
+
+workspaceContract('LocalWorkspace', localFixture);
+
+describe('LocalWorkspace helpers', () => {
+  it('parses /proc/net/tcp listeners only', () => {
+    const text =
+      'sl local rem st\n 0: 0100007F:1F90 00000000:0000 0A 0:0 0:0 0 1 0 42 1\n 1: 00000000:0050 0:0 06 0:0 0:0 0 1 0 43\n';
+    expect(parseProcNet(text)).toEqual([{ inode: '42', port: 8080, address: '127.0.0.1' }]);
+  });
+
+  it('gitignore subset: anchors, directories, negation', () => {
+    const m = parseGitignore('# c\n/dist\nnode_modules/\n*.log\n!keep.log\n');
+    expect(m.ignored('dist', true)).toBe(true);
+    expect(m.ignored('src/dist', true)).toBe(false);
+    expect(m.ignored('a/node_modules', true)).toBe(true);
+    expect(m.ignored('a/node_modules/x.js', false)).toBe(true);
+    expect(m.ignored('x/y.log', false)).toBe(true);
+    expect(m.ignored('keep.log', false)).toBe(false);
+  });
+
+  it('builds ripgrep argv without a shell and parses its JSON output', () => {
+    const opts = {
+      root: '/w',
+      pattern: '-rf',
+      mode: 'content' as const,
+      caseSensitive: false,
+      contextLines: 1,
+      maxResults: 5,
+    };
+    const args = rgArgs(opts);
+    expect(args.slice(-4)).toEqual(['-e', '-rf', '--', '/w']);
+    expect(args).toContain('--ignore-case');
+    const line = JSON.stringify({
+      type: 'match',
+      data: { path: { text: '/w/src/a.ts' }, line_number: 3, lines: { text: 'x -rf\n' } },
+    });
+    expect(parseRgLine(opts, line)).toEqual({ path: 'src/a.ts', line: 3, text: 'x -rf' });
+    expect(parseRgLine(opts, '{"type":"begin","data":{}}')).toBeNull();
+    expect(parseRgLine({ ...opts, mode: 'names' }, '/w/b.md')).toEqual({ path: 'b.md' });
+  });
+
+  it('search runs ripgrep through the spawner when it has one', async () => {
+    const f = localFixture();
+    const { spawner, children } = fakeSpawner((c) => {
+      c.emit(
+        `${JSON.stringify({ type: 'match', data: { path: { text: join(f.root, 'a.ts') }, line_number: 1, lines: { text: 'hit\n' } } })}\n`,
+      );
+      c.exit(0);
+    });
+    const ws = createLocalWorkspace({
+      guard: rootsGuard({ readRoots: [], writeRoots: [f.root], denylist: [] }),
+      clock: f.clock,
+      token: () => 'abc',
+      trashDir: f.trashDir,
+      sandbox: 'active',
+      spawner,
+      rgPath: '/opt/rg',
+    });
+    const out = [];
+    for await (const m of ws.search({
+      root: f.root,
+      pattern: 'hit',
+      mode: 'content',
+      caseSensitive: true,
+      contextLines: 0,
+      maxResults: 10,
+    }))
+      out.push(m);
+    expect(out).toEqual([{ path: 'a.ts', line: 1, text: 'hit' }]);
+    expect(children[0]?.request.command).toBe('/opt/rg');
+    expect(children[0]?.request.sandboxed).toBe(false);
+    f.cleanup();
+  });
+
+  it('the polling watcher reports itself and its interval', () => {
+    const f = localFixture();
+    const ws = createLocalWorkspace({
+      guard: rootsGuard({ readRoots: [], writeRoots: [f.root], denylist: [] }),
+      clock: f.clock,
+      token: () => 'abc',
+      trashDir: f.trashDir,
+      sandbox: 'active',
+      forcePollingWatch: true,
+    });
+    const handle = ws.watch(f.root, { recursive: true, ignore: [] }, () => undefined);
+    expect(handle.mode).toBe('polling');
+    expect(handle.pollIntervalMs).toBe(2_000);
+    handle[Symbol.dispose]();
+    f.cleanup();
+  });
+});
