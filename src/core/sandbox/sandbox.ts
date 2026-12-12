@@ -23,6 +23,11 @@ export interface SandboxDeps {
   context: () => Omit<ProfileContext, 'listDir'>;
   listDir: (path: string) => readonly string[];
   osRelease: () => string | null;
+  /**
+   * Resolves the ripgrep binary the library needs on Linux (the one Koda ships); `null` leaves
+   * the library's default, `rg` on PATH. Probe and spawn use the same answer.
+   */
+  ripgrep?: () => Promise<string | null>;
 }
 
 /** The proxy ports inside the sandbox: the bridge listeners (Linux), the host port (macOS). */
@@ -34,6 +39,7 @@ export type LocalSandbox = Sandbox & Confiner;
 export function createSandbox(deps: SandboxDeps): LocalSandbox {
   let outcome: ProbeOutcome = { status: 'unavailable', reason: null, reasonKey: null };
   let probing: Promise<SandboxStatus> | null = null;
+  let rgCommand: string | null = null;
 
   const refuse = () =>
     new KodaError('guardrail.denied', {
@@ -45,11 +51,17 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
     reason: (): SandboxReason | null => outcome.reason,
     reasonKey: () => outcome.reasonKey,
     probe() {
-      probing ??= probeSandbox({
-        platform: deps.platform,
-        probe: deps.probe,
-        osRelease: deps.osRelease,
-      })
+      probing ??= (deps.ripgrep?.() ?? Promise.resolve(null))
+        .catch(() => null)
+        .then((rg) => {
+          rgCommand = rg;
+          return probeSandbox({
+            platform: deps.platform,
+            probe: deps.probe,
+            osRelease: deps.osRelease,
+            ripgrep: rg,
+          });
+        })
         .then((next) => {
           outcome = next;
           deps.logger.info('sandbox.probed', { status: next.status, reason: next.reason });
@@ -73,7 +85,7 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
       if (profile.cacheDir) prepareCache(profile.cacheDir, deps.context().home);
       let wrapped: string;
       try {
-        await deps.backend.initialize(profile.proxyPort);
+        await deps.backend.initialize(profile.proxyPort, rgCommand);
         wrapped = await deps.backend.wrap({
           commandLine: commandLine(command, args, cwd, {
             ...proxyExports(profile, deps.platform),
@@ -85,6 +97,7 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
       } catch (error) {
         deps.logger.warn('sandbox.wrap_failed', {
           error: error instanceof Error ? error.name : 'unknown',
+          message: error instanceof Error ? error.message.slice(0, 300) : 'unknown',
         });
         throw refuse();
       }

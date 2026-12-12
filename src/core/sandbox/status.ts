@@ -6,8 +6,9 @@ import type { SandboxReason } from './ports';
  * Whether the local sandbox can start (L09 §5.10). Each platform is asked the way the library
  * will use it, so a sandbox that would fail later fails here first and `execute` is denied
  * (`sandbox_unavailable`) instead of running unconfined (R109):
- * - Linux: `bwrap` and `socat` exist, and bubblewrap can make the user, pid and network
- *   namespaces (`userns_restricted` when the kernel or AppArmor refuses them);
+ * - Linux: `bwrap` and `socat` exist, bubblewrap can make the user, pid and network
+ *   namespaces (`userns_restricted` when the kernel or AppArmor refuses them), and the ripgrep
+ *   the library scans deny paths with runs (`rg_missing`; the same command the library is given);
  * - macOS: `sandbox-exec` applies a trivial profile (`seatbelt_failed` when it cannot);
  * - Windows: no sandbox by default (`unsandboxed`, L09 §5.10 Windows row);
  * - anything else: `not_applicable`.
@@ -44,6 +45,8 @@ export async function probeSandbox(deps: {
   probe: ProbeRunner;
   /** `/etc/os-release` text, `null` when absent (Ubuntu's AppArmor message, §5.10). */
   osRelease: () => string | null;
+  /** The ripgrep command the library will be given; `null` is its default, `rg` on PATH. */
+  ripgrep?: string | null;
 }): Promise<ProbeOutcome> {
   const { platform, probe } = deps;
   if (platform === 'win32') return { status: 'unsandboxed', reason: null, reasonKey: null };
@@ -63,6 +66,8 @@ export async function probeSandbox(deps: {
   }
   const socat = await probe.run('socat', ['-V'], PROBE_TIMEOUT_MS);
   if (socat.notFound) return unavailable('socat_missing');
+  const rg = await probe.run(deps.ripgrep ?? 'rg', ['--version'], PROBE_TIMEOUT_MS);
+  if (rg.notFound || rg.exitCode !== 0) return unavailable('rg_missing');
   return active();
 }
 

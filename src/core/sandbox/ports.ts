@@ -32,7 +32,7 @@ export interface SandboxProfile {
 
 /** Why the sandbox cannot start on this target (§5.10 fail closed). */
 export type SandboxReason =
-  'bwrap_missing' | 'socat_missing' | 'userns_restricted' | 'seatbelt_failed';
+  'bwrap_missing' | 'socat_missing' | 'rg_missing' | 'userns_restricted' | 'seatbelt_failed';
 
 export interface Sandbox {
   status(): SandboxStatus;
@@ -125,8 +125,12 @@ export interface HostSandboxStatus {
 
 /** The sandbox-runtime library behind an adapter (only `srt-adapter.ts` imports it). */
 export interface SandboxBackend {
-  /** Starts the library once with the egress proxy's loopback port; idempotent. */
-  initialize(proxyPort: number): Promise<void>;
+  /**
+   * Starts the library once with the egress proxy's loopback port; idempotent. On Linux the
+   * library needs ripgrep for its deny-path scan: `ripgrepCommand` is the binary the probe
+   * checked (`null`: the library's default, `rg` on PATH).
+   */
+  initialize(proxyPort: number, ripgrepCommand?: string | null): Promise<void>;
   /** Wraps a shell command line; resolves to the line to run with `bash -c`. */
   wrap(input: { commandLine: string; cwd: string; config: SandboxFsConfig }): Promise<string>;
   /** Frees what one wrap held (bubblewrap mount points). */

@@ -35,6 +35,7 @@ import {
   type SandboxedSpawner,
   type ShellNetworkTaint,
 } from './sandboxed-spawner';
+import { resolveBundledRipgrep } from './ripgrep';
 import { streamingSpawnerOf } from './streaming-spawner';
 import type { Kernel } from './types';
 
@@ -106,6 +107,7 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
         return [];
       }
     },
+    ripgrep: resolveBundledRipgrep,
     osRelease: () => {
       try {
         return readFileSync('/etc/os-release', 'utf8');

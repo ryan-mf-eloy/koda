@@ -28,7 +28,7 @@
 - AC 45 npm install under sandbox -> wave 2 (P2); macOS Seatbelt, ps lstart -> macos CI; AppArmor userns host manual
 - Windows: no Job Object without addon; orphan tree not reaped after Core crash (residual, needs decision/addon)
 - L09 §5.10/§5.11 edited by P (ack now always required to turn allowUnsandboxed on; proxy token visible in argv to same-user processes: residual)
-- strings guardrails.sandbox.reason.{bwrap_missing,socat_missing,userns_restricted,seatbelt_failed} (texts in P report)
+- strings guardrails.sandbox.reason.{bwrap_missing,socat_missing,rg_missing,userns_restricted,seatbelt_failed} (texts in P report)
 - settings/host-sources.ts still uses child_process directly
 - load-flaky: test/lint/eslint-rules.test.ts 5s timeout; CreatePreview.test.tsx
 

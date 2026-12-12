@@ -55,7 +55,11 @@ const type = async (box: HTMLElement, text: string, key = '{Enter}') => {
   await user.keyboard(`${text}${key}`);
 };
 
-describe('chat on the Core (L06 §9, L30 §5.9 row 13)', () => {
+// Fake timers drive the mock Core's simulated latency, so no case waits on the wall clock; what
+// is left is CPU: each case renders the whole chat page and streams a reply. On a slow Windows
+// runner that took 2 to 5 s a case (CI at 9987529: the first, which also pays the cold module
+// load, crossed Vitest's 5 s default). A larger budget, assertions unchanged.
+describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, () => {
   it('Enter sends through sessions.send and the reply streams in', async () => {
     const box = await open();
     await type(box, 'fixture:textReply');

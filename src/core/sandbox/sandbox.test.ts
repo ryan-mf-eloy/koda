@@ -7,7 +7,10 @@ import { fakeBackend, fakeProbe } from './testing';
 const UBUNTU_2404 = 'NAME="Ubuntu"\nID=ubuntu\nVERSION_ID="24.04"\n';
 const OK = { exitCode: 0 };
 
-function sandboxWith(platform: NodeJS.Platform, probe = fakeProbe({ bwrap: OK, socat: OK })) {
+function sandboxWith(
+  platform: NodeJS.Platform,
+  probe = fakeProbe({ bwrap: OK, socat: OK, rg: OK }),
+) {
   const backend = fakeBackend();
   const sandbox = createSandbox({
     platform,
@@ -38,10 +41,60 @@ describe('sandbox status probe (L09 §5.10)', () => {
   it('Linux with bwrap, user namespaces and socat is active', async () => {
     const outcome = await probeSandbox({
       platform: 'linux',
-      probe: fakeProbe({ bwrap: OK, socat: OK }),
+      probe: fakeProbe({ bwrap: OK, socat: OK, rg: OK }),
       osRelease: () => null,
     });
     expect(outcome).toEqual({ status: 'active', reason: null, reasonKey: null });
+  });
+
+  it('a missing ripgrep is unavailable with reason rg_missing (the library needs it on Linux)', async () => {
+    const outcome = await probeSandbox({
+      platform: 'linux',
+      probe: fakeProbe({ bwrap: OK, socat: OK }),
+      osRelease: () => null,
+    });
+    expect(outcome).toEqual({
+      status: 'unavailable',
+      reason: 'rg_missing',
+      reasonKey: 'guardrails.sandbox.reason.rg_missing',
+    });
+  });
+
+  it('the probe runs the very ripgrep the library will be given, and a broken one is rg_missing', async () => {
+    const ok = fakeProbe({ bwrap: OK, socat: OK, '/opt/koda/rg': OK });
+    const active = await probeSandbox({
+      platform: 'linux',
+      probe: ok,
+      osRelease: () => null,
+      ripgrep: '/opt/koda/rg',
+    });
+    expect(active.status).toBe('active');
+    expect(ok.calls).toContain('/opt/koda/rg');
+    expect(ok.calls).not.toContain('rg');
+    const broken = await probeSandbox({
+      platform: 'linux',
+      probe: fakeProbe({ bwrap: OK, socat: OK, '/opt/koda/rg': { exitCode: 126 } }),
+      osRelease: () => null,
+      ripgrep: '/opt/koda/rg',
+    });
+    expect(broken.reason).toBe('rg_missing');
+  });
+
+  it('the resolved ripgrep reaches the backend at spawn, the one the probe checked', async () => {
+    const backend = fakeBackend();
+    const sandbox = createSandbox({
+      platform: 'linux',
+      probe: fakeProbe({ bwrap: OK, socat: OK, '/opt/koda/rg': OK }),
+      backend,
+      logger: testKernel().logger,
+      context: () => ({ home: '/home/u', dataDirs: [], denylist: [] }),
+      listDir: () => [],
+      osRelease: () => null,
+      ripgrep: () => Promise.resolve('/opt/koda/rg'),
+    });
+    expect(await sandbox.probe()).toBe('active');
+    await sandbox.confine(request);
+    expect(backend.ripgrep).toEqual(['/opt/koda/rg']);
   });
 
   it('L09 AC 28: missing bwrap is unavailable with reason bwrap_missing', async () => {
