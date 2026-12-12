@@ -153,11 +153,13 @@ export async function executePlan(
   plan: Plan,
   extra?: (tx: WriteTx) => void,
   fromLoad = false,
+  expectStateHash?: string,
 ) {
   for (let attempt = 0; ; attempt++) {
     const ticket = await deps.protocol.prepare(changesOf(plan), {
       replaceVersions: plan.replaceVersions,
       fromLoad,
+      ...(expectStateHash !== undefined ? { expectStateHash } : {}),
     });
     try {
       deps.db.write((tx) => {
@@ -195,12 +197,16 @@ export async function runLoad(deps: LoadDeps): Promise<LoadStatus> {
   });
   if (!isEmptyPlan(plan, state)) {
     // The commit records the signed state as what decisions verify against.
-    await executePlan(deps, plan, undefined, true);
+    // Judged on `state`: a covered write committed meanwhile makes the plan stale (db.conflict).
+    await executePlan(deps, plan, undefined, true, stateHash(state));
     rememberVerified(deps, findings);
   } else {
-    rememberVerified(deps, findings);
-    // Nothing to write: the state judged above (verified, or the reset case) is the reference.
-    deps.trusted.fromState(state);
+    // Nothing to write: the state judged above is the reference — unless a covered write
+    // committed while the load awaited the anchor, whose own commit already set a newer one.
+    if (stateHash(readState(deps.db.conn)) === stateHash(state)) {
+      rememberVerified(deps, findings);
+      deps.trusted.fromState(state);
+    }
     if (verdict.pending && store.kind === 'bridge') {
       // Finish write-protocol step 3 of a commit whose step 3 never ran.
       await store.writeAsync({ v: 1, epoch: state.epoch, stateHash: stateHash(state) });

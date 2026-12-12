@@ -2,7 +2,17 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { canonicalRow, derivedSelect, keyOf, macColumnOf } from '../covered-rows';
 import type { Secrets } from '../create-secrets';
-import { boot, insertAgent, insertRule, seedBootFacts, setUp, signedWrite } from './test-harness';
+import { fakeAnchor } from '../../kernel/testing';
+import {
+  anchorBridge,
+  boot,
+  insertAgent,
+  insertRule,
+  seedBootFacts,
+  setUp,
+  signedWrite,
+  type FakeAnchorLike,
+} from './test-harness';
 import type { Row } from './types';
 
 /**
@@ -272,5 +282,34 @@ describe('covered rows are verified at each read (adv-m3 tools #2)', () => {
         .pluck()
         .get(),
     ).toBe(1);
+  });
+
+  it('a load running while an owner signs never regresses the verified record', async () => {
+    const c = CASES.find((x) => x.table === 'model_defaults');
+    if (!c) throw new Error('model_defaults');
+    // macOS-style anchor whose reads take a while, so the load awaits across the owner's write.
+    s.close();
+    const inner = fakeAnchor();
+    const slow: FakeAnchorLike = {
+      read: async () => {
+        for (let i = 0; i < 50; i += 1) await new Promise((r) => setImmediate(r));
+        return inner.read();
+      },
+      write: (v) => inner.write(v),
+      delete: () => inner.delete(),
+    };
+    t.close();
+    t = migratedTestDb();
+    seedBootFacts(t.db);
+    s = await boot(t, { platform: 'darwin', bridge: anchorBridge(slow) });
+    await setUp(s);
+    for (let i = 0; i < 5; i += 1) {
+      const loading = s.rowMac.load();
+      await ownerWrite(c.table, c.key, i % 2 === 0 ? c.wide : c.narrow);
+      await loading;
+      expect(verified(c.table, c.key)).toBe(true);
+      await ownerWrite(c.table, c.key, c.narrow);
+      expect(verified(c.table, c.key)).toBe(true);
+    }
   });
 });

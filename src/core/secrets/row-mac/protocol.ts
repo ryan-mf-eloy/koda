@@ -48,6 +48,11 @@ export interface PrepareOptions {
    * every other write must start from the state this process verified or signed last.
    */
   fromLoad?: boolean;
+  /**
+   * The load's plan was judged on this `guardrail_state`: a covered write committed since makes
+   * the plan stale (`db.conflict`; the load runs again later) instead of overwriting newer rows.
+   */
+  expectStateHash?: string;
 }
 
 /** Opaque to owners: they pass it back to `rowMac` / `applyCovered`. */
@@ -137,6 +142,9 @@ export function createProtocol(deps: ProtocolDeps) {
         // never sign on top of it. The load judges it against the anchor; the owner retries.
         deps.onTamper();
         throw new KodaError('db.conflict', { detail: 'guardrail state changed outside the Core' });
+      }
+      if (options.expectStateHash !== undefined && options.expectStateHash !== stateHash(state)) {
+        throw new KodaError('db.conflict', { detail: 'guardrail state moved during the load' });
       }
       const next = nextState(state, changes, options.replaceVersions === true);
       const nextHash = stateHash(next);
