@@ -167,7 +167,7 @@ const SCENARIOS: Record<string, (client: KodaClient, model: ContractModel) => Pr
   },
   'secrets.submitRequested': async (client) => {
     // A Secure Form takes its value once and only from the local desktop (L03 §5.4): dev attach is
-    // not that principal, so a real Core refuses (`rpc.forbidden`) and the mock, which has no
+    // not that principal, so a real Core refuses (`rpc.forbidden`, or `vault.unavailable`) and the mock, which has no
     // principals, accepts. Either way the form leaves `pending` exactly once.
     const form = await client.secrets.createForm({
       purposeKey: 'providers.add_key',
@@ -188,7 +188,8 @@ const SCENARIOS: Record<string, (client: KodaClient, model: ContractModel) => Pr
         client.secrets.submitRequested({ requestId, value: 'sk-behaviour-0123456789' }),
       ).rejects.toMatchObject({ code: 'secure_form.answered' });
     } else {
-      expect(outcome).toBe('rpc.forbidden');
+      // The test Core holds no vault and dev attach is not the desktop: either refusal stands.
+      expect(['rpc.forbidden', 'vault.unavailable']).toContain(outcome);
       expect(await client.secrets.cancelRequested({ requestId })).toMatchObject({
         value: { ok: true },
       });
