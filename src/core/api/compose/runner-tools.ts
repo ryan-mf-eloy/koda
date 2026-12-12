@@ -19,7 +19,7 @@ import type { BlockHandle } from '../../tools';
 
 /** U's call context (`tools/ui/spec.ts`), shadowed by T's `ToolCtx` in the module index. */
 type UiToolCtx = Parameters<NativeToolSpec<unknown, unknown>['execute']>[1];
-import { createLocalWorkspace, isWithin, rootsGuard } from '../../workspace';
+import { createLocalWorkspace, isWithin, rootsGuard, type Workspace } from '../../workspace';
 import type { M3Area } from './m3';
 import { sessionLogSink } from './m3-wiring';
 import type { Late } from './late';
@@ -118,7 +118,14 @@ export interface UiCallContext {
 function adapt<I, O>(
   k: Kernel,
   spec: NativeToolSpec<I, O>,
-  deps: { policy: GuardrailsPolicy; ui: UiCallContext },
+  deps: {
+    policy: GuardrailsPolicy;
+    ui: UiCallContext;
+    /** The run's workspace, kept for U's media lookups during the call (`render_block`). */
+    workspaces?: Map<string, Workspace>;
+    /** The session's model has provider-native search (L04 profile `webSearch`). */
+    webSearch?: (sessionId: string) => boolean;
+  },
 ): AnyToolSpec {
   const runRow = k.db.conn.prepare(
     'select root_run_id, conversation_id, unattended, host_id from runs where id = ?',
@@ -144,7 +151,7 @@ function adapt<I, O>(
     available: (ctx) =>
       spec.available({
         taint: ctx.tainted ? 'tainted' : deps.policy.taint.state(ctx.sessionId),
-        model: { webSearch: false, vision: false },
+        model: { webSearch: deps.webSearch?.(ctx.sessionId) ?? false, vision: false },
         local: true,
       }),
     async execute(input, ctx: ToolCtx) {
@@ -186,6 +193,7 @@ function adapt<I, O>(
         signal: ctx.signal,
         showBlock,
       };
+      deps.workspaces?.set(ctx.runId, ctx.scope.workspace);
       const result = await spec.execute(input, uiCtx);
       return {
         output: result.output,
@@ -204,6 +212,10 @@ export function registerUiTools(
     policy: GuardrailsPolicy;
     engineRuns: Late<EngineRuns>;
     ui: UiCallContext;
+    workspaces?: Map<string, Workspace>;
+    webSearch?: (sessionId: string) => boolean;
+    /** U's web and secret tools (`runner-web.ts`), adapted and registered with the UI tools. */
+    extra?: (adapt: <I, O>(spec: NativeToolSpec<I, O>) => AnyToolSpec) => AnyToolSpec[];
   },
 ): void {
   const inputs = { db: k.db, inputs: deps.m3.toolInputs.inputs };
@@ -220,6 +232,7 @@ export function registerUiTools(
       }),
       deps,
     ),
+    ...(deps.extra?.((spec) => adapt(k, spec, deps)) ?? []),
   ];
   for (const spec of specs) {
     if (!deps.tools.registry.spec(spec.name)) deps.tools.registry.register(spec);

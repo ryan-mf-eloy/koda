@@ -20,6 +20,9 @@ import { cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
 import { machineDenylist } from './guardrails';
 import { shellLineClasses } from './runner-classes';
 import { egressCollector } from './runner-egress';
+import { webTools } from './runner-web';
+import { sessionLogSink } from './m3-wiring';
+import type { Workspace } from '../../workspace';
 import type { FakeModelHost, Kernel } from './types';
 import type { FakeModelFacade } from '../routes/recovery';
 
@@ -291,10 +294,24 @@ export function buildRunner(
     faults: noFaults,
     random: cryptoRandom,
   });
+  const workspaces = new Map<string, Workspace>();
+  const web = webTools(k, {
+    secrets: deps.secrets,
+    storage: deps.storage,
+    events: sessionLogSink({ set: () => undefined, get: () => engineRuns, isSet: () => true }),
+    spawner: m3.streamingSpawner,
+    sandbox: m3.procs.sandbox.status(),
+    workspaces,
+  });
   registerUiTools(k, {
     m3,
     tools: m3.tools,
     policy,
+    workspaces,
+    // R109: provider-native search only, and the native runtime declares no provider search tool
+    // yet, so `web_search` is never exposed (it never fails at call time either).
+    webSearch: () => false,
+    extra: (adapt) => web.specs(adapt),
     engineRuns: { set: () => undefined, get: () => engineRuns, isSet: () => true },
     ui: {
       messageOf: (runId) => driver.messageOf(runId),
@@ -315,6 +332,7 @@ export function buildRunner(
     quit: () => driver.quit(),
     close() {
       driver.close();
+      web.guarded.close();
       runtime.dispose();
     },
   };

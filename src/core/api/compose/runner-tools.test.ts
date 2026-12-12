@@ -679,3 +679,80 @@ describe(
     });
   },
 );
+
+describe('request_secret in a run (L08 §5.10, L03 §5.4, AC 8)', { timeout: 30_000 }, () => {
+  const CANARY = 'koda-canary-9f8e7d6c5b4a39281706';
+
+  it('shows the Secure Form block; the run only ever sees `{ secret_ref }`; the value is nowhere', async () => {
+    const h = await open(
+      {
+        turns: [
+          turn([
+            call('request_secret', {
+              name: 'Weather API key',
+              purpose: 'To read the forecast.',
+              host: 'api.weather.example',
+            }),
+          ]),
+          turn([{ text: 'Thanks, I have the key reference.' }], {
+            toolResultFor: 'request_secret',
+          }),
+        ],
+      },
+      'ask',
+    );
+    const runId = await h.send('get the forecast');
+    const formBlock = () => {
+      const rows = h.core.db.conn
+        .prepare("select blocks from messages where run_id = ? and author_kind = 'agent'")
+        .pluck()
+        .all(runId) as string[];
+      for (const row of rows) {
+        const blocks = JSON.parse(row) as { type: string; id?: string; targetOrigin?: string }[];
+        const form = blocks.find((b) => b.type === 'form');
+        if (form) return form;
+      }
+      return undefined;
+    };
+    await expect.poll(() => formBlock()?.id, POLL).toMatch(/^sfm_/);
+    const form = formBlock();
+    expect(form?.targetOrigin).toBe('https://api.weather.example');
+    await h.client.secrets.submitRequested({
+      requestId: form?.id as `sfm_${string}`,
+      value: CANARY,
+    });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const calls = await h.calls();
+    const toModel = JSON.stringify(calls.at(-1));
+    expect(toModel).toContain('secret://');
+    // The canary scan (L28 I2): events, messages, tool calls, approvals, logs, model requests.
+    const db = h.core.db.conn;
+    const dumps = [
+      ...(db.prepare('select payload from session_events').pluck().all() as string[]),
+      ...(db.prepare('select payload from events').pluck().all() as string[]),
+      ...(db.prepare('select blocks from messages').pluck().all() as string[]),
+      ...(db.prepare('select text from messages').pluck().all() as string[]),
+      JSON.stringify(db.prepare('select * from tool_calls').all()),
+      JSON.stringify(db.prepare('select * from approvals').all()),
+      JSON.stringify(shared?.t.sink.records ?? []),
+      JSON.stringify(calls),
+    ];
+    for (const dump of dumps) expect(dump).not.toContain(CANARY);
+  });
+});
+
+describe('U tools in the registry (L08 §5.10 web and UI groups)', { timeout: 30_000 }, () => {
+  it('web_fetch, render_block and request_secret reach the model; web_search is registered but not exposed (R109)', async () => {
+    const h = await open(RUN_FIXTURES.textReply, 'ask');
+    const listed = (await h.client.tools.list({})).items.map((t) => t.name);
+    for (const name of ['web_fetch', 'web_search', 'render_block', 'request_secret'])
+      expect(listed).toContain(name);
+    const runId = await h.send('hello');
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    const request = (await h.calls()).at(-1) as { tools?: { name: string }[] } | undefined;
+    const offered = (request?.tools ?? []).map((t) => t.name);
+    for (const name of ['web_fetch', 'render_block', 'request_secret'])
+      expect(offered).toContain(name);
+    expect(offered).not.toContain('web_search');
+  });
+});
