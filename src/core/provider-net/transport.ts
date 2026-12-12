@@ -60,8 +60,11 @@ export function bypassesProxy(host: string, noProxy: string | undefined): boolea
     });
 }
 
-function proxyFor(raw: RawRequest, config: ProxyConfig): URL | undefined {
-  if (raw.url.protocol !== 'https:' || !config.httpsProxy) return undefined;
+function proxyFor(raw: RawRequest, config: ProxyConfig, tunnelHttp = false): URL | undefined {
+  if (!config.httpsProxy) return undefined;
+  if (raw.url.protocol !== 'https:' && !(tunnelHttp && raw.url.protocol === 'http:')) {
+    return undefined;
+  }
   if (raw.pinned.trust === 'discovery') return undefined;
   if (bypassesProxy(raw.pinned.host, config.noProxy)) return undefined;
   // A proxy we cannot speak to (not `http://`, or not a URL) fails the request: going direct
@@ -163,6 +166,13 @@ function secureTunnel(
 export interface TransportOptions {
   /** Extra trusted CA certificates; tests only (the loopback TLS fixture). */
   ca?: string | undefined;
+  /**
+   * `http:` targets go through the configured proxy too, by a `CONNECT` tunnel to the checked
+   * address (`net.guardedFetch`, adv-m3 tools #20): a fetch the Core makes for an agent never
+   * leaves past the network the user configured. The provider funnel keeps `http:` direct
+   * (user-configured local and LAN servers).
+   */
+  tunnelHttp?: boolean | undefined;
 }
 
 export function createTransport(proxy: ProxyConfig, options: TransportOptions = {}): Transport {
@@ -190,9 +200,16 @@ export function createTransport(proxy: ProxyConfig, options: TransportOptions = 
       host: raw.pinned.address,
       port,
     };
-    const via = proxyFor(raw, proxy);
+    const via = proxyFor(raw, proxy, options.tunnelHttp === true);
     let req: ClientRequest;
-    if (via) {
+    if (via && !isHttps) {
+      const tunnel = await connectTunnel(via, raw.pinned.address, port, signal);
+      if (signal?.aborted) {
+        tunnel.destroy();
+        throw cancelled();
+      }
+      req = http.request({ ...base, createConnection: () => tunnel });
+    } else if (via) {
       const tunnel = await connectTunnel(via, raw.pinned.address, port, signal);
       const secure = await secureTunnel(tunnel, raw.pinned.host, servername, options.ca);
       // Timed out or aborted while the tunnel opened: the caller has moved on, send nothing.

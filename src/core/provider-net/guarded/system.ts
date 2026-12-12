@@ -13,7 +13,8 @@ export function createSystemGuardedFetch(
     resolver?: HostResolver | undefined;
   },
 ): GuardedFetch & { close(): void } {
-  const transport = createTransport(deps.proxy ?? {});
+  // `http:` hops are tunnelled through a configured proxy as well (adv-m3 tools #20).
+  const transport = createTransport(deps.proxy ?? {}, { tunnelHttp: true });
   const guarded = createGuardedFetch({
     ...deps,
     transport,

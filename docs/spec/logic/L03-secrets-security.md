@@ -833,7 +833,10 @@ as held by a process owned by the same session (its shell jobs or terminals), on
 execution target, and never on a port Koda itself listens on (remote server, dev attach, OAuth
 redirect listeners). Every other loopback or private address stays blocked. Browser navigation
 (L23) applies the address rules through its proxy listener (L23 §5.1, L09 §5.11).
-The match is on the **exact address and port** (adv-m3 tools #4): a listener owned by the session's
+With `HTTPS_PROXY` set, `net.guardedFetch` sends an `http:` hop through the proxy too (a `CONNECT`
+tunnel to the checked address), never direct; the consumer's content-type list is enforced for
+every 2xx response, and a `media_allowlist` path prefix matches on a segment boundary (`/u`
+admits `/u/x`, never `/uploads-evil`) (adv-m3 tools #20). The match is on the **exact address and port** (adv-m3 tools #4): a listener owned by the session's
 job must accept the address the socket connects to (`127.0.0.1` matches a `127.0.0.1`, `0.0.0.0`
 or dual-stack `::` listener; `::1` a `::1` or `::` one; `localhost` tries `127.0.0.1`, then
 `::1`), the socket connects to that literal, and no listener of any other process may accept the
