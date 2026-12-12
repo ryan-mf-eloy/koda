@@ -94,7 +94,11 @@ export interface BudgetStore {
   effective(scope: BudgetScope, agentId: string): BudgetRow | undefined;
 }
 
-export function createBudgetStore(db: Db, narrowings: Narrowings): BudgetStore {
+export function createBudgetStore(
+  db: Db,
+  narrowings: Narrowings,
+  verified?: (id: string) => Record<string, unknown> | null | undefined,
+): BudgetStore {
   const c = db.conn;
   const getStmt = c.prepare(`select ${COLUMNS} from budgets where id = ?`);
   const allStmt = c.prepare(`select ${COLUMNS} from budgets order by scope, agent_id, id`);
@@ -103,7 +107,11 @@ export function createBudgetStore(db: Db, narrowings: Narrowings): BudgetStore {
   );
   const read = (raw: unknown): BudgetRow | undefined => {
     if (raw === undefined) return undefined;
-    const r = RawRow.parse(raw);
+    const found = RawRow.parse(raw);
+    // A row changed in the database after the load is read as M's reset of it (adv-m3 tools #2).
+    const checked = verified?.(found.id);
+    const parsed = checked ? RawRow.safeParse({ ...found, ...checked }) : undefined;
+    const r = parsed?.success ? parsed.data : found;
     let row: BudgetRow = {
       id: r.id,
       scope: r.scope,

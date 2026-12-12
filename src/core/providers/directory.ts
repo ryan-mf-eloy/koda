@@ -36,7 +36,8 @@ function credentialInfo(ctx: ProvidersContext, row: CredentialRow): CredentialIn
     connectionId: row.connection_id,
     kind: row.kind,
     status: deriveCredential(row, ctx.secretInfo).status,
-    rotateOnLimit: row.rotate_on_limit === 1,
+    // A consent changed in the database after the load is not honoured (adv-m3 tools #2).
+    rotateOnLimit: row.rotate_on_limit === 1 && (ctx.rotationConsent?.(row.id) ?? true),
     secret: refOfSecret(row.secret_id),
   };
 }

@@ -39,10 +39,27 @@ export function coveredRowsOf(vault: Secrets['vault'], signing: CoveredSigning):
     unlocked: () => vault.state() === 'unlocked',
     prepare: (changes) => vault.prepareCovered(changes),
     sign: (table, key, _canonical, tx, ticket) => signing.signStored(tx, table, key, ticket),
-    verify: (table, key) => signing.verifyStored(table, key),
+    verify: (table, key) => holds(signing, table, key),
     apply: (tx, ticket) => vault.applyCovered(tx, ticket),
     revoke: (tx, table, key, by) => vault.revokeCovered(tx, table, key, by),
   };
+}
+
+/**
+ * True when the stored row under `key` applies as stored (adv-m3 tools #2): M reads it as it is,
+ * verified (MAC and version, overlay applied) — or, while locked, it equals its reset (a seeded
+ * egress default on the compiled list). A row that fails reads as its reset, which differs.
+ */
+function holds(signing: CoveredSigning, table: string, key: string): boolean {
+  try {
+    const entry = signing.registry.get(table);
+    const stored = signing.stored(table, key);
+    if (!entry || stored === undefined) return false;
+    const seen = signing.effective(table, key);
+    return seen != null && entry.columns.every((c) => (seen[c] ?? null) === (stored[c] ?? null));
+  } catch {
+    return false; // nothing unverified applies (fails closed)
+  }
 }
 
 interface FactsRow {
@@ -85,37 +102,43 @@ export function runFactsOverDb(
       path: string;
       access: 'read' | 'write';
     }[];
-  const toFacts = (row: FactsRow): RunPolicyFacts => ({
-    runId: row.run_id,
-    rootRunId: row.root_run_id,
-    sessionId: row.session_id,
-    agentId: row.agent_id,
-    unattended: row.unattended === 1,
-    principal: row.initiating_principal ?? 'local-desktop',
-    instructionSource:
-      row.instruction_source === 'agent' || row.instruction_source === 'external'
-        ? row.instruction_source
-        : 'owner',
-    conversationMode: asMode(row.run_mode ?? row.conversation_mode ?? row.perm_mode, 'ask'),
-    agentMode: asMode(row.perm_mode, 'ask'),
-    agentMacValid: agentMacValid(row.agent_id),
-    delegationCap: null,
-    originModeCap: null,
-    runtime: row.runtime ?? 'native',
-    hostId: row.host_id,
-    flags: {
-      send: row.perm_send === 1,
-      spend: row.perm_spend === 1,
-      delete: row.perm_delete === 1,
-      publish: row.perm_publish === 1,
-    },
-    restrictToOutputDir: row.restrict_to_output_dir === 1,
-    outputDir: row.output_dir,
-    extraDirs: extraDirs(row.agent_id),
-    worktree: null,
-    repoRoot: null,
-    tempDir: null,
-  });
+  const toFacts = (row: FactsRow): RunPolicyFacts => {
+    // An agent row that does not verify now (adv-m3 tools #2) grants no flag: the narrower of
+    // found and the L10 defaults (every flag 0); its mode is capped at `ask` by `agent_verified`.
+    const valid = agentMacValid(row.agent_id);
+    const flag = (v: number) => valid && v === 1;
+    return {
+      runId: row.run_id,
+      rootRunId: row.root_run_id,
+      sessionId: row.session_id,
+      agentId: row.agent_id,
+      unattended: row.unattended === 1,
+      principal: row.initiating_principal ?? 'local-desktop',
+      instructionSource:
+        row.instruction_source === 'agent' || row.instruction_source === 'external'
+          ? row.instruction_source
+          : 'owner',
+      conversationMode: asMode(row.run_mode ?? row.conversation_mode ?? row.perm_mode, 'ask'),
+      agentMode: asMode(row.perm_mode, 'ask'),
+      agentMacValid: valid,
+      delegationCap: null,
+      originModeCap: null,
+      runtime: row.runtime ?? 'native',
+      hostId: row.host_id,
+      flags: {
+        send: flag(row.perm_send),
+        spend: flag(row.perm_spend),
+        delete: flag(row.perm_delete),
+        publish: flag(row.perm_publish),
+      },
+      restrictToOutputDir: row.restrict_to_output_dir === 1,
+      outputDir: row.output_dir,
+      extraDirs: extraDirs(row.agent_id),
+      worktree: null,
+      repoRoot: null,
+      tempDir: null,
+    };
+  };
   return {
     forRun(runId) {
       const row = k.db.conn

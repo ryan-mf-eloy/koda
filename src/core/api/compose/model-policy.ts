@@ -63,9 +63,15 @@ export function policyDirectoryOf(dir: ProviderDirectory): PolicyDirectory {
  */
 export function buildModelPolicy(
   k: Kernel,
-  deps: { directory: ProviderDirectory; agentRefs: AgentModelRefs },
+  deps: {
+    directory: ProviderDirectory;
+    agentRefs: AgentModelRefs;
+    /** M's verified read of the R102 consent (adv-m3 tools #2). */
+    crossingConsent?: () => boolean;
+  },
 ): ModelPolicyModule {
   return createModelPolicy({
+    ...(deps.crossingConsent ? { crossingConsent: deps.crossingConsent } : {}),
     db: k.db,
     feed: k.feed,
     events: k.events,

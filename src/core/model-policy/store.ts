@@ -59,6 +59,8 @@ export function createDefaultsStore(deps: {
   feed: ChangeFeed;
   events: EventStore;
   clock: Clock;
+  /** The stored crossing consent verifies now (adv-m3 tools #2); absent: trusted as stored. */
+  crossingConsent?: () => boolean;
 }): DefaultsStore {
   const { db, feed, events, clock } = deps;
   const select = db.conn.prepare(`select ${COLUMNS} from model_defaults where id = 1`);
@@ -79,7 +81,7 @@ export function createDefaultsStore(deps: {
         fallback: {
           modelId: modelId(row.fallback_model_id),
           enabled: row.fallback_enabled === 1,
-          allowCrossing: row.fallback_allow_crossing === 1,
+          allowCrossing: row.fallback_allow_crossing === 1 && (deps.crossingConsent?.() ?? true),
         },
         effort: EffortLevelSchema.catch('medium').parse(row.effort),
       };

@@ -136,7 +136,13 @@ describe('model-policy over RPC (composed Core, providers not yet composed)', ()
       enabled: false,
       allowCrossing: true,
     });
-    expect(fallback.value.fallback).toEqual({ modelId: null, enabled: false, allowCrossing: true });
+    // Without a vault the consent is stored unsigned and decisions read the default (withheld)
+    // until the first load signs it (L03 §5.14, adv-m3 tools #2): the view shows what applies.
+    expect(fallback.value.fallback).toEqual({
+      modelId: null,
+      enabled: false,
+      allowCrossing: false,
+    });
     // No model is known before providers is composed.
     expect((await failure(local.providers.setDefault({ role: 'chat', modelId: GPT }))).code).toBe(
       'model.unavailable',

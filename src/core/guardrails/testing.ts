@@ -119,6 +119,9 @@ export class FakeCoveredRows implements CoveredRows {
     return fakeMac(table, key, canonical);
   }
   verify(table: string, key: string, canonical: Buffer, mac: string): boolean {
+    // M honours a seeded egress default as its reset (the compiled list) until it signs it at
+    // the first unlock (L03 §5.14); the fake stands in for that with the seeded `unsigned` rows.
+    if (table === 'egress_hosts' && mac === 'unsigned') return true;
     return mac === fakeMac(table, key, canonical);
   }
   readonly applied: unknown[] = [];

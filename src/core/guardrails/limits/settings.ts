@@ -38,6 +38,11 @@ export interface LimitSettingsDeps {
   bus: DomainBus;
   covered: CoveredWrites;
   vault: VaultGate;
+  /**
+   * The kernel's settings read, verified by M for `guardrails.*` (L03 §5.14, adv-m3 tools #2): a
+   * row changed in the database after the load is not honoured. Absent: the row as stored.
+   */
+  read?: (key: string) => unknown;
 }
 
 export interface LimitSettings {
@@ -54,12 +59,16 @@ export function createLimitSettings(deps: LimitSettingsDeps): LimitSettings {
 
   const stored = (field: LimitField): number => {
     const def = SETTINGS_REGISTRY[LIMIT_KEYS[field]];
-    const raw = read.get(LIMIT_KEYS[field]) as string | undefined;
     let value: unknown;
-    try {
-      value = raw === undefined ? undefined : (JSON.parse(raw) as unknown);
-    } catch {
-      value = undefined;
+    if (deps.read) {
+      value = deps.read(LIMIT_KEYS[field]);
+    } else {
+      const raw = read.get(LIMIT_KEYS[field]) as string | undefined;
+      try {
+        value = raw === undefined ? undefined : (JSON.parse(raw) as unknown);
+      } catch {
+        value = undefined;
+      }
     }
     const parsed = def.schema.safeParse(value);
     if (parsed.success) return parsed.data;
