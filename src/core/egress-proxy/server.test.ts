@@ -254,7 +254,8 @@ describe('egress proxy SOCKS5 (L09 §5.11)', () => {
 });
 
 describe('upstream address check', () => {
-  it('refuses loopback, link-local, metadata and multicast answers; keeps public and private', () => {
+  it('adv-m3 guardrails #11: refuses private, loopback, link-local, metadata, multicast and reserved answers in every spelling', () => {
+    const none = new Set<string>();
     for (const denied of [
       '127.0.0.1',
       '::1',
@@ -264,11 +265,34 @@ describe('upstream address check', () => {
       'fe80::1',
       '::ffff:127.0.0.1',
       'nonsense',
+      '10.0.0.1',
+      '172.16.5.4',
+      '192.168.1.1',
+      '100.64.0.1',
+      '168.63.129.16',
+      '100.100.100.200',
+      '240.0.0.1',
+      'fc00::1',
+      'fd12:3456::1',
+      'fd00:ec2::254',
+      '::ffff:192.168.1.1',
+      '::ffff:c0a8:101',
+      '::ffff:169.254.169.254',
+      '::10.0.0.1',
+      '64:ff9b::192.168.1.1',
+      '64:ff9b::a9fe:a9fe',
+      '2002:c0a8:101::1',
+      '2001:0:4136:e378::1',
     ]) {
-      expect(isDeniedAddress(denied)).toBe(true);
+      expect(isDeniedAddress(denied, none), denied).toBe(true);
     }
-    for (const kept of ['93.184.216.34', '10.0.0.1', '2606:4700::1111']) {
-      expect(isDeniedAddress(kept)).toBe(false);
+    for (const kept of ['93.184.216.34', '2606:4700::1111', '64:ff9b::5db8:d822']) {
+      expect(isDeniedAddress(kept, none), kept).toBe(false);
     }
+  });
+
+  it("refuses this host's own interface addresses", () => {
+    expect(isDeniedAddress('93.184.216.34', new Set(['93.184.216.34']))).toBe(true);
+    expect(isDeniedAddress('64:ff9b::5db8:d822', new Set(['93.184.216.34']))).toBe(true);
   });
 });
