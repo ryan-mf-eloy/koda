@@ -7,9 +7,9 @@ import { alwaysLoadHost, loadOnce, proxyUrl, useRemoteImages } from './remote-im
 
 /**
  * Whether the run that wrote the content is known to be clean (L09 taint). In a tainted run even an
- * allow-listed image needs a click (L03 §5.10); the Core does not tell the renderer a run's taint
- * yet, so the default is "unknown", which counts as tainted: an image loads without a click only
- * where the content is known clean.
+ * allow-listed image needs a click (L03 §5.10). `ConversationTaint` provides it from the newest
+ * run's `sessionTaint`; where it is absent the value is "unknown", which counts as tainted: an
+ * image loads without a click only where the content is known clean.
  */
 export const ImageTaintContext = createContext<'unknown' | 'clean' | 'tainted'>('unknown');
 

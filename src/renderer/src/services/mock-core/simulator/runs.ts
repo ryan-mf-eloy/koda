@@ -93,6 +93,8 @@ export class MockRuns {
       startedAt: null,
       endedAt: null,
       updatedAt: at,
+      // The mock replies from fixtures, never from fetched content: its session is clean.
+      sessionTaint: 'clean',
     };
     this.deps.sessions.putRun(log, run);
     this.replies.set(id, reply);

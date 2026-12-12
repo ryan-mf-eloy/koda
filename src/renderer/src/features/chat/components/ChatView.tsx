@@ -1,3 +1,4 @@
+import { ConversationTaint } from './ConversationTaint';
 import { useMemo } from 'react';
 import type {
   Agent,
@@ -116,7 +117,9 @@ export function ChatView({
           <ChatSession conversationId={conversation.id} />
           <ChatHeader />
           <div className="relative flex min-h-0 flex-1 flex-col">
-            {empty ? <EmptyConversation /> : <Transcript />}
+            <ConversationTaint conversationId={conversation.id}>
+              {empty ? <EmptyConversation /> : <Transcript />}
+            </ConversationTaint>
           </div>
           <ComposerDock />
           <ChatRightPanel />
