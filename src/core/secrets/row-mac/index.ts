@@ -3,7 +3,14 @@
  * overlay, the sealing steps, the load-time verification and the integrity surface.
  */
 export { createRowMac, MERGE_RETRY_MS, type RowMac, type RowMacDeps } from './engine';
-export { m3CoveredEntries, AGENT_DEFAULTS, DEFAULT_EGRESS, SEEDED_BUDGETS } from './entries';
+export {
+  m3CoveredEntries,
+  liveCoveredEntries,
+  AWAITING_OWNER_SIGNING,
+  AGENT_DEFAULTS,
+  DEFAULT_EGRESS,
+  SEEDED_BUDGETS,
+} from './entries';
 export type { CoveredReader } from './reader';
 export type { IntegrityView, ReviewInput } from './integrity';
 export type { CoveredEntry, Row } from './types';

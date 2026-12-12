@@ -133,6 +133,8 @@ export function createIntegrity(deps: IntegrityDeps) {
     status: () => status,
     /** `guardrails.reviewIntegrity` (local-desktop; `vault.locked` while not unlocked). */
     review(input: ReviewInput): Promise<void> {
+      // The contract lists `vault.locked` for every vault state other than `unlocked`.
+      if (deps.vaultState() !== 'unlocked') return Promise.reject(new KodaError('vault.locked'));
       deps.requireSigning();
       return serial(() => ('confirmAnchor' in input ? confirmAnchor() : markReviewed()));
     },

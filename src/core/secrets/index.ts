@@ -37,6 +37,8 @@ export {
   createIntegrityFacade,
   interimStateSource,
   m3CoveredEntries,
+  liveCoveredEntries,
+  AWAITING_OWNER_SIGNING,
   type CoveredEntry,
   type CoveredReader,
   type GuardrailsStateSource,

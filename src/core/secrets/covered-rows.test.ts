@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { isKodaError } from '../kernel';
 import { canonicalRow, createCoveredRows, keyOf, tablesWithMac } from './covered-rows';
-import { m3CoveredEntries } from './row-mac';
+import { AWAITING_OWNER_SIGNING, liveCoveredEntries, m3CoveredEntries } from './row-mac';
 import { trustedFoldersEntry } from './row-mac/entries/others';
 import type { CoveredEntry } from './row-mac/types';
 
@@ -40,6 +40,13 @@ describe('COVERED_ROWS registry (L03 §5.14)', () => {
     );
     const missing = tablesWithMac(t.db.conn).filter((table) => !registered.has(table));
     expect(missing).toEqual([]);
+  });
+
+  it('L03 AC 38: production registers every entry except the tables whose owners do not sign yet (listed)', () => {
+    const live = liveCoveredEntries('linux').map((e) => e.table);
+    const all = m3CoveredEntries('linux').map((e) => e.table);
+    expect(all.filter((table) => !live.includes(table))).toEqual([...AWAITING_OWNER_SIGNING]);
+    expect([...AWAITING_OWNER_SIGNING].sort()).toEqual(['agents', 'settings']);
   });
 
   it('L03 AC 38: every registered table exists with its key, covered and MAC columns', () => {

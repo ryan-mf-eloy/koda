@@ -52,6 +52,9 @@ describe('row MAC lifecycle (L03 §5.14)', () => {
     expect(macOf('budgets').every((m) => m.startsWith('vk_'))).toBe(true);
     expect(macOf('egress_hosts').every((m) => m.startsWith('vk_'))).toBe(true);
     expect(eventsNamed(t.db, 'row_mac.invalid')).toEqual([]);
+    // Re-signing alone changes no decision: the guardrails topic is not published.
+    const topics = t.db.conn.prepare("select count(*) from change_feed where topic = 'guardrails'");
+    expect(topics.pluck().get()).toBe(0);
     expect(s.rowMac.integrity.view()).toEqual({
       reviewPending: false,
       resets: [],
@@ -98,6 +101,8 @@ describe('row MAC lifecycle (L03 §5.14)', () => {
     });
     expect(s.rowMac.integrity.view().reviewPending).toBe(true);
     expect(s.rowMac.reader.capAtAsk()).toBe(true);
+    const topics = t.db.conn.prepare("select count(*) from change_feed where topic = 'guardrails'");
+    expect(topics.pluck().get()).toBeGreaterThan(0);
   });
 
   it('L10 AC 26: copying back an older validly signed agents row (lower version than row_versions) fails verification', async () => {

@@ -92,7 +92,8 @@ function changesOf(plan: Plan): CoveredChangeInput[] {
   return changes;
 }
 
-function writePlan(deps: LoadDeps, tx: WriteTx, plan: Plan, ticket: unknown) {
+function writePlan(deps: LoadDeps, tx: WriteTx, plan: Plan, ticket: unknown, forced: boolean) {
+  const before = readState(tx.conn);
   for (const op of plan.ops) {
     switch (op.kind) {
       case 'update': {
@@ -128,7 +129,19 @@ function writePlan(deps: LoadDeps, tx: WriteTx, plan: Plan, ticket: unknown) {
   const del = tx.conn.prepare('delete from guardrail_narrowings where id = ?');
   for (const id of plan.overlayIds) del.run(id);
   deps.reporter.report(tx, plan.resets, deps.clock.now());
-  deps.publish?.(tx);
+  // Re-signing alone (the reset case) changes no decision: the topic is published only when an
+  // effective value can have changed.
+  if (forced || changesDecisions(plan, before)) deps.publish?.(tx);
+}
+
+function changesDecisions(plan: Plan, before: StateRow): boolean {
+  return (
+    plan.resets.some((r) => r.caps || r.action !== 'kept_narrower') ||
+    plan.overlayIds.length > 0 ||
+    plan.ops.some((op) => op.kind === 'insert' || op.kind === 'delete') ||
+    plan.state.kill_engaged !== before.kill_engaged ||
+    plan.state.review_pending !== before.review_pending
+  );
 }
 
 /** Writes `plan` through the protocol; a stale ticket (`db.conflict`) is retried once. */
@@ -139,7 +152,7 @@ export async function executePlan(deps: LoadDeps, plan: Plan, extra?: (tx: Write
     });
     try {
       deps.db.write((tx) => {
-        writePlan(deps, tx, plan, ticket);
+        writePlan(deps, tx, plan, ticket, extra !== undefined);
         extra?.(tx);
       });
       return;
