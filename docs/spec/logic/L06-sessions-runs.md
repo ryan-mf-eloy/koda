@@ -138,18 +138,19 @@ L05's `runtime_sessions`, keyed `(session_id, agent_id)`; L06 has no table of it
 `steps` (one per model call or tool call). L08 owns the tool-call lifecycle (`tool_calls`, keyed by
 the same `step_id`, L08 §2.2, §4.1); `steps` keeps only what every step has (core#4):
 
-| Column                    | Type    | Null     | Default | FK / index                                                                                      |
-| ------------------------- | ------- | -------- | ------- | ----------------------------------------------------------------------------------------------- |
-| `id`                      | TEXT    | no       | —       | PK, `stp_`; for tool steps also the idempotency key (§5.12)                                     |
-| `run_id`, `session_id`    | TEXT    | no       | —       | FK; index `(run_id, ord)`                                                                       |
-| `ord`                     | INTEGER | no       | —       | order inside the run                                                                            |
-| `kind`                    | TEXT    | no       | —       | `model` \| `tool`                                                                               |
-| `status`                  | TEXT    | no       | —       | derived (below)                                                                                 |
-| `message_id`              | TEXT    | yes      | null    | message whose blocks this step feeds                                                            |
-| `usage_event_id`          | TEXT    | yes      | null    | FK ledger (L21), model steps                                                                    |
-| `effective_effort`        | TEXT    | yes      | null    | model steps: the effort level actually sent after L04's adjustment (L04 §5.6)                   |
-| `error_code`              | TEXT    | yes      | null    | model steps; tool steps read `tool_calls.error_code`                                            |
-| `created_at` / `ended_at` | INTEGER | no / yes | —       | partial index on `status` where `status IN ('pending','awaiting_approval','running','unknown')` |
+| Column                    | Type    | Null     | Default | FK / index                                                                                                             |
+| ------------------------- | ------- | -------- | ------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `id`                      | TEXT    | no       | —       | PK, `stp_`; for tool steps also the idempotency key (§5.12)                                                            |
+| `run_id`, `session_id`    | TEXT    | no       | —       | FK; index `(run_id, ord)`                                                                                              |
+| `ord`                     | INTEGER | no       | —       | order inside the run                                                                                                   |
+| `kind`                    | TEXT    | no       | —       | `model` \| `tool`                                                                                                      |
+| `status`                  | TEXT    | no       | —       | derived (below)                                                                                                        |
+| `message_id`              | TEXT    | yes      | null    | message whose blocks this step feeds                                                                                   |
+| `usage_event_id`          | TEXT    | yes      | null    | FK ledger (L21), model steps                                                                                           |
+| `effective_effort`        | TEXT    | yes      | null    | model steps: the effort level actually sent after L04's adjustment (L04 §5.6)                                          |
+| `error_code`              | TEXT    | yes      | null    | model steps; tool steps read `tool_calls.error_code`                                                                   |
+| `blocks_end`              | INTEGER | yes      | null    | model steps: blocks of the message once the step's text is closed (each step's text is its own blocks; L07 §2 history) |
+| `created_at` / `ended_at` | INTEGER | no / yes | —       | partial index on `status` where `status IN ('pending','awaiting_approval','running','unknown')`                        |
 
 **Derived status, one enum.** A tool step's row is created at `tool.requested` with
 `status = 'pending'`, in the same transaction as its `tool_calls` row; afterwards `steps.status` is a

@@ -258,6 +258,13 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter & {
       });
     },
 
+    endStep(tx, messageId) {
+      const state = open.get(messageId);
+      if (!state) return null;
+      closeText(tx, state);
+      return state.nextIndex;
+    },
+
     complete(messageId, status) {
       must(messageId);
       ctx.db.write((tx) => finish(tx, messageId, status));

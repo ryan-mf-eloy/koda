@@ -6,8 +6,9 @@ import { o200kCount } from './tokenizer';
 /**
  * The two estimate caches of L07 §2 (raw o200k counts; calibration is applied by the caller):
  * `section_token_cache` by sha256 of the section text, LRU-trimmed to 20,000 rows, and
- * `message_token_estimates` by message id (a message's model-visible text does not change once
- * complete; an edit supersedes it with a new id, L06).
+ * `message_token_estimates` by message id, for user messages only (their text never changes; an
+ * edit supersedes it with a new id, L06). Agent text is counted by content through the section
+ * cache: an agent message grows while it streams (adv-m3 renderer #4).
  */
 
 export const SECTION_CACHE_MAX_ROWS = 20_000;

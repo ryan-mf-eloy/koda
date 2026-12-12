@@ -25,7 +25,8 @@ figure (05, via L10), the `/` menu, and the transcript notices of compaction.
 | `compactions`             | source     | one row per compaction attempt                             |
 | `context_prunes`          | source     | which tool results and attachments are pruned in a session |
 | `context_snapshots`       | projection | latest `ContextUsage` per session                          |
-| `message_token_estimates` | cache      | per-message token estimate                                 |
+| `message_token_estimates` | cache      | per-message token estimate (user messages)                 |
+| `context_sent_results`    | source     | the exact text each tool call's result sent to the model   |
 | `section_token_cache`     | cache      | token estimates of prompt sections by content hash         |
 | `token_calibration`       | source     | per-model estimate-to-reported ratio                       |
 
@@ -74,6 +75,17 @@ models, attachments included), `updated_at`. `section_token_cache`: `hash` PK (s
 text), `estimate`, `provider_count` (nullable; filled only when the model profile has
 `tokenCountEndpoint`, §5.3), `model_family`, `created_at`; LRU-trimmed to 20,000 rows.
 `token_calibration`: `model_slug` PK, `ratio` REAL, `samples` INTEGER, `updated_at`.
+`context_sent_results`: `step_id` PK (FK `steps.id`, cascade), `text` (the result as sent: truncated,
+redacted and enveloped), `created_at`.
+
+History rules (adv-m3 renderer #4–#6): an agent message is sent as one assistant message (its text
+and calls) and one tool message (their results) per model step, in step order; a step's text is the
+message blocks between the previous model step's `steps.blocks_end` (L06 §2.3) and its own, so the
+pairs of finished steps are byte-stable and a cache breakpoint on them is read by the next step. A
+result is replayed from `context_sent_results`; a call that ended before that table existed sends
+its preview followed by a fixed "only the start was kept" line, enveloped with an id derived from
+the step. Agent text is estimated by content (`section_token_cache`), never by message id, because
+an agent message grows while its run streams; `message_token_estimates` holds user messages only.
 
 ## 3. Contract
 

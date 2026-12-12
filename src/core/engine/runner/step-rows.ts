@@ -90,6 +90,8 @@ export function finishModelStep(
     status: ModelStepStatus;
     usageEventId: string | null;
     errorCode?: string | null;
+    /** Blocks of the step's message once its text is closed (history per step, L07 §5.1). */
+    blocksEnd?: number | null;
   },
 ) {
   // The ledger's id, checked: a malformed one is left off the step rather than failing it.
@@ -97,10 +99,17 @@ export function finishModelStep(
   step = { ...step, usageEventId };
   tx.conn
     .prepare(
-      `update steps set status = ?, usage_event_id = ?, error_code = ?, ended_at = ?
-        where id = ?`,
+      `update steps set status = ?, usage_event_id = ?, error_code = ?, ended_at = ?,
+         blocks_end = ? where id = ?`,
     )
-    .run(step.status, step.usageEventId, step.errorCode ?? null, ctx.clock.now(), step.stepId);
+    .run(
+      step.status,
+      step.usageEventId,
+      step.errorCode ?? null,
+      ctx.clock.now(),
+      step.blocksEnd ?? null,
+      step.stepId,
+    );
   ctx.log.append(tx, step.sessionId, {
     type: 'step.finished',
     principal: 'system',

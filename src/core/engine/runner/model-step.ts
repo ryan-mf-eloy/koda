@@ -229,6 +229,9 @@ export async function modelStep(
         status,
         usageEventId: id,
         errorCode: code ?? null,
+        // The step's text is closed into its own blocks, so history can send one assistant
+        // message per step, byte-stable from then on (adv-m3 renderer #5).
+        blocksEnd: d.writer.endStep(tx, messageId),
       }),
     );
   for (let attempt = 0; ; attempt += 1) {

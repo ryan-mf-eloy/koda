@@ -263,6 +263,37 @@ describe('assembly (L07 §5.1)', () => {
     }
   });
 
+  it('L07 AC 6 (adv-m3 renderer #4): a growing agent message is estimated at its current size, never its first', async () => {
+    const run = startRun(f, 'Write a long answer.');
+    const messageId = f.t.ids.next('msg');
+    const entry = (text: string, runId = run.runId): HistoryEntry => ({
+      kind: 'assistant',
+      messageId,
+      runId,
+      text,
+      reasoning: null,
+      toolCalls: [],
+      status: 'streaming',
+      branch: 'current',
+    });
+    f.world.history.push(entry('Step one.'));
+    const first = await call(f, run);
+    const long = `Step one. ${'Step two adds a great deal more text to the same message. '.repeat(40)}`;
+    f.world.history[f.world.history.length - 1] = entry(long);
+    const later = await call(f, run);
+    // The same history assembled on a database that never saw the short text.
+    const fresh = fixture();
+    try {
+      const run2 = startRun(fresh, 'Write a long answer.');
+      fresh.world.history.push(entry(long, run2.runId));
+      const expected = await call(fresh, run2);
+      expect(later.categories['messages']).toBe(expected.categories['messages']);
+      expect(later.categories['messages']).toBeGreaterThan(first.categories['messages'] ?? 0);
+    } finally {
+      fresh.t.close();
+    }
+  });
+
   it('L07 AC 31: the tool list carries only what the registry offers and no mcp_tool_search', async () => {
     const run = startRun(f, 'hi');
     const turn = await call(f, run);

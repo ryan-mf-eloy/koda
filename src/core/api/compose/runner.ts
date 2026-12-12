@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
+import { hostname } from 'node:os';
 import type { ContextModule } from '../../context';
 import { familyOfBrand, resolveAutoCompact } from '../../context';
 import type { CatalogueModule } from '../../catalogue';
@@ -15,7 +16,7 @@ import type { UsageLedger } from '../../usage';
 import type { M3Area } from './m3';
 import type { Late } from './late';
 import { effortMapperOf } from './provider-net';
-import { assemblerPortsOf, resultCache } from './runner-context';
+import { assemblerPortsOf } from './runner-context';
 import { titlesOf } from './runner-title';
 import { createMedia, type Media } from '../../media';
 import { cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
@@ -26,6 +27,7 @@ import { webTools } from './runner-web';
 import { wireRunHolds } from './runner-holds';
 import { sessionLogSink } from './m3-wiring';
 import type { Workspace } from '../../workspace';
+import type { ToolCallOutcome } from '../../tools';
 import type { FakeModelHost, Kernel } from './types';
 import type { FakeModelFacade } from '../routes/recovery';
 import { coreFaults } from './recovery';
@@ -45,6 +47,8 @@ export interface RunnerArea {
   /** T's pipeline as built here, and the approval wait it uses (boot recovery, package V). */
   pipeline(): ReturnType<M3Area['tools']['pipeline']>;
   waits: ReturnType<typeof createCallApprovals>['tool'];
+  /** Keeps what a finished call sent the model, for history (L07 §5.1; boot recovery's calls). */
+  recordSent(stepId: string, outcome: ToolCallOutcome): void;
   /** Graceful quit (L06 row 32): cut in-flight calls, `running` → `interrupted`. */
   quit(): Promise<void>;
   close(): void;
@@ -77,6 +81,7 @@ export function buildRunner(
     usage: { record: (event) => deps.usage.record(event) },
     clock: k.clock,
     redactor: deps.secrets.redactor,
+    logger: k.logger,
   });
   const runtime = createNativeRuntime({
     now: () => k.clock.now(),
@@ -96,7 +101,13 @@ export function buildRunner(
       },
     },
   });
-  const results = resultCache();
+  /** L07 §5.1 (adv-m3 renderer #6): what a finished call sent the model, kept for history. */
+  const SENT: ReadonlySet<string> = new Set(['done', 'failed', 'denied', 'cancelled', 'skipped']);
+  const results = {
+    set(stepId: string, outcome: ToolCallOutcome) {
+      if (SENT.has(outcome.status)) deps.context.sentResults.record(stepId, outcome.modelResult);
+    },
+  };
   const assembler = deps.context.assembler(
     assemblerPortsOf(k, {
       secrets: deps.secrets,
@@ -104,7 +115,9 @@ export function buildRunner(
       providers: deps.providers,
       policy,
       tools: m3.tools,
-      results,
+      sent: deps.context.sentResults,
+      random: cryptoRandom,
+      machine: { os: k.ports.runtime.platform, hostAlias: hostname() },
     }),
   );
   const ctx = engineRuns.ctx;
@@ -122,7 +135,7 @@ export function buildRunner(
       resolveUnknown: (stepId, answer) => pipeline().resolveUnknown(stepId, answer),
       async runAgain(call, signal) {
         const outcome = await pipeline().runAgain(call, signal);
-        results.set(call.stepId, outcome.modelResult);
+        results.set(call.stepId, outcome);
         return outcome;
       },
     }),
@@ -156,7 +169,7 @@ export function buildRunner(
         const outcomes = await pipeline().runStep(calls, signal);
         outcomes.forEach((o, i) => {
           const call = calls[i];
-          if (call) results.set(call.stepId, o.modelResult);
+          if (call) results.set(call.stepId, o);
         });
         return outcomes;
       },
@@ -387,6 +400,7 @@ export function buildRunner(
     driver,
     pipeline,
     waits: callApprovals.tool,
+    recordSent: (stepId, outcome) => results.set(stepId, outcome),
     quit: () => driver.quit(),
     close() {
       holds.close();
