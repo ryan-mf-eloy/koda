@@ -47,6 +47,8 @@ export interface ShellOutput {
   duration_ms: number;
   timed_out: boolean;
   job_id?: string;
+  /** Hosts the egress proxy refused for this command (L09 §5.11; P2). */
+  blocked_hosts?: string[];
 }
 
 async function prepare(deps: ShellDeps, input: Input, ctx: ToolCtx) {
@@ -87,17 +89,22 @@ async function foreground(deps: ShellDeps, input: Input, ctx: ToolCtx) {
   output += decoder.decode();
   const { exitCode } = await proc.exited;
   const clean = stripAnsi(output);
+  const blocked = [...(proc.egress?.blockedHosts() ?? [])];
   const result: ShellOutput = {
     exit_code: exitCode,
     output: clean,
     duration_ms: ctx.clock.now() - started,
     timed_out: false,
+    ...(blocked.length > 0 ? { blocked_hosts: blocked } : {}),
   };
+  const blockedLine = blocked.length > 0 ? `\n[blocked hosts: ${blocked.join(', ')}]` : '';
+  // Untrusted when unsandboxed, or when the sandboxed command reached the network (AC 24, P2).
+  const untrusted = !sandboxed || proc.egress?.connected() === true;
   return {
     output: result,
-    text: `${clean}${clean.endsWith('\n') || clean === '' ? '' : '\n'}[exit code: ${exitCode ?? 'none'}]`,
+    text: `${clean}${clean.endsWith('\n') || clean === '' ? '' : '\n'}[exit code: ${exitCode ?? 'none'}]${blockedLine}`,
     exitCode,
-    ...(sandboxed ? {} : { untrusted: { source: 'shell', origin: null } }),
+    ...(untrusted ? { untrusted: { source: 'shell', origin: null } } : {}),
   };
 }
 

@@ -123,6 +123,12 @@ export function createJobManager(deps: JobDeps): JobManager {
       write(stream.push(decoder.decode(chunk, { stream: true })));
     write(stream.push(decoder.decode()) + stream.end());
     const result = await proc.exited;
+    if (proc.egress?.connected() === true) {
+      // P2: the job reached the network through the egress proxy; its pages stay untrusted.
+      deps.db.write((tx) =>
+        tx.conn.prepare('update shell_jobs set untrusted = 1 where id = ?').run(job.id),
+      );
+    }
     const timedOut = !job.killed && job.controller.signal.aborted;
     finish(job, result.exitCode, result.signal, timedOut ? 'timeout' : 'exited');
   }

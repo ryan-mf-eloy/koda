@@ -12,6 +12,8 @@ export interface ScriptedChild {
   pid: number;
   signals: string[];
   stdin: string[];
+  /** What the egress proxy saw for this command (P2); a script sets it before `exit`. */
+  egress: { connected: boolean; blocked: string[] };
   emit(text: string): void;
   exit(code: number | null, signal?: string | null): void;
 }
@@ -34,6 +36,7 @@ export function scriptedSpawner(script: (child: ScriptedChild) => void = (c) => 
         pid: (pid += 1),
         signals: [],
         stdin: [],
+        egress: { connected: false, blocked: [] },
         emit(text) {
           if (ended) return;
           queue.push(new TextEncoder().encode(text));
@@ -75,6 +78,10 @@ export function scriptedSpawner(script: (child: ScriptedChild) => void = (c) => 
         },
         write: (data) => child.stdin.push(new TextDecoder().decode(data)),
         endInput: () => undefined,
+        egress: {
+          connected: () => child.egress.connected,
+          blockedHosts: () => child.egress.blocked,
+        },
       };
       queueMicrotask(() => script(child));
       return Promise.resolve(proc);

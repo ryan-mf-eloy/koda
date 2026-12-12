@@ -4,10 +4,12 @@ import type { ProcessHandle, SpawnOpts, StreamingSpawner } from '../ports';
 /**
  * `exec` and `spawn` of `LocalWorkspace` (L08 §5.7): no shell of their own (the shell tool passes
  * `[shell, '-c', command]`), every child through P's spawner in its own process group, abort and
- * timeout kill the group: SIGTERM, then SIGKILL after the grace (L08 §5.6).
+ * timeout kill the group: SIGTERM, then SIGKILL after the grace (L08 §5.6). The egress the
+ * sandboxed spawner reports for the command is passed through (P2).
  */
 
-export const KILL_GRACE_MS = 5_000;
+/** L08 §5.6: SIGKILL 3 s after SIGTERM (P's spawner also escalates; this is the backstop). */
+export const KILL_GRACE_MS = 3_000;
 
 export async function spawnLocal(
   spawner: StreamingSpawner,
@@ -57,5 +59,6 @@ export async function spawnLocal(
     endInput: () => proc.endInput(),
     kill: (signal) => proc.kill(signal ?? 'SIGKILL'),
     exited: done,
+    egress: proc.egress ?? null,
   };
 }

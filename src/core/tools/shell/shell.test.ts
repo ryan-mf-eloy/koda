@@ -98,7 +98,7 @@ describe('shell (L08 §5.10)', () => {
     expect(out.status).toBe('done');
   });
 
-  it('L08 AC 11: a command past its timeout gets SIGTERM on its group, then SIGKILL after 5 s', async () => {
+  it('L08 AC 11: a command past its timeout gets SIGTERM on its group, then SIGKILL after 3 s', async () => {
     script = (c) => c.emit('working\n');
     const call = h.call('shell', { command: 'sleep 999', timeout_ms: 2_000 });
     const pending = h.pipeline.run(call, new AbortController().signal);
@@ -109,9 +109,28 @@ describe('shell (L08 §5.10)', () => {
     expect(out.modelResult).toContain('working');
     expect(out.modelResult).toContain('terminated by Koda after 2 s');
     expect(lastChild()?.signals).toEqual(['SIGTERM']);
-    t.clock.advance(5_000);
+    t.clock.advance(3_000);
     expect(lastChild()?.signals).toEqual(['SIGTERM', 'SIGKILL']);
     expect(h.approvals.raised).toEqual([]);
+  });
+
+  it('P2 / L08 AC 24: a sandboxed command that reached the network is untrusted; refused hosts are listed', async () => {
+    script = (c) => {
+      c.emit('fetched\n');
+      c.egress.connected = true;
+      c.egress.blocked = ['evil.example'];
+      c.exit(0);
+    };
+    const out = await run({ command: 'curl https://evil.example' });
+    expect(out.status).toBe('done');
+    expect(out.modelResult).toContain('untrusted_content');
+    expect(out.modelResult).toContain('[blocked hosts: evil.example]');
+    script = (c) => {
+      c.emit('quiet\n');
+      c.exit(0);
+    };
+    const quiet = await run({ command: 'echo quiet' });
+    expect(quiet.modelResult).not.toContain('untrusted_content');
   });
 
   it('L08 AC 28: a shell call stopped by runs.stop ends cancelled with tool.terminated and its output', async () => {
@@ -183,6 +202,23 @@ describe('background jobs (L08 §2.3, §4.2)', () => {
     expect(fresh.reconcileAtBoot()).toBe(1);
     expect(fresh.get(jobId).status).toBe('lost');
     expect(fresh.read(jobId, 0, 1000).text).toContain('listening on 5173');
+  });
+
+  it('P2: once a sandboxed job has reached the network its job_output pages are untrusted', async () => {
+    let child: { egress: { connected: boolean } } | undefined;
+    script = (c) => {
+      child = c;
+      c.emit(`serving\n${'.'.repeat(300)}\n`);
+    };
+    const out = await run({ command: 'npm run dev', background: true });
+    const jobId = /shj_[0-9A-Z]{26}/.exec(out.modelResult)?.[0] ?? '';
+    await vi.waitFor(() => expect(jobs.read(jobId, 0, 1000).text).toContain('serving'));
+    const read = () =>
+      h.pipeline.run(h.call('job_output', { job_id: jobId }), new AbortController().signal);
+    expect((await read()).modelResult).not.toContain('untrusted_content');
+    if (child) child.egress.connected = true;
+    expect((await read()).modelResult).toContain('untrusted_content');
+    jobs.killForSession(h.sessionId);
   });
 
   it('L08 AC 44: a job printing a split vault value stores and serves only the redacted text', async () => {
