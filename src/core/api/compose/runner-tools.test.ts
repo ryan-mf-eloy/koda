@@ -100,6 +100,10 @@ async function core() {
   const home = tempDir('koda-runner-tools-home-');
   const t = openTestCore({}, undefined, {
     ports: {
+      // The host's own platform: the processes area probes and spawns for it (Seatbelt on macOS,
+      // taskkill on Windows). The test Core's default `linux` sent macOS to `bwrap` (missing,
+      // so every `execute` was denied before it could ask) and Windows to `kill(-pgid)`.
+      runtime: { platform: process.platform, node: process.versions.node },
       hostBridge: fakeHostBridge({ 'vault.anchorRead': () => ({ unsupported: true }) }),
       keyWrapper: testKeyWrapper(),
       osUser: fakeOsUser({ homeDir: home.path }),
@@ -155,6 +159,41 @@ async function open(script: FakeScriptInput, mode: PermissionMode = 'ask'): Prom
 }
 
 const POLL = { timeout: 10_000 };
+
+/**
+ * What a failed wait reports beside its assertion: the run, its tool calls (status, error code,
+ * the start of the result the model saw), its processes and the local sandbox row, so a failure
+ * on a system nobody here runs (macOS, Windows CI) explains itself.
+ */
+async function explain(h: Harness, runId: string): Promise<string> {
+  const db = h.core.db.conn;
+  const calls = db
+    .prepare(
+      `select tool_name, status, error_code, substr(result_preview, 1, 600) as result
+         from tool_calls where run_id = ?`,
+    )
+    .all(runId);
+  const processes = db
+    .prepare('select pid, pgid, ended_at, exit_code from processes where run_id = ?')
+    .all(runId);
+  const sandbox = await h.client.guardrails
+    .state({})
+    .then((state) => state.sandbox)
+    .catch((error: unknown) => String(error));
+  const facts = { platform: process.platform, run: h.status(runId), calls, processes, sandbox };
+  return JSON.stringify(facts, null, 1);
+}
+
+async function explained<T>(h: Harness, runId: string, wait: Promise<T>): Promise<T> {
+  try {
+    return await wait;
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`${message}\n--- run facts ---\n${await explain(h, runId)}`, {
+      cause: error,
+    });
+  }
+}
 
 function agentText(h: Harness, runId: string): string {
   return (
@@ -247,119 +286,145 @@ function decisionBlock(h: Harness, approvalId: string) {
   ).block;
 }
 
-describe('sandboxed shell in a scripted run (P2 item, L09 §5.10)', { timeout: 30_000 }, () => {
-  it('a `shell` call of a run runs under the real sandbox with the run scope', async (ctx) => {
-    const h = await open(RUN_FIXTURES.shellCall, 'ask');
-    const runId = await h.send('say hi');
-    await expect
-      .poll(
-        () =>
-          ['waiting_approval', 'completed', 'failed'].includes(h.status(runId) ?? '')
-            ? 'settled'
-            : 'no',
-        POLL,
-      )
-      .toBe('settled');
-    const [approval] = await h.pending();
-    if (approval)
-      await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
-    await expect.poll(() => h.status(runId), POLL).toBe('completed');
-    const call = h.core.db.conn
-      .prepare(
-        "select status, error_code, result_preview from tool_calls where run_id = ? and tool_name = 'shell'",
-      )
-      .get(runId) as { status: string; error_code: string | null; result_preview: string | null };
-    // Where bwrap/socat are missing or namespaces are restricted, execute is refused fail-closed.
-    if (call.status === 'denied' || call.error_code === 'guardrail.denied') ctx.skip();
-    expect(call.status).toBe('done');
-    expect(call.result_preview).toContain('hi');
-    expect(call.result_preview).toContain('[exit code: 0]');
-  });
-});
+// Windows has no local sandbox (L09 §5.10 Windows row): there the call runs unconfined, which
+// says nothing about the sandbox this case is about.
+const SANDBOXED = process.platform !== 'win32';
 
-describe('egress approvals (L09 §5.11, AC 26 approval half)', { timeout: 30_000 }, () => {
-  const blockedHost = 'blocked.koda.test';
-  const curlScript = {
-    turns: [
-      {
-        stream: [
-          {
-            toolCall: {
-              name: 'shell',
-              args: {
-                command: `curl -s -m 10 -o /dev/null -w "%{http_code}" http://${blockedHost}/x; echo`,
+describe.skipIf(!SANDBOXED)(
+  'sandboxed shell in a scripted run (P2 item, L09 §5.10)',
+  { timeout: 30_000 },
+  () => {
+    it('a `shell` call of a run runs under the real sandbox with the run scope', async (ctx) => {
+      const h = await open(RUN_FIXTURES.shellCall, 'ask');
+      const runId = await h.send('say hi');
+      await expect
+        .poll(
+          () =>
+            ['waiting_approval', 'completed', 'failed'].includes(h.status(runId) ?? '')
+              ? 'settled'
+              : 'no',
+          POLL,
+        )
+        .toBe('settled');
+      const [approval] = await h.pending();
+      if (approval)
+        await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+      await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('completed'));
+      const call = h.core.db.conn
+        .prepare(
+          "select status, error_code, result_preview from tool_calls where run_id = ? and tool_name = 'shell'",
+        )
+        .get(runId) as { status: string; error_code: string | null; result_preview: string | null };
+      // Where bwrap/socat are missing or namespaces are restricted, execute is refused fail-closed.
+      if (call.status === 'denied' || call.error_code === 'guardrail.denied')
+        ctx.skip(`execute refused fail-closed: ${await explain(h, runId)}`);
+      const facts = await explain(h, runId);
+      expect(call.status, facts).toBe('done');
+      expect(call.result_preview, facts).toContain('hi');
+      expect(call.result_preview, facts).toContain('[exit code: 0]');
+    });
+  },
+);
+
+// Windows: no sandbox, so shell egress is not enforced (L09 §5.10) and nothing raises one.
+describe.skipIf(!SANDBOXED)(
+  'egress approvals (L09 §5.11, AC 26 approval half)',
+  { timeout: 30_000 },
+  () => {
+    const blockedHost = 'blocked.koda.test';
+    const curlScript = {
+      turns: [
+        {
+          stream: [
+            {
+              toolCall: {
+                name: 'shell',
+                args: {
+                  command: `curl -s -m 10 -o /dev/null -w "%{http_code}" http://${blockedHost}/x; echo`,
+                },
               },
             },
-          },
-        ],
-        usage: { input: 150, output: 12 },
-      },
-      {
-        when: { toolResultFor: 'shell' },
-        stream: [{ text: 'The host was blocked.' }],
-        usage: { input: 190, output: 10 },
-      },
-    ],
-  } satisfies FakeScriptInput;
+          ],
+          usage: { input: 150, output: 12 },
+        },
+        {
+          when: { toolResultFor: 'shell' },
+          stream: [{ text: 'The host was blocked.' }],
+          usage: { input: 190, output: 10 },
+        },
+      ],
+    } satisfies FakeScriptInput;
 
-  async function untilEgress(h: Harness, runId: string) {
-    // The shell call itself asks first in `ask` mode.
-    await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
-    const [tool] = await h.pending();
-    if (tool?.kind === 'tool')
-      await h.client.approvals.answer({ approvalId: tool.id, answer: 'allow-once' });
-    // Settled: an egress approval is pending, or the run ended (no sandbox: execute refused).
-    await expect
-      .poll(
-        async () =>
-          (await h.pending()).some((a) => a.kind === 'egress') ||
-          ['completed', 'failed'].includes(h.status(runId) ?? ''),
-        { timeout: 20_000 },
-      )
-      .toBe(true);
-    return (await h.pending()).find((a) => a.kind === 'egress');
-  }
+    async function untilEgress(h: Harness, runId: string) {
+      // The shell call itself asks first in `ask` mode.
+      await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('waiting_approval'));
+      const [tool] = await h.pending();
+      if (tool?.kind === 'tool')
+        await h.client.approvals.answer({ approvalId: tool.id, answer: 'allow-once' });
+      // Settled: an egress approval is pending, or the run ended.
+      await explained(
+        h,
+        runId,
+        expect
+          .poll(
+            async () =>
+              (await h.pending()).some((a) => a.kind === 'egress') ||
+              ['completed', 'failed'].includes(h.status(runId) ?? ''),
+            { timeout: 20_000 },
+          )
+          .toBe(true),
+      );
+      const egress = (await h.pending()).find((a) => a.kind === 'egress');
+      // Only a fail-closed refusal (no working sandbox) may end the run without one; anything else
+      // (the command ran but the proxy saw nothing) is a failure, reported with its facts.
+      const [call] = callRows(h, runId, 'shell');
+      if (!egress && call?.error_code !== 'guardrail.denied') {
+        throw new Error(`no egress approval was raised\n${await explain(h, runId)}`);
+      }
+      return egress;
+    }
 
-  it('L09 AC 26: a blocked host raises an egress approval; allow-once lets this run reach it', async (ctx) => {
-    const h = await open(curlScript, 'ask');
-    const runId = await h.send('fetch it');
-    const approval = await untilEgress(h, runId);
-    // No working sandbox (bwrap/socat missing, restricted namespaces): execute was refused.
-    if (!approval) ctx.skip();
-    if (!approval) return;
-    expect(h.status(runId)).toBe('waiting_approval');
-    const preview = h.core.db.conn
-      .prepare("select result_preview from tool_calls where run_id = ? and tool_name = 'shell'")
-      .pluck()
-      .get(runId) as string;
-    expect(preview).toContain(`[blocked hosts: ${blockedHost}]`);
-    const full = await h.client.approvals.get({ approvalId: approval.id });
-    expect(full.options).toEqual(expect.arrayContaining(['allow-once', 'always-allow', 'deny']));
-    await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
-    await expect.poll(() => h.status(runId), POLL).toBe('completed');
-    const granted = h.core.db.conn
-      .prepare("select answer from approvals where run_id = ? and kind = 'egress' and target = ?")
-      .pluck()
-      .get(runId, blockedHost);
-    expect(granted).toBe('allow-once');
-  });
-
-  it('L09 §5.11: always-allow on an egress approval creates an agent host rule', async (ctx) => {
-    const h = await open(curlScript, 'ask');
-    const runId = await h.send('fetch it');
-    const approval = await untilEgress(h, runId);
-    if (!approval) ctx.skip();
-    if (!approval) return;
-    const answered = await h.client.approvals.answer({
-      approvalId: approval.id,
-      answer: 'always-allow',
+    it('L09 AC 26: a blocked host raises an egress approval; allow-once lets this run reach it', async (ctx) => {
+      const h = await open(curlScript, 'ask');
+      const runId = await h.send('fetch it');
+      const approval = await untilEgress(h, runId);
+      // No working sandbox (bwrap/socat missing, restricted namespaces): execute was refused.
+      if (!approval) ctx.skip(`execute refused fail-closed: ${await explain(h, runId)}`);
+      if (!approval) return;
+      expect(h.status(runId)).toBe('waiting_approval');
+      const preview = h.core.db.conn
+        .prepare("select result_preview from tool_calls where run_id = ? and tool_name = 'shell'")
+        .pluck()
+        .get(runId) as string;
+      expect(preview).toContain(`[blocked hosts: ${blockedHost}]`);
+      const full = await h.client.approvals.get({ approvalId: approval.id });
+      expect(full.options).toEqual(expect.arrayContaining(['allow-once', 'always-allow', 'deny']));
+      await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+      await expect.poll(() => h.status(runId), POLL).toBe('completed');
+      const granted = h.core.db.conn
+        .prepare("select answer from approvals where run_id = ? and kind = 'egress' and target = ?")
+        .pluck()
+        .get(runId, blockedHost);
+      expect(granted).toBe('allow-once');
     });
-    expect(answered.value.ruleCreated).toBe(true);
-    await expect.poll(() => h.status(runId), POLL).toBe('completed');
-    const rules = await h.client.guardrails.rules({});
-    expect(JSON.stringify(rules)).toContain(blockedHost);
-  });
-});
+
+    it('L09 §5.11: always-allow on an egress approval creates an agent host rule', async (ctx) => {
+      const h = await open(curlScript, 'ask');
+      const runId = await h.send('fetch it');
+      const approval = await untilEgress(h, runId);
+      if (!approval) ctx.skip(`execute refused fail-closed: ${await explain(h, runId)}`);
+      if (!approval) return;
+      const answered = await h.client.approvals.answer({
+        approvalId: approval.id,
+        answer: 'always-allow',
+      });
+      expect(answered.value.ruleCreated).toBe(true);
+      await expect.poll(() => h.status(runId), POLL).toBe('completed');
+      const rules = await h.client.guardrails.rules({});
+      expect(JSON.stringify(rules)).toContain(blockedHost);
+    });
+  },
+);
 
 const turn = (
   stream: FakeScriptInput['turns'][number]['stream'],
@@ -391,7 +456,7 @@ async function answerFirst(
   runId: string,
   answer: 'allow-once' | 'always-allow' | 'deny',
 ) {
-  await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
+  await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('waiting_approval'));
   const [approval] = await h.pending();
   if (!approval) throw new Error('no pending approval');
   const out = await h.client.approvals.answer({ approvalId: approval.id, answer });
@@ -546,40 +611,48 @@ describe(
       }
     }
 
-    async function runningShell(h: Harness, runId: string) {
-      await answerFirst(h, runId, 'allow-once');
-      await expect
-        .poll(() => callRows(h, runId, 'shell')[0]?.status, { timeout: 15_000 })
-        .toMatch(/running|denied|failed/);
-      const [row] = callRows(h, runId, 'shell');
-      if (row?.status !== 'running') return null;
-      await expect
-        .poll(
-          () =>
-            h.core.db.conn
-              .prepare('select pid from processes where run_id = ? and ended_at is null')
-              .pluck()
-              .get(runId) as number | undefined,
-          POLL,
-        )
-        .toBeGreaterThan(0);
-      return h.core.db.conn
+    const livePid = (h: Harness, runId: string) =>
+      h.core.db.conn
         .prepare('select pid from processes where run_id = ? and ended_at is null')
         .pluck()
-        .get(runId) as number;
+        .get(runId) as number | undefined;
+
+    /**
+     * The pid of the call's live process, or `null` when the call was refused fail-closed (no
+     * working sandbox). A call row reads `running` before its process exists, so the wait is for
+     * the process or the call's end, never for the row's first status.
+     */
+    async function runningShell(h: Harness, runId: string) {
+      await answerFirst(h, runId, 'allow-once');
+      const ended = () =>
+        /done|denied|failed|cancelled/.test(callRows(h, runId, 'shell')[0]?.status ?? '');
+      await explained(
+        h,
+        runId,
+        expect
+          .poll(() => livePid(h, runId) !== undefined || ended(), { timeout: 15_000 })
+          .toBe(true),
+      );
+      const pid = livePid(h, runId);
+      if (pid !== undefined) return pid;
+      const [row] = callRows(h, runId, 'shell');
+      if (row?.error_code === 'guardrail.denied') return null;
+      throw new Error(
+        `the shell call ended before it could be stopped\n${await explain(h, runId)}`,
+      );
     }
 
     it('L06 AC 9: stop kills the shell process group and leaves the run cancelled', async (ctx) => {
       const h = await open(sleepScript, 'ask');
       const runId = await h.send('sleep');
       const pid = await runningShell(h, runId);
-      if (pid === null) ctx.skip();
+      if (pid === null) ctx.skip(`execute refused fail-closed: ${await explain(h, runId)}`);
       if (pid === null) return;
       expect(alive(pid)).toBe(true);
       await h.client.runs.stop({ runId });
-      await expect.poll(() => h.status(runId), POLL).toBe('cancelled');
+      await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('cancelled'));
       h.clock.advance(3_000);
-      await expect.poll(() => alive(pid), { timeout: 5_000 }).toBe(false);
+      await explained(h, runId, expect.poll(() => alive(pid), { timeout: 5_000 }).toBe(false));
       expect(callRows(h, runId, 'shell')[0]).toMatchObject({ status: 'cancelled' });
     });
 
@@ -587,13 +660,13 @@ describe(
       const h = await open(sleepScript, 'ask');
       const runId = await h.send('sleep');
       const pid = await runningShell(h, runId);
-      if (pid === null) ctx.skip();
+      if (pid === null) ctx.skip(`execute refused fail-closed: ${await explain(h, runId)}`);
       if (pid === null) return;
       await h.client.guardrails.engageKillSwitch({});
       try {
         h.clock.advance(3_000);
-        await expect.poll(() => alive(pid), { timeout: 5_000 }).toBe(false);
-        await expect.poll(() => h.status(runId), POLL).not.toBe('running');
+        await explained(h, runId, expect.poll(() => alive(pid), { timeout: 5_000 }).toBe(false));
+        await explained(h, runId, expect.poll(() => h.status(runId), POLL).not.toBe('running'));
       } finally {
         await h.client.guardrails.releaseKillSwitch({ confirm: true });
       }
@@ -601,12 +674,18 @@ describe(
   },
 );
 
+/** Three lines, one per write: `printf` on POSIX shells, the pipeline form in PowerShell. */
+const LIVE_LINES =
+  process.platform === 'win32'
+    ? "'one','two','three' | ForEach-Object { \"live-$_\" }"
+    : "printf 'live-%s\\n' one two three";
+
 describe('live tool output on sessions.events (L08 §3.4, L06 §3.3)', { timeout: 30_000 }, () => {
   it('a running shell call streams `tool.output` items, in order, never persisted', async (ctx) => {
     const h = await open(
       {
         turns: [
-          turn([call('shell', { command: "printf 'live-%s\\n' one two three" })]),
+          turn([call('shell', { command: LIVE_LINES })]),
           turn([{ text: 'Printed.' }], { toolResultFor: 'shell' }),
         ],
       },
@@ -631,14 +710,16 @@ describe('live tool output on sessions.events (L08 §3.4, L06 §3.3)', { timeout
       .toBe(true);
     const [asked] = await h.pending();
     if (asked) await h.client.approvals.answer({ approvalId: asked.id, answer: 'allow-once' });
-    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('completed'));
     const [row] = callRows(h, runId, 'shell');
-    if (row?.status !== 'done') {
+    if (row?.error_code === 'guardrail.denied') {
       ac.abort();
       await reading;
-      ctx.skip();
+      ctx.skip(`execute refused fail-closed: ${await explain(h, runId)}`);
       return;
     }
+    expect(row?.status, await explain(h, runId)).toBe('done');
+    if (!row) return;
     await expect
       .poll(() =>
         items

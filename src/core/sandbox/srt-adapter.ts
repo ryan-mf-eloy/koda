@@ -1,3 +1,4 @@
+import { dirname } from 'node:path';
 import type * as Srt from '@anthropic-ai/sandbox-runtime';
 import type { SandboxBackend, SandboxFsConfig } from './ports';
 
@@ -51,9 +52,26 @@ const stateOf = (lib: SrtManager): LibraryState => {
   return state;
 };
 
-export function createSrtBackend(load: () => Promise<SrtManager> = manager): SandboxBackend {
+/**
+ * The library's Linux seccomp helper (`vendor/seccomp/<arch>/apply-seccomp`), found the way the
+ * library finds it; `null` when it has none for this architecture (then it runs without it).
+ * Not part of the package's documented surface: pinned with the library version above.
+ */
+const findHelper = (): Promise<string | null> =>
+  process.platform !== 'linux'
+    ? Promise.resolve(null)
+    : import('@anthropic-ai/sandbox-runtime/dist/sandbox/generate-seccomp-filter.js')
+        .then((m) => m.getApplySeccompBinaryPathAsync())
+        .catch(() => null);
+
+export function createSrtBackend(
+  load: () => Promise<SrtManager> = manager,
+  helper: () => Promise<string | null> = findHelper,
+): SandboxBackend {
   const self = {};
   let myPort: number | null = null;
+  let helperPath: Promise<string | null> | null = null;
+  const seccompHelper = () => (helperPath ??= helper().catch(() => null));
 
   const baseConfig = (port: number, ripgrepCommand: string | null): SandboxRuntimeConfig => ({
     network: {
@@ -73,6 +91,7 @@ export function createSrtBackend(load: () => Promise<SrtManager> = manager): San
   };
 
   return {
+    seccompHelper,
     async initialize(port, ripgrepCommand = null) {
       const lib = await load();
       const state = stateOf(lib);
@@ -104,7 +123,14 @@ export function createSrtBackend(load: () => Promise<SrtManager> = manager): San
     async wrap({ commandLine, config }) {
       const lib = await load();
       if (!owns(lib)) throw new Error('sandbox backend not initialized');
-      const custom: Partial<SandboxRuntimeConfig> = { filesystem: toFilesystem(config) };
+      // The helper runs inside the sandbox before the command: a checkout or an install under
+      // the home directory (denied as a whole, §5.10) would hide it and fail every command. Its
+      // directory holds only the helper, read-only.
+      const seccomp = await seccompHelper();
+      const filesystem = toFilesystem(
+        seccomp ? { ...config, allowRead: [...config.allowRead, dirname(seccomp)] } : config,
+      );
+      const custom: Partial<SandboxRuntimeConfig> = { filesystem };
       // The library resolves relative entries against `process.cwd()`; every entry here is
       // absolute, the child is spawned in its `cwd` and the command line changes into it first.
       return lib.wrapWithSandbox(commandLine, 'bash', custom);

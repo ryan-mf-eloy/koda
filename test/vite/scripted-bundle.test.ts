@@ -1,4 +1,4 @@
-import { resolve } from 'node:path';
+import { isAbsolute, resolve } from 'node:path';
 import { build, type Rollup } from 'vite';
 import { describe, expect, it } from 'vitest';
 import { SCRIPTED_MODEL_SENTINEL } from '../../src/core/provider-net/scripted/registry';
@@ -32,8 +32,9 @@ async function bundle(testHooks: boolean): Promise<string> {
       target: 'node22',
       rollupOptions: {
         input: ENTRIES,
-        // Packages and Node built-ins are not what this checks.
-        external: (id) => !id.startsWith('.') && !id.startsWith('/') && !id.startsWith('@koda/'),
+        // Packages and Node built-ins are not what this checks. Koda's own modules are relative
+        // or, once resolved, absolute: `C:\…` on Windows, so not a `/` prefix test.
+        external: (id) => !id.startsWith('.') && !isAbsolute(id) && !id.startsWith('@koda/'),
       },
     },
   });

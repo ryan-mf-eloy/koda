@@ -220,6 +220,16 @@ const SCENARIOS: Record<string, (client: KodaClient, model: ContractModel) => Pr
     const dm = await dmOf(client);
     expect((await client.runs.stop({ conversationId: dm.id })).value).toEqual({ ok: true });
   },
+  'runs.retry': async (client) => {
+    // No run has answered in a model-less seed, so the state machine's entry is the refusal: a
+    // run or a message that does not exist cannot be answered again (L06 §5.7).
+    await expect(
+      client.runs.retry({ runId: 'run_01JM0CK0000000000000000099' }),
+    ).rejects.toMatchObject({ code: 'run.not_found' });
+    await expect(
+      client.runs.retry({ messageId: 'msg_01JM0CK0000000000000000099' }),
+    ).rejects.toMatchObject({ code: 'message.not_found' });
+  },
   'vault.setup': async (client) => {
     await expect(
       client.vault.setup({ method: 'passphrase', passphrase: 'too short' }),

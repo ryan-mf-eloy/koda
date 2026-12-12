@@ -112,6 +112,32 @@ a29kYTp0b2sxMjM=` (`koda:tok123`) from `curl` inside the sandbox, and a direct c
   when it does not run. Regression: `src/core/api/compose/sandbox-without-rg.test.ts` (real
   library, `rg` absent from PATH; it reports `rg_missing` when the resolver is withheld).
   The log of a refused wrap now carries the library's error message (first 300 characters).
+- **Seccomp helper's nested user namespace (found by CI at cc3c193, 2026-12-12):** GitHub's
+  `ubuntu-latest` is now Ubuntu 26.04.1 (a VM, not a container; bubblewrap 0.11.1). With
+  `kernel.apparmor_restrict_unprivileged_userns=0` the probe's bubblewrap started, so the status
+  was `active`, but every confined command failed before it ran: `apply-seccomp: write
+/proc/self/setgroups (nested userns is capability-restricted; caller must provide
+CAP_SYS_ADMIN): Permission denied`. The library runs each command through its helper
+  (`vendor/seccomp/<arch>/apply-seccomp`, `dist/sandbox/linux-sandbox-utils.js`
+  `resolveApplySeccompPrefix`), which unshares a second user namespace inside bubblewrap's to
+  install its `AF_UNIX` and namespace filters; that namespace had no capabilities. The likeliest
+  cause is an AppArmor policy that admits bubblewrap and strips its children's capabilities
+  (Ubuntu's `bwrap-userns-restrict` / `unpriv_bwrap`); not confirmed here (no such host: this
+  container runs as root without AppArmor, where the helper works). A desktop with the same
+  policy gets the same failure, so it is a product bug: the probe now also runs
+  `bwrap … -- <helper> /bin/true` and reports `userns_restricted` (with the Ubuntu message)
+  when it fails, logging its stderr (`sandbox.probed.detail`); execute then fails closed
+  instead of every command failing. Not adopted: the library's helper-less mode
+  (`allowAllUnixSockets: true`, bubblewrap `--disable-userns`), which would work there but no
+  longer blocks Unix sockets, so a command could reach the session bus or `systemd --user` and
+  start a process outside the sandbox (L09 §5.10 residual). Second finding in the same run: with
+  the repository under the home directory (`/home/runner/work/...`), the home deny hid the helper
+  inside the sandbox (`apply-seccomp: No such file or directory`); the adapter now adds the
+  helper's directory to every profile's reads. CI unloads `bwrap-userns-restrict` when present,
+  prints the AppArmor state, and its "Real sandbox suite ran or skipped" step states whether the
+  real-sandbox suites ran (`KODA_SANDBOX_REPORT`, written by `sandbox.posix.test.ts`); a skipped
+  case carries the probe's reason. Whether the next run on that runner is `active` is
+  unverified until CI runs.
 - **Result:** adopted for Linux (verified end to end, module and composed, skipped where the probe
   is not `active`). macOS Seatbelt runs the same suites on the `macos-ci` job (not run here: no
   macOS host); the AppArmor-restricted host stays manual (L09 AC 40). The frozen synchronous `Sandbox.wrap` cannot call the async library and

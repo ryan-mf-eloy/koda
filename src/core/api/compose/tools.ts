@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { open } from 'node:fs/promises';
+import { win32 } from 'node:path';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import {
@@ -36,7 +37,7 @@ export function createTools(
     dataDir: k.opened.layout.root,
     env: process.env,
     platform: process.platform,
-    shellPath: existsSync('/bin/bash') ? '/bin/bash' : '/bin/sh',
+    ...localShell(process.platform, process.env, existsSync),
     // Test builds only (M3 breakdown §2.6): a fixture tool of every risk class for scripted runs.
     extraSpecs: __KODA_TEST_HOOKS__
       ? FIXTURE_TOOL_DATA.map((tool) => specFromFixture(tool, (code) => process.exit(code)))
@@ -47,6 +48,30 @@ export function createTools(
   void tools.boot().catch((error: unknown) => k.logger.warn('tools boot failed', { error }));
   k.bus.on('core.stopping', () => tools.close());
   return tools;
+}
+
+/**
+ * The program the `shell` tool runs a line with (L08 §5.10 "Shell behaviour"): POSIX `/bin/bash
+ * -c` (`/bin/sh` where bash is absent); Windows `pwsh -NoProfile -NonInteractive -Command`, or
+ * Windows PowerShell (`powershell.exe`, always present) where PowerShell 7 is not on `PATH`.
+ */
+export function localShell(
+  platform: NodeJS.Platform,
+  env: Readonly<Record<string, string | undefined>>,
+  exists: (path: string) => boolean,
+): { shellPath: string; shellArgs: readonly string[] } {
+  if (platform !== 'win32') {
+    return { shellPath: exists('/bin/bash') ? '/bin/bash' : '/bin/sh', shellArgs: ['-c'] };
+  }
+  const shellArgs = ['-NoProfile', '-NonInteractive', '-Command'];
+  const path = env['PATH'] ?? env['Path'] ?? '';
+  for (const dir of path.split(';')) {
+    const pwsh = dir ? win32.join(dir, 'pwsh.exe') : '';
+    if (pwsh && exists(pwsh)) return { shellPath: pwsh, shellArgs };
+  }
+  const root = env['SystemRoot'] ?? env['SYSTEMROOT'] ?? 'C:\\Windows';
+  const legacy = win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return { shellPath: exists(legacy) ? legacy : 'powershell.exe', shellArgs };
 }
 
 /**

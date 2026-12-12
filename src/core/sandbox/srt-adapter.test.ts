@@ -66,4 +66,36 @@ describe('sandbox library adapter (N2: the library is a process singleton)', () 
     await Promise.all([backend.initialize(4001), backend.initialize(4001)]);
     expect(f.calls).toEqual(['init:4001']);
   });
+
+  it('the seccomp helper stays readable inside the sandbox, even under a denied home', async () => {
+    const seen: unknown[] = [];
+    const f = fakeLibrary();
+    const lib = {
+      ...f.lib,
+      wrapWithSandbox(line: string, _shell: string, custom: unknown) {
+        seen.push(custom);
+        return Promise.resolve(line);
+      },
+    } as unknown as SrtManager;
+    const helper = '/home/u/repo/node_modules/srt/vendor/seccomp/x64/apply-seccomp';
+    const backend = createSrtBackend(
+      () => Promise.resolve(lib),
+      () => Promise.resolve(helper),
+    );
+    await backend.initialize(4001);
+    const config = { ...fs, denyRead: ['/home/u'], allowRead: ['/home/u/.npm'] };
+    await backend.wrap({ commandLine: 'ls', cwd: '/', config });
+    expect(seen).toEqual([
+      {
+        filesystem: {
+          denyRead: ['/home/u'],
+          allowRead: ['/home/u/.npm', '/home/u/repo/node_modules/srt/vendor/seccomp/x64'],
+          allowWrite: [],
+          denyWrite: [],
+        },
+      },
+    ]);
+    expect(await backend.seccompHelper?.()).toBe(helper);
+    expect(config.allowRead).toEqual(['/home/u/.npm']);
+  });
 });

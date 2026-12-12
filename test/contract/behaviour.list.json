@@ -3,13 +3,13 @@
   "commands": [
     "conversations.update",
     "approvals.answer",
+    "runs.retry",
     "runs.stop",
     "secrets.cancelRequested",
     "secrets.submitRequested",
     "settings.reset",
     "settings.set",
     "toolInputs.answer",
-    "vault.setup",
-    "agents.archive"
+    "vault.setup"
   ]
 }

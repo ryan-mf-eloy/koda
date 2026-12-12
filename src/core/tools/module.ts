@@ -46,6 +46,8 @@ export interface ToolsModuleDeps {
   env: Readonly<Record<string, string | undefined>>;
   platform: NodeJS.Platform;
   shellPath: string;
+  /** Flags before the shell line (`ShellDeps.shellArgs`); `-c` when absent. */
+  shellArgs?: readonly string[];
   /** G's shell classes (L09 §5.7.3); until G lands every line is `execute`. */
   shellClasses?: ToolGuardrails['shellClasses'];
   /** Specs of other packages (U) and of test builds (fixture tools), registered before the sync. */
@@ -103,6 +105,7 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
         redactor: deps.redactor,
       }),
       shellPath: deps.shellPath,
+      ...(deps.shellArgs ? { shellArgs: deps.shellArgs } : {}),
     }),
     toolSearchTool({
       db: deps.db,
