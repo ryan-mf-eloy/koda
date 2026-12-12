@@ -2,6 +2,7 @@ import type { WriteTx } from '../../db';
 import type { Decision } from '../../guardrails';
 import type { ToolApprovals, ToolCallRequest, ToolSessionLog } from '../ports';
 import { endCall, event, insertCall, setStatus } from './calls';
+import { approvalKindFor } from './decision-facts';
 import type { PreparedCall } from './prepare';
 
 /** The rows and events written before a call can start (L08 §5.3 steps 1–5, §3.4). */
@@ -80,10 +81,13 @@ export function recordDecision(
     .run(decision.decision, reasonCodes[0] ?? null, call.stepId);
   let approvalId: string | null = null;
   if (decision.decision === 'ask') {
-    const always = !prepared.classes.includes('spend') && decision.taint !== 'tainted';
+    // §5.8.1: the kind follows the reasons; only `tool` approvals ever offer "Always allow".
+    const kind = approvalKindFor(reasonCodes);
+    const always =
+      kind === 'tool' && !prepared.classes.includes('spend') && decision.taint !== 'tainted';
     approvalId = deps.approvals.raise(
       {
-        kind: 'tool',
+        kind,
         runId: call.runId,
         stepId: call.stepId,
         details: decision.details ?? { rows: [], external: false, global: false },
