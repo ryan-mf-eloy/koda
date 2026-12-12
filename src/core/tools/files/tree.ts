@@ -31,7 +31,12 @@ export function movePathTool() {
     async execute(input, ctx) {
       const from = await resolveFor(ctx, input.from, 'write');
       const to = await resolveFor(ctx, input.to, 'write');
+      const cp = ctx.scope.checkpoints;
+      await cp?.before(ctx.runId, from.real);
+      await cp?.before(ctx.runId, to.real);
       await ctx.scope.workspace.move(from.real, to.real, { overwrite: input.overwrite });
+      await cp?.after(ctx.runId, from.real);
+      await cp?.after(ctx.runId, to.real);
       return { output: { from: input.from, to: input.to } };
     },
   });
@@ -72,7 +77,9 @@ export function deletePathTool() {
           });
         }
       }
+      await ctx.scope.checkpoints?.before(ctx.runId, real);
       const { trashPath, count } = await ws.moveToTrash(real, ctx.runId);
+      await ctx.scope.checkpoints?.after(ctx.runId, real);
       return { output: { path: input.path, trashed: trashPath, count } };
     },
   });

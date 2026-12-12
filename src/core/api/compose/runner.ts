@@ -283,7 +283,11 @@ export function buildRunner(
       fileTainted: (realPath, sha256) => policy.taint.fileMarked(realPath, null, sha256),
     },
     killSwitch: m3.safety.killSwitch,
-    scopes: toolScopesOf(k, { m3, denylist: machineDenylist(k) }),
+    scopes: toolScopesOf(k, {
+      m3,
+      denylist: machineDenylist(k),
+      checkpoints: { store: engineRuns.checkpoints, storage: deps.storage },
+    }),
     faults: noFaults,
     random: cryptoRandom,
   });

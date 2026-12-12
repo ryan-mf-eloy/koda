@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
@@ -600,3 +600,82 @@ describe('live tool output on sessions.events (L08 §3.4, L06 §3.3)', { timeout
     expect(persisted).toBe(0);
   });
 });
+
+describe(
+  'preimage checkpoints of file tools (L06 §2.6, §5.13; AC 21, 22)',
+  { timeout: 30_000 },
+  () => {
+    const write = (path: string, content: string) => call('write_file', { path, content });
+    const script = {
+      turns: [
+        // Run 1 (the rewind target): reads b.txt, creates a.txt, changes b.txt.
+        turn([call('read_file', { path: 'b.txt' })]),
+        turn([write('a.txt', 'A1'), write('b.txt', 'B1')], { toolResultFor: 'read_file' }),
+        turn([{ text: 'Run one done.' }], { toolResultFor: 'write_file' }),
+        // Run 2 (later): changes both again.
+        turn([write('a.txt', 'A2'), write('b.txt', 'B2')]),
+        turn([{ text: 'Run two done.' }], { toolResultFor: 'write_file' }),
+      ],
+    } satisfies FakeScriptInput;
+
+    async function twoRuns() {
+      const h = await open(script, 'auto-edit');
+      const file = (name: string) => join(h.outputDir, name);
+      mkdirSync(h.outputDir, { recursive: true });
+      writeFileSync(file('b.txt'), 'B0');
+      const first = await h.client.sessions.send({
+        conversationId: h.dm.id,
+        text: 'run one',
+        uploadIds: [],
+        delivery: 'queue',
+      });
+      await expect.poll(() => h.status(first.value.runId), POLL).toBe('completed');
+      const second = await h.send('run two');
+      await expect.poll(() => h.status(second), POLL).toBe('completed');
+      expect(readFileSync(file('a.txt'), 'utf8')).toBe('A2');
+      expect(readFileSync(file('b.txt'), 'utf8')).toBe('B2');
+      return { h, file, target: first.value.messageId };
+    }
+
+    it('L06 AC 21 (preimage): restore returns both files to before the target run; a user file stays', async () => {
+      const { h, file, target } = await twoRuns();
+      writeFileSync(file('c.txt'), 'C, the user`s own');
+      const out = await h.client.sessions.rewind({
+        conversationId: h.dm.id,
+        toMessageId: target,
+        files: 'restore',
+      });
+      expect([...out.value.restoredPaths].sort()).toEqual([file('a.txt'), file('b.txt')].sort());
+      expect(existsSync(file('a.txt'))).toBe(false);
+      expect(readFileSync(file('b.txt'), 'utf8')).toBe('B0');
+      expect(readFileSync(file('c.txt'), 'utf8')).toBe('C, the user`s own');
+      // The preimage is a blob owned by the run (`file_preimage`).
+      const owners = h.core.db.conn
+        .prepare("select count(*) from blob_refs where owner_kind = 'file_preimage'")
+        .pluck()
+        .get() as number;
+      expect(owners).toBeGreaterThan(0);
+    });
+
+    it('L06 AC 22 (preimage): a user edit after the last run is a conflict; `force` restores', async () => {
+      const { h, file, target } = await twoRuns();
+      writeFileSync(file('b.txt'), 'B, edited by the user');
+      await expect(
+        h.client.sessions.rewind({
+          conversationId: h.dm.id,
+          toMessageId: target,
+          files: 'restore',
+        }),
+      ).rejects.toMatchObject({ code: 'rewind.conflict' });
+      expect(readFileSync(file('b.txt'), 'utf8')).toBe('B, edited by the user');
+      await h.client.sessions.rewind({
+        conversationId: h.dm.id,
+        toMessageId: target,
+        files: 'restore',
+        force: true,
+      });
+      expect(readFileSync(file('b.txt'), 'utf8')).toBe('B0');
+      expect(existsSync(file('a.txt'))).toBe(false);
+    });
+  },
+);

@@ -25,6 +25,8 @@ import { sessionLogSink } from './m3-wiring';
 import type { Late } from './late';
 import type { EngineRuns } from '../../engine';
 import type { Kernel } from './types';
+import type { Storage } from '../../storage';
+import { toolCheckpointsOf } from './runner-checkpoints';
 
 /**
  * The tool side of the run driver (M3 breakdown §2.5 step 9): the run scopes T's pipeline reads
@@ -38,7 +40,12 @@ export const cryptoRandom = () => randomBytes(4).readUInt32BE(0) / 0x1_0000_0000
 
 export function toolScopesOf(
   k: Kernel,
-  deps: { m3: M3Area; denylist: () => string[] },
+  deps: {
+    m3: M3Area;
+    denylist: () => string[];
+    /** S's preimage checkpoints and L02's blobs (absent: no checkpoints are recorded). */
+    checkpoints?: { store: EngineRuns['checkpoints']; storage: Pick<Storage, 'blobs'> };
+  },
 ): ToolScopes {
   const outputDir = k.db.conn.prepare('select output_dir from agents where id = ?').pluck();
   // Step 17 (L09 §5.10): the call's own approved `persistent_instructions` approval, one call only.
@@ -83,7 +90,9 @@ export function toolScopesOf(
         sandbox: deps.m3.procs.sandbox.status(),
         spawner,
       });
+      const cp = deps.checkpoints;
       return Promise.resolve({
+        ...(cp ? { checkpoints: toolCheckpointsOf(k, { ...cp, workspace }) } : {}),
         workingRoot: root,
         tempDir,
         hostId: null,

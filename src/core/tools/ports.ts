@@ -151,7 +151,21 @@ export interface ResolvedPath {
   inRoots: boolean;
 }
 
+/**
+ * S: preimage checkpoints of the run's file writes (L06 §2.6, §5.13), so a rewind with `restore`
+ * can put the files back. File tools call `before` ahead of a write to a realpath and `after` once
+ * it is done; both are no-ops for anything but a regular file (or an absent path).
+ */
+export interface ToolCheckpoints {
+  /** The content before the run's first write to `path` (its absence, when it did not exist). */
+  before(runId: string, path: string): Promise<void>;
+  /** The content's sha256 after the run's write (absent: the path is gone). */
+  after(runId: string, path: string): Promise<void>;
+}
+
 export interface ToolScope {
+  /** Absent: the scope records no checkpoints (a host target, a test scope). */
+  checkpoints?: ToolCheckpoints;
   workingRoot: string;
   /** The run temp dir (child `TMPDIR`). */
   tempDir: string;
