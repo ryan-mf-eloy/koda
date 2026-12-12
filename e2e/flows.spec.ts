@@ -305,7 +305,15 @@ test.describe('chat on the Core (sessions.send, runs, approvals)', () => {
     await expect(card.getByText(/Expires in/)).toBeVisible();
     await card.getByRole('button', { name: 'Answer' }).click();
     await page.getByRole('button', { name: /Allow once/ }).click();
-    await expect(main(page).getByText('Done: notes.md is written.')).toBeVisible();
+    // The answer is final in the Core, so it waits the undo window; Undo takes it back (L06 §5.11.1).
+    await expect(card.getByRole('button', { name: 'Undo' })).toBeVisible();
+    await card.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByRole('button', { name: /Allow once/ })).toBeVisible();
+    await page.getByRole('button', { name: /Allow once/ }).click();
+    // Sent when the window closes; the run then finishes.
+    await expect(main(page).getByText('Done: notes.md is written.')).toBeVisible({
+      timeout: 30_000,
+    });
     await expect(card).toBeHidden();
   });
 
