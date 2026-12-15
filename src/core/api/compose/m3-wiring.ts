@@ -37,11 +37,14 @@ export function agentCovered(signing: CoveredSigning): AgentCoveredWrites {
 const asCovered = (value: unknown): CoveredValue => JSON.stringify(value ?? null);
 
 /** L26 `settings.set` of the workspace `guardrails.*` keys signs through M (L09 §2.5). */
-export function settingsCovered(signing: CoveredSigning): SettingsCoveredWrites {
+export function settingsCovered(
+  signing: CoveredSigning,
+  settings: Kernel['settings'],
+): SettingsCoveredWrites {
   return {
     covers: (key) => key.startsWith('guardrails.'),
+    read: (key) => settings.get(key),
     unlocked: () => signing.unlocked(),
-    locked: () => signing.locked(),
     prepare: (changes) =>
       signing.prepare(changes.map((c) => ({ table: 'settings', key: c.key, op: c.op }))),
     sign: (tx, key, ticket) => {

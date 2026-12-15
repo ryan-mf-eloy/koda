@@ -1,3 +1,5 @@
+import { SETTING_KEYS } from '@koda/contracts/settings';
+import type { SettingsCoveredWrites } from './ports';
 import type { Principal } from '@koda/contracts/principal';
 import type { Clock } from '../kernel';
 import type { Db, WriteTx } from '../db';
@@ -37,7 +39,15 @@ function toMap(rows: { key: string; value: string }[]): Map<string, unknown> {
   return map;
 }
 
-export function createSettingsStore({ db, clock }: { db: Db; clock: Clock }): SettingsStore {
+export function createSettingsStore({
+  db,
+  clock,
+  covered,
+}: {
+  db: Db;
+  clock: Clock;
+  covered?: SettingsCoveredWrites;
+}): SettingsStore {
   const c = db.conn;
   const wsGet = c.prepare('select value from settings where key = ?').pluck();
   const wsAll = c.prepare('select key, value from settings');
@@ -59,8 +69,17 @@ export function createSettingsStore({ db, clock }: { db: Db; clock: Clock }): Se
   const devDel = c.prepare('delete from device_settings where principal = ? and key = ?');
 
   return {
-    workspace: (key) => parse(wsGet.get(key) as string | undefined),
-    workspaceAll: () => toMap(wsAll.all() as { key: string; value: string }[]),
+    workspace: (key) =>
+      covered?.covers(key) ? covered.read(key) : parse(wsGet.get(key) as string | undefined),
+    workspaceAll() {
+      const rows = toMap(wsAll.all() as { key: string; value: string }[]);
+      // A narrowing may exist only in the overlay or in verified memory after a deletion.
+      if (covered)
+        for (const key of SETTING_KEYS) {
+          if (covered.covers(key)) rows.set(key, covered.read(key));
+        }
+      return rows;
+    },
     device: (owner, key) => parse(devGet.get(owner, key) as string | undefined),
     deviceAll: (owner) => toMap(devAll.all(owner) as { key: string; value: string }[]),
     putWorkspace(_tx, key, value, principal) {

@@ -32,7 +32,10 @@ theme, language, shortcuts, sign out), the status bar (reads `usageDisplay`, `st
 | `updated_by` | TEXT    | no   | —       | principal                                                                                                                                                                                                                                                                                            |
 | `mac`        | TEXT    | yes  | —       | row MAC over `(key, value, ver)` (L03 §5.14, per-row version) for `guardrails.*` keys only, written through the path its Policy column names (§5.1), always as a covered write (a widening only while the vault is unlocked); `unsigned` after seed, import or vault reset; null for every other key |
 
-A key without a row has its registry default. A `guardrails.*` row is never signed as found
+Every read, including the workspace part of `settings.all` and the previous value used to
+decide a write, goes through the same verification and narrowing as the policy engine. This
+includes keys with only an overlay or with a deleted, previously verified row, and applies before
+vault setup too. A key without a row, overlay or verified predecessor has its registry default. A `guardrails.*` row is never signed as found
 (R74): a row that is `unsigned`, fails its MAC or is replayed (its version is not the one in
 `guardrail_state.row_versions`) is reset to the narrower of the found value and the registry
 default, signed, and reported with `row_mac.invalid` (L03 §5.14, L09 §2.5, §5.19). Writing a

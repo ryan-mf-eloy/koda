@@ -116,9 +116,8 @@ export interface ActiveRuns {
  */
 export interface SettingsCoveredWrites {
   covers(key: string): boolean;
+  read(key: string): unknown;
   unlocked(): boolean;
-  /** A vault exists and is locked (no vault at all: written unsigned, as before M3). */
-  locked(): boolean;
   prepare(changes: readonly { key: string; op: 'update' | 'delete' }[]): Promise<unknown>;
   /** Signs the stored row of `key` (`settings.mac`). */
   sign(tx: WriteTx, key: string, ticket: unknown): void;

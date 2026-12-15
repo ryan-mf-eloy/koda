@@ -24,12 +24,7 @@ export async function coveredCommit(
   principal: Principal,
 ): Promise<CoveredCommit> {
   if (!port) return NONE;
-  const covered = plans.filter(
-    (p) =>
-      p.scope === 'workspace' &&
-      port.covers(p.key) &&
-      JSON.stringify(p.value) !== JSON.stringify(p.previous),
-  );
+  const covered = plans.filter((p) => p.scope === 'workspace' && port.covers(p.key));
   if (covered.length === 0) return NONE;
   if (port.unlocked()) {
     try {
@@ -51,8 +46,6 @@ export async function coveredCommit(
     } catch (error) {
       if (!(isKodaError(error) && error.code === 'vault.locked')) throw error;
     }
-  } else if (!port.locked()) {
-    return NONE;
   }
   for (const p of covered) {
     if (!port.narrows(p.key, p.previous, p.value)) throw new KodaError('vault.locked');

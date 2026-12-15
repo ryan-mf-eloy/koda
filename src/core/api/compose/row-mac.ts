@@ -22,12 +22,7 @@ export function buildRowMac(k: Kernel, secrets: Secrets): IntegrityFacade {
   void secrets.rowMac.start();
   const { integrity, reader } = secrets.rowMac;
   // Every `guardrails.*` read through the kernel's settings is verified (adv-m3 tools #2).
-  k.settings.coverReads?.(
-    coveredSettingsFilter(reader, () => {
-      const state = secrets.vault.state();
-      return state === 'locked' || state === 'unlocked';
-    }),
-  );
+  k.settings.coverReads?.(coveredSettingsFilter(reader));
   return createIntegrityFacade({
     integrity,
     feed: k.feed,

@@ -30,7 +30,7 @@ afterEach(() => {
 const PASS = 'covered rows pass phrase';
 
 /** A Core on a kept data dir; `unlock: false` on a reopen leaves the vault locked. */
-async function open(options: { unlock?: boolean } = {}) {
+async function open(options: { unlock?: boolean; setup?: boolean } = {}) {
   home ??= tempDir('koda-covered-home-');
   const first = data === undefined;
   data ??= tempDir('koda-covered-data-');
@@ -40,11 +40,15 @@ async function open(options: { unlock?: boolean } = {}) {
         'os.confirm': () => ({ confirmed: true }),
         'vault.anchorRead': () => ({ unsupported: true }),
       }),
-      keyWrapper: testKeyWrapper(),
+      ...(options.setup === false ? {} : { keyWrapper: testKeyWrapper() }),
       osUser: fakeOsUser({ homeDir: home.path }),
     },
   });
   const client = createInProcessClient(t.core);
+  if (options.setup === false) {
+    await client.vault.status({});
+    return client;
+  }
   if (!first) {
     if (options.unlock !== false) await client.vault.unlock({ passphrase: PASS });
     return client;
@@ -75,6 +79,39 @@ describe('covered consumers verify at each read (adv-m3 tools #2)', () => {
     expect(t?.core.settings.get('guardrails.denylistExtra')).toEqual(['~/secret']);
     foreign("update settings set value = '[]' where key = 'guardrails.denylistExtra'");
     expect(t?.core.settings.get('guardrails.denylistExtra')).toEqual(['~/secret']);
+    expect((await client.settings.all({})).workspace['guardrails.denylistExtra']).toEqual([
+      '~/secret',
+    ]);
+  });
+
+  it('L03 AC 32 / N18: the desktop sees the same narrowing after deletion as the policy', async () => {
+    const client = await open();
+    const key = 'guardrails.denylistExtra';
+    await client.settings.set({ key, value: ['~/keep'] });
+    foreign('delete from settings where key = ?', key);
+    expect((await client.settings.all({})).workspace[key]).toEqual(['~/keep']);
+    expect(t?.core.settings.get(key)).toEqual(['~/keep']);
+  });
+
+  it('L03 AC 32: before setup a foreign setting cannot expand the sandbox', async () => {
+    const client = await open({ setup: false });
+    const key = 'guardrails.sandboxReadExtra';
+    if (!home) throw new Error('missing test home');
+    foreign(
+      "insert into settings (key,value,updated_at,updated_by) values(?,?,0,'system')",
+      key,
+      JSON.stringify([home.path]),
+    );
+    expect(t?.core.settings.get(key)).toEqual([]);
+    expect((await client.settings.all({})).workspace[key]).toEqual([]);
+    await expect(client.settings.set({ key, value: [home.path] })).rejects.toMatchObject({
+      code: 'vault.locked',
+    });
+    await client.settings.set({ key: 'guardrails.denylistExtra', value: ['~/keep'] });
+    expect(t?.core.settings.get('guardrails.denylistExtra')).toEqual(['~/keep']);
+    expect((await client.settings.all({})).workspace['guardrails.denylistExtra']).toEqual([
+      '~/keep',
+    ]);
   });
 
   it('budgets: a raised limit is not honoured', async () => {
@@ -127,5 +164,9 @@ describe('covered consumers verify at each read (adv-m3 tools #2)', () => {
     ).toBe('["~/a"]');
     // ...and every reader of the kernel's settings already applies it.
     expect(t?.core.settings.get('guardrails.denylistExtra')).toEqual(['~/a', '~/b']);
+    expect((await client.settings.all({})).workspace['guardrails.denylistExtra']).toEqual([
+      '~/a',
+      '~/b',
+    ]);
   });
 });

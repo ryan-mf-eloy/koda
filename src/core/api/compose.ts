@@ -208,7 +208,7 @@ function compose(
   const agentLiveLate = late<AgentLive>('agent-live');
   const storage = buildStorage(k, { secrets, search: searchLate, providers: providersLate });
   const settings = buildSettings(k, agentsLate, engineLate, {
-    covered: settingsCovered(signing),
+    covered: settingsCovered(signing, k.settings),
     activeRuns: activeRunsOf(k),
   });
 
