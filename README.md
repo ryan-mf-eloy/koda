@@ -1,48 +1,308 @@
-# Koda
+<h1 align="center">Koda</h1>
 
-Koda is an open source desktop app for working with a team of AI agents: chat with them, give them
-tasks, schedule automations, review their code and watch what they cost — all in one calm window.
+<p align="center">
+  <strong>One calm window for working with a team of AI agents.</strong><br />
+  Chat with them, hand them tasks, schedule automations, review their code and watch what they cost.
+</p>
 
-> **Status:** early. The interface is complete and runs on mock data. Agent execution, providers and
-> integrations are the next phase.
+<p align="center">
+  <a href="https://github.com/ryan-mf-eloy/koda/actions/workflows/ci.yml"><img src="https://github.com/ryan-mf-eloy/koda/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
+  <img src="https://img.shields.io/badge/license-MIT-08C?style=flat" alt="License: MIT" />
+  <img src="https://img.shields.io/badge/macOS%20%7C%20Windows-4493F8?style=flat" alt="Platforms: macOS and Windows" />
+  <img src="https://img.shields.io/badge/Electron-45-2B2E3A?style=flat&logo=electron&logoColor=9FEAF9" alt="Electron 45" />
+  <img src="https://img.shields.io/badge/React-19-20232A?style=flat&logo=react&logoColor=61DAFB" alt="React 19" />
+  <img src="https://img.shields.io/badge/languages-English%20%7C%20Portugu%C3%AAs-555?style=flat" alt="Languages: English and Portuguese" />
+</p>
 
-## Screenshots
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#run-it">Run it</a> ·
+  <a href="#how-it-is-built">How it is built</a> ·
+  <a href="#roadmap">Roadmap</a> ·
+  <a href="#contributing">Contributing</a>
+</p>
 
-|                                                                                     |                                                                                            |
-| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| ![Channel chat](docs/screenshots/chat-channel-dark.png)                             | ![Rich chat blocks](docs/screenshots/chat-rich-dark.png)                                   |
-| ![Tasks board, light theme](docs/screenshots/tasks-light.png)                       | ![Pull request](docs/screenshots/code-pull-dark.png)                                       |
-| ![New agent: model and reasoning effort](docs/screenshots/agent-new-brain-dark.png) | ![Automation with agent and skill mentions](docs/screenshots/automation-mentions-dark.png) |
+<p align="center">
+  <img src="docs/screenshots/home-dark.png" alt="Koda home: the team on the left with what each agent is doing, tasks, pull requests and pipelines on the right" />
+</p>
 
-More in [`docs/screenshots/`](docs/screenshots).
+> **Status: early.** The whole interface is built and runs on realistic mock data, so you can click
+> through every screen today. Running real agents, providers and integrations is the next phase —
+> see the [roadmap](#roadmap).
+
+## What is Koda
+
+Koda is an open source desktop app (macOS and Windows) where AI agents are teammates, not a chat
+box. Each agent has a name, a face, a role, a model, tools and memory. You talk to them in direct
+messages and channels, give them tasks on a board, let them run on a schedule, and review what
+they did — code, pull requests, pipelines and spend — without leaving the window.
+
+It is designed to stay calm when a lot is happening: one neutral palette, colour only for state,
+and agents whose mascots show at a glance who is thinking, working, waiting on you or done.
+
+## Features
+
+### A home that reads in ten seconds
+
+Who needs you, who is working on what, which tasks are waiting, which pull requests and pipelines
+are red — in two columns, no cards. Today's cost and the tightest provider limit sit in the header.
+
+<p align="center">
+  <img src="docs/screenshots/home-light.png" alt="Home in the light theme" width="49%" />
+  <img src="docs/screenshots/home-dark-pt-BR.png" alt="Home in Portuguese" width="49%" />
+</p>
+
+### Chat with agents, alone or in channels
+
+Direct messages, channels with several agents and code sessions. Mention an agent with `@` and it
+appears with its mascot. Thinking and tool calls collapse into one line you can open; approvals and
+questions wait above the composer. Pick the model and the reasoning effort per conversation.
+
+<p align="center">
+  <img src="docs/media/chat.gif" alt="Sending a message that mentions another agent and watching the reply" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/chat-channel-dark.png" alt="A channel with four agents" width="49%" />
+  <img src="docs/screenshots/chat-model-effort-light.png" alt="Model and effort picker in the composer" width="49%" />
+</p>
+
+### Rich answers, not walls of text
+
+Agents answer with blocks: code and diffs, tables and charts, link previews, files and images,
+decision boxes, forms, task and pull request cards, sources and plans.
+
+<p align="center">
+  <img src="docs/screenshots/chat-rich-dark.png" alt="Rich chat blocks: decision, files, charts" width="49%" />
+  <img src="docs/screenshots/chat-session-dark.png" alt="A code session with a worker's steps" width="49%" />
+</p>
+
+### Build an agent in a minute
+
+A short guided flow: identity (colour, shape, accessory), brain (model, reasoning effort,
+instructions), abilities (tools, skills, knowledge) and review. The preview reacts as you go.
+Knowledge can be files, links, or sources such as Google Drive, Dropbox, Notion, Confluence,
+GitHub, OneDrive and SharePoint.
+
+<p align="center">
+  <img src="docs/media/agent.gif" alt="Creating an agent: name, model, maximum effort and a Notion knowledge source" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/model-select-dark.png" alt="Model picker grouped by provider" width="49%" />
+  <img src="docs/screenshots/agent-new-knowledge-dark.png" alt="Knowledge: files, links and connected sources" width="49%" />
+</p>
+
+Every agent then has its own page: instructions, model, memory, knowledge, tools, skills,
+routines, artifacts, permissions and activity.
+
+<p align="center">
+  <img src="docs/screenshots/agents-dark.png" alt="The team" width="49%" />
+  <img src="docs/screenshots/agent-editor-dark.png" alt="An agent's settings" width="49%" />
+</p>
+
+### Tasks with a workflow you define
+
+A board and a list grouped by what needs you. Tasks link to the conversation, the pull request and
+the agent working on them. The workflow is yours: states, transitions and automations such as
+"when the pull request is approved, move to Done".
+
+<p align="center">
+  <img src="docs/media/tasks.gif" alt="Moving a task and opening its detail" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/tasks-light.png" alt="Tasks board in the light theme" width="49%" />
+  <img src="docs/screenshots/tasks-workflow-dark.png" alt="Workflow editor" width="49%" />
+</p>
+
+### Automations
+
+Give an agent a standing instruction and a trigger: a schedule, an event or a webhook. Instructions
+can mention other agents, load skills and use variables such as `{{last_run}}`.
+
+<p align="center">
+  <img src="docs/screenshots/automation-mentions-dark.png" alt="An automation whose instructions mention agents and a skill" width="49%" />
+  <img src="docs/screenshots/automations-dark.png" alt="All automations with their last runs" width="49%" />
+</p>
+
+### Code, pull requests and pipelines
+
+Review what agents changed: staged and unstaged files, unified or split diffs, commit and open a
+pull request. Read pull requests with their checks and comments, follow pipelines, and hand a
+failing check back to an agent. Each project commits with its own Git profile (work, personal,
+client), so the right account signs the work.
+
+<p align="center">
+  <img src="docs/screenshots/code-changes-dark.png" alt="Changes with a diff" width="49%" />
+  <img src="docs/screenshots/code-pull-dark.png" alt="A pull request with checks" width="49%" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/code-git-profile-dark.png" alt="Choosing the Git profile for a project" width="49%" />
+  <img src="docs/screenshots/code-pipelines-dark.png" alt="Pipelines" width="49%" />
+</p>
+
+### Integrations and providers
+
+A catalog of tools agents can use, with several accounts per integration and MCP servers. Bring
+your own models: Anthropic, OpenAI, Google, xAI, OpenRouter, Mistral, DeepSeek, or local models
+through Ollama. Set defaults per role.
+
+<p align="center">
+  <img src="docs/screenshots/integrations-dark.png" alt="Integrations catalog" width="49%" />
+  <img src="docs/screenshots/providers-defaults-dark.png" alt="Default model and effort per role" width="49%" />
+</p>
+
+### Know what it costs
+
+Tokens and cost over time, by model, agent and project, next to your plan limits. The status bar
+keeps provider usage and today's spend in view.
+
+<p align="center">
+  <img src="docs/screenshots/reports-dark.png" alt="Reports" width="49%" />
+  <img src="docs/screenshots/reports-light.png" alt="Reports in the light theme" width="49%" />
+</p>
+
+### Fast to move around
+
+`Ctrl/⌘ K` finds agents, conversations, tasks, files, settings and commands.
+
+<p align="center">
+  <img src="docs/media/search.gif" alt="Quick search jumping to Reports" />
+</p>
+
+### Dark, light, English, Portuguese
+
+Two themes and two languages, switchable at any time. Reduced motion is respected, from the system
+or from the app's own setting.
+
+<p align="center">
+  <img src="docs/media/theme.gif" alt="Switching to the light theme and to Portuguese" />
+</p>
+
+More screens in [`docs/screenshots/`](docs/screenshots).
 
 ## Run it
 
+Requires Node 22+ and pnpm 10+.
+
 ```bash
 pnpm install
-pnpm dev:web   # in the browser
-pnpm dev       # as a desktop app
 ```
 
-Requires Node 22+ and pnpm 10+.
+```bash
+pnpm dev:web   # in the browser, fastest way to look around
+```
+
+```bash
+pnpm dev       # as a desktop app (Electron)
+```
+
+Useful URL switches in the browser build: `?theme=light`, `?lang=pt-BR` and `?live=off` (freezes
+the activity simulator and clocks), for example `http://localhost:5173/?theme=light&lang=pt-BR#/home`.
+
+| Route                   | What you see                                 |
+| ----------------------- | -------------------------------------------- |
+| `#/home`                | Team, tasks and Git at a glance              |
+| `#/chat/launch`         | A channel with several agents                |
+| `#/chat/dm-rune`        | A direct message with rich blocks            |
+| `#/agents/new`          | The agent creation flow                      |
+| `#/tasks`               | Board, list and workflow                     |
+| `#/automations`         | Automations and their runs                   |
+| `#/code/acme-web/pulls` | Pull requests, changes, issues and pipelines |
+| `#/integrations`        | Integration catalog                          |
+| `#/providers`           | Providers, models and defaults               |
+| `#/reports`             | Tokens and cost                              |
+| `#/_ds`                 | The design system gallery                    |
+
+## How it is built
+
+| Layer         | Choice                                                                     |
+| ------------- | -------------------------------------------------------------------------- |
+| Shell         | Electron 45 with electron-vite; the renderer also runs alone in a browser  |
+| UI            | React 19, TypeScript (strict), Vite 8                                      |
+| Styling       | Tailwind CSS v4 on top of CSS-variable design tokens                       |
+| Primitives    | Radix UI, cmdk, Motion, lucide icons                                       |
+| State         | Zustand for interface state; data comes through a `services` layer         |
+| Languages     | i18next, English and Brazilian Portuguese with key parity checked by tests |
+| Quality gates | ESLint with module boundaries, Prettier, Vitest, Playwright and axe        |
+
+The code is split so that many people (and agents) can work in parallel without stepping on each
+other. Imports only go downwards, and the linter enforces it:
+
+```text
+app  →  features  →  design-system  →  shared  →  domain
+```
+
+```text
+src/
+  main/            Electron main process
+  preload/         typed bridge
+  renderer/src/
+    app/           shell, routes, providers
+    features/      chat, agents, tasks, automations, code, reports, settings…
+    design-system/ tokens, primitives, mascots, charts, brands, motion
+    shared/        i18n, hooks, stores used by more than one feature
+    services/      data interfaces + the mock implementation
+    mocks/         typed, realistic fixtures
+    domain/        plain types
+e2e/               Playwright: smoke, accessibility, flows
+docs/              product spec, design system, architecture, decisions
+```
+
+Everything a screen shows comes from `services/`. Today that is a mock; it is the single place
+where real providers, Git and integrations plug in.
+
+Read more:
+
+- [Product spec](docs/spec/README.md) — one document per area, with states and acceptance criteria
+- [Design system](docs/design-system.md) — tokens, primitives, mascots, brands, do and don't
+- [Architecture](docs/architecture.md) and [decisions](docs/adr/0001-foundations.md)
 
 ## Develop
 
 ```bash
-pnpm check        # typecheck, lint, unit tests
-pnpm e2e          # end-to-end smoke tests
+pnpm check        # typecheck, lint (with module boundaries) and unit tests
+```
+
+```bash
+pnpm e2e          # every route renders, axe in dark, light and pt-BR, user flows
+```
+
+```bash
 pnpm screenshots  # capture every screen for visual review
 ```
 
-Start with [CONTRIBUTING.md](./CONTRIBUTING.md) for the project rules, then [docs/](./docs) for the product spec,
-design system and architecture.
+```bash
+pnpm build        # main, preload and renderer
+```
+
+## Roadmap
+
+- [x] Complete interface on mock data: shell, chat, agents, tasks, automations, code, reports,
+      settings
+- [x] Design system with a living gallery, dark and light themes, English and Portuguese
+- [x] Accessibility checks on every route in CI
+- [ ] Real model providers behind `services/` (bring your own keys, local models)
+- [ ] Agent runtime: tools, memory, skills and permissions enforced
+- [ ] Real Git, pull requests and pipelines
+- [ ] Integrations with OAuth and MCP servers
+- [ ] Persistence, sync and signed installers for macOS and Windows
+
+## Contributing
+
+Contributions are welcome. Start with [CONTRIBUTING.md](./CONTRIBUTING.md): it has the commands,
+the folder map, the boundary rules and step-by-step notes for adding a component, a feature or a
+screen. A good first step is to run `pnpm dev:web`, open `#/_ds` and look around.
 
 ## License
 
-MIT
+[MIT](./LICENSE).
 
 Bundled third-party artwork: AI provider and model logos from
-[@lobehub/icons-static-svg](https://github.com/lobehub/lobe-icons) (MIT) and integration logos from
-[simple-icons](https://github.com/simple-icons/simple-icons) (CC0-1.0); the Slack mark comes from
-simple-icons and [devicon](https://github.com/devicons/devicon) (MIT). Product names and logos are
-trademarks of their respective owners, used only to identify the services Koda connects to.
+[@lobehub/icons-static-svg](https://github.com/lobehub/lobe-icons) (MIT); integration logos from
+[SVG Logos](https://github.com/gilbarbara/logos) (CC0-1.0), [svgl](https://github.com/pheralb/svgl)
+(MIT) and [simple-icons](https://github.com/simple-icons/simple-icons) (CC0-1.0); the Slack mark
+also from [devicon](https://github.com/devicons/devicon) (MIT). Product names and logos are
+trademarks of their respective owners, used only to identify the services Koda connects to. The
+agent mascots are original to this project.

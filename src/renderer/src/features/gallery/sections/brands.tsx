@@ -83,7 +83,7 @@ const groups: { title: string; description: string; rows: LogoRow[] }[] = [
   {
     title: 'BrandIcon',
     description:
-      'Integration logos (simple-icons; Slack is vendored). `mcp-*` server ids use the MCP logo.',
+      'Integration logos: the original multicolour mark by default, the single-colour mark with `color={false}`. `mcp-*` server ids use the MCP logo.',
     rows: integrations.map((brand) => ({
       key: brand,
       name: brandLabel(brand),
@@ -109,7 +109,7 @@ function Brands() {
       ))}
       <Specimen
         title="In context"
-        description="Service logos inherit text colour; model marks keep their vendor colour. Both sit on the text baseline grid."
+        description="Logos keep their vendor colours; marks with no colour of their own (GitHub) inherit the text colour. Both sit on the text baseline grid."
       >
         <span className="flex items-center gap-2 text-sm text-fg-muted">
           <BrandIcon brand="github" size={14} label={null} /> acme/web

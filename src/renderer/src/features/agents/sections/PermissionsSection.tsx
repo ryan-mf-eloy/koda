@@ -1,18 +1,12 @@
-import { Eye, Hand, PencilLine, ShieldAlert, TriangleAlert, type LucideIcon } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { AgentPermissions, PermissionMode } from '@/domain';
+import { permissionModeIcons as modeIcon } from '@/design-system/icons';
 import { RadioGroup, SegmentedControl, Switch } from '@/design-system/primitives';
 import { audiences, permissionModes, permissionSwitches } from '../lib/permissions';
 import { useDraft } from '../store/draft-context';
 import { SectionFrame } from './SectionFrame';
 import { SettingRow } from './SettingRow';
-
-const modeIcon: Record<PermissionMode, LucideIcon> = {
-  ask: Hand,
-  'auto-edit': PencilLine,
-  'full-access': ShieldAlert,
-  plan: Eye,
-};
 
 export function PermissionsSection() {
   const { t } = useTranslation('agents');

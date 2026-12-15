@@ -9,3 +9,4 @@ export const ICON_STROKE = 1.75;
  * large empty states. `tile` 24/32: catalog tiles and brand logos in cards.
  */
 export const iconSizes = { dense: 14, default: 16, rail: 20, tile: 24, hero: 32 } as const;
+export * from './permissions';
