@@ -194,18 +194,19 @@ export async function runLoad(deps: LoadDeps): Promise<LoadStatus> {
     overlay,
     state,
     merge: true,
+    known: deps.trusted.known,
     restore: (entry, key) => restorable(deps, entry, key),
   });
   if (!isEmptyPlan(plan, state)) {
     // The commit records the signed state as what decisions verify against.
     // Judged on `state`: a covered write committed meanwhile makes the plan stale (db.conflict).
     await executePlan(deps, plan, undefined, true, stateHash(state));
-    rememberVerified(deps, findings);
+    rememberVerified(deps, findings, state);
   } else {
     // Nothing to write: the state judged above is the reference — unless a covered write
     // committed while the load awaited the anchor, whose own commit already set a newer one.
     if (stateHash(readState(deps.db.conn)) === stateHash(state)) {
-      rememberVerified(deps, findings);
+      rememberVerified(deps, findings, state);
       deps.trusted.fromState(state);
     }
     if (verdict.pending && store.kind === 'bridge') {
@@ -227,13 +228,22 @@ function restorable(deps: LoadDeps, entry: CoveredEntry, key: string): Row | und
   const keyColumn = entry.key[0] ?? 'id';
   const withKey: Row = { ...known, [keyColumn]: key };
   if (!(entry.restoresDeleted?.(withKey) ?? entry.kind === 'default')) return undefined;
-  return entry.restoreRow(deps.db.conn, withKey) ?? undefined;
+  // Missing targets must never revive an acknowledgement or turn unsandboxed execution on.
+  const safe = entry.absentIsDefault ? entry.sanitize(withKey).row : withKey;
+  return safe ? (entry.restoreRow(deps.db.conn, safe) ?? undefined) : undefined;
 }
 
 /** The covered values of every row the load found verified (adv-m3 tools #2). */
-function rememberVerified(deps: LoadDeps, findings: readonly Finding[]) {
+function rememberVerified(deps: LoadDeps, findings: readonly Finding[], before: StateRow) {
+  const current = deps.trusted.get();
   for (const f of findings) {
     if (f.status !== 'ok' || f.row === null) continue;
+    // The protocol already remembered every row updated by the merge or a later owner write.
+    if (
+      current?.mode === 'versions' &&
+      current.versions[f.entry.table]?.[f.key] !== before.row_versions[f.entry.table]?.[f.key]
+    )
+      continue;
     const row = f.row;
     deps.trusted.remember(
       f.entry.table,
@@ -256,6 +266,7 @@ async function unconfirmed(deps: LoadDeps, state: StateRow): Promise<LoadStatus>
       overlay: [],
       state,
       merge: false,
+      known: deps.trusted.known,
     });
     if (plan.resets.length > 0) {
       try {

@@ -1,6 +1,7 @@
 import type { CoveredRows } from '../covered-rows';
 import { keyOf, narrowerOf } from '../covered-rows';
 import type { Finding, Judgement } from './classify';
+import { resetRow } from './entries/helpers';
 import { REVOKED_COLUMN, applyOverlay, type OverlayRow } from './overlay';
 import { STATE_TABLE } from './state';
 import type { CoveredEntry, ResetRecord, Row, StateRow } from './types';
@@ -53,6 +54,7 @@ export function buildPlan(input: {
   state: StateRow;
   /** Merge the overlay (unlocked with the anchor reachable). */
   merge: boolean;
+  known?(table: string, key: string): Row | undefined;
   /**
    * The full row a deleted row is restored as (its last verified values, adv-m3 round 2 tools
    * N9), or `undefined` when it cannot be (only reported).
@@ -97,7 +99,10 @@ export function buildPlan(input: {
       if (signAll) ops.set(k, { kind: 'update', entry: f.entry, key: f.key, row: f.row });
       continue;
     }
-    const reset = f.entry.sanitize(f.row);
+    const retained = f.entry.kind === 'grant' && input.restore?.(f.entry, f.key);
+    const reset = retained
+      ? { row: retained, action: 'kept_narrower' as const }
+      : resetRow(f.entry, f.row, input.known?.(f.entry.table, f.key));
     resets.push({
       table: f.entry.table,
       key: f.key,
@@ -150,7 +155,7 @@ export function buildPlan(input: {
       const k = id(o.tbl, o.row_key);
       const row = live.get(k) ?? absentDefault(entry, o);
       if (!row) continue; // its covered row no longer exists: the overlay row is just deleted
-      const absent = !live.has(k);
+      const absent = !live.has(k) || ops.get(k)?.kind === 'insert';
       const merged = applyOverlay(registry, [o], o.tbl, o.row_key, row);
       if (merged === null) {
         ops.set(k, { kind: 'delete', entry, key: o.row_key });

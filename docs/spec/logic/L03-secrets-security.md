@@ -1129,11 +1129,14 @@ compiled default unless a person chose it through the owner's local-desktop comm
      vault state.
 2. **Unsigned or failing rows.** At unlock, and whenever verification fails later, each `unsigned`
    row and each row that fails (bad MAC, replayed, inserted) is **reset** with its registry action:
-   `default` rows take, column by column, the narrower of the found value and the compiled default
-   and are signed; `grant` rows are deleted (an `ask` rule is kept and signed). A deleted row of a
-   `default` table that holds its default as a seeded row is re-created at its default; a deleted
-   `grant` row stays deleted. `row_versions` then records the versions of the rows as signed by
-   the reset.
+   `default` rows take the narrowest of the found, compiled and last verified values per column.
+   The same restriction applies on the first read and when the reset is signed. A signed overlay
+   merge becomes the new reference immediately. A changed or deleted `ask` rule keeps its verified
+   scope and matcher. Other failing grants are removed. While the reference is available, a missing
+   budget, covered setting or restrictive target is restored with any pending narrowing in one
+   signed insert. A missing target loses its acknowledgement and cannot turn unsandboxed execution
+   on. Without an in-process reference a deleted seeded row is restored at its default. Other
+   deleted rows remain absent. The reset records the resulting live versions in `row_versions`.
 3. **Report.** Every reset writes `row_mac.invalid { table, id, cause, action, found }` (audit,
    inbox; L09's tables also `guardrails.integrity_failed`). `found` keeps the covered values as they
    were found, so the user can see them. A reset of an **inserted** row (its key absent from a

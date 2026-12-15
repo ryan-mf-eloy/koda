@@ -105,12 +105,30 @@ describe('covered consumers verify at each read (adv-m3 tools #2)', () => {
     expect(row).toMatchObject({ limitMicroUsd: 1_000_000, limitTokens: 2_000_000, warnRatio: 0.8 });
   });
 
-  it('tool_definitions: a re-enabled tool stays disabled', async () => {
+  it('keeps a stricter signed budget after a foreign write triggers automatic repair', async () => {
+    const client = await open();
+    const id = (await client.guardrails.setBudget({ scope: 'run', limitMicroUsd: 1_000_000 })).value
+      .id;
+    foreign('update budgets set limit_micro_usd = 900000000, enabled = 0 where id = ?', id);
+    const effective = async () => (await client.guardrails.budgets({})).find((b) => b.id === id);
+    expect(await effective()).toMatchObject({ limitMicroUsd: 1_000_000, enabled: true });
+    await expect
+      .poll(async () => (await client.guardrails.state({})).integrity.resets)
+      .toContainEqual({ table: 'budgets', id, cause: 'mac_mismatch' });
+    expect(await effective()).toMatchObject({ limitMicroUsd: 1_000_000, enabled: true });
+  });
+
+  it('keeps a disabled tool disabled after automatic repair', async () => {
     const client = await open();
     await client.tools.setOverride({ name: 'read_file', enabled: false });
     foreign("update tool_definitions set enabled = 1 where name = 'read_file'");
-    const listed = await client.tools.list({});
-    expect(listed.items.find((i) => i.name === 'read_file')?.enabled).toBe(false);
+    const enabled = async () =>
+      (await client.tools.list({})).items.find((i) => i.name === 'read_file')?.enabled;
+    expect(await enabled()).toBe(false);
+    await expect
+      .poll(async () => (await client.guardrails.state({})).integrity.resets)
+      .toContainEqual({ table: 'tool_definitions', id: 'read_file', cause: 'mac_mismatch' });
+    expect(await enabled()).toBe(false);
   });
 
   it('unsandboxed_targets: an allow_unsandboxed row inserted after unlock is not honoured', async () => {
