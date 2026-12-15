@@ -193,6 +193,8 @@ export function evaluate(
       : { alwaysOffered: false, proposedRule: null };
     return result('ask', reasons, a, { ruleId, ...offered });
   }
+  // Facts rebuilt from redacted or truncated args never allow without an answer (round 2 N1).
+  if (call.inexact) return result('ask', [`mode_${ctx.mode}`], a);
   if (marked) return result('allow', ['preauthorised_send'], a); // 10a → 27
   const allowRule = matchingAllowRule(call, a, ctx);
   if (allowRule) return result('allow', ['rule_allow'], a, { ruleId: allowRule.id }); // 25

@@ -44,7 +44,22 @@ export interface CallFacts {
    * { env }`): any of them means no allow rule and no read-only class, as a leading `NAME=value`
    * does (adv-m3 guardrails #3).
    */
-  command: { line: string; target: ShellTarget; cwd?: string; env?: readonly string[] } | null;
+  command: {
+    line: string;
+    target: ShellTarget;
+    cwd?: string;
+    env?: readonly string[];
+    /**
+     * The line was rebuilt from stored (redacted or truncated) args, so it may differ from what
+     * runs: it is read as opaque (adv-m3 round 2 N1).
+     */
+    inexact?: true;
+  } | null;
+  /**
+   * The facts were derived from stored args that were redacted or truncated (a retry after the
+   * prepared facts were lost): the call never gets `allow` without an answer (round 2 N1).
+   */
+  inexact?: boolean;
   /** URLs of a native fetch (`web_fetch`, `browser_open`, a remote `render_block` URL). */
   urls: readonly string[];
   recipient: Recipient | null;

@@ -1,5 +1,6 @@
 import type { WriteTx } from '../../db';
 import type { Decision } from '../../guardrails';
+import type { SecretRedactor } from '../../secrets';
 import type { ToolApprovals, ToolCallRequest, ToolSessionLog } from '../ports';
 import { endCall, event, insertCall, setStatus } from './calls';
 import { approvalKindFor } from './decision-facts';
@@ -56,8 +57,22 @@ export function recordFailed(
  * (`always-allow` is not offered for `spend` or while the session is tainted, L09 §5.15), then
  * `tool.decided` and `tool.denied` or `awaiting_approval`. Returns the approval id, if any.
  */
+/**
+ * G decides on the exact input (adv-m3 round 2 N1), so its card rows and rule proposal may hold
+ * what the stored args redact: the rows are redacted here, and a proposal the redactor would
+ * change is not offered (a rule must match the exact line, and must not store a secret).
+ */
+function shown(redactor: SecretRedactor, decision: Decision) {
+  const details = decision.details ?? { rows: [], external: false, global: false };
+  const rows = details.rows.map((row) => ({ ...row, value: redactor.redact(row.value).text }));
+  const proposed = decision.proposedRule ?? null;
+  const json = proposed === null ? '' : JSON.stringify(proposed);
+  const clean = proposed === null || redactor.redact(json).text === json;
+  return { details: { ...details, rows }, proposedRule: clean ? proposed : null, clean };
+}
+
 export function recordDecision(
-  deps: { log: ToolSessionLog; approvals: ToolApprovals },
+  deps: { log: ToolSessionLog; approvals: ToolApprovals; redactor: SecretRedactor },
   tx: WriteTx,
   call: ToolCallRequest,
   prepared: PreparedCall,
@@ -83,14 +98,18 @@ export function recordDecision(
   if (decision.decision === 'ask') {
     // §5.8.1: the kind follows the reasons; only `tool` approvals ever offer "Always allow".
     const kind = approvalKindFor(reasonCodes);
+    const card = shown(deps.redactor, decision);
     const always =
-      kind === 'tool' && !prepared.classes.includes('spend') && decision.taint !== 'tainted';
+      kind === 'tool' &&
+      !prepared.classes.includes('spend') &&
+      decision.taint !== 'tainted' &&
+      card.clean;
     approvalId = deps.approvals.raise(
       {
         kind,
         runId: call.runId,
         stepId: call.stepId,
-        details: decision.details ?? { rows: [], external: false, global: false },
+        details: card.details,
         options: always ? ['allow-once', 'always-allow', 'deny'] : ['allow-once', 'deny'],
         reasonCodes,
         toolName: prepared.spec.name,
@@ -98,7 +117,7 @@ export function recordDecision(
         target: prepared.target,
         // G decides whether "Always allow" is offered and which rule it creates (§5.2, §5.8.2).
         alwaysOffered: always && (decision.alwaysOffered ?? false),
-        proposedRule: decision.proposedRule ?? null,
+        proposedRule: card.proposedRule,
       },
       tx,
     ).approvalId;

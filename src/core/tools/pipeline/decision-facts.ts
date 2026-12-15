@@ -15,7 +15,8 @@ import type { AnyToolSpec } from '../registry/spec';
  *   (instruction files such as `AGENTS.md`, `CLAUDE.md`, `.claude/**`), 18 and 20 and the
  *   `execute` class of CI and hook paths apply;
  * - `persistence` from the spec (step 15–17);
- * - `shell`: the working directory (realpath) and the names of the variables set out of band;
+ * - `shell`: the command line as validated (never the redacted copy), the working directory
+ *   (realpath) and the names of the variables set out of band;
  * - native fetches (`web_fetch`, `browser_open`, `render_block`): every remote URL (step 23).
  *
  * Recipient, protected-record, pre-authorised-send, borrowed-grant and external-read facts come
@@ -106,7 +107,9 @@ export async function decisionFactsFor(
   if (spec.name === 'shell' && text(args.command) !== null) {
     const cwd = await resolved(scope, text(args.cwd) ?? '.', 'read');
     const env = Object.keys(record(args.env));
-    facts.shell = { ...(cwd !== null ? { cwd } : {}), env };
+    // The validated line itself, never the redacted copy `decide`'s args carry: a secret-shaped
+    // string must not hide a second command (adv-m3 round 2 N1).
+    facts.shell = { line: text(args.command) ?? '', ...(cwd !== null ? { cwd } : {}), env };
   }
   if (FETCH_TOOLS.has(spec.name)) facts.urls = remoteUrls(input);
   return facts;

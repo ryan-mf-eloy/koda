@@ -49,7 +49,11 @@ export interface DecisionInput {
  */
 export type DecisionFacts = Partial<Omit<CallFacts, 'toolName' | 'classes' | 'command'>> & {
   command?: CallFacts['command'];
-  shell?: { cwd?: string; env?: readonly string[] };
+  /**
+   * The shell call's command line **as validated**, never redacted (adv-m3 round 2 N1): `decide`
+   * judges exactly what runs; only what is stored and shown is redacted.
+   */
+  shell?: { line?: string; cwd?: string; env?: readonly string[] };
 };
 
 export interface Decision {
