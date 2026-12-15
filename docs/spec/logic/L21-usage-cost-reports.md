@@ -345,7 +345,8 @@ Components are never added.
 ### 5.6 Time and buckets
 
 - The workspace time zone is the setting `timezone` (L26; `auto` = the OS zone). `local_bucket`
-  and `local_weekday` are computed at insert with it.
+  and `local_weekday` are computed at insert with it. Agent-day and workspace-month budgets
+  use the same zone resolver and injected clock as the ledger and the Today view.
 - Changing the zone rewrites the two derived columns and rebuilds `usage_hourly` in a background job
   (batches of 10,000 rows) for buckets at or after the raw retention cut-off only; frozen rows
   (§5.7) keep the zone they were written in. Reports show `MascotLoader` until it finishes.
