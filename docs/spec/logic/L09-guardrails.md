@@ -1209,7 +1209,7 @@ are refused (`guardrail.unsandboxed_ack_required`).
   SOCKS authentication failure). On Linux the variables point at the bridge ports inside the
   command's network namespace, which forward to this port. Allowed hosts are resolved by the proxy
   and a private, carrier-grade NAT, loopback, link-local, metadata, multicast or reserved address,
-  an address of this host's own interfaces, and an IPv6 answer that carries such an IPv4 address
+  an address of this host's own interfaces, and an IPv6 answer (compressed or expanded) that carries such an IPv4 address
   (mapped, compatible, NAT64; 6to4 and Teredo always) are refused as by L03's SSRF guard
   (adv-m3 guardrails #11). Destination names are checked against the DNS grammar before the
   policy sees them, and plain-HTTP forwarding sends the allowed authority as `Host`, never the

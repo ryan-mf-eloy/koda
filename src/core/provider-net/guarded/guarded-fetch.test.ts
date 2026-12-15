@@ -93,9 +93,13 @@ function harness(
     transport: options.transport ?? remapTransport(createTransport({}), pinned),
     sessionPorts: {
       forSession: () =>
-        Promise.resolve((options.ports ?? []).map((p) => ({ address: '127.0.0.1', port: p }))),
+        Promise.resolve(
+          (options.ports ?? []).map((p) => ({ inode: String(p), address: '127.0.0.1', port: p })),
+        ),
       all: () =>
-        Promise.resolve((options.ports ?? []).map((p) => ({ address: '127.0.0.1', port: p }))),
+        Promise.resolve(
+          (options.ports ?? []).map((p) => ({ inode: String(p), address: '127.0.0.1', port: p })),
+        ),
     },
     kodaPorts: { list: () => [] },
     mediaAllowlist: { allows: options.media ?? (() => false) },
@@ -252,6 +256,8 @@ describe('L03 AC 16: each consumer applies its own redirect count, timeout and s
       harness({ media: onlyCdn }).guard.fetch('image-proxy', 'http://cdn.example/a.png'),
     );
     expect(hop.code).toBe('net.ssrf_blocked');
+    expect(hop.detail).toBe('not on the media allow-list');
+    expect(JSON.stringify(hop)).not.toContain('public.example');
     expect(seen).toHaveLength(1);
     handler = (_req, res) => {
       res.writeHead(200, { 'content-type': 'image/svg+xml' });
@@ -288,7 +294,7 @@ describe('L03 AC 16: each consumer applies its own redirect count, timeout and s
     const refused = await failure(
       harness().guard.fetch('image-proxy', 'http://public.example/a.png'),
     );
-    expect(refused.detail).toBe('not on the media allow-list: public.example');
+    expect(refused.detail).toBe('not on the media allow-list');
     hops = 0;
     const response = await harness().guard.fetch('image-proxy', 'http://public.example/a.png', {
       allowedOnce: true,

@@ -91,7 +91,10 @@ export async function listeningSockets(
       const link = await fsp.readlink(join(fdDir, fd)).catch(() => '');
       const inode = /^socket:\[(\d+)\]$/.exec(link)?.[1];
       const l = inode ? byInode.get(inode) : undefined;
-      if (l) out.push({ pid, port: l.port, address: l.address });
+      if (l) {
+        out.push({ ...l, pid });
+        byInode.delete(l.inode);
+      }
     }
   }
   return out.sort((a, b) => a.port - b.port);
@@ -108,9 +111,6 @@ export async function allListeningPorts(procRoot: string): Promise<number[]> {
  * Every TCP listener on this machine, whoever owns it (address and port; L03 §5.11 loopback rule,
  * adv-m3 tools #4: a port another process also listens on is never the session's own server).
  */
-export async function allListeners(procRoot: string): Promise<{ address: string; port: number }[]> {
-  return [...(await listeners(procRoot)).values()].map((l) => ({
-    address: l.address,
-    port: l.port,
-  }));
+export async function allListeners(procRoot: string): Promise<Listener[]> {
+  return [...(await listeners(procRoot)).values()];
 }

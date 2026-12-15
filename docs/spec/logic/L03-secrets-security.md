@@ -849,7 +849,11 @@ admits `/u/x`, never `/uploads-evil`) (adv-m3 tools #20). The match is on the **
 job must accept the address the socket connects to (`127.0.0.1` matches a `127.0.0.1`, `0.0.0.0`
 or dual-stack `::` listener; `::1` a `::1` or `::` one; `localhost` tries `127.0.0.1`, then
 `::1`), the socket connects to that literal, and no listener of any other process may accept the
-same address and port (a shared port is refused). The exception never applies to a hop reached by
+same address and port (a shared port is refused). Compare nonempty sets of socket inodes,
+not descriptor counts. An inherited socket counts once and any new or lost listener invalidates
+the exception. An image redirected off the allow-list returns its host separately to the placeholder.
+The error detail is fixed, so a remote host never supplies trusted error text. A one-time grant
+also covers redirects when the first host was already listed. The exception never applies to a hop reached by
 a redirect from a hop that was not itself a loopback target. Koda's own ports are the dev-attach
 default (7317) and every socket the Core and main hold themselves (read from the process table,
 without descendants). Listeners are read from `/proc` on Linux; macOS and Windows report none at

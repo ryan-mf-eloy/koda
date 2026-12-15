@@ -60,10 +60,14 @@ export function createMedia(deps: MediaDeps) {
     const cached = cache.get(target.href);
     if (cached) return { status: 'ok', ...cached };
     if (!row && grant === 'cached') return { status: 'blocked', host: url.hostname };
-    if (!row && input.token !== undefined) tokens.use(input.token);
+    if (grant === 'fresh' && input.token !== undefined) tokens.use(input.token);
+    let blockedHost: string | undefined;
     try {
       const response = await deps.guarded.fetch('image-proxy', target.href, {
-        ...(row ? {} : { allowedOnce: true }),
+        allowedOnce: grant === 'fresh',
+        onBlockedMediaHost: (host) => {
+          blockedHost = host;
+        },
       });
       if (response.status !== 200 || response.contentType === null) {
         return { status: 'failed', code: 'provider.bad_response' };
@@ -72,8 +76,9 @@ export function createMedia(deps: MediaDeps) {
       return { status: 'ok', contentType: response.contentType, data: response.body };
     } catch (error) {
       if (isKodaError(error)) {
-        const blockedHost = /^not on the media allow-list: (.+)$/.exec(error.detail ?? '')?.[1];
-        if (blockedHost) return { status: 'blocked', host: blockedHost };
+        if (error.code === 'net.ssrf_blocked' && blockedHost) {
+          return { status: 'blocked', host: blockedHost };
+        }
         return { status: 'failed', code: error.code };
       }
       deps.logger.warn('image fetch failed', { error });

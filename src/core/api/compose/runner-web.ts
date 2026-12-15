@@ -83,7 +83,7 @@ export function webTools(
     async forSession(sessionId) {
       const pids = jobPids.all(sessionId) as number[];
       if (pids.length === 0) return [];
-      return (await probe.listeningSockets(pids)).map(({ address, port }) => ({ address, port }));
+      return probe.listeningSockets(pids);
     },
     all: () => (linux ? allListeners('/proc') : Promise.resolve([])),
   };
