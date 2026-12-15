@@ -1230,7 +1230,8 @@ read_tool_output` (stale-file check AC 7, edit uniqueness AC 8).
 
 ### 5.2 Exit gate
 
-Ticked at the closing pass (2026-12-12) with the evidence; open items name their owner.
+These ticks refer to the 2026-12-12 pass only. The gate is open. Revalidate every item after
+the round-2 corrections and the final blocker review.
 
 - [x] `pnpm check` passes (typecheck on the three configs, lint, unit): 461 files, 3 571 tests,
       three runs in a row at the closing HEAD.
@@ -1260,7 +1261,7 @@ Ticked at the closing pass (2026-12-12) with the evidence; open items name their
 - [ ] One manual real-provider chat on the dev build: not run (no key in this environment); M17 of
       the L28 manual checklist, blocking for release (M11).
 - [ ] Linux CI with bubblewrap: L09 AC 26 and 45 pass locally with bwrap+socat (CI step added,
-      P2). macOS CI does not exist: `[macos-ci]` tags recorded as manual.
+      P2). Linux and macOS jobs now exist. Require both to execute the real suite.
 - [ ] Performance: L27 AC 10 passes; L06 AC 32 latency half passes on the fake clock; the 15 % CPU
       half and B14 on the Core are measured-not-met → M11 performance review.
 - [x] Docs: L05/L08/L09 §11 (Q1, Q2), L07 (Q4, Q11), L25 header (Q5) and R103 (done at the
