@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { BudgetSchema } from '@koda/contracts/entities/guardrails';
 import type { CoveredEntry, CoveredValue, Row } from '../types';
 import { byOrder, defaultEntry, grantEntry, lowerNumber } from './helpers';
 
@@ -146,6 +147,24 @@ export const budgetsEntry: CoveredEntry = defaultEntry({
       default:
         return keepFirst(a);
     }
+  },
+  // SQLite's CHECK constraints also apply to a repair. A foreign overlay outside the domain
+  // must never poison a read or prevent the next covered write from committing.
+  acceptsOverlay(row, column, value) {
+    if (column === 'limit_micro_usd')
+      return BudgetSchema.shape.limitMicroUsd.safeParse(value).success;
+    if (column === 'warn_ratio') return BudgetSchema.shape.warnRatio.safeParse(value).success;
+    if (column === 'limit_tokens') {
+      return (
+        value === null ||
+        (row.scope === 'run' &&
+          typeof value === 'number' &&
+          Number.isInteger(value) &&
+          value >= 100_000 &&
+          value <= 100_000_000)
+      );
+    }
+    return true;
   },
   // A per-agent row narrows against the seeded row of its scope, so a lower limit is kept.
   defaultFor(row) {

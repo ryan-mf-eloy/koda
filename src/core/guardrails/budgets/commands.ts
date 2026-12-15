@@ -4,7 +4,7 @@ import type { WriteTx } from '../../db';
 import { KodaError, isKodaError } from '../../kernel';
 import type { CoveredTicket } from '../kill-switch/covered';
 import type { BudgetsContext } from './context';
-import { BUDGETS_TABLE, coveredValues, narrowBudget, type BudgetRow } from './store';
+import { BUDGETS_TABLE, TOKEN_RANGE, coveredValues, narrowBudget, type BudgetRow } from './store';
 
 /**
  * Budget commands (L09 §3.2, §5.13): `setBudget`, `removeBudget`, `Budgets.copyAgentDay` and the
@@ -20,7 +20,7 @@ export const BUDGET_RANGES: Readonly<Record<BudgetScope, { min: number; max: num
   'agent-day': { min: 0.01 * USD, max: 10_000 * USD },
   'workspace-month': { min: 1 * USD, max: 1_000_000 * USD },
 };
-export const TOKEN_RANGE = { min: 100_000, max: 100_000_000 } as const;
+export { TOKEN_RANGE } from './store';
 const DEFAULT_BASIS: Readonly<Record<BudgetScope, BudgetBasis>> = {
   run: 'equivalent',
   'agent-day': 'billable',

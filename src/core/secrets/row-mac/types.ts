@@ -50,6 +50,8 @@ export interface CoveredEntry extends CoveredEntryShape<Row> {
    * plus the key are in `known`); `null` or absent: the load only reports it.
    */
   restoreRow?(conn: Database.Database, known: Row): Row | null;
+  /** Whether a proposed overlay value belongs to the column's domain for this row. */
+  acceptsOverlay?(row: Row, column: string, value: CoveredValue): boolean;
   /** `guardrail_state`: holds the epoch and `row_versions`; verified first, never in them. */
   role?: 'state';
   /**

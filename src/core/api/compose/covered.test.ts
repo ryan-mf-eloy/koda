@@ -87,6 +87,24 @@ describe('covered consumers verify at each read (adv-m3 tools #2)', () => {
     expect(after?.limitMicroUsd).toBe(before?.limitMicroUsd);
   });
 
+  it('budgets: malformed overlays cannot bypass the signed limits or invalidate the RPC', async () => {
+    const client = await open();
+    await client.guardrails.setBudget({ scope: 'run', limitMicroUsd: 1_000_000 });
+    for (const [col, value] of [
+      ['limit_tokens', '2'],
+      ['limit_micro_usd', '-10'],
+      ['warn_ratio', '0.01'],
+    ]) {
+      foreign(
+        "insert into guardrail_narrowings(tbl,row_key,col,value,at,by) values ('budgets','bud_00000000000000000000000001',?,?,0,'system')",
+        col,
+        value,
+      );
+    }
+    const row = (await client.guardrails.budgets({})).find((b) => b.scope === 'run');
+    expect(row).toMatchObject({ limitMicroUsd: 1_000_000, limitTokens: 2_000_000, warnRatio: 0.8 });
+  });
+
   it('tool_definitions: a re-enabled tool stays disabled', async () => {
     const client = await open();
     await client.tools.setOverride({ name: 'read_file', enabled: false });

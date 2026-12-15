@@ -1550,6 +1550,11 @@ L09 registers and how decisions treat the result (core4#1–3, R74).
   from rows as found; an `unsigned` `guardrail_state` is accepted only as L03's reset case (the
   anchor's `reset` marker for the current `data.epoch`). Each reset emits
   `guardrails.integrity_failed` with the L03 `found` values.
+- **Budget verification.** Validate the complete effective row before evaluating spend. A missing,
+  partial or malformed verification result keeps the budget enabled with the lower of its stored
+  and seeded limits, the equivalent basis and a warning ratio of at most 0.8. Ignore overlay values
+  outside §2.3's column domain both at read and when merging, including token limits outside the
+  run scope.
 - **Cap until review.** Every reset except that of an inserted row whose found values are not
   wider than the default (a row inserted at its defaults while locked, or the rows of L03's reset
   case after a seed, an import, a foreign restore or a vault reset; L03 §5.14 item 3), and every

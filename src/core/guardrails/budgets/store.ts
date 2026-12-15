@@ -1,7 +1,6 @@
 import * as z from 'zod';
 import {
-  BudgetBasisSchema,
-  BudgetScopeSchema,
+  BudgetSchema,
   type BudgetBasis,
   type BudgetScope,
 } from '@koda/contracts/entities/guardrails';
@@ -32,16 +31,25 @@ export interface BudgetRow {
   enabled: boolean;
 }
 
-const RawRow = z.object({
-  id: z.string(),
-  scope: BudgetScopeSchema,
-  agent_id: z.string().nullable(),
-  limit_micro_usd: z.number().int(),
-  limit_tokens: z.number().int().nullable(),
-  basis: BudgetBasisSchema,
-  warn_ratio: z.number(),
-  enabled: z.number().int(),
-});
+export const TOKEN_RANGE = { min: 100_000, max: 100_000_000 } as const;
+const TokenLimit = z.number().int().min(TOKEN_RANGE.min).max(TOKEN_RANGE.max);
+
+const RawRow = z
+  .object({
+    id: BudgetSchema.shape.id,
+    scope: BudgetSchema.shape.scope,
+    agent_id: BudgetSchema.shape.agentId,
+    limit_micro_usd: BudgetSchema.shape.limitMicroUsd,
+    limit_tokens: TokenLimit.nullable(),
+    basis: BudgetSchema.shape.basis,
+    warn_ratio: BudgetSchema.shape.warnRatio,
+    enabled: z.union([z.literal(0), z.literal(1)]),
+  })
+  .refine(
+    (row) =>
+      (row.scope === 'run' || row.limit_tokens === null) &&
+      (row.scope !== 'workspace-month' || row.agent_id === null),
+  );
 
 const COLUMNS = 'id, scope, agent_id, limit_micro_usd, limit_tokens, basis, warn_ratio, enabled';
 
@@ -65,11 +73,11 @@ const lowerOrSet = (a: number | null, b: number | null) =>
 export function narrowBudget(row: BudgetRow, col: string, value: unknown): BudgetRow {
   switch (col) {
     case 'limit_micro_usd':
-      return typeof value === 'number'
+      return typeof value === 'number' && BudgetSchema.shape.limitMicroUsd.safeParse(value).success
         ? { ...row, limitMicroUsd: Math.min(row.limitMicroUsd, value) }
         : row;
     case 'limit_tokens':
-      return typeof value === 'number' || value === null
+      return row.scope === 'run' && typeof value === 'number' && TokenLimit.safeParse(value).success
         ? { ...row, limitTokens: lowerOrSet(row.limitTokens, value) }
         : row;
     case 'enabled':
@@ -77,7 +85,7 @@ export function narrowBudget(row: BudgetRow, col: string, value: unknown): Budge
     case 'basis':
       return value === 'equivalent' ? { ...row, basis: 'equivalent' } : row;
     case 'warn_ratio':
-      return typeof value === 'number'
+      return typeof value === 'number' && BudgetSchema.shape.warnRatio.safeParse(value).success
         ? { ...row, warnRatio: Math.min(row.warnRatio, value) }
         : row;
     default:
@@ -154,10 +162,11 @@ export function createBudgetStore(
     if (raw === undefined) return undefined;
     const found = RawRow.parse(raw);
     // A row changed in the database after the load is read as M's reset of it (adv-m3 tools #2).
-    const checked = verified?.(found.id);
-    if (!checked) return toRow(found);
-    const parsed = RawRow.safeParse({ ...found, ...checked });
-    return toRow(parsed.success ? parsed.data : strictOf(found));
+    if (!verified) return toRow(found);
+    // Only a complete row is evidence. Filling gaps from the raw row could restore an unchecked
+    // disabled flag, higher limit or weaker basis after a failed verification.
+    const parsed = RawRow.safeParse(verified(found.id));
+    return toRow(parsed.success && parsed.data.id === found.id ? parsed.data : strictOf(found));
   };
   const deleted = (): BudgetRow[] =>
     (missing?.() ?? []).flatMap((m) => {
