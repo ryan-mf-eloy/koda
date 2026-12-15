@@ -3,12 +3,18 @@ import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { spring } from '@/design-system/tokens';
 import { cn } from '@/shared/lib/cn';
 import { useReducedMotion } from '@/shared/preferences';
+import { Tooltip } from './Tooltip';
 
 export interface SegmentedOption<V extends string = string> {
   value: V;
   label: ReactNode;
   icon?: ReactNode;
   disabled?: boolean;
+  /**
+   * Why a disabled option is unavailable (e.g. "Coming soon"): shown as a tooltip on hover and
+   * read with the option's name by screen readers.
+   */
+  disabledHint?: string;
 }
 
 export interface SegmentedControlProps<V extends string = string> {
@@ -67,7 +73,8 @@ export function SegmentedControl<V extends string = string>({
     >
       {options.map((option, index) => {
         const selected = option.value === value;
-        return (
+        const hint = option.disabled ? option.disabledHint : undefined;
+        const button = (
           <button
             key={option.value}
             ref={(node) => {
@@ -90,6 +97,8 @@ export function SegmentedControl<V extends string = string>({
                   ? 'px-3.5 text-base'
                   : 'px-3 text-sm',
               fullWidth && 'flex-1',
+              // The wrapper takes the hover so the tooltip shows on a disabled option.
+              hint && 'pointer-events-none',
               selected ? 'text-fg' : 'text-fg-muted hover:text-fg-secondary',
             )}
           >
@@ -103,8 +112,15 @@ export function SegmentedControl<V extends string = string>({
             <span className="relative flex items-center gap-1.5">
               {option.icon}
               {option.label}
+              {hint ? <span className="sr-only">{` (${hint})`}</span> : null}
             </span>
           </button>
+        );
+        if (!hint) return button;
+        return (
+          <Tooltip key={option.value} content={hint}>
+            <span className={cn('flex h-full', fullWidth && 'flex-1')}>{button}</span>
+          </Tooltip>
         );
       })}
     </div>

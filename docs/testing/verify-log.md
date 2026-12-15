@@ -1,0 +1,254 @@
+# Verification log
+
+One entry per verification marker checked (L28 §1, §5.9 item 7): the marker, the document and line
+it sits on, the evidence, and the result. Newest milestone first; within a milestone, items in the
+order of their list. "Verified (package)" means checked against the pinned package source and
+exercised by a test through provider-net's funnel against the fake provider server; it says what
+Koda sends and parses, not what a vendor answers today. Items that need a live vendor stay open
+until the opt-in smoke run (L28 §5.8, `pnpm test:smoke`).
+
+## M3
+
+Items of `docs/plan/m3-work-breakdown.md` §5.4, checked 2026-12-12 on the pinned packages.
+
+### `m3-verify` item 3: prompt caching per family (package X)
+
+- **Document:** L07 §5.9.
+- **Evidence:** `@ai-sdk/anthropic` 4.0.119 reads `providerOptions.anthropic.cacheControl`
+  (`{ type: 'ephemeral', ttl?: '5m' | '1h' }`) on a message and applies it to that message's last
+  part, and it refuses more than `MAX_CACHE_BREAKPOINTS` (4) breakpoints (`dist/index.js`, the
+  cache-control validator). `@ai-sdk/openai` 4.0.133 accepts `providerOptions.openai.promptCacheKey`
+  (`dist/index.d.ts`, the Responses options schema). Google caches implicitly; Koda sends nothing.
+  `src/core/context/assembly/cache.test.ts` (L07 AC 25, AC 3) checks the assembled request carries
+  these fragments, at most four marks, and a 1h mark only where the model profile lists it.
+- **Per family (package X2):** `@openrouter/ai-sdk-provider` 3.1.0 reads
+  `providerOptions.openrouter.cacheControl` (falling back to `anthropic.cacheControl`) on system,
+  user, assistant and tool messages and sends it as the part's `cache_control`
+  (`dist/index.js`, `getCacheControl` in `convertToOpenRouterChatMessages`), so OpenRouter gets
+  the four breakpoints in its own namespace. Mistral, xAI, DeepSeek, Ollama and custom adapters
+  read no marker: an `explicit` profile there sends none and counts 0 (`cache.test.ts`, "X2").
+- **Result:** verified (package); vendor acceptance of the 1h TTL open (smoke).
+
+### `m3-verify` item 9: tokenizer ratios per family
+
+- **Document:** L07 §5.3.
+- **Evidence:** the initial ratios (OpenAI 1.00, Anthropic 1.10, Google 1.05, others 1.10) and the
+  0.5–2.0 clamp are implemented in `src/core/context/tokens/calibration.ts`; the EMA moves them
+  toward reported usage (`calibration.test.ts`, L07 AC 6). Real ratios need vendor usage reports.
+- **Result:** open (smoke).
+
+### `m3-verify` item 5: `@anthropic-ai/sandbox-runtime` (package P)
+
+- **Document:** breakdown §2.6 and §5.4 item 5; L09 §5.10, §5.11.
+- **Checked:** 2026-12-12, against the installed package (`node_modules/@anthropic-ai/
+sandbox-runtime`, `dist/` and README) and by running it on Linux: Ubuntu 24.04.5 LTS, kernel
+  6.18, bubblewrap 0.9.0 and socat 1.8.0.0 from apt, as root. macOS was not available.
+- **Version and license:** 0.0.83, Apache-2.0. Dependencies: `zod@^3.25`,
+  `@pondwader/socks5-server`, `commander`, `node-forge`. Only `src/core/sandbox/srt-adapter.ts`
+  imports it, as a type-only namespace plus a dynamic `import()` on first use, so its `zod@3` and
+  types never reach a port and a Core that never confines a command never loads it.
+- **API:** `SandboxManager` is a process-wide singleton: `initialize(config)` once,
+  `wrapWithSandbox(command, binShell?, customConfig?, abortSignal?)` is **async** and resolves to
+  a shell line (Linux: `bwrap … --unshare-net …` with socat bridges inside the namespace to the
+  host's proxy ports; macOS: `sandbox-exec -p <profile>`), `cleanupAfterCommand()` after each
+  command, `reset()`. `customConfig.filesystem` (`denyRead`, `allowRead`, `allowWrite`,
+  `denyWrite`) is per call; the network part is fixed at `initialize`. `checkDependencies()`
+  checks binaries only and does not detect a user-namespace restriction.
+- **Network-proxy hookup:** `network.httpProxyPort` / `socksProxyPort` make the library use an
+  **external** proxy and never start its own; with an empty `allowedDomains` no host is allowed
+  by the library itself. The sandboxed side sees `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` set by
+  `--setenv` without credentials, pointing at the bridges (`localhost:3128` HTTP, `:1080` SOCKS on
+  Linux). Koda's per-process-group token therefore travels in an `export` prefix of the confined
+  command line (`koda:<token>@…`, both letter cases, `socks5h` for `ALL_PROXY`). Observed: the
+  host-side Koda proxy received `CONNECT example.com:443` with `Proxy-Authorization: Basic
+a29kYTp0b2sxMjM=` (`koda:tok123`) from `curl` inside the sandbox, and a direct connection to a
+  loopback listener of the host failed (`sandbox.posix.test.ts`, formerly `sandbox.linux.test.ts`).
+- **Profile:** `denyRead` of the home directory denied `cat ~/.ssh/<file>` and `~/.aws`; a
+  `denyWrite` entry works for a file that does not exist yet (`AGENTS.md` could not be created);
+  writes into a denied tree land in a tmpfs and are lost. The library always adds mandatory write
+  denials (`.git/hooks`, `.git/config`, shell rc files, found with ripgrep) and always makes
+  `/tmp/claude` writable and sets `TMPDIR=/tmp/claude`. Koda re-exports `TMPDIR`/`TMP`/`TEMP` to
+  the run's own temp dir; `/tmp/claude` stays writable and shared between commands (residual,
+  L09 §5.10).
+- **Ubuntu 24.04 AppArmor userns restriction:** not reproducible here (the kernel exposes no
+  `apparmor_restrict_unprivileged_userns` and the tests run as root). The status probe runs
+  `bwrap --unshare-user --unshare-net … /bin/true` itself, so a restricted host fails the probe
+  and reports `userns_restricted` with the `guardrails.sandbox.ubuntu_userns` message on Ubuntu
+  23.10 and later (`sandbox.test.ts`).
+- **Composed path (P2, 2026-12-12, same Linux host):** T's `shell` tool through T's
+  `LocalWorkspace`, `ProcessesArea.spawnerFor(scope)` (profile from the run's scope, one egress
+  listener per command), bubblewrap + socat and the egress proxy deciding with G's real
+  `egress_hosts` lists: `~/.ssh/id_ed25519` and `~/other-repo` unreadable; a host added through
+  G's store reachable, a non-listed one refused (`403`, `blocked_hosts`, stored `egress.blocked`);
+  the connection taints the session through G's taint store when the command ends, and the next
+  command to a `write-capable` host is refused; shared `~/.npm` and `~/.m2/repository` read-only;
+  `npm install` (npm 10.9, Node 22) succeeds against a loopback registry through the proxy, its
+  cache in the per-worktree overlay; `AGENTS.md`, `.github/workflows/ci.yml` and
+  `.git/hooks/pre-commit` unwritable, `AGENTS.md` writable once after an approved call
+  (`src/core/api/compose/sandboxed-shell.test.ts`). Found and fixed on the way: a sandboxed
+  request without a profile was refused (nothing built one), and a taint raised at the first
+  connection refused `npm install`'s own second request.
+- **macOS by construction:** the library's Seatbelt profile admits `(remote ip
+"localhost:<port>")` for the external proxy port, which matches 127.0.0.1 and ::1
+  (`dist/sandbox/macos-sandbox-utils.js`); Koda's listener binds 127.0.0.1 only, so the proxy
+  variables on macOS now say `127.0.0.1`. The library realpaths existing profile entries
+  (`normalizePathForSandbox`); the tests use realpathed temp dirs. `sandbox.posix.test.ts` and
+  `sandboxed-shell.test.ts` run on macOS and skip where the probe is not `active`.
+- **Ripgrep on Linux (found by CI at 9987529, fixed 2026-12-12):** `SandboxManager.wrapWithSandbox`
+  expands deny patterns with ripgrep on Linux (`config.ripgrep`, default `{ command: 'rg' }`);
+  `checkDependencies` reports `ripgrep (rg) not found` and the wrap fails when it is absent
+  (`dist/sandbox/sandbox-manager.js`, `checkDependenciesCommon`; `dist/utils/ripgrep.js`
+  spawns it). Koda's probe checked only bwrap and socat, so on GitHub's runner (no `rg` on PATH)
+  the probe said `active` and all 10 sandboxed spawns of `sandbox.posix.test.ts` and
+  `sandboxed-shell.test.ts` were refused with `sandbox_unavailable`. Reproduced here by running
+  both suites with a PATH holding bwrap, socat, bash and the basics but no `rg`: exactly those
+  10 tests failed (`/tmp/.../RG-repro.log`); after the fix the same run passes 10 of 10, not
+  skipped. A user's machine has no `rg` either, so this was a product bug: before the fix a
+  packaged Linux app would have refused every sandboxed command unless the user happened to
+  have ripgrep installed. Fix: `core/api/compose/ripgrep.ts` resolves the bundled
+  `@vscode/ripgrep` binary (mapped into `app.asar.unpacked`, which `asarUnpack` already
+  covers), injected into the sandbox as a resolver; the adapter hands it to the library's
+  `ripgrep` config and the probe runs the same command with `--version`, reporting `rg_missing`
+  when it does not run. Regression: `src/core/api/compose/sandbox-without-rg.test.ts` (real
+  library, `rg` absent from PATH; it reports `rg_missing` when the resolver is withheld).
+  The log of a refused wrap now carries the library's error message (first 300 characters).
+- **Seccomp helper's nested user namespace (found by CI at cc3c193, 2026-12-12):** GitHub's
+  `ubuntu-latest` is now Ubuntu 26.04.1 (a VM, not a container; bubblewrap 0.11.1). With
+  `kernel.apparmor_restrict_unprivileged_userns=0` the probe's bubblewrap started, so the status
+  was `active`, but every confined command failed before it ran: `apply-seccomp: write
+/proc/self/setgroups (nested userns is capability-restricted; caller must provide
+CAP_SYS_ADMIN): Permission denied`. The library runs each command through its helper
+  (`vendor/seccomp/<arch>/apply-seccomp`, `dist/sandbox/linux-sandbox-utils.js`
+  `resolveApplySeccompPrefix`), which unshares a second user namespace inside bubblewrap's to
+  install its `AF_UNIX` and namespace filters; that namespace had no capabilities. The likeliest
+  cause is an AppArmor policy that admits bubblewrap and strips its children's capabilities
+  (Ubuntu's `bwrap-userns-restrict` / `unpriv_bwrap`); not confirmed here (no such host: this
+  container runs as root without AppArmor, where the helper works). A desktop with the same
+  policy gets the same failure, so it is a product bug: the probe now also runs
+  `bwrap … -- <helper> /bin/true` and reports `userns_restricted` (with the Ubuntu message)
+  when it fails, logging its stderr (`sandbox.probed.detail`); execute then fails closed
+  instead of every command failing. Not adopted: the library's helper-less mode
+  (`allowAllUnixSockets: true`, bubblewrap `--disable-userns`), which would work there but no
+  longer blocks Unix sockets, so a command could reach the session bus or `systemd --user` and
+  start a process outside the sandbox (L09 §5.10 residual). Second finding in the same run: with
+  the repository under the home directory (`/home/runner/work/...`), the home deny hid the helper
+  inside the sandbox (`apply-seccomp: No such file or directory`); the adapter now adds the
+  helper's directory to every profile's reads. CI unloads `bwrap-userns-restrict` when present,
+  prints the AppArmor state, and its "Real sandbox suite ran or skipped" step states whether the
+  real-sandbox suites ran (`KODA_SANDBOX_REPORT`, written by `sandbox.posix.test.ts`); a skipped
+  case carries the probe's reason. Whether the next run on that runner is `active` is
+  unverified until CI runs.
+- **Result:** adopted for Linux (verified end to end, module and composed, skipped where the probe
+  is not `active`). macOS Seatbelt runs the same suites on the `macos-ci` job (not run here: no
+  macOS host); the AppArmor-restricted host stays manual (L09 AC 40). The frozen synchronous `Sandbox.wrap` cannot call the async library and
+  returns `null` (fail closed); sandboxed commands go through `ProcessSpawner` with
+  `sandboxed: true` and a `profile`, which confines them asynchronously.
+
+### `m3-verify` item 7: process start time per OS; Windows Job Objects (package P)
+
+- **Document:** breakdown §5.4 item 7; L06 §2.6, §6.1 step 1.
+- **Linux:** field 22 of `/proc/<pid>/stat` (clock ticks since boot), parsed after the last `)`
+  so a command name with spaces or parentheses does not shift fields (`proc-info.ts`,
+  `spawner.test.ts`); verified, L06 AC 19 reaps only a pid whose start time matches
+  (`registry.test.ts`). Group liveness: `kill(-pgid, 0)` plus a `/proc` scan that ignores zombies.
+- **macOS:** `ps -o lstart= -p <pid>` with `LC_ALL=C` and `TZ=UTC0` (no `proc_pidinfo` without an
+  addon), read field by field as UTC (`parseLstart`), so the Core's time zone and a DST change
+  between boots cannot move it; parsing is unit-tested everywhere, the live check (start time of a
+  child within 5 s of the spawn, stable, stored in the row) runs on `macos-ci`
+  (`processes/platforms.test.ts`).
+- **Windows:** no creation time and no Job Object from Node without a native addon. The spawner
+  stores `proc_start_time` and `win_job` as `NULL`, kills trees with `taskkill /PID <pid> /T /F`,
+  and the reaper does not signal a Windows pid it cannot match (it only closes the row). A Node
+  leader with a Node grandchild is ended by `stop` and by `kill` on `windows-ci`
+  (`processes/platforms.test.ts`).
+- **Result:** Linux verified; macOS implemented, open; Windows Job Objects not available
+  (residual: an orphan tree after a Core crash is not reaped on Windows).
+
+### `m3-verify` item 4: provider-native web search (package U)
+
+- **Document:** breakdown §5.4 item 4 and Q9; L08 §5.10 (`web_search` row), R109.
+- **Checked:** 2026-12-12, against the installed provider packages (type declarations in
+  `node_modules/@ai-sdk/*/dist/index.d.ts`).
+- **Evidence:** provider-executed search tools exist in `@ai-sdk/anthropic` 4.0.119
+  (`tools.webSearch_20250305`, `webSearch_20260209`, `webSearch_20260318`), `@ai-sdk/openai`
+  4.0.133 (`tools.webSearch`, `webSearchPreview`), `@ai-sdk/google` 4.0.138 (`tools.googleSearch`),
+  `@ai-sdk/xai` 5.0.61 (`tools.webSearch`), `@ai-sdk/mistral` 4.0.98 (`tools.webSearch`,
+  `webSearchPremium`) and `@ai-sdk/deepseek` 3.0.97 (`tools.webSearch`). `@openrouter/ai-sdk-provider`
+  exposes search as a request plugin, not a tool; `@ai-sdk/openai-compatible` and Ollama have none.
+  The per-request fee has no source in the catalogue: models.dev `cost` carries token prices only.
+- **Result:** brands with a tool are as listed; which models of a brand accept it stays a profile
+  flag (`webSearch`, L04) and is open for the smoke run. `web_search` is exposed only where the
+  profile has it (`web-tools.test.ts`); the fee is unknown (L00 §1.6) until a price source exists,
+  so U records none and the ledger row of purpose `tool` (Q9) is not written at M3.
+
+### Not a numbered item: HTML to Markdown for `web_fetch` (breakdown §2.6)
+
+- **Checked:** 2026-12-12, `turndown` 7.2.5 as pinned.
+- **Evidence:** in Node it parses with its bundled DOM-less parser and makes no network request;
+  `web-tools.test.ts` converts a page with a script, a style and a link offline under the egress
+  guard.
+- **Result:** turndown alone at M3 (L08 §5.10 note); defuddle and unpdf are not installed.
+
+## M2
+
+Items of `docs/plan/m2-work-breakdown.md` §5.4, checked 2026-12-11 on the pins of item 2.
+
+### `m2-verify` item 1: models.dev `api.json` shape
+
+- **Document:** L04 §5.3, line 466 ("models.dev shape").
+- **Checked:** 2026-12-11, `GET https://models.dev/api.json` (the download `pnpm catalogue:update`
+  makes; the committed `resources/catalogue.json.gz` is its output for the mapped providers).
+- **Evidence:** the body is a map of provider id → `{ id, name, models }`; `models` maps model id →
+  `{ id, name, description?, family?, type?, reasoning, reasoning_options?, tool_call,
+structured_output?, knowledge?, release_date, modalities: { input, output }, open_weights,
+limit: { context, output, input? }, status?, cost? }`. `cost` holds `input`, `output`,
+  `cache_read`, `cache_write`, `input_audio`, `output_audio`, `reasoning`, `tiers` (each with
+  `tier: { type: 'context', size }`) and `context_over_200k`, in USD per 1M tokens.
+  `reasoning_options` entries are `{ type: 'toggle' }`, `{ type: 'effort', values }` or
+  `{ type: 'budget_tokens', min, max }`. `status` is `deprecated`, `beta` or `alpha`. `type`
+  includes `chat`, `embedding`, `image`, `video`, `realtime`, `reranking`, `transcription`,
+  `speech`. There is no `ollama` provider (only `ollama-cloud`), so Ollama models use local-server
+  data only, as §5.3's brand map allows.
+- **Result:** confirmed, with the additions above. Package A's schema
+  (`src/core/catalogue/models-dev.ts`) follows it; `snapshot.test.ts` parses the committed file.
+
+### `m2-verify` items 2–8 (package D, provider-net)
+
+| #   | Marker                                                                  | Document, line                           | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Result                                                                    |
+| --- | ----------------------------------------------------------------------- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 2   | each `@ai-sdk/*` factory accepts and calls a custom `fetch`             | breakdown §5.4 item 2                    | `src/core/provider-net/sdk.ts` passes the funnel's `fetch` to all nine factories; `one-shot.test.ts` ("keeps the key in the auth header only") and `sdk.test.ts` (AC 9 rows) see every call of Anthropic, OpenAI, Google, xAI, Mistral, DeepSeek, OpenRouter, Ollama and custom arrive at the fake server with the key the funnel injected, which no factory holds (`PLACEHOLDER_KEY`). The egress guard would fail any call that bypassed it.                                                                          | Verified (package)                                                        |
+| 3   | `providerOptions` keys per family                                       | L04 §5.6 (table and the paragraph below) | `sdk.test.ts` "L04 AC 9 (payload half)": the request body of each family carries the exact native parameter: `output_config.effort` + `thinking` (Anthropic effort), `thinking.budget_tokens`, `reasoning.effort` (OpenAI and xAI, Responses API), `generationConfig.thinkingConfig.thinkingLevel` / `thinkingBudget`, `thinking.type` (DeepSeek), `reasoning.effort` (OpenRouter), `think` (Ollama passthrough), `reasoning_effort` (custom via `openaiCompatible.reasoningEffort`). L04 §5.6 now lists the fragments. | Verified (package); vendor acceptance open (smoke)                        |
+| 4   | list endpoints, auth headers and shapes per brand; OpenRouter key probe | L04 §5.5 line 510                        | `listing.test.ts`: Anthropic `GET /v1/models` with `x-api-key` + `anthropic-version: 2023-06-01`, paged by `after_id`; Google `GET /v1beta/models` with `x-goog-api-key` (never `?key=`); OpenAI, xAI, Mistral `GET {base}/models` (`/v1/models`), DeepSeek `GET /models`, with `Authorization: Bearer`; OpenRouter probe `GET /api/v1/key` with the key, public list without. Shapes are the Zod schemas of `listing-schemas.ts`.                                                                                      | Shapes as documented by the vendors; live check open (smoke)              |
+| 5   | error bodies for `auth_failed` / `billing` / rate limits; header names  | L04 §5.10 line 751, §6                   | `error-map.ts` markers (`insufficient_quota`, `credit balance is too low`, `insufficient credits`, `insufficient_balance`, `context_length_exceeded`, `prompt is too long`, …) and `retry-hints.ts` (`retry-after-ms`, `retry-after`, `anthropic-ratelimit-*-reset`, `x-ratelimit-reset-requests/tokens`); `error-map.test.ts`, `retry.test.ts`. The SDK packages surface status, headers and body unchanged (`APICallError`), so the mapping applies to SDK calls too (`sdk-errors.ts`).                               | Implemented from vendor docs; live check open (smoke)                     |
+| 6   | OpenRouter `usage.cost`; `/api/v1/key` fields                           | L04 line 760; L21 §5.3 step 4a           | `@openrouter/ai-sdk-provider` 3.1.0 parses `usage.cost` into `providerMetadata.openrouter.usage.cost` (dist `index.js` OpenRouterProviderMetadataSchema); provider-net requests usage accounting (`usage: { include: true }`) and stores it as `providerCostMicro` (`one-shot.test.ts`, L21 AC 5). `/api/v1/key` read as `data.limit` (nullable), `data.usage`, `data.limit_reset` (nullable) (`local.test.ts`).                                                                                                        | `usage.cost` verified (package); `/key` fields live check open (smoke)    |
+| 7   | Ollama and LM Studio endpoints; Ollama OpenAI-compatible `think`        | L04 §5.7 line 568                        | `local.test.ts`, `listing.test.ts`: `/api/version`, `/api/tags`, `POST /api/show` (`capabilities`, `model_info.<arch>.context_length`), `POST /api/pull` NDJSON (`status`, `total`, `completed`, `error`), LM Studio `/api/v0/models` (`type`, `state`, `max_context_length`). `@ai-sdk/openai-compatible` passes unknown `providerOptions.ollama` keys into the body (dist `getArgs`), so `think` reaches Ollama's `/v1/chat/completions`; whether Ollama honours it there cannot be checked offline.                  | Adapter decided provisionally (L04 §5.7); `think` live check open (smoke) |
+| 8   | cache writes by TTL                                                     | L21 §5.2 line 262                        | `@ai-sdk/anthropic` 4.0.119 puts the raw `usage` (with `cache_creation.ephemeral_5m_input_tokens` / `ephemeral_1h_input_tokens`) in `providerMetadata.anthropic.usage`; `usage-map.ts` splits `cacheWriteTokens` by it, unknown TTL → 5m (`one-shot.test.ts` "splits Anthropic cache writes by TTL").                                                                                                                                                                                                                   | Verified (package)                                                        |
+
+### `m2-verify` item 3, detail of the unit half (package A): `providerOptions` keys per family under AI SDK 7
+
+- **Document:** L04 §5.6, line 541.
+- **Checked:** 2026-12-11, against the type declarations and option schemas of the pinned packages
+  (`node_modules/<package>/dist/index.d.ts` and the provider-options schema in each package's
+  source map): `@ai-sdk/anthropic` 4.0.119, `@ai-sdk/openai` 4.0.133, `@ai-sdk/google` 4.0.138,
+  `@ai-sdk/xai` 5.0.61, `@ai-sdk/deepseek` 3.0.97, `@ai-sdk/mistral` 4.0.98,
+  `@ai-sdk/openai-compatible` 3.0.104, `@openrouter/ai-sdk-provider` 3.1.0.
+- **Evidence:** Anthropic `{ anthropic: { effort: 'low'|'medium'|'high'|'xhigh'|'max', thinking:
+{ type: 'adaptive' | 'enabled', budgetTokens } | { type: 'disabled' } } }`; OpenAI
+  `{ openai: { reasoningEffort } }` (`none`…`max`); Google `{ google: { thinkingConfig: {
+thinkingLevel } } }` (Gemini 3) or `thinkingBudget` (2.5); xAI `{ xai: { reasoningEffort } }`;
+  DeepSeek `{ deepseek: { thinking: { type }, reasoningEffort } }` (`low`, `high`, `max`); Mistral
+  `{ mistral: { reasoningEffort } }`; OpenRouter `{ openrouter: { reasoning: { effort } |
+{ enabled } } }`; OpenAI-compatible `{ openaiCompatible: { reasoningEffort } }`, and unknown keys
+  under the provider's own name pass into the body (how Ollama's `think` would travel; whether the
+  endpoint honours it is item 7, package D).
+- **Result:** confirmed for the unit half: `src/core/catalogue/families.ts` builds these payloads
+  and `effort.test.ts` (L04 AC 9) asserts each family and level. The integration half (the fake
+  provider sees the same body) is row 3 of the table above.
+
+### Not a numbered item: bundled plan list (`resources/plans.json`, L04 §2.8)
+
+- **Checked:** 2026-12-11, claude.com/pricing: Claude Pro $20/month, Claude Max $100/month, Claude
+  Ultra $200/month (monthly billing, US list price).
+- **Result:** those three are in the file with `effectiveFrom` 2026-12-11. ChatGPT, Copilot and
+  SuperGrok list prices could not be checked from this environment, so they are left out (L04 §2.8
+  as edited: no guessed price).

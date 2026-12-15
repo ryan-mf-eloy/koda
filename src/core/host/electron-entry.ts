@@ -1,0 +1,63 @@
+/**
+ * Core entry inside an Electron `utilityProcess` (L01 §3.1, §3.6). Boots the Core with the
+ * bridge-backed ports, and hands every `parentPort` message to the host channel
+ * (`bridge-channel.ts`), which owns the protocol. Never imports `electron`: `parentPort` is typed
+ * structurally. Shutdown is explicit because a utility process does not exit when its event loop
+ * drains (ADR 0002).
+ */
+import {
+  bridgeKeyWrapper,
+  createPortServer,
+  openCore,
+  type Core,
+  type SupportedMessagePort,
+} from '../api';
+import { EXIT_CODES, asKodaError, exitCodeFor, realClock } from '../kernel';
+import { createHostChannel, SELF_DRAIN_DEADLINE_MS } from './bridge-channel';
+import { productionPorts } from './runtime';
+
+interface ParentMessageEvent {
+  data: unknown;
+  ports: SupportedMessagePort[];
+}
+
+interface ParentPort {
+  on(event: 'message', listener: (event: ParentMessageEvent) => void): void;
+  postMessage(message: unknown): void;
+}
+
+const parentPort = (process as unknown as { parentPort?: ParentPort }).parentPort;
+if (!parentPort) {
+  process.stderr.write('electron-entry must run in an Electron utilityProcess\n');
+  process.exit(EXIT_CODES.usage);
+}
+
+const started = realClock.now();
+const channel = createHostChannel({
+  clock: realClock,
+  post: (message) => parentPort?.postMessage(message),
+  exit: (code) => process.exit(code),
+});
+parentPort.on('message', (event) => channel.handle(event.data, event.ports));
+
+let core: Core | undefined;
+try {
+  const { config, ports } = productionPorts(process.argv.slice(2));
+  core = openCore(config, {
+    ...ports,
+    hostBridge: channel.bridge,
+    keyWrapper: bridgeKeyWrapper(channel.bridge),
+    host: channel.host,
+    bootProgress: (progress) => channel.bootProgress(progress),
+  });
+} catch (error) {
+  const koda = asKodaError(error);
+  process.stderr.write(`core boot failed: ${koda.code} ${koda.detail ?? ''}\n`);
+  channel.fatal(koda, exitCodeFor(koda));
+}
+
+if (core) {
+  channel.ready(core, createPortServer(core), realClock.now() - started);
+  process.on('SIGTERM', () => void channel.stop('signal', SELF_DRAIN_DEADLINE_MS));
+  process.on('SIGINT', () => void channel.stop('signal', SELF_DRAIN_DEADLINE_MS));
+}

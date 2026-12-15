@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { Agent } from '@/domain';
-import { services, useResource } from '@/services';
+import { useAgentViews } from '@/services';
 
 /** All agents, indexed by id and by lower-case name (reviewers are listed by name). */
 export function useAgents(): {
@@ -8,7 +8,7 @@ export function useAgents(): {
   byName: Map<string, Agent>;
   list: Agent[];
 } {
-  const agents = useResource(() => services.agents.list(), []);
+  const agents = useAgentViews();
   return useMemo(() => {
     const list = agents.data ?? [];
     return {

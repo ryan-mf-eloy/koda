@@ -17,6 +17,9 @@ export function useLiveStatus(): { mood: AgentMood; line?: string; live: boolean
   const entry = useAgentLiveStore((state) => (active ? state.live[active.id] : undefined));
   if (!active) return { mood: 'idle', live: false };
   const { mood, activity } = resolveAgentLive(active, entry);
+  const run = chat?.run?.state;
+  if (run === 'paused' || run === 'held' || run === 'interrupted')
+    return { mood, line: t(`status.${run}`), live: false };
   if (phase === 'thinking')
     return { mood, line: t('status.thinking', { name: active.name }), live: true };
   if (phase === 'working') return { mood, line: activity ?? t('status.working'), live: true };

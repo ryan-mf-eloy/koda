@@ -2,6 +2,8 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import type { Components } from 'react-markdown';
 import { cn } from '@/shared/lib/cn';
 import { CodeBlock } from '../code/CodeBlock';
+import { RemoteImage } from '../media/RemoteImage';
+import { remoteOf } from '../media/remote-images';
 import { TaskCheck } from './TaskCheck';
 
 function textOf(node: ReactNode): string {
@@ -25,7 +27,32 @@ function Pre({ children }: { children?: ReactNode }) {
   );
 }
 
+/**
+ * A markdown image (L03 §5.10): only `data:`, `blob:` and `koda-blob:` sources load by themselves.
+ * A remote image is the click-to-load placeholder; any other source (a `file:` path, a script
+ * scheme) loads nothing and shows its alt text.
+ */
+function MarkdownImage({ src, alt }: { src?: string | undefined; alt?: string | undefined }) {
+  if (src && /^(data:image\/|blob:|koda-blob:)/i.test(src)) {
+    return <img src={src} alt={alt ?? ''} className="my-2 max-w-full rounded-lg" />;
+  }
+  const remote = remoteOf(src);
+  if (remote) {
+    return (
+      <RemoteImage
+        remote={remote}
+        alt={alt}
+        className="my-2 block min-h-24 w-full max-w-md overflow-hidden rounded-lg"
+      />
+    );
+  }
+  return alt ? <span className="text-fg-muted">{alt}</span> : null;
+}
+
 export const markdownComponents: Components = {
+  img: ({ src, alt }) => (
+    <MarkdownImage src={typeof src === 'string' ? src : undefined} alt={alt} />
+  ),
   h1: ({ children }) => (
     <h1 className="mt-5 mb-2 text-xl font-semibold tracking-tight">{children}</h1>
   ),

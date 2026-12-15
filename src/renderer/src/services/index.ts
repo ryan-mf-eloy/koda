@@ -1,8 +1,179 @@
-import { mockServices } from './mock';
+import { getDataLayer } from './data/runtime';
+import { legacyServices } from './legacy/adapters';
+import { KODA_TARGET } from './target';
+import { deferredClient } from './transport/lazy';
 import type { KodaServices } from './types';
 
-export type { AgentActivityScript, KodaServices } from './types';
+export type { KodaServices } from './types';
 export { useResource, type Resource } from './use-resource';
+export { coreClient } from './transport';
+export { useCoreInfo, type CoreInfoState } from './use-core-info';
 
-/** The active data layer. Features import this, never src/mocks directly. */
-export const services: KodaServices = mockServices;
+// The data layer of L30 (§3): the only way new code reaches the Core.
+export {
+  BANNER_DELAY_MS,
+  DataLayerProvider,
+  SAVED_MS,
+  newCommandKey,
+  prefetch,
+  runCommand,
+  seedCache,
+  useCommand,
+  useConnection,
+  useDataLayer,
+  usePagedQuery,
+  useQuery,
+  useReconnectingBanner,
+  useStream,
+  type CommandUiState,
+  type PagedQueryResult,
+  type QueryResult,
+  type UseQueryOptions,
+} from './data/hooks';
+export type { CacheView, CommandState, OptimisticPatch, RunCommandOptions } from './data/commands';
+export type { ConnectionState, ConnectionView } from './data/connection';
+export type { QueryStatus } from './data/entry';
+export { DATA_LAYER_KEYS, setCommandFeedback, type CommandFeedback } from './data/feedback';
+export { getDataLayer } from './data/runtime';
+export { itemFrame, type FrameHandler, type StreamFrame } from './data/streams';
+export type { CommandPath, InputOf, OutputOf, QueryPath, StreamPath } from './procedures';
+export { KODA_TARGET, type KodaTarget } from './target';
+export { isLegacyUnavailable, legacyServices } from './legacy/adapters';
+export { isUnavailable } from './legacy/unavailable';
+export {
+  importLegacySettings,
+  LEGACY_KEYS,
+  type LegacyImportOutcome,
+} from './legacy/local-storage';
+export { coreEntityId, legacyEntityId, legacyRoute } from './legacy/fixture-ids';
+// The fuzzy scorer the Core ranks `search.query` with (L25 §5.1, §9), so local results agree.
+export {
+  fuzzyMatch,
+  splitByRanges,
+  wordPrefixMatch,
+  type MatchRange,
+  type TextSegment,
+} from '@koda/contracts/lib/fuzzy';
+export { migrateSidebarV1, type SidebarV1, type SidebarV2 } from './legacy/sidebar-v1';
+export { readQuery } from './data/read';
+export { defaultSidebarLayout } from './sidebar-layout';
+export { errorCode, isValidationError } from './errors';
+export { allowRemoteImageOnce } from './media';
+// Contract shapes the agents screens pass to commands (type-only: nothing enters the bundle).
+export type {
+  Agent as CoreAgent,
+  AgentDraft as CoreAgentDraft,
+  AgentTemplate as CoreTemplate,
+} from '@koda/contracts/entities/agent';
+// Agents, conversations and the profile as the screens' views (L30 §5.3, §5.9 rows 7, 8, 10).
+export {
+  agentQueryInput,
+  loadAgentView,
+  loadAgentViews,
+  useAgentView,
+  useAgentViews,
+} from './agents';
+export {
+  agentPatch,
+  coreProviderId,
+  toAgentView,
+  toCoreForm,
+  toTemplateView,
+  type AgentView,
+  type FormLike,
+  type Translate,
+} from './views/agents';
+export {
+  AGENT_EXTRAS_SERVED,
+  agentExtras,
+  resetAgentExtras,
+  setAgentExtras,
+  useAgentExtrasStore,
+  type AgentExtras,
+} from './views/agent-extras';
+export {
+  CONVERSATIONS_INPUT,
+  loadConversationView,
+  loadConversationViews,
+  toConversationView,
+  useConversationViews,
+} from './conversations';
+export { loadProfile, useProfile } from './profile';
+// M3 view mappers (L30 §5.3): chat transcript, tool rows, approvals, status and live facts.
+export {
+  applySessionItem,
+  chatPhase,
+  emptyTranscript,
+  headRun,
+  hiddenInputs,
+  queuedRuns,
+  toMessageView,
+  toSlashCommandView,
+  type ChatPhase as TranscriptPhase,
+  type Transcript,
+} from './views/chat';
+export { activityLine, toolCallView } from './views/tools';
+export { reasonKey, toApprovalCard, type ApprovalCardView } from './views/approvals';
+export {
+  applyStatusItem,
+  toAgentLiveView,
+  toLegacyStatus,
+  type AgentLiveView,
+} from './views/status';
+export type {
+  AgentLiveItem,
+  StatusSnapshotEntity,
+  StatusWatchItem,
+} from '@koda/contracts/entities/status';
+export type { SessionStreamItem } from '@koda/contracts/entities/session-events';
+export type { MessageEntity } from '@koda/contracts/entities/message';
+export type { RunView } from '@koda/contracts/entities/session';
+export type { Approval, ApprovalAnswer } from '@koda/contracts/entities/approval';
+export type { InboxItem as CoreInboxItem } from '@koda/contracts/entities/inbox';
+
+/**
+ * The legacy read methods (L30 §5.3). Features import this, never src/mocks directly. Per target:
+ * the web build serves the fixtures (chat and the status snapshot through the mock Core), and the
+ * desktop and PWA serve none: every method of a screen not yet on the Core rejects "Coming soon"
+ * (`isLegacyUnavailable`), so no number on a real build is made up (AGENTS.md rule 12).
+ */
+export const services: KodaServices = legacyServices(
+  KODA_TARGET,
+  deferredClient(() => getDataLayer().transport.client),
+);
+// Providers and models (L30 §5.3 row "providers", §5.9 row 18; L04).
+export {
+  allModels,
+  loadModelDefaults,
+  loadModelViews,
+  loadProviderViews,
+  toModelView,
+  toProviderView,
+  useCatalogue,
+  useModelDefaults,
+  useModelUsage,
+  useModelViews,
+  useProviderViews,
+  type ModelUsageView,
+} from './providers';
+export * as providerCommands from './provider-commands';
+export type { ConnectionTest, ProviderRole } from './provider-commands';
+export { submitProviderKey, type SecretFormId } from './secure-form';
+export { coreModelId, legacyModelId } from './legacy/fixture-ids';
+export { roundEffort } from './effort';
+// The brand table (zod-free, L04 §5.1): names, seeded order, subscription rules, local probes.
+export {
+  BRANDS,
+  LOCAL_DISCOVERY_TARGETS,
+  SEEDED_BRANDS,
+  supportsSubscription,
+} from '@koda/contracts/providers/brands';
+export {
+  addEndpoint,
+  connectLocal,
+  connectWithKey,
+  uniqueLabel,
+  type ConnectOutcome,
+} from './provider-connect';
+export { REVEAL_MS, REVEAL_OFFERED, revealCredentialKey } from './secret-reveal';
+export { ON_MOCK_CORE } from './demo';

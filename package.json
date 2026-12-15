@@ -13,27 +13,52 @@
   "scripts": {
     "dev": "electron-vite dev",
     "dev:web": "vite --config vite.web.config.ts",
+    "dev:core": "electron-vite build --mode development && node scripts/dev-core.mjs",
+    "core:info": "electron-vite build && node out/main/core-cli.js",
     "build": "electron-vite build",
     "build:web": "vite build --config vite.web.config.ts",
     "preview:web": "vite preview --config vite.web.config.ts --port 4173 --strictPort",
-    "package": "electron-vite build && electron-builder",
-    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "package": "electron-vite build && node --experimental-strip-types scripts/release-bundle.ts && electron-builder",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && tsc --noEmit -p tsconfig.core.json",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "vitest run --project web --project node",
+    "test:contract": "vitest run --project contract",
+    "test:contract:real": "electron-vite build --mode test && vite build --config vite.web.config.ts && vitest run --project contract-real",
+    "contract:top-commands": "node --experimental-strip-types scripts/contract-top-commands.ts",
+    "test:watch": "vitest --project web --project node",
+    "test:smoke": "vitest run --project smoke --passWithNoTests",
+    "catalogue:update": "node --experimental-strip-types scripts/catalogue.ts",
     "e2e": "playwright test --trace off --project=e2e",
+    "e2e:electron": "electron-vite build --mode test && playwright test -c playwright.electron.config.ts",
     "screenshots": "playwright test --trace off --project=screenshots",
     "check": "pnpm typecheck && pnpm lint && pnpm test"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "4.0.119",
+    "@ai-sdk/deepseek": "3.0.97",
+    "@ai-sdk/google": "4.0.138",
+    "@ai-sdk/mistral": "4.0.98",
+    "@ai-sdk/openai": "4.0.133",
+    "@ai-sdk/openai-compatible": "3.0.104",
+    "@ai-sdk/xai": "5.0.61",
+    "@anthropic-ai/sandbox-runtime": "0.0.83",
     "@fontsource-variable/inter": "^5.3.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@lobehub/icons-static-svg": "^1.107.0",
+    "@openrouter/ai-sdk-provider": "3.1.0",
+    "@orpc/client": "^1.17.3",
+    "@orpc/contract": "^1.17.3",
+    "@orpc/server": "^1.17.3",
+    "@vscode/ripgrep": "1.18.0",
+    "ai": "7.1.4",
+    "better-sqlite3": "^13.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
+    "drizzle-orm": "^0.45.4",
+    "gpt-tokenizer": "4.1.2",
     "i18next": "^27.2.11",
     "lucide-react": "^1.89.0",
     "motion": "^15.0.2",
@@ -47,6 +72,10 @@
     "shiki": "^4.6.1",
     "simple-icons": "^16.40.0",
     "tailwind-merge": "^3.7.3",
+    "turndown": "7.2.5",
+    "ulid": "^3.0.2",
+    "ws": "^8.23.2",
+    "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
@@ -57,9 +86,12 @@
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.14",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "@types/turndown": "5.0.6",
+    "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
@@ -85,6 +117,9 @@
       "electron",
       "esbuild",
       "electron-winstaller"
+    ],
+    "ignoredBuiltDependencies": [
+      "better-sqlite3"
     ]
   },
   "build": {
@@ -93,8 +128,18 @@
     "directories": {
       "output": "release"
     },
+    "beforePack": "./scripts/before-pack.mjs",
     "files": [
       "out/**"
+    ],
+    "extraResources": [
+      {
+        "from": "resources",
+        "to": "resources",
+        "filter": [
+          "**/*"
+        ]
+      }
     ],
     "mac": {
       "target": [
@@ -106,6 +151,10 @@
       "target": [
         "nsis"
       ]
-    }
+    },
+    "asarUnpack": [
+      "node_modules/better-sqlite3/prebuilds/**",
+      "node_modules/@vscode/ripgrep-*/bin/**"
+    ]
   }
 }

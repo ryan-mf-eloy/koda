@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { AgentAvatar } from '@/design-system/mascots';
 import { StatusGlyph } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { loadAgentView, services, useResource } from '@/services';
 import { BlockCard } from '../BlockCard';
 import { useBlocksT } from '../use-blocks-t';
 import { EntitySkeleton, EntityUnavailable } from './EntityState';
@@ -17,9 +17,7 @@ export function TaskCard({ taskId }: TaskCardProps) {
   const { t } = useBlocksT();
   const resource = useResource(async () => {
     const task = await services.tasks.get(taskId);
-    const agent = task?.assigneeAgentId
-      ? await services.agents.get(task.assigneeAgentId)
-      : undefined;
+    const agent = task?.assigneeAgentId ? await loadAgentView(task.assigneeAgentId) : undefined;
     return task ? { task, agent } : undefined;
   }, [taskId]);
 

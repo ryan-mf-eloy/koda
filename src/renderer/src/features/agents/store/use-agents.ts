@@ -1,25 +1,35 @@
-import { useMemo } from 'react';
-import type { Agent } from '@/domain';
-import { services, useResource, type Resource } from '@/services';
-import { mergeAgents, useAgentsStore } from './agents-store';
+import { useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { MessageRef } from '@/domain';
+import { useAgentView, useAgentViews, type AgentView, type Resource } from '@/services';
 
-/** All agents (served + local changes). */
-export function useAgentList(): Resource<Agent[]> {
-  const resource = useResource(() => services.agents.list(), []);
-  const created = useAgentsStore((state) => state.created);
-  const saved = useAgentsStore((state) => state.saved);
-  const removed = useAgentsStore((state) => state.removed);
-  return useMemo(() => {
-    if (resource.status !== 'ready') return resource;
-    return { ...resource, data: mergeAgents(resource.data, { created, saved, removed }) };
-  }, [resource, created, saved, removed]);
+/**
+ * Text for a Core message key (L00 §4.5) the agent rows carry (`activity`, activity summaries):
+ * `<namespace>.<key>` of a loaded namespace, else the key in `common`; unknown keys show nothing.
+ */
+export function useMessageText(): (ref: MessageRef) => string {
+  const { t, i18n } = useTranslation();
+  return useCallback(
+    (ref: MessageRef) => {
+      const params = { ...(ref.params ?? {}) } as Record<string, unknown>;
+      const dot = ref.key.indexOf('.');
+      if (dot > 0) {
+        const ns = ref.key.slice(0, dot);
+        const key = ref.key.slice(dot + 1);
+        if (i18n.exists(key, { ns })) return t(key, { ...params, ns });
+      }
+      return i18n.exists(ref.key, { ns: 'common' }) ? t(ref.key, { ...params, ns: 'common' }) : '';
+    },
+    [t, i18n],
+  );
 }
 
-/** One agent by id; `data` is undefined when it does not exist. */
-export function useAgent(id: string): Resource<Agent | undefined> {
-  const list = useAgentList();
-  return useMemo(() => {
-    if (list.status !== 'ready') return list;
-    return { ...list, data: list.data.find((agent) => agent.id === id) };
-  }, [list, id]);
+/** Every agent (`agents.list`, L10), as the screens' view. */
+export function useAgentList(): Resource<AgentView[]> {
+  return useAgentViews(useMessageText());
+}
+
+/** One agent by id (`agents.get`); `data` is undefined when it does not exist. */
+export function useAgent(id: string): ReturnType<typeof useAgentView> {
+  return useAgentView(id, useMessageText());
 }

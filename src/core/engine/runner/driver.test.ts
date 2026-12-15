@@ -1,0 +1,736 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { RuntimeTurn, NativeRuntime, NativeStepEvent } from '../../runtimes';
+import type { AssembledTurn } from '../../context';
+import type { ToolCallOutcome, ToolCallRequest } from '../../tools';
+import { KodaError } from '../../kernel';
+import { migratedTestDb } from '../../db/testing';
+import { engineHarness, type EngineHarness } from '../runs/testing';
+import { createRunDriver } from './driver';
+import type { LimitVerdict, RunnerPorts } from './ports';
+
+/**
+ * The run driver over S's real engine core (temp database, fake clock) with every other package
+ * faked: a scripted native runtime, an assembler, a tool step, A's limits, budgets and approvals.
+ */
+
+type Turn =
+  | {
+      text?: string[];
+      calls?: { name: string; args: unknown }[];
+      usage?: boolean;
+      /** The stop reason of `turn.completed` (default `end`). */
+      stop?: 'end' | 'max-steps' | 'refusal' | 'error';
+    }
+  | { hold: true; text?: string[]; cutRow?: string }
+  | { error: KodaError; failed?: { usageEventId: string | null; resetAt: number | null } };
+
+const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+async function until(cond: () => boolean, label = 'condition') {
+  for (let i = 0; i < 500; i += 1) {
+    if (cond()) return;
+    await tick();
+  }
+  throw new Error(`timed out waiting for ${label}`);
+}
+
+const useId = (n: number) => `use_${String(n).padStart(26, '0')}`;
+
+function scriptedRuntime(turns: Turn[]) {
+  const seen: RuntimeTurn[] = [];
+  let n = 0;
+  const flight = { now: 0, max: 0 };
+  async function* step(input: RuntimeTurn): AsyncGenerator<NativeStepEvent> {
+    flight.now += 1;
+    flight.max = Math.max(flight.max, flight.now);
+    try {
+      yield* play(input);
+    } finally {
+      flight.now -= 1;
+    }
+  }
+  async function* play(input: RuntimeTurn): AsyncGenerator<NativeStepEvent> {
+    seen.push(input);
+    const turn = turns[n] ?? { text: ['(no script)'] };
+    n += 1;
+    yield { type: 'turn.started', turnId: input.stepId, model: input.model.slug, effort: null };
+    if ('error' in turn) {
+      if (turn.failed) yield { type: 'call.failed', ...turn.failed };
+      throw turn.error;
+    }
+    for (const text of turn.text ?? []) {
+      yield { type: 'text.delta', blockId: 'b', text };
+    }
+    if ('hold' in turn) {
+      await new Promise<void>((resolve) => {
+        if (input.signal.aborted) resolve();
+        input.signal.addEventListener('abort', () => resolve());
+      });
+      // provider-net's aborted row, linked from the cut step (adv-m3 renderer #17).
+      if (turn.cutRow) yield { type: 'call.failed', usageEventId: turn.cutRow, resetAt: null };
+      yield { type: 'turn.completed', turnId: input.stepId, stopReason: 'interrupted' };
+      return;
+    }
+    for (const [i, call] of (turn.calls ?? []).entries()) {
+      yield {
+        type: 'tool.requested',
+        callId: `call_${n}_${i}`,
+        tool: call.name,
+        input: call.args,
+        riskClasses: [],
+      };
+    }
+    yield {
+      type: 'usage.recorded',
+      usageEventId: turn.usage === false ? null : useId(n),
+      usage: turn.usage === false ? null : { inputTokens: 10, outputTokens: 2 },
+    };
+    yield { type: 'turn.completed', turnId: input.stepId, stopReason: turn.stop ?? 'end' };
+  }
+  const runtime: NativeRuntime = {
+    kind: 'native',
+    capabilities: () => {
+      throw new Error('unused');
+    },
+    step,
+    turn: () => {
+      throw new Error('unused');
+    },
+    interrupt: () => undefined,
+    steer: () => 'injected',
+    compact: () => 'unsupported',
+    oneShot: () => Promise.reject(new Error('unused')),
+    dispose: () => undefined,
+  };
+  return { runtime, seen, count: () => n, maxInFlight: () => flight.max };
+}
+
+function assembled(runId: string): AssembledTurn {
+  return {
+    turnContextBlobId: `blb_${'0'.repeat(64)}`,
+    estimateTokens: 100,
+    turnContext: {
+      runId: runId as `run_${string}`,
+      blobId: `blb_${'0'.repeat(64)}` as `blb_${string}`,
+      sha256: '0'.repeat(64),
+      tokens: 100,
+      categories: {
+        system: 100,
+        memory: 0,
+        knowledge: 0,
+        skills: 0,
+        instructions: 0,
+        files: 0,
+        tools: 0,
+        integrations: 0,
+        messages: 0,
+        subagents: 0,
+      },
+    },
+    fresh: false,
+    request: { tools: [], messages: [], providerOptions: {}, breakpoints: 0, prefixHash: '' },
+    categories: {},
+    rawTokens: 100,
+  };
+}
+
+interface ToolGate {
+  calls: ToolCallRequest[];
+  hold: boolean;
+  release?: () => void;
+  signals: AbortSignal[];
+}
+
+let h: EngineHarness | undefined;
+let close: (() => void) | undefined;
+afterEach(() => {
+  close?.();
+  h?.close();
+  h = undefined;
+  close = undefined;
+});
+
+function setup(
+  turns: Turn[],
+  options: {
+    step?: (runId: string) => LimitVerdict;
+    /** A's verdict after each counted tool call (the consecutive-failure rule). */
+    afterTool?: (ok: boolean) => LimitVerdict;
+    budget?: () => 'ok' | 'ask' | 'hold';
+    /** The output clamp A's budgets apply to an `ok` verdict (L09 AC 44). */
+    clamp?: number;
+    holdTools?: boolean;
+    /** A's supersede answers `steerWaits` (an `outcome_unknown` approval is pending, row 16a). */
+    steerWaits?: boolean;
+    /** The agent facts throw (a failure before the driver's loop, adv-m3 engine #12). */
+    agentsThrow?: boolean;
+  } = {},
+) {
+  const t = migratedTestDb();
+  const harness = engineHarness(t);
+  h = harness;
+  const script = scriptedRuntime(turns);
+  const raised: { kind: string; runId: string }[] = [];
+  const superseded: string[] = [];
+  const inputsCancelled: string[] = [];
+  const reported: string[] = [];
+  const closedSteps: string[] = [];
+  const begun: Record<string, unknown>[] = [];
+  const continued: string[] = [];
+  const gate: ToolGate = { calls: [], hold: options.holdTools ?? false, signals: [] };
+  let budgetAsked = false;
+  const ports: RunnerPorts = {
+    runtime: script.runtime,
+    assembler: { assemble: (runId) => Promise.resolve(assembled(runId)) },
+    tools: {
+      async runStep(calls, signal) {
+        gate.calls.push(...calls);
+        gate.signals.push(signal);
+        if (gate.hold) {
+          await new Promise<void>((resolve) => {
+            gate.release = resolve;
+            signal.addEventListener('abort', () => resolve());
+          });
+        }
+        return calls.map((): ToolCallOutcome => ({
+          status: signal.aborted ? 'cancelled' : 'done',
+          modelResult: 'ok',
+          errorCode: null,
+        }));
+      },
+    },
+    limits: {
+      begin: (runId, config) => void begun.push({ runId, ...config }),
+      enterRunning: () => undefined,
+      leaveRunning: () => undefined,
+      step: (runId) => options.step?.(runId) ?? { kind: 'ok' },
+      afterToolCall: (_runId, ok) => options.afterTool?.(ok) ?? { kind: 'ok' },
+      continued: (_runId, limit) => void continued.push(limit),
+      end: () => undefined,
+    },
+    budgets: {
+      check() {
+        const verdict = options.budget?.() ?? 'ok';
+        if (verdict === 'ask' && !budgetAsked) {
+          budgetAsked = true;
+          return { kind: 'ask', details: { rows: [], external: false, global: false } };
+        }
+        if (verdict === 'hold') return { kind: 'hold' };
+        return options.clamp === undefined
+          ? { kind: 'ok' }
+          : { kind: 'ok', maxOutputTokens: options.clamp };
+      },
+    },
+    approvals: {
+      raise(input) {
+        raised.push({ kind: input.kind, runId: input.runId });
+        return { approvalId: `apr_${raised.length}` };
+      },
+      raiseEgress(input) {
+        raised.push({ kind: 'egress', runId: input.runId });
+        return { approvalId: `apr_${raised.length}` };
+      },
+      supersede(runId) {
+        superseded.push(runId);
+        return { superseded: [], steerWaits: options.steerWaits ?? false };
+      },
+      cancelInputs: (runId) => void inputsCancelled.push(runId),
+    },
+    agents: {
+      forRun: () => {
+        if (options.agentsThrow) throw new KodaError('agent.not_found');
+        return { maxSteps: 60, maxRunMinutes: 30, maxOutputTokens: null };
+      },
+    },
+    context: {
+      reported: (input) => void reported.push(input.runId),
+      closed: (stepId) => void closedSteps.push(stepId),
+    },
+    killSwitch: { isEngaged: () => false },
+    commits: { onCommit: (listener) => t.bus.on('feed.appended', listener) },
+  };
+  const driver = createRunDriver({
+    ctx: harness.ctx,
+    transitions: harness.core.transitions,
+    writer: harness.core.writer,
+    ports,
+  });
+  harness.core.attachDriver(driver);
+  close = () => driver.close();
+  const { agentId, conversationId } = harness.addAgent('Rune');
+  const messages = (runId: string) =>
+    harness.db.conn
+      .prepare(
+        "select id, status, text from messages where run_id = ? and author_kind = 'agent' order by ord",
+      )
+      .all(runId) as { id: string; status: string; text: string }[];
+  /** `message.completed` statuses of the run's agent messages, in order (steered → complete). */
+  const completions = (runId: string) =>
+    (
+      harness.db.conn
+        .prepare(
+          "select payload from session_events where run_id = ? and type = 'message.completed' order by seq",
+        )
+        .pluck()
+        .all(runId) as string[]
+    ).map((p) => (JSON.parse(p) as { status: string }).status);
+  return {
+    completions,
+    h: harness,
+    driver,
+    script,
+    raised,
+    superseded,
+    inputsCancelled,
+    reported,
+    closedSteps,
+    begun,
+    continued,
+    gate,
+    agentId,
+    conversationId,
+    messages,
+  };
+}
+
+describe('run driver (L06 §5 with L05 §5.2)', () => {
+  it('drives a text reply to `completed`: one model step row, the ledger row on it', async () => {
+    const s = setup([{ text: ['Hello ', 'there'] }]);
+    const sent = s.h.send(s.conversationId, 'hi');
+    await s.driver.start(sent.runId);
+    expect(s.h.run(sent.runId)).toMatchObject({ status: 'completed', error_code: null });
+    expect(s.messages(sent.runId)).toEqual([
+      expect.objectContaining({ status: 'complete', text: 'Hello there' }),
+    ]);
+    const steps = s.h.db.conn
+      .prepare('select kind, status, usage_event_id from steps where run_id = ?')
+      .all(sent.runId);
+    expect(steps).toEqual([{ kind: 'model', status: 'done', usage_event_id: useId(1) }]);
+    expect(s.reported).toEqual([sent.runId]);
+    // adv-m3 renderer #32: the closed step's noted text is freed.
+    expect(s.closedSteps).toEqual([s.script.seen[0]?.stepId]);
+    expect(s.script.seen[0]?.purpose).toBe('chat');
+    expect(s.script.seen[0]?.idempotencyKey).toMatch(new RegExp(`^${sent.runId}:stp_`));
+  });
+
+  it('runs the tool calls of a step through the pipeline, then the next step', async () => {
+    const s = setup([{ calls: [{ name: 'read_file', args: { path: 'a' } }] }, { text: ['done'] }]);
+    const sent = s.h.send(s.conversationId, 'read a');
+    await s.driver.start(sent.runId);
+    expect(s.gate.calls).toEqual([
+      expect.objectContaining({ toolName: 'read_file', args: { path: 'a' }, runId: sent.runId }),
+    ]);
+    expect(s.script.count()).toBe(2);
+    expect(s.h.status(sent.runId)).toBe('completed');
+  });
+
+  it('L06 AC 6: a steer during text streaming cuts the stream, completes the message `steered` and continues the same run in a new message', async () => {
+    const s = setup([{ hold: true, text: ['partial'] }, { text: ['after steer'] }]);
+    const sent = s.h.send(s.conversationId, 'write a story');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.messages(sent.runId).length === 1 && s.script.count() === 1, 'stream');
+    const steer = s.h.send(s.conversationId, 'make it short', 'local-desktop', {
+      delivery: 'steer',
+    });
+    expect(steer.disposition).toBe('steered');
+    expect(steer.runId).toBe(sent.runId);
+    await done;
+    const msgs = s.messages(sent.runId);
+    expect(s.completions(sent.runId)).toEqual(['steered', 'complete']);
+    expect(msgs[0]?.text).toBe('partial');
+    expect(msgs[1]?.text).toBe('after steer');
+    expect(s.h.status(sent.runId)).toBe('completed');
+  });
+
+  it('L06 AC 7: a steer while the run waits on an approval supersedes it (A), the run goes on', async () => {
+    const s = setup([{ calls: [{ name: 'write_file', args: { path: 'a' } }] }, { text: ['ok'] }], {
+      holdTools: true,
+    });
+    const sent = s.h.send(s.conversationId, 'write a');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.gate.calls.length === 1, 'tool call');
+    s.h.core.transitions.apply(sent.runId, 'approval_requested', 'system');
+    expect(s.h.status(sent.runId)).toBe('waiting_approval');
+    s.h.send(s.conversationId, 'never mind', 'local-desktop', { delivery: 'steer' });
+    expect(s.superseded).toEqual([sent.runId]);
+    s.gate.release?.();
+    await done;
+    expect(s.completions(sent.runId)).toEqual(['steered', 'complete']);
+  });
+
+  it('L06 AC 8: pause during a tool step lets it finish, then the run is `paused`; resume puts it back at the head', async () => {
+    const s = setup(
+      [{ calls: [{ name: 'shell', args: { command: 'sleep 1' } }] }, { text: ['x'] }],
+      {
+        holdTools: true,
+      },
+    );
+    const sent = s.h.send(s.conversationId, 'run it');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.gate.calls.length === 1, 'tool call');
+    s.h.core.commands.pause(sent.runId, 'local-desktop');
+    expect(s.h.status(sent.runId)).toBe('running');
+    s.gate.release?.();
+    await done;
+    expect(s.h.status(sent.runId)).toBe('paused');
+    expect(s.gate.signals[0]?.aborted).toBe(false);
+    s.h.core.commands.resume(sent.runId, 'local-desktop');
+    expect(s.h.status(sent.runId)).toBe('queued');
+    s.h.core.scheduler.pass();
+    await until(() => s.h.status(sent.runId) === 'completed', 'resumed run');
+  });
+
+  it('L06 AC 9: stop cuts the tool step (its signal aborts) and leaves the run `cancelled` with partial text kept', async () => {
+    const s = setup([{ text: ['so far'], calls: [{ name: 'shell', args: { command: 'x' } }] }], {
+      holdTools: true,
+    });
+    const sent = s.h.send(s.conversationId, 'go');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.gate.calls.length === 1, 'tool call');
+    s.h.core.commands.stop({ runId: sent.runId }, 'local-desktop');
+    await done;
+    expect(s.gate.signals[0]?.aborted).toBe(true);
+    expect(s.h.run(sent.runId)).toMatchObject({
+      status: 'cancelled',
+      error_code: 'run.user_stopped',
+    });
+    expect(s.messages(sent.runId)).toEqual([
+      expect.objectContaining({ status: 'stopped', text: 'so far' }),
+    ]);
+  });
+
+  it('L06 AC 34: the step limit raises a `limit` approval; `continue` returns the run to `running`', async () => {
+    let steps = 0;
+    const s = setup([{ calls: [{ name: 'read_file', args: {} }] }, { text: ['end'] }], {
+      step: () => (++steps === 2 ? { kind: 'approval', limit: 'steps' } : { kind: 'ok' }),
+    });
+    const sent = s.h.send(s.conversationId, 'loop');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.h.status(sent.runId) === 'waiting_approval', 'limit approval');
+    expect(s.raised).toEqual([{ kind: 'limit', runId: sent.runId }]);
+    s.h.core.transitions.apply(sent.runId, 'answered', 'local-desktop');
+    await done;
+    expect(s.h.status(sent.runId)).toBe('completed');
+  });
+
+  it('L06 AC 34: `stop` on the limit approval cancels the run', async () => {
+    const s = setup([{ text: ['x'] }], { step: () => ({ kind: 'approval', limit: 'steps' }) });
+    const sent = s.h.send(s.conversationId, 'loop');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.h.status(sent.runId) === 'waiting_approval', 'limit approval');
+    s.h.core.transitions.apply(sent.runId, 'budget_stop', 'local-desktop', {
+      errorCode: 'limit.reached',
+    });
+    await done;
+    expect(s.h.status(sent.runId)).toBe('cancelled');
+    expect(s.messages(sent.runId)[0]?.status).toBe('stopped');
+  });
+
+  it('L06 AC 36: crossing the run budget asks (`budget` approval); `extend` runs the call', async () => {
+    const s = setup([{ text: ['paid'] }], { budget: () => 'ask' });
+    const sent = s.h.send(s.conversationId, 'spend');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.h.status(sent.runId) === 'waiting_approval', 'budget approval');
+    expect(s.raised).toEqual([{ kind: 'budget', runId: sent.runId }]);
+    expect(s.script.count()).toBe(0);
+    s.h.core.transitions.apply(sent.runId, 'answered', 'local-desktop');
+    await done;
+    expect(s.h.status(sent.runId)).toBe('completed');
+    expect(s.script.count()).toBe(1);
+  });
+
+  it('L09 AC 44: the output clamp lowers the call`s max output tokens and raises no approval', async () => {
+    const s = setup([{ text: ['short'] }], { clamp: 5_000 });
+    const sent = s.h.send(s.conversationId, 'hi');
+    await s.driver.start(sent.runId);
+    expect(s.h.run(sent.runId)).toMatchObject({ status: 'completed' });
+    expect(s.script.seen[0]?.model.maxOutputTokens).toBe(5_000);
+    expect(s.raised).toEqual([]);
+  });
+
+  it('L09 AC 44: a clamp above the asked cap never widens it', async () => {
+    const s = setup([{ text: ['short'] }], { clamp: 64_000 });
+    const sent = s.h.send(s.conversationId, 'hi');
+    await s.driver.start(sent.runId);
+    expect(s.script.seen[0]?.model.maxOutputTokens).toBeNull();
+  });
+
+  it('L06 AC 36: crossing the agent-day budget holds the run `budget` with no approval', async () => {
+    const s = setup([{ text: ['never'] }], { budget: () => 'hold' });
+    const sent = s.h.send(s.conversationId, 'spend');
+    await s.driver.start(sent.runId);
+    expect(s.h.run(sent.runId)).toMatchObject({ status: 'held', hold_reason: 'budget' });
+    expect(s.raised).toEqual([]);
+    expect(s.script.count()).toBe(0);
+  });
+
+  it('L06 AC 69: a usage limit with no reset holds the run `usage-limit` until a resume', async () => {
+    const s = setup([{ error: new KodaError('provider.billing') }, { text: ['back'] }]);
+    const sent = s.h.send(s.conversationId, 'hello');
+    await s.driver.start(sent.runId);
+    expect(s.h.run(sent.runId)).toMatchObject({
+      status: 'held',
+      hold_reason: 'usage-limit',
+      hold_until: null,
+    });
+    s.h.clock.advance(3_600_000);
+    s.h.core.scheduler.pass();
+    expect(s.h.status(sent.runId)).toBe('held');
+    s.h.core.commands.resume(sent.runId, 'local-desktop');
+    s.h.core.scheduler.pass();
+    await until(() => s.h.status(sent.runId) === 'completed', 'resumed run');
+  });
+
+  it('a non-retryable provider failure fails the run with its code (row 26)', async () => {
+    const s = setup([{ error: new KodaError('provider.auth_failed') }]);
+    const sent = s.h.send(s.conversationId, 'hello');
+    await s.driver.start(sent.runId);
+    expect(s.h.run(sent.runId)).toMatchObject({
+      status: 'failed',
+      error_code: 'provider.auth_failed',
+    });
+    expect(s.messages(sent.runId)[0]?.status).toBe('failed');
+    expect(
+      s.h.db.conn.prepare("select status, error_code from steps where kind = 'model'").get(),
+    ).toEqual({ status: 'failed', error_code: 'provider.auth_failed' });
+  });
+
+  it('a transient failure before any text is retried with a new attempt key (L04 §5.10)', async () => {
+    const s = setup([{ error: new KodaError('provider.overloaded') }, { text: ['fine'] }]);
+    const sent = s.h.send(s.conversationId, 'hello');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.script.count() === 1, 'first attempt');
+    await tick();
+    s.h.clock.advance(1_000);
+    await done;
+    expect(s.h.status(sent.runId)).toBe('completed');
+    expect(s.script.seen.map((t) => t.idempotencyKey.split(':')[2])).toEqual(['0', '1']);
+  });
+
+  it('the kill switch (A) cuts the call in flight; the run is `paused` and its message stopped', async () => {
+    const s = setup([{ hold: true, text: ['half'] }]);
+    const sent = s.h.send(s.conversationId, 'go');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.messages(sent.runId).length === 1 && s.script.count() === 1, 'stream');
+    s.h.core.transitions.apply(sent.runId, 'kill', 'system');
+    s.driver.abortAll('kill');
+    await done;
+    expect(s.h.status(sent.runId)).toBe('paused');
+    expect(s.messages(sent.runId)[0]?.status).toBe('stopped');
+  });
+
+  it('L06 row 32: a graceful quit interrupts the running run after cutting its call', async () => {
+    const s = setup([{ hold: true }]);
+    const sent = s.h.send(s.conversationId, 'go');
+    void s.driver.start(sent.runId);
+    await until(() => s.script.count() === 1, 'stream');
+    await s.driver.quit();
+    expect(s.h.status(sent.runId)).toBe('interrupted');
+    expect(s.driver.driving()).toEqual([]);
+  });
+
+  it('a Core closed under a running run ends the drive without throwing (no database to write)', async () => {
+    const s = setup([{ hold: true, text: ['half'] }]);
+    const sent = s.h.send(s.conversationId, 'go');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.messages(sent.runId).length === 1 && s.script.count() === 1, 'stream');
+    s.h.db.close();
+    expect(() => s.driver.close()).not.toThrow();
+    await expect(done).resolves.toBeUndefined();
+    expect(s.driver.driving()).toEqual([]);
+  });
+
+  it('adv-m3 engine #5 / row 27: a rate limit with a reset hint holds `usage-limit` until it; the pass after it runs the run', async () => {
+    const reset = 1_000_000;
+    const s = setup([
+      {
+        error: new KodaError('provider.rate_limited', { retryable: false }),
+        failed: { usageEventId: useId(9), resetAt: Date.UTC(2026, 0, 1) + reset },
+      },
+      { text: ['back'] },
+    ]);
+    const sent = s.h.send(s.conversationId, 'hello');
+    await s.driver.start(sent.runId);
+    expect(s.h.run(sent.runId)).toMatchObject({
+      status: 'held',
+      hold_reason: 'usage-limit',
+      hold_until: Date.UTC(2026, 0, 1) + reset,
+    });
+    s.h.core.scheduler.pass();
+    expect(s.h.status(sent.runId)).toBe('held');
+    s.h.clock.set(Date.UTC(2026, 0, 1) + reset);
+    s.h.core.scheduler.pass();
+    await until(() => s.h.status(sent.runId) === 'completed', 'run after the reset');
+  });
+
+  it('adv-m3 engine #5 / row 31: a locked vault holds `credentials`, an unreachable provider `offline`', async () => {
+    for (const [code, reason] of [
+      ['vault.locked', 'credentials'],
+      ['provider.unreachable', 'offline'],
+    ] as const) {
+      const s = setup([{ error: new KodaError(code, { retryable: false }) }]);
+      const sent = s.h.send(s.conversationId, 'hello');
+      await s.driver.start(sent.runId);
+      expect(s.h.run(sent.runId)).toMatchObject({ status: 'held', hold_reason: reason });
+      expect(s.messages(sent.runId)[0]?.status).toBe('stopped');
+      close?.();
+      s.h.close();
+      h = undefined;
+      close = undefined;
+    }
+  });
+
+  it('adv-m3 engine #13: a failed call is linked from its step and appends `usage.recorded`', async () => {
+    const s = setup([
+      {
+        error: new KodaError('provider.auth_failed'),
+        failed: { usageEventId: useId(7), resetAt: null },
+      },
+    ]);
+    const sent = s.h.send(s.conversationId, 'hello');
+    await s.driver.start(sent.runId);
+    expect(
+      s.h.db.conn.prepare("select status, usage_event_id from steps where kind = 'model'").get(),
+    ).toEqual({ status: 'failed', usage_event_id: useId(7) });
+    const recorded = s.h.db.conn
+      .prepare("select count(*) from session_events where run_id = ? and type = 'usage.recorded'")
+      .pluck()
+      .get(sent.runId);
+    expect(recorded).toBe(1);
+  });
+
+  it('adv-m3 engine #8: an `error` finish fails the run (provider.bad_response), never `completed`', async () => {
+    const s = setup([{ text: ['half an answer'], stop: 'error' }]);
+    const sent = s.h.send(s.conversationId, 'hello');
+    await s.driver.start(sent.runId);
+    expect(s.h.run(sent.runId)).toMatchObject({
+      status: 'failed',
+      error_code: 'provider.bad_response',
+    });
+    expect(s.messages(sent.runId)[0]).toMatchObject({ status: 'failed', text: 'half an answer' });
+    expect(
+      s.h.db.conn.prepare("select status, usage_event_id from steps where kind = 'model'").get(),
+    ).toEqual({ status: 'failed', usage_event_id: useId(1) });
+  });
+
+  it('adv-m3 engine #8: a refusal fails `provider.content_filtered`; a cut answer fails `limit.reached`', async () => {
+    const refused = setup([{ text: ['no'], stop: 'refusal' }]);
+    const a = refused.h.send(refused.conversationId, 'hello');
+    await refused.driver.start(a.runId);
+    expect(refused.h.run(a.runId)).toMatchObject({
+      status: 'failed',
+      error_code: 'provider.content_filtered',
+    });
+    close?.();
+    refused.h.close();
+    h = undefined;
+    close = undefined;
+    const cut = setup([{ text: ['a very long'], stop: 'max-steps' }]);
+    const b = cut.h.send(cut.conversationId, 'hello');
+    await cut.driver.start(b.runId);
+    expect(cut.h.run(b.runId)).toMatchObject({ status: 'failed', error_code: 'limit.reached' });
+    expect(JSON.parse(String(cut.h.run(b.runId)['error_params']))).toEqual({
+      limit: 'max_output_tokens',
+    });
+  });
+
+  it('adv-m3 engine #8: a `length` finish with complete tool calls runs them and goes on', async () => {
+    const s = setup([
+      { calls: [{ name: 'read_file', args: { path: 'a' } }], stop: 'max-steps' },
+      { text: ['done'] },
+    ]);
+    const sent = s.h.send(s.conversationId, 'read');
+    await s.driver.start(sent.runId);
+    expect(s.gate.calls).toHaveLength(1);
+    expect(s.h.status(sent.runId)).toBe('completed');
+  });
+
+  it('adv-m3 engine #11 / row 16a: a steer while an `outcome_unknown` approval is pending leaves agent inputs open', async () => {
+    const s = setup([{ hold: true, text: ['x'] }, { text: ['after'] }], { steerWaits: true });
+    const sent = s.h.send(s.conversationId, 'go');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.script.count() === 1, 'stream');
+    s.h.send(s.conversationId, 'steer', 'local-desktop', { delivery: 'steer' });
+    await done;
+    expect(s.superseded).toEqual([sent.runId]);
+    expect(s.inputsCancelled).toEqual([]);
+  });
+
+  it('adv-m3 engine #12: a failure before the loop (agent facts) fails the run instead of leaving it running', async () => {
+    const s = setup([{ text: ['never'] }], { agentsThrow: true });
+    const sent = s.h.send(s.conversationId, 'hello');
+    await s.driver.start(sent.runId);
+    expect(s.h.run(sent.runId)).toMatchObject({ status: 'failed', error_code: 'agent.not_found' });
+    expect(s.driver.driving()).toEqual([]);
+  });
+
+  it('adv-m3 engine #17: a message opened for a rehydrated call before the drive is the drive`s first message', async () => {
+    const s = setup([{ text: ['answer'] }]);
+    const sent = s.h.send(s.conversationId, 'hi');
+    const early = s.driver.openMessage(sent.runId, s.agentId);
+    expect(s.driver.messageOf(sent.runId)).toBe(early);
+    expect(s.driver.openMessage(sent.runId, s.agentId)).toBe(early);
+    await s.driver.start(sent.runId);
+    expect(s.messages(sent.runId)).toEqual([
+      expect.objectContaining({ id: early, status: 'complete', text: 'answer' }),
+    ]);
+  });
+
+  it('one driver per run: a second start and an answer that returns the run to `running` while it is driven add no model call', async () => {
+    const s = setup(
+      [{ calls: [{ name: 'read_file', args: { path: '.env' } }] }, { text: ['ok'] }],
+      {
+        holdTools: true,
+      },
+    );
+    const sent = s.h.send(s.conversationId, 'read it');
+    const first = s.driver.start(sent.runId);
+    const second = s.driver.start(sent.runId);
+    await until(() => s.gate.calls.length === 1, 'tool call');
+    // The pipeline asked (row 6) and the person answered (row 9): the transition starts the
+    // driver after commit, which must be a no-op for the run being driven.
+    s.h.core.transitions.apply(sent.runId, 'approval_requested', 'system');
+    s.h.core.transitions.apply(sent.runId, 'answered', 'local-desktop', { slotFree: true });
+    expect(s.driver.driving()).toEqual([sent.runId]);
+    void s.driver.start(sent.runId);
+    s.gate.release?.();
+    await Promise.all([first, second]);
+    await until(() => s.driver.driving().length === 0, 'drive ended');
+    expect(s.h.status(sent.runId)).toBe('completed');
+    expect(s.script.count()).toBe(2);
+    expect(s.script.maxInFlight()).toBe(1);
+    const steps = s.h.db.conn
+      .prepare("select count(*) from steps where run_id = ? and kind = 'model'")
+      .pluck()
+      .get(sent.runId);
+    expect(steps).toBe(2);
+  });
+
+  it('L09 §5.12: consecutive failed calls raise a `limit` approval before the model goes on', async () => {
+    const s = setup([{ calls: [{ name: 'read_file', args: {} }] }, { text: ['end'] }], {
+      afterTool: () => ({ kind: 'approval', limit: 'consecutive_failures' }),
+    });
+    const sent = s.h.send(s.conversationId, 'try');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.h.status(sent.runId) === 'waiting_approval', 'limit approval');
+    expect(s.raised).toEqual([{ kind: 'limit', runId: sent.runId }]);
+    expect(s.script.count()).toBe(1);
+    s.h.core.transitions.apply(sent.runId, 'answered', 'local-desktop');
+    await done;
+    expect(s.h.status(sent.runId)).toBe('completed');
+  });
+
+  it('adv-m3 renderer #17: a step cut by a steer closes `cancelled` with its ledger row', async () => {
+    const s = setup([{ hold: true, text: ['partial'], cutRow: useId(42) }, { text: ['after'] }]);
+    const sent = s.h.send(s.conversationId, 'write');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.script.count() === 1 && s.messages(sent.runId).length === 1, 'stream');
+    s.h.send(s.conversationId, 'shorter', 'local-desktop', { delivery: 'steer' });
+    await done;
+    const first = s.h.db.conn
+      .prepare(
+        "select status, usage_event_id from steps where run_id = ? and kind = 'model' order by ord",
+      )
+      .get(sent.runId);
+    expect(first).toEqual({ status: 'cancelled', usage_event_id: useId(42) });
+  });
+});

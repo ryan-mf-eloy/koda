@@ -1,0 +1,60 @@
+/** Kernel: time, ids, logging, events, errors, paths and config. Every module may import it. */
+export { FakeClock, realClock, toIso, type CancelTimer, type Clock } from './clock';
+export {
+  createIdGenerator,
+  createTestIdGenerator,
+  seededRandom,
+  type IdGenerator,
+  type RandomSource,
+} from './ids';
+export {
+  createLogger,
+  defaultRedactor,
+  memorySink,
+  streamSink,
+  type LogFields,
+  type LogLevel,
+  type LogRecord,
+  type LogSink,
+  type Logger,
+  type CountingLogger,
+  type Redactor,
+} from './logger';
+export { createEventBus, type EventBus, type Handler, type KernelEvents } from './event-bus';
+export {
+  createDomainBus,
+  isBusEventName,
+  type BusEventName,
+  type DomainBus,
+  type DomainEvents,
+} from './domain-bus';
+export {
+  EXIT_CODES,
+  KodaError,
+  asKodaError,
+  exitCodeFor,
+  isKodaError,
+  kodaError,
+  type KodaErrorCode,
+  type KodaErrorOptions,
+} from './errors';
+export {
+  dataDirLayout,
+  defaultHeadlessDataDir,
+  ensureDataDir,
+  type DataDirLayout,
+  type PlatformDirs,
+} from './paths';
+export {
+  DEFAULT_DEV_ORIGIN,
+  DEFAULT_LISTEN,
+  loadCoreConfig,
+  loadHostArgs,
+  type CoreConfig,
+  type HostArgs,
+  type HostCommand,
+  type SafeModeReason,
+  type ServeOptions,
+} from './config';
+export { CORE_VERSION } from './version';
+export { Waker, type WakeReason } from './waker';

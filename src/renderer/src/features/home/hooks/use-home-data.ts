@@ -10,7 +10,14 @@ import type {
   TaskWorkflow,
   User,
 } from '@/domain';
-import { services, useResource, type Resource } from '@/services';
+import {
+  loadAgentViews,
+  loadProfile,
+  loadProviderViews,
+  type Resource,
+  services,
+  useResource,
+} from '@/services';
 import { currentWorktree, type CurrentWorktree } from '../lib/summary';
 
 /** Everything the home screen reads, loaded in one go so the page paints at once. */
@@ -33,12 +40,12 @@ export interface HomeData {
 
 async function loadHome(): Promise<HomeData> {
   const [user, status, tasks, workflow, agents, providers, repos] = await Promise.all([
-    services.session.user(),
+    loadProfile(),
     services.session.status(),
     services.tasks.list(),
     services.tasks.workflow(),
-    services.agents.list(),
-    services.providers.list(),
+    loadAgentViews(),
+    loadProviderViews().catch(() => []),
     services.code.repos(),
   ]);
   const current = currentWorktree(repos, status.branch);

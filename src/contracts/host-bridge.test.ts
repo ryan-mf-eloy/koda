@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest';
+import { KodaError } from './errors';
+import {
+  BRIDGE_TIMEOUT_MS,
+  CORE_TO_MAIN_CALLS,
+  CoreToMainMessageSchema,
+  CoreToMainSchema,
+  DEFERRED_BRIDGE_MESSAGES,
+  MAIN_TO_CORE_CALLS,
+  MainToCoreMessageSchema,
+  bridgeTimeoutMs,
+  isActive,
+  parseBridgeResult,
+} from './host-bridge';
+
+const activity = {
+  runningRuns: 0,
+  waitingRuns: 0,
+  queuedRuns: 0,
+  heldRuns: 0,
+  activeTerminals: 0,
+  activeComputerUse: false,
+  keepAwake: false,
+};
+
+describe('HostBridge protocol (L01 §3.6)', () => {
+  it('keeps the M0 messages valid', () => {
+    const attach = {
+      type: 'attachClient',
+      clientId: 'c1',
+      windowId: 1,
+      principal: 'local-desktop',
+    };
+    expect(MainToCoreMessageSchema.safeParse(attach).success).toBe(true);
+    expect(
+      MainToCoreMessageSchema.safeParse({ type: 'detachClient', clientId: 'c1' }).success,
+    ).toBe(true);
+    const ready = { type: 'ready', coreEpoch: 2, bootMs: 120, safeMode: false };
+    expect(CoreToMainMessageSchema.safeParse(ready).success).toBe(true);
+    expect(CoreToMainSchema.safeParse(ready).success).toBe(true);
+    const fatal = { type: 'fatal', error: new KodaError('core.datadir_locked').toJSON() };
+    expect(CoreToMainMessageSchema.safeParse(fatal).success).toBe(true);
+  });
+
+  it('accepts the bridge-internal system client only without a window', () => {
+    const base = { type: 'attachClient', clientId: 'main-internal' };
+    expect(
+      MainToCoreMessageSchema.safeParse({ ...base, windowId: null, principal: 'system' }).success,
+    ).toBe(true);
+    expect(
+      MainToCoreMessageSchema.safeParse({ ...base, windowId: 3, principal: 'system' }).success,
+    ).toBe(false);
+    expect(
+      MainToCoreMessageSchema.safeParse({ ...base, windowId: null, principal: 'local-desktop' })
+        .success,
+    ).toBe(false);
+    expect(
+      MainToCoreMessageSchema.safeParse({ ...base, windowId: 1, principal: 'device:dev_x' })
+        .success,
+    ).toBe(false);
+  });
+
+  it('carries calls with correlation ids and per-method params', () => {
+    const ping = { type: 'call', id: 7, method: 'ping', params: {} };
+    expect(MainToCoreMessageSchema.safeParse(ping).success).toBe(true);
+    expect(MainToCoreMessageSchema.safeParse({ ...ping, id: 0 }).success).toBe(false);
+    const open = {
+      type: 'call',
+      id: 1,
+      method: 'os.openExternal',
+      params: { url: 'https://example.com', source: 'link' },
+    };
+    expect(CoreToMainMessageSchema.safeParse(open).success).toBe(true);
+    expect(
+      CoreToMainMessageSchema.safeParse({ ...open, params: { url: 'https://example.com' } })
+        .success,
+    ).toBe(false);
+    expect(
+      CoreToMainMessageSchema.safeParse({ type: 'call', id: 2, method: 'os.nope', params: {} })
+        .success,
+    ).toBe(false);
+    expect(
+      CoreToMainMessageSchema.safeParse({
+        type: 'call',
+        id: 3,
+        method: 'vault.wrap',
+        params: { key: 'not base64!' },
+      }).success,
+    ).toBe(false);
+  });
+
+  it('answers calls with a reply holding a result or a KodaError', () => {
+    const pong = { type: 'reply', id: 7, ok: true, result: { state: 'ready', eventLoopLagMs: 3 } };
+    expect(CoreToMainMessageSchema.safeParse(pong).success).toBe(true);
+    expect(parseBridgeResult('main-to-core', 'ping', pong.result).success).toBe(true);
+    expect(parseBridgeResult('main-to-core', 'ping', { state: 'asleep' }).success).toBe(false);
+    const refused = {
+      type: 'reply',
+      id: 1,
+      ok: false,
+      error: new KodaError('net.blocked_scheme').toJSON(),
+    };
+    expect(MainToCoreMessageSchema.safeParse(refused).success).toBe(true);
+    expect(parseBridgeResult('core-to-main', 'os.confirm', { confirmed: true }).success).toBe(true);
+    expect(parseBridgeResult('core-to-main', 'legacy.readUiSettings', null).success).toBe(true);
+    expect(parseBridgeResult('core-to-main', 'os.pickFolder', { path: null }).success).toBe(true);
+  });
+
+  it('sends boot.progress and activity notifications', () => {
+    expect(
+      CoreToMainMessageSchema.safeParse({ type: 'boot.progress', phase: 'migrate', step: 1, of: 3 })
+        .success,
+    ).toBe(true);
+    expect(CoreToMainMessageSchema.safeParse({ type: 'activity', activity }).success).toBe(true);
+    expect(isActive(activity)).toBe(false);
+    expect(isActive({ ...activity, activeTerminals: 1 })).toBe(true);
+    expect(isActive({ ...activity, waitingRuns: 4, queuedRuns: 2 })).toBe(false);
+  });
+
+  it('times calls out after 10 s, except dialogs', () => {
+    expect(bridgeTimeoutMs('core-to-main', 'vault.unwrap')).toBe(BRIDGE_TIMEOUT_MS);
+    expect(bridgeTimeoutMs('core-to-main', 'os.confirm')).toBeNull();
+    expect(bridgeTimeoutMs('core-to-main', 'os.pickSave')).toBeNull();
+    expect(bridgeTimeoutMs('main-to-core', 'ping')).toBe(5_000);
+  });
+
+  it('lists each L01 §3.6 message once, either in M1 or deferred', () => {
+    const m1 = [...Object.keys(MAIN_TO_CORE_CALLS), ...Object.keys(CORE_TO_MAIN_CALLS)];
+    for (const name of m1) expect(Object.keys(DEFERRED_BRIDGE_MESSAGES)).not.toContain(name);
+    for (const name of Object.keys(DEFERRED_BRIDGE_MESSAGES)) {
+      expect(
+        CoreToMainMessageSchema.safeParse({ type: 'call', id: 1, method: name, params: {} })
+          .success,
+        name,
+      ).toBe(false);
+    }
+  });
+});

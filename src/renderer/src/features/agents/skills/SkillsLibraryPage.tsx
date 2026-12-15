@@ -6,6 +6,7 @@ import { Mascot, MascotLoader } from '@/design-system/mascots';
 import { Reveal } from '@/design-system/motion';
 import {
   Button,
+  ComingSoon,
   EmptyState,
   Page,
   PageBody,
@@ -31,7 +32,7 @@ const curious = { seed: 'skills-none', shape: 'drop', hue: 'iris', accessory: 'g
 export function SkillsLibraryPage() {
   const { t } = useTranslation('agents');
   usePageTab({ title: t('skills.title'), icon: <SkillIcon strokeWidth={1.75} /> });
-  const { ready, skills } = useSkillLibrary();
+  const { ready, unavailable, skills } = useSkillLibrary();
   const agentList = useAgentList();
   const agents = agentList.data ?? [];
   const openNew = useSkillsStore((state) => state.openNew);
@@ -122,6 +123,8 @@ export function SkillsLibraryPage() {
             />
           )}
         </PageBody>
+      ) : unavailable ? (
+        <ComingSoon fill />
       ) : (
         <div className="flex flex-1 items-center justify-center">
           <MascotLoader variant="page" label={t('skills.loading')} />

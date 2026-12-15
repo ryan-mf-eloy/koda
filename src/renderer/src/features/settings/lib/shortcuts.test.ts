@@ -1,5 +1,5 @@
 import type { Shortcut } from '@/domain';
-import { applyOverrides, comboId, filterShortcuts, findConflict, keysFromEvent } from './shortcuts';
+import { comboId, filterShortcuts, findConflict, keysFromEvent } from './shortcuts';
 
 const list: Shortcut[] = [
   { id: 'search', group: 'general', label: 'Quick search', keys: ['mod', 'K'] },
@@ -30,12 +30,6 @@ describe('findConflict', () => {
     expect(findConflict(list, 'search', ['mod', 'K'])).toBeUndefined();
     expect(findConflict(list, 'search', ['mod', 'shift', 'K'])).toBeUndefined();
     expect(findConflict(list, 'search', [])).toBeUndefined();
-  });
-
-  it('sees rebinds once overrides are applied', () => {
-    const effective = applyOverrides(list, { sidebar: ['mod', 'J'], search: [] });
-    expect(findConflict(effective, 'send', ['mod', 'J'])?.id).toBe('sidebar');
-    expect(findConflict(effective, 'send', ['mod', 'K'])).toBeUndefined();
   });
 });
 

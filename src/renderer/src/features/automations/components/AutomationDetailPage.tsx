@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router';
 import {
   Button,
+  ComingSoon,
   EmptyState,
   IconButton,
   Page,
@@ -28,7 +29,7 @@ export function AutomationDetailPage() {
   const { t } = useTranslation('automations');
   const navigate = useNavigate();
   const { automationId } = useParams<{ automationId: string }>();
-  const { ready, agents, agentMap } = useAutomationsData();
+  const { ready, unavailable, agents, agentMap } = useAutomationsData();
   const automations = useAutomationsStore((state) => state.automations);
   const runNow = useAutomationsStore((state) => state.runNow);
   const triggerLabel = useTriggerLabel();
@@ -52,6 +53,15 @@ export function AutomationDetailPage() {
       <ArrowLeft strokeWidth={1.75} />
     </IconButton>
   );
+
+  if (unavailable) {
+    return (
+      <Page>
+        <PageHeader title={t('title')} icon={back} />
+        <ComingSoon fill />
+      </Page>
+    );
+  }
 
   if (!ready) {
     return (

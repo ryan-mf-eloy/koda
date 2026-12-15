@@ -1,33 +1,40 @@
 import { Bell } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import type { Agent, InboxItem } from '@/domain';
+import type { Agent } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
-import { Button, PopoverClose } from '@/design-system/primitives';
+import { Button, ComingSoon, PopoverClose } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { formatRelative } from '@/shared/lib/format';
+import type { BellRow } from '../lib/bell';
 import { PopoverSection } from './PopoverSection';
 import { StatusItem } from './StatusItem';
 import { clockNow } from '@/shared/live';
 
 export interface NotificationsItemProps {
-  items: InboxItem[];
+  /** The snapshot's unread count; `null` until it arrives. */
+  unread: number | null;
+  /** The latest rows; `undefined` when no source serves them (the popover then says so). */
+  rows: BellRow[] | undefined;
   agents: Agent[];
   measure?: boolean;
 }
 
-/** Bell with a dot when something is unread; the popover shows the latest five inbox items. */
-export function NotificationsItem({ items, agents, measure }: NotificationsItemProps) {
+/**
+ * Bell with a dot when something is unread (the Core's count, L22 §5.1); the popover shows the
+ * latest five inbox items where a source serves them, and the count with "Coming soon" otherwise.
+ */
+export function NotificationsItem({ unread, rows, agents, measure }: NotificationsItemProps) {
   const { t, i18n } = useTranslation('statusbar');
   const navigate = useNavigate();
-  const latest = [...items].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 5);
-  const unread = items.filter((item) => !item.read).length;
+  const latest = [...(rows ?? [])].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 5);
+  const count = unread ?? 0;
 
   return (
     <StatusItem
       measure={measure}
       align="end"
-      iconLabel={unread ? t('notifications.unread', { count: unread }) : t('notifications.label')}
+      iconLabel={count ? t('notifications.unread', { count }) : t('notifications.label')}
       popover={
         <PopoverSection
           title={t('notifications.title')}
@@ -40,11 +47,22 @@ export function NotificationsItem({ items, agents, measure }: NotificationsItemP
             </PopoverClose>
           }
         >
-          {latest.length === 0 ? (
-            <p className="px-1.5 pb-1 text-xs text-fg-muted">{t('notifications.empty')}</p>
+          {unread === null ? <p className="px-1.5 pb-1 text-xs text-fg-muted">—</p> : null}
+          {unread !== null && rows === undefined && count > 0 ? (
+            <>
+              <p className="px-1.5 text-xs text-fg-muted tabular">
+                {t('notifications.unreadBody', { count })}
+              </p>
+              <ComingSoon />
+            </>
+          ) : null}
+          {unread !== null && latest.length === 0 && (rows !== undefined || count === 0) ? (
+            <p className="px-1.5 pb-1 text-xs text-fg-muted">
+              {count > 0 ? t('notifications.unreadBody', { count }) : t('notifications.empty')}
+            </p>
           ) : null}
           {latest.map((item) => {
-            const agent = agents.find((a) => a.id === item.agentId);
+            const agent = item.agentId ? agents.find((a) => a.id === item.agentId) : undefined;
             return (
               <PopoverClose asChild key={item.id}>
                 <button
@@ -80,7 +98,7 @@ export function NotificationsItem({ items, agents, measure }: NotificationsItemP
     >
       <span className="relative flex">
         <Bell strokeWidth={1.75} />
-        {unread > 0 ? (
+        {count > 0 ? (
           <span className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-danger ring-2 ring-frame" />
         ) : null}
       </span>

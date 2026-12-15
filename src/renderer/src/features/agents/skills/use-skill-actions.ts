@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next';
-import type { Agent, Skill } from '@/domain';
+import type { Skill } from '@/domain';
+import type { AgentView } from '@/services';
 import { toast } from '@/design-system/primitives';
 import { copySkill, moveSkill, toggleSkill, type SkillPlacement } from '../lib/skills';
-import { useAgentsStore } from '../store/agents-store';
+import { applyAgentEdit } from '../store/agent-writes';
 import { newSkillId, useSkillsStore } from '../store/skills-store';
 
 /** Switches a library skill off for one agent (its own copy replaces it). */
@@ -10,12 +11,11 @@ export type DisableForAgent = (agentId: string, skillId: string) => void;
 
 /**
  * Library actions with their toasts: duplicate, copy to an agent, move between the library and
- * agents, delete with undo. `disableFor` defaults to saving the agent in the agents store; the
+ * agents, delete with undo. `disableFor` defaults to saving the agent (`agents.update`); the
  * agent editor passes its own so the open draft stays in step.
  */
-export function useSkillActions(agents: Agent[], disableFor?: DisableForAgent) {
+export function useSkillActions(agents: AgentView[], disableFor?: DisableForAgent) {
   const { t } = useTranslation('agents');
-  const saveAgent = useAgentsStore((state) => state.save);
   const save = useSkillsStore((state) => state.save);
   const remove = useSkillsStore((state) => state.remove);
   const openSkill = useSkillsStore((state) => state.openSkill);
@@ -29,7 +29,10 @@ export function useSkillActions(agents: Agent[], disableFor?: DisableForAgent) {
     ((agentId, skillId) => {
       const agent = agents.find((item) => item.id === agentId);
       if (agent) {
-        saveAgent({ ...agent, disabledSkills: toggleSkill(agent.disabledSkills, skillId, false) });
+        void applyAgentEdit(agent, {
+          ...agent,
+          disabledSkills: toggleSkill(agent.disabledSkills, skillId, false),
+        }).catch(() => undefined);
       }
     });
 

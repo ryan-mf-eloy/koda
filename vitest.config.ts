@@ -1,14 +1,100 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
-import { rendererConfig, rendererRoot } from './vite.shared';
+import { rendererConfig, rendererRoot, testHooksDefine } from './vite.shared';
 
+const contracts = resolve(import.meta.dirname, 'src/contracts');
+/** Unit and contract tests run with the test hooks on (fake brand, fake provider base). */
+const egressGuard = resolve(import.meta.dirname, 'test/setup/egress-guard.ts');
+const define = testHooksDefine(true);
+/**
+ * CI runners (the Windows one above all) are several times slower than a desk machine, and the
+ * 5 s default has failed tests there that only derive a key or boot a Core. The limit bounds a
+ * hang; no test waits on it. Locally the defaults stay, so a slow test is still noticed.
+ */
+const ciLimits = process.env.CI ? { testTimeout: 30_000, hookTimeout: 30_000 } : {};
+
+/**
+ * Projects (RECONCILIATION R13): `web` runs the renderer tests in jsdom; `node` runs the Core and
+ * contract-package and Electron-main (pure parts) tests in plain Node, in forked processes because of the native SQLite driver.
+ * `contract` runs the contract suites of `test/contract/**` (L28 §5.4) the same way, mock leg
+ * only (`pnpm test:contract`); `contract-real` runs them with the real-Core leg as well
+ * (`pnpm test:contract:real`, after a test build). `pnpm test` leaves both out. `node` and `contract`
+ * load the egress guard (`test/setup/egress-guard.ts`); `smoke` (real vendors, opt-in) does not.
+ */
 export default defineConfig({
-  ...rendererConfig,
   test: {
-    root: rendererRoot,
-    environment: 'jsdom',
-    globals: true,
-    setupFiles: ['./src/test-setup.ts'],
-    include: ['src/**/*.test.{ts,tsx}'],
-    css: false,
+    projects: [
+      {
+        ...rendererConfig,
+        test: {
+          name: 'web',
+          ...ciLimits,
+          root: rendererRoot,
+          environment: 'jsdom',
+          globals: true,
+          setupFiles: ['./src/test-setup.ts'],
+          include: ['src/**/*.test.{ts,tsx}'],
+          css: false,
+        },
+      },
+      {
+        resolve: { alias: { '@koda/contracts': contracts } },
+        define,
+        test: {
+          name: 'node',
+          ...ciLimits,
+          root: import.meta.dirname,
+          environment: 'node',
+          include: [
+            'src/core/**/*.test.ts',
+            'src/contracts/**/*.test.ts',
+            'src/main/**/*.test.ts',
+            'test/{lint,vite,i18n,setup,fake-model,fake-provider-http,fixtures}/**/*.test.ts',
+          ],
+          setupFiles: [egressGuard],
+          pool: 'forks',
+        },
+      },
+      {
+        resolve: { alias: { '@koda/contracts': contracts } },
+        define,
+        test: {
+          name: 'contract',
+          root: import.meta.dirname,
+          environment: 'node',
+          include: ['test/contract/**/*.contract.ts'],
+          setupFiles: [egressGuard],
+          pool: 'forks',
+        },
+      },
+      {
+        resolve: { alias: { '@koda/contracts': contracts } },
+        define,
+        test: {
+          name: 'contract-real',
+          root: import.meta.dirname,
+          environment: 'node',
+          include: ['test/contract/**/*.contract.ts'],
+          setupFiles: [egressGuard],
+          pool: 'forks',
+          // The real-Core leg (L28 §5.4): needs the test build (`electron-vite build --mode test`,
+          // which `pnpm test:contract:real` runs) so the Core honours KODA_TEST_PROVIDER_BASE.
+          env: { KODA_CONTRACT_REAL: '1' },
+        },
+      },
+      {
+        resolve: { alias: { '@koda/contracts': contracts } },
+        define,
+        test: {
+          // Opt-in calls to real vendors with real keys (L28 §5.8): `pnpm test:smoke` only, never
+          // in `pnpm test`, never on forks; no egress guard.
+          name: 'smoke',
+          root: import.meta.dirname,
+          environment: 'node',
+          include: ['test/smoke/**/*.smoke.ts'],
+          pool: 'forks',
+        },
+      },
+    ],
   },
 });

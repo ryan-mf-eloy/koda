@@ -9,11 +9,11 @@ import type {
   SourceControlState,
 } from '@/domain';
 import { agentHref } from '../lib/agent-links';
-import { cannedReply } from '../lib/canned-replies';
 import { linkMentions, mentionId } from '../lib/mentions';
 import { MentionsContext, type MentionsValue } from './blocks';
 import { useChatStore } from '../store/chat-store';
 import { ChatContext, type ChatContextValue } from './chat-context';
+import { ChatSession } from './ChatSession';
 import { ComposerDock } from './composer/ComposerDock';
 import { EmptyConversation } from './EmptyConversation';
 import { ChatHeader } from './header/ChatHeader';
@@ -79,7 +79,6 @@ export function ChatView({
       sourceControl,
       contextUsage,
       files: conversation.kind === 'session' ? files : [],
-      replyTo: (text) => cannedReply({ ...conversation, agentIds: memberIds }, agents, text),
       agentHref: (id) => agentHref(id, conversation, conversations),
     };
   }, [
@@ -114,6 +113,7 @@ export function ChatView({
     <ChatContext value={value}>
       <MentionsContext value={mentions}>
         <div className="flex h-full min-h-0 flex-col bg-canvas">
+          <ChatSession conversationId={conversation.id} />
           <ChatHeader />
           <div className="relative flex min-h-0 flex-1 flex-col">
             {empty ? <EmptyConversation /> : <Transcript />}

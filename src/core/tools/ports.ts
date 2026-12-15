@@ -1,0 +1,195 @@
+import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
+import type { SessionEventType } from '@koda/contracts/entities/session-events';
+import type { ToolCallState, ToolClass, ToolDefinitionView } from '@koda/contracts/entities/tool';
+import type { WriteTx } from '../db';
+import type { Approvals, Decision, DecisionInput, RaiseApprovalInput } from '../guardrails';
+import type { RuleFields } from '@koda/contracts/entities/guardrails';
+import type { Workspace } from '../workspace';
+
+/**
+ * Ports of the tools module (L08). Frozen at the M3 contract freeze as names and the
+ * cross-package methods below; T (registry, pipeline, files, shell) and U (web, ui, secret tools)
+ * add methods but do not rename or remove what other packages consume.
+ */
+
+// ---------------------------------------------------------------------------------------------
+// Offered
+
+/** One model-requested call, after the provider's id is attached (L08 §5.3 step 1). */
+export interface ToolCallRequest {
+  runId: string;
+  stepId: string;
+  sessionId: string;
+  agentId: string;
+  toolName: string;
+  providerCallId: string | null;
+  args: unknown;
+}
+
+export interface ToolCallOutcome {
+  status: ToolCallState;
+  /** What goes back to the model (enveloped, truncated, redacted). */
+  modelResult: string;
+  errorCode: string | null;
+}
+
+/** A definition as the model receives it (N hands it to the provider adapter). */
+export interface ModelToolDefinition {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}
+
+/** T: the registry (L08 §2.1, §5.1). U registers its tools through it. */
+export interface ToolRegistry {
+  list(): readonly ToolDefinitionView[];
+  /** The definitions a run's model sees (deferral and guardrail visibility applied). */
+  definitionsFor(runId: string, visible: readonly ToolClass[]): readonly ToolDefinitionView[];
+}
+
+/** T: the pipeline of L08 §5.3 (validate, classify, decide, persist, execute, truncate, envelope). */
+export interface ToolPipeline {
+  run(call: ToolCallRequest, signal: AbortSignal): Promise<ToolCallOutcome>;
+}
+
+/** U: pending `ask_user` / `request_decision` requests (L08 §2.5). */
+export interface AgentInputs {
+  cancelForRun(runId: string, tx: WriteTx): number;
+}
+
+/** Why the signal handed to the pipeline fired (`AbortSignal.reason`); anything else is `stop`. */
+export type AbortCause = 'stop' | 'kill' | 'quit' | 'drain';
+
+// ---------------------------------------------------------------------------------------------
+// Consumed (each faked in `testing.ts` until its package lands)
+
+/** S: the session log and the step rows (L06 §2.3, §3.4). */
+export interface ToolSessionLog {
+  /** Creates the `steps` row (kind `tool`) in the transaction of `tool.requested`. */
+  openToolStep(tx: WriteTx, step: { runId: string; sessionId: string; stepId: string }): void;
+  /** `steps.status` is a copy of `tool_calls.status`, written in the same transaction. */
+  setStepStatus(tx: WriteTx, stepId: string, status: ToolCallState, endedAt: number | null): void;
+  append(
+    tx: WriteTx,
+    event: {
+      sessionId: string;
+      runId: string;
+      stepId: string | null;
+      type: SessionEventType;
+      payload: Record<string, unknown>;
+    },
+  ): void;
+  /** Ephemeral `tool.output` delta on `sessions.events` (never persisted; already redacted). */
+  publishOutput(sessionId: string, stepId: string, text: string): void;
+}
+
+/** G: the decision (L09 §5.2) and the shell argv classes (L09 §5.7.3). */
+export interface ToolGuardrails {
+  decide(input: DecisionInput): Decision;
+  /** Classes of one shell line (`read` or `execute`, `network`, `write` for redirects). */
+  shellClasses(command: string): readonly ToolClass[];
+}
+
+/** G: session taint (L09 §5.15) as the pipeline updates it (requested of G in T's report). */
+export interface ToolTaint {
+  /** The session read untrusted content (step 7: an enveloped result). */
+  recordUntrusted(
+    tx: WriteTx,
+    input: { sessionId: string; runId: string; source: string; origin: string | null },
+  ): void;
+  /** A `tainted_files` mark matches this file (L09 §5.15). */
+  fileTainted(realPath: string, sha256: string): boolean;
+  /**
+   * A file tool wrote this file (L09 §5.15 effect 5): G marks it when the session is tainted
+   * and drops a stale mark otherwise (adv-m3 guardrails #13). Optional for test ports.
+   */
+  fileWritten?(input: { sessionId: string; runId: string; realPath: string; sha256: string }): void;
+}
+
+/** A: raising approvals (frozen `Approvals`) and waiting for the answer (requested of A). */
+export interface ToolApprovals extends Approvals {
+  /**
+   * The card fields G's decision gives (§5.8.2): the tool, its classes and target, and whether
+   * "Always allow" is offered with the rule it would create (A's `ApprovalRequest`).
+   */
+  raise(
+    input: RaiseApprovalInput & {
+      toolName?: string | null;
+      classes?: readonly ToolClass[];
+      target?: string | null;
+      alwaysOffered?: boolean;
+      proposedRule?: RuleFields | null;
+    },
+    tx: WriteTx,
+  ): { approvalId: string };
+  /** Resolves with the answer, `expired`, or `cancelled` (run stopped, kill switch, supersede). */
+  wait(approvalId: string, signal: AbortSignal): Promise<ApprovalAnswer | 'expired' | 'cancelled'>;
+}
+
+/** M: the covered-write protocol for `tool_definitions` (L03 §5.14). */
+export interface ToolCoveredWrites {
+  vaultUnlocked(): boolean;
+  prepare(change: {
+    table: 'tool_definitions';
+    key: string;
+    values: Record<string, unknown>;
+  }): Promise<unknown>;
+  rowMac(tx: WriteTx, key: string, canonical: Buffer, ticket: unknown): void;
+  /** A narrowing while locked goes to L03's overlay and takes effect at once. */
+  narrow(tx: WriteTx, key: string, column: 'classes_override' | 'enabled', value: string): void;
+  /** Overlay values not merged yet, read with the row. */
+  overlay(key: string): { classesOverride?: string; enabled?: string } | null;
+  /**
+   * M's verified read (adv-m3 tools #2): the row's covered values as decisions may use them —
+   * overlay applied, MAC and version verified, else the narrower of found, default and the last
+   * verified value. `null`: revoked (read as disabled). Absent in tests without a row MAC.
+   */
+  effective?(row: {
+    name: string;
+    classes: string;
+    classes_override: string | null;
+    enabled: number;
+  }): { classesOverride: string | null; enabled: number } | null;
+}
+
+/** L14 blobs as the result store uses them (storage's `Blobs` adapted in compose). */
+export interface ToolBlobs {
+  put(bytes: Uint8Array, owner: { kind: 'tool_result'; id: string }): Promise<{ id: string }>;
+  size(id: string): number | null;
+  read(id: string, offset: number, length: number): Promise<Uint8Array>;
+}
+
+/** G (paths, L09 §5.9 steps 1–3) and the session's execution target, per run. */
+export interface ResolvedPath {
+  /** Realpath (deepest existing ancestor plus the rest). */
+  real: string;
+  /** Inside a scope root; reads outside every root taint (L08 §5.5). */
+  inRoots: boolean;
+}
+
+/**
+ * S: preimage checkpoints of the run's file writes (L06 §2.6, §5.13), so a rewind with `restore`
+ * can put the files back. File tools call `before` ahead of a write to a realpath and `after` once
+ * it is done; both are no-ops for anything but a regular file (or an absent path).
+ */
+export interface ToolCheckpoints {
+  /** The content before the run's first write to `path` (its absence, when it did not exist). */
+  before(runId: string, path: string): Promise<void>;
+  /** The content's sha256 after the run's write (absent: the path is gone). */
+  after(runId: string, path: string): Promise<void>;
+}
+
+export interface ToolScope {
+  /** Absent: the scope records no checkpoints (a host target, a test scope). */
+  checkpoints?: ToolCheckpoints;
+  workingRoot: string;
+  /** The run temp dir (child `TMPDIR`). */
+  tempDir: string;
+  hostId: string | null;
+  workspace: Workspace;
+  resolvePath(path: string, access: 'read' | 'write'): Promise<ResolvedPath>;
+}
+
+export interface ToolScopes {
+  forRun(runId: string, sessionId: string, agentId: string): Promise<ToolScope>;
+}

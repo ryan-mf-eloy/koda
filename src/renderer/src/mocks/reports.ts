@@ -183,7 +183,9 @@ function providerRows(byModel: UsageBreakdownRow[], range: ReportRange): Provide
     const tokens = own.reduce((total, row) => total + row.tokens, 0);
     const local = provider.auth === 'local';
     const sub = SUBSCRIPTIONS[provider.id];
-    const tightest = [...provider.usage].sort((a, b) => b.used - a.used)[0];
+    const tightest = provider.usage
+      .flatMap((w) => (w.used === null ? [] : [{ label: w.label, used: w.used }]))
+      .sort((a, b) => b.used - a.used)[0];
     return [
       {
         id: provider.id,
@@ -191,7 +193,7 @@ function providerRows(byModel: UsageBreakdownRow[], range: ReportRange): Provide
         label: provider.name,
         plan: sub
           ? {
-              name: provider.plan ?? sub.name,
+              name: provider.plan?.name ?? sub.name,
               monthlyUsd: sub.monthlyUsd,
               costUsd: (sub.monthlyUsd * RANGE_DAYS[range]) / 30,
               used: tightest?.used ?? 0,

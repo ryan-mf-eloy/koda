@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { AgentToolGrant } from '@/domain';
 import { BrandIcon, brandLabel } from '@/design-system/brands';
-import { Button, Skeleton, Switch } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { Button, ComingSoon, Skeleton, Switch } from '@/design-system/primitives';
+import { isUnavailable, services, useResource } from '@/services';
 import { useDraft } from '../store/draft-context';
 import { ToolGrantRow } from '../common/ToolGrantRow';
 import { SectionFrame } from './SectionFrame';
@@ -44,7 +44,9 @@ export function ToolsSection() {
 
   return (
     <SectionFrame section="tools">
-      {integrations.status !== 'ready' ? (
+      {isUnavailable(integrations) ? (
+        <ComingSoon />
+      ) : integrations.status !== 'ready' ? (
         <Skeleton lines={4} />
       ) : (
         <div className="divide-y divide-line rounded-lg border border-line bg-surface">

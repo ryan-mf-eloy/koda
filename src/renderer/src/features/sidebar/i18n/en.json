@@ -96,8 +96,7 @@
       "pt-BR": "Português (Brasil)"
     },
     "shortcuts": "Keyboard shortcuts",
-    "signOut": "Sign out",
-    "signedOut": "This is a demo workspace, so you stay signed in.",
+    "quit": "Quit Koda",
     "helpToast": "Docs and community live at koda.dev/help"
   },
   "rail": {

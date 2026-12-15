@@ -18,13 +18,31 @@
     "keyHint": "Stored in your system keychain. Never leaves this computer.",
     "keyPlaceholder": "sk-…",
     "test": "Test",
-    "ok": "Connected to {{name}}. Models are ready.",
     "invalid": "That key doesn't look right. Check it and try again.",
     "local": "Koda will look for Ollama running on this computer at localhost:11434.",
     "detect": "Detect Ollama",
-    "detected": "Found Ollama with 3 local models.",
-    "later": "I'll do this later"
+    "later": "I'll do this later",
+    "error": "Couldn't reach {{name}}. Check your connection and try again.",
+    "retry": "Retry",
+    "cli_in_labs": "Using a CLI subscription? Turn it on in Settings → Labs.",
+    "ollama_not_running": "Ollama isn't running.",
+    "detected_one": "Found Ollama with {{count}} local model.",
+    "detected_other": "Found Ollama with {{count}} local models.",
+    "connected_models_one": "Connected · {{count}} model",
+    "connected_models_other": "Connected · {{count}} models",
+    "baseUrl": "Base URL"
   },
+  "vault": {
+    "title": "Choose a passphrase",
+    "description": "Koda can't use your system keychain. Choose a passphrase to protect your keys.",
+    "passphrase": "Passphrase",
+    "hint": "At least {{count}} characters.",
+    "confirm": "Confirm passphrase",
+    "tooShort": "Use at least {{count}} characters.",
+    "mismatch": "The passphrases don't match.",
+    "set": "Set passphrase"
+  },
+  "vault_later_permissions": "Until you choose a passphrase, Koda can't store keys or grant permissions such as trusting a folder, “Always allow” or raising a mode. You can choose one later in Settings.",
   "team": {
     "title": "Pick your first teammates",
     "description": "Start small. You can hire, tweak or retire agents anytime.",
@@ -63,13 +81,17 @@
     "description": "Change these whenever you like in Settings.",
     "theme": "Theme",
     "language": "Language",
-    "themes": { "dark": "Dark", "light": "Light", "system": "Match system" }
+    "themes": {
+      "dark": "Dark",
+      "light": "Light",
+      "system": "Match system"
+    }
   },
   "ready": {
     "title": "Your team is ready",
     "titleAlone": "You're all set",
-    "description_one": "Your teammate is waiting in #launch. Say hi.",
-    "description_other": "{{count}} teammates are waiting in #launch. Say hi.",
+    "description_one": "Your teammate is waiting for you. Say hi.",
+    "description_other": "{{count}} teammates are waiting for you. Say hi.",
     "descriptionAlone": "Add teammates whenever you're ready from the Agents page.",
     "open": "Open Koda"
   },

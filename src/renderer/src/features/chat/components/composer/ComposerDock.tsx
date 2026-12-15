@@ -5,6 +5,7 @@ import { useChatColumn } from '../../lib/use-chat-column';
 import { PendingRequestCard } from '../pending/PendingRequestCard';
 import { Composer } from './Composer';
 import { QueuedMessages } from './QueuedMessages';
+import { RunBanner } from './RunBanner';
 
 /** Bottom of the chat column: pending request card, queued messages and the composer, over a fade. */
 export function ComposerDock() {
@@ -20,6 +21,7 @@ export function ComposerDock() {
         <Presence>
           <PendingRequestCard ref={pending} />
         </Presence>
+        <RunBanner />
         <QueuedMessages />
         <Composer
           onFocusPending={() => {

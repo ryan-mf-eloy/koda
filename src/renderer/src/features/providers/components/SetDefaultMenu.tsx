@@ -2,7 +2,9 @@ import { BadgeCheck, ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ID } from '@/domain';
 import { Button, Menu, MenuCheckboxItem, MenuLabel, toast } from '@/design-system/primitives';
-import { useProviders, type DefaultRole } from '../store';
+import { setDefault } from '../lib/actions';
+import { useDefaults } from '../lib/data';
+import type { DefaultRole } from '../store';
 
 export interface SetDefaultMenuProps {
   modelId: ID;
@@ -14,8 +16,7 @@ const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
 /** "Set as default for…" with a checkmark on the roles this model already fills. */
 export function SetDefaultMenu({ modelId, disabled }: SetDefaultMenuProps) {
   const { t } = useTranslation('providers');
-  const defaults = useProviders((state) => state.defaults);
-  const setDefault = useProviders((state) => state.setDefault);
+  const defaults = useDefaults();
 
   return (
     <Menu
@@ -39,10 +40,12 @@ export function SetDefaultMenu({ modelId, disabled }: SetDefaultMenuProps) {
           checked={defaults[role] === modelId}
           onCheckedChange={() => {
             if (defaults[role] === modelId) return;
-            setDefault(role, modelId);
-            toast({
-              tone: 'success',
-              title: t('toast.defaultSet', { role: t(`defaults.roles.${role}.title`) }),
+            void setDefault(role, modelId).then((saved) => {
+              if (!saved) return;
+              toast({
+                tone: 'success',
+                title: t('toast.defaultSet', { role: t(`defaults.roles.${role}.title`) }),
+              });
             });
           }}
         >

@@ -1,0 +1,125 @@
+import { agentsRoutes, type AgentsFacade } from './routes/agents';
+import { catalogueRoutes, type CatalogueFacade } from './routes/catalogue';
+import { contextRoutes, type ContextFacade } from './routes/context';
+import { conversationsRoutes, type ConversationsFacade } from './routes/conversations';
+import {
+  guardrailsRoutes,
+  type GuardrailsPolicyFacade,
+  type IntegrityFacade,
+  type SandboxFacade,
+} from './routes/guardrails';
+import type { SafetyFacade } from './routes/approvals';
+import { mediaRoutes, type MediaFacade } from './routes/media';
+import { liveRoutes, needsYouRoutes, type LiveFacade, type NeedsYouFacade } from './routes/live';
+import { modelPolicyRoutes, type ModelPolicyFacade } from './routes/model-policy';
+import { providersRoutes, type ProvidersFacade } from './routes/providers';
+import { recoveryRoutes, type FakeModelFacade, type RecoveryFacade } from './routes/recovery';
+import { searchRoutes, type SearchFacade } from './routes/search';
+import { secretsRoutes, type SecretsFacade } from './routes/secrets';
+import { sessionsRoutes, type SessionsFacade } from './routes/sessions';
+import { settingsRoutes, type SettingsFacade } from './routes/settings';
+import { createImplementer } from './routes/shared';
+import { storageRoutes, type StorageFacade } from './routes/storage';
+import { systemRoutes, type SystemFacade } from './routes/system';
+import { toolsRoutes, type ToolInputsFacade, type ToolsFacade } from './routes/tools';
+
+/** The module facades; a module that has not landed yet is `undefined` and its routes are stubs. */
+export interface ModuleFacades {
+  secrets: SecretsFacade | undefined;
+  storage: StorageFacade | undefined;
+  agents: AgentsFacade | undefined;
+  settings: SettingsFacade | undefined;
+  conversations: ConversationsFacade | undefined;
+  search: SearchFacade | undefined;
+  /** M2 (breakdown §2.5): three facades merged under the `providers` namespace. */
+  catalogue: CatalogueFacade | undefined;
+  providers: ProvidersFacade | undefined;
+  modelPolicy: ModelPolicyFacade | undefined;
+  /** M3 package X (L07): `chat.slashCommands`. Optional so routers built for tests can omit it. */
+  context?: ContextFacade | undefined;
+  /** M3 package G (L09 policy): optional until compose wires it. */
+  guardrails?: GuardrailsPolicyFacade | undefined;
+  /** M3 P: `guardrails.setAllowUnsandboxed`; absent until G's `guardrails.state` exists. */
+  sandbox?: SandboxFacade;
+  /** M3 package A: approvals, budgets, limits, kill switch (`routes/approvals.ts`). */
+  safety?: SafetyFacade | undefined;
+  /** M3 (U): optional so routers built for M1/M2 tests need not name it. */
+  toolInputs?: ToolInputsFacade | undefined;
+  /** M3 (T): `tools.*`, `toolCalls.*`, `shellJobs.*`. */
+  tools?: ToolsFacade | undefined;
+  /** M3 (S): sessions, messages, runs, queue, fork, switchModel, export. */
+  sessions?: SessionsFacade | undefined;
+  /** M3 (M): `guardrails.reviewIntegrity`. */
+  integrity?: IntegrityFacade | undefined;
+  /** M3 (L): `agents.live`, `usage.today`, `status.*`. */
+  live?: LiveFacade | undefined;
+  /** M3 (A, wave 2): `needsYou.list`, `needsYou.count` (R106). */
+  needsYou?: NeedsYouFacade | undefined;
+  /** M3 (N): `test.fakeModel.*`, test builds with a host-injected fake model only. */
+  fakeModel?: FakeModelFacade | undefined;
+  /** M3 (V): `system.v1.listRuns` / `stopRuns`, and `test.crash` in test builds. */
+  recovery?: RecoveryFacade | undefined;
+  /** M3 closing (L03 §3): `media.allowOnce`, `media.addHost`. */
+  media?: MediaFacade | undefined;
+}
+
+/** What the router needs from the composed Core: one facade per routes file. */
+export interface RouterDeps extends ModuleFacades {
+  system: SystemFacade;
+}
+
+/**
+ * Implements the contract by assembling `routes/<module>.ts` (one per work package, M1 breakdown
+ * §2.5). Handlers live in the routes files; this file only merges the namespaces two packages
+ * share (`onboarding`, `app`, `providers`, `agents`, `conversations`, `system.v1`).
+ *
+ * M3 freeze: `sessions`, `context`, `tools`, `guardrails`, `live` and `recovery` are all
+ * `notImplemented` stubs; each package adds its facade to `ModuleFacades` when it lands.
+ */
+export function createRouter(deps: RouterDeps) {
+  const os = createImplementer();
+  const system = systemRoutes(os, deps.system);
+  const secrets = secretsRoutes(os, deps.secrets);
+  const storage = storageRoutes(os, deps.storage);
+  const agents = agentsRoutes(os, deps.agents);
+  const settings = settingsRoutes(os, deps.settings);
+  const conversations = conversationsRoutes(os, deps.conversations);
+  const search = searchRoutes(os, deps.search);
+  const providers = {
+    ...catalogueRoutes(os, deps.catalogue),
+    ...providersRoutes(os, deps.providers),
+    ...modelPolicyRoutes(os, deps.modelPolicy),
+  };
+  const sessions = sessionsRoutes(os, deps.sessions);
+  const live = liveRoutes(os, deps.live);
+  const recovery = recoveryRoutes(os, deps.fakeModel, deps.recovery);
+  return os.router({
+    ...system,
+    system: { ...system.system, v1: { ...system.system.v1, ...recovery.v1 } },
+    ...secrets,
+    agents: { ...agents.agents, ...live.agents },
+    onboarding: { ...settings.onboarding, ...agents.onboarding },
+    conversations: { ...conversations.conversations, ...sessions.conversations },
+    settings: settings.settings,
+    profile: settings.profile,
+    app: { ...settings.app, ...storage.app },
+    ...search,
+    storage: storage.storage,
+    jobs: storage.jobs,
+    providers,
+    messages: sessions.messages,
+    sessions: sessions.sessions,
+    runs: sessions.runs,
+    queue: sessions.queue,
+    ...contextRoutes(os, deps.context),
+    ...toolsRoutes(os, deps.tools, deps.toolInputs),
+    ...guardrailsRoutes(os, deps.guardrails, deps.sandbox, deps.safety, deps.integrity),
+    usage: live.usage,
+    status: live.status,
+    needsYou: needsYouRoutes(os, deps.needsYou),
+    ...mediaRoutes(os, deps.media),
+    test: recovery.test,
+  });
+}
+
+export type KodaRouter = ReturnType<typeof createRouter>;

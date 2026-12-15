@@ -13,7 +13,7 @@ import {
   MenuSeparator,
   MenuSub,
 } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { useProviderViews } from '@/services';
 import { activeFilterCount, type ReportFilters } from '../lib/report-utils';
 import { useReportsStore } from '../lib/reports-store';
 
@@ -33,7 +33,7 @@ export function FilterMenu({ agents, models, report }: FilterMenuProps) {
   const setFilter = useReportsStore((s) => s.setFilter);
   const clearFilters = useReportsStore((s) => s.clearFilters);
   const count = activeFilterCount(filters);
-  const providers = useResource(() => services.providers.list(), []);
+  const providers = useProviderViews();
   const providerRank = (id: string) => {
     const rank = providers.data?.findIndex((p) => p.id === id) ?? -1;
     return rank < 0 ? Number.MAX_SAFE_INTEGER : rank;

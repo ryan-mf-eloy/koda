@@ -1,29 +1,87 @@
-import { ClipboardList } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { ClipboardList, Lock } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
+import {
+  dropHeldAnswer,
+  forgetSentAnswer,
+  holdAnswer,
+  undoHeldAnswer,
+  useAnswerEntry,
+} from '@/shared/lib/deferred-answers';
 import { BlockCard } from '../BlockCard';
 import type { FormBlockData } from '../types';
 import { useBlocksT } from '../use-blocks-t';
 import { useControlledBlock } from '../use-controlled-block';
 import { FormField } from './FormField';
 import { FormSummary } from './FormSummary';
-import { initialValues, validateForm, type FieldValue, type FormErrors } from './form-values';
+import { SecureOrigin } from './SecureOrigin';
+import {
+  initialValues,
+  validateForm,
+  withoutSecrets,
+  type FieldValue,
+  type FormErrors,
+  type FormValues,
+} from './form-values';
 
 export interface FormBlockProps {
   block: FormBlockData;
   onChange?: (next: FormBlockData) => void;
+  /**
+   * Sends the answers to the Core: resolves `true` once it took them (L06 §5.11.1). The values
+   * leave through this call only. The first answer wins in the Core, so an `undoable` form holds
+   * its answer for the undo window (Edit inside the window cancels the send); one that is not
+   * (a Secure Form, a secret field) sends at once and cannot be edited.
+   */
+  onSubmit?: (values: Record<string, string | number | boolean | string[]>) => Promise<boolean>;
+  /** True for a form whose answer may wait for the undo window: never one that carries a secret. */
+  undoable?: boolean;
+  /** The Core takes no answer for this request yet (an MCP elicitation): the form is shown, not sendable. */
+  unavailable?: boolean;
   /** Tighter variant for the request pinned above the composer. */
   compact?: boolean;
 }
 
+/** The answers as the Core takes them: no empty entries. */
+function answersOf(values: FormValues) {
+  const answers: Record<string, string | number | boolean | string[]> = {};
+  for (const [id, value] of Object.entries(values)) {
+    if (value === undefined || value === '') continue;
+    answers[id] = value;
+  }
+  return answers;
+}
+
 /** The agent asks for structured input. Validates on submit; then shows a read-only summary. */
-export function FormBlock({ block: input, onChange, compact }: FormBlockProps) {
+export function FormBlock({
+  block: input,
+  onChange,
+  onSubmit,
+  undoable,
+  unavailable,
+  compact,
+}: FormBlockProps) {
   const { t } = useBlocksT();
-  const [block, update] = useControlledBlock(input, onChange);
+  const [block, update] = useControlledBlock(input, onChange, Boolean(onSubmit));
   const [values, setValues] = useState(() => initialValues(block.fields));
   const [errors, setErrors] = useState<FormErrors>({});
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const secret = block.fields.some((field) => field.kind === 'secret');
+  // A secret is never held in renderer state: such a form answers at once.
+  const deferred = Boolean(onSubmit) && Boolean(undoable) && !secret;
+  const answer = useAnswerEntry<{ values: FormValues }>(deferred ? block.id : '');
+  const held = answer?.phase === 'held';
   const fieldId = (id: string) => `${block.id}-${id}`;
+
+  // The Core resolved the request while ours waited (another window, an expiry): show that and
+  // say the answer was not sent. Once it is resolved after our answer, the block shows it.
+  useEffect(() => {
+    if (!block.submitted) return;
+    if (held) dropHeldAnswer(block.id);
+    else if (answer?.phase === 'sent') forgetSentAnswer(block.id);
+  }, [block.id, block.submitted, held, answer?.phase]);
 
   const change = (id: string, value: FieldValue) => {
     setValues((current) => ({ ...current, [id]: value }));
@@ -40,17 +98,43 @@ export function FormBlock({ block: input, onChange, compact }: FormBlockProps) {
       (element?.matches('fieldset') ? element.querySelector('button') : element)?.focus();
       return;
     }
-    update({ ...block, submitted: true });
+    if (!onSubmit) {
+      update({ ...block, submitted: true });
+      return;
+    }
+    if (sending || unavailable || answer) return;
+    if (deferred) {
+      holdAnswer(block.id, { values }, () => onSubmit(answersOf(values)));
+      return;
+    }
+    setSending(true);
+    void onSubmit(answersOf(values)).then((accepted) => {
+      setSending(false);
+      if (!accepted) return;
+      // A secret is typed once: it is gone from this form as soon as the Core has it.
+      setValues((current) => withoutSecrets(block.fields, current));
+      setSent(true);
+    });
   };
 
-  if (block.submitted) {
+  const edit = () => {
+    if (!onSubmit) {
+      update({ ...block, submitted: false });
+      return;
+    }
+    // Back to the form with what was typed; the answer never left.
+    if (answer && undoHeldAnswer(block.id))
+      setValues((current) => ({ ...current, ...answer.value.values }));
+  };
+
+  if (block.submitted || sent || answer) {
     return (
       <FormSummary
         title={block.title}
         fields={block.fields}
-        values={values}
+        values={answer ? { ...values, ...answer.value.values } : values}
         compact={compact}
-        onEdit={() => update({ ...block, submitted: false })}
+        onEdit={onSubmit ? (held ? edit : undefined) : edit}
       />
     );
   }
@@ -68,6 +152,9 @@ export function FormBlock({ block: input, onChange, compact }: FormBlockProps) {
           <h3 className="text-base font-medium text-fg">{block.title}</h3>
           {block.description ? (
             <p className="text-sm text-fg-secondary">{block.description}</p>
+          ) : null}
+          {block.targetOrigin ? (
+            <SecureOrigin origin={block.targetOrigin} agentId={block.requestingAgentId} />
           ) : null}
         </div>
         <div className={cn('flex flex-col px-4', compact ? 'gap-3 py-3' : 'gap-4 py-4')}>
@@ -88,7 +175,16 @@ export function FormBlock({ block: input, onChange, compact }: FormBlockProps) {
               {t('form.fixErrors', { count: errorCount })}
             </p>
           ) : null}
-          <Button type="submit" variant="primary">
+          {unavailable ? (
+            <p className="mr-auto text-xs text-fg-muted">{t('common:coming_soon')}</p>
+          ) : null}
+          <Button
+            type="submit"
+            variant="primary"
+            loading={sending}
+            disabled={unavailable}
+            icon={secret ? <Lock strokeWidth={1.75} /> : undefined}
+          >
             {block.submitLabel}
           </Button>
         </div>

@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { SegmentedControl } from './SegmentedControl';
+import { TooltipProvider } from './Tooltip';
 
 const options = [
   { value: 'day', label: 'Day' },
@@ -45,5 +46,28 @@ describe('SegmentedControl', () => {
     expect(screen.getByRole('radio', { name: 'Day' })).toHaveAttribute('aria-checked', 'true');
     await user.keyboard('{ArrowLeft}');
     expect(screen.getByRole('radio', { name: 'Week' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('names why a disabled option is unavailable and keeps it out of reach', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <TooltipProvider delayDuration={0}>
+        <SegmentedControl
+          aria-label="Method"
+          value="key"
+          onValueChange={onChange}
+          options={[
+            { value: 'sub', label: 'Subscription', disabled: true, disabledHint: 'Coming soon' },
+            { value: 'key', label: 'API key' },
+          ]}
+        />
+      </TooltipProvider>,
+    );
+    const sub = screen.getByRole('radio', { name: /^Subscription ?\(Coming soon\)$/ });
+    expect(sub).toBeDisabled();
+    await user.hover(sub.parentElement as HTMLElement);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Coming soon');
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

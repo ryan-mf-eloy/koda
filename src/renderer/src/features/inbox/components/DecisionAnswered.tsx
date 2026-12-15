@@ -8,7 +8,8 @@ const UNDO_MS = 5000;
 
 export interface DecisionAnsweredProps {
   choice: DecisionChoice;
-  onUndo: () => void;
+  /** Absent when the answer is final. */
+  onUndo?: () => void;
 }
 
 /** One line after answering: "✓ You chose Approve", with Undo for five seconds. */
@@ -26,7 +27,7 @@ export function DecisionAnswered({ choice, onUndo }: DecisionAnsweredProps) {
         {t('decision.youChose')}{' '}
         <strong className="font-medium text-fg">{t(`common:actions.${choice}`)}</strong>
       </span>
-      {canUndo ? (
+      {canUndo && onUndo ? (
         <Button
           variant="ghost"
           size="sm"

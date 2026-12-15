@@ -55,6 +55,7 @@
     "resetsIn": "resets in {{time}}"
   },
   "models": {
+    "deprecated": "Deprecated",
     "title": "Models",
     "enabledOf": "{{enabled}} of {{total}} enabled",
     "refresh": "Refresh models",
@@ -102,7 +103,9 @@
     "baseUrlHint": "Where the local server is listening. Nothing leaves your machine.",
     "pull": "Pull a model",
     "pullAction": "Pull",
-    "pulling": "Pulling {{name}}"
+    "pulling": "Pulling {{name}}",
+    "cancelPull": "Cancel",
+    "cancelPullLabel": "Cancel pulling {{name}}"
   },
   "detail": {
     "more": "More actions for {{name}}",
@@ -157,7 +160,9 @@
     "effort": "Reasoning effort by default",
     "effortHint": "Higher effort thinks longer and costs more.",
     "behaviour": "When something goes wrong",
-    "fallbackModel": "Fallback model"
+    "fallbackModel": "Fallback model",
+    "allowCrossing": "Fall back to another provider",
+    "allowCrossingHint": "When a limit is reached, the conversation is sent to the fallback model's provider."
   },
   "add": {
     "title": "Add provider",
@@ -190,6 +195,7 @@
     "connected": "{{name}} connected",
     "openedDocs": "Opened the {{name}} key page in your browser",
     "pulled": "{{name}} is ready",
+    "pullCancelled": "Stopped pulling {{name}}",
     "removed": "{{name}} removed",
     "defaultSet": "Default for {{role}} updated"
   },
@@ -227,5 +233,21 @@
     "ollama": "Run open models locally. Nothing leaves your machine.",
     "mistral": "European models with strong multilingual and code output.",
     "deepseek": "Reasoning models at a very low price per token."
+  },
+  "price_unknown": "Price unknown",
+  "no_reasoning_control": "No reasoning control",
+  "role_consent": {
+    "title": "Titles and summaries of every conversation are sent to {{provider}}",
+    "fast": "Every agent's memory is consolidated by {{provider}}"
+  },
+  "choose_default_credential": "Choose a default credential",
+  "subscription_not_allowed": "{{brand}}'s terms don't allow apps like Koda to use your subscription. Use an API key instead.",
+  "import": {
+    "credential_reset": "Provider key cleared; enter it again to use this credential."
+  },
+  "credentials": {
+    "title": "Credentials",
+    "default": "Default credential",
+    "rotate": "Use {{label}} when at limit"
   }
 }

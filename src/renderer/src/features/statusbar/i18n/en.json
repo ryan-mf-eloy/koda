@@ -24,13 +24,16 @@
     "stop": "Stop",
     "stopped": "{{name}} stopped",
     "elapsed": "for {{time}}",
-    "running": "running"
+    "running": "running",
+    "unnamed": "An agent"
   },
   "needsYou": {
     "title": "Waiting on you",
     "open": "Open",
     "inbox": "Open inbox",
-    "suffix": "need you"
+    "suffix": "need you",
+    "more_one": "{{count}} more in the inbox",
+    "more_other": "{{count}} more in the inbox"
   },
   "today": {
     "label": "Today",
@@ -41,7 +44,17 @@
     "cached": "Cached",
     "cost": "Cost",
     "topModels": "Top models",
-    "reports": "Open reports"
+    "reports": "Open reports",
+    "equivalent": "≈ {{cost}} at API prices (estimate)",
+    "partial_one": "Partial: {{count}} request has no price yet",
+    "partial_other": "Partial: {{count}} requests have no price yet",
+    "cliTurns_one": "{{count}} CLI turn",
+    "cliTurns_other": "{{count}} CLI turns",
+    "noModels": "No model calls today.",
+    "partialShort": "At least:",
+    "estimatedShort": "includes estimates",
+    "estimated_one": "{{count}} request is an estimate (the provider reported no usage)",
+    "estimated_other": "{{count}} requests are estimates (the provider reported no usage)"
   },
   "branch": {
     "ahead": "{{count}} ahead",
@@ -49,7 +62,8 @@
     "ci": {
       "passing": "Checks passing",
       "failing": "Checks failing",
-      "pending": "Checks running"
+      "pending": "Checks running",
+      "unknown": "Checks unknown"
     },
     "open": "Open changes",
     "prefix": "Branch"
@@ -74,8 +88,10 @@
       "main": "App process",
       "agents": "Agent runtime",
       "lsp": "Language servers",
-      "terminals": "Terminals"
-    }
+      "terminals": "Terminals",
+      "core": "Core"
+    },
+    "unknown": "Not measured yet."
   },
   "hosts": {
     "label": "{{online}} hosts online, {{total}} total",
@@ -108,10 +124,39 @@
     "unread": "{{count}} unread notifications",
     "title": "Notifications",
     "empty": "You're all caught up.",
-    "all": "Open inbox"
+    "all": "Open inbox",
+    "unreadBody_one": "{{count}} unread notification",
+    "unreadBody_other": "{{count}} unread notifications"
   },
   "commands": {
     "toggleDetail": "Status bar: switch compact / detailed",
     "toggleUsage": "Status bar: show usage used / remaining"
+  },
+  "killSwitch": {
+    "label": "Kill switch",
+    "title": "Kill switch",
+    "on": "Kill switch on",
+    "hint": "Pauses every agent at once and starts nothing new. Nothing is lost; you decide what goes on.",
+    "engagedHint": "Every agent is paused and nothing new starts. Releasing the switch does not resume anything by itself.",
+    "engage": "Pause everything",
+    "release": "Release",
+    "engaged": "Kill switch on: every agent is paused",
+    "released": "Kill switch released",
+    "releaseTitle": "Release the kill switch?",
+    "releaseBody": "Nothing resumes by itself. These runs stay paused until you resume them:",
+    "releaseBodyNone": "Nothing resumes by itself. No run is paused.",
+    "sandbox": "Sandbox: {{status}}",
+    "sandboxStatus": {
+      "active": "on",
+      "unavailable": "unavailable",
+      "unsandboxed": "off",
+      "not_applicable": "not needed here"
+    },
+    "owed": {
+      "kill-switch": "Will stop work on {{name}} when it reconnects",
+      "uninstall": "Will uninstall on {{name}} when it reconnects",
+      "pause": "Will pause {{name}} when it reconnects",
+      "control": "{{name}} will follow when it reconnects"
+    }
   }
 }

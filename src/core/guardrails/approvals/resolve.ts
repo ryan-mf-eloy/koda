@@ -1,0 +1,140 @@
+import type { WriteTx } from '../../db';
+import type { CancelTimer } from '../../kernel';
+import type { ApprovalsContext } from './context';
+import type { CallDenial, CancelReason } from './ports';
+import { kindOf, type ApprovalRow } from './rows';
+
+/**
+ * Resolutions other than an answer (L09 §4.1): expiry (fails closed: the call is denied and the
+ * run held, §5.8.2 item 6, AC 16) and the cancel passes (superseded, run stopped, kill switch,
+ * agent deleted, Core restart). Nothing here ever allows a call.
+ */
+
+/** Kinds whose waiting call is denied when the approval ends without an answer. */
+const CALL_KINDS = new Set(['tool', 'instructions.write', 'egress']);
+
+function closeLine(ctx: ApprovalsContext, row: ApprovalRow, tx: WriteTx): void {
+  if (row.session_id) {
+    ctx.log.append(row.session_id, { type: 'approval.resolved', approvalId: row.id }, tx);
+  }
+  ctx.touch(tx, row.id);
+}
+
+/** Expires one pending row; false when it was no longer pending. */
+function expireRow(ctx: ApprovalsContext, row: ApprovalRow, tx: WriteTx): boolean {
+  if (!ctx.store.expire(tx, row.id)) return false;
+  const kind = kindOf(row);
+  if (CALL_KINDS.has(kind) && row.step_id) {
+    ctx.calls.settle(row.step_id, { kind: 'deny', reason: 'approval_expired' }, tx);
+  }
+  if (row.blocking === 1 && row.run_id) ctx.runs.expired(row.run_id, { id: row.id, kind }, tx);
+  ctx.emit(tx, 'approval.expired', 'system', {
+    approvalId: row.id,
+    kind,
+    ...(row.run_id ? { runId: row.run_id } : {}),
+  });
+  closeLine(ctx, row, tx);
+  return true;
+}
+
+/** Expires every pending row due at `now` (boot and the timer), one transaction each. */
+export function expireDue(ctx: ApprovalsContext): string[] {
+  const expired: string[] = [];
+  for (const row of ctx.store.due(ctx.clock.now())) {
+    if (ctx.db.write((tx) => expireRow(ctx, row, tx))) expired.push(row.id);
+  }
+  return expired;
+}
+
+/** Cancels one pending row with `reason`, denying its waiting call. */
+function cancelRow(
+  ctx: ApprovalsContext,
+  row: ApprovalRow,
+  reason: CancelReason,
+  tx: WriteTx,
+): boolean {
+  if (!ctx.store.cancel(tx, row.id, reason)) return false;
+  const kind = kindOf(row);
+  if (CALL_KINDS.has(kind) && row.step_id) {
+    ctx.calls.settle(row.step_id, { kind: 'deny', reason: reason satisfies CallDenial }, tx);
+  }
+  ctx.emit(tx, 'approval.resolved', 'system', {
+    approvalId: row.id,
+    kind,
+    answer: null,
+    answeredBy: null,
+    resolutionReason: reason,
+  });
+  closeLine(ctx, row, tx);
+  return true;
+}
+
+/**
+ * A new user message (steer) in the run's conversation (§4.1, L06 rows 16, 16a; AC 17): its
+ * pending blocking approvals are cancelled `superseded` and their calls denied, except when an
+ * `outcome_unknown` approval of the run is pending — then nothing is superseded and the steer
+ * waits. A device steer that L06 row 16b queues does not call this.
+ */
+export function supersede(
+  ctx: ApprovalsContext,
+  runId: string,
+  tx: WriteTx,
+): { superseded: string[]; steerWaits: boolean } {
+  const pending = ctx.store.pendingWhere({ runId });
+  if (pending.some((row) => row.kind === 'outcome_unknown')) {
+    return { superseded: [], steerWaits: true };
+  }
+  const superseded = pending
+    .filter((row) => row.blocking === 1)
+    .filter((row) => cancelRow(ctx, row, 'superseded', tx))
+    .map((row) => row.id);
+  return { superseded, steerWaits: false };
+}
+
+/**
+ * The cancel passes of §4.1. `outcome_unknown` approvals are never cancelled by a stop or the
+ * kill switch: the user must still say whether the call happened (§5.16, L06 §6.2).
+ */
+export function cancelPending(
+  ctx: ApprovalsContext,
+  scope: { runId: string } | { agentId: string } | { all: true },
+  reason: CancelReason,
+  tx: WriteTx,
+): string[] {
+  const keepUnknown = reason === 'kill_switch' || reason === 'run_stopped';
+  return ctx.store
+    .pendingWhere(scope)
+    .filter((row) => !(keepUnknown && row.kind === 'outcome_unknown'))
+    .filter((row) => cancelRow(ctx, row, reason, tx))
+    .map((row) => row.id);
+}
+
+/** Keeps one clock timer armed at the earliest `expires_at` of a pending row. */
+export function createExpiryTimer(ctx: ApprovalsContext) {
+  let cancel: CancelTimer | undefined;
+  let stopped = false;
+  const arm = (): void => {
+    cancel?.();
+    cancel = undefined;
+    if (stopped) return;
+    const next = ctx.store.nextExpiry();
+    if (next === null) return;
+    cancel = ctx.clock.setTimer(Math.max(0, next - ctx.clock.now()), () => {
+      cancel = undefined;
+      try {
+        expireDue(ctx);
+      } catch (error) {
+        ctx.logger.error('approval expiry failed', { error });
+      }
+      arm();
+    });
+  };
+  return {
+    arm,
+    stop(): void {
+      stopped = true;
+      cancel?.();
+      cancel = undefined;
+    },
+  };
+}

@@ -1,9 +1,9 @@
 import { ArrowDown, ArrowRight, ArrowUp, GitCommitHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import type { Repo, StatusSnapshot, Worktree } from '@/domain';
+import type { Repo, Worktree } from '@/domain';
 import { Button, PopoverClose, StatusGlyph } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { services, useResource, type StatusSnapshotEntity } from '@/services';
 import { formatRelative } from '@/shared/lib/format';
 import { PopoverSection } from './PopoverSection';
 import { ciStatus } from '../lib/ci';
@@ -12,7 +12,7 @@ import { clockNow } from '@/shared/live';
 export interface BranchPopoverProps {
   repo: Repo;
   worktree: Worktree;
-  ci?: StatusSnapshot['ci'];
+  ci?: StatusSnapshotEntity['ci'];
 }
 
 /** Ahead/behind, last commit and checks of the worktree on the current branch. */

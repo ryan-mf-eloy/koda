@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
 import { Presence, fadeUp, useVariants } from '@/design-system/motion';
 import { IconButton } from '@/design-system/primitives';
-import { useChatStore } from '../model';
+import { promoteRun, removeQueuedRun, useChatStore } from '../model';
 import { useChat } from '../chat-context';
 import { MentionText } from '../mention/MentionText';
 
@@ -12,9 +12,7 @@ export function QueuedMessages() {
   const { t } = useTranslation('chat');
   const { conversation } = useChat();
   const queue = useChatStore((state) => state.chats[conversation.id]?.queue);
-  const idle = useChatStore((state) => state.chats[conversation.id]?.phase === 'idle');
   const variants = useVariants(fadeUp);
-  const store = useChatStore.getState;
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -32,25 +30,23 @@ export function QueuedMessages() {
             <Clock3 strokeWidth={1.75} className="size-3.5 shrink-0 text-fg-muted" />
             <span className="shrink-0 text-xs text-fg-muted">{t('composer.queued')}</span>
             <span className="min-w-0 flex-1 truncate text-fg-secondary">
-              {item.message.text ? (
-                <MentionText text={item.message.text} />
+              {item.text ? (
+                <MentionText text={item.text} />
               ) : (
-                t('composer.attachmentsOnly', { count: item.message.attachments?.length ?? 0 })
+                t('composer.attachmentsOnly', { count: item.attachmentCount })
               )}
             </span>
-            {idle ? (
-              <IconButton
-                label={t('composer.sendNow')}
-                size="sm"
-                onClick={() => store().sendQueued(conversation.id, item.id)}
-              >
-                <Send strokeWidth={1.75} />
-              </IconButton>
-            ) : null}
+            <IconButton
+              label={t('composer.sendNow')}
+              size="sm"
+              onClick={() => void promoteRun(item.id)}
+            >
+              <Send strokeWidth={1.75} />
+            </IconButton>
             <IconButton
               label={t('common:actions.remove')}
               size="sm"
-              onClick={() => store().removeQueued(conversation.id, item.id)}
+              onClick={() => void removeQueuedRun(item.id)}
             >
               <X strokeWidth={1.75} />
             </IconButton>

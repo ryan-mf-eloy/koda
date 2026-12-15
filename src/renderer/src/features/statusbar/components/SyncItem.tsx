@@ -1,28 +1,32 @@
 import { CloudCheck, CloudOff, RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { StatusSnapshot } from '@/domain';
 import { Button } from '@/design-system/primitives';
+import { ON_MOCK_CORE, type StatusSnapshotEntity } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import { formatRelative } from '@/shared/lib/format';
 import { useReducedMotion } from '@/shared/preferences';
 import { PopoverSection } from './PopoverSection';
 import { StatusItem } from './StatusItem';
-import { appStartedAt, clockNow } from '@/shared/live';
+import { clockNow } from '@/shared/live';
 
 export interface SyncItemProps {
-  initial: StatusSnapshot['sync'];
+  /** The Core's state; `none` never reaches here (the bar leaves the item out, L22 §9). */
+  initial: Exclude<StatusSnapshotEntity['sync'], 'none'>;
+  /** When the last sync succeeded, if the Core knows. */
+  lastSuccessAt: string | null;
   measure?: boolean;
 }
 
-const loadedAt = appStartedAt() - 2 * 60_000;
-
-/** Sync glyph: synced, syncing (spins) or offline. "Sync now" runs a short fake sync. */
-export function SyncItem({ initial, measure }: SyncItemProps) {
+/**
+ * Sync glyph: synced, syncing (spins) or offline. "Sync now" needs `status.syncNow` (M8): the web
+ * demo runs a short pretend sync, a real Core shows it as coming soon.
+ */
+export function SyncItem({ initial, lastSuccessAt, measure }: SyncItemProps) {
   const { t, i18n } = useTranslation('statusbar');
   const reduced = useReducedMotion();
   const [state, setState] = useState(initial);
-  const [lastSync, setLastSync] = useState(loadedAt);
+  const [lastSync, setLastSync] = useState(lastSuccessAt ? Date.parse(lastSuccessAt) : null);
 
   useEffect(() => {
     if (state !== 'syncing') return;
@@ -49,6 +53,8 @@ export function SyncItem({ initial, measure }: SyncItemProps) {
               size="sm"
               variant="ghost"
               loading={state === 'syncing'}
+              disabled={!ON_MOCK_CORE}
+              title={ON_MOCK_CORE ? undefined : t('common:coming_soon')}
               icon={<RefreshCw strokeWidth={1.75} />}
               onClick={() => setState('syncing')}
             >
@@ -60,15 +66,17 @@ export function SyncItem({ initial, measure }: SyncItemProps) {
             <Icon strokeWidth={1.75} className="size-3.5 text-fg-muted" />
             {label}
           </p>
-          <p className="mt-1 text-xs text-fg-muted">
-            {t('sync.last', {
-              time: formatRelative(
-                new Date(lastSync).toISOString(),
-                new Date(clockNow()),
-                i18n.language,
-              ),
-            })}
-          </p>
+          {lastSync !== null ? (
+            <p className="mt-1 text-xs text-fg-muted">
+              {t('sync.last', {
+                time: formatRelative(
+                  new Date(lastSync).toISOString(),
+                  new Date(clockNow()),
+                  i18n.language,
+                ),
+              })}
+            </p>
+          ) : null}
         </PopoverSection>
       }
     >

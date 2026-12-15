@@ -1,27 +1,24 @@
 import { MemoryStick } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import type { StatusSnapshotEntity } from '@/services';
 import { formatBytes, formatPercent } from '@/shared/lib/format';
 import { PopoverSection } from './PopoverSection';
 import { Hidden, StatusItem } from './StatusItem';
 
 export interface MemoryItemProps {
-  bytes: number;
+  /** `null` when the Core does not measure it (L22 §5.1): "—". */
+  bytes: number | null;
+  /** Bytes per process group, when measured. */
+  processes: StatusSnapshotEntity['processes'];
   measure?: boolean;
 }
 
-/** How the app's memory splits across its processes. */
-const breakdown = [
-  { id: 'agents', share: 0.34 },
-  { id: 'renderer', share: 0.27 },
-  { id: 'lsp', share: 0.18 },
-  { id: 'main', share: 0.12 },
-  { id: 'terminals', share: 0.09 },
-] as const;
-
-/** `1.2 GB` of memory in use, broken down per process in the popover. */
-export function MemoryItem({ bytes, measure }: MemoryItemProps) {
+/** `1.2 GB` of memory in use, broken down per process in the popover when the Core measures it. */
+export function MemoryItem({ bytes, processes, measure }: MemoryItemProps) {
   const { t } = useTranslation('statusbar');
-  const value = formatBytes(bytes);
+  const value = bytes === null ? '—' : formatBytes(bytes);
+  const total = bytes ?? 0;
+  const rows = (processes ?? []).filter((row) => row.bytes > 0);
 
   return (
     <StatusItem
@@ -33,28 +30,37 @@ export function MemoryItem({ bytes, measure }: MemoryItemProps) {
           meta={<span className="text-sm font-medium text-fg tabular">{value}</span>}
           className="flex flex-col gap-2"
         >
-          <div className="flex h-1.5 overflow-hidden rounded-full bg-active">
-            {breakdown.map(({ id, share }, index) => (
-              <span
-                key={id}
-                className="h-full border-r border-overlay bg-fg-muted last:border-r-0"
-                style={{ width: formatPercent(share), opacity: 1 - index * 0.17 }}
-              />
-            ))}
-          </div>
-          {breakdown.map(({ id, share }, index) => (
-            <div key={id} className="flex items-center gap-2 text-xs">
-              <span
-                aria-hidden
-                className="size-2 rounded-xs bg-fg-muted"
-                style={{ opacity: 1 - index * 0.17 }}
-              />
-              <span className="min-w-0 flex-1 truncate text-fg-secondary">
-                {t(`memory.process.${id}`)}
-              </span>
-              <span className="text-fg-muted tabular">{formatBytes(bytes * share)}</span>
-            </div>
-          ))}
+          {rows.length === 0 ? (
+            <p className="text-xs text-fg-muted">{t('memory.unknown')}</p>
+          ) : (
+            <>
+              <div className="flex h-1.5 overflow-hidden rounded-full bg-active">
+                {rows.map((row, index) => (
+                  <span
+                    key={row.category}
+                    className="h-full border-r border-overlay bg-fg-muted last:border-r-0"
+                    style={{
+                      width: formatPercent(total > 0 ? row.bytes / total : 0),
+                      opacity: 1 - index * 0.17,
+                    }}
+                  />
+                ))}
+              </div>
+              {rows.map((row, index) => (
+                <div key={row.category} className="flex items-center gap-2 text-xs">
+                  <span
+                    aria-hidden
+                    className="size-2 rounded-xs bg-fg-muted"
+                    style={{ opacity: 1 - index * 0.17 }}
+                  />
+                  <span className="min-w-0 flex-1 truncate text-fg-secondary">
+                    {t(`memory.process.${row.category}`)}
+                  </span>
+                  <span className="text-fg-muted tabular">{formatBytes(row.bytes)}</span>
+                </div>
+              ))}
+            </>
+          )}
         </PopoverSection>
       }
     >

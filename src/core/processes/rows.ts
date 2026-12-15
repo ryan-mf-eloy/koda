@@ -1,0 +1,75 @@
+import { createHash } from 'node:crypto';
+import type { ProcessOwner } from '@koda/contracts/entities/session';
+import type { Db } from '../db';
+import type { OpenProcessRow } from './ports';
+
+/** The `processes` table (L06 §2.6): one row per child, closed when it exits or is reaped. */
+
+export interface NewProcessRow {
+  id: string;
+  owner: ProcessOwner;
+  runId: string | null;
+  stepId: string | null;
+  pid: number;
+  pgid: number | null;
+  procStartTime: number | null;
+  commandHash: string;
+  bootId: string;
+  startedAt: number;
+}
+
+/** sha256 of the command and its arguments, NUL-separated: identifies, never reveals, argv. */
+export function commandHash(command: string, args: readonly string[]): string {
+  const hash = createHash('sha256');
+  hash.update(command);
+  for (const arg of args) hash.update('\0').update(arg);
+  return hash.digest('hex');
+}
+
+export function createProcessRows(db: Db) {
+  return {
+    insert(row: NewProcessRow): void {
+      db.write((tx) => {
+        tx.conn
+          .prepare(
+            `INSERT INTO processes (id, owner, run_id, step_id, host_id, pid, pgid, win_job,
+               proc_start_time, command_hash, boot_id, started_at)
+             VALUES (?, ?, ?, ?, NULL, ?, ?, NULL, ?, ?, ?, ?)`,
+          )
+          .run(
+            row.id,
+            row.owner,
+            row.runId,
+            row.stepId,
+            row.pid,
+            row.pgid,
+            row.procStartTime,
+            row.commandHash,
+            row.bootId,
+            row.startedAt,
+          );
+      });
+    },
+    /** Closes an open row; a row already closed keeps its first end. */
+    end(id: string, exitCode: number | null, at: number): void {
+      db.write((tx) => {
+        tx.conn
+          .prepare(
+            'UPDATE processes SET ended_at = ?, exit_code = ? WHERE id = ? AND ended_at IS NULL',
+          )
+          .run(at, exitCode, id);
+      });
+    },
+    openFromOtherBoots(bootId: string): OpenProcessRow[] {
+      const rows = db.conn
+        .prepare(
+          `SELECT id, pid, pgid, proc_start_time AS procStartTime FROM processes
+           WHERE ended_at IS NULL AND boot_id <> ? ORDER BY started_at, id`,
+        )
+        .all(bootId) as OpenProcessRow[];
+      return rows;
+    },
+  };
+}
+
+export type ProcessRows = ReturnType<typeof createProcessRows>;

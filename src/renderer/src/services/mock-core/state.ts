@@ -1,0 +1,134 @@
+import type {
+  Agent,
+  AgentDraft,
+  AgentTemplate,
+  InstructionVersion,
+} from '@koda/contracts/entities/agent';
+import type { Conversation } from '@koda/contracts/entities/conversation';
+import type { User } from '@koda/contracts/entities/profile';
+import { fail, type MockKernel } from './kernel';
+import { modelStatusOf } from './providers-ops';
+import { MockProviders } from './providers-state';
+import type { MockSeed } from './seed';
+import { MOCK_SETTING_DEFAULTS } from './settings-defaults';
+
+/** A template row; `deletedAt` (ms) is set by a soft delete. */
+export type MockTemplate = AgentTemplate & { deletedAt: number | null };
+
+/** Everything one mock Core stores, in memory (lost on reload, like the legacy mock). */
+export class MockState {
+  /** Sidebar order is the array order (`agents.reorder`). */
+  agents: Agent[];
+  readonly conversations = new Map<string, Conversation>();
+  profile: User;
+  readonly settings = new Map<string, unknown>();
+  onboarding: { completedAt: string | null; skipped: boolean };
+  legacyImportedAt: string | null = null;
+  /** L03 vault state (`?vault=` picks a first-run branch, L26 §4.1); a set-up vault is unlocked. */
+  vault: { state: 'uninitialized' | 'unavailable' | 'unlocked'; method: string | null } = {
+    state: 'unlocked',
+    method: 'safe-storage',
+  };
+  readonly legacyReview = new Map<string, unknown>();
+  /** `onboarding.createTeam` runs: idempotency key → starter id → agent id (L10 §5.10). */
+  readonly onboardingRuns = new Map<string, Map<string, string>>();
+  /** Saved templates, newest first; a deleted one keeps `deletedAt` for 24 h (L10 §5.8). */
+  templates: MockTemplate[];
+  /** The one creation draft of this (single) client (L10 §4.2). */
+  draft: AgentDraft | null = null;
+  /** Instruction versions per agent, newest first (L10 §2). */
+  readonly versions = new Map<string, InstructionVersion[]>();
+  /** Connections, credentials, models and defaults (L04, M2). */
+  readonly providers: MockProviders;
+
+  constructor(
+    readonly kernel: MockKernel,
+    seed: MockSeed,
+  ) {
+    this.agents = seed.agents;
+    this.templates = seed.templates.map((template) => ({ ...template, deletedAt: null }));
+    for (const conversation of seed.conversations)
+      this.conversations.set(conversation.id, conversation);
+    this.profile = seed.profile;
+    this.providers = new MockProviders(kernel, seed.providers);
+    this.providers.localServers = seed.localServers;
+    // A seeded workspace has been through onboarding; an empty one is a first run.
+    this.onboarding = {
+      completedAt: seed.agents.length > 0 ? new Date(kernel.startedAt).toISOString() : null,
+      skipped: false,
+    };
+  }
+
+  agent(id: string): Agent {
+    const agent = this.agents.find((candidate) => candidate.id === id);
+    if (!agent) fail('agent.not_found', id);
+    return this.withModelStatus(agent);
+  }
+
+  /** Derives `modelStatus` from the providers tables on read, as the Core does (L10 §6). */
+  withModelStatus(agent: Agent): Agent {
+    agent.modelStatus = modelStatusOf(this.providers, agent.providerId, agent.modelId);
+    return agent;
+  }
+
+  /** Writes a new revision of the agent and records `(agents, id)`; returns the changeSeq. */
+  putAgent(next: Agent): number {
+    const index = this.agents.findIndex((candidate) => candidate.id === next.id);
+    const stamped = { ...next, rev: next.rev + (index >= 0 ? 1 : 0), updatedAt: this.kernel.iso() };
+    if (index >= 0) this.agents[index] = stamped;
+    else this.agents.push(stamped);
+    return this.kernel.change('agents', next.id);
+  }
+
+  /** Records a new instruction version when `text` differs from the current one (L10 §2). */
+  writeVersion(agent: Agent, text: string, author: InstructionVersion['author']): number {
+    const list = this.versionsOf(agent);
+    const current = list.find((row) => row.version === agent.instructionsVersion);
+    if (current && current.text === text) return agent.instructionsVersion;
+    const version = (list[0]?.version ?? 0) + 1;
+    const next = [{ version, author, createdAt: this.kernel.iso(), text }, ...list];
+    // Newest 50 kept, plus version 1.
+    this.versions.set(
+      agent.id,
+      next.filter((row, index) => index < 50 || row.version === 1),
+    );
+    return version;
+  }
+
+  /** The agent's versions, newest first; an agent written without one gets its current text. */
+  versionsOf(agent: Agent): InstructionVersion[] {
+    let list = this.versions.get(agent.id);
+    if (!list) {
+      list = [
+        {
+          version: agent.instructionsVersion,
+          author: 'user',
+          createdAt: agent.createdAt,
+          text: agent.instructions,
+        },
+      ];
+      this.versions.set(agent.id, list);
+    }
+    return list;
+  }
+
+  conversation(id: string): Conversation {
+    const conversation = this.conversations.get(id);
+    if (!conversation) fail('conversation.not_found', id);
+    return conversation;
+  }
+
+  putConversation(next: Conversation, isNew = false): number {
+    this.conversations.set(next.id, {
+      ...next,
+      rev: isNew ? next.rev : next.rev + 1,
+      updatedAt: this.kernel.iso(),
+    });
+    return this.kernel.change('conversations', next.id);
+  }
+
+  setting(key: string): unknown {
+    if (this.settings.has(key)) return this.settings.get(key);
+    return MOCK_SETTING_DEFAULTS[key]?.default;
+  }
+}

@@ -1,0 +1,34 @@
+/**
+ * The engine (L06). M1: conversations (`engine/conversations`). M3 (package S): sessions, runs,
+ * the log and its projection, the queue and scheduler, streams and checkpoints
+ * (`engine/runs/create.ts`). Recovery (V) and the run driver (N) arrive in their packages.
+ */
+export { createConversations, type ConversationsModule } from './conversations/service';
+export type { ConversationsDeps } from './conversations/context';
+export { PURGE_AFTER_MS, PURGE_JOB_KIND } from './conversations/status';
+export { emptyAgentDirectory, noJobs } from './defaults';
+export type * from './ports';
+export { createEngineRuns, type EngineRuns } from './runs/create';
+export {
+  localRewindFiles,
+  workspaceRewindFiles,
+  type LocalRewindDeps,
+  type RestoreWorkspace,
+  type WorkspaceRewindDeps,
+} from './checkpoints/files';
+export type { EngineRunsDeps } from './runs/context';
+// Package N: the run driver (`engine/runner`), wired by compose at step 9.
+export { createCallApprovals, createRunDriver, type CallApprovals } from './runner';
+export type { EgressRequest, RunDriver, RunnerPorts, RunnerTitles } from './runner';
+// Package V: boot recovery, the run half of the quit drain, `system.v1` runs (`engine/recovery`).
+export {
+  createBootRecovery,
+  createCrash,
+  createRehydration,
+  createRunsV1,
+  drainRuns,
+  type BootArgs,
+  type OpenCalls,
+  type RecoveryReport,
+  type Rehydration,
+} from './recovery';

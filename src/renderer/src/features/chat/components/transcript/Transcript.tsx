@@ -47,6 +47,20 @@ export function Transcript() {
     return () => observer.disconnect();
   }, []);
 
+  // Older messages arrive in front: keep what is on screen where it was.
+  const first = messages[0]?.id;
+  const anchor = useRef({ first, height: 0 });
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    if (!element) return;
+    const before = anchor.current;
+    if (before.first !== undefined && first !== before.first && before.height > 0) {
+      const prepended = messages.findIndex((message) => message.id === before.first) > 0;
+      if (prepended) element.scrollTop += element.scrollHeight - before.height;
+    }
+    anchor.current = { first, height: element.scrollHeight };
+  });
+
   // Sending a message always brings you back to the bottom.
   const last = messages.at(-1);
   useEffect(() => {

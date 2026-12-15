@@ -10,9 +10,12 @@ export interface EffortPillProps {
 }
 
 const tone: Record<ReasoningEffort, string> = {
+  none: 'bg-active text-fg-muted',
+  minimal: 'bg-active text-fg-muted',
   low: 'bg-active text-fg-muted',
   medium: 'bg-selected text-fg-secondary',
   high: 'bg-success-soft text-success ring-1 ring-success-line ring-inset',
+  xhigh: 'bg-success-soft text-success ring-1 ring-success-line ring-inset',
   // Gradient stays within the solid range so white text keeps 4.5:1; the sheen is a soft top light.
   max: [
     'relative overflow-hidden bg-success-solid text-on-solid shadow-sm',

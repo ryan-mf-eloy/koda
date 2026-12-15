@@ -3,24 +3,22 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { ID } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
-import { useProviders, type DefaultRole } from '../store';
+import { useAgentViews, useModelUsage } from '@/services';
 import { roleLabel } from '@/shared/lib/role-label';
 
 export interface ModelUsedByProps {
   modelId: ID;
 }
 
-const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
-
-/** Agents running on this model, and the default roles it fills. */
+/** Agents running on this model and the default roles it fills (`providers.modelUsage`). */
 export function ModelUsedBy({ modelId }: ModelUsedByProps) {
   const { t } = useTranslation('providers');
-  const allAgents = useProviders((state) => state.agents);
-  const agents = allAgents.filter((agent) => agent.modelId === modelId);
-  const defaults = useProviders((state) => state.defaults);
-  const roleNames = roles
-    .filter((role) => defaults[role] === modelId)
-    .map((role) => t(`defaults.roles.${role}.title`));
+  const usage = useModelUsage(modelId);
+  const views = useAgentViews();
+  const named = new Set(usage.data?.agents.map((agent) => agent.id));
+  const agents = (views.data ?? []).filter((agent) => named.has(agent.id));
+  const roleNames = (usage.data?.defaults ?? []).map((role) => t(`defaults.roles.${role}.title`));
+  if (usage.status !== 'ready') return null;
 
   return (
     <section className="flex flex-col gap-2">

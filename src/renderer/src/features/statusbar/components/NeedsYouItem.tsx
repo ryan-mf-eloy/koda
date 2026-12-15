@@ -17,14 +17,16 @@ export interface PendingDecision {
 
 export interface NeedsYouItemProps {
   pending: PendingDecision[];
+  /** The snapshot's count (the list is only the first rows of it). */
+  count: number;
   measure?: boolean;
 }
 
 /** Amber `? 2` — only rendered when something is waiting on the user. */
-export function NeedsYouItem({ pending, measure }: NeedsYouItemProps) {
+export function NeedsYouItem({ pending, count, measure }: NeedsYouItemProps) {
   const { t } = useTranslation('statusbar');
   const navigate = useNavigate();
-  const count = pending.length;
+  const more = count - pending.length;
 
   return (
     <StatusItem
@@ -68,6 +70,11 @@ export function NeedsYouItem({ pending, measure }: NeedsYouItemProps) {
               </button>
             </PopoverClose>
           ))}
+          {more > 0 ? (
+            <p className="px-1.5 pt-1 text-xs text-fg-muted tabular">
+              {t('needsYou.more', { count: more })}
+            </p>
+          ) : null}
         </PopoverSection>
       }
     >

@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { Provider } from '@/domain';
 import { ProviderIcon } from '@/design-system/brands';
 import type { BadgeTone } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { useProviderViews } from '@/services';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { SummaryList } from '../components/SummaryList';
@@ -15,7 +15,7 @@ const tone: Record<Provider['status'], BadgeTone> = {
 
 export function ProvidersSection() {
   const { t } = useTranslation('settings');
-  const providers = useResource(() => services.providers.list(), []);
+  const providers = useProviderViews();
   const items = providers.data?.map((p) => ({
     id: p.id,
     icon: <ProviderIcon brand={p.brand} label={null} color />,

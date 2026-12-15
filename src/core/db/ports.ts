@@ -1,0 +1,127 @@
+import type { ChangeOp } from '@koda/contracts/rpc';
+import type { Principal } from '@koda/contracts/principal';
+import type Database from 'better-sqlite3';
+
+/** Interfaces the db module offers to the rest of the Core. */
+
+/** A write transaction in progress on the single writer connection (L02 §5.3). */
+export interface WriteTx {
+  readonly conn: Database.Database;
+  /** Runs after COMMIT (never after a rollback). */
+  afterCommit(fn: () => void): void;
+}
+
+export interface Db {
+  /** The writer connection; use for point reads. Writes go through `write`. */
+  readonly conn: Database.Database;
+  /** Runs `fn` synchronously inside `BEGIN IMMEDIATE … COMMIT`. `fn` must not be async. */
+  write<T>(fn: (tx: WriteTx) => T): T;
+  /**
+   * One hook run inside every write transaction after `fn` returns, just before COMMIT; a throw
+   * rolls the transaction back. The API layer uses it to write the idempotency row in the
+   * command's own transaction (L01 §5.10). `undefined` removes it.
+   */
+  setBeforeCommit(hook: ((tx: WriteTx) => void) | undefined): void;
+  /**
+   * Runs `fn` once the write transaction in progress has ended, committed or rolled back (after
+   * its `afterCommit` hooks), or at once when none is. For a write that must survive the
+   * caller's rollback, such as an audit event of a refusal raised inside an owner's transaction.
+   * A throw from `fn` is logged, never propagated.
+   */
+  whenIdle(fn: () => void): void;
+  /**
+   * `write` with `synchronous=FULL` for this one transaction (L02 §5.3 durability): its commit is
+   * on disk when it returns. Only for the unknown-outcome tool calls of L08 §4.1.
+   */
+  writeDurable<T>(fn: (tx: WriteTx) => T): T;
+  /**
+   * Bulk writes (L02 §5.3): commits `rows` in batches of `size` (default 500), closing a batch
+   * early past `budgetMs` (default 5), and yields to the event loop between batches. Resolves
+   * with the number of rows written.
+   */
+  writeBatches<R>(
+    rows: readonly R[],
+    fn: (tx: WriteTx, row: R) => void,
+    options?: WriteBatchesOptions,
+  ): Promise<number>;
+  close(): void;
+}
+
+export interface WriteBatchesOptions {
+  size?: number;
+  budgetMs?: number;
+}
+
+export interface ChangeEntry {
+  /** A collection topic (L01 §5.8), e.g. `settings`, `agents`. */
+  topic: string;
+  /** `null` = the whole collection. */
+  entityId: string | null;
+  op: ChangeOp;
+}
+
+export interface ChangeRow extends ChangeEntry {
+  seq: number;
+}
+
+export type FeedRead =
+  { type: 'items'; items: ChangeRow[]; cursor: number } | { type: 'resync'; head: number };
+
+/** The global change feed (L01 §5.8). */
+export interface ChangeFeed {
+  /** Appends rows inside `tx`; returns the seq of the last row. */
+  append(tx: WriteTx, entries: readonly ChangeEntry[]): number;
+  /** Newest seq ever assigned (0 when none), including pruned rows. */
+  head(): number;
+  /** Rows with `seq > after`, oldest first, or `resync` when `after` is no longer held. */
+  read(after: number, limit?: number): FeedRead;
+  /** Deletes rows older than `maxAgeMs`, always keeping the newest `keepNewest`. */
+  prune(options?: { maxAgeMs?: number; keepNewest?: number }): number;
+}
+
+/** L01 §3.2 command envelope. */
+export interface CommandResult<T> {
+  value: T;
+  changeSeq: number;
+}
+
+export type JsonValue =
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
+/** Workspace settings rows (L02 §2.2). Keys, schemas and defaults are L26's registry. */
+export interface SettingsRepository {
+  get(key: string): JsonValue | undefined;
+  all(): Record<string, JsonValue>;
+  set(key: string, value: JsonValue, principal: Principal): CommandResult<JsonValue>;
+  /**
+   * Installs the read filter of covered keys (L03 §5.14, adv-m3 tools #2): `get` and `all` pass
+   * the stored JSON text of every key it covers through `read`, which returns the value decisions
+   * may use (verified, else its reset). Installed once by compose's row-MAC step.
+   */
+  coverReads?(filter: SettingsReadFilter): void;
+}
+
+export interface SettingsReadFilter {
+  covers(key: string): boolean;
+  /** `raw` is the stored JSON text, `undefined` when the key has no row. */
+  read(key: string, raw: string | undefined): JsonValue | undefined;
+}
+
+export interface KernelMeta {
+  get(key: string): JsonValue | undefined;
+  set(tx: WriteTx, key: string, value: JsonValue): void;
+}
+
+export interface DomainEventInput {
+  name: string;
+  principal: Principal;
+  payload?: Record<string, JsonValue>;
+  audit?: boolean;
+  entityKind?: string;
+  entityId?: string;
+}
+
+/** Persisted domain events (L02 §2.2 `events`). */
+export interface EventStore {
+  append(tx: WriteTx, event: DomainEventInput): { id: string; seq: number };
+}

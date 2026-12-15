@@ -2,13 +2,13 @@ import { useTranslation } from 'react-i18next';
 import type { Provider } from '@/domain';
 import { PageBody } from '@/design-system/primitives';
 import { Reveal } from '@/design-system/motion';
-import { useProviders } from '../store';
+import { useProviderList } from '../lib/data';
 import { ProviderRow } from './ProviderRow';
 
 /** Providers in the catalog language: connected first, then the ones you can add. */
 export function ProviderCatalog() {
   const { t } = useTranslation('providers');
-  const providers = useProviders((state) => state.providers);
+  const providers = useProviderList();
   const groups: { id: string; title: string; items: Provider[] }[] = [
     {
       id: 'active',

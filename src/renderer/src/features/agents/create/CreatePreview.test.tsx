@@ -18,21 +18,27 @@ const form = (changes: Partial<CreationForm> = {}): CreationForm => ({
 
 const preview = () => screen.getByRole('complementary', { name: 'Live preview' });
 
+/**
+ * The model's name comes from the mock Core (`useModelViews`), which answers after its boot; under
+ * load that can take longer than Testing Library's 1 s default, so the wait is explicit.
+ */
+const LOADED = { timeout: 15_000 };
+
 describe('CreatePreview', () => {
-  it('shows the name, role and the model line with its mark', async () => {
+  it('shows the name, role and the model line with its mark', { timeout: 30_000 }, async () => {
     const { container } = render(<CreatePreview form={form()} />);
     expect(within(preview()).getByRole('heading', { name: 'Iris' })).toBeInTheDocument();
     expect(within(preview()).getByText('Reviewer')).toBeInTheDocument();
-    expect(await within(preview()).findByText('Claude Sonnet 5.5')).toBeInTheDocument();
+    expect(await within(preview()).findByText('Claude Sonnet 5.5', {}, LOADED)).toBeInTheDocument();
     const line = container.querySelector('[data-model="claude-sonnet-5-5"]');
     expect(line?.querySelector('svg')).not.toBeNull();
   });
 
-  it('follows a model change', async () => {
+  it('follows a model change', { timeout: 30_000 }, async () => {
     const { rerender, container } = render(<CreatePreview form={form()} />);
     rerender(<CreatePreview form={form({ modelId: 'claude-opus-5-5' })} />);
     expect(container.querySelector('[data-model="claude-opus-5-5"] svg')).not.toBeNull();
-    expect(await within(preview()).findByText(/Claude Opus/)).toBeInTheDocument();
+    expect(await within(preview()).findByText(/Claude Opus/, {}, LOADED)).toBeInTheDocument();
   });
 
   it('lists only the connected tools as brand icons', () => {

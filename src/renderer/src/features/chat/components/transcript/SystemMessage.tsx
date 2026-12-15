@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { Message } from '@/domain';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { messageText } from '../model';
 import { useChat } from '../chat-context';
 
@@ -17,7 +18,9 @@ export function SystemMessage({ message }: SystemMessageProps) {
       ? t('transcript.broughtIn', {
           name: agentById(notice.agentId)?.name ?? t('transcript.unknownAgent'),
         })
-      : messageText(message);
+      : notice?.kind === 'run'
+        ? translateMessage({ key: notice.key, ...(notice.params ? { params: notice.params } : {}) })
+        : messageText(message);
   return (
     <p data-message-id={message.id} className="text-center text-xs text-fg-muted">
       {text}

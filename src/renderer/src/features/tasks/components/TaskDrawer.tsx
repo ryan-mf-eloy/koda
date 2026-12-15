@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Agent, Task } from '@/domain';
 import { Drawer, Separator, toast } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { useProfile } from '@/services';
 import { useTimeouts } from '@/shared/hooks/use-timeouts';
 import { mentionedIds } from '../lib/mentions';
 import { useTasksStore } from '../store/tasks-store';
@@ -32,7 +32,7 @@ export function TaskDrawer({ task, agents, agentMap, onClose }: TaskDrawerProps)
   const update = useTasksStore((state) => state.update);
   const comment = useTasksStore((state) => state.comment);
   const { later } = useTimeouts();
-  const user = useResource(() => services.session.user(), []);
+  const user = useProfile();
   const [shown, setShown] = useState(task);
   if (task && task !== shown) setShown(task);
 

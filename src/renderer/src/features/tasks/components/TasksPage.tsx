@@ -5,12 +5,14 @@ import { useNavigate, useParams } from 'react-router';
 import type { Task } from '@/domain';
 import {
   Button,
+  ComingSoon,
   IconButton,
   Page,
   PageHeader,
   SegmentedControl,
   Tooltip,
 } from '@/design-system/primitives';
+import { isUnavailable } from '@/services';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { activeFilterCount, filterTasks } from '../lib/filters';
 import { closedStatuses, statesOrBuiltin } from '../lib/meta';
@@ -71,6 +73,16 @@ export function TasksPage() {
   );
   const filtered = activeFilterCount(view.filters) > 0 || view.query.trim() !== '';
   const lead = agentMap.get('nova');
+
+  if (isUnavailable(load)) {
+    // Desktop: the tasks are not on the Core yet (L30 §5.3).
+    return (
+      <Page>
+        <PageHeader title={t('title')} icon={<ListChecks strokeWidth={1.75} />} />
+        <ComingSoon fill />
+      </Page>
+    );
+  }
 
   let body;
   if (!ready) body = <TasksSkeleton />;

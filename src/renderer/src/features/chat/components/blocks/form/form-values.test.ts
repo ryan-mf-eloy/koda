@@ -1,5 +1,5 @@
 import type { FormField } from '@/domain';
-import { displayValue, initialValues, isEmpty, validateForm } from './form-values';
+import { displayValue, initialValues, isEmpty, validateForm, withoutSecrets } from './form-values';
 
 const fields: FormField[] = [
   { id: 'headline', kind: 'text', label: 'Headline', required: true },
@@ -25,7 +25,13 @@ const fields: FormField[] = [
   },
 ];
 
-const labels = { yes: 'Yes', no: 'No', empty: '—', formatDate: (iso: string) => `D:${iso}` };
+const labels = {
+  yes: 'Yes',
+  no: 'No',
+  empty: '—',
+  secret: 'Sent securely',
+  formatDate: (iso: string) => `D:${iso}`,
+};
 
 describe('form values', () => {
   it('starts from defaults or empty values per kind', () => {
@@ -63,5 +69,16 @@ describe('form values', () => {
     expect(displayValue(fields[4]!, true, labels)).toBe('Yes');
     expect(displayValue(fields[5]!, 'annual', labels)).toBe('Annual');
     expect(displayValue(fields[1]!, '', labels)).toBe('—');
+  });
+
+  it('never shows a secret again, only that one was sent', () => {
+    const secret = { id: 'k', kind: 'secret', label: 'Key' } as const;
+    expect(displayValue(secret, 'sk-live-123', labels)).toBe('Sent securely');
+    expect(
+      withoutSecrets([secret, fields[0]!], { k: 'sk-live-123', [fields[0]!.id]: 'x' }),
+    ).toEqual({
+      k: '',
+      [fields[0]!.id]: 'x',
+    });
   });
 });

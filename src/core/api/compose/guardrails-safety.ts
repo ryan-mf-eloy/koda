@@ -1,0 +1,189 @@
+import type { GuardrailsState } from '@koda/contracts/entities/guardrails';
+import type { Activity } from '@koda/contracts/host-bridge';
+import type { EngineRuns } from '../../engine';
+import {
+  createApprovals,
+  createBudgets,
+  createKillSwitch,
+  createKillSwitchHost,
+  createLimits,
+  type ApprovalCalls,
+  type ApprovalsService,
+  type BudgetsService,
+  type CallCost,
+  type GuardrailsPolicy,
+  type InFlightWork,
+  type IntegrityStates,
+  type KillSwitchBridge,
+  type KillSwitchHost,
+  type KillSwitchService,
+  type LimitsService,
+} from '../../guardrails';
+import type { Spend } from '../../usage';
+import type { SafetyFacade } from '../routes/approvals';
+import type { ApprovalBlocks } from './approval-blocks';
+import { approvalLogOf, approvalRulesOf, approvalRunsOf, safetyCovered } from './safety-adapters';
+import type { CoveredSigning } from './covered';
+import type { Late } from './late';
+import type { Kernel } from './types';
+
+/**
+ * Step 6 of the M3 breakdown §2.5, package A's half (L09 §4.1, §5.8, §5.12, §5.13, §5.16):
+ * approvals, budgets, loop limits and the kill switch over the real ports — M's covered writes
+ * (`compose/covered.ts`), G's rules, S's run transitions and session log (late: S is composed
+ * after guardrails), P's sandbox rows and M's integrity block. What wave 2 owns stays explicit:
+ * the tool-call side of an approval (`calls`, `inFlight`) is the runner's (N); L's `Spend` and the
+ * tray's activity counts arrive through `deps`.
+ */
+export interface SafetyArea {
+  approvals: ApprovalsService;
+  budgets: BudgetsService;
+  limits: LimitsService;
+  killSwitch: KillSwitchService;
+  facade: SafetyFacade;
+  /** Main → Core `shortcut.fired` / `tray.action`; `undefined` headless. */
+  host: KillSwitchHost | undefined;
+  stop(): void;
+}
+
+export interface SafetyDeps {
+  signing: CoveredSigning;
+  policy: GuardrailsPolicy;
+  engineRuns: Late<EngineRuns>;
+  sandboxRows: () => GuardrailsState['sandbox'];
+  integrity: IntegrityStates;
+  cost: CallCost;
+  /** The runner's (N) side of a waiting call; `interimCalls` until N lands. */
+  calls: ApprovalCalls;
+  inFlight: InFlightWork;
+  bridge: KillSwitchBridge | undefined;
+  /** The decision blocks of approvals on the agent message (L09 §5.8.2 step 2). */
+  blocks?: Pick<ApprovalBlocks, 'onLine'>;
+  /** L's `Spend` (L21 §5.4): without it budget levels stay unknown. */
+  spend: Spend | undefined;
+  /** L's L01 §5.5 counts for the tray. */
+  activity: (() => Activity) | undefined;
+}
+
+export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
+  const covered = safetyCovered(deps.signing);
+  const vault = { unlocked: () => deps.signing.unlocked() };
+  const agentOf = k.db.conn.prepare('select agent_id from runs where id = ?').pluck();
+  const limits = createLimits({
+    db: k.db,
+    feed: k.feed,
+    clock: k.clock,
+    bus: k.domainBus,
+    covered,
+    vault,
+    // `guardrails.*` through the kernel's settings, verified by M (adv-m3 tools #2).
+    read: (key) => k.settings.get(key),
+    events: k.events,
+    agentOf: (runId) => agentOf.get(runId) as string | undefined,
+  });
+  const budgets = createBudgets({
+    db: k.db,
+    feed: k.feed,
+    events: k.events,
+    clock: k.clock,
+    ids: k.ids,
+    logger: k.logger,
+    covered,
+    vault,
+    cost: deps.cost,
+    spend: deps.spend,
+    verified: (id) => deps.signing.effective('budgets', id),
+    zone: {
+      zone: () => {
+        const value = k.settings.get('timezone');
+        return typeof value === 'string' && value !== 'auto'
+          ? value
+          : Intl.DateTimeFormat().resolvedOptions().timeZone;
+      },
+    },
+  });
+  const killRef: { current?: KillSwitchService } = {};
+  const approvals = createApprovals({
+    db: k.db,
+    feed: k.feed,
+    events: k.events,
+    clock: k.clock,
+    ids: k.ids,
+    logger: k.logger,
+    runs: approvalRunsOf(k, deps.engineRuns),
+    calls: deps.calls,
+    rules: approvalRulesOf(deps.policy),
+    log: approvalLogOf(deps.engineRuns, deps.blocks),
+    vault,
+    kill: { isEngaged: () => killRef.current?.isEngaged() ?? false },
+    budgets,
+    limits: limits.get,
+  });
+  const killSwitch = createKillSwitch({
+    db: k.db,
+    feed: k.feed,
+    events: k.events,
+    clock: k.clock,
+    logger: k.logger,
+    covered,
+    vault,
+    runs: {
+      pauseAll(tx) {
+        const ids = tx.conn
+          .prepare(
+            `select id from runs where status in
+               ('queued', 'held', 'running', 'waiting_approval', 'waiting_input')`,
+          )
+          .pluck()
+          .all() as string[];
+        const transitions = deps.engineRuns.get().transitions;
+        for (const id of ids) transitions.apply(id, 'kill', 'system', {}, tx);
+      },
+    },
+    approvals: { cancel: (scope, reason, tx) => approvals.cancel(scope, reason, tx) },
+    inFlight: deps.inFlight,
+    sandbox: { list: deps.sandboxRows },
+    integrity: deps.integrity,
+    limits: limits.get,
+  });
+  killRef.current = killSwitch;
+  const engaged = killSwitch;
+  const host = deps.bridge
+    ? createKillSwitchHost({
+        killSwitch: engaged,
+        bridge: deps.bridge,
+        logger: k.logger.child({ module: 'kill-switch' }),
+        activity: deps.activity,
+      })
+    : undefined;
+  // Budget levels move with recorded usage (§5.13); with no `Spend` they stay unknown.
+  const offUsage = k.domainBus.on('usage.recorded', (event) => budgets.onUsageRecorded(event));
+  if (!k.config.safeMode) {
+    approvals.start();
+    budgets.start();
+  }
+  const facade: SafetyFacade = { approvals, budgets, limits, killSwitch: engaged };
+  return {
+    approvals,
+    budgets,
+    limits,
+    killSwitch: engaged,
+    facade,
+    host,
+    stop() {
+      offUsage();
+      host?.stop();
+      approvals.stop();
+      budgets.stop();
+    },
+  };
+}
+
+/** The shortcut keys of the kill switch: the user's override, else the catalogue's (L26 §5.4). */
+export function killSwitchKeys(overrides: unknown, fallback: readonly string[]): readonly string[] {
+  if (typeof overrides === 'object' && overrides !== null && 'kill-switch' in overrides) {
+    const keys = (overrides as Record<string, unknown>)['kill-switch'];
+    if (Array.isArray(keys) && keys.every((key) => typeof key === 'string')) return keys;
+  }
+  return fallback;
+}

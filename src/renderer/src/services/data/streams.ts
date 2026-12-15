@@ -1,0 +1,333 @@
+import type { StreamPath } from '../procedures';
+import type { Timers } from '../transport/types';
+import { stableJson } from './keys';
+
+/** The L01 §3.4 frame union, as the renderer reads it. */
+export type StreamFrame =
+  | { type: 'items'; items: unknown[]; cursor: unknown }
+  | { type: 'snapshot'; value: unknown; cursor: unknown }
+  | { type: 'lagged'; resumeAfter: unknown }
+  | { type: 'resync'; head: unknown }
+  | { type: 'heartbeat'; at: string }
+  | { type: 'end'; reason: string };
+
+/** A subscriber hands each frame to its store; a returned promise means "not applied yet". */
+export type FrameHandler = (frame: StreamFrame) => void | Promise<void>;
+
+/** L30 §5.7 / L01 §5.7 numbers. */
+export const STREAM_TIMING = {
+  closeAfterMs: 10_000,
+  ackEveryMs: 250,
+  ackEveryFrames: 100,
+  deadAfterMs: 45_000,
+  laggedResubscribeMs: 0,
+} as const;
+
+/** Latest-value streams send no ack (L30 §5.7). */
+const NO_ACK: ReadonlySet<string> = new Set(['status.watch']);
+
+function isNotServed(error: unknown): boolean {
+  return (
+    typeof error === 'object' && error !== null && 'code' in error && error.code === 'rpc.not_found'
+  );
+}
+
+function isFrame(value: unknown): value is StreamFrame {
+  return typeof value === 'object' && value !== null && 'type' in value;
+}
+
+/**
+ * The M3 streams yield their items, not L01 frames (L06 §3.3, L10 §3.3, L22 §3.2): each item is
+ * read as the frame it stands for, so cursors, acks, `lagged` and `resync` work the same way.
+ * `sessions.events` resumes from `{ sessionId, seq }` (deltas leave it unchanged), `agents.live`
+ * from the item's `seq`, and `status.watch` is a latest-value stream (`snapshot`).
+ */
+export function itemFrame(path: StreamPath, item: unknown, cursor: unknown): StreamFrame {
+  const row = (typeof item === 'object' && item !== null ? item : {}) as Record<string, unknown>;
+  if (path === 'status.watch') return { type: 'snapshot', value: item, cursor: row['seq'] };
+  if (path === 'agents.live') return { type: 'items', items: [item], cursor: row['seq'] };
+  // Session events carry their own `type` (`run.started`…), so only other streams send frames.
+  if (path !== 'sessions.events') {
+    return isFrame(item) ? item : { type: 'items', items: [item], cursor };
+  }
+  switch (row['kind']) {
+    case 'lagged':
+      return { type: 'lagged', resumeAfter: row['resumeAfter'] };
+    case 'resync':
+      return { type: 'resync', head: row['head'] };
+    case 'heartbeat':
+      return { type: 'heartbeat', at: String(row['at']) };
+    case 'event':
+      return {
+        type: 'items',
+        items: [item],
+        cursor: { sessionId: row['sessionId'], seq: row['seq'] },
+      };
+    case 'live.snapshot':
+      return { type: 'items', items: [item], cursor: row['asOf'] };
+    case 'session.switched':
+      return { type: 'items', items: [item], cursor: { sessionId: row['toSessionId'], seq: 0 } };
+    default:
+      return { type: 'items', items: [item], cursor };
+  }
+}
+
+export interface StreamHost {
+  timers: Timers;
+  isReady(): boolean;
+  newStreamId(): string;
+  open(path: StreamPath, input: unknown, signal: AbortSignal): Promise<AsyncIterator<unknown>>;
+  ack(streamId: string, cursor: unknown): void;
+  /** Called on every frame received (connection `lastSeenAt`). */
+  seen(): void;
+  /**
+   * The input of a stream the moment it opens or re-opens (L30 §5.7): a stream whose input holds
+   * the state of the window (`status.watch` visible/focused) sends the current one after a
+   * reconnect, not the one it was subscribed with.
+   */
+  refreshInput?(path: StreamPath, input: Record<string, unknown>): Record<string, unknown>;
+}
+
+interface Shared {
+  key: string;
+  path: StreamPath;
+  input: Record<string, unknown>;
+  handlers: Set<FrameHandler>;
+  cursor: unknown;
+  streamId: string | undefined;
+  controller: AbortController | undefined;
+  generation: number;
+  closeTimer: unknown;
+  watchdog: unknown;
+  ackTimer: unknown;
+  framesSinceAck: number;
+  pendingAck: unknown;
+  ended: boolean;
+}
+
+/**
+ * Shared, ref-counted stream subscriptions (L30 §5.7): one server stream per
+ * `(path, stableJson(input))`, closed 10 s after the last subscriber leaves, resumed with its last
+ * cursor after a reconnect, re-subscribed from `resumeAfter` on `lagged`, and acknowledged with
+ * `streams.ack` at most every 250 ms or 100 applied frames, and on every heartbeat.
+ */
+export class StreamRegistry {
+  private readonly streams = new Map<string, Shared>();
+
+  constructor(private readonly host: StreamHost) {}
+
+  /** `initialCursor` is where a new shared stream starts (the feed: the boot's `changeSeqHead`). */
+  subscribe(
+    path: StreamPath,
+    input: Record<string, unknown>,
+    handler: FrameHandler,
+    initialCursor?: unknown,
+  ): () => void {
+    const key = `${path}\u0000${stableJson(input)}`;
+    let shared = this.streams.get(key);
+    if (!shared) {
+      shared = {
+        key,
+        path,
+        input,
+        handlers: new Set(),
+        cursor: initialCursor ?? input['after'],
+        streamId: undefined,
+        controller: undefined,
+        generation: 0,
+        closeTimer: undefined,
+        watchdog: undefined,
+        ackTimer: undefined,
+        framesSinceAck: 0,
+        pendingAck: undefined,
+        ended: false,
+      };
+      this.streams.set(key, shared);
+    }
+    const stream = shared;
+    if (stream.closeTimer !== undefined) this.host.timers.clearTimeout(stream.closeTimer);
+    stream.closeTimer = undefined;
+    stream.handlers.add(handler);
+    if (!stream.controller && this.host.isReady()) this.start(stream);
+    return () => {
+      stream.handlers.delete(handler);
+      if (stream.handlers.size > 0) return;
+      stream.closeTimer = this.host.timers.setTimeout(
+        () => this.close(stream),
+        STREAM_TIMING.closeAfterMs,
+      );
+    };
+  }
+
+  /** The cursor a stream resumes from (tests, resync). */
+  cursorOf(path: StreamPath, input: Record<string, unknown>): unknown {
+    return this.streams.get(`${path}\u0000${stableJson(input)}`)?.cursor;
+  }
+
+  /** Moves a stream's cursor (the feed after a resync or a rewound hello, L30 §5.5). */
+  setCursor(path: StreamPath, input: Record<string, unknown>, cursor: unknown): void {
+    const stream = this.streams.get(`${path}\u0000${stableJson(input)}`);
+    if (stream) stream.cursor = cursor;
+  }
+
+  /** After hello: re-open every active stream with its cursor (L30 §5.5 step 3). */
+  reopenAll(): void {
+    for (const stream of this.streams.values()) {
+      if (stream.handlers.size > 0 && !stream.ended) this.start(stream);
+    }
+  }
+
+  /** After the first boot: open the streams subscribed while the connection was not ready. */
+  startPending(): void {
+    for (const stream of this.streams.values()) {
+      if (stream.handlers.size > 0 && !stream.ended && !stream.controller) this.start(stream);
+    }
+  }
+
+  /** The link dropped: forget the server side (the iterators already failed). */
+  dropAll(): void {
+    for (const stream of this.streams.values()) this.stop(stream);
+  }
+
+  private start(stream: Shared): void {
+    this.stop(stream);
+    const generation = ++stream.generation;
+    const controller = new AbortController();
+    stream.controller = controller;
+    const streamId = this.host.newStreamId();
+    stream.streamId = streamId;
+    const input = {
+      ...(this.host.refreshInput?.(stream.path, stream.input) ?? stream.input),
+      streamId,
+      ...(stream.cursor === undefined ? {} : { after: stream.cursor }),
+    };
+    this.armWatchdog(stream);
+    void this.pump(stream, generation, input, controller.signal);
+  }
+
+  private async pump(
+    stream: Shared,
+    generation: number,
+    input: unknown,
+    signal: AbortSignal,
+  ): Promise<void> {
+    try {
+      const iterator = await this.host.open(stream.path, input, signal);
+      for (;;) {
+        const next = await iterator.next();
+        if (stream.generation !== generation) {
+          await iterator.return?.();
+          return;
+        }
+        if (next.done) return;
+        this.host.seen();
+        this.armWatchdog(stream);
+        const frame = itemFrame(stream.path, next.value, stream.cursor);
+        await this.deliver(stream, frame);
+        if (stream.generation !== generation) return;
+        if (!this.afterFrame(stream, frame)) return;
+      }
+    } catch (error) {
+      // The link dropped (core.unavailable) or the stream was aborted; reopenAll resumes it.
+      // A stream the Core does not serve waits for the next hello instead of the watchdog.
+      if (isNotServed(error) && stream.generation === generation) this.disarm(stream);
+    }
+  }
+
+  private async deliver(stream: Shared, frame: StreamFrame): Promise<void> {
+    for (const handler of [...stream.handlers]) await handler(frame);
+  }
+
+  /** Cursor, ack and re-subscribe rules; false when the stream is over. */
+  private afterFrame(stream: Shared, frame: StreamFrame): boolean {
+    switch (frame.type) {
+      case 'items':
+      case 'snapshot':
+        stream.cursor = frame.cursor;
+        this.applied(stream, frame.cursor);
+        return true;
+      case 'heartbeat':
+        this.flushAck(stream);
+        return true;
+      case 'lagged':
+        stream.cursor = frame.resumeAfter;
+        this.restartSoon(stream);
+        return false;
+      case 'resync':
+        stream.cursor = frame.head;
+        this.restartSoon(stream);
+        return false;
+      case 'end':
+        stream.ended = frame.reason !== 'shutdown';
+        this.stop(stream);
+        return false;
+    }
+  }
+
+  private restartSoon(stream: Shared): void {
+    const generation = stream.generation;
+    this.host.timers.setTimeout(() => {
+      if (stream.generation === generation && stream.handlers.size > 0) this.start(stream);
+    }, STREAM_TIMING.laggedResubscribeMs);
+  }
+
+  private applied(stream: Shared, cursor: unknown): void {
+    if (NO_ACK.has(stream.path)) return;
+    stream.pendingAck = cursor;
+    stream.framesSinceAck += 1;
+    if (stream.framesSinceAck >= STREAM_TIMING.ackEveryFrames) {
+      this.flushAck(stream);
+      return;
+    }
+    if (stream.ackTimer !== undefined) return;
+    stream.ackTimer = this.host.timers.setTimeout(() => {
+      stream.ackTimer = undefined;
+      this.flushAck(stream);
+    }, STREAM_TIMING.ackEveryMs);
+  }
+
+  private flushAck(stream: Shared): void {
+    if (NO_ACK.has(stream.path) || !stream.streamId) return;
+    if (stream.ackTimer !== undefined) this.host.timers.clearTimeout(stream.ackTimer);
+    stream.ackTimer = undefined;
+    const cursor = stream.pendingAck ?? stream.cursor;
+    stream.framesSinceAck = 0;
+    stream.pendingAck = undefined;
+    if (cursor !== undefined) this.host.ack(stream.streamId, cursor);
+  }
+
+  private disarm(stream: Shared): void {
+    if (stream.watchdog !== undefined) this.host.timers.clearTimeout(stream.watchdog);
+    stream.watchdog = undefined;
+  }
+
+  private armWatchdog(stream: Shared): void {
+    if (stream.watchdog !== undefined) this.host.timers.clearTimeout(stream.watchdog);
+    const generation = stream.generation;
+    stream.watchdog = this.host.timers.setTimeout(() => {
+      stream.watchdog = undefined;
+      // 45 s without a frame: a dead stream; re-open it (L30 §5.7).
+      if (stream.generation === generation && this.host.isReady()) this.start(stream);
+    }, STREAM_TIMING.deadAfterMs);
+  }
+
+  private stop(stream: Shared): void {
+    stream.generation += 1;
+    stream.controller?.abort();
+    stream.controller = undefined;
+    stream.streamId = undefined;
+    for (const timer of [stream.watchdog, stream.ackTimer]) {
+      if (timer !== undefined) this.host.timers.clearTimeout(timer);
+    }
+    stream.watchdog = undefined;
+    stream.ackTimer = undefined;
+    stream.framesSinceAck = 0;
+  }
+
+  private close(stream: Shared): void {
+    stream.closeTimer = undefined;
+    if (stream.handlers.size > 0) return;
+    this.stop(stream);
+    this.streams.delete(stream.key);
+  }
+}

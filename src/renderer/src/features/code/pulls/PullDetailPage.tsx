@@ -4,7 +4,7 @@ import { useParams, useSearchParams } from 'react-router';
 import type { PullRequest } from '@/domain';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState, Tabs } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { services, useProfile, useResource } from '@/services';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useEffectivePull } from '../hooks/use-effective-pull';
 import { pullWorktree } from '../lib/worktree-pull';
@@ -60,7 +60,7 @@ export function PullDetailPage() {
 
 function Loaded({ pr: fixture }: { pr: PullRequest }) {
   const pr = useEffectivePull(fixture);
-  const user = useResource(() => services.session.user(), []);
+  const user = useProfile();
   const [params, setParams] = useSearchParams();
   const { t } = useTranslation('code');
   const tab = params.get('tab') ?? 'conversation';

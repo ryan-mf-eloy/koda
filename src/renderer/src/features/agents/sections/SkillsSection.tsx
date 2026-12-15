@@ -6,7 +6,7 @@ import { conceptIcons } from '@/design-system/icons';
 import { Mascot } from '@/design-system/mascots';
 import { Button, EmptyState, SearchInput, Skeleton } from '@/design-system/primitives';
 import { librarySkills, ownSkills, toggleSkill } from '../lib/skills';
-import { useAgentsStore } from '../store/agents-store';
+import { applyAgentEdit } from '../store/agent-writes';
 import { useDraft } from '../store/draft-context';
 import { useSkillsStore } from '../store/skills-store';
 import { useAgentList } from '../store/use-agents';
@@ -27,7 +27,6 @@ export function SkillsSection() {
   const draft = useDraft((state) => state.draft);
   const set = useDraft((state) => state.set);
   const apply = useApplyNow();
-  const saveAgent = useAgentsStore((state) => state.save);
   const { ready, skills } = useSkillLibrary();
   const openNew = useSkillsStore((state) => state.openNew);
   const openSkill = useSkillsStore((state) => state.openSkill);
@@ -145,10 +144,10 @@ export function SkillsSection() {
           }
           const other = agents.find((agent) => agent.id === agentId);
           if (other) {
-            saveAgent({
+            void applyAgentEdit(other, {
               ...other,
               disabledSkills: toggleSkill(other.disabledSkills, skillId, false),
-            });
+            }).catch(() => undefined);
           }
         }}
       />

@@ -4,9 +4,18 @@ import { useParams } from 'react-router';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState } from '@/design-system/primitives';
 import type { ComposerSettings, Conversation, Agent } from '@/domain';
-import { services, useResource } from '@/services';
+import {
+  errorCode,
+  isLegacyUnavailable,
+  loadAgentViews,
+  loadConversationView,
+  loadConversationViews,
+  loadProviderViews,
+  services,
+  useResource,
+} from '@/services';
 import { usePageTab } from '@/shared/layout';
-import { useChatStore } from '../store/chat-store';
+import { loadTranscript } from '../store/chat-load';
 import { ChatSkeleton } from './ChatSkeleton';
 import { ChatView } from './ChatView';
 
@@ -21,24 +30,30 @@ function defaultComposer(conversation: Conversation, agents: Agent[]): ComposerS
   };
 }
 
+/** A screen's extra data that the Core does not serve yet is left out, not faked (L30 §5.3). */
+function optional<T>(load: Promise<T>, fallback: T): Promise<T> {
+  return load.catch((error: unknown) => {
+    if (isLegacyUnavailable(error) || errorCode(error) === 'rpc.not_found') return fallback;
+    throw error;
+  });
+}
+
 async function loadChat(conversationId: string) {
-  const [conversation, agents, messages, commands, providers, repos, contextUsage, conversations] =
-    await Promise.all([
-      services.chat.conversation(conversationId),
-      services.agents.list(),
-      services.chat.messages(conversationId),
-      services.chat.slashCommands(),
-      services.providers.list(),
-      services.code.repos(),
-      services.chat.contextUsage(conversationId),
-      services.chat.conversations(),
-    ]);
+  const [conversation, agents] = await Promise.all([
+    loadConversationView(conversationId),
+    loadAgentViews(),
+  ]);
+  if (conversation) await loadTranscript(conversationId, defaultComposer(conversation, agents));
+  const [commands, providers, repos, contextUsage, conversations] = await Promise.all([
+    optional(services.chat.slashCommands(conversationId), []),
+    loadProviderViews().catch(() => []),
+    optional(services.code.repos(), []),
+    optional(services.chat.contextUsage(conversationId), undefined),
+    loadConversationViews(),
+  ]);
   const sourceControl = conversation?.worktreeId
-    ? await services.code.sourceControl(conversation.worktreeId)
+    ? await optional(services.code.sourceControl(conversation.worktreeId), undefined)
     : undefined;
-  if (conversation) {
-    useChatStore.getState().seed(conversationId, messages, defaultComposer(conversation, agents));
-  }
   return {
     conversation,
     agents,
@@ -50,6 +65,10 @@ async function loadChat(conversationId: string) {
     conversations,
   };
 }
+
+/** The Core serves no `messages.list` yet (a build ahead of its Core): "Coming soon", not "lost". */
+const isUnavailable = (error: unknown) =>
+  isLegacyUnavailable(error) || errorCode(error) === 'rpc.not_found';
 
 const kindIcon = {
   dm: <MessageSquare strokeWidth={1.75} />,
@@ -74,6 +93,13 @@ export function ChatPage() {
   });
 
   if (data.status === 'loading') return <ChatSkeleton />;
+  if (data.status === 'error' && isUnavailable(data.error)) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        <EmptyState title={t('common:coming_soon')} />
+      </div>
+    );
+  }
   if (data.status === 'error' || !conversation) {
     return (
       <div className="flex h-full items-center justify-center">

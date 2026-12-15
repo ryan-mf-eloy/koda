@@ -1,8 +1,7 @@
-import { CircleUserRound, KeyRound, LogIn, TriangleAlert } from 'lucide-react';
+import { TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Provider } from '@/domain';
-import { services, useResource } from '@/services';
 import {
   Button,
   Card,
@@ -11,72 +10,86 @@ import {
   CardTitle,
   Field,
   Input,
-  SegmentedControl,
   toast,
 } from '@/design-system/primitives';
-import { simulateConnectionTest } from '../lib/connection';
-import { defaultBaseUrl, supportsSubscription } from '../lib/catalog';
-import { useProviders } from '../store';
+import {
+  REVEAL_OFFERED,
+  connectWithKey,
+  errorCode,
+  providerCommands,
+  revealCredentialKey,
+  uniqueLabel,
+} from '@/services';
+import { errorText, reportError, setBaseUrl } from '../lib/actions';
+import { defaultBaseUrl } from '../lib/catalog';
 import { ApiKeyField } from './ApiKeyField';
+import { CredentialList } from './CredentialList';
+import { AuthMethodControl, SubscriptionAccount, useAuthView } from './SubscriptionAccount';
 import { TestConnectionButton } from './TestConnectionButton';
 
 export interface ConnectionCardProps {
   provider: Provider;
 }
 
-/** Auth method, key (masked, reveal, replace), base URL and "Test connection". */
+/**
+ * The connection's sign-in method, its key (masked hint, reveal, replace), its credentials, base
+ * URL and "Test connection" (L04 §9 item 5). Subscription (`cli`) credentials arrive in M6: on a
+ * real Core "Subscription" and "Switch account" show as coming soon (`SubscriptionAccount.tsx`).
+ */
 export function ConnectionCard({ provider }: ConnectionCardProps) {
   const { t } = useTranslation('providers');
-  const setAuth = useProviders((state) => state.setAuth);
-  const setBaseUrl = useProviders((state) => state.setBaseUrl);
-  const saveKey = useProviders((state) => state.saveKey);
-  const isCustom = useProviders((state) => state.customIds.includes(provider.id));
   const [editing, setEditing] = useState(false);
-  const user = useResource(() => services.session.user(), []);
+  const auth = useAuthView(provider);
   const error = provider.status === 'error';
+  const current = provider.credentials.find((credential) => credential.isDefault);
 
-  const onSave = (key: string) => {
-    saveKey(provider.id, key);
-    setEditing(false);
-    toast({ tone: 'success', title: t('toast.keySaved', { name: provider.name }) });
+  const onSave = async (key: string): Promise<boolean> => {
+    try {
+      const outcome = await connectWithKey({
+        connectionId: provider.id,
+        brand: provider.brand,
+        key,
+        label: uniqueLabel(
+          t('connection.apiKey'),
+          provider.credentials.map((credential) => credential.label),
+        ),
+        ...(provider.brand === 'custom' && provider.baseUrl ? { baseUrl: provider.baseUrl } : {}),
+        ...(current?.kind === 'api-key' ? { replace: current.id } : {}),
+      });
+      if (!outcome.ok) {
+        toast({ tone: 'danger', title: errorText(outcome.code, outcome.params) });
+        return false;
+      }
+      setEditing(false);
+      toast({ tone: 'success', title: t('toast.keySaved', { name: provider.name }) });
+      return true;
+    } catch (caught) {
+      reportError(caught);
+      return false;
+    }
   };
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>{t('connection.title')}</CardTitle>
-        {supportsSubscription(provider.brand) && !isCustom ? (
-          <SegmentedControl<Provider['auth']>
-            size="sm"
-            value={provider.auth}
-            onValueChange={(auth) => setAuth(provider.id, auth)}
-            aria-label={t('connection.method')}
-            options={[
-              {
-                value: 'subscription',
-                label: t('connection.subscription'),
-                icon: <LogIn strokeWidth={1.75} />,
-              },
-              {
-                value: 'api-key',
-                label: t('connection.apiKey'),
-                icon: <KeyRound strokeWidth={1.75} />,
-              },
-            ]}
-          />
-        ) : null}
+        <AuthMethodControl provider={provider} />
       </CardHeader>
       <CardBody className="flex flex-col gap-4">
         {error ? (
           <div className="flex items-start gap-2.5 rounded-lg border border-danger-line bg-danger-soft p-3">
             <TriangleAlert strokeWidth={1.75} className="mt-0.5 size-4 shrink-0 text-danger" />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="text-sm font-medium text-danger">{t('connection.invalidKey')}</span>
-              <span className="text-xs text-fg-secondary">
-                {t('connection.invalidKeyHint', { name: provider.name })}
+              <span className="text-sm font-medium text-danger">
+                {current ? t('connection.invalidKey') : t('choose_default_credential')}
               </span>
+              {current ? (
+                <span className="text-xs text-fg-secondary">
+                  {t('connection.invalidKeyHint', { name: provider.name })}
+                </span>
+              ) : null}
             </div>
-            {!editing ? (
+            {!editing && current ? (
               <Button size="sm" variant="secondary" onClick={() => setEditing(true)}>
                 {t('connection.updateKey')}
               </Button>
@@ -84,25 +97,8 @@ export function ConnectionCard({ provider }: ConnectionCardProps) {
           </div>
         ) : null}
 
-        {provider.auth === 'subscription' ? (
-          <div className="flex items-center gap-3 rounded-lg border border-line bg-inset px-3 py-2.5">
-            <CircleUserRound strokeWidth={1.75} className="size-5 shrink-0 text-fg-muted" />
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-sm font-medium">{user.data?.email}</span>
-              <span className="truncate text-xs text-fg-muted">
-                {provider.plan
-                  ? t('connection.signedInPlan', { plan: provider.plan })
-                  : t('connection.signedIn')}
-              </span>
-            </div>
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => toast({ title: t('toast.switchAccount') })}
-            >
-              {t('connection.switchAccount')}
-            </Button>
-          </div>
+        {auth === 'subscription' ? (
+          <SubscriptionAccount provider={provider} />
         ) : (
           <>
             <div className="flex flex-col gap-1.5">
@@ -115,24 +111,69 @@ export function ConnectionCard({ provider }: ConnectionCardProps) {
                 onEditingChange={setEditing}
                 onSave={onSave}
                 invalid={error}
+                {...(REVEAL_OFFERED && current?.kind === 'api-key'
+                  ? { onReveal: () => reveal(current.id) }
+                  : {})}
               />
             </div>
-            <Field label={t('connection.baseUrl')} optional optionalLabel={t('common:optional')}>
-              <Input
-                value={provider.baseUrl ?? ''}
-                placeholder={defaultBaseUrl(provider.brand)}
-                spellCheck={false}
-                onChange={(event) => setBaseUrl(provider.id, event.target.value)}
-                className="font-mono text-xs"
-              />
-            </Field>
+            <BaseUrlField provider={provider} />
           </>
         )}
-        <TestConnectionButton
-          resetKey={`${provider.maskedKey}-${provider.auth}`}
-          run={() => simulateConnectionTest(provider)}
-        />
+        <CredentialList provider={provider} />
+        {current ? (
+          <TestConnectionButton
+            resetKey={`${provider.maskedKey}-${current.id}`}
+            run={() =>
+              providerCommands.testConnection({ credentialId: current.id }).catch((caught) => {
+                reportError(caught);
+                return undefined;
+              })
+            }
+          />
+        ) : null}
       </CardBody>
     </Card>
   );
+}
+
+/** The base URL, saved when the field loses focus (`providers.updateConnection`). */
+export function BaseUrlField({ provider, hint }: { provider: Provider; hint?: string }) {
+  const { t } = useTranslation('providers');
+  const [draft, setDraft] = useState(provider.baseUrl ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const optional = provider.brand !== 'custom';
+  return (
+    <Field
+      label={t('connection.baseUrl')}
+      optional={optional && !hint && !error}
+      optionalLabel={t('common:optional')}
+      hint={hint}
+      error={error === null ? undefined : t(error, { ns: 'errors' })}
+    >
+      <Input
+        value={draft}
+        placeholder={defaultBaseUrl(provider.brand)}
+        spellCheck={false}
+        onChange={(event) => {
+          setDraft(event.target.value);
+          setError(null);
+        }}
+        onBlur={() => {
+          if (draft.trim() !== (provider.baseUrl ?? ''))
+            void setBaseUrl(provider.id, draft).then(setError);
+        }}
+        className="font-mono text-xs"
+      />
+    </Field>
+  );
+}
+
+/** `secrets.reveal` for a credential's key; a declined confirm is not an error to show. */
+async function reveal(credentialId: string): Promise<string | undefined> {
+  try {
+    return await revealCredentialKey(credentialId);
+  } catch (caught) {
+    if (errorCode(caught) !== 'rpc.cancelled') reportError(caught);
+    return undefined;
+  }
 }

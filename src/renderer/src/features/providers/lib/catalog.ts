@@ -1,22 +1,17 @@
 import type { ProviderBrand } from '@/domain';
+import { BRANDS } from '@/services';
 
-const baseUrls: Partial<Record<ProviderBrand, string>> = {
-  anthropic: 'https://api.anthropic.com',
-  openai: 'https://api.openai.com/v1',
-  google: 'https://generativelanguage.googleapis.com',
-  xai: 'https://api.x.ai/v1',
-  openrouter: 'https://openrouter.ai/api/v1',
-  ollama: 'http://localhost:11434',
-  mistral: 'https://api.mistral.ai/v1',
-  deepseek: 'https://api.deepseek.com',
-};
-
-/** Placeholder for the optional base URL field. */
+/** Placeholder for the optional base URL field: the brand's default (L04 §5.1 brand table). */
 export function defaultBaseUrl(brand: ProviderBrand): string {
-  return baseUrls[brand] ?? 'https://';
+  return BRANDS[brand].defaultBaseUrl ?? 'https://';
 }
 
-/** Providers that offer "sign in with your subscription" besides API keys. */
-export function supportsSubscription(brand: ProviderBrand): boolean {
-  return brand === 'anthropic' || brand === 'openai';
+/** A brand whose seeded row connects to a local server: no key to type (Ollama, L04 §5.7). */
+export function isLocalBrand(brand: ProviderBrand): boolean {
+  return BRANDS[brand].credentialKinds[0] === 'local';
+}
+
+/** Hand-added endpoints (OpenAI-compatible or a local server) carry the `custom` brand. */
+export function isCustom(provider: { brand: ProviderBrand }): boolean {
+  return provider.brand === 'custom';
 }

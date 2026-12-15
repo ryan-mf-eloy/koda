@@ -1,7 +1,9 @@
 # Contributing to Koda
 
 Open source desktop app (Electron, macOS + Windows) for working with a team of AI agents.
-**Current phase: UI only.** Every screen runs on mock data; there is no real AI, git or network code yet.
+**Current phase: logic.** Every screen still runs on mock data; the headless Core (`src/core`) is
+being built behind a typed contract (`src/contracts`). Read `AGENTS.md` and
+`docs/spec/logic/L00-overview.md` before touching the Core.
 
 ## Commands
 
@@ -10,6 +12,7 @@ pnpm dev:web       # renderer in the browser at http://localhost:5173 (fastest l
 pnpm dev           # full Electron app
 pnpm check         # typecheck + lint + unit tests — run before saying work is done
 pnpm e2e           # Playwright smoke tests against the web build
+pnpm e2e:electron  # Electron smoke test with the real Core (Linux: xvfb-run -a pnpm e2e:electron)
 pnpm screenshots   # writes PNGs of every route to e2e/__screenshots__/ for visual review
 pnpm format        # Prettier
 ```
@@ -30,6 +33,11 @@ Useful URLs: `/#/_ds` is the design system gallery. Startup overrides for testin
 | `domain/`          | pure TypeScript types                                              | nothing                                          |
 
 ESLint enforces this table. `src/main` and `src/preload` are the Electron side and stay tiny.
+
+Outside the renderer: `src/contracts` (types, Zod schemas, the oRPC contract), `src/core`
+(`kernel`, `db`, `api`, `host`; plain Node, tested by Vitest's `node` project), `src/main` and
+`src/preload`. The renderer may import contract **types** and the zod-free files
+(`errors`, `meta`, `version`, `desktop-ipc`) only. See `docs/architecture.md`.
 
 ## Rules
 

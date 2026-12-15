@@ -1,14 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Agent } from '@/domain';
-import { services } from '@/services';
-import { agentIdFor, mergeAgents } from './agents-store';
+import { loadAgentViews, type AgentView } from '@/services';
 import { changedKeys, createDraftStore, dirtySections, isDirty } from './draft-store';
 
-let agents: Agent[] = [];
-let nova: Agent;
+let nova: AgentView;
 beforeAll(async () => {
-  agents = await services.agents.list();
-  nova = agents[0]!;
+  const agents = await loadAgentViews();
+  nova = agents.find((agent) => agent.id === 'nova')!;
 });
 
 describe('draft store', () => {
@@ -60,30 +57,7 @@ describe('draft store', () => {
   });
 });
 
-describe('agents store helpers', () => {
-  it('merges created, saved and removed agents', () => {
-    const extra: Agent = { ...nova, id: 'iris', name: 'Iris' };
-    const merged = mergeAgents(agents, {
-      created: [extra],
-      saved: { rune: { ...agents[1]!, role: 'Staff engineer' } },
-      removed: ['sage'],
-    });
-    expect(merged.map((agent) => agent.id)).toEqual([
-      'nova',
-      'rune',
-      'echo',
-      'juno',
-      'pixel',
-      'bolt',
-      'iris',
-    ]);
-    expect(merged[1]!.role).toBe('Staff engineer');
-  });
-  it('derives unique ids from names', () => {
-    expect(agentIdFor('Nova', ['nova'])).toBe('nova-2');
-    expect(agentIdFor('Ação Rápida!', [])).toBe('acao-rapida');
-    expect(agentIdFor('   ', [])).toBe('agent');
-  });
+describe('draft store, immediate changes and the Core', () => {
   it('applies immediate changes to both the saved state and the draft', () => {
     const store = createDraftStore(nova);
     store.getState().set('name', 'Nova 2');
@@ -92,5 +66,24 @@ describe('agents store helpers', () => {
     expect(state.original.artifacts).toHaveLength(nova.artifacts.length - 1);
     expect(state.draft.artifacts).toHaveLength(nova.artifacts.length - 1);
     expect(changedKeys(state)).toEqual(['name']);
+  });
+
+  it('fills the sliders for values the agent leaves to the provider and model', () => {
+    const store = createDraftStore({ ...nova, temperature: null, maxOutputTokens: null });
+    expect(store.getState().draft.temperature).toBe(0.7);
+    expect(store.getState().draft.maxOutputTokens).toBe(16_000);
+    expect(isDirty(store.getState())).toBe(false);
+  });
+
+  it('rebases on a newer copy from the Core, keeping or dropping unsaved edits', () => {
+    const store = createDraftStore(nova);
+    store.getState().set('role', 'Lead');
+    store.getState().rebase({ ...nova, rev: nova.rev + 1, description: 'Elsewhere' });
+    expect(store.getState().original.rev).toBe(nova.rev + 1);
+    expect(store.getState().draft.description).toBe('Elsewhere');
+    expect(changedKeys(store.getState())).toEqual(['role']);
+    store.getState().rebase({ ...nova, rev: nova.rev + 2 }, false);
+    expect(isDirty(store.getState())).toBe(false);
+    expect(store.getState().draft.role).toBe(nova.role);
   });
 });

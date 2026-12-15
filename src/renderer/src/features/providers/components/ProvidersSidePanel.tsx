@@ -1,8 +1,10 @@
 import { useTranslation } from 'react-i18next';
+import { knownWindows } from '@/shared/models';
 import { ModelIcon } from '@/design-system/brands';
 import { Meter, Stat } from '@/design-system/primitives';
 import { formatPercent } from '@/shared/lib/format';
 import { useUsageLabel } from '../lib/use-usage-label';
+import { useProvidersData } from '../lib/data';
 import { allModels, useProviders, type DefaultRole } from '../store';
 import { ProviderGlyph } from './ProviderGlyph';
 
@@ -12,13 +14,12 @@ const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
 export function ProvidersSidePanel() {
   const { t } = useTranslation('providers');
   const usageLabel = useUsageLabel();
-  const providers = useProviders((state) => state.providers);
-  const defaults = useProviders((state) => state.defaults);
+  const { providers, defaults } = useProvidersData();
   const select = useProviders((state) => state.select);
   const setTab = useProviders((state) => state.setTab);
   const models = allModels(providers);
   const connected = providers.filter((provider) => provider.status === 'connected');
-  const withUsage = connected.filter((provider) => provider.usage.length > 0);
+  const withUsage = connected.filter((provider) => knownWindows(provider.usage).length > 0);
 
   return (
     <div className="flex flex-col gap-6 p-4 text-sm">
@@ -51,7 +52,7 @@ export function ProvidersSidePanel() {
               <ProviderGlyph provider={provider} size="sm" />
               {provider.name}
             </span>
-            {provider.usage.map((window) => (
+            {knownWindows(provider.usage).map((window) => (
               <span key={window.id} className="flex items-center gap-2 text-xs">
                 <span className="w-24 shrink-0 truncate text-fg-muted">{usageLabel(window)}</span>
                 <Meter

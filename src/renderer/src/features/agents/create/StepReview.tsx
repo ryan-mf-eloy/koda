@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BrandIcon, brandLabel } from '@/design-system/brands';
 import { Badge, Button, Checkbox, KeyValue } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { useModelViews } from '@/services';
 import { formatTokens } from '@/shared/lib/format';
 import type { CreationForm, CreationStep, StepErrors } from '../lib/creation';
 import { librarySkills } from '../lib/skills';
@@ -60,7 +60,7 @@ export function StepReview({
   onSaveAsTemplateChange,
 }: StepReviewProps) {
   const { t, i18n } = useTranslation('agents');
-  const models = useResource(() => services.providers.models(), []);
+  const models = useModelViews();
   const model = models.data?.find((item) => item.id === form.modelId);
   const tools = form.tools.filter((tool) => tool.access !== 'off');
   const library = librarySkills(useSkillLibrary().skills);

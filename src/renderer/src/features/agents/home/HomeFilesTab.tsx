@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import type { Agent } from '@/domain';
+import type { AgentView } from '@/services';
 import { BrandIcon } from '@/design-system/brands';
 import { Timestamp, toast } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
@@ -10,13 +10,13 @@ import { useDeleteArtifacts } from '../artifacts/use-delete-artifacts';
 import { useFormatLabel } from '../artifacts/use-format-label';
 import { ArtifactViewer } from '../artifacts/viewer/ArtifactViewer';
 import { queryArtifacts } from '../lib/artifacts';
-import { useAgentsStore } from '../store/agents-store';
+import { applyAgentEdit } from '../store/agent-writes';
 import { KnowledgeKindIcon } from '../common/KnowledgeKindIcon';
 import { KnowledgeStatus } from '../common/KnowledgeStatus';
 import { PanelSection } from './PanelSection';
 
 export interface HomeFilesTabProps {
-  agent: Agent;
+  agent: AgentView;
   /** Rendered above the agent's own files (e.g. what was shared in the open conversation). */
   sharedFiles?: ReactNode;
 }
@@ -24,13 +24,18 @@ export interface HomeFilesTabProps {
 export function HomeFilesTab({ agent, sharedFiles }: HomeFilesTabProps) {
   const { t } = useTranslation('agents');
   const format = useFormatLabel();
-  const save = useAgentsStore((state) => state.save);
   const [openId, setOpenId] = useState<string | null>(null);
   const artifacts = queryArtifacts(agent.artifacts, { sort: 'updated' });
-  // Changes apply at once; read the latest agent so undo works after other edits.
+  // Changes apply at once; start from the latest agent so undo works after other edits.
+  const latest = useRef(agent);
+  useEffect(() => {
+    latest.current = agent;
+  }, [agent]);
   const remove = useDeleteArtifacts((recipe) => {
-    const current = useAgentsStore.getState().saved[agent.id] ?? agent;
-    save(recipe(current));
+    const base = latest.current;
+    const next = recipe(base);
+    latest.current = next;
+    void applyAgentEdit(base, next).catch(() => undefined);
   });
   return (
     <div className="flex flex-col gap-5">

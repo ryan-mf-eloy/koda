@@ -1,0 +1,75 @@
+import { maskKey } from '../../mask-key';
+import { fail, optionalKey, record, result, str } from '../kernel';
+import type { MockSecureForm, ScriptedOutcome } from '../providers-state';
+import type { MockHandlers } from './types';
+
+/** L03 §2: a form expires 30 minutes after it is created. */
+const FORM_TTL_MS = 30 * 60_000;
+
+/**
+ * What the typed key would do at the provider (M2 breakdown §3 R-a "Scripted outcomes"): `invalid`
+ * or `wrong` → 401, `timeout` → no answer, anything else → 200. Only this classification and the
+ * masked hint are kept; the value is dropped before the handler returns.
+ */
+export function classifyKey(value: string): ScriptedOutcome {
+  if (/invalid|wrong/i.test(value)) return 'auth';
+  if (/timeout/i.test(value)) return 'timeout';
+  return 'ok';
+}
+
+function form(forms: Map<string, MockSecureForm>, id: string, now: number): MockSecureForm {
+  const found = forms.get(id);
+  if (!found) fail('secure_form.not_found', id);
+  if (found.state === 'pending' && now >= found.expiresAt) fail('secure_form.expired', id);
+  if (found.state !== 'pending') fail('secure_form.answered', id);
+  return found;
+}
+
+/**
+ * The `ui` Secure Form of L03 §5.4 (`secrets.createForm`, `submitRequested`, `cancelRequested`):
+ * enough for a key typed in onboarding or the Providers page to reach `providers.test({ draft })`
+ * and `providers.addCredential` by `secretFormId`. Like the Core, the mock stores no value
+ * (`submitRequested` is `sensitive`, L01 §5.10): it keeps the hint and the scripted outcome only.
+ */
+export const secretHandlers: MockHandlers = {
+  'secrets.createForm': (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), 'secrets.createForm', () => {
+      const fields = Array.isArray(input.fields) ? input.fields : [];
+      const id = ctx.kernel.newId('sfm');
+      ctx.state.providers.forms.set(id, {
+        id,
+        fieldNames: fields.map((field) => String(record(field).name)),
+        state: 'pending',
+        expiresAt: ctx.kernel.now() + FORM_TTL_MS,
+        hint: null,
+        outcome: null,
+        claimed: false,
+      });
+      return result({ requestId: id }, ctx.kernel.change('vault', null));
+    }),
+  'secrets.submitRequested': (input, ctx) => {
+    const target = form(ctx.state.providers.forms, str(input, 'requestId'), ctx.kernel.now());
+    const values: Record<string, unknown> =
+      typeof input.value === 'string'
+        ? { [target.fieldNames[0] ?? 'value']: input.value }
+        : record(input.values);
+    const names = Object.keys(values);
+    if (names.some((name) => !target.fieldNames.includes(name)))
+      fail('rpc.invalid_input', 'field names do not match the form');
+    const first = values[target.fieldNames[0] ?? ''];
+    if (typeof first !== 'string' || first.length === 0)
+      fail('rpc.invalid_input', 'a required field is missing');
+    target.hint = maskKey(first);
+    target.outcome = classifyKey(first);
+    target.state = 'submitted';
+    const refs = Object.fromEntries(
+      names.map((name) => [name, `secret://${ctx.kernel.newId('sec')}`]),
+    );
+    return result({ ok: true, refs }, ctx.kernel.change('vault', null));
+  },
+  'secrets.cancelRequested': (input, ctx) => {
+    const target = form(ctx.state.providers.forms, str(input, 'requestId'), ctx.kernel.now());
+    target.state = 'cancelled';
+    return result({ ok: true }, ctx.kernel.change('vault', null));
+  },
+};

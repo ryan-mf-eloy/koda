@@ -1,0 +1,103 @@
+import { isContractProcedure } from '@orpc/contract';
+import { describe, expect, it } from 'vitest';
+import { resolveMeta, type ProcedureMeta } from '../procedure-meta';
+import { isValidTopic } from '../topics';
+import { contract } from './index';
+import { meta } from './meta';
+
+function procedurePaths(router: object, prefix = ''): string[] {
+  return Object.entries(router).flatMap(([key, value]: [string, unknown]) => {
+    const path = prefix ? `${prefix}.${key}` : key;
+    if (isContractProcedure(value)) return [path];
+    return typeof value === 'object' && value !== null ? procedurePaths(value, path) : [];
+  });
+}
+
+const paths = procedurePaths(contract);
+const all: Record<string, ProcedureMeta> = meta;
+
+function countBy(list: readonly string[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const p of list) {
+    const ns = p.split('.')[0] ?? p;
+    out[ns] = (out[ns] ?? 0) + 1;
+  }
+  return out;
+}
+
+describe('contract', () => {
+  it('has metadata for every procedure and no metadata without a procedure (L01 §10.10, L30 §10.24)', () => {
+    const metaPaths = Object.keys(meta);
+    expect(paths.filter((p) => !metaPaths.includes(p))).toEqual([]);
+    expect(metaPaths.filter((p) => !paths.includes(p))).toEqual([]);
+    expect(new Set(paths).size).toBe(paths.length);
+  });
+
+  it('declares kind, access and a scope for every non-local-only procedure', () => {
+    for (const [path, m] of Object.entries(all)) {
+      expect(m.kind, path).toMatch(/^(query|command|stream)$/);
+      expect(m.access, path).toMatch(/^(local-only|remote-allowed|remote-with-approval)$/);
+      if (m.access !== 'local-only')
+        expect(resolveMeta(m).scope, path).toMatch(/^(read|chat|approve|manage|observe)$/);
+      expect(m.since, path).toMatch(/^\d+\.\d+$/);
+    }
+  });
+
+  it('only lists topics in the L01 §5.8 grammar', () => {
+    for (const [path, m] of Object.entries(all)) {
+      const topics = resolveMeta(m).topics;
+      if (m.kind !== 'query' && m.topics) throw new Error(`${path}: topics on a ${m.kind}`);
+      // Topic functions that read the input are called with a plausible id.
+      for (const topic of topics({ id: 'agt_01J0000000000000000000000A' }))
+        expect(isValidTopic(topic), `${path}: ${topic}`).toBe(true);
+    }
+  });
+
+  it('has the M1, M2 and M3 procedure count per namespace (m1/m2/m3-work-breakdown §2.2)', () => {
+    expect(countBy(paths)).toEqual({
+      system: 11,
+      feed: 1,
+      streams: 2,
+      vault: 6,
+      secrets: 8,
+      folders: 3,
+      audit: 1,
+      agents: 24,
+      onboarding: 4,
+      conversations: 13,
+      settings: 8,
+      profile: 3,
+      app: 4,
+      search: 2,
+      inbox: 7,
+      storage: 15,
+      jobs: 1,
+      providers: 28,
+      // M3 (contract 0.4): 75 new = the breakdown's 73 + `needsYou.list`/`count` (Q5, R110)
+      messages: 6,
+      sessions: 6,
+      runs: 9,
+      queue: 1,
+      chat: 1,
+      tools: 4,
+      toolCalls: 2,
+      shellJobs: 3,
+      toolInputs: 1,
+      guardrails: 21,
+      approvals: 5,
+      usage: 1,
+      status: 4,
+      needsYou: 2,
+      // M3 closing (R129): click-to-load remote images.
+      media: 2,
+      test: 3,
+    });
+    expect(paths).toHaveLength(212);
+  });
+
+  it('has 77 procedures `since: 0.4` (the M3 freeze + `media.*`, R129), none of them sensitive', () => {
+    const m3 = Object.entries(all).filter(([, m]) => m.since === '0.4');
+    expect(m3).toHaveLength(77);
+    for (const [path, m] of m3) expect(m.sensitive ?? false, path).toBe(false);
+  });
+});

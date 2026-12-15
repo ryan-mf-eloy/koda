@@ -136,13 +136,18 @@
     "online": "Online",
     "offline": "Offline",
     "enabled": "Ativado",
-    "disabled": "Desativado"
+    "disabled": "Desativado",
+    "today_excludes_host": "Não inclui o trabalho em {{host}} desde {{since}}"
   },
   "effort": {
     "low": "Baixo",
     "medium": "Médio",
     "high": "Alto",
-    "max": "Máximo"
+    "max": "Máximo",
+    "none": "Nenhum",
+    "minimal": "Mínimo",
+    "xhigh": "Extra alto",
+    "adjusted": "Esforço ajustado para {{to}}: {{model}} não oferece {{from}}."
   },
   "effortEnds": {
     "faster": "Mais rápido",
@@ -161,7 +166,8 @@
       "fast": "Rápido",
       "local": "Local"
     },
-    "offline": "Não conectado"
+    "offline": "Não conectado",
+    "priceUnknown": "Preço desconhecido"
   },
   "permission": {
     "ask": "Perguntar antes",
@@ -198,5 +204,281 @@
     "nextMonth": "Próximo mês",
     "today": "Hoje",
     "clear": "Limpar"
+  },
+  "offline_action_failed": "Não foi possível falar com o Koda. Sua alteração não foi salva.",
+  "changed_elsewhere": "Isto mudou em outro lugar. Mostrando a versão mais recente.",
+  "local_only": "Salvo apenas neste dispositivo.",
+  "core_reconnecting": "Reconectando ao Koda…",
+  "coming_soon": "Em breve",
+  "core_last_seen": "Última conexão {{time}}",
+  "shell": {
+    "quit": {
+      "title": "Os agentes ainda estão trabalhando",
+      "detail": "Sair vai interrompê-los. Você pode manter o Koda rodando em segundo plano.",
+      "stop": "Parar agentes e sair",
+      "keepRunning": "Manter em segundo plano",
+      "cancel": "Cancelar"
+    },
+    "updating": "Atualizando seus dados…",
+    "coreFailed": {
+      "title": "O Koda não conseguiu iniciar",
+      "detail": "O motor do Koda parou de funcionar ({{code}}). Você pode tentar de novo.",
+      "detailNoRetry": "O motor do Koda não conseguiu iniciar ({{code}}). Tentar de novo não vai resolver; os registros têm os detalhes.",
+      "restart": "Reiniciar",
+      "restore": "Restaurar backup",
+      "openLogs": "Abrir registros",
+      "quit": "Sair"
+    },
+    "blocked": {
+      "title": "Esta pasta de dados está em uso",
+      "detail": "Esta pasta de dados está em uso pelo koda-core (pid {{pid}}).",
+      "retry": "Tentar de novo",
+      "stop": "Parar koda-core",
+      "quit": "Sair",
+      "stopConfirm": "Parar o koda-core (pid {{pid}})? Os clientes dele serão desconectados."
+    }
+  },
+  "storage": {
+    "confirm": {
+      "restore": {
+        "title": "Restaurar este backup?",
+        "detail": "O Koda reinicia e substitui seus dados atuais pelo backup. O que mudou desde que o backup foi feito será perdido."
+      },
+      "delete_backup": {
+        "title": "Excluir este backup?",
+        "detail": "O arquivo de backup é removido deste computador. Não é possível desfazer."
+      },
+      "export": {
+        "title": "Exportar todos os seus dados?",
+        "detail": "O arquivo contém suas conversas, que podem incluir segredos que você colou. Guarde-o em um lugar seguro."
+      },
+      "import": {
+        "title": "Importar este arquivo?",
+        "detail": "O Koda reinicia e substitui seus dados atuais pelo conteúdo do arquivo."
+      },
+      "wipe": {
+        "title": "Excluir todos os dados do Koda?",
+        "detail": "Todos os agentes, conversas, configurações e segredos são excluídos deste computador e o Koda recomeça do zero. Não é possível desfazer."
+      }
+    },
+    "import": {
+      "will_migrate": "Este arquivo vem de uma versão mais antiga do Koda. Ele será atualizado ao ser importado.",
+      "trust_cleared": "Confiança na pasta removida; confie na pasta de novo para usá-la.",
+      "media_removed": "Servidor de imagens removido da lista de permitidos.",
+      "job_removed": "Tarefa em segundo plano na fila removida.",
+      "table_emptied": "Dados não trazidos do arquivo.",
+      "file_skipped": "Arquivo ignorado: o caminho aponta para fora da pasta dos agentes.",
+      "covered_reset": "Uma permissão do arquivo foi redefinida para o padrão."
+    },
+    "integrity_failed": "O Koda encontrou um problema no banco de dados. Restaure um backup para corrigir.",
+    "wipe": {
+      "interrupted": "A última redefinição foi interrompida. O Koda terminou de apagar os dados ao iniciar."
+    }
+  },
+  "vault": {
+    "reset": {
+      "confirm_title": "Redefinir o cofre?",
+      "confirm_detail": "Todos os segredos salvos ficam inutilizáveis e precisam ser informados de novo. Não é possível desfazer."
+    }
+  },
+  "secrets": {
+    "reveal": {
+      "confirm_title": "Mostrar este segredo?",
+      "confirm_detail": "O valor aparece na tela. Confira se ninguém está olhando."
+    },
+    "copy": {
+      "confirm_title": "Copiar este segredo?",
+      "confirm_detail": "O valor é copiado para a área de transferência e apagado dela pouco depois."
+    }
+  },
+  "agent": {
+    "activity": {
+      "waiting": "Esperando por você: {{title}}",
+      "replying": "Respondendo em {{conversation}}",
+      "tool": "Usando {{tool}}",
+      "thinking": "Pensando em {{conversation}}",
+      "task": "Trabalhando em {{key}}: {{title}}"
+    },
+    "feed": {
+      "replied": "Respondeu em {{conversation}}",
+      "run_failed": "Uma execução falhou em {{conversation}} ({{code}})",
+      "tool": "Usou {{tool}}",
+      "task_moved": "Moveu {{key}} para {{status}}",
+      "routine_ran": "Executou a rotina {{routine}}: {{outcome}}",
+      "routine_written": "Escreveu a rotina {{routine}}",
+      "remembered": "Memorizou “{{title}}”"
+    }
+  },
+  "tool": {
+    "label": {
+      "thought": "Pensou",
+      "read": "Leu",
+      "searched": "Pesquisou",
+      "created": "Criou",
+      "edited": "Editou",
+      "deleted": "Excluiu",
+      "ran": "Executou",
+      "running": "Executando",
+      "fetched": "Buscou",
+      "searched_web": "Pesquisou na web",
+      "used": "Usou {{tool}}"
+    },
+    "activity": {
+      "reading": "Lendo {{target}}",
+      "searching": "Pesquisando {{target}}",
+      "creating": "Criando {{target}}",
+      "editing": "Editando {{target}}",
+      "deleting": "Excluindo {{target}}",
+      "running": "Executando {{target}}",
+      "fetching": "Buscando {{target}}",
+      "searching_web": "Pesquisando na web por {{target}}",
+      "using": "Usando {{tool}}"
+    }
+  },
+  "inbox": {
+    "decision": {
+      "tool": "{{agent}} pede para usar uma ferramenta: {{title}}",
+      "instructions": {
+        "write": "{{agent}} pede para mudar as próprias instruções: {{title}}"
+      },
+      "egress": "{{agent}} pede acesso à rede: {{title}}",
+      "limit": "{{agent}} atingiu um limite: {{title}}",
+      "budget": "{{agent}} atingiu um orçamento: {{title}}",
+      "memory": {
+        "write": "{{agent}} pede para salvar uma memória: {{title}}",
+        "delete": "{{agent}} pede para excluir uma memória: {{title}}"
+      },
+      "skill": {
+        "write": "{{agent}} pede para mudar uma habilidade: {{title}}"
+      },
+      "remote_call": "Um dispositivo pede para agir por você: {{title}}",
+      "outcome_unknown": "{{agent}} precisa que você confira o que aconteceu: {{title}}"
+    },
+    "approval_expired": "O pedido de {{agent}} expirou antes de alguém responder",
+    "form": "{{agent}} está esperando a sua resposta",
+    "run_failed": "A execução de {{agent}} falhou",
+    "run_interrupted": "A execução de {{agent}} foi interrompida e precisa de você",
+    "run_unknown": "{{agent}} precisa que você confira o que aconteceu",
+    "run_held": {
+      "credentials": "{{agent}} está em espera: falta um login ou uma chave",
+      "runtime-unavailable": "{{agent}} está em espera: o runtime não está disponível",
+      "storage": "{{agent}} está em espera: o armazenamento está cheio ou indisponível",
+      "budget": "{{agent}} está em espera: um orçamento foi atingido",
+      "usage-limit": "{{agent}} está em espera: o limite de uso do provedor foi atingido"
+    }
+  },
+  "approvals": {
+    "rule_not_saved_vault_locked": "Regra não salva: o cofre está trancado. Só desta vez.",
+    "detail": {
+      "target": "Alvo"
+    }
+  },
+  "guardrails": {
+    "unsandboxed": {
+      "ack": "Sem sandbox, um comando que você aprova roda com todos os seus direitos. Ele pode ler ou mudar tudo o que sua conta pode, inclusive os dados do próprio Koda e estas proteções."
+    },
+    "sandbox": {
+      "ubuntu_userns": "O Ubuntu restringe os namespaces de usuário de que o sandbox precisa. Instale o perfil AppArmor do Koda (o pacote .deb faz isso) ou aplique a configuração sysctl documentada, ou continue sem sandbox.",
+      "reason": {
+        "bwrap_missing": "O sandbox precisa do bubblewrap (bwrap). Instale-o pelo gerenciador de pacotes ou continue sem sandbox.",
+        "socat_missing": "O sandbox precisa do socat para acesso à rede. Instale-o pelo gerenciador de pacotes ou continue sem sandbox.",
+        "rg_missing": "O sandbox precisa do ripgrep (rg) e não o encontrou. Reinstale o Koda ou continue sem sandbox.",
+        "userns_restricted": "Este sistema não permite os namespaces de usuário de que o sandbox precisa. Permita-os ou continue sem sandbox.",
+        "seatbelt_failed": "O sandbox do macOS não pôde iniciar. Reinicie o Koda ou continue sem sandbox."
+      }
+    },
+    "anchor_unconfirmed": {
+      "title": "Confirme estas permissões",
+      "stricter_removed": "Configurações mais rígidas que o padrão (um interruptor de emergência ligado, regras de perguntar, modos e orçamentos menores, caminhos extras bloqueados) podem ter sido removidas; confira."
+    },
+    "reply_in_place_risk": "{{agent}} pode responder na conversa que escreveu para ele sem perguntar a você toda vez.",
+    "reason": {
+      "killed": "O interruptor de emergência está ligado.",
+      "not_exposed": "Esta ferramenta não está disponível para o agente.",
+      "audience": "O destino não aceita trabalho deste agente.",
+      "denylisted_path": "O caminho está na lista protegida.",
+      "git_internal": "Arquivos dentro de uma pasta .git são protegidos.",
+      "outside_scope": "O caminho está fora das pastas do agente.",
+      "grant_read_only": "O agente só pode ler por esta conexão.",
+      "storage_full": "O armazenamento do agente está cheio.",
+      "sandbox_unavailable": "O sandbox não inicia, e comandos sem ele estão desligados.",
+      "preauthorised_send": "Uma resposta onde a mensagem chegou.",
+      "rule_ask": "Uma das suas regras pergunta antes.",
+      "grant_ask_first": "Esta conexão está configurada para perguntar antes.",
+      "spend": "Gasta dinheiro.",
+      "tainted_sensitive": "A conversa leu conteúdo de fora; ações arriscadas perguntam antes.",
+      "tainted_persistent": "A conversa leu conteúdo de fora; mudanças duradouras perguntam antes.",
+      "protected_record": "Muda um registro que você protege.",
+      "pin_request": "Fixa uma memória.",
+      "persistent_instructions": "Muda instruções ou uma rotina que continuam rodando.",
+      "sensitive_file": "Lê um arquivo sensível.",
+      "new_recipient": "Um destinatário para quem o agente ainda não escreveu.",
+      "bulk_delete": "Exclui muitos arquivos.",
+      "dangerous_command": "O comando corresponde a um padrão perigoso.",
+      "unattended_sensitive": "Ninguém está acompanhando esta execução.",
+      "tainted_new_url": "Um endereço que a conversa não recebeu de você nem de uma pesquisa.",
+      "grant_borrowed": "Usa uma conexão que o agente que chamou não tem.",
+      "external_read": "Lê a conta que escreveu para o agente.",
+      "rule_allow": "Uma das suas regras permite.",
+      "first_use": "A primeira vez que este agente usa esta ferramenta assim.",
+      "too_many_approvals": "Há pedidos demais esperando nesta execução.",
+      "decision_timeout": "A verificação demorou demais.",
+      "flag_send": "Enviar mensagens está desligado para este agente.",
+      "flag_spend": "Gastar dinheiro está desligado para este agente.",
+      "flag_delete": "Excluir arquivos está desligado para este agente.",
+      "flag_publish": "Publicar está desligado para este agente.",
+      "mode_plan": "O modo Planejar só lê.",
+      "mode_ask": "O modo Perguntar pede antes de mudanças.",
+      "mode_auto-edit": "O modo Edição automática pede antes de comandos e envios."
+    },
+    "rule": {
+      "preview": {
+        "command": "Executar {{program}} {{args}}",
+        "path": "{{access}} {{glob}}",
+        "host": "Conectar a {{host}}",
+        "recipient": "Enviar para {{target}}",
+        "tool": "Usar {{toolName}}"
+      }
+    },
+    "detail": {
+      "tool": "Ferramenta",
+      "target": "Alvo",
+      "command": "Comando",
+      "url": "Endereço",
+      "recipient": "Destinatário"
+    }
+  },
+  "run": {
+    "notice": {
+      "model_switched": "Trocou de {{from}} para {{to}}",
+      "model_fallback": "{{from}} estava indisponível; continuou com {{to}}",
+      "model_effort_adjusted": "{{model}} não aceita esforço {{from}}; usou {{to}}",
+      "model_fallback_blocked": "Não trocou para {{to}}: é de outro provedor",
+      "queue_paused": "A fila está pausada depois de uma execução que falhou",
+      "context_cleared": "Contexto limpo",
+      "context_compacted": "As mensagens anteriores foram resumidas",
+      "context_compaction_failed": "Não foi possível resumir as mensagens anteriores",
+      "context_window_exceeded": "A conversa não cabe mais no modelo. Limpe-a para continuar.",
+      "runtime_full_access_capped": "O acesso total foi limitado em {{target}}",
+      "forked_from": "Ramificado de {{title}}"
+    }
+  },
+  "chat": {
+    "slash": {
+      "clear": "Começar uma sessão nova; a conversa continua",
+      "model": "Trocar o modelo da próxima resposta",
+      "fork": "Continuar a partir daqui em uma nova conversa",
+      "plan": "Só planejar: o agente propõe, nada é alterado",
+      "export": "Exportar esta conversa em Markdown",
+      "help": "Mostrar os comandos que você pode usar aqui"
+    }
+  },
+  "secure_form": {
+    "purpose": {
+      "agent_request": "Um agente pediu um segredo"
+    }
+  },
+  "answers": {
+    "dropped": "Este pedido foi encerrado antes de a sua resposta sair, então ela não foi enviada."
   }
 }

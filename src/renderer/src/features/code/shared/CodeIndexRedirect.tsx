@@ -6,11 +6,11 @@ import { CodeFrame } from './CodeFrame';
 /** `/code/:repoId` → the primary (or last opened) worktree's changes. */
 export function CodeIndexRedirect() {
   const { repoId = '' } = useParams();
-  const { status, repo, worktree } = useRepo(repoId);
+  const { status, repo, worktree, unavailable } = useRepo(repoId);
   if (status === 'ready' && repo && worktree) {
     return <Navigate replace to={`/code/${repo.id}/changes/${worktree.id}`} />;
   }
-  if (status === 'ready')
+  if (status === 'ready' || unavailable)
     return (
       <CodeFrame repoId={repoId} tab="changes">
         {null}

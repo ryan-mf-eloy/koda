@@ -1,6 +1,16 @@
-/** Typed surface exposed by the preload script. Grows in the logic phase. */
+/** Typed surface exposed by the preload script (`window.koda`). */
 export interface KodaBridge {
   platform: string;
+  /**
+   * Asks main for a MessagePort to the Core. The port arrives as a window `message` event with
+   * `data.type === 'koda:core-port'`; a new one arrives after every Core restart.
+   */
+  requestPort(): void;
+  /**
+   * "Quit Koda": asks main to quit through the quit gate (L01 §5.5), which may ask first when
+   * agents are working. Closing the window alone does not quit on macOS.
+   */
+  quit(): void;
 }
 
 declare global {

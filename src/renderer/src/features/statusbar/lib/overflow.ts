@@ -9,7 +9,8 @@ export type StatusItemId =
   | 'memory'
   | 'hosts'
   | 'sync'
-  | 'notifications';
+  | 'notifications'
+  | 'killSwitch';
 
 /** How much of each usage chip is drawn: everything, no mini bar, or percentages only. */
 export type UsageLevel = 'full' | 'no-bar' | 'no-label';

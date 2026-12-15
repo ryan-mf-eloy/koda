@@ -1,8 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { KeyValue, Meter } from '@/design-system/primitives';
 import { Mascot, mascotPalette } from '@/design-system/mascots';
-import { services, useResource } from '@/services';
-import { useLiveMood } from '@/shared/agents';
+import { useModelViews } from '@/services';
+import { useAgentContextUsage, useLiveMood } from '@/shared/agents';
 import { formatBytes, formatPercent, formatTokens } from '@/shared/lib/format';
 import { useDraft } from '../store/draft-context';
 import { AgentEffortPill } from '../common/AgentEffortPill';
@@ -15,7 +15,9 @@ export function EditorPreviewPanel() {
   const draft = useDraft((state) => state.draft);
   const originalId = useDraft((state) => state.original.id);
   const mood = useLiveMood(originalId, draft.mood);
-  const models = useResource(() => services.providers.models(), []);
+  // From the Core's live snapshot; unknown ('—', empty bar) while it has none.
+  const share = useAgentContextUsage({ id: originalId, contextUsage: draft.contextUsage });
+  const models = useModelViews();
   const model = models.data?.find((item) => item.id === draft.modelId);
   const palette = mascotPalette(draft.mascot.hue);
   const { storage } = draft;
@@ -53,33 +55,38 @@ export function EditorPreviewPanel() {
           },
           { label: t('model.effort'), value: <AgentEffortPill effort={draft.effort} /> },
           { label: t('sections.memory'), value: t('memory.count', { count: draft.memory.length }) },
-          {
-            label: t('sections.storage'),
-            value:
-              storage.limitBytes === null
-                ? formatBytes(storage.usedBytes)
-                : t('storage.usedOf', {
-                    used: formatBytes(storage.usedBytes),
-                    limit: formatBytes(storage.limitBytes),
-                  }),
-          },
+          // Usage is unknown until the Core measures it (L02, M4): no made-up figure.
+          ...(draft.usageKnown
+            ? [
+                {
+                  label: t('sections.storage'),
+                  value:
+                    storage.limitBytes === null
+                      ? formatBytes(storage.usedBytes)
+                      : t('storage.usedOf', {
+                          used: formatBytes(storage.usedBytes),
+                          limit: formatBytes(storage.limitBytes),
+                        }),
+                },
+              ]
+            : []),
         ]}
       />
       <div className="flex flex-col gap-1.5 px-1">
         <div className="flex items-center justify-between text-xs text-fg-muted">
           <span>{t('model.contextUsage')}</span>
           <span className="tabular">
-            {formatPercent(draft.contextUsage)}
-            {model
-              ? ` · ${formatTokens(model.contextWindow * draft.contextUsage, i18n.language)}`
+            {share === null ? '—' : formatPercent(share)}
+            {share !== null && model
+              ? ` · ${formatTokens(model.contextWindow * share, i18n.language)}`
               : ''}
           </span>
         </div>
         <Meter
-          value={draft.contextUsage}
+          value={share ?? 0}
           warnAt={0.8}
           criticalAt={0.9}
-          aria-label={t('model.contextUsage')}
+          {...(share === null ? {} : { 'aria-label': t('model.contextUsage') })}
         />
       </div>
     </div>

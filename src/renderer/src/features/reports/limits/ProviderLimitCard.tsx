@@ -1,4 +1,5 @@
 import { BellRing } from 'lucide-react';
+import { knownWindows } from '@/shared/models';
 import { useTranslation } from 'react-i18next';
 import type { Provider } from '@/domain';
 import { ProviderIcon } from '@/design-system/brands';
@@ -37,13 +38,13 @@ export function ProviderLimitCard({ provider }: ProviderLimitCardProps) {
           <div className="min-w-0">
             <div className="truncate text-sm font-medium text-fg">{provider.name}</div>
             <div className="truncate text-xs text-fg-muted">
-              {provider.plan ?? t(`limits.auth.${provider.auth}`)}
+              {provider.plan?.name ?? t(`limits.auth.${provider.auth}`)}
             </div>
           </div>
         </div>
       </CardHeader>
       <CardBody className="flex flex-col gap-4">
-        {provider.usage.map((window) => {
+        {knownWindows(provider.usage).map((window) => {
           const shown = display === 'used' ? window.used : 1 - window.used;
           return (
             <div

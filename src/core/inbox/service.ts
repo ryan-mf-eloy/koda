@@ -1,0 +1,60 @@
+import type { CancelTimer } from '../kernel';
+import { addItem, markAllRead, markRead, snooze, unsnooze } from './commands';
+import { resolveItems } from './resolve';
+import { createInboxContext, type InboxDeps } from './context';
+import type { InboxService } from './ports';
+import { countItems, latestItems, listItems } from './queries';
+
+/**
+ * The inbox shell (L25 M1). Snoozed items wake by time alone; so that clients refetch, a timer at
+ * the earliest wake appends an `inbox` feed row and emits `inbox.changed` (no notification and no
+ * `inbox.item_created`: waking is not a new item, L25 §4.1). In safe mode (L01 §5.3) no timer is
+ * armed: lists and counts still filter by time, so a woken item shows at the next read.
+ */
+export function createInbox(deps: InboxDeps): InboxService {
+  let cancel: CancelTimer | undefined;
+  let started = false;
+  let projection = false;
+
+  const nextWake = deps.db.conn
+    .prepare('select min(snoozed_until) from inbox_items where snoozed_until > ?')
+    .pluck();
+
+  const rearm = () => {
+    cancel?.();
+    cancel = undefined;
+    if (!started || deps.safeMode === true) return;
+    const now = deps.clock.now();
+    const at = nextWake.get(now) as number | null;
+    if (at === null) return;
+    cancel = deps.clock.setTimer(at - now, () => {
+      cancel = undefined;
+      deps.db.write((tx) => ctx.changed(tx, []));
+      rearm();
+    });
+  };
+  const ctx = createInboxContext(deps, rearm, () => projection);
+
+  return {
+    list: (input) => listItems(deps.db, deps.clock.now(), input, projection),
+    counts: () => countItems(deps.db, deps.clock.now(), projection),
+    latest: (count) => latestItems(deps.db, deps.clock.now(), count),
+    markRead: (ids, read) => markRead(ctx, ids, read),
+    markAllRead: (filter) => markAllRead(ctx, filter),
+    snooze: (id, until) => snooze(ctx, id, until),
+    unsnooze: (id) => unsnooze(ctx, id),
+    add: (item, tx) => addItem(ctx, item, tx),
+    resolve: (match, resolution, tx) => resolveItems(ctx, match, resolution, tx),
+    attachNeedsYou() {
+      projection = true;
+    },
+    start() {
+      started = true;
+      rearm();
+    },
+    stop() {
+      started = false;
+      rearm();
+    },
+  };
+}

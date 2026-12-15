@@ -8,7 +8,9 @@ import {
   Slider,
   Switch,
 } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { resolveModelEffort } from '@/features/providers';
+import { useProviderViews } from '@/services';
+import { useAgentContextUsage } from '@/shared/agents';
 import { formatPercent, formatTokens } from '@/shared/lib/format';
 import { useDraft } from '../store/draft-context';
 import { EffortControl } from '../common/EffortControl';
@@ -23,12 +25,13 @@ export function ModelSection() {
   const set = useDraft((state) => state.set);
   const update = useDraft((state) => state.update);
   const labels = useModelSelectLabels();
-  const providers = useResource(() => services.providers.list(), []);
+  const providers = useProviderViews();
   const connected = (providers.data ?? []).filter((provider) => provider.status === 'connected');
   const model = connected
     .flatMap((provider) => provider.models)
     .find((item) => item.id === draft.modelId);
-  const used = model ? model.contextWindow * draft.contextUsage : 0;
+  // The Core's live snapshot (`agents.live`); `null` while it has none: unknown, never a made-up 0.
+  const share = useAgentContextUsage(draft);
 
   // The fallback is any other model: the main one is left out of the list.
   const fallbackProviders = (providers.data ?? []).map((provider) => ({
@@ -41,13 +44,26 @@ export function ModelSection() {
       <Field label={t('model.model')}>
         <ModelPicker
           value={{ providerId: draft.providerId, modelId: draft.modelId }}
-          onChange={(choice) => update((current) => ({ ...current, ...choice }))}
+          onChange={(choice) => {
+            update((current) => ({ ...current, ...choice }));
+            // L04 §5.6: the saved level is rounded to the new model's ladder, with a toast.
+            const name = connected
+              .flatMap((provider) => provider.models)
+              .find((item) => item.id === choice.modelId)?.name;
+            void resolveModelEffort(choice.modelId, draft.effort, name).then((effort) => {
+              if (effort !== draft.effort) set('effort', effort);
+            });
+          }}
         />
       </Field>
 
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">{t('model.effort')}</h3>
-        <EffortControl value={draft.effort} onChange={(effort) => set('effort', effort)} />
+        <EffortControl
+          value={draft.effort}
+          modelId={draft.modelId}
+          onChange={(effort) => set('effort', effort)}
+        />
       </div>
 
       <div className="divide-y divide-line rounded-lg border border-line bg-surface">
@@ -74,12 +90,14 @@ export function ModelSection() {
             <div className="flex flex-col gap-0.5">
               <span className="text-sm">{t('model.contextUsage')}</span>
               <span className="text-xs text-fg-muted tabular">
-                {model
-                  ? t('model.contextOf', {
-                      used: formatTokens(used, i18n.language),
-                      total: formatTokens(model.contextWindow, i18n.language),
-                    })
-                  : formatPercent(draft.contextUsage)}
+                {share === null
+                  ? '—'
+                  : model
+                    ? t('model.contextOf', {
+                        used: formatTokens(model.contextWindow * share, i18n.language),
+                        total: formatTokens(model.contextWindow, i18n.language),
+                      })
+                    : formatPercent(share)}
               </span>
             </div>
             <Switch
@@ -90,11 +108,11 @@ export function ModelSection() {
             />
           </div>
           <Meter
-            value={draft.contextUsage}
+            value={share ?? 0}
             size="md"
             warnAt={0.75}
             criticalAt={0.9}
-            aria-label={t('model.contextUsage')}
+            {...(share === null ? {} : { 'aria-label': t('model.contextUsage') })}
           />
         </div>
       </div>

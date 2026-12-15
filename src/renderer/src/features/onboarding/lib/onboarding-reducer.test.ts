@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   initialOnboarding,
-  isKeyValid,
+  canTest,
   LAST_STEP,
   onboardingReducer as reduce,
   type OnboardingState,
+  type TestOutcome,
 } from './onboarding-reducer';
 
 const at = (step: number): OnboardingState => ({ ...initialOnboarding, step });
@@ -31,42 +32,44 @@ describe('onboardingReducer: steps', () => {
   });
 });
 
-describe('onboardingReducer: provider key', () => {
-  it('resets the key when switching providers', () => {
+describe('onboardingReducer: provider key (L26 §5.9)', () => {
+  it('L26 AC 10: holds whether a key was typed, never the key; switching providers resets', () => {
     let state = reduce(initialOnboarding, { type: 'selectProvider', provider: 'openai' });
-    state = reduce(state, { type: 'setKey', key: 'sk-test-123456' });
+    state = reduce(state, { type: 'keyEdited', filled: true });
+    expect(canTest(state)).toBe(true);
     state = reduce(state, { type: 'selectProvider', provider: 'anthropic' });
-    expect(state).toMatchObject({ provider: 'anthropic', key: '', keyStatus: 'idle' });
+    expect(state).toMatchObject({ provider: 'anthropic', keyFilled: false, keyStatus: 'idle' });
+    expect(Object.keys(state)).not.toContain('key');
   });
 
-  it('tests a key: testing, then ok or invalid', () => {
+  it('tests: testing, then ok with the model count, invalid, error or not running', () => {
     let state = reduce(initialOnboarding, { type: 'selectProvider', provider: 'anthropic' });
-    state = reduce(state, { type: 'setKey', key: 'short' });
+    state = reduce(state, { type: 'keyEdited', filled: true });
     state = reduce(state, { type: 'testStart' });
     expect(state.keyStatus).toBe('testing');
-    expect(reduce(state, { type: 'testDone' }).keyStatus).toBe('invalid');
-
-    state = reduce(state, { type: 'setKey', key: 'sk-ant-api03-abcdef' });
-    expect(state.keyStatus).toBe('idle');
-    state = reduce(reduce(state, { type: 'testStart' }), { type: 'testDone' });
-    expect(state.keyStatus).toBe('ok');
+    expect(canTest(state)).toBe(false);
+    const done = (status: TestOutcome['status'], models?: number) =>
+      reduce(state, { type: 'testDone', outcome: { status, ...(models ? { models } : {}) } });
+    expect(done('ok', 3)).toMatchObject({ keyStatus: 'ok', models: 3 });
+    expect(done('invalid')).toMatchObject({ keyStatus: 'invalid', models: null });
+    expect(done('error').keyStatus).toBe('error');
+    expect(done('not_running').keyStatus).toBe('not_running');
   });
 
-  it('ignores a late test result after the key changed', () => {
-    let state = reduce(initialOnboarding, { type: 'selectProvider', provider: 'xai' });
-    state = reduce(state, { type: 'testStart' });
-    state = reduce(state, { type: 'setKey', key: 'x' });
-    expect(reduce(state, { type: 'testDone' }).keyStatus).toBe('idle');
+  it('ignores a result that arrives when no test is running', () => {
+    const state = reduce(initialOnboarding, { type: 'selectProvider', provider: 'openai' });
+    expect(reduce(state, { type: 'testDone', outcome: { status: 'ok' } }).keyStatus).toBe('idle');
   });
 
-  it('cannot test without a provider', () => {
+  it('cannot test without a provider; Ollama needs no key; Other needs a URL', () => {
     expect(reduce(initialOnboarding, { type: 'testStart' }).keyStatus).toBe('idle');
-  });
-
-  it('accepts local providers without a key', () => {
-    expect(isKeyValid('ollama', '')).toBe(true);
-    expect(isKeyValid('openai', '   ')).toBe(false);
-    expect(isKeyValid('openai', 'sk-proj-12345678')).toBe(true);
+    expect(canTest(reduce(initialOnboarding, { type: 'selectProvider', provider: 'ollama' }))).toBe(
+      true,
+    );
+    let other = reduce(initialOnboarding, { type: 'selectProvider', provider: 'other' });
+    expect(canTest(other)).toBe(false);
+    other = reduce(other, { type: 'setBaseUrl', baseUrl: 'https://llm.example.com/v1' });
+    expect(canTest(other)).toBe(true);
   });
 });
 

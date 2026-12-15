@@ -1,0 +1,326 @@
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TooltipProvider } from '@/design-system/primitives';
+import { DataLayerProvider } from '@/services';
+import { setDataLayerForTests } from '@/services/data/runtime';
+import { createHarness, type Harness } from '@/services/data/test-harness';
+import { initI18n } from '@/shared/i18n';
+import { resetAnswers } from '@/shared/lib/deferred-answers';
+import { RightPanelProvider } from '@/shared/layout';
+import en from '../i18n/en.json';
+import ptBR from '../i18n/pt-BR.json';
+import { resetChatStore } from '../store/chat-store';
+import { ChatPage } from './ChatPage';
+
+initI18n({ chat: { en, 'pt-BR': ptBR } }, 'en');
+
+let harness: Harness;
+
+beforeEach(async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  resetChatStore();
+  resetAnswers();
+  harness = createHarness({ target: 'web', params: 'live=off' });
+  setDataLayerForTests(harness.layer);
+});
+
+afterEach(() => {
+  setDataLayerForTests(undefined);
+  vi.useRealTimers();
+});
+
+const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+async function open(path = '/chat/dm-nova', name = 'Nova') {
+  render(
+    <TooltipProvider>
+      <DataLayerProvider layer={harness.layer}>
+        <RightPanelProvider>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes>
+              <Route path="/chat/:conversationId" element={<ChatPage />} />
+            </Routes>
+          </MemoryRouter>
+        </RightPanelProvider>
+      </DataLayerProvider>
+    </TooltipProvider>,
+  );
+  await advance(100);
+  return screen.findByRole('textbox', { name: new RegExp(`Message ${name}`) });
+}
+
+const type = async (box: HTMLElement, text: string, key = '{Enter}') => {
+  const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+  await user.click(box);
+  await user.keyboard(`${text}${key}`);
+};
+
+// Fake timers drive the mock Core's simulated latency, so no case waits on the wall clock; what
+// is left is CPU: each case renders the whole chat page and streams a reply. On a slow Windows
+// runner that took 2 to 5 s a case (CI at 9987529: the first, which also pays the cold module
+// load, crossed Vitest's 5 s default). A larger budget, assertions unchanged.
+describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, () => {
+  it('Enter sends through sessions.send and the reply streams in', async () => {
+    const box = await open();
+    await type(box, 'fixture:textReply');
+    await advance(20_000);
+    expect(harness.callsTo('sessions.send').at(-1)?.input).toMatchObject({
+      text: 'fixture:textReply',
+      delivery: 'queue',
+    });
+    expect(await screen.findByText('Hello! How can I help?')).toBeInTheDocument();
+    expect(box).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument();
+  });
+
+  it('while a reply runs the send button is Stop; Stop ends the run', async () => {
+    const box = await open();
+    await type(box, 'fixture:longReply');
+    await advance(2_500);
+    const stop = await screen.findByRole('button', { name: 'Stop' });
+    fireEvent.click(stop);
+    await advance(200);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument());
+    expect(harness.callsTo('runs.stop')).toHaveLength(1);
+  });
+
+  it('a message typed while a reply runs waits above the composer and can be removed', async () => {
+    const box = await open();
+    await type(box, 'fixture:longReply');
+    await advance(1_000);
+    await type(box, 'and then this');
+    await advance(100);
+    const queued = await screen.findByText('and then this');
+    expect(screen.getByText('Queued')).toBeInTheDocument();
+    const row = queued.closest('div') as HTMLElement;
+    fireEvent.click(
+      within(row.parentElement as HTMLElement).getByRole('button', { name: 'Remove' }),
+    );
+    await advance(100);
+    expect(harness.callsTo('runs.removeQueued')).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByText('and then this')).toBeNull());
+  });
+
+  it('⌘↵ steers a running reply (delivery steer)', async () => {
+    const box = await open();
+    await type(box, 'fixture:longReply');
+    await advance(1_000);
+    await type(box, 'change of plan', '{Control>}{Enter}{/Control}');
+    await advance(100);
+    expect(harness.callsTo('sessions.send').at(-1)?.input).toMatchObject({
+      text: 'change of plan',
+      delivery: 'steer',
+    });
+  });
+
+  it('an approval waits in the pending card; Allow once lets the run finish', async () => {
+    const box = await open('/chat/dm-sage', 'Sage');
+    await type(box, 'fixture:writeNeedsApproval');
+    await advance(6_000);
+    // The card is a named region, with a polite live line for the hold and the expiry.
+    const card = await screen.findByRole('region', { name: /Sage needs a decision/ });
+    expect(card.querySelector('[aria-live="polite"]')).not.toBeNull();
+    expect(within(card).getByText('Allow write_file?')).toBeInTheDocument();
+    expect(within(card).getByText(/Expires in/)).toBeInTheDocument();
+    fireEvent.click(within(card).getByRole('button', { name: 'Answer' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Allow once/ }));
+    await advance(30_000);
+    expect(await screen.findByText('Done: notes.md is written.')).toBeInTheDocument();
+    expect(harness.callsTo('approvals.answer').at(-1)?.input).toMatchObject({
+      answer: 'allow-once',
+    });
+  });
+
+  it('never lists the pending approvals of other conversations while its own session is unknown (adv-m3 #21)', async () => {
+    const box = await open('/chat/dm-sage', 'Sage');
+    await type(box, 'fixture:writeNeedsApproval');
+    await advance(6_000);
+    await screen.findByRole('region', { name: /Sage needs a decision/ });
+    const lists = harness
+      .callsTo('approvals.list')
+      .map((call) => call.input as { sessionId?: string });
+    expect(lists.length).toBeGreaterThan(0);
+    expect(lists.every((input) => typeof input.sessionId === 'string')).toBe(true);
+  });
+
+  describe('Undo after answering an approval (deferred commit, L06 §5.11.1)', () => {
+    async function askApproval() {
+      const box = await open('/chat/dm-sage', 'Sage');
+      await type(box, 'fixture:writeNeedsApproval');
+      await advance(6_000);
+      const card = await screen.findByLabelText(/Sage needs a decision/);
+      fireEvent.click(within(card).getByRole('button', { name: 'Answer' }));
+      return card;
+    }
+
+    it('shows the answer with Undo at once and sends it only when the window closes', async () => {
+      const card = await askApproval();
+      fireEvent.click(await screen.findByRole('button', { name: /Allow once/ }));
+      expect(within(card).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+      expect(harness.callsTo('approvals.answer')).toHaveLength(0);
+      await advance(5_200);
+      expect(harness.callsTo('approvals.answer')).toHaveLength(1);
+      await advance(30_000);
+      expect(await screen.findByText('Done: notes.md is written.')).toBeInTheDocument();
+    });
+
+    it('Undo inside the window sends nothing and gives the card back', async () => {
+      const card = await askApproval();
+      fireEvent.click(await screen.findByRole('button', { name: /Allow once/ }));
+      await advance(1_000);
+      fireEvent.click(within(card).getByRole('button', { name: 'Undo' }));
+      expect(await screen.findByRole('button', { name: /Allow once/ })).toBeInTheDocument();
+      await advance(10_000);
+      expect(harness.callsTo('approvals.answer')).toHaveLength(0);
+      // Still pending in the Core: it can be answered for good afterwards.
+      fireEvent.click(screen.getByRole('button', { name: /Deny/ }));
+      await advance(5_200);
+      expect(harness.callsTo('approvals.answer').at(-1)?.input).toMatchObject({ answer: 'deny' });
+    });
+
+    it('flushes the held answer before the next message is sent', async () => {
+      const card = await askApproval();
+      fireEvent.click(await screen.findByRole('button', { name: /Allow once/ }));
+      expect(within(card).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+      expect(harness.callsTo('approvals.answer')).toHaveLength(0);
+      const sage = await screen.findByRole('textbox', { name: /Message Sage/ });
+      await type(sage, 'next');
+      await advance(100);
+      const order = harness.calls.map((call) => call.path);
+      expect(order.lastIndexOf('approvals.answer')).toBeGreaterThan(-1);
+      expect(order.indexOf('approvals.answer')).toBeLessThan(order.lastIndexOf('sessions.send'));
+    });
+
+    it('shows the real state when another window answered during the window', async () => {
+      const card = await askApproval();
+      fireEvent.click(await screen.findByRole('button', { name: /Allow once/ }));
+      expect(within(card).getByRole('button', { name: 'Undo' })).toBeInTheDocument();
+      const pending = await harness.client.approvals.list({ state: 'pending' });
+      const approval = pending.items[0];
+      if (!approval) throw new Error('no approval');
+      // The other window answers first: the first answer wins.
+      await harness.client.approvals.answer({ approvalId: approval.id, answer: 'deny' });
+      await advance(6_500);
+      // Ours was forgotten, never sent: the Core has the other window's answer only.
+      const answers = harness
+        .callsTo('approvals.answer')
+        .filter((call) => call.path === 'approvals.answer');
+      expect(answers).toHaveLength(1);
+      expect(answers[0]?.input).toMatchObject({ answer: 'deny' });
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    });
+  });
+
+  it('a paused run shows its state with Resume and Stop', async () => {
+    const box = await open();
+    await type(box, 'fixture:longReply');
+    await advance(2_000);
+    const active = await harness.client.runs.listActive({});
+    const run = active.items[0];
+    if (!run) throw new Error('no run');
+    await harness.client.runs.pause({ runId: run.id });
+    await advance(200);
+    const banner = await screen.findByRole('status');
+    expect(banner).toHaveTextContent('This run is paused');
+    fireEvent.click(within(banner).getByRole('button', { name: 'Resume' }));
+    await advance(200);
+    expect(harness.callsTo('runs.resume')).toHaveLength(1);
+  });
+
+  it('retrying a message that is not the last asks first, then calls runs.retry', async () => {
+    const box = await open();
+    await type(box, 'fixture:textReply');
+    await advance(20_000);
+    await screen.findByText('Hello! How can I help?');
+    // The newest agent message retries at once; an older one is confirmed.
+    const retries = screen.getAllByRole('button', { name: 'Retry' });
+    fireEvent.click(retries[0] as HTMLElement);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Retry from this message?')).toBeInTheDocument();
+    expect(harness.callsTo('runs.retry')).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retry' }));
+    await advance(100);
+    expect(harness.callsTo('runs.retry')).toHaveLength(1);
+  });
+
+  it('Fork and Rewind are in the message menu on the web build and work', async () => {
+    const box = await open();
+    await type(box, 'fixture:textReply');
+    await advance(20_000);
+    await screen.findByText('Hello! How can I help?');
+    // The toolbar shows on hover (pointer-events: none until then).
+    const user = userEvent.setup({
+      advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      pointerEventsCheck: 0,
+    });
+    // Rewind first: the message goes back to the composer and the rest is set aside.
+    const sent = screen.getByText('fixture:textReply').closest('[data-message-id]') as HTMLElement;
+    await user.click(within(sent).getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Rewind to here' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Rewind to here' }));
+    await advance(1_000);
+    expect(harness.callsTo('sessions.rewind')).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByText('Hello! How can I help?')).toBeNull());
+    expect(await screen.findByRole('textbox', { name: /Message Nova/ })).toHaveValue(
+      'fixture:textReply',
+    );
+  });
+
+  it('Fork from here opens the new conversation with the copied history', async () => {
+    const box = await open();
+    await type(box, 'fixture:textReply');
+    await advance(20_000);
+    await screen.findByText('Hello! How can I help?');
+    const user = userEvent.setup({
+      advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      pointerEventsCheck: 0,
+    });
+    const reply = screen.getByText('Hello! How can I help?').closest('[data-message-id]');
+    await user.click(within(reply as HTMLElement).getByRole('button', { name: 'More' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Fork from here' }));
+    await advance(1_000);
+    expect(harness.callsTo('conversations.fork')).toHaveLength(1);
+    // The fork is a conversation of its own, with what was said so far.
+    expect(await screen.findByText(/Forked from/)).toBeInTheDocument();
+    expect(await screen.findByText('Hello! How can I help?')).toBeInTheDocument();
+  });
+
+  it('the header search asks the Core (messages.search) and shows its hits, highlighted', async () => {
+    const box = await open();
+    await type(box, 'fixture:textReply');
+    await advance(20_000);
+    await screen.findByText('Hello! How can I help?');
+    const user = userEvent.setup({
+      advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      pointerEventsCheck: 0,
+    });
+    await user.click(screen.getByRole('button', { name: 'Search in conversation' }));
+    fireEvent.change(await screen.findByPlaceholderText(/Search this conversation|Find/i), {
+      target: { value: 'How can' },
+    });
+    await advance(600);
+    expect(harness.callsTo('messages.search').at(-1)?.input).toMatchObject({ q: 'How can' });
+    // One call for the words, not one per key.
+    expect(harness.callsTo('messages.search').length).toBeLessThanOrEqual(2);
+    expect(await screen.findByText('How can', { selector: 'mark' })).toBeInTheDocument();
+  }, 20_000);
+
+  it('a conversation the Core does not know is "not found"', async () => {
+    render(
+      <TooltipProvider>
+        <DataLayerProvider layer={harness.layer}>
+          <MemoryRouter initialEntries={['/chat/nope']}>
+            <Routes>
+              <Route path="/chat/:conversationId" element={<ChatPage />} />
+            </Routes>
+          </MemoryRouter>
+        </DataLayerProvider>
+      </TooltipProvider>,
+    );
+    await advance(200);
+    expect(await screen.findByText('Conversation not found')).toBeInTheDocument();
+  });
+});

@@ -1,0 +1,208 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { CreationForm } from '@koda/contracts/entities/agent';
+import {
+  defaultRoutes,
+  startFakeProviderServer,
+  type FakeProviderServer,
+} from '../../../../test/fake-provider-http';
+import { tempDir } from '../../kernel/testing';
+import {
+  connectFakeOllama,
+  createInProcessClient,
+  fakeHostBridge,
+  fakeOsUser,
+  openTestCore,
+  testKeyWrapper,
+  type FakeHostBridge,
+} from '../testing';
+
+/**
+ * The M3 wave-1 integration (breakdown §2.5) over a composed Core: every owner of a covered row
+ * signs through M's registry, so a lock and unlock (the load-time verification of L03 §5.14)
+ * resets nothing; A's safety procedures, P's sandbox switch and the kill switch's host messages
+ * are served by the real modules.
+ */
+
+const PASS = 'integration pass phrase one';
+
+let server: FakeProviderServer;
+beforeAll(async () => {
+  server = await startFakeProviderServer([...defaultRoutes]);
+});
+afterAll(() => server.close());
+
+let t: ReturnType<typeof openTestCore> | undefined;
+let home: ReturnType<typeof tempDir> | undefined;
+let data: ReturnType<typeof tempDir> | undefined;
+let bridge: FakeHostBridge;
+let boots = 0;
+afterEach(() => {
+  t?.close();
+  home?.cleanup();
+  data?.cleanup();
+  t = undefined;
+  home = undefined;
+  data = undefined;
+});
+
+/** A Core on a kept data dir; the first open sets the vault up, a reopen unlocks it. */
+async function open() {
+  home ??= tempDir('koda-m3-home-');
+  const first = data === undefined;
+  data ??= tempDir('koda-m3-data-');
+  bridge = fakeHostBridge({
+    'os.confirm': () => ({ confirmed: true }),
+    'os.globalShortcut.register': () => ({ ok: true }),
+    'vault.anchorRead': () => ({ unsupported: true }),
+  });
+  // Each boot starts its fake clock a day later, so ULIDs of a reopened Core never repeat.
+  boots += 1;
+  t = openTestCore({}, data.path, {
+    clockStart: Date.UTC(2026, 0, boots),
+    ports: {
+      hostBridge: bridge,
+      keyWrapper: testKeyWrapper(),
+      osUser: fakeOsUser({ homeDir: home.path }),
+      network: { testProviderBase: server.url },
+    },
+  });
+  const client = createInProcessClient(t.core);
+  if (first) await client.vault.setup({ method: 'passphrase', passphrase: PASS });
+  else await client.vault.unlock({ passphrase: PASS });
+  return client;
+}
+
+function form(model: { providerId: string; modelId: string }): CreationForm {
+  return {
+    templateId: null,
+    name: 'Rune',
+    role: 'Engineer',
+    description: '',
+    mascot: { seed: 'rune', shape: 'circle', hue: 'moss', accessory: 'none' },
+    providerId: model.providerId,
+    modelId: model.modelId,
+    effort: 'medium',
+    instructions: 'You write small, well-tested changes.',
+    tools: [],
+    skills: [],
+    disabledSkills: [],
+    knowledge: [],
+    permissions: {
+      mode: 'auto-edit',
+      canSendMessages: false,
+      canSpendMoney: false,
+      canDeleteFiles: true,
+      canPublish: false,
+      audience: 'only-me',
+    },
+  } as CreationForm;
+}
+
+type Client = Awaited<ReturnType<typeof open>>;
+
+/** Restart and unlock: M's load verifies every covered row (L03 §5.14 "Verification at load"). */
+async function reload(): Promise<Client> {
+  t?.core.close();
+  const client = await open();
+  await expect
+    .poll(async () => (await client.guardrails.state({})).integrity.reviewPending, {
+      timeout: 5_000,
+    })
+    .toBe(false);
+  return client;
+}
+
+describe('M3 wave-1 wiring (composed Core)', () => {
+  it('L03 AC 38: agents, settings, rules, egress hosts and consents written by their owners verify at load', async () => {
+    let client = await open();
+    const model = await connectFakeOllama(client, server.url);
+    const agent = (await client.agents.create({ form: form(model) })).value;
+    const db = t?.core.db;
+    if (!db) throw new Error('no core');
+    const dbOf = () => {
+      const current = t?.core.db;
+      if (!current) throw new Error('no core');
+      return current;
+    };
+    await expect
+      .poll(() => db.conn.prepare('select perm_mac from agents where id = ?').pluck().get(agent.id))
+      .not.toBe('unsigned');
+    await client.agents.update({
+      id: agent.id,
+      rev: (await client.agents.get({ id: agent.id })).rev,
+      patch: { permissions: { mode: 'full-access' } },
+    });
+    await client.settings.set({ key: 'guardrails.auditRetentionDays', value: 30 });
+    expect(
+      db.conn
+        .prepare("select mac from settings where key = 'guardrails.auditRetentionDays'")
+        .pluck()
+        .get(),
+    ).not.toBe('unsigned');
+    await client.guardrails.createRule({
+      rule: {
+        effect: 'allow',
+        matcher: { kind: 'host', host: 'api.example.org' },
+        toolName: null,
+        agentId: agent.id,
+        appliesUnattended: false,
+      },
+    });
+    await client.guardrails.addEgressHost({
+      host: 'example.org',
+      class: 'fetch-only',
+      scope: 'global',
+    });
+    client = await reload();
+    const state = await client.guardrails.state({});
+    expect(state.integrity.resets).toEqual([]);
+    expect((await client.agents.get({ id: agent.id })).permissions.mode).toBe('full-access');
+    expect((await client.guardrails.rules({})).items).toHaveLength(1);
+    expect((await client.guardrails.egress({})).items.map((h) => h.host)).toContain('example.org');
+    // Removing narrows through the protocol: still nothing to reset at the next load.
+    await client.guardrails.removeEgressHost({
+      host: 'example.org',
+      class: 'fetch-only',
+      scope: 'global',
+    });
+    client = await reload();
+    expect((await client.guardrails.state({})).integrity.resets).toEqual([]);
+    expect(dbOf().conn.prepare('select count(*) from guardrail_narrowings').pluck().get()).toBe(0);
+  });
+
+  it('L09 AC 65 / §5.16: the kill switch is served, signed and engaged from the global shortcut', async () => {
+    let client = await open();
+    expect(bridge.calls.map((c) => c.method)).toContain('os.globalShortcut.register');
+    const core = t?.core;
+    if (!core) throw new Error('no core');
+    expect(core.hostMessage({ type: 'shortcut.fired', id: 'kill-switch' })).toBe(true);
+    await expect
+      .poll(async () => (await client.guardrails.state({})).killSwitch.engaged)
+      .toBe(true);
+    await client.guardrails.releaseKillSwitch({ confirm: true });
+    expect((await client.guardrails.state({})).killSwitch.engaged).toBe(false);
+    client = await reload();
+    expect((await client.guardrails.state({})).integrity.resets).toEqual([]);
+  });
+
+  it('L09 §5.10: guardrails.state lists the sandbox rows and setAllowUnsandboxed is served', async () => {
+    const client = await open();
+    const state = await client.guardrails.state({});
+    expect(state.sandbox.map((row) => row.target)).toContain('local');
+    const hello = await client.system.hello({
+      contractVersion: '0.4.0',
+      client: { kind: 'dev', version: '1' },
+    });
+    for (const path of [
+      'guardrails.setAllowUnsandboxed',
+      'guardrails.engageKillSwitch',
+      'approvals.list',
+      'guardrails.reviewIntegrity',
+      'sessions.send',
+      'tools.list',
+      'toolInputs.answer',
+    ]) {
+      expect(hello.capabilities).toContain(`${path}@0.4`);
+    }
+  });
+});

@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import type { Agent, Automation } from '@/domain';
 import { ModelIcon } from '@/design-system/brands';
 import { EffortPill, KeyValue, SectionHeader } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { useProviderViews } from '@/services';
 import { useAutomationsStore } from '../store/automations-store';
 import { PromptText } from './PromptText';
 import { useAgentSkills } from './use-agent-skills';
@@ -20,7 +20,7 @@ export function AutomationSummary({ automation, agents }: AutomationSummaryProps
   const skills = useAgentSkills(agent);
   const effortLabels = useEffortLabels();
   const override = useAutomationsStore((state) => state.extras[automation.id]?.modelId);
-  const providers = useResource(() => services.providers.list(), []);
+  const providers = useProviderViews();
   const modelId = override || agent?.modelId;
   const found = (providers.data ?? [])
     .flatMap((provider) => provider.models.map((model) => ({ provider, model })))

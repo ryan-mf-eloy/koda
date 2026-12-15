@@ -1,0 +1,250 @@
+import type { MainToCoreMessage } from '@koda/contracts/host-bridge';
+import { shortcutSpec } from '@koda/contracts/shortcuts';
+import type { ContextModule } from '../../context';
+import { familyOfBrand } from '../../context';
+import { KodaError } from '../../kernel';
+import type { CatalogueModule } from '../../catalogue';
+import type { EngineRuns, RunAgent } from '../../engine';
+import type {
+  ApprovalCalls,
+  GuardrailsPolicy,
+  KillSwitchService,
+  ToolClassesSource,
+} from '../../guardrails';
+import type { EgressApprovals } from '../../egress-proxy';
+import type { Providers } from '../../providers';
+import type { Secrets } from '../../secrets';
+import type { Storage } from '../../storage';
+import type { ToolsModule } from '../../tools';
+import type { CoveredSigning } from './covered';
+import { createApprovalBlocks, type ApprovalBlocks } from './approval-blocks';
+import { buildGuardrails, machineDenylist, type guardrailsFacade } from './guardrails';
+import { storageQuotaOf } from './guardrails-storage';
+import { buildSafety, killSwitchKeys, type SafetyArea } from './guardrails-safety';
+import { interimCalls } from './safety-adapters';
+import { late, type Late } from './late';
+import { egressPolicyOf, messageLookupOf } from './m3-wiring';
+import { buildProcesses, sandboxFacade, type ProcessesArea } from './processes';
+import { shellTaintOf } from './sandboxed-spawner';
+import { streamingSpawnerOf } from './streaming-spawner';
+import { createTools } from './tools';
+import { buildToolInputs, type ToolInputsModule } from './tools-ui';
+import { callCostOf } from './usage';
+import type { Spend } from '../../usage';
+import type { Activity } from '@koda/contracts/host-bridge';
+import type { Kernel } from './types';
+
+/**
+ * Steps 4 to 6 of the M3 breakdown §2.5 with every wave-1 port real (M3 integration): processes and
+ * sandbox (P), tools (T, U), guardrails policy (G) and safety (A), each reading the others late
+ * where the construction order puts the owner after the consumer. The runner (N, wave 2) builds
+ * the tool pipeline and the context assembler from what this returns.
+ */
+export interface M3Area {
+  procs: ProcessesArea;
+  tools: ToolsModule;
+  toolInputs: ToolInputsModule;
+  guardrails: { policy: GuardrailsPolicy; facade: ReturnType<typeof guardrailsFacade> };
+  safety: SafetyArea;
+  sandbox: ReturnType<typeof sandboxFacade>;
+  /** P's spawner as T's workspace consumes it (for the runner's scopes). */
+  streamingSpawner: ReturnType<typeof streamingSpawnerOf>;
+  /** S's messages as U's `react` tool consumes them (for the runner's tool set). */
+  messages: ReturnType<typeof messageLookupOf>;
+  /** Set at step 9 by the run driver (N): the call side of approvals, in-flight work, egress. */
+  runner: {
+    calls: Late<ApprovalCalls>;
+    abortAll: Late<() => void>;
+    egress: Late<EgressApprovals>;
+    /** The decision blocks of approvals: the runner attaches its driver's message side. */
+    blocks: ApprovalBlocks;
+  };
+  /** Main → Core `shortcut.fired` / `tray.action` (kill switch); true when handled. */
+  hostMessage(message: MainToCoreMessage): boolean;
+  close(): void;
+}
+
+export function buildM3(
+  k: Kernel,
+  deps: {
+    secrets: Secrets;
+    signing: CoveredSigning;
+    storage: Storage;
+    catalogue: CatalogueModule;
+    providers: Late<Providers>;
+    engineRuns: Late<EngineRuns>;
+    /** L's `Spend` (L21 §5.4) for A's budgets and the run table's counts for the tray. */
+    spend: Spend;
+    activity: () => Activity;
+  },
+): M3Area {
+  const { secrets, signing } = deps;
+  const policyLate = late<GuardrailsPolicy>('guardrails');
+  const killLate = late<KillSwitchService>('kill-switch');
+  const killEngaged = () => killLate.isSet() && killLate.get().isEngaged();
+  const denylist = machineDenylist(k);
+  // --- M3 step 9 (N): late hooks the run driver sets; until then the wave-1 interim behaviour. ---
+  const runner = {
+    calls: late<ApprovalCalls>('runner calls'),
+    abortAll: late<() => void>('runner abort'),
+    egress: late<EgressApprovals>('runner egress'),
+    blocks: createApprovalBlocks(k),
+  };
+  const interim = interimCalls(k);
+  const calls: ApprovalCalls = {
+    info: (id) => (runner.calls.isSet() ? runner.calls.get() : interim).info(id),
+    settle: (id, outcome, tx) =>
+      (runner.calls.isSet() ? runner.calls.get() : interim).settle(id, outcome, tx),
+    resolveUnknown: (id, resolution, tx) =>
+      (runner.calls.isSet() ? runner.calls.get() : interim).resolveUnknown(id, resolution, tx),
+    decideAgain: (id) => (runner.calls.isSet() ? runner.calls.get() : interim).decideAgain(id),
+  };
+  // --- end step 9 hooks ---
+  // 4. processes and sandbox (P): G's egress lists and denylist, A's egress approval (late).
+  const procs = buildProcesses(k, {
+    signing,
+    effective: (row) => secrets.rowMac.reader.effective('unsandboxed_targets', row),
+    denylist,
+    egressPolicy: egressPolicyOf(k, policyLate, killEngaged),
+    // A's `egress` approval through the runner's step (N, step 9); refused until it is wired.
+    egressApprovals: {
+      raise: (input) => {
+        if (runner.egress.isSet()) runner.egress.get().raise(input);
+      },
+    },
+    shellTaint: shellTaintOf(k, policyLate),
+  });
+  // 5. tools (T) and U's agent inputs; S's session log is set on `toolInputs` at step 8.
+  const tools = createTools(k, { secrets, storage: deps.storage, signing });
+  const toolInputs = buildToolInputs(k);
+  const toolClasses: ToolClassesSource = {
+    lookup(name) {
+      const spec = tools.registry.spec(name);
+      if (!spec) return null;
+      const dynamic = typeof spec.classes === 'function';
+      return {
+        classes: dynamic ? (spec.listedClasses ?? []) : (spec.classes as never),
+        dynamicClasses: dynamic,
+        // For calls decided without T's prepared facts (an approval retry; adv-m3 #4).
+        persistence: spec.persistence ?? null,
+        fileTool: spec.group === 'files',
+      };
+    },
+  };
+  // 6. guardrails (G): kill switch (A), sandbox (P) and integrity (M) read late.
+  const guardrails = buildGuardrails(k, {
+    secrets,
+    signing,
+    denylist,
+    tools: toolClasses,
+    env: {
+      killEngaged,
+      sandbox(hostId) {
+        const target = hostId ?? 'local';
+        const status = target === 'local' ? procs.sandbox.status() : 'unavailable';
+        const row = procs.targets.get(target);
+        return {
+          required: !(target === 'local' && process.platform === 'win32'),
+          active: status === 'active',
+          allowUnsandboxed: row.allowUnsandboxed,
+          // §5.10: the cap keys on the acknowledgement, not on the switch (adv-m3 #5).
+          acknowledged: row.acknowledged,
+        };
+      },
+      integrityCapped: () => secrets.rowMac.reader.capAtAsk(),
+      storageFull: storageQuotaOf(k),
+    },
+  });
+  policyLate.set(guardrails.policy);
+  // 6. safety (A): approvals, budgets, limits and the kill switch.
+  const safety = buildSafety(k, {
+    signing,
+    policy: guardrails.policy,
+    engineRuns: deps.engineRuns,
+    blocks: runner.blocks,
+    sandboxRows: () => procs.targets.rows(),
+    integrity: {
+      state: () => {
+        const view = secrets.rowMac.integrity.view();
+        return {
+          reviewPending: view.reviewPending,
+          resets: view.resets,
+          anchorUnconfirmed: view.anchorUnconfirmed,
+        };
+      },
+    },
+    cost: callCostOf(deps.catalogue, deps.providers, () => k.clock.now()),
+    calls,
+    // T's background jobs and the runner's model and tool calls (N) are the in-flight work.
+    inFlight: {
+      abortAll: () => {
+        tools.jobs.killAll();
+        if (runner.abortAll.isSet()) runner.abortAll.get()();
+      },
+    },
+    bridge: k.ports.hostBridge,
+    spend: deps.spend,
+    activity: deps.activity,
+  });
+  killLate.set(safety.killSwitch);
+  // L03 §5.14 item 1, L09 AC 67: an engagement recorded while locked is signed at unlock.
+  const offUnlock = secrets.vault.onUnlocked(() => {
+    safety.killSwitch.onVaultUnlocked().catch((error: unknown) => {
+      k.logger.warn('kill switch not signed at unlock', { error });
+    });
+  });
+  // L09 §5.16: the global shortcut, from the user's override or the catalogue (not in safe mode).
+  if (safety.host && !k.config.safeMode) {
+    const fallback = shortcutSpec('kill-switch')?.defaultKeys.other ?? [];
+    const keys = killSwitchKeys(k.settings.get('shortcuts.overrides'), fallback);
+    void safety.host.register(keys);
+  }
+  return {
+    procs,
+    tools,
+    toolInputs,
+    guardrails,
+    safety,
+    sandbox: sandboxFacade({
+      feed: k.feed,
+      targets: procs.targets,
+      state: () => safety.killSwitch.state(),
+    }),
+    streamingSpawner: streamingSpawnerOf(procs.processes.spawner, process.platform),
+    messages: messageLookupOf(k),
+    runner,
+    hostMessage: (message) => safety.host?.handle(message) ?? false,
+    close() {
+      offUnlock();
+      safety.stop();
+      guardrails.policy.stop();
+      void procs.close();
+    },
+  };
+}
+
+/** X's `sessions.send` size check (L07 AC 26) for one addressed agent's model. */
+export function messageFitsOf(
+  k: Pick<Kernel, 'db'>,
+  context: ContextModule,
+  providers: Late<Providers>,
+): (text: string, agent: RunAgent) => void {
+  const maxOutput = k.db.conn.prepare('select max_output_tokens from agents where id = ?').pluck();
+  return (text, agent) => {
+    // L10 AC 21 (N): an agent with no reachable model cannot be sent to.
+    if (!agent.modelId) throw new KodaError('agent.no_model', { params: { id: agent.id } });
+    const directory = providers.get().directory;
+    const model = directory.model(agent.modelId);
+    if (!model || !model.available || !directory.isConnected(model.connectionId))
+      throw new KodaError('agent.no_model', { params: { id: agent.id } });
+    const brand = directory.connection(model.connectionId)?.brand;
+    context.accounting.assertMessageFits(
+      text,
+      {
+        profile: model.profile,
+        agentMaxOutputTokens: (maxOutput.get(agent.id) as number | null | undefined) ?? null,
+      },
+      brand ? { slug: model.slug, family: familyOfBrand(brand) } : undefined,
+    );
+  };
+}

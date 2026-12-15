@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { services, useConversationViews, useProfile, useResource } from '@/services';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useAgents } from '../hooks/use-agents';
 import { usePullRequests } from '../hooks/use-pull-requests';
@@ -37,8 +37,8 @@ export function ChangesPage() {
 
   const source = useResource(() => services.code.sourceControl(worktreeId), [worktreeId]);
   const pulls = usePullRequests(repoId);
-  const user = useResource(() => services.session.user(), []);
-  const conversations = useResource(() => services.chat.conversations(), []);
+  const user = useProfile();
+  const conversations = useConversationViews();
   const { byId } = useAgents();
   const setActiveWorktree = useChangesStore((s) => s.setActiveWorktree);
   const addNote = useChangesStore((s) => s.addNote);

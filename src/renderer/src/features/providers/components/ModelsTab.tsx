@@ -10,7 +10,8 @@ import {
   type ModelFilter,
   type ModelSort,
 } from '../lib/models';
-import { allModels, useProviders } from '../store';
+import { useProviderList } from '../lib/data';
+import { allModels } from '../store';
 import { ModelFilters } from './ModelFilters';
 import { ModelRow } from './ModelRow';
 
@@ -19,7 +20,7 @@ const puzzled = { seed: 'models-none', shape: 'bean', hue: 'sky', accessory: 'no
 /** Every model, grouped under its provider, with search, filters and sort. */
 export function ModelsTab() {
   const { t } = useTranslation('providers');
-  const providers = useProviders((state) => state.providers);
+  const providers = useProviderList();
   const [filter, setFilter] = useState<ModelFilter>(emptyFilter);
   const [sort, setSort] = useState<ModelSort>({ key: 'name', direction: 'asc' });
 

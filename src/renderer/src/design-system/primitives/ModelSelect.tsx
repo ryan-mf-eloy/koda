@@ -17,7 +17,7 @@ export interface ModelSelectLabels {
   /** e.g. `200K context`. */
   context: (tokens: number) => string;
   /** e.g. `$3 / $15`. */
-  price: (input: number, output: number) => string;
+  price: (input: number | null, output: number | null) => string;
   tier: Record<Model['tier'], string>;
   /** Badge on a provider group that is not connected. */
   offline?: string;

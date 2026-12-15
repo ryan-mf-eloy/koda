@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { EffortPill, EffortSlider, Field, ModelSelect, Skeleton } from '@/design-system/primitives';
 import type { ReasoningEffort } from '@/domain';
-import { services, useResource } from '@/services';
+import { useProviderViews } from '@/services';
 import { useEffortEnds, useEffortLabels, useModelSelectLabels } from '@/shared/models';
 import { Specimen } from '../components/Specimen';
 import type { GallerySection } from '../section';
@@ -13,7 +13,7 @@ function EffortModels() {
   const [compact, setCompact] = useState<ReasoningEffort>('medium');
   const [modelId, setModelId] = useState<string | null>(null);
   const [override, setOverride] = useState<string | null>(null);
-  const providers = useResource(() => services.providers.list(), []);
+  const providers = useProviderViews();
   // The app's own labels, so the specimens read exactly like the screens.
   const effortLabels = useEffortLabels();
   const ends = useEffortEnds();

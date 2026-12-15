@@ -1,0 +1,457 @@
+import {
+  CORE_VERSION,
+  KodaError,
+  asKodaError,
+  dataDirLayout,
+  ensureDataDir,
+  toIso,
+} from '../kernel';
+import type { CoreConfig } from '../kernel';
+import { MIGRATIONS, acquireDataDirLock, openDb, runMigrations } from '../db';
+import type { DataDirLock, Db } from '../db';
+import { applyPendingReplacement, applyRestoreRequest, storageLayout } from '../storage';
+import {
+  contextShareOf,
+  modelRefsOverDb,
+  noLiveFacts,
+  type AgentLive,
+  type Agents,
+} from '../agents';
+import type { ModelPolicyModule } from '../model-policy';
+import type { ProviderNet } from '../provider-net';
+import type { Providers } from '../providers';
+import type { ConversationsModule, EngineRuns } from '../engine';
+import type { SearchService } from '../search';
+import {
+  createRedactor,
+  parseVaultArgs,
+  redactingLogger,
+  runVaultCommand,
+  type Vault,
+  type VaultCliIo,
+} from '../secrets';
+import { createLifecycle } from './lifecycle';
+import { accessLoaders, idOf } from './compose/access';
+import { late } from './compose/late';
+import { bootProgressOf } from './compose/migrate-progress';
+import { buildAgents, recoverAgents } from './compose/agents';
+import { buildCatalogue } from './compose/catalogue';
+import { buildContext } from './compose/context';
+import { buildModelPolicy, modelPolicyFacade } from './compose/model-policy';
+import { buildApi } from './compose/api';
+import { buildCoreObject } from './compose/core-object';
+import { buildConversations, buildSearch } from './compose/engine';
+import { buildEngineRuns } from './compose/engine-runs';
+import { consentHolds, createCoveredSigning, verifiedModelRefs } from './compose/covered';
+import { killJobsOnArchive } from './compose/tools';
+import { buildLive } from './compose/live';
+import { buildM3, messageFitsOf } from './compose/m3';
+import { createRunActivity } from '../status';
+import { createSpend } from '../usage';
+import { buildNeedsYou } from './compose/needs-you';
+import { buildRecovery } from './compose/recovery';
+import { buildRunner, fakeModelFacade } from './compose/runner';
+import { mediaFacade, mediaHostCall } from './compose/media';
+import {
+  activeRunsOf,
+  agentCovered,
+  approvalRow,
+  consentingPolicy,
+  consentingProviders,
+  sessionLogSink,
+  settingsCovered,
+  switchModelAccessRow,
+} from './compose/m3-wiring';
+import { buildIdentity, buildKernel } from './compose/kernel';
+import { buildProviderNet } from './compose/provider-net';
+import { buildProviders } from './compose/providers';
+import { buildRowMac } from './compose/row-mac';
+import { buildSecrets } from './compose/secrets';
+import { buildSettings } from './compose/settings';
+import { bootStorage, buildStorage } from './compose/storage';
+import { buildUsage } from './compose/usage';
+import type { Core, CoreOverrides, CorePorts, Opened } from './compose/types';
+
+export {
+  BOOT_STABLE_AFTER_MS,
+  type BootFacts,
+  type BootProgress,
+  type ClientInfo,
+  type Core,
+  type CoreOverrides,
+  type CorePorts,
+  type CoreNetwork,
+  type CoreStopReason,
+} from './compose/types';
+
+const abandonHooks = new WeakMap<Core, () => void>();
+const vaults = new WeakMap<Core, Vault>();
+
+/**
+ * `koda-core vault init|change-passphrase` (L01 §5.13, L03 §5.1) against an open Core's vault.
+ * `argv` starts at `vault`; anything else fails `core.invalid_config` (exit 2).
+ */
+export async function runVaultCli(core: Core, argv: readonly string[], io: VaultCliIo) {
+  const vault = vaults.get(core);
+  if (!vault) throw new KodaError('core.internal', { detail: 'vault not composed' });
+  await runVaultCommand(parseVaultArgs(argv), vault, io);
+}
+
+/**
+ * Releases a Core's database and lock without the clean-shutdown mark, as process death does
+ * (tests of crash recovery; not exported from `index.ts`).
+ */
+export function abandonCore(core: Core): void {
+  abandonHooks.get(core)?.();
+}
+
+/**
+ * Boots a Core from injected ports (L01 §5.2 steps 2–9): lock the data dir, open and migrate the
+ * database, record the boot, wire the modules and the router. Throws a `KodaError`; anything
+ * acquired before the failure is released.
+ */
+export function openCore(
+  config: CoreConfig,
+  ports: CorePorts,
+  overrides: CoreOverrides = {},
+): Core {
+  const { clock, logger } = ports;
+  const startedAt = clock.now();
+  const appVersion = config.appVersion ?? CORE_VERSION;
+  const layout = dataDirLayout(config.dataDir);
+  ensureDataDir(layout);
+
+  let lock: DataDirLock | undefined;
+  let db: Db | undefined;
+  try {
+    lock = acquireDataDirLock(layout, {
+      pid: process.pid,
+      startedAt: toIso(clock.now()),
+      kind: config.flavour,
+      coreVersion: appVersion,
+      devAttach: false,
+    });
+    const migrations = ports.migrations ?? MIGRATIONS;
+    const storage = storageLayout(layout.root);
+    // L01 §4.1, §6: "Restore backup" from main's failed-start dialog, staged as a replacement.
+    const known = new Set(migrations.map((m) => m.id));
+    applyRestoreRequest(storage, {
+      clock,
+      ids: ports.ids,
+      logger,
+      isKnownHead: (h) => known.has(h),
+    });
+    // L02 §4.4, §5.11: finish a committed replacement or wipe before the database opens.
+    const wiped = applyPendingReplacement(storage);
+    db = openDb(layout.db, { clock, logger });
+    // Step 5 (L01 §5.2), with `boot.progress` for the backup and each migration as it starts.
+    const onStep = bootProgressOf(ports.bootProgress);
+    const migrated = runMigrations(db, {
+      migrations,
+      appVersion,
+      clock,
+      logger,
+      backupDir: layout.preMigrateBackups,
+      dbFile: layout.db,
+      ...(ports.freeDiskBytes ? { freeDiskBytes: ports.freeDiskBytes } : {}),
+      ...(onStep ? { onStep } : {}),
+    });
+    const opened = { appVersion, layout, lock, db, schemaHead: migrated.head, startedAt, wiped };
+    return compose(config, ports, overrides, opened);
+  } catch (error) {
+    db?.close();
+    lock?.release();
+    throw asKodaError(error);
+  }
+}
+
+/** Wires the modules in the M1 and M2 breakdown §2.5 order, then the API and the `Core` object. */
+function compose(
+  config: CoreConfig,
+  ports: CorePorts,
+  overrides: CoreOverrides,
+  opened: Opened,
+): Core {
+  // L03 §5.6: one redactor masks every line the Core logs, the interceptor's included.
+  const redactor = ports.redactor ?? createRedactor();
+  const logger = ports.redactor ? ports.logger : redactingLogger(ports.logger, redactor);
+  const k = buildKernel(config, { ...ports, logger, redactor }, overrides, opened);
+  // Step 8 of L01 §5.2: a test's recording stand-in for L06 recovery; the real one runs at the
+  // M3 step 11 below, once every module it drives is wired. Jobs recovery is storage's.
+  overrides.recovery?.recover({
+    previousShutdown: k.facts.previousShutdown,
+    previousBootStable: k.facts.previousBootStable,
+    bootId: k.facts.bootId,
+  });
+  // Filled once the router exists: only procedures with a real handler are advertised.
+  let capabilities: readonly string[] = [];
+  const identity = buildIdentity(k, () => capabilities);
+
+  const agentsLate = late<Agents>('agents');
+  const engineLate = late<ConversationsModule>('conversations');
+  const searchLate = late<SearchService>('search');
+  // M2 (breakdown §2.5): providers is read late by the catalogue, the ledger, provider-net and
+  // storage's import sanitizer; provider-net by the catalogue; model-policy by providers' hooks.
+  const providersLate = late<Providers>('providers');
+  const netLate = late<ProviderNet>('provider-net');
+  const policyLate = late<ModelPolicyModule>('model-policy');
+  const secrets = buildSecrets(k, redactor);
+  // M3 step 2 (M): COVERED_ROWS, the one-time seal and the load at unlock (breakdown §2.5); every
+  // owner signs through the one adapter over M's registry and protocol (`compose/covered.ts`).
+  const integrity = buildRowMac(k, secrets);
+  const signing = createCoveredSigning({
+    db: k.db,
+    registry: secrets.coveredRows,
+    vault: secrets.vault,
+  });
+  const engineRunsLate = late<EngineRuns>('engine-runs');
+  const agentLiveLate = late<AgentLive>('agent-live');
+  const storage = buildStorage(k, { secrets, search: searchLate, providers: providersLate });
+  const settings = buildSettings(k, agentsLate, engineLate, {
+    covered: settingsCovered(signing),
+    activeRuns: activeRunsOf(k),
+  });
+
+  // --- M2, steps 2 to 6 of the breakdown §2.5. Step 1 (`k.domainBus`) is in `buildKernel`, step 7
+  // (the facades and the `providers.setDefault` loader) in `buildApi` below, step 8 (providers'
+  // import sanitizer, L02 AC 41) in `buildStorage`. Every port between them is the real one. ---
+  // 2. catalogue: bundled snapshot, `CatalogueFetch` from provider-net, rows from providers.
+  const catalogue = buildCatalogue(k, { settings, net: netLate, providers: providersLate });
+  // M3 step 7 (X) is built here, before usage: the ledger counts a call without usage with X's
+  // estimator; `chat.slashCommands` reads the engine late.
+  const context = buildContext(k, { engine: engineLate });
+  // 3. usage: catalogue price rules by model id through providers' directory; `isLocal`.
+  const usage = buildUsage(k, {
+    catalogue,
+    providers: providersLate,
+    estimator: context.estimator,
+  });
+  // 4. provider-net: vault, redactor, ledger, effort, model targets and user hosts (providers).
+  const providerNet = buildProviderNet(k, {
+    secrets,
+    redactor,
+    usage,
+    catalogue,
+    providers: providersLate,
+  });
+  netLate.set(providerNet);
+  // 5. providers: the one `AgentModelRefs` of the agents table, model-policy's hooks (late).
+  // Covered consents are read through M's verification (adv-m3 tools #2, `compose/covered.ts`).
+  const agentRefs = verifiedModelRefs(
+    modelRefsOverDb({ db: k.db, feed: k.feed, clock: k.clock }),
+    signing,
+  );
+  const providers = buildProviders(k, {
+    secrets,
+    storage,
+    catalogue,
+    net: providerNet,
+    agentRefs,
+    policy: policyLate,
+    rotationConsent: (id) => consentHolds(signing, 'provider_credentials', id, 'rotate_on_limit'),
+  });
+  providersLate.set(providers);
+  // 6. model-policy over providers' directory; agents and the engine consume its checks.
+  const modelPolicy = buildModelPolicy(k, {
+    directory: providers.directory,
+    agentRefs,
+    crossingConsent: () => consentHolds(signing, 'model_defaults', '1', 'fallback_allow_crossing'),
+  });
+  policyLate.set(modelPolicy);
+  // --- end M2 ---
+  // --- M3 (breakdown §2.5). Steps 4–6 (P, T, U, G, A) in `compose/m3.ts`, 7 (X) above, 8 (S)
+  // below. Wave 2 adds 9 (runner, N), 10 (needs-you, A; status and live, L) and 11 (recovery, V). ---
+  // M3 step 10 (L), the part A and the tray read first: `Spend` over the ledger, the run counts.
+  const spend = createSpend({ db: k.db });
+  const runActivity = createRunActivity({ db: k.db });
+  const m3 = buildM3(k, {
+    secrets,
+    signing,
+    storage,
+    catalogue,
+    providers: providersLate,
+    engineRuns: engineRunsLate,
+    spend,
+    activity: runActivity,
+  });
+
+  const agents = buildAgents(k, {
+    secrets,
+    settings,
+    engine: engineLate,
+    catalog: modelPolicy.catalog,
+    // S's run control (L10 `agents.runs`): active runs and cancelling them on archive or pause.
+    runs: {
+      activeRuns: (agentId) => engineRunsLate.get().runControl.activeRuns(agentId),
+      cancelRuns: (agentId) => engineRunsLate.get().runControl.cancelRuns(agentId),
+    },
+    covered: agentCovered(signing),
+    // L10 §5.6 (adv-m3 renderer #1): the views show `agents.live`'s own facts, never invented ones.
+    live: {
+      forAgent: (agent) => {
+        if (!agentLiveLate.isSet()) return noLiveFacts.forAgent(agent);
+        const facts = agentLiveLate.get().factsOf(agent);
+        return {
+          mood: facts.mood,
+          workingCount: facts.workingCount,
+          contextUsage: contextShareOf(facts.contextUsage),
+        };
+      },
+    },
+  });
+  agentsLate.set(agents);
+  const engine = buildConversations(k, { agents, storage, modelCheck: modelPolicy.modelCheck });
+  engineLate.set(engine);
+  // M3 step 8 (S): sessions, runs, log, scheduler, session streams.
+  const engineRuns = buildEngineRuns(k, {
+    agents,
+    engine,
+    settings,
+    modelCheck: modelPolicy.modelCheck,
+    killSwitch: m3.safety.killSwitch,
+    taint: m3.guardrails.policy.taint,
+    messageFits: messageFitsOf(k, context, providersLate),
+    messageIndex: {
+      matches: (conversationId, q, limit) =>
+        searchLate.get().messageMatches(conversationId, q, limit),
+    },
+    storage,
+  });
+  engineRunsLate.set(engineRuns.runs);
+  recoverAgents(k, agents);
+  m3.toolInputs.sessionLog.set(sessionLogSink(engineRunsLate));
+  // --- M3 step 9 (N): the native runtime and the run driver over S, X, T, U, G and A. ---
+  const runner = buildRunner(k, {
+    secrets,
+    storage,
+    catalogue,
+    providers: providersLate,
+    net: providerNet,
+    usage,
+    context,
+    modelPolicy,
+    m3,
+    engineRuns: engineRuns.runs,
+  });
+  // --- end step 9 ---
+  const { search, inbox } = buildSearch(k, {
+    agents,
+    engine,
+    messages: engineRuns.runs.messageSearch,
+  });
+  searchLate.set(search);
+  // M3 step 10 (L): live facts, the status stream, `usage.today`; the activity consumer catches up.
+  const live = buildLive(k, {
+    agents,
+    engineRuns: engineRunsLate,
+    context,
+    inbox,
+    killSwitch: m3.safety.killSwitch,
+    sandboxStatus: () => m3.procs.sandbox.status(),
+    activity: runActivity,
+  });
+  agentLiveLate.set(live.agentLive);
+  live.start();
+  // M3 step 10 (A, wave 2): the inbox producers and the needs-you projection (R106).
+  const needsYou = buildNeedsYou(k, { inbox });
+  // --- M3 step 11 (V): L06 §6.1 boot recovery, before the RPC server accepts commands; the
+  // scheduler now starts runs through the wrapper that finishes calls a dead Core left waiting. ---
+  const recovery = buildRecovery(k, { engineRuns: engineRuns.runs, m3, runner });
+  if (!overrides.recovery) recovery.recover(k.facts);
+  // --- end step 11 ---
+  bootStorage(k, storage);
+  // Background work once every port is wired (L01 §5.3): no catalogue refresh timer and no
+  // provider boot work (seed, discovery, polls, stale sync) in safe mode; the RPC surface still
+  // answers from the database.
+  if (!k.config.safeMode) catalogue.start();
+  providers.start({ safeMode: k.config.safeMode });
+
+  const lifecycle = createLifecycle();
+  const f = overrides.facades;
+  const fakeHost = __KODA_TEST_HOOKS__ ? (ports.fakeModel ?? providerNet.scripted) : undefined;
+  const api = buildApi(k, {
+    facades: {
+      secrets: f?.secrets ?? secrets.api,
+      storage: f?.storage ?? storage.service,
+      agents: f?.agents ?? agents.service,
+      settings: f?.settings ?? settings,
+      // Archiving kills the sessions' background jobs (L08 §5.6, adv-m3 tools #14).
+      conversations: f?.conversations ?? killJobsOnArchive(k, engine.service, m3.tools.jobs),
+      search: f?.search ?? { search, inbox },
+      catalogue: f?.catalogue ?? catalogue.api,
+      providers: f?.providers ?? consentingProviders(k, signing, providers.facade),
+      modelPolicy: f?.modelPolicy ?? consentingPolicy(k, signing, modelPolicyFacade(modelPolicy)),
+      context: f?.context ?? context.facade,
+      guardrails: f?.guardrails ?? m3.guardrails.facade,
+      sandbox: f?.sandbox ?? m3.sandbox,
+      safety: f?.safety ?? m3.safety.facade,
+      toolInputs: f?.toolInputs ?? m3.toolInputs.facade,
+      tools: f?.tools ?? m3.tools.facade,
+      sessions: f?.sessions ?? engineRuns.facade,
+      integrity: f?.integrity ?? integrity,
+      live: f?.live ?? live.facade,
+      needsYou: f?.needsYou ?? needsYou,
+      // M3 (N): `test.fakeModel.*` over the host's fake model (test builds only).
+      recovery: f?.recovery ?? recovery.facade,
+      // R125: the host's fake model, else the Core's own scripted player (test builds only).
+      fakeModel: f?.fakeModel ?? (fakeHost ? fakeModelFacade(k.feed, fakeHost) : undefined),
+      media: f?.media ?? mediaFacade(k, runner.media),
+    },
+    activity: runActivity,
+    settings,
+    guards: {
+      accessLoader: accessLoaders({
+        'agents.update': (path, input) => agents.accessLoader.load(path, input),
+        'conversations.update': (_path, input) => {
+          const id = idOf(input);
+          return Promise.resolve(id === undefined ? undefined : engine.service.updateAccessRow(id));
+        },
+        // M2 step 7: model-policy's `DefaultsAccessRow` (L04 §3, §5.9).
+        'providers.setDefault': (_path, input) =>
+          Promise.resolve(modelPolicy.accessLoader.load(input)),
+        // M3: who may answer an approval (L09 §5.8, `answerable_by`).
+        'approvals.answer': (_path, input) => Promise.resolve(approvalRow(m3, input)),
+        'approvals.retry': (_path, input) => Promise.resolve(approvalRow(m3, input)),
+        'approvals.continueWithout': (_path, input) => Promise.resolve(approvalRow(m3, input)),
+        // M3 (L06 AC 31): the connection of the model in force; a crossing switch is refused.
+        'conversations.switchModel': (_path, input) => {
+          const id = idOf(input);
+          return Promise.resolve(id === undefined ? undefined : switchModelAccessRow(k, id));
+        },
+      }),
+      disk: storage.diskGuard,
+    },
+    lifecycle,
+    ...identity,
+  });
+  capabilities = api.capabilities;
+
+  const { core, abandon } = buildCoreObject(k, {
+    ...api,
+    lifecycle,
+    info: identity.info,
+    hello: identity.hello,
+    hostMessage: (message) => m3.hostMessage(message),
+    hostCall: (method, params) => mediaHostCall(runner.media, method, params),
+    // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
+    drainWork: (budgetMs) => recovery.drain(budgetMs),
+    // Stops the scheduler, the catalogue timer, the M3 areas, provider-net's pooled sockets, then
+    // the data key from memory and the Secure Form sweep (L03 §4.1). A Core abandoned like a
+    // killed process writes nothing more (crash tests).
+    closeModules: (mode) => {
+      engineRuns.runs.scheduler.stop();
+      live.stop();
+      recovery.close();
+      // L06 row 32: in-flight calls are cut and `running` runs become `interrupted`.
+      if (mode === 'close') void runner.quit();
+      runner.close();
+      catalogue.stop();
+      m3.close();
+      providerNet.close();
+      secrets.close();
+    },
+  });
+  abandonHooks.set(core, abandon);
+  vaults.set(core, secrets.vault);
+  return core;
+}

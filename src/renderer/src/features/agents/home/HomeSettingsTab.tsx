@@ -2,31 +2,40 @@ import { Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Agent, PermissionMode } from '@/domain';
+import type { AgentView } from '@/services';
 import { Button, EffortSlider, Field, Select, Switch } from '@/design-system/primitives';
-import { useAgentsStore } from '../store/agents-store';
+import { applyAgentEdit } from '../store/agent-writes';
 import { permissionModes } from '../lib/permissions';
 import { AgentEffortPill } from '../common/AgentEffortPill';
 import { ModelPicker } from '../common/ModelPicker';
+import { resolveModelEffort, useModelEfforts } from '@/features/providers';
 import { useEffortEnds, useEffortLabels } from '@/shared/models';
 
 export interface HomeSettingsTabProps {
-  agent: Agent;
+  agent: AgentView;
 }
 
 /** Quick switches that apply immediately; the full editor holds everything else. */
 export function HomeSettingsTab({ agent }: HomeSettingsTabProps) {
   const { t } = useTranslation('agents');
-  const save = useAgentsStore((state) => state.save);
   const effortLabels = useEffortLabels();
   const ends = useEffortEnds();
-  const patch = (next: Partial<Agent>) => save({ ...agent, ...next });
+  const { levels } = useModelEfforts(agent.modelId);
+  // Each switch saves at once (`agents.update`); a refusal is toasted by the data layer.
+  const patch = (next: Partial<Agent>) =>
+    void applyAgentEdit(agent, { ...agent, ...next }).catch(() => undefined);
 
   return (
     <div className="flex flex-col gap-4 px-1">
       <Field label={t('model.model')}>
         <ModelPicker
           value={{ providerId: agent.providerId, modelId: agent.modelId }}
-          onChange={(choice) => patch(choice)}
+          onChange={(choice) => {
+            // L04 §5.6: the saved level follows the new model's ladder (toast when adjusted).
+            void resolveModelEffort(choice.modelId, agent.effort).then((effort) =>
+              patch({ ...choice, effort }),
+            );
+          }}
         />
       </Field>
 
@@ -35,8 +44,12 @@ export function HomeSettingsTab({ agent }: HomeSettingsTabProps) {
           <span className="text-sm font-medium text-fg-secondary">{t('model.effort')}</span>
           <AgentEffortPill effort={agent.effort} />
         </div>
+        {levels && levels.length === 0 ? (
+          <p className="text-xs text-fg-muted">{t('providers:no_reasoning_control')}</p>
+        ) : null}
         <EffortSlider
           size="sm"
+          levels={levels}
           value={agent.effort}
           onValueChange={(effort) => patch({ effort })}
           labels={effortLabels}

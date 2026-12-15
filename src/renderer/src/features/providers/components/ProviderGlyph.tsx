@@ -2,7 +2,6 @@ import { Cpu } from 'lucide-react';
 import type { Provider } from '@/domain';
 import { ProviderIcon } from '@/design-system/brands';
 import { cn } from '@/shared/lib/cn';
-import { useProviders } from '../store';
 
 export interface ProviderGlyphProps {
   provider: Pick<Provider, 'id' | 'brand' | 'auth' | 'name'>;
@@ -23,9 +22,7 @@ const sizes = {
  * both themes. Hand-added local servers get a chip, other custom endpoints a server icon.
  */
 export function ProviderGlyph({ provider, size = 'md', className }: ProviderGlyphProps) {
-  const customLocal = useProviders(
-    (state) => state.customIds.includes(provider.id) && provider.auth === 'local',
-  );
+  const customLocal = provider.brand === 'custom' && provider.auth === 'local';
   const spec = sizes[size];
   return (
     <span

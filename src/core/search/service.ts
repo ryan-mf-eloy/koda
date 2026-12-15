@@ -1,0 +1,56 @@
+import type { Clock, Logger } from '../kernel';
+import { KodaError } from '../kernel';
+import type { ChangeFeed, Db, KernelMeta } from '../db';
+import { createIndexer } from './indexer';
+import type { SearchService, SearchSource } from './ports';
+import { messageMatches } from './messages';
+import { runQuery } from './ranking';
+
+export interface SearchDeps {
+  db: Db;
+  feed: ChangeFeed;
+  meta: KernelMeta;
+  clock: Clock;
+  logger: Logger;
+  /** Subscribes to the kernel bus `feed.appended`; returns the unsubscribe. */
+  onFeedAppended(handler: () => void): () => void;
+}
+
+/**
+ * The search module (L25 M1): a registry of owners' sources, the feed-following indexer and
+ * `search.query`. The query reads the writer connection: M1 has no read workers (L02 §5.3 arrives
+ * with them). Agents and conversations since M1, messages since M3.
+ */
+export function createSearch(deps: SearchDeps): SearchService {
+  const sources: SearchSource[] = [];
+  const indexer = createIndexer({ ...deps, sources: () => sources });
+  let unsubscribe: (() => void) | undefined;
+
+  return {
+    register(source) {
+      if (unsubscribe) {
+        throw new KodaError('core.internal', { detail: 'search source registered after start' });
+      }
+      const sameTopic = (s: SearchSource) => source.topic !== null && s.topic === source.topic;
+      if (sources.some((s) => s.kind === source.kind || sameTopic(s))) {
+        throw new KodaError('core.internal', { detail: `search source ${source.kind} twice` });
+      }
+      sources.push(source);
+    },
+    start() {
+      if (unsubscribe) return;
+      indexer.sync();
+      unsubscribe = deps.onFeedAppended(() => indexer.sync());
+    },
+    query: (input) => runQuery(deps.db, deps.clock.now(), input),
+    messageMatches: (conversationId, q, limit) => messageMatches(deps.db, conversationId, q, limit),
+    rebuild() {
+      indexer.rebuild();
+      return { value: { ok: true }, changeSeq: deps.feed.head() };
+    },
+    stop() {
+      unsubscribe?.();
+      unsubscribe = undefined;
+    },
+  };
+}

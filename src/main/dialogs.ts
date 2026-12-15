@@ -1,0 +1,162 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { BrowserWindow, dialog, shell } from 'electron';
+import type { KodaErrorData } from '@koda/contracts/errors';
+import { isHeadlessCoreHolder, psProbe, type LockHolder } from './process-identity';
+import { QUIT_BUTTONS, type QuitAnswer } from './quit-gate';
+import type { MainStringKey, MainStrings } from './strings';
+import { writeRestoreRequest } from './restore-request';
+import { failedChoices, type FailedChoice } from './supervisor-ports';
+
+const FAILED_LABELS: Record<FailedChoice, MainStringKey> = {
+  restart: 'shell.coreFailed.restart',
+  restore: 'shell.coreFailed.restore',
+  'open-logs': 'shell.coreFailed.openLogs',
+  quit: 'shell.coreFailed.quit',
+};
+
+/**
+ * The native dialogs and the "Updating your data…" window of the supervisor (L01 §4.1, §5.1,
+ * §5.5). Native because the renderer may not be running.
+ */
+export function supervisorUi(
+  strings: MainStrings,
+  actions: { restart(): void; retry(): void; quit(): void; dataDir: string },
+) {
+  let updating: BrowserWindow | undefined;
+
+  const ask = async (message: string, detail: string, buttons: string[]) => {
+    const result = await dialog.showMessageBox({
+      type: 'warning',
+      message,
+      detail,
+      buttons,
+      defaultId: 0,
+      cancelId: buttons.length - 1,
+      noLink: true,
+    });
+    return result.response;
+  };
+
+  return {
+    updating(show: boolean): void {
+      if (!show) {
+        updating?.destroy();
+        updating = undefined;
+        return;
+      }
+      if (updating) return;
+      updating = new BrowserWindow({
+        width: 320,
+        height: 96,
+        resizable: false,
+        minimizable: false,
+        maximizable: false,
+        frame: false,
+        show: true,
+        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+      });
+      const text = escapeHtml(strings.t('shell.updating'));
+      const html =
+        `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" ` +
+        `content="default-src 'none'; style-src 'unsafe-inline'">` +
+        `<body style="margin:0;display:grid;place-items:center;height:100vh;font:14px system-ui;` +
+        `background:#0b0b0c;color:#e4e4e7">${text}</body>`;
+      void updating.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    },
+    failed(error: KodaErrorData | undefined): void {
+      const code = error?.code ?? 'core.internal';
+      const choices = failedChoices(error?.code);
+      const detail = choices.includes('restart')
+        ? strings.t('shell.coreFailed.detail', { code })
+        : strings.t('shell.coreFailed.detailNoRetry', { code });
+      const labels = choices.map((choice) => strings.t(FAILED_LABELS[choice]));
+      const loop = async (): Promise<void> => {
+        const choice = choices[await ask(strings.t('shell.coreFailed.title'), detail, labels)];
+        if (choice === 'restart') return actions.restart();
+        if (choice === 'restore') {
+          // The same confirmation as `storage.restore`; the replaced data is kept (L02 §5.8).
+          const confirmed = await ask(
+            strings.t('storage.confirm.restore.title'),
+            strings.t('storage.confirm.restore.detail'),
+            [strings.t('shell.coreFailed.restore'), strings.t('shell.quit.cancel')],
+          );
+          if (confirmed !== 0) return loop();
+          writeRestoreRequest(actions.dataDir, new Date());
+          return actions.restart();
+        }
+        if (choice !== 'open-logs') return actions.quit();
+        await shell.openPath(join(actions.dataDir, 'logs'));
+        return loop();
+      };
+      void loop();
+    },
+    blocked(holder: { pid: number; kind: string }): void {
+      // Stopping the holder is offered on POSIX only (Windows needs the named shutdown event).
+      const canStop = process.platform !== 'win32' && holder.kind === 'headless' && holder.pid > 0;
+      const buttons = [strings.t('shell.blocked.retry')];
+      if (canStop) buttons.push(strings.t('shell.blocked.stop'));
+      buttons.push(strings.t('shell.blocked.quit'));
+      void ask(
+        strings.t('shell.blocked.title'),
+        strings.t('shell.blocked.detail', { pid: holder.pid }),
+        buttons,
+      ).then(async (answer) => {
+        if (answer === 0) return actions.retry();
+        if (!canStop || answer !== 1) return actions.quit();
+        const confirmed = await ask(
+          strings.t('shell.blocked.title'),
+          strings.t('shell.blocked.stopConfirm', { pid: holder.pid }),
+          [strings.t('shell.blocked.stop'), strings.t('shell.quit.cancel')],
+        );
+        if (confirmed === 0 && (await stopHeadlessCore(actions.dataDir, holder.pid))) {
+          await lockReleased(actions.dataDir);
+        }
+        actions.retry();
+      });
+    },
+  };
+}
+
+/**
+ * SIGTERM to the headless Core holding the data dir, which drains (§5.5). Sent only when the pid
+ * of `koda.lock.json` is still that headless Core: kind `headless`, a process start time that fits
+ * the lock's `startedAt`, and the headless Core's command line (L01 §5.1, `process-identity.ts`).
+ */
+async function stopHeadlessCore(dataDir: string, pid: number): Promise<boolean> {
+  try {
+    const info = JSON.parse(readFileSync(join(dataDir, 'koda.lock.json'), 'utf8')) as LockHolder;
+    if (!(await isHeadlessCoreHolder(info, pid, psProbe()))) return false;
+    process.kill(pid, 'SIGTERM');
+    return true;
+  } catch {
+    // Gone already, or not ours (EPERM): the retry reports the lock state.
+    return false;
+  }
+}
+
+/** A clean drain deletes `koda.lock.json`; waits for that, up to 20 s (L01 §5.1). */
+async function lockReleased(dataDir: string): Promise<void> {
+  const file = join(dataDir, 'koda.lock.json');
+  for (let waited = 0; waited < 20_000 && existsSync(file); waited += 250) {
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+}
+
+/** The three-button quit dialog of L01 §5.5. */
+export async function askQuit(strings: MainStrings): Promise<QuitAnswer> {
+  const result = await dialog.showMessageBox({
+    type: 'question',
+    message: strings.t('shell.quit.title'),
+    detail: strings.t('shell.quit.detail'),
+    buttons: QUIT_BUTTONS.map((b) => strings.t(b.key)),
+    defaultId: 0,
+    cancelId: QUIT_BUTTONS.length - 1,
+    noLink: true,
+  });
+  return QUIT_BUTTONS[result.response]?.answer ?? 'cancel';
+}
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}

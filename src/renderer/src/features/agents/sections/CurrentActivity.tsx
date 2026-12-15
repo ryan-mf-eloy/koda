@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import type { Agent } from '@/domain';
 import { Button } from '@/design-system/primitives';
 import { AgentAvatar } from '@/design-system/mascots';
-import { useAgentLive } from '@/shared/agents';
+import { useAgentLive, useAgentWorkingCount } from '@/shared/agents';
 import { cn } from '@/shared/lib/cn';
 import type { EditorSection } from '../lib/sections';
 
@@ -17,6 +17,7 @@ export interface CurrentActivityProps {
 export function CurrentActivity({ agent, onSelectSection }: CurrentActivityProps) {
   const { t } = useTranslation('agents');
   const { mood, activity } = useAgentLive(agent);
+  const working = useAgentWorkingCount(agent);
   const tone =
     mood === 'waiting'
       ? 'border-warning-line bg-warning-soft'
@@ -33,9 +34,9 @@ export function CurrentActivity({ agent, onSelectSection }: CurrentActivityProps
           {activity ?? t('overview.idleNow', { name: agent.name })}
         </span>
       </div>
-      {agent.workingCount > 0 ? (
+      {working > 0 ? (
         <span className="shrink-0 text-xs text-fg-muted tabular">
-          {t('list.working', { count: agent.workingCount })}
+          {t('list.working', { count: working })}
         </span>
       ) : null}
       {mood === 'waiting' || mood === 'error' ? (

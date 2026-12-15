@@ -1,0 +1,208 @@
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import {
+  MessageChannelMain,
+  utilityProcess,
+  type MessagePortMain,
+  type WebContents,
+} from 'electron';
+import type { Activity } from '@koda/contracts/host-bridge';
+import type { CorePortMessage } from '@koda/contracts/desktop-ipc';
+import { createBridgeHandlers, type HostApi } from './bridge-handlers';
+import { LineRing, writeCrashFile } from './crash-file';
+import { realMainClock } from './crash-history';
+import type { MainStrings } from './strings';
+import {
+  Supervisor,
+  type ChildEvents,
+  type CoreChild,
+  type SupervisorState,
+  type SupervisorUi,
+} from './supervisor';
+import { createSystemClient } from './system-client';
+
+export { BACKOFF_MS } from './crash-history';
+export type { SupervisorState };
+
+export interface SupervisorOptions {
+  dataDir: string;
+  appVersion: string;
+  /** `--build-id` for the Core (L01 §3.3); absent in unstamped builds. */
+  buildId?: string;
+  host: HostApi;
+  strings: MainStrings;
+  ui: SupervisorUi;
+  log: (message: string) => void;
+}
+
+/**
+ * Runs the Core in a utilityProcess under the L01 §4.1 state machine (`supervisor.ts`) and brokers
+ * ports (§5.4). Main never sits on the data path: each window gets its own MessageChannel to the
+ * Core, handed again after every restart.
+ */
+export class CoreSupervisor {
+  private readonly machine: Supervisor<MessagePortMain>;
+  readonly system = createSystemClient(realMainClock);
+
+  constructor(private readonly options: SupervisorOptions) {
+    this.machine = new Supervisor<MessagePortMain>({
+      clock: realMainClock,
+      spawn: (args, events) => this.spawn(args, events),
+      channel() {
+        const { port1, port2 } = new MessageChannelMain();
+        return { core: port1, client: port2 };
+      },
+      handleCall: createBridgeHandlers({
+        host: options.host,
+        clock: realMainClock,
+        strings: options.strings,
+      }),
+      ui: options.ui,
+      log: options.log,
+      newClientId: () => randomUUID(),
+      onSystemPort: (port) => this.system.setPort(port),
+      onCrash: (info) => this.writeCrash(info),
+    });
+  }
+
+  get state(): SupervisorState {
+    return this.machine.state;
+  }
+
+  get coreEpoch(): number {
+    return this.machine.coreEpoch;
+  }
+
+  /** The pid of the running Core (tests and diagnostics). */
+  get pid(): number | undefined {
+    return this.machine.pid;
+  }
+
+  get activity(): Activity | undefined {
+    return this.machine.activity;
+  }
+
+  start(): void {
+    this.machine.start();
+  }
+
+  restart(): void {
+    this.machine.restart();
+  }
+
+  /** A main → Core module call (`media.fetchImage` for `koda-img`, L03 §5.8). */
+  callCore(method: 'media.fetchImage', params: unknown, timeoutMs: number): Promise<unknown> {
+    return this.machine.callCore(method, params, timeoutMs);
+  }
+
+  retry(): void {
+    this.machine.retry();
+  }
+
+  notify(type: 'suspend' | 'resume' | 'screen.locked' | 'screen.unlocked'): void {
+    this.machine.notify({ type });
+  }
+
+  /** A renderer asked for a port (on every load). Handed now, or when the Core is ready. */
+  requestPort(contents: WebContents): void {
+    if (!this.watched.has(contents.id)) {
+      this.watched.add(contents.id);
+      contents.once('destroyed', () => {
+        this.watched.delete(contents.id);
+        this.machine.forget(contents.id);
+      });
+    }
+    this.machine.requestPort({
+      id: contents.id,
+      isGone: () => contents.isDestroyed(),
+      deliver: (port: MessagePortMain, meta: CorePortMessage) =>
+        contents.postMessage(meta.type, meta, [port]),
+    });
+  }
+
+  /**
+   * A window-type client port for main's own test harness (`test-rpc.ts`, test builds only); a
+   * fixed negative id never matches a `WebContents`.
+   */
+  requestHarnessPort(deliver: (port: MessagePortMain) => void): void {
+    this.machine.requestPort({ id: -1, isGone: () => false, deliver: (port) => deliver(port) });
+  }
+
+  /** Asks the Core to drain and exit; kills it after the deadline. Never restarts afterwards. */
+  stop(reason: 'quit' | 'update' | 'restart' | 'os-shutdown' = 'quit', deadlineMs = 15_000) {
+    return this.machine.stop(reason, deadlineMs);
+  }
+
+  private readonly watched = new Set<number>();
+  /** The stderr lines of the Core that exited last (its log, L01 §2). */
+  private exitedLog: LineRing | undefined;
+
+  /** `crash/core-<ts>.json` for a Core that exited without being asked to (L01 §2). */
+  private writeCrash(info: { code: number | null; state: SupervisorState }): void {
+    try {
+      const file = writeCrashFile(join(this.options.dataDir, 'crash'), {
+        at: realMainClock.now(),
+        exitCode: info.code,
+        signal: null,
+        state: info.state,
+        lines: this.exitedLog?.snapshot() ?? [],
+      });
+      this.options.log(`core crash recorded in ${file}`);
+    } catch {
+      this.options.log('core crash file not written');
+    }
+  }
+
+  private spawn(
+    args: { coreEpoch: number; safeMode: boolean },
+    events: ChildEvents,
+  ): CoreChild<MessagePortMain> {
+    const env = { ...process.env };
+    delete env['NODE_OPTIONS']; // flags such as --use-openssl-ca are rejected by Electron's Node
+    const argv = [
+      '--flavour',
+      'desktop',
+      '--data-dir',
+      this.options.dataDir,
+      '--core-epoch',
+      String(args.coreEpoch),
+      '--app-version',
+      this.options.appVersion,
+      ...(this.options.buildId ? ['--build-id', this.options.buildId] : []),
+      ...(args.safeMode ? ['--safe-mode', '--safe-mode-reason', 'crash-loop'] : []),
+    ];
+    const child = utilityProcess.fork(join(import.meta.dirname, 'core.js'), argv, {
+      serviceName: 'Koda Core',
+      stdio: 'pipe',
+      env,
+    });
+    const ring = new LineRing();
+    child.stdout?.on('data', (chunk: Buffer) => process.stdout.write(chunk));
+    child.stderr?.on('data', (chunk: Buffer) => {
+      process.stderr.write(chunk);
+      ring.push(chunk.toString('utf8'));
+    });
+    child.on('message', (message: unknown) => events.message(message));
+    child.on('exit', (code) => {
+      this.exitedLog = ring;
+      events.exit(code);
+    });
+    return {
+      get pid() {
+        return child.pid;
+      },
+      post: (message, transfer) => child.postMessage(message, transfer),
+      // `kill()` is SIGTERM on POSIX, which a blocked event loop never handles: SIGKILL there.
+      kill() {
+        const pid = child.pid;
+        if (pid === undefined) return;
+        try {
+          if (process.platform === 'win32') child.kill();
+          else process.kill(pid, 'SIGKILL');
+        } catch {
+          // Already gone: its `exit` event follows.
+        }
+      },
+    };
+  }
+}

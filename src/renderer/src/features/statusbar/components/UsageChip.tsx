@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Provider, UsageWindow } from '@/domain';
+import type { Provider } from '@/domain';
+import { knownWindows, type KnownUsageWindow } from '@/shared/models';
 import { ProviderIcon } from '@/design-system/brands';
 import { AnimatedNumber, Meter } from '@/design-system/primitives';
 import { formatDuration, formatPercent } from '@/shared/lib/format';
@@ -25,7 +26,7 @@ const toneText = {
   warning: 'font-medium text-fg',
   danger: 'font-medium text-danger',
 } as const;
-const resetIn = (window: UsageWindow) =>
+const resetIn = (window: KnownUsageWindow) =>
   formatDuration(window.resetsInSeconds - (window.resetsInSeconds % 60));
 
 /**
@@ -37,7 +38,8 @@ export function UsageChip({ provider, level, measure }: UsageChipProps) {
   const usageLabel = useUsageLabel();
   const mode = usePreferences((state) => state.usageDisplay);
   const compact = usePreferences((state) => state.statusBarDetail === 'compact');
-  const sorted = byTightest(provider.usage);
+  const known = knownWindows(provider.usage);
+  const sorted = byTightest(known);
   const tightest = sorted[0];
   const windows = sorted.slice(0, 1);
   const showReset = level !== 'no-label' && !compact;
@@ -47,7 +49,7 @@ export function UsageChip({ provider, level, measure }: UsageChipProps) {
     <StatusItem
       measure={measure}
       tone={tone}
-      description={provider.usage
+      description={known
         .map((w) => `${usageLabel(w)} ${formatPercent(displayRatio(w.used, mode))}`)
         .join(', ')}
       popover={<UsagePopover provider={provider} />}

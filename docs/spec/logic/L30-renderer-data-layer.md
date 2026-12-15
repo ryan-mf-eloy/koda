@@ -1,0 +1,870 @@
+# L30 — Renderer data layer: transports, cache, store migration
+
+Milestone: M1 (transports, mock Core, cache, mutation pattern, settings/sidebar/agents stores); each
+remaining store migrates in the milestone listed in §5.9.
+Depends on: L00, L01 (contract mechanics, change feed, port handover), L26 (settings, boot cache),
+L28 (contract tests). Referenced by every document with a "UI mapping" section.
+
+## 1. Purpose and scope
+
+This document specifies how the renderer talks to the Core and keeps its data current:
+
+- transport selection `mock | ipc | ws` and the build targets that fix it;
+- the in-memory **mock Core** that implements the procedures the web build's e2e, a11y and
+  screenshot suites use, including the activity simulator and scripted replies (finding 6);
+- the PWA's blob resolver and its behaviour while the computer is asleep, offline or updated;
+- how `KodaServices` grows from 39 read methods into the typed contract client, and the view mappers;
+- the query cache (`useQuery`), invalidation from the change feed, and the single optimistic
+  update / rollback / error pattern for commands (finding 11);
+- reconnect and resync after a reload, a Core restart or a dropped WebSocket;
+- the classification, target milestone and migration of every one of the 32 Zustand files,
+  including the five that persist to `localStorage` (finding 12);
+- the `domain/` → `src/contracts` migration and the exact tsconfig, ESLint, Vitest, electron-vite
+  and package.json changes (finding 13).
+
+It does **not** cover: the RPC wire mechanics, frames and change-feed retention (L01), what each
+procedure returns (owner documents), settings keys (L26), remote pairing and the WebSocket
+handshake (L24 §5.5), performance budgets (L27), the test harness itself (L28).
+
+Screens served: all. Visible surfaces specific to this document: the "Reconnecting…" banner, the
+"Coming soon" empty state on the desktop for modules whose Core logic is not built yet, and the
+"Changed elsewhere" notice on edit conflicts.
+
+## 2. Data model
+
+No SQLite tables. The renderer holds three kinds of state.
+
+### 2.1 Query cache entry (in memory)
+
+| Field         | Type                                               | Notes                                                                                    |
+| ------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `key`         | string                                             | `path + '\u0000' + stableJson(input)`; `stableJson` sorts object keys, drops `undefined` |
+| `path`        | string                                             | procedure path, e.g. `agents.get`                                                        |
+| `topics`      | string[]                                           | from `meta[path].topics(input)` (§5.6)                                                   |
+| `status`      | `'loading' \| 'ready' \| 'error' \| 'unavailable'` | `unavailable` = procedure absent from `hello.capabilities`                               |
+| `data`        | unknown                                            | last good value; kept while refetching                                                   |
+| `error`       | `KodaError \| undefined`                           |                                                                                          |
+| `stale`       | boolean                                            | set by invalidation; cleared by a successful fetch                                       |
+| `fetchedAt`   | number                                             | ms, clock of the transport                                                               |
+| `subscribers` | number                                             | mounted hooks using the entry                                                            |
+| `releasedAt`  | number \| null                                     | when `subscribers` reached 0; GC 5 min later                                             |
+| `pages`       | `{ items, nextCursor }[]`                          | paged queries only (§5.6)                                                                |
+| `pending`     | `PendingPatch[]`                                   | optimistic patches not yet confirmed (§5.4)                                              |
+
+Limits: 500 entries (LRU among entries with `subscribers = 0`), 5 min GC after release.
+
+### 2.2 Per-entity applied sequence (in memory)
+
+`appliedSeq: Map<topicEntity, number>` where `topicEntity` is `'<collection>/<entityId>'` (the stored
+form of a feed row, L01 §5.8); holds the
+largest `changeSeq` returned by a command for that entity. Feed items with `seq ≤ appliedSeq` for the
+same entity are ignored (L01 §5.8). Cleared on resync. Global `lastSeq` = largest feed `seq` applied.
+
+### 2.3 `localStorage` keys (after M1)
+
+| Key                                 | Version       | Owner          | Content                                                                                                             | Written                            |
+| ----------------------------------- | ------------- | -------------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `koda.boot`                         | 1             | L26 §2.4       | `{ theme, locale, density, fontSize, reduceMotion, v }`                                                             | when any of those settings changes |
+| `koda.sidebar`                      | 2             | this doc §5.10 | `{ sections: { id, name, kind, collapsed, sort, items }[], expanded, unreadOnly, repoFlags: { pinned, archived } }` | on change, debounced 250 ms        |
+| `koda.layout`                       | 0 (unchanged) | `layout-store` | `{ sidebarCollapsed, sidebarWidth, rightPanelOpen, rightPanelWidth }`                                               | zustand `persist`                  |
+| `koda.search`                       | 0 (unchanged) | `search/store` | `{ recents }` (L25 §5.3)                                                                                            | zustand `persist`                  |
+| `koda.preferences`, `koda.settings` | —             | removed        | imported once by `settings.importLegacy`, then deleted (§5.10.1, R65)                                               | —                                  |
+
+Every key is cleared by `storage.wipe` (L02 §5.11 step 7) and by "Sign out" on a PWA device (L24).
+
+### 2.4 Mock Core state (web target only)
+
+In-memory tables keyed by id, one per collection the mock implements, seeded from `src/renderer/src/mocks/*`
+(§5.2); its own `changeSeq` counter and a 50 000-item feed ring; per-session event logs with `seq`.
+Nothing is persisted: a reload restores the seed. Reason: deterministic e2e and screenshots.
+
+## 3. Contract
+
+This document owns no Core procedures. It consumes every query, command and stream through one
+typed client, and it defines the renderer-side API that features use:
+
+| API             | Signature                                                                                    | Behaviour                                            |
+| --------------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `useQuery`      | `useQuery(path, input, { enabled = true, select? })` → `{ status, data, error, refetching }` | §5.6                                                 |
+| `usePagedQuery` | `usePagedQuery(path, input)` → `{ status, items, hasMore, fetchNext, refetching }`           | §5.6                                                 |
+| `useStream`     | `useStream(path, input, onFrame)`                                                            | shared, ref-counted subscription with cursor (§5.7)  |
+| `runCommand`    | `runCommand(path, input, { optimistic?, idempotent = true })` → `Promise<T>`                 | §5.4                                                 |
+| `useCommand`    | `useCommand(path, opts)` → `{ run, state: 'idle' \| 'pending' \| 'saved' \| 'error' }`       | §5.4; `saved` lasts 1.5 s (L26 §4.2)                 |
+| `prefetch`      | `prefetch(path, input)`                                                                      | fills the cache without a subscriber                 |
+| `seedCache`     | `seedCache(path, input, value)`                                                              | used by boot (§5.8)                                  |
+| `connection`    | `useConnection()` → `{ state, coreEpoch, dataEpoch, safeMode, capabilities, lastSeenAt }`    | §4.1; `lastSeenAt` = time of the last frame received |
+| `useBlobUrl`    | `useBlobUrl(ref: 'koda-blob://…')` → `{ status, url }`                                       | desktop: the ref itself; PWA: object URL (§5.13)     |
+| `services`      | `services.client` (typed contract client) + legacy `KodaServices` adapters                   | §5.3                                                 |
+
+`path` is typed as the union of contract paths; `input`, output and errors are inferred from the
+contract types (`import type`), so the renderer bundle carries no Zod (§5.11).
+
+Errors surfaced to features are `KodaError` (L00 §4.4). Renderer-originated codes:
+`core.unavailable` (L01, transport down or timed out waiting for reconnection),
+`rpc.cancelled` (unmounted or superseded call), `rpc.rate_limited` (more than 32 commands queued
+on one entity, §5.4 rule 6; settings#16). No new codes.
+
+Events: none emitted. Consumed: `feed.changes` items (L01 §3.4), `system.hello` results, the
+desktop port message `koda:core-port` (L01 §3.1).
+
+## 4. State machines
+
+### 4.1 Connection (one per window)
+
+| State                       | Event                                                                                        | Next                          | Effect                                                                                                                                                                                                       |
+| --------------------------- | -------------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `connecting`                | port or socket open, `system.boot` ok, versions match                                        | `ready`                       | seed cache (§5.8), open `feed.changes`                                                                                                                                                                       |
+| `connecting`                | `contract.incompatible`                                                                      | `incompatible`                | blocking screen (desktop) / "Update Koda on this device" (PWA, L24)                                                                                                                                          |
+| `connecting`                | PWA: handshake `coreBuildId` differs from the shell's `buildId` (L24 §6)                     | reload                        | activate the waiting service worker, then `location.reload()`, before any call                                                                                                                               |
+| `connecting`                | ws auth closes with 4401/4403                                                                | `unpaired`                    | "This device was removed or expired. Pair again." (L24)                                                                                                                                                      |
+| `connecting`                | no port within 10 s (desktop) / connect fails or closes 4429 (ws)                            | `reconnecting`                | —                                                                                                                                                                                                            |
+| `ready`                     | a call fails `remote.verification_required` (L24 §5.9)                                       | `locked`                      | PWA lock screen fed by the error's `{ challengeId, challenge }`; queries keep serving the cache; the lock is per device (L24 §5.9 `verifiedUntil`), so after a reconnect the first refused call returns here |
+| `locked`                    | `remote.verify` succeeds                                                                     | `ready`                       | —                                                                                                                                                                                                            |
+| `ready`                     | port `close` / socket close / 45 s without any frame                                         | `reconnecting`                | reject in-flight calls `core.unavailable`; banner after 1 s                                                                                                                                                  |
+| `ready`                     | new `koda:core-port` with larger `coreEpoch`                                                 | `reconnecting` → `connecting` | old port closed; same as above                                                                                                                                                                               |
+| `reconnecting`              | desktop: new port arrives                                                                    | `connecting`                  | `system.hello`, then §5.5                                                                                                                                                                                    |
+| `reconnecting`              | ws: backoff timer (0.5, 1, 2, 4, 8, 15 s cap, ±20 % jitter) or `visibilitychange` to visible | `connecting`                  | —                                                                                                                                                                                                            |
+| `connecting` (after a drop) | hello ok                                                                                     | `ready`                       | resync per §5.5                                                                                                                                                                                              |
+| any                         | `hello.instanceId` or `hello.dataEpoch` differs from the cached one                          | `ready` after reload          | drop cache and pending commands, `location.replace('#/')` (`instanceId` changes on wipe; `dataEpoch` on wipe, restore and import; L01 §5.4, L02 §4.4)                                                        |
+| `unpaired` / `incompatible` | user action (re-pair / update)                                                               | `connecting`                  | —                                                                                                                                                                                                            |
+
+The mock transport is always `ready` unless `?fail=core` is set (§5.2), which keeps it in
+`reconnecting` for e2e of the banner.
+
+**PWA while the computer is unreachable** (asleep, Koda quit, offline; edge#24): in `reconnecting`
+the PWA shows "Last seen <time>" from `lastSeenAt` and keeps serving its in-memory cache read-only.
+It queues nothing new: `runCommand` rejects a new command at once with `core.unavailable` without
+an optimistic patch, and approval and form blocks render their actions disabled. A command already
+sent when the socket closed is `unconfirmed` (§4.2) and is resent once after reconnect, as on the
+desktop; only new commands are rejected at once (settings#1). The desktop targets keep the 5 s
+optimistic window of §4.2 for commands that were never sent.
+
+### 4.2 Command lifecycle (per `runCommand` call)
+
+| State                       | Event                                                      | Next          | Effect                                                                                                                                                                 |
+| --------------------------- | ---------------------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `queued`                    | no earlier command on the same entity pending              | `optimistic`  | apply `optimistic` patch, keep inverse                                                                                                                                 |
+| `optimistic`                | transport `ready`                                          | `sent`        | call with `idempotencyKey`                                                                                                                                             |
+| `optimistic`                | transport not `ready` for 5 s (the command was never sent) | `rolled-back` | restore inverse; toast `common.offline_action_failed`                                                                                                                  |
+| `sent`                      | result `{ value, changeSeq }`                              | `confirmed`   | write `value` into entity entries; `appliedSeq` = `changeSeq`; invalidate collection topics                                                                            |
+| `sent`                      | `KodaError` retryable, first attempt, connection dropped   | `unconfirmed` | the patch stays; no timer (the Core may have applied it)                                                                                                               |
+| `unconfirmed`               | hello ok, same `instanceId` and `dataEpoch`                | `sent`        | resend once with the same key (L01 §5.4); a `sensitive` command is not resent (§5.4 rule 1): `rolled-back`, the entity refetched, toast `common.offline_action_failed` |
+| `unconfirmed`               | hello with another `instanceId` or `dataEpoch`             | `rolled-back` | no toast; the cache is dropped and the window reloads (§5.5 step 1)                                                                                                    |
+| `unconfirmed`               | the resend fails                                           | `rolled-back` | as the `sent` failure rows below                                                                                                                                       |
+| `sent`                      | `KodaError` `db.conflict`                                  | `rolled-back` | restore inverse, refetch the entity, notice "Changed elsewhere" (key `common.changed_elsewhere`), unless the caller shows its own (`conflictNotice: false`)            |
+| `sent`                      | other `KodaError`                                          | `rolled-back` | restore inverse; toast with `error.message` translated                                                                                                                 |
+| `rolled-back` / `confirmed` | —                                                          | done          | next queued command on the entity starts                                                                                                                               |
+
+A rollback restores the inverse only if the entry was not overwritten by newer server data since
+the patch; otherwise the entry is refetched. Commands on different entities run concurrently.
+
+## 5. Rules and limits
+
+### 5.1 Transport selection
+
+The target fixes what is possible; a URL parameter chooses among the allowed options only on the
+web target. The build-time constant `__KODA_TARGET__` (Vite `define`) fixes the target from M1:
+`'desktop'` in the `electron-vite` renderer, `'web'` in `vite.web.config.ts`; `'pwa'` is added at
+M10 when the PWA ships (settings#2). The target is never detected at run time. The transport code lives in
+`src/renderer/src/services/transport/` (`index.ts`, `core-client.ts`, `port-listener.ts`).
+
+| Target    | Built by                                           | Transports allowed | Default | How the Core is reached                                                                   |
+| --------- | -------------------------------------------------- | ------------------ | ------- | ----------------------------------------------------------------------------------------- |
+| `desktop` | `electron-vite` renderer                           | `ipc`              | `ipc`   | `MessagePort` from main (L01 §3.1), oRPC `RPCLink` behind a `DynamicLink`                 |
+| `web`     | `vite.web.config.ts` (`dev:web`, `build:web`, e2e) | `mock`, `ws`       | `mock`  | `mock`: in-process mock Core; `ws`: `?core=attach` → loopback dev-attach Core (L01 §5.13) |
+| `pwa`     | `vite.web.config.ts` with `KODA_PWA=1`             | `ws`               | `ws`    | `wss://<origin>/rpc` with the L24 §5.5 handshake and `auth` frame                         |
+
+Rules:
+
+1. The mock Core is imported only as `if (__KODA_TARGET__ === 'web') await import('./mock-core')`,
+   so the `desktop` bundle (from M1) and the `pwa` bundle (from M10) exclude it by dead-code
+   elimination, and CI asserts the string
+   `KODA_MOCK_CORE_SENTINEL` (exported by `mock-core/index.ts`) is absent from `out/renderer/**` and
+   from the PWA build (reason: the plan's rule that the desktop never shows mock numbers). On the
+   `desktop` target a missing `window.koda` (a preload that failed to load) is the "no port within
+   10 s" row of §4.1 (`reconnecting`, then main's crash screen); the mock is never a fallback.
+2. `?core=attach` makes the web target fetch `/__koda/attach` from the Vite dev server, which a
+   dev-only Vite plugin answers with `{ url, token }`: `url` is `ws://127.0.0.1:<port>/rpc` for the
+   Core that dev server was started for (`KODA_ATTACH_PORT`, default 7317) and the token is read
+   from that Core's `<dataDir>/dev-attach.token` (`KODA_DATA_DIR`, default `.koda-dev-data`, the
+   directory `pnpm dev:core` uses; L01 §2, §5.13); no token file answers 404. The plugin
+   (`scripts/vite-koda-attach.ts`, `apply: 'serve'`) answers only requests with
+   `Sec-Fetch-Site: same-origin` and a loopback `Host` (`localhost`, `127.0.0.1`, `[::1]`, with the
+   dev-server port); anything else gets 403 (core#45). The Core in turn checks the socket's
+   `Origin` against the dev-server origin and accepts one dev-attach connection at a time (L01
+   §5.13). The token never appears in a URL. The plugin is not registered in `build:web`, so
+   `?core=attach` on a static build shows "Dev Core not available".
+3. Desktop port handling: the renderer listens for `message` events with `data.type ===
+'koda:core-port'`, `event.source === window`, and `event.origin` equal to the expected origin for the build
+   (`app://koda` packaged, the dev-server origin in development; L01 §3.1); it keeps the port
+   with the largest `coreEpoch` and closes older ones. Calls go through oRPC `DynamicLink`, which
+   waits for the next port when the current one closed (spike S2: a call on a dead port never
+   settles). A call that has not settled 30 s (queries) / 60 s (commands) after it was sent is
+   rejected `core.unavailable` client-side (matches L01 `timeoutMs`).
+4. The Content-Security-Policy `connect-src` of the web build is `'self'` (L03 §5.8); the Vite dev
+   server adds that address (`ws://127.0.0.1:<port>` of rule 2) only when `?core=attach` support is
+   registered.
+
+### 5.2 Mock Core
+
+Location `src/renderer/src/services/mock-core/` (layer `services`, may import `mocks`).
+
+- **Shape.** It implements the contract's client type directly (`KodaClient`, type-only import of
+  `ContractRouterClient<typeof contract>`), in-process, with structured-clone of inputs and outputs
+  so callers cannot mutate its tables. It does not import Zod; the contract test (L28 §5.4) wraps it
+  in a validating client that parses every input and output with the real schemas.
+- **Coverage** (core#43). The mock implements the procedures the web e2e, a11y and screenshot
+  routes call, listed in `mock-core/implemented.ts` (generated by recording the calls of a full web
+  e2e run; a CI check fails when a recorded call is missing from the list). Every other procedure
+  is absent from the mock's `hello.capabilities` and answers as `unavailable`, so screens show
+  "Coming soon" exactly as the desktop does before a module ships. Procedures that have no meaning
+  in a browser (`storage.export`, `vault.setup` and the other vault commands, `app.exportDiagnostics`
+  (L29), `computer.*`) are never implemented; `vault.status` is implemented and always answers
+  `unlocked` (settings#13). The contract suite (L28 §5.4) runs against the mock on the implemented subset only.
+  The list also holds the procedures the contract suite's seeding step needs on both legs
+  (`onboarding.starterTeam`, `onboarding.createTeam`, L28 §5.4 "Starting state"), with the rules
+  of L10 §5.10 (runs per `idempotencyKey`, ` 2` on a name clash, deselected starters archived, one
+  DM per agent, the lead set when none is) and L10 §5.11 (archive or delete of the lead refused
+  only while another non-archived agent exists).
+- **Writes.** Commands mutate the tables, bump the mock `changeSeq`, append feed items with the
+  same topics as the real Core (checked by the contract test on the implemented subset), honour
+  `idempotencyKey` and `expectedRev` (`db.conflict`), and return `CommandResult`; like the Core, it
+  stores no key for a `sensitive` procedure (L01 §5.10).
+- **Streams.** `feed.changes`, `sessions.events`, `agents.live`, `status.watch` and terminal output
+  emit the L01 §3.4 frames with the same coalescing windows (16 / 50 / 1 000 ms); `streams.ack` is
+  accepted and the L01 §5.7 credit rule applied, so the stalled-window case of §10 runs on it.
+- **Simulator.** `app/activity/activity-engine.ts` moves to `mock-core/simulator/activity.ts` and
+  `features/chat/lib/canned-replies.ts` to `mock-core/simulator/replies.ts`. `sessions.send`
+  starts a scripted run: a `run.started` event, token deltas every `TOKEN_MS` (current value), block
+  snapshots, tool steps from the script, then `run.completed` after `SETTLE_MS` (2 400 ms). The idle
+  activity loop emits `agents.live` items. `ActivitySimulator.tsx`, `use-activity-simulator.ts` and
+  `services.agents.activityScript` are deleted from the app (M3, L06 §5.14, L10 §5.6).
+  M3 choices of the mock (package R-a): the text `fixture:<name>` plays that run fixture of
+  `test/fixtures/runs` (copied into `simulator/scripts.ts`; a unit test keeps the two equal), other
+  text plays the canned replies. `write_file` and `fixture_send` ask (reason `mode_ask`); the mock's
+  approvals never expire, so `approvals.retry` and `continueWithout` answer `approval.not_expired`,
+  and `always-allow` answers once without creating a rule (`ruleCreated: false`). A `steer` while a
+  run is open is `queued_no_steer`. The kill switch parks open runs as `paused`; they continue only
+  through `runs.resume`. The idle loop rests while the window is hidden and follows agents created
+  later. `sessions.events`, `agents.live` and `status.watch` yield the contract's items (L06 §3.3,
+  L10 §3.3, L22 §3.2), which the renderer's stream registry reads as the frames they stand for.
+  Fixture images whose `data:` URL exceeds the contract's 2 048 characters are served as `blob:`
+  URLs of the same bytes.
+- **Startup parameters** (web target only, read once at boot):
+
+| Parameter       | Values                                   | Default                       | Effect                                                                                                               |
+| --------------- | ---------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `live`          | `on`, `off`                              | `on` (e2e fixture sets `off`) | `off` freezes the simulator: no idle activity, no clock-driven changes; scripted replies still run when a test sends |
+| `seed`          | `default`, `empty`                       | `default`                     | `empty` starts with no agents, conversations or tasks (onboarding and empty-state screenshots)                       |
+| `latency`       | 0–5 000 ms                               | 0                             | added before every query and command result                                                                          |
+| `fail`          | comma list of procedure paths, or `core` | none                          | listed procedures fail `core.unavailable` (retryable); `core` keeps the connection `reconnecting`                    |
+| `theme`, `lang` | as today                                 | —                             | unchanged startup params (written into the mock's settings)                                                          |
+| `vault`         | `uninitialized`, `unavailable`           | unlocked                      | the vault's state at start, for onboarding's vault branch (L26 §4.1); `vault.setup` unlocks it                       |
+
+- **Clock.** The mock uses `shared/live/clock.ts` `clockNow()`, which screenshots pin; the `ipc`
+  and `ws` transports use `Date.now()`.
+
+### 5.3 `KodaServices` growth and view mappers
+
+- `services` becomes `{ client, ...legacy }`. `client` is the typed contract client of the active
+  transport. The 39 existing read methods stay as adapters over `client` until their feature
+  migrates (§5.9), then are deleted; `KodaServices` is removed when the last adapter goes (M8).
+- Capability gate: on every transport (the mock included, §5.2), an adapter or `useQuery` whose
+  procedure is missing from `hello.capabilities` resolves to status `unavailable`; screens render
+  the shared empty state "Coming soon" (key `common.coming_soon`). No fixture is ever served on
+  `ipc` or `ws`.
+- **View mappers** (`services/views/<module>.ts`) run as the cache's `select` step: they translate
+  message keys into strings with the active i18n `t` (`labelKey` → `ToolCall.label` (L08),
+  `AgentActivity.summary` and `Agent.activity` message refs (L10), inbox titles (L25)), and are
+  memoised per `(data identity, locale)`. Mappers never fetch. A locale change re-runs mappers
+  without refetching.
+
+| Legacy method                                   | Procedure                                                          | Owner     | Migrates               |
+| ----------------------------------------------- | ------------------------------------------------------------------ | --------- | ---------------------- |
+| `session.user`                                  | `profile.get`                                                      | L26       | M1 (done)              |
+| `session.status`                                | `status.snapshot` + `status.watch`                                 | L22       | M3 (today numbers), M8 |
+| `session.shortcuts`                             | `settings.shortcuts`                                               | L26       | M1 (done)              |
+| `agents.list` / `agents.get`                    | `agents.list` (paged `AgentSummary`) / `agents.get`                | L10       | M1 (done)              |
+| `agents.templates`                              | `agents.templates`                                                 | L10       | M1 (done)              |
+| `agents.artifactContent`                        | `artifacts.content`                                                | L14       | M4                     |
+| `agents.activityScript`                         | removed (mock Core internal)                                       | —         | M3                     |
+| `skills.list`                                   | `skills.list`                                                      | L12       | M4                     |
+| `chat.conversations` / `chat.conversation`      | `conversations.list` (paged) / `conversations.get`                 | L06       | M1 (done)              |
+| `chat.messages`                                 | `messages.list` (paged, 50 per page around an anchor)              | L06, L27  | M3                     |
+| `chat.slashCommands`                            | `chat.slashCommands({ conversationId })`                           | L07       | M3                     |
+| `chat.contextUsage`                             | `context.usage`                                                    | L07       | M4                     |
+| `sidebar.sections`                              | removed: built in the renderer from `koda.sidebar` + lists (§5.10) | —         | M1 (done)              |
+| `tasks.list` / `tasks.get` / `tasks.workflow`   | `tasks.list` / `tasks.get` / `workflow.get`                        | L17       | M7                     |
+| `automations.list` / `automations.get`          | same names                                                         | L18       | M7                     |
+| `onboarding.starterTeam`                        | `onboarding.starterTeam`                                           | L10       | M1 (done)              |
+| `inbox.list`                                    | `inbox.list` (paged) + `inbox.counts`                              | L25       | M7                     |
+| `integrations.list` / `integrations.mcpServers` | `integrations.list` / `mcp.listServers`                            | L16 / L15 | M5                     |
+| `providers.list` / `models` / `defaults`        | `providers.list` / `providers.models` / `providers.defaults`       | L04       | M2 (done)              |
+| `code.hosts`                                    | `hosts.list`                                                       | L24b      | M10                    |
+| `code.repos` / `code.repo`                      | `code.listRepos` / `code.getRepo`                                  | L20       | M6                     |
+| `code.gitProfiles`                              | `code.listGitProfiles`                                             | L20       | M6                     |
+| `code.sourceControl`                            | `code.sourceControl`                                               | L20       | M6                     |
+| `code.pullRequests` / `pullRequest`             | `code.listPulls` / `code.getPull` (+ `pullFiles` paged)            | L20       | M6                     |
+| `code.issues` / `issue`                         | `code.listIssues` / `code.getIssue`                                | L20       | M6                     |
+| `code.pipelines` / `pipeline`                   | `code.listPipelines` / `code.getPipeline`                          | L20       | M6                     |
+| `code.terminals`                                | `code.listTerminals`                                               | L20       | M6                     |
+| `reports.usage`                                 | `reports.usage`                                                    | L21       | M8                     |
+
+### 5.4 Commands: one optimistic update / rollback / error pattern
+
+Every write from every feature goes through `runCommand` (state machine §4.2). Rules:
+
+1. `idempotencyKey` = new ULID per user action, generated by `runCommand`, reused on its retry.
+   A procedure marked `sensitive` in `meta` (L01 §3.2; which procedures are sensitive is L03 §3)
+   gets no key and is never retried automatically, also not after `hello`: the Core stores nothing
+   for it (L01 §5.10, storage#1), so an unconfirmed one is rolled back and the user repeats it
+   (§4.2).
+2. `optimistic(cache, input)` returns patches `{ key, update(prev) → next }`; only entries that
+   exist are patched; a create inserts a provisional row with a client id `tmp_<ulid>` that the
+   confirmed `value` replaces (lists re-sort on confirm).
+3. Updates of entities that carry `rev` send `expectedRev` from the cached value (L00 §4.7).
+4. On confirm: the returned entity replaces every cached copy of it (`agents.get`, list rows);
+   collection queries whose topics match are invalidated, not patched (reason: server-side order,
+   filters and counts are authoritative).
+5. Error UI: toasts come from `toast-store` with the translated `error.message`; validation errors
+   (`rpc.invalid_input`, `<module>.invalid`) are returned to the caller instead so forms can show
+   field errors; `rpc.forbidden` on a device shows "Do this on your computer" (key
+   `common.local_only`).
+6. Per-entity serialisation: commands touching the same `topicEntity` run one at a time in call
+   order; max 32 queued per entity, beyond which `runCommand` rejects `rpc.rate_limited` locally.
+7. Setting writes are `useCommand('settings.set')`: `pending` shows the new value, `saved` shows a
+   tick for 1.5 s, `error` rolls back with a toast (L26 §4.2).
+8. Commands are never retried after `confirmed` or after a non-retryable error. Queries retry
+   retryable errors 3 times with 0.5 / 1 / 2 s delays, then show the error state with Retry.
+
+### 5.5 Reconnect and resync
+
+After every successful `system.hello` that follows a drop (§4.1):
+
+1. If `instanceId` or `dataEpoch` changed → drop the cache and pending commands and reload to `#/`
+   (the data set is different: wipe, restore or import mint a new epoch, L02 §4.4; core#20).
+2. If `hello.changeSeqHead < lastSeq` (a rewind the epoch check did not catch) → resync (step 4);
+   the Core also answers `resync` when `after` is beyond its head (L01 §5.8).
+3. Else re-open `feed.changes({ after: lastSeq })`; apply items; re-open every active stream with
+   its cursor (`after`); resend once the `unconfirmed` commands that have a key (L01 §5.4; a
+   `sensitive` command has none and is rolled back, §5.4 rule 1).
+4. On a `resync { head }` frame, or step 2: clear `appliedSeq`, mark every entry stale, refetch the
+   entries with subscribers (at most 6 requests in flight, most recently used first), drop the
+   rest, then subscribe with `after: head`.
+5. A `lagged { resumeAfter }` frame on any stream re-subscribes that stream with
+   `after: resumeAfter` within 100 ms; it does not touch the cache.
+
+The banner "Reconnecting…" (key `common.core_reconnecting`) appears when `reconnecting` lasts 1 s
+and disappears on `ready`. Budget: Core crash → window ready with fresh data ≤ 3 s p95 (L01 §5.4).
+
+### 5.6 Query cache and invalidation
+
+- `useQuery` subscribes on mount and releases on unmount; identical keys share one request.
+  Previous data stays visible while a refetch runs (`refetching: true`); a stale response never
+  overwrites a newer one (request sequence per key, as `useResource` does today).
+- Topics come from `@koda/contracts/meta` (zod-free, §5.11): `meta[path].topics(input)`; a query
+  with no topics is refetched only on resync or explicit `refetch()`.
+- The matcher implements L01 §5.8's three-form grammar using the generated
+  `@koda/contracts/topics` tables (core#39). Each topic of an entry is parsed once into
+  `(collection, entityId?)`: a collection topic gives `(agents, –)`, an entity topic `agent:<id>`
+  gives `(agents, <id>)`, a scoped topic `memory:agent:<id>` gives `(memory, agent:<id>)`. A feed
+  item `{ seq, topic, entityId, op }` (stored form) matches an entry topic when the collections are
+  equal and the entry topic has no `entityId` or the same one. A topic that does not parse is a
+  programming error: a dev-build assertion, ignored in production. Matching entries become stale;
+  stale entries with subscribers refetch after a 50 ms debounce (one refetch per key per window);
+  without subscribers they refetch on next mount. `op: 'delete'` on an entity topic sets the
+  entity's `get` entries to `ready` with `data: undefined` (the screen shows its not-found state).
+- Paged queries keep loaded pages; on invalidation, if ≤ 10 pages are loaded, all are refetched in
+  order; otherwise the entry resets to page 1 and keeps the scroll anchor's id (L27).
+- High-frequency data (token deltas, terminal bytes, live mood, status samples) never goes through
+  the cache; it comes from streams into stores (§5.7).
+- `useResource` stays as a deprecated wrapper for adapters during migration. A ratchet test counts
+  `useResource(` call sites (95 in 66 files measured at the M1 contract freeze; 94 in 65 were counted earlier) and fails if the count grows.
+
+### 5.7 Streams in the renderer
+
+- `useStream(path, input, onFrame)` shares one server stream per `(path, stableJson(input))`,
+  ref-counted; the stream closes 10 s after the last subscriber leaves (reason: route switches
+  re-mount quickly).
+- The client keeps the last `cursor` per stream and resumes with it after reconnect (§5.5); 45 s
+  without a frame (heartbeats are every 15 s, L01 §5.7) counts as a dead stream and re-opens it.
+- **Acknowledgement** (core6#3). For every non-status stream the client sends
+  `streams.ack { streamId, cursor }` with the last cursor it has applied, at most every 250 ms or
+  every 100 frames applied, whichever comes first, and on every `heartbeat` (L01 §5.7 credit rule;
+  in the fallback envelope `{ id, t: 'ack', cursor }`). "Applied" means handed to the store or
+  xterm, so a window whose main thread is blocked stops acknowledging and the Core sends it
+  `lagged` instead of queueing without bound; a failed ack is not retried (the next one supersedes
+  it). `status.watch` (latest-value) sends no ack.
+- `sessions.events` feeds `chat-store` as per-conversation, per-message slices; the message being
+  streamed lives in its own slice so token deltas re-render only that message (L27). Text deltas
+  are appended in `requestAnimationFrame` batches (≤ 1 render per frame per message).
+- `agents.live` feeds `shared/agents/live-store`; `status.watch` feeds the status bar; terminal
+  output is written straight to xterm and never into React state.
+
+### 5.8 Boot and first paint
+
+1. Before React mounts: read `koda.boot` and apply theme class, `lang`, density, font size and
+   reduced motion (L26 §2.4). Missing key → system defaults.
+2. Create the transport (§5.1) and call `system.boot` (L01 §3.3) — one round trip that returns
+   `hello`, `settings`, `onboarding`, `status`, `profile` and the first sidebar pages. Each part is
+   written with `seedCache` under its own query key (`settings.all`, `onboarding.status`,
+   `status.snapshot`, `profile.get`, `agents.list`, `conversations.list`).
+3. Rewrite `koda.boot` if the Core values differ (the Core wins).
+4. Run the `localStorage` migration (§5.10) without blocking the first paint.
+5. Route: `onboarding.firstRun` → `#/welcome`, else the `landingPage` setting.
+
+Until step 2 resolves the shell renders with skeletons; no feature issues its own request before
+the boot result is seeded (the cache returns the in-flight boot promise for those six keys).
+
+### 5.9 Store table (all 32 Zustand files)
+
+Class: **UI** = in-memory view state, stays in Zustand; **Device** = device preference
+(`localStorage` or a device-scope setting); **Core** = Core data, replaced by the cache and
+commands; **Mixed** = split as described. Milestone = when the Core-backed part migrates.
+
+| #   | File (under `src/renderer/src/`)                          | Class                    | Becomes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Milestone            |
+| --- | --------------------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| 1   | `app/shell/use-history-nav.ts`                            | UI                       | unchanged (back/forward stack)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | —                    |
+| 2   | `design-system/primitives/toast-store.ts`                 | UI                       | unchanged; sink for command errors (§5.4)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | M1 (done, `f5adf81`) |
+| 3   | `features/agents/artifacts/viewer/viewer-store.ts`        | UI                       | unchanged; content from `artifacts.content`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | M4                   |
+| 4   | `features/agents/editor/SaveBar.tsx` (uses `useStore`)    | UI                       | Save calls `agents.update` with the `rev` the edit started from; conflict shows "Changed elsewhere" with Reload / Overwrite in the bar only (`conflictNotice: false`, no second toast)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | M1 (done, `906ca6d`) |
+| 5   | `features/agents/editor/SectionNav.tsx` (uses `useStore`) | UI                       | unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | —                    |
+| 6   | `features/agents/store/draft-context.tsx`                 | UI                       | unchanged (per-editor store provider)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | —                    |
+| 7   | `features/agents/store/draft-store.ts`                    | UI                       | seeded from `agents.get` (with `rev`); extras `fallbackModelId`, `temperature`, `maxOutputTokens`, `autoCompact` become real fields (L10); create flow saves `agents.saveDraft` after 1 s idle                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | M1 (done, `906ca6d`) |
+| 8   | `features/agents/store/agents-store.ts`                   | Core                     | deleted; `agents.list/get` + `create/update/delete/pause/resume/archive` via `runCommand` with optimistic patches; `paused` derived from `state` (L10)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | M1 (done, `906ca6d`) |
+| 9   | `features/agents/store/skills-store.ts`                   | Mixed                    | skills → `skills.list` + commands (L12); `editor`, `editorKey` stay UI; `newSkillId` removed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | M4                   |
+| 10  | `features/agents/store/templates-store.ts`                | Core                     | `agents.templates` + `saveTemplate/renameTemplate/deleteTemplate/restoreTemplate`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | M1 (done, `906ca6d`) |
+| 11  | `features/automations/store/automations-store.ts`         | Core                     | `automations.*` (L18)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | M7                   |
+| 12  | `features/automations/store/view-store.ts`                | UI                       | unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | —                    |
+| 13  | `features/chat/store/chat-store.ts`                       | Mixed                    | messages from `messages.list` + `sessions.events`; `phase` derived from the head run and `queue` = queued runs (L06 §9); send/stop/retry/removeQueued/sendQueued → `sessions.send`, `runs.*`; reactions/delete → `messages.react/delete`; `updateBlock` → the one command L06 §5.11.1 names for the block's id (`toolInputs.answer`, `approvals.answer` (including "Did this happen?"), the L15 elicitation command, `secrets.submitRequested`; core#32, there is no `blocks.answer`); composer and auto-compact → `conversations.update`; `compactContext` → `context.compact` (L07); scripted timers removed; `draft`, `replyTo` stay UI. Delivered (R-b): the streaming text is applied once per animation frame (L27 B6, B7); an answered decision, approval or form is final in the Core (the first answer wins, L06 §5.11.1), so the renderer holds it for the 5-second undo window and sends it when the window closes or the person leaves (R-c: Undo and Edit work again; a Secure Form is sent at once); Undo after Stop in the status bar is `runs.retry`; "Send now" on a queued message is `runs.promote`; Enter queues and ⌘↵ steers (`delivery`); attachments and dictation are the Core's from M4 (Q8): the web build keeps them on the screen only, a real Core shows "Coming soon"; Fork and Rewind are in the message menu (the mock Core serves `conversations.fork` and `sessions.rewind` too, R-c); the header search is `messages.search` | M3                   |
+| 14  | `features/code/store/changes-store.ts`                    | Mixed                    | `diffMode`, `wrap`, `fileView`, `activeWorktree`, commit `messages` stay UI; `staged`, `removed`, `commits`, `flow`, `openedPulls` → `code.sourceControl` + `code.stage/unstage/discard/commit/push/createPull`; notes → `code.listNotes/addNote/deleteNote/sendNotes` (L20)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | M6                   |
+| 15  | `features/code/store/review-store.ts`                     | Core                     | `code.merge/setAutoMerge/submitReview/replyThread/resolveThread/requestReview/rerunChecks/cancelPipeline/assignIssue` (L20)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | M6                   |
+| 16  | `features/inbox/store.ts`                                 | Mixed                    | items, read, snoozed → `inbox.list/counts/markRead/markAllRead/snooze/unsnooze`; `decide` → `approvals.answer` (L09, L25) with the answer mapped to the options the approval offers (Approve = the first of `allow-once`, `continue`, `extend`, `happened`; Deny = the first of `deny`, `stop`, `skip`); the answer is held for the undo window of L06 §5.11.1 (clamped to the approval's expiry) and Undo cancels it inside that window only; `filter`, `selectedId`, `showRead` stay UI                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | M7                   |
+| 17  | `features/integrations/store.ts`                          | Mixed                    | data and actions → `integrations.*`, `mcp.*` (L16, L15); drawer, connect dialog, log and prefill state stay UI                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | M5                   |
+| 18  | `features/providers/store.ts`                             | Mixed                    | data → `providers.*` (L04); `saveKey` → Secure Form (`secrets.createForm` + `secrets.submitRequested`) then `providers.addCredential({ secretFormId })` (L03 §5.4, L04); the key never enters the store, nor does a revealed one (`secrets.reveal`, shown only in the field for 30 s); `tab`, `selectedId`, `addOpen`, `drawerModelId` stay UI, and `authView` (the sign-in method the web mock's demo toggle shows) is UI that a real Core never reads                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | M2 (done)            |
+| 19  | `features/reports/lib/reports-store.ts`                   | Mixed                    | `range`, `filters`, `metric`, dialog stay UI; `budgetUsd` → `guardrails.setBudget`, `alerts` → `usage.setAlertRule` (L21)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | M8                   |
+| 20  | `features/search/store.ts`                                | Device                   | `recents` stay in `koda.search`; results from L25 search queries                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | M1 (done, `cea6d6f`) |
+| 21  | `features/settings/lib/settings-store.ts`                 | Core                     | projection of `settings.all` + `settings.set` (L26); `persist` removed, legacy key deleted (§5.10)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | M1 (done, `f1483b0`) |
+| 22  | `features/sidebar/lib/create-dialog-store.ts`             | UI                       | unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | —                    |
+| 23  | `features/sidebar/lib/drag-store.ts`                      | UI                       | unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | —                    |
+| 24  | `features/sidebar/lib/sidebar-store.ts`                   | Mixed                    | layout stays device-local in `koda.sidebar` v2; conversation `pinned`, `muted` → `conversations.update`, `archived` → `conversations.archive/reopen`, `readOverride` → `conversations.markRead/markUnread` (L06, L25)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | M1 (done, `65ca404`) |
+| 25  | `features/tasks/store/tasks-store.ts`                     | Core                     | `tasks.*` with optimistic moves; `applyTrigger` removed (L17)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | M7                   |
+| 26  | `features/tasks/store/view-store.ts`                      | UI                       | unchanged (L17: collapsed columns are view state)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | —                    |
+| 27  | `features/tasks/store/workflow-store.ts`                  | Core                     | `workflow.get` + workflow commands (L17)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | M7                   |
+| 28  | `shared/agents/live-store.ts`                             | Core (stream projection) | fed only by `agents.live`; `setAgentLive`/`settleAgent` removed (L06, L10)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | M3                   |
+| 29  | `shared/git-profiles/store.ts`                            | Core                     | `code.listGitProfiles` + profile commands; pure rules in `lib.ts` reused by the Core (L20)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | M6                   |
+| 30  | `shared/layout/layout-store.ts`                           | Device                   | unchanged, `koda.layout`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | —                    |
+| 31  | `shared/layout/tabs-store.ts`                             | UI                       | unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | —                    |
+| 32  | `shared/preferences/preferences-store.ts`                 | Core                     | projection of `settings.all` (device + workspace keys) with `settings.set`; `persist` removed, legacy key deleted; writes `koda.boot`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | M1 (done, `f1483b0`) |
+
+Until a row's milestone, its store keeps reading through the legacy adapter: on the web target it
+gets mock data as today; on the desktop it gets `unavailable` and the screen shows "Coming soon".
+A store's Core-backed part migrates in one change together with its feature's tests.
+
+### 5.10 `localStorage` migration
+
+Runs once per window load after boot (§5.8 step 4), local principal only (desktop and web-mock;
+the PWA has no legacy keys). Settings go through the one Core call of §5.10.1:
+
+| Key                                 | Action                                                                                                                                                                                                                                                                                                                  | On success                                               | On failure                                                                  |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `koda.preferences`, `koda.settings` | imported once through `settings.importLegacy` (R65, §5.10.1), then deleted                                                                                                                                                                                                                                              | keys deleted                                             | keys kept; retried at the next window load (the import is idempotent)       |
+| `koda.sidebar` v1                   | for each conversation key: `pinned` → `conversations.update({ pinned: true })`, `muted` → `({ muted: true })`, `archived` → `conversations.archive`, `readOverride` → `markRead`/`markUnread`; ignore ids the Core does not know; repo `pinned`/`archived` flags → `repoFlags`; sections, `expanded`, `unreadOnly` kept | write v2 (zustand `persist` `version: 2` with `migrate`) | commands that fail are dropped (the flag is cosmetic); v2 is written anyway |
+| `koda.layout`, `koda.search`        | none                                                                                                                                                                                                                                                                                                                    | —                                                        | —                                                                           |
+
+#### 5.10.1 `settings.importLegacy` (R65)
+
+Before the logic phase the UI kept the user's choices in two zustand `persist` keys. They are
+carried over once so nobody who used a UI-phase build loses them.
+
+- **Where the values come from** (core4#14). On the desktop the renderer's own `localStorage`
+  (origin `app://koda`, L03 §5.8) never holds the UI-phase keys, so the desktop path is in main:
+  at the first boot of a logic build, main enumerates the Electron `Local Storage` leveldb of the
+  previous origins under the same `userData` (`file://` and the dev server's
+  `http://localhost:*` origins; the leveldb is read with a bundled read-only reader, never
+  written), extracts the two keys' JSON values, and answers the Core's bridge call
+  `legacy.readUiSettings()` → `{ preferences?: string, settings?: string, origin }` (L01 §3.6).
+  The Core calls it once after `ready`, parses each value with `JSON.parse` inside a try (an
+  invalid value is `invalid`), and runs the import below as the `system` principal with the same
+  rules; main deletes nothing from the old leveldb. The web build (mock transport) and a
+  development profile whose renderer still sees the keys keep the renderer path: the renderer
+  sends what it finds, and deletes the keys after either answer.
+- **Call.** `settings.importLegacy({ preferences?: unknown, settings?: unknown })` →
+  `{ applied: { key, value }[], skipped: { key, reason: 'default' | 'invalid' | 'review' | 'unknown' }[],
+alreadyImported: boolean }`; command, local-only (L26 §3 owns the procedure; this section owns
+  the mapping). The renderer sends the parsed JSON of each key's `state` as it finds it; the Core
+  validates field by field with each target key's Zod schema (L26 §2), never the blob as a whole,
+  so one bad field skips only itself (`invalid`).
+- **Only real choices.** A `persist` blob holds every field, including untouched defaults, so a
+  field is applied only when it differs from the UI-phase default (`settingsDefaults` and the
+  preferences `defaults`, frozen in `src/contracts/legacy-settings.ts`) and from the target key's
+  current value; otherwise `default`.
+- **Idempotent.** The first successful call writes `kernel_meta` `settings.legacyImportedAt`; any
+  later call (another window, a retry) applies nothing and returns `alreadyImported: true`, and the
+  renderer then deletes the keys. Device-scope keys (D) are written for `local-desktop` on both
+  paths (the legacy keys only ever belonged to this machine's window; settings#7), also when main's
+  path runs the import as `system`.
+- **Nothing that widens power or acts on the OS is applied silently.** `permissionMode` other than
+  `ask`/`plan`, a `workspaceFolder` or `worktreePath` other than the default (both decide where
+  agents write) are `review`: Settings shows a one-time card "Settings
+  from an earlier version" with each such value and **Apply** (an ordinary `settings.set`, with its
+  usual validation) or **Dismiss**. `telemetry` is not imported (R65's crash upload is a separate,
+  explicit opt-in) and is skipped with reason `unknown`; `storeLocally` has no target (`unknown`).
+
+| Legacy field (`koda.preferences`)                                                                                                      | Target key (L26)                      |
+| -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| `theme`, `density`, `locale`, `reduceMotion`, `animateMascots`, `usageDisplay`, `statusBarDetail`, `sendWith`, `fontSize`, `chatWidth` | same name                             |
+| `notifications.{needsYou, finished, failed, mentions, sounds}`                                                                         | `notifications.<same>`                |
+| `telemetry`                                                                                                                            | — (never imported; skipped `unknown`) |
+
+| Legacy field (`koda.settings`)                                        | Target key (L26)                                                                                           |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `landingPage`, `confirmClose`, `dateFormat`, `timeFormat`, `timezone` | same name                                                                                                  |
+| `launchAtLogin`                                                       | — (`default`: `true` was the UI-phase default and had no effect; `false` is the current value; settings#6) |
+| `permissionMode`, `workspaceFolder`                                   | same name; `review` when wider than the default (above)                                                    |
+| `doNotDisturb`, `dndFrom`, `dndTo`                                    | `notifications.doNotDisturb { enabled, from, to }` (one value; `from`/`to` floored to the hour)            |
+| `badge`                                                               | `notifications.badge`                                                                                      |
+| `branchPrefix`, `autoFetch`, `draftPrs`, `coAuthor`                   | `git.<same>`                                                                                               |
+| `worktreePath`                                                        | `git.worktreePath`; `review` when not the default (above)                                                  |
+| `shortcutOverrides`                                                   | `shortcuts.overrides`, each entry through `settings.setShortcut`'s checks (conflicts → `invalid`)          |
+| `storeLocally`                                                        | — (`unknown`)                                                                                              |
+
+Sections in v2: built-in sections (`agents`, `channels`, `projects`) list items by default; a
+conversation, agent or repo not placed in any section appears in its kind's built-in section; items
+whose entity no longer exists are hidden and pruned on the next write. The sidebar is rebuilt from
+`agents.list`, `conversations.list` and `code.listRepos` (when available) plus this layout. Before
+`koda.sidebar` holds a layout the renderer starts from its own default (`defaultSidebarLayout`):
+the three built-in sections, empty, which placement then fills (DMs → `agents`, channels →
+`channels`, repos → `projects`; coding sessions stay under their repo). The web build starts from
+the fixture layout instead, so the demo keeps its "Launch" section.
+
+Origin note: the desktop renderer moves from `file://` to `app://koda` (L03 §5.8), which has an
+empty `localStorage`. The settings keys are therefore read by main from the previous origins'
+leveldb (§5.10.1); the cosmetic sidebar migration above serves the web build and development
+profiles only.
+
+### 5.11 `domain/` → `src/contracts`
+
+State at the start of M0 implementation (commit `a23007d`): `src/contracts/views/*.ts` holds the
+former `domain/*.ts` types (1 463 lines); `src/contracts/index.ts` is `export type * from
+'./views'`; `src/renderer/src/domain/index.ts` is `export type * from '@koda/contracts'`; alias
+`@koda/contracts` exists in `tsconfig.web.json` paths and `vite.shared.ts`. The 608 renderer imports
+of `@/domain` stay as they are, permanently (reason: zero churn, and the re-export can only carry
+types).
+
+Remaining layout of `src/contracts/`:
+
+| Path             | Content                                                                                                                                                       | Runtime value? | Who may import values    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ------------------------ |
+| `index.ts`       | `export type *` of `views`, `entities`, `rpc`, `events`, `errors`                                                                                             | no             | —                        |
+| `views/`         | UI DTOs (L00 §4.7)                                                                                                                                            | no             | —                        |
+| `entities/`      | normalised row types                                                                                                                                          | no             | —                        |
+| `schemas/`       | Zod schemas for entities, views, inputs                                                                                                                       | yes (Zod)      | core, main, tests        |
+| `rpc/`           | oRPC contract (`@orpc/contract` + schemas)                                                                                                                    | yes (Zod)      | core, main, tests        |
+| `meta.ts`        | `meta: Record<Path, ProcedureMeta>` with the fields of L01 §3.2 (`kind`, `access`, `scope`, `topics(input)`, `sensitive`, `heavy`, `idempotent`, `frozen`, …) | yes, zod-free  | everyone, incl. renderer |
+| `errors.ts`      | error code list and `KodaError` type                                                                                                                          | yes, zod-free  | everyone                 |
+| `topics.ts`      | topic tables and parser, generated from L01 §5.8 and L00 §4.6                                                                                                 | yes, zod-free  | everyone                 |
+| `events.ts`      | domain event names and payload types; schemas in `schemas/events.ts`                                                                                          | types only     | —                        |
+| `settings.ts`    | settings registry (L26 §5.1)                                                                                                                                  | yes (Zod)      | core, main, tests        |
+| `host-bridge.ts` | main bridge messages (L01 §3.6)                                                                                                                               | yes (Zod)      | core, main               |
+| `version.ts`     | `CONTRACT_VERSION`                                                                                                                                            | yes, zod-free  | everyone                 |
+
+A contract test asserts `Object.keys(meta)` equals the set of procedure paths in `rpc/` and that
+every `kind`/`access` pair matches.
+
+### 5.12 Configuration changes
+
+| File                        | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tsconfig.core.json` (new)  | extends `tsconfig.base.json`; `lib: ["ES2023"]`, `types: ["node"]`, `exactOptionalPropertyTypes: true`; `paths` `@koda/contracts`, `@koda/contracts/*`; `include: ["src/core", "src/contracts", "test"]`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `tsconfig.node.json`        | add the same two `paths` (main imports `host-bridge`, `meta`, `version`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `tsconfig.web.json`         | unchanged (already includes `src/contracts`; `views` must compile under both configs)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `tsconfig.json`             | add reference `./tsconfig.core.json`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `vite.shared.ts`            | `define: { __KODA_TARGET__: JSON.stringify(process.env.KODA_PWA ? 'pwa' : 'web') }` in `rendererConfig`; alias unchanged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `electron.vite.config.ts`   | `main.build.rollupOptions.input = { index: 'src/main/index.ts', core: 'src/core/host/electron-entry.ts', 'core-cli': 'src/core/host/node-entry.ts' }` → `out/main/core.js` (forked by main with `utilityProcess.fork`); `main.resolve.alias` `@koda/contracts`; `renderer: { ...rendererConfig, define: { __KODA_TARGET__: '"desktop"' } }` (from M1; settings#2)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `vite.web.config.ts`        | dev-only plugin `kodaAttach()` serving `/__koda/attach` (§5.1 rule 2); PWA manifest, service worker and `/pair` route when `KODA_PWA=1` (L24)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `src/renderer/src/env.d.ts` | `declare const __KODA_TARGET__: 'desktop' \| 'web' \| 'pwa'` (`'pwa'` produced from M10)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `vitest.config.ts`          | `test.projects`: `web` = today's config (jsdom, root renderer, setup file, `src/**/*.test.{ts,tsx}`, `define __KODA_TARGET__ = 'web'`); `node` = `environment: 'node'`, root repo, `include: ['src/core/**/*.test.ts', 'src/contracts/**/*.test.ts', 'src/main/**/*.test.ts', 'test/contract/**/*.contract.ts']`, alias `@koda/contracts`, `pool: 'forks'` (native `better-sqlite3`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `package.json` scripts      | `typecheck` adds `&& tsc --noEmit -p tsconfig.core.json`; `dev:core` = `electron-vite build --mode development && node scripts/dev-core.mjs`, which creates `.koda-dev-data/` with the marker file `.koda-dev` (L01 §5.13) and runs `out/main/core-cli.js serve --dev-attach --data-dir .koda-dev-data` (the main build gains a third input `core-cli: src/core/host/node-entry.ts`; run it next to `pnpm dev:web` in a second terminal); `test:contract` = `vitest run --project contract` (mock leg); `test:contract:real` = `build`, `build:web`, then `vitest run --project contract-real` (the same suites with `KODA_CONTRACT_REAL=1`: mock and real-Core legs and the bundle checks; CI job `contract`); `contract:top-commands` runs `scripts/contract-top-commands.ts` (L28 §5.4); `build:pwa` = `KODA_PWA=1 vite build --config vite.web.config.ts --outDir dist-pwa` |
+| `e2e/fixtures.ts`           | new option `transport: 'mock' \| 'attach'` (`attach` runs the web e2e against the dev-attach Core, L28 §5.1; settings#11; the Electron suite of L28 uses its own fixture); keeps `live: 'off'`; adds `seed` option passed as `?seed=`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `src/preload/index.ts`      | forwards `koda:core-port` from `ipcRenderer` to the page with `window.postMessage` (L01 §3.1); `KodaBridge` (`window.koda`) is `{ platform, requestPort() }`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+
+ESLint (`eslint.config.js`):
+
+1. A second `boundaries` block for `src/{contracts,core,main,preload}/**` with elements
+   `contracts` (`src/contracts/**`), `core-kernel` (`src/core/kernel/**`), `core-api`
+   (`src/core/api/**`), `core-module` (`src/core/*`, capture `module`), `main`, `preload`.
+   Policies: `contracts` → `contracts`; `core-module` → own module, `core-kernel`, `contracts`, other
+   `core-module` only through its `index.ts` or `ports.ts` (`boundaries/entry-point`); `core-api` →
+   `core-*`, `contracts`; `main` → `main`, `contracts`; `preload` → `preload`, `contracts` (types).
+2. External imports: `src/contracts/**` may import only `zod` and `@orpc/contract`; `src/core/**`
+   may not import `electron`, `react`, or anything under `src/renderer` (`no-restricted-imports`).
+3. Renderer block: element `contracts` added (`src/contracts/**`, matched through the alias);
+   `domain` → `domain`, `contracts`; `services` → `services`, `mocks`, `domain`, `contracts`.
+   `@typescript-eslint/no-restricted-imports`: every `@koda/contracts` path is type-only
+   (`allowTypeImports: true`) except the Zod-free value-import list `@koda/contracts/meta`,
+   `errors`, `topics`, `version`, `desktop-ipc`, `legacy-settings`, `shortcuts` and `lib/fuzzy`;
+   plain ban on `zod`,
+   `@orpc/server` and `@koda/contracts/host-bridge`; `@orpc/*` is type-only except the
+   `@orpc/client` runtime under `services/transport/**`.
+4. `no-restricted-imports` in features keeps banning `@/mocks`. The mock Core is its own
+   `boundaries` element (`services/mock-core/**`) that only `services` may depend on, so app,
+   shared, feature and entry files, tests included, cannot import it. The rules are tested in
+   `test/lint/eslint-rules.test.ts`.
+5. ESLint cannot see transitive imports, so CI's bundle check (§10 criterion 1) greps the built
+   renderer assets for `ZodError` and the mock sentinel.
+
+### 5.13 Blobs on the PWA
+
+`koda-blob://`, `koda-artifact://` and `koda-frame://` do not exist in a browser (L24 §5.12,
+edge#23). Components never put a `koda-blob://` ref in `src` directly; they call `useBlobUrl(ref)`.
+
+- Desktop and web-mock: returns the ref unchanged (the protocol handler, or the mock's data URL).
+- PWA: parses `koda-blob://<blb_id>[?d=<derivative>]`, reads the bytes with L14's `blobs.read { blobId,
+derivative?, offset, length }` (R43) in chunks of at most 256 KiB, at most 2 blob reads in flight,
+  builds a `Blob` with the row's content type and returns `URL.createObjectURL(blob)`.
+- Object URLs live in an LRU keyed by `(blobId, derivative)` with a total of 64 MiB; eviction
+  calls `URL.revokeObjectURL`. A single blob larger than 64 MiB is not cached: images show their
+  placeholder, files are offered as a download that streams the chunks to a `Blob` once.
+- HTML artifacts and `mcp-app` blocks render on the PWA through one component, `SrcdocFrame`
+  (`src/renderer/src/components/frames/`), per L24 §5.12, L15 §5.13 and L14 §5.9:
+  1. The HTML bytes are read with `blobs.read` through the same chunked reader (for an HTML
+     artifact, the one self-contained document `artifacts.content { purpose: 'viewer' }` returns
+     to a device, `{ kind: 'page', blobId, omitted }` of L14 §5.9, with "Some files of this page
+     open only on your computer" shown when `omitted` is not empty; for an `mcp-app` block, the
+     block's stored resource blob); nothing is fetched from the relay or any other origin (R51). An `mcp-app` block renders
+     only while the setting `labs.mcpApps` is on (L15 §5.13); otherwise the text result and the
+     notice key `mcp.app_available_off` show.
+  2. `srcdoc` = a first element `<meta http-equiv="Content-Security-Policy" content="…">` whose
+     content is exactly L03's exported string (`frameCsp(domains)` for an `mcp-app` block, with the
+     domains the resource declared and the user allowed for that server; `ARTIFACT_CSP` for an
+     HTML artifact; L03 §5.10), then, for an `mcp-app` block, L15's WebRTC-removal bootstrap, then
+     the stored HTML unchanged. The renderer never builds or edits a policy text itself.
+  3. `sandbox="allow-scripts"` exactly: no `allow-same-origin`, `allow-top-navigation`,
+     `allow-popups`, `allow-forms`, `allow-modals` or `allow-downloads`, so the frame has an opaque
+     origin and reaches neither the PWA's storage, keys and IndexedDB nor its window.
+  4. The parent accepts `postMessage` only from that iframe's `contentWindow`, checks each
+     message (≤ 256 KiB) against L15's bridge message shapes (the Core validates the resulting
+     call again, §7) and answers others with JSON-RPC `-32601`; a
+     `tools/call` becomes `mcp.appToolCall` with a one-use `gestureToken` issued for a click or key
+     press inside the frame in the last 5 s (L15 §5.13); a link request goes through the PWA's link
+     confirmation. HTML artifacts get no bridge.
+  5. "Open on your computer" stays available on both; the Labs row states the residual (a browser
+     cannot cancel a frame's self-navigation, L24 §7).
+- The cache is in memory only and is cleared on sign-out, on `unpaired`, and on a `dataEpoch`
+  change.
+
+## 6. Failure and recovery
+
+| Failure                                         | User sees                                             | Recovery                                                                                                                                                 |
+| ----------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Core restarts (desktop)                         | "Reconnecting…" after 1 s                             | new port; hello; feed resume or resync (§5.5)                                                                                                            |
+| Core stays down (supervisor `failed`, L01 §4.1) | main's crash screen (L01)                             | user restarts or opens logs                                                                                                                              |
+| WebSocket drops (PWA, dev attach)               | banner after 1 s                                      | backoff reconnect; resume                                                                                                                                |
+| Feed position pruned                            | brief skeletons on refetched screens                  | resync refetch (§5.5 step 4)                                                                                                                             |
+| Data set replaced (wipe, restore, import)       | window reloads to `#/`                                | `instanceId` / `dataEpoch` check (§5.5)                                                                                                                  |
+| Computer asleep, Koda quit or offline (PWA)     | "Last seen <time>", read-only cache, actions disabled | reconnect with backoff when the computer is back (§4.1)                                                                                                  |
+| PWA shell older or newer than the Core          | one automatic reload                                  | new service worker activated before any call (§4.1)                                                                                                      |
+| Blob read fails or is out of scope (PWA)        | the image or file placeholder with Retry              | retry on click (§5.13)                                                                                                                                   |
+| Command fails                                   | value snaps back, toast with the error's message      | user retries; a sent command whose connection dropped stays pending (`unconfirmed`) until the link returns, then is resent once with the same key (§4.2) |
+| Edit conflict (`db.conflict`)                   | "Changed elsewhere" with Reload / Overwrite           | Reload refetches; Overwrite resends with the new `rev`                                                                                                   |
+| Query fails 4 times                             | the screen's error state with Retry                   | manual retry                                                                                                                                             |
+| Procedure not built yet (desktop)               | "Coming soon" empty state                             | ships in its milestone                                                                                                                                   |
+| Contract mismatch                               | blocking screen / "Update Koda on this device"        | update                                                                                                                                                   |
+| Sidebar v1 flag command fails                   | that conversation loses the flag (cosmetic)           | none; v2 is written anyway                                                                                                                               |
+| Mock Core throws (bug)                          | error state                                           | test failure in CI (`?fail` is the only intended failure)                                                                                                |
+
+## 7. Security
+
+- The renderer never receives secret values: secret fields arrive as `SecretRef` + hint and are
+  write-only (L03 §5.3); `runCommand` marks `sensitive` procedures (from `meta`) so their inputs
+  are never kept in pending patches, toasts or error details, and are sent without an
+  `idempotencyKey` and never resent automatically (§5.4 rule 1; the Core stores nothing for them,
+  L01 §5.10).
+- Port acceptance checks `event.source` and `event.origin` (§5.1 rule 3); a page that is not
+  `app://koda` never receives a Core port.
+- The mock Core cannot ship in desktop or PWA bundles (sentinel check); the dev-attach token is
+  served only by the Vite dev server, only to same-origin requests with a loopback `Host`, and
+  never placed in a URL; the Core checks `Origin` and allows one connection (L01 §5.13, core#45).
+- PWA object URLs are revoked on eviction and on sign-out; blob bytes are never written to the
+  service-worker cache or `localStorage` (§5.13).
+- Server- or model-supplied HTML runs on the PWA only inside an opaque-origin `srcdoc` frame with
+  `sandbox="allow-scripts"` and L03's exported CSP as its first element (§5.13); the residual is
+  L24 §7's (a frame can navigate itself and carry what it shows).
+- Zod and the oRPC contract runtime are excluded from renderer bundles (ESLint + bundle grep), so
+  the renderer cannot accidentally become a validator of record; the Core validates every input
+  (L01 §5.10).
+- `localStorage` holds only presentation data (§2.3); it is cleared by wipe and by PWA sign-out.
+
+## 8. Performance
+
+| Budget                             | Target                                              | Technique                                                    |
+| ---------------------------------- | --------------------------------------------------- | ------------------------------------------------------------ |
+| Boot to first paint with Core data | one RPC after Core ready; total per L27 B3          | `system.boot` bundle, `koda.boot` before mount, seeded cache |
+| Feed item → refetch issued         | ≤ 50 ms debounce + request                          | per-key coalescing                                           |
+| Concurrent refetches on resync     | ≤ 6                                                 | priority by recent use                                       |
+| Token delta → paint                | ≤ 1 frame                                           | per-message slice, rAF batching                              |
+| Optimistic patch visible           | same frame as the action                            | synchronous cache patch before the call                      |
+| Cache memory                       | ≤ 500 entries, released entries dropped after 5 min | LRU + GC                                                     |
+| Mock Core reply (latency 0)        | ≤ 5 ms p95 for list queries over the default seed   | in-memory tables, structured clone                           |
+
+## 9. UI mapping
+
+| UI                                                     | Source / change                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Every screen using `useResource(() => services.x.y())` | unchanged until its row in §5.9 migrates; then `useQuery('x.y', input)`                                                                                                                                                                                                                                                                                                             |
+| Shell                                                  | new "Reconnecting…" banner (`common.core_reconnecting`); "Coming soon" empty state (`common.coming_soon`) for unavailable procedures                                                                                                                                                                                                                                                |
+| PWA                                                    | "Last seen <time>" banner (`common.core_last_seen`), disabled actions while unreachable, lock screen in `locked`, unpaired screen; images and attachments through `useBlobUrl`                                                                                                                                                                                                      |
+| Agent editor, task detail, automation editor           | "Changed elsewhere" notice (`common.changed_elsewhere`) with Reload / Overwrite                                                                                                                                                                                                                                                                                                     |
+| Settings rows                                          | saved tick and rollback per L26 §4.2                                                                                                                                                                                                                                                                                                                                                |
+| Sidebar                                                | rows from `agents.list`, `conversations.list`, `code.listRepos`; layout from `koda.sidebar` v2                                                                                                                                                                                                                                                                                      |
+| Chat transcript                                        | paged `messages.list` + `sessions.events` slices (L06, L27)                                                                                                                                                                                                                                                                                                                         |
+| `src/renderer/src/app/activity/*`                      | removed at M3; simulator lives in `services/mock-core/simulator/`                                                                                                                                                                                                                                                                                                                   |
+| `features/chat/lib/canned-replies.ts`                  | moves to `services/mock-core/simulator/replies.ts` at M3                                                                                                                                                                                                                                                                                                                            |
+| View types                                             | additions requested by owners, applied in `src/contracts/views` with their milestone: `Agent` (L10 §11), `MemoryEntry` (L11), `Skill` (L12), `KnowledgeItem` (L13), `MessageAttachment.url`, `ArtifactContent` image `src`, `Artifact.currentVersion` (L14), `FormField.kind: 'secret'`, `koda-blob://` sources (L08), `User.avatarUrl`, `Shortcut.context/scope`, `labelKey` (L26) |
+
+## 10. Acceptance criteria
+
+Every criterion runs on `linux-ci` (Vitest `web`/`node` projects or the web e2e) unless tagged
+otherwise (core#42).
+
+1. The desktop renderer bundle (from M1) and the PWA bundle (from M10) contain no
+   `KODA_MOCK_CORE_SENTINEL` and no `ZodError`; the web bundle contains the sentinel and no
+   `ZodError`. A desktop build loaded without the preload stays in `reconnecting` and issues no
+   query to a mock (settings#2).
+2. The contract suite (`test/contract/*.contract.ts`) passes against the mock Core wrapped in the
+   validating client and against a real Core: same output shapes, error codes and feed topics for
+   every procedure in `mock-core/implemented.ts` (L28 §5.4); a procedure outside that list is
+   absent from the mock's `capabilities`, and a web e2e call to it fails the coverage check.
+3. With the web target and no parameters, the transport is `mock`; with `?core=ws://x` the
+   transport is still `mock` (only `?core=attach` selects `ws`); the desktop target ignores `?core`.
+4. A port message from an origin other than `app://koda`, or with `event.source !== window`, is
+   ignored; a port with a lower `coreEpoch` than the current one is closed.
+5. Closing the current port rejects in-flight calls with `core.unavailable`, and a call issued
+   while no port is open resolves after a new port arrives (DynamicLink).
+6. Two components calling `useQuery('agents.get', { id })` produce one request; unmounting both and
+   remounting within 5 min shows cached data and refetches if stale.
+7. A feed item `{ topic: 'agents', entityId: 'agt_1', op: 'upsert' }` refetches mounted
+   `agents.list` and `agents.get({ id: 'agt_1' })` once within 100 ms, and not `agents.get` of
+   another id.
+8. A command returning `changeSeq = 10` for `agt_1` causes feed items with `seq ≤ 10` for `agt_1`
+   to be ignored and an item with `seq = 11` to refetch.
+9. `runCommand` with a failing command restores the exact previous cache value and shows one toast
+   with the translated `error.message.key`; a `rpc.invalid_input` error shows no toast.
+10. A retryable command interrupted by a port close is resent once after reconnect with the same
+    `idempotencyKey`, and the Core applies it once. A command whose port closes after it was sent,
+    with the reconnect taking 8 s, shows no failure toast, is resent once with the same
+    `idempotencyKey` after hello and ends `confirmed` with the Core having applied it once (desktop
+    and PWA; settings#1). The same holds when the Core restarted after committing the command: the
+    resend returns the earlier boot's stored result (L01 §5.10) and nothing is applied twice.
+11. Two commands on the same entity run in call order; the second starts only after the first is
+    confirmed or rolled back.
+12. After a simulated Core restart with the feed position still held, no query is refetched except
+    those with matching feed items; with the position pruned (`resync`), every mounted query is
+    refetched with at most 6 in flight.
+13. A `hello` with a different `instanceId`, or the same `instanceId` and a different `dataEpoch`,
+    clears the cache, discards pending commands without resending them, and navigates to `#/`.
+14. The "Reconnecting…" banner is not shown for a reconnect that completes in < 1 s and is shown
+    for one that takes 1.5 s (`?fail=core` in the web e2e).
+15. On the desktop target and on the mock, a query whose procedure is absent from `capabilities`
+    renders the "Coming soon" state and issues no request.
+16. Renderer path (web build, mock transport): with `koda.preferences` and `koda.settings` present,
+    the first load after boot makes exactly
+    one `settings.importLegacy` call carrying both and no other `settings.*` command, then deletes
+    both keys (R65); with neither present it makes no call.
+17. `koda.sidebar` v1 with a pinned, a muted, an archived and a read-overridden conversation
+    produces the matching four commands once and a v2 value without those flags.
+18. With `?live=off`, the mock Core emits no `agents.live` change for 10 s of fake time; with
+    `?live=on`, it emits at least one.
+19. In the mock Core, `sessions.send` produces `run.started`, at least one text delta, a block
+    snapshot and `run.completed`, and `chat-store` ends with the reply text and `phase = 'idle'`.
+20. The `useResource(` call-site count never exceeds the recorded baseline (ratchet test).
+21. ESLint fails on: a renderer value import from `@koda/contracts/rpc`; any renderer import of
+    `zod`; an `electron` import under `src/core`; a core module importing another module's
+    internal file; a `src/contracts` file importing outside `src/contracts` except `zod` and
+    `@orpc/contract`.
+22. `pnpm typecheck` checks `tsconfig.core.json` (a deliberate `exactOptionalPropertyTypes`
+    violation in a fixture under `src/core` fails it).
+23. `pnpm test` runs both Vitest projects; a `src/core` test runs in the `node` environment
+    (`typeof window === 'undefined'`), a renderer test in `jsdom`.
+24. `Object.keys(meta)` equals the procedure paths of the oRPC contract.
+25. The matcher, fed `{ topic: 'memory', entityId: 'agent:agt_1' }`, marks stale an entry with
+    topic `memory:agent:agt_1` and the collection entry `memory`, and not `memory:agent:agt_2` or
+    `memory:workspace`; `{ topic: 'terminals', entityId: 'trm_1' }` matches `terminal:trm_1`; every
+    `meta[path].topics` output in the contract parses with `@koda/contracts/topics`.
+26. The `kodaAttach` plugin answers `/__koda/attach` with 403 when `Sec-Fetch-Site` is `cross-site`
+    or missing, or when `Host` is not loopback, and with the token read from `dev-attach.token`
+    otherwise.
+27. PWA (`useBlobUrl` with a fake `blobs.read`): a 600 KiB image is read in 3 chunks of ≤ 256 KiB
+    and yields one object URL; loading images totalling 70 MiB evicts the least recently used and
+    revokes its URL; sign-out revokes all.
+28. PWA with the connection `reconnecting`: `runCommand` rejects at once with `core.unavailable`,
+    applies no patch and queues nothing; the "Last seen" banner shows `lastSeenAt`.
+29. PWA whose shell `buildId` differs from the handshake's `coreBuildId` activates the waiting
+    service worker and reloads before issuing any call (shared with L24 criterion 26).
+30. A call failing `remote.verification_required` moves the connection to `locked`; a successful
+    `remote.verify` returns it to `ready` without a reload.
+31. `settings.importLegacy` with `koda.preferences` holding `theme: 'light'` and `koda.settings`
+    holding `branchPrefix: 'feat/'`, `badge: true` (the old default) and
+    `permissionMode: 'full-access'` applies `theme` and `git.branchPrefix`, skips `badge` as
+    `default`, returns `permissionMode` as `review` without changing it, and writes
+    `settings.legacyImportedAt`; a second call applies nothing and returns `alreadyImported`; the
+    renderer deletes both keys after either answer; a field of the wrong type is `invalid` and
+    the rest still apply; `telemetry: true` is never applied; `worktreePath: '~/wt'` is returned
+    as `review` and not applied; `launchAtLogin: true` is skipped with reason `default`
+    (settings#6).
+32. `[linux-ci]` Electron, fixture `userData` (core4#14): a `userData` whose `Local Storage`
+    leveldb holds the `file://` origin's `koda.preferences` (`theme: 'light'`) and `koda.settings`
+    (`permissionMode: 'full-access'`) yields, after the first boot of the logic build with no
+    renderer involvement, `theme` applied and `permissionMode` in the review card; the leveldb is
+    unchanged and a second boot imports nothing; `settings.all` called by `local-desktop` returns
+    `theme: 'light'` in `device` (settings#7).
+33. PWA `SrcdocFrame` (jsdom, fake `blobs.read`): for an HTML artifact and for an `mcp-app` block
+    the iframe's `sandbox` is exactly `allow-scripts`, the first element of `srcdoc` is a CSP meta
+    whose content equals `ARTIFACT_CSP` and `frameCsp(domains)` respectively (imported from
+    `src/contracts/security/frame-csp.ts`); a `postMessage` from another window is ignored; a
+    `tools/call` without a gesture in the last 5 s is not sent; with `labs.mcpApps` off the block
+    shows the notice and no blob is read.
+34. Stalled window (core6#3), on the mock and on a real Core over `MessagePort` and WebSocket: the
+    client sends `streams.ack` within 250 ms or 100 applied frames and on each heartbeat; with
+    `sessions.events` subscribed and the store's apply step blocked (no ack), the Core sends no more
+    than 2 000 items or 1 MiB past the last acknowledged cursor, then `lagged`; after unblocking,
+    the client re-subscribes from `resumeAfter` within 100 ms and the message text is complete.
+35. Sensitive commands (storage#1): `runCommand` for `vault.unlock` and `secrets.set` sends no
+    `idempotencyKey`; when the port closes after sending and a new port arrives, it is not resent,
+    the entry is rolled back and refetched and one toast shows; a non-sensitive command in the same
+    window is resent once.
+36. An `unconfirmed` command followed by a `hello` with a different `dataEpoch` ends `rolled-back`
+    without a toast and the window reloads to `#/`; a restore or an import changes `dataEpoch` and
+    not `instanceId`, and both trigger the reload (storage#14).
+37. The 33rd command queued on one entity rejects locally with `rpc.rate_limited`, a code listed
+    in §3 (settings#16).
+
+## 11. Open contract additions
+
+Applied in the closing pass: L24 §11 (PWA renderers for HTML artifacts and `mcp-app` blocks,
+§5.13). The requests this document made of L28 (contract suite on `mock-core/implemented.ts`, the
+validating wrapper, bundle checks, ratchet baseline), L29 (renderer bundle checks, `out/main/core.js`,
+`scripts/dev-core.mjs`, `.koda-dev-data/`) and L26 (`settings.importLegacy`,
+`settings.legacyImportedAt`) are satisfied there and were removed. Open:
+
+- Round 6, answered: L01 §3.6 lists the bridge call `legacy.readUiSettings`; L29 §5.2 lists the
+  read-only leveldb reader as a production dependency of main (coordinator: `package.json`); §5.13
+  reads L14 §5.9's device page document.
+- Round 8 (final fix round): settings#1 (`unconfirmed` state, §4.1, §4.2, §5.5, §6, §10 #10),
+  settings#2 (`__KODA_TARGET__` from M1, §5.1, §5.12, §10 #1), settings#6/#7 (§5.10.1, §10 #31,
+  #32), settings#11 (§5.12), settings#13 (§5.2), settings#16 (§3, §5.3, §5.9), core6#3 (§5.7
+  acknowledgement, §10 #34), storage#1 (§5.4 rule 1, §10 #35), storage#14 (§4.1, §10 #36),
+  code-remote#6 (§4.1 `locked` row follows L24 §5.9's per-device `verifiedUntil`). Requests: L01
+  §3.3 `streams.ack` (applied there); L28 §5.1 names the `attach` e2e fixture value; L26 §10 #22
+  drops `launchAtLogin` from the `review` list (settings#6, owned by L26).
+- **Standing rule** (every owner document whose procedure has a `topics` function): list it in
+  `meta.ts` so cache invalidation works; a query without topics is refreshed only on resync.
+
+### Contracts (coordinator, at the owning milestone)
+
+- Root `AGENTS.md`: `pnpm test:contract` and `pnpm dev:core` are new commands (M1).
+- The frozen UI-phase defaults in `src/contracts/legacy-settings.ts` (M1).
+- `src/contracts/security/frame-csp.ts` (L03 §5.10), imported by `SrcdocFrame` (M4; PWA at M10).
+- Dev/test-only inputs of the dev-attach Vite plugin: `KODA_ATTACH_PORT` (default 7317) and
+  `KODA_DATA_DIR` (§5.1 rule 2), set per Playwright worker by L28 §5.1's real-Core web suite.

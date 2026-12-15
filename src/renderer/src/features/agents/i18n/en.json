@@ -9,15 +9,6 @@
     "go": "Go to agents",
     "new": "New agent",
     "templates": "Browse agent templates",
-    "configure": {
-      "nova": "Configure Nova",
-      "rune": "Configure Rune",
-      "echo": "Configure Echo",
-      "juno": "Configure Juno",
-      "pixel": "Configure Pixel",
-      "sage": "Configure Sage",
-      "bolt": "Configure Bolt"
-    },
     "skills": "Open skills",
     "newSkill": "New skill"
   },
@@ -160,7 +151,12 @@
     "saveTemplate": "Save as template",
     "pausedToast": "{{name}} is paused",
     "resumed": "{{name}} is back to work",
-    "preview": "Live preview"
+    "preview": "Live preview",
+    "changedElsewhere": "Changed elsewhere",
+    "changedElsewhereHint": "Someone else saved this agent while you were editing.",
+    "reload": "Reload",
+    "overwrite": "Overwrite",
+    "saveFailed": "Couldn't save {{name}}"
   },
   "sections": {
     "overview": "Overview",
@@ -311,6 +307,15 @@
       },
       "max": {
         "description": "Explores alternatives before committing. For hard problems where quality beats speed."
+      },
+      "none": {
+        "description": "Answers without a reasoning phase. Fastest and cheapest."
+      },
+      "minimal": {
+        "description": "Barely deliberates. For trivial, well-defined steps."
+      },
+      "xhigh": {
+        "description": "Reasons at length and checks its work twice. Slow and token-hungry."
       }
     },
     "fallback": "Fallback model",

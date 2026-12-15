@@ -1,0 +1,155 @@
+import { spawn as spawnChild, type ChildProcess } from 'node:child_process';
+import { KodaError, type Clock, type IdGenerator, type Logger } from '../kernel';
+import type { GroupKiller } from './kill-tree';
+import type {
+  ChildEnvPolicy,
+  Confiner,
+  ProcInfo,
+  ProcessSpawner,
+  SpawnRequest,
+  SpawnedProcess,
+} from './ports';
+import { commandHash, type ProcessRows } from './rows';
+
+/**
+ * `ProcessSpawner` (L06 §2.6, L09 §5.10, breakdown §4.1 rules 1 and 5): the only way the Core
+ * starts a child. Every child gets exactly the environment it is handed (never the Core's own),
+ * whose names must pass the L03 §5.5 allow-list; POSIX children lead their own process group so a
+ * stop reaches grandchildren; sandboxed requests are confined first and refused when they cannot
+ * be (fail closed, R109); each child gets a `processes` row until it exits.
+ */
+
+export interface SpawnerDeps {
+  rows: ProcessRows;
+  clock: Clock;
+  ids: IdGenerator;
+  logger: Logger;
+  bootId: string;
+  platform: NodeJS.Platform;
+  procInfo: ProcInfo;
+  killer: GroupKiller;
+  envPolicy: ChildEnvPolicy;
+  /** P's sandbox; absent = every sandboxed request is refused. */
+  confiner: Confiner | null;
+}
+
+const DEFAULT_GRACE_MS = 3_000;
+
+export function createProcessSpawner(deps: SpawnerDeps): ProcessSpawner {
+  return {
+    async spawn(request) {
+      checkEnv(request.env, deps.envPolicy);
+      const launch = await confineIfAsked(request, deps.confiner);
+      const child = await start(launch, request, deps.platform);
+      const pid = child.pid;
+      if (pid === undefined) {
+        launch.release();
+        throw new KodaError('core.internal', { detail: 'child has no pid' });
+      }
+      const posix = deps.platform !== 'win32';
+      const pgid = posix ? pid : null;
+      const processId = deps.ids.next('prc');
+      deps.rows.insert({
+        id: processId,
+        owner: request.owner,
+        runId: request.runId,
+        stepId: request.stepId,
+        pid,
+        pgid,
+        procStartTime: deps.procInfo.startTime(pid),
+        commandHash: commandHash(request.command, request.args),
+        bootId: deps.bootId,
+        startedAt: deps.clock.now(),
+      });
+      const exited = new Promise<{ exitCode: number | null; signal: string | null }>((resolve) => {
+        child.once('close', (code, signal) => {
+          launch.release();
+          deps.rows.end(processId, code, deps.clock.now());
+          resolve({ exitCode: code, signal });
+        });
+      });
+      const target = pgid ?? pid;
+      const spawned: SpawnedProcess = {
+        processId,
+        pid,
+        exited,
+        stdin: child.stdin,
+        stdout: child.stdout,
+        stderr: child.stderr,
+        kill(signal = 'SIGTERM') {
+          deps.killer.signal(target, signal);
+        },
+        stop(graceMs = DEFAULT_GRACE_MS) {
+          return deps.killer.stop(target, graceMs);
+        },
+      };
+      deps.logger.debug('process.spawned', { processId, owner: request.owner, pid });
+      return spawned;
+    },
+  };
+}
+
+function checkEnv(env: Readonly<Record<string, string>>, policy: ChildEnvPolicy): void {
+  for (const name of Object.keys(env)) {
+    if (!policy.isAllowedName(name)) {
+      // A caller bug, never user input: the env must come from secrets' `buildChildEnv`.
+      throw new KodaError('core.internal', { detail: `child env name not allow-listed: ${name}` });
+    }
+  }
+}
+
+interface Launch {
+  command: string;
+  args: readonly string[];
+  env: Readonly<Record<string, string>>;
+  release(): void;
+}
+
+async function confineIfAsked(request: SpawnRequest, confiner: Confiner | null): Promise<Launch> {
+  if (!request.sandboxed) {
+    return { command: request.command, args: request.args, env: request.env, release: () => {} };
+  }
+  if (!request.profile || !confiner) {
+    throw new KodaError('guardrail.denied', { params: { reason: 'sandbox_unavailable' } });
+  }
+  return confiner.confine({
+    command: request.command,
+    args: request.args,
+    cwd: request.cwd,
+    env: request.env,
+    profile: request.profile,
+  });
+}
+
+function start(
+  launch: Launch,
+  request: SpawnRequest,
+  platform: NodeJS.Platform,
+): Promise<ChildProcess> {
+  return new Promise((resolve, reject) => {
+    const child = spawnChild(launch.command, [...launch.args], {
+      cwd: request.cwd,
+      // Built from nothing: the Core's own variables never reach a child (L03 §5.5).
+      env: { ...launch.env },
+      detached: platform !== 'win32',
+      windowsHide: true,
+      shell: false,
+      stdio: [request.stdin ?? 'pipe', 'pipe', 'pipe'],
+    });
+    let started = false;
+    child.once('spawn', () => {
+      started = true;
+      resolve(child);
+    });
+    // Stays registered: a later error (a failed signal, a pipe) must not crash the Core.
+    child.on('error', (error) => {
+      if (started) return;
+      launch.release();
+      reject(
+        new KodaError('tool.unavailable', {
+          detail: `spawn failed: ${(error as NodeJS.ErrnoException).code ?? 'unknown'}`,
+        }),
+      );
+    });
+  });
+}

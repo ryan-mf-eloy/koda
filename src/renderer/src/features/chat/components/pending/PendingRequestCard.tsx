@@ -5,16 +5,23 @@ import { useTranslation } from 'react-i18next';
 import { AgentAvatar } from '@/design-system/mascots';
 import { fadeUp, useVariants } from '@/design-system/motion';
 import { Button, IconButton } from '@/design-system/primitives';
-import type { Message } from '@/domain';
+import { useAnswerEntries } from '@/shared/lib/deferred-answers';
 import { useReducedMotion } from '@/shared/preferences';
-import { pendingRequests, type PendingBlock } from '../model';
-import { revealMessage } from '../model';
-import { useChatStore } from '../model';
+import { formatDuration } from '@/shared/lib/format';
+import { useNow } from '@/shared/live';
+import {
+  answerDecision,
+  canAnswer,
+  canUndo,
+  deferDecision,
+  pendingAnnouncement,
+  revealMessage,
+  submitForm,
+} from '../model';
 import { DecisionBlock, FormBlock } from '../blocks';
 import { useChat } from '../chat-context';
 import { composerInputId } from '../composer/Composer';
-
-const EMPTY: Message[] = [];
+import { usePendingRequests } from './use-pending-requests';
 
 export interface PendingRequestCardProps {
   ref?: Ref<HTMLDivElement>;
@@ -29,20 +36,24 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
   const { conversation, agentById } = useChat();
   const reduced = useReducedMotion();
   const variants = useVariants(fadeUp);
-  const messages = useChatStore((state) => state.chats[conversation.id]?.messages ?? EMPTY);
-  const pending = useMemo(() => pendingRequests(messages), [messages]);
+  const all = usePendingRequests();
+  // An answer on its way (sent or sending) leaves the card; one still inside the undo window stays,
+  // answered, with its Undo, until it goes to the Core.
+  const answers = useAnswerEntries();
+  const pending = useMemo(
+    () => all.filter((item) => (answers[item.block.id]?.phase ?? 'held') === 'held'),
+    [all, answers],
+  );
   const [cursor, setCursor] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
   const index = Math.min(cursor, Math.max(0, pending.length - 1));
   const current = pending[index];
   const local = useRef<HTMLDivElement | null>(null);
 
-  const answer = (next: PendingBlock) => {
-    if (!current) return;
-    useChatStore
-      .getState()
-      .updateBlock(conversation.id, current.messageId, current.blockIndex, next);
-  };
+  const decide = (optionId: string) =>
+    current ? answerDecision(current.block.id, optionId) : Promise.resolve(false);
+  const submit = (values: Parameters<typeof submitForm>[1]) =>
+    current ? submitForm(current.block.id, values) : Promise.resolve(false);
 
   useEffect(() => {
     const element = local.current;
@@ -60,7 +71,8 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
         digit <= block.options.length
       ) {
         event.preventDefault();
-        answer({ ...block, resolvedOptionId: block.options[digit - 1]?.id });
+        const option = block.options[digit - 1];
+        if (option && !answers[block.id]) deferDecision(block.id, option.id);
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         setCursor(
@@ -88,7 +100,8 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
     else if (ref) ref.current = node;
   };
 
-  const expanded = open === current.key;
+  // A held answer opens the card so its Undo is in reach.
+  const expanded = open === current.key || answers[current.block.id]?.phase === 'held';
   const answerLabel =
     current.block.type === 'form'
       ? t('pending.fillIn', { count: current.block.fields.length })
@@ -102,6 +115,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
       initial="hidden"
       animate="visible"
       exit="exit"
+      role="region"
       aria-label={label}
       className="flex flex-col rounded-xl border border-warning-line bg-surface shadow-md outline-none focus-visible:ring-3 focus-visible:ring-hover"
     >
@@ -113,6 +127,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
           <span className="truncate text-sm font-medium text-fg">{current.block.title}</span>
           <span className="truncate text-xs text-fg-muted">
             {label}
+            {current.approval ? <Expiry expiresAt={current.approval.expiresAt} /> : null}
             {pending.length > 1 ? (
               <span className="tabular">
                 {' · '}
@@ -142,7 +157,8 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
         <IconButton
           label={t('pending.show')}
           size="sm"
-          onClick={() => revealMessage(current.messageId, reduced)}
+          disabled={!current.messageId}
+          onClick={() => current.messageId && revealMessage(current.messageId, reduced)}
         >
           <LocateFixed strokeWidth={1.75} />
         </IconButton>
@@ -155,15 +171,70 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
           {expanded ? t('pending.hide') : answerLabel}
         </Button>
       </div>
+      <PendingAnnouncer
+        expiresAt={current.approval?.expiresAt ?? null}
+        held={answers[current.block.id]?.phase === 'held'}
+      />
       {expanded ? (
         <div key={current.key} className="max-h-[40vh] overflow-y-auto px-1.5 pb-1.5">
           {current.block.type === 'decision' ? (
-            <DecisionBlock block={current.block} onChange={answer} compact />
+            <DecisionBlock
+              block={current.block}
+              onAnswer={decide}
+              expiresAt={() => current.approval?.expiresAt}
+              compact
+            />
           ) : (
-            <FormBlock block={current.block} onChange={answer} compact />
+            <FormBlock
+              block={current.block}
+              onSubmit={submit}
+              undoable={canUndo(current.block.id)}
+              unavailable={!canAnswer(current.block.id)}
+              compact
+            />
           )}
         </div>
       ) : null}
     </motion.div>
+  );
+}
+
+/**
+ * What a screen reader hears (polite, never every tick): that the answer is held and can be undone,
+ * and the expiry at its thresholds.
+ */
+function PendingAnnouncer({ expiresAt, held }: { expiresAt: string | null; held: boolean }) {
+  const { t } = useTranslation('chat');
+  const now = useNow(expiresAt ? 5_000 : 60_000);
+  const secondsLeft = expiresAt ? Math.round((Date.parse(expiresAt) - now) / 1_000) : null;
+  const line = pendingAnnouncement({ held, secondsLeft });
+  return (
+    <p aria-live="polite" aria-atomic className="sr-only">
+      {line ? t(`pending.announce.${line}`) : ''}
+    </p>
+  );
+}
+
+/** "· Expires in 23h" for an approval that expires (L09 §5.8 item 6). */
+function Expiry({ expiresAt }: { expiresAt: string | null }) {
+  const slow = useNow(30_000);
+  if (!expiresAt) return null;
+  // Close to the end the count moves by the second; far from it, by the half minute.
+  return Date.parse(expiresAt) - slow < 5 * 60_000 ? (
+    <Countdown expiresAt={expiresAt} interval={1_000} />
+  ) : (
+    <Countdown expiresAt={expiresAt} interval={30_000} />
+  );
+}
+
+function Countdown({ expiresAt, interval }: { expiresAt: string; interval: number }) {
+  const { t } = useTranslation('chat');
+  const now = useNow(interval);
+  const left = Math.max(0, Math.round((Date.parse(expiresAt) - now) / 1_000));
+  return (
+    <span className="tabular">
+      {' · '}
+      {left === 0 ? t('pending.expired') : t('pending.expires', { time: formatDuration(left) })}
+    </span>
   );
 }

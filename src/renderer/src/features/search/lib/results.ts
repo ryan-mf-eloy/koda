@@ -3,7 +3,7 @@ import type { NavigateFunction } from 'react-router';
 import type { AvatarAgent } from '@/design-system/mascots';
 import type { AgentStatus } from '@/design-system/primitives';
 import type { ProviderBrand } from '@/domain';
-import { fuzzyMatch, wordPrefixMatch, type MatchRange } from './fuzzy';
+import { fuzzyMatch, wordPrefixMatch, type MatchRange } from '@/services';
 import { GROUPS, scopeGroup, type GroupId, type Scope } from './scope';
 
 export type Leading =

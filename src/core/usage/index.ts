@@ -1,0 +1,17 @@
+/** The usage ledger's write path (L21 §2.1–§2.3, §5.1–§5.3, §5.6, §5.8), M2. */
+export { createUsageLedger, type UsageDeps } from './recorder';
+export {
+  computeCost,
+  promptTokens,
+  resolveCost,
+  selectTier,
+  type ComputedCost,
+  type CostInput,
+  type RowCost,
+  type TokenCounts,
+  type ToolFees,
+} from './cost';
+export type * from './ports';
+/** M3 (package L): `spend` for L09's budgets and `usage.today` (L21 §5.4, §5.9.9). */
+export { createSpend, type Spend, type SpendQuery, type SpendTotals } from './spend';
+export { createToday, type TodaySource } from './today';

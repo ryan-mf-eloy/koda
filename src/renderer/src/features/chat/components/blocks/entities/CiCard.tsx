@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AgentAvatar } from '@/design-system/mascots';
 import { Button, toast } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { services, useAgentView, useResource } from '@/services';
 import { useTimeouts } from '@/shared/hooks/use-timeouts';
 import { formatDuration } from '@/shared/lib/format';
 import { BlockCard } from '../BlockCard';
@@ -24,7 +24,7 @@ export function CiCard({ repoId, pipelineId }: CiCardProps) {
   const navigate = useNavigate();
   const [fix, setFix] = useState<'idle' | 'asking' | 'asked'>('idle');
   const { later } = useTimeouts();
-  const bolt = useResource(() => services.agents.get('bolt'), []).data;
+  const bolt = useAgentView('bolt').data;
   const resource = useResource(
     () => services.code.pipeline(repoId, pipelineId),
     [repoId, pipelineId],

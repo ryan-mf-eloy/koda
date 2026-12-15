@@ -10,6 +10,8 @@ export interface PriceProps {
 /** "$3 / $15" per million tokens, or "Free" for local models. */
 export function Price({ model, className }: PriceProps) {
   const { t, i18n } = useTranslation('providers');
+  if (model.inputPricePerMTok === null || model.outputPricePerMTok === null)
+    return <span className={className ?? 'text-fg-muted'}>{t('price_unknown')}</span>;
   const input = formatPrice(model.inputPricePerMTok, i18n.language);
   const output = formatPrice(model.outputPricePerMTok, i18n.language);
   if (!input && !output) return <span className={className ?? 'text-fg-muted'}>{t('free')}</span>;

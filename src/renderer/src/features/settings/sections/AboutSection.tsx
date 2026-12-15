@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Mascot } from '@/design-system/mascots';
 import { Button, Skeleton } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { services, useCoreInfo, useResource } from '@/services';
 import { useSettingsSearch } from '../lib/search-context';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
@@ -17,6 +17,7 @@ export function AboutSection() {
   const { t } = useTranslation('settings');
   const search = useSettingsSearch();
   const status = useResource(() => services.session.status(), []);
+  const core = useCoreInfo();
   const [update, setUpdate] = useState<UpdateState>('idle');
 
   useEffect(() => {
@@ -38,7 +39,19 @@ export function AboutSection() {
             <h3 className="text-2xl font-semibold tracking-tight text-fg">Koda</h3>
             <p className="text-sm text-fg-muted">{t('common:app.tagline')}</p>
           </div>
-          {status.status === 'ready' ? (
+          {core.status === 'ready' ? (
+            <span
+              data-testid="core-info"
+              className="rounded-full border border-line px-2.5 py-0.5 font-mono text-xs text-fg-secondary"
+            >
+              {t('about.coreVersion', {
+                version: core.info.coreVersion,
+                contract: core.info.contractVersion,
+              })}
+            </span>
+          ) : core.status === 'error' ? (
+            <span className="font-mono text-xs text-fg-muted">{t('about.coreUnavailable')}</span>
+          ) : core.status === 'unavailable' && status.status === 'ready' ? (
             <span className="rounded-full border border-line px-2.5 py-0.5 font-mono text-xs text-fg-secondary">
               {t('about.version', { version: status.data.version })}
             </span>

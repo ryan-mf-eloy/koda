@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Agent } from '@/domain';
+import type { AgentView } from '@/services';
 import { useSkillsStore, type SkillEditorTarget } from '../store/skills-store';
 import { SkillEditorPanel } from './SkillEditorPanel';
 import type { DisableForAgent } from './use-skill-actions';
 
 export interface SkillEditorDrawerProps {
-  agents: Agent[];
+  agents: AgentView[];
   /** How "copy to an agent" switches the library version off for that agent. */
   disableFor?: DisableForAgent;
 }

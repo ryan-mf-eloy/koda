@@ -1,6 +1,13 @@
 import { useEffect, useMemo } from 'react';
 import type { Agent, Conversation, Host, InboxItem, Repo, Task } from '@/domain';
-import { services, useResource } from '@/services';
+import {
+  defaultSidebarLayout,
+  services,
+  useAgentViews,
+  useConversationViews,
+  useResource,
+} from '@/services';
+import type { Placement } from '../lib/sidebar-model';
 import { useSidebarStore } from '../lib/sidebar-store';
 
 export interface SidebarData {
@@ -16,26 +23,44 @@ export interface SidebarData {
 const byId = <T extends { id: string }>(items: T[] | undefined) =>
   new Map((items ?? []).map((item) => [item.id, item]));
 
-/** Everything the sidebar renders, plus seeding the user-owned section layout. */
+/** Where a row goes when the user has not placed it (coding sessions live under their repo). */
+function placements(conversations: Conversation[], repos: Repo[]): Placement[] {
+  const rows: Placement[] = [];
+  for (const conversation of conversations) {
+    if (conversation.kind === 'session') continue;
+    rows.push({
+      ref: { kind: 'conversation', conversationId: conversation.id },
+      home: conversation.kind === 'dm' ? 'agents' : 'channels',
+    });
+  }
+  for (const repo of repos) rows.push({ ref: { kind: 'repo', repoId: repo.id }, home: 'projects' });
+  return rows;
+}
+
+/**
+ * Everything the sidebar renders. The layout is the device's (`koda.sidebar`, seeded from the
+ * renderer's default); the rows come from `agents.list` and `conversations.list` (L30 §5.10).
+ * Repos, hosts, inbox and tasks stay on the legacy reads until their milestones; a target that has
+ * none (`legacy-unavailable`) shows the sidebar without them.
+ */
 export function useSidebarData(): SidebarData {
-  const sections = useResource(() => services.sidebar.sections(), []);
-  const agents = useResource(() => services.agents.list(), []);
-  const conversations = useResource(() => services.chat.conversations(), []);
+  const agents = useAgentViews();
+  const conversations = useConversationViews();
   const repos = useResource(() => services.code.repos(), []);
   const hosts = useResource(() => services.code.hosts(), []);
   const inbox = useResource(() => services.inbox.list(), []);
   const tasks = useResource(() => services.tasks.list(), []);
   const seed = useSidebarStore((state) => state.seed);
+  const place = useSidebarStore((state) => state.place);
 
-  useEffect(() => {
-    if (sections.status === 'ready') seed(sections.data);
-  }, [sections, seed]);
+  useEffect(() => seed(defaultSidebarLayout()), [seed]);
 
   const ready =
-    sections.status === 'ready' &&
-    agents.status === 'ready' &&
-    conversations.status === 'ready' &&
-    repos.status === 'ready';
+    agents.status === 'ready' && conversations.status === 'ready' && repos.status !== 'loading';
+
+  useEffect(() => {
+    if (ready) place(placements(conversations.data ?? [], repos.data ?? []));
+  }, [ready, conversations.data, repos.data, place]);
 
   return useMemo(
     () => ({

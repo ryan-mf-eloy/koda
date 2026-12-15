@@ -29,6 +29,10 @@ const model = (id: string, name: string): Model => ({
   capabilities: [],
   enabled: true,
   tier: 'balanced',
+  efforts: [],
+  available: true,
+  profileSource: 'catalogue',
+  kind: 'chat',
 });
 
 const providers: Provider[] = [
@@ -40,6 +44,12 @@ const providers: Provider[] = [
     status: 'connected',
     auth: 'api-key',
     usage: [],
+    credentials: [],
+    usageState: 'not-applicable',
+    enabled: true,
+    removable: false,
+    maxInFlight: 4,
+    maxConcurrentRuns: 4,
     models: [model('claude-sonnet', 'Sonnet'), model('claude-opus', 'Opus')],
   },
 ];
@@ -52,7 +62,6 @@ const context: ChatContextValue = {
   commands: [],
   providers,
   files: [],
-  replyTo: () => ({ agentId: 'nova', text: '' }),
   agentHref: () => undefined,
 };
 

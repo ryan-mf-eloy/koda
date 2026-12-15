@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { BrandIcon } from '@/design-system/brands';
-import { services, useResource } from '@/services';
+import { isUnavailable, services, useResource } from '@/services';
 import { useGitProfiles } from '@/shared/git-profiles';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
@@ -38,6 +38,7 @@ export function IntegrationsSection() {
         below={
           <SummaryList
             items={items}
+            unavailable={isUnavailable(integrations)}
             linkTo="/integrations"
             linkLabel={t('summary.manageIntegrations')}
           />

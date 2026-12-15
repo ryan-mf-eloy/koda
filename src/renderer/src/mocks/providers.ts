@@ -1,5 +1,33 @@
-import type { Model, ModelDefaults, Provider } from '@/domain';
+import type {
+  Model,
+  ModelDefaults,
+  Provider,
+  ProviderCredential,
+  ReasoningEffort,
+  UsageWindow,
+} from '@/domain';
 import { HOUR, DAY } from './time';
+
+/** L04 §5.6 effort levels per family (the "Levels (typical)" column). */
+const CLAUDE: ReasoningEffort[] = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
+const GPT: ReasoningEffort[] = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'];
+const GEMINI_3: ReasoningEffort[] = ['low', 'high'];
+const XAI: ReasoningEffort[] = ['low', 'high'];
+const DEEPSEEK: ReasoningEffort[] = ['none', 'high'];
+const MISTRAL: ReasoningEffort[] = ['low', 'medium', 'high'];
+
+/** Effort levels of the reasoning models in this fixture; others have no control (`[]`). */
+const efforts: Record<string, ReasoningEffort[]> = {
+  'claude-opus-5-5': CLAUDE,
+  'claude-sonnet-5-5': CLAUDE,
+  'gpt-6-astra': GPT,
+  'grok-4.7': XAI,
+  'gemini-3.5-pro': GEMINI_3,
+  // OpenRouter: the routed model's list.
+  'deepseek/deepseek-v4': DEEPSEEK,
+  'mistral-large-3': MISTRAL,
+  'deepseek-v4': DEEPSEEK,
+};
 
 const descriptions: Record<string, string> = {
   'claude-opus-5-5':
@@ -28,8 +56,8 @@ const m = (
   name: string,
   tier: Model['tier'],
   contextWindow: number,
-  inputPricePerMTok: number,
-  outputPricePerMTok: number,
+  inputPricePerMTok: number | null,
+  outputPricePerMTok: number | null,
   capabilities: Model['capabilities'],
   enabled = true,
 ): Model => ({
@@ -44,9 +72,57 @@ const m = (
   capabilities,
   enabled,
   description: descriptions[id],
+  efforts: capabilities.includes('reasoning') ? (efforts[id] ?? []) : [],
+  available: true,
+  profileSource: tier === 'local' ? 'local-server' : 'catalogue',
+  kind: 'chat',
 });
 
-export const providers: Provider[] = [
+/** UI-phase provider fixture; `provider()` fills the L04 §9.1 fields (R-a replaces this seed). */
+type ProviderSeed = Omit<
+  Provider,
+  | 'plan'
+  | 'usage'
+  | 'credentials'
+  | 'usageState'
+  | 'enabled'
+  | 'removable'
+  | 'maxInFlight'
+  | 'maxConcurrentRuns'
+> & { plan?: string; usage: Omit<UsageWindow, 'stale'>[] };
+
+function credentials(seed: ProviderSeed): ProviderCredential[] {
+  if (seed.status === 'disconnected') return [];
+  const kind = seed.auth === 'subscription' ? 'cli' : seed.auth === 'local' ? 'local' : 'api-key';
+  return [
+    {
+      id: `${seed.id}-default`,
+      connectionId: seed.id,
+      kind,
+      label: kind === 'cli' ? 'System login' : kind === 'local' ? 'Local server' : 'API key',
+      ...(seed.maskedKey ? { masked: seed.maskedKey } : {}),
+      status: seed.status === 'error' ? 'error' : 'ok',
+      isDefault: true,
+      rotateOnLimit: false,
+      ...(seed.plan ? { plan: { name: seed.plan, monthlyUsd: null, nameSource: 'user' } } : {}),
+    },
+  ];
+}
+
+const provider = ({ plan, usage, ...seed }: ProviderSeed): Provider => ({
+  ...seed,
+  ...(plan ? { plan: { name: plan, monthlyUsd: null, nameSource: 'user' } } : {}),
+  usage: usage.map((window) => ({ ...window, stale: false })),
+  credentials: credentials({ ...seed, usage, ...(plan ? { plan } : {}) }),
+  usageState:
+    usage.length > 0 ? 'reported' : seed.auth === 'subscription' ? 'unknown' : 'not-applicable',
+  enabled: true,
+  removable: seed.brand === 'custom',
+  maxInFlight: 4,
+  maxConcurrentRuns: seed.auth === 'subscription' ? 2 : 4,
+});
+
+const seeds: ProviderSeed[] = [
   {
     id: 'anthropic',
     brand: 'anthropic',
@@ -93,10 +169,8 @@ export const providers: Provider[] = [
     status: 'connected',
     auth: 'api-key',
     maskedKey: 'sk-proj-…9c1e',
-    usage: [
-      { id: '5h', label: '5h', used: 0.48, resetsInSeconds: (3 * HOUR + 12) * 60 },
-      { id: 'week', label: 'Weekly', used: 0.63, resetsInSeconds: (1 * DAY + 9 * HOUR) * 60 },
-    ],
+    // API keys report no usage windows (L04 §5.11, §9 item 10).
+    usage: [],
     models: [
       m('openai', 'gpt-6-astra', 'GPT-6 Astra', 'flagship', 400_000, 4, 20, [
         'vision',
@@ -120,9 +194,7 @@ export const providers: Provider[] = [
     status: 'connected',
     auth: 'api-key',
     maskedKey: 'xai-…77ab',
-    usage: [
-      { id: 'week', label: 'Weekly', used: 0.24, resetsInSeconds: (3 * DAY + 4 * HOUR) * 60 },
-    ],
+    usage: [],
     models: [
       m('xai', 'grok-4.7', 'Grok 4.7', 'flagship', 256_000, 3, 15, [
         'vision',
@@ -192,8 +264,9 @@ export const providers: Provider[] = [
         'DeepSeek V4',
         'balanced',
         128_000,
-        0.5,
-        2,
+        // OpenRouter routes carry no catalogue price here: "Price unknown" (L04 §9.1 item 3).
+        null,
+        null,
         ['tools', 'reasoning', 'code'],
         false,
       ),
@@ -203,8 +276,8 @@ export const providers: Provider[] = [
         'Llama 4 Maverick',
         'balanced',
         1_000_000,
-        0.2,
-        0.6,
+        null,
+        null,
         ['vision', 'tools'],
         false,
       ),
@@ -217,7 +290,7 @@ export const providers: Provider[] = [
     description: 'Run open models locally. Nothing leaves your machine.',
     status: 'connected',
     auth: 'local',
-    baseUrl: 'http://localhost:11434',
+    baseUrl: 'http://127.0.0.1:11434',
     usage: [],
     models: [
       m('ollama', 'qwen3-coder:32b', 'Qwen3 Coder 32B', 'local', 128_000, 0, 0, ['tools', 'code']),
@@ -292,11 +365,15 @@ export const providers: Provider[] = [
   },
 ];
 
-export const models: Model[] = providers.flatMap((provider) => provider.models);
+export const providers: Provider[] = seeds.map(provider);
+
+export const models: Model[] = providers.flatMap((item) => item.models);
 
 export const modelDefaults: ModelDefaults = {
   chat: 'claude-sonnet-5-5',
   coding: 'claude-opus-5-5',
   fast: 'claude-haiku-5-5',
   title: 'gpt-6-mini',
+  fallback: { modelId: null, enabled: true, allowCrossing: false },
+  effort: 'medium',
 };

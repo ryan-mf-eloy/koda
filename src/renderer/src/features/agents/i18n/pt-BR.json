@@ -9,15 +9,6 @@
     "go": "Ir para agentes",
     "new": "Novo agente",
     "templates": "Ver templates de agente",
-    "configure": {
-      "nova": "Configurar Nova",
-      "rune": "Configurar Rune",
-      "echo": "Configurar Echo",
-      "juno": "Configurar Juno",
-      "pixel": "Configurar Pixel",
-      "sage": "Configurar Sage",
-      "bolt": "Configurar Bolt"
-    },
     "skills": "Abrir habilidades",
     "newSkill": "Nova habilidade"
   },
@@ -160,7 +151,12 @@
     "saveTemplate": "Salvar como template",
     "pausedToast": "{{name}} está pausado",
     "resumed": "{{name}} voltou ao trabalho",
-    "preview": "Prévia ao vivo"
+    "preview": "Prévia ao vivo",
+    "changedElsewhere": "Alterado em outro lugar",
+    "changedElsewhereHint": "Outra pessoa salvou este agente enquanto você editava.",
+    "reload": "Recarregar",
+    "overwrite": "Sobrescrever",
+    "saveFailed": "Não foi possível salvar {{name}}"
   },
   "sections": {
     "overview": "Visão geral",
@@ -311,6 +307,15 @@
       },
       "max": {
         "description": "Explora alternativas antes de decidir. Para problemas difíceis, em que qualidade vale mais que velocidade."
+      },
+      "none": {
+        "description": "Responde sem uma fase de raciocínio. O mais rápido e barato."
+      },
+      "minimal": {
+        "description": "Quase não delibera. Para passos triviais e bem definidos."
+      },
+      "xhigh": {
+        "description": "Raciocina longamente e revisa o trabalho duas vezes. Lento e gasta muitos tokens."
       }
     },
     "fallback": "Modelo reserva",

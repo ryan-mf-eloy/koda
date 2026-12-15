@@ -341,7 +341,8 @@
     "general": "Geral",
     "navigation": "Navegação",
     "chat": "Chat",
-    "code": "Código"
+    "code": "Código",
+    "global": "Globais"
   },
   "shortcutLabels": {
     "quick-search": "Busca rápida",
@@ -376,7 +377,10 @@
     "next-change": "Próxima mudança",
     "prev-change": "Mudança anterior",
     "open-pr": "Abrir pull request",
-    "stage-file": "Preparar arquivo"
+    "stage-file": "Preparar arquivo",
+    "stop-computer-use": "Parar o uso do computador",
+    "kill-switch": "Botão de emergência: parar todos os agentes",
+    "show-koda": "Mostrar o Koda"
   },
   "summary": {
     "models_one": "{{count}} modelo · {{auth}}",
@@ -400,7 +404,9 @@
     "version": "Versão {{version}}",
     "openSource": "Feito em código aberto, com carinho.",
     "upToDate": "Tudo em dia — o Koda {{version}} é a versão mais recente.",
-    "checking": "Procurando atualizações…"
+    "checking": "Procurando atualizações…",
+    "coreVersion": "Versão {{version}} · contrato {{contract}}",
+    "coreUnavailable": "O Koda Core não está respondendo."
   },
   "search": {
     "placeholder": "Buscar ajustes",
@@ -514,5 +520,19 @@
       "expired": "precisa entrar de novo",
       "error": "recusada"
     }
+  },
+  "chooseFolder": {
+    "workspace": "Escolha a pasta do espaço de trabalho",
+    "worktrees": "Escolha a pasta dos worktrees",
+    "projects": "Escolha a pasta dos projetos"
+  },
+  "reasons": {
+    "system": "O Koda não pode usar uma pasta do sistema.",
+    "data_dir": "O Koda não pode usar a própria pasta de dados.",
+    "agent_folder": "Esta pasta pertence a um agente.",
+    "not_writable": "O Koda não consegue gravar nesta pasta.",
+    "root": "O Koda não pode usar a pasta principal de um disco.",
+    "runs_active": "Espere os agentes terminarem o trabalho e tente de novo.",
+    "login_item": "Seu computador não deixou o Koda mudar isto. Confira os itens de login nas configurações do sistema."
   }
 }

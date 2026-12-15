@@ -1,0 +1,1272 @@
+# L20 — Code: projects, git, worktrees, forges, terminals
+
+Milestone M6. Module `src/core/code`. Depends on L01 (child processes, PTY host process, change
+feed), L02 (storage), L03 (vault, folder trust, child env), L06 (sessions, runs, holds, rewind), L08
+(git/forge/shell tools, the hardened git invocation, `Workspace` port), L09 (risk classes,
+approvals, path denylist), L16 (GitHub/GitLab accounts and credentials), L17 (tasks and workflow
+triggers), L18 (event catalogue), L24 (remote principals), L24b (hosts). Feeds L22 (branch, CI,
+terminals, ports, sync jobs) and L25 (search).
+
+## 1. Purpose and scope
+
+Covers projects (trusted git folders), git through the system binary (SHA-1 and SHA-256
+repositories), worktrees, source-control state and diffs, stage/commit/push under a `GitProfile`,
+the GitHub, GitLab and Bitbucket forge connectors (pull requests, reviews, checks, pipelines,
+issues), the
+"Fix failing checks" and "Explain failure" agent hand-offs, `reviewerAgentId`, forge polling,
+persistent PTY terminals, port detection, coding sessions tied to worktrees, and the decision for
+external trackers that appear in the types. Every file, git and process operation goes through the
+`Workspace` port, so a project on an SSH host (L24b) behaves the same as a local one.
+
+Does not cover: account sign-in and token storage (L16); git and forge **tools** offered to agents
+and their schemas (L08; they call the commands defined here); run, queue and rewind semantics (L06;
+this document provides the checkpoint primitive); task workflow rules (L17); the status bar
+composition (L22); SSH transport and remote Core install (L24b); the hardened git invocation (the
+`-c` overrides and environment every Koda-initiated git call uses), which is defined once in L08 and
+applied here to every call (§5.1).
+
+Screens served: sidebar projects and worktrees, Code header (Git profile picker, host chip,
+worktree switcher, tabs), Changes, Pull requests (list and detail), Issues (list and drawer),
+Pipelines (list and detail), Terminal, Settings → Git (profiles and global git rows), chat blocks
+`diff`, `pull-request`, `ci`, `issue`.
+
+## 2. Data model
+
+### 2.1 `repos` (projects)
+
+| Column                                            | Type    | Null | Default       | Notes                                                                                                                                                                                                                                |
+| ------------------------------------------------- | ------- | ---- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                                              | TEXT PK | no   |               | `rep_<ulid>`                                                                                                                                                                                                                         |
+| `host_id`                                         | TEXT    | yes  |               | `hst_…`; null = this machine                                                                                                                                                                                                         |
+| `path`                                            | TEXT    | no   |               | realpath of the main worktree on its host                                                                                                                                                                                            |
+| `name` / `owner`                                  | TEXT    | no   |               | from the forge remote, else folder name / `local`                                                                                                                                                                                    |
+| `forge`                                           | TEXT    | no   | `'local'`     | `github` \| `gitlab` \| `bitbucket` \| `local` (= `Repo.host`)                                                                                                                                                                       |
+| `forge_base_url`                                  | TEXT    | yes  |               | `https://github.com`, GHES or GitLab instance URL                                                                                                                                                                                    |
+| `forge_project_id`                                | TEXT    | yes  |               | GitHub `owner/name`, GitLab numeric project id                                                                                                                                                                                       |
+| `remote_name`                                     | TEXT    | no   | `'origin'`    | remote used for fetch/push/forge mapping                                                                                                                                                                                             |
+| `object_format`                                   | TEXT    | no   |               | `sha1` \| `sha256`                                                                                                                                                                                                                   |
+| `default_branch`                                  | TEXT    | no   |               | from forge, else `origin/HEAD`, else current branch                                                                                                                                                                                  |
+| `git_profile_id`                                  | TEXT    | yes  |               | FK `git_profiles.id` ON DELETE SET NULL; null = follow the default                                                                                                                                                                   |
+| `reviewer_agent_id`                               | TEXT    | yes  |               | FK agents ON DELETE SET NULL (§5.11)                                                                                                                                                                                                 |
+| `ci_agent_id`                                     | TEXT    | yes  |               | FK agents ON DELETE SET NULL (§5.11)                                                                                                                                                                                                 |
+| `trust`                                           | TEXT    | no   | `'untrusted'` | `untrusted` \| `trusted`; cached copy of L03 `trusted_folders` (§4.1), never set on its own                                                                                                                                          |
+| `trusted_at`                                      | INTEGER | yes  |               |                                                                                                                                                                                                                                      |
+| `git_config_hash`                                 | TEXT    | yes  |               | sha256 of the repository-local configuration (`.git/config`, `config.worktree` files and files they include) + the hooks dir listing and contents at trust/last confirm (§4.1); covers every key of L08 §5.12's git program-key list |
+| `setup_script_hash_ok` / `archive_script_hash_ok` | TEXT    | yes  |               | sha256 of the approved `.koda/worktree.json` script lists                                                                                                                                                                            |
+| `last_fetch_at`                                   | INTEGER | yes  |               |                                                                                                                                                                                                                                      |
+| `created_at` / `updated_at`                       | INTEGER | no   |               |                                                                                                                                                                                                                                      |
+
+Indexes: `UNIQUE(IFNULL(host_id,''), path)`, `(forge, forge_project_id)`.
+
+### 2.2 `worktrees`
+
+| Column                                       | Type    | Null | Default      | Notes                                                    |
+| -------------------------------------------- | ------- | ---- | ------------ | -------------------------------------------------------- |
+| `id`                                         | TEXT PK | no   |              | `wtr_<ulid>`                                             |
+| `repo_id`                                    | TEXT    | no   |              | FK ON DELETE CASCADE                                     |
+| `name`                                       | TEXT    | no   |              | unique per repo, `^[a-z0-9][a-z0-9._-]{0,63}$`           |
+| `path`                                       | TEXT    | no   |              | realpath; primary = `repos.path`                         |
+| `branch` / `base_branch`                     | TEXT    | no   |              |                                                          |
+| `base_sha`                                   | TEXT    | yes  |              | 40 or 64 hex chars (§5.2)                                |
+| `is_primary`                                 | INTEGER | no   | 0            | exactly one per repo (partial unique index)              |
+| `origin_kind`                                | TEXT    | no   | `'ref'`      | `ref` \| `issue` \| `pull` \| `checkpoint` \| `primary`  |
+| `origin_issue_number` / `origin_pull_number` | INTEGER | yes  |              |                                                          |
+| `origin_pull_head`                           | TEXT    | yes  |              | `origin_kind='pull'`: `same-repo` \| `fork` (§5.4)       |
+| `origin_checkpoint_ref`                      | TEXT    | yes  |              | `origin_kind='checkpoint'` (fork from an L06 checkpoint) |
+| `task_id`                                    | TEXT    | yes  |              | FK `tasks.id` ON DELETE SET NULL (L17 development link)  |
+| `state`                                      | TEXT    | no   | `'creating'` | §4.2                                                     |
+| `setup_state`                                | TEXT    | no   | `'none'`     | `none` \| `running` \| `done` \| `failed` \| `skipped`   |
+| `added` / `removed`                          | INTEGER | no   | 0            | cached `+/−` vs merge-base (§5.5)                        |
+| `status_cache`                               | TEXT    | no   | `'idle'`     | `Worktree.status`, derived (§5.15)                       |
+| `archived_at`                                | INTEGER | yes  |              |                                                          |
+| `created_at` / `updated_at`                  | INTEGER | no   |              |                                                          |
+
+Indexes: `UNIQUE(repo_id, name)`, `UNIQUE(repo_id) WHERE is_primary = 1`, `(repo_id, state)`,
+`(task_id)`. A worktree runs on its repo's host (`repos.host_id`, L24b); it has no host column of
+its own.
+
+### 2.3 `git_profiles`
+
+| Column                         | Type    | Null | Default  | Notes                                                                                                    |
+| ------------------------------ | ------- | ---- | -------- | -------------------------------------------------------------------------------------------------------- |
+| `id`                           | TEXT PK | no   |          | `gpr_<ulid>`                                                                                             |
+| `label`                        | TEXT    | no   |          | unique case-insensitively (`UNIQUE(lower(label))`)                                                       |
+| `provider`                     | TEXT    | no   |          | `github` \| `gitlab` \| `bitbucket` \| `local` (§5.7)                                                    |
+| `integration_account_id`       | TEXT    | yes  |          | `acc_…`; deliberately no FK, so a removed account's id stays and the UI shows "needs sign-in" (L16 §5.7) |
+| `author_name` / `author_email` | TEXT    | no   |          |                                                                                                          |
+| `signing_kind`                 | TEXT    | no   | `'none'` | `none` \| `ssh` \| `gpg`                                                                                 |
+| `signing_key`                  | TEXT    | yes  |          | SSH: public key path or `key::ssh-…` literal; GPG: key id or fingerprint. Never private material         |
+| `is_default`                   | INTEGER | no   | 0        | `UNIQUE(is_default) WHERE is_default = 1`                                                                |
+| `created_at` / `updated_at`    | INTEGER | no   |          |                                                                                                          |
+
+`GitProfile.integrationId` is the account's `integration_id`; `handle` is the account's handle,
+both joined at read time.
+
+### 2.4 Review notes, issue links, explanations
+
+`review_notes` — notes on a worktree diff or a PR diff that are not (yet) forge comments.
+
+| Column                            | Type                  | Null     | Notes                                |
+| --------------------------------- | --------------------- | -------- | ------------------------------------ |
+| `id`                              | TEXT PK               | no       | `rvn_<ulid>`                         |
+| `scope`                           | TEXT                  | no       | `wtr_…` or `pr:<rep_id>#<number>`    |
+| `path` / `line` / `side`          | TEXT / INTEGER / TEXT | no       | `side` = `old` \| `new`              |
+| `commit_sha`                      | TEXT                  | yes      | blob context the note was written on |
+| `body`                            | TEXT                  | no       | markdown, ≤ 20 000 chars             |
+| `author_kind` / `author_agent_id` | TEXT / TEXT           | no / yes | `human` \| `agent`                   |
+| `sent_at` / `sent_session_id`     | INTEGER / TEXT        | yes      | set by "Send to agent"               |
+| `created_at`                      | INTEGER               | no       |                                      |
+
+Index `(scope, path)`.
+
+`issue_links(repo_id TEXT, number INTEGER, task_id TEXT FK tasks, agent_id TEXT, worktree_id TEXT,
+created_at INTEGER, PRIMARY KEY(repo_id, number))` — Koda-side assignment of a forge issue.
+
+`pipeline_explanations(id TEXT PK 'pxp_', repo_id, pipeline_id TEXT, job_id TEXT, agent_id,
+run_id, state TEXT 'running'|'done'|'failed', summary TEXT, created_at, UNIQUE(repo_id, pipeline_id,
+job_id))`.
+
+`koda_pulls(repo_id TEXT FK ON DELETE CASCADE, number INTEGER, branch TEXT, worktree_id TEXT,
+agent_id TEXT, account_id TEXT, created_at INTEGER, PRIMARY KEY(repo_id, number))` — pull requests
+created through `code.createPull` (by a person or an agent run). Source of `author.kind = 'agent'`
+(§5.7), of "branches and PRs created by Koda" for L17's task linking, and of the default
+`deleteBranch` on merge. Durable, unlike the 90-day `events` table.
+
+### 2.5 Forge cache
+
+`forge_objects` — normalised forge data, one row per object, replaced on each successful fetch.
+
+| Column                   | Type    | Null | Notes                                                                                                       |
+| ------------------------ | ------- | ---- | ----------------------------------------------------------------------------------------------------------- |
+| `repo_id`                | TEXT    | no   | FK ON DELETE CASCADE                                                                                        |
+| `kind`                   | TEXT    | no   | `pull` \| `pull_files` \| `pull_timeline` \| `checks` \| `pipeline` \| `job` \| `issue` \| `issue_comments` |
+| `key`                    | TEXT    | no   | `412`, `412@<head sha>`, pipeline id, job id …                                                              |
+| `state`                  | TEXT    | yes  | open/draft/merged/closed or run status, for list filters                                                    |
+| `head_sha`               | TEXT    | yes  |                                                                                                             |
+| `sort_at`                | INTEGER | no   | `updatedAt` / `startedAt` for ordering                                                                      |
+| `payload_json`           | TEXT    | no   | view-DTO fragment                                                                                           |
+| `etag` / `last_modified` | TEXT    | yes  | conditional request validators                                                                              |
+| `fetched_at`             | INTEGER | no   |                                                                                                             |
+
+`PRIMARY KEY(repo_id, kind, key)`, index `(repo_id, kind, state, sort_at DESC)`.
+
+`forge_sync(repo_id, resource TEXT, account_id TEXT, next_poll_at INTEGER, interval_ms INTEGER,
+backoff_ms INTEGER, last_status INTEGER, last_error TEXT, rate_remaining INTEGER, rate_reset_at
+INTEGER, PRIMARY KEY(repo_id, resource))` — one row per polled list or object.
+
+### 2.6 `terminals`
+
+| Column                          | Type    | Null     | Notes                                                                 |
+| ------------------------------- | ------- | -------- | --------------------------------------------------------------------- |
+| `id`                            | TEXT PK | no       | `trm_<ulid>`                                                          |
+| `repo_id` / `worktree_id`       | TEXT    | yes      | where it was opened                                                   |
+| `host_id`                       | TEXT    | yes      |                                                                       |
+| `title`                         | TEXT    | no       | user-editable; default `<shell> · <n>`                                |
+| `cwd`                           | TEXT    | no       |                                                                       |
+| `shell`                         | TEXT    | no       | argv[0]                                                               |
+| `kind`                          | TEXT    | no       | `user` \| `setup` \| `archive` \| `signin` (L05 runtime sign-in)      |
+| `state`                         | TEXT    | no       | `starting` \| `running` \| `lost` \| `reattaching` \| `exited` (§4.3) |
+| `tmux_session`                  | TEXT    | yes      | `koda-<trm id>` on agentless hosts with tmux; null locally            |
+| `exit_code`                     | INTEGER | yes      |                                                                       |
+| `scrollback_blob_id`            | TEXT    | yes      | last 2 000 lines saved on exit or Core shutdown                       |
+| `cols` / `rows`                 | INTEGER | no       |                                                                       |
+| `created_at` / `last_output_at` | INTEGER | no / yes |                                                                       |
+
+Live PTY handles, output sequence numbers and detected ports are in memory only.
+
+## 3. Contract
+
+Principal shorthand: **L** local-only, **R** remote-allowed, **A** remote-with-approval (a
+`remote_call` approval answered at `local-desktop`, or on the device with biometric confirmation
+where the user opted in, R30), **D** remote-with-approval confirmable **only** at `local-desktop`
+(no device opt-in; edge#2). A `device:` principal calling an **L** procedure gets `rpc.forbidden`
+with `params.reason = 'local_only'` (L01 §5.9, R33). `repoId` errors: `code.repo_not_found`; `worktreeId` errors:
+`code.worktree_not_found`. Any user- or agent-supplied ref, branch, path, remote or URL is
+validated per §5.1 (`git.invalid_ref`, `git.url_refused`).
+
+### 3.1 Queries
+
+| Name                   | Input                                                             | Output                                                                                    | P   | Errors                 |
+| ---------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | --- | ---------------------- |
+| `code.listHosts`       | `{}`                                                              | `Host[]` (this machine + L24b hosts)                                                      | R   |                        |
+| `code.listRepos`       | `{ cursor?, limit≤100 }`                                          | page of `Repo` (worktrees embedded, ≤ 50 per repo)                                        | R   |                        |
+| `code.getRepo`         | `{ repoId }`                                                      | `Repo` + `settings: { reviewerAgentId, ciAgentId, trust, forgeStatus }`                   | R   |                        |
+| `code.sourceControl`   | `{ worktreeId }`                                                  | `SourceControlState` without `diffs` (§9)                                                 | R   | `git.not_a_repository` |
+| `code.diff`            | `{ worktreeId, path, staged, contextLines? = 3 }`                 | `DiffFile` (+ `binary`, `truncated`)                                                      | R   | `git.path_not_changed` |
+| `code.log`             | `{ worktreeId, cursor?, limit≤100 }`                              | page of `{ sha, message, author, at }`                                                    | R   |                        |
+| `code.stashList`       | `{ worktreeId }`                                                  | `{ index, message, at, files }[]` (≤ 100)                                                 | R   |                        |
+| `code.listNotes`       | `{ scope }`                                                       | `DiffNote[]`                                                                              | R   |                        |
+| `code.listPulls`       | `{ repoId, state: 'open'\|'draft'\|'merged'\|'closed', cursor? }` | page of `PullRequest` summaries (no `files`, ≤ 3 `comments`)                              | R   | `forge.unavailable`    |
+| `code.getPull`         | `{ repoId, number }`                                              | `PullRequest` without `files`; `comments` first page                                      | R   | `forge.not_found`      |
+| `code.pullFiles`       | `{ repoId, number, cursor? }`                                     | page of `{ path, status, added, removed }`                                                | R   |                        |
+| `code.pullDiff`        | `{ repoId, number, path }`                                        | `DiffFile`                                                                                | R   |                        |
+| `code.pullTimeline`    | `{ repoId, number, cursor? }`                                     | page of `ReviewComment` (threads with replies)                                            | R   |                        |
+| `code.listIssues`      | `{ repoId, state?, cursor? }`                                     | page of `Issue` (comments omitted)                                                        | R   |                        |
+| `code.getIssue`        | `{ repoId, number }`                                              | `Issue` with first 50 comments                                                            | R   |                        |
+| `code.listPipelines`   | `{ repoId, branch?, cursor? }`                                    | page of `Pipeline` (jobs without logs)                                                    | R   |                        |
+| `code.getPipeline`     | `{ repoId, pipelineId }`                                          | `Pipeline` (job `log` = last 64 KiB tail when available)                                  | R   |                        |
+| `code.listTerminals`   | `{ worktreeId? }`                                                 | `TerminalView[]`                                                                          | R   |                        |
+| `code.listGitProfiles` | `{}`                                                              | `GitProfile[]` + `usage: Record<id, number>` + per profile `accountState`                 | R   |                        |
+| `code.forgeStatus`     | `{ repoId }`                                                      | `{ account?, state: 'ok'\|'no-account'\|'expired'\|'rate-limited'\|'offline', resetAt? }` | R   |                        |
+
+### 3.2 Commands — projects, worktrees, git
+
+| Name                               | Input                                                                                                                                        | Output                                                                                                                                                                                              | P                                  | Errors                                                                                                                                                                                                                                             |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `code.addProject`                  | `{ hostId?, path }` or `{ hostId?, cloneUrl, into }`                                                                                         | `Repo` (untrusted)                                                                                                                                                                                  | L                                  | `git.not_a_repository`, `git.version_too_old`, `code.path_denied`, `git.clone_failed`, `git.url_refused`                                                                                                                                           |
+| `code.trustProject`                | `{ repoId }`                                                                                                                                 | `Repo`                                                                                                                                                                                              | L                                  | `vault.locked`, `vault.unavailable` (the trust is a covered write, L03 §5.13–§5.14)                                                                                                                                                                |
+| `code.confirmGitConfig`            | `{ repoId, gitConfigHash }` (re-confirm after `.git/config` or hooks changed)                                                                | `Repo`                                                                                                                                                                                              | L                                  | `code.hash_stale`                                                                                                                                                                                                                                  |
+| `code.removeProject`               | `{ repoId }`                                                                                                                                 | `{ ok }` — forgets it; never deletes files                                                                                                                                                          | L                                  | `code.worktrees_active`                                                                                                                                                                                                                            |
+| `code.updateProject`               | `{ repoId, gitProfileId?: ID\|null, reviewerAgentId?, ciAgentId?, remoteName? }`                                                             | `Repo`                                                                                                                                                                                              | gitProfile/agents: A; remote: L    | `git.profile_incompatible`                                                                                                                                                                                                                         |
+| `code.createWorktree`              | `{ repoId, from: {ref} \| {issue: number} \| {pull: number} \| {checkpoint: ref}, name?, agentId?, taskId? }`                                | `Worktree` (state `creating`)                                                                                                                                                                       | A                                  | `worktree.name_taken`, `git.ref_not_found`, `git.invalid_ref`, `worktree.limit`                                                                                                                                                                    |
+| `code.removeWorktree`              | `{ worktreeId, force?, deleteBranch? }`                                                                                                      | `{ ok }`                                                                                                                                                                                            | A                                  | `worktree.dirty`, `worktree.primary`, `worktree.sessions_running`                                                                                                                                                                                  |
+| `code.approveScripts`              | `{ repoId, setupHash?, archiveHash? }`                                                                                                       | `Repo`                                                                                                                                                                                              | L                                  | `code.hash_stale`                                                                                                                                                                                                                                  |
+| `code.runWorktreeScript`           | `{ worktreeId, kind: 'setup'\|'archive' }`                                                                                                   | `{ terminalId }`                                                                                                                                                                                    | A                                  | `code.script_not_approved`                                                                                                                                                                                                                         |
+| `code.fetch`                       | `{ repoId }`                                                                                                                                 | `{ ok }`                                                                                                                                                                                            | R                                  | `git.auth_failed`, `git.ssh_auth_failed`, `git.credential_host_mismatch`, `git.network`, `git.url_refused`, `code.git_config_changed`                                                                                                              |
+| `code.stage` / `code.unstage`      | `{ worktreeId, paths[] }` (≤ 5 000)                                                                                                          | `SourceControlState`                                                                                                                                                                                | R                                  | `git.index_locked`                                                                                                                                                                                                                                 |
+| `code.discard`                     | `{ worktreeId, paths[] }`                                                                                                                    | `SourceControlState`                                                                                                                                                                                | A                                  |                                                                                                                                                                                                                                                    |
+| `code.commit`                      | `{ worktreeId, message, amend?, push?, idempotencyKey }`                                                                                     | `{ sha, state }`                                                                                                                                                                                    | A                                  | `git.nothing_staged`, `git.empty_message`, `git.hook_failed`, `git.signing_failed`, `git.identity_missing`, `code.git_config_changed`                                                                                                              |
+| `code.stash`                       | `{ worktreeId, message? }`                                                                                                                   | `SourceControlState`                                                                                                                                                                                | A                                  |                                                                                                                                                                                                                                                    |
+| `code.stashPop`                    | `{ worktreeId, index }`                                                                                                                      | `SourceControlState`                                                                                                                                                                                | A                                  | `git.stash_conflict` (stash kept), `git.stash_not_found`                                                                                                                                                                                           |
+| `code.push`                        | `{ worktreeId, forceWithLease?, idempotencyKey }`                                                                                            | `{ ok, upstream }`                                                                                                                                                                                  | A                                  | `git.auth_failed`, `git.ssh_auth_failed`, `git.credential_host_mismatch`, `git.rejected_non_fast_forward`, `git.protected_branch`, `git.profile_incompatible`, `git.url_refused`, `git.lfs_missing`, `git.pr_from_fork`, `code.git_config_changed` |
+| `code.openInEditor`                | `{ worktreeId, path, line? }`                                                                                                                | `{ ok, revealed: boolean }` — opens the file with the OS default app (`os.openPath`, L01), except an executable file, which is revealed (`os.showItemInFolder`) and never opened (§5.5 "Open file") | L                                  | `code.path_denied` (`params.reason = 'host'` for a worktree on a host)                                                                                                                                                                             |
+| `code.cloneOnHost`                 | defined in L24b §3 (`{ hostId, url, dir?, gitProfileId? }`); this module serves it with §5.1's URL and argument rules and the hardened clone | `Repo` (untrusted)                                                                                                                                                                                  | per L24b §3 (remote-with-approval) | per L24b §3; §5.1 errors                                                                                                                                                                                                                           |
+| `code.addNote` / `code.deleteNote` | `{ scope, path, line, side, body }` / `{ id }`                                                                                               | `DiffNote` / `{ ok }`                                                                                                                                                                               | R                                  |                                                                                                                                                                                                                                                    |
+| `code.sendNotes`                   | `{ scope, noteIds[] }`                                                                                                                       | `{ sessionId }`                                                                                                                                                                                     | R (scope `chat`)                   | `code.no_session` (none to send to and no agent)                                                                                                                                                                                                   |
+
+Core-internal ports (not RPC procedures):
+
+| Port                                                                                            | Used by   | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createCheckpoint(worktreeId, { sessionId, label: 'run-start'\|'run-end', deadlineMs = 2000 })` | L06       | `{ ref, treeSha, skipped: { path, size }[] }` (§5.6); past the deadline aborts and throws `code.checkpoint_timeout` (L06 maps it to `rewind.no_checkpoint`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `changedPaths(fromTreeSha, toTreeSha)`                                                          | L06       | paths that differ between two trees (`diff-tree -r --name-only -z`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `restoreCheckpoint(ref, { paths, force })`                                                      | L06       | restores only `paths` from the checkpoint tree; a path absent from the checkpoint is deleted only if it is in `paths` (it existed at the later run-end tree); never touches other paths; `force` overwrites local edits to those paths                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `createBranch(repoId, name, startRef)`                                                          | L17       | `git branch -- <name> <start>` without checkout; validated per §5.1                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `terminals.spawnForSignIn({ argv, env, cwd, hostId?, prefill? })`                               | L05, L24b | opens a visible terminal of kind `signin` — local, or on `hostId` through that host's `Workspace` (L24b §5.31) — running `argv` directly (no login shell); with `prefill` (`runtimes.openInstaller`) it instead opens the user's login shell with the text typed into the input line but **not executed**, so the user reviews and presses Enter. Both run in `cwd` with the L03 §5.5 sign-in-terminal environment (base env plus `env`, which L05 limits to the runtime's config-home variable); returns `terminalId`; the PTY's exit code is reported to the caller; closed by the user. Not an RPC: `code.createTerminal` cannot run a given command or set an environment. Called by the Core only; with `hostId` the PTY runs on that host for its CLI logins (R59, L05 §5.14.6) |
+| `EventSource.poll(resource, etag)`                                                              | L18       | `{ events, etag, nextPollAfter }` for the forge resources of L18 §5.7, using the same `forge_sync` rows, ETags and rate limits (§5.12)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `EventSource.ingest(resource, delivery)`                                                        | L18       | maps a verified GitHub, GitLab or Bitbucket webhook delivery to the same forge events and dedup keys as polling, updates `forge_objects`, and drops an occurrence already emitted from either path (§5.12)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `EventSource.registerHook / updateHook / removeHook(resource, { url, secretRef, events })`      | L18       | creates, updates or deletes the repository/project webhook through the account when its token may manage hooks; otherwise `forge.hook_permission` and L18 shows the manual steps                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `SearchSource.document(kind: 'repo' \| 'pull', entityId)`                                       | L25       | `{ title, body, keywords }` for the L25 `search` consumer (repo: name, owner, path; pull: title, number, branch), or `null` when gone                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `readOnlyRepo.sync({ url, dir, ref?, accountId? })`                                             | L13       | clone or fetch of a knowledge repository with this module's URL and ref validation (§5.1), L08 §5.12's hardened invocation, `--no-recurse-submodules`, `-c protocol.file.allow=user`; HTTPS credentials through §5.6's helper                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+
+### 3.3 Commands — Git profiles
+
+| Name                        | Input                                  | Output                               | P   | Errors                                                                               |
+| --------------------------- | -------------------------------------- | ------------------------------------ | --- | ------------------------------------------------------------------------------------ |
+| `code.createGitProfile`     | `GitProfileInput`                      | `GitProfile` (first becomes default) | L   | `profile.invalid` with `issues: GitProfileIssue[]` (same rules as `validateProfile`) |
+| `code.updateGitProfile`     | `{ id, patch }`                        | `GitProfile`                         | L   | same                                                                                 |
+| `code.setDefaultGitProfile` | `{ id }`                               | `GitProfile[]`                       | L   |                                                                                      |
+| `code.removeGitProfile`     | `{ id, moveTo? }`                      | `GitProfile[]` + moved repo ids      | L   |                                                                                      |
+| `code.restoreGitProfiles`   | `{ snapshotToken }` (Undo within 30 s) | `GitProfile[]`                       | L   | `profile.undo_expired`                                                               |
+
+### 3.4 Commands — forge
+
+| Name                       | Input                                                                                                      | Output                   | P                | Errors                                                                  |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------ | ---------------- | ----------------------------------------------------------------------- |
+| `code.createPull`          | `{ worktreeId, title, body, draft?, base? }`                                                               | `PullRequest`            | A                | `forge.*`, `git.not_pushed`                                             |
+| `code.updatePull`          | `{ repoId, number, title?, body?, ready?, state?: 'closed' \| 'open' }` (`state` closes or reopens the PR) | `PullRequest`            | A                |                                                                         |
+| `code.submitReview`        | `{ repoId, number, action: 'comment'\|'approve'\|'request-changes', body?, notes?: noteIds[] }`            | `PullRequest`            | A                | `forge.cannot_review_own`                                               |
+| `code.addReviewComment`    | `{ repoId, number, path, line, side, body }`                                                               | `ReviewComment`          | A                | `forge.line_outdated`                                                   |
+| `code.replyThread`         | `{ repoId, number, threadId, body }`                                                                       | `ReviewComment`          | A                |                                                                         |
+| `code.resolveThread`       | `{ repoId, number, threadId, resolved }`                                                                   | `ReviewComment`          | A                |                                                                         |
+| `code.sendCommentsToAgent` | `{ repoId, number, commentIds[] }`                                                                         | `{ sessionId }`          | R (scope `chat`) | `code.no_session`                                                       |
+| `code.requestReview`       | `{ repoId, number, reviewer: {login} \| {agentId} }`                                                       | `PullRequest`            | A                |                                                                         |
+| `code.merge`               | `{ repoId, number, method: 'squash'\|'merge'\|'rebase', expectedHeadSha, deleteBranch? }`                  | `PullRequest`            | A                | `forge.not_mergeable`, `forge.method_not_allowed`, `forge.head_changed` |
+| `code.setAutoMerge`        | `{ repoId, number, enabled, method }`                                                                      | `PullRequest`            | A                | `forge.auto_merge_disabled`                                             |
+| `code.rerunChecks`         | `{ repoId, ids: string[], failedOnly? }` (check, job or pipeline ids)                                      | `{ ok }`                 | A                | `forge.action_unsupported`                                              |
+| `code.cancelPipeline`      | `{ repoId, pipelineId }`                                                                                   | `{ ok }`                 | A                |                                                                         |
+| `code.dispatchWorkflow`    | `{ repoId, workflow, ref, inputs? }`                                                                       | `{ ok }`                 | A                | `forge.action_unsupported`                                              |
+| `code.fixChecks`           | `{ repoId, number?, pipelineId?, checkIds[], agentId? }`                                                   | `{ sessionId, runId }`   | A                | `code.no_agent`                                                         |
+| `code.explainFailure`      | `{ repoId, pipelineId, jobId? }`                                                                           | `{ explanationId }`      | R (scope `chat`) | `code.no_agent`, `forge.log_unavailable`                                |
+| `code.assignIssue`         | `{ repoId, number, agentId }`                                                                              | `{ taskId, worktreeId }` | A                |                                                                         |
+| `code.refreshForge`        | `{ repoId, resource? }`                                                                                    | `{ ok }`                 | R                |                                                                         |
+
+### 3.5 Commands and streams — terminals
+
+| Name                                                               | Input                                         | Output                                                                                                                                  | P                                                                                                                                                                                                       | Errors                                    |
+| ------------------------------------------------------------------ | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `code.createTerminal`                                              | `{ worktreeId? , repoId?, cwd?, cols, rows }` | `TerminalView`                                                                                                                          | D, desktop-confirm only (L24 §3.4: no on-device biometric answer, one approval per call)                                                                                                                | `terminal.limit`, `terminal.spawn_failed` |
+| `code.writeTerminal`                                               | `{ id, data }` (≤ 64 KiB UTF-8)               | `{ ok }`                                                                                                                                | D, desktop-confirm only (L24 §3.4); answering its `remote_call` at the desktop creates the in-memory remote-input grant of L24 §3.4 `(deviceId, terminalId)`, 8 h, so later writes under it do not park | `terminal.exited`, `terminal.lost`        |
+| `code.resizeTerminal`                                              | `{ id, cols 2–1000, rows 1–500 }`             | `{ ok }`                                                                                                                                | R                                                                                                                                                                                                       |                                           |
+| `code.renameTerminal` / `code.killTerminal` / `code.closeTerminal` | `{ id, title? }`                              | `{ ok }`                                                                                                                                | R / A / `accessFor` (L01 §3.2): R when the terminal is `exited`, else A (closing a running terminal kills it)                                                                                           |                                           |
+| stream `code.attachTerminal`                                       | `{ id, after?: seq }`                         | first `{ kind: 'snapshot', seq, data }` (serialised screen + scrollback) then `{ kind: 'output', seq, data }`, `{ kind: 'exit', code }` | R                                                                                                                                                                                                       |                                           |
+| stream `code.jobLog`                                               | `{ repoId, jobId, after?: byteOffset }`       | `{ offset, text }` chunks; `{ done }`                                                                                                   | R                                                                                                                                                                                                       | `forge.log_unavailable`                   |
+| stream `code.explanation`                                          | `{ explanationId }`                           | `{ state, summaryDelta? }`                                                                                                              | R                                                                                                                                                                                                       |                                           |
+
+### 3.6 Events
+
+Change-feed topics: `repos`, `repo:<id>`, `worktrees`, `worktree:<id>`, `git-profiles`,
+`terminal:<id>`.
+
+**Persisted** domain events use the names of the L18 §2.6 catalogue (the single list of names and
+of what is stored, R44). Payload: `{ repoId, number?, branch?, headSha?, state?, draft?,
+reviewDecision?, worktreeId?, agentId?, createdByKoda, authorLogin? }` plus the dedup key
+(`createdByKoda` from `koda_pulls` or a branch Koda created; `authorLogin` = the forge login of the
+PR or issue author, on every `pr.*` and `issue.*` event). Per event, additionally:
+`pr.review_requested` carries `reviewer` (the requested login, or `team:<slug>` for a team);
+`pr.review_submitted` carries `reviewId` (the forge's review id) and the reviewer's `reviewer`;
+`pr.opened` and `pr.updated` carry `additions` and `deletions` (the PR's line counts from the forge,
+`null` when the forge does not report them). L17 uses these for task linking (L17 §5.5) and its
+dedup keys (L17 §4.1).
+
+| Event                            | Emitted when                                                                                         |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `git.branch_created`             | Koda creates a branch (worktree, `createBranch`)                                                     |
+| `pr.opened`                      | a PR first appears in the cache or is created by `createPull` (with `draft`)                         |
+| `pr.ready_for_review`            | draft → ready                                                                                        |
+| `pr.review_requested`            | a reviewer is added                                                                                  |
+| `pr.review_submitted`            | a review appears (`state`: approved, changes_requested, commented; `reviewDecision`)                 |
+| `pr.updated`                     | head SHA, title, base or draft flag changes                                                          |
+| `checks.completed`               | the combined check state of a head SHA becomes final (`passing` or `failing`)                        |
+| `pr.merged` / `pr.closed`        | the PR is merged / closed without merge                                                              |
+| `issue.opened` / `issue.updated` | an issue first appears / its state, labels or assignees change                                       |
+| `release.published`              | a release appears (polled only while an enabled L18 trigger needs it)                                |
+| `pipeline.failed`                | a pipeline or workflow run ends failed                                                               |
+| `worktree.setup_failed`          | a worktree's setup script exits non-zero (§5.4; inbox)                                               |
+| `worktree.cleanup_scheduled`     | an automatic cleanup is scheduled (§5.4; inbox)                                                      |
+| `repo.added` / `repo.removed`    | `code.addProject` / `code.removeProject` (stored because L25's durable `search` consumer reads them) |
+
+These feed L17 (`task-dev`, `task-rules`), L18 triggers and the inbox. Each forge event carries a
+dedup key `<repo>:<kind>:<number>:<suffix>` built from vendor values only (R88), with one suffix per
+event below. This table is the only definition: polling and webhook ingest (§5.12) build the same
+key, a re-poll never re-emits, an occurrence already emitted by either path is dropped, and L17
+§2.2 `dedup_key` and L18 §5.7.3 link here.
+
+| Event                 | Suffix                                           |
+| --------------------- | ------------------------------------------------ |
+| `pr.opened`           | `created`                                        |
+| `pr.updated`          | `<head sha>:<updated_at>`                        |
+| `pr.ready_for_review` | `<state>:<updated_at>`                           |
+| `pr.merged`           | `<state>:<updated_at>`                           |
+| `pr.closed`           | `<state>:<updated_at>`                           |
+| `pr.review_requested` | `<reviewer>:<updated_at>`                        |
+| `pr.review_submitted` | `<review id>`                                    |
+| `checks.completed`    | `<head sha>:<state>:<latest check completed_at>` |
+| `issue.opened`        | `created`                                        |
+| `issue.updated`       | `<updated_at>`                                   |
+| `pipeline.failed`     | `<pipeline id>:<attempt>`                        |
+| `release.published`   | `<release id>`                                   |
+
+`<updated_at>` is the vendor's update time of the PR or issue as the API (or the webhook body's
+object, re-read through the account's token where the body lacks it) reports it; for
+`pipeline.failed` and `release.published`, `<number>` is the pipeline or release id. A re-run that
+turns a head from failing to passing therefore emits a second `checks.completed`, and a title, base,
+draft, label or assignee change emits its `pr.updated` or `issue.updated`.
+
+**Bus-only** (not persisted): `repo.trusted`, `worktree.created`, `worktree.removed`,
+`worktree.head_changed { worktreeId, head }`, `commit.created`, `branch.pushed`, `checks.updated`
+(any check state change of a watched head, `state: pending·running·passing·failing`; L22, L17),
+`issue.assigned`, `terminal.opened`, `terminal.exited`, `terminal.closed`, `ports.changed`
+(`{ worktreeId?, hostId?, ports: { port, pid?, label, state: 'listening' | 'unavailable' }[] }`,
+§5.14).
+
+Consumed: `integration.account_removed`, `integration.account_expired`,
+`integration.account_error` (forge state), `run.*` (worktree status), `host.connected` /
+`host.disconnected` (L24b; §6), `agent.deleted`.
+
+## 4. State machines
+
+### 4.1 Project trust
+
+| State       | Event                                                                                                                                                                                    | Next                                                                              | Who           |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- | ------------- |
+| —           | `addProject`                                                                                                                                                                             | `untrusted`                                                                       | local-desktop |
+| `untrusted` | `trustProject` (dialog lists hooks, `.koda/worktree.json` scripts and every repository-local key of L08 §5.12's git program-key list — program keys and transport keys — with its value) | `trusted`; `git_config_hash` recorded                                             | local-desktop |
+| `untrusted` | `trustProject` while the vault is not `unlocked`                                                                                                                                         | `untrusted`; refused `vault.locked` / `vault.unavailable` (L03 §5.14)             | —             |
+| `untrusted` | anything that would run repo code (commit with hooks, setup script, agent session)                                                                                                       | refused `code.untrusted`                                                          | —             |
+| `trusted`   | commit, push, fetch or pull (including the background `git.autoFetch`) finds the repository-local configuration or hooks differ from `git_config_hash`                                   | `trusted`, operation refused `code.git_config_changed`; the dialog shows the diff | system        |
+| `trusted`   | `confirmGitConfig` with the current hash                                                                                                                                                 | `trusted` (hash updated)                                                          | local-desktop |
+| any         | `removeProject`                                                                                                                                                                          | removed                                                                           | local-desktop |
+
+`trustProject` writes the repo realpath to L03's `trusted_folders` and `repos.trust` in the same
+transaction; tools check `trusted_folders` only (L03 §4.3).
+
+Trust decides only whether the repository's **own code** may run (hooks, setup/archive scripts,
+repository merge drivers, agent sessions) and whether Koda's credential may be used under
+repository-local transport keys. It never relaxes how Koda calls git: every Koda-initiated git
+call, in trusted and untrusted repos alike, uses L08 §5.12's hardened invocation, driven by its
+single git program-key list (§5.1). This document does not keep a list of its own: the trust
+dialog shows, and `git_config_hash` covers, exactly the repository-local keys of that list. Hooks
+and repository merge drivers run only through an explicit `execute`-class call inside the L09
+§5.10 sandbox (the panel's commit, pull or stash pop, or an agent's `git_commit`, `git_pull` or `git_stash`
+approved as `execute`, L09). In an
+untrusted repository, or in a trusted one whose hash no longer matches, repository-local transport
+keys (`http.*`, `remote.*.proxy`, `url.*`, `credential.*`, `core.gitProxy`) make Koda's helper give
+no credential (L08 §5.12).
+
+### 4.2 Worktree
+
+| State      | Event                                                                        | Next                                                        |
+| ---------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| `creating` | fetch base (≤ 60 s; offline → local ref + warning) and `git worktree add` ok | `copying`                                                   |
+| `creating` | git error                                                                    | `failed` (row kept 24 h with error, then deleted)           |
+| `copying`  | shared files copied (§5.4)                                                   | `setup` if an approved setup script exists, else `ready`    |
+| `setup`    | script exit 0 / non-zero / 30 min timeout                                    | `ready` / `ready` + `setup_state=failed` (inbox) / same     |
+| `ready`    | `removeWorktree` on a dirty tree without `force` (checked first)             | `ready` + `worktree.dirty`; the archive script does not run |
+| `ready`    | `removeWorktree` (clean, or `force`)                                         | `archiving` (archive script, ≤ 5 min) → `removing`          |
+| `removing` | `git worktree remove` ok                                                     | removed (row deleted)                                       |
+| `removing` | dirty without `force`                                                        | `ready` + `worktree.dirty`                                  |
+| `ready`    | directory missing on disk at scan                                            | `missing` (sidebar shows it; actions: Recreate or Forget)   |
+| `missing`  | Recreate / Forget                                                            | `creating` / removed                                        |
+
+The commit button stage is not stored: it is `commitStage()` from `features/code/lib/commit-flow.ts`
+evaluated on Core data (`stagedCount`, `unstagedCount`, `ahead`, `hasPullRequest`, `pushed` = branch
+has an upstream and `ahead = 0`).
+
+### 4.3 Terminal
+
+| State         | Event                                                                                        | Next                                                                           |
+| ------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `starting`    | PTY spawned                                                                                  | `running`                                                                      |
+| `starting`    | spawn fails                                                                                  | `exited` (`terminal.spawn_failed`)                                             |
+| `running`     | process exit / `killTerminal`                                                                | `exited`                                                                       |
+| `running`     | host link lost (`host.disconnected`), terminal has `tmux_session`                            | `lost` (input refused with `terminal.lost`)                                    |
+| `running`     | host link lost, no tmux                                                                      | `exited` (`exit_code = null`, scrollback saved)                                |
+| `lost`        | `host.connected`                                                                             | `reattaching`                                                                  |
+| `reattaching` | `tmux attach -t koda-<id>` succeeds / session gone                                           | `running` (snapshot re-sent) / `exited`                                        |
+| `lost`        | `closeTerminal`                                                                              | removed; `tmux kill-session` sent on next connect                              |
+| `exited`      | Restart                                                                                      | `starting` (same id, cwd, title; tmux: same session name after `kill-session`) |
+| `running`     | Core or PTY-host shutdown (local)                                                            | `exited` (`exit_code = null`, scrollback saved)                                |
+| any           | `closeTerminal` (a `device:` caller needs an approval unless the terminal is `exited`, §3.5) | removed; for tmux terminals `tmux kill-session -t koda-<id>`                   |
+
+Renderer detach/attach does not change state.
+
+### 4.4 Forge sync per resource
+
+| State          | Event                                    | Next                                         |
+| -------------- | ---------------------------------------- | -------------------------------------------- |
+| `idle`         | `next_poll_at` reached or `refreshForge` | `fetching`                                   |
+| `fetching`     | 200 / 304                                | `idle` (interval per §5.12)                  |
+| `fetching`     | 401                                      | `unauthorized` (account → `expired` via L16) |
+| `fetching`     | 403/429 rate limit or `retry-after`      | `rate-limited` until reset / retry-after     |
+| `fetching`     | network error / 5xx                      | `backoff` (30 s doubling to 15 min)          |
+| `unauthorized` | account reconnected                      | `idle`                                       |
+
+Each polled repo registers the L22 `sync_jobs` row `forge:<rep_id>` when its first `forge_sync`
+row is created and removes it with the repo; it sets `running` on `fetching`, `idle` with
+`last_success_at` on 200/304, `failing` with `last_error` (and `network_error`) on `backoff`,
+`unauthorized` or `rate-limited`, `next_due_at` = the earliest `next_poll_at`, and emits
+`sync_job.changed` on each change.
+
+### 4.5 Explain failure / Fix checks
+
+Explanation: `running` → `done` (summary stored) | `failed` (error key). A new request for the same
+job while `running` returns the same id; after `done` it re-runs only if the job ran again.
+Fix checks: creates or reuses a session and a run (L06 states apply).
+
+## 5. Rules and limits
+
+### 5.1 Git execution through the `Workspace` port
+
+- Every git call is `workspace.exec('git', args, { cwd, env, stdin?, timeoutMs, signal })` (L08
+  §5.7) — argv only, no shell, on the project's host. Requires git ≥ 2.39 (checked at `addProject`,
+  `git.version_too_old`).
+- **Hardened invocation.** Every git call this module makes — background status/diff/log/numstat
+  polls, fetches, pulls, stash operations, commits, pushes and worktree commands, in trusted and
+  untrusted repos — uses L08 §5.12's hardened invocation unchanged: its git program-key list drives
+  the fixed `-c` set, the per-repository enumeration (filter, diff and merge drivers, credential and
+  transport keys) and the environment (`GIT_ASKPASS`, `SSH_ASKPASS`, `GIT_PROXY_COMMAND` empty); this
+  document does not restate them. The URL Koda validates before a fetch or push is the effective
+  one (`ls-remote --get-url <remote>`, hardened, after any `insteadOf` rewrite), not the stored one
+  (L08 §5.12). On clone, fetch, pull and worktree add this module also passes
+  `-c protocol.file.allow=user` and `--no-recurse-submodules` (command map below). Network calls add
+  the credential helper of §5.6 after L08's `credential.helper=`. The only call that runs repository
+  hooks is the explicit `execute`-class commit of §5.6, under L08 §5.12's hook rule.
+- **Argument and URL injection** (edge#12). Every user-, agent-, forge- or file-supplied ref,
+  branch, path, remote name and URL goes after `--end-of-options` (refs, remotes, URLs) or `--`
+  (paths) in argv. Independently, any such value that starts with `-`, contains a control
+  character, or breaks the `git check-ref-format --allow-onelevel` rules (refs and branch names;
+  checked in the Core, the rule set tested against git) is rejected
+  with `git.invalid_ref` before git runs. Clone and fetch URLs are accepted only in the forms
+  `https://host/…`, `ssh://[user@]host[:port]/…` and scp form `user@host:path` (no `::`, no
+  leading `-` in host or path); `ext::`, `file://`, `fd::`, other transports and local paths →
+  `git.url_refused`. The same validation applies to remote URLs read from `.git/config` before
+  Koda fetches or pushes, and to `code.cloneOnHost` (L24b calls this module).
+- Base env: the L03 §5.5 git consumer env plus `LC_ALL=C`, `GIT_PAGER=cat`, `GIT_EDITOR=:`,
+  `GIT_TERMINAL_PROMPT=0`, and `GIT_OPTIONAL_LOCKS=0` for read-only status/diff polling.
+- **SSH remotes** (edge#15): fetch, push and clone to an `ssh://` or scp-form remote always get
+  `GIT_SSH_COMMAND="ssh -o BatchMode=yes"`, so a key needing a passphrase fails at once instead of
+  hanging; failure maps to `git.ssh_auth_failed` with guidance. The agent socket they get depends on
+  where git runs (edge3#16):
+  - **local:** the Core's own `SSH_AUTH_SOCK` when present; guidance "load the key into your SSH
+    agent";
+  - **agentless SSH host:** only when the host's `agent_forwarding` is on — the forwarded socket of
+    that exec channel, given to Koda's own `fetch`, `push` and `clone` calls and nothing else (L24b
+    §5.2); with it off git runs with no agent and fails fast with `git.ssh_auth_failed` and the
+    guidance "turn on agent forwarding for this host or use an HTTPS remote";
+  - **remote-core host:** no agent (the desktop's socket is never forwarded to a host Core), so SSH
+    remotes fail fast with the same code and the "use an HTTPS remote" guidance.
+
+  The agent shell tool, terminals and MCP servers never get a socket (L03).
+
+- Timeouts: status/diff/log 15 s; fetch/push/clone 120 s (clone 30 min); worktree add 60 s.
+  Output limit 32 MiB per call (diff larger → `truncated`).
+- One write lock per worktree inside the Core serialises index-changing commands; a stale
+  `index.lock` older than 10 min with no running git child is reported as `git.index_locked` with a
+  "Remove lock" action (never removed silently).
+
+Command map:
+
+| Operation                | argv (after `git`)                                                                                                                                                                                                                       |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| object format            | `rev-parse --show-object-format`                                                                                                                                                                                                         |
+| status                   | `status --porcelain=v2 -z --branch --untracked-files=all --find-renames`                                                                                                                                                                 |
+| diff (unstaged / staged) | `diff [--cached] --no-color --no-ext-diff --no-textconv --find-renames -U<n> -z -- <path>`                                                                                                                                               |
+| numstat for `+/−`        | `diff --numstat -z <merge-base>` + untracked line counts (files ≤ 1 MiB)                                                                                                                                                                 |
+| log                      | `log -n <k> --format=%H%x00%s%x00%an%x00%aI%x1e --end-of-options <rev> --`                                                                                                                                                               |
+| stage / unstage          | `add -- <paths>` / `restore --staged -- <paths>`                                                                                                                                                                                         |
+| discard tracked          | `restore --worktree --source=HEAD -- <paths>`                                                                                                                                                                                            |
+| commit                   | `[signing flags] commit -F - [--amend]` with `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env from the profile                                                                                                                                       |
+| push                     | `push -u [--force-with-lease=<branch>:<sha>] --end-of-options <remote> HEAD:refs/heads/<branch>`                                                                                                                                         |
+| fetch / clone            | `-c protocol.file.allow=user fetch --no-recurse-submodules --end-of-options <remote> [<ref>]` / `-c protocol.file.allow=user clone --no-recurse-submodules --end-of-options <url> <dir>`                                                 |
+| stash list / pop         | `stash list -z --format=%gd%x00%s%x00%aI` / `stash pop --index stash@{<n>}` (n validated as an integer)                                                                                                                                  |
+| worktree add             | `-c protocol.file.allow=user -c submodule.recurse=false worktree add [-b <branch>] --end-of-options <path> <start>`                                                                                                                      |
+| worktree remove / prune  | `worktree remove [--force] --end-of-options <path>` / `worktree prune`                                                                                                                                                                   |
+| PR head                  | GitHub `fetch --end-of-options <remote> pull/<n>/head:<branch>`; GitLab `… merge-requests/<n>/head:<branch>`; Bitbucket `fetch --end-of-options <source clone URL> refs/heads/<source branch>:<branch>` (rule below the table, edge4#20) |
+| push outcome check       | `ls-remote --end-of-options <remote> refs/heads/<branch>`                                                                                                                                                                                |
+
+**Bitbucket PR head (edge4#20).** Bitbucket Cloud exposes no pull-request ref, so the head is fetched
+from the source repository, which may be a fork. `<source clone URL>` is the HTTPS `clone` link of
+the API's `source.repository` (re-read through the account's token, never taken from a webhook
+body); it is accepted only when its host equals the account's forge host and it passes this
+section's URL rules, else `git.url_refused`. `<source branch>` (`source.branch.name`) and
+`<branch>` pass the ref rules. The fetch uses the credential helper of §5.6 with the account of
+the destination repository (the forge-host rule keeps the token on that host). After the fetch,
+`rev-parse --verify --end-of-options refs/heads/<branch>^{commit}` must equal the API's
+`source.commit.hash` (compared as a prefix when the API returns the short form, at least 12 hex
+characters, else the full ID); otherwise the branch is deleted (`branch -D`) and the call fails
+with `forge.pr_head_mismatch`, because the source branch moved or the source is not what the API
+described. A fork the account cannot read fails with `forge.not_found` and the PR stays
+reviewable from its diff only.
+
+### 5.2 Object IDs (SHA-1 and SHA-256)
+
+- `object_format` is read at `addProject`. All SHA columns are `TEXT` validated by
+  `^[0-9a-f]{40}$|^[0-9a-f]{64}$` matching the repo's format; parsers never assume 40 characters.
+- Display uses the first 7 characters; ambiguity checks use `rev-parse --short` on the host.
+- Forge payloads are SHA-1 for GitHub/GitLab today; a SHA-256 local repo with a SHA-1 forge is
+  impossible (the push would fail), so forge features for such a repo report
+  `forge.object_format_mismatch` and stay off.
+- Test fixtures create repos with `git init --object-format=sha256` and `sha1` and run every git
+  test on both.
+
+### 5.3 Projects
+
+- `addProject` accepts a folder (realpath; must not be inside the L09 §5.9 path denylist, `code.path_denied`)
+  or a clone URL (validated per §5.1; `git clone` into `<into>`, default setting `git.projectsFolder`,
+  L26).
+- Projects (kind `repo`) and pull requests in `forge_objects` (kind `pull`) are indexed by L25's
+  `search` consumer, which reads each entity through the `SearchSource.document` port (§3.2, L25
+  §2.1) when the
+  `repo.*` and `pr.*` events of §3.6 arrive; rows go when the repo is removed.
+- Forge detection: parse the `remote_name` URL (https or scp/ssh form); host `github.com` or a host
+  matching a connected GHES account → `github`; `gitlab.com` or a GitLab account `base_url` host →
+  `gitlab`; `bitbucket.org` → `bitbucket`; anything else → `local`, where git works and forge
+  features are off until the user names the forge in project settings (a self-hosted Gitea or
+  Bitbucket Data Center can then be reached through L15 as an MCP server, and git works as for any
+  remote).
+- `Repo.hostId` = `repos.host_id` or the id of "this machine" (a fixed `hst_local` row, L24b).
+- Existing worktrees made outside Koda (`git worktree list --porcelain`) are imported as rows at
+  add and on each open; Koda never removes a worktree it did not list.
+
+### 5.4 Worktrees
+
+- Location: `<git.worktreePath>/<repo name>/<worktree name>` (default `~/Koda/worktrees`) on
+  the project's host. Branch name: `<git.branchPrefix><slug>` (default prefix `koda/`); from an
+  issue: `<prefix><number>-<slug of title, ≤ 40 chars>`; from a PR: the PR's head branch name when
+  the PR's head repository is the base repository and no local branch of that name exists; else
+  `<prefix>pr-<number>`. A PR is from a fork when its head repository differs from the base
+  repository (GitHub `isCrossRepository`, GitLab `source_project_id ≠ target_project_id`, Bitbucket
+  `source.repository ≠ destination.repository`); such a worktree records `origin_kind = 'pull'`,
+  `origin_pull_head = 'fork'` and always uses `<prefix>pr-<number>`.
+- **Fork worktrees are not pushed.** `code.push` and the agent's `git_push` without an explicit
+  target from a worktree with `origin_pull_head = 'fork'` are refused with `git.pr_from_fork` and
+  the guidance that the contributor's branch is not writable from here; the diff, review comments,
+  notes and "Send to agent" keep working. Pushing such a branch elsewhere is the explicit
+  `git_push { remote, branch }` under L09 (L08 §5.10). So a fork's commits never land on a
+  same-named branch of the base repository.
+- Start ref: `from.ref` resolved after `git fetch <remote> <ref>`; issue → the default branch; pull
+  → the PR head; checkpoint → the checkpoint commit (L06 fork-from-checkpoint), on a new branch.
+- `taskId` (when given, or set later by L17) is stored on the worktree for task development.
+- Shared files: `.worktreeinclude` (gitignore syntax) and `.koda/worktree.json`
+  `{ "include": string[], "link": string[], "setup": string[], "archive": string[] }`, both read
+  from the primary worktree. `include` entries are copied (≤ 2 000 files, ≤ 200 MiB total, else
+  the copy stops with a warning); `link` entries become symlinks (junctions on Windows). Paths
+  escaping the repo root are ignored.
+- Scripts: `setup` and `archive` are command lines run in order in a visible terminal
+  (`kind='setup'|'archive'`) with the user's login shell — they are the repository's own scripts,
+  so they run only when the repo is trusted **and** the sha256 of the list equals the approved hash
+  (`code.approveScripts`); a changed list asks again. Setup timeout 30 min, archive 5 min.
+- Limits: 50 worktrees per repo, 200 in total (`worktree.limit`).
+- Removing a worktree also deletes its run cache directory `<run temp root>/cache/<wtr id>/` (L09
+  §5.10) on the worktree's host.
+- On a host, a `session`-kind fork of a mirror message (L24b §5.24) calls
+  `createWorktree({ repoId, from: { checkpoint: <run's checkpoint ref> } })` on that host's
+  `Workspace`; the checkpoint ref lives in the host repository (L06 checkpoints are created where
+  the run ran), so no data moves through the desktop.
+- Cleanup: `removeWorktree` refuses a dirty tree without `force`, refuses the primary, and refuses
+  while a run is active in it. `deleteBranch` defaults to true when the branch's PR is merged, else
+  false. Setting `git.autoCleanupWorktrees` (L26): `off`, or `1d`, `7d`, `30d` after merge,
+  applied only to clean, idle worktrees; it emits `worktree.cleanup_scheduled` (inbox item) and
+  deletes 24 h later unless kept. `worktree prune` runs at project open.
+
+### 5.5 Source-control state and diffs
+
+- `SourceControlState`: `branch`, `baseBranch`, `ahead`/`behind` (vs upstream when set; without
+  upstream, `ahead = rev-list --count <remote>/<base>..HEAD` and `behind = 0`), `changes` from
+  porcelain v2 (`conflicted` for unmerged entries; a file both staged and modified appears twice,
+  once per section), `recentCommits` = last 3, `notes` = `review_notes` of the worktree.
+- `Worktree.added/removed` = numstat of merge-base(base, HEAD) → working tree, plus untracked
+  files' line counts; recomputed with the status refresh.
+- `DiffFile` parsing: unified diff → hunks/lines with old/new numbers; `language` from the file
+  extension map shared with the UI highlighter; binary files have no hunks and `binary: true`;
+  files over 1 MiB or 5 000 changed lines return the first 5 000 lines with `truncated: true`.
+- Refresh: a watcher on the worktree (native recursive watch locally and on remote Cores; 5 s
+  polling of `status` for agentless hosts) debounced 300 ms, active only while the worktree is shown
+  or has a running session; otherwise refreshed on open. `.git` internals other than `HEAD`, `index`
+  and refs are ignored. The watcher does not descend into directories git ignores (read once with
+  `git status --ignored=matching --porcelain=v2 -z` at attach, refreshed when `.gitignore` changes)
+  nor into `node_modules`, `dist`, `build`, `target`, `.venv`, `venv`. If the platform refuses a
+  watch (`ENOSPC` from the inotify limit, `EMFILE`), that worktree falls back to 5 s status polling
+  and the source-control view shows a one-time hint. Each refresh emits a `worktree:<id>` change;
+  a HEAD change also emits `worktree.head_changed`.
+- Discard: tracked files via `restore`; untracked files go through `Workspace.moveToTrash` (L08
+  §5.7: data-dir trash locally, `~/.koda-trash/` on a host, kept 7 days).
+- **Open file.** `code.openInEditor` applies L14 §5.10's executable test (mode bit, extension list,
+  app bundle) to the realpath inside the worktree: an executable file (`fix.command`, `setup.app`,
+  `x.desktop`, `run.bat`, `a.lnk`, `tool.exe`, a script with the execute bit) is revealed with
+  `os.showItemInFolder` and never opened, and the result says `revealed: true`. A worktree on a host
+  has no local path: the call returns `code.path_denied` with `params.reason = 'host'`, and the UI
+  hides "Open file" there.
+
+### 5.6 Commit, push and the Git profile
+
+- Profile resolution: the repo's `git_profile_id` if it exists, else the default profile
+  (`resolveRepoProfile`). No profile → commits use the repo's own git config identity, and
+  `git.identity_missing` if that is empty.
+- Compatibility: `isCompatible(provider, forge)` (`local` profiles fit every repo; `local` repos
+  accept every profile). An incompatible pick is refused by `updateProject`
+  (`git.profile_incompatible`).
+- Identity: `GIT_AUTHOR_NAME`/`GIT_AUTHOR_EMAIL`/`GIT_COMMITTER_NAME`/`GIT_COMMITTER_EMAIL` from
+  the profile on every commit (the L03 git consumer list), never written to the repo config.
+- Signing: SSH → `-c gpg.format=ssh -c user.signingkey=<key> -c commit.gpgsign=true` (uses the
+  user's `ssh-keygen`/agent); GPG → `-c gpg.format=openpgp -c user.signingkey=<id> -c
+commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are always the pinned
+  ones of L08 §5.12 (`gpg.program`, `gpg.ssh.program`, `gpg.x509.program` from the user's global
+  configuration or git's default, never the repository's; `gpg.ssh.defaultKeyCommand` cleared). A
+  profile with `signing_kind = none` passes `-c commit.gpgSign=false -c tag.gpgSign=false`, so a
+  repository cannot turn signing on to run a program. Failure → `git.signing_failed` with the
+  tool's stderr in `detail`. Koda never holds private keys.
+- Co-author: with setting `git.coAuthor` on, commits made inside an agent run append
+  `Co-authored-by: <Agent name> (Koda) <<agent slug>@agents.koda.invalid>`.
+- Messages are typed by people or written by agents in their runs; Koda does not generate commit
+  messages in the panel.
+- Hooks run (trusted repos only) and only in the commit itself, which is an `execute`-class
+  operation (L09): the panel's Commit button is the user's explicit action; an agent's commit with
+  hooks needs an `execute` decision. Before committing, pushing, fetching or pulling in a trusted
+  repository, the repository-local configuration and hooks hash is compared with `git_config_hash`
+  (§4.1). `--no-verify` is never used by the panel; an agent tool may pass it
+  only with an approval (L09).
+- **Push and fetch credentials** (edge#14). HTTPS remotes use the profile's account (or, without a
+  profile account, the repo forge's default account). Git runs with `-c credential.helper=` (clears
+  every configured helper) followed by `-c credential.helper=<koda-git-credential> <call dir>`
+  (both paths shell-quoted, since git hands helper strings to a shell),
+  `-c credential.useHttpPath=true` and `GIT_TERMINAL_PROMPT=0`. Git calls the helper with
+  `get`/`store`/`erase` and the request fields `protocol`, `host`, `path`. The helper answers `get`
+  only after the Core checks `protocol = https` and `host` (git's `host` field, which carries
+  `host:port` when a port is given; compared including the port, an absent port meaning 443) equals
+  the account's forge host
+  (`getForgeCredential`, L16 §3.5); any other host gets no answer and the call fails with
+  `git.credential_host_mismatch`, so a remote, redirect or submodule on another host never receives
+  the token. When the repository-local configuration sets a transport key of L08 §5.12 (`http.*`,
+  `remote.*.proxy`, `url.*`, `credential.*`, `core.gitProxy`), the helper answers nothing in an
+  untrusted repository, and in a trusted one only while `git_config_hash` matches (§4.1).
+  `store`/`erase` are ignored. The token never appears in argv, repo config or the child env
+  (except on an L24b §5.30 tier-2 Windows host, below, where it is in that git child's environment,
+  stated on the host card); each call dir allows any number of `get` requests (git asks for username and password in one
+  exchange, and may ask again after a redirect) for the 120 s life of that git process, then is
+  deleted.
+- **Helper interpreter.** The packaged build turns the `RunAsNode` fuse off (L29), so the helper
+  cannot be Electron running as Node and Koda ships no Node binary. `koda-git-credential` is a
+  shim with no logic: a POSIX `sh` script on macOS and Linux and a small signed native `.exe` on
+  Windows, shipped unpacked from ASAR (L29) and exercised by `--smoke`. Locally the call dir is a
+  0700 temp dir holding two named pipes (Windows: one named pipe whose name is in the call dir
+  file); the shim writes git's request to one and copies the Core's answer from the other. All
+  checks and the vault read happen in the Core (its utility process). On agentless SSH hosts the
+  call dir is `~/.koda/n/<namespace>/run/<id>.cred.d/` (0700) holding the shim and its two pipes,
+  bridged by L24b's credential side channel of the `Workspace` port (R24, L24b §5.5); the same host
+  rule and "any number of `get` requests for the life of the git process" apply, the token travels
+  only inside the SSH channel, and the dir is removed when the call ends. On remote-core hosts the
+  host Core runs this same helper locally with the credential it received in memory (L24b §5.10).
+  On a Windows agentless host on L24b §5.30 tier 2 (`capabilities.windows.gitCredential = 'env'`,
+  no executable uploaded, R75) the helper is an inline `credential.helper` string run by Git for
+  Windows' own `sh`: it answers `get` only when `protocol = https` and `host` equals the account's
+  forge host, with the token from a variable set only in that git child's environment (never in
+  argv, never written to disk, the variable name per call), and nothing for `store`/`erase`; the
+  Core still checks the forge host before setting the variable, and every other host gets no
+  answer (`git.credential_host_mismatch`). The variable is visible to processes running as the
+  same Windows user for the life of that git call, which the host card states for tier 2.
+  This section is the only definition of the helper; L24b only transports it.
+- **Git LFS.** A repository whose `.gitattributes` uses `filter=lfs` is pushed with L08 §5.12's
+  LFS rule: `git lfs push` under the same hardened invocation and credential helper before the
+  push, `git.lfs_missing` with install guidance when `git lfs` is not installed. The user's global
+  `filter.lfs.*` drivers are not overridden (only repository-local drivers are, L08 §5.12), so
+  status, stage, discard and checkpoints see pointers as git does.
+- SSH remotes use the user's own SSH setup through the agent socket (§5.1); Koda supplies no key.
+  A `local` profile pushes with the user's ambient credentials and cannot use forge features.
+- Risk classes: the panel commands above are the user's own actions (a device reaches them only
+  through the principal rules of §3). Agents act through L08's git and forge tools, whose classes
+  are L08 §5.10's (pushing a feature branch is `write` + `network`; `publish` only for the default
+  or a protected branch, matching `canPublish`; force adds `delete`); L09 decides them.
+- Idempotency: `commit` and `push` take `idempotencyKey`; a repeated key returns the first result.
+  After a crash, an interrupted push is "outcome unknown" (L06) and is checked with
+  `ls-remote` before anything is retried.
+- **Checkpoint** (primitive for L06 rewind; L06 decides when, taking one at run start and one at
+  run end, core#30): copies the real index to a temporary index file (`GIT_INDEX_FILE`), so
+  unchanged tracked files are not re-hashed; adds untracked, non-ignored files of ≤ 10 MiB with
+  `add -A` on that index (larger ones are skipped and listed in the result's `skipped`);
+  `write-tree`, `commit-tree` on HEAD, and `update-ref refs/koda/checkpoints/<session>/<n>`. It
+  never touches the branch, the user's index or the stash. Deadline 2 s (L27 budget: ≤ 2 s p95 on a
+  100 000-file repo with a warm index); past it the git child is killed and
+  `code.checkpoint_timeout` is returned. Refs older than 30 days or beyond 200 per session are
+  deleted. The `checkpoints` rows that point at these refs belong to L06. Restore is
+  `restoreCheckpoint` (§3.2 ports): only the paths L06 passes, never others.
+
+### 5.7 Forges and accounts
+
+- GitHub: `octokit` (REST + GraphQL), base URL from the account (`api.github.com` or GHES
+  `/api/v3`). GitLab: `@gitbeaker/rest` with the account's base URL. Bitbucket Cloud: a thin
+  client over `api.bitbucket.org/2.0` (Zod-validated responses, `pagelen`/`next` paging), with the
+  L16 Bitbucket account (OAuth or API token). One client instance per account (L16 §5.4).
+- Bitbucket → views: PR states `OPEN`/`MERGED`/`DECLINED`/`SUPERSEDED` → `open`/`merged`/`closed`;
+  draft from the PR's `draft` flag (m6-verify); `reviewDecision` from participants' `approved` and
+  `changes_requested` states; `mergeable` from the merge-check result (no checks → `checking`);
+  checks = commit statuses; pipelines = Bitbucket Pipelines with steps as jobs and one stage per
+  pipeline; issues = the repository issue tracker when enabled (else the Issues tab says the
+  tracker is off for this repo); inline comments use `inline: { path, to | from }`; merge methods
+  `merge_commit`, `squash`, `fast_forward` as the repo allows; "Merge when ready" is not a
+  Bitbucket feature, so the toggle shows the vendor's limit (`forge.auto_merge_unavailable`) and
+  is disabled. Push credentials: `getForgeCredential` for `bitbucket.org` (username per the
+  token kind, recorded by m6-verify).
+- Account for a repo: the profile's account when it is on the repo's forge host, else the
+  integration's default account on that host, else none (`forgeStatus.state = 'no-account'`, the
+  tabs show "Connect GitHub/GitLab/Bitbucket" empty states).
+- Auth paths (device flow, `gh`/`glab` reuse, PAT, enterprise) are owned by L16 §5.2.
+- Mapping GitHub → views: PR `draft` → `state 'draft'`; `reviewDecision` from GraphQL
+  (`REVIEW_REQUIRED` → `review-required`); `mergeable` from `mergeable_state` (`clean`,
+  `dirty` → `conflicts`, `blocked`/`behind`/`unstable` → `blocked`, null → `checking`).
+  GitLab → views: MR `draft`, approvals → `reviewDecision`, `detailed_merge_status` → `mergeable`.
+- Authors: a PR is `author.kind = 'agent'` when `koda_pulls` records an `agent_id` for it, else
+  `human`. Comments are `bot` when the forge marks the user as a bot.
+
+### 5.8 Pull requests
+
+- Create: from the worktree's branch after it is pushed (`git.not_pushed` otherwise); writes a
+  `koda_pulls` row; `draft` default = setting `git.draftPrs`; title/body as typed; linked
+  tasks/issues from
+  `issue_links` and task development (L17) are appended as `Closes #n` only when the user keeps the
+  prefilled line. "Opening as @handle" = the resolved account's handle.
+- Review: approve is refused when the PR author is the same account (`forge.cannot_review_own`).
+  Notes selected in `submitReview.notes` are posted as inline comments of that review, then marked
+  sent.
+- Inline comments: GitHub needs `commit_id` = current head SHA, `path`, `line`, `side`
+  (`LEFT`/`RIGHT`); GitLab needs a position with base/start/head SHAs. A line no longer in the diff
+  → `forge.line_outdated`.
+- Threads: reply via REST; resolve via GitHub GraphQL `resolveReviewThread` /
+  `unresolveReviewThread` and GitLab discussion `resolved`.
+- **Comments to the agent**: `sendNotes` / `sendCommentsToAgent` send a user message to the coding
+  session of the PR's worktree (the latest active one), creating a session with the PR's author
+  agent (or the repo's `reviewer_agent_id`) when none exists. The message carries each note as
+  `{ path, line, side, body, codeContext (3 lines) }` and is marked as quoted forge content
+  (untrusted when written by others).
+- Merge: methods allowed by the repo settings only (`forge.method_not_allowed`); `expectedHeadSha`
+  must match (`forge.head_changed`); `deleteBranch` default true for PRs in `koda_pulls`.
+  "Merge when ready": GitHub GraphQL `enablePullRequestAutoMerge` (requires the repo's auto-merge
+  setting; otherwise the toggle is disabled with `forge.auto_merge_disabled`), GitLab
+  `merge_when_pipeline_succeeds`. No Koda-side auto-merge watcher.
+
+### 5.9 Checks and pipelines
+
+- PR checks (GitHub): check runs + commit statuses for the head SHA, mapped to `Check.status`
+  (`queued`, `in_progress` → `running`, conclusions `success`, `failure`/`timed_out`/
+  `action_required` → `failure`, `cancelled`, `skipped`/`neutral` → `skipped`). GitLab: the head
+  pipeline's jobs.
+- Pipelines: GitHub Actions workflow runs (`trigger` from `event`: `push`, `pull_request` →
+  `pull-request`, `schedule`, `workflow_dispatch` → `manual`). GitLab: pipelines with native
+  stages. Bitbucket: one stage per pipeline, steps as jobs (Bitbucket's own `stage` blocks map to
+  stages when present).
+- **GitHub stage derivation (R65).** The Actions API has no stages, so Koda derives them as a
+  best-effort enrichment over the API's job data:
+  1. Read the workflow file at the run's `head_sha` (`GET /repos/{o}/{r}/contents/{run.path}?ref=`
+     with ETag; ≤ 512 KiB; cached per `(path, sha)` in `forge_objects`) and parse it with a YAML
+     parser in safe mode (no custom tags, aliases limited to 100, depth ≤ 64), then Zod-validate
+     only `jobs.<id>.{ name, needs, strategy.matrix }`.
+  2. Build the `needs` graph; a job's stage index = the length of the longest `needs` chain to it
+     (topological layering); a cycle or an unknown `needs` id aborts derivation.
+  3. Match API jobs to workflow job ids by name: the job's `name` (or id when unnamed), with matrix
+     jobs matched by the `<name> (<values>)` prefix GitHub uses; reusable-workflow calls match the
+     `<caller> / <callee>` prefix and take the caller's stage.
+  4. Stages are named `Stage 1…n`, or by the single job id when a stage has one job.
+     Any failure (file missing, too large, unparseable, unmatched jobs > 20 %, rate limit at
+     background level) falls back to one stage "Jobs". The result carries
+     `Pipeline.stagesInferred: true` and the UI shows "Stages inferred from the workflow file" with
+     the file link; unmatched jobs go to a final stage "Other". Derivation never blocks showing the
+     run: jobs render first, stages fill in when the file read returns.
+- Logs: GitHub job logs exist only after the job completes; a running GitHub job shows its step
+  list and the message key `code.log_after_completion`. GitLab traces stream while running
+  (`code.jobLog` polls with a byte offset every 3 s). Log text is ANSI-stripped to the colours the
+  UI renders, capped at 64 KiB tail in views and 10 MiB per stream.
+- Actions: re-run failed jobs (GitHub `rerun-failed-jobs`, GitLab `retry`), re-run one job, cancel,
+  dispatch (`workflow_dispatch` / GitLab trigger with variables). Third-party check runs that the
+  OAuth token cannot re-request → `forge.action_unsupported`.
+- **Fix failing checks** ("Fix with <agent>"): agent = the agent of the worktree's latest session,
+  else the PR's author agent, else `ci_agent_id`; sends a message to that session (creating it in
+  the PR's worktree, or a new worktree from the PR) containing failing check names, URLs and log
+  tails (≤ 16 KiB per check, ≤ 64 KiB total), marked untrusted.
+- **Explain failure** ("Ask <agent> to explain"): runs an ephemeral session of `ci_agent_id` with
+  only read tools, the failed jobs' log tails (≤ 32 KiB) and the commit message; the final answer
+  is stored in `pipeline_explanations` and becomes `Pipeline.failureSummary`. Its model calls are
+  recorded with purpose `explain-failure` (L21). Without a `ci_agent_id`, the button reads
+  "Choose an agent" and opens the project settings.
+
+### 5.10 Issues
+
+- GitHub issues (pull requests filtered out) and GitLab issues; label `hue` = OKLCH hue computed
+  from the label colour hex; comments paged.
+- `assignIssue`: creates a worktree from the issue and a new coding session there, then calls L17's
+  internal `work.importIssue({ repoId, number, assigneeAgentId, conversationId })` (L17 §3.2) so the
+  task is created with the issue link and that session as its conversation, starts the agent's run
+  in it (a user-started run, L17 §5.13), and writes `issue_links`. `Issue.assigneeAgentId` comes from `issue_links`. Koda does not
+  change the forge issue's assignee.
+
+### 5.11 Agent roles per project
+
+`reviewer_agent_id` feeds "Ask <agent> to review" and `TaskDevelopment.pull.reviewerAgentId`: the
+review run reads the PR diff and posts a `comment` review through the profile's account (never
+`approve`, which would be self-approval for agent-opened PRs); its model calls are recorded with
+ledger purpose `review` (L21, R22). `ci_agent_id` feeds "Explain
+failure" and is the fallback for "Fix checks". Both default to null; the UI hides the action until
+one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Code screens.
+
+### 5.12 Polling, ETags and rate limits
+
+| Resource                                                    | Interval when visible | Background                                             |
+| ----------------------------------------------------------- | --------------------- | ------------------------------------------------------ |
+| Checks / pipeline of the shown PR or pipeline while running | 10 s                  | 60 s while a session's worktree has a running pipeline |
+| PR list, issue list, pipeline list of the shown repo        | 60 s                  | 5 min for repos with open Koda PRs, else none          |
+| Single PR detail / timeline                                 | 30 s                  | none                                                   |
+| `git fetch`                                                 | —                     | setting `git.autoFetch` (L26)                          |
+| Resources an enabled L18 trigger needs (incl. releases)     | —                     | 60 s (L18 §5.7 owns the interval rules)                |
+
+- Every GET sends `If-None-Match`/`If-Modified-Since` from `forge_objects`; 304 keeps the cached
+  payload (GitHub does not count 304s against the rate limit).
+- Read `x-ratelimit-remaining`/`x-ratelimit-reset` (GitHub) and `RateLimit-Remaining`/
+  `RateLimit-Reset` (GitLab): below 10 % remaining, all intervals use the background column; at 0,
+  polling stops until reset and `forgeStatus` is `rate-limited`. Secondary limits (403/429 with
+  `retry-after`) wait `retry-after` + up to 5 s jitter. At most 4 concurrent requests per account.
+- Mutating commands invalidate the affected rows and poll them once immediately.
+- L18's `EventSource.poll(resource, etag)` (§3.2 ports) is served from the same `forge_sync`
+  rows, so a resource polled for the UI and for a trigger is fetched once; the first poll after a
+  trigger is enabled stores a watermark and emits nothing (L18 §5.7).
+- **Webhooks** (R69). When the user has a reachable address (L18 §5.7.2), L18 registers a
+  repository webhook through `EventSource.registerHook` (GitHub `admin:repo_hook` or a fine-grained
+  token with webhook permission; GitLab Maintainer; Bitbucket repository admin), or shows the
+  manual steps when the token cannot. A verified delivery (L18 checks the `github`, `gitlab` or
+  `bitbucket` signature scheme) reaches `EventSource.ingest`, which refreshes the affected
+  `forge_objects` rows (so the UI updates without waiting for the next poll) and emits the forge
+  event with the dedup key of §3.6's table, which polling builds the same way; the occurrence is
+  dropped if either path already emitted it. While a hook is verified, the
+  background column of the table above uses L18's reconcile interval instead.
+
+### 5.13 Terminals
+
+- **PTY host process** (edge#16). Local PTYs (`node-pty`, ConPTY on Windows) and every terminal's
+  `@xterm/headless` instance live in a dedicated `pty-host` process, not on the Core thread: an
+  Electron utility process forked and supervised by main, connected to the Core by a MessagePort
+  (L01). It runs on Electron's own utility-process Node, so it does not depend on the `RunAsNode`
+  fuse. Intake cap 5 MiB/s per terminal: above it the PTY is paused until the parser catches up.
+  If `pty-host` crashes, its terminals become `exited` with saved scrollback and main restarts it
+  (L01 backoff).
+- On hosts, PTYs are L24b §5.6's PTY variant (an exec channel with `pty-req` and the fixed exec
+  string, never a shell channel); both kinds sit behind
+  `Workspace.spawn(argv, { pty: { cols, rows }, cwd, env })` (L08 §5.7). On agentless hosts with
+  `tmux`, a terminal runs inside `tmux new-session -d -s koda-<trm id>` and is attached through the
+  channel, so it survives a link loss (§4.3). Shell: the user's login shell (`$SHELL -l`; Windows
+  `pwsh.exe`, else `powershell.exe`).
+- User terminals start from the L03 base child env; because the shell is a login shell, the user's
+  own profile scripts rebuild their PATH and tools as in any terminal. Koda adds
+  `TERM=xterm-256color` and never injects secrets. Agents do not read user terminals; agent shell
+  commands use the L08 shell tool.
+- `pty-host` keeps each terminal's screen in an `@xterm/headless` instance (scrollback from the
+  setting `terminal.scrollback`, L26) so a renderer reload reattaches
+  with `code.attachTerminal({ after })`:
+  the Core sends a serialised snapshot when the client's `seq` is older than its 1 MiB replay
+  buffer, else the missed chunks.
+- Output is coalesced into chunks of ≤ 16 ms or 64 KiB. When a client lags more than 2 MiB the PTY
+  is paused (`pause()`/`resume()`), never dropped.
+- Local PTYs do not survive a Core or `pty-host` restart: terminals become `exited` with their last
+  2 000 lines saved; "Restart" opens a new shell in the same cwd. Host terminals with tmux survive a
+  link loss as `lost` and reattach (§4.3); closing one kills its tmux session, so none is left
+  orphaned on the host.
+- Limits: 20 terminals per worktree, 64 in total; input ≤ 64 KiB per write.
+
+### 5.14 Port detection
+
+- Listening TCP ports owned by processes in each terminal's process tree (and by agent shell
+  background processes, L08): Linux `/proc/net/tcp{,6}` inode ↔ `/proc/<pid>/fd`; macOS
+  `lsof -nP -iTCP -sTCP:LISTEN -a -p <pids>`; Windows `Get-NetTCPConnection -State Listen` with
+  owning PIDs, served by one persistent PowerShell helper process started on first need (not one
+  spawn per sample). Interval while the window is visible and a terminal runs: 3 s on Linux
+  (`/proc` reads, no spawn), 10 s on macOS and Windows; 15 s when hidden; never when no terminal
+  runs. A `http://localhost:<port>` line in output triggers an immediate sample. All of this goes
+  through `Workspace.listListeningPorts(pids)` (R24).
+- `label` = process name (`node`, `vite`, `python`). Results feed `StatusSnapshot.ports` (L22) and
+  emit `ports.changed`. Ports on hosts come from L24b's detection and are merged into the same list
+  with `hostId` and, when L24b has an open forward, its `localUrl` (L22 reads this one list).
+
+### 5.15 Coding sessions tied to worktrees
+
+- A coding session is a conversation of kind `session` with `worktreeId` (L06). Its runs use the
+  worktree path as cwd and directory scope (L09); its file and shell tools go through the same
+  `Workspace` as the worktree.
+- At most one run with write-capable tools runs per worktree at a time; others queue with the hold
+  reason `worktree-busy`. Read-only runs (review, explain) do not wait.
+- `Worktree.sessionIds` = sessions with that `worktreeId`, newest first.
+- `Worktree.status` derivation, first match: any run `waiting_approval`/`waiting_input` →
+  `needs-you`; any run `running`/`queued` → `working`; latest run `failed` → `failed`; latest run
+  `completed` within 24 h → `done`; else `idle`.
+- `Worktree.pullRequestNumber` and `checks` come from the forge cache for the branch's open PR
+  (`passing` / `failing` / `pending` from `overallChecks`).
+
+### 5.16 External trackers and providers in the types
+
+| Value                                             | Decision                                                                                                                                                        | Reason                                                                                                                                                                              |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Issue.source` / `Task.source` `github`, `gitlab` | native (this document)                                                                                                                                          | deterministic REST connectors                                                                                                                                                       |
+| `linear`, `jira`                                  | task sources owned by L17 (R69): `Task.source` `linear`/`jira` through L17's import and opt-in two-way sync; agents also reach them through the L16 integration | the Code screen's Issues tab lists the forge's issues of the repo; a Linear/Jira issue linked to a task that has this repo (`Task.repoId`, L17) appears there with its source glyph |
+| `GitProvider 'bitbucket'`                         | native forge (§5.7)                                                                                                                                             | L16 Bitbucket connector (R64)                                                                                                                                                       |
+| `Host.kind 'cloud'`                               | not produced (L24b)                                                                                                                                             | no Koda cloud                                                                                                                                                                       |
+
+### 5.17 Limits summary
+
+| Item                         | Value                                         |
+| ---------------------------- | --------------------------------------------- |
+| Projects                     | 200                                           |
+| Paths per stage/unstage call | 5 000                                         |
+| Diff per file                | 1 MiB / 5 000 changed lines, then truncated   |
+| Changes listed per worktree  | 10 000 (more → `truncated` flag on the state) |
+| Review note body             | 20 000 chars                                  |
+| PR list page                 | 30                                            |
+| Job log in view / stream     | 64 KiB tail / 10 MiB                          |
+
+## 6. Failure and recovery
+
+| Failure                                             | User sees                                                                                                           | Retry                               |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| git missing or < 2.39                               | "Install git 2.39 or newer" on add                                                                                  | after install                       |
+| Untrusted repo action                               | trust dialog                                                                                                        | after trusting                      |
+| Fetch offline at worktree creation                  | worktree created from the local ref, warning toast                                                                  | next fetch                          |
+| Push rejected (non-fast-forward)                    | `git.rejected_non_fast_forward` with "Pull and retry" guidance; no automatic force                                  | user                                |
+| Push auth fails                                     | `git.auth_failed`; the account is checked (L16) and may become `expired`                                            | after reconnect                     |
+| Hook failed on commit                               | `git.hook_failed` with stderr tail in a log dialog                                                                  | user                                |
+| Signing failed                                      | `git.signing_failed` (e.g. pinentry needed)                                                                         | user                                |
+| Forge 401                                           | tabs show "Sign in again" (deep link to the account, L16)                                                           | after reconnect                     |
+| Rate limited                                        | header chip "GitHub limit — resets 14:32"; cached data shown                                                        | automatic at reset                  |
+| Merge refused (head changed / not mergeable)        | merge box returns to its computed state with the error                                                              | user                                |
+| Host offline (`host.disconnected`)                  | project rows dimmed, git actions disabled, runs `held:offline`, tmux terminals `lost`                               | on `host.connected`                 |
+| Ref, branch or URL injection attempt                | `git.invalid_ref` / `git.url_refused`; nothing runs                                                                 | —                                   |
+| Credential asked for another host                   | `git.credential_host_mismatch`; no token sent                                                                       | —                                   |
+| SSH key needs a passphrase / agent missing          | `git.ssh_auth_failed` with "load the key into your SSH agent" guidance                                              | user                                |
+| `.git/config` or hooks changed since trust          | `code.git_config_changed`; dialog shows the changed keys and hooks                                                  | after `confirmGitConfig`            |
+| Checkpoint over its 2 s deadline                    | none here; L06 records `rewind.no_checkpoint` for that run                                                          | next run                            |
+| Watch limit reached (`ENOSPC`)                      | one-time hint; 5 s status polling for that worktree                                                                 | automatic                           |
+| `pty-host` crash                                    | its terminals `exited` with saved scrollback; Restart available                                                     | main restarts it                    |
+| Worktree folder deleted outside Koda                | `missing` state                                                                                                     | Recreate / Forget                   |
+| Core crash during a run's commit/push               | commit: state reread from git; push: outcome unknown → `ls-remote` check, then confirm (L06)                        | user                                |
+| PTY spawn fails                                     | terminal `exited` with `terminal.spawn_failed`                                                                      | Restart                             |
+| Push from a fork PR worktree                        | `git.pr_from_fork` with guidance; nothing pushed                                                                    | —                                   |
+| LFS repository, `git lfs` missing                   | `git.lfs_missing` with install guidance                                                                             | after install                       |
+| Repository-local transport key in an untrusted repo | fetch runs without Koda's credential (fails `git.auth_failed` on a private remote) or `git.url_refused` (L08 §5.12) | after trusting or fixing the config |
+| "Open file" on an executable                        | the file is revealed in the folder, not opened                                                                      | —                                   |
+| Trust while the vault is locked or unavailable      | `vault.locked` / `vault.unavailable`; the vault screen opens                                                        | after unlock or setup               |
+
+## 7. Security
+
+| Threat                                                                                                                                                                                                                                                 | Control                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Code execution or credential redirection from repo config (every key of L08 §5.12's git program-key list: `core.fsmonitor`, `core.askPass`, `gpg.*.program`, filters, merge and diff drivers, `http.proxy`, `url.*.insteadOf`, hooks…), trusted or not | L08's hardened invocation on every Koda git call, driven by that one list; hooks and merge drivers only in an `execute`-class call in the sandbox; repository-local configuration + hooks hash re-confirmed before commit, push, fetch and pull; script hash approval (§4.1, §5.1, §5.4, §5.6). Agent writes inside `.git` follow L09 (R38): file tools never write there, the sandbox blocks git config and hooks, a shell write to git config asks |
+| Argument or URL injection (`--upload-pack=…`, `ext::sh -c …`, `file://`)                                                                                                                                                                               | `--end-of-options`/`--`, leading-`-` and ref-format rejection, URL scheme allow-list, `protocol.ext` off, `protocol.file.allow=user`, no submodule recursion (§5.1)                                                                                                                                                                                                                                                                                  |
+| Token leakage through git                                                                                                                                                                                                                              | credential helper with a per-call dir; token only for the account's forge host and port; none under repository-local transport keys in an untrusted repo; never in argv, config or env, except L24b tier 2 (the git child's env, stated on the host card) (§5.6)                                                                                                                                                                                     |
+| Fork PR commits pushed onto a base-repository branch                                                                                                                                                                                                   | fork PRs always get `<prefix>pr-<number>`; push from a fork worktree refused `git.pr_from_fork` (§5.4)                                                                                                                                                                                                                                                                                                                                               |
+| "Open file" running an executable from a review                                                                                                                                                                                                        | L14 §5.10 executable test; executables revealed, never opened (§5.5)                                                                                                                                                                                                                                                                                                                                                                                 |
+| Agent pushing or merging without consent                                                                                                                                                                                                               | `publish` class → L09 decision; merge and force push always ask in `ask`/`auto-edit` modes                                                                                                                                                                                                                                                                                                                                                           |
+| Stolen paired device opening, typing into or ending a terminal                                                                                                                                                                                         | `createTerminal`/`writeTerminal` confirmable only at the desktop (**D**, §3.5); the write grant is in memory, per device and terminal, ≤ 8 h, ended by exit, restart, revoke, Core restart or "Stop remote input" (L24 §3.4); closing a running terminal needs an approval (§3.5)                                                                                                                                                                    |
+| Prompt injection via PR comments, issue bodies, CI logs                                                                                                                                                                                                | delivered as untrusted quoted content; taint per L09                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Path traversal in shared-file lists                                                                                                                                                                                                                    | entries resolved and kept inside the repo root                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Port scan abuse                                                                                                                                                                                                                                        | only ports of Koda's own process trees are reported                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Terminal output flooding the Core                                                                                                                                                                                                                      | PTYs and parsing in `pty-host`; 5 MiB/s intake cap per terminal (§5.13)                                                                                                                                                                                                                                                                                                                                                                              |
+| Discard as data loss                                                                                                                                                                                                                                   | untracked files go to trash, kept 7 days on hosts                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Self-approval                                                                                                                                                                                                                                          | refused (§5.8)                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+
+## 8. Performance
+
+- `code.sourceControl` ≤ 150 ms for 1 000 changed files on a local SSD (porcelain v2 parse in a
+  worker for > 2 000 entries).
+- `code.diff` streams parsing; first byte to the UI ≤ 100 ms for a 1 MiB diff.
+- Status refresh coalesced (300 ms debounce, at most one git status per worktree in flight).
+- Forge lists answer from `forge_objects` immediately and refresh in the background.
+- Terminal output reaches the renderer within 1 frame of coalescing; idle terminals cost no timers.
+  Terminal parsing runs in `pty-host`, so a flooding terminal cannot stall Core RPC.
+- Checkpoint ≤ 2 s p95 on a 100 000-file repo with a warm index (new L27 budget); enforced by a
+  deadline (§5.6).
+- Port sampling stops when no terminal runs; watchers are attached only to visible/active
+  worktrees.
+
+## 9. UI mapping
+
+| UI                                                                         | Source                                                                                                                                                                                          |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `services.code.hosts/repos/repo`                                           | `code.listHosts`, `code.listRepos`, `code.getRepo`                                                                                                                                              |
+| `services.code.gitProfiles` + `shared/git-profiles` store                  | `code.listGitProfiles` and profile commands (pure rules in `lib.ts` stay and are reused by the Core)                                                                                            |
+| `useRepoGitProfile` / header picker                                        | `code.updateProject({ gitProfileId })`; Undo = a second call with the previous value                                                                                                            |
+| `services.code.sourceControl`                                              | `code.sourceControl` + `code.diff` per file                                                                                                                                                     |
+| `changes-store` staging/discard/commit/push/createPr                       | `code.stage`, `unstage`, `discard`, `commit`, `push`, `createPull`; `commitStage()` fed from Core state; `nextSha` and simulated commits removed                                                |
+| Notes (`addNote`, `deleteNote`, `sendNote`)                                | `code.addNote`, `deleteNote`, `sendNotes`                                                                                                                                                       |
+| `services.code.pullRequests/pullRequest`                                   | `code.listPulls`, `getPull`, `pullFiles`, `pullDiff`, `pullTimeline`                                                                                                                            |
+| `review-store` merge/review/replies/resolve/requested                      | `code.merge`, `setAutoMerge`, `submitReview`, `replyThread`, `resolveThread`, `requestReview`                                                                                                   |
+| `review-store.rerun/cancel` (simulated timers)                             | `code.rerunChecks`, `code.cancelPipeline`                                                                                                                                                       |
+| `review-store.assign` (issues)                                             | `code.assignIssue`                                                                                                                                                                              |
+| `services.code.issues/issue`, `pipelines/pipeline`                         | the matching queries; `use-streamed-log` → `code.jobLog`                                                                                                                                        |
+| `ExplainFailure`, `CheckRow` "Fix with", `ConversationTab` "Ask to review" | `code.explanation` stream, `code.fixChecks`, `code.requestReview({agentId})`                                                                                                                    |
+| `services.code.terminals`                                                  | `code.listTerminals` + `code.attachTerminal`                                                                                                                                                    |
+| Settings → Git rows                                                        | `git.branchPrefix`, `git.autoFetch`, `git.worktreePath`, `git.coAuthor`, `git.draftPrs`, `git.autoCleanupWorktrees`, `git.projectsFolder`, `terminal.scrollback`: values from L26, effects here |
+| Changes "Stash" dropdown                                                   | `code.stash`, `code.stashList`, `code.stashPop`                                                                                                                                                 |
+| Diff header "Open file"                                                    | `code.openInEditor`                                                                                                                                                                             |
+
+UI changes required:
+
+1. `SourceControlState.diffs` is removed; the diff viewer loads `code.diff` per selected file.
+   `DiffFile` gains `binary?: boolean` and `truncated?: boolean`; `SourceControlState` gains
+   `truncated?: boolean`.
+2. `PullRequest.files` is removed from list/detail payloads; the Files tab pages `code.pullFiles`
+   and loads `code.pullDiff` per file; `comments` pages through `code.pullTimeline`.
+3. `TerminalSession.lines` is replaced by a byte stream: `TerminalView = { id, title, cwd, kind,
+state, exitCode?, hostId?, remoteInput? }` with `state` including `lost` and `reattaching` (shown as "Reconnecting
+   to <host>…"); `remoteInput` lists the live remote-input grants (`{ deviceId, deviceName, until }[]`,
+   from L24's `RemoteInput.listForTerminal`) and the terminal header shows the device name with "Stop
+   remote input" (`remote.endInputGrant`, L24 §3.4); `TerminalViewport` renders with `@xterm/xterm` (coordinator adds the dependency)
+   and supports input, resize, split and clear (clear is client-side).
+4. Hard-coded `bolt`, `juno`, `rune` in `PipelineDetail`, `ExplainFailure`, `ConversationTab`,
+   `CheckRow` and `CiCard` read the project's `ciAgentId` / `reviewerAgentId` / fix agent (§5.9,
+   §5.11); a project settings menu (sidebar project `⋯` → "Project settings") picks them, plus
+   trust state and setup/archive script approval.
+5. `ExplainFailure` drops its fixed 1.1 s "thinking" timer and shows typing until the stream ends.
+6. Issues list shows forge issues plus Linear/Jira issues of this repo's tasks (§5.16) with their
+   glyphs. The profile dialog offers Bitbucket.
+7. Worktree creation dialog (from the sidebar project menu and the issue drawer): name, start ref or
+   issue/PR, agent to start; "Remove worktree" with dirty/force and delete-branch options; a
+   `missing` worktree row with Recreate/Forget.
+8. Header chip for `forgeStatus` (`no-account`, `expired`, `rate-limited`, `offline`).
+9. Running GitHub jobs show the step list with "Log available when the job finishes"; GitHub
+   pipelines show derived stages with the "Stages inferred from the workflow file" marker, or one
+   stage "Jobs" when derivation failed.
+10. Stash dropdown gains a list with "Apply and drop" (pop); the diff header's "Open file" calls
+    `code.openInEditor`.
+11. Trust dialog lists the repository-local keys of L08 §5.12's git program-key list with their
+    values; a "Git config changed" dialog shows the diff before commit, push, fetch or pull can
+    continue.
+12. "Open file" is hidden for host worktrees and reads "Show in folder" for executables; a fork PR
+    worktree hides Push and explains why; the terminal header shows "Remote input: <device> · Stop"
+    while a remote-input grant is live (L24 §3.4); PR detail gains Close / Reopen
+    (`code.updatePull { state }`).
+
+## 10. Acceptance criteria
+
+Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci` or `manual`.
+Criteria not verifiable on Linux CI are marked so.
+
+1. Every git test runs on a `sha1` and a `sha256` fixture repo; SHAs of 64 characters round-trip
+   through `code.log`, `code.commit`, checkpoints and `forge_objects`. `linux-ci`
+2. No git invocation uses a shell: the `Workspace` fake records argv arrays only, and every recorded
+   call carries L08's hardened `-c` set. `linux-ci`
+3. In an untrusted **and** in a trusted repo with `core.fsmonitor` set to a script that writes a
+   marker file, `code.sourceControl`, `code.diff`, `code.log`, fetch and push do not create the
+   marker (core#5); the same holds, table-driven, for every program key of L08 §5.12's git
+   program-key list (the fixtures of L08 criterion 23, one case per key) through the panel commands: `core.askPass`
+   with `code.fetch` and the background `git.autoFetch` against a fake forge answering 401 with no
+   account; `gpg.ssh.program` and `gpg.program` with `code.commit` under an SSH and a GPG signing
+   profile and with no signing profile (the commit is then unsigned); a `merge.x.driver` with a
+   `.gitattributes` entry on a conflicting `code.stashPop` and `code.pull` (untrusted repo only; in a
+   trusted repo the driver runs only inside the L09 §5.10 sandbox, as L08 criterion 42 says); `core.gitProxy` and a local
+   `url.<base>.insteadOf` on `code.fetch` (`git.url_refused`). A repository-local `http.proxy`
+   pointing at a fake proxy makes `code.push` in an untrusted repo reach the fake forge with no
+   token, and the fake proxy never receives the token. After `trustProject`, the panel's commit runs
+   hooks. `linux-ci`
+4. `createWorktree` from an issue produces branch `koda/<n>-<slug>`, copies `.worktreeinclude`
+   files, refuses entries that escape the root, and runs setup only after `approveScripts` with the
+   current hash. `linux-ci`
+5. `removeWorktree` on a dirty tree fails with `worktree.dirty` and the archive script does not run
+   (fixture script writes a marker); with `force` it succeeds; the primary cannot be removed.
+   `linux-ci`
+6. Commit uses the resolved profile's name and email without modifying `.git/config`; with SSH
+   signing configured the fixture verifies the signature (`git verify-commit`). `linux-ci`
+7. Push over HTTPS to a fake forge receives the token through the credential helper; the token is
+   absent from argv, child env, `.git/config` and logs (scan test). `linux-ci`; the Windows
+   `.exe` helper path `windows-ci` (not verifiable on Linux CI).
+8. A repeated `idempotencyKey` for `commit` returns the same SHA and creates one commit.
+   `linux-ci`
+9. `commitStage()` computed from Core state matches the UI's expected stage for each fixture state
+   (stage, commit, push, create-pr, view-pr, clean). `linux-ci`
+10. A worktree with an incompatible profile pick is refused (`git.profile_incompatible`); a
+    `local` profile is accepted everywhere. `linux-ci`
+11. Fake GitHub: list polling sends `If-None-Match`; a 304 keeps data; at `x-ratelimit-remaining: 0`
+    no request is made before `x-ratelimit-reset`; a 429 with `retry-after: 30` waits ≥ 30 s.
+    `linux-ci`
+12. Merge with a stale `expectedHeadSha` fails with `forge.head_changed`; approving one's own PR
+    fails with `forge.cannot_review_own`. `linux-ci`
+13. `sendCommentsToAgent` appends exactly one user message to the worktree's session containing
+    path, line and 3 lines of context per comment, flagged untrusted. `linux-ci`
+14. `fixChecks` with failing checks sends log tails capped at 16 KiB each and 64 KiB total.
+    `linux-ci`
+15. `explainFailure` stores a summary that `getPipeline` returns as `failureSummary`, records usage
+    with purpose `explain-failure`, and a second request for the same job returns the same id.
+    `linux-ci`
+16. A GitHub workflow run whose workflow file has `build`, `test (needs build)` and a matrix
+    `deploy (needs test)` is shown as three stages with `stagesInferred: true`, the matrix jobs in
+    the third; a run whose workflow file is missing, has a `needs` cycle or a 600 KiB file falls
+    back to one stage "Jobs"; a YAML bomb (alias expansion) is refused without exceeding the
+    parser limits; the run's jobs are returned before the file read completes. `linux-ci`
+17. A renderer re-attaching with an old `seq` receives a snapshot whose rendered text equals the
+    headless terminal's screen; a slow client pauses the PTY instead of losing output; a terminal
+    writing above 5 MiB/s is paused in `pty-host` while Core RPC latency stays within its L27
+    budget. `linux-ci`
+18. Port detection reports a server started in a terminal within 4 s and removes it within 4 s of
+    exit. `linux-ci` (Linux fixture); macOS `lsof` path `macos-ci`; Windows persistent PowerShell
+    helper `windows-ci` (both not verifiable on Linux CI).
+19. Two write-capable runs in one worktree: the second is held `worktree-busy` until the first ends.
+    `linux-ci`
+20. The same suite passes against the `Workspace` SSH fake (container SSH server, L24b) for status,
+    commit, push and PTY; a tmux terminal becomes `lost` when the link drops, `running` again after
+    reconnect with the same tmux session, and `closeTerminal` leaves no `koda-*` tmux session on the
+    host. `linux-ci`
+21. Against a fake Bitbucket API: `createGitProfile` with provider `bitbucket` succeeds with a
+    Bitbucket account; PR list, detail, inline comment, approve and merge map per §5.7; pipelines
+    show steps as jobs; push uses `getForgeCredential` for `bitbucket.org` only. `linux-ci`
+22. Injection vectors are refused before git runs (one case each, edge#12): `from.ref =
+"--upload-pack=touch /tmp/x"` → `git.invalid_ref`; branch name `-x` → `git.invalid_ref`;
+    `cloneUrl = "ext::sh -c touch% /tmp/x"` → `git.url_refused`; `file:///etc` →
+    `git.url_refused`; a remote URL in `.git/config` set to `ext::…` → fetch refused; a submodule
+    in a cloned fixture is not fetched. No marker file is created in any case. `linux-ci`
+23. A remote whose push URL redirects the credential request to another host gets no token and the
+    push fails with `git.credential_host_mismatch`; git's two-step username/password request on the
+    right host succeeds. `linux-ci`
+24. Fetch from an SSH remote whose key is not in the agent fails within 10 s with
+    `git.ssh_auth_failed` (no hang); the child env contains `GIT_SSH_COMMAND` with
+    `BatchMode=yes`. `linux-ci`
+25. After trust, an edit to `.git/config` adding `core.hooksPath` (or `core.askPass`, or
+    `http.proxy`) makes the next commit, push, `code.fetch` and background fetch fail with
+    `code.git_config_changed` until `confirmGitConfig`; the trust dialog's key list equals the
+    repository-local keys of the fixture that appear in L08 §5.12's list. `trustProject` with the
+    vault locked fails `vault.locked` and leaves the repo `untrusted`. `linux-ci`
+26. `createCheckpoint` on a fixture with a 20 MiB untracked file lists it in `skipped`; on a
+    100 000-file repo it finishes within 2 s (`linux-ci` report-only timing per L27) or returns
+    `code.checkpoint_timeout`; `restoreCheckpoint` with a path list restores only those paths and
+    deletes no file absent from both trees. `linux-ci`
+27. With the inotify limit exhausted (fixture lowers it), a worktree falls back to 5 s polling and
+    still reports a change within 6 s. `linux-ci`
+28. `code.stashList` returns a stash made by `code.stash`; `code.stashPop` restores it; a
+    conflicting pop keeps the stash and returns `git.stash_conflict`. `linux-ci`
+29. A `device:` principal gets `rpc.forbidden` (`reason: 'local_only'`) for `code.addProject`,
+    `code.trustProject` and `code.openInEditor`, and `code.createTerminal`/`code.writeTerminal` from
+    a device create approvals answerable only at `local-desktop` (desktop-confirm only, L24 §3.4: a
+    device answering gets `remote.desktop_confirm_only`, even the calling device with the biometric
+    opt-in and a valid assertion). After the desktop allows a device's first
+    `writeTerminal`, a second write from that device to that terminal within 8 h runs without an
+    approval; after the terminal's Restart, the device's revocation or "Stop remote input", the next
+    write parks again. `closeTerminal` from a device on a `running` terminal creates an approval
+    and on an `exited` one succeeds at once. `linux-ci`
+30. Forge polling of a repo creates `sync_jobs` row `forge:<rep_id>`, which turns `failing` on a 5xx
+    and `idle` after the next 200, with one `sync_job.changed` per transition. `linux-ci`
+31. A re-polled PR whose state did not change emits no second `pr.*` event; a re-run that turns a
+    head from failing to passing emits a second `checks.completed`; a label change on an issue in the
+    same state emits `issue.updated`; a second reviewer requested at the same head emits a second
+    `pr.review_requested`; the same change seen by webhook and then by poll emits once, with the key
+    of §3.6's table; `createPull` writes a
+    `koda_pulls` row and its `pr.opened` carries `createdByKoda: true`. With a fake forge, every
+    `pr.*` event carries `authorLogin`, `pr.review_requested` carries `reviewer`,
+    `pr.review_submitted` carries `reviewId`, and `pr.updated` after a push carries the new
+    `additions` and `deletions`. `linux-ci`
+32. Junction creation for `link` entries and ConPTY terminals work on Windows. `windows-ci` (not
+    verifiable on Linux CI)
+33. `terminals.spawnForSignIn({ argv: ['codex', 'login'], env: { CODEX_HOME: d }, cwd })` with a
+    fake CLI runs it without a login shell, its environment has `CODEX_HOME = d` and none of the
+    Core's other variables beyond the L03 base, and the caller receives exit code 0. `linux-ci`
+34. On an agentless SSH host with `agent_forwarding` off, `code.fetch` from an SSH remote fails
+    within 10 s with `git.ssh_auth_failed` and the host guidance; with it on, the fetch succeeds
+    through the forwarded agent while an agent shell command started on the same host sees no
+    `SSH_AUTH_SOCK` (L24b §10 #8). `linux-ci` (M10)
+35. A push on an agentless host answers the credential helper from
+    `~/.koda/n/<ns>/run/<id>.cred.d/` only for the account's forge host, allows git's two-step
+    request, and leaves no call dir after the push (L24b §10 #24). `linux-ci` (M10)
+36. L25's `search` consumer indexes a repo and a pull request through `SearchSource.document` and
+    receives `null` after the repo is removed. `linux-ci`
+
+37. A GitHub webhook delivery for `pull_request.closed` (merged) ingested through
+    `EventSource.ingest` emits `pr.merged` once; the next poll that sees the same change
+    emits nothing; `registerHook` without hook permission fails with `forge.hook_permission`.
+    `linux-ci`
+38. `terminals.spawnForSignIn({ hostId, argv })` opens a `signin` terminal on the SSH fake host;
+    with `prefill` the text is in the input line and nothing has run until Enter. `linux-ci`
+39. Removing a worktree deletes `<run temp root>/cache/<wtr id>/`; a `session`-kind fork of a host
+    mirror message creates the worktree on the fake host from the checkpoint ref. `linux-ci`
+40. Bitbucket PR head with the fake forge (edge4#20): a PR from a fork is fetched from the source
+    clone URL into the local branch and its `rev-parse` equals `source.commit.hash`; a fake whose
+    source branch moves between the API read and the fetch leaves no branch and fails with
+    `forge.pr_head_mismatch`; a `source.repository` clone link on another host, or one starting
+    with `-`, fails with `git.url_refused` before git runs. `linux-ci`
+41. On a fake Windows tier-2 host (`gitCredential: 'env'`), a push to the forge host receives the
+    token through the inline helper, the token appears in no argv and no file on the host, and a
+    request for another host gets no answer (R75). `linux-ci` (M10)
+42. Fork PRs: with a fake forge, a PR from a fork whose head is named like an existing branch of the
+    base repository (`release-2.x`) yields a worktree on `koda/pr-<n>` with
+    `origin_pull_head = 'fork'`; `code.push` and `git_push` without a target from it fail with
+    `git.pr_from_fork` and no ref changes on the fake remote; a same-repo PR whose head name exists
+    locally also yields `koda/pr-<n>`. `linux-ci`
+43. "Open file": an executable script (`chmod +x`), a `.command` file and a `.app` fixture are
+    revealed (`os.showItemInFolder`) and the fake main receives no `os.openPath`; a `.md` file is
+    opened; a worktree on the SSH fake returns `code.path_denied` with `reason: 'host'`. `linux-ci`
+44. Git LFS: with a fake LFS endpoint and the user's global `filter.lfs.*`, a staged tracked file is
+    committed as a pointer, `code.sourceControl` shows no spurious change, and on `code.push` the
+    object reaches the fake endpoint before the ref update; without `git lfs` installed `code.push`
+    fails `git.lfs_missing` and nothing is pushed. `linux-ci`
+45. The credential helper compares `host:port`: a fake forge account on `git.example:8443` gets no
+    token for a request to `git.example` (443) and vice versa. `code.updatePull { state: 'closed' }`
+    closes the PR on the fake forge and emits `pr.closed`. `linux-ci`
+
+## 11. Open contract additions
+
+Applied: L05 §11 item 5 (`terminals.spawnForSignIn` takes `hostId?` and `prefill?`, §3.2), L09 §11
+item 8 (run cache deleted with the worktree, §5.4), L25 (`SearchSource.document`, §3.2), L18 §11
+(R69 `EventSource.ingest` and hooks, §3.2, §5.12), L16 §11 (Bitbucket forge, §5.7), L24b §5.24
+(host worktree for forks, §5.4). This document's request to L08 (git refs and URLs validated with
+§5.1's rules) is satisfied in L08 §5.10; L08 §5.12 owns the git program-key list, LFS and merge
+drivers (round 8). Round 8 requests, satisfied by their owners (closing pass): L24 §3.4 owns the `writeTerminal` remote-input grant and drops
+"PR close" only if `code.updatePull { state }` is not kept (it is, §3.4); L18 §5.7.3's forge row
+reads "forge events (GitHub, GitLab, Bitbucket) | L20 §3.6's dedup table"; L17 §2.2 links §3.6's
+table; L08 §5.10 `git_push` refuses a fork worktree without an explicit target (`git.pr_from_fork`);
+L01 §3.6 `os.showItemInFolder` is used by `code.openInEditor`.
+
+### Contracts (coordinator, at the owning milestone)
+
+- `package.json` dependencies `octokit`, `@gitbeaker/rest`, `node-pty`, `@xterm/headless`,
+  `@xterm/addon-serialize`, `@xterm/xterm`, and a YAML parser for workflow files (safe mode).
+- Domain types (R18, M6): `Repo` adds `reviewerAgentId?`, `ciAgentId?`, `trust`; `DiffFile.binary?`,
+  `DiffFile.truncated?`; `TerminalView` replaces `TerminalSession` (with `lost`/`reattaching`, and `remoteInput?`, round 8);
+  `PullRequest.files` and `SourceControlState.diffs` removed (§9).
+- (R64, R65, R69): `GitProvider 'bitbucket'` visible again; `Pipeline.stagesInferred?`; error codes
+  `forge.hook_permission`, `forge.auto_merge_unavailable`; `SpawnForSignIn` input `hostId?`,
+  `prefill?`.
+- (Round 8) error code `git.pr_from_fork`; `worktrees.origin_pull_head`; `code.openInEditor`
+  output `revealed`; `code.updatePull` input `state`; `repos.forge` value `bitbucket`.
+- (Round 6, edge4#20, R75) error code `forge.pr_head_mismatch`; the Bitbucket PR-head fetch of §5.1
+  and the tier-2 Windows inline credential helper of §5.6.

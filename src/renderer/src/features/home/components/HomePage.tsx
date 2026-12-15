@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { conceptIcons } from '@/design-system/icons';
-import { Page, PageBody } from '@/design-system/primitives';
+import { ComingSoon, Page, PageBody } from '@/design-system/primitives';
+import { isUnavailable } from '@/services';
 import { usePageTab } from '@/shared/layout';
 import { freshWorkspace, useHomeData } from '../hooks/use-home-data';
 import { HomeSkeleton } from './HomeSkeleton';
@@ -20,6 +21,8 @@ export function HomePage() {
   const home = useHomeData();
 
   const body = () => {
+    // Desktop: tasks, git and the cost of the day are not on the Core yet (L30 §5.3).
+    if (isUnavailable(home)) return <ComingSoon fill />;
     if (home.status === 'error') return <p className="text-sm text-fg-muted">{t('error')}</p>;
     if (home.status === 'loading' || preview === 'loading') return <HomeSkeleton />;
     if (preview === 'empty') return <HomeSummary data={freshWorkspace(home.data)} stillAgents />;

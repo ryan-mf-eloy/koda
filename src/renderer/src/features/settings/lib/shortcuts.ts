@@ -62,14 +62,6 @@ export function findConflict(
   return shortcuts.find((s) => s.id !== id && s.keys.length > 0 && comboId(s.keys) === target);
 }
 
-/** Defaults with the user's rebinds applied. */
-export function applyOverrides(
-  shortcuts: Shortcut[],
-  overrides: Record<string, string[]>,
-): Shortcut[] {
-  return shortcuts.map((s) => (overrides[s.id] ? { ...s, keys: overrides[s.id]! } : s));
-}
-
 export function filterShortcuts(
   shortcuts: Shortcut[],
   query: string,

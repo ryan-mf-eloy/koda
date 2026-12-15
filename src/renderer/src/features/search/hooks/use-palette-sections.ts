@@ -8,10 +8,13 @@ import {
   type SearchData,
 } from '../lib/build-index';
 import { builtInCommands, SUGGESTED_COMMAND_IDS } from '../lib/built-in-commands';
-import type { MatchRange } from '../lib/fuzzy';
+import { mergeCoreGroups } from '../lib/core-results';
+import type { MatchRange } from '@/services';
 import { searchItems, type SearchItem } from '../lib/results';
-import type { Scope } from '../lib/scope';
+import { GROUPS, type Scope } from '../lib/scope';
 import { useSearchStore } from '../store';
+import { useCoreSearch } from './use-core-search';
+import { useSearchAgents } from './use-search-agents';
 
 export interface PaletteRow {
   value: string;
@@ -54,6 +57,9 @@ export function usePaletteSections(
     [data, commands, t, language],
   );
 
+  const agents = useSearchAgents();
+  const core = useCoreSearch(query, scope, index, agents);
+
   return useMemo(() => {
     if (!data) return [];
     const trimmed = query.trim();
@@ -91,7 +97,8 @@ export function usePaletteSections(
       ];
       return sections.filter((section) => section.rows.length);
     }
-    return searchItems(index, trimmed, { scope }).map((group) => ({
+    const groups = mergeCoreGroups(searchItems(index, trimmed, { scope }), core, GROUPS);
+    return groups.map((group) => ({
       id: group.id,
       label: t(`groups.${group.id}`),
       scope: scope ? undefined : group.id,
@@ -102,5 +109,5 @@ export function usePaletteSections(
       })),
       more: group.total > group.items.length ? group.total : undefined,
     }));
-  }, [data, index, query, scope, recents, t]);
+  }, [data, index, query, scope, recents, t, core]);
 }

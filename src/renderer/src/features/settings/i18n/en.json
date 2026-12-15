@@ -341,7 +341,8 @@
     "general": "General",
     "navigation": "Navigation",
     "chat": "Chat",
-    "code": "Code"
+    "code": "Code",
+    "global": "Global"
   },
   "shortcutLabels": {
     "quick-search": "Quick search",
@@ -376,7 +377,10 @@
     "next-change": "Next change",
     "prev-change": "Previous change",
     "open-pr": "Open pull request",
-    "stage-file": "Stage file"
+    "stage-file": "Stage file",
+    "stop-computer-use": "Stop computer use",
+    "kill-switch": "Kill switch: stop all agents",
+    "show-koda": "Show Koda"
   },
   "summary": {
     "models_one": "{{count}} model · {{auth}}",
@@ -400,7 +404,9 @@
     "version": "Version {{version}}",
     "openSource": "Made open source, with care.",
     "upToDate": "You’re up to date — Koda {{version}} is the latest version.",
-    "checking": "Checking for updates…"
+    "checking": "Checking for updates…",
+    "coreVersion": "Version {{version}} · contract {{contract}}",
+    "coreUnavailable": "Koda Core is not responding."
   },
   "search": {
     "placeholder": "Search settings",
@@ -514,5 +520,19 @@
       "expired": "needs a new sign-in",
       "error": "rejected"
     }
+  },
+  "chooseFolder": {
+    "workspace": "Choose the workspace folder",
+    "worktrees": "Choose the folder for worktrees",
+    "projects": "Choose the projects folder"
+  },
+  "reasons": {
+    "system": "Koda can't use a system folder.",
+    "data_dir": "Koda can't use its own data folder.",
+    "agent_folder": "This folder belongs to an agent.",
+    "not_writable": "Koda can't write to this folder.",
+    "root": "Koda can't use the top folder of a drive.",
+    "runs_active": "Wait until agents finish their work, then try again.",
+    "login_item": "Your computer didn't let Koda change this. Check the login items in your system settings."
   }
 }

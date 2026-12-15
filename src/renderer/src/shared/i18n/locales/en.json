@@ -136,13 +136,18 @@
     "online": "Online",
     "offline": "Offline",
     "enabled": "Enabled",
-    "disabled": "Disabled"
+    "disabled": "Disabled",
+    "today_excludes_host": "Does not include work on {{host}} since {{since}}"
   },
   "effort": {
     "low": "Low",
     "medium": "Medium",
     "high": "High",
-    "max": "Max"
+    "max": "Max",
+    "none": "None",
+    "minimal": "Minimal",
+    "xhigh": "Extra high",
+    "adjusted": "Effort set to {{to}}: {{model}} doesn't offer {{from}}."
   },
   "effortEnds": {
     "faster": "Faster",
@@ -161,7 +166,8 @@
       "fast": "Fast",
       "local": "Local"
     },
-    "offline": "Not connected"
+    "offline": "Not connected",
+    "priceUnknown": "Price unknown"
   },
   "permission": {
     "ask": "Ask first",
@@ -198,5 +204,281 @@
     "nextMonth": "Next month",
     "today": "Today",
     "clear": "Clear"
+  },
+  "offline_action_failed": "Couldn't reach Koda. Your change wasn't saved.",
+  "changed_elsewhere": "This changed elsewhere. Showing the latest version.",
+  "local_only": "Saved on this device only.",
+  "core_reconnecting": "Reconnecting to Koda…",
+  "coming_soon": "Coming soon",
+  "core_last_seen": "Last connected {{time}}",
+  "shell": {
+    "quit": {
+      "title": "Agents are still working",
+      "detail": "Quitting stops them. You can keep Koda running in the background instead.",
+      "stop": "Stop agents and quit",
+      "keepRunning": "Keep running in background",
+      "cancel": "Cancel"
+    },
+    "updating": "Updating your data…",
+    "coreFailed": {
+      "title": "Koda could not start",
+      "detail": "Koda’s engine stopped working ({{code}}). You can try again.",
+      "detailNoRetry": "Koda’s engine could not start ({{code}}). Trying again will not help; the logs have the details.",
+      "restart": "Restart",
+      "restore": "Restore backup",
+      "openLogs": "Open logs",
+      "quit": "Quit"
+    },
+    "blocked": {
+      "title": "This data folder is in use",
+      "detail": "This data folder is in use by koda-core (pid {{pid}}).",
+      "retry": "Retry",
+      "stop": "Stop koda-core",
+      "quit": "Quit",
+      "stopConfirm": "Stop koda-core (pid {{pid}})? Its clients will be disconnected."
+    }
+  },
+  "storage": {
+    "confirm": {
+      "restore": {
+        "title": "Restore this backup?",
+        "detail": "Koda restarts and replaces your current data with the backup. Anything that changed since the backup was made is lost."
+      },
+      "delete_backup": {
+        "title": "Delete this backup?",
+        "detail": "The backup file is removed from this computer. This can't be undone."
+      },
+      "export": {
+        "title": "Export all your data?",
+        "detail": "The archive holds your conversations, which may contain secrets you pasted. Keep it somewhere safe."
+      },
+      "import": {
+        "title": "Import this archive?",
+        "detail": "Koda restarts and replaces your current data with the archive's contents."
+      },
+      "wipe": {
+        "title": "Delete all Koda data?",
+        "detail": "Every agent, conversation, setting and secret is deleted from this computer and Koda starts over. This can't be undone."
+      }
+    },
+    "import": {
+      "will_migrate": "This archive comes from an older version of Koda. It will be updated when it is imported.",
+      "trust_cleared": "Folder trust cleared; trust the folder again to use it.",
+      "media_removed": "Image host removed from the allow list.",
+      "job_removed": "Queued background job removed.",
+      "table_emptied": "Data not carried over from the archive.",
+      "file_skipped": "File skipped: its path points outside the agents folder.",
+      "covered_reset": "A permission from the archive was reset to its default."
+    },
+    "integrity_failed": "Koda found a problem in its database. Restore a backup to fix it.",
+    "wipe": {
+      "interrupted": "The last reset was interrupted. Koda finished deleting the data when it started."
+    }
+  },
+  "vault": {
+    "reset": {
+      "confirm_title": "Reset the vault?",
+      "confirm_detail": "Every saved secret becomes unusable and must be entered again. This can't be undone."
+    }
+  },
+  "secrets": {
+    "reveal": {
+      "confirm_title": "Show this secret?",
+      "confirm_detail": "The value appears on screen. Make sure nobody is looking."
+    },
+    "copy": {
+      "confirm_title": "Copy this secret?",
+      "confirm_detail": "The value is copied to the clipboard and cleared from it shortly after."
+    }
+  },
+  "agent": {
+    "activity": {
+      "waiting": "Waiting for you: {{title}}",
+      "replying": "Replying in {{conversation}}",
+      "tool": "Using {{tool}}",
+      "thinking": "Thinking in {{conversation}}",
+      "task": "Working on {{key}}: {{title}}"
+    },
+    "feed": {
+      "replied": "Replied in {{conversation}}",
+      "run_failed": "A run failed in {{conversation}} ({{code}})",
+      "tool": "Used {{tool}}",
+      "task_moved": "Moved {{key}} to {{status}}",
+      "routine_ran": "Ran the routine {{routine}}: {{outcome}}",
+      "routine_written": "Wrote the routine {{routine}}",
+      "remembered": "Remembered “{{title}}”"
+    }
+  },
+  "tool": {
+    "label": {
+      "thought": "Thought",
+      "read": "Read",
+      "searched": "Searched",
+      "created": "Created",
+      "edited": "Edited",
+      "deleted": "Deleted",
+      "ran": "Ran",
+      "running": "Running",
+      "fetched": "Fetched",
+      "searched_web": "Searched the web",
+      "used": "Used {{tool}}"
+    },
+    "activity": {
+      "reading": "Reading {{target}}",
+      "searching": "Searching {{target}}",
+      "creating": "Creating {{target}}",
+      "editing": "Editing {{target}}",
+      "deleting": "Deleting {{target}}",
+      "running": "Running {{target}}",
+      "fetching": "Fetching {{target}}",
+      "searching_web": "Searching the web for {{target}}",
+      "using": "Using {{tool}}"
+    }
+  },
+  "inbox": {
+    "decision": {
+      "tool": "{{agent}} asks to use a tool: {{title}}",
+      "instructions": {
+        "write": "{{agent}} asks to change its instructions: {{title}}"
+      },
+      "egress": "{{agent}} asks for network access: {{title}}",
+      "limit": "{{agent}} reached a limit: {{title}}",
+      "budget": "{{agent}} reached a budget: {{title}}",
+      "memory": {
+        "write": "{{agent}} asks to save a memory: {{title}}",
+        "delete": "{{agent}} asks to delete a memory: {{title}}"
+      },
+      "skill": {
+        "write": "{{agent}} asks to change a skill: {{title}}"
+      },
+      "remote_call": "A device asks to act for you: {{title}}",
+      "outcome_unknown": "{{agent}} needs you to check what happened: {{title}}"
+    },
+    "approval_expired": "{{agent}}'s request expired before anyone answered",
+    "form": "{{agent}} is waiting for your answer",
+    "run_failed": "{{agent}}'s run failed",
+    "run_interrupted": "{{agent}}'s run was interrupted and needs you",
+    "run_unknown": "{{agent}} needs you to check what happened",
+    "run_held": {
+      "credentials": "{{agent}} is on hold: a sign-in or key is missing",
+      "runtime-unavailable": "{{agent}} is on hold: its runtime is not available",
+      "storage": "{{agent}} is on hold: storage is full or unavailable",
+      "budget": "{{agent}} is on hold: a budget was reached",
+      "usage-limit": "{{agent}} is on hold: the provider's usage limit was reached"
+    }
+  },
+  "approvals": {
+    "rule_not_saved_vault_locked": "Rule not saved: the vault is locked. This time only.",
+    "detail": {
+      "target": "Target"
+    }
+  },
+  "guardrails": {
+    "unsandboxed": {
+      "ack": "Without a sandbox, a command you approve runs with your full rights. It can read or change anything your account can, including Koda's own data and these guardrails."
+    },
+    "sandbox": {
+      "ubuntu_userns": "Ubuntu restricts the user namespaces the sandbox needs. Install Koda's AppArmor profile (the .deb package does this) or apply the documented sysctl setting, or continue without a sandbox.",
+      "reason": {
+        "bwrap_missing": "The sandbox needs bubblewrap (bwrap). Install it with your package manager, or continue without a sandbox.",
+        "socat_missing": "The sandbox needs socat for network access. Install it with your package manager, or continue without a sandbox.",
+        "rg_missing": "The sandbox needs ripgrep (rg) and could not find it. Reinstall Koda, or continue without a sandbox.",
+        "userns_restricted": "This system does not allow the user namespaces the sandbox needs. Allow them, or continue without a sandbox.",
+        "seatbelt_failed": "The macOS sandbox could not start. Restart Koda, or continue without a sandbox."
+      }
+    },
+    "anchor_unconfirmed": {
+      "title": "Confirm these permissions",
+      "stricter_removed": "Settings that were stricter than the defaults (an engaged kill switch, ask rules, lower modes and budgets, extra denied paths) may have been removed; check them."
+    },
+    "reply_in_place_risk": "{{agent}} may answer in the thread that wrote to it without asking you each time.",
+    "reason": {
+      "killed": "The kill switch is on.",
+      "not_exposed": "This tool is not available to the agent.",
+      "audience": "The target does not accept work from this agent.",
+      "denylisted_path": "The path is on the protected list.",
+      "git_internal": "Files inside a .git folder are protected.",
+      "outside_scope": "The path is outside the agent's folders.",
+      "grant_read_only": "The agent may only read through this connection.",
+      "storage_full": "The agent's storage is full.",
+      "sandbox_unavailable": "The sandbox cannot start, and commands without one are off.",
+      "preauthorised_send": "A reply where the message came from.",
+      "rule_ask": "One of your rules asks first.",
+      "grant_ask_first": "This connection is set to ask first.",
+      "spend": "It spends money.",
+      "tainted_sensitive": "The conversation read outside content; risky actions ask first.",
+      "tainted_persistent": "The conversation read outside content; lasting changes ask first.",
+      "protected_record": "It changes a record you protect.",
+      "pin_request": "It pins a memory.",
+      "persistent_instructions": "It changes instructions or a routine that keep running.",
+      "sensitive_file": "It reads a sensitive file.",
+      "new_recipient": "A recipient the agent has not written to before.",
+      "bulk_delete": "It deletes many files.",
+      "dangerous_command": "The command matches a dangerous pattern.",
+      "unattended_sensitive": "Nobody is watching this run.",
+      "tainted_new_url": "A web address the conversation has not seen from you or a search.",
+      "grant_borrowed": "It uses a connection the calling agent does not hold.",
+      "external_read": "It reads the account that wrote to the agent.",
+      "rule_allow": "One of your rules allows it.",
+      "first_use": "The first time this agent uses this tool this way.",
+      "too_many_approvals": "Too many requests are waiting in this run.",
+      "decision_timeout": "The check took too long.",
+      "flag_send": "Sending messages is off for this agent.",
+      "flag_spend": "Spending money is off for this agent.",
+      "flag_delete": "Deleting files is off for this agent.",
+      "flag_publish": "Publishing is off for this agent.",
+      "mode_plan": "Plan mode only reads.",
+      "mode_ask": "Ask mode asks before changes.",
+      "mode_auto-edit": "Auto-edit asks before commands and sends."
+    },
+    "rule": {
+      "preview": {
+        "command": "Run {{program}} {{args}}",
+        "path": "{{access}} {{glob}}",
+        "host": "Connect to {{host}}",
+        "recipient": "Send to {{target}}",
+        "tool": "Use {{toolName}}"
+      }
+    },
+    "detail": {
+      "tool": "Tool",
+      "target": "Target",
+      "command": "Command",
+      "url": "Address",
+      "recipient": "Recipient"
+    }
+  },
+  "run": {
+    "notice": {
+      "model_switched": "Switched from {{from}} to {{to}}",
+      "model_fallback": "{{from}} was unavailable; continued with {{to}}",
+      "model_effort_adjusted": "{{model}} does not support {{from}} effort; used {{to}}",
+      "model_fallback_blocked": "Not switched to {{to}}: it is on another provider",
+      "queue_paused": "The queue is paused after a failed run",
+      "context_cleared": "Context cleared",
+      "context_compacted": "Earlier messages were summarised",
+      "context_compaction_failed": "Summarising earlier messages failed",
+      "context_window_exceeded": "The conversation no longer fits the model. Clear it to continue.",
+      "runtime_full_access_capped": "Full access was capped on {{target}}",
+      "forked_from": "Forked from {{title}}"
+    }
+  },
+  "chat": {
+    "slash": {
+      "clear": "Start a fresh session; the conversation stays",
+      "model": "Switch the model for the next reply",
+      "fork": "Continue in a new conversation from here",
+      "plan": "Plan only: the agent proposes, nothing is changed",
+      "export": "Export this conversation as Markdown",
+      "help": "Show the commands you can use here"
+    }
+  },
+  "secure_form": {
+    "purpose": {
+      "agent_request": "An agent asked for a secret"
+    }
+  },
+  "answers": {
+    "dropped": "This request was closed before your answer went out, so it was not sent."
   }
 }

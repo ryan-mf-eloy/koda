@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import type { PullRequest, Repo, Worktree } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
 import { KeyValue, StatusGlyph } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { services, useConversationViews, useResource } from '@/services';
 import { useAgents } from '../hooks/use-agents';
 import { overallChecks } from '../lib/merge-state';
 import { worktreePull } from '../lib/worktree-pull';
@@ -27,7 +27,7 @@ export function WorktreePanel({ repo, worktree, openedPr, ...props }: WorktreePa
   const pulls = useResource(() => services.code.pullRequests(repo.id), [repo.id]);
   const pullRequest = props.pullRequest ?? worktreePull(pulls.data, worktree);
   const { byId } = useAgents();
-  const conversations = useResource(() => services.chat.conversations(), []);
+  const conversations = useConversationViews();
   const sessions = (conversations.data ?? []).filter((c) => worktree.sessionIds.includes(c.id));
   const checks = pullRequest ? overallChecks(pullRequest.checks) : 'none';
 

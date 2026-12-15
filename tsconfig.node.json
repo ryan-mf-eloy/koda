@@ -1,5 +1,12 @@
 {
   "extends": "./tsconfig.base.json",
-  "compilerOptions": { "lib": ["ES2023", "DOM"], "types": ["node"] },
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "paths": {
+      "@koda/contracts": ["./src/contracts/index.ts"],
+      "@koda/contracts/*": ["./src/contracts/*"]
+    }
+  },
   "include": ["src/main", "src/preload", "e2e", "*.config.ts", "vite.shared.ts"]
 }

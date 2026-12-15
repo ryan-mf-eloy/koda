@@ -30,7 +30,13 @@ export function ProviderDetail({ provider }: ProviderDetailProps) {
     </Button>
   );
 
-  if (provider.status === 'disconnected') {
+  // A key whose last test was of another address (a base-URL move makes it `untested`, L04 §4.1)
+  // keeps the connection card, so it can be tested again; only a row with nothing to test shows
+  // the connect explainer.
+  const awaitingTest = provider.credentials.some(
+    (credential) => credential.isDefault && credential.status === 'untested',
+  );
+  if (provider.status === 'disconnected' && !awaitingTest) {
     return (
       <PageBody maxWidth="md" className="flex flex-col gap-2 px-8 pt-6">
         {back}

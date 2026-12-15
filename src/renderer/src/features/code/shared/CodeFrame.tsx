@@ -3,7 +3,14 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Mascot } from '@/design-system/mascots';
-import { Button, EmptyState, Page, PageHeader, Skeleton } from '@/design-system/primitives';
+import {
+  Button,
+  ComingSoon,
+  EmptyState,
+  Page,
+  PageHeader,
+  Skeleton,
+} from '@/design-system/primitives';
 import { services, useResource } from '@/services';
 import { useRepo } from '../hooks/use-repo';
 import { CodeTabs, type CodeTab } from './CodeTabs';
@@ -24,8 +31,17 @@ export interface CodeFrameProps {
 export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFrameProps) {
   const { t } = useTranslation('code');
   const navigate = useNavigate();
-  const { status, repo, worktree } = useRepo(repoId, worktreeId);
+  const { status, repo, worktree, unavailable } = useRepo(repoId, worktreeId);
   const hosts = useResource(() => services.code.hosts(), []);
+
+  if (unavailable) {
+    return (
+      <Page>
+        <PageHeader icon={<FolderGit2 strokeWidth={1.75} />} title={t('title')} />
+        <ComingSoon fill />
+      </Page>
+    );
+  }
 
   if (status === 'ready' && !repo) {
     return (

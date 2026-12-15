@@ -9,7 +9,8 @@ import {
   MenuSeparator,
   toast,
 } from '@/design-system/primitives';
-import { useChatStore } from '../model';
+import { ON_MOCK_CORE } from '@/services';
+import { clearConversation, exportConversation, setPinned as pinConversation } from '../model';
 import { useChat } from '../chat-context';
 import { ConversationSearch } from './ConversationSearch';
 import { MembersPopover } from './MembersPopover';
@@ -18,7 +19,7 @@ import { MembersPopover } from './MembersPopover';
 export function HeaderActions() {
   const { t } = useTranslation('chat');
   const { conversation } = useChat();
-  const [pinned, setPinned] = useState(conversation.pinned ?? false);
+  const [pinned, setPinnedLocal] = useState(conversation.pinned ?? false);
   const [confirmClear, setConfirmClear] = useState(false);
   const name = conversation.kind === 'channel' ? `#${conversation.title}` : conversation.title;
 
@@ -30,7 +31,13 @@ export function HeaderActions() {
         label={pinned ? t('header.unpin') : t('header.pin')}
         active={pinned}
         aria-pressed={pinned}
-        onClick={() => setPinned(!pinned)}
+        onClick={() => {
+          const next = !pinned;
+          setPinnedLocal(next);
+          void pinConversation(conversation.id, next).then((saved) => {
+            if (!saved) setPinnedLocal(!next);
+          });
+        }}
       >
         <Pin strokeWidth={1.75} className={pinned ? 'fill-current' : undefined} />
       </IconButton>
@@ -53,7 +60,16 @@ export function HeaderActions() {
         </MenuItem>
         <MenuItem
           icon={<Download strokeWidth={1.75} />}
-          onSelect={() => toast({ title: t('header.exported', { name }), tone: 'success' })}
+          onSelect={() => {
+            // The mock Core serves no export: the web demo keeps its confirmation.
+            if (ON_MOCK_CORE) {
+              toast({ title: t('header.exported', { name }), tone: 'success' });
+              return;
+            }
+            void exportConversation(conversation.id).then((path) => {
+              if (path) toast({ title: t('header.exportedTo', { path }), tone: 'success' });
+            });
+          }}
         >
           {t('header.export')}
         </MenuItem>
@@ -74,7 +90,7 @@ export function HeaderActions() {
         confirmLabel={t('header.clear')}
         cancelLabel={t('common:actions.cancel')}
         tone="danger"
-        onConfirm={() => useChatStore.getState().clear(conversation.id)}
+        onConfirm={() => void clearConversation(conversation.id)}
       />
     </div>
   );
