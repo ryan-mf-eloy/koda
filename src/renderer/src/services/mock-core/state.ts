@@ -20,6 +20,7 @@ export class MockState {
   /** Sidebar order is the array order (`agents.reorder`). */
   agents: Agent[];
   readonly conversations = new Map<string, Conversation>();
+  readonly snoozes = new Map<string, number>();
   profile: User;
   readonly settings = new Map<string, unknown>();
   onboarding: { completedAt: string | null; skipped: boolean };

@@ -3,6 +3,7 @@ import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { meta } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
+import { checkSupport } from './m1-support';
 import type { ContractModel } from './seed';
 import { LEGS, loadMockCore, type ContractBackend } from './transport';
 
@@ -311,8 +312,9 @@ for (const leg of LEGS) {
       if (!model) throw new Error('a team backend names a model');
       const result = await script(ready().client, model);
       results.set(leg.name, result);
+      await checkSupport(ready().client);
       const called = new Set(ready().calls.map((call) => call.path));
-      if (leg.name === 'mock') {
+      {
         const mock = await loadMockCore();
         for (const [path, since] of Object.entries(mock.MOCK_IMPLEMENTED)) {
           // M2 providers and the Secure Form have their own pass (`providers-canary.contract.ts`).

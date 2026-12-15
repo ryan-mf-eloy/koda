@@ -121,6 +121,12 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     const queuedA = await send('fixture:textReply');
     const queuedB = await send('fixture:textReply');
     expect(queuedA.value.disposition).toBe('queued');
+    const waiting = await client.system.v1.listRuns({ states: ['queued'] });
+    expect(waiting.items.map((row) => row.runId)).toEqual([
+      queuedA.value.runId,
+      queuedB.value.runId,
+    ]);
+    expect(await client.system.v1.stopRuns({ runIds: [] })).toEqual({ stopped: 0 });
     await vi.advanceTimersByTimeAsync(1_500);
     await client.runs.pause({ runId: long.value.runId, idempotencyKey: key() });
     await client.runs.resume({ runId: long.value.runId, idempotencyKey: key() });
@@ -139,6 +145,16 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     const approval = pending.items[0];
     if (!approval) throw new Error('the approval fixture asks');
     await client.approvals.get({ approvalId: approval.id });
+    const item = (await client.inbox.list({ filter: 'needs-you' })).items[0];
+    if (!item) throw new Error('the pending approval has an inbox item');
+    await client.inbox.markRead({ ids: [item.id], read: true });
+    await client.inbox.markAllRead({ filter: 'all' });
+    expect((await client.inbox.counts({})).needsYou).toBe(1);
+    expect((await client.inbox.list({ filter: 'finished' })).items).toEqual([]);
+    await client.inbox.snooze({ id: item.id });
+    expect(await client.inbox.latest({})).toEqual([]);
+    await client.inbox.unsnooze({ id: item.id });
+    expect(await client.inbox.latest({})).toEqual([item]);
     expect((await client.needsYou.count({})).count).toBe(1);
     expect((await client.needsYou.list({ limit: 50 })).items).toHaveLength(1);
     expect(
