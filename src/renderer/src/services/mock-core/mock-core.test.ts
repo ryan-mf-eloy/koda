@@ -41,8 +41,11 @@ describe('mock Core (L30 §5.2)', () => {
     expect(hello.capabilities).toHaveLength(MOCK_PATHS.length);
   });
 
-  it('answers rpc.not_found for a procedure it does not implement', async () => {
-    expect((await failure(core().client.audit.list({}))).code).toBe('rpc.not_found');
+  it('does not serve test hooks on the normal web target', async () => {
+    expect(mockCapabilities().some((path) => path.startsWith('test.'))).toBe(false);
+    expect((await failure(core().client.test.crash({ process: 'driver' }))).code).toBe(
+      'rpc.not_found',
+    );
   });
 
   it('honours idempotency keys: a repeat returns the stored result and applies nothing', async () => {

@@ -1,11 +1,32 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fixtureId } from '../mock-core';
+import { fixtureId, type MockCore } from '../mock-core';
 import { CACHE_LIMITS } from './query-cache';
 import { createHarness } from './test-harness';
 
 const nova = fixtureId('agt', 'nova');
 const rune = fixtureId('agt', 'rune');
 const noop = () => {};
+
+function withoutAudit({ client }: MockCore) {
+  const { system } = client;
+  const omitAudit = (capabilities: string[]) =>
+    capabilities.filter((name) => !name.startsWith('audit.list@'));
+  return {
+    ...client,
+    system: {
+      ...system,
+      hello: async (...args: Parameters<typeof system.hello>) => {
+        const hello = await system.hello(...args);
+        return { ...hello, capabilities: omitAudit(hello.capabilities) };
+      },
+      boot: async (...args: Parameters<typeof system.boot>) => {
+        const boot = await system.boot(...args);
+        const hello = { ...boot.hello, capabilities: omitAudit(boot.hello.capabilities) };
+        return { ...boot, hello };
+      },
+    },
+  };
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -104,7 +125,7 @@ describe('query cache (L30 §5.6)', () => {
   });
 
   it('L30 AC 15: a query absent from capabilities is unavailable and issues no request', async () => {
-    const h = createHarness();
+    const h = createHarness({ client: withoutAudit });
     await vi.advanceTimersByTimeAsync(0);
     h.layer.cache.subscribe('audit.list', {}, noop);
     await vi.advanceTimersByTimeAsync(1_000);
@@ -113,9 +134,9 @@ describe('query cache (L30 §5.6)', () => {
   });
 
   it('L30 AC 15: on the desktop target too, before and after the hello arrives', async () => {
-    const h = createHarness({ target: 'desktop', closed: true });
+    const h = createHarness({ target: 'desktop', closed: true, client: withoutAudit });
     h.layer.cache.subscribe('audit.list', {}, noop);
-    h.transport.open(h.core.client, 1);
+    h.transport.open(h.client, 1);
     await vi.advanceTimersByTimeAsync(0);
     expect(h.layer.cache.entry('audit.list', {}).snapshot.status).toBe('unavailable');
     expect(h.callsTo('audit.list')).toHaveLength(0);

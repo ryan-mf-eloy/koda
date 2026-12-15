@@ -23,6 +23,7 @@ import { providerTestHandlers } from './handlers/providers-test';
 import { secretHandlers } from './handlers/secrets';
 import { secretRevealHandlers } from './handlers/secrets-reveal';
 import { shortcutHandlers } from './handlers/shortcuts';
+import { folderHandlers } from './handlers/folders';
 import { vaultHandlers } from './handlers/vault';
 import {
   newIdentity,
@@ -121,6 +122,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...shortcutHandlers,
     ...searchHandlers,
     ...vaultHandlers,
+    ...folderHandlers,
     ...agentHandlers,
     ...agentCreateHandlers,
     ...agentHistoryHandlers,

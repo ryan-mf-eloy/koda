@@ -5,6 +5,7 @@ import type {
   InstructionVersion,
 } from '@koda/contracts/entities/agent';
 import type { Conversation } from '@koda/contracts/entities/conversation';
+import type { AuditRow, SecretMeta, TrustedFolder } from '@koda/contracts/entities/vault';
 import type { User } from '@koda/contracts/entities/profile';
 import { fail, type MockKernel } from './kernel';
 import { modelStatusOf } from './providers-ops';
@@ -30,6 +31,12 @@ export class MockState {
     state: 'unlocked',
     method: 'safe-storage',
   };
+  readonly secrets = new Map<string, SecretMeta>();
+  readonly trustedFolders = new Map<string, TrustedFolder>();
+  readonly auditLog: AuditRow[] = [];
+  keyCreatedAt: string | null = null;
+  passphraseCheck: Promise<ArrayBuffer> | null = null;
+  recoveryCheck: Promise<ArrayBuffer> | null = null;
   readonly legacyReview = new Map<string, unknown>();
   /** `onboarding.createTeam` runs: idempotency key → starter id → agent id (L10 §5.10). */
   readonly onboardingRuns = new Map<string, Map<string, string>>();
@@ -58,6 +65,25 @@ export class MockState {
       completedAt: seed.agents.length > 0 ? new Date(kernel.startedAt).toISOString() : null,
       skipped: false,
     };
+  }
+
+  audit(
+    name: string,
+    entityKind: string | null,
+    entityId: string | null,
+    payload: AuditRow['payload'] = {},
+  ): void {
+    this.auditLog.unshift({
+      id: this.kernel.newId('evt'),
+      seq: this.auditLog.length + 1,
+      at: this.kernel.iso(),
+      name,
+      entityKind,
+      entityId,
+      payload,
+      principal: 'local-desktop',
+      origin: null,
+    });
   }
 
   agent(id: string): Agent {

@@ -24,6 +24,10 @@ export const MOCK_IMPLEMENTED = {
   'streams.cancel': '0.2',
   'vault.status': '0.2',
   'vault.setup': '0.2',
+  'vault.rekey': '0.2',
+  'vault.reset': '0.2',
+  'vault.setRecoveryPassphrase': '0.2',
+  'vault.unlock': '0.2',
   'settings.all': '0.2',
   'settings.set': '0.2',
   'settings.reset': '0.2',
@@ -83,6 +87,9 @@ export const MOCK_IMPLEMENTED = {
   'secrets.cancelRequested': '0.2',
   'secrets.list': '0.2',
   'secrets.reveal': '0.2',
+  'secrets.copy': '0.2',
+  'secrets.delete': '0.2',
+  'secrets.set': '0.2',
   // L04 §3, contract 0.3 (M2).
   'providers.list': '0.3',
   'providers.models': '0.3',
@@ -162,6 +169,10 @@ export const MOCK_IMPLEMENTED = {
   'inbox.markRead': '0.2',
   'inbox.snooze': '0.2',
   'inbox.unsnooze': '0.2',
+  'folders.list': '0.2',
+  'folders.trust': '0.2',
+  'folders.untrust': '0.2',
+  'audit.list': '0.2',
 } as const satisfies Partial<Record<ProcedurePath, string>>;
 
 export type MockPath = keyof typeof MOCK_IMPLEMENTED;

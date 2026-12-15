@@ -226,6 +226,11 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   of L10 §5.10 (runs per `idempotencyKey`, ` 2` on a name clash, deselected starters archived, one
   DM per agent, the lead set when none is) and L10 §5.11 (archive or delete of the lead refused
   only while another non-archived agent exists).
+- **Vault.** The browser starts unlocked unless onboarding selects another state. A submitted
+  secret leaves metadata and at most a masked hint. A provider reveal reconstructs a fixture
+  from its hint. The mock keeps only a transient verifier for comparing passphrases on re-key.
+  Other reveals and clipboard operations require the native host. Folder trust applies to the
+  simulated filesystem. The audit log records identifiers and actions without secret values.
 - **Writes.** Commands mutate the tables, bump the mock `changeSeq`, append feed items with the
   same topics as the real Core (checked by the contract test on the implemented subset), honour
   `idempotencyKey` and `expectedRev` (`db.conflict`), and return `CommandResult`; like the Core, it
