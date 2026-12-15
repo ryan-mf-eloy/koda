@@ -46,6 +46,11 @@ export function createUnsandboxedTargets(deps: {
    * row narrowed to its default until the vault is unlocked and verified. Absent in unit tests.
    */
   effective?: (row: Row & { target_key: string }) => Row | null;
+  /**
+   * M's read of a target with no row (its default): overlay narrowings applied, and a row this
+   * process verified and that was deleted since read at its last verified values (round 2 N9).
+   */
+  absent?: (row: Row & { target_key: string }) => Row | null;
 }): UnsandboxedTargets {
   const read = (target: TargetKey): Row | undefined => {
     const row = deps.db.conn
@@ -54,7 +59,17 @@ export function createUnsandboxedTargets(deps: {
           WHERE target_key = ?`,
       )
       .get(target) as (Row & { target_key: string }) | undefined;
-    if (!row || !deps.effective) return row;
+    if (!row) {
+      if (!deps.absent) return undefined;
+      const dflt = {
+        target_key: target,
+        allow_unsandboxed: target === 'local' && deps.platform === 'win32' ? 1 : 0,
+        ack_at: null,
+        ack_source: null,
+      };
+      return deps.absent(dflt) ?? undefined;
+    }
+    if (!deps.effective) return row;
     return deps.effective(row) ?? undefined;
   };
 

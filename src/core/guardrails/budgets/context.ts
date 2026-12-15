@@ -30,6 +30,8 @@ export interface BudgetsDeps {
    * the narrower of found, default and the last verified value. Absent in tests without a row MAC.
    */
   verified?: (id: string) => Record<string, unknown> | null | undefined;
+  /** M's budgets deleted after the load, at their last verified values (round 2 N9). */
+  missing?: () => readonly Record<string, unknown>[];
 }
 
 type BudgetEvent = 'budget.warned' | 'budget.exceeded' | 'budget.changed';
@@ -73,7 +75,7 @@ export function createBudgetsContext(deps: BudgetsDeps): BudgetsContext {
   };
   return {
     ...deps,
-    store: createBudgetStore(deps.db, narrowings, deps.verified),
+    store: createBudgetStore(deps.db, narrowings, deps.verified, deps.missing),
     narrowings,
     emit(tx, name, principal, payload) {
       const parsed = parseEventPayload(name, payload);

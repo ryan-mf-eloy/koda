@@ -53,6 +53,8 @@ export interface CoveredSigning {
    * its reset; `null` when it grants nothing (revoked, a failing grant). `undefined`: no row.
    */
   effective(table: string, key: string): Row | null | undefined;
+  /** Rows verified or signed earlier and deleted since (N9), at their last verified values. */
+  missing(table: string): Row[];
   /** The stored row under `key` as found (no verification); `undefined` when there is none. */
   stored(table: string, key: string): Row | undefined;
   /** A narrowing while locked: one overlay row per covered column of `values` (§5.14 item 1). */
@@ -183,6 +185,7 @@ export function createCoveredSigning(deps: {
       }
     },
     stored: (table, key) => readRow(deps.db.conn, entryOf(registry, table), key),
+    missing: (table) => vault.missingCovered(table),
     effective(table, key) {
       const entry = entryOf(registry, table);
       const row = readRow(deps.db.conn, entry, key);

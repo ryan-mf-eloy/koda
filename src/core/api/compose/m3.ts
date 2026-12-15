@@ -104,6 +104,7 @@ export function buildM3(
   const procs = buildProcesses(k, {
     signing,
     effective: (row) => secrets.rowMac.reader.effective('unsandboxed_targets', row),
+    absent: (row) => secrets.rowMac.reader.absent('unsandboxed_targets', row),
     denylist,
     egressPolicy: egressPolicyOf(k, policyLate, killEngaged),
     // A's `egress` approval through the runner's step (N, step 9); refused until it is wired.

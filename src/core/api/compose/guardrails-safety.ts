@@ -93,6 +93,7 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     cost: deps.cost,
     spend: deps.spend,
     verified: (id) => deps.signing.effective('budgets', id),
+    missing: () => deps.signing.missing('budgets'),
     zone: {
       zone: () => {
         const value = k.settings.get('timezone');

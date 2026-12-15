@@ -53,6 +53,11 @@ export function buildPlan(input: {
   state: StateRow;
   /** Merge the overlay (unlocked with the anchor reachable). */
   merge: boolean;
+  /**
+   * The full row a deleted row is restored as (its last verified values, adv-m3 round 2 tools
+   * N9), or `undefined` when it cannot be (only reported).
+   */
+  restore?(entry: CoveredEntry, key: string): Row | undefined;
 }): Plan {
   const { registry, judgement, findings } = input;
   const signAll = judgement.mode === 'reset_case' || judgement.mode === 'full_failure';
@@ -68,15 +73,17 @@ export function buildPlan(input: {
         ops.set(k, { kind: 'forget', entry: f.entry, key: f.key });
         continue;
       }
+      // Restored at its last verified values (N9) where its entry can rebuild it, else reported.
+      const restored = input.restore?.(f.entry, f.key);
       resets.push({
         table: f.entry.table,
         key: f.key,
         cause: 'deleted',
-        action: 'removed',
+        action: restored ? 'kept_narrower' : 'removed',
         found: {},
         caps: true,
       });
-      const seeded = f.entry.seeded?.().find((s) => keyOf(f.entry, s) === f.key);
+      const seeded = restored ?? f.entry.seeded?.().find((s) => keyOf(f.entry, s) === f.key);
       if (seeded) {
         ops.set(k, { kind: 'insert', entry: f.entry, key: f.key, row: { ...seeded } });
         live.set(k, seeded);

@@ -46,6 +46,7 @@ export function coveredRowsOf(vault: Secrets['vault'], signing: CoveredSigning):
     verify: (table, key) => holds(signing, table, key),
     apply: (tx, ticket) => vault.applyCovered(tx, ticket),
     revoke: (tx, table, key, by) => vault.revokeCovered(tx, table, key, by),
+    missing: (table) => signing.missing(table),
   };
 }
 

@@ -123,6 +123,8 @@ export const agentsEntry: CoveredEntry = defaultEntry({
   columns: Object.keys(AGENT_DEFAULTS),
   macColumn: 'perm_mac',
   defaults: AGENT_DEFAULTS,
+  // A deleted agent grants nothing (N9): reported by the load, never restored.
+  restoresDeleted: () => false,
   derived: { extra_dirs: extraDirsColumn },
   narrower(column, a, b) {
     switch (column) {
@@ -166,6 +168,8 @@ const toolsBase = defaultEntry({
   columns: ['classes_override', 'enabled'],
   context: ['classes', 'origin'],
   defaults: { classes_override: null, enabled: 1 },
+  // A deleted definition is not exposed (the registry reads no row as disabled; N9).
+  restoresDeleted: () => false,
   narrower(column, a, b) {
     if (column === 'enabled') return lowerFlag(a, b);
     // More effective classes allow less: compared as sets, the union narrows (adv-m3 tools #1,
@@ -219,6 +223,8 @@ export const guardrailSettingsEntry: CoveredEntry = defaultEntry({
   narrower: (_column, a) => a,
   narrowerAt: (key, _column, a, b) => narrowerSetting(key, a, b),
   defaultFor: (row) => ({ key: row.key ?? null, value: settingDefault(String(row.key ?? '')) }),
+  // A `guardrails.*` row deleted after the load reads and is restored as its last value (N9).
+  restoreRow: (_conn, known) => ({ ...known, updated_at: 0, updated_by: 'system' }),
 });
 
 /**
@@ -231,6 +237,8 @@ export const modelDefaultsEntry: CoveredEntry = defaultEntry({
   key: ['id'],
   columns: ['fallback_allow_crossing'],
   defaults: { fallback_allow_crossing: 0 },
+  // A deleted row reads as consent withheld (N9).
+  restoresDeleted: () => false,
   narrower: (_column, a, b) => lowerFlag(a, b),
 });
 
@@ -240,5 +248,7 @@ export const providerCredentialsEntry: CoveredEntry = defaultEntry({
   key: ['id'],
   columns: ['rotate_on_limit'],
   defaults: { rotate_on_limit: 0 },
+  // A deleted row reads as consent withheld (N9).
+  restoresDeleted: () => false,
   narrower: (_column, a, b) => lowerFlag(a, b),
 });

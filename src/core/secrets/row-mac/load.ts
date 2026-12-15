@@ -19,7 +19,7 @@ import { dataEpochOf } from './seal';
 import { deleteCovered, insertRow, updateCovered } from './sql';
 import { STATE_TABLE, readState, stateHash, stateMacValid } from './state';
 import type { Trusted } from './trusted';
-import type { Anchor, CoveredChangeInput, StateRow } from './types';
+import type { Anchor, CoveredChangeInput, CoveredEntry, Row, StateRow } from './types';
 
 /**
  * Verification at load (L03 §5.14; cache build and `vault.unlocked`). `guardrail_state` has two
@@ -194,6 +194,7 @@ export async function runLoad(deps: LoadDeps): Promise<LoadStatus> {
     overlay,
     state,
     merge: true,
+    restore: (entry, key) => restorable(deps, entry, key),
   });
   if (!isEmptyPlan(plan, state)) {
     // The commit records the signed state as what decisions verify against.
@@ -213,6 +214,20 @@ export async function runLoad(deps: LoadDeps): Promise<LoadStatus> {
     }
   }
   return verdict.status;
+}
+
+/**
+ * A covered row deleted after this process verified or signed it, restored at its last verified
+ * values when its entry can rebuild the full row (adv-m3 round 2 tools N9): a deleted budget, an
+ * `ask` rule, a `guardrails.*` setting, an `unsandboxed_targets` row.
+ */
+function restorable(deps: LoadDeps, entry: CoveredEntry, key: string): Row | undefined {
+  const known = deps.trusted.known(entry.table, key);
+  if (known === undefined || !entry.restoreRow) return undefined;
+  const keyColumn = entry.key[0] ?? 'id';
+  const withKey: Row = { ...known, [keyColumn]: key };
+  if (!(entry.restoresDeleted?.(withKey) ?? entry.kind === 'default')) return undefined;
+  return entry.restoreRow(deps.db.conn, withKey) ?? undefined;
 }
 
 /** The covered values of every row the load found verified (adv-m3 tools #2). */

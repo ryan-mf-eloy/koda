@@ -94,10 +94,41 @@ export interface BudgetStore {
   effective(scope: BudgetScope, agentId: string): BudgetRow | undefined;
 }
 
+/** The seeded limits of L09 §5.13 by scope: the strict side a malformed merged row falls to. */
+const SEEDED_LIMITS: Partial<Record<BudgetScope, { micro: number; tokens: number | null }>> = {
+  run: { micro: 5_000_000, tokens: 2_000_000 },
+  'agent-day': { micro: 25_000_000, tokens: null },
+};
+
+/**
+ * A stored row whose verified read does not parse (adv-m3 round 2 tools #2, N13): never the raw
+ * row, but the narrower of it and its scope's seeded row — enabled, the lower limits, the
+ * narrower basis and warn ratio.
+ */
+function strictOf(found: z.infer<typeof RawRow>): z.infer<typeof RawRow> {
+  const seeded = SEEDED_LIMITS[found.scope] ?? {
+    micro: found.limit_micro_usd,
+    tokens: found.limit_tokens,
+  };
+  return {
+    ...found,
+    limit_micro_usd: Math.min(found.limit_micro_usd, seeded.micro),
+    limit_tokens: lowerOrSet(found.limit_tokens, seeded.tokens),
+    basis: 'equivalent',
+    warn_ratio: Math.min(found.warn_ratio, 0.8),
+    enabled: 1,
+  };
+}
+
 export function createBudgetStore(
   db: Db,
   narrowings: Narrowings,
   verified?: (id: string) => Record<string, unknown> | null | undefined,
+  /**
+   * M's rows verified or signed earlier and deleted since (adv-m3 round 2 tools N9): a budget
+   * deleted after the load keeps limiting at its last verified values until the load restores it.
+   */
+  missing?: () => readonly Record<string, unknown>[],
 ): BudgetStore {
   const c = db.conn;
   const getStmt = c.prepare(`select ${COLUMNS} from budgets where id = ?`);
@@ -105,13 +136,7 @@ export function createBudgetStore(
   const ownStmt = c.prepare(
     `select ${COLUMNS} from budgets where scope = ? and ifnull(agent_id, '') = ?`,
   );
-  const read = (raw: unknown): BudgetRow | undefined => {
-    if (raw === undefined) return undefined;
-    const found = RawRow.parse(raw);
-    // A row changed in the database after the load is read as M's reset of it (adv-m3 tools #2).
-    const checked = verified?.(found.id);
-    const parsed = checked ? RawRow.safeParse({ ...found, ...checked }) : undefined;
-    const r = parsed?.success ? parsed.data : found;
+  const toRow = (r: z.infer<typeof RawRow>): BudgetRow => {
     let row: BudgetRow = {
       id: r.id,
       scope: r.scope,
@@ -125,15 +150,33 @@ export function createBudgetStore(
     for (const n of narrowings.of(BUDGETS_TABLE, row.id)) row = narrowBudget(row, n.col, n.value);
     return row;
   };
+  const read = (raw: unknown): BudgetRow | undefined => {
+    if (raw === undefined) return undefined;
+    const found = RawRow.parse(raw);
+    // A row changed in the database after the load is read as M's reset of it (adv-m3 tools #2).
+    const checked = verified?.(found.id);
+    if (!checked) return toRow(found);
+    const parsed = RawRow.safeParse({ ...found, ...checked });
+    return toRow(parsed.success ? parsed.data : strictOf(found));
+  };
+  const deleted = (): BudgetRow[] =>
+    (missing?.() ?? []).flatMap((m) => {
+      const parsed = RawRow.safeParse(m);
+      return parsed.success ? [toRow(parsed.data)] : [];
+    });
   const own = (scope: BudgetScope, agentId: string | null) =>
-    read(ownStmt.get(scope, agentId ?? ''));
+    read(ownStmt.get(scope, agentId ?? '')) ??
+    deleted().find((r) => r.scope === scope && r.agentId === agentId);
   return {
-    get: (id) => read(getStmt.get(id)),
-    all: () =>
-      allStmt
+    get: (id) => read(getStmt.get(id)) ?? deleted().find((r) => r.id === id),
+    all: () => {
+      const rows = allStmt
         .all()
         .map((raw) => read(raw))
-        .filter((r): r is BudgetRow => r !== undefined),
+        .filter((r): r is BudgetRow => r !== undefined);
+      const ids = new Set(rows.map((r) => r.id));
+      return [...rows, ...deleted().filter((r) => !ids.has(r.id))];
+    },
     own,
     effective: (scope, agentId) => own(scope, agentId) ?? own(scope, null),
   };

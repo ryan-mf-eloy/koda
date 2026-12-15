@@ -1,3 +1,4 @@
+import type Database from 'better-sqlite3';
 import type { CoveredEntry, CoveredValue, Row } from '../types';
 import { byOrder, defaultEntry, grantEntry, lowerNumber } from './helpers';
 
@@ -38,6 +39,10 @@ export const guardrailRulesEntry: CoveredEntry = grantEntry({
   // An `ask` rule can only narrow: kept (and signed) by every reset (core5#11).
   keep: (row) => row.effect === 'ask',
 });
+// Deleted after the load (N9): an `ask` rule keeps applying and is restored; an `allow` is gone.
+guardrailRulesEntry.restoresDeleted = (row) => row.effect === 'ask';
+guardrailRulesEntry.restoreRow = (conn, known) =>
+  known.effect === 'ask' && agentExists(conn, known.agent_id ?? null) ? { ...known } : null;
 
 /** L09 §5.11 compiled default egress list (the seeded rows of `20261221000400`). */
 export const DEFAULT_EGRESS: ReadonlyMap<string, 'fetch-only' | 'write-capable'> = new Map([
@@ -69,6 +74,8 @@ const egressBase = grantEntry({
 
 export const egressHostsEntry: CoveredEntry = {
   ...egressBase,
+  // A grant: a deleted host only narrows (N9); the load reports it.
+  restoresDeleted: () => false,
   // User rows deleted; `default` rows reset to the compiled list (L03 §5.14 table).
   sanitize(found) {
     const compiled =
@@ -153,6 +160,22 @@ export const budgetsEntry: CoveredEntry = defaultEntry({
   },
   seeded: () => SEEDED_BUDGETS,
 });
+// A budget deleted after the load is restored at its last verified values (N9), unless its
+// agent is gone (a cascade) or another row now holds its scope.
+budgetsEntry.restoreRow = (conn, known) => {
+  const agentId = known.agent_id ?? null;
+  if (!agentExists(conn, agentId)) return null;
+  const taken = conn
+    .prepare("select 1 from budgets where scope = ? and ifnull(agent_id, '') = ?")
+    .get(known.scope ?? null, agentId ?? '');
+  return taken === undefined ? { ...known, created_at: 0, updated_at: 0 } : null;
+};
+
+/** A row naming an agent can only be restored while the agent exists (its FK). */
+function agentExists(conn: Database.Database, agentId: CoveredValue): boolean {
+  if (agentId === null) return true;
+  return conn.prepare('select 1 from agents where id = ?').get(agentId) !== undefined;
+}
 
 export function unsandboxedTargetsEntry(platform: string): CoveredEntry {
   return defaultEntry({
@@ -170,6 +193,8 @@ export function unsandboxedTargetsEntry(platform: string): CoveredEntry {
       ack_source: null,
     }),
     deleteAtDefault: true,
+    // A non-default row deleted after the load is restored (N9): all its columns are covered.
+    restoreRow: (_conn, known) => ({ ...known }),
   });
 }
 

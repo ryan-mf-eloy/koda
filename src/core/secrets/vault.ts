@@ -131,6 +131,7 @@ export function createVault(deps: VaultDeps): Vault {
     verifyRowMac: (table, key, canonical, mac) => bound().verifyRowMac(table, key, canonical, mac),
     effectiveCovered: (table, row) => bound().reader.effective(table, { ...row }),
     absentCovered: (table, row) => bound().reader.absent(table, { ...row }),
+    missingCovered: (table) => (rowMac ? rowMac.reader.missing(table) : []),
     applyCovered: (tx, ticket) => bound().applyCovered(tx, ticket),
     narrowCovered: (tx, table, key, column, value, by) =>
       bound().narrow(tx, table, key, column, value, by),
