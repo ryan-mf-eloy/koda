@@ -79,6 +79,8 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
    */
   const rechecked = (row: RunRow, now: number) =>
     RECHECKED.has(row.hold_reason ?? '') ||
+    // Row 29 (adv-m3 r2 N5): the probe says whether the budget still holds it (spend, local day).
+    row.hold_reason === 'budget' ||
     (row.hold_reason === 'usage-limit' && row.hold_until !== null && row.hold_until <= now);
 
   /** The moves one pass makes: `dispatch` a queued head, or `clear` a held one whose reason changed. */
@@ -91,7 +93,8 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
       const reason = blocking(row, slots);
       if (row.status === 'held' && reason === row.hold_reason) continue;
       moves.push({ row, reason });
-      if (reason === null) take(slots, row);
+      // A budget hold clears to `queued` (row 29); the next pass dispatches it.
+      if (reason === null && row.hold_reason !== 'budget') take(slots, row);
     }
     return moves;
   };
@@ -110,14 +113,17 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
     ctx.db.write((tx) => {
       for (const { row, reason } of plan(tx)) {
         const facts = reason ? { holdReason: reason } : {};
+        const budget = row.status === 'held' && row.hold_reason === 'budget' && reason === null;
         transitions.apply(
           row.id,
-          row.status === 'held' ? 'clear' : 'dispatch',
+          budget ? 'budget_clear' : row.status === 'held' ? 'clear' : 'dispatch',
           'system',
           facts,
           tx,
         );
-        if (reason === null) started.push(row.id);
+        if (reason === null && !budget) started.push(row.id);
+        // The run is `queued` again: this pass looks at the heads once more.
+        if (budget) again = true;
       }
       tx.afterCommit(() => {
         for (const id of started) ctx.driver()?.start(id);

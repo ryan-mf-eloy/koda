@@ -5,7 +5,7 @@ import type { CoveredTicket } from '../kill-switch/covered';
 import { copyAgentDay, extendRun, removeBudget, setBudget, type SetBudgetInput } from './commands';
 import { createBudgetsContext, type BudgetsDeps } from './context';
 import { evaluateCall, spentIn, type BudgetVerdict, type CallEstimate } from './evaluate';
-import { periodKey } from './periods';
+import { localDay, periodKey } from './periods';
 import { createRolloverTimer } from './rollover';
 import { levelOf, onUsageRecorded, storedLevel, type UsageRecorded } from './state';
 import type { BudgetRow } from './store';
@@ -21,6 +21,13 @@ export interface BudgetsService {
   set(input: SetBudgetInput, p: Principal): Promise<{ value: Budget; changeSeq: number }>;
   remove(budgetId: string, p: Principal): Promise<{ value: { ok: true }; changeSeq: number }>;
   evaluate(call: CallEstimate): BudgetVerdict;
+  /**
+   * L06 row 29 (adv-m3 r2 N5): the spend of the run's agent-day or the workspace-month budget has
+   * reached its limit in the current period (a local model's run never is: it spends nothing).
+   */
+  overLimit(run: { agentId: string; rootRunId: string; modelId: string }): boolean;
+  /** The local day (`YYYY-MM-DD`, workspace zone) of `at`: the period a day budget counts in. */
+  dayOf(at: number): string;
   onUsageRecorded(event: UsageRecorded): void;
   copyAgentDay(
     fromAgentId: string,
@@ -134,6 +141,19 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
           ctx.totals(row, { rootRunId: call.rootRunId, agentId: call.agentId }) ?? zero,
       });
     },
+    overLimit(run) {
+      if (deps.cost.isLocal(run.modelId)) return false;
+      const rows = [
+        ctx.store.effective('agent-day', run.agentId),
+        ctx.store.own('workspace-month', null),
+      ];
+      return rows.some((row) => {
+        if (!row?.enabled) return false;
+        const totals = ctx.totals(row, { rootRunId: run.rootRunId, agentId: run.agentId });
+        return totals !== null && spentIn(row.basis, totals) >= row.limitMicroUsd;
+      });
+    },
+    dayOf: (at) => localDay(at, deps.zone.zone()),
     onUsageRecorded: (event) => onUsageRecorded(ctx, event),
     copyAgentDay: (from, to, tx, ticket) => copyAgentDay(ctx, from, to, tx, ticket ?? null),
     extendRun: (run, tx) => extendRun(ctx, run, tx),

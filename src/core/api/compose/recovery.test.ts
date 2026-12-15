@@ -31,6 +31,7 @@ import {
  */
 
 const PASS = 'recovery integration pass phrase';
+const DAY_MS = 24 * 60 * 60_000;
 const replies: FakeReply[] = [];
 const scripted: FakeRoute = (r) =>
   r.method === 'POST' && r.path.endsWith('/chat/completions') ? replies.shift() : undefined;
@@ -405,6 +406,78 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
       // Cut at once, without the clock moving: the call no longer runs.
       await expect.poll(callStatus, { timeout: 5_000 }).not.toBe('running');
       expect(status(second.t, runId)).toBe(how === 'stop' ? 'cancelled' : 'paused');
+    });
+  }
+
+  it('a Core off for longer than a pending approval lives boots; the approval expires and holds its run (row 12)', async () => {
+    const { first, conversationId } = await setup();
+    replies.push(toolCall('write_file', { path: 'a.txt', content: 'a' }));
+    const runId = await send(first.client, conversationId, 'write it');
+    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+    first.t.crash();
+    const next = boot(first.t.clock.now() + 2 * DAY_MS);
+    await next.client.vault.unlock({ passphrase: PASS });
+    next.t.clock.advance(1);
+    expect(row(next.t, 'select status, hold_reason from runs where id = ?', runId)).toEqual({
+      status: 'held',
+      hold_reason: 'approval-expired',
+    });
+    expect(row(next.t, 'select state from approvals where run_id = ?', runId)).toEqual({
+      state: 'expired',
+    });
+  });
+
+  it('a stopped run leaves no pending approval behind (L09 §4.1: cancelled `run_stopped`)', async () => {
+    const { first, conversationId } = await setup();
+    replies.push(toolCall('write_file', { path: 'a.txt', content: 'a' }));
+    const runId = await send(first.client, conversationId, 'write it');
+    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+    await first.client.runs.stop({ runId });
+    expect(
+      row(first.t, 'select state, resolution_reason from approvals where run_id = ?', runId),
+    ).toEqual({
+      state: 'cancelled',
+      resolution_reason: 'run_stopped',
+    });
+  });
+
+  for (const later of [false, true]) {
+    it(`adv-m3 r2 N5: a held(budget) run found at boot ${later ? 'on a later day returns and runs' : 'on the same day stays held'}`, async () => {
+      const { first, conversationId } = await setup();
+      replies.push(toolCall('write_file', { path: 'a.txt', content: 'a' }));
+      const blocker = await send(first.client, conversationId, 'first');
+      await expect
+        .poll(() => status(first.t, blocker), { timeout: 10_000 })
+        .toBe('waiting_approval');
+      const runId = await send(first.client, conversationId, 'second');
+      // Row 28a held it: an agent-day budget was spent.
+      first.t.core.db.write((tx) =>
+        tx.conn
+          .prepare(
+            "update runs set status = 'held', hold_reason = 'budget', held_since = ? where id = ?",
+          )
+          .run(first.t.clock.now(), runId),
+      );
+      await first.client.runs.stop({ runId: blocker });
+      first.t.crash();
+      // The Core was not running at midnight: no rollover timer saw it.
+      const next = boot(first.t.clock.now() + (later ? DAY_MS : 60_000));
+      await next.client.vault.unlock({ passphrase: PASS });
+      next.t.clock.advance(1);
+      if (later) {
+        await expect
+          .poll(
+            () => {
+              next.t.clock.advance(1_000);
+              return status(next.t, runId);
+            },
+            { timeout: 10_000 },
+          )
+          .toBe('completed');
+      } else {
+        next.t.clock.advance(10_000);
+        expect(status(next.t, runId)).toBe('held');
+      }
     });
   }
 

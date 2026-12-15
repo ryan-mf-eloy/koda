@@ -44,6 +44,13 @@ export function holdDwell(reason: string, n: number): number {
   return Math.min(base * 2 ** Math.max(0, Math.min(n - 1, 20)), MAX_HOLD_DWELL_MS);
 }
 
+interface BudgetRunRow {
+  id: string;
+  agent_id: string;
+  model_id: string;
+  root_run_id: string | null;
+}
+
 /** Runs whose condition-hold backoff is remembered (oldest dropped). */
 const MAX_TRACKED = 1_024;
 
@@ -154,6 +161,7 @@ export function wireRunHolds(
       const row = held.get(run.id) as
         { status: string; hold_reason: string | null; held_since: number | null } | undefined;
       const reason = row?.hold_reason ?? '';
+      if (row?.status === 'held' && reason === 'budget') return budgetHolds(run.id, row.held_since);
       if (row?.status !== 'held' || row.held_since === null || !(reason in HOLD_DWELL_MS)) {
         return null;
       }
@@ -163,29 +171,44 @@ export function wireRunHolds(
     },
   });
 
+  const budgetFacts = k.db.conn.prepare(
+    'select id, agent_id, model_id, root_run_id from runs where id = ?',
+  );
+  const overLimit = (row: BudgetRunRow) =>
+    deps.m3.safety.budgets.overLimit({
+      agentId: row.agent_id,
+      modelId: row.model_id,
+      rootRunId: row.root_run_id ?? row.id,
+    });
+  /**
+   * Row 29 on every scheduler pass and at boot (adv-m3 r2 N5): a `held(budget)` run stays held
+   * while its spend is at or over a period limit, and, within the day it was held on, until a
+   * `budget.changed` (below). Once the local day differs from that day the period has rolled over,
+   * whether or not a timer saw midnight (a Core asleep or not running then), and the hold clears.
+   */
+  function budgetHolds(runId: string, heldSince: number | null): HoldReason | null {
+    const row = budgetFacts.get(runId) as BudgetRunRow | undefined;
+    if (!row || overLimit(row)) return 'budget';
+    const budgets = deps.m3.safety.budgets;
+    if (heldSince !== null && budgets.dayOf(heldSince) === budgets.dayOf(k.clock.now())) {
+      return 'budget';
+    }
+    return null;
+  }
+
   const heldOnBudget = k.db.conn.prepare(
     `select id, agent_id, model_id, root_run_id from runs
       where status = 'held' and hold_reason = 'budget'`,
   );
   const offBudget = deps.m3.safety.budgets.onChanged(() => {
-    const rows = heldOnBudget.all() as {
-      id: string;
-      agent_id: string;
-      model_id: string;
-      root_run_id: string | null;
-    }[];
+    const rows = heldOnBudget.all() as BudgetRunRow[];
     if (rows.length === 0 || !k.db.conn.open) return;
     k.db.write((tx) => {
       for (const row of rows) {
-        // Spend alone (no call projected): a budget still exceeded keeps the run held.
-        const verdict = deps.m3.safety.budgets.evaluate({
-          rootRunId: row.root_run_id ?? row.id,
-          agentId: row.agent_id,
-          modelId: row.model_id,
-          inputTokens: 0,
-          maxOutputTokens: 0,
-        });
-        if (verdict.kind === 'hold') continue;
+        // The spend against the limit itself (adv-m3 r2 N5): a run still at or over a period
+        // limit stays held. One under it returns; if its next call's projection still crosses,
+        // row 28a holds it again (once per change, never in a loop).
+        if (overLimit(row)) continue;
         deps.engineRuns.transitions.apply(row.id, 'budget_clear', 'system', {}, tx);
       }
     });

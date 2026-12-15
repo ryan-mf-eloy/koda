@@ -1,0 +1,102 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import type { EngineRuns, HoldProbe } from '../../engine';
+import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import type { Providers } from '../../providers';
+import type { Secrets } from '../../secrets';
+import { late } from './late';
+import type { M3Area } from './m3';
+import { wireRunHolds, type RunHolds } from './runner-holds';
+
+/**
+ * Row 29's evaluation (adv-m3 r2 N5): the probe the scheduler reads on every pass (and so at boot,
+ * its first pass) holds a `held(budget)` run against the spend itself and the local day it was
+ * held on, never only by a midnight timer that a sleeping or stopped Core misses. S's side (the
+ * pass re-evaluating `budget`, row 29 to `queued`) is tested with the scheduler.
+ */
+
+const DAY = 24 * 60 * 60_000;
+const RUN = 'run_held_budget';
+let t: MigratedTestDb | undefined;
+let holds: RunHolds | undefined;
+afterEach(() => {
+  holds?.close();
+  t?.close();
+  t = undefined;
+});
+
+function setup() {
+  const db = migratedTestDb();
+  t = db;
+  db.db.conn.pragma('foreign_keys = OFF');
+  db.db.conn
+    .prepare(
+      `insert into runs (id, session_id, conversation_id, agent_id, trigger, initiating_principal,
+         queue_ord, runtime, model_id, provider_connection_id, effort, permission_mode,
+         root_run_id, status, hold_reason, held_since, queued_at, updated_at)
+       values (?, 'ses_1', 'cnv_1', 'agt_1', 'user', 'local-desktop', 1, 'native', 'prv_1:m',
+         'prv_1', 'medium', 'ask', ?, 'held', 'budget', ?, 0, 0)`,
+    )
+    .run(RUN, RUN, db.clock.now());
+  const budget = { over: false, listeners: [] as (() => void)[] };
+  const cleared: string[] = [];
+  let probe: HoldProbe | undefined;
+  holds = wireRunHolds(db, {
+    m3: {
+      safety: {
+        budgets: {
+          overLimit: () => budget.over,
+          dayOf: (at: number) => new Date(at).toISOString().slice(0, 10),
+          onChanged(listener: () => void) {
+            budget.listeners.push(listener);
+            return () => undefined;
+          },
+        },
+      },
+    } as unknown as M3Area,
+    engineRuns: {
+      attachHolds: (next: HoldProbe | undefined) => {
+        probe = next;
+      },
+      transitions: { apply: (runId: string, event: string) => cleared.push(`${runId}:${event}`) },
+      scheduler: { poke: () => undefined },
+    } as unknown as EngineRuns,
+    secrets: { vault: { state: () => 'unlocked' } } as unknown as Secrets,
+    storage: { diskGuard: { state: () => 'ok' } },
+    providers: late<Providers>('providers'),
+    reachable: () => Promise.resolve(true),
+  });
+  const blocking = () =>
+    probe?.blocking({ id: RUN, agentId: 'agt_1', providerConnectionId: 'prv_1' });
+  const changed = () => {
+    for (const listener of budget.listeners) listener();
+  };
+  return { clock: db.clock, budget, blocking, changed, cleared };
+}
+
+describe('held(budget) re-evaluation (L06 row 29, adv-m3 r2 N5)', () => {
+  it('holds through the day it was held on; a pass on a later day clears it, with no timer at midnight', () => {
+    const s = setup();
+    s.clock.advance(60 * 60_000);
+    expect(s.blocking()).toBe('budget');
+    // The machine slept through midnight, or the Core was not running then: no timer fired.
+    s.clock.set(s.clock.now() + DAY);
+    expect(s.blocking()).toBeNull();
+  });
+
+  it('a run still at or over a period limit stays held on a later day', () => {
+    const s = setup();
+    s.budget.over = true;
+    s.clock.set(s.clock.now() + DAY);
+    expect(s.blocking()).toBe('budget');
+  });
+
+  it('budget.changed returns a run under its limits, never one still over them', () => {
+    const s = setup();
+    s.budget.over = true;
+    s.changed();
+    expect(s.cleared).toEqual([]);
+    s.budget.over = false;
+    s.changed();
+    expect(s.cleared).toEqual([`${RUN}:budget_clear`]);
+  });
+});
