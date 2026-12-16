@@ -623,6 +623,35 @@ describe(
     });
 
     it.each(['abort', 'rollback'])(
+      'recovers a short result after a transient %s without repeating the file write',
+      async (failure) => {
+        const name = 'Temporary fault ' + failure;
+        const { runId, outputDir } = await request(name, [
+          turn([call('write_file', { path: 'receipt.md', content: 'once' })]),
+          answer,
+        ]);
+        const approvalId = await pendingFor(runId, 0);
+        const db = t.core.db.conn;
+        db.exec(`create temp trigger fail_running_result before insert on context_sent_results
+                   when exists (select 1 from tool_calls where step_id = new.step_id and status = 'running')
+                   begin select raise(${failure}, 'cannot copy until the call commits'); end`);
+        try {
+          await client.approvals.answer({ approvalId, answer: 'allow-once' });
+          await completed(runId);
+          const row = toolRows(runId)[0];
+          expect(row).toMatchObject({ status: 'done', starts: 1, result_blob: null });
+          expect(readFileSync(join(outputDir, 'receipt.md'), 'utf8')).toBe('once');
+          expect(row?.text).toEqual(expect.any(String));
+          expect(row?.text).toBe(row?.result_preview);
+          const prompt = afterUser((await calls()).at(-1) ?? {}, name);
+          expect(resultOf(prompt[1], 0)).toBe(row?.text);
+        } finally {
+          db.exec('drop trigger fail_running_result');
+        }
+      },
+    );
+
+    it.each(['abort', 'rollback'])(
       'a persistent %s on history writes keeps effects done and recovers redacted, enveloped blobs on reboot',
       async (failure) => {
         const name = 'Storage fault ' + failure;

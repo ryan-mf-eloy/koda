@@ -103,17 +103,20 @@ export async function finishCall(deps: FinishDeps, f: Finishing): Promise<ToolCa
   };
   // The executor already returned. If recording the history itself rolls back the transaction,
   // retry only the terminal row and event. Never re-enter the executor or repeat a failed close.
+  const record = (tx: WriteTx) => deps.log.recordResult?.(tx, f.call.stepId, model);
   let recording = false;
   try {
     deps.db.write((tx) => {
       recording = true;
-      deps.log.recordResult?.(tx, f.call.stepId, model);
+      record(tx);
       recording = false;
       finish(tx);
     });
   } catch (error) {
     if (!recording) throw error;
     deps.db.write(finish);
+    // A short result has no blob. Give the copy the same post-commit chance as a failed statement.
+    deps.db.whenIdle(() => deps.db.write(record));
   }
   return { status: f.status, modelResult: model, errorCode: f.errorCode };
 }
