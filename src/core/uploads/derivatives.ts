@@ -2,6 +2,7 @@ import * as z from 'zod';
 import { BlobIdSchema } from '@koda/contracts/entities/storage';
 import type { WriteTx } from '../db';
 import { DAY } from './receipts';
+import { readTimestamp } from './owner-queries';
 import type { UploadResources } from './resources';
 import { readBlob } from './source';
 
@@ -25,8 +26,7 @@ const staleRow = cacheRow.extend({
   kind: z.string(),
   params: z.string(),
 });
-const RETAIN_MS = 30 * DAY;
-const readTimestamp = `coalesce(json_extract(d.meta,'$.readAt'),r.created_at,b.created_at)`;
+export const RETAIN_MS = 30 * DAY;
 const imageParams = {
   'model-image': '2048:jpeg:85',
   'display-image': '4096:jpeg:85',

@@ -4,6 +4,7 @@ import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../kernel';
 import { resolvers, type Gate, type BlobVisibility } from './owner-queries';
 import { scanRefs } from './reconcile';
+import { RETAIN_MS } from './derivatives';
 import type { UploadStore } from './resources';
 
 export type { BlobVisibility } from './owner-queries';
@@ -32,7 +33,8 @@ export function createOwners(deps: UploadStore, visibility: BlobVisibility) {
     row: z.infer<typeof scope>,
     seen: Set<string>,
   ): boolean {
-    if (gate === 'source') return permitted(principal, row.scope, seen);
+    if (gate === 'source')
+      return row.visible > clock.now() - RETAIN_MS && permitted(principal, row.scope, seen);
     if (gate === 'receipt')
       return (
         row.visible > clock.now() && (row.scope === principal || principal === 'local-desktop')

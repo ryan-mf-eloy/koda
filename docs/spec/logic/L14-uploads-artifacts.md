@@ -249,7 +249,7 @@ L02 §4.1. This module only adds and removes refs as in §2.
   The writer rechecks each association in the transaction so concurrent claims and deletions
   take precedence over an older scan. A failed scan stops the sweep.
 - **Derivatives** unused for 30 days (no read recorded) drop their `derivative` ref and are
-  recomputed on demand.
+  recomputed on demand. Reads by derivative id enforce the same age limit before the sweep.
 - **Quotas:** the disk states of L02 §5.12 apply (`storage.disk_full` below 500 MiB free). In
   addition, a workspace limit `storage.workspaceLimitBytes` (L26), default unlimited, range 1 GiB –
   10 TiB, caps blobs + artifact files + caches; past it, new uploads fail `upload.quota` and

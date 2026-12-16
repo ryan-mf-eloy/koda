@@ -13,6 +13,7 @@ interface Resolver {
   gate: Gate;
   query: string;
 }
+export const readTimestamp = `coalesce(json_extract(d.meta,'$.readAt'),r.created_at,b.created_at)`;
 const audio = `FROM messages m, json_each(m.blocks) b WHERE b.type='object' AND b.value->>'type'='audio'`;
 const files = `(f.value->>'path') AS owner_id,f.value->>'blobId' AS blob_id`;
 
@@ -62,6 +63,8 @@ export const resolvers: Resolver[] = [
   {
     kind: 'derivative',
     gate: 'source',
-    query: `SELECT source_blob_id||':'||kind||':'||params AS owner_id,blob_id,source_blob_id AS scope,1 AS visible FROM blob_derivatives`,
+    query: `SELECT d.source_blob_id||':'||d.kind||':'||d.params AS owner_id,d.blob_id,d.source_blob_id AS scope,${readTimestamp} AS visible
+ FROM blob_derivatives d JOIN blobs b ON b.id=d.blob_id
+ LEFT JOIN blob_refs r ON r.owner_kind='derivative' AND r.blob_id=d.blob_id AND r.owner_id=d.source_blob_id||':'||d.kind||':'||d.params`,
   },
 ];

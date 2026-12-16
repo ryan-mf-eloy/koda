@@ -159,3 +159,32 @@ it('bounds internal streams and refuses byte ranges past the cap', async () => {
     service.blobs.read({ blobId, offset: 0, length: 262145 }, desktop),
   ).rejects.toMatchObject({ code: 'blob.range_invalid' });
 });
+
+it('does not serve stale derivative bytes by direct id before the expiry job runs', async () => {
+  const photo = await sharp({ create: { width: 64, height: 48, channels: 3, background: 'red' } })
+    .png()
+    .toBuffer();
+  const { blobId } = await u.put(photo, 'photo.png', device);
+  const id = await service.derivatives.image(blobId, 'thumbnail', () =>
+    service.authorize(device.principal, blobId),
+  );
+  await expect(service.blobs.url({ blobId: id }, device)).resolves.toEqual({
+    url: 'koda-blob://' + id,
+  });
+  // Keep a live source through an attachment after the pending receipt's TTL.
+  const msg = message();
+  visible = true;
+  t.db.conn
+    .prepare(
+      "INSERT INTO message_attachments(message_id,ord,blob_id,name,mime,size_bytes) VALUES(?,0,?,'photo.png','image/png',?)",
+    )
+    .run(msg.id, blobId, photo.length);
+  await service.reconcile();
+  t.clock.advance(30 * DAY);
+  await expect(service.blobs.url({ blobId: id }, device)).rejects.toMatchObject({
+    code: 'blob.forbidden',
+  });
+  await expect(
+    service.blobs.url({ blobId, derivative: 'thumbnail' }, device),
+  ).resolves.toMatchObject({ url: expect.stringContaining('thumbnail') });
+});
