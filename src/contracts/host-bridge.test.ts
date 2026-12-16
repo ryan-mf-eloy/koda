@@ -117,6 +117,46 @@ describe('HostBridge protocol (L01 §3.6)', () => {
     expect(isActive({ ...activity, waitingRuns: 4, queuedRuns: 2 })).toBe(false);
   });
 
+  it('binds drop grants to an attached client and rejects paths in place of tokens', () => {
+    const grant = { type: 'call', id: 1, method: 'paths.grant' };
+    const accepts = (params: unknown) =>
+      MainToCoreMessageSchema.safeParse({ ...grant, params }).success;
+    expect(accepts({ paths: ['/a'] })).toBe(false);
+    expect(accepts({ paths: ['../a'], clientId: 'c1' })).toBe(false);
+    expect(accepts({ paths: ['/a', 'C:/b'], clientId: 'c1' })).toBe(true);
+    expect(parseBridgeResult('main-to-core', 'paths.grant', { tokens: ['/a'] }).success).toBe(
+      false,
+    );
+    for (const method of ['os.openPath', 'os.trashItem']) {
+      const valid = (path: string) =>
+        CoreToMainMessageSchema.safeParse({ type: 'call', id: 1, method, params: { path } })
+          .success;
+      expect(valid('C:/notes.txt')).toBe(true);
+      expect(valid('../notes.txt')).toBe(false);
+    }
+  });
+
+  it('keeps blob paths private and bounds frame reads', () => {
+    const blob = { path: '/private/blobs/b', mime: 'text/plain', size: 5 };
+    expect(parseBridgeResult('main-to-core', 'blobs.resolve', blob).success).toBe(true);
+    expect(
+      parseBridgeResult('main-to-core', 'blobs.resolve', { ...blob, mime: 'text/plain\n' }).success,
+    ).toBe(false);
+    expect(
+      parseBridgeResult('main-to-core', 'frames.resolve', { data: 'YQ==', connectDomains: [] })
+        .success,
+    ).toBe(true);
+    const read = (data: string) =>
+      parseBridgeResult('main-to-core', 'artifacts.resolveFrame', {
+        mime: 'text/html',
+        data,
+        size: 310000,
+      }).success;
+    expect(read('YQ==')).toBe(true);
+    expect(read('A'.repeat(400000))).toBe(false);
+    expect(parseBridgeResult('main-to-core', 'artifacts.resolveFrame', blob).success).toBe(false);
+  });
+
   it('times calls out after 10 s, except dialogs', () => {
     expect(bridgeTimeoutMs('core-to-main', 'vault.unwrap')).toBe(BRIDGE_TIMEOUT_MS);
     expect(bridgeTimeoutMs('core-to-main', 'os.confirm')).toBeNull();

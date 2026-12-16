@@ -1,4 +1,4 @@
-import { MAIN_TO_CORE_CALLS } from '@koda/contracts/host-bridge';
+import { type ServiceCall, MAIN_TO_CORE_CALLS } from '@koda/contracts/host-bridge';
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
 import { createSecurityEmitter, type SecretRedactor } from '../../secrets';
@@ -33,9 +33,10 @@ export function mediaFacade(
 /** Main → Core `media.fetchImage` (`koda-img`): params parsed at the boundary, bytes as base64. */
 export async function mediaHostCall(
   media: Media,
-  method: 'media.fetchImage',
+  method: ServiceCall,
   params: unknown,
 ): Promise<unknown> {
+  if (method !== 'media.fetchImage') throw new KodaError('rpc.not_found');
   const parsed = MAIN_TO_CORE_CALLS[method].params.safeParse(params);
   if (!parsed.success) throw new KodaError('rpc.invalid_input', { detail: method });
   const image = await media.fetchImage(parsed.data);

@@ -441,7 +441,11 @@ files, listed when the token is minted; `version` selects the entry file only, t
 read as they are on disk at mint time and served from that list only. For an entry file directly
 in the output folder the snapshot excludes `external/` (L09 §5.6.1), so a page cannot load what
 external senders' conversations hold. The protocol handler (registered by main, L03) serves only
-files of that list (no `..`, realpath checked), with headers:
+files of that list (no `..`, realpath checked). Main asks the Core for base64 chunks of at most
+256 KiB at a nonnegative byte offset, starting at zero. Each reply includes the MIME type and total
+byte size. An unknown or expired token returns null. Only `blobs.resolve` can return a private blob
+path to main. Its public URL uses `?d=` for display derivatives and readers also accept the
+`?derivative=` spelling. The response has these headers:
 
 ```
 Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' koda-artifact:;

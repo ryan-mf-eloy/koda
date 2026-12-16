@@ -142,6 +142,8 @@ export function createBridgeHandlers(deps: {
     ...createVaultAnchorHandlers(deps.anchorKeychain),
     // M3 freeze: declared in the contract, built by their packages (L: app metrics; A: tray and
     // the kill-switch shortcut). Until then they refuse honestly.
+    'os.openPath': () => notYet('os.openPath'),
+    'os.trashItem': () => notYet('os.trashItem'),
     'os.appMetrics': () => notYet('os.appMetrics'),
     'os.globalShortcut.register': () => notYet('os.globalShortcut.register'),
     'os.globalShortcut.unregister': () => notYet('os.globalShortcut.unregister'),

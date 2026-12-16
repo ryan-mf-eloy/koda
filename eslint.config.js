@@ -273,6 +273,7 @@ const CONTRACT_VALUE_IMPORTS = [
   'security/ip',
   'security/media-host',
   'security/deep-link',
+  'security/frame-csp',
   // M2: the zod-free brand table (default base URLs, key hints), shared with the Core.
   'providers/brands',
 ];

@@ -875,7 +875,10 @@ blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 
 - **One frame CSP.** The policy text above is exported once, as `frameCsp(connectDomains:
 string[]): string` in `src/contracts/security/frame-csp.ts` (pure, no imports; an empty list
   yields `connect-src 'none'`, otherwise the listed `https:` origins). The `koda-frame:` handler
-  sends it as the response header; the paired-device renderer (L24 §5.12, L15 §5.13, L30) puts the
+  sends it as the response header. Convert only absolute HTTPS origins to canonical URL origins.
+  Discard credentials, wildcards, IP literals, non-root paths, query strings, fragments and control
+  characters. Deduplicate the result and deny connections if nothing survives. The handler still
+  checks the effective destination at request time (§5.8). The paired-device renderer (L24 §5.12, L15 §5.13, L30) puts the
   same string in the `<meta http-equiv="Content-Security-Policy">` that opens each `srcdoc` frame,
   so `frame-ancestors` (ignored in a meta element) is the only directive that differs in effect.
   HTML artifacts use L14 §5.9's policy, exported beside it as `ARTIFACT_CSP` from the same file.

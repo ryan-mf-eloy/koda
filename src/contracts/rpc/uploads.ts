@@ -35,7 +35,14 @@ export const uploadsContract = {
     .input(commandInput({ grants: z.array(PathGrantSchema).min(1).max(200) }))
     .output(commandResult(z.array(upload).max(200))),
   begin: oc
-    .input(commandInput({ name: upload.shape.name, size: count, sha256: sha256.optional() }))
+    .input(
+      commandInput({
+        name: upload.shape.name,
+        size: count,
+        sha256: sha256.optional(),
+        meta: z.strictObject({ waveform: z.array(z.number().min(0).max(1)).length(64) }).optional(),
+      }),
+    )
     .output(
       commandResult(
         z.strictObject({

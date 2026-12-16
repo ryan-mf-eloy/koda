@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { BlobIdSchema } from './storage';
 import { BlobUrlSchema } from './uploads';
 
 /**
@@ -217,6 +218,7 @@ export const AudioBlockSchema = z.object({
   title: Short,
   durationSeconds: Count,
   waveform: z.array(z.number()).max(1_000),
+  blobId: BlobIdSchema.optional(),
   transcript: Long.optional(),
   src: BlobUrlSchema.optional(),
 });

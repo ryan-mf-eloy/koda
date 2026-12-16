@@ -8,7 +8,7 @@ export const UploadIdSchema = idSchema('upl');
 export const Sha256Schema = z.string().regex(/^[a-f0-9]{64}$/);
 export const BlobUrlSchema = z
   .string()
-  .regex(/^koda-blob:\/\/blb_[a-f0-9]{64}\/?(?:\?derivative=(?:display-image|thumbnail))?$/);
+  .regex(/^koda-blob:\/\/blb_[a-f0-9]{64}\/?(?:\?(?:d|derivative)=(?:display-image|thumbnail))?$/);
 export const UploadFlagsSchema = z.strictObject({
   extension_mismatch: z.boolean().optional(),
   executable: z.boolean().optional(),
