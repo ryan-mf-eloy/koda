@@ -1145,7 +1145,9 @@ inside the denylist is refused when saved (L10).
    `lstat`; abort with `guardrail.scope_race` if the handle left scope or they differ. The handle
    check catches a swapped parent directory, which an `lstat` comparison alone does not.
 5. Writes go to an `O_EXCL` temp file in the same directory, `fsync`, re-verify the directory
-   handle, then rename. A target with `st_nlink > 1` is replaced by rename, never written in place,
+   handle, then rename. At this last check the directory named by the path must still have
+   the open directory's device and inode. Resolving the path alone can miss a replacement at
+   the same name (R324). A target with `st_nlink > 1` is replaced by rename, never written in place,
    so the other link keeps its content. Directories are created one component at a time, each
    verified.
 6. Listing, search and recursive delete use `lstat` and never follow symlinks.

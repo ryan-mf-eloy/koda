@@ -1,6 +1,8 @@
 import * as z from 'zod';
 import { BlobIdSchema } from '@koda/contracts/entities/storage';
 import type { WriteTx } from '../db';
+import { KodaError } from '../kernel';
+import type { InlinePage } from './ports';
 import { DAY } from './receipts';
 import { readTimestamp } from './owner-queries';
 import type { UploadResources } from './resources';
@@ -18,6 +20,7 @@ interface Variant {
   mime: string;
   width?: number;
   height?: number;
+  omitted?: string[];
 }
 type Guard = () => void;
 const cacheRow = z.object({ blob_id: BlobIdSchema, meta: z.string() });
@@ -60,7 +63,7 @@ export function createDerivatives(deps: UploadResources) {
         key.kind,
         key.params,
         id,
-        JSON.stringify({ mime, width, height, readAt: clock.now() }),
+        JSON.stringify({ mime, width, height, omitted: value.omitted, readAt: clock.now() }),
       );
   }
   function lookup(key: Key) {
@@ -167,6 +170,22 @@ export function createDerivatives(deps: UploadResources) {
     check();
     return data.toString('utf8');
   }
-  return { image, get, text, cachedText, expire };
+  async function inlinePage(input: InlinePage) {
+    const { source, artifactId, version, check } = input;
+    const key: Key = { source, kind: 'page-inline', params: artifactId + ':' + version };
+    const blobId = await get(
+      key,
+      async () => ({ ...(await input.make()), mime: 'text/html' }),
+      check,
+    );
+    check();
+    const row = cacheRow.safeParse(
+      cached.get(idOf(key), source, key.kind, key.params, clock.now() - RETAIN_MS),
+    );
+    if (!row.success || row.data.blob_id !== blobId) throw new KodaError('blob.not_found');
+    const { omitted } = z.object({ omitted: z.array(z.string()) }).parse(JSON.parse(row.data.meta));
+    return { blobId, omitted };
+  }
+  return { image, get, text, cachedText, expire, inlinePage };
 }
 export type Derivatives = ReturnType<typeof createDerivatives>;

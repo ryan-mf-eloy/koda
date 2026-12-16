@@ -40,6 +40,21 @@ function message() {
   return { id, agentId };
 }
 
+function artifact(id: string, agentId: string, blobId: string) {
+  t.db.conn
+    .prepare(
+      `insert into artifacts(id,agent_id,title,path,type,kind,source,extension,size_bytes,content_hash,mtime_ms,state_changed_at,created_at,updated_at)
+ values(?,?,'note',?,'code','code','plain','txt',7,hex(zeroblob(32)),0,0,0,0)`,
+    )
+    .run(id, agentId, '/' + id);
+  t.db.conn
+    .prepare(
+      `insert into artifact_versions(artifact_id,version,blob_id,size_bytes,content_hash,author,created_at)
+ values(?,1,?,7,hex(zeroblob(32)),'user',0)`,
+    )
+    .run(id, blobId);
+}
+
 it('L14 AC 2 repairs an artifact reference, drops the dead message reference and preserves an unknown kind', async () => {
   const { agentId } = message();
   const id = t.ids.next('art');
@@ -47,18 +62,7 @@ it('L14 AC 2 repairs an artifact reference, drops the dead message reference and
     kind: 'attachment',
     id: 'missing:0',
   });
-  t.db.conn
-    .prepare(
-      `insert into artifacts(id,agent_id,title,path,type,kind,source,extension,size_bytes,content_hash,mtime_ms,state_changed_at,created_at,updated_at)
- values(?,?,'note','/note','code','code','plain','txt',7,hex(zeroblob(32)),0,0,0,0)`,
-    )
-    .run(id, agentId);
-  t.db.conn
-    .prepare(
-      `insert into artifact_versions(artifact_id,version,blob_id,size_bytes,content_hash,author,created_at)
- values(?,1,?,7,hex(zeroblob(32)),'user',0)`,
-    )
-    .run(id, blobId);
+  artifact(id, agentId, blobId);
   t.db.conn.prepare("insert into blob_refs values(?,'future_kind','keep',0)").run(blobId);
   await service.reconcile();
   expect(
@@ -222,6 +226,55 @@ it('L12 AC 26: reconciliation preserves review, stage and pending files but only
   });
   t.clock.advance(3600000);
   await expect(service.blobs.url({ blobId: ids[0] ?? '' }, desktop)).rejects.toMatchObject({
+    code: 'blob.forbidden',
+  });
+});
+
+it('L14 AC 26: an identical entry does not share inlined siblings or omissions across artifacts', async () => {
+  const { agentId } = message();
+  const one = t.ids.next('art'),
+    two = t.ids.next('art');
+  const { id: source } = await u.deps.blobs.put(Buffer.from('<img src="a.png">'), {
+    kind: 'artifact_version',
+    id: one + ':1',
+  });
+  for (const id of [one, two]) artifact(id, agentId, source);
+  await service.reconcile();
+  const check = () => {};
+  let builds = 0;
+  const page = (artifactId: string) =>
+    service.derivatives.inlinePage({
+      source,
+      artifactId,
+      version: 1,
+      check,
+      async make() {
+        builds++;
+        return {
+          data: Buffer.from('<html>' + artifactId + '</html>'),
+          omitted: [artifactId + '.png'],
+        };
+      },
+    });
+  const [a, duplicate, b] = await Promise.all([page(one), page(one), page(two)]);
+  expect(builds).toBe(2);
+  expect(duplicate).toEqual(a);
+  expect(a.blobId).not.toBe(b.blobId);
+  expect(a.omitted).toEqual([one + '.png']);
+  expect(b.omitted).toEqual([two + '.png']);
+  visible = true;
+  await expect(service.blobs.url({ blobId: a.blobId }, device)).resolves.toMatchObject({
+    url: expect.any(String),
+  });
+  t.db.conn.prepare("UPDATE artifacts SET state='deleted' WHERE id=?").run(one);
+  await expect(service.blobs.url({ blobId: a.blobId }, device)).rejects.toMatchObject({
+    code: 'blob.forbidden',
+  });
+  await expect(service.blobs.url({ blobId: b.blobId }, device)).resolves.toMatchObject({
+    url: expect.any(String),
+  });
+  visible = false;
+  await expect(service.blobs.url({ blobId: b.blobId }, device)).rejects.toMatchObject({
     code: 'blob.forbidden',
   });
 });

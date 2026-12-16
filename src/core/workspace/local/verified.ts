@@ -95,6 +95,12 @@ export interface Verified {
   ref: string;
 }
 
+async function checkNamedIdentity(path: string, expected: Stats) {
+  const named = await lstatOrNull(path);
+  if (!named || named.isSymbolicLink() || named.dev !== expected.dev || named.ino !== expected.ino)
+    throw scopeRace(path);
+}
+
 /** Opens `path` (no final symlink), re-resolves the handle and checks scope and identity. */
 export async function openVerified(
   env: FsEnv,
@@ -118,8 +124,7 @@ export async function openVerified(
     const real = await handlePath(env, fh, path);
     assertInScope(env.guard, real, access);
     const stat = await fh.stat();
-    const fresh = await fsp.lstat(path);
-    if (fresh.dev !== stat.dev || fresh.ino !== stat.ino) throw scopeRace(path);
+    await checkNamedIdentity(path, stat);
     const ref = env.platform === 'linux' ? `/proc/self/fd/${fh.fd}` : real;
     return { fh, real, stat, ref };
   } catch (error) {
@@ -145,6 +150,7 @@ export async function withDir<T>(
 
 /** Re-checks an open directory handle just before a rename (step 5). */
 export async function recheckDir(env: FsEnv, v: Verified, access: 'read' | 'write') {
+  await checkNamedIdentity(v.real, v.stat);
   const real = await handlePath(env, v.fh, v.real);
   if (real !== v.real) throw scopeRace(v.real);
   assertInScope(env.guard, real, access);

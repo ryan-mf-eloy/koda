@@ -75,7 +75,8 @@ export const resolvers: Resolver[] = [
   {
     kind: 'derivative',
     gate: 'source',
-    query: `SELECT d.source_blob_id||':'||d.kind||':'||d.params AS owner_id,d.blob_id,d.source_blob_id AS scope,${readTimestamp} AS visible
+    query: `SELECT d.source_blob_id||':'||d.kind||':'||d.params AS owner_id,d.blob_id,d.source_blob_id AS scope,${readTimestamp} AS visible,
+ CASE WHEN d.kind='page-inline' THEN d.params END AS page
  FROM blob_derivatives d JOIN blobs b ON b.id=d.blob_id
  LEFT JOIN blob_refs r ON r.owner_kind='derivative' AND r.blob_id=d.blob_id AND r.owner_id=d.source_blob_id||':'||d.kind||':'||d.params`,
   },
