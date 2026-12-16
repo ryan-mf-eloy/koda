@@ -46,6 +46,47 @@ export async function authority() {
     authorize: '',
     pause: undefined as Promise<void> | undefined,
   };
+  async function tokens(
+    form: URLSearchParams,
+    authorization: string | undefined,
+    json: (body: unknown, status?: number) => void,
+  ) {
+    data.authenticated = authorization?.startsWith('Basic ') ?? false;
+    data.resources.push(form.get('resource') ?? '');
+    if (form.get('grant_type') === 'refresh_token') {
+      data.refreshes++;
+      await data.pause;
+    } else if (
+      createHash('sha256')
+        .update(form.get('code_verifier') ?? '')
+        .digest('base64url') !== data.challenge
+    ) {
+      json({}, 400);
+      return;
+    }
+    json({
+      token_type: 'Bearer',
+      access_token: data.wrongAudience ? 'e30.e30.sig' : 'synthetic-access-' + data.refreshes,
+      refresh_token: 'synthetic-refresh-' + data.refreshes,
+      scope: 'read',
+      expires_in: 3600,
+    });
+  }
+  function metadata(issuer: string) {
+    return {
+      issuer,
+      authorization_endpoint: data.authorize || issuer + '/authorize',
+      token_endpoint: issuer + '/token',
+      revocation_endpoint: issuer + '/revoke',
+      registration_endpoint: data.dcr ? data.registration || issuer + '/register' : undefined,
+      authorization_response_iss_parameter_supported: true,
+      client_id_metadata_document_supported: data.cimd,
+      code_challenge_methods_supported: ['S256'],
+    };
+  }
+  function challenge(base: string) {
+    return 'Bearer resource_metadata="' + (data.prm || base + '/prm') + '", scope="read"';
+  }
   const server = createServer(async (req, res) => {
     const base = origin.url;
     const issuer = data.issuer || base;
@@ -59,8 +100,7 @@ export async function authority() {
       case '/mcp':
         res
           .writeHead(401, {
-            'WWW-Authenticate':
-              'Bearer resource_metadata="' + (data.prm || base + '/prm') + '", scope="read"',
+            'WWW-Authenticate': challenge(base),
           })
           .end();
         break;
@@ -72,16 +112,7 @@ export async function authority() {
         });
         break;
       case '/.well-known/oauth-authorization-server':
-        json({
-          issuer,
-          authorization_endpoint: data.authorize || issuer + '/authorize',
-          token_endpoint: issuer + '/token',
-          revocation_endpoint: issuer + '/revoke',
-          registration_endpoint: data.dcr ? data.registration || issuer + '/register' : undefined,
-          authorization_response_iss_parameter_supported: true,
-          client_id_metadata_document_supported: data.cimd,
-          code_challenge_methods_supported: ['S256'],
-        });
+        json(metadata(issuer));
         break;
       case '/register': {
         data.registers++;
@@ -106,26 +137,7 @@ export async function authority() {
         json({}, data.rejectRevoke ? 500 : 200);
         break;
       case '/token': {
-        data.authenticated = req.headers.authorization?.startsWith('Basic ') ?? false;
-        data.resources.push(form.get('resource') ?? '');
-        if (form.get('grant_type') === 'refresh_token') {
-          data.refreshes++;
-          await data.pause;
-        } else if (
-          createHash('sha256')
-            .update(form.get('code_verifier') ?? '')
-            .digest('base64url') !== data.challenge
-        ) {
-          json({}, 400);
-          break;
-        }
-        json({
-          token_type: 'Bearer',
-          access_token: data.wrongAudience ? 'e30.e30.sig' : 'synthetic-access-' + data.refreshes,
-          refresh_token: 'synthetic-refresh-' + data.refreshes,
-          scope: 'read',
-          expires_in: 3600,
-        });
+        await tokens(form, req.headers.authorization, json);
         break;
       }
       default:

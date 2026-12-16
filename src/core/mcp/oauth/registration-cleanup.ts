@@ -39,19 +39,25 @@ export function registrationCleanup(
       return !!deleted;
     });
   }
-  async function unregister(c: Client, signal: AbortSignal, ephemeral = false) {
+  function managementRequest(c: Client, signal: AbortSignal) {
     const ref = c.registration_access_token_ref;
-    if (!ref) return true;
+    if (!ref) return undefined;
+    const data = management.parse(JSON.parse(secrets.store.resolve(ref)));
+    if (data.client !== c.client_id || data.issuer !== c.issuer || data.origin !== c.bound_origin)
+      return undefined;
+    const request = new Request(endpoint(data.uri), {
+      method: 'DELETE',
+      headers: { authorization: 'Bearer ' + data.token },
+      signal,
+    });
+    return { request, policy: data.policy };
+  }
+  async function unregister(c: Client, signal: AbortSignal, ephemeral = false) {
     try {
-      const data = management.parse(JSON.parse(secrets.store.resolve(ref)));
-      if (data.client !== c.client_id || data.issuer !== c.issuer || data.origin !== c.bound_origin)
-        return false;
-      const req = new Request(endpoint(data.uri), {
-        method: 'DELETE',
-        headers: { authorization: 'Bearer ' + data.token },
-        signal,
-      });
-      const response = await net.send(req, data.policy);
+      const operation = managementRequest(c, signal);
+      if (!ephemeral && !removeLocal(c)) return false;
+      if (!operation) return !c.registration_access_token_ref;
+      const response = await net.send(operation.request, operation.policy);
       await response.body?.cancel();
       if (ephemeral)
         db.write((tx) => {
@@ -62,15 +68,14 @@ export function registrationCleanup(
         });
       return response.ok;
     } catch {
+      if (!ephemeral) removeLocal(c);
       return false;
     }
   }
   async function cleanup(id: string, signal: AbortSignal) {
     const c = find('id=?', id);
     if (!c || busy(id)) return true;
-    const result = await unregister(c, signal);
-    removeLocal(c);
-    return result;
+    return unregister(c, signal);
   }
   async function release(c: Client, ephemeral = false) {
     const count = (leases.get(c.id) ?? 1) - 1;

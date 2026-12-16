@@ -1,55 +1,14 @@
 import { it, expect, vi } from 'vitest';
-import { f, caller, other, read, count } from '../../../../test/fixtures/mcp-oauth/harness';
-import { createMcpAuthorization } from './index';
-import type { IntegrationEntry } from '@koda/contracts/integration-catalogue';
-function accountTarget(url: string, issuer: string) {
-  const entry: IntegrationEntry = {
-    id: 'fixture',
-    name: 'Fixture',
-    brand: 'fixture',
-    category: 'mcp',
-    kind: 'remote-mcp',
-    description: 'fixture',
-    multiAccount: true,
-    delivery: 'm5',
-    auth: [{ type: 'oauth-mcp', issuer }],
-    identity: 'ask',
-    scopes: [],
-    toolPolicy: [],
-    mcp: { url },
-  };
-  return { resource: url, entry, owner: { accountId: f.t.ids.next('acc') } };
-}
-function redirectFixture(issuer: string) {
-  const net = f.deps.net;
-  const send = net.send.bind(net);
-  const local = f.as.origin;
-  f.as.data.issuer = issuer;
-  return vi.spyOn(net, 'send').mockImplementation(async (req, policy) => {
-    if (policy.kind !== 'mcp-oauth') throw new Error('unexpected policy');
-    await net.checkOAuth(req.url, policy, req.signal);
-    const url = new URL(req.url);
-    const mapped = new Request(local + url.pathname, {
-      signal: req.signal,
-      method: req.method,
-      headers: req.headers,
-      ...(req.body ? { body: await req.text() } : {}),
-    });
-    const result = await send(mapped, {
-      kind: 'mcp-oauth',
-      serverOrigin: local,
-      allowedOrigins: [],
-    });
-    if (url.pathname === '/mcp')
-      return new Response(null, {
-        status: 401,
-        headers: { 'WWW-Authenticate': 'Bearer resource_metadata="' + url.origin + '/prm"' },
-      });
-    if (url.pathname === '/prm')
-      return Response.json({ resource: url.origin + '/mcp', authorization_servers: [issuer] });
-    return result;
-  });
-}
+import {
+  f,
+  caller,
+  other,
+  read,
+  count,
+  accountTarget,
+  redirectFixture,
+  enableCimd,
+} from '../../../../test/fixtures/mcp-oauth/harness';
 async function adopt(id: string, accountId: string) {
   return f.auth.adopt(id, accountId, caller, (tx, grant) => {
     tx.conn
@@ -62,12 +21,10 @@ async function adopt(id: string, accountId: string) {
 }
 it('L15 AC 7: catalogue-bound CIMD uses the configured test document and adoption waits for identity', async () => {
   const issuer = 'https://auth.test';
-  f.as.data.cimd = true;
   const target = accountTarget('https://tools.test/mcp', issuer);
   redirectFixture(issuer);
   const testCimdUrl = 'https://fixture.test/oauth/client.json';
-  await f.auth.close();
-  f.auth = createMcpAuthorization({ ...f.deps, testCimdUrl });
+  await enableCimd(testCimdUrl);
   const { flowId } = await f.auth.authorize(target, caller);
   expect(await read(flowId)).toMatchObject({ state: 'completed' });
   expect(new URL(f.browser.mock.calls[0]?.[0] ?? '').searchParams.get('client_id')).toBe(

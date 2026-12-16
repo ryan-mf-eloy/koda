@@ -1,4 +1,12 @@
-import { f, complete } from '../../../../test/fixtures/mcp-oauth/harness';
+import {
+  f,
+  complete,
+  accountTarget,
+  redirectFixture,
+  enableCimd,
+  caller,
+  read,
+} from '../../../../test/fixtures/mcp-oauth/harness';
 import { expect, it } from 'vitest';
 import { KODA_OAUTH_REDIRECTS } from '@koda/contracts/oauth';
 import { listenOAuth } from './index';
@@ -49,4 +57,23 @@ it('L15 AC 7 and L15 AC 8: full loopback authorization uses first port and an ep
   } finally {
     ctl.abort();
   }
+});
+
+it('L15 AC 7: catalogue-bound CIMD completes PKCE on the first registered callback', async () => {
+  const issuer = 'https://auth.test';
+  const target = accountTarget('https://tools.test/mcp', issuer);
+  const document = 'https://fixture.test/oauth/client.json';
+  redirectFixture(issuer);
+  f.deps.listen = listenOAuth;
+  await enableCimd(document);
+  const { flowId } = await f.auth.authorize(target, caller);
+  expect(await read(flowId)).toMatchObject({ state: 'completed' });
+  const params = new URL(f.browser.mock.calls[0]?.[0] ?? '').searchParams;
+  expect(params.get('redirect_uri')).toBe(KODA_OAUTH_REDIRECTS[0]);
+  expect(params.get('client_id')).toBe(document);
+  expect(params.get('code_challenge_method')).toBe('S256');
+  expect(params.get('resource')).toBe(target.resource);
+  expect(f.as.data.resources).toEqual([target.resource]);
+  expect(f.as.data.registers).toBe(0);
+  await f.auth.discard(flowId, caller);
 });

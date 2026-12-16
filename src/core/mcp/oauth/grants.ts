@@ -74,6 +74,19 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
       throw required();
     }
   }
+  function refreshOnce(b: Binding) {
+    const current = active.get(b.id);
+    if (current) return current;
+    const job = rotate(b).finally(() => active.delete(b.id));
+    active.set(b.id, job);
+    return job;
+  }
+  function needsRefresh(b: Binding, resource: string, rejected?: Headers) {
+    const failed =
+      rejected && rejected.get('authorization') === store.headers(b, resource).get('authorization');
+    const due = b.expiresAt !== null && b.expiresAt - clock.now() <= 300000;
+    return active.has(b.id) || failed || retry.has(b.id) || (due && !rejected);
+  }
   async function get(target: McpAuthTarget, rejected?: Headers, signal?: AbortSignal) {
     signal?.throwIfAborted();
     stopping.signal.throwIfAborted();
@@ -82,17 +95,7 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
     if (!row || row.status === 'expired' || row.status === 'revoked') throw required();
     const b = store.load(owner);
     match(b, resource);
-    const failed =
-      rejected && rejected.get('authorization') === store.headers(b, resource).get('authorization');
-    const due = b.expiresAt !== null && b.expiresAt - clock.now() <= 300000;
-    if (active.has(b.id) || failed || retry.has(b.id) || (due && !rejected)) {
-      let job = active.get(b.id);
-      if (!job) {
-        job = rotate(b).finally(() => active.delete(b.id));
-        active.set(b.id, job);
-      }
-      await job;
-    }
+    if (needsRefresh(b, resource, rejected)) await refreshOnce(b);
     signal?.throwIfAborted();
     stopping.signal.throwIfAborted();
     if (store.find(owner)?.status !== 'valid') throw required();

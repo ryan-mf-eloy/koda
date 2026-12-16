@@ -161,6 +161,15 @@ export function clients(deps: McpAuthorizationDeps) {
       inFlight.delete(key);
     }
   }
+  function preferred(d: Discovery, opt: Selection) {
+    const { issuer, client_id_metadata_document_supported } = d.metadata;
+    if (opt.bound && opt.clientId) return { method: 'preregistered' as const, id: opt.clientId };
+    const cimd = KODA_CIMD_URL ?? (__KODA_TEST_HOOKS__ ? deps.testCimdUrl : undefined);
+    const permitted = opt.catalogue ? opt.bound : sameSite(d.resource, issuer);
+    if (cimd && permitted && client_id_metadata_document_supported)
+      return { method: 'cimd' as const, id: oauthClientDocument(cimd).client_id };
+    return undefined;
+  }
   async function select(
     flow: Flow,
     d: Discovery,
@@ -169,22 +178,11 @@ export function clients(deps: McpAuthorizationDeps) {
     callback: OAuthCallback,
     opt: Selection,
   ) {
-    const { issuer, registration_endpoint, client_id_metadata_document_supported } = d.metadata;
     const origin = endpoint(d.resource).origin;
-    const cimd = KODA_CIMD_URL ?? (__KODA_TEST_HOOKS__ ? deps.testCimdUrl : undefined);
-    const permitted = opt.catalogue ? opt.bound : sameSite(d.resource, issuer);
-    const pre = opt.bound ? opt.clientId : undefined;
-    const fixed =
-      pre ??
-      (cimd && permitted && client_id_metadata_document_supported
-        ? oauthClientDocument(cimd).client_id
-        : undefined);
-    if (!callback.ephemeral && fixed && !opt.byo) {
-      const method = pre ? 'preregistered' : 'cimd';
-      return publicClient(issuer, method, fixed);
-    }
-    if (registration_endpoint && !opt.byo) {
-      return dynamic(d, io, policy, callback, origin);
+    if (!opt.byo) {
+      const fixed = !callback.ephemeral && preferred(d, opt);
+      if (fixed) return publicClient(d.metadata.issuer, fixed.method, fixed.id);
+      if (d.metadata.registration_endpoint) return dynamic(d, io, policy, callback, origin);
     }
     return byo(flow, d, origin);
   }

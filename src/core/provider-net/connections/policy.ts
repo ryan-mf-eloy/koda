@@ -83,6 +83,15 @@ async function addresses(host: string, resolve: HostResolver) {
     throw new KodaError('net.unreachable');
   }
 }
+function restrictedDestination(answers: readonly string[], port: number) {
+  let restricted = port !== 443;
+  for (const answer of answers) {
+    const cls = classifyAddress(bareHost(answer));
+    if (!cls || (cls !== 'global' && !CLEARTEXT_OK.has(cls))) throw blocked('address');
+    if (cls !== 'global') restricted = true;
+  }
+  return restricted;
+}
 export async function pin(
   url: URL,
   p: ConnectionPolicy,
@@ -99,12 +108,7 @@ export async function pin(
   if (port !== 443 && !exempt && p.kind !== 'mcp-oauth') throw blocked('port');
   const answers = await addresses(host, resolve);
   if (!answers.length) throw new KodaError('net.unreachable');
-  let restricted = port !== 443;
-  for (const answer of answers) {
-    const cls = classifyAddress(bareHost(answer));
-    if (!cls || (cls !== 'global' && !CLEARTEXT_OK.has(cls))) throw blocked('address');
-    if (cls !== 'global') restricted = true;
-  }
+  const restricted = restrictedDestination(answers, port);
   if (restricted && !exempt) throw blocked(p.kind === 'mcp-oauth' ? 'private_origin' : 'address');
   const address = bareHost(answers[0] ?? '');
   return { host, port, address, loopback: classifyAddress(address) === 'loopback' };

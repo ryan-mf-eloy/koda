@@ -649,7 +649,8 @@ Use the same absolute ten-minute deadline for discovery, user decisions and exch
   is `waiting_input`, §4.5).
 - Revocation on remove/disconnect: RFC 7009 `revocation_endpoint` for the refresh then access token
   when advertised; RFC 7592 `DELETE registration_client_uri` when the last grant of a DCR client
-  goes away. Failures are logged, never block removal. The port `McpPort.revokeAll()` revokes every
+  goes away. Retire the local registration before waiting for remote deletion so a new
+  sign-in cannot reuse a retiring client (R645). Failures are logged, never block removal. The port `McpPort.revokeAll()` revokes every
   grant this way (5 s per grant, failures returned as a list); L02/L26 call it first during "Delete
   all data".
 

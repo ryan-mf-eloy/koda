@@ -37,6 +37,18 @@ async function readBody(request: Request, maxBytes: number) {
   }
 }
 
+function streaming(request: Request, policy: ConnectionPolicy) {
+  switch (policy.kind) {
+    case 'registry':
+      return false;
+    case 'mcp-oauth':
+      return (
+        request.method === 'GET' && request.headers.get('accept')?.includes('text/event-stream')
+      );
+    default:
+      return true;
+  }
+}
 export function createConnectionTransport(
   deps: ConnectionTransportDeps,
 ): OAuthTransport & { close(): void } {
@@ -126,16 +138,7 @@ export function createConnectionTransport(
           () => {},
         );
         response.headers.delete('set-cookie');
-        if (
-          !response.body ||
-          (policy.kind === 'mcp-oauth' &&
-            request.method === 'GET' &&
-            request.headers.get('accept')?.includes('text/event-stream')) ||
-          policy.kind === 'mcp' ||
-          policy.kind === 'runtime' ||
-          policy.kind === 'integration'
-        )
-          return response;
+        if (!response.body || streaming(request, policy)) return response;
         return new Response(await response.arrayBuffer(), { headers: response.headers, status });
       } catch (error) {
         throw netError(error);

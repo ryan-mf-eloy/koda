@@ -285,3 +285,29 @@ it('L15 AC 11 never copies a private resource URL into the browser or SQLite', a
     code: 'mcp.oauth_resource_mismatch',
   });
 });
+it('L15 AC 13 does not reuse a registration while a remote deletion is pending', async () => {
+  await complete();
+  let release = () => {};
+  const delayed = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const send = f.deps.net.send.bind(f.deps.net);
+  let deleting = false;
+  vi.spyOn(f.deps.net, 'send').mockImplementation(async (request, policy) => {
+    if (request.method === 'DELETE') {
+      deleting = true;
+      await delayed;
+    }
+    return send(request, policy);
+  });
+  const removed = f.auth.revoke(f.target.owner);
+  try {
+    await vi.waitFor(() => expect(deleting).toBe(true));
+    await complete();
+    expect(f.as.data.registers).toBe(2);
+  } finally {
+    release();
+    await removed;
+  }
+  expect(count()).toBe(1);
+});

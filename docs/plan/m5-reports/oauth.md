@@ -49,9 +49,11 @@ Call `revokeAll()` for wipe and `close()` before database shutdown.
 
 The shared queue recorded the transport, callback, protocol and flow regressions
 in `m5-oauth-red-net`, `m5-oauth-callback-red`, `m5-oauth-protocol-red`,
-`m5-oauth-flow-red` and `m5-oauth-flow3`. The combined rerun
-`m5-oauth-flow4` passed 105 tests in nine files, Core type checking and
-ESLint with eight complexity warnings at the optional threshold of 14.
+`m5-oauth-flow-red`, `m5-oauth-flow3` and `m5-oauth-retire-red`.
+The last failure reproduced reuse of a retiring client during remote deletion.
+The combined rerun `m5-oauth-flow6` passed 107 tests in nine files with a
+limit of eight workers, Core type checking and ESLint with complexity capped
+at 14. This includes a catalogue-bound CIMD exchange on port 47613.
 The fixture uses real loopback HTTP, SQLite and vault operations with a
 simulated browser, resolver and authorization service. Live vendor, proxy
 deployment, OS browser handoff and integrated desktop checks remain outside

@@ -91,25 +91,7 @@ async function challenge(io: AuthorizationIO, resource: string) {
     new RegExp('(?:^|[, ])' + name + '\\s*=\\s*"([^"]+)"', 'i').exec(value)?.[1];
   return { url: attr('resource_metadata'), scope: attr('scope') };
 }
-export async function discover(
-  io: AuthorizationIO,
-  resource: string,
-  scopes: readonly string[],
-  boundIssuer?: string,
-  privateUrl = false,
-): Promise<Discovery> {
-  const url = endpoint(resource);
-  const { url: explicit, scope } = await challenge(io, url.href);
-  const well = url.origin + '/.well-known/oauth-protected-resource';
-  const doc = await lookup(
-    io,
-    explicit ? [explicit] : privateUrl ? [well] : [well + url.pathname, well],
-    prm,
-  );
-  if (!resourceMatches(doc.resource, url.href)) throw new KodaError('mcp.oauth_resource_mismatch');
-  const issuer = boundIssuer ?? doc.authorization_servers[0];
-  if (!issuer || !doc.authorization_servers.includes(issuer))
-    throw new KodaError('mcp.oauth_issuer_mismatch');
+async function issuerMetadata(io: AuthorizationIO, issuer: string) {
   const base = endpoint(issuer);
   if (base.search) throw invalid();
   const suffix = base.pathname === '/' ? '' : base.pathname.replace(/\/$/, '');
@@ -135,6 +117,28 @@ export async function discover(
   ]) {
     if (raw) await io.check(endpoint(raw).href);
   }
+  return metadata;
+}
+export async function discover(
+  io: AuthorizationIO,
+  resource: string,
+  scopes: readonly string[],
+  boundIssuer?: string,
+  privateUrl = false,
+): Promise<Discovery> {
+  const url = endpoint(resource);
+  const { url: explicit, scope } = await challenge(io, url.href);
+  const well = url.origin + '/.well-known/oauth-protected-resource';
+  const doc = await lookup(
+    io,
+    explicit ? [explicit] : privateUrl ? [well] : [well + url.pathname, well],
+    prm,
+  );
+  if (!resourceMatches(doc.resource, url.href)) throw new KodaError('mcp.oauth_resource_mismatch');
+  const issuer = boundIssuer ?? doc.authorization_servers[0];
+  if (!issuer || !doc.authorization_servers.includes(issuer))
+    throw new KodaError('mcp.oauth_issuer_mismatch');
+  const metadata = await issuerMetadata(io, issuer);
   const requested = scopes.filter((s) => doc.scopes_supported?.includes(s));
   return {
     resource: privateUrl ? url.origin + '/' : url.href,
