@@ -748,6 +748,9 @@ and the host). Avatars are fetched once by the Core, size ≤ 256 KiB, stored as
 
 ### 5.9 Activity log
 
+A peer's `isError` result is a failed activity even if it arrived on a valid
+transport. The result still reaches the caller for review (R755).
+
 A call records routing identifiers only. The cursor continues below the last timestamp and activity id even if newer activity arrives (R840).
 
 Use `integration.activity.*` with the tool identifier as `title` for tool

@@ -130,16 +130,24 @@ export function health(
     );
     if (result.action) transition(d, row, 'vendor_auth_changed', 'system');
   }
-  async function withActivity<T>(input: ActivityInput, run: () => Promise<T>) {
+  async function withActivity<T>(
+    input: ActivityInput,
+    run: () => Promise<T>,
+    succeeded?: (value: T) => boolean,
+  ) {
     const row = load(d.db, input.accountId, input.integrationId);
     if (row.status === 'expired') throw new KodaError('integrations.account_expired');
     const signal = lifetime.signal(row.id);
     try {
-      const result = await activity(d).withActivity(input, async () => {
-        const value = await run();
-        signal.throwIfAborted();
-        return value;
-      });
+      const result = await activity(d).withActivity(
+        input,
+        async () => {
+          const value = await run();
+          signal.throwIfAborted();
+          return value;
+        },
+        succeeded,
+      );
       if (!lifetime.blocked(row.id) && same(row, load(d.db, row.id))) {
         d.db.write((tx) =>
           tx.conn

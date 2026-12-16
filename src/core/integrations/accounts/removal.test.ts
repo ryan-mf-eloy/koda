@@ -31,14 +31,31 @@ it('L16 AC 12 and L16 AC 23: disconnect revokes, clears owned secrets and preser
   const accountId = await add(accounts);
   const onAccountRemoving = vi.fn();
   deps.onAccountRemoving = onAccountRemoving;
+  const ihg = f.t.ids.next('ihg');
+  const hostId = f.t.ids.next('hst');
+  const owed = {
+    id: ihg,
+    hostId,
+    accountLabel: 'Ada',
+    integrationId: id,
+    kind: 'copy' as const,
+    status: 'revoke_owed' as const,
+    revocation: 'none' as const,
+  };
+  deps.owedHostGrants = () => [owed, { ...owed, id: f.t.ids.next('ihg'), integrationId: 'gitlab' }];
   f.t.db.write(({ conn }) =>
     conn
       .prepare(
         "INSERT INTO integration_host_grants(id,account_id,integration_id,account_label,host_id,kind,vault_ref,revocation,status,created_at,updated_at) VALUES(?,?,'github','Ada',?,'copy','ref','none','active',0,0)",
       )
-      .run(f.t.ids.next('ihg'), accountId, f.t.ids.next('hst')),
+      .run(ihg, accountId, hostId),
   );
+  expect((await accounts.get({ id }, caller)).owedHostGrants).toEqual([]);
   await accounts.disconnectAccount({ id, accountId }, caller);
+  expect((await accounts.get({ id }, caller)).owedHostGrants).toEqual([owed]);
+  expect(
+    await accounts.get({ id }, { principal: 'device:test', clientId: 'another' }),
+  ).not.toHaveProperty('owedHostGrants');
   expect(revoke).toHaveBeenCalledOnce();
   expect(onAccountRemoving).toHaveBeenCalledOnce();
   expect(

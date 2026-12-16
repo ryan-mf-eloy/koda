@@ -1,5 +1,6 @@
 import type {
   IntegrationAccountView,
+  IntegrationHostGrant,
   IntegrationGrantView,
   IntegrationView,
 } from '@koda/contracts/entities/integrations';
@@ -85,6 +86,10 @@ export interface IntegrationAccountDeps extends EventPublisher {
     test(accountId: string, signal: AbortSignal): Promise<void>;
     stop(accountId: string): Promise<void>;
   };
+  owedHostGrants?(): readonly (IntegrationHostGrant & {
+    accountLabel: string;
+    integrationId: string;
+  })[];
   revokeHost(grantId: string, signal: AbortSignal): Promise<boolean>;
   onAccountRemoving(tx: WriteTx, accountId: string): void;
   notify(tx: WriteTx, input: { integrationId: string; accountId: string; reason: string }): void;
@@ -93,7 +98,11 @@ export interface AccountManager extends IntegrationAccountService {
   view(id: string): IntegrationView;
   account(id: string, accountId: string): IntegrationAccountView;
   nativeContext(accountId: string, signal?: AbortSignal): Promise<AccountContext>;
-  withActivity<T>(input: ActivityInput, run: () => Promise<T>): Promise<T>;
+  withActivity<T>(
+    input: ActivityInput,
+    run: () => Promise<T>,
+    succeeded?: (value: T) => boolean,
+  ): Promise<T>;
   getForgeCredential(input: {
     accountId: string;
     protocol: string;

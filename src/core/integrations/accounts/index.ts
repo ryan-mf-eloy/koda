@@ -26,7 +26,16 @@ export function createIntegrationAccounts(d: IntegrationAccountDeps): AccountMan
     listActivity: history.list,
     async get({ id }, caller) {
       const methods = await d.catalogue.methods(id, { kind: 'new' }, caller);
-      return { ...view(id), methods, grants: d.policy.grants(id) };
+      const result = { ...view(id), methods, grants: d.policy.grants(id) };
+      if (caller.principal !== 'local-desktop' || !d.owedHostGrants) return result;
+      const attached = new Set(
+        result.accounts.flatMap((a) => a.grantsOnHosts?.map((g) => g.id) ?? []),
+      );
+      const owedHostGrants = d
+        .owedHostGrants()
+        .filter((g) => g.integrationId === id && g.status === 'revoke_owed' && !attached.has(g.id))
+        .map((g) => ({ ...g, status: 'revoke_owed' as const }));
+      return { ...result, owedHostGrants };
     },
     async connectMethods({ id, mode }, caller) {
       local(caller);
