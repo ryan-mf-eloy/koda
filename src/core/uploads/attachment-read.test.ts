@@ -5,6 +5,8 @@ import { beforeEach, afterEach, expect, it, vi } from 'vitest';
 import { migratedTestDb, seedSession, type MigratedTestDb } from '../db/testing';
 import { testUpload, desktop, hashOf } from './test-upload';
 import { accessible, addMessage, fakeVoice } from './test-message';
+import { officeMime } from './office';
+import { officeType } from './sniff';
 import { createBlobAccess } from './blobs';
 import { createAttachments } from './attachments';
 import { pdf, pcm } from './media-fixtures';
@@ -141,3 +143,29 @@ it('L14 AC 4 enforces 200 MB before claiming any of ten distinct receipts for th
   expect(t.db.conn.prepare('SELECT count(*) FROM uploads_pending').pluck().get()).toBe(10);
   expect(u.deps.blobs.info(value[0]!.blobId)?.refs).toBe(10);
 }, 20000);
+
+it('checks the declared workbook part before offering an external spreadsheet action', () => {
+  const mime = 'application/vnd.ms-excel.sheet.macroEnabled.12';
+  const plain = officeType('xlsx');
+  const macro = 'application/vnd.ms-excel.sheet.macroEnabled.main+xml';
+  const book = { name: 'xl/workbook.xml', bytes: Buffer.from('<workbook/>') };
+  const header = (s: string) => ({
+    name: '[Content_Types].xml',
+    bytes: Buffer.from('<Types>' + s + '</Types>'),
+  });
+  const override = (type: string) =>
+    '<Override PartName="/xl/workbook.xml" ContentType="' + type + '"/>';
+  const valid = header(override(macro));
+  expect(officeType('xlsm')).toBe(mime);
+  expect(officeMime([valid, book])).toBe(mime);
+  expect(officeMime([valid])).toBeUndefined();
+  expect(officeMime([header('<!--' + override(macro) + '-->'), book])).toBeUndefined();
+  const ordinary = header(override(plain + '.main+xml'));
+  expect(officeMime([ordinary, book])).toBe(plain);
+  const vba = { name: 'xl/vbaProject.bin', bytes: Buffer.from('placeholder') };
+  expect(officeMime([ordinary, book, vba])).toBeUndefined();
+  expect(officeMime([ordinary, valid, book])).toBeUndefined();
+  expect(
+    officeMime([header(override(plain + '.main+xml') + override(macro)), book]),
+  ).toBeUndefined();
+});

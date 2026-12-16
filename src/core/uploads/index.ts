@@ -11,4 +11,5 @@ export type { BlobVisibility } from './blob-owners';
 export type { AvatarProfile } from './avatar';
 export type { Adaptation } from './attachments';
 export { demuxAudio } from './demux';
-export { officeMime, isOffice } from './source';
+export { officeMime, isOffice } from './office';
+export { officeType } from './sniff';

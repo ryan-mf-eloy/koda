@@ -240,6 +240,14 @@
       "stopConfirm": "Parar o koda-core (pid {{pid}})? Os clientes dele serão desconectados."
     }
   },
+  "artifact": {
+    "confirm": {
+      "workbook": {
+        "title": "Abrir esta planilha em outro aplicativo?",
+        "detail": "Este arquivo pode conter macros. Abra apenas se você confia na origem."
+      }
+    }
+  },
   "storage": {
     "confirm": {
       "restore": {

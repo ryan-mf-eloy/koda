@@ -240,6 +240,14 @@
       "stopConfirm": "Stop koda-core (pid {{pid}})? Its clients will be disconnected."
     }
   },
+  "artifact": {
+    "confirm": {
+      "workbook": {
+        "title": "Open this workbook in another app?",
+        "detail": "This file can contain macros. Only open it if you trust the source."
+      }
+    }
+  },
   "storage": {
     "confirm": {
       "restore": {

@@ -3,7 +3,8 @@ import type { FileRow } from './attachment-store';
 import type { Derivatives } from './derivatives';
 import type { UploadResources } from './resources';
 import { FILE_BYTES, MAX_PDF_BYTES } from './media-schema';
-import { isOffice, readBlob } from './source';
+import { readBlob } from './source';
+import { isOffice } from './office';
 import { officeType } from './sniff';
 import type { AttachmentModel, AttachmentPart } from './ports';
 

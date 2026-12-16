@@ -414,3 +414,23 @@ it('L13 AC 19: honours the 5000-file cap across git deltas and reports adapter t
     h.conn.prepare('SELECT count(*) FROM knowledge_docs WHERE item_id=?').pluck().get(id),
   ).toBe(4999);
 });
+
+it('L13 AC 31, L10 AC 19: archive links use link admission, start untrusted and roll back with the agent', () => {
+  const h = setup();
+  const link = 'https://example.test/imported#section';
+  const insert = () => h.t.db.write((tx) => h.k.importLink(tx, h.agentId, link));
+  expect(() => h.t.db.write((tx) => h.k.importLink(tx, h.agentId, 'file:///outside'))).toThrow(
+    expect.objectContaining({ code: 'knowledge.invalid_url' }),
+  );
+  expect(() =>
+    h.t.db.write((tx) => {
+      h.k.importLink(tx, h.agentId, link);
+      throw new Error('cancel');
+    }),
+  ).toThrow('cancel');
+  const id = insert();
+  expect(
+    h.conn.prepare('select origin,location,force_taint from knowledge_items where id=?').get(id),
+  ).toEqual({ origin: 'url', location: 'https://example.test/imported', force_taint: 1 });
+  expect(insert).toThrow(expect.objectContaining({ code: 'knowledge.duplicate' }));
+});

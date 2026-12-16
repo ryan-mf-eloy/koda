@@ -29,6 +29,9 @@ export const MAIN_STRINGS_EN = {
   'shell.blocked.quit': 'Quit',
   'shell.blocked.stopConfirm': 'Stop koda-core (pid {pid})? Its clients will be disconnected.',
   // Native confirmations the Core asks for through `os.confirm` (L02 §3, L03 §3)
+  'artifact.confirm.workbook.title': 'Open this workbook in another app?',
+  'artifact.confirm.workbook.detail':
+    'This file can contain macros. Only open it if you trust the source.',
   'storage.confirm.restore.title': 'Restore this backup?',
   'storage.confirm.restore.detail':
     'Koda restarts and replaces your current data with the backup. You lose changes made since the backup. You will need to grant permissions again for trusted folders, always-allow rules and security acknowledgements.',
@@ -92,6 +95,9 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'shell.blocked.stopConfirm':
     'Parar o koda-core (pid {pid})? Os clientes dele serão desconectados.',
   // Native confirmations the Core asks for through `os.confirm` (L02 §3, L03 §3)
+  'artifact.confirm.workbook.title': 'Abrir esta planilha em outro aplicativo?',
+  'artifact.confirm.workbook.detail':
+    'Este arquivo pode conter macros. Abra apenas se você confia na origem.',
   'storage.confirm.restore.title': 'Restaurar este backup?',
   'storage.confirm.restore.detail':
     'O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Será preciso conceder as permissões novamente para pastas confiáveis, regras de permissão permanente e confirmações de segurança.',
