@@ -431,6 +431,9 @@ race. `koda.lock.json` is informational only. The lock is on `koda.lock`, not on
 - Data directories are separate by default: desktop production uses `userData` of `Koda`; any
   unpackaged run (`electron-vite dev`) uses `userData` of `Koda Dev`; headless uses its own
   directory (L02 §5.1). A run never defaults to another flavour's directory.
+  Select the unpackaged profile before claiming the singleton. Only the isolated test build
+  keeps the harness profile for both lock and renderer storage. The initial blank document
+  has no answer queue and does not participate in the quit handshake (R262).
 - `KODA_DATA_DIR` / `--data-dir` are honoured by headless, by unpackaged desktop runs and by builds
   compiled with `KODA_TEST_HOOKS=1` (L28); a packaged production desktop ignores them.
 - Main launch flags: `--hidden` (start in the tray, §5.6) and `--smoke` (the packaged smoke check

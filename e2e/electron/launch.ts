@@ -64,7 +64,29 @@ export async function launch(
 export async function mainWindow(app: ElectronApplication, timeout = 30_000): Promise<Page> {
   await app.firstWindow();
   const find = () => app.windows().find((window) => APP_URL.test(window.url()));
-  await expect.poll(() => find() !== undefined, { timeout }).toBe(true);
+  try {
+    await expect.poll(() => find() !== undefined, { timeout }).toBe(true);
+  } catch (cause) {
+    // Report only lifecycle state. A full URL may contain a private route or inline document.
+    const state = await app
+      .evaluate(({ BrowserWindow }) =>
+        BrowserWindow.getAllWindows().map(({ webContents }) => {
+          const url = webContents.getURL();
+          return {
+            document:
+              !url || url === 'about:blank'
+                ? 'blank'
+                : url.startsWith('app://koda/')
+                  ? 'app'
+                  : 'other',
+            loading: webContents.isLoadingMainFrame(),
+            crashed: webContents.isCrashed(),
+          };
+        }),
+      )
+      .catch(() => null);
+    throw new Error(`Desktop navigation failed: ${JSON.stringify(state)}`, { cause });
+  }
   const page = find();
   if (!page) throw new Error('no window reached the app');
   await page.waitForLoadState('domcontentloaded');

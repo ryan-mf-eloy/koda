@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { app, type BrowserWindow } from 'electron';
 import { chatRoute } from '@koda/contracts/security/deep-link';
 import { focusOrOpen } from './focus';
@@ -26,7 +27,14 @@ export function claimSingleInstance(
   open: (route?: string) => BrowserWindow,
   navigate: (window: BrowserWindow, route: string) => void,
   argv: readonly string[] = process.argv,
+  testHooks = __KODA_TEST_HOOKS__,
 ): (() => void) | undefined {
+  // Electron binds the singleton to userData. Moving the profile later leaves
+  // Chromium storage outside the locked directory. Only the test harness supplies its own.
+  const isolated = __KODA_TEST_HOOKS__ && testHooks && app.commandLine.hasSwitch('user-data-dir');
+  if (!app.isPackaged && !isolated) {
+    app.setPath('userData', join(app.getPath('appData'), 'Koda Dev'));
+  }
   if (!app.requestSingleInstanceLock()) return undefined;
   let initial = commandLineRoute(argv);
   let started = false;
