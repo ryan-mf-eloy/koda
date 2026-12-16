@@ -1025,6 +1025,12 @@ request reached the server (sent bytes) so L08 can classify an aborted call.
 
 - Boot does not start any server; idle Core CPU stays ≈ 0 % (L27).
 - Tool definitions are served from SQLite; listing tools for a session ≤ 5 ms for 500 tools.
+  Measure the first and repeated scoped inventory reads and exact-name lookups separately.
+  Each read uses one SQLite snapshot for server consent, scope, account order and tools.
+  Discard orphan account references and exclude disconnected accounts from scoped queries.
+  Owner reindexing retains reviewed definitions across transient account failures.
+  Reuse only verified user definitions with unchanged stored inputs and namespace.
+  Re-evaluate integration policy on every read and isolate mutable results (R1690).
 - One process per server per target is shared by all sessions; calls are multiplexed by JSON-RPC id.
 - `tools/list` hashing is done once per list response; logs are appended with a 100 ms buffer.
 - Registry search answers from cache in ≤ 50 ms; network refresh in the background.

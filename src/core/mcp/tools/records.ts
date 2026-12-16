@@ -120,7 +120,18 @@ function restore(row: Stored, target: Namespace): Observed {
 }
 
 export function entries(db: Reader, id: string, target: Namespace) {
-  const rows = db.conn.prepare('SELECT * FROM mcp_tools WHERE server_id=? ORDER BY name').all(id);
+  return restoreEntries(readToolRows(db, id), target);
+}
+
+export function readToolRows(db: Reader, id: string) {
+  return db.conn
+    .prepare<[string], Record<string, unknown>>(
+      'SELECT * FROM mcp_tools WHERE server_id=? ORDER BY name',
+    )
+    .all(id);
+}
+
+export function restoreEntries(rows: readonly unknown[], target: Namespace) {
   try {
     return rows.map((r) => restore(stored.parse(r), target));
   } catch {

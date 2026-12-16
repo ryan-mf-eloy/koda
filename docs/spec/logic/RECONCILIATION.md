@@ -688,6 +688,12 @@ separately in the M3 exit gate.
 | R773 | Stale challenge isolation              | Require the OAuth owner to match a challenge against the exact header snapshot sent on the last request. Do not let a stale 401 or 403 interrupt a newer grant.                                                                                                                    | L15 §5.8, AC 43                   |
 | R775 | Mixed integration tool index           | Give native operations of dual-transport integrations a stable API namespace. Include them in signed updates and detect changes during review, without authorizing one credential path through another.                                                                            | L15 §5.5, L16 §5.5                |
 
+### M5 inventory reads
+
+| #     | Topic                   | Decision                                                                                                                                                                                                                              | Documents            |
+| ----- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| R1690 | MCP inventory freshness | Read scoped listings and name lookups from one SQLite snapshot. Reuse verified user definitions only for identical stored inputs and namespaces. Preserve live integration policy, connected account visibility and isolated results. | L15 §8, AC 5, 23, 39 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
