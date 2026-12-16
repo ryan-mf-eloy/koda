@@ -244,7 +244,7 @@
     "alwaysShort": "Always load from this host",
     "failed": "Could not load the image from {{host}}.",
     "alwaysTitle": "Always load images from {{host}}?",
-    "alwaysBody": "This allows every image on {{host}}, not only this one. Koda fetches them for you; the page never sees your address.",
+    "alwaysBody": "This allows every image on {{host}}. The site can see the IP address of your connection.",
     "alwaysConfirm": "Always load",
     "cancel": "Cancel"
   }

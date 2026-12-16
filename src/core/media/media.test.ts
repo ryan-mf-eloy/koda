@@ -181,6 +181,35 @@ describe('remote images (L03 §3, §5.10)', () => {
     expect(calls[0]?.allowedOnce).toBe(true);
   });
 
+  it('L03 §5.10: the failed image reports the latest denied hop locally until a retry or expiry', async () => {
+    const url = 'https://img.example/a.png?size=1';
+    const hosts = ['first.example', 'second.example', 'third.example'];
+    const { m, calls } = media((_url, onBlocked) => {
+      const host = hosts.shift();
+      if (host) {
+        onBlocked?.(host);
+        throw new KodaError('net.ssrf_blocked', { detail: 'not on the media allow-list' });
+      }
+    });
+    m.addHost({ host: 'img.example' }, feed);
+    const denied = () => m.blockedRedirect({ url }).host;
+    expect(denied()).toBeNull();
+    await m.fetchImage({ url });
+    expect(denied()).toBe('first.example');
+    expect(m.blockedRedirect({ url: url + '0' }).host).toBeNull();
+    expect(media().m.blockedRedirect({ url }).host).toBeNull();
+    expect(calls).toHaveLength(1);
+    await m.fetchImage({ url });
+    expect(denied()).toBe('second.example');
+    t.clock.advance(30_000);
+    expect(denied()).toBeNull();
+    await m.fetchImage({ url });
+    expect(denied()).toBe('third.example');
+    await m.fetchImage({ url, ...m.allowOnce({ url }) });
+    expect(denied()).toBeNull();
+    expect(calls).toHaveLength(4);
+  });
+
   it('a redirect off the allow-list ends as the placeholder naming the new host; SSRF refusals stay failures', async () => {
     const { m } = media((url, onBlocked) => {
       if (url.includes('redirects')) {

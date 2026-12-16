@@ -47,6 +47,7 @@ export const mediaHandlers: MockHandlers = {
         ctx.kernel.head,
       );
     }),
+  'media.blockedRedirect': () => ({ host: null }),
   'media.allowOnce': (input, ctx) => {
     remote(str(input, 'url'));
     issued += 1;

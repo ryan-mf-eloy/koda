@@ -226,6 +226,7 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     });
     expect(link.value).toMatchObject({ url: 'https://news.example/story', site: 'news.example' });
     // Click-to-load remote images (L03 §3).
+    await client.media.blockedRedirect({ url: 'https://img.example/a.png' });
     await client.media.allowOnce({ url: 'https://img.example/a.png', idempotencyKey: key() });
     await client.media.addHost({ host: 'img.example', idempotencyKey: key() });
     await client.media.listHosts({});

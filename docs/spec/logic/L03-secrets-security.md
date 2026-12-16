@@ -787,8 +787,14 @@ the expected origin for the build: `app://koda` when packaged, the dev-server or
   (`nosniff`), `403` with `X-Koda-Blocked-Host: <host>` for a URL the Core will not fetch, and
   `502` for a failure. Main never fetches a remote URL itself (R129). An image element cannot
   inspect a response header. On an error the local UI can query `media.blockedRedirect` for the
-  last refused redirect of that URL. The Core keeps a bounded, short-lived entry by URL digest
-  and returns only the blocked hostname or null. This lookup never sends a network request.
+  last refused redirect of that exact source URL (R209). Each attempt replaces the previous
+  record, even on a cache hit. A late reply cannot restore an older record. The Core retains
+  at most 128 SHA-256 digests in memory. For 30 seconds after a denial the lookup returns only
+  the blocked hostname. Otherwise it returns null. This lookup never sends a network request,
+  writes to disk or adds a grant. The renderer derives the original host from the source URL.
+  On a redirect it displays the denied hop and asks before granting that whole host. The dialog
+  explains that the site may see the connection's IP address. Both actions retry the original
+  URL. A one-time token never becomes a host-wide grant.
 - **Agent-rendered blocks** (core#14): blocks an agent produces with `render_block` (L08 §5.11),
   and any card or link block from a tool, resolve remote resources (link previews, `og:image`,
   favicons, images) at tool time only for hosts in `media_allowlist`; for any other host the Core

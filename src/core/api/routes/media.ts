@@ -4,6 +4,9 @@ import { notImplemented, type Implementer, type MaybePromise } from './shared';
 
 /** L03 §3 `media.*` (click-to-load remote images), `core/media`. */
 export interface MediaFacade {
+  blockedRedirect(
+    input: KodaInputs['media']['blockedRedirect'],
+  ): MaybePromise<KodaOutputs['media']['blockedRedirect']>;
   allowOnce(
     input: KodaInputs['media']['allowOnce'],
   ): MaybePromise<KodaOutputs['media']['allowOnce']>;
@@ -22,7 +25,9 @@ export function mediaRoutes(os: Implementer, facade?: MediaFacade) {
   const f = facade;
   return {
     media: {
-      blockedRedirect: os.media.blockedRedirect.handler(notImplemented('media.blockedRedirect')),
+      blockedRedirect: os.media.blockedRedirect.handler(
+        f ? ({ input }) => f.blockedRedirect(input) : notImplemented('media.blockedRedirect'),
+      ),
       allowOnce: os.media.allowOnce.handler(
         f ? ({ input }) => f.allowOnce(input) : notImplemented('media.allowOnce'),
       ),

@@ -31,6 +31,19 @@ export async function allowRemoteImageOnce(url: string): Promise<string> {
   }
 }
 
+/** A denied hop belongs to one attempt. Never reuse a cached response for the same URL. */
+export async function blockedImageHost(url: string): Promise<string | null> {
+  const layer = getDataLayer();
+  if (!layer.connection.isReady()) return null;
+  try {
+    const { host } = await layer.transport.client.media.blockedRedirect({ url });
+    return host;
+  } catch {
+    // Older Cores have no lookup. Leave the original placeholder and its explicit retry.
+    return null;
+  }
+}
+
 export function hostAllows(url: string, grants: MediaHost[]): boolean {
   if (!URL.canParse(url)) return false;
   const parsed = new URL(url);
