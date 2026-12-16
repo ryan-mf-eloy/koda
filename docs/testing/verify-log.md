@@ -14,7 +14,7 @@ corresponding live vendor behaviour open where stated. Each unavailable check na
 
 | Marker    | Location | Evidence                                                        | Result                                                                                                                    |
 | --------- | -------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| m3-verify | L03:1349 | [Anchor handoff](../plan/m3-integration-owed.md)                | Not verifiable here. The same-machine branch needs the macOS Keychain addon scheduled for M11.                            |
+| m3-verify | L03:1352 | [Anchor handoff](../plan/m3-integration-owed.md)                | Not verifiable here. The same-machine branch needs the macOS Keychain addon scheduled for M11.                            |
 | m3-verify | L08:1278 | [Platform tests](../../src/core/processes/platforms.test.ts)    | Not verifiable here. The Windows fallback can stop a running tree, but Job Objects require a native addon. See M3 item 7. |
 | m2-verify | L04:509  | [Catalogue snapshot](../../src/core/catalogue/snapshot.test.ts) | Verified against the models.dev snapshot in M2 item 1.                                                                    |
 | m2-verify | L04:587  | [Provider listing](../../src/core/provider-net/listing.test.ts) | Verified against the fake server. A live probe needs vendor accounts.                                                     |

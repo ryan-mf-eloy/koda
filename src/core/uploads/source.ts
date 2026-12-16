@@ -3,7 +3,7 @@ import type { Stats } from 'node:fs';
 import { lstat, realpath, type FileHandle } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { BlobIdSchema } from '@koda/contracts/entities/storage';
-import { KodaError, sameFileIdentity } from '../kernel';
+import { KodaError, matchesDrop, sameFileIdentity } from '../kernel';
 import type { FileIdentity, UploadFiles, UploadResources } from './resources';
 import { FILE_BYTES, type Inspection } from './media-schema';
 import { mismatch } from './sniff';
@@ -28,7 +28,13 @@ export async function checkedFile(
   const { fh, real, stat } = await deps.openFile(path, write).catch(() => {
     throw new KodaError('upload.grant_invalid');
   });
-  if (real !== path || !valid(stat) || (expected && !sameFileIdentity(expected, stat))) {
+  try {
+    if (real !== path || !valid(stat)) throw new KodaError('upload.grant_invalid');
+    if (expected) {
+      const current = 'mtimeNs' in expected ? await fh.stat({ bigint: true }) : stat;
+      if (!matchesDrop(expected, current)) throw new KodaError('upload.grant_invalid');
+    }
+  } catch {
     await fh.close();
     throw new KodaError('upload.grant_invalid');
   }

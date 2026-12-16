@@ -91,12 +91,41 @@ const NoParams = z.strictObject({});
 const Ok = z.object({ ok: z.literal(true) });
 const LoginItemResult = z.object({ ok: z.boolean(), method: z.string().max(64) });
 
-const DropIdentitySchema = z.strictObject({
+const NumericDropIdentity = z.strictObject({
   dev: z.number().int(),
   ino: z.number().int().nonnegative(),
   size: z.int().nonnegative(),
   mtimeMs: z.number(),
 });
+const ExactDropIdentity = z.strictObject({
+  dev: z
+    .string()
+    .max(21)
+    .regex(/^-?(0|[1-9][0-9]*)$/),
+  ino: z
+    .string()
+    .max(20)
+    .regex(/^[1-9][0-9]*$/),
+  size: z.int().nonnegative(),
+  mtimeNs: z
+    .string()
+    .max(24)
+    .regex(/^-?(0|[1-9][0-9]*)$/),
+});
+const DropIdentitySchema = z.union([NumericDropIdentity, ExactDropIdentity]);
+export function exactDropIdentity(stat: {
+  dev: bigint;
+  ino: bigint;
+  size: bigint;
+  mtimeNs: bigint;
+}) {
+  return {
+    dev: String(stat.dev),
+    ino: String(stat.ino),
+    size: Number(stat.size),
+    mtimeNs: String(stat.mtimeNs),
+  };
+}
 export type DropIdentity = z.infer<typeof DropIdentitySchema>;
 
 const FrameToken = z.string().regex(/^[0-9a-f]{32}$/);

@@ -784,6 +784,9 @@ Main refuses symbolic links, multiply linked files and noncanonical paths. A por
 replacement discards pending replies.
 
 Main sends the Core a matching device, inode, size and modification time for each dropped path.
+Use exact decimal strings for the device, inode and nanoseconds from native bigint stats.
+The bounded byte count stays a number. Earlier snapshots are accepted only within numeric
+precision. Compare native values again on the opened upload handle.
 The Core verifies these identities at issuance and retains the original snapshot on the
 single-use grant. Reject the entire batch if any path fails the machine denylist or the desktop
 port closed while the Core inspected the paths. At consumption, burn the token before checking

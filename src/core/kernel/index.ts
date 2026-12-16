@@ -48,6 +48,7 @@ export {
 export {
   dataDirLayout,
   sameFileIdentity,
+  matchesDrop,
   defaultHeadlessDataDir,
   ensureDataDir,
   type DataDirLayout,

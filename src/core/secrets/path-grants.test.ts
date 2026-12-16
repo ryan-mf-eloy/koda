@@ -1,6 +1,7 @@
 import { lstatSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tempDir } from '../kernel/testing';
+import { exactDropIdentity } from '@koda/contracts/host-bridge';
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { KodaError } from '../kernel';
@@ -28,15 +29,15 @@ describe('path grants (L03 §5.8)', () => {
     const path = join(dir.path, 'dropped.txt');
     writeFileSync(path, 'before');
     const grants = createPathGrants({ clock: new FakeClock(), random: randomBytes });
-    const { dev, ino, size, mtimeMs } = lstatSync(path);
-    const identity = { dev, ino, size, mtimeMs };
+    const original = exactDropIdentity(lstatSync(path, { bigint: true }));
+    const identity = { ...original };
     const item = { path, kind: 'file' as const, identity };
     const [first = '', second = ''] = grants.grant([item, item], 'client-a');
-    identity.ino = 4;
+    identity.ino = '4';
     expect(grants.redeem(first, 'client-a')).toEqual({
       path,
       kind: 'file',
-      identity: { dev, ino, size, mtimeMs },
+      identity: original,
     });
     writeFileSync(path, 'different content');
     expect(codeOf(() => grants.redeem(second, 'client-a'))).toBe('path.grant_invalid');

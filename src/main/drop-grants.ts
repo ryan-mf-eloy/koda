@@ -2,7 +2,11 @@ import type { IpcMainEvent } from 'electron';
 import { lstat, realpath } from 'node:fs/promises';
 import { isAbsolute, normalize } from 'node:path';
 import { KodaError } from '@koda/contracts/errors';
-import { MAIN_TO_CORE_CALLS, type MainCallParams } from '@koda/contracts/host-bridge';
+import {
+  exactDropIdentity,
+  MAIN_TO_CORE_CALLS,
+  type MainCallParams,
+} from '@koda/contracts/host-bridge';
 
 const schema = MAIN_TO_CORE_CALLS['paths.grant'];
 type SendGrant = (request: MainCallParams<'paths.grant'>) => Promise<unknown>;
@@ -29,13 +33,12 @@ function invalid(): never {
 
 async function inspect(path: string) {
   if (!isAbsolute(path) || normalize(path) !== path) invalid();
-  const before = await lstat(path);
-  if (!before.isDirectory() && !(before.isFile() && before.nlink === 1)) invalid();
+  const before = await lstat(path, { bigint: true });
+  if (!before.isDirectory() && !(before.isFile() && before.nlink === 1n)) invalid();
   const canonical = await realpath(path);
   if (canonical !== path) invalid();
-  const { dev, ino, size, mtimeMs } = before;
-  if (!ino) invalid();
-  return { dev, ino, size, mtimeMs };
+  if (!before.ino) invalid();
+  return exactDropIdentity(before);
 }
 
 export async function grantDrop(input: unknown, client: () => string | undefined, send: SendGrant) {

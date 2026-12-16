@@ -1,3 +1,4 @@
+import { exactDropIdentity } from '@koda/contracts/host-bridge';
 import { lstatSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
@@ -24,8 +25,8 @@ it('L03 AC 27: accepts the complete live desktop drop or issues no grants', asyn
   onTestFinished(dir.cleanup);
   const file = join(dir.path, 'attach.md');
   writeFileSync(file, 'text');
-  const { dev, ino, mtimeMs, size } = lstatSync(file);
-  const identity = { dev, ino, mtimeMs, size };
+  const identity = exactDropIdentity(lstatSync(file, { bigint: true }));
+  const { size } = identity;
   const request = { paths: [file], clientId: client.clientId };
   const grant = () => call('paths.grant', { ...request, identities: [identity] });
   const error = { code: 'path.grant_invalid' };
