@@ -2069,7 +2069,7 @@ namespaces for `bwrap`.
     writes a `guardrail_narrowings` row and no covered row, and denies `killed` at once; after a
     Core restart it is still engaged before unlock, and after unlock it is signed with every rule
     still present and no integrity report (L03 §10 #42); releasing it while locked fails
-    `vault.locked`; creating an allow rule, creating an `ask` rule or setting `allowUnsandboxed` on
+    `vault.locked`; creating an allow rule, creating an `ask` rule or turning on `allowUnsandboxed`
     fails `vault.locked`; a `guardrail_state` row whose epoch is older than the anchor's (a copied
     earlier state), or one set to `unsigned` without the anchor's `reset` marker, is treated as
     failing every covered table (grant rows deleted, `ask` rules kept, modes capped at `ask`).
