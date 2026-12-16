@@ -759,7 +759,9 @@ L09 §5.10 sandbox when available. The environment is the L03 §5.5 list for the
 (nothing inherited beyond it, no secret values, no `SSH_AUTH_SOCK`), plus `PAGER=cat`,
 `GIT_PAGER=cat`, `GIT_TERMINAL_PROMPT=0`, `TERM=xterm-256color` and `TMPDIR` = the run temp dir
 (L09 §5.9). A command that needs a credential uses a tool that accepts secret refs, not the shell.
-ANSI escapes are stripped from what the model sees.
+ANSI escapes are stripped from what the model sees. The foreground result or background job
+exit waits for the sandbox's filesystem checks (§5.10 of L09), including on nonzero exit and
+termination. A failed check cannot publish a successful exit.
 
 **Web** (group `web`)
 

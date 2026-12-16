@@ -45,11 +45,10 @@ export async function spawnLocal(
   if (opts.signal.aborted) terminate();
   else opts.signal.addEventListener('abort', terminate, { once: true });
   if (opts.timeoutMs > 0) cancels.push(clock.setTimer(opts.timeoutMs, terminate));
-  const done = proc.exited.then((result) => {
+  const done = proc.exited.finally(() => {
     exited = true;
     for (const cancel of cancels) cancel();
     opts.signal.removeEventListener('abort', terminate);
-    return result;
   });
   return {
     pid: proc.pid,

@@ -99,28 +99,29 @@ export function sandboxedSpawnerOf(
         await listener.close();
         throw error;
       }
-      const exited = proc.exited.then(async (result) => {
-        await listener.close();
-        // L09 §5.15: the result is the taint source, so the session is tainted when the command
-        // ends and before its result is read; the command is never restricted by its own
-        // connections (a tainted run gets only fetch-only hosts, §5.11).
-        if (listener.connected()) {
-          try {
-            deps.taint.connected(scope.runId);
-          } catch (error) {
-            deps.logger.warn('sandbox.taint_failed', {
-              error: error instanceof Error ? error.name : 'unknown',
-            });
-            throw error;
+      const exited = proc.exited
+        .finally(() => listener.close())
+        .then((result) => {
+          // L09 §5.15: the result is the taint source, so the session is tainted when the command
+          // ends and before its result is read; the command is never restricted by its own
+          // connections (a tainted run gets only fetch-only hosts, §5.11).
+          if (listener.connected()) {
+            try {
+              deps.taint.connected(scope.runId);
+            } catch (error) {
+              deps.logger.warn('sandbox.taint_failed', {
+                error: error instanceof Error ? error.name : 'unknown',
+              });
+              throw error;
+            }
           }
-        }
-        deps.logger.debug('sandbox.command_exited', {
-          processId: proc.processId,
-          connected: listener.connected(),
-          blocked: listener.blockedHosts().length,
+          deps.logger.debug('sandbox.command_exited', {
+            processId: proc.processId,
+            connected: listener.connected(),
+            blocked: listener.blockedHosts().length,
+          });
+          return result;
         });
-        return result;
-      });
       return {
         ...proc,
         exited,
