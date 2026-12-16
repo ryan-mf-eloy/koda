@@ -69,7 +69,7 @@ async function addSecret(s: Secrets, value = 'sk-test-0123456789abcdef') {
 }
 
 describe('vault boot and setup (L03 §4.1)', () => {
-  it('L03 AC 1: with a basic_text safeStorage, creating a secret fails vault.unavailable and writes nothing', async () => {
+  it('L03 AC 1, L28 AC 17: with a basic_text safeStorage, creating a secret fails vault.unavailable and writes nothing', async () => {
     t = migratedTestDb();
     const s = start({ keyWrapper: insecure() });
     await s.vault.ready();

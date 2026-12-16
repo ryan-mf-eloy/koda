@@ -92,7 +92,7 @@
     "exceptions": []
   },
   "L27": { "total": 14, "named": [10], "exceptions": [] },
-  "L28": { "total": 23, "named": [1, 5, 12, 13, 19, 22], "exceptions": [] },
+  "L28": { "total": 23, "named": [1, 5, 7, 12, 13, 17, 18, 19, 22], "exceptions": [] },
   "L29": { "total": 25, "named": [1], "exceptions": [24] },
   "L30": {
     "total": 37,
