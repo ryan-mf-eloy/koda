@@ -1,3 +1,4 @@
+import { toolOwners } from './tool-images.ts';
 import { imageQuery } from './image-query.ts';
 import type { Principal } from '@koda/contracts/principal';
 import type { BlobOwnerKind } from '../storage';
@@ -33,6 +34,7 @@ const files = `(f.value->>'path') AS owner_id,f.value->>'blobId' AS blob_id`;
 // Each resolver identifies a particular (owner,blob) pair. A live owner id alone cannot
 // authorize a different blob, even when a stale ref still points at it.
 export const resolvers: Resolver[] = [
+  { kind: 'tool_result', gate: 'local', query: toolOwners },
   {
     kind: 'upload',
     gate: 'receipt',

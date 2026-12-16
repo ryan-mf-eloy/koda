@@ -49,7 +49,7 @@ export interface BlockMediaDeps {
    */
   resolve?: (source: string, ctx: ToolCtx) => Promise<string>;
   /** A `blb_` source is shown only when a call of this session owns the blob (#19). */
-  blobOfSession?: (blobId: string, sessionId: string) => boolean;
+  blobOfSession?: (blobId: string, sessionId: string, agentId: string) => boolean;
 }
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -118,14 +118,19 @@ export function createBlockMedia(deps: BlockMediaDeps): BlockMedia {
 
   async function localImage(source: string, ctx: ToolCtx): Promise<StoredImage> {
     if (source.startsWith('blb_')) {
-      if (deps.blobOfSession && !deps.blobOfSession(source, ctx.sessionId)) {
+      if (!deps.blobOfSession?.(source, ctx.sessionId, ctx.agentId)) {
         throw new KodaError('tool.invalid_block', { detail: 'blob' });
       }
       const info = deps.blobs.info(source);
-      if (info?.status !== 'ok' || !info.mime.startsWith('image/'))
+      if (
+        info?.status !== 'ok' ||
+        info.sizeBytes > MAX_IMAGE_BYTES ||
+        !info.mime.startsWith('image/')
+      )
         throw new KodaError('tool.invalid_block', { detail: 'blob' });
       const file = deps.blobs.resolve(source);
-      if (!file) throw new KodaError('tool.invalid_block', { detail: 'blob' });
+      if (!file || file.size !== info.sizeBytes)
+        throw new KodaError('tool.invalid_block', { detail: 'blob' });
       return { blobId: source, width: 0, height: 0 };
     }
     if (sourceKind(source) === 'artifact') {

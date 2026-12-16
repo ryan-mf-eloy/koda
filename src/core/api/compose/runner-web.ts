@@ -31,20 +31,16 @@ import {
 } from '../../workspace';
 import { DEFAULT_LISTEN, KodaError } from '../../kernel';
 import type { TaintStore } from '../../guardrails';
-import { sessionImage, type UploadResources } from '../../uploads';
+import { visibleToolImages, sessionImage, type UploadResources } from '../../uploads';
 import type { Kernel } from './types';
 
-export function sessionBlobs(db: Kernel['db']) {
-  // A blob a call of the session stored (its tool results and render_block images).
-  const blobOfSession = db.conn
-    .prepare(
-      `select 1 from blob_refs r join tool_calls c on c.step_id = r.owner_id
-        where r.blob_id = ? and r.owner_kind = 'tool_result' and c.session_id = ? limit 1`,
-    )
-    .pluck();
-
-  return (blobId: string, sessionId: string) =>
-    blobOfSession.get(blobId, sessionId) !== undefined || sessionImage(db.conn, sessionId, blobId);
+export function sessionBlobs(db: Pick<Kernel['db'], 'conn'>) {
+  const tool = db.conn.prepare(
+    `select 1 from (${visibleToolImages}) where blob_id=? and session_id=? and agent_id=? limit 1`,
+  );
+  return (blobId: string, sessionId: string, agentId?: string) =>
+    sessionImage(db.conn, sessionId, blobId) ||
+    (agentId !== undefined && !!tool.get(blobId, sessionId, agentId));
 }
 
 /**

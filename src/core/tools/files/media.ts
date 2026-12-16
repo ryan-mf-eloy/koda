@@ -4,6 +4,7 @@ import type { Db } from '../../db';
 import { KodaError } from '../../kernel';
 import { readZipBytes, type Blobs } from '../../storage';
 import {
+  visibleToolImages,
   FILE_BYTES,
   MODEL_IMAGE_BYTES,
   OFFICE_ARCHIVE_LIMITS,
@@ -40,15 +41,11 @@ function visible(db: Db, input: ToolImageRequest) {
   const id = db.conn
     .prepare(
       `
-    select b.id from tool_calls c
-      join blob_refs r on r.owner_kind='tool_result' and r.owner_id=c.step_id
-      join blobs b on b.id=r.blob_id
-      join runs current on current.session_id=c.session_id and current.agent_id=c.agent_id
-    where current.id=? and c.step_id=? and c.session_id=?
-      and c.tool_name='read_file' and c.status='done' and c.resolution is null
-      and b.status='ok' and b.mime in ('image/jpeg','image/png') and b.size_bytes<=?
-      and b.id is not c.result_blob and b.id is not c.args_blob
-    limit 1`,
+    select b.id from (${visibleToolImages}) i
+      join blobs b on b.id=i.blob_id
+      join runs current on current.session_id=i.session_id and current.agent_id=i.agent_id
+    where current.id=? and i.step_id=? and i.session_id=? and i.ord=0
+      and b.status='ok' and b.size_bytes<=? limit 1`,
     )
     .pluck()
     .get(input.runId, input.stepId, input.sessionId, MODEL_IMAGE_BYTES);
@@ -59,7 +56,13 @@ export async function imageForStep(owner: FileMedia, input: ToolImageRequest) {
   const id = visible(owner.db, input);
   if (!id) return;
   const image = await owner.readBlob(id, MODEL_IMAGE_BYTES).catch(() => undefined);
-  if (visible(owner.db, input) !== id || !image) return;
+  if (
+    visible(owner.db, input) !== id ||
+    !image ||
+    image.length > MODEL_IMAGE_BYTES ||
+    'blb_' + sha256Hex(image) !== id
+  )
+    return;
   const mediaType = imageMime(image);
   if (mediaType !== 'image/jpeg' && mediaType !== 'image/png') return;
   const size = imageSize(image);
@@ -114,7 +117,7 @@ async function bindImage(owner: FileMedia, ctx: ToolCtx, raster: Raster) {
     {
       mime: raster.mime,
       maxBytes: MODEL_IMAGE_BYTES,
-      bind(tx) {
+      bind(tx, blobId) {
         check(ctx.signal);
         const valid = tx.conn
           .prepare(
@@ -122,6 +125,9 @@ async function bindImage(owner: FileMedia, ctx: ToolCtx, raster: Raster) {
           )
           .get(ctx.stepId, ctx.sessionId, ctx.runId, ctx.agentId);
         if (!valid) throw new KodaError('blob.forbidden');
+        tx.conn
+          .prepare('insert into tool_result_images(step_id,ord,blob_id) values(?,0,?)')
+          .run(ctx.stepId, blobId);
       },
     },
   );

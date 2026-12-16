@@ -1,6 +1,7 @@
 import type { WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import type { UploadResources } from './resources';
+import { visibleToolImages } from './tool-images';
 import { imageQuery } from './image-query';
 
 type Image = {
@@ -39,9 +40,18 @@ export function blockImages({ db, blobs }: UploadResources) {
   const stored = db.conn.prepare(
     "select owner_id,blob_id from blob_refs where owner_kind='image_block' and owner_id glob ?",
   );
-  const source = db.conn
-    .prepare(`select r.owner_id,t.tool_name,t.result_blob,t.run_id from blob_refs r join tool_calls t on t.step_id=r.owner_id
-    where r.owner_kind='tool_result' and r.blob_id=? and t.session_id=?`);
+  const source = db.conn.prepare(`select r.owner_id,t.tool_name,t.result_blob,t.args_blob,t.run_id
+    from blob_refs r join tool_calls t on t.step_id=r.owner_id
+    where r.owner_kind='tool_result' and r.blob_id=? and t.session_id=?
+    and ((t.tool_name='render_block' and t.status='running' and t.run_id=?)
+    or exists(select 1 from (${visibleToolImages}) i join runs target on target.id=?
+      and target.agent_id=i.agent_id and target.session_id=i.session_id
+      where i.step_id=t.step_id and i.blob_id=r.blob_id))`);
+  const legacy = db.conn
+    .prepare(`select 1 from blob_refs r join tool_calls c on c.step_id=r.owner_id
+    join steps s on s.id=c.step_id
+    where r.owner_kind='tool_result' and r.blob_id=? and c.session_id=? and s.message_id=?
+    and c.tool_name='render_block' and c.status='done' and c.resolution is null`);
   function read(message: string) {
     return rows.all({ message }) as Image[];
   }
@@ -58,10 +68,11 @@ export function blockImages({ db, blobs }: UploadResources) {
     }
   }
   function convert(tx: WriteTx, row: Image) {
-    const calls = source.all(row.blob_id, row.session_id) as {
+    const calls = source.all(row.blob_id, row.session_id, row.run_id, row.run_id) as {
       owner_id: string;
       tool_name: string;
       result_blob: string | null;
+      args_blob: string | null;
       run_id: string;
     }[];
     if (!calls.length && !sessionImage(db.conn, row.session_id, row.blob_id))
@@ -72,7 +83,8 @@ export function blockImages({ db, blobs }: UploadResources) {
       if (
         call.tool_name === 'render_block' &&
         call.run_id === row.run_id &&
-        call.result_blob !== row.blob_id
+        call.result_blob !== row.blob_id &&
+        call.args_blob !== row.blob_id
       )
         blobs.removeRef(tx, row.blob_id, { kind: 'tool_result', id: call.owner_id });
   }
@@ -104,7 +116,7 @@ export function blockImages({ db, blobs }: UploadResources) {
       if (
         refs.has(row.owner_id + ':' + row.blob_id) ||
         attached.get(original, row.blob_id) ||
-        source.get(row.blob_id, row.session_id)
+        legacy.get(row.blob_id, row.session_id, original)
       )
         granted.add(row.blob_id);
     }

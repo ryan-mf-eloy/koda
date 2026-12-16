@@ -91,6 +91,8 @@ export function createOwners(
     const { owner_kind, owner_id, created_at } = owner;
     if (owner_kind === 'skill_file' && reviewText(owner_id))
       return principal === 'local-desktop' && created_at > clock.now() - REVIEW_TTL;
+    // Internal tool payloads are consumed through the owning step, never a bare digest.
+    if (owner_kind === 'tool_result') return false;
     if (owner_kind === 'artifact_download') return downloads.allowed(principal, owner_id, id);
     // Staging preserves the bytes while the import is under review. It never grants a read.
     if (owner_kind === 'export' && owner_id.startsWith('agent-import:')) return false;

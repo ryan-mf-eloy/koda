@@ -80,7 +80,7 @@ export function createBlobStore(deps: {
   const markPruned = c.prepare('insert or ignore into pending_version_prunes values (?)');
   const consumePruned = c.prepare('delete from pending_version_prunes where blob_id = ?');
   const deletePruned = c.prepare(`delete from blobs where id=? and zero_ref_since is not null
-    and not exists (select 1 from blob_refs where blob_id=?)`);
+    and not exists (select 1 from blob_refs where blob_id=?) and not exists (select 1 from tool_result_images where blob_id=blobs.id)`);
 
   const tmpPath = () => join(layout.blobsTmp, ids.ulid());
 

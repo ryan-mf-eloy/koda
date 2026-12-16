@@ -15,3 +15,5 @@ export { officeMime, isOffice } from './office';
 export { officeType } from './sniff';
 export { sessionImage } from './block-images';
 export { FILE_BYTES, MODEL_IMAGE_BYTES, OFFICE_ARCHIVE_LIMITS } from './media-schema';
+
+export { visibleToolImages } from './tool-images';

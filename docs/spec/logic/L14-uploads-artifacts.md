@@ -364,6 +364,17 @@ The L08 `read_file` tool reuses these workers for bounded Workspace snapshots. A
 does not import the source as an attachment. Only a metadata-stripped model rendition is
 stored for a readable image, with a `tool_result` reference to its step (R322). The next
 model request checks conversation history, the image modality and the owner before loading it.
+
+Reconcile each step's `tool_result` references against its argument and result blobs and
+`tool_result_images` (R420). Allow in-flight writes to finish. A reference alone grants
+no direct blob read, including on desktop. An independent visible owner can still grant
+a read of identical bytes. To reuse a rendition, require the exact image association
+and reference, matching agent and session, and a current, visible message. Rewinding or
+superseding an answer suspends reuse while preserving its history. Release the image
+when the message is deleted, its history is purged or the step disappears. Maintenance
+also releases images from failed, denied, skipped and cancelled calls. An association
+protects the file from collection while a missing reference is being repaired.
+
 Guarded `web_fetch` can also request the offline article HTML as an intermediate value for
 its bounded plain text and Markdown renderers.
 

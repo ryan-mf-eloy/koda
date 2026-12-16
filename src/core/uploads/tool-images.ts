@@ -1,0 +1,23 @@
+/** Rendering authority is stricter than retention. Rewinds and superseded answers still
+ * own their bytes but cannot authorize a new model input or a new image block. */
+export const visibleToolImages = `select i.blob_id,i.step_id,i.ord,c.session_id,c.agent_id
+ from tool_result_images i
+ join tool_calls c on c.step_id=i.step_id
+ join steps s on s.id=c.step_id and s.session_id=c.session_id and s.run_id=c.run_id
+ join runs r on r.id=c.run_id and r.session_id=c.session_id and r.agent_id=c.agent_id
+ join agents a on a.id=r.agent_id and a.state!='deleting'
+ join messages m on m.id=s.message_id and m.session_id=s.session_id and m.run_id=s.run_id
+ join conversations d on d.id=m.conversation_id and d.id=r.conversation_id
+ join blob_refs b on b.blob_id=i.blob_id and b.owner_kind='tool_result' and b.owner_id=i.step_id
+ where c.tool_name='read_file' and c.status='done' and c.resolution is null
+ and s.kind='tool' and s.status='done' and d.deleted_at is null
+ and m.author_kind='agent' and m.author_agent_id=c.agent_id
+ and m.branch='current' and m.status not in ('deleted','superseded')`;
+
+/** A running call can be between storing bytes and publishing the terminal row. */
+export const toolOwners = `select step_id owner_id,blob_id,step_id scope,0 visible from tool_result_images
+ union all select step_id,result_blob,step_id,0 from tool_calls where result_blob is not null
+ union all select step_id,args_blob,step_id,0 from tool_calls where args_blob is not null
+ union all select b.owner_id,b.blob_id,b.owner_id,0 from blob_refs b
+ join tool_calls c on c.step_id=b.owner_id
+ where b.owner_kind='tool_result' and c.status in ('pending','running','awaiting_approval')`;

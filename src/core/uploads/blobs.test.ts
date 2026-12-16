@@ -2,6 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, it, expect } from 'vitest';
 import sharp from 'sharp';
+import { seedImageRead } from '../../../test/fixtures/tool-image';
 import { migratedTestDb, seedSession, type MigratedTestDb } from '../db/testing';
 import { testUpload, device, desktop } from './test-upload';
 import { createBlobAccess } from './blobs';
@@ -87,6 +88,9 @@ it('L14 AC 29 requires a visible owner on every URL and range, including across 
   const { id: blobId } = await u.deps.blobs.put(Buffer.from('abc'), {
     kind: 'tool_result',
     id: 'tool',
+  });
+  await expect(service.blobs.url({ blobId }, desktop)).rejects.toMatchObject({
+    code: 'blob.forbidden',
   });
   const take = () => service.blobs.read({ blobId, offset: 1, length: 10 }, device);
   const url = () => service.blobs.url({ blobId }, device);
@@ -305,4 +309,30 @@ it('does not give desktop, HostBridge or a device access to a pending archive by
   await expect(service.blobs.url({ blobId }, device)).resolves.toEqual({
     url: 'koda-blob://' + blobId,
   });
+});
+
+it('L14 §5.5: repairs only the recorded tool image, keeps live bytes and releases failed calls', async () => {
+  const { step } = seedImageRead(t, 'running');
+  const { conn } = t.db;
+  const owner = { kind: 'tool_result' as const, id: step };
+  const { id } = await u.deps.blobs.put(Buffer.from('rendition'), owner, { mime: 'image/jpeg' });
+  const extra = await u.deps.blobs.put(Buffer.from('other'), owner, { mime: 'image/jpeg' });
+  conn.prepare('insert into tool_result_images values(?,0,?)').run(step, id);
+  t.db.write((tx) => u.deps.blobs.removeRef(tx, id, owner));
+  t.clock.advance(30 * DAY);
+  await service.expire();
+  await service.reconcile();
+  expect(u.deps.blobs.info(id)?.refs).toBe(1);
+  expect(u.deps.blobs.info(extra.id)?.refs).toBe(1);
+  conn.prepare("update tool_calls set status='done' where step_id=?").run(step);
+  await service.reconcile();
+  expect(u.deps.blobs.info(id)?.refs).toBe(1);
+  expect(u.deps.blobs.info(extra.id)?.refs).toBe(0);
+  await expect(service.blobs.url({ blobId: id }, desktop)).rejects.toMatchObject({
+    code: 'blob.forbidden',
+  });
+  conn.prepare("update tool_calls set status='failed' where step_id=?").run(step);
+  await service.expire();
+  await service.reconcile();
+  expect(u.deps.blobs.info(id)?.refs).toBe(0);
 });
