@@ -64,7 +64,22 @@
   "memory": {
     "saved": "Saved to memory",
     "removed": "Removed from memory",
-    "saveAgain": "Save again"
+    "saveAgain": "Save again",
+    "updated": "Memory updated",
+    "pending": "Approval required",
+    "rejected": "Memory rejected",
+    "pinLimit": "Not pinned because all 20 slots are in use.",
+    "loading": "Checking memory…",
+    "unavailable": "Memory unavailable",
+    "review": "Review approval",
+    "open": "View memory",
+    "redo": "Redo",
+    "restoreTitle": "Undo the last change to “{{title}}”?",
+    "forgetTitle": "Forget “{{title}}”?",
+    "previous": "Restore “{{title}}” with this text?\n{{content}}",
+    "restore": "Restore previous version",
+    "forget": "Forget memory",
+    "redoTitle": "Redo the change to “{{title}}”?"
   },
   "error": {
     "recovered": "Resolved on retry: {{title}}"

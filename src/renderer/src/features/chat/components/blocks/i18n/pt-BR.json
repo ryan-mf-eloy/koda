@@ -64,7 +64,22 @@
   "memory": {
     "saved": "Salvo na memória",
     "removed": "Removido da memória",
-    "saveAgain": "Salvar de novo"
+    "saveAgain": "Salvar de novo",
+    "updated": "Memória atualizada",
+    "pending": "Aprovação necessária",
+    "rejected": "Memória recusada",
+    "pinLimit": "Não foi possível fixar. As 20 vagas estão ocupadas.",
+    "loading": "Verificando memória…",
+    "unavailable": "Memória indisponível",
+    "review": "Revisar aprovação",
+    "open": "Ver memória",
+    "redo": "Refazer",
+    "restoreTitle": "Desfazer a última alteração em “{{title}}”?",
+    "forgetTitle": "Esquecer “{{title}}”?",
+    "previous": "Restaurar “{{title}}” com este texto?\n{{content}}",
+    "restore": "Restaurar versão anterior",
+    "forget": "Esquecer memória",
+    "redoTitle": "Refazer a alteração em “{{title}}”?"
   },
   "error": {
     "recovered": "Resolvido ao tentar de novo: {{title}}"

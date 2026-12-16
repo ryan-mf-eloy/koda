@@ -555,6 +555,14 @@ and worker transport. Validate the warm model target separately with the pinned 
 
 ## 9. UI mapping
 
+The chat card resolves a live memory id before offering Undo. A pending proposal links to the
+approval inbox. A rejected, missing or tainted memory provides no destructive shortcut. Confirm
+the current text before forgetting an entry. For updates, show the previous version and use
+`memory.restoreRevision`. Refresh the revision history before enabling Redo. A concurrent edit
+closes the prior confirmation. Save again is available in that mounted card only after the
+person removed an active entry there. It creates a new user entry and leaves the historical
+id forgotten on reload. The text used for this action never enters the persisted UI state.
+
 | Screen / type                            | Fed by                                                                                  | UI change required                                                                                                                                                                                        |
 | ---------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Memory section list, search, kind filter | `memory.list`, `memory.counts`                                                          | paged list instead of `agent.memory`; `filterMemory` stays for the visible page; a "Shared" badge and group for `scope: 'workspace'`; "Pending approval" group with Approve/Reject (answers the approval) |
