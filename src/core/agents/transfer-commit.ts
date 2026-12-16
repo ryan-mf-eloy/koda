@@ -141,6 +141,6 @@ export async function commit(t: TransferContext, reviews: Reviews, input: Commit
     reviews.finish(tx, s, result.id);
     return result;
   });
-  ensureOutputDir(ctx, ctx.covered?.storage(result.id).outputDir ?? result.outputDir);
+  ensureOutputDir(ctx, ctx.covered?.storage(result.id).outputDir ?? result.outputDir, result.id);
   return { value: agentOf(requireAgent(ctx, result.id), ctx.views), changeSeq: ctx.feed.head() };
 }

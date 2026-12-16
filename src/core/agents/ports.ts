@@ -273,6 +273,7 @@ export interface AgentContent {
   memory?: Pick<MemoryModule, 'importNotes' | 'deleteForAgent'>;
   accounting?: Pick<AgentAccounting, 'summary' | 'invalidate' | 'onLimitChanged'>;
   artifacts?: {
+    outputChanged?(agentId: string): void;
     trashAgent(agentId: string): Promise<void>;
     releaseAgent(tx: WriteTx, agentId: string): void;
   };

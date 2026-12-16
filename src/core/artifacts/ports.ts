@@ -157,6 +157,7 @@ export interface ArtifactDeps extends EventPublisher {
     output(agentId: string): string | undefined;
     configuredOutput?(agentId: string): string | undefined;
     ids(): Iterable<string>;
+    watchable?(agentId: string): boolean;
     name(agentId: string): string;
     assertAccess(agentId: string, principal: Principal, access: Access): void;
   };
@@ -209,6 +210,7 @@ export interface ArtifactsModule {
   blockSource: ReturnType<typeof blockReader>;
   forRun(agentId: string, run: ArtifactRun): Artifact[];
   mirror(input: ArtifactMirror): void;
+  outputChanged(agentId: string): void;
   refresh(agentId: string): Promise<void>;
   start(): Promise<void>;
   stop(): Promise<void>;

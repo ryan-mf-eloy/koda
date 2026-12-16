@@ -146,7 +146,7 @@ export async function create(
     if (prepared) await prepared.dispose();
   }
   await signNewAgents(ctx, [result.id]);
-  ensureOutputDir(ctx, ctx.covered?.storage(result.id).outputDir ?? result.outputDir);
+  ensureOutputDir(ctx, ctx.covered?.storage(result.id).outputDir ?? result.outputDir, result.id);
   const row = ctx.store.get(result.id);
   if (!row) throw new KodaError('agent.not_found');
   return { value: agentOf(row, ctx.views), changeSeq: result.changeSeq };

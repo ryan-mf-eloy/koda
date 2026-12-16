@@ -118,6 +118,6 @@ export async function duplicate(
     return { id, outputDir, changeSeq: ctx.feed.head() };
   });
   await signNewAgents(ctx, [result.id]);
-  ensureOutputDir(ctx, ctx.covered?.storage(result.id).outputDir ?? result.outputDir);
+  ensureOutputDir(ctx, ctx.covered?.storage(result.id).outputDir ?? result.outputDir, result.id);
   return { value: agentOf(requireAgent(ctx, result.id), ctx.views), changeSeq: result.changeSeq };
 }

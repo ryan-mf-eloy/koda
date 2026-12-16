@@ -303,8 +303,10 @@ function saveChanges(
 
 function refreshStorage(ctx: AgentsContext, tx: WriteTx, row: AgentRow, columns: AgentColumns) {
   const { id } = row;
-  if (columns.output_dir !== undefined && columns.output_dir !== row.output_dir)
+  if (columns.output_dir !== undefined && columns.output_dir !== row.output_dir) {
     ctx.accounting?.invalidate(tx, id);
+    tx.afterCommit(() => ctx.artifacts?.outputChanged?.(id));
+  }
   if (
     columns.storage_limit_bytes !== undefined &&
     columns.storage_limit_bytes !== row.storage_limit_bytes

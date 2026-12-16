@@ -57,6 +57,10 @@ function artifactAgents(
     signing.effective('agents', id)?.output_dir ? m3.guardrails.outputDir(id) : undefined;
   return {
     ids: () => directory().activeIds(),
+    watchable(id) {
+      const agent = directory().get(id);
+      return !!agent && agent.state !== 'archived';
+    },
     name: (id) => directory().get(id)?.name ?? '',
     configuredOutput,
     output(id) {

@@ -585,6 +585,9 @@ have its registered file key.
 
 ### 5.7 Reconciliation outside Koda
 
+- **Lifecycle (R467):** After creating the output directory for a committed agent, start
+  watching its effective signed location. Switch watches after a committed output change.
+  Recover a missing watch when listing an active agent. Safe mode starts no watches.
 - **Watcher:** `fs.watch` recursive on each agent's output folder (Node 24 supports recursive
   watching on macOS, Windows and Linux), events debounced 500 ms per path; events under ignored
   paths (§5.6 rule 2) are dropped before any stat or hash.

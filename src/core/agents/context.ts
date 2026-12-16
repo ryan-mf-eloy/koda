@@ -154,10 +154,11 @@ export function otherAgentDirs(ctx: AgentsContext, exceptId?: string): string[] 
 }
 
 /** Creates an output folder after commit; a failure is logged and retried at the next boot. */
-export function ensureOutputDir(ctx: AgentsContext, path: string): void {
+export function ensureOutputDir(ctx: AgentsContext, path: string, agentId?: string): void {
   try {
     ctx.fs.mkdirp(path);
   } catch (error) {
     ctx.logger.warn('output folder not created', { error });
   }
+  if (agentId) ctx.artifacts?.outputChanged?.(agentId);
 }

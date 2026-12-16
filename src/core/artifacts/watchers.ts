@@ -26,7 +26,16 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
   const recent = new Map<string, number>();
   const timers = new Map<string, () => void>();
   const inflight = new Set<Promise<void>>();
+  let started = false;
   let stopped = false;
+  const watching = (id: string) =>
+    started &&
+    !stopped &&
+    (deps.agents.watchable?.(id) ?? Array.from(deps.agents.ids()).includes(id));
+  function outputChanged(id: string) {
+    if (watching(id)) background(id, true);
+    else forget(id);
+  }
   function pending(id: string) {
     timers.get(id)?.();
     timers.delete(id);
@@ -125,7 +134,8 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
     const path = deps.agents.output(id);
     if (stopped || !path) return;
     const root = await watchedRoot(deps, path);
-    if (stopped || active.has(id) || deps.agents.output(id) !== path) return;
+    if (stopped || active.has(id) || deps.agents.output(id) !== path || (started && !watching(id)))
+      return;
     const item: Entry = { path, debounce: new Map() };
     active.set(id, item);
     try {
@@ -144,11 +154,12 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
   async function onList(id: string) {
     const last = recent.get(id);
     const current = active.get(id);
-    if (current && current.path !== deps.agents.output(id)) await refresh(id);
+    if (watching(id) && current?.path !== deps.agents.output(id)) await refresh(id);
     else if (last === undefined || last + DEGRADED < deps.clock.now()) await scan(id);
     return Boolean(active.get(id)?.close);
   }
   async function start() {
+    started = true;
     for (const id of deps.agents.ids())
       await refresh(id).catch(() =>
         deps.logger.warn('artifact watch unavailable', { agentId: id }),
@@ -161,5 +172,5 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
     timers.clear();
     await Promise.allSettled(inflight);
   }
-  return { start, stop, refresh, scan, onList, forget, pending };
+  return { start, stop, refresh, outputChanged, scan, onList, forget, pending };
 }
