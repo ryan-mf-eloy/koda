@@ -34,7 +34,7 @@
     "e2e": "playwright test --trace off --project=e2e",
     "e2e:electron": "electron-vite build --mode test && playwright test -c playwright.electron.config.ts",
     "screenshots": "playwright test --trace off --project=screenshots",
-    "check": "pnpm typecheck && pnpm lint && pnpm spec:coverage --ratchet && pnpm test"
+    "check": "pnpm contract:top-commands --check && pnpm typecheck && pnpm lint && pnpm spec:coverage --ratchet && pnpm test"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.119",

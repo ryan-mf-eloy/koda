@@ -501,6 +501,12 @@ Windows runs the platform policy tests without requiring a POSIX sandbox (R174).
    `docs/testing/verify-log.md` (marker, document, line, evidence link, result).
 
 The default gate covers the full spec, including the markers of future milestones. During implementation,
+Run `pnpm contract:top-commands --check` in `pnpm check` as well as the contract job
+(R507). The action on pending agent notes adds a third `approvals.answer` call site,
+alongside chat and the inbox. Check the ordering even when the ten scenarios stay
+the same. After changing command usage, review `pnpm contract:top-commands`, refresh
+the list with `--write` and run the scripted cases on both Cores.
+
 `pnpm check` runs `pnpm spec:coverage --ratchet`. This compares gaps by id with `docs/testing/spec-coverage.json`, so an unrelated new test
 cannot conceal a lost one. It still rejects malformed documents, bad references, invalid deferrals
 and missing evidence for verification markers owned by a closed milestone. Use `--report` for a

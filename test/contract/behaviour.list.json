@@ -3,10 +3,10 @@
   "commands": [
     "conversations.update",
     "settings.set",
+    "approvals.answer",
     "memory.update",
     "skills.export",
     "app.chooseFolder",
-    "approvals.answer",
     "conversations.create",
     "knowledge.addRepo",
     "memory.clear",
