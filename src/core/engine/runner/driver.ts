@@ -150,12 +150,23 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     }
   };
 
+  /** On resume, unresolved row 6a calls and blocked hosts still precede the next model step. */
+  async function settleCalls(st: Driving, run: RunFacts) {
+    if (st.ctl.signal.aborted) return false;
+    if ((await awaitAnswers(st, run)) && (await askEgress(st, run))) return true;
+    if (!st.ctl.signal.aborted) {
+      finishMessage(st, statusOf(run.runId) === 'cancelled' ? 'stopped' : 'complete');
+    }
+    return false;
+  }
+
   async function loop(st: Driving, run: RunFacts) {
     // The run's agent message opens with its first model step (or a card of the run's own), never
     // for a drive that ends before one: a held run tried again writes no empty message (r2 N4).
     // Row 13: a Retry that allowed an expired call runs it now, then the model sees its result.
     const granted = ports.retries?.takeGrants(run.runId) ?? [];
     if (granted.length > 0) await ports.tools.runStep(granted, st.ctl.signal);
+    if (!(await settleCalls(st, run))) return;
     for (;;) {
       if (st.ctl.signal.aborted) return;
       if (statusOf(run.runId) !== 'running') {
@@ -230,18 +241,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         }
         if (verdict.kind === 'approval') failuresVerdict = verdict;
       }
-      // Row 6a: a call became `unknown` (its `outcome_unknown` approval is pending). The run
-      // waits here; an answer resumes it (row 9) once a `run_again` has run.
-      if (!(await awaitAnswers(st, run))) {
-        if (st.ctl.signal.aborted) return;
-        finishMessage(st, statusOf(run.runId) === 'cancelled' ? 'stopped' : 'complete');
-        return;
-      }
-      if (!(await askEgress(st, run))) {
-        if (st.ctl.signal.aborted) return;
-        finishMessage(st, statusOf(run.runId) === 'cancelled' ? 'stopped' : 'complete');
-        return;
-      }
+      if (!(await settleCalls(st, run))) return;
       // L09 §5.12: consecutive failures ask a `limit` approval before the model goes on (row 7).
       if (failuresVerdict && statusOf(run.runId) === 'running') {
         const allowed = await limitsAllow(st, run, failuresVerdict);
@@ -310,7 +310,10 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       ports.limits.leaveRunning(runId);
       if (ctx.db.conn.open) {
         const status = statusOf(runId);
-        if (['completed', 'failed', 'cancelled'].includes(status)) ports.limits.end(runId);
+        if (['completed', 'failed', 'cancelled'].includes(status)) {
+          ports.limits.end(runId);
+          ports.egress?.end(runId);
+        }
       }
     }
   }
@@ -344,6 +347,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       return st.done;
     },
     abort(runId: string, reason: 'stop' | 'kill' | 'quit') {
+      if (reason === 'stop') ports.egress?.end(runId);
       ports.retries?.abort?.(runId, reason);
       const st = runs.get(runId);
       if (!st) return;

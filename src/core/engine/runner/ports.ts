@@ -97,8 +97,9 @@ export interface EgressRequest {
 
 /** P's blocked connections, collected per run until the step's calls have ended. */
 export interface RunnerEgress {
-  /** The run's blocked hosts not yet asked about (each host once per run), consumed. */
-  take(runId: string): EgressRequest[];
+  next(runId: string): EgressRequest | undefined;
+  asked(runId: string, host: string): void;
+  end(runId: string): void;
 }
 
 /** A: raising the run's own approvals (`limit`, `budget`) and superseding on a steer. */

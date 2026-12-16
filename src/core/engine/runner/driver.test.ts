@@ -159,6 +159,7 @@ function setup(
     /** The output clamp A's budgets apply to an `ok` verdict (L09 AC 44). */
     clamp?: number;
     holdTools?: boolean;
+    egress?: RunnerPorts['egress'];
     /** A's supersede answers `steerWaits` (an `outcome_unknown` approval is pending, row 16a). */
     steerWaits?: boolean;
     /** The agent facts throw (a failure before the driver's loop, adv-m3 engine #12). */
@@ -181,6 +182,7 @@ function setup(
   const gate: ToolGate = { calls: [], hold: options.holdTools ?? false, signals: [] };
   let budgetAsked = false;
   const ports: RunnerPorts = {
+    egress: options.egress,
     runtime: script.runtime,
     assembler: { assemble: (runId) => Promise.resolve(assembled(runId)) },
     tools: {
@@ -360,6 +362,38 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
     s.gate.release?.();
     await done;
     expect(s.completions(sent.runId)).toEqual(['steered', 'complete']);
+  });
+
+  it('adv-m3 r2 N9: a parked drive cannot consume a network request', async () => {
+    const accepted: string[] = [];
+    const host = 'example.test';
+    let blocked = false;
+    const s = setup([{ calls: [{ name: 'shell', args: {} }] }, { text: ['end'] }], {
+      holdTools: true,
+      egress: {
+        next: () => (blocked ? { host, hostClass: 'fetch-only', stepId: null } : undefined),
+        asked: (_, value) => {
+          accepted.push(value);
+          blocked = false;
+        },
+        end: () => undefined,
+      },
+    });
+    const { runId } = s.h.send(s.conversationId, 'check connection');
+    const done = s.driver.start(runId);
+    await until(() => s.gate.calls.length === 1, 'shell call');
+    blocked = true;
+    s.h.core.transitions.apply(runId, 'kill', 'system');
+    s.gate.release?.();
+    await done;
+    expect(accepted).toEqual([]);
+    s.h.core.commands.resume(runId, 'local-desktop');
+    s.h.core.scheduler.pass();
+    await until(() => s.h.status(runId) === 'waiting_approval', 'network approval');
+    expect(accepted).toEqual([host]);
+    s.h.core.transitions.apply(runId, 'answered', 'local-desktop');
+    await until(() => s.h.status(runId) === 'completed', 'resumed run');
+    expect(accepted).toEqual([host]);
   });
 
   it('L06 AC 8: pause during a tool step lets it finish, then the run is `paused`; resume puts it back at the head', async () => {

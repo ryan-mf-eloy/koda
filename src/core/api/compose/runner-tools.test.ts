@@ -370,28 +370,32 @@ describe.skipIf(!SANDBOXED)(
   { timeout: 30_000 },
   () => {
     const blockedHost = 'blocked.koda.test';
-    const curlScript = {
-      turns: [
-        {
-          stream: [
-            {
-              toolCall: {
-                name: 'shell',
-                args: {
-                  command: `curl -s -m 10 -o /dev/null -w "%{http_code}" http://${blockedHost}/x; echo`,
+    const curlTo = (host: string) =>
+      `curl -s -m 10 -o /dev/null -w "%{http_code}" http://${host}/x; echo`;
+    const curlScriptFor = (hosts: string[]) =>
+      ({
+        turns: [
+          {
+            stream: [
+              {
+                toolCall: {
+                  name: 'shell',
+                  args: {
+                    command: hosts.map(curlTo).join('; '),
+                  },
                 },
               },
-            },
-          ],
-          usage: { input: 150, output: 12 },
-        },
-        {
-          when: { toolResultFor: 'shell' },
-          stream: [{ text: 'The host was blocked.' }],
-          usage: { input: 190, output: 10 },
-        },
-      ],
-    } satisfies FakeScriptInput;
+            ],
+            usage: { input: 150, output: 12 },
+          },
+          {
+            when: { toolResultFor: 'shell' },
+            stream: [{ text: 'The host was blocked.' }],
+            usage: { input: 190, output: 10 },
+          },
+        ],
+      }) satisfies FakeScriptInput;
+    const curlScript = curlScriptFor([blockedHost]);
 
     async function untilEgress(h: Harness, runId: string) {
       // The shell call itself asks first in `ask` mode.
@@ -421,6 +425,72 @@ describe.skipIf(!SANDBOXED)(
       }
       return egress;
     }
+
+    it('adv-m3 r2 N9: resume asks about the host blocked just before the driver parked', async (ctx) => {
+      const h = await open(curlScript, 'ask');
+      const runId = await h.send('try a blocked connection');
+      await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('waiting_approval'));
+      const [tool] = await h.pending();
+      if (!tool) throw new Error('missing shell approval');
+      // Force the row-19 interleaving at the end of the actual call, before the next driver tick.
+      const db = h.core.db.conn;
+      db.exec(`create temp trigger park_after_egress after update of status on tool_calls
+        when new.tool_name='shell' and new.status='done'
+        begin update runs set status='paused',resume_to='queued' where id=new.run_id; end`);
+      try {
+        await h.client.approvals.answer({ approvalId: tool.id, answer: 'allow-once' });
+        await expect
+          .poll(() => ['paused', 'completed', 'failed'].includes(h.status(runId) ?? ''), POLL)
+          .toBe(true);
+      } finally {
+        db.exec('drop trigger park_after_egress');
+      }
+      if (callRows(h, runId, 'shell')[0]?.error_code === 'guardrail.denied') {
+        ctx.skip('no working sandbox');
+        return;
+      }
+      expect(h.status(runId)).toBe('paused');
+      expect(await h.pending()).toEqual([]);
+      await h.client.runs.resume({ runId });
+      await expect
+        .poll(() => {
+          h.clock.advance(0);
+          return ['waiting_approval', 'completed', 'failed'].includes(h.status(runId) ?? '');
+        }, POLL)
+        .toBe(true);
+      const [card] = await h.pending();
+      expect(card).toMatchObject({ kind: 'egress', runId });
+      if (!card) throw new Error('missing egress approval');
+      await h.client.approvals.answer({ approvalId: card.id, answer: 'deny' });
+      await expect.poll(() => h.status(runId), POLL).toBe('completed');
+      expect(callRows(h, runId, 'shell')).toHaveLength(1);
+    });
+
+    it('adv-m3 r2 N9: a step waits for each distinct blocked host before the next model call', async (ctx) => {
+      const next = 'second.koda.test';
+      const h = await open(curlScriptFor([blockedHost, next, blockedHost]), 'ask');
+      const runId = await h.send('try both connections');
+      const first = await untilEgress(h, runId);
+      if (!first) {
+        ctx.skip('no working sandbox');
+        return;
+      }
+      await h.client.approvals.answer({ approvalId: first.id, answer: 'deny' });
+      await expect
+        .poll(async () => (await h.pending()).length > 0 || h.status(runId) === 'completed', POLL)
+        .toBe(true);
+      expect(h.status(runId)).toBe('waiting_approval');
+      const [second] = await h.pending();
+      if (!second) throw new Error('missing second approval');
+      await h.client.approvals.answer({ approvalId: second.id, answer: 'deny' });
+      await expect.poll(() => h.status(runId), POLL).toBe('completed');
+      expect(
+        h.core.db.conn
+          .prepare("select target from approvals where kind='egress' and run_id=? order by target")
+          .pluck()
+          .all(runId),
+      ).toEqual([blockedHost, next]);
+    });
 
     it('L09 AC 26: a blocked host raises an egress approval; allow-once lets this run reach it', async (ctx) => {
       const h = await open(curlScript, 'ask');

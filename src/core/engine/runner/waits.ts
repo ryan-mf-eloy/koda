@@ -106,19 +106,20 @@ export function createWaits(deps: {
    * refused; the run waits for the answers (allow lets the run reach the host from then on).
    */
   async function askEgress(st: Driving, run: RunFacts): Promise<boolean> {
-    const requests = ports.egress?.take(run.runId) ?? [];
-    if (requests.length === 0 || statusOf(run.runId) !== 'running') return true;
-    ctx.db.write((tx) => {
-      for (const request of requests) {
-        ports.approvals.raiseEgress({ runId: run.runId, request, messageId: st.messageId }, tx);
-      }
-      transitions.apply(run.runId, 'approval_requested', 'system', {}, tx);
-    });
-    ports.limits.leaveRunning(run.runId);
-    const state = await watch.settled(run.runId, st.ctl.signal);
-    if (state !== 'running') return false;
-    ports.limits.enterRunning(run.runId);
-    return true;
+    const { egress } = ports;
+    if (!egress) return true;
+    while (statusOf(run.runId) === 'running' && !st.ctl.signal.aborted) {
+      const request = egress.next(run.runId);
+      if (!request) return true;
+      const messageId = deps.messageFor(st, run);
+      ctx.db.write((tx) => {
+        ports.approvals.raiseEgress({ runId: run.runId, request, messageId }, tx);
+        transitions.apply(run.runId, 'approval_requested', 'system', {}, tx);
+        tx.afterCommit(() => egress.asked(run.runId, request.host));
+      });
+      if (!(await awaitAnswers(st, run))) return false;
+    }
+    return false;
   }
 
   /** The run left `running` during its calls (row 6a): wait for the answer; true to go on. */

@@ -161,7 +161,7 @@ export function buildRunner(
   );
   const agentOfRun = k.db.conn.prepare('select agent_id from runs where id = ?').pluck();
   const sessionOfRun = k.db.conn.prepare('select session_id from runs where id = ?').pluck();
-  const egressAsks = egressCollector();
+  const egressAsks = egressCollector(k.db);
   // L06 §4.2 hold conditions, row 29 and row 27's reset (adv-m3 engine #5).
   const modelOfRun = k.db.conn.prepare('select model_id from runs where id = ?').pluck();
   const holds = wireRunHolds(k, {
@@ -326,7 +326,7 @@ export function buildRunner(
       abortAll: (reason) => callApprovals.abortAll(reason),
       drained: () => callApprovals.drained(),
     },
-    egress: { take: (runId) => egressAsks.take(runId) },
+    egress: egressAsks,
   };
   const driver = createRunDriver({
     ctx,
