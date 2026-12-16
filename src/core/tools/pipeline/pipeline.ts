@@ -25,7 +25,7 @@ import { conclude, markUnknown, type ConcludeDeps } from './conclude';
 import { createInFlight, executeCall, touchKeys } from './execute';
 import { asKodaError } from '../../kernel';
 import { decisionInput, prepareCall, type PreparedCall } from './prepare';
-import { recordDecision, recordFailed } from './record';
+import { denialText, recordDecision, recordDenied, recordFailed } from './record';
 import { createReplayStore } from './replay';
 import { assertReplayIdentity, createReplayRuns } from './replay-runs';
 import { touchLoaded } from '../meta/tool-search';
@@ -119,36 +119,22 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     prepared: PreparedCall,
     scope: ToolScope,
     signal: AbortSignal,
-    admitted?: () => void,
+    admitted: () => void = () => undefined,
     gated = true,
   ) {
     // A paused, held or waiting run starts no call: it waits here, holding the step's later calls
     // (they launch only once this one is admitted), until the run is `running` again.
     const gate = gated && deps.runGate ? await deps.runGate.untilRunning(call.runId, signal) : null;
     if (deps.killSwitch.isEngaged() || signal.aborted || gate === 'ended') {
-      admitted?.();
+      admitted();
       const reason = deps.killSwitch.isEngaged() ? 'killed' : 'stop';
-      deps.db.write((tx) => {
-        setStatus(deps.log, tx, call.stepId, 'cancelled', deps.clock.now(), {
-          error_code: reason === 'killed' ? 'guardrail.killed' : null,
-        });
-        event(deps.log, tx, call, 'tool.cancelled', {
-          stepId: call.stepId,
-          runId: call.runId,
-          reason,
-        });
-      });
-      return reject(
-        'cancelled',
-        reason === 'killed' ? 'guardrail.killed' : 'run.user_stopped',
-        `Cancelled (${reason}).`,
-      );
+      return cancelBeforeStart(call, reason);
     }
     // A hung executor of an earlier call on the same path or target (its abort grace over) is
     // never overlapped: wait for it, bounded by this call's timeout, else fail (round 2 #10).
     const busy = inFlight.touching(touchKeys(prepared));
     if (busy && !(await settledWithin(busy, prepared.timeoutMs))) {
-      admitted?.();
+      admitted();
       return failBusy(call, prepared);
     }
     const write = prepared.unknownSet
@@ -164,11 +150,27 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
         activityKey: prepared.spec.view.activityKey,
       });
     });
-    admitted?.();
+    admitted();
     deps.faults.hit('tool.afterStarted');
     const outcome = await executeCall({ ...deps, inFlight }, call, prepared, scope, signal);
     deps.faults.hit('tool.beforeFinished');
     return conclude(cd, call, prepared, scope, outcome);
+  }
+
+  function cancelBeforeStart(call: ToolCallRequest, reason: 'killed' | 'stop'): ToolCallOutcome {
+    const text = `Cancelled (${reason}).`;
+    deps.db.write((tx) => {
+      deps.log.recordResult?.(tx, call.stepId, text);
+      setStatus(deps.log, tx, call.stepId, 'cancelled', deps.clock.now(), {
+        error_code: reason === 'killed' ? 'guardrail.killed' : null,
+      });
+      event(deps.log, tx, call, 'tool.cancelled', {
+        stepId: call.stepId,
+        runId: call.runId,
+        reason,
+      });
+    });
+    return reject('cancelled', reason === 'killed' ? 'guardrail.killed' : 'run.user_stopped', text);
   }
 
   async function settledWithin(busy: Promise<void>, ms: number): Promise<boolean> {
@@ -189,6 +191,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
         error_code: 'tool.timeout',
         result_preview: text,
       });
+      deps.log.recordResult?.(tx, call.stepId, text);
       event(deps.log, tx, call, 'tool.failed', {
         stepId: call.stepId,
         runId: call.runId,
@@ -240,32 +243,10 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       // Quit or drain: the approval and the row survive the restart (L08 AC 22).
       return { status: 'awaiting_approval' as const, modelResult: '', errorCode: null };
     }
-    const cancelled = answer === 'cancelled';
+    if (answer === 'cancelled') return cancelBeforeStart(call, 'stop');
     const reasonCodes = reasons ?? [answer === 'expired' ? 'approval_expired' : 'user_denied'];
-    deps.db.write((tx) => {
-      setStatus(deps.log, tx, call.stepId, cancelled ? 'cancelled' : 'denied', deps.clock.now(), {
-        error_code: cancelled ? null : 'guardrail.denied',
-      });
-      if (cancelled)
-        event(deps.log, tx, call, 'tool.cancelled', {
-          stepId: call.stepId,
-          runId: call.runId,
-          reason: 'stop',
-        });
-      else
-        event(deps.log, tx, call, 'tool.denied', {
-          stepId: call.stepId,
-          runId: call.runId,
-          reasonCodes,
-        });
-    });
-    return cancelled
-      ? reject('cancelled', 'run.user_stopped', 'Cancelled (stop).')
-      : reject(
-          'denied',
-          'guardrail.denied',
-          `Error guardrail.denied: ${reasonCodes.join(', ') || 'denied'}`,
-        );
+    deps.db.write((tx) => recordDenied(deps.log, tx, call, reasonCodes, deps.clock.now()));
+    return reject('denied', 'guardrail.denied', denialText(reasonCodes));
   }
 
   async function resume(
@@ -282,7 +263,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     // Rebuilt as the model first got it: truncated and enveloped (adv-m3 tools #15).
     return {
       status: row.status,
-      modelResult: await storedModelResult(deps, row),
+      modelResult: deps.log.recordedResult?.(row.step_id) ?? (await storedModelResult(deps, row)),
       errorCode: row.error_code,
     };
   }
@@ -301,28 +282,25 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       ctxFor(call, scope, signal),
     );
     const now = deps.clock.now();
-    if (prepared.kind === 'rejected') {
+    const fail = (errorCode: string, text: string): ToolCallOutcome => {
       admitted?.();
       deps.db.write((tx) =>
-        recordFailed(deps.log, tx, call, { ...prepared, text: prepared.modelText, now }),
+        recordFailed(deps.log, tx, call, { ...prepared, errorCode, text, now }),
       );
-      return { status: 'failed', modelResult: prepared.modelText, errorCode: prepared.errorCode };
-    }
+      return { status: 'failed', modelResult: text, errorCode };
+    };
+    if (prepared.kind === 'rejected') return fail(prepared.errorCode, prepared.modelText);
     const limit = deps.limits?.beforeToolCall(call.runId, {
       toolName: prepared.spec.name,
       argsDigest: prepared.argsDigest,
     }).kind;
     if (limit === 'repeated_call' || limit === 'loop_detected') {
-      admitted?.();
       const errorCode = limit === 'repeated_call' ? 'guardrail.repeated_call' : 'limit.reached';
       const text =
         limit === 'repeated_call'
           ? 'Error guardrail.repeated_call: the same call ran too many times in a row; this call did not run.'
           : 'Error limit.reached: loop_detected; this call did not run.';
-      deps.db.write((tx) =>
-        recordFailed(deps.log, tx, call, { ...prepared, errorCode, text, now }),
-      );
-      return { status: 'failed', modelResult: text, errorCode };
+      return fail(errorCode, text);
     }
     const input = decisionInput(call, prepared);
     const decision = deps.guardrails.decide(input);
@@ -338,11 +316,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     });
     if (decision.decision === 'deny') {
       admitted?.();
-      return reject(
-        'denied',
-        'guardrail.denied',
-        `Error guardrail.denied: ${decision.reasonCodes.join(', ') || 'denied'}`,
-      );
+      return reject('denied', 'guardrail.denied', denialText(decision.reasonCodes));
     }
     if (approvalId !== null) return afterApproval(call, approvalId, signal, admitted);
     return start(call, prepared, scope, signal, admitted);

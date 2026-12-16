@@ -133,6 +133,7 @@ export function createReplayRuns(r: ReplayRunDeps) {
         error_code: failed,
         result_preview: text,
       });
+      deps.log.recordResult?.(tx, call.stepId, text);
       event(deps.log, tx, call, 'tool.failed', {
         stepId: call.stepId,
         runId: call.runId,

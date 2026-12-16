@@ -15,6 +15,7 @@ export {
 } from './module';
 export type { ToolsFacade } from './facade';
 export type { Pipeline } from './pipeline/pipeline';
+export { recoverModelResult } from './pipeline/stored-result';
 export type { Registry, ExposureCtx } from './registry/registry';
 export {
   defineTool,

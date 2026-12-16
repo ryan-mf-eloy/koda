@@ -430,7 +430,10 @@ For each call the model emits in a step (`executor = koda`):
 7. Post-process in order: secret redaction (L03), truncation to blob (§5.4), untrusted envelope
    (§5.5), session taint update (L09 §5.15), view projection (§9), integration activity, per-request
    fees to the ledger (L21).
-8. Persist `tool.finished` / `tool.failed` and the result the model sees.
+8. Commit the terminal status, event and the result the model sees per call (L07 §2). If
+   storing the history copy fails, keep the completed call and its redacted output. A rollback
+   caused by that copy retries only the terminal writes. Recovery never invokes the executor to
+   rebuild a result ([ADR 0012](../../adr/0012-tool-result-history.md)).
 
 Ordering inside a step (core6#8): calls run in emission order. Only a maximal run of adjacent
 **parallel-eligible** calls (tool `parallel`, effective classes only `read`/`network`) is executed

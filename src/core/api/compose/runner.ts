@@ -29,7 +29,6 @@ import { wireRunHolds } from './runner-holds';
 import { trackFileChanges } from './taint-writes';
 import { userUrlsOf } from './runner-urls';
 import { sessionLogSink } from './m3-wiring';
-import type { ToolCallOutcome } from '../../tools';
 import type { FakeModelHost, Kernel } from './types';
 import type { FakeModelFacade } from '../routes/recovery';
 import { coreFaults } from './recovery';
@@ -49,8 +48,6 @@ export interface RunnerArea {
   /** T's pipeline as built here, and the approval wait it uses (boot recovery, package V). */
   pipeline(): ReturnType<M3Area['tools']['pipeline']>;
   waits: ReturnType<typeof createCallApprovals>['tool'];
-  /** Keeps what a finished call sent the model, for history (L07 §5.1; boot recovery's calls). */
-  recordSent(stepId: string, outcome: ToolCallOutcome): void;
   /** Graceful quit (L06 row 32): cut in-flight calls, `running` → `interrupted`. */
   quit(): Promise<void>;
   close(): void;
@@ -109,13 +106,6 @@ export function buildRunner(
       },
     },
   });
-  /** L07 §5.1 (adv-m3 renderer #6): what a finished call sent the model, kept for history. */
-  const SENT: ReadonlySet<string> = new Set(['done', 'failed', 'denied', 'cancelled', 'skipped']);
-  const results = {
-    set(stepId: string, outcome: ToolCallOutcome) {
-      if (SENT.has(outcome.status)) deps.context.sentResults.record(stepId, outcome.modelResult);
-    },
-  };
   const assembler = deps.context.assembler(
     assemblerPortsOf(k, {
       outputDir: m3.guardrails.outputDir,
@@ -142,11 +132,7 @@ export function buildRunner(
     decide: (input) => policy.guardrails.decide(input),
     unknown: () => ({
       resolveUnknown: (stepId, answer) => pipeline().resolveUnknown(stepId, answer),
-      async runAgain(call, signal) {
-        const outcome = await pipeline().runAgain(call, signal);
-        results.set(call.stepId, outcome);
-        return outcome;
-      },
+      runAgain: (call, signal) => pipeline().runAgain(call, signal),
       replayArgs: (stepId) => pipeline().replayArgs(stepId),
     }),
     logger: k.logger,
@@ -190,14 +176,7 @@ export function buildRunner(
     runtime,
     assembler,
     tools: {
-      async runStep(calls, signal) {
-        const outcomes = await pipeline().runStep(calls, signal);
-        outcomes.forEach((o, i) => {
-          const call = calls[i];
-          if (call) results.set(call.stepId, o);
-        });
-        return outcomes;
-      },
+      runStep: (calls, signal) => pipeline().runStep(calls, signal),
     },
     limits: m3.safety.limits.loop,
     budgets: {
@@ -336,7 +315,20 @@ export function buildRunner(
     logger: k.logger.child({ module: 'runner' }),
   });
   pipelineRef.current = m3.tools.pipeline({
-    log: driver.toolLog,
+    log: {
+      ...driver.toolLog,
+      recordedResult: deps.context.sentResults.get,
+      recordResult(tx, stepId, text) {
+        try {
+          deps.context.sentResults.record(stepId, text, tx);
+        } catch (error) {
+          k.logger.warn('Tool result history unavailable', { stepId });
+          if (!tx.conn.inTransaction) throw error;
+          // A failed statement can leave the call transaction live. Retry the copy after commit.
+          tx.afterCommit(() => k.db.whenIdle(() => deps.context.sentResults.record(stepId, text)));
+        }
+      },
+    },
     // L06 rows 10, 23 (adv-m3 r2 N1): a call of a paused or held run waits for `running`.
     runGate: { untilRunning: (runId, signal) => driver.untilRunning(runId, signal) },
     limits: m3.safety.limits.loop,
@@ -432,7 +424,6 @@ export function buildRunner(
     driver,
     pipeline,
     waits: callApprovals.tool,
-    recordSent: (stepId, outcome) => results.set(stepId, outcome),
     quit: () => driver.quit(),
     close() {
       holds.close();
