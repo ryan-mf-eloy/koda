@@ -612,7 +612,14 @@ Run `pnpm exec vitest run --project node src/core/memory/workload.test.ts --repo
 for the SQLite workload. Its annotation reports the first sample and the warm p95 separately.
 The fixture measures text-only writes near the agent limit and reads with 2,000 agent notes,
 500 workspace notes and 384-dimensional synthetic vectors. The fused time excludes inference
-and worker transport. Validate the warm model target separately with the pinned assets.
+and worker transport. For the offline extension (R493), run `pnpm build`, set `KODA_MEMORY_BENCH=local` and
+`KODA_INFERENCE_CACHE` to a verified asset directory and run the same test with the
+repository's local `CI=1` Vitest limits. The ordinary fixture remains model-free.
+With explicit consent in a temporary database, measure startup through activation
+of 2,500 persisted local vectors, then 51 distinct run-start queries. Report first
+and warm p95 separately. Check every query reaches the hybrid worker. Include the
+loaded process RSS and its change from before startup, and distinguish worker
+ranking time from the full recall path. Use timing as evidence, never as a CI gate.
 
 ## 9. UI mapping
 

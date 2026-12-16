@@ -144,6 +144,7 @@ export function memoryFixture(
   };
   return {
     d,
+    embeddingDeps: h.deps,
     appendBlock,
     query: h.input,
     draft: importNotes.bind(null, d),
