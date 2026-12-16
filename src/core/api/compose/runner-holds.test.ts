@@ -37,7 +37,8 @@ function setup(reachable = () => Promise.resolve(true)) {
          'prv_1', 'medium', 'ask', ?, 'held', 'budget', ?, 0, 0)`,
     )
     .run(RUN, RUN, db.clock.now());
-  const budget = { over: false, listeners: [] as (() => void)[] };
+  type Listener = Parameters<M3Area['safety']['budgets']['onChanged']>[0];
+  const budget = { over: false, listeners: [] as Listener[] };
   const poke = vi.fn();
   const cleared: string[] = [];
   let probe: HoldProbe | undefined;
@@ -47,7 +48,7 @@ function setup(reachable = () => Promise.resolve(true)) {
         budgets: {
           overLimit: () => budget.over,
           dayOf: (at: number) => new Date(at).toISOString().slice(0, 10),
-          onChanged(listener: () => void) {
+          onChanged(listener: Listener) {
             budget.listeners.push(listener);
             return () => undefined;
           },
@@ -69,7 +70,9 @@ function setup(reachable = () => Promise.resolve(true)) {
   const blocking = () =>
     probe?.blocking({ id: RUN, agentId: 'agt_1', providerConnectionId: 'prv_1' });
   const changed = () => {
-    for (const listener of budget.listeners) listener();
+    for (const listener of budget.listeners) {
+      listener({ budgetId: 'bud_1', scope: 'agent-day', affectsHold: () => true });
+    }
   };
   return { db: db.db, clock: db.clock, budget, blocking, changed, cleared, poke };
 }

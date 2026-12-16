@@ -607,10 +607,13 @@ that holds again adds no empty message. Mid-run (row 31) a failure `vault.locked
 `hold_until` the provider's own reset hint (`retry-after` of the last attempt), else L04
 `limitResetAt` of the connection's default credential, else null; a pass at or after a known
 `hold_until` clears the hold (row 4 or 5; at most one 5 s pass late), a null one waits for row 30
-or 30a. Row 29 runs after every committed `budget.changed` (a limit raised or disabled, and the
-period rollover, which emits it): each `held(budget)` run whose agent-day and workspace-month
-budgets no longer hold it on spend alone returns to `queued` in place; if the next call's
-projection still crosses, row 28a holds it again. `host.status_changed` (L24b) and
+or 30a. Row 29 runs after a committed change to the run's effective agent-day or workspace-month
+budget. Editing a run limit or another agent's budget leaves the hold intact. At boot and on each
+scheduler pass, the Core also compares the workspace day of each budget hold with today's day.
+This catches a missed midnight even for runs behind the head of a queue. Spend at or above
+either enabled period limit keeps the run held. Once clear, the run returns to `queued` in place
+before the scheduler checks any other dispatch condition. If the next call's projection still
+crosses, row 28a holds it again. `host.status_changed` (L24b) and
 `runtime-unavailable` (L05, external runtimes) arrive with their owners (M10, M6).
 
 A `held(home)` run releases its slots like any hold. Its `delegate` call is the only tool call that

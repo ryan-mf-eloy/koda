@@ -507,9 +507,9 @@ describe(
       h.core.db.write((tx) => {
         tx.conn
           .prepare(
-            "update runs set status = 'held', hold_reason = 'budget', held_since = 0 where id = ?",
+            "update runs set status = 'held', hold_reason = 'budget', held_since = ? where id = ?",
           )
-          .run(second);
+          .run(h.clock.now(), second);
       });
       const requestId = h.core.db.conn
         .prepare("select id from agent_inputs where run_id = ? and state = 'pending'")
@@ -517,6 +517,13 @@ describe(
         .get(first) as string;
       await h.client.toolInputs.answer({ requestId, optionId: 'yes' });
       await expect.poll(() => h.status(first), POLL).toBe('completed');
+      expect(tick(h, second)).toBe('held');
+      // A run limit asks for approval. Editing it cannot release a period hold.
+      await h.client.guardrails.setBudget({
+        scope: 'run',
+        agentId: h.agent.id as never,
+        limitMicroUsd: 3_000_000,
+      });
       expect(tick(h, second)).toBe('held');
       await h.client.guardrails.setBudget({
         scope: 'agent-day',

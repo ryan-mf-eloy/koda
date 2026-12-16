@@ -10,6 +10,12 @@ import { createRolloverTimer } from './rollover';
 import { levelOf, onUsageRecorded, storedLevel, type UsageRecorded } from './state';
 import type { BudgetRow } from './store';
 
+interface BudgetChange {
+  budgetId: string;
+  scope: Budget['scope'];
+  affectsHold(agentId: string): boolean;
+}
+
 /**
  * The budgets service of package A (L09 §2.3, §5.13): the `guardrails.budgets` view, the two
  * commands, the pre-call evaluation the run driver calls, the `usage.recorded` handler and the
@@ -37,7 +43,7 @@ export interface BudgetsService {
   ): string | null;
   extendRun(run: { rootRunId: string; agentId: string }, tx: WriteTx): void;
   /** Called after each committed `budget.changed`; returns the unsubscribe function. */
-  onChanged(listener: (change: { budgetId: string; scope: Budget['scope'] }) => void): () => void;
+  onChanged(listener: (change: BudgetChange) => void): () => void;
   /** Arms the period rollover timer (local midnight, §5.13). */
   start(): void;
   stop(): void;
@@ -45,11 +51,20 @@ export interface BudgetsService {
 
 export function createBudgets(deps: BudgetsDeps): BudgetsService {
   const ctx = createBudgetsContext(deps);
-  const listeners = new Set<(change: { budgetId: string; scope: Budget['scope'] }) => void>();
+  const listeners = new Set<(change: BudgetChange) => void>();
   const notify = (row: BudgetRow) => {
     for (const listener of [...listeners]) {
       try {
-        listener({ budgetId: row.id, scope: row.scope });
+        listener({
+          budgetId: row.id,
+          scope: row.scope,
+          affectsHold(agentId) {
+            if (row.scope !== 'agent-day') return row.scope === 'workspace-month';
+            // Removal also affects the former owner, who now inherits the default.
+            if (row.agentId !== null) return row.agentId === agentId;
+            return ctx.store.own('agent-day', agentId) === undefined;
+          },
+        });
       } catch (error) {
         deps.logger.error('budget listener failed', { error });
       }
