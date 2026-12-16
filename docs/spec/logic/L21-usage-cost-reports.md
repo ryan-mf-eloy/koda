@@ -272,6 +272,10 @@ fractional and is dropped (logged the same way) above 10⁹ s. `startedAt` and `
 
 ### 5.3 Cost computation: billed and API-equivalent
 
+The Core and the scripted transport use the same pure calculation for steps 1–3 in
+`contracts/lib/usage-cost` (ADR 0023). Only the Core selects authoritative prices and
+writes ledger rows. A desktop projection must never reconstruct a billed amount.
+
 For one row with rule R (L04 §2.5, `priceRuleAt(model, started_at)`):
 
 1. `prompt = input + cache_read + cache_write_5m + cache_write_1h`.

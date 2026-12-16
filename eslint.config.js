@@ -267,6 +267,7 @@ const CONTRACT_VALUE_IMPORTS = [
   'shortcuts',
   'lib/fuzzy',
   'lib/form-answer',
+  'lib/usage-cost',
   'security/credential-check',
   'security/ip',
   'security/media-host',

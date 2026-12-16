@@ -41,6 +41,7 @@ const VALUE_IMPORTS = [
   'legacy-settings',
   'shortcuts',
   'lib/fuzzy',
+  'lib/usage-cost',
   'security/deep-link',
 ];
 
