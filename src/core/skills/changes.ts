@@ -193,9 +193,18 @@ export function changes(ctx: Context): Changes {
     move({ id, placement: target }, { principal }) {
       return command(ctx, (tx) => {
         const row = current(id);
+        if (row.agentId === (target.scope === 'agent' ? target.agentId : null))
+          return view(ctx, row);
         checkName(ctx, row.name, target, id);
         relocate(ctx, tx, row, target);
-        const next = read(ctx, id);
+        const relocated = read(ctx, id);
+        const next = append(
+          ctx,
+          tx,
+          relocated,
+          { ...relocated, author: 'user', runId: null, note: null },
+          principal,
+        );
         event(ctx, tx, principal, 'skill.moved', next);
         return view(ctx, next);
       });

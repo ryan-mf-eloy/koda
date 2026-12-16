@@ -36,11 +36,23 @@ describe('L01 context data boundary', () => {
     expect(ContextSnapshotSchema.safeParse({ ...queued, compacting: 1 }).success).toBe(false);
   });
 
+  it.each(['skills.get', 'skills.file'] as const)(
+    'L12 AC 18: %s binds draft reads to local approval changes',
+    (path) => {
+      const { accessFor, topics } = contextDataMeta[path];
+      const review = { approvalId: 'apr_01JM0CK0000000000000000001' };
+      expect(accessFor(review, undefined, 'local-desktop')).toBe('local-only');
+      expect(topics(review)).toContain('guardrails');
+      expect(accessFor({ version: 1 }, undefined, 'local-desktop')).toBe('remote-allowed');
+      expect(topics({ version: 1 })).not.toContain('guardrails');
+    },
+  );
+
   it('distinguishes local-only, input-sensitive and ordinary calls', () => {
     const rows = Object.values(contextDataMeta).map(resolveMeta);
     expect(rows.filter((m) => m.kind === 'query')).toHaveLength(28);
     expect(rows.filter((m) => m.access === 'local-only')).toHaveLength(28);
-    expect(rows.filter((m) => m.accessFor !== null)).toHaveLength(4);
+    expect(rows.filter((m) => m.accessFor !== null)).toHaveLength(6);
     const tag = contextDataMeta['knowledge.addRepo'].accessFor;
     expect(tag({ source: { grant: '0'.repeat(22) } }, undefined, 'local-desktop')).toBe(
       'local-only',

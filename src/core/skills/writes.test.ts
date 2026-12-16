@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { idSchema } from '@koda/contracts/schemas/ids';
 import { migratedTestDb, seedToolRun } from '../db/testing';
 import { createLibrary, type Library } from './library';
 import { read } from './records';
@@ -28,15 +29,18 @@ function request(name: string, overrides: Partial<SkillWrite> = {}): SkillWrite 
     ...overrides,
   };
 }
+function pendingApproval(id: string) {
+  const value = t.db.conn
+    .prepare(
+      "select id from approvals where kind='skill.write' and state='pending' and subject_ref=?",
+    )
+    .pluck()
+    .get(id);
+  return idSchema('apr').parse(value);
+}
 function decide(skillId: string, answer: 'allow-once' | 'deny' | 'expired' = 'allow-once') {
   t.db.write((tx) => {
-    const id = tx.conn
-      .prepare(
-        "select id from approvals where kind='skill.write' and state='pending' and subject_ref=?",
-      )
-      .pluck()
-      .get(skillId);
-    if (typeof id !== 'string') throw new Error('Missing approval');
+    const id = pendingApproval(skillId);
     if (answer === 'expired')
       tx.conn.prepare("update approvals set state='expired' where id=?").run(id);
     else
@@ -216,6 +220,41 @@ it('L12 AC 20: replays the original host call once, retains source provenance an
   expect(stricter.status).toBe('pending_approval');
 });
 
+it('rechecks the review grant when bytes return after denial', async () => {
+  const { id } = (await lib.service.create({ form: form('pending-read', run.agentId) }, local))
+    .value;
+  await writes.write(
+    request('pending-read', {
+      op: 'revise_skill',
+      tainted: true,
+      input: {
+        name: 'pending-read',
+        note: 'Review file',
+        files: [{ path: 'a.txt', text: 'draft' }],
+      },
+    }),
+  );
+  const key = { id, approvalId: pendingApproval(id), path: 'a.txt' };
+  const reading = lib.service.file(key, local);
+  decide(id, 'deny');
+  await expect(reading).rejects.toMatchObject({ code: 'skill.not_found' });
+});
+
+it('closes local preview access at expiry before the sweeper runs', async () => {
+  const id = String((await writes.write(request('expire', { tainted: true }))).skill_id);
+  const key = { id, approvalId: pendingApproval(id) };
+  expect((await lib.service.get(key, local)).version).toBe(1);
+  t.db.write((tx) =>
+    tx.conn
+      .prepare('update approvals set expires_at=? where id=?')
+      .run(t.clock.now() + 100, key.approvalId),
+  );
+  t.clock.advance(100);
+  await expect(Promise.resolve().then(() => lib.service.get(key, local))).rejects.toMatchObject({
+    code: 'skill.not_found',
+  });
+});
+
 it('drops expired proposals, protects a concurrent edit and releases only pending file references', async () => {
   const draft = request('discard', { tainted: true });
   const pending = await writes.write(draft);
@@ -228,6 +267,11 @@ it('drops expired proposals, protects a concurrent edit and releases only pendin
     input: { name: 'live', note: 'New file', files: [{ path: 'a.txt', text: 'do not keep' }] },
   });
   await writes.write(revision);
+  const proposal = { id, approvalId: pendingApproval(id) };
+  expect((await lib.service.get(proposal, local)).version).toBe(2);
+  await expect(lib.service.file({ ...proposal, path: 'a.txt' }, device)).rejects.toMatchObject({
+    code: 'skill.not_found',
+  });
   expect(
     t.db.conn
       .prepare("select count(*) from blob_refs where owner_id glob 'pending:*'")
@@ -238,6 +282,9 @@ it('drops expired proposals, protects a concurrent edit and releases only pendin
     { id, baseVersion: 1, form: { ...form('live', run.agentId), instructions: 'User choice' } },
     local,
   );
+  await expect(lib.service.file({ ...proposal, path: 'a.txt' }, local)).rejects.toMatchObject({
+    code: 'skill.not_found',
+  });
   decide(id);
   expect(read(lib.ctx, id)).toMatchObject({ version: 2, instructions: 'User choice', files: [] });
   expect(
@@ -271,11 +318,7 @@ it('rejects invalid paths and non-text data before creating any durable records'
 it('keeps edited proposals local and gives each version a new card, invalidating stale answers', async () => {
   const result = await writes.write(request('review', { tainted: true }));
   const id = String(result.skill_id);
-  const current = () =>
-    t.db.conn
-      .prepare("select id from approvals where state='pending' and subject_ref=?")
-      .pluck()
-      .get(id);
+  const current = () => pendingApproval(id);
   const first = String(current());
   expect(await lib.service.get({ id }, local)).toMatchObject({ version: 1 });
   await expect(Promise.resolve().then(() => lib.service.get({ id }, device))).rejects.toMatchObject(

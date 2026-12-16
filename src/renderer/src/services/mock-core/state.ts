@@ -145,6 +145,7 @@ export class MockState {
 
   /** Derives `modelStatus` from the providers tables on read, as the Core does (L10 §6). */
   withModelStatus(agent: Agent): Agent {
+    agent.disabledSkills = this.skills.disabledNames(agent.id);
     agent.modelStatus = modelStatusOf(this.providers, agent.providerId, agent.modelId);
     return agent;
   }
@@ -152,6 +153,8 @@ export class MockState {
   /** Writes a new revision of the agent and records `(agents, id)`; returns the changeSeq. */
   putAgent(next: Agent): number {
     const index = this.agents.findIndex((candidate) => candidate.id === next.id);
+    if (index < 0 && next.disabledSkills.length)
+      this.skills.setDisabled(next.id, next.disabledSkills);
     const stamped = { ...next, rev: next.rev + (index >= 0 ? 1 : 0), updatedAt: this.kernel.iso() };
     if (index >= 0) this.agents[index] = stamped;
     else this.agents.push(stamped);

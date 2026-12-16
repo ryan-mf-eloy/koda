@@ -89,3 +89,89 @@ it('L13 §5.2: reads only the granted repository commit through the Core process
   expect(text).toContain('Arcturus');
   expect(text).not.toContain('uncommitted');
 });
+
+it('L13 §5.2: only the selecting window can index a folder and its citation survives restart', async () => {
+  const t = await desktop();
+  const { agent } = await t.chat();
+  const path = join(t.home, 'reading');
+  await mkdir(path);
+  const text = 'Bilingual study of the Southern Cross.';
+  await writeFile(join(path, 'atlas.md'), text);
+  const input = { agentId: agent.id, grant: await t.grant(path, 'directory') };
+  const invalid = { code: 'path.grant_invalid' };
+  await expect(t.other.knowledge.addFolder(input)).rejects.toMatchObject(invalid);
+  const {
+    value: { id },
+  } = await t.client.knowledge.addFolder(input);
+  await expect(t.client.knowledge.addFolder(input)).rejects.toMatchObject(invalid);
+  await expect
+    .poll(async () => {
+      t.clock.advance(0);
+      return (await t.client.knowledge.get({ id })).status;
+    }, POLL)
+    .toBe('indexed');
+  const chunk = Number(
+    t.db.prepare('SELECT id FROM knowledge_chunks WHERE item_id=?').pluck().get(id),
+  );
+  expect(chunk).toBeGreaterThan(0);
+  const read = () => t.client.knowledge.chunk({ itemId: id, chunk });
+  expect((await read()).text).toContain(text);
+  await t.restart();
+  expect((await read()).text).toContain(text);
+});
+it('L12 AC 14: the desktop round-trips a real skill archive and binds its review to one window', async () => {
+  const t = await desktop();
+  const { agent } = await t.chat();
+  const form = {
+    scope: 'global' as const,
+    name: 'review-atlas',
+    title: 'Review atlas',
+    description: 'Verify map references.',
+    instructions: 'Compare the atlas with the source.',
+    files: [],
+    tools: [],
+  };
+  const {
+    value: { id },
+  } = await t.client.skills.create({ form });
+  t.dialogs.save = join(t.home, 'review.zip');
+  const {
+    value: { path },
+  } = await t.client.skills.export({ ids: [id] });
+  expect(path).toBe(t.dialogs.save);
+  const grant = await t.grant(path);
+  const invalid = { code: 'path.grant_invalid' };
+  await expect(t.other.skills.importStage({ grant })).rejects.toMatchObject(invalid);
+  const {
+    value: { importId, skills },
+  } = await t.client.skills.importStage({ grant });
+  expect(skills).toMatchObject([{ name: form.name }]);
+  await expect(t.client.skills.importStage({ grant })).rejects.toMatchObject(invalid);
+  const pick = {
+    name: form.name,
+    placement: { scope: 'agent' as const, agentId: agent.id },
+    rename: 'review-sky',
+    trustScripts: false,
+  };
+  const command = { importId, picks: [pick] };
+  const expired = { code: 'import.expired' };
+  await expect(t.other.skills.importCommit(command)).rejects.toMatchObject(expired);
+  const {
+    value: [copy],
+  } = await t.client.skills.importCommit(command);
+  expect(copy).toMatchObject({
+    ...pick.placement,
+    name: pick.rename,
+    scriptsTrusted: false,
+    source: 'imported',
+  });
+  await expect(t.client.skills.importCommit(command)).rejects.toMatchObject(expired);
+  await t.restart();
+  expect(await t.client.skills.get({ id: copy!.id })).toMatchObject({
+    instructions: form.instructions,
+    scriptsTrusted: false,
+    source: 'imported',
+    name: pick.rename,
+  });
+  expect(await t.client.skills.get({ id })).toMatchObject({ name: form.name, scope: 'global' });
+});

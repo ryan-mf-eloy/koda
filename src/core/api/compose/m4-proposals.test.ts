@@ -159,7 +159,10 @@ describe(
       const t = await desktop();
       const { agentId, conversationId, memory, skill, id, skillId } = await pending(t);
       await t.restart();
-      const input = { approvalId: memory.id, answer: 'allow-once' as const };
+      const queued = await t.client.memory.list({ agentId, scope: 'agent', status: 'pending' });
+      const approvalId = queued.items.find((note) => note.id === id)?.provenance?.approvalId;
+      expect(approvalId).toBe(memory.id);
+      const input = { approvalId: approvalId!, answer: 'allow-once' as const };
       await t.client.approvals.answer(input);
       await t.client.approvals.answer(input);
       expect(await available(t, agentId)).toEqual({ notes: [subject.title], skills: [] });
@@ -214,3 +217,66 @@ describe(
     });
   },
 );
+
+it('L12 AC 18: review a pending revision after restart without publishing the draft or trusting its files', async () => {
+  const t = await desktop();
+  const { conversationId } = await t.chat();
+  const {
+    value: { id },
+  } = await t.client.skills.create({ form: { ...guide, scope: 'global', tools: [], files: [] } });
+  const path = 'references/list.txt';
+  const instructions = 'Require the new manifest for every sample.';
+  const text = 'Record both latitude and longitude.';
+  await ask(t, conversationId, [
+    turn([
+      call('revise_skill', {
+        name: guide.name,
+        instructions,
+        note: 'Require manifest',
+        files: [{ path, text }],
+      }),
+    ]),
+    { when: { toolResultFor: 'revise_skill' }, ...done },
+  ]);
+  const approval = (await t.client.approvals.list({ state: 'pending' })).items.find(
+    (a) => a.skillId === id,
+  );
+  if (!approval) throw new Error('missing skill revision approval');
+  const key = { id, approvalId: approval.id };
+  await t.restart();
+  expect((await t.client.skills.get({ id })).instructions).toBe(guide.instructions);
+  expect(await t.client.skills.get(key)).toMatchObject({
+    version: 2,
+    instructions,
+    files: [{ name: path }],
+    scriptsTrusted: false,
+  });
+  expect(await t.client.skills.file({ ...key, path })).toEqual({ text });
+  await expect(t.client.skills.file({ id, path })).rejects.toMatchObject({
+    code: 'skill.file_not_found',
+  });
+  await t.client.approvals.answer({ approvalId: approval.id, answer: 'deny' });
+  await expect(t.client.skills.get(key)).rejects.toMatchObject({ code: 'skill.not_found' });
+  await expect(t.client.skills.file({ ...key, path })).rejects.toMatchObject({
+    code: 'skill.not_found',
+  });
+  expect((await t.client.skills.get({ id })).instructions).toBe(guide.instructions);
+});
+
+it('L12 §4: narrowing a library skill protects it from another open editor', async () => {
+  const t = await desktop();
+  const { agent } = await t.chat();
+  const form = { ...guide, scope: 'global' as const, tools: [], files: [] };
+  const {
+    value: { id, version },
+  } = await t.client.skills.create({ form });
+  await t.other.skills.move({ id, placement: { scope: 'agent', agentId: agent.id } });
+  await expect(
+    t.client.skills.update({ id, baseVersion: version, form: { ...form, title: 'Old edit' } }),
+  ).rejects.toMatchObject({ code: 'db.conflict' });
+  expect(await t.other.skills.get({ id })).toMatchObject({
+    scope: 'agent',
+    agentId: agent.id,
+    title: guide.title,
+  });
+});

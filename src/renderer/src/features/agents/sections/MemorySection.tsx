@@ -20,6 +20,7 @@ import { Mascot } from '@/design-system/mascots';
 import { memoryKinds, type MemoryFilter } from '../lib/memory';
 import { useDraft } from '../store/draft-context';
 import { MemoryDialog } from './MemoryDialog';
+import { PendingMemoryRow } from './PendingMemoryRow';
 import { MemoryRow } from './MemoryRow';
 import { SectionFrame } from './SectionFrame';
 
@@ -61,8 +62,6 @@ export function MemorySection() {
   const counts = count.data;
   const page = useMemoryPage(agentId, scope, filter);
   const entries = page.items;
-  const review = (id: string, action: 'accept' | 'reject') =>
-    void runCommand('memory.reviewImported', { ids: [id], action }).catch(() => undefined);
   return (
     <SectionFrame
       section="memory"
@@ -171,16 +170,7 @@ export function MemorySection() {
             <ul className="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface">
               {entries.map((entry) =>
                 scope === 'pending' ? (
-                  <li key={entry.id} className="p-3">
-                    <strong>{entry.title}</strong>
-                    <p className="whitespace-pre-wrap">{entry.content}</p>
-                    <Button size="sm" onClick={() => review(entry.id, 'accept')}>
-                      {t('recall.accept')}
-                    </Button>
-                    <Button size="sm" onClick={() => review(entry.id, 'reject')}>
-                      {t('recall.reject')}
-                    </Button>
-                  </li>
+                  <PendingMemoryRow key={entry.id} entry={entry} refresh={page.refetch} />
                 ) : (
                   <MemoryRow
                     key={entry.id}

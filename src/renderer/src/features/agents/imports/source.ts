@@ -1,5 +1,6 @@
 import type { ReviewSkill, SkillDetail } from './types';
-import { getDataLayer, parseBlobRef, readBlob, readQuery } from '@/services';
+import { type InputOf, getDataLayer, parseBlobRef, readBlob, readQuery } from '@/services';
+type ApprovalId = NonNullable<InputOf<'skills.file'>['approvalId']>;
 type ReviewFile = ReviewSkill['files'][number];
 async function reviewFile(file: ReviewFile, signal: AbortSignal) {
   if (!file.textBlobId) return file;
@@ -11,9 +12,14 @@ async function savedFile(
   skill: SkillDetail,
   file: SkillDetail['files'][number],
   signal: AbortSignal,
+  approvalId?: ApprovalId,
 ): Promise<ReviewFile> {
   const { id, version } = skill;
-  const result = await readQuery('skills.file', { id, path: file.name, version });
+  const result = await readQuery('skills.file', {
+    id,
+    path: file.name,
+    ...(approvalId ? { approvalId } : { version }),
+  });
   const bytes =
     'text' in result
       ? new TextEncoder().encode(result.text)
@@ -36,10 +42,17 @@ async function savedFile(
   }
 }
 
-export async function reviewFiles(skill: ReviewSkill | SkillDetail, signal: AbortSignal) {
+export async function reviewFiles(
+  skill: ReviewSkill | SkillDetail,
+  signal: AbortSignal,
+  approvalId?: ApprovalId,
+) {
   const files: ReviewFile[] = [];
   if ('id' in skill) {
-    for (const file of skill.files) files.push(await savedFile(skill, file, signal));
+    for (const file of skill.files) {
+      signal.throwIfAborted();
+      files.push(await savedFile(skill, file, signal, approvalId));
+    }
   } else {
     for (const file of skill.files) files.push(await reviewFile(file, signal));
   }

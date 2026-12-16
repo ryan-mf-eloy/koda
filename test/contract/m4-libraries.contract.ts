@@ -147,6 +147,60 @@ for (const leg of LEGS) {
       ).rejects.toMatchObject({ code: 'knowledge.repo_scheme' });
       expect(await k.list({ agentId })).toEqual([]);
     }, 30000);
+    const guide = () => ({
+      scope: 'global' as const,
+      name: 'team-notes',
+      title: 'Team notes',
+      description: 'Write a short plan.',
+      instructions: 'Draft the plan.',
+      files: [],
+      tools: [],
+    });
+    it('L12 §4: a stale editor cannot widen a skill after a move and reconnect', async () => {
+      const b = await leg.factory('team');
+      onTestFinished(() => b.close());
+      const agent = await drivenAgent(b.client);
+      const {
+        value: { id, version },
+      } = await b.client.skills.create({ form: guide() });
+      await b.client.skills.move({ id, placement: { scope: 'agent', agentId: agent.id } });
+      const { skills } = await b.reconnect!();
+      await expect(
+        skills.update({
+          id,
+          baseVersion: version,
+          form: { ...guide(), instructions: 'Outdated edit.' },
+        }),
+      ).rejects.toMatchObject({ code: 'db.conflict' });
+      expect(await skills.get({ id })).toMatchObject({
+        scope: 'agent',
+        agentId: agent.id,
+        version: version + 1,
+        instructions: guide().instructions,
+      });
+    }, 30000);
+    it('L12 AC 12: an opt-out follows a rename and ends when leaving the library', async () => {
+      const { client, agentId } = await team();
+      const { skills } = client;
+      const {
+        value: { id, version },
+      } = await skills.create({ form: guide() });
+      const { value: dm } = await client.conversations.create({ kind: 'dm', agentIds: [agentId] });
+      const enabled = async () => {
+        const commands = await client.chat.slashCommands({ conversationId: dm.id });
+        const effective = await skills.effective({ agentId });
+        return [commands.some((c) => c.id === id), effective.some((e) => e.skill.id === id)];
+      };
+      await skills.setEnabled({ agentId, skillId: id, enabled: false });
+      const name = 'shared-notes';
+      await skills.update({ id, baseVersion: version, form: { ...guide(), name } });
+      expect(await enabled()).toEqual([false, false]);
+      expect((await client.agents.get({ id: agentId })).disabledSkills).toContain(name);
+      await skills.move({ id, placement: { scope: 'agent', agentId } });
+      await skills.move({ id, placement: { scope: 'global' } });
+      expect(await enabled()).toEqual([true, true]);
+      expect((await client.agents.get({ id: agentId })).disabledSkills).not.toContain(name);
+    }, 30000);
     it('L12 rejects stale edits and restores a version with its original attachment', async () => {
       const { client, agentId } = await team();
       const s = client.skills;
@@ -165,6 +219,11 @@ for (const leg of LEGS) {
         value: { id, version },
       } = await s.create({ form: { ...form, files: [...form.files], tools: [] }, files: [ref] });
       expect((await s.list({ scope: 'global' })).items.map((x) => x.id)).toContain(id);
+      const approvalId = 'apr_01JM0CK0000000000000000099';
+      await expect(s.get({ id, approvalId })).rejects.toMatchObject({ code: 'skill.not_found' });
+      await expect(s.file({ id, path: ref.name, approvalId })).rejects.toMatchObject({
+        code: 'skill.not_found',
+      });
       const edit = {
         id,
         baseVersion: version,

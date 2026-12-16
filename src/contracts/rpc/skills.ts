@@ -17,6 +17,11 @@ const agentId = idSchema('agt');
 const files = z.array(UploadRefSchema).max(50).optional();
 const path = z.string().min(1).max(4096);
 const version = z.int().positive();
+const selection = { id, version: version.optional(), approvalId: idSchema('apr').optional() };
+function oneSource(input: z.infer<typeof selected>) {
+  return input.version === undefined || input.approvalId === undefined;
+}
+const selected = z.strictObject(selection);
 const saved = commandResult(SkillSchema);
 const single = commandInput({ id });
 export const skillsContract = {
@@ -31,9 +36,9 @@ export const skillsContract = {
       }),
     )
     .output(page(SkillSchema)),
-  get: oc.input(z.strictObject({ id, version: version.optional() })).output(SkillDetailSchema),
+  get: oc.input(selected.refine(oneSource)).output(SkillDetailSchema),
   file: oc
-    .input(z.strictObject({ id, path, version: version.optional() }))
+    .input(selected.extend({ path }).refine(oneSource))
     .output(
       z.union([
         z.strictObject({ text: z.string().max(262144) }),

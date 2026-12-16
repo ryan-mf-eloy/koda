@@ -44,7 +44,7 @@ function saveForm(state: MockState, input: InputOf<'skills.create'>, prior?: Gui
 function enabled(state: MockState, skill: Skill, agentId: string) {
   return skill.agentId
     ? agentId === skill.agentId
-    : !state.agent(agentId).disabledSkills.includes(skill.name);
+    : !state.skills.record(skill.id).disabledBy.has(agentId);
 }
 export function skillCommands(state: MockState, agentId: NonNullable<Skill['agentId']>) {
   const order = (skill: Skill) => (skill.agentId ? 0 : skill.source === 'built-in' ? 2 : 1);
@@ -66,10 +66,10 @@ export function skillCommands(state: MockState, agentId: NonNullable<Skill['agen
 function setEnabled(state: MockState, skill: Skill, agentId: string, on: boolean) {
   if (skill.agentId) fail('skill.not_library');
   const agent = state.agent(agentId);
-  const disabled = new Set(agent.disabledSkills);
-  if (on) disabled.delete(skill.name);
-  else disabled.add(skill.name);
-  state.putAgent({ ...agent, disabledSkills: [...disabled] });
+  const disabled = state.skills.record(skill.id).disabledBy;
+  if (on) disabled.delete(agentId);
+  else disabled.add(agentId);
+  state.kernel.change('agents', agent.id, 'invalidate');
   return notifySkills(state, skill);
 }
 function copy(
@@ -117,7 +117,8 @@ function list(state: MockState, input: InputOf<'skills.list'>) {
 }
 export const skillHandlers = {
   'skills.list': (input, { state }) => list(state, input),
-  'skills.get': ({ id, version }, { state }) => {
+  'skills.get': ({ id, version, approvalId }, { state }) => {
+    if (approvalId) fail('skill.not_found');
     const { skill } = state.skills.get(id, version);
     const { versions, latest } = state.skills.record(id);
     return {
@@ -127,7 +128,8 @@ export const skillHandlers = {
       required: required(state, skill),
     };
   },
-  'skills.file': ({ id, path, version }, { state }) => {
+  'skills.file': ({ id, path, version, approvalId }, { state }) => {
+    if (approvalId) fail('skill.not_found');
     const file = state.skills.get(id, version).assets.find((f) => f.name === path);
     if (!file) fail('skill.file_not_found');
     const text = file.bytes.length <= 262144 ? textOf(file) : undefined;
@@ -196,8 +198,12 @@ export const skillHandlers = {
     const source = state.skills.editable(id);
     const { skill } = relocate(state, source, placement);
     if (source.skill.agentId) kernel.change('agents', source.skill.agentId, 'invalidate');
-    source.skill = skill;
-    return result(view(state, skill), notifySkills(state, skill));
+    if (skill.agentId === source.skill.agentId)
+      return result(view(state, source.skill), kernel.head);
+    return saved(state, {
+      skill: { ...skill, version: source.skill.version + 1 },
+      assets: source.assets,
+    });
   },
   'skills.setEnabled': ({ agentId, skillId, enabled: on }, { state }) =>
     result({ ok: true as const }, setEnabled(state, state.skills.get(skillId).skill, agentId, on)),

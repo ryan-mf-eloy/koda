@@ -1,5 +1,6 @@
 {
   "transfer": {
+    "reviewDesktop": "Open Koda on the desktop to review the proposed skill.",
     "script": "Script",
     "sanitized": "Sensitive content removed. Scripts remain disabled.",
     "trust": "I reviewed all source files and trust their scripts",

@@ -225,6 +225,20 @@ terminal state and keep the suite's existing test deadline as the hang guard (R4
 
 ### 5.4 Contract tests: mock Core versus real Core
 
+A typed host refusal covers the headless boundary, but cannot demonstrate a successful
+file selection. The composed desktop suite drives `knowledge.addFolder`, `skills.export`,
+`skills.importStage` and `skills.importCommit` through the router, with native picker
+responses supplied by the test host. Verify a second window cannot consume a grant or
+review, a successful owner consumes it exactly once, and the selected content survives
+restart (R496, `m4-library.test.ts`).
+
+The output lifecycle case follows a single `write_file` result through the viewer,
+search, rename, delete, restore and reboot (R498, `m4-output-lifecycle.test.ts`).
+Check the scoped change in a second window between successive command receipts.
+Distinguish the live file from the retained versions on recount. The desktop host
+moves only the selected test file within its temporary home. This covers the
+bridge request and Core behavior, leaving the actual OS trash to the platform check.
+
 - One suite (`test/contract/*.contract.ts`) receives a `transport` factory and runs against
   (a) the in-memory mock Core used by the web build (L30 §5.2), wrapped in
   `test/contract/validating-client.ts`, which parses every input and output with the real Zod

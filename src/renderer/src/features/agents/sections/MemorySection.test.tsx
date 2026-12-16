@@ -1,9 +1,9 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, it, expect } from 'vitest';
+import { fireEvent, render, screen, within, waitFor } from '@testing-library/react';
+import { afterEach, it, expect, vi } from 'vitest';
 import { MemoryRouter } from 'react-router';
 import { loadAgentView, runCommand, readQuery } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
-import { createHarness } from '@/services/data/test-harness';
+import { createHarness, fixtureId } from '@/services/data/test-harness';
 import { TooltipProvider } from '@/design-system/primitives';
 import { initI18n } from '@/shared/i18n';
 import en from '../i18n/en.json';
@@ -26,6 +26,15 @@ it('L11 updates the pinned row from Core without dirtying the agent draft', asyn
     content: 'Prefer rail',
   });
   const store = createDraftStore({ ...agent, memoryEnabled: true });
+  showMemory(store);
+  const row = (await screen.findByText('Travel rule')).closest('li')!;
+  fireEvent.click(within(row).getByRole('button', { name: 'Pin' }));
+  expect(await screen.findByRole('button', { name: 'Unpin' })).toBeVisible();
+  expect(await readQuery('memory.get', { id })).toMatchObject({ pinned: true });
+  expect(store.getState().draft).toEqual(store.getState().original);
+});
+
+function showMemory(store: ReturnType<typeof createDraftStore>) {
   render(
     <MemoryRouter>
       <TooltipProvider>
@@ -35,9 +44,83 @@ it('L11 updates the pinned row from Core without dirtying the agent draft', asyn
       </TooltipProvider>
     </MemoryRouter>,
   );
-  const row = (await screen.findByText('Travel rule')).closest('li')!;
-  fireEvent.click(within(row).getByRole('button', { name: 'Pin' }));
-  expect(await screen.findByRole('button', { name: 'Unpin' })).toBeVisible();
-  expect(await readQuery('memory.get', { id })).toMatchObject({ pinned: true });
-  expect(store.getState().draft).toEqual(store.getState().original);
-});
+}
+it.each(['accept', 'reject'] as const)(
+  'L11 §9: %s the exact proposal and independently review a pending import',
+  async (decision) => {
+    const h = createHarness({ target: 'web' });
+    setDataLayerForTests(h.layer);
+    const { state, client } = h.core;
+    const conversationId = fixtureId('cnv', 'dm-nova');
+    const agentId = fixtureId('agt', 'nova');
+    const model = state.providers.models[0]!;
+    state.conversation(conversationId).modelId = model.id;
+    model.profile.runtime = 'native';
+    const owner = state.agent(agentId);
+    owner.memoryEnabled = true;
+    owner.permissions.mode = 'ask';
+    const agent = await loadAgentView('nova');
+    if (!agent) throw new Error('Missing fixture');
+    const title = 'Imported preference';
+    const {
+      value: { id },
+    } = await client.memory.create({
+      scope: 'agent',
+      agentId,
+      kind: 'fact',
+      title,
+      content: 'Imported dates',
+    });
+    state.memories.set(id, {
+      ...state.memories.get(id)!,
+      source: 'import',
+      reviewedAt: null,
+      status: 'pending',
+    });
+    const content = 'Use nautical miles when discussing travel distances.';
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await client.sessions.send({
+        conversationId,
+        text: '/remember  ' + content,
+        delivery: 'queue',
+        uploadIds: [],
+      });
+      await vi.advanceTimersByTimeAsync(20_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    const list = () => client.memory.list({ agentId, scope: 'agent', status: 'pending' });
+    const pending = (await list()).items;
+    const proposal = pending.find((row) => row.content === content)!;
+    const approvalId = proposal.provenance?.approvalId;
+    expect(approvalId).toBeDefined();
+    showMemory(createDraftStore({ ...agent, memoryEnabled: true }));
+    fireEvent.click(await screen.findByRole('tab', { name: /Pending/ }));
+    const click = async (text: string, label: string) => {
+      const element = (await screen.findAllByText(text))[0]!.closest('li')!;
+      fireEvent.click(within(element).getByRole('button', { name: label }));
+    };
+    const accept = decision === 'accept';
+    await click(content, accept ? 'Accept' : 'Reject');
+    await waitFor(() =>
+      expect(h.callsTo('approvals.answer')).toMatchObject([
+        { input: { approvalId, answer: accept ? 'allow-once' : 'deny' } },
+      ]),
+    );
+    await waitFor(() => expect(screen.queryAllByText(content)).toHaveLength(0));
+    expect(h.callsTo('memory.reviewImported')).toHaveLength(0);
+    await click(title, accept ? 'Reject' : 'Accept');
+    await waitFor(() =>
+      expect(h.callsTo('memory.reviewImported')).toMatchObject([
+        { input: { ids: [id], action: accept ? 'reject' : 'accept' } },
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByText(title)).toBeNull());
+    expect((await list()).items).toHaveLength(0);
+    expect(
+      (await client.approvals.list({ state: 'pending', kind: 'memory.write' })).items,
+    ).toHaveLength(0);
+    expect((await client.memory.get({ id: accept ? proposal.id : id })).status).toBe('active');
+  },
+);

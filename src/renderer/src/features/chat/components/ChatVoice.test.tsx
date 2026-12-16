@@ -59,13 +59,19 @@ class SoundContext {
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const transcript = 'Draft from the fake transcriber';
 const spoken = 'Read this message';
-const open = async (available = true, reject = false) => {
+const open = async (available = true, reject = false, audioReady?: Promise<void>) => {
   let refused = reject;
   h = createHarness({
     target: 'web',
     params: 'live=off',
     client: (core) =>
       wrapClient(core.client, (path, call) => {
+        if (path === 'blobs.read' && audioReady)
+          return async (input, options) => {
+            const reply = await call(input, options);
+            await audioReady;
+            return reply;
+          };
         if (path !== 'voice.transcribe') return call;
         return async (input, options) => {
           if (refused) {
@@ -224,15 +230,24 @@ describe('L14 §5.5: dictation and speech', () => {
     expect(track).toHaveBeenCalledTimes(1);
   });
   it('requests speech from the selected message, plays the local blob and follows actual media time', async () => {
-    await open();
+    let release!: () => void;
+    const ready = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await open(true, false, ready);
     const row = await openMessageMenu();
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Read aloud' }));
     await advance(500);
     expect(h.callsTo('voice.speak').at(-1)?.input).toMatchObject({
       messageId: row.getAttribute('data-message-id'),
     });
+    await waitFor(() => expect(h.callsTo('blobs.read')).toHaveLength(1));
+    expect(row.querySelector('audio')).toBeNull();
+    release();
+    await waitFor(() =>
+      expect(row.querySelector('audio')).toHaveAttribute('src', 'blob:local-speech'),
+    );
     const audio = row.querySelector('audio')!;
-    expect(audio).toHaveAttribute('src', 'blob:local-speech');
     expect(
       decodeURIComponent(
         audio.querySelector<HTMLTrackElement>('track[kind="captions"]')?.src ?? '',
