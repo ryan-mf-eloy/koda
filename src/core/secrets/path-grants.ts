@@ -1,5 +1,8 @@
+import { lstatSync, realpathSync, type BigIntStats, type Stats } from 'node:fs';
+import { lstat, realpath } from 'node:fs/promises';
+import type { DropIdentity } from '@koda/contracts/host-bridge';
 import { PathGrantSchema } from '@koda/contracts/schemas/path-grant';
-import { KodaError, type Clock } from '../kernel';
+import { matchesDrop, KodaError, type Clock } from '../kernel';
 import type { RandomBytes } from './crypto';
 import type { PathGrantTarget, PathGrants } from './ports';
 
@@ -16,6 +19,42 @@ const TOKEN_BYTES = 16;
 interface Grant extends PathGrantTarget {
   clientId: string;
   expiresAt: number;
+}
+
+function checkDrop(
+  path: string,
+  real: string,
+  stat: Stats | BigIntStats,
+  identity: DropIdentity,
+): PathGrantTarget {
+  if (real !== path || !stat.ino || !matchesDrop(identity, stat))
+    throw new KodaError('path.grant_invalid');
+  if (stat.isDirectory()) return { path, kind: 'directory', identity };
+  if (stat.isFile() && Number(stat.nlink) === 1) return { path, kind: 'file', identity };
+  throw new KodaError('path.grant_invalid');
+}
+
+export async function inspectDrop(path: string, identity: DropIdentity): Promise<PathGrantTarget> {
+  try {
+    const real = await realpath(path);
+    const stat = 'mtimeNs' in identity ? await lstat(path, { bigint: true }) : await lstat(path);
+    return checkDrop(path, real, stat, identity);
+  } catch {
+    throw new KodaError('path.grant_invalid');
+  }
+}
+
+function consume({ path, kind, identity }: PathGrantTarget): PathGrantTarget {
+  if (!identity) return { path, kind };
+  try {
+    const real = realpathSync.native(path);
+    const stat = 'mtimeNs' in identity ? lstatSync(path, { bigint: true }) : lstatSync(path);
+    const current = checkDrop(path, real, stat, identity);
+    if (current.kind === kind) return current;
+  } catch {
+    // A vanished path must be indistinguishable from a replaced one.
+  }
+  throw new KodaError('path.grant_invalid');
 }
 
 export function createPathGrants(deps: { clock: Clock; random: RandomBytes }): PathGrants & {
@@ -54,8 +93,7 @@ export function createPathGrants(deps: { clock: Clock; random: RandomBytes }): P
       if (!grant || grant.clientId !== clientId) throw invalid();
       grants.delete(token);
       if (grant.expiresAt <= deps.clock.now()) throw invalid();
-      const { path, kind, identity } = grant;
-      return { path, kind, ...(identity ? { identity } : {}) };
+      return consume(grant);
     },
   };
 }

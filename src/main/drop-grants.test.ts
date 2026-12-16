@@ -24,8 +24,8 @@ it('L03 AC 57: sends native file identities and the current window client, never
   const paths = [file, folder];
   const identities = await Promise.all(
     paths.map(async (path) => {
-      const { dev, ino, size, mtimeMs } = await stat(path);
-      return { dev, ino, size, mtimeMs };
+      const { dev, ino, size, mtimeNs } = await stat(path, { bigint: true });
+      return { dev: String(dev), ino: String(ino), size: Number(size), mtimeNs: String(mtimeNs) };
     }),
   );
   await expect(grantDrop(paths, () => first, call)).resolves.toEqual([token, token]);

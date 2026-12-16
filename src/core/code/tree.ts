@@ -5,7 +5,8 @@ import { invalid } from './policy';
 
 const MAX_FILES = 5_000;
 const MAX_BYTES = 1_000_000;
-const BATCH_SIZE = 512;
+const MAX_CANDIDATES = MAX_FILES + 1;
+const MAX_GROUP_BYTES = 512 * 1024;
 const BATCH_BYTES = 8 * MAX_BYTES;
 const RECORD_BYTES = 4096 * 4 + 128;
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -86,6 +87,7 @@ async function sizes(git: Git, group: Entry[], options: Options, tree: Tree) {
 async function load(git: Git, rev: string, options: Options) {
   const tree: Tree = new Map();
   const group: Entry[] = [];
+  let bytes = 0;
   // ls-tree treats a trailing "--" after --end-of-options as a pathspec.
   const chunks = git.stream(['ls-tree', '-r', '-z', '--full-tree', '--end-of-options', rev], {
     inRepo: true,
@@ -96,7 +98,9 @@ async function load(git: Git, rev: string, options: Options) {
       const row = entry(record);
       if (!row || (options.allowed && !(await options.allowed(row.name)))) continue;
       group.push(row);
-      if (group.length < BATCH_SIZE) continue;
+      bytes += Buffer.byteLength(record);
+      if (group.length < MAX_CANDIDATES && bytes + RECORD_BYTES <= MAX_GROUP_BYTES) continue;
+      bytes = 0;
       if (await sizes(git, group, options, tree)) return { tree, truncated: true, overflow: false };
       group.length = 0;
     }
@@ -148,7 +152,7 @@ function* groups(rows: Blob[]) {
   let group: Blob[] = [];
   let bytes = 0;
   for (const row of rows) {
-    if (group.length === BATCH_SIZE || bytes + row.size > BATCH_BYTES) {
+    if (group.length === MAX_FILES || bytes + row.size > BATCH_BYTES) {
       yield group;
       group = [];
       bytes = 0;

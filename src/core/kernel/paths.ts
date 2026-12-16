@@ -1,4 +1,5 @@
-import { chmodSync, mkdirSync } from 'node:fs';
+import { exactDropIdentity, type DropIdentity } from '@koda/contracts/host-bridge';
+import { type BigIntStats, type Stats, chmodSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Data-directory layout (L02 §5.1). Only the entries M0 uses are listed. */
@@ -50,4 +51,30 @@ export function defaultHeadlessDataDir({ platform, home, env }: PlatformDirs): s
     return join(env['LOCALAPPDATA'] ?? join(home, 'AppData', 'Local'), 'koda-core');
   }
   return join(env['XDG_DATA_HOME'] || join(home, '.local', 'share'), 'koda-core');
+}
+
+type FileIdentity = Pick<Stats, 'dev' | 'ino' | 'mtimeMs' | 'size'>;
+export function sameFileIdentity(left: FileIdentity, right: FileIdentity) {
+  return (
+    left.dev === right.dev &&
+    left.ino === right.ino &&
+    left.size === right.size &&
+    left.mtimeMs === right.mtimeMs
+  );
+}
+
+export function matchesDrop(expected: DropIdentity, stat: BigIntStats | Stats) {
+  if ('mtimeNs' in expected) {
+    if (!('mtimeNs' in stat)) return false;
+    const exact = exactDropIdentity(stat);
+    return (
+      expected.ino === exact.ino &&
+      expected.dev === exact.dev &&
+      expected.size === exact.size &&
+      expected.mtimeNs === exact.mtimeNs
+    );
+  }
+  if ('mtimeNs' in stat || !Number.isSafeInteger(stat.ino) || !Number.isSafeInteger(stat.dev))
+    return false;
+  return sameFileIdentity(expected, stat);
 }

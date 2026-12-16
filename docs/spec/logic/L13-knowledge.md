@@ -276,6 +276,12 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      sync. A file that crosses this boundary enters or leaves the indexed set even if its contents
      did not change. Return an explicit removal list for a delta, including an empty list for an
      unchanged selection. Reconcile a full snapshot when the prior revision is unavailable.
+     Batch size queries over at most 5,001 candidates or 512 KiB of path records, whichever
+     comes first. Batch reads over at most 5,000 files and 8 MB of content. Verify the
+     returned object id, length and content hash per file.
+     Pass `-c core.longpaths=true` on each private Git invocation. A SHA-256 pack and
+     its index can exceed 260 characters in a temporary cache on Windows. Do not update
+     any persistent configuration to access them.
      For local repositories, resolve files or packed references inside the grant. Recheck each
      path component before reading and the file identity before and after copying. Use only loose
      objects and pack data with their indexes. Reject external Git directories, hardlinked source

@@ -127,6 +127,15 @@ describe('HostBridge protocol (L01 §3.6)', () => {
     const file = { dev: 12, ino: 8, size: 94, mtimeMs: 10.25 };
     const drop = { paths: ['/a'], clientId: 'c1', identities: [file] };
     expect(accepts(drop)).toBe(true);
+    const exact = {
+      dev: '1234',
+      ino: '18446744073709551613',
+      size: 5,
+      mtimeNs: '1780010023999112123',
+    };
+    expect(accepts({ ...drop, identities: [exact] })).toBe(true);
+    expect(accepts({ ...drop, identities: [{ ...exact, ino: '1.99' }] })).toBe(false);
+    expect(accepts({ ...drop, identities: [{ ...file, ino: 2 ** 54 }] })).toBe(false);
     expect(accepts({ ...drop, identities: [file, file] })).toBe(false);
     expect(accepts({ ...drop, identities: [{ ...file, size: -1 }] })).toBe(false);
     expect(parseBridgeResult('main-to-core', 'paths.grant', { tokens: ['/a'] }).success).toBe(

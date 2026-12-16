@@ -1,3 +1,4 @@
+import type { DropIdentity } from '@koda/contracts/host-bridge';
 import type { Stats } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import type { Db, ChangeFeed } from '../db';
@@ -5,7 +6,7 @@ import type { Clock, IdGenerator } from '../kernel';
 import type { AgentQuota, ArchiveLimits, Blobs, PathGrants } from '../storage';
 import type { MediaWorker } from './media';
 
-export type FileIdentity = Pick<Stats, 'dev' | 'ino' | 'mtimeMs' | 'size'>;
+export type FileIdentity = DropIdentity;
 export interface UploadFiles {
   dataDir: string;
   withUploadDir<T>(path: string, fn: (ref: string) => Promise<T>): Promise<T>;
