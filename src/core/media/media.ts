@@ -1,5 +1,5 @@
-import { domainToASCII } from 'node:url';
-import { withinMediaPrefix } from '../provider-net';
+import type { MediaHost } from '@koda/contracts/rpc/media';
+import { normaliseHost, withinPrefix } from '@koda/contracts/security/media-host';
 import type { WriteTx } from '../db';
 import { KodaError, isKodaError } from '../kernel';
 import { createImageCache } from './image-cache';
@@ -16,16 +16,9 @@ import { createAllowOnceTokens, remoteUrl } from './tokens';
  * `render_block`), so only a click — a token — loads them.
  */
 
-/** Lowercase ASCII (punycode) host, or null when it is not a host name. */
-export function normaliseHost(raw: string): string | null {
-  const trimmed = raw.trim().replace(/\.$/, '');
-  if (trimmed === '' || /[/:@?#\s]/.test(trimmed)) return null;
-  const ascii = domainToASCII(trimmed.toLowerCase());
-  if (ascii === '' || !/^[a-z0-9.-]+$/.test(ascii) || ascii.split('.').some((l) => l === '')) {
-    return null;
-  }
-  return ascii;
-}
+export { normaliseHost };
+
+type Change = (tx: WriteTx, host: string, changed: boolean) => number;
 
 export function createMedia(deps: MediaDeps) {
   const tokens = createAllowOnceTokens(deps);
@@ -40,9 +33,7 @@ export function createMedia(deps: MediaDeps) {
     const row = rowOf.get(url.hostname.toLowerCase()) as
       { source: string; path_prefix: string | null } | undefined;
     if (!row) return null;
-    return row.path_prefix === null || withinMediaPrefix(url.pathname, row.path_prefix)
-      ? row
-      : null;
+    return row.path_prefix === null || withinPrefix(url.pathname, row.path_prefix) ? row : null;
   }
 
   async function fetchImage(input: {
@@ -89,27 +80,35 @@ export function createMedia(deps: MediaDeps) {
     }
   }
 
+  const grants = deps.db.conn.prepare(
+    'select host, source, path_prefix as pathPrefix from media_allowlist order by host',
+  );
+  const grant = deps.db.conn.prepare(
+    `insert into media_allowlist (host, source, path_prefix, added_at) values (?, 'user', null, ?)
+      on conflict (host) do update set source = 'user', path_prefix = null, added_at = excluded.added_at
+      where source <> 'user'`,
+  );
+  const revoke = deps.db.conn.prepare('delete from media_allowlist where host = ?');
+
+  function changeHost(raw: string, action: 'add' | 'remove', feed: Change) {
+    const host = normaliseHost(raw);
+    if (!host) throw new KodaError('rpc.invalid_input', { detail: 'host' });
+    const changeSeq = deps.db.write((tx) => {
+      const result = action === 'add' ? grant.run(host, deps.clock.now()) : revoke.run(host);
+      return feed(tx, host, result.changes > 0);
+    });
+    return { value: { ok: true as const }, changeSeq };
+  }
+
   return {
     /** `media.allowOnce` (local-only): a token for that one URL, valid 10 min. */
     allowOnce(input: { url: string }): { token: string } {
       remoteUrl(input.url);
       return { token: tokens.issue(input.url) };
     },
-    /** `media.addHost` (local-only): a host-wide `user` row (a `default` row becomes one). */
-    addHost(input: { host: string }, feed: (tx: WriteTx) => number) {
-      const host = normaliseHost(input.host);
-      if (!host) throw new KodaError('rpc.invalid_input', { detail: 'host' });
-      const changeSeq = deps.db.write((tx) => {
-        tx.conn
-          .prepare(
-            `insert into media_allowlist (host, source, path_prefix, added_at) values (?, 'user', null, ?)
-             on conflict (host) do update set source = 'user', path_prefix = null`,
-          )
-          .run(host, deps.clock.now());
-        return feed(tx);
-      });
-      return { value: { ok: true as const }, changeSeq };
-    },
+    listHosts: () => ({ items: grants.all() as MediaHost[] }),
+    addHost: (input: { host: string }, feed: Change) => changeHost(input.host, 'add', feed),
+    removeHost: (input: { host: string }, feed: Change) => changeHost(input.host, 'remove', feed),
     fetchImage,
   };
 }

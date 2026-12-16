@@ -47,6 +47,26 @@ for (const leg of LEGS) {
       );
     });
 
+    it('media.listHosts distinguishes prefixes from host grants and media.removeHost revokes both', async () => {
+      const api = client().media;
+      const host = 'secure.gravatar.com';
+      const listed = await api.listHosts({});
+      expect(listed.items).toContainEqual({ host, source: 'default', pathPrefix: '/avatar/' });
+      const removed = await api.removeHost({ host });
+      expect(removed.value.ok).toBe(true);
+      expect((await api.listHosts({})).items.map((row) => row.host)).not.toContain(host);
+      const added = await api.addHost({ host: 'SECURE.Gravatar.COM.' });
+      expect(added.changeSeq).toBeGreaterThan(removed.changeSeq);
+      expect((await api.listHosts({})).items).toContainEqual({
+        host,
+        source: 'user',
+        pathPrefix: null,
+      });
+      await api.removeHost({ host });
+      expect((await api.listHosts({})).items.map((row) => row.host)).not.toContain(host);
+      expect(await codeOf(api.removeHost({ host: 'a/b' }))).toBe('rpc.invalid_input');
+    });
+
     it('media.addHost adds a host and refuses what is not a host name', async () => {
       const added = await client().media.addHost({ host: 'img.example' });
       expect(added.value).toEqual({ ok: true });

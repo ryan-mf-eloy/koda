@@ -1,3 +1,5 @@
+import { allowsImage } from '@koda/contracts/security/media-host';
+import type { MediaHost } from '@koda/contracts/rpc/media';
 import { KodaError, toKodaError } from '@koda/contracts/errors';
 import { commandFeedback } from './data/feedback';
 import { getDataLayer } from './data/runtime';
@@ -27,4 +29,10 @@ export async function allowRemoteImageOnce(url: string): Promise<string> {
     commandFeedback().toast(error.messageRef);
     throw error;
   }
+}
+
+export function hostAllows(url: string, grants: MediaHost[]): boolean {
+  if (!URL.canParse(url)) return false;
+  const parsed = new URL(url);
+  return grants.some((grant) => allowsImage(parsed, grant));
 }

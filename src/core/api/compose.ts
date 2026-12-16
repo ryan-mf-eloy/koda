@@ -407,7 +407,7 @@ function compose(
       recovery: f?.recovery ?? recovery.facade,
       // R125: the host's fake model, else the Core's own scripted player (test builds only).
       fakeModel: f?.fakeModel ?? (fakeHost ? fakeModelFacade(k.feed, fakeHost) : undefined),
-      media: f?.media ?? mediaFacade(k, runner.media),
+      media: f?.media ?? mediaFacade(k, runner.media, redactor),
     },
     activity: runActivity,
     settings,

@@ -65,6 +65,13 @@ URL matched by a `default` row the query string is dropped before the fetch, so 
 a default-image URL never reaches the host. User rows are host-wide, and the "Always load from this
 host" dialog says so (key `media.always_load_host_wide`). The user can remove defaults.
 
+`media.listHosts` returns `{ items: [{ host, source, pathPrefix }] }` in ASCII host order.
+A default has a directory prefix and a user grant covers the whole host. Both local commands
+publish on `vault` in the same transaction and emit the corresponding audit event with
+`{ host }` when the row changes. Removing an absent grant succeeds. Every window derives
+automatic loading from this list and a known clean session. A click belongs to that image
+instance only. The Core checks the current grant before serving even a cached image (R203).
+
 **`secure_forms`**
 
 | Column                   | Type    | Null   | Default     | Notes                                                                                                                                             |

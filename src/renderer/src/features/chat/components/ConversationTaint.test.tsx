@@ -6,7 +6,6 @@ import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, wrapClient, type Harness } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
 import { RemoteImage } from './blocks/media/RemoteImage';
-import { resetRemoteImages } from './blocks/media/remote-images';
 import { useChatStore } from '../store/chat-store';
 import { ConversationTaint, imageTaint } from './ConversationTaint';
 
@@ -38,7 +37,6 @@ function start(sessionTaint: 'clean' | 'exposed' | 'tainted' | undefined) {
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  resetRemoteImages();
 });
 afterEach(() => {
   setDataLayerForTests(undefined);

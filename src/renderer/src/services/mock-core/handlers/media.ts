@@ -1,3 +1,4 @@
+import { normaliseHost } from '@koda/contracts/security/media-host';
 import { fail, optionalKey, result, str } from '../kernel';
 import type { MockHandlers } from './types';
 
@@ -20,18 +21,7 @@ function remote(raw: string): URL {
 }
 
 function host(raw: string): string {
-  const trimmed = raw.trim().replace(/\.$/, '').toLowerCase();
-  if (trimmed === '' || /[/:@?#\s]/.test(trimmed)) fail('rpc.invalid_input', 'host');
-  let ascii: string;
-  try {
-    ascii = new URL(`https://${trimmed}/`).hostname;
-  } catch {
-    fail('rpc.invalid_input', 'host');
-  }
-  if (!/^[a-z0-9.-]+$/.test(ascii) || ascii.split('.').some((l) => l === '')) {
-    fail('rpc.invalid_input', 'host');
-  }
-  return ascii;
+  return normaliseHost(raw) ?? fail('rpc.invalid_input', 'host');
 }
 
 export const mediaHandlers: MockHandlers = {
@@ -40,12 +30,25 @@ export const mediaHandlers: MockHandlers = {
     issued += 1;
     return result({ token: `mock-allow-once-${String(issued).padStart(8, '0')}` }, ctx.kernel.head);
   },
+  'media.listHosts': (_, ctx) => ({
+    items: [...ctx.state.mediaHosts.keys()]
+      .sort()
+      .map((key) => ({ ...ctx.state.mediaHosts.get(key) })),
+  }),
   'media.addHost': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'media.addHost', () => {
       const name = host(str(input, 'host'));
-      return result(
-        { ok: true as const },
-        ctx.kernel.change('settings', `media.allowlist:${name}`),
-      );
+      if (ctx.state.mediaHosts.get(name)?.source === 'user')
+        return result({ ok: true }, ctx.kernel.head);
+      ctx.state.mediaHosts.set(name, { host: name, source: 'user', pathPrefix: null });
+      ctx.state.audit('media.host_added', null, null, { host: name });
+      return result({ ok: true }, ctx.kernel.change('vault', 'media.allowlist', 'invalidate'));
+    }),
+  'media.removeHost': (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), 'media.removeHost', () => {
+      const name = host(str(input, 'host'));
+      if (!ctx.state.mediaHosts.delete(name)) return result({ ok: true }, ctx.kernel.head);
+      ctx.state.audit('media.host_removed', null, null, { host: name });
+      return result({ ok: true }, ctx.kernel.change('vault', 'media.allowlist', 'invalidate'));
     }),
 };

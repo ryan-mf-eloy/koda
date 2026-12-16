@@ -284,6 +284,18 @@ export const EVENT_CATALOGUE = {
     audit: true,
     payload: z.strictObject({ keyId: idSchema('vk'), orphaned: Count }),
   },
+  'media.host_added': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({ host: z.string().min(1).max(253) }),
+  },
+  'media.host_removed': {
+    producer: 'L03 §3.2',
+    stored: true,
+    audit: true,
+    payload: z.strictObject({ host: z.string().min(1).max(253) }),
+  },
   'folder.trusted': {
     producer: 'L03 §3.2',
     stored: true,

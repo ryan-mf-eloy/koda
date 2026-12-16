@@ -7,7 +7,7 @@ import { createHarness, type Harness } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
 import { Markdown } from '../text/Markdown';
 import { ImageTaintContext, RemoteImage } from './RemoteImage';
-import { base64url, proxyUrl, remoteOf, resetRemoteImages } from './remote-images';
+import { base64url, proxyUrl, remoteOf } from './remote-images';
 
 initI18n({}, 'en');
 
@@ -16,7 +16,6 @@ let harness: Harness;
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  resetRemoteImages();
   harness = createHarness({ target: 'web', params: 'live=off' });
   setDataLayerForTests(harness.layer);
 });
@@ -120,6 +119,57 @@ describe('RemoteImage (L03 §5.10)', () => {
     expect(clean.container.querySelector('img')?.getAttribute('src')).toBe(
       `koda-img://proxy/${base64url(other.url)}`,
     );
+  });
+
+  it('N6: sees a grant issued in another window and removes a displayed image on revocation', async () => {
+    await harness.client.media.addHost({ host: remote.host });
+    const { container } = show(
+      <ImageTaintContext value="clean">
+        <RemoteImage remote={remote} alt="Chart" />
+      </ImageTaintContext>,
+    );
+    await settle();
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(proxyUrl(remote.url));
+    await act(async () => {
+      await harness.client.media.removeHost({ host: remote.host });
+    });
+    await settle();
+    expect(container.querySelector('img')).toBeNull();
+  });
+
+  it('N6: a default grant covers only its exact secure avatar path in a clean session', async () => {
+    const host = 'avatars.githubusercontent.com';
+    const urls = [
+      'https://avatars.githubusercontent.com/u/7',
+      'https://avatars.githubusercontent.com/uploads/7',
+      'http://avatars.githubusercontent.com/u/7',
+    ];
+    const { container } = show(
+      <ImageTaintContext value="clean">
+        {urls.map((url) => (
+          <RemoteImage key={url} remote={{ url, host }} />
+        ))}
+      </ImageTaintContext>,
+    );
+    await settle();
+    expect(Array.from(container.querySelectorAll('img'), (img) => img.getAttribute('src'))).toEqual(
+      [proxyUrl('https://avatars.githubusercontent.com/u/7')],
+    );
+  });
+
+  it('N6: a one-off click never transfers to another message with the same URL', async () => {
+    const first = show(<RemoteImage remote={remote} />);
+    fireEvent.click(screen.getByRole('button', { name: /Load once/i }));
+    await settle();
+    expect(first.container.querySelector('img')).not.toBeNull();
+    first.unmount();
+    const next = show(
+      <ImageTaintContext value="tainted">
+        <RemoteImage remote={remote} />
+      </ImageTaintContext>,
+    );
+    await settle();
+    expect(next.container.querySelector('img')).toBeNull();
   });
 
   it('shows the placeholder again, naming the host, when the proxy refuses the image', async () => {

@@ -1,12 +1,21 @@
+import type { Principal } from '@koda/contracts/principal';
 import type { KodaInputs, KodaOutputs } from '@koda/contracts/rpc';
 import { notImplemented, type Implementer, type MaybePromise } from './shared';
 
-/** L03 §3 `media.allowOnce` / `media.addHost` (click-to-load remote images), `core/media`. */
+/** L03 §3 `media.*` (click-to-load remote images), `core/media`. */
 export interface MediaFacade {
   allowOnce(
     input: KodaInputs['media']['allowOnce'],
   ): MaybePromise<KodaOutputs['media']['allowOnce']>;
-  addHost(input: KodaInputs['media']['addHost']): MaybePromise<KodaOutputs['media']['addHost']>;
+  listHosts(): MaybePromise<KodaOutputs['media']['listHosts']>;
+  removeHost(
+    input: KodaInputs['media']['removeHost'],
+    principal: Principal,
+  ): MaybePromise<KodaOutputs['media']['removeHost']>;
+  addHost(
+    input: KodaInputs['media']['addHost'],
+    principal: Principal,
+  ): MaybePromise<KodaOutputs['media']['addHost']>;
 }
 
 export function mediaRoutes(os: Implementer, facade?: MediaFacade) {
@@ -16,8 +25,18 @@ export function mediaRoutes(os: Implementer, facade?: MediaFacade) {
       allowOnce: os.media.allowOnce.handler(
         f ? ({ input }) => f.allowOnce(input) : notImplemented('media.allowOnce'),
       ),
+      listHosts: os.media.listHosts.handler(
+        f ? () => f.listHosts() : notImplemented('media.listHosts'),
+      ),
+      removeHost: os.media.removeHost.handler(
+        f
+          ? ({ input, context }) => f.removeHost(input, context.principal)
+          : notImplemented('media.removeHost'),
+      ),
       addHost: os.media.addHost.handler(
-        f ? ({ input }) => f.addHost(input) : notImplemented('media.addHost'),
+        f
+          ? ({ input, context }) => f.addHost(input, context.principal)
+          : notImplemented('media.addHost'),
       ),
     },
   };

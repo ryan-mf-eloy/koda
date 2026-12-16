@@ -4,6 +4,7 @@ import type {
   AgentTemplate,
   InstructionVersion,
 } from '@koda/contracts/entities/agent';
+import type { MediaHost } from '@koda/contracts/rpc/media';
 import type { Conversation } from '@koda/contracts/entities/conversation';
 import type { AuditRow, SecretMeta, TrustedFolder } from '@koda/contracts/entities/vault';
 import type { Backup, JobSnapshot } from '@koda/contracts/entities/storage';
@@ -44,6 +45,20 @@ export class MockState {
   };
   readonly secrets = new Map<string, SecretMeta>();
   readonly trustedFolders = new Map<string, TrustedFolder>();
+  readonly mediaHosts = new Map<string, MediaHost>([
+    [
+      'avatars.githubusercontent.com',
+      { host: 'avatars.githubusercontent.com', source: 'default', pathPrefix: '/u/' },
+    ],
+    [
+      'gitlab.com',
+      { host: 'gitlab.com', source: 'default', pathPrefix: '/uploads/-/system/user/avatar/' },
+    ],
+    [
+      'secure.gravatar.com',
+      { host: 'secure.gravatar.com', source: 'default', pathPrefix: '/avatar/' },
+    ],
+  ]);
   readonly auditLog: AuditRow[] = [];
   keyCreatedAt: string | null = null;
   passphraseCheck: Promise<ArrayBuffer> | null = null;

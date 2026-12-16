@@ -454,6 +454,11 @@ the boot result is seeded (the cache returns the in-flight boot promise for thos
 
 ### 5.9 Store table (all 32 Zustand files)
 
+Remote image permissions use the shared query cache (`media.listHosts` on `vault`, R203).
+A click or a proxy failure belongs to the mounted image only. Neither is a persistent
+preference. An image in a clean session may use the Core's current HTTPS grant. A missing
+grant, unknown taint or a tainted session requires a click.
+
 Class: **UI** = in-memory view state, stays in Zustand; **Device** = device preference
 (`localStorage` or a device-scope setting); **Core** = Core data, replaced by the cache and
 commands; **Mixed** = split as described. Milestone = when the Core-backed part migrates.

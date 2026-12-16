@@ -1,6 +1,6 @@
 import { oc } from '@orpc/contract';
 import * as z from 'zod';
-import type { ProcedureMeta } from '../procedure-meta';
+import { defineTopics, type ProcedureMeta } from '../procedure-meta';
 import { commandInput, commandResult, OkResultSchema } from './feed';
 
 /**
@@ -29,7 +29,18 @@ export const allowOnce = oc.input(AllowOnceInputSchema).output(AllowOnceOutputSc
 export const AddHostInputSchema = commandInput({ host: z.string().min(1).max(253) });
 export const addHost = oc.input(AddHostInputSchema).output(OkResultSchema);
 
-export const mediaContract = { media: { allowOnce, addHost } };
+export const removeHost = oc.input(AddHostInputSchema).output(OkResultSchema);
+const MediaHostSchema = z.object({
+  host: z.string().min(1).max(253),
+  source: z.enum(['default', 'user']),
+  pathPrefix: z.string().min(1).max(2048).nullable(),
+});
+export type MediaHost = z.infer<typeof MediaHostSchema>;
+export const listHosts = oc
+  .input(z.strictObject({}))
+  .output(z.object({ items: z.array(MediaHostSchema) }));
+
+export const mediaContract = { media: { allowOnce, addHost, listHosts, removeHost } };
 
 export type AllowOnceInput = z.infer<typeof AllowOnceInputSchema>;
 export type AllowOnceOutput = z.infer<typeof AllowOnceOutputSchema>;
@@ -45,4 +56,12 @@ const local = {
 export const mediaMeta = {
   'media.allowOnce': local,
   'media.addHost': local,
+  'media.removeHost': { ...local, allowedAtCriticalDisk: true },
+  'media.listHosts': {
+    kind: 'query',
+    access: 'remote-allowed',
+    scope: 'read',
+    since: '0.4',
+    topics: defineTopics<unknown>(() => ['vault']),
+  },
 } as const satisfies Record<string, ProcedureMeta>;

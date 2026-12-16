@@ -135,6 +135,33 @@ describe('remote images (L03 §3, §5.10)', () => {
     });
   });
 
+  it('revokes default and custom grants, including cached bytes, and persists the removal', async () => {
+    const { m, calls } = media();
+    const url = 'https://gitlab.com/uploads/-/system/user/avatar/1';
+    expect(m.listHosts().items).toContainEqual({
+      host: 'gitlab.com',
+      source: 'default',
+      pathPrefix: '/uploads/-/system/user/avatar/',
+    });
+    expect(await m.fetchImage({ url })).toMatchObject({ status: 'ok' });
+    m.removeHost({ host: 'GITLAB.COM.' }, feed);
+    expect(await m.fetchImage({ url })).toMatchObject({ status: 'blocked' });
+    expect(calls).toHaveLength(1);
+    m.addHost({ host: 'gitlab.com' }, feed);
+    expect(m.listHosts().items).toContainEqual({
+      host: 'gitlab.com',
+      source: 'user',
+      pathPrefix: null,
+    });
+    m.removeHost({ host: 'gitlab.com' }, feed);
+    expect(
+      media()
+        .m.listHosts()
+        .items.map((item) => item.host),
+    ).not.toContain('gitlab.com');
+    expect(() => m.removeHost({ host: 'a/b' }, feed)).toThrow();
+  });
+
   it('media.addHost refuses what is not a host name', () => {
     const { m } = media();
     for (const host of ['', 'https://x.com', 'a b', 'x.com/path', 'user@x.com', '..']) {

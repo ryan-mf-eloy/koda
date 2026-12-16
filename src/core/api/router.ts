@@ -59,7 +59,7 @@ export interface ModuleFacades {
   fakeModel?: FakeModelFacade | undefined;
   /** M3 (V): `system.v1.listRuns` / `stopRuns`, and `test.crash` in test builds. */
   recovery?: RecoveryFacade | undefined;
-  /** M3 closing (L03 §3): `media.allowOnce`, `media.addHost`. */
+  /** M3 closing (L03 §3): `media.*`. */
   media?: MediaFacade | undefined;
 }
 

@@ -76,6 +76,33 @@ async function codeOf(call: Promise<unknown>): Promise<string> {
   }
 }
 
+it('L03 §3: a second client sees media grants and revocations on the vault topic', async () => {
+  const { t, client } = open();
+  const other = createInProcessClient(t.core);
+  const host = 'media.example';
+  const url = 'https://' + host + '/image';
+  const cache = createImageCache({ dir: join(t.dataDir, 'cache', 'img'), clock: t.clock });
+  cache.put(url, 'image/png', new Uint8Array([137, 80, 78, 71]));
+  const added = await client.media.addHost({ host });
+  expect((await other.media.listHosts({})).items).toContainEqual({
+    host,
+    source: 'user',
+    pathPrefix: null,
+  });
+  expect(await t.core.hostCall('media.fetchImage', { url })).toMatchObject({ status: 'ok' });
+  const removed = await other.media.removeHost({ host });
+  expect((await client.media.listHosts({})).items.map((item) => item.host)).not.toContain(host);
+  expect(await t.core.hostCall('media.fetchImage', { url })).toEqual({ status: 'blocked', host });
+  const row = t.core.db.conn.prepare('select topic from change_feed where change_seq = ?').pluck();
+  expect([row.get(added.changeSeq), row.get(removed.changeSeq)]).toEqual(['vault', 'vault']);
+  await other.media.removeHost({ host });
+  const audited = t.core.db.conn
+    .prepare("select name from events where name like 'media.%' and audit = 1 order by seq")
+    .pluck()
+    .all();
+  expect(audited).toEqual(['media.host_added', 'media.host_removed']);
+});
+
 it('L03 §5.11: a cached image cannot bypass a segment boundary of the media allow-list', async () => {
   const { t } = open();
   t.core.db.conn

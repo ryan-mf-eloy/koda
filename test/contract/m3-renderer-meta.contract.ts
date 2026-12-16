@@ -220,6 +220,8 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     // Click-to-load remote images (L03 §3).
     await client.media.allowOnce({ url: 'https://img.example/a.png', idempotencyKey: key() });
     await client.media.addHost({ host: 'img.example', idempotencyKey: key() });
+    await client.media.listHosts({});
+    await client.media.removeHost({ host: 'img.example', idempotencyKey: key() });
 
     // Fork from a fixture message, then rewind to the first reply's prompt.
     const forked = await client.conversations.fork({

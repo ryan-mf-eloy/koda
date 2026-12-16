@@ -155,6 +155,8 @@ export const MOCK_IMPLEMENTED = {
   'approvals.continueWithout': '0.4',
   'media.allowOnce': '0.4',
   'media.addHost': '0.4',
+  'media.removeHost': '0.4',
+  'media.listHosts': '0.4',
   'guardrails.state': '0.4',
   'guardrails.engageKillSwitch': '0.4',
   'guardrails.releaseKillSwitch': '0.4',
