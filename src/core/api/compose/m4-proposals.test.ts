@@ -146,7 +146,10 @@ describe(
       const t = await desktop();
       const { agentId, conversationId, memory, skill, id, skillId } = await pending(t);
       await t.restart();
-      const input = { approvalId: memory.id, answer: 'allow-once' as const };
+      const queued = await t.client.memory.list({ agentId, scope: 'agent', status: 'pending' });
+      const approvalId = queued.items.find((note) => note.id === id)?.provenance?.approvalId;
+      expect(approvalId).toBe(memory.id);
+      const input = { approvalId: approvalId!, answer: 'allow-once' as const };
       await t.client.approvals.answer(input);
       await t.client.approvals.answer(input);
       expect(await available(t, agentId)).toEqual({ notes: [subject.title], skills: [] });
