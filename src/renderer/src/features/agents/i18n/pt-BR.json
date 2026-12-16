@@ -43,6 +43,9 @@
     "confirm": "Digite {{name}} para limpar a memória"
   },
   "indexing": {
+    "tooManyFiles": "Escolha até 200 arquivos por vez.",
+    "fileTooLarge": "Escolha arquivos de até 100 MB cada.",
+    "uploadQuota": "Você pode ter até 20 envios pendentes. Tente enviar menos arquivos ou libere espaço no ambiente de trabalho.",
     "reasonUnavailable": "Motivo indisponível",
     "recount": "Recalcular uso",
     "folder": "Adicionar pasta",

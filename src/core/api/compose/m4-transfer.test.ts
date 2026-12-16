@@ -8,7 +8,8 @@ import {
   startFakeProviderServer,
 } from '../../../../test/fake-provider-http';
 import { portableLibrary } from '../../../../test/fixtures/portable-library';
-import { desktopFixture, type Desktop } from './m4-fixture';
+import { desktopFixture, turn, type Desktop } from './m4-fixture';
+import { ask, call, done, subject } from './m4-proposal-fixture';
 
 const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]));
 const expired = { code: 'import.expired' };
@@ -189,6 +190,52 @@ describe('L10 §5.9 desktop review and commit', { timeout: 45_000 }, () => {
     expect((await agents.importReviews({})).items).toEqual([]);
     await t.restart();
     expect((await t.client.agents.get({ id: copy.id })).instructions).toBe(shown.instructions);
+  });
+
+  it('R538 resolves only the refreshed proposal while an imported note awaits review', async () => {
+    const t = await desktop();
+    const { agent } = await t.chat();
+    await t.client.memory.create({
+      scope: 'agent',
+      agentId: agent.id,
+      kind: 'fact',
+      title: 'North',
+      content: 'North meridian.',
+    });
+    const { path } = await folder(t, agent);
+    const { value: review } = await t.client.agents.importStage({
+      grant: await t.grant(path, 'directory'),
+    });
+    const {
+      value: { id: agentId },
+    } = await t.client.agents.importCommit(choice(review.importId));
+    const { value: dm } = await t.client.conversations.create({ kind: 'dm', agentIds: [agentId] });
+    await ask(t, dm.id, [turn([call('remember', subject)]), done]);
+    const pending = async () => (await t.client.memory.list({ agentId, status: 'pending' })).items;
+    const rows = await pending();
+    expect(rows).toHaveLength(2);
+    const imported = rows.find((r) => r.source === 'import')!;
+    const proposal = rows.find((r) => r.source === 'agent')!;
+    const original = proposal.provenance!.approvalId!;
+    const title = 'Revised polar route';
+    await t.client.memory.update({ id: proposal.id, patch: { title } });
+    await t.restart();
+    const revised = (await pending()).find((r) => r.id === proposal.id)!;
+    expect(revised).toMatchObject({ source: 'user', title, tainted: proposal.tainted });
+    const approvalId = revised.provenance!.approvalId!;
+    expect(approvalId).not.toBe(original);
+    await expect(
+      t.client.approvals.answer({ approvalId: original, answer: 'allow-once' }),
+    ).rejects.toMatchObject({ code: 'approval.already_resolved' });
+    await t.client.approvals.answer({ approvalId, answer: 'allow-once' });
+    expect(await t.client.memory.get({ id: proposal.id })).toMatchObject({
+      title,
+      status: 'active',
+      source: 'user',
+    });
+    expect(await pending()).toMatchObject([{ id: imported.id, source: 'import' }]);
+    await t.client.memory.reviewImported({ ids: [imported.id], action: 'reject' });
+    expect(await pending()).toEqual([]);
   });
 
   it('accepts only the selected agent notes, revokes discarded reviews and expires staging on reboot', async () => {

@@ -818,6 +818,13 @@ before assessing its memory allowance. See [sampling and input hashes](../../tes
 
 ## 9. UI mapping
 
+On desktop and in the browser, check the entire selection before reading any
+bytes, consuming a grant or starting an upload. Reject the selection with a
+localized explanation if it contains more than 200 files or any file exceeds
+100,000,000 bytes. Both limits are inclusive. The separate L14 limit of 20
+pending uploads per principal still applies. On failure release only the new
+selection's receipts and keep earlier staged files intact (R539).
+
 The wizard stages files and links. Each uploaded file may carry the same reading options as
 `knowledge.addFiles`. Omitted options keep reading off. The wizard validates the choices at
 creation and claims the upload in the same transaction (L10 §5.2, R490). Connect a source after creating its agent, once the account is available. The editor shows real ingestion and skipped-file status, supports retry and resolves citations by item and chunk with explicit recovery for missing sources (R362).

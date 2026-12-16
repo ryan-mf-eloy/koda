@@ -220,6 +220,12 @@ transaction. Mark the original as superseded and show the updated text in a fres
 An answer to the old card cannot approve the edited content. The memory block optionally
 records its `approvalId` to identify the exact proposal across revisions and retries.
 
+The edited proposal belongs to the user and retains the original taint. After a
+refresh, accept or reject it using the replacement approval id in its provenance,
+regardless of authorship. A pending import stays independent and uses
+`memory.reviewImported` with its own memory id. The simulator follows the same
+ownership and decision rules (R538).
+
 If the target has disappeared or a pin request refers to an older version, close only the
 matching pending card as rejected in the decision transaction (R458). Keep the title on
 that card. The decision records the person's actual answer, even when the stale action no

@@ -43,6 +43,9 @@
     "confirm": "Type {{name}} to clear its memory"
   },
   "indexing": {
+    "tooManyFiles": "Choose up to 200 files at a time.",
+    "fileTooLarge": "Choose files of up to 100 MB each.",
+    "uploadQuota": "You can have up to 20 pending uploads. Try fewer files or free up workspace storage.",
     "reasonUnavailable": "Reason unavailable",
     "recount": "Recount storage",
     "folder": "Add folder",

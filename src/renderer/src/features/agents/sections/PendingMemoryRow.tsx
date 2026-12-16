@@ -16,7 +16,7 @@ export function PendingMemoryRow({
   const { t } = useTranslation('agents');
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  const approvalId = entry.source === 'agent' ? entry.provenance?.approvalId : undefined;
+  const approvalId = entry.source === 'import' ? undefined : entry.provenance?.approvalId;
   const actionable = entry.source === 'import' || !!approvalId;
   const review = async (action: Decision) => {
     if (!actionable || saving) return;

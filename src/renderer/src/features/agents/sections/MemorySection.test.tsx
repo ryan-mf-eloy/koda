@@ -45,9 +45,14 @@ function showMemory(store: ReturnType<typeof createDraftStore>) {
     </MemoryRouter>,
   );
 }
-it.each(['accept', 'reject'] as const)(
-  'L11 §9: %s the exact proposal and independently review a pending import',
-  async (decision) => {
+it.each([
+  { decision: 'accept', edit: false },
+  { decision: 'reject', edit: false },
+  { decision: 'accept', edit: true },
+  { decision: 'reject', edit: true },
+] as const)(
+  'L11 §9: $decision the exact proposal (edited $edit) and independently review a pending import',
+  async ({ decision, edit }) => {
     const h = createHarness({ target: 'web' });
     setDataLayerForTests(h.layer);
     const { state, client } = h.core;
@@ -93,22 +98,41 @@ it.each(['accept', 'reject'] as const)(
     const list = () => client.memory.list({ agentId, scope: 'agent', status: 'pending' });
     const pending = (await list()).items;
     const proposal = pending.find((row) => row.content === content)!;
-    const approvalId = proposal.provenance?.approvalId;
+    let approvalId = proposal.provenance?.approvalId;
     expect(approvalId).toBeDefined();
     showMemory(createDraftStore({ ...agent, memoryEnabled: true }));
     fireEvent.click(await screen.findByRole('tab', { name: /Pending/ }));
+    let displayed = content;
+    if (edit) {
+      await screen.findAllByText(content);
+      displayed = 'Edited distance preference';
+      await runCommand('memory.update', {
+        id: proposal.id,
+        patch: { title: displayed, content: displayed },
+      });
+      const fresh = (await list()).items.find((row) => row.id === proposal.id)!;
+      expect(fresh.source).toBe('user');
+      expect(fresh.provenance?.approvalId).toBeDefined();
+      expect(fresh.provenance?.approvalId).not.toBe(approvalId);
+      expect(await client.approvals.get({ approvalId: approvalId! })).toMatchObject({
+        state: 'cancelled',
+      });
+      approvalId = fresh.provenance?.approvalId;
+    }
     const click = async (text: string, label: string) => {
       const element = (await screen.findAllByText(text))[0]!.closest('li')!;
-      fireEvent.click(within(element).getByRole('button', { name: label }));
+      const button = within(element).getByRole('button', { name: label });
+      expect(button).toBeEnabled();
+      fireEvent.click(button);
     };
     const accept = decision === 'accept';
-    await click(content, accept ? 'Accept' : 'Reject');
+    await click(displayed, accept ? 'Accept' : 'Reject');
     await waitFor(() =>
       expect(h.callsTo('approvals.answer')).toMatchObject([
         { input: { approvalId, answer: accept ? 'allow-once' : 'deny' } },
       ]),
     );
-    await waitFor(() => expect(screen.queryAllByText(content)).toHaveLength(0));
+    await waitFor(() => expect(screen.queryAllByText(displayed)).toHaveLength(0));
     expect(h.callsTo('memory.reviewImported')).toHaveLength(0);
     await click(title, accept ? 'Reject' : 'Accept');
     await waitFor(() =>
