@@ -32,19 +32,21 @@ plus one that uses a model the user already pays for.
    is recorded in the ledger with `purpose = 'ocr'` (L21). Turning it on is local-only (`accessFor`,
    L13 §3.2), so a paired device cannot start provider calls. Its output is untrusted text like any page.
 
-## Not yet known (honest numbers)
+## M4 package checks
 
-- **Licence:** the package is not yet in `node_modules`, so its licence and the licence of the
-  language data are to be verified at M4 from the package metadata before the dependency is added.
-  If either is incompatible with Koda's MIT licence, this ADR is revisited before M4 ships.
-- **Size:** download size of the engine and of each language file: to measure at M4.
+- **Licence and format.** Tesseract.js 7.0.0 and its 7.0.0 WebAssembly core declare Apache-2.0.
+  The pinned [tessdata_fast licence](https://github.com/tesseract-ocr/tessdata_fast/blob/87416418657359cb625c412a48b6e1d6d41c29bd/LICENSE)
+  also states Apache 2.0. Keep the upstream licence and notices with redistributed files.
+- **Size.** The registry archives are 616,435 and 16,935,308 bytes respectively. The fallback
+  non-SIMD engine file is 3,449,168 bytes. The English trained data file is 4,113,088 bytes
+  and the Portuguese file is 1,982,756 bytes. The application fetches the data separately.
 - **Performance budget:** time per page on the reference 4-core laptop, peak memory of the embedder
   worker while recognising, and the effect on embedding throughput when both run: to measure at M4.
   L13 §8 gets the measured budget in the same change.
 
 ## Consequences
 
-- The coordinator adds the dependency at M4 (`package.json`, lockfile) and the language data
+- The dependency is pinned in `package.json` and the lockfile. The worker reads language data
   entries to the model manifest (L13 §11, Contracts).
 - The embedder worker now serves two kinds of work; whether a long recognition job delays query
   embeddings for recall is part of the M4 measurement above.

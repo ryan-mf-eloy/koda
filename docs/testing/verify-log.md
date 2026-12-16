@@ -24,6 +24,27 @@ corresponding live vendor behaviour open where stated. Each unavailable check na
 | m2-verify | L04:920  | [OpenRouter probe](../../src/core/provider-net/local.test.ts)   | Verified package cost parsing in M2 item 6. A live limits probe needs an OpenRouter account.                              |
 | m2-verify | L21:263  | [TTL split](../../src/core/provider-net/one-shot.test.ts)       | Verified against the pinned Anthropic package in M2 item 8.                                                               |
 
+## M4
+
+### Runtime package checks
+
+[Selection and registry records](../adr/0029-context-workers.md) and
+[OCR language files](../adr/0005-ocr-engine.md). Verified on macOS arm64 in a disposable
+checkout. A frozen offline install completed. All 18 runtime selections imported on Node
+26.10.0. An in-memory better-sqlite3 database loaded sqlite-vec 0.1.9, inserted a
+384-dimensional vector into a partition and returned that row for cosine nearest-neighbor
+search at a distance within 1e-12 of zero. Sharp with libvips 8.18.8 encoded a generated
+24-by-24 PNG and read its width. OfficeParser 8.9.0 parsed a synthetic Portuguese ODT
+through `OfficeParser.parseOffice` and `ast.to('text')` both on Node 26.10.0 (below its
+declared engine range) and Electron 45.7.0 in Node mode (24.23.0). See the
+[OfficeParser API](https://github.com/harshankur/officeParser) for the 8.x conversion
+method. This check did not measure throughput, memory or worker recovery.
+
+The [converted multilingual E5 files](https://huggingface.co/Xenova/multilingual-e5-small/tree/761b726dd34fb83930e26aab4e9ac3899aa1fa78)
+supply published large-file digests. The two
+[OCR files](https://github.com/tesseract-ocr/tessdata_fast/tree/87416418657359cb625c412a48b6e1d6d41c29bd)
+were hashed directly and checked against their Git blob IDs. No user profile was opened.
+
 ## M3
 
 Items of `docs/plan/m3-work-breakdown.md` §5.4, checked 2026-12-12 on the pinned packages.
@@ -213,7 +234,7 @@ CAP_SYS_ADMIN): Permission denied`. The library runs each command through its he
 ### Remaining `m3-verify` checks in [M3 §5.4](../plan/m3-work-breakdown.md#L1363-L1394)
 
 Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
-[installed provider versions](../../package.json#L40-L56), local models and loopback servers.
+[installed provider versions](../../package.json#L40-L58), local models and loopback servers.
 
 - **[1. Streaming](../plan/m3-work-breakdown.md#L1368-L1372) — verified locally with `ai` 7.1.4.**
   [Tools without `execute`](../../src/core/provider-net/stream-step.test.ts#L106-L128) yield a
@@ -262,7 +283,7 @@ Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
 - **[8. Packaged ripgrep](../plan/m3-work-breakdown.md#L1387) — partial.**
   The [resolver tests](../../src/core/api/compose/sandbox-without-rg.test.ts#L85-L103) passed.
   A temporary archive made with `@electron/asar` 3.4.1 and the
-  [unpack glob](../../package.json#L165-L168) placed the `@vscode/ripgrep-darwin-arm64` 1.18.0
+  [unpack glob](../../package.json#L184-L187) placed the `@vscode/ripgrep-darwin-arm64` 1.18.0
   executable in `app.asar.unpacked`. Running it through the [path mapper](../../src/core/api/compose/ripgrep.ts#L19-L22)
   returned `ripgrep 15.0.0`. M11 still needs a packaged Electron launch and macOS signature
   verification. No signed release artifact was available.

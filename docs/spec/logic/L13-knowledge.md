@@ -617,5 +617,5 @@ and L09 (knowledge per `external_knowledge`, L07 §5.1, L09 §5.6.1), and the OC
   `knowledge.addRepo` take `grant` instead of `path` (error `path.grant_invalid`);
   `KnowledgeItem.needs`; message key `knowledge.reconnect_account` ("Connect an account to keep
   this in sync").
-- Dependency (ADR 0005): the WebAssembly Tesseract package for the embedder worker, chosen and
-  licence-checked at M4, and its language data entries in the model manifest (§5.2.1).
+- The embedder uses Tesseract.js 7.0.0 with its 7.0.0 WebAssembly core and the pinned English
+  and Portuguese trained data (§5.2.1, ADR 0005).

@@ -382,7 +382,7 @@ cascades through `memory.clear` without the name check (L10 §5.4).
 
 ### 5.9 Embedding model and versioning
 
-Default: the **local** model `intfloat/multilingual-e5-small`, int8 ONNX (≈ 118 MB, 384 dimensions),
+Default: the **local** model `intfloat/multilingual-e5-small`, int8 ONNX (118,308,185 model bytes, 135,392,183 bytes with the tokenizer and configuration, 384 dimensions),
 run with `@huggingface/transformers` in the embedder worker (L02/L27). Reason: it works offline,
 costs nothing, covers English and Portuguese, and does not send memory or knowledge to a provider
 the agent may not use.
