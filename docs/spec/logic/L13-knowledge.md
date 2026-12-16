@@ -171,6 +171,12 @@ persisted; pause sync, §6) and `integration.account_removed` (L16, bus). Agent 
 duplicate reach this module as port calls of L10 §5.4 and §5.3 (`knowledge.copyItems(fromAgent,
 toAgent)`), not as events.
 
+The simulator mirrors the visible result of these two operations (R540). A duplicate
+owns separate items and chunk identifiers, preserves published documents and starts
+with host sharing off. It gets a distinct decision for an interrupted operation.
+Each reference to an upload lasts until its owner releases it. This in-memory copy
+performs no provider request and records no usage.
+
 ## 4. State machines
 
 Register all knowledge job handlers before storage recovers leases (R396). Start

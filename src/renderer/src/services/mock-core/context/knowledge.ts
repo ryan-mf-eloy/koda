@@ -9,6 +9,7 @@ import {
   indexItem,
   makeItem,
   mediaReading,
+  removeKnowledge,
   saveItem,
   selectedFiles,
   type KnowledgeRow,
@@ -114,6 +115,10 @@ export function folderRow(ctx: MockContext, agentId: string, grant: string, incl
   );
 }
 
+function requireDecision(item: KnowledgeItem, estimateId?: string) {
+  if (!estimateId || item.paused?.estimateId !== estimateId) fail('knowledge.not_paused');
+}
+
 function refresh(
   state: MockState,
   id: string,
@@ -122,8 +127,7 @@ function refresh(
 ) {
   const row = state.knowledge.get(id);
   if (action === 'retry' && row.item.status !== 'failed') fail('knowledge.not_failed');
-  if (action === 'resume' && (!estimateId || row.item.paused?.estimateId !== estimateId))
-    fail('knowledge.not_paused');
+  if (action === 'resume') requireDecision(row.item, estimateId);
   if (action === 'sync' && row.item.status !== 'indexed') fail('knowledge.busy');
   if (row.item.needs) fail('integrations.not_connected');
   const files = state.knowledge.addresses.get(row.item.location);
@@ -137,7 +141,7 @@ function refresh(
 function detail(row: KnowledgeRow) {
   const { item, docs } = row;
   const nextSyncAt =
-    item.kind === 'file'
+    item.kind === 'file' || item.paused
       ? null
       : new Date(Date.parse(item.lastSyncedAt ?? item.addedAt) + 86_400_000).toISOString();
   return {
@@ -221,11 +225,7 @@ export const knowledgeHandlers = {
   },
   'knowledge.remove': ({ ids }, { state, kernel }) => {
     const rows = Array.from(new Set(ids), (id) => state.knowledge.get(id));
-    for (const { item } of rows) {
-      state.knowledge.rows.delete(item.id);
-      state.files.release(item.id);
-      kernel.change('knowledge', item.agentId, 'invalidate');
-    }
+    removeKnowledge(state, rows);
     return result({ ok: true as const }, kernel.head);
   },
 } satisfies ContextHandlers;

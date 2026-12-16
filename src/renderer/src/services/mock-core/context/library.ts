@@ -41,6 +41,12 @@ export class MockKnowledge {
     { brand: KnowledgeBrand; entries: (Entry & { parentId?: string; file?: MockFile })[] }
   >();
   nextChunk = 1;
+  private nextDecision = 1;
+  freshDecision(previous?: string) {
+    const issue = () => (this.nextDecision++).toString(16).padStart(64, '0');
+    const id = issue();
+    return id === previous ? issue() : id;
+  }
   sources(): KnowledgeSource[] {
     return brands.map((brand) => {
       const accountIds = Array.from(this.accounts)
@@ -79,6 +85,38 @@ export class MockKnowledge {
     const row = this.rows.get(id);
     if (!row) fail('knowledge.not_found');
     return row;
+  }
+}
+
+export function stageKnowledgeCopy(state: MockState, from: string, to: KnowledgeItem['agentId']) {
+  const copies = state.knowledge.owned(from).map(({ files, ...source }) => {
+    const row: KnowledgeRow = { ...structuredClone(source), files: files.slice() };
+    const { item } = row;
+    item.id = state.kernel.newId('kno');
+    item.agentId = to;
+    item.addedAt = state.kernel.iso();
+    item.hostCopy = false;
+    if (item.paused) item.paused.estimateId = state.knowledge.freshDecision(item.paused.estimateId);
+    row.chunks = new Map(
+      Array.from(row.chunks.values(), (chunk) => [state.knowledge.nextChunk++, chunk]),
+    );
+    const blob = row.blobId ? state.files.blob(row.blobId) : undefined;
+    return { row, blob };
+  });
+  return () => {
+    for (const { row, blob } of copies) {
+      if (blob) state.files.store(blob, row.item.id);
+      state.knowledge.rows.set(row.item.id, row);
+    }
+    if (copies.length) state.kernel.change('knowledge', to, 'invalidate');
+  };
+}
+
+export function removeKnowledge(state: MockState, rows: readonly KnowledgeRow[]) {
+  for (const { item } of rows) {
+    state.knowledge.rows.delete(item.id);
+    state.files.release(item.id);
+    state.kernel.change('knowledge', item.agentId, 'invalidate');
   }
 }
 
@@ -169,6 +207,7 @@ export function indexItem(state: MockState, row: KnowledgeRow) {
   const item = row.item;
   row.docs = [];
   row.chunks.clear();
+  if (item.paused) delete item.warnings;
   delete item.paused;
   delete item.error;
   for (const file of row.files) addDoc(state, row, file);
