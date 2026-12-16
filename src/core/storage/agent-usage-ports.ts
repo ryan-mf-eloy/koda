@@ -17,11 +17,18 @@ export interface AgentQuota {
 
 export interface AgentAccounting extends AgentQuota {
   storage: ContextService<'agents'>['storage'];
+  /** Await once before reserving growth for an unmeasured agent. */
+  ensureMeasured(agentId: string): Promise<void>;
+  summary(agentId: string): Pick<AgentStorage, 'usedBytes' | 'status'>;
+  /** Call inside the transaction that changes the effective output folder. */
+  invalidate(tx: WriteTx, agentId: string): void;
   recount(agentId?: string): { jobId: string };
   clearCache(agentId?: string): { freedBytes: number };
   rebuild(): Promise<void>;
   onLimitChanged(tx: WriteTx, agentId: string): void;
 }
+
+export type AgentFolders = Pick<AgentStorage, 'outputDir' | 'extraDirs' | 'restrictToOutputDir'>;
 
 export interface ArchiveLimits {
   maxFiles: number;

@@ -1152,6 +1152,14 @@ warning and `storage.quota_exceeded { agentId, usedBytes, limitBytes }` are defi
 This document provides the port `storage.assertQuota(agentId, bytes)` that file tools (L08),
 artifact writes (L14) and ingestion (L13) call before writing.
 
+R270 reserves positive growth against measured usage and all outstanding reservations on
+the single writer. An exact fit succeeds. Reservations are in memory, never part of the displayed
+usage. Owners await the initial measurement, reserve before I/O, apply the signed category delta
+in their own transaction and release in `finally`, including on rollback. A missing measurement
+blocks growth with `db.busy` until refreshed. A folder change or a deletion larger than the
+projected bytes invalidates the measurement. L09 preflight can independently refuse a file tool
+with `guardrail.storage_full`. A quota refusal after preflight is a recoverable tool result.
+
 Workspace quota: L26 setting `storage.workspaceLimitBytes` (default unlimited, range 1 GiB –
 10 TiB) caps the "workspace" category of §5.1 plus agent workspace files, measured by
 `storage.stats`; past it, uploads fail `upload.quota` and artifact writes fail
