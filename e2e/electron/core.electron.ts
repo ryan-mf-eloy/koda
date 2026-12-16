@@ -69,3 +69,13 @@ test('the renderer reaches the Core, survives a reload and a Core restart', asyn
   await openAbout();
   await expect(info).toContainText(contract, { timeout: 15_000 });
 });
+
+test('L03 AC 19: the app checks microphone access but denies camera and location', async () => {
+  const states = await page.evaluate(async () => {
+    const microphone = await navigator.permissions.query({ name: 'microphone' });
+    const camera = await navigator.permissions.query({ name: 'camera' });
+    const location = await navigator.permissions.query({ name: 'geolocation' });
+    return [microphone.state, camera.state, location.state];
+  });
+  expect(states).toEqual(['granted', 'denied', 'denied']);
+});
