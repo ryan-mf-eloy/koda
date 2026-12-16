@@ -38,3 +38,38 @@ export interface KnowledgeModule {
   citations(runId: string, answer: string): Extract<MessageBlockEntity, { type: 'sources' }> | null;
   deleteForAgent(tx: WriteTx, agentId: string): void;
 }
+
+import type { Db, ChangeFeed, KernelMeta, EventPublisher } from '../db';
+import type { Clock, RandomSource, IdGenerator, Logger } from '../kernel';
+import type { Embeddings } from '../memory';
+import type { UploadClaims, MediaWorker } from '../uploads';
+import type { Jobs, JobRunner, Blobs, PathGrants, AgentAccounting } from '../storage';
+import type { SecretRedactor } from '../secrets';
+import type { TaintStore } from '../guardrails';
+import type { IngestWorker } from './worker';
+import type { KnowledgeSources } from './source-ports';
+export type * from './source-ports';
+export interface KnowledgeDeps extends EventPublisher, KnowledgeSources {
+  db: Db;
+  feed: ChangeFeed;
+  meta: KernelMeta;
+  clock: Clock;
+  random: RandomSource;
+  ids: IdGenerator;
+  logger: Pick<Logger, 'warn'>;
+  jobs: Jobs;
+  runner: JobRunner;
+  blobs: Blobs;
+  paths: PathGrants;
+  quota: Pick<AgentAccounting, 'ensureMeasured' | 'assertQuota' | 'reserve' | 'applyDelta'>;
+  claims: UploadClaims;
+  media: MediaWorker;
+  worker?: IngestWorker;
+  embeddings: Embeddings;
+  redactor: Pick<SecretRedactor, 'redact' | 'containsSecret'>;
+  taint: Pick<TaintStore, 'fileMarked' | 'raise'>;
+  estimateTokens(text: string): number;
+  originalPath?(blobId: string): string | undefined;
+  hostChanged?(tx: WriteTx, agentId: string, removed: boolean): void;
+  accountChange?(listener: (id: string, reason: 'expired' | 'removed') => void): () => void;
+}
