@@ -655,7 +655,10 @@ folder (`create_artifact`, file write tools targeting it, CLI-runtime writes det
 fail with tool error
 `storage.quota_exceeded` (L02 §5.12), which the model sees; the run continues. Adding knowledge
 fails with the same code. Memory writes are not blocked (bounded by L11 limits). The cache evicts
-least-recently-used files down to 80 % of its share instead of failing. Lowering the limit below
+least-recently-used files down to 80 % of its share instead of failing. The share is the
+non-negative remainder after artifacts, knowledge and memory. Evict by oldest access time,
+skipping held paths and files linked elsewhere. Ring retention stays with L08. An unlimited
+agent has no eviction target. Lowering the limit below
 usage is allowed and sets `full`. A limit edit recomputes status in the same transaction.
 The two agent feed topics, updated counters and any threshold event commit or roll back with
 the owner. An unmeasured row exposes null usage and status until its first recount (R270).
