@@ -120,7 +120,8 @@ export async function modelStep(
   const { ctx } = d;
   const { signal } = control;
   const stepId = ctx.ids.next('stp');
-  const assembled = await d.ports.assembler.assemble(run.runId, stepId);
+  let assembled = await d.ports.assembler.assemble(run.runId, stepId, signal);
+  let overflowed = false;
   const allowed = await gateCall(control, run, assembled.estimateTokens);
   if (!allowed) return { kind: 'gated' };
   run = allowed;
@@ -190,7 +191,33 @@ export async function modelStep(
       const failure = isKodaError(error)
         ? error
         : new KodaError('core.internal', { detail: 'model step failed' });
-      if (await retryAfterFailure(d, progress, failure, attempt, signal)) {
+      const overflow = failure.code === 'provider.context_overflow';
+      if (overflow && !overflowed && !signal.aborted && d.ports.assembler.overflow) {
+        overflowed = true;
+        ctx.db.write((tx) => {
+          linkUsage(ctx, tx, { ...run, stepId, usageEventId: progress.usageEventId });
+          if (progress.streamed) discard(tx);
+        });
+        try {
+          assembled = await d.ports.assembler.overflow(run.runId, stepId, signal);
+          const retry = await gateCall(control, run, assembled.estimateTokens);
+          if (!retry) {
+            close('cancelled', null);
+            return { kind: 'gated' };
+          }
+          run = retry;
+          d.ports.context.retryStep?.(stepId, assembled.estimateTokens);
+          continue;
+        } catch (error) {
+          close(
+            signal.aborted ? 'cancelled' : 'failed',
+            null,
+            isKodaError(error) ? error.code : 'context.window_exceeded',
+          );
+          throw error;
+        }
+      }
+      if (!overflow && (await retryAfterFailure(d, progress, failure, attempt, signal))) {
         const retry = await gateCall(control, run, assembled.estimateTokens);
         if (!retry) {
           close('cancelled', progress.usageEventId);
@@ -207,6 +234,14 @@ export async function modelStep(
       if (signal.aborted) {
         close('cancelled', progress.usageEventId);
         return { kind: 'cut' };
+      }
+      if (overflow && overflowed) {
+        close('failed', progress.usageEventId, 'context.window_exceeded');
+        return {
+          kind: 'failed',
+          error: new KodaError('context.window_exceeded'),
+          resetAt: progress.resetAt,
+        };
       }
       close('failed', progress.usageEventId, failure.code);
       return {

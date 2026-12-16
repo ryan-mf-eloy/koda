@@ -118,11 +118,17 @@ export function createSessionsService(core: EngineCore, readConversation: (id: s
       return { value: conversation(done.conversationId), changeSeq: done.changeSeq };
     },
     switchModel(input: SwitchModelInput, principal: Principal) {
-      const done = switchModel(ctx, core.transitions, input, principal);
-      return {
-        value: { conversation: conversation(input.id), handoff: false },
-        changeSeq: done.changeSeq,
+      const commit = () => {
+        const done = switchModel(ctx, core.transitions, input, principal);
+        return {
+          value: { conversation: conversation(input.id), handoff: false },
+          changeSeq: done.changeSeq,
+        };
       };
+      if (!ctx.compactions) return commit();
+      if (ctx.models && !ctx.models.isAvailable(input.modelId, input.providerConnectionId))
+        return commit();
+      return ctx.compactions.prepareSwitch(input.id, input.modelId).then(commit);
     },
     exportMarkdown: (id: string, _principal: Principal) => exportConversation(ctx, id),
   };

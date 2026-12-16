@@ -20,16 +20,23 @@ const limit = (retryAfterS: number) => ({ error: { kind: 'rate_limit', retryAfte
 const timeout = { error: { kind: 'timeout' } };
 
 describe('native chat retries on a composed Core', () => {
-  it('L04 §7: a rejected request fails once without sending the vendor error to stderr', async () => {
+  it('L04 §7, L07 §6: an overflow with compaction off fails once without leaking the vendor error', async () => {
     const h = await open([{ error: { kind: 'context_length' } }, response]);
+    expect(
+      h.db
+        .prepare("UPDATE conversations SET auto_compact='off' WHERE lead_agent_id=?")
+        .run(h.agent.id).changes,
+    ).toBe(1);
     const stderr = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     try {
       const run = await h.send();
       await expect
         .poll(() => h.row(run))
-        .toMatchObject({ status: 'failed', error_code: 'provider.context_overflow' });
+        .toMatchObject({ status: 'failed', error_code: 'context.window_exceeded' });
       expect(stderr).not.toHaveBeenCalled();
-      expect(h.ledger(run)).toHaveLength(1);
+      expect(h.ledger(run)).toMatchObject([
+        { status: 'error', error_code: 'provider.context_overflow' },
+      ]);
     } finally {
       stderr.mockRestore();
     }

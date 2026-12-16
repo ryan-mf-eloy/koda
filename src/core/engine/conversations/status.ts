@@ -144,6 +144,13 @@ export function deleteDms(
 export function purgeExpired(ctx: ConversationsContext, conversationId?: string): number {
   const cutoff = ctx.clock.now() - PURGE_AFTER_MS;
   return ctx.db.write((tx) => {
+    if (ctx.runs.port?.purge) {
+      const rows = tx.conn
+        .prepare('select id from conversations where deleted_at<=? and (? is null or id=?)')
+        .pluck()
+        .all(cutoff, conversationId ?? null, conversationId ?? null) as string[];
+      for (const id of rows) ctx.runs.port.purge(tx, id);
+    }
     const result =
       conversationId === undefined
         ? tx.conn

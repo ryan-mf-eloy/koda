@@ -39,6 +39,10 @@ through L09).
 
 ### 2.1 `usage_events` (the ledger; append-only facts)
 
+L07 assigns a distinct key to each summary attempt and each reduction call (R279).
+Each call has purpose `compaction` and keeps session attribution. The applied summary links
+the final successful event when one is available. Earlier calls stay in the ledger.
+
 | Column                                               | Type    | Null | Default | Notes                                                                                                                                    |
 | ---------------------------------------------------- | ------- | ---- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`                                                 | TEXT PK | no   |         | `use_…`; for mirrored rows, the id the host assigned (§5.12)                                                                             |

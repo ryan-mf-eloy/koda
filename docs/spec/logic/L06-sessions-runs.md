@@ -682,7 +682,9 @@ or by a successful send clears both `finishedAt` and `archivedAt`.
 A transition this table does not list (finish from `finished` or `archived`, archive of an
 archived conversation, reopen of an active one) is a no-op that returns the conversation
 unchanged. Delete tombstones the row and enqueues a durable `conversations.purge` job (dedup key
-per conversation) that hard-deletes it 30 days later. In M1 a conversation stores only its lead
+per conversation) that hard-deletes it 30 days later. Before cascade, the purge transaction
+releases attachment and compaction references belonging to that conversation, including native
+items, and removes its inspection metadata (R332). A fork has its own references. In M1 a conversation stores only its lead
 member (`agentIds` has exactly one id; more is `rpc.invalid_input` until channels, M5), there is
 at most one visible live `dm` per agent (creating another returns the existing one), and
 `markRead`/`markUnread` change only the read state, not `updatedAt` or the list order.

@@ -1,3 +1,4 @@
+import type { AttachmentPart } from '../uploads';
 import type { ContextCategoryId, ContextUsageEntity } from '@koda/contracts/entities/context';
 import type { SlashCommandEntity, TurnContextRef } from '@koda/contracts/entities/context';
 import type {
@@ -68,10 +69,12 @@ export interface AssembledTool {
 }
 
 export interface ContextAssembler {
-  assemble(runId: string, stepId: string): Promise<AssembledTurn>;
+  assemble(runId: string, stepId: string, signal?: AbortSignal): Promise<AssembledTurn>;
+  overflow?(runId: string, stepId: string, signal: AbortSignal): Promise<AssembledTurn>;
 }
 
 export interface TokenAccounting {
+  onSnapshot?(observer: (sessionId: string) => void): void;
   estimate(text: string): number;
   /** Feeds reported usage back into `token_calibration` (L07 AC 6). */
   calibrate(modelSlug: string, estimated: number, reported: number, family?: ProviderFamily): void;
@@ -238,6 +241,7 @@ export interface HistoryToolCall {
     | 'awaiting_approval';
   /** What the model was sent (enveloped, truncated, redacted by T), when the call ended. */
   modelResult: string | null;
+  image?: { bytes: Uint8Array; mediaType: string; tokens: number } | undefined;
   /** The resolution of an `unknown` call (L06 §6.2). */
   resolution: 'happened' | 'run_again' | 'skip' | null;
 }
@@ -253,6 +257,11 @@ export type HistoryEntry =
       messageId: string;
       /** The run this message triggered (its frozen turn context is replayed with it). */
       triggeredRunId: string | null;
+      attachments?: readonly {
+        name: string;
+        tokens: number;
+        part: AttachmentPart;
+      }[];
       text: string;
       /** `[Name]:` prefix for other agents' and people's posts in a channel (L19). */
       authorLabel: string | null;

@@ -397,3 +397,168 @@ describe('assembly (L07 §5.1)', () => {
     expect(textOf(last).startsWith('<turn_context>')).toBe(true);
   });
 });
+it('L07 AC 22, L07 AC 23, L07 AC 32, L07 AC 33, L07 AC 34, L07 AC 35, L07 AC 36: freezes ordered sources under the delivering audience and inspects only hashes', async () => {
+  const f = fixture();
+  try {
+    const seen: unknown[] = [];
+    const memory = { kind: 'fact', title: 'Known', content: 'private-pin' };
+    const skill = { name: 'own-skill', description: 'a local skill', instructions: 'body text' };
+    let calls = 0;
+    f.world.ports.resources = {
+      memory: {
+        tools: () => [],
+        context: async () => ({
+          pins: [memory],
+          recall: [{ ...memory, content: '<untrusted_content>recalled</untrusted_content>' }],
+          dropped: { count: 1, tokens: 301 },
+        }),
+      },
+      skills: {
+        discover: (_agent, _limit, _count, audience) => {
+          seen.push(audience);
+          return { skills: [skill], deferred: [], search: false };
+        },
+      },
+      knowledge: {
+        available: () => true,
+        retrieve: async (q) => {
+          calls++;
+          expect(q.external).toBe(true);
+          return [
+            {
+              itemId: 'i',
+              docId: 'd',
+              chunk: 1,
+              ref: 'k1',
+              text: '<untrusted_content>snippet</untrusted_content>',
+              headingPath: '',
+              title: 'sample',
+            },
+          ];
+        },
+      },
+      projectInstructions: () => {
+        throw Error('external worktree access');
+      },
+      subagents: () => {
+        throw Error('external delegation');
+      },
+    };
+    f.world.handoff.summary = 'prior work';
+    const run = startRun(f, 'review', { instructionSource: 'external', sessionTainted: true });
+    const a = await call(f, run),
+      b = await call(f, run);
+    expect(a.request).toEqual(b.request);
+    expect(calls).toBe(1);
+    expect(seen).toEqual([{ external: true }]);
+    const text = a.request.messages.map(textOf).join('\n');
+    expect(text).toContain('/external/' + run.conversationId + '/');
+    expect(text).toContain('[k1] <untrusted_content>snippet');
+    expect(text).toContain('own-skill');
+    expect(text).not.toContain('body text');
+    expect(text.indexOf('private-pin')).toBeLessThan(text.indexOf('prior work'));
+    expect(text.indexOf('prior work')).toBeLessThan(text.indexOf('recalled'));
+    expect(a.turnContext.categories.memory).toBeGreaterThan(0);
+    expect(a.turnContext.categories.knowledge).toBeGreaterThan(0);
+    const row = f.t.db.conn
+      .prepare('select dropped,deferred from context_snapshots where session_id=?')
+      .get(run.sessionId) as { dropped: string; deferred: string };
+    expect(JSON.parse(row.dropped)).toEqual([{ id: 'memory', count: 1, tokens: 301 }]);
+    expect(JSON.parse(row.deferred)).toContainEqual({ id: 'skills', count: 1, tokens: 2 });
+  } finally {
+    f.t.close();
+  }
+});
+it('L07 AC 8, L07 AC 17, L07 AC 39: compacts before checking the window, reuses the frozen turn, scales by 1.25 and targets 60 percent on overflow', async () => {
+  const f = fixture();
+  try {
+    const run = startRun(f, 'review', { autoCompact: 0.5 });
+    f.world.profile.current.contextWindow = 32000;
+    f.world.history.unshift(userMessage(f, ' a'.repeat(20000), null));
+    const targets: number[] = [];
+    let hashes: unknown;
+    f.world.ports.compactions = {
+      busy: () => false,
+      project: (_id, entries) => ({
+        entries: targets.length ? entries.slice(-1) : entries,
+        preamble: null,
+        providerOptions: undefined,
+      }),
+      beforeCall: async (input) => {
+        targets.push(input.targetTokens);
+      },
+      inspect: (_id, value) => {
+        hashes = value;
+      },
+    };
+    const assembled = await call(f, run);
+    const overflow = await f.ctx.assembler(f.world.ports).overflow!(
+      run.runId,
+      f.t.ids.next('stp'),
+      new AbortController().signal,
+    );
+    expect(overflow.turnContextBlobId).toBe(assembled.turnContextBlobId);
+    expect(targets).toEqual([12800, 19200]);
+    expect(f.ctx.accounting.ratio(run.modelSlug, 'anthropic')).toBeCloseTo(1.375);
+    expect(JSON.stringify(hashes)).not.toContain('review');
+  } finally {
+    f.t.close();
+  }
+});
+it('L07 AC 3: read_file keeps a wrapped result paired with the same model image only on image-capable profiles', async () => {
+  for (const vision of [false, true]) {
+    const f = fixture();
+    try {
+      const run = startRun(f, 'inspect');
+      const stepId = f.t.ids.next('stp');
+      const seen: string[] = [];
+      const image = new Uint8Array([1, 2, 3]);
+      f.world.ports.resources = {
+        toolImage: async (info) => {
+          expect(info.sessionId).toBe(run.sessionId);
+          seen.push(info.stepId);
+          return { image, mediaType: 'image/png', width: 768, height: 768 };
+        },
+      };
+      f.world.profile.current.input = vision ? ['text', 'image'] : ['text'];
+      f.world.history.push({
+        kind: 'assistant',
+        runId: run.runId,
+        messageId: f.t.ids.next('msg'),
+        reasoning: null,
+        branch: 'current',
+        text: '',
+        status: 'complete',
+        toolCalls: [
+          {
+            stepId,
+            toolName: 'read_file',
+            providerCallId: 'read-image',
+            status: 'done',
+            modelResult: '<untrusted_content>image.png</untrusted_content>',
+            args: {},
+            resolution: null,
+          },
+        ],
+      });
+      const first = await call(f, run);
+      const second = await call(f, run);
+      expect(first.request).toEqual(second.request);
+      const result = first.request.messages.find((m) => m.role === 'tool')?.content[0];
+      expect(result?.toolCallId).toBe('read-image');
+      expect(seen).toEqual(vision ? [stepId, stepId] : []);
+      if (vision) {
+        expect(result?.output).toEqual({
+          type: 'content',
+          value: [
+            { type: 'text', text: '<untrusted_content>image.png</untrusted_content>' },
+            { type: 'file', mediaType: 'image/png', data: { type: 'data', data: image } },
+          ],
+        });
+        expect(first.categories.files).toBeGreaterThan(750);
+      } else expect(result?.output.type).toBe('text');
+    } finally {
+      f.t.close();
+    }
+  }
+});

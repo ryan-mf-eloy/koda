@@ -34,6 +34,7 @@ export function clearSession(ctx: EngineCtx, conversationId: string, principal: 
     if (requireConversation(tx, conversationId).origin === 'import')
       throw new KodaError('conversation.read_only');
     const current = activeSession(tx, conversationId);
+    if (current && ctx.compactions?.busy(current.id)) throw new KodaError('conversation.busy');
     if (current) requireIdle(tx, current.id);
     const sessionId = openSession(ctx, tx, {
       conversationId,

@@ -499,6 +499,22 @@ runtime advertises (L05).
 | `/review`, `/task`, `/export`, `/help` | L20, L17, L06, client-side list     | none beyond the run they start                                  | all                                |
 | `/<skill>`                             | starts a run with the skill loaded  | skill body enters history as `skills`                           | native, CLI with skills sync (L12) |
 
+**M4 implementation (R279, ADR 0038).** The native command list now includes `/compact` and
+`/remember`. CLI compact support comes from the runtime capability. The step boundary receives
+the calibrated input before dispatch. A scheduled manual attempt is durable as a running row
+and waits in the current process for the step or the end of its run. Startup marks any abandoned
+attempt cancelled. A pause request aborts a summary immediately and the driver parks the run at
+that boundary. An overflow reuses the frozen turn, scales calibration once and allows one retry.
+
+The portable boundary stores the source and tail message ids and redacted re-injection text in
+`reinjected`. The order and styling of existing messages stay unchanged. New notices carry the
+compaction id. A native item has its own end marker and leaves the portable boundary untouched
+so a switch can still summarise the original range. The item is bound to its full model id.
+A catalogue flag is necessary but insufficient. A verified adapter must know how to obtain and
+apply that provider's item. Shipped profiles use local estimates and the portable layers.
+Catch-up takes the current branch of a single delivering session and advances the CLI cursor
+on turn start. CLI session ownership and vendor calls remain with the corresponding adapters.
+
 **M3 implementation notes (package X; recorded at the M3 integration, R123).**
 
 - _Frozen turn context (§5.1.1)._ The `turn.context` blob is the run's frozen document as JSON:
@@ -606,6 +622,11 @@ host gets the catch-up block of §5.11 from the host Core.
 
 ## 6. Failure and recovery
 
+A rejected provider call keeps `provider.context_overflow` in the ledger. With automatic
+compaction off, report `context.window_exceeded` to the session immediately. With it enabled,
+the recovery attempt below belongs to context assembly, outside the provider's transient retry
+loop. Keep a ledger row for each actual call and never log the vendor error body (R353).
+
 | Failure                                         | Behaviour                                                                                                                                           | User sees                                            |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
 | Summariser error or invalid format              | retry once with the range split in two halves summarised separately, then merged                                                                    | nothing                                              |
@@ -630,7 +651,8 @@ host gets the catch-up block of §5.11 from the host Core.
 - The catch-up block wraps other agents' text and tainted content (§5.11.1), so a CLI agent in a
   channel cannot receive injected text as trusted instructions.
 - Project instructions (`AGENTS.md`) are read only from trusted project folders (L03 folder trust).
-- `context.inspect` exposes full prompt text and is local-only; it passes the redactor (L03).
+- `context.inspect` is local-only. It exposes ordered section hashes, categories, token counts and
+  cache segments. Prompt text and opaque provider items never appear in the result (R279).
 - Secrets never enter the prompt: `request_secret` values go to tools, not history (L03). Frozen
   turn contexts pass the redactor before they are stored.
 

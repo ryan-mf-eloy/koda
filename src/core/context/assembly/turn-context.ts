@@ -1,11 +1,6 @@
 import type { ContextRun, Envelope, MessagesRead } from '../ports';
 
-/**
- * Sections 11 and 13 of L07 §5.1 at M3. Section 13 holds the date and time (to the minute), the
- * reply-to quote and the trigger payload (wrapped untrusted); recalled memory (L11) and knowledge
- * snippets (L13) arrive at M4 and take their slots here then. Section 11 holds the handoff summary
- * (L06 §5.8); compaction summaries are M4.
- */
+/** Freeze the handoff preamble and turn resources before the first call (L07 §5.1.1). */
 
 const QUOTE_MAX_CHARS = 2_000;
 
@@ -41,6 +36,8 @@ function resolveZone(setting: string, machineZone: string): string {
 export interface TurnInput {
   run: ContextRun;
   now: number;
+  recall?: string;
+  snippets?: string;
   timeZone: string;
   /** The machine's zone (`Clock.zone()`), for the `auto` setting. */
   machineZone?: string;
@@ -54,6 +51,8 @@ export function buildTurnContext(input: TurnInput): string {
   const lines = [
     `Date and time: ${formatTurnTime(input.now, input.timeZone, input.machineZone ?? 'UTC')}`,
   ];
+  if (input.recall) lines.push('Recalled memory:\n' + input.recall);
+  if (input.snippets) lines.push('Knowledge:\n' + input.snippets);
   const replyTo = run.inputMessageId === null ? null : messages.replyToOf(run.inputMessageId);
   if (replyTo !== null) {
     const quoted = messages.text(replyTo);

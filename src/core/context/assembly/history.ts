@@ -4,7 +4,7 @@ import * as T from '../prompts/templates';
 import type {
   AssistantPromptMessage,
   PromptMessage,
-  TextPart,
+  UserPart,
   ToolPromptMessage,
   ToolResultPart,
 } from './prompt';
@@ -82,13 +82,17 @@ export function convertHistory(input: HistoryInput): HistoryOutput {
       continue;
     }
     if (entry.kind === 'user') {
-      const parts: TextPart[] = [];
+      const parts: UserPart[] = [];
       let text = entry.authorLabel ? `[${entry.authorLabel}]: ${entry.text}` : entry.text;
       if (entry.deliveredBy?.taint === 'tainted') {
         text = input.envelope.wrap(`run:${entry.deliveredBy.runId}`, text);
       }
       parts.push({ type: 'text', text });
       add('messages', input.count(text, entry.messageId));
+      for (const a of entry.attachments ?? []) {
+        parts.push(a.part);
+        add('files', a.tokens);
+      }
       const isCurrent =
         entry.triggeredRunId === input.currentRunId ||
         (input.currentInputMessageId !== null && entry.messageId === input.currentInputMessageId);
@@ -134,8 +138,21 @@ export function convertHistory(input: HistoryInput): HistoryOutput {
         type: 'tool-result',
         toolCallId: id,
         toolName: call.toolName,
-        output: { type: result.error ? 'error-text' : 'text', value: result.text },
+        output: call.image
+          ? {
+              type: 'content',
+              value: [
+                { type: 'text', text: result.text },
+                {
+                  type: 'file',
+                  mediaType: call.image.mediaType,
+                  data: { type: 'data', data: call.image.bytes },
+                },
+              ],
+            }
+          : { type: result.error ? 'error-text' : 'text', value: result.text },
       });
+      if (call.image) add('files', call.image.tokens);
       add(toolCategory(call.toolName), input.count(result.text));
     }
     if (content.length === 0) continue;

@@ -65,6 +65,8 @@ interface RunRow {
 
 interface MessageRow {
   imported: number | null;
+  delivered: string | null;
+  first_seq: number;
   id: string;
   author_kind: string;
   run_id: string | null;
@@ -151,6 +153,8 @@ export function assemblerPortsOf(
   k: Kernel,
   deps: {
     outputDir(agentId: string): string;
+    resources?: AssemblerPorts['resources'];
+    compactions?: AssemblerPorts['compactions'];
     secrets: Secrets;
     storage: Storage;
     providers: Late<Providers>;
@@ -189,7 +193,9 @@ export function assemblerPortsOf(
     )
     .pluck();
   const messageRows = db.conn.prepare(
-    `select id, author_kind, run_id, text, blocks, status, branch,
+    `select id, author_kind, run_id, text, blocks, status, branch,first_seq,
+      (select json_extract(e.payload,'$.deliveredBy') from session_events e
+       where e.session_id=m.session_id and e.seq=m.first_seq and e.type='message.created') delivered,
       (select json_extract(e.payload,'$.imported') from session_events e
         where e.session_id=m.session_id and e.seq=m.first_seq and e.type='message.created') imported
       from messages m
@@ -261,7 +267,42 @@ export function assemblerPortsOf(
     };
   };
 
+  const historyRanges = (id: string) => {
+    const seen = new Set<string>(),
+      ranges: { session: string; end: number; lastSix: boolean }[] = [];
+    const parent = db.conn.prepare(
+      'select seed,parent_session_id,parent_seq,predecessor_session_id from sessions where id=?',
+    );
+    let end = Number.MAX_SAFE_INTEGER;
+    while (id && !seen.has(id)) {
+      seen.add(id);
+      ranges.unshift({ session: id, end, lastSix: false });
+      const p = parent.get(id) as
+        | {
+            seed: string;
+            parent_session_id: string;
+            parent_seq: number;
+            predecessor_session_id: string;
+          }
+        | undefined;
+      if (!p) break;
+      if (p.seed === 'handoff' && p.predecessor_session_id) {
+        ranges.unshift({
+          session: p.predecessor_session_id,
+          end: Number.MAX_SAFE_INTEGER,
+          lastSix: true,
+        });
+        break;
+      }
+      if (p.seed !== 'inherit') break;
+      id = p.parent_session_id;
+      end = p.parent_seq;
+    }
+    return ranges;
+  };
   return {
+    ...(deps.resources ? { resources: deps.resources } : {}),
+    ...(deps.compactions ? { compactions: deps.compactions } : {}),
     runs: {
       run(runId): ContextRun | undefined {
         const row = runRow.get(runId) as RunRow | undefined;
@@ -355,34 +396,43 @@ export function assemblerPortsOf(
         const out: HistoryEntry[] = [];
         // A message may be deleted while its blob is read. Only the fresh visible rows below
         // can publish a recovered result or restore its history copy.
-        const recovered = await recover(sessionId);
-        for (const row of messageRows.all(sessionId) as MessageRow[]) {
-          const status = STATUS.parse(row.status);
-          const branch = BRANCH.parse(row.branch);
-          if (row.author_kind === 'user') {
-            out.push({
-              kind: 'user',
-              messageId: row.id,
-              triggeredRunId: (triggered.get(row.id) as string | undefined) ?? null,
-              text: historyText(row, row.text),
-              authorLabel: null,
-              deliveredBy: null,
-              status,
-              branch,
-            });
-          } else {
-            const steps = stepRows.all(row.id) as StepRow[];
-            for (const group of stepGroups(row.text, row.blocks, steps)) {
+        for (const { session, end, lastSix } of historyRanges(sessionId)) {
+          const recovered = await recover(session);
+          const rows = (messageRows.all(session) as MessageRow[]).filter(
+            (row) => row.first_seq <= end,
+          );
+          for (const row of lastSix ? rows.slice(-6) : rows) {
+            const status = STATUS.parse(row.status);
+            const branch = BRANCH.parse(row.branch);
+            if (row.author_kind === 'user') {
               out.push({
-                kind: 'assistant',
+                kind: 'user',
                 messageId: row.id,
-                runId: row.run_id,
-                text: historyText(row, group.text),
-                reasoning: null,
-                toolCalls: group.calls.map((row) => toolCall(row, recovered)),
+                triggeredRunId: (triggered.get(row.id) as string | undefined) ?? null,
+                text: historyText(row, row.text),
+                authorLabel: null,
+                deliveredBy: row.delivered
+                  ? z
+                      .object({ runId: z.string(), taint: z.enum(['clean', 'exposed', 'tainted']) })
+                      .parse(parseJson(row.delivered))
+                  : null,
                 status,
                 branch,
               });
+            } else {
+              const steps = stepRows.all(row.id) as StepRow[];
+              for (const group of stepGroups(row.text, row.blocks, steps)) {
+                out.push({
+                  kind: 'assistant',
+                  messageId: row.id,
+                  runId: row.run_id,
+                  text: historyText(row, group.text),
+                  reasoning: null,
+                  toolCalls: group.calls.map((row) => toolCall(row, recovered)),
+                  status,
+                  branch,
+                });
+              }
             }
           }
         }
@@ -394,7 +444,19 @@ export function assemblerPortsOf(
       replyToOf: (messageId) =>
         (db.conn.prepare('select reply_to_id from messages where id = ?').pluck().get(messageId) as
           string | null | undefined) ?? null,
-      handoffSummary: () => null,
+      handoffSummary(sessionId) {
+        const blob = db.conn
+          .prepare("select handoff_summary_blob from sessions where id=? and seed='handoff'")
+          .pluck()
+          .get(sessionId) as string | null | undefined;
+        if (!blob) return null;
+        const file = deps.storage.blobs.resolve(blob);
+        if (!file) return null;
+        const bytes = readFileSync(file.path);
+        return 'blb_' + createHash('sha256').update(bytes).digest('hex') === blob
+          ? bytes.toString('utf8')
+          : null;
+      },
       triggerPayload: () => null,
     },
     turnContexts: {

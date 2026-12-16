@@ -15,8 +15,8 @@ export const SECTION_CACHE_MAX_ROWS = 20_000;
 /** A hit refreshes the row's age at most this often, so a hot section costs no write per call. */
 const TOUCH_AFTER_MS = 60 * 60 * 1_000;
 
-export function sha256Hex(text: string): string {
-  return createHash('sha256').update(text, 'utf8').digest('hex');
+export function sha256Hex(text: string | Uint8Array): string {
+  return createHash('sha256').update(text).digest('hex');
 }
 
 export interface EstimateCaches {
@@ -34,12 +34,16 @@ export function estimateCaches(deps: {
   const { db, clock } = deps;
   const maxRows = deps.maxSectionRows ?? SECTION_CACHE_MAX_ROWS;
 
+  const cachedSection = db.conn.prepare(
+    'select estimate, created_at from section_token_cache where hash = ?',
+  );
+  const cachedMessage = db.conn.prepare(
+    'select estimate from message_token_estimates where message_id = ?',
+  );
   const section = (text: string): number => {
     if (text.length === 0) return 0;
     const hash = sha256Hex(text);
-    const row = db.conn
-      .prepare('select estimate, created_at from section_token_cache where hash = ?')
-      .get(hash) as { estimate: number; created_at: number } | undefined;
+    const row = cachedSection.get(hash) as { estimate: number; created_at: number } | undefined;
     const now = clock.now();
     if (row) {
       if (now - row.created_at >= TOUCH_AFTER_MS) {
@@ -75,9 +79,7 @@ export function estimateCaches(deps: {
   };
 
   const message = (messageId: string, text: string): number => {
-    const row = db.conn
-      .prepare('select estimate from message_token_estimates where message_id = ?')
-      .get(messageId) as { estimate: number } | undefined;
+    const row = cachedMessage.get(messageId) as { estimate: number } | undefined;
     if (row) return row.estimate;
     const estimate = o200kCount(text);
     db.write((tx) =>

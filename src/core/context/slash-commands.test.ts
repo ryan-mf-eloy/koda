@@ -7,13 +7,15 @@ import { createSlashCommands, slashCommandsFor } from './slash-commands';
 const CNV = 'cnv_01JM0CK0000000000000000001';
 
 describe('chat.slashCommands (L07 §5.10)', () => {
-  it('lists the M3 commands of a native conversation, with message-key descriptions', () => {
+  it('lists the commands of a native conversation, with message-key descriptions', () => {
     const facade = createSlashCommands({
       conversations: { get: (id) => (id === CNV ? { id, runtime: 'native' } : undefined) },
     });
     const commands = facade.slashCommands({ conversationId: CNV });
     expect(commands.map((c) => c.name)).toEqual([
       '/clear',
+      '/compact',
+      '/remember',
       '/model',
       '/fork',
       '/plan',
@@ -26,9 +28,10 @@ describe('chat.slashCommands (L07 §5.10)', () => {
     }
   });
 
-  it('has no /compact at M3 (compaction is M4, R105) on any runtime', () => {
+  it('L07 AC 20: hides compact on runtimes without support', () => {
     for (const runtime of RUNTIME_KINDS) {
-      expect(slashCommandsFor(runtime).map((c) => c.id)).not.toContain('compact');
+      expect(slashCommandsFor(runtime).some((c) => c.id === 'compact')).toBe(runtime === 'native');
+      expect(slashCommandsFor(runtime, true).some((c) => c.id === 'compact')).toBe(true);
     }
   });
 

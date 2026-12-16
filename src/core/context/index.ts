@@ -1,8 +1,4 @@
-/**
- * Context (L07, the M3 half): assembly of each model call (§5.1), the Koda prompt (`prompts/`,
- * R105), token estimates, calibration and the context snapshot (§5.3, §5.4), the hard checks of
- * §6 and `chat.slashCommands` (§5.10). Compaction is M4.
- */
+/** Assembly, token accounting and session compaction (L07). */
 import type { Db } from '../db';
 import type { Clock } from '../kernel';
 import { createAssembler, type AssemblerDeps } from './assembly/assembler';
@@ -14,7 +10,11 @@ import { calibrationStore } from './tokens/calibration';
 import { estimateCaches } from './tokens/estimates';
 import { stepEstimates, usageEstimator } from './tokens/step-estimates';
 
+export { createCompactions } from './compaction/service';
+export type { CompactionDeps } from './compaction/deps';
 export type * from './ports';
+export { runtimeRoot, catchUp, type RuntimeMessage } from './compaction/runtime';
+export type { ContextResources } from './assembly/resources';
 export type { TokenAccountingModule } from './tokens/accounting';
 export { KODA_PROMPT_VERSION } from './prompts/version';
 export { RESULT_PREVIEW_ONLY } from './prompts/templates';
@@ -50,6 +50,7 @@ export function createContext(deps: {
   db: Db;
   clock: Clock;
   conversations: ConversationsRead;
+  supportsCompact?(runtime: string): boolean;
 }): ContextModule {
   const { db, clock } = deps;
   const calibration = calibrationStore({ db, clock });
@@ -58,7 +59,7 @@ export function createContext(deps: {
   return {
     accounting: createTokenAccounting({ db, clock, calibration, steps }),
     estimator: usageEstimator({ steps, calibration }),
-    facade: createSlashCommands({ conversations: deps.conversations }),
+    facade: createSlashCommands(deps),
     sentResults: sentResults({ db, clock }),
     assembler: (ports) => createAssembler({ ...ports, db, clock, caches, calibration, steps }),
   };

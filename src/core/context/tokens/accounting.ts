@@ -33,11 +33,15 @@ export interface TokenAccountingModule extends TokenAccounting {
 }
 
 export function createTokenAccounting(deps: AccountingDeps): TokenAccountingModule {
+  let observer: ((sessionId: string) => void) | undefined;
   const { calibration } = deps;
   const ratioOf: TokenAccounting['ratio'] = (slug, family = 'other') =>
     calibration.ratio(slug, family);
 
   return {
+    onSnapshot(fn) {
+      observer = fn;
+    },
     estimate: (text) => o200kCount(text),
     ratio: ratioOf,
     calibrate(slug, estimated, reported, family = 'other') {
@@ -72,6 +76,7 @@ export function createTokenAccounting(deps: AccountingDeps): TokenAccountingModu
         source: 'provider',
         asOfSeq: call.asOfSeq,
       });
+      observer?.(call.sessionId);
       const usage = readSnapshot(deps.db, call.sessionId);
       if (!usage) throw new KodaError('core.internal', { detail: 'context snapshot not written' });
       return usage;

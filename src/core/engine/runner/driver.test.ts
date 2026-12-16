@@ -291,6 +291,7 @@ function setup(
     ).map((p) => (JSON.parse(p) as { status: string }).status);
   return {
     completions,
+    ports,
     h: harness,
     driver,
     script,
@@ -528,6 +529,23 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
     await until(() => s.h.status(sent.runId) === 'completed', 'resumed run');
   });
 
+  it('L07 AC 17: one overflow reassembly is the final attempt even on a second overflow', async () => {
+    const error = new KodaError('provider.context_overflow');
+    const s = setup([{ error }, { error }]);
+    let retried = 0;
+    s.ports.assembler.overflow = async (runId) => {
+      retried++;
+      return assembled(runId);
+    };
+    const sent = s.h.send(s.conversationId, 'hello');
+    await s.driver.start(sent.runId);
+    expect(retried).toBe(1);
+    expect(s.script.count()).toBe(2);
+    expect(s.h.run(sent.runId)).toMatchObject({
+      status: 'failed',
+      error_code: 'context.window_exceeded',
+    });
+  });
   it('a non-retryable provider failure fails the run with its code (row 26)', async () => {
     const s = setup([{ error: new KodaError('provider.context_overflow') }]);
     const sent = s.h.send(s.conversationId, 'hello');
