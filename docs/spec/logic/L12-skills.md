@@ -194,14 +194,21 @@ bus only; availability). Agent delete reaches this module as a port call of L10 
 | `deleted`    |                      |                                           |                              |          |                 |                                         |           | `active`         | purged; blob refs released |
 
 A `revise_skill` needing approval leaves the skill `active` on its current version and stores the
-proposed version as `pending` in the approval payload; approve appends it as the next version.
+proposed version as `pending` in the approval payload. Approval appends it only if the original
+version and owner still match. Keep proposed blobs referenced until resolution. Denial, expiry
+and cancellation release them without changing an active version. A new `pending` skill is
+invisible to discovery, list and load. Only the local desktop can review or edit it by explicit
+ID. Each edit supersedes its old card and issues a fresh one in the same transaction. Only the
+card bound to the reviewed version may activate it. An agent-authored revision starts untrusted,
+including a text-only edit, so it cannot turn previously approved files into new instructions
+for execution without a fresh review (R274).
 
 ### 4.2 Script trust (per skill)
 
-| From \ Event | `skills.trustScripts` (`local-desktop`) | new version that adds, removes or changes **any** file (not only files classified as scripts), authored by `agent`, `import` or `external`, or created by any principal other than `local-desktop` | new version by the user at `local-desktop` | new version that changes no file |
-| ------------ | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------- |
-| `untrusted`  | `trusted`                               | `untrusted`                                                                                                                                                                                        | `untrusted`                                | `untrusted`                      |
-| `trusted`    | —                                       | `untrusted`                                                                                                                                                                                        | `trusted`                                  | `trusted`                        |
+| From \ Event | `skills.trustScripts` (`local-desktop`) | new version that adds, removes or changes **any** file (not only files classified as scripts), authored by `agent`, `import` or `external`, or created by any principal other than `local-desktop` | new version by the user at `local-desktop` | new user-authored version that changes no file |
+| ------------ | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------- |
+| `untrusted`  | `trusted`                               | `untrusted`                                                                                                                                                                                        | `untrusted`                                | `untrusted`                                    |
+| `trusted`    | —                                       | `untrusted`                                                                                                                                                                                        | `trusted`                                  | `trusted`                                      |
 
 Trust covers every file of the version, because a file not classified as a script (`helper.txt`)
 can still be run with `sh helper.txt` (work#16).
@@ -235,7 +242,11 @@ skill at the desktop does not make it "created by the user": nobody trusted file
 Koda's fields ride in `metadata` with the `koda-` prefix so other tools ignore them. Unknown
 frontmatter keys and metadata are preserved verbatim on export (`frontmatter_extra`). `title`
 defaults to `titleFromName(name)` when `koda-title` is absent. `allowed-tools` is read and kept but
-not enforced (permissions are L09's).
+not enforced (permissions are L09's). The bounded YAML reader rejects duplicate keys, tags,
+aliases and deep nesting. Save the validated raw header and line endings in `frontmatter_extra`
+for byte-preserving export. When editing, update only Koda's own fields and retain unknown
+fields. Validate all manifest paths together, then pin and verify each blob against its length
+and SHA-256 before use (R274).
 
 ### 5.2 Names and scopes
 
@@ -295,7 +306,10 @@ copy as a new version.
 Every agent write records `author = agent`, `run_id`, `tainted`, `note`, appears in the run's `work`
 block as a tool call, and adds a `tool` activity entry (L10 §5.6.4). Limits: 10 skill writes per run,
 50 per agent per day; a write past either fails with tool error `skill.limit_reached` and creates
-nothing. Files given inline are text only (≤ 256 KB each, ≤ 20 per call).
+nothing. Charge the request even when it awaits approval. Resolve local days in the effective
+budget timezone. Keep a receipt keyed by run and call ID with a canonical input digest and
+result only, so reconnects replay the original outcome without a second write or charge.
+Reusing that key for different input fails with `db.conflict`. Files given inline are text only (≤ 256 KB each, ≤ 20 per call).
 
 ### 5.6 Materialising skills for agent CLIs
 
@@ -351,6 +365,16 @@ output folder), so materialisations belong to the root, not to a session (work#1
 
 Home-directory skill folders (`~/.claude/skills`, `~/.agents/skills`) are never written.
 
+**Root ownership (R274).** Use the canonical physical runtime directory under the signed
+session root as the lease key. Serialize all writes to that directory so two same-named
+skills cannot race to claim a path. Verify the session again before each turn. Preserve
+external edits in `<working root>/.koda/skill-edits/<family>/koda-<name>.external-<ts>`,
+outside both CLI discovery trees. Exclude this quarantine folder from Git too. Use a
+validated common Git directory supplied by the worktree owner when `.git` is a file.
+A text pointer in an untrusted checkout never grants write access. Refuse unsupported
+or changed paths. On acceptance, check the preserved tree hash and original skill version
+again. A second edit cannot replace the reviewed bytes.
+
 ### 5.7 Import and export
 
 **Export** writes a zip with one folder per skill in the §5.1 layout. Multiple skills are allowed
@@ -376,6 +400,21 @@ creates skills with `source = 'imported'`, `author = import`; scripts stay untru
 pick says `trustScripts: true`. The box is enabled only after every file of that skill was listed
 as above, because trust materialises every file, not only scripts (§4.2). L10 §5.9's
 `trustScripts` and the editor's "Trust" dialog (`skills.trustScripts`, §9) follow the same rule.
+
+**Review lifetime (R274).** A local grant is redeemed once. Check the quarantine of the
+source and directory members when staging and committing. A stored secret match in text
+requires a sanitized copy. Recompute the manifest and digest from the sanitized bytes, show
+the actual resulting source with `secretDetected`, and leave those files untrusted even when
+the request includes `trustScripts`. Skip a contaminated binary or an item whose structure
+cannot survive sanitization. Keep the remaining valid items available. The UI only receives
+a text blob ID for larger text files. The private plan and binary files have no review URL.
+
+Only the requesting client can commit a review, once, for one hour. Pin the sanitized
+manifest and its files under temporary `skill_file` owners beginning with `review:`.
+A restart can discard temporary disk staging. The client can still retry a rolled-back
+selection until expiry. Validate the stored manifest and file digests again before saving.
+Release the review references atomically with the selected skills and clear abandoned reviews
+on expiry. Remove private staging and review references when sealing exports or restores.
 
 ### 5.8 Library limits
 
@@ -431,8 +470,8 @@ the library original to that agent's `disabledSkills` in the same transaction.
 | ---------------------- | ------------------- | -------------------------------------------------------------------- |
 | Index assembly per run | 5 ms for 600 skills | current-version rows cached in memory, invalidated by `skills` topic |
 | `skills.list` (all)    | 25 ms               | one query, no instructions bodies (loaded by `skills.get`)           |
-| Materialise 50 skills  | 150 ms              | blob hard-link where the filesystem allows, else copy; parallel 8    |
-| Import stage of 20 MB  | 1 s                 | streaming unzip (`yauzl`) with per-entry limits                      |
+| Materialise 50 skills  | 150 ms              | verify blobs and copy independent bytes, parallel 8                  |
+| Import stage of 20 MB  | 1 s                 | bounded archive reader with per-entry limits                         |
 
 ## 9. UI mapping
 

@@ -1,0 +1,143 @@
+import { lstatSync, renameSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { idSchema } from '@koda/contracts/schemas/ids';
+import { publishEvent } from '../db';
+import { KodaError } from '../kernel';
+import { stageFiles } from './attachments';
+import { editRoot, owned } from './cli-root';
+import { drop, type Checkout } from './cli-store';
+import { tree } from './cli-tree';
+import { unsafe } from './disk';
+import { unpack } from './package';
+import { view } from './queries';
+import { command, editable, read, type Context } from './records';
+import { sanitize } from './review';
+import { append } from './versions';
+
+export interface Reader {
+  sessionId: string;
+  hostId?: string;
+}
+function preservePath(ctx: Context, item: Checkout) {
+  const name = owned(ctx, item.root, item.dir);
+  const dir = editRoot(ctx, item.root);
+  const preferred = join(dir, name + '.external-' + ctx.clock.now());
+  const path = lstatSync(preferred, { throwIfNoEntry: false })
+    ? preferred + '-' + ctx.ids.ulid()
+    : preferred;
+  if (lstatSync(path, { throwIfNoEntry: false })) unsafe();
+  return path;
+}
+
+export function preserve(ctx: Context, item: Checkout, digest: string, readers: Reader[]) {
+  const { root, skillId, version } = item;
+  const dir = preservePath(ctx, item);
+  const host = readers.find((r) => r.hostId)?.hostId;
+  renameSync(item.dir, dir);
+  try {
+    ctx.db.write((tx) => {
+      tx.conn
+        .prepare(
+          `insert into skill_external_edits(root,skill_id,dir,tree_hash,version,detected_at)
+    values(?,?,?,?,?,?)`,
+        )
+        .run(root, skillId, dir, digest, version, ctx.clock.now());
+      const { agentId } = read(ctx, skillId, undefined, true);
+      publishEvent(
+        ctx,
+        tx,
+        'skill.external_edit_detected',
+        'system',
+        {
+          root,
+          skillId,
+          ...(agentId ? { agentId } : {}),
+          ...(host ? { hostId: idSchema('hst').parse(host) } : {}),
+        },
+        { entityKind: 'skill', entityId: skillId },
+      );
+      for (const r of readers) ctx.cli?.taint(tx, r.sessionId, skillId);
+      drop(tx, item);
+    });
+  } catch (error) {
+    if (!lstatSync(item.dir, { throwIfNoEntry: false })) renameSync(dir, item.dir);
+    throw error;
+  }
+}
+
+interface Edit {
+  root: string;
+  skillId: string;
+  dir: string;
+  digest: string;
+  version: number;
+}
+function selected(ctx: Context, root: string, id: string): Edit {
+  const edit = ctx.db.conn
+    .prepare(
+      `select root,skill_id skillId,dir,tree_hash digest,version
+  from skill_external_edits where root=? and skill_id=? order by detected_at, rowid limit 1`,
+    )
+    .get(root, id) as Edit | undefined;
+  if (!edit) throw new KodaError('skill.not_found');
+  const name = basename(edit.dir);
+  if (!/^koda-[a-z0-9-]+\.external-\d+(-[0-9A-Z]+)?$/.test(name)) unsafe();
+  if (join(editRoot(ctx, root), name) !== edit.dir) unsafe();
+  return edit;
+}
+
+async function verify(ctx: Context, e: Edit) {
+  ctx.verifySource(e.dir);
+  const { files, digest } = await tree(ctx, e.dir);
+  if (digest !== e.digest) throw new KodaError('db.conflict');
+  for (const file of files) {
+    ctx.verifySource(join(e.dir, file.name));
+    if (sanitize(ctx, file) !== file) throw new KodaError('import.invalid');
+  }
+  return files;
+}
+
+export async function resolveEdit(ctx: Context, root: string, id: string, accept: boolean) {
+  const e = selected(ctx, root, id);
+  const consume = () => {
+    const changed = ctx.db.conn
+      .prepare('delete from skill_external_edits where root=? and skill_id=? and dir=?')
+      .run(root, id, e.dir);
+    if (!changed.changes) throw new KodaError('db.conflict');
+  };
+  if (!accept)
+    return command(ctx, () => {
+      consume();
+      return view(ctx, read(ctx, id));
+    });
+  const row = editable(read(ctx, id));
+  const { content, files } = unpack(ctx, row.name, await verify(ctx, e));
+  const stage = await stageFiles(ctx, files);
+  try {
+    await verify(ctx, e);
+    return command(ctx, (tx) => {
+      const current = editable(read(ctx, id));
+      if (e.version !== current.version || current.agentId !== row.agentId)
+        throw new KodaError('db.conflict');
+      consume();
+      const saved = append(
+        ctx,
+        tx,
+        current,
+        {
+          ...content,
+          files: stage.files,
+          author: 'external',
+          trusted: false,
+          tainted: true,
+          note: null,
+          runId: null,
+        },
+        'local-desktop',
+      );
+      return view(ctx, saved);
+    });
+  } finally {
+    stage.release();
+  }
+}
