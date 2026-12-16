@@ -82,9 +82,10 @@ export const embeddingHandlers = {
     if (state.embeddings.download !== 'accepted') state.embeddings.download = 'declined';
     return result(null, activate(state, null));
   },
-  'memory.resumeEmbedding': (_, { state }) => {
+  'memory.resumeEmbedding': ({ expectedSpaceId }, { state }) => {
     const build = state.embeddings.building;
-    if (!build?.paused) fail('embedding.nothing_paused');
+    if (!build?.paused || (expectedSpaceId !== undefined && expectedSpaceId !== build.id))
+      fail('embedding.nothing_paused');
     const { paused: _paused, progress: _progress, ...space } = build;
     const next: EmbeddingSpaceInfo = { ...space, state: 'active' };
     return result(next, activate(state, next));

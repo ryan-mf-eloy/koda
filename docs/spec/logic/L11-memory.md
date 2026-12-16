@@ -113,7 +113,7 @@ code. No transport URL, file path or provider diagnostic is part of this result.
 | `memory.consolidateNow`      | `{ agentId }`                                                                                                        | `{ merged, removed }`                 | remote-allowed | `memory.busy`                                                                                                              |
 | `memory.setEmbeddingModel`   | `{ kind: 'local' } \| { kind: 'provider', providerId, model, confirmEstimate?: boolean } \| { kind: 'none' }`        | `EmbeddingSpaceInfo` or null for none | local-only     | `model.unavailable`, `embedding.model_unsupported`, `embedding.confirm_required` (params `tokens`, `costMicro` or unknown) |
 | `memory.acceptModelDownload` | `{}`                                                                                                                 | `EmbeddingSpaceInfo`                  | local-only     | —                                                                                                                          |
-| `memory.resumeEmbedding`     | `{ confirmEstimate: true }`                                                                                          | `EmbeddingSpaceInfo`                  | local-only     | `embedding.nothing_paused`                                                                                                 |
+| `memory.resumeEmbedding`     | `{ confirmEstimate: true, expectedSpaceId?: ems }`                                                                   | `EmbeddingSpaceInfo`                  | local-only     | `embedding.nothing_paused`                                                                                                 |
 | `memory.reviewImported`      | `{ ids: ID[] (≤ 200), action: 'accept'·'reject', pin?: ID[] }` (imported entries waiting in the review queue, §5.11) | `{ accepted, rejected }`              | local-only     | `memory.not_found`, `memory.pin_limit`                                                                                     |
 
 Approving or rejecting a pending write is an approval answer (L09 `approvals.answer`, kinds
@@ -406,6 +406,11 @@ rewritten: past `memory` blocks resolve their `memoryId` and render as "forgotte
 cascades through `memory.clear` without the name check (L10 §5.4).
 
 ### 5.9 Embedding model and versioning
+
+When approving a paused estimate, send the building space id in `expectedSpaceId` (R376).
+Check it in the same write as the resume. If the space changed or no matching job is
+paused, return `embedding.nothing_paused` and refresh the estimate without resubmitting.
+Older clients may omit this optional field.
 
 Default: the **local** model `intfloat/multilingual-e5-small`, int8 ONNX (118,308,185 model bytes, 135,392,183 bytes with the tokenizer and configuration, 384 dimensions),
 run with `@huggingface/transformers` in the embedder worker (L02/L27). Reason: it works offline,
