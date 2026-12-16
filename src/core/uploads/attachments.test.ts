@@ -206,3 +206,73 @@ it('L14 AC 36 does not replay live permission after a copy, restart or end of tu
   await expectBlocked(att, messageId);
   expect(f.calls).toHaveLength(0);
 });
+
+it('binds imported bytes once to a recording and once to a separate speech block, without inheriting authorization', async () => {
+  const { blobs } = u.deps;
+  const data = Buffer.from('recording bytes');
+  const { id: blobId, sizeBytes } = await blobs.put(data, { kind: 'export', id: 'stage' });
+  const title = 'brief.wav';
+  const audio = { type: 'audio', blobId, title, waveform: Array(64).fill(0.5), durationSeconds: 2 };
+  const seed = () => {
+    t.db.conn.prepare("update conversations set origin='import' where id=?").run(m.conversationId);
+    t.db.conn
+      .prepare('update messages set blocks=? where id=?')
+      .run(JSON.stringify([audio, audio]), messageId);
+  };
+  const files = [
+    {
+      blobId,
+      name: title,
+      mime: 'audio/wav',
+      durationMs: 2000,
+      sizeBytes,
+      url: 'https://invalid.test/x',
+    },
+  ];
+  seed();
+  t.db.write((tx) => att.import(tx, messageId, files));
+  expect(att.audio(messageId)).toHaveLength(1);
+  expect(att.list(messageId)[0]?.url).toBe('koda-blob://' + blobId);
+  const owners = () =>
+    t.db.conn
+      .prepare(
+        "select owner_kind,owner_id from blob_refs where owner_kind!='export' order by owner_kind,owner_id",
+      )
+      .all();
+  expect(owners()).toEqual([
+    { owner_kind: 'attachment', owner_id: messageId + ':0' },
+    { owner_kind: 'audio_block', owner_id: messageId + ':1' },
+  ]);
+  expect(
+    t.db.conn
+      .prepare("select json_extract(flags,'$.transcribeWith') from message_attachments")
+      .pluck()
+      .get(),
+  ).toBeNull();
+  const other = addMessage(u, m);
+  t.db.write((tx) => {
+    att.copy(tx, messageId, other);
+    att.release(tx, messageId);
+  });
+  expect(att.list(other)).toHaveLength(1);
+  expect(owners()).toHaveLength(2);
+  t.db.write((tx) => att.release(tx, other));
+  expect(owners()).toEqual([]);
+  expect(blobs.info(blobId)?.refs).toBe(1);
+});
+
+it('refuses history ownership outside import or when attachment size disagrees with the staged blob', async () => {
+  const { id: blobId, sizeBytes } = await u.deps.blobs.put(Buffer.from('data'), {
+    kind: 'export',
+    id: 'stage',
+  });
+  const bind = (size: number) =>
+    t.db.write((tx) =>
+      att.import(tx, messageId, [{ blobId, sizeBytes: size, name: 'name', mime: 'text/plain' }]),
+    );
+  expect(() => bind(sizeBytes)).toThrow(expect.objectContaining({ code: 'rpc.invalid_input' }));
+  t.db.conn.prepare("update conversations set origin='import' where id=?").run(m.conversationId);
+  expect(() => bind(sizeBytes + 1)).toThrow(expect.objectContaining({ code: 'rpc.invalid_input' }));
+  expect(att.list(messageId)).toEqual([]);
+  expect(u.deps.blobs.info(blobId)?.refs).toBe(1);
+});

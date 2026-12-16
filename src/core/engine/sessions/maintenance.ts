@@ -31,7 +31,8 @@ export function requireConversation(tx: Pick<WriteTx, 'conn'>, id: string) {
 
 export function clearSession(ctx: EngineCtx, conversationId: string, principal: Principal) {
   return ctx.db.write((tx) => {
-    requireConversation(tx, conversationId);
+    if (requireConversation(tx, conversationId).origin === 'import')
+      throw new KodaError('conversation.read_only');
     const current = activeSession(tx, conversationId);
     if (current) requireIdle(tx, current.id);
     const sessionId = openSession(ctx, tx, {
@@ -45,6 +46,15 @@ export function clearSession(ctx: EngineCtx, conversationId: string, principal: 
 }
 
 function rebuildOne(ctx: EngineCtx, tx: WriteTx, sessionId: string, conversationId: string): void {
+  // Attachment rows hold file metadata outside the log. Deleting their message would
+  // cascade to them, so retain the bindings until we can check the new projection.
+  tx.conn.exec('create temp table replay_files as select * from message_attachments where 0');
+  const held = tx.conn
+    .prepare(
+      `insert into temp.replay_files select a.* from message_attachments a
+    join messages m on a.message_id=m.id where m.session_id=?`,
+    )
+    .run(sessionId).changes;
   tx.conn.prepare('delete from messages where session_id = ?').run(sessionId);
   let after = 0;
   for (;;) {
@@ -54,6 +64,15 @@ function rebuildOne(ctx: EngineCtx, tx: WriteTx, sessionId: string, conversation
     if (!last || events.length < READ_PAGE) break;
     after = last.seq;
   }
+  const restored = tx.conn
+    .prepare(
+      `insert into message_attachments select a.* from temp.replay_files a
+    join messages m on m.id=a.message_id where m.session_id=? and m.status!='deleted'`,
+    )
+    .run(sessionId);
+  tx.conn.exec('drop table temp.replay_files');
+  if (restored.changes !== held)
+    throw new KodaError('db.corrupt', { detail: 'missing attachment owner after replay' });
 }
 
 /** Rebuilds one session, or every session (oldest first); returns the sessions rebuilt. */

@@ -128,6 +128,18 @@ export function openSession(ctx: EngineCtx, tx: WriteTx, input: OpenSessionInput
   return id;
 }
 
+/** A transcript can have a read cursor even when its history is permanently closed. */
+export function transcriptHead(db: Pick<Db, 'conn'>, conversationId: string) {
+  const active = activeSession(db, conversationId);
+  if (active) return active;
+  return db.conn
+    .prepare(
+      `select s.* from sessions s join conversations c on c.id=s.conversation_id
+     where c.id=? and c.origin='import' and s.status='closed' order by s.created_at desc,s.rowid desc limit 1`,
+    )
+    .get(conversationId) as SessionRow | undefined;
+}
+
 /** The active session, opened (`new`, seed `empty`) on the conversation's first message. */
 export function ensureActive(
   ctx: EngineCtx,
@@ -137,6 +149,12 @@ export function ensureActive(
 ): SessionRow {
   const current = activeSession(tx, conversationId);
   if (current) return current;
+  if (
+    tx.conn
+      .prepare("select 1 from conversations where id=? and origin='import'")
+      .get(conversationId)
+  )
+    throw new KodaError('conversation.read_only');
   const id = openSession(ctx, tx, { conversationId, reason: 'new', seed: 'empty', principal });
   const row = readSession(tx, id);
   if (!row) throw new KodaError('core.internal', { detail: 'session not written' });

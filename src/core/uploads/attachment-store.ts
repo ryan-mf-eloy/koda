@@ -7,10 +7,11 @@ import type { WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import { blobUrl } from './blobs';
 import { decodeFlags, receipt } from './receipts';
-import { FILE_BYTES, MESSAGE_BYTES } from './media-schema';
+import { FILE_BYTES, MESSAGE_BYTES, Waveform } from './media-schema';
 import type { Attachments, UploadClaims } from './ports';
 import type { UploadResources } from './resources';
 import type { BlobVisibility } from './blob-owners';
+import { recordingIndex } from './owner-queries';
 
 const row = UploadRefSchema.pick({ name: true, mime: true, blobId: true }).extend({
   ord: z.int().min(0).max(9),
@@ -110,6 +111,84 @@ export function attachmentStore(
     );
     charge(tx, id, bytes);
   };
+  function verifiedAudio(tx: WriteTx, id: string) {
+    const found = tx.conn
+      .prepare(
+        `select m.blocks from messages m join conversations c on c.id=m.conversation_id
+       where m.id=? and c.origin='import' and m.run_id is null and m.status<>'deleted'`,
+      )
+      .pluck()
+      .get(id);
+    if (typeof found !== 'string') throw new KodaError('rpc.invalid_input');
+    const blocks = z.array(z.unknown()).max(200).parse(JSON.parse(found));
+    return blocks.flatMap((block, index) => {
+      const parsed = AudioBlockSchema.safeParse(block);
+      return parsed.success && parsed.data.blobId
+        ? [{ index, blobId: parsed.data.blobId, waveform: parsed.data.waveform }]
+        : [];
+    });
+  }
+
+  function uploadedWave(
+    file: z.infer<typeof MessageAttachmentSchema>,
+    next: ReturnType<typeof verifiedAudio>[number] | undefined,
+  ) {
+    // Uploaded recordings precede speech. Later blocks with identical bytes can have their own owner.
+    const wave = Waveform.safeParse(next?.waveform);
+    return file.mime.startsWith('audio/') &&
+      file.durationMs &&
+      next?.blobId === file.blobId &&
+      wave.success
+      ? wave.data
+      : undefined;
+  }
+
+  function importedFile(
+    file: z.infer<typeof MessageAttachmentSchema>,
+    ord: number,
+    next: ReturnType<typeof verifiedAudio>[number] | undefined,
+  ) {
+    if (!file.blobId || blobs.resolve(file.blobId)?.size !== file.sizeBytes)
+      throw new KodaError('rpc.invalid_input');
+    const waveform = uploadedWave(file, next);
+    const stored = row.safeParse({
+      blobId: file.blobId,
+      name: file.name,
+      mime: file.mime,
+      sizeBytes: file.sizeBytes,
+      ord,
+      width: file.width ?? null,
+      height: file.height ?? null,
+      durationMs: file.durationMs ?? null,
+      pageCount: file.pageCount ?? null,
+      flags: JSON.stringify({ ...file.flags, waveform }),
+    });
+    if (!stored.success) throw new KodaError('rpc.invalid_input');
+    return stored.data;
+  }
+
+  const importHistory: Attachments['import'] = (tx, id, files) => {
+    const audio = verifiedAudio(tx, id);
+    const recordings = new Set<number>();
+    const recording = db.conn.prepare(recordingIndex).pluck();
+    const input = MessageAttachmentSchema.array().max(10).safeParse(files);
+    if (!input.success) throw new KodaError('rpc.invalid_input');
+    let total = 0;
+    for (const [ord, file] of input.data.entries()) {
+      total += file.sizeBytes;
+      if (total > MESSAGE_BYTES) throw new KodaError('upload.too_large');
+      const stored = importedFile(file, ord, audio[recordings.size]);
+      insert.run({ ...stored, messageId: id });
+      blobs.addRef(tx, stored.blobId, owner(id, ord));
+      const index = recording.get(id, ord, stored.blobId);
+      if (typeof index === 'number') recordings.add(index);
+    }
+    for (const { index, blobId } of audio) {
+      if (recordings.has(index)) continue;
+      if (!blobs.resolve(blobId)) throw new KodaError('rpc.invalid_input');
+      blobs.addRef(tx, blobId, { kind: 'audio_block', id: id + ':' + index });
+    }
+  };
   function audioRefs(id: string) {
     return db.conn
       .prepare(
@@ -175,6 +254,6 @@ export function attachmentStore(
         }),
       ];
     });
-  return { attach, release, copy, list, audio, files };
+  return { attach, release, copy, list, audio, files, import: importHistory };
 }
 export type AttachmentStore = ReturnType<typeof attachmentStore>;

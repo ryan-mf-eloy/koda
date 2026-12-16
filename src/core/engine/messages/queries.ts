@@ -3,7 +3,7 @@ import { SessionCursorSchema } from '@koda/contracts/entities/message';
 import { KodaError } from '../../kernel';
 import type { Db } from '../../db';
 import type { EngineCtx } from '../runs/context';
-import { activeSession, ensureActive, readSession } from '../sessions/sessions';
+import { transcriptHead, ensureActive, readSession } from '../sessions/sessions';
 import { requireMessage, toMessages, type MessageRow } from './rows';
 
 /**
@@ -26,7 +26,7 @@ function conversationExists(db: Pick<Db, 'conn'>, id: string): void {
 /** The read point; a conversation without a session gets its first one here (§2.2). */
 export function asOf(ctx: EngineCtx, conversationId: string): SessionCursor {
   const session =
-    activeSession(ctx.db, conversationId) ??
+    transcriptHead(ctx.db, conversationId) ??
     ctx.db.write((tx) => ensureActive(ctx, tx, conversationId, 'system'));
   return SessionCursorSchema.parse({ sessionId: session.id, seq: session.last_seq });
 }
@@ -34,7 +34,7 @@ export function asOf(ctx: EngineCtx, conversationId: string): SessionCursor {
 /** The active session and the sessions its transcript continues, newest first. */
 export function transcriptSessions(db: Pick<Db, 'conn'>, conversationId: string): string[] {
   const out: string[] = [];
-  let session = activeSession(db, conversationId);
+  let session = transcriptHead(db, conversationId);
   while (session && !out.includes(session.id)) {
     out.push(session.id);
     const next =
