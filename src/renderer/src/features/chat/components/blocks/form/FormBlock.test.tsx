@@ -144,6 +144,17 @@ describe('FormBlock answer held for the undo window (L06 §5.11.1)', () => {
     expect(screen.queryByRole('button', { name: /Edit/ })).toBeNull();
   });
 
+  it('reads the deadline of an ask_user block without any approval facts', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(true);
+    renderPlain(onSubmit, {
+      block: { ...plain, id: 'frm_1', expiresAt: new Date(Date.now() + 2_500).toISOString() },
+    });
+    fireEvent.change(screen.getByLabelText('Headline'), { target: { value: 'Just in time' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ headline: 'Just in time' });
+  });
+
   it('sends at once when the request expires within the margin (ask_user, adv-m3 round 2 #3)', async () => {
     const onSubmit = vi.fn().mockResolvedValue(true);
     renderPlain(onSubmit, { expiresAt: () => new Date(Date.now() + 2_500).toISOString() });

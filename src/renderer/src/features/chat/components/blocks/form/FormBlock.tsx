@@ -108,7 +108,7 @@ export function FormBlock({
     if (sending || unavailable || answer) return;
     if (deferred) {
       holdAnswer(block.id, { values }, () => onSubmit(answersOf(values)), {
-        expiresAt: expiresAt?.(),
+        expiresAt: expiresAt?.() ?? block.expiresAt,
       });
       return;
     }

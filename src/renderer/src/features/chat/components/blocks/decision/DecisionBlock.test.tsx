@@ -126,6 +126,18 @@ describe('DecisionBlock', () => {
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith('merge');
   });
 
+  it('honours the deadline in the transcript before an approval list arrives', async () => {
+    vi.useFakeTimers();
+    const onAnswer = vi.fn().mockResolvedValue(true);
+    renderDecision({
+      onAnswer,
+      block: { ...block, id: 'dec_1', expiresAt: new Date(Date.now() + 2_500).toISOString() },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Merge now/ }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(onAnswer).toHaveBeenCalledExactlyOnceWith('merge');
+  });
+
   it('sends at once when a request_decision (dec_) expires within the margin', async () => {
     vi.useFakeTimers();
     const onAnswer = vi.fn().mockResolvedValue(true);

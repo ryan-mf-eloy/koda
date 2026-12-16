@@ -24,6 +24,7 @@ export function approvalBlock(card: PendingApproval, t: Translate): DecisionBloc
   return {
     type: 'decision',
     id: card.id,
+    expiresAt: card.expiresAt,
     title: t(`pending.approval.${card.kind}`, { tool: card.toolName ?? '' }),
     ...(lines.length > 0 ? { description: lines.join(' ') } : {}),
     details: card.details,

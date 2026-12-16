@@ -228,11 +228,13 @@ describe('the tool path on a composed Core (M3 exit gate)', { timeout: 30_000 },
     await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
     const [approval] = await h.pending();
     if (!approval) throw new Error('no approval');
+    const request = await h.client.approvals.get({ approvalId: approval.id });
     await expect
       .poll(() => decisionBlock(h, approval.id), POLL)
       .toMatchObject({
         type: 'decision',
         id: approval.id,
+        expiresAt: request.expiresAt,
         title: 'pending.approval.tool',
         options: expect.arrayContaining([
           expect.objectContaining({ id: 'allow-once', label: 'pending.option.allow-once' }),
