@@ -140,6 +140,15 @@ export function createCallInterceptor(deps: InterceptorDeps): CallInterceptor {
         });
       }
       if (deps.lifecycle) assertAccepting(deps.lifecycle, meta);
+      // The archive capability exists only on the private storage port (L10 §5.9).
+      if (
+        path === 'agents.importStage' &&
+        typeof options.input === 'object' &&
+        options.input !== null &&
+        'fromArchive' in options.input
+      ) {
+        throw new KodaError('import.invalid');
+      }
       const rawKey =
         meta.kind === 'command' && !meta.sensitive && !meta.ownsIdempotencyKey
           ? idempotencyKeyOf(options.input)

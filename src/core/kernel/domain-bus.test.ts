@@ -8,7 +8,7 @@ const CREDENTIAL = 'crd_01J0000000000000000000000A' as const;
 describe('domain bus (M2 breakdown §2.3)', () => {
   it('carries exactly the bus-only events of the catalogue', () => {
     for (const name of Object.keys(EVENT_CATALOGUE) as EventName[])
-      expect(isBusEventName(name), name).toBe(!EVENT_CATALOGUE[name].stored);
+      expect(isBusEventName(name), name).toBe(EVENT_CATALOGUE[name].stored !== true);
     expect(isBusEventName('usage_window.updated')).toBe(true);
     expect(isBusEventName('provider.credential_failed')).toBe(false);
     expect(isBusEventName('nope.nothing')).toBe(false);

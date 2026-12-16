@@ -1,4 +1,4 @@
-import type { Activity, MainToCoreMessage } from '@koda/contracts/host-bridge';
+import type { ServiceCall, Activity, MainToCoreMessage } from '@koda/contracts/host-bridge';
 import { isRemotePrincipal, type Principal } from '@koda/contracts/principal';
 import type { Hello, SystemInfo } from '@koda/contracts/rpc';
 import { KodaError } from '../../kernel';
@@ -17,7 +17,7 @@ export interface CoreParts {
   /** Main → Core messages owned by a module (kill switch shortcut and tray, L09 §5.16). */
   hostMessage(message: MainToCoreMessage): boolean;
   /** Main → Core calls a module answers (`media.fetchImage`). */
-  hostCall(method: 'media.fetchImage', params: unknown): Promise<unknown>;
+  hostCall(method: ServiceCall, params: unknown): Promise<unknown>;
   /**
    * Module shutdown that is not on the bus (the vault's key, for one). `abandon` (crash tests)
    * stops timers and work without writing, as a dead process would.

@@ -1,4 +1,8 @@
 import * as z from 'zod';
+import { PathGrantSchema } from './schemas/path-grant';
+import { AbsolutePathSchema } from './entities/vault';
+import { READ_BYTES } from './entities/uploads';
+import { BlobIdSchema } from './entities/storage';
 import { KodaErrorSchema } from './schemas/error';
 
 /**
@@ -87,8 +91,59 @@ const NoParams = z.strictObject({});
 const Ok = z.object({ ok: z.literal(true) });
 const LoginItemResult = z.object({ ok: z.boolean(), method: z.string().max(64) });
 
+const FrameToken = z.string().regex(/^[0-9a-f]{32}$/);
+const Mime = z
+  .string()
+  .min(1)
+  .max(128)
+  .regex(/^[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+$/i);
+const FrameData = z.base64().max(14 * 1024 * 1024);
+
 /** main → Core calls. */
 export const MAIN_TO_CORE_CALLS = {
+  'paths.grant': {
+    params: z.strictObject({
+      clientId: ClientId,
+      paths: z.array(AbsolutePathSchema).min(1).max(200),
+    }),
+    result: z.strictObject({ tokens: z.array(PathGrantSchema).max(200) }),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'blobs.resolve': {
+    params: z.strictObject({
+      id: BlobIdSchema,
+      derivative: z.enum(['display-image', 'thumbnail']).optional(),
+    }),
+    result: z
+      .strictObject({ path: AbsolutePathSchema, mime: Mime, size: z.int().nonnegative() })
+      .nullable(),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'frames.resolve': {
+    params: z.strictObject({ id: FrameToken }),
+    result: z
+      .strictObject({
+        data: FrameData,
+        connectDomains: z.array(z.string().min(1).max(2048)).max(64),
+      })
+      .nullable(),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'artifacts.resolveFrame': {
+    params: z.strictObject({
+      token: FrameToken,
+      path: z.string().min(1).max(4096),
+      offset: z.int().nonnegative().optional(),
+    }),
+    result: z
+      .strictObject({
+        mime: Mime,
+        data: z.base64().max(Math.ceil(READ_BYTES / 3) * 4),
+        size: z.int().nonnegative(),
+      })
+      .nullable(),
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
   'activity.read': { params: NoParams, result: ActivitySchema, timeoutMs: 2_000 },
   /** Liveness, every `PING_INTERVAL_MS`; the reply is the `pong`. */
   ping: {
@@ -213,6 +268,16 @@ export const CORE_TO_MAIN_CALLS = {
   /** Reveal a file or folder in the OS file manager (L26 `app.revealPath`). */
   'os.showItemInFolder': {
     params: z.strictObject({ path: AbsolutePath }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'os.openPath': {
+    params: z.strictObject({ path: AbsolutePathSchema }),
+    result: Ok,
+    timeoutMs: BRIDGE_TIMEOUT_MS,
+  },
+  'os.trashItem': {
+    params: z.strictObject({ path: AbsolutePathSchema }),
     result: Ok,
     timeoutMs: BRIDGE_TIMEOUT_MS,
   },
@@ -343,6 +408,7 @@ export const CORE_TO_MAIN_CALLS = {
 } as const satisfies Record<string, CallSpec>;
 
 export type MainToCoreMethod = keyof typeof MAIN_TO_CORE_CALLS;
+export type ServiceCall = Exclude<MainToCoreMethod, 'ping' | 'activity.read'>;
 export type CoreToMainMethod = keyof typeof CORE_TO_MAIN_CALLS;
 export type BridgeParams<M extends CoreToMainMethod> = z.infer<
   (typeof CORE_TO_MAIN_CALLS)[M]['params']
@@ -362,6 +428,10 @@ function callSchema<M extends string, P extends z.ZodType>(method: M, params: P)
 }
 
 const MainToCoreCallSchema = z.discriminatedUnion('method', [
+  callSchema('paths.grant', MAIN_TO_CORE_CALLS['paths.grant'].params),
+  callSchema('blobs.resolve', MAIN_TO_CORE_CALLS['blobs.resolve'].params),
+  callSchema('frames.resolve', MAIN_TO_CORE_CALLS['frames.resolve'].params),
+  callSchema('artifacts.resolveFrame', MAIN_TO_CORE_CALLS['artifacts.resolveFrame'].params),
   callSchema('ping', MAIN_TO_CORE_CALLS.ping.params),
   callSchema('activity.read', MAIN_TO_CORE_CALLS['activity.read'].params),
   callSchema('media.fetchImage', MAIN_TO_CORE_CALLS['media.fetchImage'].params),
@@ -378,6 +448,8 @@ const CoreToMainCallSchema = z.discriminatedUnion('method', [
   callSchema('os.pickSave', C['os.pickSave'].params),
   callSchema('os.openExternal', C['os.openExternal'].params),
   callSchema('os.environment', C['os.environment'].params),
+  callSchema('os.openPath', C['os.openPath'].params),
+  callSchema('os.trashItem', C['os.trashItem'].params),
   callSchema('os.showItemInFolder', C['os.showItemInFolder'].params),
   callSchema('os.confirm', C['os.confirm'].params),
   callSchema('os.clipboardWriteSecret', C['os.clipboardWriteSecret'].params),
@@ -534,12 +606,7 @@ export const DEFERRED_BRIDGE_MESSAGES = {
   'computer.stopped': 'M9',
   'ptyHost.port': 'M6',
   'update.state': 'M11',
-  'blobs.resolve': 'M4',
-  'frames.resolve': 'M4',
-  'artifacts.resolveFrame': 'M4',
-  'paths.grant': 'M4',
   // Core → main
-  'os.openPath': 'M4',
   'os.idleTime': 'M7',
   'os.setBadge': 'M7',
   'notify.show': 'M7',

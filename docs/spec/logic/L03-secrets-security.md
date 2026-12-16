@@ -156,8 +156,14 @@ core-runtimes-tools #16). A procedure is `sensitive` (L01 §3.2) when its input 
 carries a secret value or a passphrase: in this document `vault.setup`, `vault.unlock`,
 `vault.setRecoveryPassphrase`, `vault.rekey`, `secrets.set`, `secrets.reveal`, `secrets.copy`
 and `secrets.submitRequested`; in other documents any procedure whose input or output carries a
-secret value (the owner marks it, and a static test, below, checks the mark). For a `sensitive`
-procedure the Core writes **no** `idempotency_keys` row — no `result`, no `input_hash`, no row at
+secret value (the owner marks it, and a static test, below, checks the mark). M4 extends the same protection to temporary
+grants, uploads, stage reviews and private file or frame data. The additional calls are
+`app.pickGrants`, `agents.importStage`, `agents.importReviews`, `skills.importStage`, `skills.file`,
+`knowledge.addFolder`, `knowledge.addRepo`, `uploads.fromPaths`, `uploads.append`, `blobs.read`,
+`artifacts.content`, `artifacts.frameUrl` and `frames.register`. Repeating a picker requires fresh
+interaction. A grant can be consumed once, upload chunks must match the next offset and a review
+is bound to its client and lifetime. Signed frame addresses must be minted again on demand.
+For a `sensitive` procedure the Core writes **no** `idempotency_keys` row — no `result`, no `input_hash`, no row at
 all — and accepts and ignores an `idempotencyKey` sent with it (the input schema allows the field,
 so a client that sends one is not refused); the renderer sends none and never retries one
 automatically (L01 §5.10, L30 §5.4). Retry safety comes instead from:
@@ -869,7 +875,10 @@ blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 
 - **One frame CSP.** The policy text above is exported once, as `frameCsp(connectDomains:
 string[]): string` in `src/contracts/security/frame-csp.ts` (pure, no imports; an empty list
   yields `connect-src 'none'`, otherwise the listed `https:` origins). The `koda-frame:` handler
-  sends it as the response header; the paired-device renderer (L24 §5.12, L15 §5.13, L30) puts the
+  sends it as the response header. Convert only absolute HTTPS origins to canonical URL origins.
+  Discard credentials, wildcards, IP literals, non-root paths, query strings, fragments and control
+  characters. Deduplicate the result and deny connections if nothing survives. The handler still
+  checks the effective destination at request time (§5.8). The paired-device renderer (L24 §5.12, L15 §5.13, L30) puts the
   same string in the `<meta http-equiv="Content-Security-Policy">` that opens each `srcdoc` frame,
   so `frame-ancestors` (ignored in a meta element) is the only directive that differs in effect.
   HTML artifacts use L14 §5.9's policy, exported beside it as `ARTIFACT_CSP` from the same file.

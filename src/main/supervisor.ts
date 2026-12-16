@@ -2,6 +2,7 @@ import {
   CoreToMainMessageSchema,
   START_TIMEOUT_MS,
   type Activity,
+  type MainToCoreMethod,
   type MainToCoreMessage,
 } from '@koda/contracts/host-bridge';
 import type { KodaErrorData } from '@koda/contracts/errors';
@@ -66,7 +67,7 @@ export class Supervisor<P> {
    * `core.unavailable` while no Core serves, `core.host_timeout` after the call's limit.
    */
   callCore(
-    method: 'media.fetchImage' | 'activity.read',
+    method: Exclude<MainToCoreMethod, 'ping'>,
     params: unknown,
     timeoutMs: number,
   ): Promise<unknown> {

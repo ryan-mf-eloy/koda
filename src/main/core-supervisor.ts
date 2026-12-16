@@ -7,7 +7,7 @@ import {
   type MessagePortMain,
   type WebContents,
 } from 'electron';
-import type { Activity } from '@koda/contracts/host-bridge';
+import type { Activity, MainToCoreMethod } from '@koda/contracts/host-bridge';
 import type { CorePortMessage } from '@koda/contracts/desktop-ipc';
 import { createBridgeHandlers, type HostApi } from './bridge-handlers';
 import { desktopCoreEnvironment } from './child-env';
@@ -96,7 +96,7 @@ export class CoreSupervisor {
 
   /** A bounded call on the private control channel. */
   callCore(
-    method: 'media.fetchImage' | 'activity.read',
+    method: Exclude<MainToCoreMethod, 'ping'>,
     params: unknown,
     timeoutMs: number,
   ): Promise<unknown> {

@@ -8,6 +8,10 @@ import {
   type IntegrityFacade,
   type SandboxFacade,
 } from './routes/guardrails';
+import type { ContextServices } from './context-services';
+import { contextAccounts } from './routes/context-accounts';
+import { contextMedia } from './routes/context-media';
+import { contextLibraries } from './routes/context-libraries';
 import type { SafetyFacade } from './routes/approvals';
 import { linksRoutes, type LinksFacade } from './routes/links';
 import { mediaRoutes, type MediaFacade } from './routes/media';
@@ -26,6 +30,7 @@ import { toolsRoutes, type ToolInputsFacade, type ToolsFacade } from './routes/t
 
 /** The module facades; a module that has not landed yet is `undefined` and its routes are stubs. */
 export interface ModuleFacades {
+  contextServices?: ContextServices;
   secrets: SecretsFacade | undefined;
   storage: StorageFacade | undefined;
   agents: AgentsFacade | undefined;
@@ -95,16 +100,17 @@ export function createRouter(deps: RouterDeps) {
   const sessions = sessionsRoutes(os, deps.sessions);
   const live = liveRoutes(os, deps.live);
   const recovery = v1Routes(os, deps.recovery);
+  const account = contextAccounts(os, deps.contextServices);
   const handlers = {
     ...system,
     system: { ...system.system, v1: { ...system.system.v1, ...recovery } },
     ...secrets,
-    agents: { ...agents.agents, ...live.agents },
+    agents: { ...agents.agents, ...live.agents, ...account.agents },
     onboarding: { ...settings.onboarding, ...agents.onboarding },
     conversations: { ...conversations.conversations, ...sessions.conversations },
     settings: settings.settings,
-    profile: settings.profile,
-    app: { ...settings.app, ...storage.app },
+    profile: { ...settings.profile, ...account.profile },
+    app: { ...settings.app, ...storage.app, ...account.app },
     ...search,
     storage: storage.storage,
     jobs: storage.jobs,
@@ -121,6 +127,9 @@ export function createRouter(deps: RouterDeps) {
     needsYou: needsYouRoutes(os, deps.needsYou),
     ...linksRoutes(os, deps.links),
     ...mediaRoutes(os, deps.media),
+    context: account.context,
+    ...contextMedia(os, deps.contextServices),
+    ...contextLibraries(os, deps.contextServices),
   };
   // oRPC transports discover routes through the implementer's hidden contract, not by
   // iterating the handler object. The test contract and its handlers must agree.

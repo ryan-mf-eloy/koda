@@ -545,6 +545,11 @@ Session events (`session_events`, per-session `seq`: `run.state_changed`, `step.
 ¹ Run payload: `{ runId, sessionId, trigger, parentRunId?, rootRunId?, reason?, wait?, waitSeq?,
 autoResume?, error? }` (L06 §3.4).
 ² Stored when `author = agent`; for every other author the event is bus-only (L12 §3.5).
+The author is mandatory and only a global skill may omit the agent identifier. Producers call
+`publishEvent` inside the owner transaction. It validates the payload before writing a row or
+registering an after-commit notification. The bus refuses durable payloads. Include `sessionId`
+in the compacted domain payload, `agentId` for memory clears, consolidations and knowledge changes,
+and `by: user | agent | system` for memory deletion. A rollback publishes nothing.
 ³ Forge payload: `{ repoId, number?, branch?, headSha?, state?, draft?, reviewDecision?,
 worktreeId?, agentId?, createdByKoda, authorLogin? }` plus the dedup key (L20 §3.6).
 ⁴ `fields` are the filter aliases of the event (§5.7.4), ids, enums and short strings ≤ 200 chars

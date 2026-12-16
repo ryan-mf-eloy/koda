@@ -66,6 +66,11 @@ artifacts uploads mcp integrations work code usage computer remote hosts search 
 settings status api`. A module imports only `contracts`, `core/kernel` and the **ports** of other
 modules; implementations are wired together in `core/api/compose.ts`.
 
+For context data, `src/contracts/rpc/context-service.ts` derives the service inputs from parsed
+schemas and the outputs before serialization. The caller includes the authenticated principal
+and client id. The transport checks access, the owner checks resource visibility and the
+composition root supplies the concrete modules. See ADR 0030 for ownership and transaction order.
+
 ## 4. Conventions
 
 ### 4.1 Identifiers and time

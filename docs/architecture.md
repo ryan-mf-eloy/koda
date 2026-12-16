@@ -40,6 +40,8 @@ use the environment of their individual consumer. See
 | `catalogue/`, `providers/`, `provider-net/`, `model-policy/`    | Model inventory, connections, request routing and guarded network access                                                       |
 | `agents/`, `engine/`, `runtimes/`, `context/`                   | Agent configuration, session history, run scheduler, native runtime and prompt assembly                                        |
 | `guardrails/`, `tools/`, `workspace/`, `sandbox/`, `processes/` | Decisions on validated arguments, approvals, file access, confinement and process lifetime                                     |
+| `memory/`, `knowledge/`, `skills/`                              | Local retrieval, document ingestion and versioned agent instructions (M4 ports)                                                |
+| `uploads/`, `artifacts/`                                        | Pending upload ownership, attachment conversion, agent output and frame snapshots (M4 ports)                                   |
 | `usage/`, `status/`, `inbox/`                                   | Call ledger, live projections and pending decisions                                                                            |
 | `host/`                                                         | entries: `electron-entry.ts` (utilityProcess, `parentPort`) and `node-entry.ts` (headless)                                     |
 

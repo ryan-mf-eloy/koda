@@ -1,0 +1,61 @@
+// @vitest-environment jsdom
+import { runInNewContext } from 'node:vm';
+import { describe, expect, it } from 'vitest';
+import { ARTIFACT_CSP, FRAME_BOOTSTRAP, frameCsp } from '@koda/contracts/security/frame-csp';
+
+describe('L03 §5.10 opaque frame documents', () => {
+  it('allows only distinct HTTPS origins and never enables connections in artifacts', () => {
+    const blocked = [
+      'http://a.test',
+      'https://u@a.test',
+      'https://*.test',
+      'https://a.test/?',
+      'https://a.test#',
+      'https://a.test/path/..',
+      'https://127.1',
+      'https://[::1]',
+      'https://a.test;script-src',
+      'https://a.test\n',
+      'https://a.test:bad',
+      'https://a.test/; script-src *',
+      'https://a.test/%00',
+    ];
+    expect(frameCsp(blocked)).toBe(frameCsp([]));
+    for (const policy of [frameCsp([]), ARTIFACT_CSP]) {
+      expect(policy).toContain("connect-src 'none'");
+      expect(policy).toContain("base-uri 'none'");
+    }
+    expect(
+      frameCsp([...blocked, 'https://A.test/', 'https://a.test:443', 'https://b.test:456']),
+    ).toBe(
+      frameCsp([]).replace("connect-src 'none'", 'connect-src https://a.test https://b.test:456'),
+    );
+    expect(ARTIFACT_CSP).toContain("frame-src 'none'");
+  });
+
+  it('removes RTC globals, existing links, inserted subtrees and rel changes', async () => {
+    const frame = document.implementation.createHTMLDocument();
+    const realm = {
+      document: frame,
+      MutationObserver,
+      RTCPeerConnection: 1,
+      webkitRTCPeerConnection: 2,
+      RTCDataChannel: 3,
+      RTCSessionDescription: 4,
+    };
+    frame.head.innerHTML = '<link rel="preconnect"><link rel="stylesheet">';
+    runInNewContext(FRAME_BOOTSTRAP, realm);
+    expect(Object.keys(realm)).toEqual(['document', 'MutationObserver']);
+    expect(frame.querySelector('link')?.rel).toBe('stylesheet');
+    const node = frame.createElement('div');
+    node.innerHTML = '<link rel="PREFETCH"><link rel="alternate dns-prefetch">';
+    frame.body.append(node);
+    const changed = frame.createElement('link');
+    frame.head.append(changed);
+    await Promise.resolve();
+    changed.rel = 'prerender';
+    await Promise.resolve();
+    expect(frame.querySelectorAll('link')).toHaveLength(1);
+    expect(frame.querySelector('link')?.rel).toBe('stylesheet');
+  });
+});

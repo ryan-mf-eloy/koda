@@ -1,3 +1,5 @@
+import { UploadIdSchema } from './uploads';
+import { PathGrantSchema } from '../schemas/path-grant';
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import {
@@ -40,7 +42,13 @@ export const FormSkillSchema = z.strictObject({
   description: z.string().max(1_024),
   instructions: z.string().max(AGENT_LIMITS.instructionsMax),
   files: z
-    .array(z.strictObject({ name: z.string().min(1).max(255), sizeBytes: z.number().int().min(0) }))
+    .array(
+      z.strictObject({
+        name: z.string().min(1).max(255),
+        uploadId: UploadIdSchema.optional(),
+        sizeBytes: z.number().int().min(0),
+      }),
+    )
     .max(100),
   tools: z.array(IntegrationIdSchema).max(64),
 });
@@ -50,6 +58,8 @@ export const FormKnowledgeItemSchema = z.strictObject({
   kind: z.enum(['file', 'link', 'folder', 'repo']),
   name: z.string().min(1).max(255),
   location: z.string().max(4_096),
+  uploadId: UploadIdSchema.optional(),
+  grant: PathGrantSchema.optional(),
   sizeBytes: z.number().int().min(0).optional(),
   source: z
     .strictObject({

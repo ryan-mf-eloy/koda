@@ -4,6 +4,13 @@ import type {
   InferContractRouterOutputs,
 } from '@orpc/contract';
 import type * as z from 'zod';
+import { agentImportContract } from './agent-import';
+import { compactionContract } from './compaction';
+import { memoryContract } from './memory';
+import { skillsContract } from './skills';
+import { knowledgeContract } from './knowledge';
+import { artifactsContract, framesContract } from './artifacts';
+import { uploadsContract, blobsContract, voiceContract, pickGrants, setAvatar } from './uploads';
 import { agentsContract, onboardingTeamContract } from './agents';
 import { approvalsContract } from './approvals';
 import { contextContract } from './context';
@@ -24,7 +31,7 @@ import * as system from './system';
 import { vaultContract } from './vault';
 
 /**
- * The Koda RPC contract (L00 §4.3, L01 §3.3): every M1, M2 and M3 procedure at its final path. Contract-first:
+ * The Koda RPC contract (L00 §4.3, L01 §3.3): every M1 through M4 procedure at its final path. Contract-first:
  * the Core implements it (`core/api/router.ts`), clients get their types from it. Renderer code
  * imports **types only** from this folder, so Zod never reaches the renderer bundle.
  *
@@ -47,12 +54,12 @@ export const applicationContract = {
   feed: { changes: feed.changes },
   streams: { cancel: feed.cancel, ack: feed.ack },
   ...vaultContract,
-  agents: { ...agentsContract, live: agentsLive },
+  agents: { ...agentsContract, ...agentImportContract, live: agentsLive },
   onboarding: { ...settingsContract.onboarding, ...onboardingTeamContract },
   conversations: { ...conversationsContract.conversations, ...conversationsM3Contract },
   settings: settingsContract.settings,
-  profile: settingsContract.profile,
-  app: { ...settingsContract.app, ...storageContract.app },
+  profile: { ...settingsContract.profile, setAvatar },
+  app: { ...settingsContract.app, ...storageContract.app, pickGrants },
   ...searchContract,
   storage: storageContract.storage,
   jobs: storageContract.jobs,
@@ -66,6 +73,15 @@ export const applicationContract = {
   approvals: approvalsContract,
   ...liveContract,
   ...mediaContract,
+  context: compactionContract,
+  memory: memoryContract,
+  skills: skillsContract,
+  knowledge: knowledgeContract,
+  artifacts: artifactsContract,
+  frames: framesContract,
+  uploads: uploadsContract,
+  blobs: blobsContract,
+  voice: voiceContract,
 };
 
 export function contractWithTestHooks() {

@@ -46,7 +46,9 @@ entry file's blob and params = `<art_id>:<version>`, §5.9), `blob_id`, `meta` J
 (`width`, `height`, `pages`, `durationMs`). PK (`source_blob_id`, `kind`, `params`).
 
 **`uploads_pending`** — `id` `upl_<ulid>`, `principal`, `name`, `declared_size`, `received_bytes`,
-`temp_path`, `expires_at` (+1 h), `created_at`.
+`temp_path`, `expires_at` (+1 h), `created_at`. A committed upload persists its `declared_hash`
+(if supplied), `blob_id`, width, height, duration, page count and flags. Its lifetime becomes
+24 hours. A claim transfers ownership before removing the receipt.
 
 **`message_attachments`** — `message_id` FK→messages CASCADE, `ord`, `blob_id`, `name`, `mime`,
 `size_bytes`, `width` NULL, `height` NULL, `duration_ms` NULL, `page_count` NULL, `flags` JSON
@@ -87,6 +89,14 @@ was over the 50 MB versioning cap, §5.6, so no copy exists), `size_bytes`, `con
 
 ### 3.1 Uploads and blobs
 
+The JSON representation of `bytes` is padded base64 on both transports. The 1 MiB upload and
+256 KiB read limits apply to decoded bytes. The append request permits 1,400,000 bytes on the
+wire to allow the encoded chunk plus metadata. The committed `uploadId` proves ownership
+independently of content deduplication. Validate it against the server receipt whenever an
+upload is claimed. A digest alone grants no access. Blob URLs use `?derivative=display-image`
+or `?derivative=thumbnail` for display variants. Frame hostnames use 16 random bytes encoded as
+32 lower-case hex digits so URL case folding cannot change them.
+
 | Name                | Kind    | Input                                                                                  | Output                                | Principal      | Errors                                                         |
 | ------------------- | ------- | -------------------------------------------------------------------------------------- | ------------------------------------- | -------------- | -------------------------------------------------------------- |
 | `uploads.fromPaths` | command | `{ grants: PathGrant[] }` (tokens issued by main for files the user picked or dropped) | `UploadRef[]`                         | local-only     | `upload.grant_invalid`, `upload.too_large`, `upload.not_found` |
@@ -97,7 +107,7 @@ was over the 50 MB versioning cap, §5.6, so no copy exists), `size_bytes`, `con
 | `blobs.url`         | query   | `{ blobId, derivative?: 'display-image'\|'thumbnail' }`                                | `{ url }`                             | remote-allowed | `blob.not_found`, `blob.forbidden`                             |
 | `blobs.read`        | query   | `{ blobId, derivative?: 'display-image'\|'thumbnail', offset, length ≤ 262 144 }`      | `{ bytes, totalBytes, mime }`         | remote-allowed | `blob.not_found`, `blob.forbidden`, `blob.range_invalid`       |
 
-`UploadRef` = `{ blobId, name, mime, sizeBytes, width?, height?, durationMs?, pageCount?, flags }`.
+`UploadRef` = `{ uploadId, blobId, name, mime, sizeBytes, width?, height?, durationMs?, pageCount?, flags }`.
 An `UploadRef` is held by an `upload` ref for 24 h; sending the message, adding knowledge or
 saving a skill file converts it into the owner's ref.
 
@@ -431,7 +441,11 @@ files, listed when the token is minted; `version` selects the entry file only, t
 read as they are on disk at mint time and served from that list only. For an entry file directly
 in the output folder the snapshot excludes `external/` (L09 §5.6.1), so a page cannot load what
 external senders' conversations hold. The protocol handler (registered by main, L03) serves only
-files of that list (no `..`, realpath checked), with headers:
+files of that list (no `..`, realpath checked). Main asks the Core for base64 chunks of at most
+256 KiB at a nonnegative byte offset, starting at zero. Each reply includes the MIME type and total
+byte size. An unknown or expired token returns null. Only `blobs.resolve` can return a private blob
+path to main. Its public URL uses `?d=` for display derivatives and readers also accept the
+`?derivative=` spelling. The response has these headers:
 
 ```
 Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline' koda-artifact:;

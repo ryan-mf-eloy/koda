@@ -174,7 +174,7 @@ key), `starter_id` TEXT, `agent_id` TEXT FK→agents ON DELETE CASCADE. PK (`onb
 `starter_id`). Lets a repeated `createTeam` in the same onboarding run archive starters the user
 deselected (§5.10).
 
-**`agent_imports`** — `id` `imp_<ulid>`, `staging_dir` TEXT, `manifest` TEXT JSON, `review` TEXT JSON,
+**`agent_imports`** — `id` `imp_<ulid>`, `client_id` TEXT, `job_id` TEXT NULL, `staging_dir` TEXT, `manifest` TEXT JSON, `review` TEXT JSON,
 `state` (`staged`\|`committed`\|`discarded`\|`expired`), `created_at`, `expires_at` (+1 h).
 
 **`agent_tombstones`** — `id` (former `agt_`), `name`, `mascot` JSON, `deleted_at`. Kept forever so
@@ -187,6 +187,12 @@ waits for a `remote_call` approval answerable at `local-desktop`, or on the devi
 the per-device biometric opt-in (R30, L09, L24).
 
 ### 3.1 Queries
+
+M4 adds local-only `agents.importReviews({ jobId?, cursor?, limit? })`. It returns a page of staged
+`ImportReview` entries (default 20, at most 100), filtered by the authenticated client, expiration
+time and optional import job. Order by creation time then import ID. A job snapshot never contains
+review material. `fromArchive` is strictly an internal storage call. Supplying that property over
+RPC fails with `import.invalid` before staging, even if accompanied by a valid grant (R244–245).
 
 | Name                         | Input                                                                   | Output                                                  | Principal      | Errors            |
 | ---------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------- | -------------- | ----------------- |
@@ -907,7 +913,7 @@ All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherw
 29. Agents with host installs (R78, work4#4): pausing an agent whose automation is installed on an unreachable fake host sets the install's desired state `paused`; after the host links and reconciles it fires no run; resuming sets it back to `installed`. Archiving does the same with reason `agent-archived` and unarchive restores it; deleting sets `removed`.
 30. While the vault is locked, `agents.duplicate` of a `full-access` agent and an `agents.create` at `local-desktop` whose form sets `canSend` each return `vault.locked` and insert nothing; an `agents.create` at the defaults succeeds and is inserted `unsigned`. While locked, `agents.delete` succeeds and writes a `revoked` overlay row for the agent (no `vault.locked`), and the decision cache treats the agent's covered row as absent; at the next unlock the overlay is merged. While unlocked, an `agents.update` raising the mode signs through `vault.prepareCovered` and `vault.rowMac`, and a ticket made stale by a concurrent covered write fails the first attempt with `db.conflict`.
 31. From a `device:` principal, `agents.update` changing `credentialId` from a `cli` credential to an `api-key` credential, or `modelId` to a model of another connection, waits for a `remote_call` approval and writes nothing when it is denied; a model change within the same connection and source applies at once. Until L04 (M2) can classify a hop, every change of `providerId`, `modelId` or `credentialId` counts as crossing (fails closed: a device's model change needs approval, which M1 cannot grant); a patch that repeats the stored values is no change.
-32. `agents.importStage({ path })` over RPC returns `import.invalid` (a plain path is not accepted), `{ grant }` with a grant minted for another client returns `path.grant_invalid`, and `{ fromArchive }` over RPC returns `import.invalid`; a grant minted from `os.pickFolder` stages the folder.
+32. `agents.importStage({ path })` over RPC returns `rpc.invalid_input` (a plain path is not accepted), `{ grant }` with a grant minted for another client returns `path.grant_invalid`, and `{ fromArchive }` over RPC returns `import.invalid`; a grant minted from `os.pickFolder` stages the folder.
 33. `audience = anyone` dialog (§5.5.1): for an agent on a fake `codex` adapter whose `local` column has `scope` and `denylist` `N`, `guardrails.enforcement` returns those rows and the dialog lists them without the line "It never sees your memory, knowledge or files"; `agents.update({ audience: 'anyone' })` without an `externalRuntimeAcks` entry for (`codex`, `local`) leaves external events not run (recorded, one inbox item); with the entry written at `local-desktop` an external event runs; the same patch from a device returns `rpc.forbidden`; switching the agent to a native model needs no entry; a `.koda-agent` import stores `[]`.
 34. No tool changes instructions: every `agent_instruction_versions` row written by a scripted run that calls every L08 tool has author `user`, `import` or `template`, and the tool catalogue has no instruction-writing tool.
 

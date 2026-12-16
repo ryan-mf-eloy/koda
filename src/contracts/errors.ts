@@ -4,6 +4,7 @@
  * the catalogue. Zod-free: the renderer may import it as a value. Schema: `schemas/error.ts`.
  */
 
+import { M4_ERROR_CATALOGUE } from './errors-m4';
 import { M3_ERROR_CATALOGUE } from './errors-m3';
 
 /**
@@ -150,6 +151,7 @@ export const ERROR_CATALOGUE = {
   'profile.invalid_email': { retryable: false },
   // M3: L06, L07, L08, L09, L03 (net, row MAC), L22
   ...M3_ERROR_CATALOGUE,
+  ...M4_ERROR_CATALOGUE,
 } as const satisfies Record<string, { retryable: boolean }>;
 
 export type KodaErrorCode = keyof typeof ERROR_CATALOGUE;

@@ -318,3 +318,4 @@ export interface SlashConversation {
 export interface ConversationsRead {
   get(conversationId: string): SlashConversation | undefined;
 }
+export type * from './compaction-ports';

@@ -791,8 +791,8 @@ session's working root (worktree for coding sessions, else the agent's `outputDi
 
 No file tool writes, moves or deletes inside a `.git` directory (L09 §5.2 step 4).
 
-Until L14 lands (M5), `read_file` of any binary file, images and PDF included, fails
-`tool.binary_file`. The reads `write_file`'s stale check consults are held in memory per session: a
+At M4 `read_file` uses L14's verified converters for supported binary formats (including images,
+PDF and Office files). Unrecognized binary formats fail with `tool.binary_file`. The reads `write_file`'s stale check consults are held in memory per session: a
 Core restart forgets them, so the first overwrite after a restart needs a fresh `read_file`.
 `edit_file` needs no prior read: its exact-match rule is its own staleness check.
 

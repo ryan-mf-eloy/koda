@@ -173,11 +173,12 @@ Principal rules: R = `remote-allowed`, L = `local-only`.
 | `needsYou.list`         | `{ cursor?, limit? (≤ 100, default 50) }`                                                                         | page of `NeedsYouItem`, oldest `pendingSince` first              | R    |
 | `needsYou.count`        | `{}`                                                                                                              | `{ count, oldestPendingSince? }`                                 | R    |
 
-`SearchHit` = `{ id, kind, entityId, title, subtitle?, ranges: [start, end][], snippet?, at?,
+`SearchHit` = `{ id, kind, entityId, title, subtitle?, ranges: [start, end][], snippet?, snippetRanges?, at?,
 href, score }`. The renderer maps `kind` to its existing `Leading` and `Meta`. `title` is a plain
 string (the indexed title, ≤ 300 chars, data rather than prose) and `ranges` index into it;
 `subtitle` is `Text` (L00 §4.5). At M1 a hit is an agent or a conversation; other kinds join at
-their milestones, and `snippet`, with its own ranges, arrives with message hits (M3). `search.query`
+their milestones. M4 adds artifact results, plain-text `snippet` and half-open UTF-16
+`snippetRanges` measured from its start. Message hits keep the conversation deep link. `search.query`
 scopes are the Core's groups (`GroupId`: agents, conversations, tasks, automations, artifacts,
 projects), `channels` and `messages`; `commands` and `settings` are renderer-side only (§5.3) and
 never sent. A scope whose kind is not indexed yet returns no groups.

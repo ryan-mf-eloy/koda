@@ -286,3 +286,4 @@ export interface StorageService {
   /** The feed head, for commands that publish nothing (`CommandResult.changeSeq`). */
   changeSeq(): number;
 }
+export type * from './agent-usage-ports';
