@@ -1,0 +1,50 @@
+import type { Clock, IdGenerator } from '../kernel';
+import type { Db, ChangeFeed, EventPublisher, SettingsRepository, KernelMeta } from '../db';
+import type { AgentQuota } from '../storage';
+import type { ModelDownload } from './models';
+import type { RankRequest } from './ranking';
+import type { Match } from './embedding-ports';
+
+export type Vector = readonly number[] | Float32Array;
+export type InputMode = 'query' | 'passage';
+export interface ProviderProfile {
+  revision: string;
+  dimensions: number;
+  recallFloor: number;
+  vectorOnlyFloor: number;
+}
+export interface EmbeddingProvider {
+  profile(providerId: string, model: string): ProviderProfile | undefined;
+  estimateCost(providerId: string, model: string, tokens: number): number | null;
+  permit(providerId: string, model: string, tokens: number): Promise<boolean>;
+  /** The adapter enforces the provider boundary and records one ledger row per actual request. */
+  embed(input: {
+    providerId: string;
+    model: string;
+    revision: string;
+    texts: string[];
+    mode: InputMode;
+    signal: AbortSignal;
+  }): Promise<readonly Vector[]>;
+}
+export interface LocalInference {
+  embed(texts: string[], mode: InputMode, signal: AbortSignal): Promise<readonly Vector[]>;
+  ocr(image: Uint8Array, signal: AbortSignal): Promise<string>;
+  rank?(input: RankRequest, signal: AbortSignal): Promise<Match[]>;
+  close(): Promise<void>;
+}
+export interface EmbeddingDeps extends EventPublisher {
+  vectorEnabled?: boolean;
+  db: Db;
+  clock: Clock;
+  ids: IdGenerator;
+  feed: ChangeFeed;
+  settings: SettingsRepository;
+  meta: KernelMeta;
+  cacheDir: string;
+  download: ModelDownload;
+  provider: EmbeddingProvider;
+  local: LocalInference;
+  quota: AgentQuota;
+  estimateTokens: (text: string) => number;
+}

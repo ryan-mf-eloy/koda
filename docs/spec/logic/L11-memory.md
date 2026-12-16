@@ -75,6 +75,9 @@ days, max 20 per entry.
 
 At most one `active` and one `building` space at a time.
 
+The writer and the isolated retrieval worker use the same bundled extension loader and version
+probe (L02). The worker opens the workspace database read-only with trusted schema disabled.
+
 **`vec_memory_<ems>`** — `sqlite-vec` `vec0` table per space: `rowid` = `memories.seq`,
 `embedding float[<dimensions>]`, partition key `agent_key TEXT` (`agent_id` or `'ws'`).
 
@@ -403,6 +406,15 @@ The user may instead pick a provider embedding model (`setEmbeddingModel`) from 
 provider whose profile lists embedding models (L04); those calls are recorded with
 `purpose = 'embedding'` and the Settings choice names the provider. `kind: 'none'` selects
 text-only mode.
+
+Model files are installed as a set under a revision-specific cache directory. The downloader
+uses only manifest URLs through the guarded transport and enforces exact lengths and SHA-256
+before publication. An incomplete set cannot replace another revision. Runtime loading is
+offline and verifies the cache again (R271). Startup checks the cache without fetching any
+files, even after a previous acceptance. If the current assets are missing, Settings can
+start a new transfer. A replacement local extractor cannot search a previous revision.
+Edits during a vector extension outage invalidate the affected row ids before hybrid search
+resumes.
 
 **Cost guard for provider spaces (work#34).** Before building a provider space, the Core estimates
 the tokens to embed (stored `tokens` of every chunk, L13, plus the estimator over active memory
