@@ -926,7 +926,9 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   `KODA-<n>`, feed sequences, per-instance MACs and settings would conflict), so each chosen agent is
   re-exported from the archive's database in L10's agent package format (definition, skills,
   instructions, and on request its memory, knowledge files and conversations) inside `tmp/`, and
-  goes through L10's `agents.importStage`/`agents.importCommit` review with new IDs; a name clash
+  goes through L10's `agents.importStage`/`agents.importCommit` review with new IDs. Package
+  readers stop on the first chunk exceeding a member's declared size and return
+  `import.too_large`. A malformed stream within the limit returns `import.invalid`. A name clash
   is resolved in that review. Conversations are copied with new `cnv_`/`ses_`/`msg_` IDs and are
   read-only history (no runs resume). The package is untrusted input there too: L10's review caps
   the agent at `ask`, leaves scripts untrusted, resets flags, grants and `audience` to the

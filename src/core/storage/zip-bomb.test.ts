@@ -87,7 +87,14 @@ describe('zip limits (L02 §5.10)', () => {
     await expect(readValidatedZip(path, AGENT_ARCHIVE_LIMITS)).rejects.toMatchObject({
       code: 'import.too_large',
     });
+    write(normal, normal.length + 1);
+    await expect(readValidatedZip(path, AGENT_ARCHIVE_LIMITS)).rejects.toMatchObject({
+      code: 'import.invalid',
+    });
     write(bomb, normal.length);
+    await expect(
+      readValidatedZip(path, AGENT_ARCHIVE_LIMITS, AbortSignal.abort()),
+    ).rejects.toMatchObject({ code: 'rpc.cancelled' });
     await expect(readValidatedZip(path, AGENT_ARCHIVE_LIMITS)).rejects.toMatchObject({
       code: 'import.too_large',
     });
