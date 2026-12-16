@@ -125,6 +125,20 @@ describe('covered-write protocol (L03 §5.14)', { timeout: 30_000 }, () => {
     expect(eventsNamed(t.db, 'row_mac.invalid')).toEqual([]);
   });
 
+  it('L02 AC 36 / L03 AC 37: the first signature preserves the sealed reset through step 1', async () => {
+    const anchor = cuttableAnchor();
+    s = await darwin(anchor);
+    const sealed = JSON.parse(anchor.value ?? '{}') as { reset: string; stateHash: string };
+    await settle(setUp(s));
+    const pending = JSON.parse(anchor.writes[1] ?? '{}') as unknown;
+    expect(pending).toMatchObject({
+      reset: sealed.reset,
+      stateHash: sealed.stateHash,
+      pending: { epoch: 1 },
+    });
+    expect(JSON.parse(anchor.value ?? '{}')).not.toHaveProperty('reset');
+  });
+
   it('L03 AC 37: a crash after step 2 (step 3 never lands) still verifies at the next load through the pending hash', async () => {
     const anchor = cuttableAnchor();
     s = await darwin(anchor);

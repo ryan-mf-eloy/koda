@@ -7,7 +7,7 @@ import type { AnchorStore } from './anchor';
 import { classify, type Judgement } from './classify';
 import { applyOverlay, readOverlay } from './overlay';
 import { buildPlan, isEmptyPlan, type Plan } from './plan';
-import type { Protocol } from './protocol';
+import type { PrepareOptions, Protocol } from './protocol';
 import {
   UNCONFIRMED_META_KEY,
   unconfirmedRows,
@@ -153,14 +153,14 @@ export async function executePlan(
   plan: Plan,
   extra?: (tx: WriteTx) => void,
   fromLoad = false,
-  expectStateHash?: string,
+  verification?: Pick<PrepareOptions, 'expectStateHash' | 'priorReset'>,
 ) {
   for (let attempt = 0; ; attempt++) {
     const ticket = await deps.protocol.prepare(changesOf(plan), {
       replaceVersions: plan.replaceVersions,
       ...(plan.verifiedEpoch !== undefined ? { verifiedEpoch: plan.verifiedEpoch } : {}),
       fromLoad,
-      ...(expectStateHash !== undefined ? { expectStateHash } : {}),
+      ...verification,
     });
     try {
       deps.db.write((tx) => {
@@ -182,7 +182,8 @@ export async function runLoad(deps: LoadDeps): Promise<LoadStatus> {
   const overlay = readOverlay(deps.db.conn);
   if (read.status !== 'ok') return unconfirmed(deps, state);
 
-  const verdict = judge(state, read.anchor, dataEpochOf(deps.db.conn), deps.keyFor);
+  const dataEpoch = dataEpochOf(deps.db.conn);
+  const verdict = judge(state, read.anchor, dataEpoch, deps.keyFor);
   const snap = deps.trusted.get();
   const prior = verdict.status === 'full_failure' && snap?.mode === 'versions' ? snap : undefined;
   const judgement: Judgement =
@@ -214,7 +215,10 @@ export async function runLoad(deps: LoadDeps): Promise<LoadStatus> {
   if (!isEmptyPlan(plan, state)) {
     // The commit records the signed state as what decisions verify against.
     // Judged on `state`: a covered write committed meanwhile makes the plan stale (db.conflict).
-    await executePlan(deps, plan, undefined, true, stateHash(state));
+    await executePlan(deps, plan, undefined, true, {
+      expectStateHash: stateHash(state),
+      ...(verdict.status === 'reset_case' && dataEpoch ? { priorReset: dataEpoch } : {}),
+    });
     rememberVerified(deps, findings, state);
   } else {
     // Nothing to write: the state judged above is the reference — unless a covered write
@@ -225,7 +229,7 @@ export async function runLoad(deps: LoadDeps): Promise<LoadStatus> {
     }
     if (verdict.pending && store.kind === 'bridge') {
       // Finish write-protocol step 3 of a commit whose step 3 never ran.
-      await store.writeAsync({ v: 1, epoch: state.epoch, stateHash: stateHash(state) });
+      await deps.protocol.finishPending(store, state);
     }
   }
   return verdict.status;

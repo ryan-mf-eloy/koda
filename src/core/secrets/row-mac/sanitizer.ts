@@ -6,7 +6,7 @@ import { dataEpochOf, sealCovered, sealable } from './seal';
  * `import.sanitize` and the foreign restore over `COVERED_ROWS` (L02 §5.8, §5.10; L03 §5.14
  * lifecycle): run in the sanitizing transaction of `koda.db.next`, after storage has written the
  * replacement's `data.epoch`. Applies the registry reset actions, then the sealing step with the
- * `reset` marker in the next database's own `kernel_meta` anchor; `runtime_disclosures` and the
+ * `reset` marker in the local anchor; `runtime_disclosures` and the
  * user rows of `media_allowlist` are reset too (not MAC-covered). A staged database older than the
  * row MAC is left to the boot seal after its migrations (R104).
  */
@@ -20,7 +20,11 @@ export interface CoveredSanitizerItem {
 /** Message key of a covered row an import or restore reset (strings in the report). */
 export const COVERED_RESET_LABEL = 'storage.import.covered_reset';
 
-export function createCoveredSanitizer(deps: { registry: CoveredRows; now(): number }) {
+export function createCoveredSanitizer(deps: {
+  registry: CoveredRows;
+  now(): number;
+  externalAnchor?(stateHash: string, dataEpoch: string): void;
+}) {
   return {
     name: 'covered-rows',
     sanitize(conn: Database.Database): CoveredSanitizerItem[] {
@@ -44,11 +48,12 @@ export function createCoveredSanitizer(deps: { registry: CoveredRows; now(): num
       if (!sealable(conn, deps.registry)) return items;
       const dataEpoch = dataEpochOf(conn);
       if (dataEpoch === undefined) return items;
-      const { sealed } = sealCovered(conn, deps.registry, {
+      const { stateHash, sealed } = sealCovered(conn, deps.registry, {
         dataEpoch,
-        anchor: 'meta',
+        anchor: deps.externalAnchor ? 'external' : 'meta',
         at: deps.now(),
       });
+      deps.externalAnchor?.(stateHash, dataEpoch);
       for (const row of sealed) {
         const folder = row.table === 'trusted_folders';
         items.push({

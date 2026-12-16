@@ -208,6 +208,14 @@ export interface ImportSanitizer {
   endpoints?(conn: WriteTx['conn']): readonly ImportReport['endpoints'][number][];
 }
 
+/** Reserved before sealing. No bridge call runs inside the staging transaction (L03 §5.14). */
+export interface PreparedSeal extends ImportSanitizer {
+  stageAnchor(): Promise<void>;
+  finish(committed: boolean): void;
+}
+
+export type PrepareSeal = (instanceId: string) => Promise<PreparedSeal>;
+
 /** One wipe participant's outcome rows (L02 §5.11 steps 2–4, 6). */
 export type WipeOutcome = readonly WipeStepResult[];
 

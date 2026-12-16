@@ -12,11 +12,16 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
-import { createInProcessClient, fakeHostBridge, openTestCore } from '../api/testing';
+import {
+  createInProcessClient,
+  fakeHostBridge,
+  openTestCore,
+  testKeyWrapper,
+} from '../api/testing';
 import { toKodaError } from '@koda/contracts/errors';
 import { MIGRATIONS, migratedTestDb } from '../db/testing';
 import { KodaError } from '../kernel';
-import { tempDir, testKernel } from '../kernel/testing';
+import { fakeAnchor, tempDir, testKernel } from '../kernel/testing';
 import { blobPath, storageLayout } from './layout';
 import type { FaultPoint } from './ports';
 import { stageNext } from './replace';
@@ -45,14 +50,20 @@ function tracked<T extends { close(): void }>(t: T): T {
 }
 
 /** A Core on `dir`, with native confirms answered Yes, path grants from `grants`, restarts logged. */
-function boot(dir: string, fault?: FaultPoint) {
+function boot(dir: string, fault?: FaultPoint, host?: ReturnType<typeof fakeHostBridge>) {
   const restarts: string[] = [];
   const t = tracked(
     openTestCore({}, dir, {
       ports: {
         clock: kernel.clock,
         ids: kernel.ids,
-        hostBridge: fakeHostBridge({ 'os.confirm': () => ({ confirmed: true }) }),
+        hostBridge: host ?? fakeHostBridge({ 'os.confirm': () => ({ confirmed: true }) }),
+        ...(host
+          ? {
+              runtime: { platform: 'darwin' as const, node: process.versions.node },
+              keyWrapper: testKeyWrapper(),
+            }
+          : {}),
       },
       storage: {
         restart: { request: (reason) => restarts.push(reason) },
@@ -417,6 +428,146 @@ describe('sealing another data directory (L02 §4.4 steps 6 and 8)', SLOW, () =>
     });
     return finish(target.client, imported.value.jobId);
   }
+
+  function keychain() {
+    const anchor = fakeAnchor();
+    const writes: string[] = [];
+    const reads: string[] = [];
+    let fail = false;
+    const host = fakeHostBridge({
+      'os.confirm': () => ({ confirmed: true }),
+      'vault.anchorRead': ({ instanceId }) => {
+        reads.push(instanceId);
+        return anchor.read();
+      },
+      'vault.anchorWrite': ({ instanceId, anchor: value }) => {
+        writes.push(instanceId);
+        if (fail) throw new KodaError('vault.locked', { params: { reason: 'anchor_unavailable' } });
+        return anchor.write(value);
+      },
+    });
+    return {
+      host,
+      anchor,
+      reads,
+      writes,
+      failWrites: () => {
+        fail = true;
+      },
+    };
+  }
+
+  it.each(['import', 'restore'] as const)(
+    'L02 AC 36, L02 AC 39 macOS: %s stages a pending reset for the local instance',
+    async (source) => {
+      const mac = keychain();
+      const target = boot(data.path, undefined, mac.host);
+      await expect.poll(() => meta(data.path, 'guardrail.legacySealDone')).toBe(true);
+      const instance = meta(data.path, 'instance.id');
+      const initial = JSON.parse(mac.anchor.value ?? '{}') as { stateHash: string };
+      expect(mac.writes.length).toBeGreaterThan(0);
+      expect(new Set(mac.writes)).toEqual(new Set([instance]));
+      mac.writes.length = 0;
+      expect(await stageForeign(source, target)).toBe('done');
+      expect(mac.writes).toEqual([instance]);
+      const conn = new Database(storageLayout(data.path).next, { readonly: true });
+      try {
+        const epoch = readMeta(conn, 'data.epoch');
+        expect(readMeta(conn, 'instance.id')).toBe(instance);
+        expect(readMeta(conn, 'guardrail.anchor')).toBeUndefined();
+        expect(readMeta(conn, 'boot.count')).toBeUndefined();
+        expect(readMeta(conn, 'backup.lastAt')).toBeUndefined();
+        expect(conn.prepare('select count(*) from guardrail_narrowings').pluck().get()).toBe(0);
+        const stateHash = createHash('sha256').update('[1,1,"system",0,"{}",0]').digest('hex');
+        expect(JSON.parse(mac.anchor.value ?? '{}')).toMatchObject({
+          stateHash: initial.stateHash,
+          pending: { epoch: 0, reset: epoch, stateHash },
+        });
+      } finally {
+        conn.close();
+      }
+      target.t.close();
+      mac.reads.length = 0;
+      const current = boot(data.path, undefined, mac.host);
+      await activate(current);
+      expect(mac.reads.at(-1)).toBe(instance);
+      expect((await current.client.guardrails.state({})).integrity).toEqual({
+        anchorUnconfirmed: null,
+        reviewPending: false,
+        resets: [],
+      });
+      expect(JSON.parse(mac.anchor.value ?? '{}')).not.toHaveProperty('pending');
+      expect(meta(data.path, 'boot.count')).toBe(1);
+      expect(meta(data.path, 'backup.lastAt')).toBeUndefined();
+    },
+  );
+
+  it.each(['import', 'restore'] as const)(
+    'L02 AC 36 macOS: a failed anchor write aborts the %s before the swap',
+    async (source) => {
+      const mac = keychain();
+      const target = boot(data.path, undefined, mac.host);
+      await expect.poll(() => meta(data.path, 'guardrail.legacySealDone')).toBe(true);
+      const instance = meta(data.path, 'instance.id');
+      const epoch = meta(data.path, 'data.epoch');
+      target.t.core.settings.set('theme', 'light', 'system');
+      expect(mac.writes.length).toBeGreaterThan(0);
+      expect(new Set(mac.writes)).toEqual(new Set([instance]));
+      mac.writes.length = 0;
+      const initial = mac.anchor.value;
+      mac.failWrites();
+      const status = await stageForeign(source, target).catch(() => 'failed');
+      expect(mac.writes).toEqual([instance]);
+      expect(status).not.toBe('done');
+      expect(target.restarts).toEqual([]);
+      expect(existsSync(storageLayout(data.path).replaceMarker)).toBe(false);
+      expect(mac.anchor.value).toBe(initial);
+      target.t.close();
+      const current = boot(data.path, undefined, mac.host);
+      expect(current.t.core.settings.get('theme')).toBe('light');
+      expect(meta(data.path, 'data.epoch')).toBe(epoch);
+    },
+  );
+
+  async function activate(target: ReturnType<typeof boot>) {
+    await target.client.vault.setup({ method: 'passphrase', passphrase: 'restore fixture phrase' });
+    await expect
+      .poll(() => target.t.core.db.conn.prepare('select mac from guardrail_state').pluck().get())
+      .toMatch(/^vk_/);
+  }
+
+  it('L02 AC 36 macOS: the old Core cannot displace a committed pending reset', async () => {
+    const mac = keychain();
+    const target = boot(data.path, undefined, mac.host);
+    await activate(target);
+    expect(await stageForeign('restore', target)).toBe('done');
+    const pending = mac.anchor.value;
+    await expect(
+      target.client.settings.set({ key: 'guardrails.denylistExtra', value: ['~/keep'] }),
+    ).rejects.toMatchObject({ code: 'data.replaced' });
+    expect(mac.anchor.value).toBe(pending);
+  });
+
+  it('L02 AC 36 macOS: a failure before the swap leaves the old signed state usable', async () => {
+    const mac = keychain();
+    const target = boot(data.path, crash('replace.afterSealing'), mac.host);
+    await activate(target);
+    const before = JSON.parse(mac.anchor.value ?? '{}') as { stateHash: string };
+    await expect(stageForeign('restore', target)).rejects.toMatchObject({ code: 'core.internal' });
+    expect(JSON.parse(mac.anchor.value ?? '{}')).toMatchObject({
+      stateHash: before.stateHash,
+      pending: { epoch: 0, reset: expect.any(String) },
+    });
+    target.t.close();
+    const current = boot(data.path, undefined, mac.host);
+    await current.client.vault.unlock({ passphrase: 'restore fixture phrase' });
+    await current.client.settings.set({ key: 'guardrails.denylistExtra', value: ['~/keep'] });
+    expect((await current.client.guardrails.state({})).integrity).toEqual({
+      anchorUnconfirmed: null,
+      reviewPending: false,
+      resets: [],
+    });
+  });
 
   function verifyStaged() {
     const conn = new Database(storageLayout(data.path).next, { readonly: true });
