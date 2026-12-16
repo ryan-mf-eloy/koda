@@ -173,6 +173,28 @@ and 916.96 MB. Both include the test runner, native allocations and JS heaps. Th
 measurements exceed the 250 MB worker allowance as a proxy. Reproduce with the command
 above, isolate worker allocations, and remeasure before certifying the memory budget.
 
+### Shared objects in repository reads, 2026-12-16 (R552)
+
+The L13 AC 19 selection test exceeded 30 seconds during the second full
+macOS check of `3083ade5`. The failure did not recur in a timed run of
+that case alone or alongside the M4 composition and Git suites. Git
+received 15,004 size requests and 5,001 content requests for three
+distinct objects across the two revisions. The new assertions on
+`cat-file` input lengths failed before the change. Counting distinct
+objects within each batch reduces those totals to nine and three,
+respectively, with the same five size batches, two content batches and
+5,000 selected paths.
+
+On macOS arm64, run `CI=1 pnpm exec vitest run --project node --reporter=verbose
+src/core/code/tree.test.ts -t "bounds the whole"`, then repeat with
+`src/core/code src/core/api/compose/m4-` instead of the file and title
+filters. With up to eight workers, the case took 3,652 and 5,073 ms
+before the change, 1,548 and 2,433 ms after it. The first pair included
+per-command timing. Background load varied. The original timeout may
+have had additional causes. A
+separate test puts nine references to a 1 MB blob into two batches and
+checks that an altered byte in the second fails authentication.
+
 ### M4 memory and knowledge measurements, 2026-12-16
 
 The reference revisions below identify the benchmark sources. The inference and R455 runs
