@@ -359,6 +359,7 @@ separately in the M3 exit gate.
 | R283 | Model network limits             | Give the two approved manifests their own size and host limits in guarded fetch. Revalidate every hop, pin each address, accept only complete files and remove transport diagnostics before reporting failures.                                                           | L03 §5.11, L11 §5.9, L13 §5.2.1                  |
 | R284 | Vector availability              | Resolve the pinned native package from the application. Check its version per connection and report unavailable on failure. FTS remains usable and SQL cannot select an arbitrary extension.                                                                              | L02 §5.5, L11 §5.6                               |
 | R285 | Package size errors              | Fail the stream at the bounded destination so iterator cancellation cannot replace the byte limit error on Node 22. A caller cancellation still takes priority.                                                                                                           | L02 §5.10                                        |
+| R286 | Run matrix                       | Exercise all unsupported events against one fixture per state and assert zero SQL changes per pair. Avoid repeated session setup and synchronous writes on Windows.                                                                                                       | L06 §4.1, AC 5                                   |
 
 ## How to apply
 

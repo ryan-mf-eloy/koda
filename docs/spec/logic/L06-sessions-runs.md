@@ -1534,7 +1534,8 @@ Every criterion runs on `linux-ci` unless tagged (core#42).
 5. Every command for a (state, event) pair not in §4.1 returns `run.invalid_transition` and every
    system event for such a pair changes nothing; every row of §4.1 is exercised, including the
    guard conditions of row 2 (`copy_state = 'copying'`, a `running` compaction) (table-driven test
-   generated from the table).
+   generated from the table). For each unsupported pair the test also verifies the connection's
+   change count. The same source run can serve consecutive no-op checks in that state.
 6. Steer during text streaming cuts the stream, completes the message as `steered`, appends the
    user message and continues the same `runId` in a new agent message.
 7. Steer during `waiting_approval` records the approval as denied with reason `superseded`; a
