@@ -1,5 +1,5 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { existsSync, mkdirSync, truncateSync, writeFileSync } from 'node:fs';
+import { dirname, join, sep } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { setImmediate as tick } from 'node:timers/promises';
 import { expect, it } from 'vitest';
@@ -119,3 +119,52 @@ it('L10 §5.7 first read after restart hides a fresh total from a different sign
   expect(verified.breakdown.artifacts).toBe(0);
   expect((await t.client.agents.get({ id: agent.id })).storage.usedBytes).toBe(verified.usedBytes);
 });
+
+it.each([true, false])(
+  'R513 rechecks a queued eviction after crash with changed output=%s',
+  async (changed) => {
+    const t = await desktop();
+    const { agent } = await t.chat();
+    const { id } = agent;
+    const outputDir = join(t.home, 'Koda', 'custom');
+    const cache = join(dirname(t.db.name), 'cache', 'agents', id);
+    mkdirSync(cache, { recursive: true });
+    mkdirSync(outputDir, { recursive: true });
+    const limitBytes = 100 * 1024 * 1024;
+    const big = join(outputDir, 'large');
+    writeFileSync(big, '');
+    truncateSync(big, limitBytes);
+    const file = join(cache, 'preview');
+    writeFileSync(file, 'cache');
+    await t.client.agents.update({ id, rev: agent.rev, patch: { storage: { outputDir } } });
+    await recount(t, id);
+    const agentRev = (await t.client.agents.get({ id })).rev;
+    await t.client.agents.update({ id, rev: agentRev, patch: { storage: { limitBytes } } });
+    const prior = await t.client.agents.storage({ id, recount: true });
+    expect(prior.breakdown).toMatchObject({ artifacts: limitBytes, cache: 5 });
+    const job = t.db
+      .prepare("select id from jobs where kind='storage.evictCache' and status='queued'")
+      .pluck()
+      .get();
+    expect(job).toEqual(expect.any(String));
+    // Simulate an invalidated signed output path while a durable eviction is outstanding.
+    if (changed) t.db.prepare('update agents set output_dir=? where id=?').run(t.home, id);
+    await t.restart(true);
+    expect(
+      t.db
+        .prepare(
+          "select kind from jobs where kind in ('storage.recount','storage.staleRecount','storage.evictCache') and status='queued' order by priority desc,run_at,created_at limit 1",
+        )
+        .pluck()
+        .get(),
+    ).toBe('storage.evictCache');
+    await t.waitForJob(String(job));
+    const current = await t.client.agents.storage({ id });
+    expect(current.breakdown.artifacts).toBe(changed ? 0 : limitBytes);
+    expect(existsSync(file)).toBe(changed);
+    expect(current.breakdown.cache).toBe(changed ? 5 : 0);
+    const cleared = await t.client.storage.clearCache({ agentId: id });
+    expect(cleared.value.freedBytes).toBe(changed ? 5 : 0);
+    expect(existsSync(file)).toBe(false);
+  },
+);

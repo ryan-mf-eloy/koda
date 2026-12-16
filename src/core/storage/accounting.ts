@@ -75,7 +75,12 @@ export function createAccounting(deps: Deps) {
     scan.refresh(recountPayload.parse(job.payload).agentId),
   );
   runner.register('storage.staleRecount', () => scan.refresh(undefined, true));
-  runner.register('storage.evictCache', (job) => cache.evict(owner.parse(job.payload).agentId));
+  runner.register('storage.evictCache', async (job) => {
+    const { agentId } = owner.parse(job.payload);
+    // A durable eviction may run before boot recount, or after output shrank outside Koda.
+    await scan.refresh(agentId);
+    cache.evict(agentId);
+  });
 
   const accounting: AgentAccounting = {
     ...quota,

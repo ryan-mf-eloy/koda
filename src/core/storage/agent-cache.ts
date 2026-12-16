@@ -155,6 +155,8 @@ export function createAgentCache({ db, clock, quota, layout, pathsHeldOpen }: De
     },
     evict(id: string) {
       const current = quota.read(id);
+      if (current.recountedAt === null || !quota.measuredHere(id) || quota.pending(id))
+        throw new KodaError('db.busy');
       const share = cacheShare(current);
       if (share !== null && current.cache > share)
         trim(id, { measured: current.cache, goal: Math.floor(share * 0.8) });
