@@ -777,6 +777,10 @@ On `importCommit`, in the commit transaction, each conversation is inserted thro
 resumed; sending in it fails `conversation.read_only`, forking it works). Before the call L10 copies
 the referenced blobs into the content-addressed blob store (`blb_<sha256>`, L02 §5.6), so a blob the
 workspace already holds is not duplicated and the message blocks keep valid refs.
+During review, a temporary `export` reference with owner `agent-import:<import id>:<ordinal>`
+prevents collection of the copied bytes. This hold never permits a read on desktop, through
+the local media scheme, or from another device. Any independent visible owner of the same
+digest continues to authorize its own use (R277).
 
 `importCommit` applies these clamps regardless of the file: permission mode `ask`, every `can*`
 flag false, audience `only-me`, `external_memory` `off`, `external_knowledge` 0,

@@ -47,6 +47,8 @@ export function createOwners(deps: UploadStore, visibility: BlobVisibility) {
     const chain = new Set(seen).add(id);
     for (const raw of refs.all(id)) {
       const { owner_kind, owner_id } = ref.parse(raw);
+      // Temporary holds keep copied archive bytes alive. They confer no read authority.
+      if (owner_kind === 'export' && owner_id.startsWith('agent-import:')) continue;
       const entry = lookups.get(owner_kind);
       if (!entry) {
         if (principal === 'local-desktop') return true;
