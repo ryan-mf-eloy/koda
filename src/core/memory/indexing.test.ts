@@ -122,3 +122,17 @@ it('never publishes stale, hidden or already indexed chunks after a provider res
   expect(h.embed.mock.calls[0]?.[0].texts).toHaveLength(1);
   expect(h.applyDelta).toHaveBeenCalledTimes(1);
 });
+
+it('L13 AC 6: background indexing reuses exact vectors after eviction only in the same space', async () => {
+  const h = await fixture();
+  h.chunk();
+  await h.write(h.batch());
+  h.conn.exec('DELETE FROM embedding_cache');
+  h.chunk();
+  await h.write(h.batch());
+  expect(h.e.vectorBytes(h.agentId).knowledge).toBe(1024);
+  expect(h.embed).toHaveBeenCalledTimes(1);
+  await h.set('another');
+  await h.e.idle();
+  expect(h.embed).toHaveBeenCalledTimes(2);
+});

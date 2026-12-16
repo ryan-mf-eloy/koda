@@ -225,6 +225,12 @@ it('checks chunk eligibility and cost before staging and consumes only exact cac
   expect(h.e.vectorBytes(h.agentId).knowledge).toBe(512);
   await h.e.idle();
   expect(h.embed).toHaveBeenCalledTimes(1);
+  h.t.db.conn.exec('DELETE FROM embedding_cache');
+  expect((await h.e.prepareChunks([chunk], consent(false))).paused).toBeUndefined();
+  expect(h.embed).toHaveBeenCalledTimes(1);
+  expect(
+    (await h.e.prepareChunks([{ ...chunk, text: 'different' }], consent(false))).paused?.reason,
+  ).toBe('confirm');
   expect(
     (await h.e.prepareChunks([{ ...chunk, headingPath: 'other' }], consent(false))).paused?.reason,
   ).toBe('confirm');

@@ -78,13 +78,17 @@ INTEGER, `chunk_hash` TEXT (sha256 of `heading_path + '\n' + text`). Index (`doc
 dimensions, chunk hash, heading path and exact text, R271), `vector` BLOB, `last_used_at`;
 PK (`space_id`, `text_hash`). Reused when a chunk with the same hash appears again (re-index,
 duplicate agent, same file on two agents). Rows unused for 30 days are pruned weekly.
+On a cache miss, look up an indexed passage with identical hash, heading path and text
+in the target space. Reuse its durable vector before estimating or requesting embeddings,
+including during incremental sync, duplication and background indexing. A different
+space or a missing vector cannot satisfy that lookup (R482).
 
 **Jobs** use L02's `jobs` queue: kinds `knowledge.ingest`, `knowledge.sync`, `knowledge.delete`,
 payload `{ itemId, force }` for ingestion and sync, `dedup_key = 'knowledge:<itemId>'`.
 Deletion uses `{ itemId, agentId, repo }` and `knowledge.delete:<itemId>` so cleanup can be queued
 atomically even while the prior lease is being cancelled. A duplicate schedules `knowledge.vectors`
 for each copied index. It measures the newly created agent outside its creation transaction before
-reusing cached vectors. All four kinds use `max_attempts`
+reusing cached or indexed vectors. All four kinds use `max_attempts`
 5, progress `{ done, total, phase }` mirrored into the item's `stage`/`progress`. Each ingest or
 sync job also registers the L22 `sync_jobs` row `knowledge:<itemId>` and updates it on start,
 progress, success and failure, emitting `sync_job.changed` (work#42).

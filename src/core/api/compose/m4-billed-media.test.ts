@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { vectorTable } from '../../db';
 import { pcm } from '../../../../test/fixtures/pcm';
 import { desktopFixture, POLL, upload, type Desktop } from './m4-fixture';
 import { addScan, awaitStatus, chunks, ocrLedger } from './m4-knowledge-fixture';
@@ -17,12 +18,17 @@ const listed = (req: { path: string }) =>
       }
     : undefined;
 
-async function connectCloud(t: Desktop, kind: 'ocr' | 'transcription') {
+async function connectCloud(t: Desktop, kind: 'ocr' | 'transcription' | 'embedding') {
   const { providers } = t.client;
   const cloud = (await providers.list({})).find((row) => row.brand === 'openai')!;
   // Use a known catalogue key so the public override can expose the specialist route.
   const catalogueKey = 'openai/' + catalogueSlug;
-  if (kind === 'transcription') {
+  if (kind === 'embedding') {
+    await providers.setModelOverride({
+      catalogueKey,
+      patch: { kind, embedding: { dimensions: 128, recallFloor: 0.35, vectorOnlyFloor: 0.5 } },
+    });
+  } else if (kind === 'transcription') {
     await providers.setModelOverride({ catalogueKey, patch: { kind, input: ['audio'] } });
   } else {
     await providers.setPriceOverride({
@@ -224,3 +230,48 @@ describe('L13 §6: paid media recovery', { timeout: 60_000 }, () => {
     );
   });
 });
+
+it('L13 AC 6: a duplicate reuses the active vector after cache eviction without another provider call', async () => {
+  let calls = 0;
+  const t = await desktopFixture(() =>
+    startVisionProvider(listed, (req) => {
+      if (req.path !== '/v1/embeddings') return undefined;
+      calls++;
+      return {
+        status: 200,
+        json: {
+          data: [{ embedding: Array(128).fill(1), index: 0 }],
+          usage: { prompt_tokens: 2, total_tokens: 2 },
+        },
+      };
+    }),
+  )();
+  const { agent } = await t.chat();
+  const model = await connectCloud(t, 'embedding');
+  const { providers, memory, knowledge, agents } = t.client;
+  const providerId = (await providers.list({})).find((row) => row.brand === 'openai')!.id;
+  await memory.setEmbeddingModel({ kind: 'provider', providerId, model });
+  await expect.poll(async () => (await memory.embeddingStatus({})).active?.model, POLL).toBe(model);
+  const space = (await memory.embeddingStatus({})).active!;
+  const vectors = vectorTable('knowledge', space.id);
+  const count = (id: string) =>
+    t.db.prepare(`SELECT count(*) FROM ${vectors} WHERE agent_id=?`).pluck().get(id);
+  const file = await upload(
+    t.client,
+    'note.txt',
+    Buffer.from('Durable vector for the astronomy team.'),
+  );
+  const added = await knowledge.addFiles({ agentId: agent.id, uploads: [file] });
+  await awaitStatus(t, added.value.items[0]!.id, 'indexed');
+  expect(count(agent.id)).toBe(1);
+  expect(calls).toBe(1);
+  t.db.exec('DELETE FROM embedding_cache');
+  const { value: copy } = await agents.duplicate({ id: agent.id });
+  await expect
+    .poll(() => {
+      t.clock.advance(0);
+      return count(copy.id);
+    }, POLL)
+    .toBe(1);
+  expect(calls).toBe(1);
+}, 60000);

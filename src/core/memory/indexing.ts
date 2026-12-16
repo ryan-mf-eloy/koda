@@ -5,7 +5,7 @@ import type { Corpus } from './embedding-ports';
 import { partition, table, type Connection } from './vector-tables';
 import {
   batchSize,
-  cachedChunk,
+  chunkReader,
   chunkKey,
   passage,
   permit,
@@ -103,22 +103,24 @@ function store(d: EmbeddingDeps, tx: WriteTx, entries: ReadyVector[]) {
   }
 }
 export function reuse(d: EmbeddingDeps, tx: WriteTx, s: Space, seqs: readonly number[]) {
+  const read = chunkReader(tx.conn, s);
   const put = vectorWriter(d, tx, s, 'knowledge');
   const entries: ReadyVector[] = [];
   for (const row of rows(tx.conn, 'knowledge', seqs)) {
     const hash = key(s, row);
-    const vector = cachedChunk(tx.conn, s, hash);
+    const vector = read(row, hash);
     if (vector) entries.push({ row, hash, vector, put });
   }
   store(d, tx, entries);
 }
 function unique(d: EmbeddingDeps, s: Space, batch: Row[]) {
+  const read = chunkReader(d.db.conn, s);
   const vectors = new Map<string, Float32Array>();
   const needed = new Map<string, Row>();
   for (const row of batch) {
     const k = key(s, row);
     if (needed.has(k) || vectors.has(k)) continue;
-    const hit = row.corpus === 'knowledge' && cachedChunk(d.db.conn, s, k);
+    const hit = row.corpus === 'knowledge' && read(row, k);
     if (hit) vectors.set(k, hit);
     else needed.set(k, row);
   }

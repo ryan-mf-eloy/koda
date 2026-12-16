@@ -4,7 +4,7 @@ import type { WriteTx } from '../db';
 import type { EmbeddingDeps } from './runtime-ports';
 import { digest, embed } from './inference';
 import { findSpace, threshold, type Space } from './spaces';
-import { normalize, type Connection } from './vector-tables';
+import { table, normalize, type Connection } from './vector-tables';
 
 export interface ChunkInput {
   hash: string;
@@ -19,11 +19,25 @@ export function chunkKey(s: Space, c: ChunkInput) {
 export function passage(c: ChunkInput) {
   return c.headingPath + '\n' + c.text;
 }
-export function cachedChunk(conn: Connection, s: Space, key: string) {
-  const bytes = conn
+export function chunkReader(conn: Connection, s: Space) {
+  const cache = conn
     .prepare('SELECT vector FROM embedding_cache WHERE space_id=? AND text_hash=?')
-    .pluck()
-    .get(s.id, key);
+    .pluck();
+  // Start with the indexed hash so vec0 receives a rowid lookup even on a cold cache.
+  const durable = conn
+    .prepare(
+      `SELECT v.embedding FROM knowledge_chunks AS source
+    JOIN knowledge_docs AS doc ON doc.id=source.doc_id
+    CROSS JOIN ${table('knowledge', s.id)} AS v
+    WHERE source.chunk_hash=? AND source.heading_path=? AND source.text=?
+      AND doc.status='indexed' AND v.rowid=source.id LIMIT 1`,
+    )
+    .pluck();
+  return (chunk: ChunkInput, key: string) =>
+    decodeVector(cache.get(s.id, key), s) ??
+    decodeVector(durable.get(chunk.hash, chunk.headingPath, chunk.text), s);
+}
+function decodeVector(bytes: unknown, s: Space) {
   if (!Buffer.isBuffer(bytes) || bytes.byteLength !== s.dimensions * 4) return;
   try {
     return normalize(
@@ -54,10 +68,11 @@ export interface Prepared {
   spaceId?: string;
 }
 function pendingChunks(d: EmbeddingDeps, s: Space, chunks: readonly ChunkInput[]) {
+  const read = chunkReader(d.db.conn, s);
   const pending = new Map<string, ChunkInput>();
   for (const chunk of chunks) {
     const key = chunkKey(s, chunk);
-    if (!pending.has(key) && !cachedChunk(d.db.conn, s, key)) pending.set(key, chunk);
+    if (!pending.has(key) && !read(chunk, key)) pending.set(key, chunk);
   }
   return [...pending];
 }
