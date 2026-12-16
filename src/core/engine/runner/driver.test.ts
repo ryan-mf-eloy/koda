@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { RuntimeTurn, NativeRuntime, NativeStepEvent } from '../../runtimes';
 import type { AssembledTurn } from '../../context';
 import type { ToolCallOutcome, ToolCallRequest } from '../../tools';
-import { KodaError } from '../../kernel';
+import { KodaError, seededRandom } from '../../kernel';
+import { createRunRetry } from '../../provider-net';
 import { migratedTestDb } from '../../db/testing';
 import { engineHarness, type EngineHarness } from '../runs/testing';
 import { createRunDriver } from './driver';
@@ -180,6 +181,7 @@ function setup(
   let budgetAsked = false;
   const ports: RunnerPorts = {
     runtime: script.runtime,
+    retryModel: createRunRetry({ clock: t.clock, random: seededRandom(42), maxRetries: () => 4 }),
     assembler: { assemble: (runId) => Promise.resolve(assembled(runId)) },
     tools: {
       async runStep(calls, signal) {
@@ -504,6 +506,43 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
     await done;
     expect(s.h.status(sent.runId)).toBe('completed');
     expect(s.script.seen.map((t) => t.idempotencyKey.split(':')[2])).toEqual(['0', '1']);
+  });
+
+  it('L04 AC 11: a chat gets four jittered retries and a distinct ledger key per attempt', async () => {
+    const transient = { error: new KodaError('provider.overloaded') };
+    const s = setup([transient, transient, transient, transient, { text: ['ready'] }]);
+    const sent = s.h.send(s.conversationId, 'go');
+    const done = s.driver.start(sent.runId);
+    const random = seededRandom(42);
+    for (let retry = 1; retry <= 4; retry++) {
+      await until(() => s.script.count() === retry);
+      await tick();
+      const delay = Math.floor(random() * (1_000 * 2 ** (retry - 1) + 1));
+      s.h.clock.advance(delay - 1);
+      await tick();
+      expect(s.script.count()).toBe(retry);
+      s.h.clock.advance(1);
+      await tick();
+      expect(s.script.count()).toBe(retry + 1);
+    }
+    await done;
+    expect(s.h.status(sent.runId)).toBe('completed');
+    expect(new Set(s.script.seen.map((t) => t.idempotencyKey)).size).toBe(5);
+  });
+
+  it('L04 §5.10: stopping in backoff cancels the open step without another request', async () => {
+    const s = setup([{ error: new KodaError('provider.overloaded') }, { text: ['unreachable'] }]);
+    const sent = s.h.send(s.conversationId, 'go');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.script.count() === 1);
+    await tick();
+    s.h.core.commands.stop({ runId: sent.runId }, 'local-desktop');
+    await done;
+    s.h.clock.advance(60_000);
+    expect(s.script.count()).toBe(1);
+    expect(
+      s.h.db.conn.prepare('select status from steps where run_id = ?').get(sent.runId),
+    ).toMatchObject({ status: 'cancelled' });
   });
 
   it('the kill switch (A) cuts the call in flight; the run is `paused` and its message stopped', async () => {

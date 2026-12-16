@@ -2,6 +2,7 @@ import type { ApprovalDetails } from '@koda/contracts/entities/approval';
 import type { UsageCounts } from '@koda/contracts/entities/usage';
 import type { WriteTx } from '../../db';
 import type { AssembledTurn } from '../../context';
+import type { RunRetry } from '../../provider-net';
 import type { NativeRuntime } from '../../runtimes';
 import type { ToolCallOutcome, ToolCallRequest } from '../../tools';
 
@@ -166,6 +167,7 @@ export interface RunnerCommits {
 
 export interface RunnerPorts {
   runtime: NativeRuntime;
+  retryModel: RunRetry;
   assembler: RunnerAssembler;
   tools: RunnerTools;
   limits: RunnerLimits;

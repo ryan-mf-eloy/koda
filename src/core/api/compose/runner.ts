@@ -7,7 +7,7 @@ import type { CatalogueModule } from '../../catalogue';
 import type { EngineRuns } from '../../engine';
 import { createCallApprovals, createRunDriver, type RunnerPorts } from '../../engine';
 import type { ModelPolicyModule } from '../../model-policy';
-import { createStepStream, type ProviderNet } from '../../provider-net';
+import { createRunRetry, createStepStream, type ProviderNet } from '../../provider-net';
 import type { Providers } from '../../providers';
 import { createNativeRuntime, createRuntimeRegistry, type RuntimeRegistry } from '../../runtimes';
 import type { Secrets } from '../../secrets';
@@ -166,6 +166,11 @@ export function buildRunner(
   const ports: RunnerPorts = {
     usageReset: holds.usageReset,
     urls: userUrlsOf(k, policy.taint),
+    retryModel: createRunRetry({
+      clock: k.clock,
+      random: cryptoRandom,
+      maxRetries: () => k.settings.get('providers.maxRetries'),
+    }),
     runtime,
     assembler,
     tools: {

@@ -835,6 +835,11 @@ usage limit or `retry-after` whose reset time is known: the primary is skipped u
   network reset/refused/DNS-temporary, TLS handshake timeout, first-byte timeout.
 - Not retryable: 400, 401, 403, 404, 413, 422, content filter, context overflow, cancel.
 - Attempts: 1 + up to 4 retries (range 0–8, setting `providers.maxRetries`).
+  Native chat uses the same retry decision as other provider calls. The SDK itself makes exactly
+  one attempt and its default error printer is disabled, since vendor errors can contain the
+  request. The driver keeps the step id and increments the attempt in L21's idempotency key.
+  Every recorded attempt has one `usage.recorded` session event. The step links the final row.
+  A stop during backoff cancels the step and sends no new request.
 - Delay before retry _n_ (1-based): `random(0, min(30 s, 1 s × 2^(n−1)))` (full jitter).
 - A server hint overrides the computed delay when present: `retry-after-ms`, `retry-after`
   (seconds or HTTP date), `anthropic-ratelimit-*-reset`, `x-ratelimit-reset-requests|tokens`

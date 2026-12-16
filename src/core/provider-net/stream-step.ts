@@ -218,6 +218,9 @@ export function createStepStream(deps: StepStreamDeps) {
         ...(Object.keys(providerOptions).length > 0
           ? { providerOptions: OptionsSchema.parse(providerOptions) as SdkProviderOptions }
           : {}),
+        // The SDK prints the raw vendor error, including request fields, by default. The
+        // fullStream error part below reaches sdkFailure and the Core redactor instead.
+        onError: () => undefined,
         maxRetries: 0,
         abortSignal: input.signal,
         experimental_download: refuseDownloads,

@@ -7,15 +7,14 @@ import type { ToolCallRequest } from '../../tools';
 import type { EngineCtx } from '../runs/context';
 import type { MessageWriter } from '../runs/ports';
 import type { RunnerPorts } from './ports';
-import { finishModelStep, openModelStep } from './step-rows';
+import { finishModelStep, linkUsage, openModelStep } from './step-rows';
 
 /**
  * One model step of a run (L06 §5 with L05 §5.2): assemble (L07 §5.1), open the `steps` row with
  * `step.started` (and the run's first `turn.context`, L07 §5.1.1 item 1) in one transaction, stream
  * the call through the native runtime into the run's agent message, close the step with its
- * ledger row, and hand the reported usage to L07. A transient provider failure before any text
- * is retried (L04 §5.10): at most 3 attempts, 1 s then 2 s apart on the Core clock, each its own
- * ledger row (attempt in the key).
+ * ledger row, and hand the reported usage to L07. Each L04 §5.10 retry has a ledger row of
+ * its own (attempt in the key).
  */
 
 export interface RunFacts {
@@ -55,9 +54,6 @@ export interface StepControl {
    */
   gate(estimate: { inputTokens: number; maxOutputTokens: number }): Promise<boolean | number>;
 }
-
-const ATTEMPTS = 3;
-const BACKOFF_MS = [1_000, 2_000];
 
 export interface StepDeps {
   ctx: EngineCtx;
@@ -245,13 +241,21 @@ export async function modelStep(
       const failure = isKodaError(error)
         ? error
         : new KodaError('core.internal', { detail: 'model step failed' });
+      if (!signal.aborted && !progress.streamed) {
+        const decision = d.ports.retryModel(failure, progress.resetAt, attempt);
+        if (decision.kind === 'retry') {
+          await sleep(ctx, decision.delayMs, signal);
+          if (!signal.aborted) {
+            ctx.db.write((tx) =>
+              linkUsage(ctx, tx, { ...run, stepId, usageEventId: progress.usageEventId }),
+            );
+            continue;
+          }
+        }
+      }
       if (signal.aborted) {
         close('cancelled', progress.usageEventId);
         return { kind: 'cut' };
-      }
-      if (failure.retryable && !progress.streamed && attempt + 1 < ATTEMPTS) {
-        await sleep(ctx, BACKOFF_MS[attempt] ?? 2_000, signal);
-        if (!signal.aborted) continue;
       }
       close('failed', progress.usageEventId, failure.code);
       return { kind: 'failed', error: failure, resetAt: progress.resetAt };
