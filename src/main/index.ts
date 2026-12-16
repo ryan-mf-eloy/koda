@@ -11,6 +11,8 @@ import { AnswerBarrier } from './answer-flush';
 import { CoreSupervisor } from './core-supervisor';
 import { askLeaveWithoutAnswers, askQuit, supervisorUi } from './dialogs';
 import { electronHost } from './electron-host';
+import { serveLocalFrames } from './local-frames';
+import type { FrameAccess } from './frame-access';
 import { hardenSessions } from './hardening';
 import { APP_ORIGIN, applyDevCsp, registerAppScheme, serveImages, serveRenderer } from './protocol';
 import { holdOsShutdown, requestQuitDecision, type QuitTrigger } from './quit-gate';
@@ -22,6 +24,7 @@ import { createMainWindow, navigateChat } from './window';
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
 const BUILD_ID = /^[A-Za-z0-9._+-]{1,128}$/;
 
+let frames: FrameAccess | undefined;
 let quitting = false;
 const answers = new AnswerBarrier(
   () => askLeaveWithoutAnswers(mainStrings(app.getLocale())),
@@ -29,7 +32,7 @@ const answers = new AnswerBarrier(
 );
 const startDesktop = claimSingleInstance(
   (route) => {
-    const window = createMainWindow(devServerUrl, route);
+    const window = createMainWindow(devServerUrl, route, frames);
     answers.watch(window);
     return window;
   },
@@ -146,9 +149,10 @@ if (!startDesktop) {
     if (trusted(event)) void gate('quit');
   });
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     strings = mainStrings(app.getLocale());
-    hardenSessions(devServerUrl);
+    frames = await serveLocalFrames(dataDir, supervisor, devServerUrl);
+    hardenSessions(devServerUrl, frames);
     if (devServerUrl) applyDevCsp(devServerUrl);
     else serveRenderer(join(import.meta.dirname, '../renderer'));
     // L03 §5.8: remote images only through the Core's guarded fetch.

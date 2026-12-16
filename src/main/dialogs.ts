@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { BrowserWindow, dialog, shell } from 'electron';
 import type { KodaErrorData } from '@koda/contracts/errors';
 import { isHeadlessCoreHolder, psProbe, type LockHolder } from './process-identity';
+import { isolatedPreferences } from './hardening';
 import { QUIT_BUTTONS, type QuitAnswer } from './quit-gate';
 import type { MainStringKey, MainStrings } from './strings';
 import { writeRestoreRequest } from './restore-request';
@@ -54,8 +55,11 @@ export function supervisorUi(
         maximizable: false,
         frame: false,
         show: true,
-        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+        webPreferences: isolatedPreferences(),
       });
+      updating.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+      updating.webContents.on('will-frame-navigate', (event) => event.preventDefault());
+      updating.webContents.on('will-redirect', (event) => event.preventDefault());
       const text = escapeHtml(strings.t('shell.updating'));
       const html =
         `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" ` +

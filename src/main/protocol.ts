@@ -11,8 +11,9 @@ export const PRODUCTION_CSP = [
   "default-src 'none'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: koda-img:",
-  "media-src 'self' data: blob:",
+  "img-src 'self' data: blob: koda-img: koda-blob:",
+  "media-src 'self' data: blob: koda-blob:",
+  'frame-src koda-frame: koda-artifact:',
   "font-src 'self' data:",
   "connect-src 'self'",
   "base-uri 'none'",
@@ -26,8 +27,9 @@ export const DEV_CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: koda-img:",
-  "media-src 'self' data: blob:",
+  "img-src 'self' data: blob: koda-img: koda-blob:",
+  "media-src 'self' data: blob: koda-blob:",
+  'frame-src koda-frame: koda-artifact:',
   "font-src 'self' data:",
   "connect-src 'self' ws://localhost:* http://localhost:*",
   "object-src 'none'",
@@ -38,6 +40,9 @@ export function registerAppScheme(): void {
   protocol.registerSchemesAsPrivileged([
     { scheme: APP_SCHEME, privileges: { standard: true, secure: true, supportFetchAPI: true } },
     { scheme: IMAGE_SCHEME, privileges: { standard: true, secure: true } },
+    { scheme: 'koda-blob', privileges: { standard: true, secure: true, stream: true } },
+    { scheme: 'koda-frame', privileges: { standard: true, secure: true } },
+    { scheme: 'koda-artifact', privileges: { standard: true, secure: true } },
   ]);
 }
 

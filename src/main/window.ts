@@ -1,14 +1,19 @@
 import { join } from 'node:path';
 import { BrowserWindow, shell } from 'electron';
+import type { FrameAccess } from './frame-access';
 import { openWindowLink } from './external-links';
-import { hardenNavigation } from './hardening';
+import { hardenNavigation, isolatedPreferences } from './hardening';
 import { APP_ORIGIN } from './protocol';
 
 let initial = true;
 const isMac = process.platform === 'darwin';
 
 /** Creates the main window: sandboxed renderer, no navigation away, external links in the OS. */
-export function createMainWindow(devServerUrl: string | undefined, route?: string): BrowserWindow {
+export function createMainWindow(
+  devServerUrl: string | undefined,
+  route?: string,
+  frames?: FrameAccess,
+): BrowserWindow {
   const window = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -22,9 +27,7 @@ export function createMainWindow(devServerUrl: string | undefined, route?: strin
     titleBarOverlay: isMac ? false : { color: '#00000000', symbolColor: '#b4b4b8', height: 40 },
     webPreferences: {
       preload: join(import.meta.dirname, '../preload/index.cjs'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
+      ...isolatedPreferences(),
     },
   });
 
@@ -34,7 +37,7 @@ export function createMainWindow(devServerUrl: string | undefined, route?: strin
     openWindowLink(url, (allowed) => void shell.openExternal(allowed)),
   );
 
-  hardenNavigation(window.webContents, devServerUrl);
+  hardenNavigation(window.webContents, devServerUrl, frames);
 
   const navigate = () => void window.loadURL(rendererUrl(devServerUrl, route));
   // Electron can commit the first document before the test driver has attached to its target.
