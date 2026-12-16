@@ -4,6 +4,7 @@ import type { ImportSanitizer } from './ports';
 type Conn = WriteTx['conn'];
 interface Owners {
   clearSkillReviews(conn: Conn): void;
+  clearMediaCheckpoints(conn: Conn): void;
   clearAgentReviews(conn: Conn): void;
   sanitizeUploads(conn: Conn): void;
 }
@@ -54,6 +55,7 @@ export function temporaryContentSanitizer(owners: Owners): ImportSanitizer {
     name: 'temporary-content',
     sanitize(conn) {
       const table = conn.prepare("select 1 from sqlite_schema where type='table' and name=?");
+      if (table.get('kernel_meta')) owners.clearMediaCheckpoints(conn);
       if (table.get('agent_imports')) owners.clearAgentReviews(conn);
       if (table.get('blob_refs')) {
         owners.clearSkillReviews(conn);

@@ -13,6 +13,7 @@ import type { KnowledgeDeps, KnowledgeModule } from './ports';
 export type * from './ports';
 export type { KnowledgeCopy, LocalSearch } from './copy';
 export { createIngestWorker } from './worker';
+export { clearMediaCheckpoints } from './detached';
 
 export function createKnowledge(deps: KnowledgeDeps) {
   const d = { ...deps, worker: deps.worker ?? createIngestWorker(deps.clock) };
