@@ -475,14 +475,23 @@ test.describe('closing round', () => {
     const link = main(page).getByRole('textbox', { name: 'Link to a page or doc' });
     await link.fill('https://example.test/reference');
     await main(page).getByRole('button', { name: 'Add link', exact: true }).click();
-    await main(page)
-      .locator('input[type=file]')
-      .last()
-      .setInputFiles({
-        name: 'notes.md',
-        mimeType: 'text/markdown',
-        buffer: Buffer.from('Review guide'),
-      });
+    const files = main(page).locator('input[type=file]').last();
+    const selection = page.getByRole('dialog', { name: 'Read files' });
+    await files.setInputFiles(
+      Array.from({ length: 201 }, (_, i) => ({
+        name: 'note' + i + '.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('note'),
+      })),
+    );
+    await expect(selection.getByRole('alert')).toHaveText('Choose up to 200 files at a time.');
+    await selection.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await files.setInputFiles({
+      name: 'notes.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from('Review guide'),
+    });
+    await selection.getByRole('button', { name: 'Add files' }).click();
     const list = main(page).getByRole('list', { name: 'Knowledge', exact: true });
     await expect(list).toContainText('notes.md');
     await expect(list).toContainText('example.test/reference');

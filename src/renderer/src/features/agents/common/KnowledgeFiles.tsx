@@ -20,11 +20,11 @@ function Selection({
   wizardModelId,
 }: Omit<Props, 'size'> & { files: File[]; close: () => void }) {
   const { t } = useTranslation('agents');
-  const upload = useIndexing(agentId, add);
+  const upload = useIndexing(files, agentId, add);
   const busy = upload.progress !== undefined;
   const { saving } = upload;
   async function addFiles(options: Reading) {
-    if (await upload.stage(files, options)) close();
+    if (await upload.stage(options)) close();
   }
   function cancel() {
     if (saving) return;
@@ -42,26 +42,30 @@ function Selection({
       hideClose={saving}
     >
       <div className="flex flex-col gap-3 text-sm">
-        <ul className="max-h-32 overflow-y-auto text-xs text-fg-secondary">
-          {files.map((f, i) => (
-            <li className="break-all" key={i}>
-              <bdi>{f.name}</bdi> · {formatBytes(f.size)}
-            </li>
-          ))}
-        </ul>
-        <fieldset
-          disabled={busy}
-          hidden={busy}
-          className={busy ? 'hidden' : 'flex min-w-0 flex-col gap-3'}
-        >
-          <KnowledgeReading
-            files={files}
-            agentId={agentId}
-            wizardModelId={wizardModelId}
-            busy={busy}
-            submit={(options) => void addFiles(options)}
-          />
-        </fieldset>
+        {!upload.invalid && (
+          <>
+            <ul className="max-h-32 overflow-y-auto text-xs text-fg-secondary">
+              {files.map((f, i) => (
+                <li className="break-all" key={i}>
+                  <bdi>{f.name}</bdi> · {formatBytes(f.size)}
+                </li>
+              ))}
+            </ul>
+            <fieldset
+              disabled={busy}
+              hidden={busy}
+              className={busy ? 'hidden' : 'flex min-w-0 flex-col gap-3'}
+            >
+              <KnowledgeReading
+                files={files}
+                agentId={agentId}
+                wizardModelId={wizardModelId}
+                busy={busy}
+                submit={(options) => void addFiles(options)}
+              />
+            </fieldset>
+          </>
+        )}
         {upload.error && (
           <p role="alert" className="text-danger">
             {upload.error}

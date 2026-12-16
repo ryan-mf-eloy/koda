@@ -9,14 +9,28 @@ import type { Reading } from './KnowledgeReading';
 
 type Uploads = InputOf<'knowledge.addFiles'>['uploads'];
 
+const MAX_FILES = 200;
+const MAX_FILE_BYTES = 100_000_000;
+
+function selectionError(files: readonly File[]) {
+  if (files.length > MAX_FILES) return 'indexing.tooManyFiles';
+  if (files.some((file) => file.size > MAX_FILE_BYTES)) return 'indexing.fileTooLarge';
+  return undefined;
+}
+
 async function discard(uploads: Pick<Uploads[number], 'uploadId'>[]) {
   for (const { uploadId } of uploads)
     await runCommand('uploads.cancel', { uploadId }).catch(() => undefined);
 }
 
-export function useIndexing(agentId: string | undefined, add: (next: KnowledgeItem[]) => void) {
+export function useIndexing(
+  files: readonly File[],
+  agentId: string | undefined,
+  add: (next: KnowledgeItem[]) => void,
+) {
   const { t } = useTranslation('agents');
   const layer = useDataLayer();
+  const invalid = selectionError(files);
   const controller = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<number>();
   const [saving, setSaving] = useState(false);
@@ -44,8 +58,8 @@ export function useIndexing(agentId: string | undefined, add: (next: KnowledgeIt
     await discard(skipped);
   }
 
-  async function stage(files: File[], options: Reading) {
-    if (controller.current || !files.length) return false;
+  async function stage(options: Reading) {
+    if (controller.current || invalid || !files.length) return false;
     const operation = new AbortController();
     controller.current = operation;
     const signal = operation.signal;
@@ -85,7 +99,10 @@ export function useIndexing(agentId: string | undefined, add: (next: KnowledgeIt
     } catch (cause) {
       await discard(uploads);
       const key = errorCode(cause);
-      if (!signal.aborted) setError(key ? translateMessage({ key }) : t('indexing.warning'));
+      if (!signal.aborted) {
+        if (key === 'upload.quota') setError(t('indexing.uploadQuota'));
+        else setError(key ? translateMessage({ key }) : t('indexing.warning'));
+      }
       return false;
     } finally {
       controller.current = null;
@@ -93,5 +110,12 @@ export function useIndexing(agentId: string | undefined, add: (next: KnowledgeIt
       setSaving(false);
     }
   }
-  return { stage, progress, error, saving, cancel: () => controller.current?.abort() };
+  return {
+    stage,
+    progress,
+    invalid,
+    error: invalid ? t(invalid) : error,
+    saving,
+    cancel: () => controller.current?.abort(),
+  };
 }
