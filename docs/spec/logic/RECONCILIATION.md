@@ -388,6 +388,7 @@ separately in the M3 exit gate.
 | R309 | Imported link admission          | Apply normal link validation and duplicate checks when staging knowledge for a new agent. Bind and enqueue links as explicitly untrusted in the same transaction as the agent.                                                                                            | L10 §5.9, L13 §5.2                               |
 | R310 | Office opening and preview       | Match the declared main part to an actual archive entry. Reject ambiguous packages and workbooks hiding VBA under a plain extension. Preview macro workbooks as data and require a separate native confirmation and identity recheck for external opening.                | L14 §5.2 and §5.10                               |
 | R313 | Skill checkout fixture           | Run the real Git index check as an isolated repository fixture. A tool startup probe can terminate a valid Git process and flatten its signal into a generic exit status. Keep that diagnostic policy out of checkout verification.                                       | L12 §5.6                                         |
+| R333 | Compaction in progress           | The active phase travels on context.usage as an optional compacting flag. Notify the conversation feed on both edges. The work row renders a think indicator without inventing a billable step, including after reconnect. Pending means work remains scheduled.          | L07 §4, §9                                       |
 
 ## How to apply
 

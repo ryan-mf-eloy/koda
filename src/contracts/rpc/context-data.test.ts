@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ContextSnapshotSchema } from '../entities/compaction';
 import { contextDataMeta } from '../context-data-meta';
 import { CHUNK_BYTES, UploadRefSchema } from '../entities/uploads';
 import { SkillIdSchema } from '../entities/skills';
@@ -17,6 +18,23 @@ const uploadId = 'upl_' + ulid;
 const blobId = 'blb_' + 'a'.repeat(64);
 
 describe('L01 context data boundary', () => {
+  it('preserves live compaction independently of a scheduled notice', () => {
+    const queued = {
+      limitTokens: 200_000,
+      usedTokens: 170_000,
+      autoCompactAt: 'auto',
+      bufferTokens: 20_000,
+      source: 'estimate',
+      categories: [],
+      canCompact: false,
+      pendingCompaction: true,
+    };
+    expect(ContextSnapshotSchema.parse(queued)).toEqual(queued);
+    const working = { ...queued, compacting: true, pendingCompaction: false };
+    expect(ContextSnapshotSchema.parse(working)).toEqual(working);
+    expect(ContextSnapshotSchema.safeParse({ ...queued, compacting: 1 }).success).toBe(false);
+  });
+
   it('distinguishes local-only, input-sensitive and ordinary calls', () => {
     const rows = Object.values(contextDataMeta).map(resolveMeta);
     expect(rows.filter((m) => m.kind === 'query')).toHaveLength(28);
