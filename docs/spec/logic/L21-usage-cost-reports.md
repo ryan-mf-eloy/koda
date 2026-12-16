@@ -733,7 +733,9 @@ equivalentUsd }; projected: { billedUsd, equivalentUsd } }`.
 7. A local row has `cost_micro = 0`; a model without a price has `cost_micro = null` and appears in
    `unpricedRequests`; an aggregate whose only API rows are unpriced has `billedUsd = null`.
 8. An aborted stream without usage writes `estimated = 1`, `estimate_reason = aborted`, and token
-   counts from the estimator fake.
+   counts from the estimator fake. Check `usage.today` across an accepted local request, a 401,
+   a successful retry of the held run after an explicit credential test (L04 AC 27), and a
+   stream cut with retries disabled. Only the interrupted call increases `estimatedRequests`.
 9. The claude `result` fixture with `modelUsage` for two models in one turn produces two rows with
    distinct idempotency keys, `calls = null`, and `requests = 2`, `cliTurns = 2` in the report;
    replaying the same `result` adds nothing.
