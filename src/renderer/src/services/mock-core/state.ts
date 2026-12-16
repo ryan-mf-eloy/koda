@@ -11,6 +11,7 @@ import type { Backup, JobSnapshot } from '@koda/contracts/entities/storage';
 import type { User } from '@koda/contracts/entities/profile';
 import type { MemoryEntry, MemoryRevision } from '@koda/contracts/entities/memory';
 import { emptyEmbeddings } from './context/embeddings';
+import { MockKnowledge } from './context/library';
 import { MockFiles } from './context/files';
 import { fail, type MockKernel } from './kernel';
 import { modelStatusOf } from './providers-ops';
@@ -31,6 +32,7 @@ export class MockState {
   readonly conversations = new Map<string, Conversation>();
   readonly tools: MockTools;
   readonly files: MockFiles;
+  readonly knowledge = new MockKnowledge();
   readonly embeddings = emptyEmbeddings();
   readonly memories = new Map<string, MemoryEntry>();
   readonly memoryHistory = new Map<string, MemoryRevision[]>();

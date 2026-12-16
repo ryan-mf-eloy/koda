@@ -1,12 +1,7 @@
-import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { createMockCore, mockUlid } from '..';
-import { fileUpload } from './test-files';
-
-beforeAll(async () => {
-  const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
-  vi.stubGlobal('crypto', webcrypto);
-});
-afterAll(() => vi.unstubAllGlobals());
+import { fileUpload, installCrypto } from './test-files';
+installCrypto();
 
 const SHA = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
 const fixture = () => createMockCore({ params: new URLSearchParams('live=off&seed=empty') });

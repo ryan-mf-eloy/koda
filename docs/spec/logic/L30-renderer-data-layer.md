@@ -241,6 +241,10 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   whole batch before publishing any change. Accepting a local download simulates a
   ready asset. No model is fetched, no vector is computed, consolidation returns zero
   changes without a clustering model, and unknown provider costs remain unknown.
+- **Knowledge.** Text is indexed synchronously in the browser. Every chunk belongs to one item.
+  A single invalid receipt aborts a batch, except for duplicate content, which is reported as
+  skipped. URLs and account ids can only resolve to simulator data. No network request,
+  OCR or paid transcription is performed. An unreadable source stays visible as a failed item.
 - **Vault.** The browser starts unlocked unless onboarding selects another state. A submitted
   secret leaves metadata and at most a masked hint. A provider reveal reconstructs a fixture
   from its hint. The mock keeps only a transient verifier for comparing passphrases on re-key.

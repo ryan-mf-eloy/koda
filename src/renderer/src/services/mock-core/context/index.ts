@@ -5,12 +5,14 @@ import { optionalKey } from '../kernel';
 import type { MockHandler, MockHandlers } from '../handlers/types';
 import { memoryHandlers } from './memory';
 import { embeddingHandlers } from './embeddings';
+import { knowledgeHandlers } from './knowledge';
 import { uploadHandlers } from './uploads';
 import type { ContextHandlers } from './types';
 
 const handlers = {
   ...memoryHandlers,
   ...embeddingHandlers,
+  ...knowledgeHandlers,
   ...uploadHandlers,
 } satisfies ContextHandlers;
 type Served = keyof typeof handlers;
