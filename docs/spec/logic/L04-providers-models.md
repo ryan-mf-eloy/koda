@@ -887,6 +887,9 @@ reset without clearing the hint for other runs. For a run held before sending an
   rate-limit windows and come on every response, so they count only for a 429 or 529, and only
   the window that is exhausted (its `…-remaining` header is 0); with none named, the soonest
   reset, never the longest of unrelated windows.
+- Apply the same model target, credential scope, limits, cancellation and usage accounting to
+  text, image, transcription, speech and embedding calls. One-shot prompts can attach in-memory
+  audio and images. They never instruct the SDK to retrieve a URL (R312).
 - Multipart requests (R308): the provider transport encodes the parts once and takes the
   boundary from the same encoding. Keep the per-connection limiter and key-origin checks.
 - Timeouts: time to first byte 90 s (reasoning models can be slow to start); idle between stream

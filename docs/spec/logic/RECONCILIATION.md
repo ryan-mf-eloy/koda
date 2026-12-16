@@ -380,6 +380,7 @@ separately in the M3 exit gate.
 | R300 | Audio extraction                 | Demultiplex one audio track in a disposable worker using a byte-only source. Rebase each bounded segment to zero and preserve its content type. Never pass video, container metadata or a local file name to the transcription provider.                                  | L13 §5.2.1, ADR 0034                             |
 | R301 | Cooperative recount shutdown     | Stopping a run signals the read worker, drains its exit and rejects the result. Interrupting native SQLite initialization with Worker.terminate can abort the entire process.                                                                                             | L02 §5.12                                        |
 | R308 | Multipart model calls            | When an SDK submits FormData, transmit the content type generated with those same bytes. This preserves the part boundary without changing the policy for headers or credential origins.                                                                                  | L04 §5.10, L14 §5.5                              |
+| R312 | Provider call accounting         | Use the same usage row, error mapping, response tracking and cancellation for text, vision, audio and embedding requests. Supply attachments in memory. Refuse model-directed downloads and keep the credential scoped to the original provider.                          | L04 §5.10, L21 §5.2                              |
 
 ## How to apply
 

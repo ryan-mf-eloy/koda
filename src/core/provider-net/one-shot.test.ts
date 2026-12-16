@@ -276,3 +276,38 @@ describe('L04 §7: SDK downloads from one-shot replies', () => {
     }
   });
 });
+
+it('sends an in-memory OCR image to the selected vision connection once and attributes usage to that job', async () => {
+  const target = targetOf(connection('anthropic'));
+  const { net, recorded } = netFor(target);
+  const bytes = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10);
+  await net.oneShot({
+    ...ASK,
+    prompt: 'read',
+    purpose: 'ocr',
+    file: { bytes, mime: 'image/png' },
+    attribution: { agentId: 'agt_1', stepId: 'kno_1' },
+  });
+  expect(recorded).toMatchObject([
+    { purpose: 'ocr', attribution: { agentId: 'agt_1', stepId: 'kno_1' }, status: 'ok' },
+  ]);
+  expect(server.requests).toHaveLength(1);
+  expect(lastModelCall()).toMatchObject({
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: 'read' },
+          {
+            type: 'image',
+            source: {
+              type: 'base64',
+              media_type: 'image/png',
+              data: Buffer.from(bytes).toString('base64'),
+            },
+          },
+        ],
+      },
+    ],
+  });
+});

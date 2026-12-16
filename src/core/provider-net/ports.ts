@@ -136,6 +136,7 @@ export interface OneShotInput {
   /** Required: a model call without a ledger purpose does not compile (L21 §5.1, AC 2). */
   purpose: UsagePurpose;
   prompt: string;
+  file?: { bytes: Uint8Array; mime: string };
   system?: string | undefined;
   maxOutputTokens: number;
   /** Rounded to the model's levels and mapped to `providerOptions` by `Effort` (package A). */
