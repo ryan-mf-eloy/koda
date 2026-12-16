@@ -190,8 +190,7 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
       return d.local.ocr(image, combined(signal));
     },
     retrieve: retrieval(d, active, stop.signal),
-    vectorBytes: (agentId) =>
-      enabled ? vectorBytes(db.conn, agentId) : { memory: 0, knowledge: 0 },
+    vectorBytes: (agentId) => vectorBytes(db.conn, agentId, enabled),
     prepareChunks: (chunks, confirm, signal) =>
       prepareChunks(d, active(), chunks, confirm, combined(signal)),
     changed(tx, corpus, seqs) {

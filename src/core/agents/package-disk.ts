@@ -1,5 +1,16 @@
 import { createHash } from 'node:crypto';
-import { constants, lstatSync, mkdirSync, realpathSync, rmSync } from 'node:fs';
+import {
+  constants,
+  lstatSync,
+  mkdirSync,
+  realpathSync,
+  rmSync,
+  openSync,
+  closeSync,
+  readSync,
+  fstatSync,
+  type Stats,
+} from 'node:fs';
 import { open } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import type { Readable } from 'node:stream';
@@ -16,6 +27,7 @@ export interface StreamFile {
 }
 
 export type PackageFile = ArchiveFile | StreamFile;
+type WritableFile = PackageFile | { name: string; generated: AsyncIterable<Buffer> };
 export interface CheckedFile {
   name: string;
   size: number;
@@ -28,7 +40,7 @@ function unsafe(): never {
 }
 export function validateFiles(
   t: TransferContext,
-  files: readonly PackageFile[],
+  files: readonly (ArchiveFile | Pick<StreamFile, 'size' | 'name'>)[],
   limits: ArchiveLimits,
 ) {
   const seen = new Set<string>(),
@@ -49,12 +61,13 @@ function newTree(t: TransferContext, dir: string) {
   exact(dirname(dir));
   mkdirSync(dir, { mode: 0o700 });
   const stamp = lstatSync(dir);
+  const verified = new Map<string, Stats>();
   function check() {
     exact(dir);
     const root = lstatSync(dir);
     if (stamp.ino !== root.ino || stamp.dev !== root.dev) unsafe();
   }
-  async function write(file: PackageFile, exporting: boolean): Promise<CheckedFile> {
+  async function write(file: WritableFile, exporting: boolean): Promise<CheckedFile> {
     check();
     const parts = file.name.split('/'),
       leaf = parts.pop();
@@ -77,7 +90,8 @@ function newTree(t: TransferContext, dir: string) {
   }
   async function verify(files: readonly CheckedFile[]) {
     check();
-    for (const file of files) await verifyFile(t, join(dir, file.name), file);
+    for (const file of files)
+      verified.set(file.name, await verifyFile(t, join(dir, file.name), file));
     check();
   }
   function remove() {
@@ -89,42 +103,93 @@ function newTree(t: TransferContext, dir: string) {
       t.agents.logger.warn('Agent package cleanup could not verify its directory.');
     }
   }
-  return { dir, check, write, verify, remove };
+  function read(
+    file: CheckedFile,
+    consume: (read: (offset: number, length: number) => Buffer) => void,
+  ) {
+    check();
+    const path = join(dir, file.name);
+    exact(dirname(path));
+    const before = verified.get(file.name);
+    if (!before) unsafe();
+    same(before, stampFile(path, file));
+    const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      same(before, fstatSync(fd));
+      same(before, lstatSync(path));
+      consume((offset, length) => readRange(fd, file.size, offset, length));
+      check();
+      exact(dirname(path));
+      same(before, fstatSync(fd));
+      same(before, lstatSync(path));
+    } finally {
+      closeSync(fd);
+    }
+  }
+  return { dir, check, write, verify, read, remove };
 }
 export type PackageTree = ReturnType<typeof newTree>;
 
-async function putBytes(handle: Awaited<ReturnType<typeof open>>, file: PackageFile) {
+function readRange(fd: number, size: number, offset: number, length: number) {
+  if (offset < 0 || length < 0 || offset + length > size) invalid();
+  const data = Buffer.alloc(length);
+  for (let done = 0; done < length;) {
+    const n = readSync(fd, data, done, length - done, offset + done);
+    if (!n) invalid();
+    done += n;
+  }
+  return data;
+}
+
+async function putBytes(handle: Awaited<ReturnType<typeof open>>, file: WritableFile) {
   const hash = createHash('sha256');
   if ('bytes' in file) {
     hash.update(file.bytes);
     await handle.writeFile(file.bytes);
   } else {
     let seen = 0;
-    for await (const chunk of file.open()) {
-      if (!Buffer.isBuffer(chunk) || (seen += chunk.length) > file.size) invalid();
+    const stream = 'generated' in file ? file.generated : file.open();
+    for await (const chunk of stream) {
+      if (!Buffer.isBuffer(chunk)) invalid();
+      seen += chunk.length;
+      if ('size' in file && seen > file.size) invalid();
       hash.update(chunk);
       await handle.writeFile(chunk);
     }
-    if (seen !== file.size) invalid();
+    if ('size' in file && seen !== file.size) invalid();
   }
   const id = 'blb_' + hash.digest('hex');
   if ('blobId' in file && id !== file.blobId) invalid();
   return id;
 }
 
+function stampFile(path: string, file: CheckedFile) {
+  const before = lstatSync(path);
+  if (!before.isFile() || before.nlink !== 1 || before.size !== file.size) unsafe();
+  return before;
+}
+
+function same(before: Stats, now: Stats) {
+  if (
+    now.ino !== before.ino ||
+    now.dev !== before.dev ||
+    now.ctimeMs !== before.ctimeMs ||
+    now.nlink !== 1 ||
+    now.size !== before.size
+  )
+    unsafe();
+}
+
 async function verifyFile(t: TransferContext, path: string, file: CheckedFile) {
   const { exact } = t.skillDirectories;
   exact(dirname(path));
-  const before = lstatSync(path);
-  if (!before.isFile() || before.nlink !== 1 || before.size !== file.size) unsafe();
+  const before = stampFile(path, file);
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const check = async () => {
       exact(dirname(path));
-      for (const now of [await handle.stat(), lstatSync(path)]) {
-        if (now.ino !== before.ino || now.dev !== before.dev || now.ctimeMs !== before.ctimeMs)
-          unsafe();
-      }
+      same(before, await handle.stat());
+      same(before, lstatSync(path));
     };
     await check();
     const hash = createHash('sha256');
@@ -132,6 +197,7 @@ async function verifyFile(t: TransferContext, path: string, file: CheckedFile) {
       hash.update(chunk as Buffer);
     await check();
     if ('blb_' + hash.digest('hex') !== file.blobId) invalid();
+    return before;
   } finally {
     await handle.close();
   }

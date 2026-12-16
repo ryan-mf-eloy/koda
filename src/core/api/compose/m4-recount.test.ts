@@ -100,3 +100,22 @@ it(
     );
   },
 );
+
+it('L10 §5.7 first read after restart hides a fresh total from a different signed output folder', async () => {
+  const t = await desktop();
+  const { agent } = await t.chat();
+  const outputDir = join(t.home, 'Koda', 'custom');
+  mkdirSync(outputDir, { recursive: true });
+  writeFileSync(join(outputDir, 'live'), Buffer.alloc(287));
+  await t.client.agents.update({ id: agent.id, rev: agent.rev, patch: { storage: { outputDir } } });
+  expect(await recount(t, agent.id)).toBe(287);
+  t.db.prepare('update agents set output_dir=? where id=?').run(t.home, agent.id);
+  await t.restart();
+  const { storage } = await t.client.agents.get({ id: agent.id });
+  expect(storage.outputDir).not.toBe(t.home);
+  expect(storage.outputDir).not.toBe(outputDir);
+  expect(storage).toMatchObject({ usedBytes: null, status: null });
+  const verified = await t.client.agents.storage({ id: agent.id });
+  expect(verified.breakdown.artifacts).toBe(0);
+  expect((await t.client.agents.get({ id: agent.id })).storage.usedBytes).toBe(verified.usedBytes);
+});

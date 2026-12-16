@@ -5,7 +5,8 @@ import {
   type EmbeddingStatus,
   type PausedEstimate,
 } from '@koda/contracts/entities/memory';
-import { publishEvent, type WriteTx } from '../db';
+import { publishEvent, vectorAvailable, type WriteTx } from '../db';
+import { retainedVectorBytes } from '../storage';
 import { KodaError } from '../kernel';
 import { LOCAL_MODEL, MODEL_REVISION } from './models';
 import type { EmbeddingDeps } from './runtime-ports';
@@ -104,7 +105,8 @@ export function drop(d: EmbeddingDeps, tx: WriteTx, s: Space) {
   dropTables(tx.conn, s.id);
   tx.conn.prepare('DELETE FROM embedding_spaces WHERE id=?').run(s.id);
 }
-export function vectorBytes(conn: Connection, agentId: string) {
+export function vectorBytes(conn: Connection, agentId: string, available = vectorAvailable(conn)) {
+  if (!available) return retainedVectorBytes(conn, agentId);
   const bytes = { memory: 0, knowledge: 0 };
   for (const s of spaces(conn))
     for (const corpus of corpora) {

@@ -111,3 +111,18 @@ it('refuses a linked parent directory', () => {
   symlinkSync(target, dir, 'junction');
   expect(read()).toBeNull();
 });
+
+it.each([prefs, config])('preserves an origin clear after a later write to %s', (key) => {
+  const meta = Buffer.from('META:file://');
+  const { dir } = seedLocalStorage(
+    profile,
+    [[meta], [meta, encoded('recreated')], put(key, 'new')],
+    [light, put(config, 'old')],
+  );
+  expect(read()).toEqual({
+    origin: 'file://',
+    [key === prefs ? 'preferences' : 'settings']: 'new',
+  });
+  appendFileSync(join(dir, '000003.log'), journal(90, [[meta], [meta, encoded('again')]]));
+  expect(read()).toBeNull();
+});

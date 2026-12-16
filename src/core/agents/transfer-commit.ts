@@ -110,7 +110,18 @@ function bind(
     if (!result || result.dropped || result.ids.length !== s.shown.memory.length) invalid();
   }
   importKnowledge(t, tx, s, id);
-  if (s.histories.length) t.history.importBatch(tx, id, s.histories, s.refs.copiedBlobs);
+  if (s.histories)
+    t.history.importStaged(
+      tx,
+      id,
+      s.histories,
+      (i, consume) => {
+        const file = s.checks[i];
+        if (!file || file.name !== 'conversations/' + i + '.json') invalid();
+        s.tree.read(file, consume);
+      },
+      s.refs.copiedBlobs,
+    );
   tx.afterCommit(() => t.domainBus.emit('agent.imported', { agentId: id }));
 }
 
@@ -133,15 +144,24 @@ export async function commit(t: TransferContext, reviews: Reviews, input: Commit
   if (!name.success) throw new KodaError('rpc.invalid_input');
   const root = await agentsRoot(ctx.folders);
   await verify(s, reviews);
-  const result = ctx.db.write((tx) => {
-    // Another window may have committed, discarded or expired the review while hashing.
-    if (staged() !== s) invalid();
-    const result = insert(t, tx, s, name.data, root);
-    bind(t, tx, s, result.id, choice);
-    const value = agentOf(requireAgent(ctx, result.id), ctx.views);
-    reviews.finish(tx, s, result.id);
-    return { ...result, value };
-  });
+  const apply = () =>
+    ctx.db.write((tx) => {
+      // Another window may have committed, discarded or expired the review while hashing.
+      if (staged() !== s) invalid();
+      const result = insert(t, tx, s, name.data, root);
+      bind(t, tx, s, result.id, choice);
+      const value = agentOf(requireAgent(ctx, result.id), ctx.views);
+      reviews.finish(tx, s, result.id);
+      return { ...result, value };
+    });
+  let result;
+  try {
+    result = apply();
+  } catch (error) {
+    // An external change during replay must discard the stage after the transaction rolls back.
+    if (s.histories) await verify(s, reviews);
+    throw error;
+  }
   ensureOutputDir(ctx, ctx.covered?.storage(result.id).outputDir ?? result.outputDir);
   return { value: result.value, changeSeq: ctx.feed.head() };
 }

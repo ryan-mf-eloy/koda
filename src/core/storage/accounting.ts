@@ -93,7 +93,7 @@ export function createAccounting(deps: Deps) {
         lastCleanedAt,
         recountedAt,
       } = row;
-      if (recountedAt === null) throw new KodaError('db.busy');
+      if (recountedAt === null || !quota.measuredHere(id)) throw new KodaError('db.busy');
       return {
         ...scan.folders(id),
         limitBytes,

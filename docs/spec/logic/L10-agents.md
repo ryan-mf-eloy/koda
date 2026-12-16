@@ -664,7 +664,11 @@ A concurrent reservation, folder change or committed delta requires a fresh meas
 An outstanding reservation or repeated changes leave the previous measurement intact and return
 `db.busy`. Keep the measured folder identity in memory. Confirm the folder on first use
 after restart and when changed by a permission overlay. Hide old-path totals until the new
-measurement is ready. The `agent-storage` projection rebuild uses this same path (R270).
+measurement is ready. Boot queues a check for every unconfirmed agent even when its
+persisted counters are recent. A positive reservation requires confirmation of the effective
+folder in this process. Knowledge backfill awaits that check before inference and verifies
+quota again in the writer. Zero growth and removals remain possible throughout (R462).
+The `agent-storage` projection rebuild uses this same path (R270).
 
 The read-only worker walks regular files without following links. The walk includes both
 tracked and untracked files, so it never adds a tracked file's cached size a second time.
@@ -807,6 +811,27 @@ reviews in one transaction after every selected package has passed validation. O
 release all temporary owners and directories created for this batch. At M4 the archive's
 `lead_agent_id` identifies membership. When L19 adds channel membership, include those
 additional memberships in the selection.
+
+Stream each archive conversation into its private JSON file (R460). Check each session,
+message, source owner and byte charge as it arrives. Include the other package files and
+each distinct history blob in the archive allowance. Stop on the first overflow before
+reading the next record. Reserve the workspace bytes before writing each batch. Yield
+between batches so other clients can keep reading during staging. Keep the message
+bodies on disk during review. Verify the tree again at commit and replay only the
+reviewed records from checked descriptors. A changed file invalidates its review even
+if it changes during the commit. Release staged files, the private index and reservations
+on failure of staging, discard, expiration, shutdown or successful commit.
+See [ADR 0045](../../adr/0045-archive-history-staging.md).
+
+A later record can change after the initial verification and after an earlier message
+has acquired its attachment. Roll back the whole agent transaction, including knowledge
+jobs, quota, history and attachment ownership, before discarding that changed review
+(R500). Clear its client binding, review payload and temporary files and references.
+The failed attempt must leave no searchable messages. A fresh review can use the same
+agent name. Once staged, a valid commit needs no access to the original archive.
+On restart the copied messages and untrusted knowledge must remain searchable with
+their new IDs, and the measured storage must agree with a full recount.
+
 On `importCommit`, in the commit transaction, each conversation is inserted through L06's
 `Conversations.importHistory` (L06 §3.2): new `cnv_`/`ses_`/`msg_` IDs, remapped references,
 `origin = 'import'`, archived, **read-only history** (no run, approval or agent input is created or

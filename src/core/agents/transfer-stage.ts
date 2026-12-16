@@ -3,13 +3,13 @@ import type { SkillImport } from '../skills';
 import type { AgentArchiveSource, ArchiveFile } from '../storage';
 import { invalid } from './package-format';
 import { type CheckedFile, importTree, type PackageFile } from './package-disk';
-import { parseHistory } from './package-history';
+import { historyChunks } from './package-history';
 import { models, review, type Draft } from './package-review';
 import { REVIEW_TTL } from './import-routines';
 import type { TransferContext } from './transfer-ports';
 
 function resources(t: TransferContext, id: string, bytes: number) {
-  const hold = t.accounting.reserveWorkspace(bytes, 'artifact');
+  let hold = t.accounting.reserveWorkspace(bytes, 'artifact');
   const plans: SkillImport[] = [];
   const copies: string[] = [];
   const texts: string[] = [];
@@ -25,6 +25,11 @@ function resources(t: TransferContext, id: string, bytes: number) {
   });
   return {
     plans,
+    reserveHistory(measured: number) {
+      // Resize synchronously before any file or blob copy. A refusal abandons the whole stage.
+      hold.release();
+      hold = t.accounting.reserveWorkspace(bytes + measured, 'artifact');
+    },
     knowledge,
     copiedBlobs,
     async skill(folder: string, files: readonly ArchiveFile[], redacted: boolean) {
@@ -79,9 +84,8 @@ function resources(t: TransferContext, id: string, bytes: number) {
 export type Stage = Awaited<ReturnType<typeof stage>>;
 
 function reserveBytes(d: Draft) {
-  let bytes = d.history.bytes;
+  let bytes = 0;
   for (const file of d.all) {
-    if (file.name.startsWith('conversations/')) continue;
     const size = 'bytes' in file ? file.bytes.length : file.size;
     bytes += size;
     if (file.name !== 'agent.json') bytes += size;
@@ -94,9 +98,23 @@ export async function stage(t: TransferContext, client: string, d: Draft) {
   const id = ctx.ids.next('imp');
   const refs = resources(t, id, reserveBytes(d));
   let tree: ReturnType<typeof importTree> | undefined;
+  let histories: ReturnType<typeof t.history.index> | undefined;
   try {
     tree = importTree(t, id);
     const checks: CheckedFile[] = [];
+    if (d.archive && d.history.entries.length) {
+      histories = t.history.index();
+      for (const { name, source } of d.history.entries) {
+        const generated = historyChunks(
+          d.archive,
+          d.history,
+          histories,
+          source,
+          refs.reserveHistory,
+        );
+        checks.push(await tree.write({ name, generated }, false));
+      }
+    }
     for (const file of d.all) {
       const check = await tree.write(file, false);
       checks.push(check);
@@ -115,7 +133,6 @@ export async function stage(t: TransferContext, client: string, d: Draft) {
       expires,
       refs.plans.map((p) => p.review),
     );
-    const histories = d.history.entries.map((f) => parseHistory(t, f.bytes));
     return {
       id,
       client,
@@ -135,6 +152,7 @@ export async function stage(t: TransferContext, client: string, d: Draft) {
     try {
       ctx.db.write((tx) => refs.unpin(tx));
     } finally {
+      histories?.close();
       tree?.remove();
       refs.release();
     }
@@ -143,6 +161,7 @@ export async function stage(t: TransferContext, client: string, d: Draft) {
 }
 
 export function release(s: Stage) {
+  s.histories?.close();
   s.tree.remove();
   s.refs.release();
 }

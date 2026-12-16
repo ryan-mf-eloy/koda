@@ -1,6 +1,6 @@
 import type { Clock, IdGenerator } from '../kernel';
 import type { Db, ChangeFeed, EventPublisher, SettingsRepository, KernelMeta } from '../db';
-import type { AgentQuota } from '../storage';
+import type { AgentAccounting, AgentQuota } from '../storage';
 import type { ModelDownload } from './models';
 import type { RankRequest } from './ranking';
 import type { Match } from './embedding-ports';
@@ -45,6 +45,6 @@ export interface EmbeddingDeps extends EventPublisher {
   download: ModelDownload;
   provider: EmbeddingProvider;
   local: LocalInference;
-  quota: AgentQuota;
+  quota: AgentQuota & Pick<AgentAccounting, 'ensureMeasured'>;
   estimateTokens: (text: string) => number;
 }

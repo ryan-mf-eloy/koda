@@ -86,9 +86,10 @@ export function createAgentQuota(deps: QuotaDeps) {
   const held = new Map<string, number>();
   const revisions = new Map<string, number>();
   const measuredFolders = new Map<string, string>();
-  function folderChanged(id: string) {
-    const path = measuredFolders.get(id);
-    return path !== undefined && path !== deps.currentFolder?.(id);
+  function measuredHere(id: string) {
+    if (!deps.currentFolder) return true;
+    const folder = measuredFolders.get(id);
+    return folder !== undefined && folder === deps.currentFolder(id);
   }
   const revision = (id: string) => revisions.get(id) ?? 0;
   const touch = (id: string) => revisions.set(id, revision(id) + 1);
@@ -146,7 +147,7 @@ export function createAgentQuota(deps: QuotaDeps) {
   function assertQuota(agentId: string, n: number) {
     const current = read(agentId);
     if (bytes(n) === 0) return;
-    if (current.recountedAt === null || folderChanged(agentId)) throw new KodaError('db.busy');
+    if (current.recountedAt === null || !measuredHere(agentId)) throw new KodaError('db.busy');
     const { limitBytes } = current;
     const usedBytes = total(current);
     if (limitBytes !== null && n > limitBytes - usedBytes - (held.get(agentId) ?? 0))
@@ -177,11 +178,11 @@ export function createAgentQuota(deps: QuotaDeps) {
     ...quota,
     read,
     revision,
-    measuredHere: (id: string) => measuredFolders.has(id) && !folderChanged(id),
+    measuredHere,
     pending: (id: string) => held.has(id),
     summary(id: string) {
       const current = read(id);
-      if (current.recountedAt === null || folderChanged(id))
+      if (current.recountedAt === null || !measuredHere(id))
         return { usedBytes: null, status: null };
       return { usedBytes: total(current), status: statusOf(current) };
     },

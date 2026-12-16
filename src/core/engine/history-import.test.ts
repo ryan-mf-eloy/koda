@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { migratedTestDb } from '../db/testing';
 import { createHistoryImporter } from './history-import';
 import { createSessionsService } from './runs/service';
@@ -322,4 +322,78 @@ it('checks the exact source message, block index and digest before copying a ren
     expect.objectContaining({ code: 'rpc.invalid_input' }),
   );
   expect(prepare(answer + ':1').blobIds).toEqual([digest]);
+});
+
+it('projects an unpublished archive without retaining payloads for live delivery', () => {
+  const { replay } = fixture();
+  const publish = vi.spyOn(h.ctx.hub, 'publish');
+  const result = replay();
+  expect(
+    h.db.conn
+      .prepare('select count(*) from messages where conversation_id=?')
+      .pluck()
+      .get(result.conversationId),
+  ).toBe(2);
+  expect(publish).not.toHaveBeenCalled();
+});
+
+it('replays two sessions from checked offsets and rolls back on a changed second record', () => {
+  const { transfer, agentId, request, first, last, question, answer } = fixture();
+  const index = transfer.index();
+  try {
+    const conversation = index.addConversation(request.conversation);
+    for (const session of request.sessions) index.addSession(conversation, session);
+    index.finishSessions(conversation, false);
+    let length = 0;
+    const rows = request.messages.map((message) => {
+      const { data } = index.addMessage(
+        conversation,
+        message.sessionId,
+        message,
+        length,
+        () => false,
+      );
+      length += data.length;
+      return data;
+    });
+    const bytes = Buffer.concat(rows);
+    const apply = (data: Buffer) =>
+      h.db.write((tx) =>
+        transfer.importStaged(
+          tx,
+          agentId,
+          index,
+          (_, consume) => consume((offset, n) => data.subarray(offset, offset + n)),
+          new Set(),
+        ),
+      );
+    const changed = Buffer.from(bytes);
+    changed[changed.length - 1] = 0;
+    expect(() => apply(changed)).toThrow(expect.objectContaining({ code: 'rpc.invalid_input' }));
+    expect(
+      h.db.conn.prepare("select count(*) from conversations where origin='import'").pluck().get(),
+    ).toBe(0);
+    expect(h.db.conn.prepare('select count(*) from session_events').pluck().get()).toBe(0);
+    apply(bytes);
+    expect(
+      h.db.conn
+        .prepare('select parent_session_id from sessions where id=?')
+        .pluck()
+        .get(index.get(last)),
+    ).toBe(index.get(first));
+    expect(
+      h.db.conn
+        .prepare('select reply_to_id from messages where id=?')
+        .pluck()
+        .get(index.get(answer)),
+    ).toBe(index.get(question));
+    expect(
+      h.db.conn
+        .prepare('select reply_to_id from messages where id=?')
+        .pluck()
+        .get(index.get(question)),
+    ).toBeNull();
+  } finally {
+    index.close();
+  }
 });

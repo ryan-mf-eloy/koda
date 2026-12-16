@@ -1,10 +1,11 @@
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { beforeEach, afterEach, it, expect } from 'vitest';
+import { beforeEach, afterEach, it, expect, vi } from 'vitest';
 import { idSchema } from '@koda/contracts/schemas/ids';
 import { fakeHostBridge } from '../api/testing';
 import { source, transferFixture, accept } from './testing/transfer-fixture';
 import { LOCAL } from './testing';
+import { REVIEW_TTL } from './import-routines';
 
 let h: ReturnType<typeof transferFixture>;
 beforeEach(() => {
@@ -243,4 +244,141 @@ it('L10 AC 28: requires an exact source owner, copies an embedded image and reje
       .pluck()
       .get(),
   ).toBe(0);
+});
+
+it('rejects the first history overflow before decoding the next row and abandons earlier reviews', async () => {
+  const small = async (name: string) =>
+    (await h.api.importCommit(accept((await h.stage(h.folder())).importId, name), LOCAL)).value.id;
+  const first = await small('First');
+  const second = await small('Next');
+  const completed: number[] = [];
+  conversation(first, 'Small');
+  const big = conversation(second, 'Large');
+  const conn = h.db.conn;
+  conn
+    .prepare('update messages set blocks=? where id=?')
+    .run(JSON.stringify([{ type: 'text', markdown: 'line '.repeat(8000) }]), big.message);
+  conn
+    .prepare(
+      `insert into messages(id,session_id,conversation_id,ord,author_kind,blocks,status,first_seq,last_seq,created_at,updated_at)
+ values(?,?,?,2,'user','[{}]','complete',2,2,0,0)`,
+    )
+    .run(h.ids.next('msg'), big.session, big.id);
+  await expect(
+    h.transfer.stageArchive({
+      agentIds: [first, second],
+      clientId,
+      jobId: h.ids.next('job'),
+      include,
+      conn,
+      maxBytes: 32 * 1024,
+      blob: () => {
+        throw new Error('Unexpected blob');
+      },
+      progress: (done) => {
+        completed.push(done);
+      },
+    }),
+  ).rejects.toMatchObject({ code: 'import.too_large' });
+  expect(completed).toEqual([1]);
+  expect((await h.api.importReviews({ limit: 20 }, LOCAL)).items).toEqual([]);
+  expect(readdirSync(join(h.dataDir, 'tmp', 'imports'))).toEqual([]);
+  expect(
+    conn
+      .prepare(
+        "select count(*) from blob_refs where owner_id glob 'agent-import:*' or owner_id glob 'stage:*'",
+      )
+      .pluck()
+      .get(),
+  ).toBe(0);
+});
+
+it('rejects a changed history record even after the staging tree was hashed', async () => {
+  const ownerId = await owner('Prior');
+  conversation(ownerId, 'Before');
+  const { reviews } = await add([ownerId], await snapshot());
+  const { importId } = reviews[0]!;
+  const file = join(h.dataDir, 'tmp', 'imports', importId, 'conversations', '0.json');
+  const original = h.blobs.verify.bind(h.blobs);
+  const swap = vi.spyOn(h.blobs, 'verify').mockImplementationOnce(async (id) => {
+    const previous = readFileSync(file, 'utf8');
+    const changed = previous.replaceAll('Before', 'Edited');
+    expect(changed).not.toBe(previous);
+    writeFileSync(file, changed);
+    return original(id);
+  });
+  try {
+    await expect(h.api.importCommit(accept(importId, 'Second'), LOCAL)).rejects.toMatchObject({
+      code: 'import.invalid',
+    });
+    expect(swap).toHaveBeenCalled();
+    expect((await h.api.importReviews({ limit: 20 }, LOCAL)).items).toEqual([]);
+    expect(h.db.conn.prepare('select count(*) from agents').pluck().get()).toBe(1);
+    expect(
+      h.db.conn.prepare('select count(*) from conversations where origin=?').pluck().get('import'),
+    ).toBe(0);
+  } finally {
+    swap.mockRestore();
+  }
+});
+
+it('releases each history file and workspace reservation on discard, expiry and shutdown', async () => {
+  const id = await owner('Old');
+  conversation(id, 'Library');
+  const path = await snapshot();
+  const accounting = h.storage.accounting;
+  const reserve = accounting.reserveWorkspace.bind(accounting);
+  let held = 0;
+  const leases = vi.spyOn(accounting, 'reserveWorkspace').mockImplementation((n, operation) => {
+    const lease = reserve(n, operation);
+    held += n;
+    return {
+      release() {
+        held -= n;
+        lease.release();
+      },
+    };
+  });
+  const selected = async () => {
+    const { reviews } = await add([id], path);
+    const review = reviews[0]!;
+    const file = join(h.dataDir, 'tmp', 'imports', review.importId, 'conversations', '0.json');
+    expect(readFileSync(file).length).toBe(review.conversationBytes);
+    expect(held).toBeGreaterThanOrEqual(review.conversationBytes!);
+    return { file, importId: idSchema('imp').parse(review.importId) };
+  };
+  try {
+    const a = await selected();
+    await h.api.importDiscard({ importId: a.importId }, LOCAL);
+    expect(existsSync(a.file)).toBe(false);
+    expect(held).toBe(0);
+    const b = await selected();
+    h.clock.advance(REVIEW_TTL);
+    h.transfer.maintain();
+    expect(existsSync(b.file)).toBe(false);
+    expect(held).toBe(0);
+    const c = await selected();
+    h.transfer.close();
+    expect(existsSync(c.file)).toBe(false);
+    expect(held).toBe(0);
+    const next = h.start();
+    await expect(
+      next.service.importCommit(accept(c.importId, 'Restored'), LOCAL),
+    ).rejects.toMatchObject({ code: 'import.expired' });
+    next.close();
+  } finally {
+    leases.mockRestore();
+  }
+});
+
+it('rejects an oversized title even when its prefix trims to a valid title', async () => {
+  const id = await owner('Archived');
+  const { id: conversationId } = conversation(id, 'Plain');
+  h.db.conn
+    .prepare('update conversations set title=? where id=?')
+    .run('a'.repeat(120) + ' b', conversationId);
+  const { job, reviews } = await add([id], await snapshot());
+  expect(job?.status).toBe('failed');
+  expect(reviews).toHaveLength(0);
+  expect(readdirSync(join(h.dataDir, 'tmp', 'imports'))).toEqual([]);
 });

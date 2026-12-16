@@ -108,7 +108,7 @@ export function buildStorage(
       ...deps.runs.get().registry.pathsHeldOpen(id),
       ...deps.libraryPaths(id),
     ],
-    vectorBytes: (id) => (k.db.vector ? vectorBytes(k.db.conn, id) : { memory: 0, knowledge: 0 }),
+    vectorBytes: (id) => vectorBytes(k.db.conn, id, k.db.vector),
     appVersion: opened.appVersion,
     migrations: ports.migrations ?? MIGRATIONS,
     freeDiskBytes: ports.freeDiskBytes ?? defaultFreeDiskBytes,

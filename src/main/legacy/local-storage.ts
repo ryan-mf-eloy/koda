@@ -4,7 +4,7 @@ import { valid } from './bytes';
 type Field = 'preferences' | 'settings';
 type Choice = { seq: bigint; value?: Buffer };
 interface Area {
-  meta?: Choice;
+  cleared?: Choice;
   preferences?: Choice;
   settings?: Choice;
 }
@@ -41,7 +41,7 @@ function identify(key: Buffer) {
 }
 
 function select(area: Area, origin: string) {
-  const threshold = area.meta && !area.meta.value ? area.meta.seq : -1n;
+  const threshold = area.cleared?.seq ?? -1n;
   const data: NonNullable<BridgeResult<'legacy.readUiSettings'>> = { origin };
   let latest = -1n;
   for (const field of ['preferences', 'settings'] as const) {
@@ -73,7 +73,7 @@ export class StorageSnapshot {
     }
     if (key.subarray(0, meta.length).equals(meta)) {
       const origin = originOf(key.subarray(meta.length));
-      if (origin) this.update(origin, 'meta', { value, seq });
+      if (origin && value === undefined) this.update(origin, 'cleared', { seq });
       return;
     }
     const id = identify(key);

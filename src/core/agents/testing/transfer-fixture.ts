@@ -218,6 +218,7 @@ export function transferFixture(bridge: archives.StorageBridge) {
     folder,
     stage,
     async close() {
+      transfer.close();
       storage.stop();
       await storage.runner.stop();
       await uploads.close();
