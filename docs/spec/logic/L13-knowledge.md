@@ -287,6 +287,10 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      inspecting the tree. Reuse cached objects only for offline comparison and publish the new
      shallow snapshot after the consumer finishes. Cancelling or abandoning iteration releases the
      staging space and leaves the previously published cache intact.
+     Observe L20 §5.1's process limits of 15 seconds for a diff, 120 seconds for a fetch and
+     30 minutes for a clone. Limit stdout to 32 MiB per process. If a listing reaches that limit,
+     use only complete tree records and report truncation. An oversized diff falls back to the
+     current bounded selection with the same warning and no partial deletion list.
    - `connector` (via MCP): call the fetch tool for each picked page and each descendant it
      reports; Notion returns Markdown, Confluence returns storage-format HTML (converted below).
      Tool calls are rate-limited to 3 per second per account.

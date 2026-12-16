@@ -90,21 +90,29 @@ async function load(git: Git, rev: string, options: Options) {
   const chunks = git.stream(['ls-tree', '-r', '-z', '--full-tree', '--end-of-options', rev], {
     inRepo: true,
   });
-  for await (const record of records(chunks)) {
-    const row = entry(record);
-    if (!row || (options.allowed && !(await options.allowed(row.name)))) continue;
-    group.push(row);
-    if (group.length < BATCH_SIZE) continue;
-    if (await sizes(git, group, options, tree)) return { tree, truncated: true };
-    group.length = 0;
+  let overflow = false;
+  try {
+    for await (const record of records(chunks)) {
+      const row = entry(record);
+      if (!row || (options.allowed && !(await options.allowed(row.name)))) continue;
+      group.push(row);
+      if (group.length < BATCH_SIZE) continue;
+      if (await sizes(git, group, options, tree)) return { tree, truncated: true, overflow: false };
+      group.length = 0;
+    }
+  } catch (error) {
+    if (!(error instanceof KodaError && error.code === 'knowledge.too_large')) throw error;
+    overflow = true;
   }
   const truncated = !!group.length && (await sizes(git, group, options, tree));
-  return { tree, truncated };
+  return { tree, truncated: truncated || overflow, overflow };
 }
 
 async function delta(git: Git, old: string, revision: string, tree: Tree, options: Options) {
   if (old === revision) return { changed: [], removed: [] };
-  const before = (await load(git, old, options)).tree;
+  const prior = await load(git, old, options);
+  if (prior.overflow) throw new KodaError('knowledge.too_large');
+  const before = prior.tree;
   const args = [
     'diff',
     '--name-status',
@@ -180,12 +188,15 @@ export async function snapshot(
   options: Options,
 ) {
   if (!isOid(revision)) throw invalid();
-  const { tree, truncated } = await load(git, revision, options);
-  if (previous && isOid(previous) && previous.length === revision.length) {
+  const { tree, truncated, overflow } = await load(git, revision, options);
+  if (!overflow && previous && isOid(previous) && previous.length === revision.length) {
     try {
       const { changed, removed } = await delta(git, previous, revision, tree, options);
       return { revision, files: blobs(git, changed), removed, truncated };
     } catch (error) {
+      if (error instanceof KodaError && error.code === 'knowledge.too_large') {
+        return { revision, files: blobs(git, [...tree.values()]), truncated: true };
+      }
       // A force push or cache eviction may have removed the old revision. Reconcile all names.
       if (!(error instanceof KodaError && error.code === 'knowledge.repo_invalid')) throw error;
     }
