@@ -158,7 +158,12 @@ export function repositoryCache(d: KnowledgeGitDeps) {
         const stat = await statOrNull(roots.cache);
         if (!stat) return;
         const bytes = await walkPrivate(roots.cache, stat, true);
-        charge(d, agentId, -bytes);
+        try {
+          charge(d, agentId, -bytes);
+        } catch (error) {
+          // The queued knowledge.delete may outlive the agent and its accounting row.
+          if (!(error instanceof KodaError && error.code === 'agent.not_found')) throw error;
+        }
       } finally {
         unlock();
       }

@@ -430,7 +430,8 @@ exhaustion, stop the process group and discard the stage. Keep the item cache an
 eviction while a reader holds them. Publish only after a complete read, charge the difference in
 cache bytes and release temporary reservations on every exit. Removing an active item cache
 returns `knowledge.busy`. Validate the owner IDs, canonical directories and file identities before
-deletion, refusing symlinks and substituted roots.
+deletion, refusing symlinks and substituted roots. A queued deletion can outlive its agent.
+Once the cache files are removed, an absent agent needs no further storage debit.
 
 ### 5.9 Remove and cascade
 

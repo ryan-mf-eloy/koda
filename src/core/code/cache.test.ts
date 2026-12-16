@@ -93,4 +93,24 @@ describe('L13 AC 19: cache is scoped per agent and item', () => {
       kernel.close();
     }
   });
+
+  it('completes a queued repository deletion after the agent row has already cascaded', async () => {
+    const kernel = migratedTestDb();
+    try {
+      const { d, input } = await gitFixture(kernel, process.env);
+      const cache = repositoryCache(d);
+      const lease = await cache.open(input);
+      await mkdir(join(lease.home, 'repo'));
+      await writeFile(join(lease.home, 'repo', 'data'), 'abc');
+      await lease.publish();
+      await lease.close();
+      d.quota.applyDelta = () => {
+        throw new KodaError('agent.not_found');
+      };
+      await expect(cache.remove(input.agentId, input.itemId)).resolves.toBeUndefined();
+      await expect(access(lease.cache)).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      kernel.close();
+    }
+  });
 });
