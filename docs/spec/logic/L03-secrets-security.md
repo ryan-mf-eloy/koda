@@ -1130,8 +1130,9 @@ compiled default unless a person chose it through the owner's local-desktop comm
 2. **Unsigned or failing rows.** At unlock, and whenever verification fails later, each `unsigned`
    row and each row that fails (bad MAC, replayed, inserted) is **reset** with its registry action:
    `default` rows take the narrowest of the found, compiled and last verified values per column.
-   The same restriction applies on the first read and when the reset is signed. A signed overlay
-   merge becomes the new reference immediately. A changed or deleted `ask` rule keeps its verified
+   The same restriction applies on the first read and when the reset is signed. The Core resolves
+   deletions and resets before applying pending narrowings. The signed result becomes the new
+   reference immediately. A changed or deleted `ask` rule keeps its verified
    scope and matcher. Other failing grants are removed. While the reference is available, a missing
    budget, covered setting or restrictive target is restored with any pending narrowing in one
    signed insert. A missing target loses its acknowledgement and cannot turn unsandboxed execution

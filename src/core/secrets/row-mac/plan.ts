@@ -89,52 +89,46 @@ export function buildPlan(input: {
   const live = new Map<string, Row>();
   const id = (table: string, key: string) => `${table}\u0000${key}`;
 
-  for (const f of findings) {
-    const k = id(f.entry.table, f.key);
-    if (f.row === null) {
-      if (f.expectedDelete) {
-        ops.set(k, { kind: 'forget', entry: f.entry, key: f.key });
-        continue;
-      }
-      // Restored at its last verified values (N9) where its entry can rebuild it, else reported.
-      const restored = input.restore?.(f.entry, f.key);
-      resets.push({
-        table: f.entry.table,
-        key: f.key,
-        cause: 'deleted',
-        action: restored ? 'kept_narrower' : 'removed',
-        found: {},
-        caps: true,
-      });
-      const seeded = restored ?? f.entry.seeded?.().find((s) => keyOf(f.entry, s) === f.key);
-      if (seeded) {
-        ops.set(k, { kind: 'insert', entry: f.entry, key: f.key, row: { ...seeded } });
-        live.set(k, seeded);
-      } else {
-        ops.set(k, { kind: 'forget', entry: f.entry, key: f.key });
-      }
-      continue;
+  function planDeletion(f: Finding, k: string) {
+    if (f.expectedDelete) {
+      ops.set(k, { kind: 'forget', entry: f.entry, key: f.key });
+      return;
     }
-    if (f.status === 'ok') {
-      live.set(k, f.row);
-      if (signAll) ops.set(k, { kind: 'update', entry: f.entry, key: f.key, row: f.row });
-      continue;
+    // Restored at its last verified values (N9) where its entry can rebuild it, else reported.
+    const restored = input.restore?.(f.entry, f.key);
+    resets.push({
+      table: f.entry.table,
+      key: f.key,
+      cause: 'deleted',
+      action: restored ? 'kept_narrower' : 'removed',
+      found: {},
+      caps: true,
+    });
+    const seeded = restored ?? f.entry.seeded?.().find((s) => keyOf(f.entry, s) === f.key);
+    if (seeded) {
+      ops.set(k, { kind: 'insert', entry: f.entry, key: f.key, row: { ...seeded } });
+      live.set(k, seeded);
+    } else {
+      ops.set(k, { kind: 'forget', entry: f.entry, key: f.key });
     }
+  }
+
+  function planReset(f: Finding, k: string, found: Row) {
     const original = input.known?.(f.entry.table, f.key);
-    const owner = f.entry.scopeOf && reserved.get(f.entry.scopeOf(f.row));
+    const owner = f.entry.scopeOf && reserved.get(f.entry.scopeOf(found));
     const retained = f.entry.kind === 'grant' && input.restore?.(f.entry, f.key);
     const reset =
       owner && owner !== f.key && !original
         ? { row: null, action: 'removed' as const }
         : retained
           ? { row: retained, action: 'kept_narrower' as const }
-          : resetRow(f.entry, f.row, original);
+          : resetRow(f.entry, found, original);
     resets.push({
       table: f.entry.table,
       key: f.key,
       cause: f.cause ?? 'mac_mismatch',
       action: reset.action,
-      found: covered(f.entry, f.row),
+      found: covered(f.entry, found),
       caps: f.caps ?? true,
     });
     if (reset.row === null) {
@@ -142,6 +136,33 @@ export function buildPlan(input: {
     } else {
       ops.set(k, { kind: 'update', entry: f.entry, key: f.key, row: reset.row });
       live.set(k, reset.row);
+    }
+  }
+
+  for (const f of findings) {
+    const k = id(f.entry.table, f.key);
+    if (f.row === null) planDeletion(f, k);
+    else if (f.status === 'failing') planReset(f, k, f.row);
+    else {
+      live.set(k, f.row);
+      if (signAll) ops.set(k, { kind: 'update', entry: f.entry, key: f.key, row: f.row });
+    }
+  }
+
+  function mergeRow(o: OverlayRow) {
+    const entry = registry.get(o.tbl);
+    if (!entry) return;
+    const k = id(o.tbl, o.row_key);
+    const row = live.get(k) ?? absentDefault(entry, o);
+    if (!row) return; // its covered row no longer exists: the overlay row is just deleted
+    const absent = !live.has(k) || ops.get(k)?.kind === 'insert';
+    const merged = applyOverlay(registry, [o], o.tbl, o.row_key, row);
+    if (merged === null) {
+      ops.set(k, { kind: 'delete', entry, key: o.row_key });
+      live.delete(k);
+    } else if (!sameCovered(entry, merged, row)) {
+      ops.set(k, { kind: absent ? 'insert' : 'update', entry, key: o.row_key, row: merged });
+      live.set(k, merged);
     }
   }
 
@@ -181,20 +202,7 @@ export function buildPlan(input: {
         };
         continue;
       }
-      const entry = registry.get(o.tbl);
-      if (!entry) continue;
-      const k = id(o.tbl, o.row_key);
-      const row = live.get(k) ?? absentDefault(entry, o);
-      if (!row) continue; // its covered row no longer exists: the overlay row is just deleted
-      const absent = !live.has(k) || ops.get(k)?.kind === 'insert';
-      const merged = applyOverlay(registry, [o], o.tbl, o.row_key, row);
-      if (merged === null) {
-        ops.set(k, { kind: 'delete', entry, key: o.row_key });
-        live.delete(k);
-      } else if (!sameCovered(entry, merged, row)) {
-        ops.set(k, { kind: absent ? 'insert' : 'update', entry, key: o.row_key, row: merged });
-        live.set(k, merged);
-      }
+      mergeRow(o);
     }
   }
 
