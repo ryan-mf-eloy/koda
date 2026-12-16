@@ -47,6 +47,7 @@ export {
 } from './errors';
 export {
   dataDirLayout,
+  sameFileIdentity,
   defaultHeadlessDataDir,
   ensureDataDir,
   type DataDirLayout,

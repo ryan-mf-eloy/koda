@@ -3,7 +3,7 @@ import type { Stats } from 'node:fs';
 import { lstat, realpath, type FileHandle } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { BlobIdSchema } from '@koda/contracts/entities/storage';
-import { KodaError } from '../kernel';
+import { KodaError, sameFileIdentity } from '../kernel';
 import type { FileIdentity, UploadFiles, UploadResources } from './resources';
 import { FILE_BYTES, type Inspection } from './media-schema';
 import { mismatch } from './sniff';
@@ -15,14 +15,6 @@ export interface Opened {
   fh: FileHandle;
 }
 
-function identical(left: FileIdentity, right: Stats) {
-  return (
-    left.dev === right.dev &&
-    left.ino === right.ino &&
-    left.size === right.size &&
-    left.mtimeMs === right.mtimeMs
-  );
-}
 function valid(stat: Stats) {
   return stat.isFile() && stat.nlink === 1;
 }
@@ -36,7 +28,7 @@ export async function checkedFile(
   const { fh, real, stat } = await deps.openFile(path, write).catch(() => {
     throw new KodaError('upload.grant_invalid');
   });
-  if (real !== path || !valid(stat) || (expected && !identical(expected, stat))) {
+  if (real !== path || !valid(stat) || (expected && !sameFileIdentity(expected, stat))) {
     await fh.close();
     throw new KodaError('upload.grant_invalid');
   }
@@ -50,8 +42,8 @@ export async function recheck(file: Opened) {
   if (
     !valid(current) ||
     !valid(named) ||
-    !identical(stat, current) ||
-    !identical(stat, named) ||
+    !sameFileIdentity(stat, current) ||
+    !sameFileIdentity(stat, named) ||
     stat.ctimeMs !== current.ctimeMs ||
     (await realpath(path)) !== path
   )
