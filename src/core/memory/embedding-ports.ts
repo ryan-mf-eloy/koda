@@ -14,6 +14,8 @@ export interface Retrieval {
   query: string;
   mode: 'auto' | 'search';
   limit: number;
+  /** A near-duplicate comparison cannot use lexical hits on their own. */
+  requireVector?: true;
   includeWorkspace?: boolean;
   workspaceOnly?: boolean;
   excludeTainted?: boolean;

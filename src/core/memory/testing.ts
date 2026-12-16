@@ -145,6 +145,8 @@ export function memoryFixture(
   return {
     d,
     appendBlock,
+    embed: h.embed,
+    local: h.deps.local,
     query: h.input,
     draft: importNotes.bind(null, d),
     balance: () =>

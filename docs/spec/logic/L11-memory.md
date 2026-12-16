@@ -206,6 +206,13 @@ transaction. Mark the original as superseded and show the updated text in a fres
 An answer to the old card cannot approve the edited content. The memory block optionally
 records its `approvalId` to identify the exact proposal across revisions and retries.
 
+If the target has disappeared or a pin request refers to an older version, close only the
+matching pending card as rejected in the decision transaction (R458). Keep the title on
+that card. The decision records the person's actual answer, even when the stale action no
+longer applies. Removing a pending proposal supersedes its decision and rejects its card
+in the removal transaction. A replaced card belongs to its new approval. A deleted message
+or conversation has no writable card and never blocks removal.
+
 `rejected` rows are purged after 7 days; they exist so the same proposal is not asked again
 (the step-2 lookup of §5.2 finds them and the tool returns `duplicate`). They are outside
 `ux_mem_hash`, so a person may still save the same text themselves. Pending entries are never
@@ -217,7 +224,11 @@ expire.
 ### 4.2 Embedding space
 
 Check for a candidate under the caller's exact kind, scope and taint constraints
-before requesting a query embedding (R390). Automatic recall excludes pinned rows.
+before requesting a query embedding (R390). Apply this check in shared retrieval, including
+near-duplicate searches on writes (R457). A comparison needs an active space and at least
+one indexed candidate of the same scope, agent and kind. Skip the comparison when either
+is missing. The new entry still receives ordinary passage indexing. Automatic recall excludes
+pinned rows.
 The text-only path runs through the same read-only ranking worker without an
 embedding asset. The Node test project builds that worker from its production entry.
 
@@ -333,6 +344,12 @@ owns link authentication, mirror association and delivery at reconnect.
 `source` into `user` (the person now owns the text). Pin and unpin are the user's; an agent's pin
 is only ever a request the user approves (§5.2 step 3a).
 
+A user edit of a pending agent proposal transfers ownership before issuing its replacement
+approval (R456). The entry stays pending and retains the run's taint and provenance. Approval
+activates the reviewed version with the user as its owner. Later agent writes cannot overwrite
+it and agent deletion always needs approval. An edited pending import remains an import and
+requires `memory.reviewImported` (§5.11).
+
 ### 5.4 Normalisation and dedupe
 
 `content_hash = sha256(kind + '\n' + fold(title) + '\n' + fold(content))`, where `fold` is NFC,
@@ -431,8 +448,9 @@ other: untainted ones are §5.7 candidates and tainted ones stay excluded.
 
 `memory.delete` hard-deletes rows, FTS rows, vectors and revisions in one transaction.
 `memory.clear` (Danger zone "Reset memory") does the same for every agent-scope entry of the agent,
-pending included; workspace entries are untouched. Transcripts are event logs and are not
-rewritten: past `memory` blocks resolve their `memoryId` and render as "forgotten". Agent delete
+including pending entries. Workspace entries are untouched. Closing a pending proposal appends
+the terminal `message.block_updated` event (§4.1, R458). Existing saved cards stay in the
+transcript and resolve their `memoryId` to render as "forgotten". Agent deletion
 cascades through `memory.clear` without the name check (L10 §5.4).
 The Privacy checklist asks for every selected name, including archived agents. List all agents
 because counts omit rejected entries and cannot prove that an agent has nothing to clear (R371).

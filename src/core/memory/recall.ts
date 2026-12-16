@@ -1,4 +1,3 @@
-import { hasCandidate } from './ranking';
 import * as z from 'zod';
 import {
   MemoryKindSchema,
@@ -119,7 +118,6 @@ export function memoryReader(d: MemoryDeps) {
       ...(ctx ? { runId: ctx.runId } : {}),
       ...(level === 'private' ? { excludeTainted: true, includeWorkspace: false } : {}),
     };
-    if (!hasCandidate(d.db.conn, request)) return [];
     const hits = await d.embeddings.retrieve(request);
     if (level !== visibility(d, input.agentId, ctx)) return [];
     const read = d.db.conn.prepare("SELECT * FROM memories WHERE seq=? AND status='active'");

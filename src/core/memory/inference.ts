@@ -54,12 +54,13 @@ export function retrieval(d: EmbeddingDeps, active: () => Space | undefined, sto
     signal.throwIfAborted();
     return d.local.rank ? d.local.rank(input, signal) : rank(d.db.conn, input);
   }
-  return async ({ signal: caller, runId, ...request }: Retrieval) => {
+  return async ({ signal: caller, runId, requireVector, ...request }: Retrieval) => {
     const input = RankInput.omit({ vector: true }).parse(request);
     const signal = caller ? AbortSignal.any([caller, stop]) : stop;
     signal.throwIfAborted();
-    if (input.corpus === 'knowledge' && !hasCandidate(d.db.conn, input)) return [];
     const s = active();
+    if (requireVector && !s) return [];
+    if (!hasCandidate(d.db.conn, input, requireVector ? s?.id : undefined)) return [];
     if (s) {
       try {
         const embedding = await queryVector(s, input.query, runId, signal);
@@ -76,6 +77,6 @@ export function retrieval(d: EmbeddingDeps, active: () => Space | undefined, sto
         signal.throwIfAborted();
       }
     }
-    return search(input, signal);
+    return requireVector ? [] : search(input, signal);
   };
 }

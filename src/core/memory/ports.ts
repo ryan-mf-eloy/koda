@@ -24,15 +24,19 @@ export interface MemoryRecall {
 export type MemoryModule = ReturnType<typeof createMemory>;
 
 export type Text = Pick<MemoryEntry, 'title' | 'content' | 'kind'>;
-export interface MemoryBlock {
+export type MemoryBlock = {
   messageId: string;
   memoryId: string;
-  text: string;
-  status: 'saved' | 'updated' | 'pending' | 'rejected';
-  approvalId?: string;
   replacesApprovalId?: string;
-  warning?: 'memory.pin_limit';
-}
+} & (
+  | {
+      status: 'saved' | 'updated' | 'pending';
+      text: string;
+      approvalId?: string;
+      warning?: 'memory.pin_limit';
+    }
+  | { status: 'rejected'; approvalId: string }
+);
 export interface MemoryDeps extends EventPublisher {
   db: Db;
   feed: ChangeFeed;

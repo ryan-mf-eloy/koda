@@ -3,6 +3,8 @@ import { migratedTestDb, seedToolRun } from '../db/testing';
 import { caller, note, memoryFixture } from './testing';
 import { createLibrary } from './library';
 import { memoryReader } from './recall';
+import { agentWrites } from './writes';
+import { rank, type RankRequest } from './ranking';
 
 const end: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -26,7 +28,29 @@ function setup() {
     );
   const input = { runId: run.runId, query: 'pessoal' };
   const context = () => reader.context(input);
-  return { ...h, reader, lib, create, context, input, run, t };
+  const observeRanking = () => {
+    const ranker = vi.fn(async (input: RankRequest) => rank(t.db.conn, input));
+    h.local.rank = ranker;
+    return ranker;
+  };
+  const remember = () =>
+    agentWrites(h.d).remember(note, {
+      runId: run.runId,
+      messageId: t.ids.next('msg'),
+      callId: t.ids.ulid(),
+    });
+  async function activate() {
+    const e = h.d.embeddings;
+    await e.start();
+    await e.service.setEmbeddingModel(
+      { kind: 'provider', providerId: t.ids.next('prv'), model: 'test' },
+      caller,
+    );
+    await e.idle();
+    expect(h.embed).toHaveBeenCalled();
+    h.embed.mockClear();
+  }
+  return { ...h, reader, lib, create, context, input, run, t, observeRanking, remember, activate };
 }
 
 it('L11 AC 7: pin budgets are per scope, prioritize recent text, and disabling memory removes all tools and sections', async () => {
@@ -126,9 +150,55 @@ it('L11 AC 26: external recall excludes even a pinned, reviewed tainted entry', 
 
 it('skips inference for an empty recall scope and for pins already in the prefix', async () => {
   const h = setup();
-  const infer = vi.spyOn(h.d.embeddings, 'retrieve');
+  const infer = h.observeRanking();
   await h.context();
   await h.create('pessoal', true);
   await h.context();
   expect(infer).not.toHaveBeenCalled();
+  expect(h.embed).not.toHaveBeenCalled();
+  await h.create('ordinary');
+  expect((await h.context()).recall).toMatchObject([{ title: 'ordinary' }]);
+  expect(infer).toHaveBeenCalledTimes(1);
+});
+
+it('L11 §4.2: text-only memory skips the vector comparison and still serves lexical recall', async () => {
+  const h = setup();
+  await h.create('existing');
+  const reader = h.observeRanking();
+  const result = await h.remember();
+  expect(result.status).toBe('saved');
+  expect(reader).not.toHaveBeenCalled();
+  expect(h.embed).not.toHaveBeenCalled();
+  expect((await h.context()).recall).toHaveLength(2);
+  expect(reader).toHaveBeenCalledTimes(1);
+});
+
+it('L11 §4.2: query embeddings require a candidate under the exact scope, kind and taint rules', async () => {
+  const h = setup();
+  const e = h.d.embeddings;
+  await h.create('private');
+  await h.create('shared', false, true);
+  await h.create('foreign', false, false, seedToolRun(h.t).agentId);
+  h.t.db.conn.prepare('UPDATE memories SET tainted=1 WHERE agent_id=?').run(h.run.agentId);
+  await h.activate();
+  const input = { ...h.query, mode: 'search' as const };
+  expect(await e.retrieve({ ...input, kind: 'feedback' })).toEqual([]);
+  expect(await e.retrieve({ ...input, excludeTainted: true })).toEqual([]);
+  expect(h.embed).not.toHaveBeenCalled();
+  expect(await e.retrieve({ ...input, excludeTainted: true, includeWorkspace: true })).toHaveLength(
+    1,
+  );
+  expect(h.embed.mock.calls.map(([call]) => call.mode)).toEqual(['query']);
+});
+
+it('L11 §4.2: a pending index update cannot supply a near match and costs no query', async () => {
+  const h = setup();
+  const { value } = await h.create('previous');
+  await h.activate();
+  const seq = h.t.db.conn.prepare('SELECT seq FROM memories WHERE id=?').pluck().get(value.id);
+  h.t.db.write((tx) => h.d.embeddings.remove(tx, 'memory', [Number(seq)]));
+  const result = await h.remember();
+  expect(result.status).toBe('saved');
+  await h.d.embeddings.idle();
+  expect(h.embed.mock.calls.map(([call]) => call.mode)).toEqual(['passage']);
 });

@@ -118,6 +118,13 @@ it('L11 AC 31: imported pin requests need explicit review from this computer', a
     provenance: {},
   });
   expect(await h.d.embeddings.retrieve(h.query)).toEqual([]);
+  await service.update({ id, patch: { title: 'Imported personal note' } }, caller);
+  expect(await service.get({ id }, caller)).toMatchObject({
+    source: 'import',
+    tainted: true,
+    status: 'pending',
+    reviewedAt: null,
+  });
   const accept = { ids: [id], action: 'accept' as const };
   expect(() => service.reviewImported(accept, { ...caller, principal: 'device:away' })).toThrow(
     'rpc.forbidden',

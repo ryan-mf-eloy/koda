@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { desktopFixture, turn, type Desktop } from './m4-fixture';
+import { ask, call, done, memoryBlocks, subject } from './m4-proposal-fixture';
 
 const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]));
-const subject = {
-  kind: 'fact',
-  title: 'Polar route',
-  content: 'Stop at the heliotrope observatory.',
-};
+
 const guide = {
   name: 'polar-inventory',
   title: 'Polar inventory',
@@ -15,37 +12,12 @@ const guide = {
   scope: 'global',
   instructions: 'Include the specimen count in the report.',
 };
-const call = (name: string, args: object) => ({ toolCall: { name, args } });
-const done = turn([{ text: 'Request handled.' }]);
 const both = [
   turn([call('remember', { ...subject, pin: true })]),
   { when: { toolResultFor: 'remember' }, ...turn([call('create_skill', guide)]) },
   { when: { toolResultFor: 'create_skill' }, ...done },
 ];
 
-async function ask(
-  t: Desktop,
-  conversationId: string,
-  turns: object[],
-  text = 'Prepare for the expedition.',
-) {
-  await t.load(turns);
-  const {
-    value: { runId },
-  } = await t.client.sessions.send({ conversationId, text, uploadIds: [], delivery: 'queue' });
-  await t.waitForRun(runId);
-  const usage = t.db
-    .prepare("SELECT count(*) FROM usage_events WHERE purpose='chat' AND run_id=?")
-    .pluck()
-    .get(runId);
-  expect(usage).toBe(turns.length);
-  return runId;
-}
-
-async function memoryBlocks(t: Desktop, conversationId: string) {
-  const { items } = await t.client.messages.list({ conversationId });
-  return items.flatMap((m) => m.blocks.filter((b) => b.type === 'memory'));
-}
 async function available(t: Desktop, agentId: string) {
   const memory = await t.client.memory.list({ agentId, scope: 'agent' });
   const skills = await t.client.skills.effective({ agentId });
@@ -110,6 +82,47 @@ describe(
       expect((await t.client.memory.list({ agentId: agent.id })).items).toMatchObject([
         { ...subject, status: 'active' },
       ]);
+    });
+
+    it('L11 §5.3: the owner keeps an edited proposal after approval, restart and a clean forget request', async () => {
+      const t = await desktop();
+      const { agent, conversationId } = await t.chat();
+      const runId = await ask(t, conversationId, [turn([call('remember', subject)]), done]);
+      const [original] = await memoryBlocks(t, conversationId);
+      expect(original).toMatchObject({ status: 'pending', approvalId: expect.any(String) });
+      const { items } = await t.client.memory.list({ agentId: agent.id, status: 'pending' });
+      const id = items[0]!.id;
+      expect(original!.memoryId).toBe(id);
+      const content = 'Stop at the winter observatory.';
+      await t.client.memory.update({ id, patch: { content } });
+      const [replacement] = (await t.client.approvals.list({ state: 'pending' })).items;
+      const approvalId = replacement!.id;
+      expect(approvalId).not.toBe(original!.approvalId);
+      expect(replacement!.details.rows).toContainEqual({
+        labelKey: 'approval.memory.content',
+        value: content,
+      });
+      expect(await memoryBlocks(t, conversationId)).toMatchObject([
+        { memoryId: id, status: 'pending', approvalId },
+      ]);
+      const provenance = { approvalId, runId, conversationId, agentId: agent.id };
+      expect(await t.client.memory.get({ id })).toMatchObject({
+        status: 'pending',
+        content,
+        provenance,
+      });
+      await t.client.approvals.answer({ approvalId, answer: 'allow-once' });
+      await t.restart();
+      const owned = { id, content, provenance, source: 'user', status: 'active', pinned: false };
+      expect(await t.client.memory.get({ id })).toMatchObject(owned);
+      expect(await memoryBlocks(t, conversationId)).toMatchObject([
+        { memoryId: id, status: 'saved', approvalId },
+      ]);
+      await ask(t, conversationId, [turn([call('forget_memory', { memory_id: id })]), done]);
+      expect((await t.client.approvals.list({})).items).toMatchObject([
+        { kind: 'memory.delete', reasonCodes: expect.arrayContaining(['protected_record']) },
+      ]);
+      expect(await t.client.memory.get({ id })).toMatchObject(owned);
     });
 
     it('L11 AC 1: a clean write carries original provenance, a saved message block and one durable memory', async () => {

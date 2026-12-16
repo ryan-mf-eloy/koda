@@ -87,6 +87,7 @@ async function nearest(d: MemoryDeps, run: Facts, text: Text, call: Call) {
     agentId: run.agentId,
     corpus: 'memory',
     mode: 'search',
+    requireVector: true,
     kind: text.kind,
     query: text.title + '\n' + text.content,
     limit: 100,

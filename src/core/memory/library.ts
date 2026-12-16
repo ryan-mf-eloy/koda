@@ -105,8 +105,11 @@ function edit(
   if (patch.reviewed && r.status === 'active')
     tx.conn.prepare('UPDATE memories SET reviewed_at=? WHERE id=?').run(d.clock.now(), r.id);
   tx.conn.prepare('UPDATE memories SET updated_at=? WHERE id=?').run(d.clock.now(), r.id);
-  if (changed && r.status === 'pending' && r.approval_id)
+  if (changed && r.status === 'pending' && r.approval_id) {
+    // Bind the new owner to the replacement approval without erasing the run's taint.
+    tx.conn.prepare("UPDATE memories SET source='user' WHERE id=? AND source='agent'").run(r.id);
     refreshProposal(d, tx, requireRow(tx.conn, r.id), r.approval_id);
+  }
   const row = requireRow(tx.conn, r.id);
   return {
     value: view(row),
