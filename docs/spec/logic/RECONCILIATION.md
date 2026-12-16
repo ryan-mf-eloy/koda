@@ -363,6 +363,7 @@ separately in the M3 exit gate.
 | R287 | Proposal resolution              | Resolve memory and skill proposals in the approval transaction. Keep pin-limit warnings on the stored decision and return them on idempotent replay. Preserve card status and use a retryable error for a missing home link.                                              | L06 §5.11, L09 §5.8, L11 §5.2                    |
 | R290 | Edited proposals                 | Replace the exact pending memory approval with a fresh review in one transaction. Leave unrelated calls alone. Keep skill review labels and materialization warnings localized.                                                                                           | L09 §5.8.2, L11 §4.1, L12 §5.6                   |
 | R291 | Stale memories                   | Expose staleness as a computed optional flag on memory entries. Listing a stale entry does not remove it.                                                                                                                                                                 | L11 §5.7                                         |
+| R293 | Message side effects             | Commit memory and audio blocks with their owner records, identify the proposal on memory cards, and advance live text state only after commit.                                                                                                                            | L06 §5.11, L11 §5.2, L14 §5.5                    |
 
 ## How to apply
 

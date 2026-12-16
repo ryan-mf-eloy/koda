@@ -117,6 +117,72 @@ describe('streaming persistence (L06 §5.1)', () => {
     expect(events('message.completed')).toHaveLength(1);
   });
 
+  it('L06 AC 15: two atomic side effects close the text once and retain live deltas after a rollback', () => {
+    const { runId } = h.send(conversationId, 'q');
+    const writer = h.core.writer;
+    const id = writer.startAgentMessage(runId, agentId);
+    writer.delta(id, 'text', 'first');
+    const pending = {
+      type: 'memory',
+      text: 'a',
+      status: 'pending',
+      approvalId: 'apr_one',
+    } as const;
+    expect(() =>
+      h.db.write((tx) => {
+        writer.appendIn(tx, id, pending);
+        throw new Error('owner failed');
+      }),
+    ).toThrow('owner failed');
+    expect(events('message.block_closed')).toHaveLength(0);
+    h.clock.advance(SNAPSHOT_MS);
+    expect(events('message.block_snapshot')).toHaveLength(1);
+    writer.delta(id, 'text', ' second');
+    const sound = { type: 'audio' as const, title: 'Audio', durationSeconds: 4, waveform: [0] };
+    h.db.write((tx) => {
+      expect(writer.appendIn(tx, id, pending)).toBe(1);
+      expect(writer.appendIn(tx, id, sound)).toBe(2);
+      writer.updateIn(tx, id, 1, { ...pending, status: 'saved' }, 'system');
+    });
+    writer.delta(id, 'text', 'after');
+    writer.complete(id, 'complete');
+    h.core.transitions.apply(runId, 'final', 'system');
+    expect(events('message.block_closed')).toHaveLength(4);
+    expect(events('message.block_snapshot')).toHaveLength(0);
+    const before = projection();
+    expect(before).toContainEqual(
+      expect.objectContaining({
+        id,
+        blocks: JSON.stringify([
+          { type: 'text', markdown: 'first second' },
+          { type: 'memory', text: 'a', approvalId: 'apr_one', status: 'saved' },
+          sound,
+          { type: 'text', markdown: 'after' },
+        ]),
+      }),
+    );
+    service.rebuildProjection(undefined);
+    expect(projection()).toEqual(before);
+  });
+
+  it('rejects invalid replacements and late writes to a tombstone while allowing speech after completion', () => {
+    const { messageId: id } = reply('done');
+    const writer = h.core.writer;
+    const audio = { type: 'audio' as const, title: 'Voice', durationSeconds: 1, waveform: [0] };
+    h.db.write((tx) => expect(writer.appendIn(tx, id, audio)).toBe(1));
+    for (const index of [0, 2])
+      expect(() => h.db.write((tx) => writer.updateIn(tx, id, index, audio, 'system'))).toThrow();
+    h.db.write((tx) => writer.updateIn(tx, id, 1, { ...audio, transcript: 'done' }, 'system'));
+    const before = projection();
+    service.rebuildProjection(undefined);
+    expect(projection()).toEqual(before);
+    service.messagesDelete(id, 'local-desktop');
+    expect(() => h.db.write((tx) => writer.appendIn(tx, id, audio))).toThrow();
+    expect(projection()).toContainEqual(
+      expect.objectContaining({ id, status: 'deleted', blocks: '[]' }),
+    );
+  });
+
   it('L06 AC 12: snapshots every 500 ms while streaming; one block_closed per block and no snapshot after completion', () => {
     const { runId } = h.send(conversationId, 'q');
     const messageId = h.core.writer.startAgentMessage(runId, agentId);
