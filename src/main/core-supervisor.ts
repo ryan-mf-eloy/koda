@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import {
   MessageChannelMain,
+  powerSaveBlocker,
   utilityProcess,
   type MessagePortMain,
   type WebContents,
@@ -11,6 +12,7 @@ import type { CorePortMessage } from '@koda/contracts/desktop-ipc';
 import { createBridgeHandlers, type HostApi } from './bridge-handlers';
 import { LineRing, writeCrashFile } from './crash-file';
 import { realMainClock } from './crash-history';
+import { createPowerBlocker } from './power-blocker';
 import type { MainStrings } from './strings';
 import {
   Supervisor,
@@ -60,6 +62,7 @@ export class CoreSupervisor {
       ui: options.ui,
       log: options.log,
       newClientId: () => randomUUID(),
+      onActivity: createPowerBlocker(realMainClock, powerSaveBlocker, options.log),
       onSystemPort: (port) => this.system.setPort(port),
       onCrash: (info) => this.writeCrash(info),
     });

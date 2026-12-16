@@ -175,9 +175,7 @@ export class Supervisor<P> {
       case 'fatal':
         return this.onFatal(message.error);
       case 'activity':
-        this.activity = message.activity;
-        this.deps.onActivity?.(message.activity);
-        return;
+        return this.setActivity(message.activity);
       case 'reply': {
         const pending = this.calls.get(message.id);
         if (!pending) {
@@ -234,9 +232,15 @@ export class Supervisor<P> {
     }
   }
 
+  private setActivity(activity: Activity | undefined): void {
+    this.activity = activity;
+    this.deps.onActivity?.(activity);
+  }
+
   private onExit(child: CoreChild<P>, code: number | null): void {
     if (child !== this.child) return;
     this.child = undefined;
+    this.setActivity(undefined);
     for (const pending of this.calls.values()) {
       pending.cancel();
       pending.reject({ code: 'core.unavailable' } as KodaErrorData);
