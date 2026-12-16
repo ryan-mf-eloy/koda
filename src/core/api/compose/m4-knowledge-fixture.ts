@@ -2,7 +2,12 @@ import { expect } from 'vitest';
 import { pdf } from '../../../../test/fixtures/scanned-pdf';
 import { POLL, upload, type Desktop } from './m4-fixture';
 
-export async function addScan(t: Desktop, agentId: string, pages: number) {
+export async function addScan(
+  t: Desktop,
+  agentId: string,
+  pages: number,
+  ocrModelId = t.model.modelId,
+) {
   const file = await upload(t.client, 'scan.pdf', pdf(pages, pages));
   const {
     value: { items, skipped },
@@ -10,7 +15,7 @@ export async function addScan(t: Desktop, agentId: string, pages: number) {
     agentId,
     uploads: [file],
     readImages: 'model',
-    ocrModelId: t.model.modelId,
+    ocrModelId,
   });
   expect(skipped).toEqual([]);
   expect(items).toHaveLength(1);

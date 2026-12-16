@@ -4,16 +4,32 @@ import { desktopFixture, POLL, upload, type Desktop } from './m4-fixture';
 import { addScan, awaitStatus, chunks, ocrLedger } from './m4-knowledge-fixture';
 import { startVisionProvider } from '../../../../test/fixtures/knowledge-provider';
 
-const transcriptionSlug = 'gpt-5.4-mini';
+const catalogueSlug = 'gpt-5.4-mini';
 
-async function addRecording(t: Desktop, agentId: string) {
-  const { providers, knowledge } = t.client;
+const listed = (req: { path: string }) =>
+  req.path === '/v1/models'
+    ? {
+        status: 200,
+        json: {
+          object: 'list',
+          data: [{ id: catalogueSlug, object: 'model', created: 0, owned_by: 'fake' }],
+        },
+      }
+    : undefined;
+
+async function connectCloud(t: Desktop, kind: 'ocr' | 'transcription') {
+  const { providers } = t.client;
   const cloud = (await providers.list({})).find((row) => row.brand === 'openai')!;
   // Use a known catalogue key so the public override can expose the specialist route.
-  await providers.setModelOverride({
-    catalogueKey: 'openai/' + transcriptionSlug,
-    patch: { kind: 'transcription', input: ['audio'] },
-  });
+  const catalogueKey = 'openai/' + catalogueSlug;
+  if (kind === 'transcription') {
+    await providers.setModelOverride({ catalogueKey, patch: { kind, input: ['audio'] } });
+  } else {
+    await providers.setPriceOverride({
+      catalogueKey,
+      rule: { currency: 'USD', base: { input: 1_000_000, output: 2_000_000 } },
+    });
+  }
   const { value: credential } = await providers.addCredential({
     connectionId: cloud.id,
     kind: 'api-key',
@@ -22,8 +38,14 @@ async function addRecording(t: Desktop, agentId: string) {
   });
   expect((await providers.test({ credentialId: credential.id })).value.ok).toBe(true);
   await providers.syncModels({ connectionId: cloud.id });
-  const modelId = cloud.id + ':' + transcriptionSlug;
+  const modelId = cloud.id + ':' + catalogueSlug;
   await providers.setModelEnabled({ modelId, enabled: true });
+  return modelId;
+}
+
+async function addRecording(t: Desktop, agentId: string) {
+  await connectCloud(t, 'transcription');
+  const { knowledge } = t.client;
   const file = await upload(t.client, 'lecture.wav', pcm(1));
   const added = await knowledge.addFiles({ agentId, uploads: [file], transcribeMedia: true });
   expect(added.value.skipped).toEqual([]);
@@ -119,18 +141,49 @@ describe('L13 §6: paid media recovery', { timeout: 60_000 }, () => {
     ]);
   });
 
+  it('keeps a reported charge across a failed checkpoint transaction and reboot', async () => {
+    const t = await desktopFixture(() => startVisionProvider(listed))();
+    const { agent } = await t.chat();
+    const modelId = await connectCloud(t, 'ocr');
+    const requests = () => t.server.requests.filter((r) => r.path === '/v1/responses').length;
+    const charges = () =>
+      t.db
+        .prepare(
+          "select idempotency_key,cost_micro,input_tokens,output_tokens from usage_events where purpose='ocr' order by at",
+        )
+        .all();
+    // This connection-local trigger can fire only after the gateway recorded an actual response.
+    t.db.exec(`create temp trigger reject_checkpoint before insert on kernel_meta
+      when new.key glob 'knowledge-media:*' and exists(
+        select 1 from usage_events where purpose='ocr' and status='ok')
+      begin select raise(abort,'cannot save checkpoint'); end`);
+    const { id } = await addScan(t, agent.id, 1, modelId);
+    await awaitStatus(t, id, 'confirm');
+    const committed = charges();
+    expect(committed).toEqual([
+      { idempotency_key: expect.any(String), cost_micro: 7, input_tokens: 5, output_tokens: 1 },
+    ]);
+    expect(requests()).toBe(1);
+    expect(chunks(t, id)).toEqual([]);
+    await t.restart(true);
+    t.clock.advance(120_000);
+    await awaitStatus(t, id, 'confirm');
+    expect(charges()).toEqual(committed);
+    expect(requests()).toBe(1);
+    await t.client.knowledge.resume({ id, confirmEstimate: true });
+    await awaitStatus(t, id, 'indexed');
+    expect(requests()).toBe(2);
+    expect(charges()).toEqual([
+      committed[0],
+      { idempotency_key: expect.any(String), cost_micro: 7, input_tokens: 5, output_tokens: 1 },
+    ]);
+    expect(charges()[0]).not.toEqual(charges()[1]);
+  });
+
   it('a lost transcription response records unknown cost and waits across reboot', async () => {
     let calls = 0;
     const t = await desktopFixture(() =>
-      startVisionProvider((req) => {
-        if (req.path === '/v1/models')
-          return {
-            status: 200,
-            json: {
-              object: 'list',
-              data: [{ id: transcriptionSlug, object: 'model', created: 0, owned_by: 'fake' }],
-            },
-          };
+      startVisionProvider(listed, (req) => {
         if (req.path === '/v1/audio/transcriptions')
           return ++calls === 1
             ? { reset: true }
