@@ -1064,6 +1064,93 @@ it('L14 §5.9: exposes only eligible siblings to the frame and rechecks bytes th
   });
 });
 
+function deleting() {
+  t.db.write(({ conn }) =>
+    conn.prepare("update agents set state='deleting' where id=?").run(t.agentId),
+  );
+}
+
+it('L10 §5.4: moves only authenticated files from a deleting owner and survives retry', async () => {
+  const bridge = desktop();
+  const good = await t.create('safe.md', 'headquarters');
+  const changed = await t.create('edit.md', 'first');
+  const replaced = await t.create('replaced.md', 'same');
+  const forged = await t.create('forged.md', 'invalid');
+  await writeFile(join(t.root, 'other.md'), 'untracked');
+  await writeFile(changed.path, 'user bytes');
+  await rename(replaced.path, replaced.path + '.old');
+  await writeFile(replaced.path, 'same');
+  t.db.write(({ conn }) =>
+    conn.prepare("update artifacts set registered_proof='forged' where id=?").run(forged.id),
+  );
+  await t.artifacts.trashAgent(t.agentId);
+  expect(bridge.trash).not.toHaveBeenCalled();
+  deleting();
+  await t.artifacts.trashAgent(t.agentId);
+  await t.artifacts.trashAgent(t.agentId);
+  expect(bridge.trash).toHaveBeenCalledExactlyOnceWith(good.path);
+  expect(await readFile(changed.path, 'utf8')).toBe('user bytes');
+  expect(await readFile(replaced.path, 'utf8')).toBe('same');
+  expect(await readFile(forged.path, 'utf8')).toBe('invalid');
+  expect(await readFile(join(t.root, 'other.md'), 'utf8')).toBe('untracked');
+  expect(t.search.query({ q: 'headquarters' }, 'local-desktop').groups).not.toEqual([]);
+  releaseOwner();
+  expect(t.search.query({ q: 'headquarters' }, 'local-desktop').groups).toEqual([]);
+});
+
+function releaseOwner() {
+  t.db.write((tx) => {
+    t.artifacts.releaseAgent(tx, t.agentId);
+    tx.conn.prepare('delete from artifacts where agent_id=?').run(t.agentId);
+  });
+}
+
+it('L10 §5.4: keeps headless trash across a completed agent cascade and verifies the receipt at day 30', async () => {
+  const intact = await t.create('private.md', 'recoverable');
+  const swapped = await t.create('replacement.md', 'keep changed bytes');
+  const tampered = await t.create('changed.md', 'hold for review');
+  const path = (id: string, name = 'content') => join(t.dir, 'trash', 'artifacts', id, name);
+  const version = (await t.get(intact.id)).versions[0];
+  deleting();
+  await t.artifacts.trashAgent(t.agentId);
+  await t.artifacts.trashAgent(t.agentId);
+  await expect(stat(intact.path)).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(await readFile(path(intact.id), 'utf8')).toBe('recoverable');
+  releaseOwner();
+  expect(t.storage.blobs.info(version?.blobId ?? '')?.refs).toBe(0);
+  await rename(path(swapped.id), path(swapped.id, 'previous'));
+  await writeFile(path(swapped.id), 'keep changed bytes');
+  await writeFile(path(tampered.id, 'receipt.json'), '{}');
+  await t.artifacts.stop();
+  const restarted = createArtifacts(t.deps);
+  try {
+    t.clock.advance(30 * 86_400_000 - 1);
+    await restarted.retain();
+    expect(await readFile(path(intact.id), 'utf8')).toBe('recoverable');
+    t.clock.advance(1);
+    await restarted.retain();
+    await expect(stat(path(intact.id))).rejects.toMatchObject({ code: 'ENOENT' });
+    expect(await readFile(path(swapped.id), 'utf8')).toBe('keep changed bytes');
+    expect(await readFile(path(tampered.id), 'utf8')).toBe('hold for review');
+  } finally {
+    await restarted.stop();
+  }
+});
+
+it('L10 §6: keeps files when OS trash refuses or the owner proof is unavailable', async () => {
+  const bridge = desktop();
+  const item = await t.create('locked.md', 'preserve');
+  deleting();
+  bridge.trash.mockRejectedValueOnce(new Error());
+  await t.artifacts.trashAgent(t.agentId);
+  expect(bridge.trash).toHaveBeenCalledWith(item.path);
+  expect(await readFile(item.path, 'utf8')).toBe('preserve');
+  t.deps.bridge = null;
+  t.deps.authority.issue = () => null;
+  await t.artifacts.trashAgent(t.agentId);
+  expect(await readFile(item.path, 'utf8')).toBe('preserve');
+});
+
 it('L02 AC 29: storage wipe removes the real headless trash tree, leaving external files untouched', async () => {
   const file = await t.create('removed.md', 'retained bytes');
   await t.service.delete({ ids: [file.id] }, local);

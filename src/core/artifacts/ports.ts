@@ -177,6 +177,7 @@ export interface ArtifactsModule {
   start(): Promise<void>;
   stop(): Promise<void>;
   retain(): Promise<void>;
+  trashAgent(agentId: string): Promise<void>;
   releaseAgent(tx: WriteTx, agentId: string): void;
   resolveFrame(
     input: MainCallParams<'artifacts.resolveFrame'>,

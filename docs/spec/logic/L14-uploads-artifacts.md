@@ -558,7 +558,14 @@ the result is cached as a derivative (`page-inline`, §2).
   is no OS trash, they are moved to the data dir's `trash/artifacts/<art_id>/` (L02 §5.1), kept 30
   days to match the restore window below, then removed by L02's daily retention job (L02 §5.7);
   "Delete everything" removes the directory (L02 §5.11);
-  rows become `deleted`; storage drops by their size; the response returns `freedBytes` for the
+  an agent deletion (L10 §5.4) may move a file only while the owner is deleting, with an
+  authenticated location and matching root, file identity and digest. Leave unrelated or
+  uncertain files in place and report a warning. The final transaction releases the version
+  references and publishes removals for search. On a headless Core a private receipt binds
+  the discard time, artifact, agent, directory, file identity and content digest. After the
+  agent row is gone, daily retention removes only a verified copy at least 30 days after its
+  recorded discard time. An invalid receipt or a replacement file prevents cleanup.
+  For an ordinary delete the rows become `deleted`, storage drops by their size and the response returns `freedBytes` for the
   confirmation toast.
 - `restore` (Undo, and any time within 30 days): writes the last version blob back to the original
   path; when that version has no blob (over the 50 MB cap) and the file is in the data dir's

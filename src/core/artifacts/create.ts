@@ -7,7 +7,7 @@ import { snapshot } from './frame-source';
 import { mirrors } from './mirrors';
 import { forbidden } from './paths';
 import type { ArtifactDeps, ArtifactsModule } from './ports';
-import type { Row } from './rows';
+import { changed, type Row } from './rows';
 import { trash } from './trash';
 import { release } from './versions';
 import { watchers } from './watchers';
@@ -156,20 +156,18 @@ export function createArtifacts(deps: ArtifactDeps): ArtifactsModule {
       await app.worker.close();
     },
     resolveFrame: (input) => deps.frames?.resolve(input) ?? Promise.resolve(null),
+    trashAgent(agentId) {
+      return app.lock(agentId, () => recycle.trashAgent(agentId));
+    },
     releaseAgent(tx, agentId) {
       const rows = tx.conn
         .prepare('select * from artifacts where agent_id=?')
         .all(agentId) as Row[];
-      for (const row of rows)
+      for (const row of rows) {
         for (const entry of db.versions(row.id)) release(deps, tx, row, entry);
-      tx.afterCommit(() => {
-        watches.forget(agentId);
-        for (const row of rows)
-          if (row.state === 'deleted')
-            void recycle
-              .discard(row)
-              .catch(() => deps.logger.warn('artifact trash cleanup failed'));
-      });
+        changed(deps, tx, { ...row, state: 'deleted' }, { reason: 'purged' });
+      }
+      tx.afterCommit(() => watches.forget(agentId));
     },
   };
 }

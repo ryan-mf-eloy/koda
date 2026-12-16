@@ -1,56 +1,53 @@
-import { dirname, join, relative, sep } from 'node:path';
-import { rmdir } from 'node:fs/promises';
-import { isId } from '@koda/contracts/ids';
+import { dirname, relative, sep } from 'node:path';
+import { privateTrash } from './private-trash';
+import { ownerTrash } from './owner-trash';
 import { KodaError } from '../kernel';
 import { fingerprintOf } from '../workspace';
 import type { ArtifactDeps } from './ports';
 import type { ArtifactCatalog } from './catalog';
 import { changed, type Row } from './rows';
 import { atomicWrite, existing, removeFile, type Existing } from './io';
-import { checkRegisteredFile, directories, forbidden, rootFor, withFile } from './paths';
+import {
+  checkRegisteredFile,
+  directories,
+  forbidden,
+  rootFor,
+  withFile,
+  sameFile,
+  recheck,
+} from './paths';
 import { purge, reserve, RETENTION_MS } from './versions';
 import { tree } from './tree';
 
-function trashPath(deps: ArtifactDeps, row: Row) {
-  if (!isId('art', row.id)) forbidden();
-  return join(deps.dataDir, 'trash', 'artifacts', row.id, 'content');
-}
-
 export function trash(deps: ArtifactDeps, app: ArtifactCatalog) {
   const { db } = app;
-  async function discard(row: Row) {
-    const path = trashPath(deps, row);
-    const copy = await existing(deps, deps.dataDir, path);
-    if (!copy) return;
-    if (copy.hash !== row.content_hash) forbidden();
-    await removeFile(deps, deps.dataDir, path, copy);
-    const parent = dirname(dirname(path));
-    await deps.files.withDirectory(deps.dataDir, parent, 'write', async (dir, check) => {
-      if (dir.real !== parent) forbidden();
-      await check();
-      await rmdir(join(dir.ref, row.id));
-    });
-  }
-  async function put(row: Row, root: string, expected: Existing, check: () => void) {
-    if (deps.bridge) {
-      check();
-      await deps.bridge.trash(row.path);
-      return;
-    }
-    const path = trashPath(deps, row);
-    await directories(deps, deps.dataDir, ['trash', 'artifacts', row.id]);
+  const store = privateTrash(deps, db);
+  async function put(
+    row: Row,
+    root: string,
+    expected: Existing,
+    check: () => void,
+    cascade = false,
+  ) {
+    const bridge = deps.bridge;
     await withFile(
       deps,
       root,
       row.path,
       async (file) => {
-        if ((await fingerprintOf(file.fh)) !== expected.hash) forbidden();
-        await atomicWrite(deps, deps.dataDir, path, file);
+        if (!sameFile(expected.stat, file.stat) || (await fingerprintOf(file.fh)) !== expected.hash)
+          forbidden();
+        await recheck(deps, file, expected.hash);
+        check();
+        if (bridge) return bridge.trash(row.path);
+        await store.save(row, file, cascade);
       },
       'write',
     );
-    check();
-    await removeFile(deps, root, row.path, expected);
+    if (!bridge) {
+      check();
+      await removeFile(deps, root, row.path, expected);
+    }
   }
 
   async function remove(row: Row, check: () => void) {
@@ -84,7 +81,7 @@ export function trash(deps: ArtifactDeps, app: ArtifactCatalog) {
     return freed;
   }
   async function copyTrash(row: Row, root: string) {
-    const path = trashPath(deps, row);
+    const path = store.location(row.id);
     const fallback = await existing(deps, deps.dataDir, path);
     if (!fallback || fallback.hash !== row.content_hash)
       throw new KodaError('artifact.no_version_copy');
@@ -130,7 +127,7 @@ export function trash(deps: ArtifactDeps, app: ArtifactCatalog) {
         restore: true,
         check,
       });
-      if (row.state === 'deleted') await discard(row);
+      if (row.state === 'deleted') await store.discard(row);
       return restored;
     } finally {
       lease.release();
@@ -146,9 +143,10 @@ export function trash(deps: ArtifactDeps, app: ArtifactCatalog) {
       await app.lock(item.agent_id, async () => {
         const row = db.optional(item.id);
         if (!row || row.state === 'present' || row.state_changed_at > before) return;
-        if (row.state === 'deleted') await discard(row);
+        if (row.state === 'deleted') await store.discard(row);
         deps.db.write((tx) => purge(deps, db, tx, row, 'purged'));
       });
+    await store.collect();
   }
-  return { remove, restore, retain, discard };
+  return { remove, restore, retain, trashAgent: ownerTrash(deps, app, put) };
 }
