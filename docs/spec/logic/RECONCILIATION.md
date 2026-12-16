@@ -671,6 +671,7 @@ separately in the M3 exit gate.
 | R731 | Connection review state              | Distinguish an unset secret URL from an active endpoint. Keep approved grant endpoints in the vault, private installation locks in blob accounting and complete UI metadata in the tool digest.                                                                                    | L02 §2.2 and L15 §2           |
 | R732 | Telegram credential placement        | Give the Telegram bridge a distinct path credential form without synthetic headers. Reject that choice on any other connector.                                                                                                                                                     | L16 §2.1                      |
 | R733 | Contract freeze checks               | Keep the exact shipped set on both transports. Check the 54 pending procedures and their stub behavior independently until the facades land.                                                                                                                                       | L28 §5.4                      |
+| R734 | Supervised MCP client                | Use SDK framing on the existing child pipes and a guarded fetch per physical attempt. Bind headers before dispatch, refuse redirects and keep SDK diagnostics private.                                                                                                             | L15 §5.8–5.9                  |
 
 ## How to apply
 

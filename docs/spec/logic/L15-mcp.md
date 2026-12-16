@@ -13,8 +13,9 @@ Covers:
 
 - The MCP server manager: configuration, consent, lifecycle, supervision and logs of **stdio** and
   **Streamable HTTP** servers, using the official v2 TypeScript client
-  (`@modelcontextprotocol/client` + `@modelcontextprotocol/node` for the stdio transport, versions
-  to be verified and pinned at the M5 freeze, with transport and protocol evidence).
+  (`@modelcontextprotocol/client` 2.5.0, ADR 0056, S3). The client accepts a supervised
+  stdio pipe or a Streamable HTTP transport with a guarded request function. Neither
+  path inherits credentials from the Core's process environment.
 - OAuth 2.1 for HTTP servers: Protected Resource Metadata discovery, resource indicators, client
   registration (in the order of §5.8: pre-registered, CIMD, DCR, BYO), loopback redirect in the
   system browser,
@@ -633,7 +634,13 @@ The launcher owns the process and peer lifetime. The dialer negotiates one live 
 the supplied endpoint. Acquire a lease for preview or enabled use and release it in a
 finally block. Protocol code may not spawn a process. A stopped peer cannot retain a usable
 tool preview. Authorization attaches credentials only to the bound resource after review.
-The caller cannot supply transport policy over RPC.
+The caller cannot supply transport policy over RPC. On stdio, the SDK reads and writes
+the supervisor's existing pipes. It owns framing and version negotiation. The launcher
+owns signals and orphan cleanup. Malformed frames and disconnects produce a typed
+failure without forwarding remote diagnostics. Each HTTP request checks the configured
+endpoint before reading credentials, disables redirects and uses one guarded request
+per attempt. Only an explicit OAuth 401 permits a single refresh and retry. An
+insufficient-scope challenge signals the active call and never resends it (R734).
 
 - Effective servers of a session = enabled workspace servers ∪ the agent's servers ∪ the project's
   servers (coding sessions in a worktree of that project) ∪ integration servers of accounts the
