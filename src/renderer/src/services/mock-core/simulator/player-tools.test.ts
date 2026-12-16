@@ -86,3 +86,36 @@ describe('L30 §5.2: scripted tool continuation', () => {
     },
   );
 });
+
+describe('L08 AC 12: background job lifetime', () => {
+  it('archives only the conversation’s own jobs, even after clear, then expires its neighbour', async () => {
+    const mock = createMockCore({ params: new URLSearchParams('live=off') });
+    onTestFinished(() => mock.dispose());
+    const { client, sim } = mock;
+    function background(agent: string) {
+      const conversationId = fixtureId('cnv', 'dm-' + agent);
+      const log = sim.sessions.log(conversationId);
+      const sessionId = log.sessionId;
+      const toolCall = { name: 'shell', args: { command: 'echo hi', background: true } };
+      sim.runs.enqueue(
+        log,
+        { agentId: fixtureId('agt', agent), script: { turns: [{ stream: [{ toolCall }] }] } },
+        { inputMessageId: null },
+      );
+      const status = async () => (await client.shellJobs.list({ sessionId })).items[0]?.status;
+      return { conversationId, status };
+    }
+    const first = background('nova');
+    const second = background('sage');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await first.status()).toBe('running');
+    expect(await second.status()).toBe('running');
+    await client.sessions.clear({ conversationId: first.conversationId });
+    await client.conversations.archive({ id: first.conversationId });
+    expect.soft(await first.status()).toBe('killed');
+    await vi.advanceTimersByTimeAsync(7 * 60 * 60_000);
+    expect(await second.status()).toBe('running');
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(await second.status()).toBe('killed');
+  });
+});
