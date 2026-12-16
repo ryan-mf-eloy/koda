@@ -47,7 +47,7 @@ const server = `
 describe('M4 to M5 account and MCP ownership', () => {
   it('preserves an existing session, replays without changes and backs up only once', () => {
     const { sessionId } = seedSession(t.db, t.ids);
-    expect(additions).toHaveLength(5);
+    expect(additions).toHaveLength(6);
     expect(upgrade()).toMatchObject({
       applied: additions.map((m) => m.id),
       backupPath: expect.any(String),
@@ -64,17 +64,44 @@ describe('M4 to M5 account and MCP ownership', () => {
     expect(additions.length).toBeGreaterThan(0);
   });
   it('rolls back one failed migration and retries from its predecessor', () => {
-    const last = additions.at(-1);
+    const stop = additions.findIndex((m) => m.id === '20261223000400_integration_grant_key');
+    const last = additions[stop];
     if (!last) throw new Error('missing grant migration');
     const failed = { ...last, sql: last.sql + '\nSELECT * FROM missing_table;' };
-    expect(() => upgrade([...older, ...additions.slice(0, -1), failed])).toThrow();
+    expect(() => upgrade([...older, ...additions.slice(0, stop), failed])).toThrow();
     expect(scalar("SELECT count(*) FROM sqlite_schema WHERE name='integration_grant_key'")).toBe(0);
     expect(
       scalar(
         "SELECT count(*) FROM pragma_table_xinfo('integration_grants') WHERE name='grant_key'",
       ),
     ).toBe(0);
-    expect(upgrade().applied).toEqual([last.id]);
+    expect(upgrade().applied).toEqual(additions.slice(stop).map((m) => m.id));
+  });
+  it('keeps missing URLs disabled and binds endpoint metadata by vault reference only', () => {
+    upgrade();
+    exec(server + client);
+    exec('UPDATE mcp_servers SET url_missing=1, consented_hash=config_hash');
+    expect(() => exec('UPDATE mcp_servers SET enabled=1')).toThrow();
+    expect(() => exec("UPDATE mcp_servers SET url_ref='secret://sec_missing'")).toThrow();
+    exec('UPDATE mcp_servers SET url_missing=0, enabled=1');
+    exec(
+      "INSERT INTO mcp_oauth_grants(id,server_id,client_id,resource,issuer,access_token_ref,token_type,status,updated_at) VALUES('ogr_a','mcp_a','oac_a','https://mcp.test','https://auth.test','secret://sec_access','Bearer','valid',0)",
+    );
+    expect(scalar('SELECT endpoint_metadata_ref FROM mcp_oauth_grants')).toBeNull();
+    expect(() =>
+      exec("UPDATE mcp_oauth_grants SET endpoint_metadata_ref='https://invalid.test'"),
+    ).toThrow();
+    exec("UPDATE mcp_oauth_grants SET endpoint_metadata_ref='secret://sec_metadata'");
+  });
+  it('preserves reviewed rows and validates UI object and estimate on upgrade', () => {
+    upgrade([...older, ...additions.filter((m) => m.id < '20261223000500_mcp_review_fields')]);
+    exec(server);
+    exec(`INSERT INTO mcp_tools(server_id,name,exposed_name,input_schema_json,def_hash,state,risk_json,seen_at)
+    VALUES('mcp_a','ping','mcp__tools__ping','{}',lower(hex(zeroblob(32))),'pending','[]',0)`);
+    upgrade();
+    expect(scalar('SELECT token_estimate FROM mcp_tools')).toBe(0);
+    expect(() => exec("UPDATE mcp_tools SET ui_json='[]'")).toThrow();
+    expect(() => exec('UPDATE mcp_tools SET token_estimate=-1')).toThrow();
   });
   it('allows one scoped name, limits configuration fields and prevents accidental enablement', () => {
     upgrade();

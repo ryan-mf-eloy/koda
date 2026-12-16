@@ -9,7 +9,7 @@ export interface BlobVisibility {
   template(principal: Principal, templateId: string): boolean;
 }
 
-export type Gate = keyof BlobVisibility | 'local' | 'receipt' | 'source';
+export type Gate = keyof BlobVisibility | 'local' | 'internal' | 'receipt' | 'source';
 interface Resolver {
   kind: BlobOwnerKind;
   gate: Gate;
@@ -34,6 +34,12 @@ const files = `(f.value->>'path') AS owner_id,f.value->>'blobId' AS blob_id`;
 // Each resolver identifies a particular (owner,blob) pair. A live owner id alone cannot
 // authorize a different blob, even when a stale ref still points at it.
 export const resolvers: Resolver[] = [
+  {
+    kind: 'mcp_lock',
+    gate: 'internal',
+    query:
+      'SELECT lock_blob_id AS blob_id,id AS owner_id,id AS scope,0 AS visible FROM mcp_servers WHERE lock_blob_id IS NOT NULL',
+  },
   { kind: 'tool_result', gate: 'local', query: toolOwners },
   {
     kind: 'upload',

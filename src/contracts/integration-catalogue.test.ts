@@ -42,6 +42,27 @@ describe('bundled integration authorities', () => {
     expect(IntegrationEntrySchema.safeParse(extra('authorization')).success).toBe(false);
     expect(IntegrationEntrySchema.safeParse(extra('X-PRIMARY')).success).toBe(false);
   });
+  it('confines path credentials to the Telegram bridge', () => {
+    const method = { type: 'token', transport: 'telegram-path' };
+    const bot = {
+      ...base,
+      id: 'telegram',
+      kind: 'bridge',
+      connector: 'telegram',
+      auth: [method],
+      mcp: undefined,
+      native: { apiHosts: ['api.telegram.org'], tools: [] },
+    };
+    expect(IntegrationEntrySchema.safeParse(bot).success).toBe(true);
+    for (const variation of [
+      { ...base, auth: [method] },
+      { ...bot, id: 'other' },
+      { ...bot, connector: 'discord' },
+      { ...bot, auth: [{ ...method, header: 'Authorization', prefix: '' }] },
+    ]) {
+      expect(IntegrationEntrySchema.safeParse(variation).success).toBe(false);
+    }
+  });
   it('validates one stable key per entry and refuses arbitrary configuration fields', () => {
     const doc = { version: 1, entries: [base] };
     expect(IntegrationCatalogueSchema.safeParse(doc).success).toBe(true);

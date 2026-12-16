@@ -48,7 +48,10 @@ destinations. Client fields identify form slots and contain no values. Duplicate
 unknown scope references and a non-loopback HTTP endpoint are invalid. The catalogue is the
 authority for connector policy. A completed reconnect reports `integrations.account_exists` as
 a notice. A token method can declare extra header names mapped to field names, with no
-credentials in the release file. A preview suppression policy may set companion arguments.
+credentials in the release file. The Telegram bridge alone takes the token through a
+fixed bot API path. This choice accepts no header, URL template, prefix or extra field
+and no other connector may opt in. Build the request inside Core and never record
+the credential-bearing URL (R732). A preview suppression policy may set companion arguments.
 Docker's system launch identifies the installed Docker executable. It still requires local
 resolution, hashing and consent under L15. The release does not claim a universal digest
 for an owner-installed binary (R730). Schema (abridged):
