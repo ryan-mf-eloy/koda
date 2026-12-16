@@ -30,12 +30,10 @@ it('L10 AC 20: importing a package with a missing library entry preserves other 
     await c.agents.export({ id, include: { memory: false, knowledgeFiles: false } });
     await c.skills.delete({ id: external.id });
     const review = (await c.agents.importStage({ grant: await pick(core) })).value;
-    expect
-      .soft(review.warnings)
-      .toContainEqual({
-        key: 'agent.import.missingDisabledSkill',
-        params: { name: external.name },
-      });
+    expect.soft(review.warnings).toContainEqual({
+      key: 'agent.import.missingDisabledSkill',
+      params: { name: external.name },
+    });
     const { value } = await c.agents.importCommit({ ...options(review.importId), pinMemory: [] });
     expect(value.disabledSkills).toContain(local.name);
     expect(value.disabledSkills).not.toContain(external.name);

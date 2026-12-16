@@ -56,12 +56,10 @@ describe('L10 §5.9 desktop review and commit', { timeout: 45_000 }, () => {
       .soft(agents.importCommit(choice(prior.importId)))
       .rejects.toMatchObject({ code: 'import.invalid' });
     const next = await stage();
-    expect
-      .soft(next.warnings)
-      .toContainEqual({
-        key: 'agent.import.missingDisabledSkill',
-        params: { name: external.name },
-      });
+    expect.soft(next.warnings).toContainEqual({
+      key: 'agent.import.missingDisabledSkill',
+      params: { name: external.name },
+    });
     const { value: copy } = await agents.importCommit(choice(next.importId));
     expect(copy.disabledSkills).toEqual([local.name]);
     await expect(
