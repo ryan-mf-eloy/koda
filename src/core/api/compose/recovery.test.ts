@@ -409,6 +409,46 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     });
   }
 
+  it('adv-m3 r2 N3: a post-crash replay finishes before a fresh drive asks the model', async () => {
+    const { first, conversationId } = await setup();
+    replies.push(toolCall('fixture_send_slow', { to: 'ops' }));
+    const runId = await send(first.client, conversationId, 'send the note');
+    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+    const [sendCard] = (await first.client.approvals.list({ kind: 'tool' })).items;
+    if (!sendCard) throw new Error('missing approval');
+    const callStatus = (t: Opened) =>
+      row(t, 'select status from tool_calls where step_id = ?', sendCard.stepId)?.['status'];
+    await first.client.approvals.answer({ approvalId: sendCard.id, answer: 'allow-once' });
+    await expect.poll(() => callStatus(first.t), { timeout: 10_000 }).toBe('running');
+    const second = await reboot(first.t);
+    const { t, client } = second;
+    expect(status(t, runId)).toBe('interrupted');
+    const [unknown] = (await client.approvals.list({ kind: 'outcome_unknown' })).items;
+    if (!unknown) throw new Error('missing unknown outcome');
+    // Each Core executes the slow fixture once. The new one is still sending on Resume.
+    await client.approvals.answer({ approvalId: unknown.id, answer: 'run_again' });
+    await expect.poll(() => callStatus(t), { timeout: 10_000 }).toBe('running');
+    await client.runs.resume({ runId });
+    t.clock.advance(1);
+    await expect.poll(() => status(t, runId), { timeout: 10_000 }).toBe('running');
+    // A stalled reply makes an early model request visible even if it never returns.
+    const calls = () =>
+      row(t, "select count(*) as n from steps where run_id=? and kind='model'", runId)?.['n'];
+    replies.push(stalled('started too soon'));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    t.clock.advance(30_000);
+    await expect.poll(() => callStatus(t), { timeout: 10_000 }).toBe('unknown');
+    expect(calls()).toBe(1);
+    expect(replies).toHaveLength(1);
+    replies.shift();
+    const [retry] = (await client.approvals.list({ kind: 'outcome_unknown', state: 'pending' }))
+      .items;
+    if (!retry || retry.id === unknown.id) throw new Error('missing new outcome question');
+    await client.approvals.answer({ approvalId: retry.id, answer: 'skip' });
+    await expect.poll(() => status(t, runId), { timeout: 10_000 }).toBe('completed');
+    expect(calls()).toBe(2);
+  });
+
   it('a Core off for longer than a pending approval lives boots; the approval expires and holds its run (row 12)', async () => {
     const { first, conversationId } = await setup();
     replies.push(toolCall('write_file', { path: 'a.txt', content: 'a' }));
