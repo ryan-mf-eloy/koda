@@ -1,14 +1,39 @@
+import { useCallback } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useQuery, useDataLayer } from '@/services';
+import { SandboxFrame, SrcdocFrame, type FrameReader } from '@/components/frames';
+import { Skeleton } from '@/design-system/primitives';
+import { Retry } from '../../common/Retry';
 import { Lock } from 'lucide-react';
 import type { ArtifactDocBlock } from '@/domain';
 import { DocBlocks } from './DocBlocks';
 
 export interface WebPageViewProps {
+  id: string;
+  version?: number;
+  blobId?: string;
+  omitted?: string[];
   url: string;
   blocks: ArtifactDocBlock[];
 }
 
 /** A web page in a quiet browser frame. */
-export function WebPageView({ url, blocks }: WebPageViewProps) {
+export function WebPageView({ id, version, url, blocks, blobId, omitted }: WebPageViewProps) {
+  const { t } = useTranslation('agents');
+  const layer = useDataLayer();
+  const desktop = layer.target === 'desktop';
+  const frame = useQuery('artifacts.frameUrl', { id, version }, { enabled: desktop });
+  const read = useCallback<FrameReader>(
+    (input) => layer.blobAccess.read(() => layer.blobChunk(input)),
+    [layer],
+  );
+  const fallback = blocks.length ? (
+    <DocBlocks blocks={blocks} className="items-center [&_ol]:text-left" />
+  ) : (
+    <p>{t('viewer.unsupportedTitle')}</p>
+  );
+  const title = url || t('files.page');
+  const size = 'h-[62vh] w-full border-0';
   return (
     <div className="flex min-h-0 flex-1 items-start justify-center overflow-auto bg-inset p-6">
       <div className="flex w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-line bg-raised shadow-md">
@@ -23,9 +48,31 @@ export function WebPageView({ url, blocks }: WebPageViewProps) {
             <span className="truncate">{url}</span>
           </span>
         </div>
-        <div className="flex min-h-96 flex-col items-center justify-center gap-6 px-10 py-16 text-center">
-          <DocBlocks blocks={blocks} className="items-center [&_ol]:text-left" />
-        </div>
+        {desktop ? (
+          frame.data ? (
+            <SandboxFrame title={title} className={size} url={frame.data.url} />
+          ) : frame.status === 'loading' ? (
+            <Skeleton lines={4} />
+          ) : (
+            <Retry retry={frame.refetch} />
+          )
+        ) : blobId ? (
+          <SrcdocFrame
+            title={title}
+            read={read}
+            className={size}
+            blobId={blobId}
+            loading={<Skeleton lines={4} />}
+            fallback={fallback}
+          />
+        ) : (
+          fallback
+        )}
+        {!!omitted?.length && (
+          <p className="p-3 text-sm">
+            {t('files.omitted')} {omitted.join(', ')}
+          </p>
+        )}
       </div>
     </div>
   );

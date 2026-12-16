@@ -75,6 +75,18 @@
     "cancel": "Cancelar envio",
     "warning": "Alguns arquivos não foram adicionados."
   },
+  "files": {
+    "page": "Prévia do arquivo",
+    "missing": "O arquivo está ausente ou foi removido.",
+    "open": "Abrir neste computador",
+    "off": "Atualização automática desativada. Verifique a pasta de saída novamente para atualizar a lista.",
+    "omitted": "Abra no computador para ver estes recursos:",
+    "path": "Arquivo na pasta de saída",
+    "track": "Acompanhar arquivo",
+    "rescan": "Verificar pasta",
+    "scanned": "Adicionados {{added}}, alterados {{changed}}, ausentes {{missing}}",
+    "ask": "Crie um arquivo do tipo {{kind}} para mim."
+  },
   "library": {
     "failed": "Não foi possível salvar a alteração.",
     "unavailable": "Não foi possível carregar este recurso.",

@@ -8,8 +8,6 @@ import {
   originPath,
   presentTypes,
   queryArtifacts,
-  removeArtifacts,
-  restoreRemoved,
   totalSize,
 } from './artifacts';
 import { storageStatus, totalOf } from './storage';
@@ -48,39 +46,6 @@ describe('artifact queries', () => {
   it('lists only the types present', () => {
     const types = presentTypes(nova.artifacts);
     expect(new Set(types)).toEqual(new Set(nova.artifacts.map((item) => item.type)));
-  });
-});
-
-describe('deleting artifacts', () => {
-  it('removes them and lowers storage usage by their size', () => {
-    const ids = nova.artifacts.slice(0, 2).map((item) => item.id);
-    const freed = totalSize(nova.artifacts.slice(0, 2));
-    const { agent, removed } = removeArtifacts(nova, ids);
-    expect(agent.artifacts.map((item) => item.id)).not.toContain(ids[0]);
-    expect(agent.artifacts).toHaveLength(nova.artifacts.length - 2);
-    expect(agent.storage.usedBytes).toBe(nova.storage.usedBytes - freed);
-    expect(removed.items).toHaveLength(2);
-  });
-
-  it('undo puts them back in place and restores usage', () => {
-    const id = nova.artifacts[2]!.id;
-    const { agent, removed } = removeArtifacts(nova, [id]);
-    const restored = restoreRemoved(agent, removed);
-    expect(restored.artifacts.map((item) => item.id)).toEqual(
-      nova.artifacts.map((item) => item.id),
-    );
-    expect(restored.storage.usedBytes).toBe(nova.storage.usedBytes);
-    expect(restoreRemoved(restored, removed).storage.usedBytes).toBe(nova.storage.usedBytes);
-  });
-
-  it('can bring a full agent back under its limit', () => {
-    const pixel = agents.find((agent) => agent.id === 'pixel')!;
-    expect(storageStatus(pixel.storage)).toBe('full');
-    const { agent } = removeArtifacts(
-      pixel,
-      pixel.artifacts.map((item) => item.id),
-    );
-    expect(agent.storage.usedBytes).toBeLessThan(pixel.storage.usedBytes);
   });
 });
 

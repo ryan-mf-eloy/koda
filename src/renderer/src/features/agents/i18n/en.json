@@ -75,6 +75,18 @@
     "cancel": "Cancel upload",
     "warning": "Some files could not be added."
   },
+  "files": {
+    "page": "File preview",
+    "missing": "The file is missing or has been removed.",
+    "open": "Open on this computer",
+    "off": "Live updates are off. Rescan the output folder to refresh this list.",
+    "omitted": "Open on your computer to view these resources:",
+    "path": "File in the output folder",
+    "track": "Track a file",
+    "rescan": "Rescan",
+    "scanned": "Added {{added}}, changed {{changed}}, missing {{missing}}",
+    "ask": "Please create a {{kind}} for me."
+  },
   "library": {
     "failed": "This change could not be saved.",
     "unavailable": "Could not load this resource.",

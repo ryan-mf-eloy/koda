@@ -12,6 +12,7 @@ export { ArtifactViewerHost } from './artifacts/viewer/ArtifactViewerHost';
 export {
   closeArtifactViewer,
   openArtifact,
+  openArtifactById,
   type OpenArtifactOptions,
 } from './artifacts/viewer/viewer-store';
 export { ArtifactThumbnail } from './artifacts/ArtifactThumbnail';

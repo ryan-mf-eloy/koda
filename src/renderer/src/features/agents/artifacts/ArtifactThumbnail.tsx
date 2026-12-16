@@ -1,11 +1,11 @@
 import { memo, useCallback, useState, type ReactNode } from 'react';
 import type { Artifact, ArtifactContent } from '@/domain';
 import { useElementSize } from '@/design-system/charts';
-import { useResource } from '@/services';
+
 import { cn } from '@/shared/lib/cn';
 import { ArtifactTypeIcon } from './ArtifactTypeIcon';
 import { artifactInk, artifactTint, type ThumbnailContent } from './thumbnail';
-import { loadThumbnailContent } from './thumbnail-content';
+import { useThumbnailContent } from './thumbnail-content';
 import { ChartThumb } from './thumbs/ChartThumb';
 import { CodeThumb } from './thumbs/CodeThumb';
 import { DocThumb } from './thumbs/DocThumb';
@@ -56,21 +56,13 @@ interface LoadedProps {
 
 /** Loads the trimmed content and draws it scaled to the tile; calm while loading. */
 function Loaded({ artifact, width, size }: LoadedProps) {
-  const resource = useResource(
-    () => loadThumbnailContent(artifact),
-    [artifact.id, artifact.updatedAt],
-  );
+  const resource = useThumbnailContent(artifact);
   if (resource.status === 'loading') return null;
   const data = resource.status === 'ready' ? resource.data : undefined;
   if (!data) return <Glyph artifact={artifact} small={size === 'row'} />;
   if (data.content.type === 'image') {
     return (
-      <ImageThumb
-        width={data.content.width}
-        height={data.content.height}
-        transparent={data.content.transparent}
-        hue={data.content.hue}
-      />
+      <ImageThumb src={data.src} transparent={data.content.transparent} hue={data.content.hue} />
     );
   }
   return (

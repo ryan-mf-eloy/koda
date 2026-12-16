@@ -1,5 +1,4 @@
-import type { Agent, Artifact, ArtifactType } from '@/domain';
-import { releaseArtifacts, restoreArtifacts } from './storage';
+import type { Artifact, ArtifactType } from '@/domain';
 
 /** Types in the order the filter lists them. */
 export const artifactTypes: ArtifactType[] = [
@@ -60,43 +59,6 @@ export function presentTypes(list: Artifact[]): ArtifactType[] {
 
 export function totalSize(list: Pick<Artifact, 'sizeBytes'>[]): number {
   return list.reduce((sum, item) => sum + item.sizeBytes, 0);
-}
-
-/** A deletion that can be undone: what was removed and where it sat. */
-export interface RemovedArtifacts {
-  items: { artifact: Artifact; index: number }[];
-}
-
-/** The agent without these artifacts, with storage usage reduced by their size. */
-export function removeArtifacts<A extends Agent>(
-  agent: A,
-  ids: string[],
-): { agent: A; removed: RemovedArtifacts } {
-  const items = agent.artifacts
-    .map((artifact, index) => ({ artifact, index }))
-    .filter(({ artifact }) => ids.includes(artifact.id));
-  const gone = items.map((item) => item.artifact);
-  return {
-    agent: {
-      ...agent,
-      artifacts: agent.artifacts.filter((artifact) => !ids.includes(artifact.id)),
-      storage: releaseArtifacts(agent.storage, gone),
-    },
-    removed: { items },
-  };
-}
-
-/** Undo `removeArtifacts`: puts each artifact back where it was and adds its size back. */
-export function restoreRemoved<A extends Agent>(agent: A, removed: RemovedArtifacts): A {
-  const artifacts = [...agent.artifacts];
-  for (const { artifact, index } of [...removed.items].sort((a, b) => a.index - b.index)) {
-    if (artifacts.some((item) => item.id === artifact.id)) continue;
-    artifacts.splice(Math.min(index, artifacts.length), 0, artifact);
-  }
-  const added = removed.items
-    .map((item) => item.artifact)
-    .filter((artifact) => !agent.artifacts.some((item) => item.id === artifact.id));
-  return { ...agent, artifacts, storage: restoreArtifacts(agent.storage, added) };
 }
 
 /** The artifact before/after `id` in a list, wrapping around; `undefined` for a single item. */

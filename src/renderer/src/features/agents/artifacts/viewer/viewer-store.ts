@@ -38,6 +38,9 @@ export function openArtifact(
   useArtifactViewer.setState({ artifacts: list, openId: artifact.id, options });
 }
 
+export function openArtifactById(openId: string) {
+  useArtifactViewer.setState({ openId, artifacts: [], options: {} });
+}
 export function closeArtifactViewer(): void {
   useArtifactViewer.setState({ openId: null });
 }
