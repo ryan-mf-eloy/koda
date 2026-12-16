@@ -63,8 +63,8 @@ export function insertAgent(
   tx: WriteTx,
   agent: NewAgent,
   principal: Principal,
+  id = ctx.ids.next('agt'),
 ): string {
-  const id = ctx.ids.next('agt');
   const now = ctx.clock.now();
   const name = normalizeAgentName(agent.name);
   const row: AgentInsert = {

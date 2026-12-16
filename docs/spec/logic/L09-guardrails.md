@@ -1423,6 +1423,10 @@ restarts.
 
 ### 5.13 Budgets
 
+R792. A duplication prepares one covered ticket for the new agent-day budget
+and the copied grant keys. Both owners sign inside the agent writer. Neither
+can commit independently.
+
 **Seeded rows and ranges** (the only place these numbers are defined):
 
 | Scope             | Seeded default                                                | Basis default | Range (money) | Period                               |

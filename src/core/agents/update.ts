@@ -21,7 +21,7 @@ import {
 import { validationContext } from './create';
 import { assertApart, checkDir } from './folders';
 import { writeInstructions } from './instructions';
-import type { AgentCoveredWrites, CallContext } from './ports';
+import type { AgentGrantBatch, AgentCoveredWrites, CallContext } from './ports';
 import type { AgentColumns, AgentRow } from './store';
 import { agentOf, permissionsOf } from './view';
 
@@ -212,7 +212,16 @@ export async function update(
   if (fields.length === 1 && errors.name === 'nameTaken') throw new KodaError('agent.name_taken');
   if (fields.length > 0) throw new KodaError('agent.invalid', { params: errors });
   const folders = await checkFolders(ctx, id, patch);
-  const covered = await coveredPlan(ctx, stored, patch, folders.extraDirs, folders.outputDir);
+  const batch = patch.tools ? ctx.grants.plan(id, patch.tools, call.principal) : undefined;
+  const covered = await coveredPlan(
+    ctx,
+    stored,
+    patch,
+    folders.extraDirs,
+    folders.outputDir,
+    batch,
+  );
+  if (covered.kind === 'none') await batch?.prepare(false);
 
   const changeSeq = ctx.db.write((tx) => {
     // Re-read under the write lock: the folder checks above awaited.
@@ -230,7 +239,7 @@ export async function update(
         call.principal,
       );
     }
-    if (patch.tools) ctx.grants.set(tx, id, patch.tools);
+    batch?.apply(tx, null);
     if (patch.disabledSkills) ctx.skills.setDisabled(tx, id, patch.disabledSkills);
     columns.rev = row.rev + 1;
     columns.updated_at = ctx.clock.now();
@@ -350,6 +359,7 @@ async function coveredPlan(
   patch: AgentPatch,
   extraDirs?: readonly { path: string; access: string }[],
   outputDir?: string,
+  batch?: AgentGrantBatch,
 ): Promise<CoveredPlan> {
   const port = ctx.covered;
   if (!port) return { kind: 'none' };
@@ -357,16 +367,35 @@ async function coveredPlan(
   if (extraDirs !== undefined && port.columns.includes('extra_dirs')) columns.push('extra_dirs');
   if (outputDir !== undefined && outputDir !== stored.output_dir) columns.push('output_dir');
   if (columns.length === 0) return { kind: 'none' };
+  const signed = await preparePolicy(port, stored.id, columns, batch);
+  if (signed) return signed;
+  checkLockedPermissions(ctx, patch, stored);
+  checkLockedFolders(port, stored, columns, patch, extraDirs);
+  return { kind: 'overlay', port, columns };
+}
+async function preparePolicy(
+  port: AgentCoveredWrites,
+  id: string,
+  columns: string[],
+  batch?: AgentGrantBatch,
+): Promise<CoveredPlan | undefined> {
   if (port.unlocked()) {
-    port.assertVerified(stored.id);
+    port.assertVerified(id);
     try {
-      return { kind: 'signed', port, ticket: await port.prepare([stored.id]) };
+      return {
+        kind: 'signed',
+        port,
+        ticket: batch?.changes.length ? await batch.prepare(true) : await port.prepare([id]),
+      };
     } catch (error) {
       if (!(isKodaError(error) && error.code === 'vault.locked')) throw error;
     }
   } else if (!port.locked() && !columns.includes('output_dir')) {
     return { kind: 'none' };
   }
+  return undefined;
+}
+function checkLockedPermissions(ctx: AgentsContext, patch: AgentPatch, stored: AgentRow) {
   const coveredOnly: AgentPatch = {
     ...(patch.permissions ? { permissions: patch.permissions } : {}),
     ...(patch.fallbackAllowCrossing !== undefined
@@ -377,7 +406,14 @@ async function coveredPlan(
   if (isWideningPatch(coveredOnly, accessRowOf(ctx, stored, coveredOnly))) {
     throw new KodaError('vault.locked');
   }
-  // The file scope widens when the output-folder restriction is lifted or a folder is added.
+}
+function checkLockedFolders(
+  port: AgentCoveredWrites,
+  stored: AgentRow,
+  columns: string[],
+  patch: AgentPatch,
+  extraDirs?: readonly { path: string; access: string }[],
+) {
   const lifted =
     columns.includes('restrict_to_output_dir') &&
     patch.storage?.restrictToOutputDir === false &&
@@ -389,7 +425,6 @@ async function coveredPlan(
   ) {
     throw new KodaError('vault.locked');
   }
-  return { kind: 'overlay', port, columns };
 }
 
 /** `agents.restoreInstructions`: the chosen version's text becomes the newest version. */

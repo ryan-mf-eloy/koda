@@ -433,3 +433,20 @@ describe('copyAgentDay', () => {
     expect(t.db.conn.prepare('select count(*) from budgets').pluck().get()).toBe(before);
   });
 });
+
+it('L10 AC 6 reserves a single ticket for the copied budget and account grants', async () => {
+  await budgets.set(
+    { scope: 'agent-day', agentId: AGENT, limitMicroUsd: 10 * USD },
+    'local-desktop',
+  );
+  const key = JSON.stringify(['linear', tid('agt', 2)]);
+  const grant = { table: 'integration_grants', key, op: 'insert' as const };
+  const copy = await budgets.copyAgentDay(AGENT, {
+    changes: [grant],
+    apply() {
+      throw new Error('simulated grant conflict');
+    },
+  });
+  expect(covered.prepared.at(-1)).toContainEqual(grant);
+  expect(() => t.db.write((tx) => copy(tid('agt', 2), tx))).toThrow('simulated grant conflict');
+});

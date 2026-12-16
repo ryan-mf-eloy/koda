@@ -62,8 +62,7 @@ export const noSkills: SkillsPort = {
 /** L16 integration grants are M5. */
 export const noGrants: IntegrationGrants = {
   list: () => [],
-  set: () => undefined,
-  copy: () => undefined,
+  plan: () => ({ changes: [], prepare: async () => null, apply: () => undefined }),
 };
 
 function read<S extends z.ZodType>(

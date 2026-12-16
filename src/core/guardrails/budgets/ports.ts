@@ -1,3 +1,11 @@
+import type { WriteTx } from '../../db';
+import type { CoveredChange, CoveredTicket } from '../kill-switch/covered';
+
+export interface CompanionWrite {
+  changes: readonly CoveredChange[];
+  apply(tx: WriteTx, ticket: CoveredTicket | null): void;
+}
+
 /**
  * Ports of the budgets part of package A (L09 §2.3, §5.13). Spend comes from L21's `Spend`
  * (package L, `usage/spend.ts`), the price of the next call from the usage ledger's
