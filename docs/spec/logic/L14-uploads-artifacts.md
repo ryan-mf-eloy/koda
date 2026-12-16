@@ -334,7 +334,13 @@ Use the same native PDF and audio eligibility checks for composer warnings and
 Core adaptation (R443). Require a positive measured page count. The Core repeats
 the checks against the retained metadata and current model at each call.
 
-At context assembly (L07 asks, this module answers), each attachment becomes one of:
+A compaction decision applies to one attachment position. Skip that position before
+reading bytes, converting media, allocating an image slot or starting transcription.
+Keep the other attachments in their original order. A later model change cannot cause
+a charge for the pruned file. The original remains available through an authorized
+explicit read (L07 §5.5, R472).
+
+At context assembly (L07 asks, this module answers), each remaining attachment becomes one of:
 
 | Attachment                | Model capability (L04 profile)            | Sent as                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

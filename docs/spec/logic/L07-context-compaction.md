@@ -375,6 +375,11 @@ attempt separately. An overflow with automatic compacting disabled or a second o
 ends the turn with `context.window_exceeded`. Recover interrupted compactions before
 dispatch. Kill aborts active jobs and settles scheduled jobs. Normal drain waits for them.
 
+Apply persisted attachment prunes before adapting the remaining files for a model.
+Each reference is `<messageId>:<zero-based ordinal>` in the original attachment list.
+Keep the position and name for the recorded stub, even when a different attachment in
+the same message remains live. Only live images use the twenty image slots (R472).
+
 Compaction stays: every provider has a finite window, long agent sessions exceed it, and a
 server-side transcript cannot be assumed. Layers 2–4 always run with the local estimate; layer 1
 runs per model profile (core#43). Layers run in order until the projected input is at or below

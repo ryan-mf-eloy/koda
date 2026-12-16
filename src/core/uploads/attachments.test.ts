@@ -115,6 +115,41 @@ it('L14 AC 6 adapts an EXIF photo afresh for each provider and remaining image s
       .get(),
   ).toBe(1);
 });
+it('L07 §5.5 and L14 §5.4 skip pruned ordinals before conversion and image selection', async () => {
+  const photo = (background: string) =>
+    sharp({
+      create: { width: 16, height: 16, channels: 3, background },
+    })
+      .png()
+      .toBuffer();
+  const files = [
+    await u.put(await photo('red'), 'past.png'),
+    await u.put(Buffer.from('Retained attachment'), 'keep.txt'),
+    await u.put(pcm(1), 'recording.wav'),
+    await u.put(await photo('green'), 'current.png'),
+    await u.put(pdf(1), 'past.pdf'),
+  ];
+  t.db.write((tx) => att.attach(tx, desktop.principal, messageId, files));
+  f.paths.transcription = f.nearby;
+  const result = await att.parts(messageId, { input: ['text', 'image'] }, undefined, {
+    modelId: f.local,
+    imageSlots: 1,
+    skipOrdinals: new Set([0, 2, 4]),
+  });
+  const skipped = { type: 'text', text: '' };
+  expect(result).toMatchObject([
+    skipped,
+    { type: 'text', text: expect.stringContaining('Retained attachment') },
+    skipped,
+    { type: 'image' },
+    skipped,
+  ]);
+  expect(f.calls).toHaveLength(0);
+  expect(t.db.conn.prepare('SELECT kind,source_blob_id FROM blob_derivatives').all()).toEqual([
+    { kind: 'model-image', source_blob_id: files[3]?.blobId },
+  ]);
+});
+
 it('L14 AC 7 uses extracted text for 300 pages and scopes late page reads to the conversation', async () => {
   const file = await u.put(pdf(300), 'report.pdf');
   t.db.write((tx) => att.attach(tx, 'local-desktop', messageId, [file]));
