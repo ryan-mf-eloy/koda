@@ -146,6 +146,32 @@ export function assertCanaryFreeSync(scenario: CanaryScenario): void {
   for (const path of scenario.roots ?? []) checkTree(path, overlap, check);
 }
 
+/** Isolate overlapping test Cores. The key name reveals nothing about the marker. */
+export function inProcessScenario(dataDir: string, records: unknown[]) {
+  const name = 'KODA_FIXTURE_PARENT_' + randomBytes(10).toString('hex');
+  const parent = makeCanary();
+  const passphrase = makeCanary();
+  process.env[name] = parent;
+  const release = () => {
+    delete process.env[name];
+  };
+  let finished = false;
+  return {
+    passphrase,
+    release,
+    finish() {
+      if (finished) return;
+      finished = true;
+      release();
+      assertCanaryFreeSync({
+        markers: [parent, passphrase],
+        roots: [dataDir],
+        payloads: [records],
+      });
+    },
+  };
+}
+
 export async function assertCanaryFree(scenario: CanaryScenario): Promise<void> {
   assertCanaryFreeSync(scenario);
 }

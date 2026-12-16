@@ -508,6 +508,10 @@ document only provides the harness they need:
 - Each scenario creates canaries: `KODA-CANARY-<24 random base32>` stored as a provider key, an
   integration token, an MCP env secret, a host password, a vault `login` password, a Secure Form
   submission, a forge token used for a push, and an env var of the parent process.
+- The in-process Core fixture seeds a unique parent environment marker for each lifetime.
+  Its shutdown and crash paths scan the temporary data directory and in-memory logs before
+  cleanup. A separate cross-platform process test captures the child's argv and environment
+  under the real allow-list, with a control that passes a synthetic marker explicitly.
 - The scanner searches for each canary as UTF-8, UTF-16LE and base64 (3 alignments) and for its
   SHA-256 hex in every location listed in I2.
 - Vault ciphertext is allowed. Plaintext in a vault row fails. Only the synthetic provider
