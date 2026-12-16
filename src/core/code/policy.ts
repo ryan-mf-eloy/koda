@@ -72,7 +72,7 @@ async function credential(accountId: string | undefined, grant: GitAuthorization
   const stat = await lstat(path).catch(() => undefined);
   if (!stat?.isFile() || relative(path, await realpath(path)) !== '') throw invalidAccount();
   const executable = path.replaceAll('\\', '/').replaceAll(' ', '\\ ');
-  return ['credential.helper=' + executable];
+  return ['credential.useHttpPath=true', 'credential.helper=' + executable];
 }
 
 export async function authorized(url: URL, accountId: string | undefined, grant: GitAuthorization) {

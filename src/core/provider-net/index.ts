@@ -180,3 +180,5 @@ export {
   listenOAuth,
   type ConnectionTransportDeps,
 } from './connections';
+
+export { credentialChannel } from './credential-channel';

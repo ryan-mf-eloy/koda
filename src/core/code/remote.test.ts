@@ -154,6 +154,7 @@ describe('L13 AC 19: protected shallow HTTPS sync with a synthetic transport', (
       expect(disposed).toBe(3);
       expect(t.transfers[1]?.slice(-2)).toEqual([url, request.ref]);
       expect(t.transfers[1]?.filter((arg) => arg.startsWith('credential.helper='))).toHaveLength(2);
+      expect(t.transfers[1]).toContain('credential.useHttpPath=true');
     } finally {
       t.close();
     }

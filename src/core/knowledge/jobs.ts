@@ -7,6 +7,7 @@ import { plan } from './plan';
 import { write, clean, removeBatch, copyVectors } from './write';
 import { enqueue, progress, payload, detach, success, fail } from './states';
 import { approvedEmbedding, clearConsent, recoverDecisions, jobMode } from './consent';
+import { isForge } from './connectors';
 import { fetcher, digest } from './fetch';
 
 export function jobs(d: Runtime) {
@@ -112,7 +113,7 @@ export function jobs(d: Runtime) {
   function remove(tx: WriteTx, i: Item, cascade = false) {
     cancel(tx, i);
     if (i.host_copy) d.hostChanged?.(tx, i.agent_id, true);
-    const repo = i.origin === 'git';
+    const repo = i.origin === 'git' || isForge(i.source_brand);
     if (!cascade || repo) {
       d.jobs.enqueue(
         {

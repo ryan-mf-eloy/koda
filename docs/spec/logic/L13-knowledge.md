@@ -316,7 +316,12 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      name cannot supply wildcard or option syntax to the resolver. A private source needs the
      selected `acc` ID's own short-lived credential helper. Without
      that grant the sync fails with `integrations.account_expired`. The reader has no access to the
-     token. Git uses a private home and the restricted environment of L03 §5.5.
+     token. Require the exact HTTPS authority and repository path for
+     each helper request (R1192, ADR 0095). A GitHub or GitLab selection
+     contains repository URLs at HEAD, ingested through the same protected Git
+     reader as a private URL. A multi-repository selection uses a full scan
+     and repository-qualified document IDs. Never resync a detached private repo as public.
+     Git uses a private home and the restricted environment of L03 §5.5.
      Read committed regular blobs in Git tree order, skipping symlinks, gitlinks, denied paths,
      filtered blobs and files over 1,000,000 bytes. Verify each binary frame against its object
      ID. Apply the 5,000-file limit to the entire selected revision, including during incremental

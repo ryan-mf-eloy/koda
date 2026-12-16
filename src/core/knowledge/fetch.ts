@@ -3,7 +3,7 @@ import { digest } from './digest';
 import * as z from 'zod';
 import { httpsRepository, validateRef } from '../code';
 import { KodaError } from '../kernel';
-import { connectors, readConnector, throttle } from './connectors';
+import { connectors, isForge, readConnector, throttle } from './connectors';
 import { walk, checkRoot, readLocal } from './folder';
 import { selection, type Item } from './records';
 import type { KnowledgeDeps } from './ports';
@@ -62,6 +62,7 @@ export async function uploadBytes(d: KnowledgeDeps, id: string, signal: AbortSig
   return bytes;
 }
 async function git(d: KnowledgeDeps, i: Item, signal: AbortSignal): Promise<Fetch> {
+  if (i.source_brand && !i.source_account_id) throw new KodaError('integrations.not_connected');
   const config = z.object({ ref: z.string() }).parse(JSON.parse(i.source_selection ?? '{}'));
   const path = isAbsolute(i.location) ? await checkRoot(i.location, d.allowed) : null;
   const source = path
@@ -101,6 +102,54 @@ async function git(d: KnowledgeDeps, i: Item, signal: AbortSignal): Promise<Fetc
     ...(result.truncated ? { truncated: true } : {}),
   };
 }
+async function repositories(d: KnowledgeDeps, i: Item, signal: AbortSignal): Promise<Fetch> {
+  const selected = selection(i);
+  const read = (location: string) =>
+    git(
+      d,
+      {
+        ...i,
+        location,
+        source_selection: JSON.stringify({ ref: 'HEAD' }),
+        sync_cursor: selected.length === 1 ? i.sync_cursor : null,
+      },
+      signal,
+    );
+  for (const { externalId } of selected) address(d, externalId, true);
+  if (selected.length === 1) return read(selected[0]!.externalId);
+  async function* files() {
+    for (const { externalId } of selected) {
+      const snapshot = await read(externalId);
+      for await (const file of snapshot.files)
+        yield {
+          ...file,
+          externalId: JSON.stringify([externalId, file.externalId]),
+          title: externalId + '/' + file.title,
+        };
+      if (snapshot.truncated) throw new KodaError('knowledge.truncated');
+    }
+  }
+  return { files: files() };
+}
+async function fromConnector(
+  d: KnowledgeDeps,
+  i: Item,
+  signal: AbortSignal,
+  wait: ReturnType<typeof throttle>,
+): Promise<Fetch> {
+  if (!i.source_brand || !i.source_account_id) throw new KodaError('integrations.not_connected');
+  const account = connectors(d.accounts).require(i.source_brand, i.source_account_id);
+  if (isForge(i.source_brand)) return repositories(d, i, signal);
+  const res = await readConnector(account, selection(i), i.sync_cursor ?? undefined, signal, wait);
+  async function* files() {
+    for (const doc of res.docs)
+      yield raw(doc.externalId, doc.title, doc.bytes, {
+        mime: doc.mime,
+        url: doc.url ? address(d, doc.url) : undefined,
+      });
+  }
+  return { files: files(), cursor: res.cursor, removed: res.removed, truncated: res.truncated };
+}
 export function fetcher(d: KnowledgeDeps) {
   const wait = throttle(d.clock);
   return async (i: Item, signal: AbortSignal): Promise<Fetch> => {
@@ -129,26 +178,7 @@ export function fetcher(d: KnowledgeDeps) {
         lastModified: res.lastModified,
       };
     }
-    if (i.origin === 'connector') {
-      if (!i.source_brand || !i.source_account_id)
-        throw new KodaError('integrations.not_connected');
-      const account = connectors(d.accounts).require(i.source_brand, i.source_account_id);
-      const res = await readConnector(
-        account,
-        selection(i),
-        i.sync_cursor ?? undefined,
-        signal,
-        wait,
-      );
-      async function* files() {
-        for (const doc of res.docs)
-          yield raw(doc.externalId, doc.title, doc.bytes, {
-            mime: doc.mime,
-            url: doc.url ? address(d, doc.url) : undefined,
-          });
-      }
-      return { files: files(), cursor: res.cursor, removed: res.removed, truncated: res.truncated };
-    }
+    if (i.origin === 'connector') return fromConnector(d, i, signal, wait);
     if (!i.blob_id) throw new KodaError('blob.not_found');
     const path = d.originalPath?.(i.blob_id);
     const bytes = await uploadBytes(d, i.blob_id, signal);

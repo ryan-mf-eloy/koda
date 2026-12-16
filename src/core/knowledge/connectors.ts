@@ -7,6 +7,9 @@ import * as z from 'zod';
 import { KodaError, type Clock } from '../kernel';
 import type { ConnectorAccount, ConnectorFile, Picked } from './source-ports';
 
+export function isForge(brand: KnowledgeBrand | null) {
+  return brand === 'github' || brand === 'gitlab';
+}
 export function connectors(accounts: () => readonly ConnectorAccount[]) {
   const usable = (account: ConnectorAccount) => !account.needs && account.fetchAvailable !== false;
   function tile(brand: KnowledgeBrand, accounts: readonly ConnectorAccount[]) {
