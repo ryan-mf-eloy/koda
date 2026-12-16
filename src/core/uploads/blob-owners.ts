@@ -65,6 +65,7 @@ export function createOwners(
     row: z.infer<typeof scope>,
     seen: Set<string>,
   ): boolean {
+    if (gate === 'internal') return false;
     if (gate === 'source') {
       if (row.visible <= clock.now() - RETAIN_MS) return false;
       if (row.page != null && !ownsPage(principal, row.scope, row.page)) return false;
