@@ -1,24 +1,58 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { uploadBytes, useDataLayer, runCommand } from '@/services';
+import { errorCode, uploadBytes, useDataLayer, runCommand, type InputOf } from '@/services';
 import type { KnowledgeItem } from '@/domain';
 import { toast } from '@/design-system/primitives';
-import { fileItem } from '../lib/knowledge';
+import { translateMessage } from '@/shared/i18n/translate-message';
+import { fileItem, missingReading } from '../lib/knowledge';
+import type { Reading } from './KnowledgeReading';
+
+type Uploads = InputOf<'knowledge.addFiles'>['uploads'];
+
+async function discard(uploads: Pick<Uploads[number], 'uploadId'>[]) {
+  for (const { uploadId } of uploads)
+    await runCommand('uploads.cancel', { uploadId }).catch(() => undefined);
+}
 
 export function useIndexing(agentId: string | undefined, add: (next: KnowledgeItem[]) => void) {
   const { t } = useTranslation('agents');
   const layer = useDataLayer();
   const controller = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState<number>();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string>();
   useEffect(() => () => controller.current?.abort(), []);
-  async function stage(files: File[]) {
-    if (controller.current || !files.length) return;
+
+  async function submit(uploads: Uploads, options: Reading) {
+    if (!agentId) {
+      add(
+        uploads.map((ref) => ({
+          ...fileItem({ name: ref.name, size: ref.sizeBytes }, new Date().toISOString()),
+          ...options,
+          uploadId: ref.uploadId,
+        })),
+      );
+      return;
+    }
+    const { skipped } = await runCommand('knowledge.addFiles', { agentId, uploads, ...options });
+    if (!skipped.length) return;
+    toast({
+      tone: 'danger',
+      title: t('indexing.skipped', { count: skipped.length }),
+      description: [...new Set(skipped.map((s) => translateMessage({ key: s.code })))].join(' '),
+    });
+    await discard(skipped);
+  }
+
+  async function stage(files: File[], options: Reading) {
+    if (controller.current || !files.length) return false;
     const operation = new AbortController();
     controller.current = operation;
     const signal = operation.signal;
     setProgress(0);
+    setError(undefined);
+    const uploads: Uploads = [];
     try {
-      const uploads = [];
       for (const file of files) {
         const bytes = new Uint8Array(await file.arrayBuffer());
         signal.throwIfAborted();
@@ -35,28 +69,29 @@ export function useIndexing(agentId: string | undefined, add: (next: KnowledgeIt
         );
       }
       signal.throwIfAborted();
-      if (!agentId) {
-        add(
-          uploads.map((ref) => ({
-            ...fileItem({ name: ref.name, size: ref.sizeBytes }, new Date().toISOString()),
-            uploadId: ref.uploadId,
-          })),
-        );
-        return;
+      // A browser can report an empty or generic type. Gate the draft on verified receipts.
+      const missing = missingReading(
+        uploads.map((ref) => ref.mime),
+        options,
+      );
+      if (missing) {
+        await discard(uploads);
+        setError(t(missing));
+        return false;
       }
-      const { skipped } = await runCommand('knowledge.addFiles', { agentId, uploads });
-      if (skipped.length)
-        toast({
-          tone: 'danger',
-          title: t('indexing.skipped', { count: skipped.length }),
-          description: skipped.map((s) => s.code).join(', '),
-        });
-    } catch {
-      if (!signal.aborted) toast({ tone: 'danger', title: t('indexing.warning') });
+      setSaving(true);
+      await submit(uploads, options);
+      return true;
+    } catch (cause) {
+      await discard(uploads);
+      const key = errorCode(cause);
+      if (!signal.aborted) setError(key ? translateMessage({ key }) : t('indexing.warning'));
+      return false;
     } finally {
       controller.current = null;
       setProgress(undefined);
+      setSaving(false);
     }
   }
-  return { stage, progress, cancel: () => controller.current?.abort() };
+  return { stage, progress, error, saving, cancel: () => controller.current?.abort() };
 }

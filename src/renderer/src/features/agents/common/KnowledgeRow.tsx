@@ -5,6 +5,7 @@ import { BrandIcon, brandLabel } from '@/design-system/brands';
 import { Button, IconButton } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
 import { KnowledgeKindIcon } from './KnowledgeKindIcon';
+import { ReadingSummary } from './ReadingSummary';
 import { KnowledgeStatus } from './KnowledgeStatus';
 import type { ReactNode } from 'react';
 
@@ -45,6 +46,7 @@ export function KnowledgeRow({ item, onRemove, onRetry, children, staged }: Know
             {item.location}
           </span>
         )}
+        {staged && <ReadingSummary item={item} />}
       </div>
       <span className="hidden w-16 shrink-0 text-right text-xs text-fg-muted tabular sm:block">
         {item.sizeBytes ? formatBytes(item.sizeBytes) : '—'}

@@ -761,6 +761,16 @@ The wizard stages files and links. Each uploaded file may carry the same reading
 `knowledge.addFiles`. Omitted options keep reading off. The wizard validates the choices at
 creation and claims the upload in the same transaction (L10 §5.2, R490). Connect a source after creating its agent, once the account is available. The editor shows real ingestion and skipped-file status, supports retry and resolves citations by item and chunk with explicit recovery for missing sources (R362).
 
+The editor and the creation wizard start each selection with image reading and
+transcription off (R481). Show the files and sizes before submission. An image needs
+local OCR or a connected, enabled image model. An audio or video file needs a working
+transcription route. Show the predicted transcription destination only when available
+and explain that changes to the agent or provider may change it. Warn about provider
+processing and potential charges before adding the files and again at creation review.
+A local OCR selection waits for the verified files to be available offline. Cancelling
+the selection does not authorize a download, indexing or a later file selection.
+The Core verifies each upload and validates model access again on submission.
+
 In the documents dialog, display the translated state beside each title. Use the
 corresponding error translation for a known knowledge or upload reason and a neutral
 “Reason unavailable” for an unknown reason. Keep the document visible in either case (R487).

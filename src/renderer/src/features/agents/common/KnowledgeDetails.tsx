@@ -1,17 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { KnowledgeItem, KnowledgeSourceBrand } from '@/domain';
-import { useQuery, runCommand, type OutputOf } from '@/services';
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  Field,
-  Input,
-  Skeleton,
-  Select,
-} from '@/design-system/primitives';
-import { DownloadControl } from '@/features/settings';
+import { useCommand, useQuery, runCommand, type OutputOf } from '@/services';
+import { Button, Checkbox, Dialog, Skeleton } from '@/design-system/primitives';
+import { KnowledgeReading } from './KnowledgeReading';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { usePage } from './use-page';
 import { KnowledgeResume } from './KnowledgeResume';
@@ -106,13 +98,16 @@ function Details({
       />
       {paused && (
         <KnowledgeResume
-          key={paused.estimateId ?? JSON.stringify(paused)}
+          key={JSON.stringify(paused)}
           item={item}
           estimate={paused}
           refresh={refresh}
         />
       )}
-      <Media item={item} />
+      <Media
+        key={JSON.stringify([id, item.readImages, item.ocrModelId, item.transcribeMedia])}
+        item={item}
+      />
       {docs.failed ? (
         <Retry retry={docs.refetch} />
       ) : docs.status === 'loading' ? (
@@ -132,48 +127,16 @@ function Details({
   );
 }
 function Media({ item }: { item: Item }) {
-  const { t } = useTranslation('agents');
-  const [readImages, setImages] = useState(item.readImages);
-  const [model, setModel] = useState(item.ocrModelId ?? '');
-  const [transcribeMedia, transcribe] = useState(item.transcribeMedia);
+  const save = useCommand('knowledge.setMediaReading');
   return (
     <>
-      <Field label={t('indexing.images')}>
-        <Select
-          value={readImages}
-          onValueChange={setImages}
-          options={[
-            { value: 'off', label: t('indexing.off') },
-            { value: 'local', label: t('indexing.device') },
-            { value: 'model', label: t('indexing.remote') },
-          ]}
-        />
-      </Field>
-      {readImages === 'local' && <DownloadControl kind="ocr" />}
-      {readImages === 'model' && (
-        <Field label={t('indexing.model')}>
-          <Input value={model} onChange={(e) => setModel(e.target.value)} />
-        </Field>
-      )}
-      <Checkbox
-        label={t('indexing.transcribe')}
-        checked={transcribeMedia}
-        onCheckedChange={(v) => transcribe(v === true)}
+      <KnowledgeReading
+        item={item}
+        agentId={item.agentId}
+        busy={save.state === 'pending'}
+        submit={(options) => void save.run({ id: item.id, ...options })}
       />
-      {(transcribeMedia || readImages === 'model') && <p>{t('indexing.charge')}</p>}
-      <Button
-        disabled={readImages === 'model' && !model.trim()}
-        onClick={() =>
-          void runCommand('knowledge.setMediaReading', {
-            id: item.id,
-            readImages,
-            transcribeMedia,
-            ...(readImages === 'model' ? { ocrModelId: model.trim() } : {}),
-          }).catch(() => undefined)
-        }
-      >
-        {t('common:actions.save')}
-      </Button>
+      {save.error && <p role="alert">{translateMessage(save.error.messageRef)}</p>}
     </>
   );
 }
