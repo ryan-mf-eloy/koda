@@ -767,6 +767,11 @@ with `owner` (run, session, MCP server, terminal, job) and `role` (`runtime`, `m
 crashed Core is L06's boot recovery (L06 §2.6, run at step 8 of §5.2). Drain (§5.5) terminates
 every live group.
 
+The M3 implementation is `core/processes`. L06 §2.6 stores the process role in `processes.owner`
+(`tool` for a shell call) and identifies the owning run and step with `run_id` and `step_id`.
+POSIX children lead their own groups. On Windows M3 stops a live tree with `taskkill /T /F`.
+Crash cleanup through Job Objects remains a release requirement for M11 (R124).
+
 ### 5.12 Multi-window
 
 Up to 8 windows. Each window is a client with its own port, principal `local-desktop` and streams.
