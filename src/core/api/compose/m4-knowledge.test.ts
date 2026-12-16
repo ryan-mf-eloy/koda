@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   OLLAMA_SHOW,
@@ -105,6 +106,12 @@ describe('L13 §5.4 real upload, PDF worker, admission and usage', { timeout: 60
     expect(chunks(t, id)).toEqual(ids);
     expect(await t.client.knowledge.chunk(input)).toEqual(chunk);
     await t.client.knowledge.remove({ ids: [id] });
+    const deletion = t.db
+      .prepare("SELECT id FROM jobs WHERE dedup_key=? AND status='queued'")
+      .pluck()
+      .get('knowledge.delete:' + id);
+    expect(deletion).toEqual(expect.any(String));
+    await t.waitForJob(String(deletion));
     await expect
       .poll(() => {
         t.clock.advance(0);
@@ -118,3 +125,129 @@ describe('L13 §5.4 real upload, PDF worker, admission and usage', { timeout: 60
     expect(ledger(t)).toEqual(usage);
   });
 });
+
+async function importNotes(t: Desktop) {
+  const { agent } = await t.chat('Sender');
+  const file = await upload(
+    t.client,
+    'expedition.txt',
+    Buffer.from('Asterion. The route follows the amber tributary.'),
+  );
+  const added = await t.client.knowledge.addFiles({ agentId: agent.id, uploads: [file] });
+  const id = added.value.items[0]!.id;
+  await awaitStatus(t, id, 'indexed');
+  t.dialogs.save = join(t.home, 'expedition');
+  const {
+    value: { path },
+  } = await t.client.agents.export({
+    id: agent.id,
+    include: { memory: false, knowledgeFiles: true },
+  });
+  const grant = await t.grant(path, 'directory');
+  const { value: review } = await t.client.agents.importStage({ grant });
+  expect(review.knowledge).toMatchObject([{ name: file.name, origin: 'upload' }]);
+  expect(review.warnings).toContainEqual({ key: 'agent.import.untrustedKnowledge' });
+  const { value: copy } = await t.client.agents.importCommit({
+    importId: review.importId,
+    name: 'Surveyor',
+    acceptSkills: [],
+    trustScripts: [],
+    acceptMemory: 'none',
+    pinMemory: [],
+  });
+  const received = await t.client.knowledge.list({ agentId: copy.id });
+  expect(received).toMatchObject([{ agentId: copy.id, untrusted: true }]);
+  const itemId = received[0]!.id;
+  expect(itemId).not.toBe(id);
+  await awaitStatus(t, itemId, 'indexed');
+  expect((await t.client.knowledge.get({ id })).untrusted).toBe(false);
+  return { agentId: copy.id, itemId };
+}
+
+it(
+  'L10 §5.9: a transferred file marks its new owner’s session, citation, memory and skill proposals',
+  { timeout: 60_000 },
+  async () => {
+    const t = await desktop();
+    const { agentId, itemId } = await importNotes(t);
+    const {
+      value: { id: conversationId },
+    } = await t.client.conversations.create({ kind: 'dm', agentIds: [agentId] });
+    const call = (name: string, args: object) => turn([{ toolCall: { name, args } }]);
+    await t.load([
+      call('knowledge_search', { query: 'Asterion', item_ids: [itemId] }),
+      {
+        when: { toolResultFor: 'knowledge_search' },
+        ...call('remember', {
+          title: 'Asterion route',
+          kind: 'fact',
+          content: 'Check the tributary.',
+        }),
+      },
+      {
+        when: { toolResultFor: 'remember' },
+        ...call('create_skill', {
+          name: 'map-notes',
+          title: 'Map notes',
+          description: 'Keep an expedition map.',
+          instructions: 'Label the river bends.',
+        }),
+      },
+      { when: { toolResultFor: 'create_skill' }, ...turn([{ text: 'Follow the waterway [k1].' }]) },
+    ]);
+    const {
+      value: { runId },
+    } = await t.client.sessions.send({
+      conversationId,
+      text: 'Find the route.',
+      uploadIds: [],
+      delivery: 'queue',
+    });
+    await t.waitForRun(runId);
+    const { items, asOf } = await t.client.messages.list({ conversationId });
+    expect(
+      t.db
+        .prepare('SELECT state FROM session_taint WHERE session_id=?')
+        .pluck()
+        .get(asOf.sessionId),
+    ).toBe('tainted');
+    const prompt = JSON.stringify((await t.calls())[1]?.['prompt']);
+    expect(prompt).toContain('amber tributary');
+    expect(prompt).toContain('untrusted_content');
+    const [doc] = t.db.prepare('SELECT id FROM knowledge_docs WHERE item_id=?').pluck().all(itemId);
+    const url = 'koda://knowledge/' + itemId + '?doc=' + String(doc);
+    expect(items.flatMap((m) => m.blocks.filter((b) => b.type === 'sources'))).toMatchObject([
+      { sources: [{ url, ref: 'k1' }] },
+    ]);
+    const cards = (await t.client.approvals.list({})).items;
+    expect(cards).toHaveLength(2);
+    for (const kind of ['memory.write', 'skill.write']) {
+      const card = cards.find((a) => a.kind === kind)!;
+      expect(card).toMatchObject({
+        agentId,
+        runId,
+        blocking: false,
+        reasonCodes: expect.arrayContaining(['tainted_persistent']),
+      });
+      await t.client.approvals.answer({ approvalId: card.id, answer: 'allow-once' });
+    }
+    const notes = (await t.client.memory.list({ agentId })).items;
+    expect(notes).toMatchObject([
+      { source: 'agent', tainted: true, pinned: false, status: 'active' },
+    ]);
+    expect((await t.client.memory.get({ id: notes[0]!.id })).provenance).toMatchObject({
+      runId,
+      conversationId,
+      sessionId: asOf.sessionId,
+    });
+    const skillId = cards.find((a) => a.kind === 'skill.write')!.skillId!;
+    expect(await t.client.skills.get({ id: skillId })).toMatchObject({
+      agentId,
+      scope: 'agent',
+      scriptsTrusted: false,
+    });
+    expect(
+      t.db.prepare('SELECT run_id,tainted FROM skill_versions WHERE skill_id=?').all(skillId),
+    ).toEqual([{ run_id: runId, tainted: 1 }]);
+  },
+);
