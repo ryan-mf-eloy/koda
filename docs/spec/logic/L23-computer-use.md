@@ -836,7 +836,7 @@ Criteria without a tag run on `linux-ci` (L28 §1).
     `koda-desk` socket connection without the per-start token is closed; manual (L28 M10) — after a
     Koda update that does not change the `koda-desk` hash, Screen Recording and Accessibility still
     work on the host and a shell command started by an agent cannot capture the screen.
-33. Profile choice: the `browser_open` tool schema has no profile field; an agent with setting
+33. Profile choice: the `browser_open` tool schema has no profile field; an agent configured to use
     `own` that passes `profile: 'shared'` gets a schema validation error and its session uses its
     own profile; the shared profile's cookie is absent from its pages.
 34. Desktop screenshots taint: after a desktop `screenshot`, a `send`-class integration call of the

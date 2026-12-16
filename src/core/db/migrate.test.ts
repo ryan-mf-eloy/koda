@@ -103,7 +103,7 @@ describe('runMigrations', () => {
     expect(db.conn.prepare('select count(*) from schema_migrations').pluck().get()).toBe(1);
   });
 
-  it('backs up a non-empty database before applying pending migrations, keeping the newest 3', () => {
+  it('L02 AC 4: backs up before pending migrations and keeps the newest three', () => {
     const db = open();
     runMigrations(db, options());
     db.conn.prepare("insert into kernel_meta values ('k', '1', 0)").run();
@@ -164,7 +164,7 @@ describe('runMigrations', () => {
     expect(readdirSync(join(dir.path, 'backups'))).toHaveLength(1);
   });
 
-  it('refuses a database newer than the binary and writes nothing', () => {
+  it('L02 AC 3: refuses a database newer than the binary and writes nothing', () => {
     const db = open();
     runMigrations(db, options([...MIGRATIONS, extra]));
     db.close();
@@ -182,7 +182,7 @@ describe('runMigrations', () => {
     expect(statSync(file).mtimeMs).toBe(mtime);
   });
 
-  it('refuses a migration whose applied checksum changed', () => {
+  it('L02 AC 6: refuses a migration whose applied checksum changed', () => {
     const db = open();
     runMigrations(db, options());
     db.conn.prepare("update schema_migrations set checksum = 'x'").run();
@@ -199,20 +199,36 @@ describe('runMigrations', () => {
     );
   });
 
-  it('rolls back a failing migration and keeps the earlier ones', () => {
-    const db = open();
-    const broken: Migration = {
-      id: '20270101000009_test_broken',
-      sql: 'CREATE TABLE ok_part (x INTEGER) STRICT; SELECT nope FROM missing;',
-    };
-    expect(() => runMigrations(db, options([...MIGRATIONS, broken]))).toThrow(
-      expect.objectContaining({ code: 'db.migration_failed' }),
-    );
-    expect(tables(db)).not.toContain('ok_part');
-    expect(db.conn.prepare('select id from schema_migrations').pluck().all()).toEqual([
-      '20261211000000_kernel_init',
-    ]);
-  });
+  it.each([true, false])(
+    'L02 AC 4: rolls back a failed migration (populated database %s)',
+    (populated) => {
+      const db = open();
+      if (populated) runMigrations(db, options());
+      const broken: Migration = {
+        id: '20270101000009_test_broken',
+        sql: 'CREATE TABLE ok_part (x INTEGER) STRICT; SELECT nope FROM missing;',
+      };
+      const { backupDir } = options();
+      const snapshot = () => readFileSync(join(backupDir, readdirSync(backupDir)[0] ?? ''));
+      let before: Buffer | undefined;
+      const pending = options([...MIGRATIONS, broken], {
+        onStep(step) {
+          if (populated && step.phase === 'migrate') before = snapshot();
+        },
+      });
+      expect(() => runMigrations(db, pending)).toThrow(
+        expect.objectContaining({ code: 'db.migration_failed' }),
+      );
+      if (populated) {
+        expect(before?.length).toBeGreaterThan(0);
+        expect(before?.equals(snapshot())).toBe(true);
+      }
+      expect(tables(db)).not.toContain('ok_part');
+      expect(db.conn.prepare('select id from schema_migrations').pluck().all()).toEqual([
+        '20261211000000_kernel_init',
+      ]);
+    },
+  );
 
   it('refuses to migrate a non-empty database without disk space for the backup', () => {
     const db = open();

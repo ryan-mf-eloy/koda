@@ -102,7 +102,7 @@ if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(
 
   void app.whenReady().then(() => {
     strings = mainStrings(app.getLocale());
-    hardenSessions();
+    hardenSessions(devServerUrl);
     if (devServerUrl) applyDevCsp(devServerUrl);
     else serveRenderer(join(import.meta.dirname, '../renderer'));
     // L03 §5.8: remote images only through the Core's guarded fetch.

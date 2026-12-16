@@ -784,8 +784,8 @@ When a budget is exceeded or the kill switch engages: `interrupt(reason)` → wa
 `turn.completed` → SIGTERM the process group → 5 s → SIGKILL. L06 then sets the run state (budget:
 `held(budget)`; kill switch: `paused`). Because external runtimes report usage at turn or step end,
 the overshoot is bounded by one turn; the UI says "Budgets stop the CLI after the turn that crosses
-them". Runtimes that report no usage get a duration cap instead (default 30 min per turn, range
-1–240). These timings are the only ones; L09 does not define others.
+them". Runtimes that report no usage get a duration cap instead (setting
+`runtimes.turnCapMinutes`, default 30 min per turn, range 1–240). L26 §5.1 owns this limit.
 
 **UI labels:** the agent Permissions section and chat header show the guarantee level badge and,
 in a popover, every N and A row as plain sentences (message keys `runtime.guarantee.<key>.<letter>`),

@@ -348,6 +348,8 @@ All accept `idempotencyKey` (L00 §4.3); a repeated key within 24 h returns the 
 | `run.step_skipped`              | no        | an `unknown` step resolved `skip` (§5.11)                                                                                  |
 | `run.external_session_required` | no        | an external-instruction run was enqueued into a conversation without `external_thread_key` (§5.3 rule 8)                   |
 | `queue.full`                    | yes       | 20 queued runs in the session (§5.3)                                                                                       |
+| `agent.audience_denied`         | no        | audience rules prevent delivery to this agent (§3.2, L09)                                                                  |
+| `session.not_found`             | no        | no session with that id                                                                                                    |
 | `conversation.not_found`        | no        | no conversation with that id                                                                                               |
 | `conversation.kind_unsupported` | no        | the operation is not defined for this conversation kind (`finish` on a dm; at M1, `create` of a `channel` or `session`)    |
 | `conversation.busy`             | no        | the operation needs no non-terminal run in the session (not retryable)                                                     |

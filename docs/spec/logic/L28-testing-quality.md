@@ -12,10 +12,10 @@ Not covered: performance budgets and the perf job's gates (L27), packaging and r
 (L29), the behaviour under test (each L-document's acceptance criteria, which this document's
 harness executes).
 
-Every numbered acceptance criterion in L01–L30 maps to at least one automated test whose name
-starts with the criterion id (`L24-AC7 …`), or, when tagged `[manual]`, to a manual checklist item
-(§9). A script (`pnpm spec:coverage`) lists criteria without a test and fails CI when any exists for
-a closed milestone.
+Every numbered acceptance criterion in §10 of L01–L30 (including L24b) maps to at least one
+automated test or an explicit exception (§5.9). Use `it('L24 AC 7: …', …)` for new tests. The
+coverage report counts distinct criteria named by tests. A title establishes traceability only.
+Passing the test and reviewing the assertions are separate requirements.
 
 **Environment tags.** Each criterion runs where its tag says. An untagged criterion is
 `linux-ci` (it must pass on the `ubuntu-24.04` runner with fakes). Other tags, written at the end of
@@ -29,8 +29,8 @@ scenario names a CI job of §5.5's "Runs in" column or of L29 §5.7 (`ssh` conta
 or `windows-ci` by its runner.
 
 **Verification markers (round 8).** A vendor or OS behaviour a document assumes but cannot prove
-in CI is tagged `m<N>-verify` (`m2-verify`, `m5-verify`, `m6-verify`, `m8-verify`, `m10-verify`) or "verify at
-M<N>", naming the milestone that owns it. These are not environment tags: `spec:coverage` lists
+in CI carries `m<N>-verify` or "verify at M<N>" for the responsible milestone. These markers are
+separate from environment tags. The `spec:coverage` command lists
 every marker with its document and line, and the milestone close gate (§5.9) requires, for each
 marker of that milestone, a recorded check (a test against the real vendor or OS, a `[network]`
 run, or a §9 checklist entry with evidence) whose result either confirms the text or comes with
@@ -361,8 +361,7 @@ release by the release workflow (L29).
 
 `pnpm spec:coverage` reads every `docs/spec/logic/L*.md` and fails on:
 
-1. an acceptance criterion of a closed milestone with no test named after it (or, if `[manual]`,
-   no checklist item referencing it);
+1. an acceptance criterion with no named test, no valid deferral, and no applicable checklist item;
 2. an unknown environment tag;
 3. an event name used in any document that is not in the L18 §2.6 catalogue;
 4. an error code defined in more than one document (R17), or used but defined in none;
@@ -371,6 +370,21 @@ release by the release workflow (L29).
    edge3#25);
 7. a verification marker (§1) of a closed milestone with no recorded check in
    `docs/testing/verify-log.md` (marker, document, line, evidence link, result).
+
+The default gate covers the full spec, including the markers of future milestones. During implementation,
+`--ratchet` compares gaps by id with `docs/testing/spec-coverage.json`, so an unrelated new test
+cannot conceal a lost one. It still rejects malformed documents, bad references, invalid deferrals
+and missing evidence for verification markers owned by a closed milestone. Use `--report` for a
+non-gating inventory and `--json` for individual source and test locations. M11 requires the full
+gate. See [the coverage guide](../../testing/spec-coverage.md) for the accepted forms and how to
+tighten the ratchet.
+
+A deferral in `docs/testing/ac-deferrals.json` names one criterion, its target milestone and
+the reason. Only an existing target recorded as closed in the implementation plan counts.
+Pending work in a future milestone remains a gap. A real-machine exception requires both a
+`[manual]`, `[macos-ci]` or `[windows-ci]` tag and an explicit §9 checklist assignment. An
+assignment does not imply that the check passed. L05 §10.1's eight CLI checks belong to M16 in
+the checklist and are numbered independently from L05's 44 acceptance criteria.
 
 Flaky tests: CI retries only e2e tests, once. A test that needed a retry twice in 7 days is
 quarantined (tagged, still run, not gating) with an issue; quarantined tests must be fixed or

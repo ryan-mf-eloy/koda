@@ -499,7 +499,7 @@ and the disconnect confirmation repeats it with the link to revoke on github.com
   which still needs a grant other than `off` — the residual L03 §7 T15 and L09 §5.19 name (core5#8).
 - Consistency (Core-enforced, same as the store's `grantAgent`/`revokeAgent`/`syncAccess`):
   setting access from `off` to `read`/`write` adds the agent to the default account when it is on
-  none; setting `off` removes it from every account; an agent added to an account with access `off`
+  none; selecting `off` removes it from every account; an agent added to an account with access `off`
   gets `read`.
 - Tool routing: an agent with one usable account calls tools unchanged. With two or more, Koda adds
   an optional `koda_account` argument to that integration's tool schemas. Its enum values are the
@@ -968,7 +968,7 @@ Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`
    instruction text arrives stripped), and the server never receives `koda_account`. `linux-ci`
 7. An agent not linked to account B cannot route a call to B even if it names B
    (`guardrail.denied`). `linux-ci`
-8. Setting access `off` removes the agent from every account; setting `read` on an unlinked agent
+8. Setting access `off` removes the agent from every account; selecting `read` for an unlinked agent
    links it to the default account. `linux-ci`
 9. Disabling a scope removes its tools from the next model step for all agents; enabling a scope that
    needs a missing OAuth scope marks the account `expired` with `missing_scope`. `linux-ci`
