@@ -12,6 +12,8 @@ import { agentCreateHandlers } from './handlers/agent-create';
 import { agentHistoryHandlers } from './handlers/agent-history';
 import { agentTemplateHandlers } from './handlers/agent-templates';
 import { agentHandlers } from './handlers/agents';
+import { fixtureHandlers } from './handlers/fixtures';
+import { storageHandlers } from './handlers/storage';
 import { appHandlers } from './handlers/app';
 import { conversationHandlers } from './handlers/conversations';
 import { searchHandlers } from './handlers/search';
@@ -23,6 +25,7 @@ import { providerTestHandlers } from './handlers/providers-test';
 import { secretHandlers } from './handlers/secrets';
 import { secretRevealHandlers } from './handlers/secrets-reveal';
 import { shortcutHandlers } from './handlers/shortcuts';
+import { folderHandlers } from './handlers/folders';
 import { vaultHandlers } from './handlers/vault';
 import {
   newIdentity,
@@ -33,12 +36,17 @@ import {
 import { approvalHandlers } from './handlers/approvals';
 import { mediaHandlers } from './handlers/media';
 import { branchHandlers } from './handlers/branches';
+import { budgetHandlers } from './handlers/budgets';
+import { ruleHandlers } from './handlers/rules';
 import { guardrailHandlers } from './handlers/guardrails';
+import { inboxHandlers } from './handlers/inbox';
 import { liveHandlers } from './handlers/live';
 import { messageHandlers } from './handlers/messages';
 import { runHandlers } from './handlers/runs';
+import { transcriptHandlers } from './handlers/transcript';
 import { sessionHandlers } from './handlers/sessions';
 import { statusHandlers } from './handlers/status';
+import { catalogueHandlers } from './handlers/catalogue';
 import { toolHandlers } from './handlers/tools';
 import { usageHandlers } from './handlers/usage';
 import type { MockHandlers } from './handlers/types';
@@ -120,11 +128,13 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...shortcutHandlers,
     ...searchHandlers,
     ...vaultHandlers,
+    ...folderHandlers,
     ...agentHandlers,
     ...agentCreateHandlers,
     ...agentHistoryHandlers,
     ...agentTemplateHandlers,
     ...appHandlers,
+    ...storageHandlers,
     ...onboardingTeamHandlers,
     ...conversationHandlers,
     ...secretHandlers,
@@ -133,16 +143,22 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...providerTestHandlers,
     ...providerModelHandlers,
     ...sessionHandlers,
+    ...transcriptHandlers,
     ...messageHandlers,
     ...branchHandlers,
     ...runHandlers,
     ...toolHandlers,
+    ...catalogueHandlers,
     ...approvalHandlers,
     ...mediaHandlers,
     ...guardrailHandlers,
+    ...budgetHandlers,
+    ...ruleHandlers,
     ...statusHandlers,
     ...liveHandlers,
+    ...inboxHandlers,
     ...usageHandlers,
+    ...(__KODA_TEST_HOOKS__ ? fixtureHandlers : {}),
   };
   const client = createMockClient({
     handlers,

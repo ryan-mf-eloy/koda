@@ -8,6 +8,37 @@ import { onboardingStatus, settingsAll } from './settings';
 /** What the mock reports as its version: honest about being the mock. */
 export const MOCK_CORE_VERSION = '0.0.0-mock';
 
+export const MOCK_SYSTEM_INFO = {
+  coreVersion: MOCK_CORE_VERSION,
+  contractVersion: CONTRACT_VERSION,
+  dataDir: 'memory://koda',
+  schemaHead: '00000000000000_mock_memory',
+  platform: 'web',
+  node: 'unavailable',
+  safeMode: false,
+} as const;
+
+function running(ctx: MockContext, state: string): number {
+  return ctx.sim.runs.active().filter((run) => run.state === state).length;
+}
+
+function listRuns(ctx: MockContext, states: unknown) {
+  const classes =
+    Array.isArray(states) && states.length ? states : ['running', 'waiting', 'queued', 'held'];
+  return ctx.sim.runs
+    .active()
+    .filter((run) => classes.includes(run.state.startsWith('waiting_') ? 'waiting' : run.state))
+    .sort((a, b) => a.queuedAt.localeCompare(b.queuedAt) || a.id.localeCompare(b.id))
+    .slice(0, 500)
+    .map(({ id: runId, sessionId, agentId, state, startedAt }) => ({
+      runId,
+      sessionId,
+      agentId,
+      state,
+      startedAt,
+    }));
+}
+
 /** The mock's identity: one instance per page load, one data epoch (it has no restore). */
 export interface MockIdentity {
   instanceId: string;
@@ -64,11 +95,16 @@ export function systemHandlers(identity: MockIdentity): MockHandlers {
       dbWriterQueue: 0,
       activeStreams: ctx.feed.activeStreams,
     }),
-    'system.activity': () => ({
-      runningRuns: 0,
-      waitingRuns: 0,
-      queuedRuns: 0,
-      heldRuns: 0,
+    'system.info': () => MOCK_SYSTEM_INFO,
+    'system.leaveSafeMode': (input, ctx) =>
+      ctx.kernel.once(optionalKey(input), 'system.leaveSafeMode', () =>
+        result({ ok: true }, ctx.kernel.head),
+      ),
+    'system.activity': (_input, ctx) => ({
+      runningRuns: running(ctx, 'running'),
+      waitingRuns: running(ctx, 'waiting_input') + running(ctx, 'waiting_approval'),
+      queuedRuns: running(ctx, 'queued'),
+      heldRuns: running(ctx, 'held'),
       activeTerminals: 0,
       activeComputerUse: false,
       keepAwake: false,
@@ -85,9 +121,17 @@ export function systemHandlers(identity: MockIdentity): MockHandlers {
       rssBytes: 0,
       cpuPercent: 0,
       eventLoopLagMs: 0,
-      runningRuns: 0,
+      runningRuns: running(ctx, 'running'),
       diskFreeBytes: 0,
     }),
+    'system.v1.listRuns': (input, ctx) => ({ items: listRuns(ctx, input.states) }),
+    'system.v1.stopRuns': (input, ctx) =>
+      ctx.kernel.once(optionalKey(input), 'system.v1.stopRuns', () => {
+        const requested = Array.isArray(input.runIds) ? new Set(input.runIds) : null;
+        const targets = ctx.sim.runs.active().filter((run) => !requested || requested.has(run.id));
+        for (const run of targets) ctx.sim.runs.stop(run.id);
+        return { stopped: targets.length };
+      }),
     'feed.changes': (input, ctx) => {
       const topics = Array.isArray(input.topics)
         ? input.topics.filter((t) => typeof t === 'string')

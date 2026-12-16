@@ -1,4 +1,5 @@
 import type { MessageBlockEntity, ToolCallKind } from '@koda/contracts/entities/message-blocks';
+import type { KodaErrorCode } from '@koda/contracts/errors';
 import type { KeyText } from '@koda/contracts/text';
 import type { RunScript, ScriptToolCall } from './scripts';
 
@@ -14,6 +15,9 @@ type WorkRow = WorkBlock['calls'][number];
 
 /** One thing a scripted run does; `ms` is the wait before it. */
 export type PlaybackAction =
+  | { kind: 'script'; ms: number; play: () => PlaybackAction[] }
+  | { kind: 'failure'; ms: number; code: KodaErrorCode }
+  | { kind: 'credentials'; ms: number; credentialId: string; rejected: boolean }
   | { kind: 'think'; ms: number }
   | { kind: 'turn'; ms: number; index: number; usage: RunScript['turns'][number]['usage'] }
   | { kind: 'tool'; ms: number; name: string; args: Record<string, unknown>; row: WorkRow }
@@ -91,22 +95,39 @@ export function compile(script: RunScript, after: MessageBlockEntity[] = []): Pl
   script.turns.forEach((turn, index) => {
     const needs = turn.when?.toolResultFor;
     if (needs !== undefined && !called.has(needs)) return;
-    actions.push({ kind: 'turn', ms: 0, index, usage: turn.usage });
-    for (const item of turn.stream) {
-      if ('toolCall' in item) {
-        const { name, args } = item.toolCall;
-        called.add(name);
-        actions.push({ kind: 'tool', ms: 0, name, args, row: workRow(item.toolCall) });
-        actions.push({ kind: 'tool-done', ms: TOOL_STEP_MS, name });
-        continue;
-      }
-      actions.push({ kind: 'text-open', ms: 0 });
-      for (const token of tokenize(item.text, item.chunkSize))
-        actions.push({ kind: 'token', ms: TOKEN_MS, text: token });
-      actions.push({ kind: 'text-close', ms: 0 });
-    }
+    actions.push(...compileTurn(turn, index, called));
   });
   if (after.length > 0) actions.push({ kind: 'after', ms: 0, blocks: after });
   actions.push({ kind: 'finish', ms: 0 });
+  return actions;
+}
+
+export function compileTurn(
+  turn: RunScript['turns'][number],
+  index: number,
+  called: Set<string>,
+  delayMs = 0,
+): PlaybackAction[] {
+  const actions: PlaybackAction[] = [];
+  actions.push({ kind: 'turn', ms: delayMs, index, usage: turn.usage });
+  for (const item of turn.stream) {
+    if ('toolCall' in item) {
+      const { name, args } = item.toolCall;
+      called.add(name);
+      actions.push({
+        kind: 'tool',
+        ms: item.delayMs ?? 0,
+        name,
+        args,
+        row: workRow(item.toolCall),
+      });
+      actions.push({ kind: 'tool-done', ms: TOOL_STEP_MS, name });
+      continue;
+    }
+    actions.push({ kind: 'text-open', ms: item.delayMs ?? 0 });
+    for (const token of tokenize(item.text, item.chunkSize))
+      actions.push({ kind: 'token', ms: item.tokenMs ?? TOKEN_MS, text: token });
+    actions.push({ kind: 'text-close', ms: 0 });
+  }
   return actions;
 }

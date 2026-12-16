@@ -34,8 +34,7 @@ for (const leg of LEGS) {
       backend = undefined;
     });
 
-    it('media.allowOnce gives a token for an http(s) URL and refuses other schemes', async (ctx) => {
-      if (!ready().inScope('media.allowOnce')) ctx.skip();
+    it('media.allowOnce gives a token for an http(s) URL and refuses other schemes', async () => {
       const result = await client().media.allowOnce({ url: 'https://img.example/cat.png' });
       // A command result like every command's (renderer fixer's request).
       expect(result.changeSeq).toBeGreaterThanOrEqual(0);
@@ -48,8 +47,7 @@ for (const leg of LEGS) {
       );
     });
 
-    it('media.addHost adds a host and refuses what is not a host name', async (ctx) => {
-      if (!ready().inScope('media.addHost')) ctx.skip();
+    it('media.addHost adds a host and refuses what is not a host name', async () => {
       const added = await client().media.addHost({ host: 'img.example' });
       expect(added.value).toEqual({ ok: true });
       expect(added.changeSeq).toBeGreaterThan(0);

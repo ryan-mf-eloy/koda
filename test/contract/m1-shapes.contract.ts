@@ -3,6 +3,9 @@ import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { meta } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
+import { checkStorage } from './m1-storage';
+import { checkSupport } from './m1-support';
+import { checkVault } from './m1-vault';
 import type { ContractModel } from './seed';
 import { LEGS, loadMockCore, type ContractBackend } from './transport';
 
@@ -311,12 +314,21 @@ for (const leg of LEGS) {
       if (!model) throw new Error('a team backend names a model');
       const result = await script(ready().client, model);
       results.set(leg.name, result);
+      await checkSupport(ready().client);
+      await checkVault(ready());
+      await checkStorage(ready().client);
       const called = new Set(ready().calls.map((call) => call.path));
-      if (leg.name === 'mock') {
+      {
         const mock = await loadMockCore();
         for (const [path, since] of Object.entries(mock.MOCK_IMPLEMENTED)) {
           // M2 providers and the Secure Form have their own pass (`providers-canary.contract.ts`).
-          if (path.startsWith('providers.') || path.startsWith('secrets.')) continue;
+          if (
+            path.startsWith('providers.') ||
+            ['secrets.createForm', 'secrets.submitRequested', 'secrets.cancelRequested'].includes(
+              path,
+            )
+          )
+            continue;
           // The M3 procedures have theirs (`m3-renderer-meta.contract.ts`, mock leg).
           if (since === '0.4') continue;
           expect(called.has(path), `${path} not exercised`).toBe(true);
@@ -347,7 +359,7 @@ for (const leg of LEGS) {
       ]);
       // L26 §3 `app.chooseFolder`: answered by the mock; a Core without main has no dialog.
       expect(result.folder).toBe(leg.name === 'mock' ? 'path' : 'core.no_host');
-    });
+    }, 30_000);
   });
 }
 

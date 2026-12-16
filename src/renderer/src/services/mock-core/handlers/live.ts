@@ -108,6 +108,7 @@ export function inboxItems(ctx: MockContext): InboxItem[] {
       at: row.pendingSince,
       read: false,
     }))
+    .filter((row) => (ctx.state.snoozes.get(row.id) ?? 0) <= ctx.kernel.now())
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || (a.id < b.id ? 1 : -1));
 }
 

@@ -3,6 +3,7 @@ import { fail, type MockKernel } from '../kernel';
 import type { MockState } from '../state';
 import type { MockApprovals } from './approvals';
 import type { MockLive } from './live';
+import { CredentialHolds } from './credential-holds';
 import { RunPlayer } from './player';
 import type { SimReply } from './replies';
 import type { ConversationLog, MockSessions } from './sessions';
@@ -37,7 +38,10 @@ export class MockRuns {
   killSwitch = false;
   killSwitchAt: string | null = null;
 
-  constructor(private readonly deps: RunSimDeps) {}
+  readonly credentials: CredentialHolds;
+  constructor(private readonly deps: RunSimDeps) {
+    this.credentials = new CredentialHolds(this, deps);
+  }
 
   /** The head: the oldest non-terminal run that is not `queued`, else the oldest queued one. */
   head(log: ConversationLog): RunView | undefined {
@@ -61,6 +65,7 @@ export class MockRuns {
     const queued = log.runs.filter((run) => run.state === 'queued').length;
     if (queued >= QUEUE_MAX) fail('queue.full');
     const agent = this.deps.state.agent(reply.agentId);
+    const conversation = this.deps.state.conversation(log.conversationId);
     const id = this.deps.kernel.newId('run');
     const at = this.deps.kernel.iso();
     const run: RunView = {
@@ -79,8 +84,8 @@ export class MockRuns {
       inputMessageId: options.inputMessageId,
       queueOrd: log.runs.length + 1,
       runtime: 'native',
-      modelId: agent.modelId ?? 'unknown',
-      effort: null,
+      modelId: conversation.modelId ?? agent.modelId ?? 'unknown',
+      effort: conversation.effort,
       permissionMode: 'ask',
       retryOfRunId: options.retryOf ?? null,
       parentRunId: null,
@@ -124,7 +129,9 @@ export class MockRuns {
     if (!next) return;
     const reply = this.replies.get(next.id);
     if (!reply) return;
-    this.transition(log, next, 'running', { startedAt: this.deps.kernel.iso() });
+    this.transition(log, next, 'running', { startedAt: next.startedAt ?? this.deps.kernel.iso() });
+    const parked = this.players.get(next.id);
+    if (parked) return parked.proceed();
     const player = new RunPlayer(this.deps, this, log, next.id, reply);
     this.players.set(next.id, player);
     player.start();
@@ -142,12 +149,18 @@ export class MockRuns {
     this.deps.sessions.append(
       log,
       'run.state_changed',
-      { runId: run.id, from: current.state, to },
+      {
+        runId: run.id,
+        from: current.state,
+        to,
+        ...(to === 'held' && next.holdReason ? { holdReason: next.holdReason } : {}),
+      },
       run.id,
     );
     this.deps.sessions.touch(log);
     this.deps.kernel.change('status', null);
     if (TERMINAL.has(to)) {
+      this.credentials.clear(run.id);
       this.players.delete(run.id);
       this.replies.delete(run.id);
     }
@@ -197,7 +210,8 @@ export class MockRuns {
     const to = run.resumeTo ?? 'queued';
     const next = this.transition(log, run, to, { resumeTo: null });
     const player = this.players.get(runId);
-    if (player && to !== 'queued') player.proceed();
+    if (to === 'held') this.credentials.recheck(runId);
+    else if (player && to !== 'queued') player.proceed();
     else this.dispatch(log);
     return this.deps.sessions.run(next.id).run;
   }

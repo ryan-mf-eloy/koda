@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { checkTranscript } from './m3-transcript';
+import { checkTools } from './m3-tool-cases';
+import { checkPolicy } from './m3-policy';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { meta } from '@koda/contracts/rpc';
 import { loadMockCore } from './transport';
@@ -121,6 +124,12 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     const queuedA = await send('fixture:textReply');
     const queuedB = await send('fixture:textReply');
     expect(queuedA.value.disposition).toBe('queued');
+    const waiting = await client.system.v1.listRuns({ states: ['queued'] });
+    expect(waiting.items.map((row) => row.runId)).toEqual([
+      queuedA.value.runId,
+      queuedB.value.runId,
+    ]);
+    expect(await client.system.v1.stopRuns({ runIds: [] })).toEqual({ stopped: 0 });
     await vi.advanceTimersByTimeAsync(1_500);
     await client.runs.pause({ runId: long.value.runId, idempotencyKey: key() });
     await client.runs.resume({ runId: long.value.runId, idempotencyKey: key() });
@@ -139,6 +148,30 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     const approval = pending.items[0];
     if (!approval) throw new Error('the approval fixture asks');
     await client.approvals.get({ approvalId: approval.id });
+    if (!approval.stepId || !approval.sessionId)
+      throw new Error('a tool approval has a step and session');
+    const call = await client.toolCalls.get({ stepId: approval.stepId });
+    expect(call).toMatchObject({
+      toolName: 'write_file',
+      approvalId: approval.id,
+      status: 'awaiting_approval',
+    });
+    const decisions = await client.guardrails.audit({ runId: asking.value.runId });
+    expect(decisions.items[0]).toMatchObject({
+      toolName: 'write_file',
+      decision: 'ask',
+      approvalId: approval.id,
+    });
+    const item = (await client.inbox.list({ filter: 'needs-you' })).items[0];
+    if (!item) throw new Error('the pending approval has an inbox item');
+    await client.inbox.markRead({ ids: [item.id], read: true });
+    await client.inbox.markAllRead({ filter: 'all' });
+    expect((await client.inbox.counts({})).needsYou).toBe(1);
+    expect((await client.inbox.list({ filter: 'finished' })).items).toEqual([]);
+    await client.inbox.snooze({ id: item.id });
+    expect(await client.inbox.latest({})).toEqual([]);
+    await client.inbox.unsnooze({ id: item.id });
+    expect(await client.inbox.latest({})).toEqual([item]);
     expect((await client.needsYou.count({})).count).toBe(1);
     expect((await client.needsYou.list({ limit: 50 })).items).toHaveLength(1);
     expect(
@@ -156,6 +189,10 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     });
     await vi.advanceTimersByTimeAsync(30_000);
     expect((await client.runs.get({ id: asking.value.runId })).state).toBe('completed');
+
+    expect((await client.toolCalls.get({ stepId: approval.stepId })).status).toBe('done');
+    const output = await client.toolCalls.output({ stepId: approval.stepId });
+    expect(output.totalBytes).toBeGreaterThan(0);
 
     // Tool inputs, guardrails, status and usage.
     expect(
@@ -215,6 +252,17 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     expect('full' in (status.items[0] ?? {})).toBe(true);
     expect(status.items.some((item) => 'patch' in item)).toBe(true);
 
+    await checkTranscript(client);
+    await checkTools(client);
+    await checkPolicy(client);
+    const connectionId = 'prv_01JM0CK0000000000000000098';
+    expect(
+      (await client.test.fakeModel.load({ connectionId, script: '{"turns":[]}' })).value.turns,
+    ).toBe(0);
+    expect((await client.test.fakeModel.calls({ connectionId })).calls).toEqual([]);
+    expect(await code(client.test.crash({ process: 'renderer' }))).toBe('rpc.invalid_input');
+    expect((await client.test.crash({ process: 'core' })).value.ok).toBe(true);
+    expect(await code(client.system.ping({}))).toBe('core.unavailable');
     const called = new Set(calls.map((call) => call.path));
     for (const [path, since] of Object.entries(mock.MOCK_IMPLEMENTED)) {
       if (since !== '0.4') continue;

@@ -18,7 +18,7 @@ import { LEGS, REAL_CORE_LEG, type ContractBackend } from './transport';
 
 /**
  * Package V (L06 §6.1, L01 §3.3, L28 §5.5). Shape cases of the frozen `system.v1.listRuns` /
- * `stopRuns` on both legs (the mock leg runs a case once the mock implements its paths), and the
+ * `stopRuns` on both legs, and the
  * headless crash scenarios S2 and S2a against a real `koda-core` test build: the Core is killed
  * at a named fault point (`KODA_FAULTS`, test builds only) during a tool call, restarted on the
  * same data dir, and recovered before it serves anything.
@@ -39,16 +39,14 @@ for (const leg of LEGS) {
       backend = undefined;
     });
 
-    it('listRuns answers the frozen shape; an empty Core lists nothing', async (ctx) => {
-      if (!ready().inScope('system.v1.listRuns')) ctx.skip();
+    it('listRuns answers the frozen shape; an empty Core lists nothing', async () => {
       expect(await ready().client.system.v1.listRuns({})).toEqual({ items: [] });
       expect(await ready().client.system.v1.listRuns({ states: ['running', 'waiting'] })).toEqual({
         items: [],
       });
     });
 
-    it('stopRuns with nothing to stop stops nothing', async (ctx) => {
-      if (!ready().inScope('system.v1.stopRuns')) ctx.skip();
+    it('stopRuns with nothing to stop stops nothing', async () => {
       expect(await ready().client.system.v1.stopRuns({ runIds: ['run_absent'] })).toEqual({
         stopped: 0,
       });

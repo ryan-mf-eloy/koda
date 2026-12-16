@@ -1,11 +1,14 @@
-import { fail, fixtureId, str } from '../kernel';
+import type { SecretMeta } from '@koda/contracts/entities/vault';
+import type { InputOf } from '../../procedures';
+import { maskKey } from '../../mask-key';
+import { fail, fixtureId, optionalKey, record, result, str } from '../kernel';
 import type { MockCredential } from '../providers-state';
 import type { MockContext, MockHandlers } from './types';
 
 /**
  * `secrets.list` and `secrets.reveal` (L03 §3, §5.3) for the provider keys of the web mock. The
- * mock never stores a typed key (the Secure Form keeps its hint only), so the vault it lists is the
- * api-key credentials, and a reveal answers the **fixture key**: a stable stand-in with the same
+ * mock never stores a typed key (the Secure Form keeps its hint only), and a provider reveal
+ * answers the fixture key, a stable stand-in with the same
  * prefix and last four characters as the hint. There is no native dialog in a browser tab; the
  * desktop Core asks main for one (`os.confirm`) before it answers.
  */
@@ -39,35 +42,130 @@ function keyed(ctx: MockContext): MockCredential[] {
   );
 }
 
+export function secretRows(ctx: MockContext): SecretMeta[] {
+  const rows = new Map(ctx.state.secrets);
+  for (const credential of keyed(ctx)) {
+    const id = secretIdOf(credential.id);
+    if (rows.has(id)) continue;
+    rows.set(id, {
+      id,
+      kind: 'api-key',
+      label: credential.label,
+      hint: credential.masked,
+      ownerKind: 'provider',
+      ownerId: credential.id,
+      allowedOrigins: null,
+      requestedByAgent: null,
+      status: 'ok',
+      revealable: true,
+      expiresAt: null,
+      lastUsedAt: null,
+      updatedAt: new Date(ctx.kernel.startedAt).toISOString(),
+      rev: 1,
+    });
+  }
+  return [...rows.values()];
+}
+
+function requireSecret(ctx: MockContext, id: string) {
+  const row = secretRows(ctx).find((candidate) => candidate.id === id);
+  if (!row) fail('secret.not_found', id);
+  return row;
+}
+
+function validLogin(value: string) {
+  try {
+    const fields = record(JSON.parse(value));
+    const { username, password, totpSeed } = fields;
+    return (
+      Object.keys(fields).every((key) => ['username', 'password', 'totpSeed'].includes(key)) &&
+      typeof username === 'string' &&
+      username.length <= 1_024 &&
+      typeof password === 'string' &&
+      password.length > 0 &&
+      password.length <= 16_384 &&
+      (totpSeed === undefined ||
+        (typeof totpSeed === 'string' && totpSeed.length > 0 && totpSeed.length <= 1_024))
+    );
+  } catch {
+    return false;
+  }
+}
+
+const REVEALABLE = new Set(['api-key', 'password', 'ssh-passphrase', 'env', 'webhook-secret']);
+
+function hint(kind: string, value: string) {
+  if ((kind !== 'api-key' && kind !== 'env') || value.length < 16) return null;
+  const prefix = /^(ghp_|glpat-)/.exec(value)?.[0];
+  if (prefix || value !== value.trim()) return `${prefix ?? ''}…${value.slice(-4)}`;
+  return maskKey(value);
+}
+
+function setSecret(input: InputOf<'secrets.set'>, ctx: MockContext) {
+  const { kind, value, label } = input;
+  if (ctx.state.vault.state !== 'unlocked') fail('vault.unavailable');
+  if (new TextEncoder().encode(value).length > 65_536) fail('secret.too_large');
+  if ((input.ownerId === undefined) !== (input.ownerKind === undefined)) fail('rpc.invalid_input');
+  if (kind === 'login' && (!input.allowedOrigins?.length || !validLogin(value)))
+    fail('rpc.invalid_input');
+  const old = input.id ? requireSecret(ctx, input.id) : null;
+  if (old && input.expectedRev !== undefined && old.rev !== input.expectedRev) fail('db.conflict');
+  const id = old?.id ?? ctx.kernel.newId('sec');
+  const row: SecretMeta = {
+    id,
+    kind,
+    label,
+    hint: hint(kind, value),
+    ownerId: input.ownerId ?? old?.ownerId ?? null,
+    ownerKind: input.ownerKind ?? old?.ownerKind ?? null,
+    allowedOrigins: input.allowedOrigins ?? old?.allowedOrigins ?? null,
+    requestedByAgent: old?.requestedByAgent ?? null,
+    status: 'ok',
+    revealable: REVEALABLE.has(kind),
+    expiresAt: null,
+    lastUsedAt: old?.lastUsedAt ?? null,
+    updatedAt: ctx.kernel.iso(),
+    rev: (old?.rev ?? 0) + 1,
+  };
+  ctx.state.secrets.set(id, row);
+  ctx.state.audit(old ? 'secret.updated' : 'secret.created', 'secret', id, { kind });
+  return result({ ref: `secret://${id}`, hint: row.hint }, ctx.kernel.change('vault', id));
+}
+
+function revealable(ctx: MockContext, id: string) {
+  const row = requireSecret(ctx, id);
+  if (!row.revealable) fail('secret.not_revealable');
+  if (ctx.state.vault.state !== 'unlocked') fail('vault.unavailable');
+  return row;
+}
+
 export const secretRevealHandlers: MockHandlers = {
   'secrets.list': (input, ctx) => {
-    const ownerKind = typeof input.ownerKind === 'string' ? input.ownerKind : undefined;
-    const ownerId = typeof input.ownerId === 'string' ? input.ownerId : undefined;
-    if (ownerKind !== undefined && ownerKind !== 'provider') return { items: [], nextCursor: null };
-    const items = keyed(ctx)
-      .filter((row) => ownerId === undefined || row.id === ownerId)
-      .map((row) => ({
-        id: secretIdOf(row.id),
-        kind: 'api-key' as const,
-        label: row.label,
-        hint: row.masked,
-        ownerKind: 'provider' as const,
-        ownerId: row.id,
-        allowedOrigins: null,
-        requestedByAgent: null,
-        status: 'ok' as const,
-        revealable: true,
-        expiresAt: null,
-        lastUsedAt: null,
-        updatedAt: ctx.kernel.iso(),
-        rev: 1,
-      }));
-    return { items, nextCursor: null };
+    const rows = secretRows(ctx)
+      .filter((row) => input.ownerKind === undefined || row.ownerKind === input.ownerKind)
+      .filter((row) => input.ownerId === undefined || row.ownerId === input.ownerId)
+      .filter((row) => typeof input.cursor !== 'string' || row.id > input.cursor)
+      .sort((a, b) => a.id.localeCompare(b.id));
+    const items = rows.slice(0, 100);
+    return { items, nextCursor: items.length < rows.length ? items.at(-1)?.id : null };
   },
+  'secrets.set': (input, ctx) => setSecret(input as InputOf<'secrets.set'>, ctx),
+  'secrets.delete': (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), 'secrets.delete', () => {
+      const { id, ownerKind, kind } = requireSecret(ctx, str(input, 'id'));
+      if (ownerKind && ownerKind !== 'agent' && ownerKind !== 'workspace') fail('secret.in_use');
+      ctx.state.secrets.delete(id);
+      ctx.state.audit('secret.deleted', 'secret', id, { kind });
+      return result({ ok: true }, ctx.kernel.change('vault', id, 'delete'));
+    }),
   'secrets.reveal': (input, ctx) => {
-    const id = str(input, 'id');
-    const row = keyed(ctx).find((candidate) => secretIdOf(candidate.id) === id);
-    if (!row?.masked) fail('secret.not_found', id);
-    return { value: { value: fixtureKey(row.masked) }, changeSeq: ctx.kernel.head };
+    const row = revealable(ctx, str(input, 'id'));
+    if (row.ownerKind !== 'provider' || !row.hint) fail('core.no_host');
+    ctx.state.audit('secret.revealed', 'secret', row.id);
+    return result({ value: fixtureKey(row.hint) }, ctx.kernel.head);
+  },
+  'secrets.copy': (input, ctx) => {
+    revealable(ctx, str(input, 'id'));
+    fail('core.no_host');
   },
 };

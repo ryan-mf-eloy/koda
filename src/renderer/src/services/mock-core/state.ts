@@ -5,9 +5,14 @@ import type {
   InstructionVersion,
 } from '@koda/contracts/entities/agent';
 import type { Conversation } from '@koda/contracts/entities/conversation';
+import type { AuditRow, SecretMeta, TrustedFolder } from '@koda/contracts/entities/vault';
+import type { Backup, JobSnapshot } from '@koda/contracts/entities/storage';
 import type { User } from '@koda/contracts/entities/profile';
 import { fail, type MockKernel } from './kernel';
 import { modelStatusOf } from './providers-ops';
+import { MockScripts } from './simulator/scripted-model';
+import { MockTools } from './tool-calls';
+import { MockPolicy } from './policy';
 import { MockProviders } from './providers-state';
 import type { MockSeed } from './seed';
 import { MOCK_SETTING_DEFAULTS } from './settings-defaults';
@@ -20,6 +25,14 @@ export class MockState {
   /** Sidebar order is the array order (`agents.reorder`). */
   agents: Agent[];
   readonly conversations = new Map<string, Conversation>();
+  readonly tools: MockTools;
+  readonly scripts = __KODA_TEST_HOOKS__ ? new MockScripts() : null;
+  crashed = false;
+  readonly policy = new MockPolicy();
+  readonly storageJobs = new Map<string, JobSnapshot>();
+  readonly exports = new Map<string, string>();
+  readonly backups: Backup[] = [];
+  readonly snoozes = new Map<string, number>();
   profile: User;
   readonly settings = new Map<string, unknown>();
   onboarding: { completedAt: string | null; skipped: boolean };
@@ -29,6 +42,12 @@ export class MockState {
     state: 'unlocked',
     method: 'safe-storage',
   };
+  readonly secrets = new Map<string, SecretMeta>();
+  readonly trustedFolders = new Map<string, TrustedFolder>();
+  readonly auditLog: AuditRow[] = [];
+  keyCreatedAt: string | null = null;
+  passphraseCheck: Promise<ArrayBuffer> | null = null;
+  recoveryCheck: Promise<ArrayBuffer> | null = null;
   readonly legacyReview = new Map<string, unknown>();
   /** `onboarding.createTeam` runs: idempotency key → starter id → agent id (L10 §5.10). */
   readonly onboardingRuns = new Map<string, Map<string, string>>();
@@ -45,6 +64,7 @@ export class MockState {
     readonly kernel: MockKernel,
     seed: MockSeed,
   ) {
+    this.tools = new MockTools(kernel);
     this.agents = seed.agents;
     this.templates = seed.templates.map((template) => ({ ...template, deletedAt: null }));
     for (const conversation of seed.conversations)
@@ -57,6 +77,25 @@ export class MockState {
       completedAt: seed.agents.length > 0 ? new Date(kernel.startedAt).toISOString() : null,
       skipped: false,
     };
+  }
+
+  audit(
+    name: string,
+    entityKind: string | null,
+    entityId: string | null,
+    payload: AuditRow['payload'] = {},
+  ): void {
+    this.auditLog.unshift({
+      id: this.kernel.newId('evt'),
+      seq: this.auditLog.length + 1,
+      at: this.kernel.iso(),
+      name,
+      entityKind,
+      entityId,
+      payload,
+      principal: 'local-desktop',
+      origin: null,
+    });
   }
 
   agent(id: string): Agent {

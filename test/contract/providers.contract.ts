@@ -1,14 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
-import { LEGS, loadMockCore, type ContractBackend } from './transport';
+import { LEGS, type ContractBackend } from './transport';
 
 /**
  * Package B's procedures (L04 §3; M2 breakdown §3 "B.") as shape cases (L28 §5.4): every call
  * goes through the validating client, so inputs and outputs are parsed with the real schemas.
  * On the real leg the spawned test build reaches the fake provider server for every brand
  * (`KODA_TEST_PROVIDER_BASE`); its network cases with fixed answers (401/200, sync, the one-token
- * ledger row) are in `providers-network.contract.ts`. The mock leg is package R's: it runs only
- * once the mock implements `providers.list` (`MOCK_IMPLEMENTED`).
+ * ledger row) are in `providers-network.contract.ts`.
  */
 
 const KEY = 'sk-proj-CONTRACTCANARY-0123456789abcdef';
@@ -42,19 +41,12 @@ async function keyForm(client: KodaClient, value: string): Promise<string> {
   return form.value.requestId;
 }
 
-const mockReady = async () => 'providers.list' in (await loadMockCore()).MOCK_IMPLEMENTED;
-
 for (const leg of LEGS) {
   describe.runIf(leg.enabled)(`providers (package B) — ${leg.name} leg`, () => {
     let backend: ContractBackend | undefined;
     let client: KodaClient;
-    let skip = false;
 
     beforeAll(async () => {
-      if (leg.name === 'mock' && !(await mockReady())) {
-        skip = true;
-        return;
-      }
       backend = await leg.factory('empty');
       client = backend.client;
       await client.vault.setup({
@@ -64,17 +56,13 @@ for (const leg of LEGS) {
     }, 60_000);
     afterAll(() => backend?.close());
 
-    it('lists the seeded brand rows', async ({ skip: skipTest }) => {
-      if (skip) skipTest();
+    it('lists the seeded brand rows', async () => {
       const list = await client.providers.list({});
       expect(list.map((p) => p.brand)).toEqual(SEEDED);
       expect(list.every((p) => !p.removable && p.credentials.length === 0)).toBe(true);
     });
 
-    it('saves a key through the Secure Form and answers only its mask', async ({
-      skip: skipTest,
-    }) => {
-      if (skip) skipTest();
+    it('saves a key through the Secure Form and answers only its mask', async () => {
       const openai = (await client.providers.list({})).find((p) => p.brand === 'openai');
       if (!openai) throw new Error('no openai row');
       const draft = await client.providers.test({
@@ -105,8 +93,7 @@ for (const leg of LEGS) {
       expect(removed.value).toEqual({ ok: true, unpinnedAgents: [] });
     });
 
-    it('refuses what M2 does not allow with catalogued codes', async ({ skip: skipTest }) => {
-      if (skip) skipTest();
+    it('refuses what M2 does not allow with catalogued codes', async () => {
       const list = await client.providers.list({});
       const id = (brand: string) => list.find((p) => p.brand === brand)?.id ?? '';
       expect(
@@ -155,8 +142,7 @@ for (const leg of LEGS) {
       ).toBe('provider.model_not_found');
     });
 
-    it('answers discovery, models and usage with their shapes', async ({ skip: skipTest }) => {
-      if (skip) skipTest();
+    it('answers discovery, models and usage with their shapes', async () => {
       const openrouter = (await client.providers.list({})).find((p) => p.brand === 'openrouter');
       const found = await client.providers.discoverLocal({});
       expect(Array.isArray(found.value.found)).toBe(true);
@@ -179,10 +165,7 @@ for (const leg of LEGS) {
       expect(await codeOf(pull)).toBe('rpc.not_found');
     });
 
-    it('behaviour (M2 breakdown R-a): a 401 marks the key error; sync and setDefault are idempotent', async ({
-      skip: skipTest,
-    }) => {
-      if (skip) skipTest();
+    it('behaviour (M2 breakdown R-a): a 401 marks the key error; sync and setDefault are idempotent', async () => {
       const mistral = (await client.providers.list({})).find((p) => p.brand === 'mistral');
       if (!mistral) throw new Error('no mistral row');
       // The mock scripts outcomes by the key's text (`/invalid/` is a 401); the fake server

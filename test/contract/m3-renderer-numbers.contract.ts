@@ -60,17 +60,14 @@ for (const leg of LEGS) {
       backend = undefined;
     });
 
-    it('agents.list: an agent that never ran has no context usage: null, not 0', async (ctx) => {
-      if (!ready().inScope('agents.list')) ctx.skip();
+    it('agents.list: an agent that never ran has no context usage: null, not 0', async () => {
       const page = await client().agents.list({});
       expect(page.items.length).toBeGreaterThan(0);
       for (const agent of page.items) expect(agent.contextUsage).toBeNull();
     });
 
     it('runs.get: a run of a clean session reports sessionTaint "clean"', async (ctx) => {
-      const paths = ['agents.create', 'conversations.create', 'sessions.send', 'runs.get'];
-      if (leg.name !== 'real' || !paths.every((p) => ready().inScope(p)) || !ready().model)
-        ctx.skip();
+      if (leg.name !== 'real' || !ready().model) ctx.skip();
       const model = ready().model;
       if (!model) return;
       const loaded = await client().test.fakeModel.load({
@@ -98,9 +95,7 @@ for (const leg of LEGS) {
     });
 
     it('sessions.events: a running shell call streams tool.output items before it ends', async (ctx) => {
-      const paths = ['agents.create', 'conversations.create', 'sessions.send', 'sessions.events'];
-      if (leg.name !== 'real' || !paths.every((p) => ready().inScope(p)) || !ready().model)
-        ctx.skip();
+      if (leg.name !== 'real' || !ready().model) ctx.skip();
       const model = ready().model;
       if (!model) return;
       await client().test.fakeModel.load({

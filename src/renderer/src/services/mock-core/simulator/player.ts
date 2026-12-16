@@ -7,7 +7,7 @@ import type { MockAgentLive } from './live';
 import { SETTLE_MS, compile, toolActivity, toolTarget, type PlaybackAction } from './playback';
 import type { SimReply } from './replies';
 import type { MockRuns, RunSimDeps } from './runs';
-import { ASKING_TOOLS } from './scripts';
+import { explain, recordDecision } from '../decisions';
 import type { ConversationLog } from './sessions';
 
 type ToolAction = Extract<PlaybackAction, { kind: 'tool' }>;
@@ -38,7 +38,9 @@ export class RunPlayer {
     readonly runId: string,
     private readonly reply: SimReply,
   ) {
-    this.actions = compile(reply.script, reply.after);
+    this.actions =
+      deps.state.scripts?.actions(deps.state, log, deps.sessions.run(runId).run) ??
+      compile(reply.script, reply.after);
     this.title = deps.state.conversation(log.conversationId).title || 'chat';
     this.draft = new MessageDraft(deps.sessions, log, (type, payload) => this.event(type, payload));
   }
@@ -82,6 +84,7 @@ export class RunPlayer {
     this.closeStep(this.modelStep, 'cancelled');
     const run = this.deps.sessions.run(this.runId).run;
     this.runs.transition(this.log, run, 'cancelled', {
+      holdReason: null,
       endedAt: at,
       error: new KodaError('run.user_stopped').toJSON(),
     });
@@ -103,6 +106,28 @@ export class RunPlayer {
 
   private play(action: PlaybackAction): 'next' | 'wait' {
     switch (action.kind) {
+      case 'script':
+        this.actions.push(...action.play());
+        return 'next';
+      case 'credentials':
+        if (action.rejected) this.closeStep(this.modelStep, 'failed', 'provider.auth_failed');
+        this.cursor += 1;
+        this.live('idle', null, 0);
+        this.runs.credentials.hold(this.runId, action.credentialId, action.rejected);
+        return 'wait';
+      case 'failure':
+        this.closeStep(this.modelStep, 'failed');
+        this.draft.complete('failed');
+        this.runs.transition(this.log, this.deps.sessions.run(this.runId).run, 'failed', {
+          endedAt: this.deps.kernel.iso(),
+          error: new KodaError(action.code).toJSON(),
+        });
+        this.deps.state.putConversation({
+          ...this.deps.state.conversation(this.log.conversationId),
+          queueState: 'paused_after_failure',
+        });
+        this.live('idle', null, 0);
+        return 'wait';
       case 'think':
         this.draft.open(this.reply.agentId);
         return 'next';
@@ -144,20 +169,40 @@ export class RunPlayer {
     this.draft.addCall(action.row);
     this.toolStep = this.openStep('tool', action.name);
     const ids = { stepId: this.toolStep.id, runId: this.runId };
-    this.event('tool.requested', { ...ids, toolName: action.name, classes: [] });
-    if (!ASKING_TOOLS.has(action.name)) {
-      this.event('tool.decided', { ...ids, decision: 'allow', reasonCodes: [] });
+    const { state, sessions } = this.deps;
+    const run = sessions.run(this.runId).run;
+    const decision = explain(state, { ...action, agentId: run.agentId }, this.runs.killSwitch);
+    this.event('tool.requested', {
+      ...ids,
+      toolName: action.name,
+      classes: state.tools.classes(action.name),
+    });
+    if (decision.decision !== 'ask') {
+      recordDecision(state, run, this.toolStep, action, decision, null);
+      this.event('tool.decided', {
+        ...ids,
+        decision: decision.decision,
+        reasonCodes: decision.reasons,
+      });
+      if (decision.decision === 'deny') {
+        this.closeStep(this.toolStep, 'denied');
+        this.draft.setRow('failed');
+        this.cursor++;
+        return 'next';
+      }
       this.startTool(action);
       return 'next';
     }
-    const run = this.deps.sessions.run(this.runId).run;
     const approval = this.deps.approvals.create({
       run,
+      decision,
+      classes: state.tools.classes(action.name),
       messageId: this.draft.id ?? null,
       stepId: this.toolStep.id,
       toolName: action.name,
       target: toolTarget(action.args) ?? null,
     });
+    recordDecision(state, run, this.toolStep, action, decision, approval.id);
     this.waiting = approval;
     this.decision = null;
     this.event('tool.decided', {
@@ -223,20 +268,24 @@ export class RunPlayer {
         runId: this.runId as RunView['id'],
         stepId: this.toolStep.id as `stp_${string}`,
         offset: 0,
-        text: `$ ${command}\n`,
+        text: this.deps.state.tools.shell(
+          this.toolStep.id,
+          command,
+          action.args.background === true,
+        ),
       });
     }
   }
 
   private finishTool(): void {
     if (!this.toolStep) return;
+    this.closeStep(this.toolStep, 'done');
     this.event('tool.finished', {
       stepId: this.toolStep.id,
       runId: this.runId,
-      resultBytes: 0,
+      resultBytes: this.deps.state.tools.call(this.toolStep.id).resultBytes ?? 0,
       truncated: false,
     });
-    this.closeStep(this.toolStep, 'done');
     this.toolStep = undefined;
     this.draft.setRow('done');
   }
@@ -284,9 +333,13 @@ export class RunPlayer {
     return step;
   }
 
-  private closeStep(step: StepView | undefined, status: StepView['status']): void {
+  private closeStep(
+    step: StepView | undefined,
+    status: StepView['status'],
+    errorCode: string | null = null,
+  ): void {
     if (!step || step.endedAt !== null) return;
-    const closed = { ...step, status, endedAt: this.deps.kernel.iso() };
+    const closed = { ...step, status, errorCode, endedAt: this.deps.kernel.iso() };
     if (step === this.modelStep) {
       this.modelStep = closed;
       this.event('step.finished', { stepId: step.id, status });
@@ -297,6 +350,7 @@ export class RunPlayer {
 
   private putStep(step: StepView): void {
     if (step.id === this.toolStep?.id) this.toolStep = step;
+    if (step.kind === 'tool') this.deps.state.tools.update(step);
     this.runs.putStep(this.log, this.runId, step);
   }
 

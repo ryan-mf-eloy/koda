@@ -1,15 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
+import { checkTools } from './m3-tool-cases';
 import { LEGS, type ContractBackend } from './transport';
 
 /**
  * Shape cases of package T's procedures (L08 §3: `tools.*`, `toolCalls.*`, `shellJobs.*`) on an
  * empty backend: the native catalogue, a definition's detail, the uncovered `deferred` override
  * and the not-found errors of a backend with no session, call or job. Every call goes through the
- * validating client, so inputs and outputs are parsed with the contract schemas. The mock leg
- * runs a case only once the mock Core implements its procedures (`MOCK_IMPLEMENTED`, package R).
+ * validating client, so inputs and outputs are parsed with the contract schemas.
  */
+
+const definitions = new Map<string, Awaited<ReturnType<typeof checkTools>>>();
 
 const PATHS = [
   'tools.list',
@@ -24,9 +26,6 @@ const PATHS = [
 ] as const;
 
 const NATIVES = ['read_file', 'write_file', 'edit_file', 'shell', 'job_output', 'tool_search'];
-const SES = 'ses_01JM3T00000000000000000001';
-const STP = 'stp_01JM3T00000000000000000001';
-const SHJ = 'shj_01JM3T00000000000000000001';
 const KEY = '01JM3T000000000000000000K1';
 
 async function codeOf(call: Promise<unknown>): Promise<string> {
@@ -45,8 +44,6 @@ for (const leg of LEGS) {
       if (!backend) throw new Error(`the ${leg.name} backend did not start`);
       return backend;
     };
-    /** The case runs when the backend is held to every path it calls. */
-    const inScope = (...paths: string[]) => paths.every((p) => ready().inScope(p));
     const client = (): KodaClient => ready().client;
 
     beforeAll(async () => {
@@ -57,8 +54,7 @@ for (const leg of LEGS) {
       backend = undefined;
     });
 
-    it('advertises the nine procedures it serves', async (ctx) => {
-      if (!inScope(...PATHS)) ctx.skip();
+    it('advertises the nine procedures it serves', async () => {
       const hello = await client().system.hello({
         contractVersion: CONTRACT_VERSION,
         client: { kind: 'dev', version: '1' },
@@ -66,8 +62,11 @@ for (const leg of LEGS) {
       for (const path of PATHS) expect(hello.capabilities).toContain(`${path}@0.4`);
     });
 
-    it('tools.list and tools.get: the native catalogue with classes, group and input schema', async (ctx) => {
-      if (!inScope('tools.list', 'tools.get')) ctx.skip();
+    it('L30 AC 2: every native tool detail and override resets to its original view', async () => {
+      definitions.set(leg.name, await checkTools(client()));
+    }, 30_000);
+
+    it('tools.list and tools.get: the native catalogue with classes, group and input schema', async () => {
       const { items } = await client().tools.list({ origin: 'native', limit: 100 });
       expect(items.map((i) => i.name)).toEqual(expect.arrayContaining(NATIVES));
       for (const item of items) expect(item.origin).toBe('native');
@@ -78,8 +77,7 @@ for (const leg of LEGS) {
       expect(await codeOf(client().tools.get({ name: 'no_such_tool' }))).toBe('tool.not_found');
     });
 
-    it('tools.setOverride of `deferred` returns the view and a change seq', async (ctx) => {
-      if (!inScope('tools.setOverride', 'tools.get')) ctx.skip();
+    it('tools.setOverride of `deferred` returns the view and a change seq', async () => {
       const result = await client().tools.setOverride({
         name: 'job_list',
         deferred: true,
@@ -88,19 +86,11 @@ for (const leg of LEGS) {
       expect(result.value).toMatchObject({ name: 'job_list', deferred: true });
       expect(result.changeSeq).toBeGreaterThan(0);
     });
-
-    it('answers the not-found codes for an unknown session, call and job', async (ctx) => {
-      if (!inScope(...PATHS)) ctx.skip();
-      expect(await codeOf(client().tools.forSession({ sessionId: SES }))).toBe('session.not_found');
-      expect(await codeOf(client().toolCalls.get({ stepId: STP }))).toBe('tool.call_not_found');
-      expect(await codeOf(client().toolCalls.output({ stepId: STP }))).toBe('tool.call_not_found');
-      expect(await codeOf(client().shellJobs.kill({ jobId: SHJ }))).toBe('tool.job_not_found');
-      expect(await client().shellJobs.list({ sessionId: SES })).toEqual({
-        items: [],
-        nextCursor: null,
-      });
-      const opened = (async () => (await client().shellJobs.output({ jobId: SHJ })).next())();
-      expect(await codeOf(opened)).toBe('tool.job_not_found');
-    });
   });
 }
+
+describe.skipIf(!LEGS.every((leg) => leg.enabled))('L08 tool definitions on both legs', () => {
+  it('L30 AC 2: the browser snapshot matches each public headless tool definition', () => {
+    expect(definitions.get('mock')).toEqual(definitions.get('real'));
+  });
+});

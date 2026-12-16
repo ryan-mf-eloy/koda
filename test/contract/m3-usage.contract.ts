@@ -8,7 +8,7 @@ import { LEGS, type ContractBackend } from './transport';
  * rejected call and a stream cut after its first part write to `usage.today`. The real leg drives
  * the scripted player (R125); its connection is local, so money stays 0 there and the priced and
  * unpriced cases are covered by the Core's ledger tests (`usage/recorder.test.ts`,
- * `usage/today.test.ts`). The mock leg simulates runs itself and skips.
+ * `usage/today.test.ts`).
  */
 
 const form = (model: { providerId: string; modelId: string }): CreationForm => ({
@@ -37,7 +37,8 @@ for (const leg of LEGS) {
     const client = (): KodaClient => ready().client;
 
     beforeAll(async () => {
-      backend = await leg.factory('team');
+      // The browser demo already has a local credential. The headless team connects to loopback.
+      backend = await leg.factory(leg.name === 'mock' ? 'fresh' : 'team');
     }, 60_000);
     afterAll(async () => {
       await backend?.close();
@@ -47,10 +48,17 @@ for (const leg of LEGS) {
     it(
       'a completed call adds its tokens; a rejected one adds a request and no tokens; a cut stream is estimated',
       { timeout: 60_000 },
-      async (ctx) => {
-        if (leg.name !== 'real' || !ready().model) ctx.skip();
-        const model = ready().model;
-        if (!model) return;
+      async () => {
+        const local = (await client().providers.list({})).find(
+          (p) => p.brand === 'ollama' && p.credentials.some((c) => c.isDefault),
+        );
+        if (!local) throw new Error('the ledger test requires a local credential');
+        const [enabled] = await client().providers.models({
+          connectionId: local.id,
+          enabledOnly: true,
+        });
+        if (!enabled) throw new Error('the local provider has no enabled model');
+        const model = { providerId: local.id, modelId: enabled.id };
         const agent = (
           await client().agents.create({
             form: form(model),
@@ -88,25 +96,21 @@ for (const leg of LEGS) {
         expect(rejected.tokens).toBe(ok.tokens);
         expect(rejected.estimatedRequests).toBe(ok.estimatedRequests);
         // L04 AC 27. Retest the affected credential while the original request waits.
-        if (leg.name === 'real') {
-          expect(auth).toMatchObject({ state: 'held', holdReason: 'credentials' });
-          const row = (await client().providers.list({})).find((p) => p.id === model.providerId);
-          const credential = row?.credentials.find((c) => c.isDefault);
-          if (!credential) throw new Error('the test provider has no default credential');
-          expect(credential).toMatchObject({ status: 'error', lastError: 'provider.auth_failed' });
-          expect((await client().providers.test({ credentialId: credential.id })).value.ok).toBe(
-            true,
-          );
-          await expect
-            .poll(async () => (await client().runs.get({ id: auth.id })).state, { timeout: 15_000 })
-            .toBe('completed');
-        }
+        expect(auth).toMatchObject({ state: 'held', holdReason: 'credentials' });
+        const row = (await client().providers.list({})).find((p) => p.id === model.providerId);
+        const credential = row?.credentials.find((c) => c.isDefault);
+        if (!credential) throw new Error('the test provider has no default credential');
+        expect(credential).toMatchObject({ status: 'error', lastError: 'provider.auth_failed' });
+        expect((await client().providers.test({ credentialId: credential.id })).value.ok).toBe(
+          true,
+        );
+        await expect
+          .poll(async () => (await client().runs.get({ id: auth.id })).state, { timeout: 15_000 })
+          .toBe('completed');
         const resumed = await client().usage.today({});
-        if (leg.name === 'real') {
-          expect(resumed.requests - rejected.requests).toBe(1);
-          expect(resumed.tokens - rejected.tokens).toBe(45);
-          expect(resumed.estimatedRequests).toBe(rejected.estimatedRequests);
-        }
+        expect(resumed.requests - rejected.requests).toBe(1);
+        expect(resumed.tokens - rejected.tokens).toBe(45);
+        expect(resumed.estimatedRequests).toBe(rejected.estimatedRequests);
         // A stream dropped after its first part: the vendor answered, so the row is estimated.
         await client().settings.set({ key: 'providers.maxRetries', value: 0 });
         const partial = await run(

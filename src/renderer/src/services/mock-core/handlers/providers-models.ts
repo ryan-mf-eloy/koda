@@ -36,7 +36,7 @@ function effort(value: unknown): EffortLevel {
  * `model.unavailable` (L04 §6): not available, disabled by the user (L10 §5.1), not a chat model,
  * or its connection is not connected.
  */
-function usable(ctx: MockContext, modelId: unknown): MockModel {
+export function usable(ctx: MockContext, modelId: unknown): MockModel {
   const providers = ctx.state.providers;
   const row = providers.models.find((candidate) => candidate.id === modelId);
   if (!row || !row.available || !row.enabled || row.profile.kind !== 'chat')

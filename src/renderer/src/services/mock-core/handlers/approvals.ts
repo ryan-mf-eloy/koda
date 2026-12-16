@@ -1,5 +1,6 @@
 import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
 import { fail, optionalKey, result, str } from '../kernel';
+import { saveRule } from './rules';
 import type { MockContext, MockHandlers } from './types';
 
 /** `approvals.answer` (L09 §5.8): resumes the scripted run that asked. */
@@ -8,10 +9,13 @@ function answer(input: Record<string, unknown>, ctx: MockContext) {
   const { approval, changed } = ctx.sim.approvals.answer(
     id,
     str(input, 'answer') as ApprovalAnswer,
+    (rule) =>
+      ctx.state.vault.state === 'unlocked'
+        ? saveRule(ctx, rule, undefined, 'approval').value.id
+        : null,
   );
   if (changed && approval.runId) ctx.sim.runs.player(approval.runId)?.answered(approval);
-  // The mock keeps no rules: `always-allow` answers once (nothing is created).
-  return result({ ...approval, ruleCreated: false }, ctx.kernel.head);
+  return result({ ...approval, ruleCreated: approval.ruleId !== null }, ctx.kernel.head);
 }
 
 /** The mock never expires an approval, so retry and continue-without have nothing to act on. */
