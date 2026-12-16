@@ -38,6 +38,8 @@ export interface ModelPolicyDeps {
 
 export interface ModelPolicyModule {
   pin(agentId: string, modelId: string): string | null;
+  /** Ordered L04 §5.9 proposals with the signed consent read now. */
+  fallbacks(agentId: string): { modelId: string; allowCrossing: boolean }[];
   service: ModelPolicyService;
   policy: ModelPolicy;
   hooks: DefaultsHooks;
@@ -78,6 +80,21 @@ export function createModelPolicy(deps: ModelPolicyDeps): ModelPolicyModule {
   };
   return {
     pin: (agentId, modelId) => pinnedCredential(agents.get(agentId), modelId),
+    fallbacks(agentId) {
+      const agent = agents.get(agentId);
+      const { fallback } = defaults();
+      const targets = [];
+      if (agent?.fallbackModelId) {
+        targets.push({
+          modelId: agent.fallbackModelId,
+          allowCrossing: agent.fallbackAllowCrossing,
+        });
+      }
+      if (fallback.enabled && fallback.modelId) {
+        targets.push({ modelId: fallback.modelId, allowCrossing: fallback.allowCrossing });
+      }
+      return targets;
+    },
     service: createService({ db, feed, store, dir, agents }),
     policy,
     hooks: createHooks({ ...resolveDeps(null), store }),

@@ -1,11 +1,11 @@
 import type { EffortLevel } from '@koda/contracts/entities/common';
 import { stream, type Progress } from './model-call';
-import { modelNotice } from './model-notice';
+import { adjustedEffort, modelNotice } from './model-notice';
 import { KodaError, isKodaError } from '../../kernel';
 import type { ToolCallRequest } from '../../tools';
 import type { EngineCtx } from '../runs/context';
 import type { MessageWriter } from '../runs/ports';
-import type { RunnerPorts } from './ports';
+import type { RunnerPorts, RoutedModel } from './ports';
 import { finishModelStep, linkUsage, openModelStep } from './step-rows';
 
 /**
@@ -46,6 +46,7 @@ export type StepOutcome =
 const DEFAULT_MAX_OUTPUT = 16_000;
 
 export interface StepControl {
+  model?: RoutedModel;
   signal: AbortSignal;
   /**
    * A's budgets for the call about to be made (L09 §5.13): `false` = do not call now; `true` = go;
@@ -122,8 +123,10 @@ export async function modelStep(
       sessionId: run.sessionId,
       stepId,
       messageId,
-      effort: run.effort,
+      effort: control.model ? control.model.effort : run.effort,
     });
+    const effective = control.model?.effort;
+    if (effective && effective !== run.effort) adjustedEffort(ctx, tx, run, effective);
     if (assembled.fresh) {
       ctx.log.append(tx, run.sessionId, {
         type: 'turn.context',
@@ -160,7 +163,13 @@ export async function modelStep(
       resetAt: null,
     };
     try {
-      result = await stream(d, run, { stepId, messageId, assembled, attempt }, signal, progress);
+      result = await stream(
+        d,
+        run,
+        { stepId, messageId, assembled, attempt, model: control.model },
+        signal,
+        progress,
+      );
     } catch (error) {
       const failure = isKodaError(error)
         ? error

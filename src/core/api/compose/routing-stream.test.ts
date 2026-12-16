@@ -42,7 +42,7 @@ describe('native chat recovery after a broken stream', () => {
       )
       .pluck()
       .all(run);
-    expect(notices).toEqual(['run.notice.model_retry']);
+    expect(notices).toEqual(['run.notice.model_effort_adjusted', 'run.notice.model_retry']);
     const attempts = h.db
       .prepare(
         'select idempotency_key, input_tokens, output_tokens, estimated from usage_events where run_id = ? order by rowid',

@@ -1,4 +1,5 @@
 import type { ApprovalDetails } from '@koda/contracts/entities/approval';
+import type { EffortLevel } from '@koda/contracts/entities/common';
 import type { UsageCounts } from '@koda/contracts/entities/usage';
 import type { WriteTx } from '../../db';
 import type { AssembledTurn } from '../../context';
@@ -166,7 +167,27 @@ export interface RunnerCommits {
   onCommit(listener: () => void): () => void;
 }
 
+export interface RoutedModel {
+  modelId: string;
+  credentialId: string;
+  connectionId: string;
+  effort: EffortLevel | null;
+}
+
+/** L04 selection and consent stay with providers and model-policy. S owns the run and events. */
+export interface RunnerRouting {
+  select(
+    run: { agentId: string; modelId: string; effort: EffortLevel },
+    unavailable?: ReadonlySet<string>,
+  ): RoutedModel | null;
+  fallbacks(agentId: string): readonly { modelId: string; allowCrossing: boolean }[];
+  crosses(from: RoutedModel, to: RoutedModel): boolean;
+  permitted(runId: string, agentId: string, model: RoutedModel): boolean;
+  rejectCredential(id: string): void;
+}
+
 export interface RunnerPorts {
+  routing?: RunnerRouting;
   runtime: NativeRuntime;
   retryModel: RunRetry;
   assembler: RunnerAssembler;

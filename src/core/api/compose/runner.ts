@@ -77,21 +77,13 @@ export function buildRunner(
   const policy = m3.guardrails.policy;
   const directory = () => deps.providers.get().directory;
   const providers = deps.providers.get();
-  const routing = nativeRoutingOf(k, providers, deps.modelPolicy);
+  const routing = nativeRoutingOf(k, providers, deps.modelPolicy, deps.catalogue);
   const offTest = resumeOnTest(k, providers, engineRuns);
   const stepStream = createStepStream({
     languageModel: (target) => deps.net.languageModel(target),
     targets: routing,
     effort: effortMapperOf(deps.catalogue),
-    usage: {
-      record(event) {
-        const result = deps.usage.record(event);
-        if (event.errorCode === 'provider.auth_failed' && event.credentialId) {
-          providers.recordAuthFailure(event.credentialId);
-        }
-        return result;
-      },
-    },
+    usage: { record: (event) => deps.usage.record(event) },
     clock: k.clock,
     redactor: deps.secrets.redactor,
     logger: k.logger,
@@ -176,6 +168,7 @@ export function buildRunner(
     providers: deps.providers,
   });
   const ports: RunnerPorts = {
+    routing,
     usageReset: holds.usageReset,
     urls: userUrlsOf(k, policy.taint),
     retryModel: createRunRetry({

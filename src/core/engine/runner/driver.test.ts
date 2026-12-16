@@ -164,6 +164,7 @@ function setup(
     steerWaits?: boolean;
     /** The agent facts throw (a failure before the driver's loop, adv-m3 engine #12). */
     agentsThrow?: boolean;
+    routing?: NonNullable<RunnerPorts['routing']>;
   } = {},
 ) {
   const t = migratedTestDb();
@@ -180,6 +181,7 @@ function setup(
   const gate: ToolGate = { calls: [], hold: options.holdTools ?? false, signals: [] };
   let budgetAsked = false;
   const ports: RunnerPorts = {
+    ...(options.routing ? { routing: options.routing } : {}),
     runtime: script.runtime,
     retryModel: createRunRetry({ clock: t.clock, random: seededRandom(42), maxRetries: () => 4 }),
     assembler: { assemble: (runId) => Promise.resolve(assembled(runId)) },
@@ -495,6 +497,33 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
       s.h.db.conn.prepare("select status, error_code from steps where kind = 'model'").get(),
     ).toEqual({ status: 'failed', error_code: 'provider.context_overflow' });
   });
+
+  it.each(['provider.usage_limit', 'provider.model_unavailable'] as const)(
+    'L04 AC 12: %s can move to another model on the same connection',
+    async (code) => {
+      const routing: NonNullable<RunnerPorts['routing']> = {
+        select: ({ modelId, effort }, unavailable) =>
+          unavailable?.has('account')
+            ? null
+            : { modelId, credentialId: 'account', connectionId: 'local', effort },
+        fallbacks: () => [{ modelId: 'local:fallback', allowCrossing: false }],
+        crosses: () => false,
+        permitted: () => true,
+        rejectCredential: () => {
+          throw new Error('unexpected auth failure');
+        },
+      };
+      const s = setup([{ error: new KodaError(code) }, { text: ['done'] }], { routing });
+      const sent = s.h.send(s.conversationId, 'hi');
+      await s.driver.start(sent.runId);
+      expect(s.h.run(sent.runId)).toMatchObject({
+        status: 'completed',
+        model_id: 'local:fallback',
+      });
+      expect(s.script.seen).toHaveLength(2);
+      expect(s.script.seen[1]?.model.modelId).toBe('local:fallback');
+    },
+  );
 
   it('a transient failure before any text is retried with a new attempt key (L04 §5.10)', async () => {
     const s = setup([{ error: new KodaError('provider.overloaded') }, { text: ['fine'] }]);

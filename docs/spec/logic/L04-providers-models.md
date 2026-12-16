@@ -781,6 +781,15 @@ model already tried in this run is skipped. The fallback model's effort is round
 switch appends a `model.fallback { from, to, reason }` session event that renders as a quiet chat
 notice (L06).
 
+Native chat evaluates the policy after the last attempt of each failed call. A rotation keeps
+the model and excludes rejected credentials for this dispatch on that model. Model hops use the
+persisted `model.fallback` events to enforce the two-hop bound across pauses and recovery. A hop
+changes the active run's model and connection, then checks the destination's available slots and
+starts the next step with that profile's context, budget and effective effort. The next run uses
+the conversation and agent choices. When rounding changes a supported effort, only its first
+adjustment in the session adds an event and a notice. A model with no effort support receives no
+effort and records a null effective effort.
+
 **Crossing a billing or provider boundary.** A hop is _crossing_ when the target model's
 connection differs from the current one, or when the current call is on a `subscription` or `local`
 source (L21 `source`) and the target is on an `api-key` or `custom` credential (billed). A crossing
@@ -791,6 +800,10 @@ fallback picker (Defaults tab, agent Model section); default off. Without it the
 skipped exactly like a missing fallback. Credential rotation follows the same rule through
 `rotate_on_limit` (§5.2). Unattended runs (L09 §5.14) follow the same rule; there is no path by
 which an unattended run reaches a billed or different-provider model without that flag.
+Native chat reads each proposal's verified consent before the hop. The sender checks consent
+again for a crossing hop and for a rotated credential before each request, including after a
+hold or backoff. A blocked model hop records `model.fallback_blocked` and a translated notice.
+Revocation during backoff stops the next request before any provider or ledger call.
 
 **Reachable models** (R57). A model M is _reachable_ from a run whose current model is P when the
 hop P → M is not crossing, or M is the run's agent fallback model (or the workspace fallback, for a

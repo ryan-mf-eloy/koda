@@ -3,6 +3,7 @@ import type { UsageCounts } from '@koda/contracts/entities/usage';
 import { KodaError } from '../../kernel';
 import type { AssembledTurn } from '../../context';
 import type { ToolCallRequest } from '../../tools';
+import type { RoutedModel } from './ports';
 import type { RunFacts, StepDeps } from './model-step';
 
 function slugOf(modelId: string): string {
@@ -36,7 +37,13 @@ function abnormalEnd(stopReason: string | null, calls: number): KodaError | unde
 export async function stream(
   d: StepDeps,
   run: RunFacts,
-  input: { stepId: string; messageId: string; assembled: AssembledTurn; attempt: number },
+  input: {
+    stepId: string;
+    messageId: string;
+    assembled: AssembledTurn;
+    attempt: number;
+    model: RoutedModel | undefined;
+  },
   signal: AbortSignal,
   progress: Progress,
 ) {
@@ -53,7 +60,8 @@ export async function stream(
     model: {
       modelId: run.modelId,
       slug,
-      effort: run.effort,
+      credentialId: input.model?.credentialId,
+      effort: input.model ? input.model.effort : run.effort,
       maxOutputTokens: run.maxOutputTokens,
     },
     request: input.assembled.request,

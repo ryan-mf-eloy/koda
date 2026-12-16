@@ -195,13 +195,21 @@ export async function openChatTest(
       .prepare("select * from usage_events where run_id = ? and purpose = 'chat' order by rowid")
       .all(runId);
   const row = (runId: string) => db.prepare('select * from runs where id = ?').get(runId);
-  const send = async () => {
+  const send = async (unattended = false) => {
+    // The scheduler runs synchronously in send. Model an automation before it reads the row.
+    if (unattended) {
+      t.core.db.write((tx) =>
+        tx.conn.exec(`create temp trigger unattended_chat after insert on runs
+        begin update runs set unattended = 1, trigger = 'automation' where id = NEW.id; end`),
+      );
+    }
     const sent = await client.sessions.send({
       conversationId: dm.id,
       text: 'hello',
       uploadIds: [],
       delivery: 'queue',
     });
+    if (unattended) t.core.db.write((tx) => tx.conn.exec('drop trigger temp.unattended_chat'));
     clock.advance(0);
     await tick();
     return sent.value.runId;
@@ -221,8 +229,24 @@ export async function openChatTest(
       throw new Error('Credential not ready');
     return other;
   };
+  async function agentFallback(modelId: string, allowCrossing = true) {
+    await client.agents.update({
+      id: agent.id,
+      rev: agent.rev,
+      patch: { fallbackModelId: modelId, fallbackAllowCrossing: allowCrossing },
+    });
+  }
+
+  async function local(name: string, turns: object[]) {
+    const next = await connectFakeOllama(client, url, name);
+    await client.test.fakeModel.load({ connectionId: next.providerId, script: { turns } });
+    return next;
+  }
+
   return {
     client,
+    local,
+    agentFallback,
     url,
     agent,
     primary,
