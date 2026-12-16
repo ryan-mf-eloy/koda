@@ -563,6 +563,13 @@ it sends back:
   the same run created; any other file asks) and sent within the vendor's size limit; the bridge
   reads them from the blob store, never from a path the model names.
 
+The bridge supplies the trusted conversation and agent binding, an abortable download stream
+and a callback that inserts the user message. Each file holds quota during download. The message,
+its file references and quota deltas commit together. A failed download releases the reservation
+and yields a notice. Voice opt-in and budget are checked again immediately before transcription.
+The opt-in must still name the configured transcription model. The bridge supplies the account
+settings and credentials at the call boundary, never in message metadata.
+
 ## 6. Failure and recovery
 
 | Failure                               | Behaviour                                                | User sees                                              |

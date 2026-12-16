@@ -1,6 +1,7 @@
 import type { Readable } from 'node:stream';
 import type { User } from '@koda/contracts/entities/profile';
 import type { MessageEntity } from '@koda/contracts/entities/message';
+import type { BridgeAttachments } from './bridge-ports';
 import type { AudioBlock } from './voice-ports';
 import type { UploadRef } from '@koda/contracts/entities/uploads';
 import type { ModelProfile } from '@koda/contracts/entities/model';
@@ -66,6 +67,7 @@ export interface BlobStreams {
 }
 
 export interface UploadsModule {
+  bridge: BridgeAttachments;
   uploads: ContextService<'uploads'>;
   blobs: ContextService<'blobs'>;
   voice: ContextService<'voice'>;
