@@ -1043,12 +1043,15 @@ block so that even a keyboard answer or a click before the list arrives observes
 Older blocks may omit it. An approval detail arriving after the click may shorten the window
 and trigger an immediate send. It never restarts the timer. The inbox offers Undo only while
 that approval answer is held and restores an unread request on refusal or cancellation of
-the current choice. When the window unloads (`pagehide`, `beforeunload`) the
-held answers are posted in that same task: the command skips the entity queue and has no awaited
-hop before the message leaves (`runCommand` option `immediate`). If the window is destroyed before
-the Core answers, nothing is lost silently: the Core either took the answer, or the request stays
-pending and the open window shows it again. Held answers live in memory only:
-a renderer crash or a Core restart inside the window loses the click and the request is still
+the current choice.
+
+On Electron, main waits for the renderer to finish sending before closing, reloading
+or draining the Core (L01 §5.5). This includes commands already in flight and choices
+made while waiting. A failed send leaves the notice visible in the original window.
+A browser `beforeunload` or `pagehide` is best effort. The handler starts the sends
+synchronously. Known answers skip the entity queue (`runCommand` option `immediate`).
+An inbox item whose options are still unknown may need to read them first.
+Held answers live in memory only. A renderer crash or a Core restart inside the window loses the click and the request is still
 pending when the app returns; sent answers are forgotten once the request shows as resolved. A
 Secure Form (`sfm_`), a form with a secret field and the kill switch are never held: a secret is not
 kept in renderer state, and stopping is a safety control.

@@ -11,6 +11,8 @@ export interface KodaBridge {
    * agents are working. Closing the window alone does not quit on macOS.
    */
   quit(): void;
+  /** A close barrier only. All answers go straight to the Core. */
+  onAnswerFlush?(handler: () => Promise<boolean>): void;
 }
 
 declare global {

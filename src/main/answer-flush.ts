@@ -1,0 +1,121 @@
+import { MessageChannelMain, type BrowserWindow } from 'electron';
+import { ANSWER_FLUSH_CHANNEL, ANSWER_FLUSHED_CHANNEL } from '@koda/contracts/desktop-ipc';
+
+/** Leave most of the 5 s OS shutdown deadline to the Core itself (L01 §5.5). */
+export const ANSWER_TIMEOUT_MS = 1_500;
+
+type Outcome = 'accepted' | 'refused' | 'timeout';
+
+/** A new reply port per attempt binds the acknowledgement to the right window and
+ * attempt. No answer, approval id or caller-provided channel crosses this interface. */
+function request(window: BrowserWindow): Promise<Outcome> {
+  if (window.isDestroyed() || window.webContents.isCrashed() || !window.webContents.getURL()) {
+    return Promise.resolve('accepted');
+  }
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannelMain();
+    const timer = setTimeout(() => finish('timeout'), ANSWER_TIMEOUT_MS);
+    function finish(result: Outcome): void {
+      clearTimeout(timer);
+      port1.removeAllListeners();
+      port1.close();
+      resolve(result);
+    }
+    port1.once('message', ({ data }) => {
+      finish(data === ANSWER_FLUSHED_CHANNEL ? 'accepted' : 'refused');
+    });
+    port1.once('close', () => finish('refused'));
+    port1.start();
+    try {
+      window.webContents.postMessage(ANSWER_FLUSH_CHANNEL, null, [port2]);
+    } catch {
+      port2.close();
+      finish('timeout');
+    }
+  });
+}
+
+/** Only main application windows participate. A supervisor or update dialog has
+ * no answer queue and must never block shutdown. */
+export class AnswerBarrier {
+  private readonly windows = new Set<BrowserWindow>();
+  private readonly requests = new WeakMap<BrowserWindow, Promise<Outcome>>();
+  private warning?: Promise<boolean>;
+
+  constructor(
+    private readonly confirmLoss: () => Promise<boolean>,
+    private readonly quitting: () => boolean,
+  ) {}
+
+  watch(window: BrowserWindow): void {
+    this.windows.add(window);
+    window.once('closed', () => this.windows.delete(window));
+    let closing = false;
+    let released = false;
+
+    window.on('close', (event) => {
+      if (this.quitting() || released) return;
+      event.preventDefault();
+      if (closing) return;
+      closing = true;
+      void this.flush(window).then(async (result) => {
+        const force = result === 'timeout' && (await this.warn());
+        closing = false;
+        if (window.isDestroyed()) return;
+        if (force) return window.destroy();
+        if (result !== 'accepted') return;
+        released = true;
+        window.close();
+        released = false;
+      });
+    });
+
+    // The renderer cancels a reload only while answers are pending. Retry the
+    // navigation after the Core has acknowledged them, leaving refusals visible.
+    let reloading = false;
+    let forceReload = false;
+    window.webContents.on('did-finish-load', () => {
+      forceReload = false;
+    });
+    window.webContents.on('will-prevent-unload', (event) => {
+      if (this.quitting() || forceReload) {
+        event.preventDefault();
+        forceReload = false;
+        return;
+      }
+      if (reloading || closing) return;
+      reloading = true;
+      void this.flush(window).then(async (result) => {
+        forceReload = result === 'timeout' && (await this.warn());
+        reloading = false;
+        if ((result === 'accepted' || forceReload) && !window.isDestroyed()) {
+          window.webContents.reload();
+        }
+      });
+    });
+  }
+
+  async flushAll(osShutdown: boolean): Promise<boolean> {
+    const results = await Promise.all([...this.windows].map((window) => this.flush(window)));
+    if (osShutdown) return true;
+    if (results.includes('refused')) return false;
+    return !results.includes('timeout') || this.warn();
+  }
+
+  private flush(window: BrowserWindow): Promise<Outcome> {
+    const current = this.requests.get(window);
+    if (current) return current;
+    const result = request(window).finally(() => this.requests.delete(window));
+    this.requests.set(window, result);
+    return result;
+  }
+
+  private warn(): Promise<boolean> {
+    this.warning ??= this.confirmLoss()
+      .catch(() => false)
+      .finally(() => {
+        this.warning = undefined;
+      });
+    return this.warning;
+  }
+}

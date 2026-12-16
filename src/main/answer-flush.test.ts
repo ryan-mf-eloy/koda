@@ -1,0 +1,109 @@
+import { EventEmitter } from 'node:events';
+import type { BrowserWindow } from 'electron';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ANSWER_FLUSH_CHANNEL, ANSWER_FLUSHED_CHANNEL } from '@koda/contracts/desktop-ipc';
+import { AnswerBarrier, ANSWER_TIMEOUT_MS } from './answer-flush';
+
+vi.mock('electron', () => ({
+  MessageChannelMain: class {
+    port1 = Object.assign(new EventEmitter(), { start: vi.fn(), close: vi.fn() });
+    port2 = {
+      accept: () => this.port1.emit('message', { data: ANSWER_FLUSHED_CHANNEL }),
+      refuse: () => this.port1.emit('close'),
+    };
+  },
+}));
+
+interface Reply {
+  accept(): void;
+  refuse(): void;
+}
+
+function fixture() {
+  const replies: Reply[] = [];
+  const postMessage = vi.fn((_channel: string, _payload: unknown, [port]: [Reply]) =>
+    replies.push(port),
+  );
+  const contents = Object.assign(new EventEmitter(), {
+    postMessage,
+    isCrashed: () => false,
+    getURL: () => 'app://koda/index.html',
+    reload: vi.fn(),
+  });
+  const window = Object.assign(new EventEmitter(), {
+    webContents: contents,
+    isDestroyed: () => false,
+    close: vi.fn(),
+    destroy: vi.fn(),
+    show: vi.fn(),
+    focus: vi.fn(),
+  });
+  const confirm = vi.fn(async () => false);
+  const barrier = new AnswerBarrier(confirm, () => false);
+  barrier.watch(window as unknown as BrowserWindow);
+  return { window, contents, confirm, barrier, postMessage, replies };
+}
+
+describe('desktop answer flush (L01 §5.5)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('waits for a window-specific acknowledgement and reuses an outstanding request', async () => {
+    const { window, postMessage, replies, barrier } = fixture();
+    const preventDefault = vi.fn();
+    window.emit('close', { preventDefault });
+    const quit = barrier.flushAll(false);
+    expect(preventDefault).toHaveBeenCalledOnce();
+    expect(postMessage).toHaveBeenCalledExactlyOnceWith(ANSWER_FLUSH_CHANNEL, null, [replies[0]]);
+    expect(window.close).not.toHaveBeenCalled();
+    replies[0]?.accept();
+    expect(await quit).toBe(true);
+    expect(window.close).toHaveBeenCalledOnce();
+  });
+
+  it('a refusal keeps the window and its notice visible, a later reload can succeed', async () => {
+    const { contents, replies, confirm } = fixture();
+    contents.emit('will-prevent-unload', { preventDefault: vi.fn() });
+    replies[0]?.refuse();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(contents.reload).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+    contents.emit('will-prevent-unload', { preventDefault: vi.fn() });
+    replies[1]?.accept();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(contents.reload).toHaveBeenCalledOnce();
+  });
+
+  it('never silently exits after a timeout, and a late acknowledgement cannot release a retry', async () => {
+    const { barrier, replies, confirm } = fixture();
+    const first = barrier.flushAll(false);
+    await vi.advanceTimersByTimeAsync(ANSWER_TIMEOUT_MS);
+    expect(await first).toBe(false);
+    expect(confirm).toHaveBeenCalledOnce();
+    const retry = barrier.flushAll(false);
+    replies[0]?.accept();
+    replies[1]?.refuse();
+    expect(await retry).toBe(false);
+    confirm.mockResolvedValueOnce(true);
+    const last = barrier.flushAll(false);
+    await vi.advanceTimersByTimeAsync(ANSWER_TIMEOUT_MS);
+    expect(await last).toBe(true);
+  });
+
+  it('a confirmed close on a silent renderer cannot turn into a reload', async () => {
+    const { window, confirm } = fixture();
+    confirm.mockResolvedValueOnce(true);
+    window.emit('close', { preventDefault: vi.fn() });
+    await vi.advanceTimersByTimeAsync(ANSWER_TIMEOUT_MS);
+    expect(window.destroy).toHaveBeenCalledOnce();
+  });
+
+  it('OS shutdown attempts the flush within the deadline and never opens a dialog', async () => {
+    const { barrier, confirm } = fixture();
+    const shutdown = barrier.flushAll(true);
+    await vi.advanceTimersByTimeAsync(ANSWER_TIMEOUT_MS);
+    expect(await shutdown).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(ANSWER_TIMEOUT_MS).toBeLessThan(5_000);
+  });
+});
