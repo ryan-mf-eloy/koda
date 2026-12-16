@@ -11,7 +11,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import Database from 'better-sqlite3';
 import type { ArchiveManifest } from '@koda/contracts/entities/storage';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
-import type { Db } from '../db';
+import { vectorCorpora, vectorTable, type Db } from '../db';
 import { KodaError, toIso, type Clock, type IdGenerator } from '../kernel';
 import { fsyncDir } from './blob-files';
 import { blobHex, blobPath, type StorageLayout } from './layout';
@@ -41,6 +41,29 @@ export const EXPORT_REMOVED_META_KEYS = [
   'vault.unlockAttempts',
   'import.lastReport',
 ];
+
+function tableCounts(conn: Database.Database): Record<string, number> {
+  const tables = tablesOf(conn);
+  const indexes = new Set<string>();
+  if (tables.includes('embedding_spaces')) {
+    const ids = conn.prepare<[], string>('select id from embedding_spaces').pluck().iterate();
+    for (const id of ids) {
+      for (const corpus of vectorCorpora) indexes.add(vectorTable(corpus, id));
+    }
+  }
+  // Each vector has exactly one rowid entry even when the native module is absent.
+  return Object.fromEntries(
+    tables.map((name) => {
+      const source = indexes.has(name) ? name + '_rowids' : name;
+      const count = conn
+        .prepare<[], number>(`select count(*) from "${source.replaceAll('"', '""')}"`)
+        .pluck()
+        .get();
+      if (count === undefined) throw new KodaError('db.corrupt');
+      return [name, count];
+    }),
+  );
+}
 
 export function tablesOf(conn: Database.Database): string[] {
   return conn
@@ -142,12 +165,7 @@ export async function runExport(
     let counts: Record<string, number>;
     let blobIds: string[];
     try {
-      counts = Object.fromEntries(
-        tablesOf(conn).map((t) => [
-          t,
-          conn.prepare(`select count(*) from "${t}"`).pluck().get() as number,
-        ]),
-      );
+      counts = tableCounts(conn);
       blobIds = conn
         .prepare(
           "select id from blobs b where status='ok' and exists(select 1 from blob_refs r where r.blob_id=b.id)",

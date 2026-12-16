@@ -4,7 +4,9 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { openDb, runMigrations, type Db } from '../db';
 import { MIGRATIONS, migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { tempDir, testKernel } from '../kernel/testing';
-import { createKnownSchemas, schemaHashOf } from './schema-hash';
+import { createTables, table } from '../memory';
+import { createKnownSchemas, schemaHashOf, type SchemaObject } from './schema-hash';
+import { matchesVectors } from './vector-schema';
 
 const kernel = testKernel();
 const schemas = createKnownSchemas(MIGRATIONS, kernel.clock);
@@ -72,6 +74,7 @@ it.each(fixtures)(
         if (typeof head !== 'string' || !schemas.isKnown(head))
           throw new Error('Unknown fixture head');
         expect(schemaHashOf(db.conn)).toBe(schemas.hashAt(head));
+        expect(schemas.matches(db.conn, head)).toBe(true);
         const result = runMigrations(db, { ...options, migrations: MIGRATIONS });
         expect(result.applied).toEqual(schemas.heads().filter((id) => id > head));
         expect(result.head).toBe(schemas.current());
@@ -82,6 +85,68 @@ it.each(fixtures)(
       });
     } finally {
       dir.cleanup();
+    }
+  },
+);
+
+it.each(['legacy', 'current'] as const)(
+  'L02 AC 12: accepts only the exact %s vec0 schema of each declared space',
+  (layout) => {
+    const data = migratedTestDb();
+    const conn = data.db.conn;
+    const id = data.ids.next('ems');
+    const check = () => schemas.matches(conn, schemas.current());
+    try {
+      data.db.write(() => {
+        conn
+          .prepare(
+            `insert into embedding_spaces(id,kind,model,model_revision,dimensions,recall_floor,
+        vector_only_floor,state,created_at) values (?,'local','test','1',384,0,0,'active',1)`,
+          )
+          .run(id);
+        expect(check()).toBe(false);
+        createTables(conn, id, 384, layout);
+        expect(check()).toBe(true);
+        const name = table('knowledge', id);
+        // SQLite protects live shadow tables against ALTER. Inspect the changed
+        // catalogue as supplied by an archive created with a different module.
+        const entries = conn
+          .prepare<[string], SchemaObject>(
+            'select type,name,tbl_name,sql from sqlite_schema where instr(name,?)>0',
+          )
+          .all(id);
+        expect(matchesVectors(conn, entries)).toBe(true);
+        const changed = entries.map((row) =>
+          row.name === name + '_info'
+            ? { ...row, sql: 'CREATE TABLE "' + row.name + '" (key text primary key, value text)' }
+            : row,
+        );
+        expect(matchesVectors(conn, changed)).toBe(false);
+        expect(
+          matchesVectors(
+            conn,
+            entries.filter((row) => row.type !== 'index'),
+          ),
+        ).toBe(false);
+        const invalid = [
+          'update embedding_spaces set dimensions=768',
+          'delete from embedding_spaces',
+          "update embedding_spaces set id='ems_x'",
+          `create trigger vec_memory_rogue after insert on memories begin select 1; end;`,
+          `create table ${name}_extra (v text)`,
+          `create index disguised_vector_index on "${name}_rowids"(chunk_id)`,
+          `drop table "${name}"`,
+        ];
+        for (const sql of invalid) {
+          conn.exec('savepoint altered');
+          conn.exec(sql);
+          expect(check(), sql).toBe(false);
+          conn.exec('rollback to altered; release altered');
+          expect(check(), sql).toBe(true);
+        }
+      });
+    } finally {
+      data.close();
     }
   },
 );

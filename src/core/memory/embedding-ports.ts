@@ -1,13 +1,13 @@
 import type { MemoryKind } from '@koda/contracts/entities/memory';
 import type { ChunkInput, Prepared } from './chunk-cache';
 import type { ContextService } from '@koda/contracts/rpc/context-service';
-import type { WriteTx } from '../db';
+import type { VectorCorpus, WriteTx } from '../db';
 
 export type EmbeddingService = Pick<
   ContextService<'memory'>,
   'embeddingStatus' | 'setEmbeddingModel' | 'acceptModelDownload' | 'resumeEmbedding'
 >;
-export type Corpus = 'memory' | 'knowledge';
+export type Corpus = VectorCorpus;
 export interface Retrieval {
   corpus: Corpus;
   agentId: string;
