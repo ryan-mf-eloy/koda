@@ -1,4 +1,5 @@
 import { modelVisible } from './definition';
+import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { Principal } from '@koda/contracts/principal';
 import type { Db, WriteTx } from '../../db';
 import { isKodaError, KodaError } from '../../kernel';
@@ -24,8 +25,22 @@ export interface IndexEntry {
   timeout: number;
 }
 type Index = Map<string, IndexEntry>;
+
+export interface IndexedTool {
+  name: string;
+  hash: string;
+  risk: readonly ToolClass[];
+  tokenEstimate: number;
+  tool: {
+    description?: string | undefined;
+    inputSchema: Record<string, unknown>;
+    outputSchema?: Record<string, unknown> | undefined;
+  };
+}
+export type ToolIndex = ReadonlyMap<string, { row: IndexedTool; timeout: number }>;
+type Owner = Pick<ServerRow, 'id' | 'integration_id'>;
 interface Plan {
-  entries: Index;
+  entries: ToolIndex;
   additions: string[];
   removed: string[];
   origin: 'integration' | 'mcp';
@@ -55,7 +70,7 @@ export function project(
   if (server.is_default) for (const item of alternatives) include(item);
   return result;
 }
-function plan(conn: Db['conn'], server: ServerRow, entries: Index): Plan {
+function plan(conn: Db['conn'], server: Owner, entries: ToolIndex): Plan {
   const origin = server.integration_id ? 'integration' : 'mcp';
   const ref = server.integration_id ?? server.id;
   const existing = new Set(
@@ -107,8 +122,8 @@ function materialize(tx: WriteTx, plan: Plan, now: number) {
 export async function updateIndex<T>(
   db: Db,
   sign: IndexSigning,
-  server: ServerRow,
-  rows: Index,
+  server: Owner,
+  rows: ToolIndex,
   now: number,
   by: Principal,
   commit: (tx: WriteTx) => T,

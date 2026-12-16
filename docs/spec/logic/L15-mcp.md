@@ -327,6 +327,13 @@ terminate).
 
 ### 4.3 Tool definition
 
+R765. Resolve active definitions from enabled, consented servers and
+recompute their hashes and risk from the stored snapshots. Apply session
+scope, account grants and visibility before offering the result. Discovery
+and indexing open no connection. Rebuild each affected catalogue index
+after account adoption or removal and at startup, validating the snapshot
+again in the signed writer. Preserve explicit user overrides on upsert.
+
 L16 stages tool discovery using the same peer as the identity probe.
 Only the filtered initial definitions permitted at adoption receive
 approval. Save tool reviews, changes and account in one transaction.

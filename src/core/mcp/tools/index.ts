@@ -7,6 +7,7 @@ import { createReviews, type AccountReview, type ReviewDeps } from './review';
 import { createDiscovery, collectTools } from './discovery';
 import { createDispatch, type DispatchDeps } from './dispatch';
 import { createContent, type ContentDeps } from './content';
+import { createInventory } from './inventory';
 import { readServer } from './records';
 
 type FrameCommands = Pick<McpToolService, 'appToolCall' | 'respondElicitation'>;
@@ -90,6 +91,7 @@ export function createMcpTools(deps: McpToolsDeps) {
   return {
     service,
     dialer,
+    ...createInventory(deps),
     ...dispatch,
 
     async prepareAccountTools(

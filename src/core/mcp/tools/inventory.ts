@@ -1,0 +1,98 @@
+import type { ReviewDeps } from './review';
+import { type ToolIndex, type IndexedTool, updateIndex } from './projection';
+import { type Observed, type ServerRow, entries, namespace, readServer } from './records';
+import { modelVisible } from './definition';
+import { stale } from './plan';
+import { canonicalJson, toolDigest } from '../../tools';
+import { KodaError } from '../../kernel';
+
+export interface ApprovedTool {
+  server: ServerRow;
+  row: Observed;
+}
+interface Owner {
+  origin: 'integration' | 'mcp';
+  ref: string;
+}
+interface Selection {
+  name?: string;
+  owner?: Owner;
+  scope?: { agentId: string; projectId?: string };
+}
+function included(server: ServerRow, { owner, scope }: Selection) {
+  if (server.host_id) return false;
+  if (owner?.origin === 'mcp' && (server.id !== owner.ref || server.integration_id)) return false;
+  if (owner?.origin === 'integration' && server.integration_id !== owner.ref) return false;
+  if (!scope || server.scope_kind === 'workspace') return true;
+  if (server.scope_kind === 'agent') return scope.agentId === server.scope_id;
+  return scope.projectId === server.scope_id;
+}
+function candidate(row: Observed, name?: string) {
+  return (
+    (!name || row.name === name) &&
+    row.enabled &&
+    row.state === 'approved' &&
+    row.hash === row.approvedHash &&
+    modelVisible(row.tool)
+  );
+}
+
+export function createInventory(d: ReviewDeps) {
+  function approved(input: Selection = {}): ApprovedTool[] {
+    const servers = d.db.conn.prepare<
+      { id: string | null; integration: string | null; name: string | null },
+      { id: string }
+    >(
+      `SELECT s.id FROM mcp_servers s LEFT JOIN integration_accounts a ON a.id=s.integration_account_id
+    WHERE s.enabled=1 AND s.consented_hash=s.config_hash AND (@id IS NULL OR s.id=@id)
+    AND (@integration IS NULL OR a.integration_id=@integration) AND (@name IS NULL OR EXISTS
+    (SELECT 1 FROM mcp_tools t WHERE t.server_id=s.id AND t.exposed_name=@name))
+    ORDER BY a.is_default DESC,a.connected_at,a.id,s.id`,
+    );
+    const { owner, name } = input;
+    const id = owner?.origin === 'mcp' ? owner.ref : null;
+    const integration = owner?.origin === 'integration' ? owner.ref : null;
+    const result: ApprovedTool[] = [];
+    for (const record of servers.all({ id, integration, name: name ?? null })) {
+      try {
+        const server = readServer(d.db, record.id);
+        if (!included(server, input)) continue;
+        for (const row of entries(d.db, server.id, namespace(server, d.policy))) {
+          if (candidate(row, name)) result.push({ server, row });
+        }
+      } catch (error) {
+        if (!(error instanceof KodaError) || error.code !== 'mcp.hash_stale') throw error;
+        if (owner) throw error;
+      }
+    }
+    return result;
+  }
+  function snapshot(owner: Owner, extra: () => ToolIndex) {
+    const index = new Map<string, { row: IndexedTool; timeout: number }>();
+    for (const { server, row } of approved({ owner })) {
+      if (!index.has(row.name)) index.set(row.name, { row, timeout: server.call_timeout_ms });
+    }
+    for (const [key, item] of extra()) {
+      if (index.has(key)) throw new KodaError('tool.name_conflict');
+      index.set(key, item);
+    }
+    const version = toolDigest(
+      canonicalJson(
+        [...index].map(([name, { row, timeout }]) => [name, row.hash, row.risk, timeout]),
+      ),
+    );
+    return { index, version };
+  }
+  async function reindex(owner: Owner, extra: () => ToolIndex = () => new Map()) {
+    const { index, version } = snapshot(owner, extra);
+    const ref = {
+      id: owner.ref,
+      integration_id: owner.origin === 'integration' ? owner.ref : null,
+    };
+    await updateIndex(d.db, d.signing, ref, index, d.clock.now(), 'system', (tx) => {
+      if (snapshot(owner, extra).version !== version) stale();
+      d.feed.append(tx, [{ topic: 'tools', entityId: null, op: 'invalidate' }]);
+    });
+  }
+  return { approved, reindex };
+}

@@ -2,6 +2,7 @@ import { it, expect, describe, vi, afterEach, beforeEach } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { createEventStore } from '../../db';
 import { createInbox } from '../../inbox';
+import { createInventory } from './inventory';
 import { createReviews } from './review';
 import type { IndexSigning } from './projection';
 import { KodaError } from '../../kernel';
@@ -9,6 +10,7 @@ import { KodaError } from '../../kernel';
 let t: MigratedTestDb;
 let id: string;
 let manager: ReturnType<typeof createReviews>;
+let inventory: ReturnType<typeof createInventory>;
 let mutations: (() => void) | undefined;
 const tool = {
   name: 'find',
@@ -63,13 +65,15 @@ beforeEach(() => {
     .run(id, config, config);
   mutations = undefined;
   const inbox = createInbox({ ...t, bus: { emit: vi.fn() } });
-  manager = createReviews({
+  const deps = {
     ...t,
     events: createEventStore(t),
     inbox,
     signing: verifySigning(),
     policy: () => null,
-  });
+  };
+  manager = createReviews(deps);
+  inventory = createInventory(deps);
 });
 afterEach(() => t.close());
 describe('MCP definition reconciliation', () => {
@@ -230,6 +234,8 @@ it('L16 AC 16: approves only the first covered list and batches later changes, i
     { name: 'find', state: 'approved' },
     { name: 'unmatched', state: 'pending' },
   ]);
+  await inventory.reindex({ origin: 'integration', ref: 'demo' });
+  expect(count('tool_definitions')).toBe(1);
   await manager.switchTool(id, 'find', false, 'local-desktop');
   const next = prepare([replacement, other, { ...tool, name: 'added' }]);
   const refreshed = t.db.write((tx) => next.commit(tx, id, false));

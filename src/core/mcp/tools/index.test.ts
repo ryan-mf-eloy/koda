@@ -81,6 +81,23 @@ it('L15 §4.1 uses the live preview exactly once and denies replacement of an en
     await expect(service.previewTools({ id }, caller)).rejects.toMatchObject({
       code: 'mcp.hash_stale',
     });
+
+    const [current] = tools.approved();
+    expect(current).toMatchObject({
+      server: { id, scope_kind: 'workspace' },
+      row: { tool: { name: 'find' } },
+    });
+    expect(tools.approved({ name: current?.row.name ?? '' })).toHaveLength(1);
+    expect(tools.approved({ name: 'absent' })).toEqual([]);
+    t.db.conn.prepare("UPDATE mcp_servers SET scope_kind='agent',scope_id='agt_one'").run();
+    expect(tools.approved({ scope: { agentId: 'agt_two' } })).toEqual([]);
+    expect(tools.approved({ scope: { agentId: 'agt_one' } })).toHaveLength(1);
+    t.db.conn.prepare('UPDATE mcp_servers SET enabled=0,consented_hash=NULL').run();
+    expect(tools.approved()).toEqual([]);
+    await tools.reindex({ origin: 'mcp', ref: id });
+    expect(t.db.conn.prepare('SELECT * FROM tool_definitions WHERE origin=?').all('mcp')).toEqual(
+      [],
+    );
     expect(acquire).toHaveBeenCalledOnce();
     tools.onInvalidate(id);
     expect(invalidateFrames).toHaveBeenCalledWith(id);
