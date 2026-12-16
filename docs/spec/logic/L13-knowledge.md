@@ -623,6 +623,13 @@ Host runs search through home services while linked (§3.3). For automations ins
 
 ## 8. Performance
 
+Stage at most 32 new text chunks per writer transaction. Yield after a full batch and
+at least every 16 documents, including documents without text. Keep only the initial
+vector reuse candidates in this step. The background queue still checks every missing
+vector. These are scheduling limits, with no change to the document limit, 64-passage
+model batches, 500-row cleanup limit or atomic publication. In the accounted PDF
+measurement, report insertion and commit time separately (R494).
+
 Measure the offline OCR worker on the same generated 150 dpi bilingual page with the
 pinned English and Portuguese data. Include interactive requests and batches of 64 texts
 in both the baseline and the concurrent OCR trial. See the

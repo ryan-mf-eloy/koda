@@ -7,6 +7,7 @@ import { tempDir } from '../kernel/testing';
 import { KnowledgeIdSchema } from '@koda/contracts/entities/knowledge';
 import { knowledgeContract } from '@koda/contracts/rpc/knowledge';
 import { createKnowledge } from './index';
+import { observeWrites } from './workload-inference';
 import { harness, caller } from './test-harness';
 const end: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -79,6 +80,13 @@ it('L13 AC 4, L13 AC 26, L09 AC 74: unchanged folder bytes skip conversion and e
 it('L13 AC 5: incremental sync reuses equal chunks and embeddings in a fifty-section document', async () => {
   const h = setup();
   await h.model();
+  const writes = observeWrites(h.t.db);
+  const write = h.t.db.write.bind(h.t.db);
+  h.t.db.write = (fn) => {
+    const result = write(fn);
+    writes.record(0, 0, 0);
+    return result;
+  };
   const parts = Array.from({ length: 50 }, (_, i) => '# Topic ' + i + '\npostal ' + i);
   h.link.mockImplementation(async ({ url }) => ({
     url,
@@ -88,7 +96,10 @@ it('L13 AC 5: incremental sync reuses equal chunks and embeddings in a fifty-sec
   }));
   const id = await h.linkId();
   await h.drain();
+  h.t.db.write = write;
   expect(h.embed.mock.calls.flatMap(([x]) => x.texts)).toHaveLength(50);
+  expect(writes.stats.maxChunkBatch).toBeGreaterThan(0);
+  expect(writes.stats.maxChunkBatch).toBeLessThanOrEqual(32);
   const ids = () => h.conn.prepare('SELECT id FROM knowledge_chunks ORDER BY id').pluck().all();
   const before = ids();
   h.embed.mockClear();
