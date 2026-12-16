@@ -518,7 +518,7 @@ the configured deployment.
 - `KODA_CIMD_URL` = `https://<project domain>/oauth/client.json`, a constant in `src/contracts`.
   The project domain is a custom domain owned by the project (not a personal account path), set as
   the GitHub Pages domain of a repository under a GitHub **organisation**; the domain name and the
-  organisation are chosen by the maintainers before enabling that client (§11). The file is published from
+  organisation are chosen by the maintainers before enabling that client (§11). Until that decision the URL is unset and no deployable document is present. The test build validates the pair and all three exact callbacks. The file is published from
   `site/oauth/client.json` by a Pages workflow (L29).
 - Change control: branch protection on the default branch with required review, and a CODEOWNERS
   entry for `site/oauth/` naming at least two maintainers. A CI test (L29) parses the file and fails

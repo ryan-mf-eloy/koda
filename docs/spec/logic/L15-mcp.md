@@ -252,7 +252,7 @@ Preflight does not spend a form needed at confirmation or put it in a preview or
 
 Every command bumps the change feed on topic `mcp`. Persisted events (catalogued in L18 §2.6):
 `mcp.server_failed` (crash loop, `{ serverId, code }`, inbox), `mcp.tools_changed`
-(`{ serverId, added, changed, removed }`, inbox), `mcp.auth_required` (`{ serverId?,
+(`{ serverId, added, changed, removed }` with nonnegative counts, inbox), `mcp.auth_required` (`{ serverId?,
 integrationAccountId? }`, inbox and L16), `mcp.runtime_failed` (`{ kind, code }`, inbox; §5.17). Bus-only (not persisted): `mcp.server_added`,
 `mcp.server_started`, `mcp.server_stopped`, `mcp.consent_required`, `mcp.auth_completed`,
 `mcp.runtime_installed`,

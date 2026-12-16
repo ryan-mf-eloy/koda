@@ -348,7 +348,26 @@
   },
   "integrations": {
     "account_expired": "Reconecte a conta para continuar.",
-    "not_connected": "Conecte uma conta para continuar."
+    "not_connected": "Conecte uma conta para continuar.",
+    "account_exists": "Esta conta já está conectada.",
+    "account_mismatch": "Reconecte usando a mesma conta.",
+    "account_not_found": "Conta não encontrada.",
+    "api_credential_invalid": "Não foi possível verificar a credencial da API.",
+    "api_credential_required": "Adicione uma credencial de API para esta conta.",
+    "api_credential_wrong_account": "A credencial da API pertence a outra conta.",
+    "bridge_single_agent": "Escolha um único agente para esta conexão de chat.",
+    "host_grant_not_found": "Autorização do host não encontrada.",
+    "host_grant_unsupported": "Esta conta não pode autorizar um host.",
+    "host_not_allowed": "Esta conta está indisponível no host selecionado.",
+    "limit_reached": "Esta integração atingiu o limite de contas.",
+    "method_unavailable": "Escolha um método de conexão disponível.",
+    "not_found": "Integração não encontrada.",
+    "region_unsupported": "Escolha uma região compatível.",
+    "scope_missing": "Conceda a permissão necessária para continuar.",
+    "sql_multiple_statements": "Envie uma instrução por vez.",
+    "sql_not_read_only": "Apenas consultas de leitura são permitidas.",
+    "sql_unparsable": "Não foi possível validar a consulta.",
+    "whatsapp_template_required": "Escolha um modelo aprovado do WhatsApp para enviar esta mensagem."
   },
   "knowledge": {
     "budget_paused": "Revise a estimativa para retomar a indexação.",
@@ -375,7 +394,9 @@
   },
   "host": {
     "offline": "O host está offline. Reconecte-se para acessar o arquivo.",
-    "home_unreachable": "Não foi possível acessar o computador de origem. Reconecte-se e tente novamente."
+    "home_unreachable": "Não foi possível acessar o computador de origem. Reconecte-se e tente novamente.",
+    "autonomy_not_installed": "Configure a operação autônoma neste host primeiro.",
+    "credential_expired": "Autorize a conta novamente neste host."
   },
   "memory": {
     "busy": "A consolidação de memórias já está em andamento.",
@@ -400,5 +421,47 @@
   "voice": {
     "too_long": "Escolha uma gravação ou mensagem mais curta.",
     "unavailable": "Conecte um modelo de voz compatível para continuar."
+  },
+  "mcp": {
+    "app_disabled": "Os apps MCP estão desativados.",
+    "app_gesture_required": "Use a ação no app para continuar.",
+    "app_not_supported": "Este app MCP não pode ser executado aqui.",
+    "app_tool_foreign": "Este app não pode usar essa ferramenta.",
+    "auth_required": "Entre no servidor MCP para continuar.",
+    "consent_required": "Revise o servidor MCP antes de iniciá-lo.",
+    "elicitation_expired": "Esta solicitação expirou.",
+    "elicitation_sensitive": "A solicitação pedia dados privados e foi recusada.",
+    "hash_stale": "O servidor ou as ferramentas mudaram. Revise os dados novamente.",
+    "host_kind_unsupported": "Este servidor não pode ser executado no host escolhido.",
+    "import_parse_failed": "Não foi possível importar esta configuração de servidor.",
+    "initialize_timeout": "O servidor MCP demorou demais para iniciar.",
+    "install_failed": "Não foi possível instalar o servidor. Consulte o registro.",
+    "internal_call_refused": "Este conector não pode fazer a operação solicitada.",
+    "invalid_config": "Confira a configuração do servidor MCP.",
+    "name_taken": "Já existe um servidor com este nome neste escopo.",
+    "not_found": "Servidor MCP não encontrado.",
+    "not_running": "Inicie o servidor e tente de novo.",
+    "oauth_audience_mismatch": "A autorização se destina a outro serviço.",
+    "oauth_flow_not_found": "Esta tentativa de acesso não está mais disponível.",
+    "oauth_issuer_mismatch": "O servidor de autorização mudou. Inicie o acesso novamente.",
+    "oauth_metadata_invalid": "Não foi possível verificar os dados de autorização.",
+    "oauth_pkce_unsupported": "Este serviço não oferece a proteção necessária para entrar.",
+    "oauth_ports_unavailable": "Libere uma das portas locais 47613, 47614 ou 47615 e tente de novo.",
+    "oauth_resource_mismatch": "O recurso solicitado não corresponde ao servidor.",
+    "oauth_state_mismatch": "A resposta não corresponde a esta tentativa de acesso.",
+    "protocol_version_unsupported": "O servidor MCP usa uma versão incompatível do protocolo.",
+    "registry_unreachable": "O catálogo MCP está indisponível.",
+    "resource_too_large": "O recurso solicitado excede o limite de tamanho.",
+    "runtime_download_failed": "Não foi possível baixar o ambiente de execução.",
+    "runtime_missing": "Instale um ambiente de execução compatível para iniciar este servidor.",
+    "runtime_verify_failed": "O ambiente de execução baixado falhou na verificação.",
+    "sandbox_unavailable": "O isolamento não está disponível para este servidor.",
+    "shell_refused": "Escolha um executável e informe os argumentos em separado.",
+    "shim_refused": "Use o pacote ou executável diretamente.",
+    "spawn_failed": "Não foi possível iniciar o processo MCP.",
+    "tool_changed": "A ferramenta mudou. Revise-a antes de usar novamente.",
+    "tool_timeout": "A ferramenta demorou demais para responder. Confira o resultado antes de repetir a ação.",
+    "transport_unsupported": "Transporte MCP incompatível.",
+    "unpinned": "Escolha uma versão exata do pacote ou o resumo criptográfico da imagem."
   }
 }

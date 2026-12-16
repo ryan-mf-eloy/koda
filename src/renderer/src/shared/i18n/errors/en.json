@@ -348,7 +348,26 @@
   },
   "integrations": {
     "account_expired": "Reconnect the account to continue.",
-    "not_connected": "Connect an account to continue."
+    "not_connected": "Connect an account to continue.",
+    "account_exists": "This account is already connected.",
+    "account_mismatch": "Reconnect using the same account.",
+    "account_not_found": "The account could not be found.",
+    "api_credential_invalid": "The API credential could not be verified.",
+    "api_credential_required": "Add an API credential for this account.",
+    "api_credential_wrong_account": "The API credential belongs to a different account.",
+    "bridge_single_agent": "Choose a single agent for this chat connection.",
+    "host_grant_not_found": "The host authorization was not found.",
+    "host_grant_unsupported": "This account cannot authorize a host.",
+    "host_not_allowed": "This account is unavailable on the selected host.",
+    "limit_reached": "This integration has reached its account limit.",
+    "method_unavailable": "Choose an available connection method.",
+    "not_found": "This integration could not be found.",
+    "region_unsupported": "Choose a supported region.",
+    "scope_missing": "Grant the required permission to continue.",
+    "sql_multiple_statements": "Submit a single statement.",
+    "sql_not_read_only": "Only read-only queries are allowed.",
+    "sql_unparsable": "The query could not be validated.",
+    "whatsapp_template_required": "Choose an approved WhatsApp template to send this message."
   },
   "knowledge": {
     "budget_paused": "Review the estimate to resume indexing.",
@@ -375,7 +394,9 @@
   },
   "host": {
     "offline": "This host is offline. Reconnect to access the file.",
-    "home_unreachable": "Unable to reach the home computer. Try again after reconnecting."
+    "home_unreachable": "Unable to reach the home computer. Try again after reconnecting.",
+    "autonomy_not_installed": "Set up autonomous operation on this host first.",
+    "credential_expired": "Reauthorize the account on this host."
   },
   "memory": {
     "busy": "Memory consolidation is already running.",
@@ -400,5 +421,47 @@
   "voice": {
     "too_long": "Choose a shorter recording or message.",
     "unavailable": "Connect a compatible voice model to continue."
+  },
+  "mcp": {
+    "app_disabled": "MCP Apps are turned off.",
+    "app_gesture_required": "Use the action in the app to continue.",
+    "app_not_supported": "This MCP App cannot run here.",
+    "app_tool_foreign": "This app cannot use that tool.",
+    "auth_required": "Sign in to the MCP server to continue.",
+    "consent_required": "Review the MCP server before starting it.",
+    "elicitation_expired": "This request has expired.",
+    "elicitation_sensitive": "The request asked for private information and was declined.",
+    "hash_stale": "The server or its tools changed. Review them again.",
+    "host_kind_unsupported": "This server cannot run on the selected host.",
+    "import_parse_failed": "This server configuration could not be imported.",
+    "initialize_timeout": "The MCP server took too long to start.",
+    "install_failed": "The server could not be installed. Check its log.",
+    "internal_call_refused": "This connector cannot perform the requested operation.",
+    "invalid_config": "Check the MCP server configuration.",
+    "name_taken": "A server with this name already exists in this scope.",
+    "not_found": "This MCP server was not found.",
+    "not_running": "Start the server and try again.",
+    "oauth_audience_mismatch": "The authorization is for a different service.",
+    "oauth_flow_not_found": "This sign-in attempt is no longer available.",
+    "oauth_issuer_mismatch": "The authorization server changed. Start sign-in again.",
+    "oauth_metadata_invalid": "The authorization details could not be verified.",
+    "oauth_pkce_unsupported": "This service does not support the required sign-in protection.",
+    "oauth_ports_unavailable": "Free one of the local ports 47613, 47614 or 47615 and try again.",
+    "oauth_resource_mismatch": "The requested resource does not match the server.",
+    "oauth_state_mismatch": "The sign-in response did not match this attempt.",
+    "protocol_version_unsupported": "The MCP server uses an unsupported protocol version.",
+    "registry_unreachable": "The MCP registry is unavailable.",
+    "resource_too_large": "The requested resource exceeds the size limit.",
+    "runtime_download_failed": "The runtime download failed.",
+    "runtime_missing": "Install a compatible runtime to start this server.",
+    "runtime_verify_failed": "The downloaded runtime failed verification.",
+    "sandbox_unavailable": "Isolation is unavailable for this server.",
+    "shell_refused": "Choose an executable and enter its arguments separately.",
+    "shim_refused": "Use the package or executable directly.",
+    "spawn_failed": "The MCP process failed to start.",
+    "tool_changed": "The tool changed. Review it before using it again.",
+    "tool_timeout": "The tool took too long to respond. Check the result before retrying.",
+    "transport_unsupported": "This MCP transport is unsupported.",
+    "unpinned": "Choose an exact package version or image digest."
   }
 }
