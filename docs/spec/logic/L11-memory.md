@@ -84,6 +84,10 @@ snapshot on each new search.
 **`vec_memory_<ems>`** — `sqlite-vec` `vec0` table per space: `rowid` = `memories.seq`,
 `embedding float[<dimensions>]`, partition key `agent_key TEXT` (`agent_id` or `'ws'`).
 
+Knowledge and memory retain the same float32 representation and distance measure.
+For the allocation size of new knowledge tables and deterministic cutoff ties,
+see [L13 §5.5](L13-knowledge.md#55-retrieval) (R415).
+
 Projection: the `memory` preview inside the `Agent` view (L10 §5.6).
 
 ## 3. Contract

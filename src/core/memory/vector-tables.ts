@@ -15,10 +15,20 @@ export function partition(corpus: Corpus) {
   return corpus === 'memory' ? 'agent_key' : 'agent_id';
 }
 export const corpora = ['memory', 'knowledge'] as const;
-export function createTables(conn: Connection, id: string, dimensions: number) {
+const KNOWLEDGE_BLOCK_SIZE = 192;
+export function createTables(
+  conn: Connection,
+  id: string,
+  dimensions: number,
+  layout: 'legacy' | 'current' = 'current',
+) {
   for (const corpus of corpora) {
+    // Bound the first per-agent E5 allocation to 288 KiB of vector payload.
+    // Existing indexes retain the block size in their own CREATE statement.
+    const block =
+      corpus === 'knowledge' && layout === 'current' ? ',chunk_size=' + KNOWLEDGE_BLOCK_SIZE : '';
     conn.exec(`CREATE VIRTUAL TABLE ${table(corpus, id)} USING vec0(
-   ${partition(corpus)} text partition key, embedding float[${Dimensions.parse(dimensions)}] distance_metric=cosine)`);
+   ${partition(corpus)} text partition key, embedding float[${Dimensions.parse(dimensions)}] distance_metric=cosine${block})`);
   }
 }
 export function dropTables(conn: Connection, id: string) {

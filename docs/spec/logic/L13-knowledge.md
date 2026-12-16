@@ -434,10 +434,18 @@ filtering, cosine floor, RRF with k = 60) over the agent's chunks in partition `
 space is active. Each result gets a run-local `ref` (`k1`, `k2`, …) stable within the run.
 
 For a search without an item filter, take the nearest 50 vectors in the agent partition
-and check every candidate against the current item owner, item status and document status.
-If fewer than 50 eligible rows survive before the cosine floor, repeat the exact search
-over eligible rows. An explicit item selection always uses the eligible set first. Keep
-the same distance, update time and sequence ordering on both paths (R399).
+and include any ties at the cutoff. Check each candidate against the current item owner,
+item status and document status. If fewer than 50 eligible rows survive before the cosine
+floor, repeat the exact search over eligible rows. An explicit item selection always uses
+the eligible set first (R399).
+
+New knowledge tables allocate blocks of 192 vectors. Each block holds 288 KiB of E5
+float32 data. Existing tables and memory tables keep their original block size. To make
+ties independent of block boundaries, the worker requests two pages of 50 hits plus a sentinel.
+It orders hits by distance, then by most recent update and highest sequence number.
+If the 50th distance also reaches the sentinel, one exact cosine query sorts the eligible
+set with the same criteria. This covers even ties beyond the extension's KNN limit.
+Only the top 50 enter rank fusion. The worker returns scores and IDs (R415).
 
 ### 5.6 Auto-injection
 
@@ -665,6 +673,36 @@ knowledge charges in each writer transaction (R401), the measured values were
 Both met the search, ingestion time and re-sync budgets. Each exceeded 8 ms while
 publishing the first eight cached vectors. The commit occupied 6.44 ms on Darwin and
 14.10 ms on Linux. The next 64 vectors took 1.18 and 1.08 ms including commit.
+
+A trial with 256-vector knowledge blocks and a 257-candidate tie window met the four
+budgets on Darwin. It missed search and write on Linux, where even the separate
+5,000-file initial import had a maximum write of 8.90 ms.
+
+| Platform |   PDF | Max write | First search | Warm p95 | Worker rank p95 | Re-sync |
+| -------- | ----: | --------: | -----------: | -------: | --------------: | ------: |
+| Darwin   |  7897 |      7.08 |       134.28 |    52.98 |           48.09 |     182 |
+| Linux    | 10018 |      8.44 |       143.20 |    80.52 |           74.43 |     435 |
+
+A Linux trial with 128-vector blocks and 129 candidates reduced the maximum PDF write
+to 6.50 ms. Warm p95 remained over budget at 68.82 ms. The PDF took 10,770 ms,
+the first search 144.27 ms, ranking p95 62.35 ms and re-sync 445 ms. One of the
+10,009 initial folder writes reached 53.98 ms.
+
+With 192 vectors per block and two pages of candidates plus a sentinel, the results were
+
+| Platform |   PDF | Max write | First search | Warm p95 | Worker rank p95 | Re-sync |
+| -------- | ----: | --------: | -----------: | -------: | --------------: | ------: |
+| Darwin   |  7875 |      7.56 |       130.47 |    41.04 |           35.65 |     176 |
+| Linux    | 10373 |      6.83 |       126.92 |    55.58 |           49.20 |     401 |
+
+Including the first search, the nearest-rank p95 over all 33 calls was 41.23 ms on
+Darwin and 56.11 ms on Linux. All 103 vectors and their storage charges matched a fresh
+recount. These runs use a single agent with no item selection. The case with more than 4,096
+tied rows tests ordering and visibility separately from the timing fixture.
+
+The initial folder import recorded a maximum write of 4.39 ms on Darwin and
+13.61 ms on Linux. The Linux maximum exceeds 8 ms, so the measurements do not
+establish that bound across all ingestion workloads.
 
 ## 9. UI mapping
 

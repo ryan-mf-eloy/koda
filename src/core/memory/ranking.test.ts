@@ -150,7 +150,7 @@ function knowledge() {
 
 it('checks ownership for only the nearest 50 knowledge candidates when all are visible', () => {
   const { conn, request, add, reference, other } = knowledge();
-  for (let i = 0; i < 130; i++) add(0.7);
+  for (let i = 0; i < 130; i++) add(i < 50 ? 0.85 : 0.7);
   for (let i = 0; i < 60; i++) add(1, other);
   const expected = reference();
   expect(expected).toHaveLength(50);
@@ -202,4 +202,81 @@ it('refills the exact eligible top 50 for deleted, staged, skipped and mispartit
   expect(expected).toHaveLength(50);
   expect(expected.every((hit) => visible.has(hit.seq))).toBe(true);
   expect(rank(conn, request)).toEqual(expected);
+});
+
+it('bounds the first E5 allocation and preserves legacy partitions, bytes and ties on reopen', async () => {
+  const { conn, t, input, other } = fixture();
+  const current = t.ids.next('ems'),
+    legacy = t.ids.next('ems');
+  const name = (id: string) => table('knowledge', id);
+  createTables(conn, current, 384);
+  createTables(conn, legacy, 384, 'legacy');
+  const ddl = conn.prepare("SELECT sql FROM sqlite_schema WHERE type='table' AND name=?").pluck();
+  expect(ddl.get(name(legacy))).not.toContain('chunk_size');
+  expect(ddl.get(table('memory', current))).not.toContain('chunk_size');
+  const { seq, item } = testChunk(t, input.agentId);
+  const foreign = testChunk(t, other);
+  const recent = testChunk(t, input.agentId);
+  conn.prepare('UPDATE knowledge_items SET updated_at=1 WHERE id=?').run(recent.item);
+  const copy =
+    conn.prepare(`INSERT INTO knowledge_chunks(doc_id,item_id,agent_id,ord,heading_path,text,tokens,chunk_hash)
+    SELECT doc_id,item_id,agent_id,?,heading_path,text,tokens,chunk_hash FROM knowledge_chunks WHERE id=?`);
+  const ids = t.db.write(() => [
+    seq,
+    ...Array.from({ length: 4096 }, (_, i) => Number(copy.run(i + 1, seq).lastInsertRowid)),
+  ]);
+  const occupied = () =>
+    (Number(conn.pragma('page_count', { simple: true })) -
+      Number(conn.pragma('freelist_count', { simple: true }))) *
+    Number(conn.pragma('page_size', { simple: true }));
+  const vector = new Float32Array(384);
+  vector[0] = 1;
+  const seed = (id: string) => {
+    const insert = conn.prepare(
+      'INSERT INTO ' + name(id) + '(rowid,agent_id,embedding) VALUES(CAST(? AS INTEGER),?,?)',
+    );
+    const start = occupied();
+    insert.run(seq, input.agentId, vector);
+    const first = occupied() - start;
+    t.db.write(() => {
+      insert.run(foreign.seq, other, vector);
+      insert.run(recent.seq, input.agentId, vector);
+      for (const n of ids.slice(1)) insert.run(n, input.agentId, vector);
+    });
+    return first;
+  };
+  const allocation = seed(current);
+  const prior = seed(legacy);
+  const request = (id: typeof current): RankRequest => ({
+    ...input,
+    limit: 50,
+    query: '',
+    mode: 'search',
+    corpus: 'knowledge',
+    vector: { ...input.vector!, id, embedding: vector },
+  });
+  const expected = rank(conn, request(legacy));
+  expect(expected).toHaveLength(50);
+  expect(expected.map((h) => h.seq)).toEqual([recent.seq, ...ids.slice(-49).reverse()]);
+  expect(expected.some((hit) => hit.seq === foreign.seq)).toBe(false);
+  const reopened = await openRankReader(t.file);
+  cleanups.push(() => reopened.close());
+  expect(reopened.pragma('integrity_check', { simple: true })).toBe('ok');
+  for (const id of [legacy, current]) {
+    expect(rank(reopened, request(id))).toEqual(expected);
+    const bytes = reopened
+      .prepare('SELECT embedding FROM ' + name(id) + ' WHERE rowid=?')
+      .pluck()
+      .get(ids[511]);
+    expect(bytes).toEqual(Buffer.from(vector.buffer));
+  }
+  conn.prepare("UPDATE knowledge_items SET status='deleting' WHERE id=?").run(recent.item);
+  conn.prepare('DELETE FROM knowledge_chunks WHERE id=?').run(ids.at(-1));
+  for (const id of [legacy, current]) {
+    const hits = rank(reopened, request(id));
+    expect(hits.map((h) => h.seq)).toEqual(ids.slice(-51, -1).reverse());
+    expect(rank(reopened, { ...request(id), itemIds: [item] })).toEqual(hits);
+  }
+  expect(prior).toBeGreaterThan(1024 * 1024);
+  expect(allocation).toBeLessThanOrEqual(384 * 1024);
 });
