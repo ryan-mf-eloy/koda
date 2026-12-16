@@ -162,7 +162,7 @@ export interface AgentConversations {
 /** L06 runs (M3). M1: no runs. */
 export interface RunControl {
   activeRuns(agentId: string): number;
-  cancelRuns(agentId: string): MaybePromise<void>;
+  cancelRuns(agentId: string, tx?: WriteTx): void;
 }
 
 /** L09 prepares its own signature and writes inside the duplicate's transaction. */

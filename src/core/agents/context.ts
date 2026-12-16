@@ -98,6 +98,11 @@ export function assertRoomForAgents(ctx: AgentsContext, adding = 1): void {
   if (live + adding > 200 || total + adding > 1_000) throw new KodaError('agent.limit_reached');
 }
 
+/** Held and queued work can start on the very next scheduler pass after a state change. */
+export function assertIdleForArchive(ctx: AgentsContext, id: string): void {
+  if (ctx.runs.activeRuns(id) > 0) throw new KodaError('agent.busy');
+}
+
 /** §5.11: the lead when it names a non-archived agent. */
 export function currentLead(ctx: AgentsContext): string | null {
   const id = ctx.settings.leadAgentId();

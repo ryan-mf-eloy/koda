@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as secrets from './secrets';
 import type { CreationForm } from '@koda/contracts/entities/agent';
@@ -8,6 +8,7 @@ import {
   startFakeProviderServer,
   type FakeProviderServer,
 } from '../../../../test/fake-provider-http';
+import { RUN_FIXTURES } from '../../../../test/fixtures/runs';
 import { tempDir } from '../../kernel/testing';
 import {
   connectFakeOllama,
@@ -459,6 +460,125 @@ describe('L10 §5.3: duplicate with an agent-day budget', () => {
       expect((await client.guardrails.state({})).integrity.reviewPending).toBe(false);
     },
   );
+});
+
+describe('L10 §4.1: lifecycle with real DM runs', () => {
+  async function chat() {
+    const client = await open();
+    if (!t) throw new Error('missing Core');
+    const { core, clock } = t;
+    const model = await connectFakeOllama(client, server.url);
+    const source = form(model);
+    delete source.permissions;
+    const agent = (await client.agents.create({ form: source })).value;
+    const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
+    const byAgent = { id: agent.id };
+    const load = (script: typeof RUN_FIXTURES.writeNeedsApproval | typeof RUN_FIXTURES.textReply) =>
+      client.test.fakeModel.load({ connectionId: model.providerId, script });
+    const send = async () =>
+      (
+        await client.sessions.send({
+          conversationId: dm.id,
+          text: 'Hi',
+          uploadIds: [],
+          delivery: 'queue',
+        })
+      ).value.runId;
+    const run = (id: string) =>
+      core.db.conn.prepare('select status, hold_reason from runs where id = ?').get(id);
+    const calls = async () =>
+      (await client.test.fakeModel.calls({ connectionId: model.providerId })).calls;
+    return { client, core, clock, agent, dm, byAgent, model, load, send, run, calls };
+  }
+
+  it('holds a new DM while paused and dispatches the same run once on resume', async () => {
+    const h = await chat();
+    await h.load(RUN_FIXTURES.textReply);
+    await h.client.agents.pause(h.byAgent);
+    const id = await h.send();
+    h.clock.advance(5_000);
+    expect(h.run(id)).toEqual({ status: 'held', hold_reason: 'agent-paused' });
+    expect(await h.calls()).toHaveLength(0);
+    await h.client.agents.resume(h.byAgent);
+    h.clock.advance(5_000);
+    await expect.poll(() => h.run(id)).toEqual({ status: 'completed', hold_reason: null });
+    expect(await h.calls()).toHaveLength(1);
+  });
+
+  async function awaitingWrite() {
+    const h = await chat();
+    await h.load(RUN_FIXTURES.writeNeedsApproval);
+    const id = await h.send();
+    await expect.poll(() => h.run(id)).toMatchObject({ status: 'waiting_approval' });
+    const [approval] = (await h.client.approvals.list({ state: 'pending' })).items;
+    if (!approval) throw new Error('missing write approval');
+    expect(approval.runId).toBe(id);
+    return { h, id, approval };
+  }
+
+  it('refuses a busy archive, cancels the pending write on request and denies DM sends until unarchive', async () => {
+    const { h, id } = await awaitingWrite();
+    const queued = await h.send();
+    expect(h.run(queued)).toMatchObject({ status: 'queued' });
+    await expect(h.client.agents.archive(h.byAgent)).rejects.toMatchObject({ code: 'agent.busy' });
+    expect(h.run(id)).toMatchObject({ status: 'waiting_approval' });
+    expect((await h.client.approvals.list({ state: 'pending' })).items).toHaveLength(1);
+    await h.client.agents.archive({ ...h.byAgent, cancelRuns: true });
+    expect(h.run(id)).toMatchObject({ status: 'cancelled' });
+    expect(h.run(queued)).toMatchObject({ status: 'cancelled' });
+    expect(h.core.db.conn.prepare('select error_code from runs').pluck().all()).toEqual([
+      null,
+      null,
+    ]);
+    expect((await h.client.approvals.list({ state: 'pending' })).items).toHaveLength(0);
+    await expect(h.send()).rejects.toMatchObject({ code: 'agent.archived' });
+    expect(h.core.db.conn.prepare('select count(*) from runs').pluck().get()).toBe(2);
+    await h.client.agents.unarchive(h.byAgent);
+    await h.load(RUN_FIXTURES.textReply);
+    const next = await h.send();
+    await expect.poll(() => h.run(next)).toMatchObject({ status: 'completed' });
+    expect(existsSync(join(h.agent.storage.outputDir, 'notes.md'))).toBe(false);
+  });
+
+  it('leaves the lead’s approval and run pending if archive is refused', async () => {
+    const { h, id, approval } = await awaitingWrite();
+    await h.client.agents.create({ form: { ...form(h.model), name: 'Other' } });
+    await expect(h.client.agents.archive(h.byAgent)).rejects.toMatchObject({ code: 'agent.busy' });
+    await expect(h.client.agents.archive({ ...h.byAgent, cancelRuns: true })).rejects.toMatchObject(
+      { code: 'agent.is_lead' },
+    );
+    expect(h.run(id)).toMatchObject({ status: 'waiting_approval' });
+    expect((await h.client.approvals.list({ state: 'pending' })).items).toEqual([approval]);
+  });
+
+  it('rolls back cancellation and keeps the pending tool usable if the archive write fails', async () => {
+    const { h, id, approval } = await awaitingWrite();
+    h.core.db.conn.exec(`create temp trigger fail_archive before update of state on agents
+      when new.state = 'archived' begin select raise(abort, 'archive failed'); end`);
+    await expect(h.client.agents.archive({ ...h.byAgent, cancelRuns: true })).rejects.toThrow();
+    expect((await h.client.agents.get(h.byAgent)).state).toBe('active');
+    expect((await h.client.settings.all({})).workspace['workspace.leadAgentId']).toBe(h.agent.id);
+    expect(h.run(id)).toMatchObject({ status: 'waiting_approval' });
+    expect((await h.client.approvals.list({ state: 'pending' })).items).toEqual([approval]);
+    await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+    await expect.poll(() => h.run(id)).toMatchObject({ status: 'completed' });
+    expect(existsSync(join(h.agent.storage.outputDir, 'notes.md'))).toBe(true);
+  });
+
+  it('never dispatches held work when a paused agent is archived', async () => {
+    const h = await chat();
+    await h.load(RUN_FIXTURES.textReply);
+    await h.client.agents.pause(h.byAgent);
+    const id = await h.send();
+    h.clock.advance(5_000);
+    expect(h.run(id)).toEqual({ status: 'held', hold_reason: 'agent-paused' });
+    await expect(h.client.agents.archive(h.byAgent)).rejects.toMatchObject({ code: 'agent.busy' });
+    await h.client.agents.archive({ ...h.byAgent, cancelRuns: true });
+    h.clock.advance(5_000);
+    expect(h.run(id)).toMatchObject({ status: 'cancelled' });
+    expect(await h.calls()).toHaveLength(0);
+    expect((await h.client.agents.unarchive(h.byAgent)).value.state).toBe('paused');
+  });
 });
 
 describe('covered owner deletions', () => {

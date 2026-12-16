@@ -284,7 +284,7 @@ function compose(
     // S's run control (L10 `agents.runs`): active runs and cancelling them on archive or pause.
     runs: {
       activeRuns: (agentId) => engineRunsLate.get().runControl.activeRuns(agentId),
-      cancelRuns: (agentId) => engineRunsLate.get().runControl.cancelRuns(agentId),
+      cancelRuns: (agentId, tx) => engineRunsLate.get().runControl.cancelRuns(agentId, tx),
     },
     covered: agentCovered(k, signing),
     // L10 §5.6 (adv-m3 renderer #1): the views show `agents.live`'s own facts, never invented ones.

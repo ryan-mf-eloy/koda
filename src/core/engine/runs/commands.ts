@@ -105,8 +105,12 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
   };
 
   return {
-    stop(input: { runId: string } | { conversationId: string }, principal: Principal) {
-      return ctx.db.write((tx): Committed<{ ok: true }> => {
+    stop(
+      input: { runId: string } | { conversationId: string },
+      principal: Principal,
+      outer?: WriteTx,
+    ) {
+      return ctx.inTx(outer, (tx): Committed<{ ok: true }> => {
         let runId: string | undefined;
         if ('runId' in input) {
           const row = requireRun(tx, input.runId);

@@ -3,6 +3,7 @@ import type { WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import {
   agentChange,
+  assertIdleForArchive,
   assertRoomForAgents,
   claimLeadIfNone,
   emit,
@@ -62,20 +63,19 @@ export async function archive(
   input: { id: string; cancelRuns?: boolean | undefined },
   call: CallContext,
 ) {
-  const row = requireAgent(ctx, input.id);
-  if (row.state === 'archived') {
-    throw new KodaError('agent.invalid_transition', {
-      params: { from: row.state, transition: 'archive' },
-    });
-  }
-  if (ctx.runs.activeRuns(row.id) > 0) {
-    if (!input.cancelRuns) throw new KodaError('agent.busy');
-    await ctx.runs.cancelRuns(row.id);
-  }
   const changeSeq = ctx.db.write((tx) => {
     const current = requireAgent(ctx, input.id);
-    if (current.state === 'archived') throw new KodaError('agent.invalid_transition');
+    if (current.state === 'archived') {
+      throw new KodaError('agent.invalid_transition', {
+        params: { from: current.state, transition: 'archive' },
+      });
+    }
+    if (!input.cancelRuns) assertIdleForArchive(ctx, current.id);
     releaseLead(ctx, tx, current, call.principal);
+    if (input.cancelRuns) {
+      ctx.runs.cancelRuns(current.id, tx);
+      assertIdleForArchive(ctx, current.id);
+    }
     ctx.store.update(current.id, {
       state: 'archived',
       state_before_archive: current.state === 'paused' ? 'paused' : 'active',
@@ -125,7 +125,7 @@ export async function finishDelete(
 ): Promise<number> {
   const row = ctx.store.getAny(id);
   if (!row || row.state !== 'deleting') return ctx.feed.head();
-  await ctx.runs.cancelRuns(id);
+  ctx.runs.cancelRuns(id);
   await ctx.conversations.deleteDms(id);
   await ctx.skills.deleteForAgent(id);
   const finish = (tx: WriteTx) => {
