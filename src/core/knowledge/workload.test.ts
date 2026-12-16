@@ -145,7 +145,8 @@ it(
       expect(metrics.passages).toBe(chunks.length);
       expect(metrics.maxBatch).toBeLessThanOrEqual(64);
       expect(h.stats()?.maxChunkBatch).toBeGreaterThan(0);
-      expect(h.stats()?.maxChunkBatch).toBeLessThanOrEqual(500);
+      expect(h.stats()?.maxChunkBatch).toBeLessThanOrEqual(32);
+      expect(h.stats()?.appends.reduce((sum, row) => sum + row.count, 0)).toBe(chunks.length);
       const text = chunks.join(' ');
       for (let i = 1; i <= 100; i++)
         expect(text.includes('District' + String(i).padStart(3, '0'))).toBe(true);

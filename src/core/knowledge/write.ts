@@ -7,7 +7,9 @@ import type { Item } from './records';
 import type { Document, Plan } from './plan';
 import type { Task } from './media';
 
-const batch = 500;
+const removalBatch = 500;
+const insertionBatch = 32;
+const documentsPerTurn = 16;
 const hidden = "(substr(external_id,1,1)=char(1) OR skip_reason IS 'staging')";
 const reuseBatch = 8;
 function charge(d: KnowledgeDeps, tx: WriteTx, agentId: string, knowledge: number) {
@@ -22,7 +24,7 @@ export function removeBatch(d: KnowledgeDeps, tx: WriteTx, i: Item, all: boolean
         docs +
         ') LIMIT ?',
     )
-    .all(i.id, batch) as { id: number; bytes: number }[];
+    .all(i.id, removalBatch) as { id: number; bytes: number }[];
   if (rows.length) {
     const ids = rows.map((r) => r.id);
     d.embeddings.remove(tx, 'knowledge', ids);
@@ -31,7 +33,7 @@ export function removeBatch(d: KnowledgeDeps, tx: WriteTx, i: Item, all: boolean
       .run(JSON.stringify(ids));
     charge(d, tx, i.agent_id, -rows.reduce((sum, r) => sum + r.bytes, 0));
   }
-  if (rows.length === batch) return true;
+  if (rows.length === removalBatch) return true;
   tx.conn.prepare('DELETE FROM knowledge_docs WHERE id IN (' + docs + ')').run(i.id);
   return false;
 }
@@ -87,7 +89,7 @@ function append(d: KnowledgeDeps, tx: WriteTx, i: Item, s: Stage, offset: number
   );
   const ids: number[] = [];
   let size = 0;
-  for (const ord of s.inserts.slice(offset, offset + batch)) {
+  for (const ord of s.inserts.slice(offset, offset + insertionBatch)) {
     const c = s.doc.chunks[ord]!;
     size += Buffer.byteLength(c.text);
     ids.push(
@@ -132,19 +134,20 @@ export async function write(task: Task, plan: Plan, done: (tx: WriteTx) => void)
     signal.throwIfAborted();
     const s = d.db.write((tx) => stage(tx, i, doc));
     staged.push(s);
-    for (let offset = 0; offset < s.inserts.length; offset += batch) {
+    for (let offset = 0; offset < s.inserts.length; offset += insertionBatch) {
       signal.throwIfAborted();
-      ids.push(...d.db.write((tx) => append(d, tx, i, s, offset)));
-      if (ids.length % batch === 0 || offset > 0) await yieldTurn();
+      const added = d.db.write((tx) => append(d, tx, i, s, offset));
+      if (ids.length < reuseBatch) ids.push(...added.slice(0, reuseBatch - ids.length));
+      if (added.length === insertionBatch) await yieldTurn();
     }
-    if (staged.length % 50 === 0) await yieldTurn();
+    if (staged.length % documentsPerTurn === 0) await yieldTurn();
   }
   signal.throwIfAborted();
   d.db.write((tx) => {
     publish(tx, plan, staged, i.id);
     done(tx);
     // The embedding queue scans remaining missing rows after commit and on boot.
-    if (ids.length) d.embeddings.changed(tx, 'knowledge', ids.slice(0, reuseBatch));
+    if (ids.length) d.embeddings.changed(tx, 'knowledge', ids);
   });
   await clean(d, i);
 }

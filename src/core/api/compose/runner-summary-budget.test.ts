@@ -2,15 +2,17 @@ import { it, expect } from 'vitest';
 import { searchFixture } from './runner-search-fixture';
 import { compactionAttempts, searchFrames } from '../../../../test/fixtures/anthropic-search';
 
-it('L07 AC 7: the composed estimate preserves a numeric conversation threshold', async () => {
-  const h = await searchFixture();
+it('L07 AC 7: the composed estimate preserves a numeric conversation threshold', async ({
+  signal,
+}) => {
+  const h = await searchFixture(signal);
   await h.client.conversations.update({ id: h.dm.id, autoCompact: 0.5 });
   await h.send();
   expect(h.db.prepare('select auto_compact from context_snapshots').pluck().get()).toBe('0.50');
 });
 
-async function history() {
-  const h = await searchFixture();
+async function history(signal: AbortSignal) {
+  const h = await searchFixture(signal);
   const conversationId = h.dm.id;
   const daily = (limitMicroUsd: number) =>
     h.client.guardrails.setBudget({ scope: 'agent-day', agentId: h.agent.id, limitMicroUsd });
@@ -28,8 +30,10 @@ async function history() {
   return { ...h, conversationId, daily, paid, charges };
 }
 
-it('L07 AC 24: manual summaries over the agent-day limit issue no request and leave history intact', async () => {
-  const h = await history();
+it('L07 AC 24: manual summaries over the agent-day limit issue no request and leave history intact', async ({
+  signal,
+}) => {
+  const h = await history(signal);
   const { value } = await h.client.context.compact({ conversationId: h.conversationId });
   const job = () =>
     h.db.prepare('select status,error_code from compactions where id=?').get(value.compactionId);
@@ -42,8 +46,10 @@ it('L07 AC 24: manual summaries over the agent-day limit issue no request and le
   ).toBe(0);
 });
 
-it('L28 S14: the daily cap holds automatic compaction before any call and resumes the same run', async () => {
-  const h = await history();
+it('L28 S14: the daily cap holds automatic compaction before any call and resumes the same run', async ({
+  signal,
+}) => {
+  const h = await history(signal);
   const {
     value: { runId },
   } = await h.client.sessions.send({
@@ -73,8 +79,10 @@ it('L28 S14: the daily cap holds automatic compaction before any call and resume
   expect(h.charges()).toEqual([{ run_id: runId, root_run_id: runId, status: 'ok' }]);
 });
 
-it('L09 §5.13: a summary over the run limit asks for an extension without starting the network request', async () => {
-  const h = await history();
+it('L09 §5.13: a summary over the run limit asks for an extension without starting the network request', async ({
+  signal,
+}) => {
+  const h = await history(signal);
   await h.daily(2_000_000);
   await h.client.guardrails.setBudget({ scope: 'run', agentId: h.agent.id, limitMicroUsd: 10_000 });
   const {

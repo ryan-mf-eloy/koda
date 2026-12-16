@@ -1,3 +1,4 @@
+import { terminalRun } from './testing-run';
 import { randomUUID } from 'node:crypto';
 import { expect, onTestFinished } from 'vitest';
 import {
@@ -23,7 +24,11 @@ export interface RequestBody {
   tools?: { name: string }[];
   messages?: unknown[];
 }
-export async function searchFixture(supported = true, route?: Parameters<typeof searchServer>[2]) {
+export async function searchFixture(
+  signal: AbortSignal,
+  supported = true,
+  route?: Parameters<typeof searchServer>[2],
+) {
   const server = await searchServer(fallback, supported, route);
   const home = tempDir('search-home-');
   const t = openTestCore({}, undefined, {
@@ -82,8 +87,7 @@ export async function searchFixture(supported = true, route?: Parameters<typeof 
       })
     ).value;
     t.clock.advance(0);
-    const status = () => db.prepare('select status from runs where id=?').pluck().get(runId);
-    await expect.poll(status).toBe('completed');
+    expect(await terminalRun(t.core, runId, signal)).toBe('completed');
     const body = server.requests
       .slice(before)
       .filter((r) => r.path === '/v1/messages')

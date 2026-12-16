@@ -794,6 +794,9 @@ and new model).
 
 ### 5.9 Fallback model
 
+The composed fallback proof waits for a committed terminal run before inspecting requests and
+model-specific receipts. A run still working at an intermediate poll is not a fallback verdict (R524).
+
 **Triggers** (after retries in §5.10 are exhausted, or immediately where marked):
 
 | Failure                                                         | Fallback?                              |

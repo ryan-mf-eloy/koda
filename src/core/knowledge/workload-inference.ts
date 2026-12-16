@@ -143,9 +143,12 @@ export function observeWrites(t: Db) {
     `SELECT (SELECT count(*) FROM knowledge_chunks) chunks,(SELECT count(*) FROM embedding_cache) cache,(SELECT count(*) FROM ${table('knowledge', id)}) vectors`,
   );
   let last = { chunks: 0, cache: 0, vectors: 0 };
-  const batches: { count: number; ms: number; prepareMs: number; commitMs: number }[] = [];
+  type TimedBatch = { count: number; ms: number; prepareMs: number; commitMs: number };
+  const batches: TimedBatch[] = [];
+  const appends: TimedBatch[] = [];
   const stats = {
     batches,
+    appends,
     maxChunkBatch: 0,
     maxAppendMs: 0,
     maxCacheMs: 0,
@@ -157,8 +160,10 @@ export function observeWrites(t: Db) {
     stats.maxChunkBatch = Math.max(stats.maxChunkBatch, now.chunks - last.chunks);
     if (now.vectors > last.vectors)
       batches.push({ count: now.vectors - last.vectors, ms, prepareMs, commitMs });
-    if (now.chunks > last.chunks) stats.maxAppendMs = Math.max(stats.maxAppendMs, ms);
-    else if (now.cache > last.cache) stats.maxCacheMs = Math.max(stats.maxCacheMs, ms);
+    if (now.chunks > last.chunks) {
+      appends.push({ count: now.chunks - last.chunks, ms, prepareMs, commitMs });
+      stats.maxAppendMs = Math.max(stats.maxAppendMs, ms);
+    } else if (now.cache > last.cache) stats.maxCacheMs = Math.max(stats.maxCacheMs, ms);
     else if (now.vectors > last.vectors) stats.maxVectorMs = Math.max(stats.maxVectorMs, ms);
     else stats.maxOtherMs = Math.max(stats.maxOtherMs, ms);
     last = now;

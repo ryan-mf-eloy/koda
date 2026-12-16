@@ -6,8 +6,10 @@ import { searchFixture as open, fallback, type RequestBody } from './runner-sear
 
 const { id, site } = searchFrames;
 
-it('L08 §5.10: one admitted provider search reaches audit, provenance, ledger and same-model replay once', async () => {
-  const { db, send } = await open();
+it('L08 §5.10: one admitted provider search reaches audit, provenance, ledger and same-model replay once', async ({
+  signal,
+}) => {
+  const { db, send } = await open(signal);
   const { runId, body } = await send(true);
   expect(body.tools?.find((t) => t.name === 'web_search')).toMatchObject({
     type: 'web_search_20250305',
@@ -70,8 +72,8 @@ it('L08 §5.10: one admitted provider search reaches audit, provenance, ledger a
       .get(),
   ).toBe(1);
 });
-it('L04 §5.9: a fallback cannot inherit another model’s search evidence', async () => {
-  const { send, useFallback, db } = await open();
+it('L04 §5.9: a fallback cannot inherit another model’s search evidence', async ({ signal }) => {
+  const { send, useFallback, db } = await open(signal);
   await send(true);
   await useFallback();
   const { body } = await send();
@@ -84,8 +86,10 @@ it('L04 §5.9: a fallback cannot inherit another model’s search evidence', asy
   expect(history).not.toContain(id);
   expect(db.prepare('select count(*) from tool_calls').pluck().get()).toBe(1);
 });
-it('L07 AC 27: compaction after switching models keeps native search receipts out of every summary attempt', async () => {
-  const h = await open();
+it('L07 AC 27: compaction after switching models keeps native search receipts out of every summary attempt', async ({
+  signal,
+}) => {
+  const h = await open(signal);
   await h.send(true);
   await h.send(false, ' pear'.repeat(4000));
   await h.client.providers.setModelEnabled({ modelId: h.fallbackModelId, enabled: true });
@@ -119,10 +123,10 @@ it('L07 AC 27: compaction after switching models keeps native search receipts ou
   ).toMatchObject({ status: 'applied', tainted: 1 });
 });
 
-it.each(['ask', 'disabled'])(
+it.for(['ask', 'disabled'])(
   'L09 §5.2: %s withholds native search at the HTTP boundary',
-  async (mode) => {
-    const { client, agent, send, db } = await open(mode !== 'disabled');
+  async (mode, { signal }) => {
+    const { client, agent, send, db } = await open(signal, mode !== 'disabled');
     if (mode === 'ask')
       await client.guardrails.createRule({
         rule: {
@@ -139,9 +143,11 @@ it.each(['ask', 'disabled'])(
   },
 );
 
-it('L07 AC 25: actual cache prefixes supply at least 70% of each later input and match the ledger', async () => {
+it('L07 AC 25: actual cache prefixes supply at least 70% of each later input and match the ledger', async ({
+  signal,
+}) => {
   const { calls, route } = prefixCache(o200kCount);
-  const { db, send } = await open(true, route);
+  const { db, send } = await open(signal, true, route);
   const { runId } = await send();
   expect(calls).toHaveLength(3);
   expect(calls[0]?.read).toBe(0);
