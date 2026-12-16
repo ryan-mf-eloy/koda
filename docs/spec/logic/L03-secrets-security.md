@@ -791,7 +791,10 @@ the expected origin for the build: `app://koda` when packaged, the dev-server or
   record, even on a cache hit. A late reply cannot restore an older record. The Core retains
   at most 128 SHA-256 digests in memory. For 30 seconds after a denial the lookup returns only
   the blocked hostname. Otherwise it returns null. This lookup never sends a network request,
-  writes to disk or adds a grant.
+  writes to disk or adds a grant. The renderer derives the original host from the source URL.
+  On a redirect it displays the denied hop and asks before granting that whole host. The dialog
+  explains that the site may see the connection's IP address. Both actions retry the original
+  URL. A one-time token never becomes a host-wide grant.
 - **Agent-rendered blocks** (core#14): blocks an agent produces with `render_block` (L08 §5.11),
   and any card or link block from a tool, resolve remote resources (link previews, `og:image`,
   favicons, images) at tool time only for hosts in `media_allowlist`; for any other host the Core
