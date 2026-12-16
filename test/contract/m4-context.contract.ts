@@ -86,16 +86,21 @@ for (const leg of LEGS) {
       await expect(
         client.context.summary({ compactionId: 'cmp_' + SEED_RUN }),
       ).rejects.toMatchObject({ code: 'context.no_summary' });
+      const wordsPerSide = 1800;
       await script(
-        ...Array.from({ length: 3 }, () => ({
+        ...Array.from({ length: 3 }, (_, index) => ({
           stream: [{ text: 'Recorded.' }],
-          usage: { input: 2000, output: 2 },
+          usage: { input: 2 * wordsPerSide * (index + 1), output: 2 },
         })),
       );
       const q = 'orchardneedle';
       for (let i = 0; i < 3; i++)
         await send(
-          'Turn ' + i + ' apple'.repeat(1000) + (i === 1 ? ' 𝄞 ' + q : '') + ' pear'.repeat(1000),
+          'Turn ' +
+            i +
+            ' apple'.repeat(wordsPerSide) +
+            (i === 1 ? ' 𝄞 ' + q : '') +
+            ' pear'.repeat(wordsPerSide),
         );
       const hits = (await client.search.query({ q, scope: 'messages' })).groups.flatMap(
         (g) => g.items,
@@ -107,6 +112,7 @@ for (const leg of LEGS) {
       expect(hit?.snippetRanges?.map(([a, b]) => excerpt?.slice(a, b))).toContain(q);
       expect(await client.context.inspect(key)).not.toHaveLength(0);
       expect((await client.context.usage(key)).limitTokens).toBe(limit);
+      expect(await compacted()).toHaveLength(0);
       const before = await history();
       const {
         value: { compactionId },
