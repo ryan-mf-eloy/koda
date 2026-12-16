@@ -27,7 +27,7 @@ export function createGroupKiller(deps: {
 }): GroupKiller {
   const { clock, procInfo, platform } = deps;
 
-  function signal(pgid: number, sig: GroupSignal): void {
+  function signalGroup(pgid: number, sig: GroupSignal): void {
     if (platform === 'win32') {
       // Both signals end the tree on Windows: there is no graceful group signal to send.
       execFile('taskkill', ['/PID', String(pgid), '/T', '/F'], { windowsHide: true }, () => {});
@@ -40,19 +40,40 @@ export function createGroupKiller(deps: {
     }
   }
 
+  function signalChildren(pids: readonly number[], sig: GroupSignal) {
+    for (const pid of pids) {
+      try {
+        process.kill(pid, sig);
+      } catch {
+        // The child may have exited after the identity check.
+      }
+    }
+  }
+
+  function signal(pgid: number, sig: GroupSignal) {
+    const children = procInfo.detachedChildren?.(pgid);
+    if (children) signalChildren(children(), sig);
+    signalGroup(pgid, sig);
+  }
+
   function stop(pgid: number, graceMs: number): Promise<{ escalated: boolean }> {
     return new Promise((resolve) => {
       const start = clock.now();
       let escalated = false;
-      signal(pgid, 'SIGTERM');
+      const children = procInfo.detachedChildren?.(pgid) ?? (() => []);
+      signalChildren(children(), 'SIGTERM');
+      signalGroup(pgid, 'SIGTERM');
       const tick = () => {
-        if (!procInfo.groupAlive(pgid)) {
+        const groupAlive = procInfo.groupAlive(pgid);
+        const survivors = children();
+        if (!groupAlive && survivors.length === 0) {
           resolve({ escalated });
           return;
         }
         if (!escalated && clock.now() - start >= graceMs) {
           escalated = true;
-          signal(pgid, 'SIGKILL');
+          signalChildren(survivors, 'SIGKILL');
+          if (groupAlive) signalGroup(pgid, 'SIGKILL');
         }
         clock.setTimer(POLL_MS, tick);
       };

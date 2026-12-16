@@ -13,6 +13,7 @@ import type { ProcInfo } from './ports';
  */
 export function createProcInfo(platform: NodeJS.Platform = process.platform): ProcInfo {
   return {
+    ...(platform === 'linux' ? { detachedChildren: linuxDetachedChildren } : {}),
     startTime(pid) {
       if (platform === 'linux') return linuxStartTime(pid);
       if (platform === 'darwin') return darwinStartTime(pid);
@@ -65,25 +66,77 @@ export function parseLinuxStateAndGroup(stat: string): { state: string; pgrp: nu
   return state && Number.isSafeInteger(pgrp) ? { state, pgrp } : null;
 }
 
-function linuxGroupHasLiveMember(pgid: number): boolean {
-  let entries: string[];
+interface LinuxProcess {
+  pid: number;
+  parent: number;
+  pgrp: number;
+  start: number;
+}
+
+function linuxProcess(pid: number): LinuxProcess | null {
   try {
-    entries = readdirSync('/proc');
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const group = parseLinuxStateAndGroup(stat);
+    const start = parseLinuxStat(stat);
+    if (!group || start === null || group.state === 'Z' || group.state === 'X') return null;
+    const parent = Number(stat.slice(stat.lastIndexOf(')') + 2).split(/\s+/)[1]);
+    return { pid, parent, start, pgrp: group.pgrp };
+  } catch {
+    return null;
+  }
+}
+
+function linuxProcesses() {
+  const entries = readdirSync('/proc').filter((name) => /^\d+$/.test(name));
+  return entries.map((name) => linuxProcess(Number(name))).filter((info) => info !== null);
+}
+
+function linuxGroupHasLiveMember(pgid: number): boolean {
+  try {
+    return linuxProcesses().some((info) => info.pgrp === pgid);
   } catch {
     return true;
   }
-  for (const entry of entries) {
-    if (!/^\d+$/.test(entry)) continue;
-    try {
-      const parsed = parseLinuxStateAndGroup(readFileSync(`/proc/${entry}/stat`, 'utf8'));
-      if (parsed && parsed.pgrp === pgid && parsed.state !== 'Z' && parsed.state !== 'X') {
-        return true;
-      }
-    } catch {
-      // The process ended while the directory was being read.
+}
+
+/** A separate session no longer receives kill(-pgid). Parent links disappear at the first TERM. */
+function linuxDetachedChildren(pgid: number): () => readonly number[] {
+  let rows: ReturnType<typeof linuxProcesses>;
+  try {
+    rows = linuxProcesses();
+  } catch {
+    return () => [];
+  }
+  return trackLinuxChildren(pgid, rows, linuxProcess);
+}
+
+export function trackLinuxChildren(
+  pgid: number,
+  rows: readonly LinuxProcess[],
+  current: (pid: number) => LinuxProcess | null,
+): () => readonly number[] {
+  const children = new Map<number, LinuxProcess[]>();
+  const members = new Set<number>();
+  for (const row of rows) {
+    if (row.pgrp === pgid) members.add(row.pid);
+    const siblings = children.get(row.parent) ?? [];
+    siblings.push(row);
+    children.set(row.parent, siblings);
+  }
+  // A member may create a session between the snapshot and escalation.
+  const owned = rows.filter((row) => row.pgrp === pgid && row.pid !== pgid && row.pid > 1);
+  for (const parent of members) {
+    for (const child of children.get(parent) ?? []) {
+      if (members.has(child.pid) || child.pid <= 1) continue;
+      members.add(child.pid);
+      owned.push(child);
     }
   }
-  return false;
+  return () =>
+    owned.flatMap(({ pid, start }) => {
+      const row = current(pid);
+      return row && row.start === start && row.pgrp !== pgid ? [pid] : [];
+    });
 }
 
 function linuxStartTime(pid: number): number | null {
