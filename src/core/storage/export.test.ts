@@ -381,6 +381,9 @@ describe('import of a crafted archive (L02 §5.10, L03 §5.13; review M1 #3, #4)
            insert into secrets (id, kind, label, key_id, nonce, ciphertext, created_at, updated_at)
              values ('sec_evil', 'api-key', 'k', 'vk_garbage', x'01', x'02', 1, 1);
            insert into kernel_meta (key, value, updated_at) values ('vault.unlockAttempts', '{}', 1);
+           insert into kernel_meta (key, value, updated_at)
+             values ('guardrail.anchor', '{"clear":{"reset":"foreign"}}', 1),
+                    ('import.lastReport', '{"source":"foreign"}', 1);
            insert into jobs (id, kind, payload, status, portable, run_at, created_at, updated_at)
              values ('job_evil', 'storage.export', '${payload}', 'queued', 1, 0, 1, 1);`,
         );
@@ -415,6 +418,14 @@ describe('import of a crafted archive (L02 §5.10, L03 §5.13; review M1 #3, #4)
     expect(count("select count(*) from vault_keys where id = 'vk_garbage'")).toBe(0);
     expect(count("select count(*) from jobs where id = 'job_evil'")).toBe(0);
     expect(count("select count(*) from kernel_meta where key = 'vault.unlockAttempts'")).toBe(0);
+    const reset = count(
+      "select json_extract(value, '$.clear.reset') from kernel_meta where key = 'guardrail.anchor'",
+    );
+    expect(reset).not.toBe('foreign');
+    expect(reset).toBe(
+      count("select json_extract(value, '$') from kernel_meta where key = 'data.epoch'"),
+    );
+    expect(report?.source).toBe('import');
     conn.close();
     expect(report?.disabled).toEqual(
       expect.arrayContaining([

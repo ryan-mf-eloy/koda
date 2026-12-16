@@ -977,8 +977,11 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   export step above empties (a crafted archive can carry `vault_keys`, `secrets`,
   `idempotency_keys`, `device_settings`, `vault.unlockAttempts`, …), and deletes **every** `jobs`
   row (M1 has no portable job kind; the first one brings an allow-list of kinds whose payloads are
-  re-validated). Each table is touched only where it exists. Each cleared trusted folder
-  (`kind = 'trusted_folder'`, key `storage.import.trust_cleared`), media host (`media_host`,
+  re-validated). The import removes these `kernel_meta` keys and the legacy seal marker before
+  the owners run their sanitizers. This preserves the new anchor written by step 6. An older
+  database without the covered tables carries neither the archive's anchor nor its seal marker
+  into the boot migration (R104). Each table is touched only where it exists. Each cleared
+  trusted folder (`kind = 'trusted_folder'`, key `storage.import.trust_cleared`), media host (`media_host`,
   `storage.import.media_removed`), job (`job`, `storage.import.job_removed`) and each emptied
   table that held rows (`table`, `storage.import.table_emptied`) is a row of the report (at most
   10 000; `storage.imported.disabledCount` carries the full count). Independently, a
