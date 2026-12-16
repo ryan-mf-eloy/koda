@@ -11,5 +11,14 @@ export { KILL_GRACE_MS } from './local/process';
 export { MAX_WHOLE_READ_BYTES, sha256Hex } from './local/fs-ops';
 export { allListeners, listeningSockets } from './local/listening';
 export { fingerprintOf } from './fingerprint';
-export { realpathDeep } from './local/verified';
+export {
+  realpathDeep,
+  openVerified,
+  withDir,
+  recheckDir,
+  scopeRace,
+  type Verified,
+  type FsEnv,
+} from './local/verified';
+export { checkVersion } from './local/review';
 export { parseGitignore, type IgnoreMatcher } from './local/gitignore';

@@ -244,6 +244,13 @@ L02 §4.1. This module only adds and removes refs as in §2.
 
 ### 5.1 Blob store
 
+Use the same verified handles as the local workspace for attachments and artifacts. An
+external read must pass the current machine denylist and instruction quarantine. Open a
+regular single-link file without following symlinks or waiting for a pipe. A directory handle
+is valid only for its callback. Recheck the directory identity at the commit point. Private
+storage has separate scopes for immutable blob reads, upload staging, preview and frame
+caches, and artifact trash. None of them grants general access to the data directory (R324).
+
 - **Write and GC** are L02 §5.6: streamed hash, dedupe by path, refs in the owner's transaction,
   24 h grace after the last ref (except version blobs released by pruning, §5.6 step 5), weekly
   orphan sweep.
