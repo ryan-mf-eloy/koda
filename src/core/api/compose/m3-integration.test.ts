@@ -331,6 +331,41 @@ function signed(table: string, id: string): boolean {
   );
 }
 
+it('L10 AC 24: the Limits budget command updates the agent-day row and never the agent', async () => {
+  const client = await open();
+  const model = await connectFakeOllama(client, server.url);
+  const { id, rev } = (await client.agents.create({ form: form(model) })).value;
+  if (!t) throw new Error('missing Core');
+  const { conn } = t.core.db;
+  const agent = conn.prepare('select * from agents where id = ?');
+  const before = agent.get(id);
+  const budgets = conn.prepare('select id, scope, limit_micro_usd from budgets where agent_id = ?');
+
+  // Neither a top-level field nor a nested limit may smuggle a budget into an edit.
+  for (const patch of [
+    { name: 'Other', budget: 12 },
+    { limits: { taskLimit: 4, dailyBudget: 12 } },
+  ]) {
+    await expect(client.agents.update({ id, rev, patch })).rejects.toMatchObject({
+      code: 'rpc.invalid_input',
+    });
+  }
+  expect(budgets.all(id)).toEqual([]);
+  const set = (limitMicroUsd: number) =>
+    client.guardrails.setBudget({ scope: 'agent-day', agentId: id, limitMicroUsd });
+  const budget = (await set(12_000_000)).value;
+  expect(budget).toMatchObject({ scope: 'agent-day', agentId: id, limitMicroUsd: 12_000_000 });
+  expect((await set(9_000_000)).value.id).toBe(budget.id);
+  expect(budgets.all(id)).toEqual([
+    { id: budget.id, scope: 'agent-day', limit_micro_usd: 9_000_000 },
+  ]);
+  expect(signed('budgets', budget.id)).toBe(true);
+  expect(agent.get(id)).toEqual(before);
+  expect(await client.guardrails.budgets({ agentId: id })).toContainEqual(
+    expect.objectContaining({ id: budget.id, limitMicroUsd: 9_000_000 }),
+  );
+});
+
 describe('covered owner deletions', () => {
   it.each([false, true])(
     'L10 AC 30: revokes an agent and removes signed versions of its cascade (locked = %s)',
