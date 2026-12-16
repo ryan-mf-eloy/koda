@@ -1,7 +1,5 @@
-import { AccountIdSchema } from '@koda/contracts/entities/integrations';
+import { rowSchema } from './row';
 import * as z from 'zod';
-import { McpServerIdSchema } from '@koda/contracts/entities/mcp';
-import { Sha256Schema } from '@koda/contracts/entities/uploads';
 import {
   publishEvent,
   type Db,
@@ -11,7 +9,7 @@ import {
 } from '../../db';
 import { KodaError, type Clock } from '../../kernel';
 
-import { configSchema } from './fields';
+import { checkConfig, configSchema } from './fields';
 import { invalid } from './review';
 export { serverDetails, serverView } from './views';
 
@@ -26,48 +24,8 @@ export interface Locks {
   drop(tx: WriteTx, id: string, ownerId: string): void;
   retain(tx: WriteTx, id: string, ownerId: string): void;
 }
-import { origin, pins, serverRecord, type Server } from './identity';
+import { pins, serverRecord, type Server } from './identity';
 export { serverRecord, type Server, type Pins } from './identity';
-const rowSchema = z.object({
-  id: McpServerIdSchema,
-  name: z.string(),
-  scope_kind: z.string(),
-  scope_id: z.string().nullable(),
-  transport: z.string(),
-  origin,
-  integration_account_id: AccountIdSchema.nullable(),
-  host_id: z.string().nullable(),
-  launch_kind: z.string().nullable(),
-  package_name: z.string().nullable(),
-  package_version: z.string().nullable(),
-  package_integrity: z.string().nullable(),
-  lock_hash: z.string().nullable(),
-  lock_blob_id: z.string().nullable(),
-  command: z.string().nullable(),
-  cwd: z.string().nullable(),
-  args_json: z.string(),
-  env_json: z.string(),
-  headers_json: z.string(),
-  url: z.string().nullable(),
-  url_ref: z.string().nullable(),
-  url_missing: z.number().optional(),
-  auth_kind: z.string(),
-  sandbox: z.number(),
-  sandbox_hosts_json: z.string(),
-  app_origins_json: z.string(),
-  oauth_allowed_origins_json: z.string(),
-  enabled: z.number(),
-  config_hash: Sha256Schema,
-  consented_hash: Sha256Schema.nullable(),
-  auto_accept_tool_changes: z.number(),
-  run_install_scripts: z.number(),
-  call_timeout_ms: z.number(),
-  idle_stop_ms: z.number(),
-  concurrency: z.number(),
-  registry_ref: z.string().nullable(),
-  import_source: z.string().nullable(),
-  file_hashes_json: z.string(),
-});
 function readConfig(r: z.infer<typeof rowSchema>) {
   const kind = r.launch_kind;
   const pkg = { kind, name: r.package_name, version: r.package_version ?? undefined };
@@ -110,6 +68,7 @@ export function readServer(d: Pick<Store, 'db'>, id: string) {
   try {
     const r = rowSchema.parse(raw);
     const config = readConfig(r);
+    checkConfig(config);
     const p = pins.parse({
       files: JSON.parse(r.file_hashes_json),
       integrity: r.package_integrity ?? undefined,
@@ -137,10 +96,19 @@ export function readServer(d: Pick<Store, 'db'>, id: string) {
     return invalid();
   }
 }
-function columns(s: Server) {
-  const { id, pins: p, config: c } = s;
+function launchColumns(c: Server['config']) {
   const l = c.launch;
   const pkg = l && l.kind !== 'binary' ? l : null;
+  return {
+    launch_kind: l?.kind ?? null,
+    command:
+      l?.kind === 'binary' ? l.command : pkg && pkg.kind !== 'oci' ? (pkg.bin ?? null) : null,
+    package_name: pkg?.name ?? null,
+    package_version: pkg?.version ?? null,
+  };
+}
+function columns(s: Server) {
+  const { id, pins: p, config: c } = s;
   return {
     id,
     name: c.name,
@@ -149,11 +117,7 @@ function columns(s: Server) {
     scope_kind: c.scope.kind,
     scope_id: c.scope.kind === 'workspace' ? null : c.scope.id,
     host_id: c.hostId ?? null,
-    launch_kind: l?.kind ?? null,
-    command:
-      l?.kind === 'binary' ? l.command : pkg && pkg.kind !== 'oci' ? (pkg.bin ?? null) : null,
-    package_name: pkg?.name ?? null,
-    package_version: pkg?.version ?? null,
+    ...launchColumns(c),
     package_integrity: p.integrity ?? null,
     lock_hash: p.lockHash ?? null,
     lock_blob_id: p.lockId ?? null,
@@ -179,6 +143,40 @@ function columns(s: Server) {
     config_hash: s.hash,
   };
 }
+function persist(tx: WriteTx, data: Record<string, unknown>, prior: boolean) {
+  const keys = Object.keys(data);
+  const sql = prior
+    ? 'UPDATE mcp_servers SET ' + keys.map((k) => k + '=@' + k).join(',') + ' WHERE id=@id'
+    : 'INSERT INTO mcp_servers (' +
+      keys.join(',') +
+      ') VALUES (' +
+      keys.map((k) => '@' + k).join(',') +
+      ')';
+  try {
+    tx.conn.prepare(sql).run(data);
+  } catch (e) {
+    if (e instanceof Error && e.message.includes('UNIQUE')) throw new KodaError('mcp.name_taken');
+    return invalid();
+  }
+}
+function writeData(
+  s: Server,
+  prior: Server | undefined,
+  same: boolean,
+  confirm: boolean,
+  now: number,
+) {
+  return {
+    ...columns(s),
+    ...(s.config.urlMissing || prior?.config.urlMissing
+      ? { url_missing: +s.config.urlMissing }
+      : {}),
+    updated_at: now,
+    enabled: +Boolean((same || confirm) && prior?.enabled),
+    consented_hash: confirm ? s.hash : same ? (prior?.accepted ?? null) : null,
+    ...(prior ? {} : { created_at: now }),
+  };
+}
 export function saveServer(
   d: Store & { locks?: Locks },
   s: Server,
@@ -191,30 +189,7 @@ export function saveServer(
     if (!prior && Number(tx.conn.prepare('SELECT count(*) FROM mcp_servers').pluck().get()) >= 100)
       invalid();
     const now = d.clock.now();
-    const data = {
-      ...columns(s),
-      ...(s.config.urlMissing || prior?.config.urlMissing
-        ? { url_missing: +s.config.urlMissing }
-        : {}),
-      updated_at: now,
-      enabled: +Boolean((same || confirm) && prior?.enabled),
-      consented_hash: confirm ? s.hash : same ? (prior?.accepted ?? null) : null,
-      ...(prior ? {} : { created_at: now }),
-    };
-    const keys = Object.keys(data);
-    const sql = prior
-      ? 'UPDATE mcp_servers SET ' + keys.map((k) => k + '=@' + k).join(',') + ' WHERE id=@id'
-      : 'INSERT INTO mcp_servers (' +
-        keys.join(',') +
-        ') VALUES (' +
-        keys.map((k) => '@' + k).join(',') +
-        ')';
-    try {
-      tx.conn.prepare(sql).run(data);
-    } catch (e) {
-      if (e instanceof Error && e.message.includes('UNIQUE')) throw new KodaError('mcp.name_taken');
-      return invalid();
-    }
+    persist(tx, writeData(s, prior, same, confirm, now), Boolean(prior));
     s.claim(tx, s.id);
     if (prior?.pins.lockId && prior.pins.lockId !== s.pins.lockId)
       d.locks?.drop(tx, prior.pins.lockId, s.id);

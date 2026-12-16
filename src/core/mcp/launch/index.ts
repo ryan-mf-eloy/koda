@@ -1,4 +1,4 @@
-import { rm } from 'node:fs/promises';
+import { createInstallations, discard } from './installation';
 import {
   McpServerIdSchema,
   McpDraftSchema,
@@ -38,7 +38,7 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
     pin: (kind) => managedRuntimePin(kind, deps.target),
     stopRuntime: (kind): Promise<string[]> => life.stopRuntime(kind),
   });
-  const d = { ...deps, runtime };
+  const d = { ...deps, runtime, installations: createInstallations() };
   const life = createLifecycle(d);
   const row = (id: string) => readServer(d, id);
   const view = (id: string) => serverView(d, row(id), life.state(id));
@@ -48,8 +48,14 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
     if (current.accountId) throw new KodaError('rpc.forbidden');
     return current;
   }
-  async function discard(p?: Preview) {
-    if (p) await rm(p.path, { recursive: true, force: true });
+  async function persist(prepared: Awaited<ReturnType<typeof prepare>>, current?: Server) {
+    const { row, preview } = prepared;
+    saveServer(d, row, current);
+    if (preview && !row.config.runInstallScripts) {
+      await d.installations.remember(row.id, preview).catch(() => {});
+      prepared.preview = undefined;
+    } else if (current) await d.installations.drop(row.id);
+    return result(row.id);
   }
   async function create(
     draft: McpServerDraft,
@@ -59,8 +65,7 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
   ) {
     const prepared = await prepare(d, draft, abort, { values, ...(source ? { source } : {}) });
     try {
-      saveServer(d, prepared.row);
-      return result(prepared.row.id);
+      return await persist(prepared);
     } finally {
       await discard(prepared.preview);
     }
@@ -107,16 +112,16 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
           prior: current,
         });
         try {
-          await invalidate(id);
-          if (
-            current.config.authKind === 'oauth' &&
-            (current.config.url !== prepared.row.config.url ||
-              current.config.urlRef !== prepared.row.config.urlRef ||
-              prepared.row.config.authKind !== 'oauth')
-          )
-            await d.authorization.revoke({ serverId: id });
-          saveServer(d, prepared.row, current);
-          return result(id);
+          return await life.mutate(id, async () => {
+            if (
+              current.config.authKind === 'oauth' &&
+              (current.config.url !== prepared.row.config.url ||
+                current.config.urlRef !== prepared.row.config.urlRef ||
+                prepared.row.config.authKind !== 'oauth')
+            )
+              await d.authorization.revoke({ serverId: id });
+            return persist(prepared, current);
+          });
         } finally {
           await discard(prepared.preview);
         }
@@ -124,15 +129,17 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
     removeServer: ({ id }) =>
       lock.run(id, async () => {
         const current = managed(id);
-        await invalidate(id);
-        await d.authorization.revoke({ serverId: id });
-        const changeSeq = db.write((tx) => {
-          tx.conn.prepare('DELETE FROM mcp_servers WHERE id=?').run(id);
-          d.secrets.deleteOwned(tx, 'mcp', id, 'local-desktop');
-          if (current.pins.lockId) d.locks.drop(tx, current.pins.lockId, id);
-          return feed.append(tx, [{ topic: 'mcp', entityId: id, op: 'delete' }]);
+        return life.mutate(id, async () => {
+          await d.authorization.revoke({ serverId: id });
+          await d.installations.drop(id);
+          const changeSeq = db.write((tx) => {
+            tx.conn.prepare('DELETE FROM mcp_servers WHERE id=?').run(id);
+            d.secrets.deleteOwned(tx, 'mcp', id, 'local-desktop');
+            if (current.pins.lockId) d.locks.drop(tx, current.pins.lockId, id);
+            return feed.append(tx, [{ topic: 'mcp', entityId: id, op: 'delete' }]);
+          });
+          return { value: { ok: true as const }, changeSeq };
         });
-        return { value: { ok: true as const }, changeSeq };
       }),
     consent: ({ id, configHash }) =>
       lock.run(id, () => {
@@ -169,7 +176,7 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
             changeSeq: feed.head(),
           };
         if (confirmedHash && p.row.hash !== confirmedHash) throw new KodaError('mcp.hash_stale');
-        const details = await life.draft(p.row, preview);
+        const details = await life.draft(p.row, signal(caller.signal), preview);
         return {
           value: { ok: true as const, latencyMs: d.clock.now() - before, ...details },
           changeSeq: feed.head(),
@@ -218,9 +225,10 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
           current.source,
         );
         updated.origin = current.origin;
-        await invalidate(id);
-        saveServer(d, updated, current, true);
-        return updated.hash;
+        return life.mutate(id, async () => {
+          saveServer(d, updated, current, true);
+          return updated.hash;
+        });
       }),
     acquire: life.acquire,
     invalidate,
@@ -230,6 +238,7 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
       imports.clear();
       await life.close();
       await runtime.close();
+      await d.installations.close();
     },
   };
   return launcher;

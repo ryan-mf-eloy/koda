@@ -2,7 +2,7 @@ import { KodaError, type CancelTimer } from '../../kernel';
 import type { McpPeer, McpServerPolicy } from '../ports';
 import { readServer, type Server } from './records';
 import type { Deps, Preview } from './prepare';
-import type { ServerLogs } from './logs';
+import { createLogs, type ServerLogs } from './logs';
 import { launchPolicy, openEndpoint } from './endpoint';
 type Reason = 'preview' | 'use';
 type Opened = Awaited<ReturnType<typeof openEndpoint>>;
@@ -48,4 +48,55 @@ export async function openSession(
   } finally {
     timeout();
   }
+}
+
+export async function end(s: Session) {
+  s.idle?.();
+  s.ping?.();
+  try {
+    await s.peer.close().catch(() => {});
+  } finally {
+    await s.open.close();
+  }
+}
+export function createDrafts(d: Deps) {
+  const pending = new Map<AbortController, Promise<unknown>>();
+  async function run(row: Server, controller: AbortController, preview?: Preview) {
+    const logs = createLogs(d, row.id);
+    try {
+      const s = await openSession(d, row, logs, controller, 'preview', preview, true);
+      const timeout = d.clock.setTimer(15000, () => controller.abort());
+      try {
+        return {
+          protocolVersion: s.peer.protocolVersion,
+          tools: await d.listDraftTools(s.peer, controller.signal),
+        };
+      } finally {
+        timeout();
+        await end(s);
+      }
+    } finally {
+      logs.close();
+    }
+  }
+  return {
+    async start(row: Server, signal: AbortSignal, preview?: Preview) {
+      if (signal.aborted) throw new KodaError('rpc.cancelled');
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      signal.addEventListener('abort', abort, { once: true });
+      const result = run(row, controller, preview);
+      pending.set(controller, result);
+      try {
+        return await result;
+      } finally {
+        pending.delete(controller);
+        signal.removeEventListener('abort', abort);
+      }
+    },
+    async stopAll() {
+      for (const c of pending.keys()) c.abort();
+      await Promise.allSettled(pending.values());
+    },
+  };
 }

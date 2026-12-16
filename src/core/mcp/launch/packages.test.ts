@@ -125,3 +125,19 @@ it.skipIf(process.platform === 'win32')(
     expect(send).toHaveBeenCalledTimes(1);
   },
 );
+
+it('L15 AC 1 invalidates a cached installation when a transitive file changes', async ({
+  onTestFinished,
+}) => {
+  const h = launchTestDb();
+  onTestFinished(h.close);
+  const { fingerprint } = await import('./installation');
+  const path = join(h.home, 'installed');
+  const { mkdir } = await import('node:fs/promises');
+  await mkdir(join(path, 'dependency'), { recursive: true });
+  const leaf = join(path, 'dependency', 'run.js');
+  await writeFile(leaf, 'before');
+  const hash = await fingerprint(path);
+  await writeFile(leaf, 'after');
+  expect(await fingerprint(path)).not.toEqual(hash);
+});

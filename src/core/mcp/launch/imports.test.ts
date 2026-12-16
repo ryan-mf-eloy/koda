@@ -98,7 +98,14 @@ it('L15 AC 20 serves exactly the cached page and age when registry is offline', 
               name: 'demo',
               version: '1.2.3',
               description: 'demo entry',
-              packages: [{ registryType: 'npm', identifier: 'demo', transport: { type: 'stdio' } }],
+              packages: [
+                {
+                  registryType: 'npm',
+                  identifier: 'demo',
+                  transport: { type: 'stdio' },
+                  environmentVariables: [],
+                },
+              ],
             },
           },
         ],
@@ -115,4 +122,38 @@ it('L15 AC 20 serves exactly the cached page and age when registry is offline', 
     ageMs: 86400001,
   });
   expect(send).toHaveBeenCalledTimes(2);
+});
+
+it('L15 AC 19 and L15 AC 37 do not expose an encoded query key in a candidate', async ({
+  onTestFinished,
+}) => {
+  const h = await harness();
+  onTestFinished(h.cleanup);
+  await writeFile(
+    join(h.home, '.claude.json'),
+    JSON.stringify({ mcpServers: { private: { url: 'https://example.test/?%61pi-key=CANARY' } } }),
+  );
+  const scan = await h.m.scanImports({}, desktop);
+  expect(scan[0]?.flags).toContain('has-secrets');
+  expect(JSON.stringify(scan)).not.toContain('CANARY');
+});
+
+it('L15 AC 19 checks duplicate identity independently of the candidate name', async ({
+  onTestFinished,
+}) => {
+  const h = await harness();
+  onTestFinished(h.cleanup);
+  await h.setup();
+  await writeFile(
+    join(h.home, '.claude.json'),
+    JSON.stringify({
+      mcpServers: {
+        renamed: { command: h.draft.launch.command, args: h.draft.args },
+        demo: { command: h.draft.launch.command, args: ['--help'] },
+      },
+    }),
+  );
+  const scan = await h.m.scanImports({}, desktop);
+  expect(scan.find((c) => c.name === 'renamed')?.flags).toContain('duplicate');
+  expect(scan.find((c) => c.name === 'demo')?.flags).not.toContain('duplicate');
 });

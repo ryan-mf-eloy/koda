@@ -8,7 +8,8 @@ import type { McpAuthorization, McpDialer, McpLauncher, McpPeer, McpServerPolicy
 import type { RuntimeTarget } from '../runtime-pins';
 import type { CommandDeps } from './commands';
 import type { Credentials } from './fields';
-import type { Store, Locks, Pins, Server } from './records';
+import type { masked } from './views';
+import type { Store, Locks, Pins } from './records';
 
 export interface LaunchManager extends McpLauncher {
   oauthServer(
@@ -22,7 +23,7 @@ export interface HostLaunch {
     signal: AbortSignal,
   ): Promise<{ launch: NonNullable<McpServerDraft['launch']>; pins: Pins }>;
   start(
-    server: Server,
+    server: { id: string; config: ReturnType<typeof masked>; pins: Pins },
     values: { args: string[]; env: Record<string, string> },
     signal: AbortSignal,
   ): Promise<SpawnedProcess>;

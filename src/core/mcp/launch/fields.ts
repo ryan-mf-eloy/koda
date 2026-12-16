@@ -43,29 +43,26 @@ export interface ImportedValues {
   drop?: boolean;
   secretArgs?: number[];
 }
-export function endpointUrl(value: string) {
-  const url = URL.parse(value);
-  if (
-    !url ||
-    url.hash ||
-    !(
-      url.protocol === 'https:' ||
-      (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
-    )
-  )
-    invalid();
-  return url;
-}
-export function sensitive(value: string, redactor: SecretRedactor) {
-  return (
-    redactor.containsSecret(value) ||
-    /\/\/[^/?#\s]+@|(?:^|[?&-])(?:api[-_]?key|token|secret|password|key)=/i.test(value)
-  );
-}
+import { endpointUrl, privateArg, privateUrl } from './privacy';
+export { endpointUrl } from './privacy';
 function validateNames(names: string[]) {
   if (new Set(names.map((n) => n.toUpperCase())).size !== names.length) invalid();
 }
-function check(c: Config) {
+function checkTransport(c: Config) {
+  if (c.transport === 'stdio') {
+    if (!c.launch || c.url || c.headers.length || c.authKind !== 'none') invalid();
+  } else if (
+    !c.url ||
+    c.launch ||
+    c.args.length ||
+    c.env.length ||
+    c.hostId ||
+    c.sandbox ||
+    (c.authKind === 'headers') !== Boolean(c.headers.length)
+  )
+    invalid();
+}
+export function checkConfig(c: Config) {
   validateNames(c.env.map((e) => e.key));
   validateNames(c.headers.map((h) => h.name));
   if (
@@ -81,18 +78,7 @@ function check(c: Config) {
     )
   )
     invalid();
-  if (c.transport === 'stdio') {
-    if (!c.launch || c.url || c.headers.length || c.authKind !== 'none') invalid();
-  } else if (
-    !c.url ||
-    c.launch ||
-    c.args.length ||
-    c.env.length ||
-    c.hostId ||
-    c.sandbox ||
-    (c.authKind === 'headers') !== Boolean(c.headers.length)
-  )
-    invalid();
+  checkTransport(c);
   if (c.appOrigins.some((origin) => endpointUrl(origin).origin !== origin)) invalid();
   if (c.sandboxHosts.some((name) => !/^[a-zA-Z0-9.-]+$/.test(name))) invalid();
 }
@@ -111,6 +97,55 @@ async function createForm(d: Credentials, value: string) {
   await d.forms.submitForm({ requestId, value }, 'local-desktop');
   return requestId;
 }
+type Stage = (form?: string, value?: string) => Promise<Config['urlRef']>;
+async function prepareArgs(
+  d: Credentials,
+  input: McpServerDraft,
+  stage: Stage,
+  values: ImportedValues,
+  prior?: Config,
+) {
+  const args: Config['args'] = [];
+  for (const [i, arg] of (input.args ?? []).entries()) {
+    const old = prior?.args[i];
+    if (typeof arg !== 'string')
+      args.push({
+        ref: arg.secretFormId
+          ? await stage(arg.secretFormId)
+          : typeof old === 'object'
+            ? old.ref
+            : null,
+      });
+    else if (values.secretArgs?.includes(i) || privateArg(input.args ?? [], i, d.redactor))
+      args.push({ ref: await stage(undefined, arg) });
+    else args.push(arg);
+  }
+  return args;
+}
+async function prepareUrl(
+  d: Credentials,
+  input: McpServerDraft,
+  urlFormId: string | undefined,
+  stage: Stage,
+  prior?: Config,
+) {
+  let urlRef = await stage(urlFormId);
+  let url = urlRef ? d.secrets.resolve(urlRef) : input.url;
+  let urlMissing = false;
+  if (url) {
+    const parsed = endpointUrl(url);
+    if (urlRef || privateUrl(parsed, d.redactor)) {
+      urlRef ??= await stage(undefined, url);
+      url = parsed.origin;
+      urlMissing = !urlRef;
+    } else url = parsed.href;
+  } else if (prior?.url) {
+    url = prior.url;
+    urlMissing = prior.urlMissing;
+    urlRef = prior.urlRef;
+  }
+  return { url, urlRef, urlMissing };
+}
 export async function prepareFields(
   d: Credentials,
   draft: McpServerDraft,
@@ -127,25 +162,7 @@ export async function prepareFields(
     return refs[0] ?? invalid();
   }
   const { urlFormId, ...input } = draft;
-  const args: Config['args'] = [];
-  for (const [i, arg] of (input.args ?? []).entries()) {
-    const old = prior?.args[i];
-    if (typeof arg !== 'string')
-      args.push({
-        ref: arg.secretFormId
-          ? await stage(arg.secretFormId)
-          : typeof old === 'object'
-            ? old.ref
-            : null,
-      });
-    else if (
-      values.secretArgs?.includes(i) ||
-      sensitive(arg, d.redactor) ||
-      /^--(?:api[-_]?key|password|token|secret)$/i.test(String(input.args?.[i - 1]))
-    )
-      args.push({ ref: await stage(undefined, arg) });
-    else args.push(arg);
-  }
+  const args = await prepareArgs(d, input, stage, values, prior);
   const env = await Promise.all(
     (input.env ?? []).map(async ({ key, secretFormId }) => ({
       key,
@@ -164,28 +181,7 @@ export async function prepareFields(
         null,
     })),
   );
-  let urlRef = await stage(urlFormId);
-  let url = urlRef ? d.secrets.resolve(urlRef) : input.url;
-  let urlMissing = false;
-  if (url) {
-    const parsed = endpointUrl(url);
-    if (
-      urlRef ||
-      parsed.username ||
-      parsed.password ||
-      sensitive(url, d.redactor) ||
-      sensitive(parsed.pathname, d.redactor) ||
-      [...parsed.searchParams.values()].some((v) => sensitive(v, d.redactor))
-    ) {
-      urlRef ??= await stage(undefined, url);
-      url = parsed.origin;
-      urlMissing = !urlRef;
-    } else url = parsed.href;
-  } else if (prior?.url) {
-    url = prior.url;
-    urlMissing = prior.urlMissing;
-    urlRef = prior.urlRef;
-  }
+  const { url, urlRef, urlMissing } = await prepareUrl(d, input, urlFormId, stage, prior);
   const config = configSchema.parse({
     ...input,
     args,
@@ -196,7 +192,7 @@ export async function prepareFields(
     urlMissing,
     authKind: input.authKind ?? (headers.length ? 'headers' : 'none'),
   });
-  check(config);
+  checkConfig(config);
   return {
     config,
     claim(tx, id) {

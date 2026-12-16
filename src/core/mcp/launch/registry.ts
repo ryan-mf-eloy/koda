@@ -7,12 +7,14 @@ import type { ConnectionTransport } from '../../provider-net';
 const item = McpRegistryEntrySchema.extend({
   packages: z
     .array(
-      McpRegistryEntrySchema.shape.packages.element.extend({
-        transport: z.union([z.string(), z.object({ type: z.string() }).transform((v) => v.type)]),
-      }),
+      McpRegistryEntrySchema.shape.packages.element
+        .extend({
+          transport: z.union([z.string(), z.object({ type: z.string() }).transform((v) => v.type)]),
+        })
+        .strip(),
     )
     .default([]),
-  remotes: McpRegistryEntrySchema.shape.remotes.default([]),
+  remotes: z.array(McpRegistryEntrySchema.shape.remotes.element.strip()).default([]),
 }).strip();
 const response = z.object({
   servers: z.array(z.object({ server: item })).max(30),

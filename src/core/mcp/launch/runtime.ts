@@ -67,6 +67,20 @@ export function createRuntimeManager(d: RuntimeDeps) {
       feed.append(tx, [{ topic: 'mcp', entityId: null, op: 'invalidate' }]);
     });
   }
+  async function activate(pin: ManagedRuntimePin, temp: string, stage: string, dest: string) {
+    if (counts.has(dest)) throw new KodaError('mcp.install_failed');
+    const old = join(temp, 'previous');
+    if (existsSync(dest)) await rename(dest, old);
+    try {
+      await rename(stage, dest);
+      publish(pin, dest);
+    } catch (e) {
+      if (existsSync(dest)) await erase(dest);
+      if (existsSync(old)) await rename(old, dest);
+      throw e;
+    }
+    retired.delete(dest);
+  }
   async function provision(pin: ManagedRuntimePin, progress: Progress) {
     const { kind, version } = pin;
     const dest = folder(kind, version);
@@ -88,18 +102,7 @@ export function createRuntimeManager(d: RuntimeDeps) {
     const stage = join(temp, 'stage');
     try {
       await stageRuntime(d, pin, temp, stage, signal, progress);
-      if (counts.has(dest)) throw new KodaError('mcp.install_failed');
-      const old = join(temp, 'previous');
-      if (existsSync(dest)) await rename(dest, old);
-      try {
-        await rename(stage, dest);
-        publish(pin, dest);
-      } catch (e) {
-        if (existsSync(dest)) await erase(dest);
-        if (existsSync(old)) await rename(old, dest);
-        throw e;
-      }
-      retired.delete(dest);
+      await activate(pin, temp, stage, dest);
       if (prior && prior.version !== version) {
         const path = folder(kind, prior.version);
         retired.add(path);

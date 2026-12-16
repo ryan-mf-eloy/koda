@@ -4,12 +4,12 @@ import type { McpLauncher } from '../ports';
 import { readServer, type Server } from './records';
 import type { State } from './views';
 import type { Kind } from './commands';
-import type { Deps, Preview } from './prepare';
+import type { Deps } from './prepare';
 import { createLogs } from './logs';
 import { launchPolicy } from './endpoint';
 
 type Reason = 'preview' | 'use';
-import { openSession, type Session } from './session';
+import { createDrafts, end, openSession, type Session } from './session';
 interface Entry {
   controller: AbortController;
   state: State;
@@ -48,13 +48,15 @@ export function createLifecycle(d: Deps) {
       d.feed.append(tx, [{ topic: 'mcp', entityId: row.id, op: 'invalidate' }]);
     });
   }
-  async function end(s: Session) {
-    s.idle?.();
-    s.ping?.();
+  const drafts = createDrafts(d);
+  const blocked = new Set<string>();
+  async function mutate<T>(id: string, work: () => T | Promise<T>) {
+    blocked.add(id);
     try {
-      await s.peer.close().catch(() => {});
+      await stop(id);
+      return await work();
     } finally {
-      await s.open.close();
+      blocked.delete(id);
     }
   }
   async function stop(id: string) {
@@ -143,11 +145,8 @@ export function createLifecycle(d: Deps) {
   function entry(failures: number[] = []): Entry {
     return { controller: new AbortController(), state: { status: 'starting' }, failures };
   }
-  async function acquire(id: string, reason: Reason, signal?: AbortSignal) {
-    if (closed || signal?.aborted) throw new KodaError('rpc.cancelled');
-    const row = readServer(d, id);
-    if (row.hash !== row.accepted) throw new KodaError('mcp.consent_required');
-    if (!row.enabled && reason === 'use') throw new KodaError('mcp.not_running');
+  function attempt(row: Server, reason: Reason) {
+    const id = row.id;
     let e = entries.get(id);
     if (e?.controller.signal.aborted && e.state.status !== 'error')
       throw new KodaError('mcp.not_running');
@@ -177,6 +176,15 @@ export function createLifecycle(d: Deps) {
           delete fresh.pending;
         });
     }
+    return e;
+  }
+  async function acquire(id: string, reason: Reason, signal?: AbortSignal) {
+    if (closed || signal?.aborted) throw new KodaError('rpc.cancelled');
+    const row = readServer(d, id);
+    if (row.hash !== row.accepted) throw new KodaError('mcp.consent_required');
+    if (!row.enabled && reason === 'use') throw new KodaError('mcp.not_running');
+    if (blocked.has(id)) throw new KodaError('mcp.not_running');
+    const e = attempt(row, reason);
     const s = e.ready ?? (await e.pending);
     if (!s || entries.get(id) !== e || s.row.hash !== row.hash)
       throw new KodaError('mcp.not_running');
@@ -187,7 +195,7 @@ export function createLifecycle(d: Deps) {
       if (!released) {
         released = true;
         s.active--;
-        if (e?.ready === s && !e.controller.signal.aborted) idle(s);
+        if (e.ready === s && !e.controller.signal.aborted) idle(s);
       }
     };
     if (signal?.aborted) {
@@ -202,7 +210,7 @@ export function createLifecycle(d: Deps) {
     return ids;
   }
   const stopAll = async () => {
-    await Promise.all([...entries.keys()].map(stop));
+    await Promise.all([drafts.stopAll(), ...[...entries.keys()].map(stop)]);
   };
   const logStream: McpLauncher['logs'] = ({ serverId, after }, caller) => {
     readServer(d, serverId);
@@ -215,22 +223,8 @@ export function createLifecycle(d: Deps) {
     stopRuntime,
     logs: logStream,
     state: (id: string) => entries.get(id)?.state,
-    async draft(row: Server, preview?: Preview) {
-      const e = entry();
-      const s = await openSession(d, row, logs(row.id), e.controller, 'preview', preview, true);
-      const timeout = d.clock.setTimer(15000, () => e.controller.abort());
-      try {
-        return {
-          protocolVersion: s.peer.protocolVersion,
-          tools: await d.listDraftTools(s.peer, e.controller.signal),
-        };
-      } finally {
-        timeout();
-        await end(s);
-        streams.get(row.id)?.close();
-        streams.delete(row.id);
-      }
-    },
+    mutate,
+    draft: drafts.start,
     async close() {
       closed = true;
       await stopAll();

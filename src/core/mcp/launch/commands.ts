@@ -91,6 +91,10 @@ export function npmCli(node: string) {
 export function runtimeVersion(text: string) {
   return /^(?:v|uv )?(\d+\.\d+\.\d+)(?:\s.*)?$/.exec(text)?.[1];
 }
+function minimumVersion(kind: Kind, version: string) {
+  const [major = 0, minor = 0] = version.split('.').map(Number);
+  return kind === 'uv' ? major > 0 || minor >= 4 : major >= 20;
+}
 export async function systemRuntime(deps: CommandDeps, kind: Kind, signal: AbortSignal) {
   const command = await executable(kind, deps.env.PATH ?? '');
   if (!command || /\.(bat|cmd)$/i.test(command)) return;
@@ -107,11 +111,10 @@ export async function systemRuntime(deps: CommandDeps, kind: Kind, signal: Abort
       ).then(runtimeVersion);
     const version = await check(['--version']);
     if (!version) return;
-    const [major = 0, minor = 0] = version.split('.').map(Number);
-    if (kind === 'uv' && major === 0 && minor < 4) return;
+    if (!minimumVersion(kind, version)) return;
     if (
       kind === 'node' &&
-      (major < 20 || Number((await check([npmCli(command), '--version']))?.split('.')[0] ?? 0) < 9)
+      Number((await check([npmCli(command), '--version']))?.split('.')[0] ?? 0) < 9
     )
       return;
     return { version, command, source: 'system' as const, release: async () => {} };

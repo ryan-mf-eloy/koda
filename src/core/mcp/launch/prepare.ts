@@ -1,6 +1,8 @@
 import { isAbsolute, join } from 'node:path';
 import { mkdir, realpath, rm } from 'node:fs/promises';
 import { McpDraftSchema, type McpServerDraft } from '@koda/contracts/entities/mcp';
+import { sha256Hex } from '../../workspace';
+import type { createInstallations } from './installation';
 import { KodaError } from '../../kernel';
 import { prepareFields, type ImportedValues } from './fields';
 import { type Pins, type Server, serverRecord } from './records';
@@ -8,12 +10,14 @@ import { binaryPins, invalid, normalizeLaunch, resolveBinary } from './review';
 import type { McpLauncherDeps } from './ports';
 import type { RuntimeManager } from './runtime';
 import { resolveImage, installPackage } from './packages';
-import { sensitive } from './fields';
+import { sensitive, privateArg } from './privacy';
+import type { Config } from './fields';
 import { masked } from './views';
 import { failed, type Package } from './package-pin';
 
 export interface Deps extends McpLauncherDeps {
   runtime: RuntimeManager;
+  installations: ReturnType<typeof createInstallations>;
 }
 export function sandboxAvailable(d: McpLauncherDeps, sandbox?: boolean) {
   if (sandbox && d.sandbox.status() !== 'active')
@@ -31,6 +35,89 @@ export function patchDraft(row: Server, patch: unknown) {
     ...McpDraftSchema.partial().parse(patch),
   });
 }
+interface Review {
+  pins: Pins;
+  preview?: Preview;
+}
+async function reviewLaunch(
+  d: Deps,
+  draft: McpServerDraft,
+  id: string,
+  signal: AbortSignal,
+  prior?: Server,
+  values?: ImportedValues,
+): Promise<Review> {
+  const pins: Pins = { files: [] };
+  if (draft.transport !== 'stdio') return { pins };
+  if (!draft.launch || draft.url || draft.urlFormId || draft.headers?.length) invalid();
+  const { launch, args } = normalizeLaunch(draft.launch, draft.args ?? []);
+  draft.launch = launch;
+  draft.args = args;
+  if (draft.hostId) {
+    if (!d.host) throw new KodaError('mcp.host_kind_unsupported');
+    const remote = await d.host.review(
+      {
+        ...draft,
+        env: (draft.env ?? []).map(({ key }) => ({ key })),
+        args: args.map((arg, i) =>
+          values?.secretArgs?.includes(i) || privateArg(args, i, d.redactor)
+            ? { secret: true }
+            : arg,
+        ),
+      },
+      signal,
+    );
+    draft.launch = remote.launch;
+    return { pins: remote.pins };
+  }
+  return reviewLocal(d, draft, id, signal, prior);
+}
+async function reviewLocal(
+  d: Deps,
+  draft: McpServerDraft,
+  id: string,
+  signal: AbortSignal,
+  prior?: Server,
+): Promise<Review> {
+  const launch = draft.launch ?? invalid();
+  sandboxAvailable(d, draft.sandbox);
+  if (draft.cwd) {
+    if (!isAbsolute(draft.cwd)) invalid();
+    draft.cwd = await realpath(draft.cwd);
+  }
+  if (launch.kind === 'binary') {
+    const binary = await resolveBinary(launch.command, draft.args ?? [], d.env.PATH ?? '');
+    draft.launch = { kind: 'binary', command: binary.command };
+    draft.args = binary.args;
+    return { pins: { files: [] } };
+  }
+  if (prior && JSON.stringify(launch) === JSON.stringify(prior.config.launch))
+    return { pins: prior.pins };
+  if (launch.kind === 'oci') {
+    const image = await resolveImage(d, launch, signal);
+    draft.launch = image;
+    return { pins: { files: [], integrity: image.digest } };
+  }
+  const preview = await installPackage(d, launch, id, signal, Boolean(draft.runInstallScripts));
+  draft.launch = preview.launch;
+  return { preview, pins: { files: [], integrity: preview.integrity, lockHash: preview.lockHash } };
+}
+async function localPins(d: Deps, c: Config, data: string, fallback: Pins) {
+  if (c.launch?.kind === 'binary' && !c.hostId) {
+    const pins = await binaryPins(
+      c.launch.command,
+      c.args.map((a) => (typeof a === 'string' ? a : { secret: true })),
+      c.cwd ?? data,
+    );
+    if (
+      sensitive(c.launch.command, d.redactor) ||
+      pins.files.some((f) => sensitive(f.path, d.redactor))
+    )
+      invalid();
+    return pins;
+  }
+  return fallback;
+}
 export async function prepare(
   d: Deps,
   input: McpServerDraft,
@@ -41,56 +128,13 @@ export async function prepare(
   const id = prior?.id ?? d.ids.next('mcp');
   const draft = McpDraftSchema.parse(input);
   const data = join(d.root, 'data', id);
-  let pins: Pins = { files: [] };
-  let preview: Awaited<ReturnType<typeof installPackage>> | undefined;
-  if (draft.transport === 'stdio') {
-    if (!draft.launch) invalid();
-    const { launch, args } = normalizeLaunch(draft.launch, draft.args ?? []);
-    draft.launch = launch;
-    draft.args = args;
-    if (draft.hostId) {
-      if (!d.host) throw new KodaError('mcp.host_kind_unsupported');
-      const remote = await d.host.review(draft, signal);
-      draft.launch = remote.launch;
-      pins = remote.pins;
-    } else {
-      sandboxAvailable(d, draft.sandbox);
-      if (draft.cwd) {
-        if (!isAbsolute(draft.cwd)) invalid();
-        draft.cwd = await realpath(draft.cwd);
-      }
-      if (launch.kind === 'binary') {
-        const binary = await resolveBinary(launch.command, args, d.env.PATH ?? '');
-        draft.launch = { kind: 'binary', command: binary.command };
-        draft.args = binary.args;
-      } else if (prior && JSON.stringify(launch) === JSON.stringify(prior.config.launch))
-        pins = prior.pins;
-      else if (launch.kind === 'oci') {
-        const image = await resolveImage(d, launch, signal);
-        draft.launch = image;
-        pins.integrity = image.digest;
-      } else {
-        preview = await installPackage(d, launch, id, signal, Boolean(draft.runInstallScripts));
-        draft.launch = preview.launch;
-        pins = { files: [], integrity: preview.integrity, lockHash: preview.lockHash };
-      }
-    }
-  }
+  const review = await reviewLaunch(d, draft, id, signal, prior, options.values);
+  const preview = review.preview;
+
   try {
     const fields = await prepareFields(d, draft, options.values, prior?.config);
     const c = fields.config;
-    if (c.launch?.kind === 'binary' && !c.hostId) {
-      pins = await binaryPins(
-        c.launch.command,
-        c.args.map((a) => (typeof a === 'string' ? a : { secret: true })),
-        c.cwd ?? data,
-      );
-      if (
-        sensitive(c.launch.command, d.redactor) ||
-        pins.files.some((f) => sensitive(f.path, d.redactor))
-      )
-        invalid();
-    }
+    const pins: Pins = await localPins(d, c, data, review.pins);
     if (preview && !options.test) pins.lockId = await d.locks.put(preview.lock, id);
     const origins = prior?.config.url === c.url ? prior?.origins : undefined;
     const row = serverRecord(id, fields, pins, origins, options.source ?? prior?.source);
@@ -113,11 +157,18 @@ export async function replay(
   const { lockId, lockHash, integrity } = row.pins;
   if (!lockHash || !integrity) failed();
   const lock = preview?.lock ?? (lockId ? await d.locks.get(lockId) : failed());
-  return installPackage(d, pkg, row.id, signal, row.config.runInstallScripts, {
+  if (sha256Hex(lock) !== lockHash) failed();
+  if (!preview) {
+    const hit = await d.installations.get(row.id, lockHash);
+    if (hit) return hit;
+  }
+  const installed = await installPackage(d, pkg, row.id, signal, row.config.runInstallScripts, {
     lock,
     lockHash,
     integrity,
   });
+  if (!preview) await d.installations.remember(row.id, installed);
+  return installed;
 }
 export async function ownDirectory(path: string) {
   await mkdir(path, { mode: 0o700, recursive: true });

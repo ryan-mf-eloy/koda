@@ -91,3 +91,56 @@ it('L15 AC 4 invalidates previews when only the private value changes', async ({
   expect(close).toHaveBeenCalledOnce();
   lease.release();
 });
+
+it('L15 AC 4 rejects acquisition while revocation is pending', async ({ onTestFinished }) => {
+  const h = await harness();
+  onTestFinished(h.cleanup);
+  const id = await h.setup();
+  h.enabled(id);
+  let resolve = () => {};
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  h.authorization.revoke.mockImplementation(() => promise);
+  const removal = h.m.removeServer({ id }, desktop);
+  await vi.waitFor(() => expect(h.authorization.revoke).toHaveBeenCalled());
+  try {
+    await expect(h.m.acquire(id, 'use')).rejects.toMatchObject({ code: 'mcp.not_running' });
+  } finally {
+    resolve();
+    await removal;
+  }
+  expect(h.peers.length).toBe(0);
+});
+
+it('L15 AC 33 and L15 AC 37 withhold private arguments from remote review until consent', async ({
+  onTestFinished,
+}) => {
+  const h = await harness();
+  onTestFinished(h.cleanup);
+  const { createMcpLauncher } = await import('./index');
+  const host = {
+    review: vi.fn().mockResolvedValue({
+      launch: h.draft.launch,
+      pins: { files: [], integrity: 'a'.repeat(64) },
+    }),
+    start: vi.fn().mockRejectedValue(new Error('fixture host offline')),
+  };
+  const m = createMcpLauncher({ ...h, host });
+  try {
+    const { value } = await m.createServer(
+      { ...h.draft, hostId: h.ids.next('hst'), args: ['--token', 'REMOTE-CANARY'] },
+      desktop,
+    );
+    expect(JSON.stringify(host.review.mock.calls)).not.toContain('REMOTE-CANARY');
+    expect(host.start).not.toHaveBeenCalled();
+    await m.consent({ id: value.id, configHash: value.configHash }, desktop);
+    await expect(m.acquire(value.id, 'preview')).rejects.toMatchObject({
+      code: 'mcp.spawn_failed',
+    });
+    expect(host.start.mock.calls[0]?.[1]).toMatchObject({ args: ['--token', 'REMOTE-CANARY'] });
+    expect(h.peers).toHaveLength(0);
+  } finally {
+    await m.close();
+  }
+});

@@ -3,6 +3,7 @@ import { rm } from 'node:fs/promises';
 import { KodaError } from '../../kernel';
 import type { SpawnedProcess } from '../../processes';
 import type { McpEndpoint, McpServerPolicy } from '../ports';
+import { masked } from './views';
 import type { Server } from './records';
 import { childEnv, type Kind } from './commands';
 import { privateValues, endpointUrl } from './fields';
@@ -49,6 +50,38 @@ async function http(
   }
   return { transport: 'http', url: parsed.href, headers, oauth };
 }
+async function binaryCommand(
+  d: Deps,
+  row: Server,
+  l: { command: string },
+  cwd: string,
+  args: string[],
+  readRoots: string[],
+  env: Record<string, string>,
+) {
+  const c = row.config;
+  const pins = await binaryPins(
+    l.command,
+    c.args.map((a) => (typeof a === 'string' ? a : { secret: true })),
+    cwd,
+  ).catch(() => {
+    throw new KodaError('mcp.consent_required');
+  });
+  if (
+    pins.integrity !== row.pins.integrity ||
+    JSON.stringify(pins.files) !== JSON.stringify(row.pins.files)
+  )
+    throw new KodaError('mcp.consent_required');
+  let command = l.command;
+  readRoots.push(command, ...pins.files.map((f) => f.path));
+  if (process.platform === 'win32' && /\.(bat|cmd)$/i.test(command)) {
+    const batch = batchInvocation(command, args);
+    args = batch.args;
+    Object.assign(env, batch.env);
+    command = join(d.env.SystemRoot ?? invalid(), 'System32', 'cmd.exe');
+  }
+  return { command, args };
+}
 async function local(
   d: Deps,
   row: Server,
@@ -72,30 +105,14 @@ async function local(
   let command: string;
   let managed: Kind | undefined;
   if (l.kind === 'binary') {
-    const pins = await binaryPins(
-      l.command,
-      c.args.map((a) => (typeof a === 'string' ? a : { secret: true })),
-      cwd,
-    );
-    if (
-      pins.integrity !== row.pins.integrity ||
-      JSON.stringify(pins.files) !== JSON.stringify(row.pins.files)
-    )
-      throw new KodaError('mcp.consent_required');
-    command = l.command;
-    readRoots.push(command, ...pins.files.map((f) => f.path));
-    if (process.platform === 'win32' && /\.(bat|cmd)$/i.test(command)) {
-      const batch = batchInvocation(command, args);
-      args = batch.args;
-      Object.assign(env, batch.env);
-      command = join(d.env.SystemRoot ?? invalid(), 'System32', 'cmd.exe');
-    }
+    ({ command, args } = await binaryCommand(d, row, l, cwd, args, readRoots, env));
   } else if (l.kind === 'oci') {
     command = await engine(d);
     args = containerInvocation(l, Object.keys(v.env), c.sandboxHosts, args, data);
   } else {
     const pkg = await replay(d, row, l, signal, preview);
-    if (pkg !== preview) cleanup.push(() => rm(pkg.path, { recursive: true, force: true }));
+    if (preview && pkg !== preview)
+      cleanup.push(() => rm(pkg.path, { recursive: true, force: true }));
     const kind = l.kind === 'npm' ? 'node' : 'uv';
     const runtime = await d.runtime.acquire(kind);
     cleanup.push(runtime.release);
@@ -174,7 +191,11 @@ export async function openEndpoint(
     else {
       if (row.config.hostId) {
         if (!d.host) throw new KodaError('mcp.host_kind_unsupported');
-        child = await d.host.start(row, { args: values.args, env: values.env }, signal);
+        child = await d.host.start(
+          { id: row.id, config: masked(row), pins: row.pins },
+          { args: values.args, env: values.env },
+          signal,
+        );
       } else ({ child, managed } = await local(d, row, values, signal, cleanup, preview));
       logs.stderr(child.stderr, [
         ...Object.values(values.env),

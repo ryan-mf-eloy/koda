@@ -36,17 +36,22 @@ async function metadata(transport: ConnectionTransport, url: string, signal: Abo
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
 }
+function checkName(pkg: Package) {
+  const { kind, name, bin } = pkg;
+  if (!(kind === 'npm' ? npmName : simple).test(name) || (bin && !simple.test(bin))) invalid();
+  const selector = pkg.version ?? 'latest';
+  const pattern = kind === 'npm' ? exact : pyVersion;
+  if (selector !== 'latest' && !pattern.test(selector)) invalid();
+  return { selector, pattern };
+}
 export async function pinPackage(
   pkg: Package,
   transport: ConnectionTransport,
   signal: AbortSignal,
   previous?: Replay,
 ) {
-  const { kind, name, bin } = pkg;
-  if (!(kind === 'npm' ? npmName : simple).test(name) || (bin && !simple.test(bin))) invalid();
-  const selector = pkg.version ?? 'latest';
-  const pattern = kind === 'npm' ? exact : pyVersion;
-  if (selector !== 'latest' && !pattern.test(selector)) invalid();
+  const { name, kind } = pkg;
+  const { selector, pattern } = checkName(pkg);
   if (previous) {
     if (!pattern.test(selector)) failed();
     return { launch: { ...pkg, version: selector }, integrity: previous.integrity };

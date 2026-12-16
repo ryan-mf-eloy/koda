@@ -102,3 +102,38 @@ it('L15 AC 1 unconfirmed draft is silent, confirmed draft stops without durable 
   expect(h.peers.length).toBe(1);
   expect((await h.m.listServers({}, desktop)).items).toEqual([]);
 });
+
+it('L15 AC 6 stops an initializing draft and awaits supervised exit before stopAll returns', async ({
+  onTestFinished,
+}) => {
+  const h = await harness();
+  onTestFinished(h.cleanup);
+  const { value } = await h.m.testDraft({ draft: h.draft }, desktop);
+  if (!('needsConsent' in value)) throw new Error('expected consent');
+  let release = () => {};
+  const gate = new Promise<void>((done) => {
+    release = done;
+  });
+  let aborted = false;
+  h.listDraftTools.mockImplementationOnce(async (_peer, signal) => {
+    signal.addEventListener(
+      'abort',
+      () => {
+        aborted = true;
+        release();
+      },
+      { once: true },
+    );
+    await gate;
+    return [];
+  });
+  const active = h.m.testDraft({ draft: h.draft, confirmedHash: value.configHash }, desktop);
+  await vi.waitFor(() => expect(h.listDraftTools).toHaveBeenCalled());
+  try {
+    await h.m.stopAll();
+    expect(aborted).toBe(true);
+  } finally {
+    release();
+    await active;
+  }
+});

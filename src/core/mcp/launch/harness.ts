@@ -2,7 +2,7 @@ import { join, resolve } from 'node:path';
 import { writeFile, readFile } from 'node:fs/promises';
 import { vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/client';
-import type { McpEndpoint } from '../ports';
+import type { McpEndpoint, McpPeer } from '../ports';
 import { createMcpLauncher } from './index';
 import { desktop } from './testing';
 import { launchVault } from './vault-testing';
@@ -41,7 +41,9 @@ export async function harness() {
     openEgress: vi.fn(),
     authorization: { headers: vi.fn(), revoke: vi.fn() },
     dialer: { connect },
-    listDraftTools: async () => [{ name: 'echo', description: '' }],
+    listDraftTools: vi.fn(async (_peer: McpPeer, _signal: AbortSignal) => [
+      { name: 'echo', description: '' },
+    ]),
     onReady: vi.fn(async () => {}),
     onInvalidate: vi.fn(),
     projects: () => [],
