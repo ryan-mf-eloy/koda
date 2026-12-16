@@ -472,6 +472,13 @@ Every write from every feature goes through `runCommand` (state machine §4.2). 
 
 ### 5.5 Reconnect and resync
 
+When a port closes, immediately discard its cached `artifacts.frameUrl` grants
+and cancel their outstanding requests and retry timers. Ignore a reply queued by
+the previous client. A pending viewer can obtain a new grant when the replacement
+port is ready. Reopening a closed viewer must mint a new grant even when the
+profile, data epoch, Core epoch and feed head are unchanged. Preserve ordinary
+query data through this transition (R517, L14 §5.9).
+
 After every successful `system.hello` that follows a drop (§4.1):
 
 1. If `instanceId` or `dataEpoch` changed → drop the cache and pending commands and reload to `#/`
@@ -952,9 +959,10 @@ otherwise (core#42).
     resend returns the earlier boot's stored result (L01 §5.10) and nothing is applied twice.
 11. Two commands on the same entity run in call order; the second starts only after the first is
     confirmed or rolled back.
-12. After a simulated Core restart with the feed position still held, no query is refetched except
-    those with matching feed items; with the position pruned (`resync`), every mounted query is
-    refetched with at most 6 in flight.
+12. After a simulated Core restart with the feed position still held, only ordinary queries
+    with matching feed items refetch. Client-bound page grants must be issued again on demand
+    (§5.5). With the position pruned (`resync`), every mounted query is refetched with at
+    most 6 in flight.
 13. A `hello` with a different `instanceId`, or the same `instanceId` and a different `dataEpoch`,
     clears the cache, discards pending commands without resending them, and navigates to `#/`.
 14. The "Reconnecting…" banner is not shown for a reconnect that completes in < 1 s and is shown

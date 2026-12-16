@@ -330,6 +330,24 @@ export class QueryCache {
     }
   }
 
+  /** An IPC port owns its grants even if the next hello has the same data and feed head. */
+  dropFrameGrants(): void {
+    for (const entry of this.entries.values()) {
+      if (entry.path !== 'artifacts.frameUrl') continue;
+      if (entry.subscribers === 0) {
+        this.remove(entry);
+        continue;
+      }
+      // Keep waiting subscribers attached. The new hello checks capabilities before loading.
+      this.cancel(entry);
+      entry.status = 'loading';
+      entry.data = undefined;
+      entry.error = undefined;
+      delete entry.expiresAt;
+      this.notify(entry);
+    }
+  }
+
   /** Drops everything (a different data set, L30 §5.5 step 1). */
   clear(): void {
     for (const entry of [...this.entries.values()]) this.remove(entry);
@@ -420,10 +438,18 @@ export class QueryCache {
     }
   }
 
-  private remove(entry: CacheEntry): void {
+  private cancel(entry: CacheEntry): void {
     if (entry.retryTimer !== undefined) this.host.timers.clearTimeout(entry.retryTimer);
     if (entry.refetchTimer !== undefined) this.host.timers.clearTimeout(entry.refetchTimer);
+    entry.retryTimer = undefined;
+    entry.refetchTimer = undefined;
     entry.requestSeq += 1;
+    entry.inflight = false;
+    entry.attempt = 0;
+  }
+
+  private remove(entry: CacheEntry): void {
+    this.cancel(entry);
     this.entries.delete(entry.key);
   }
 

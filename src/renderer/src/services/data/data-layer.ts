@@ -191,6 +191,7 @@ export class DataLayer {
         void (this.booted ? this.helloAfterDrop(event.coreEpoch) : this.boot(event.coreEpoch));
         return;
       case 'close':
+        this.cache.dropFrameGrants();
         this.connection.setState('reconnecting');
         this.streams.dropAll();
         return;

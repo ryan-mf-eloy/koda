@@ -3,7 +3,8 @@ import { pathToFileURL } from 'node:url';
 import { expect, type ElectronApplication, type Page } from '@playwright/test';
 import { test } from './desktop';
 import { observeLinks } from './deep-links';
-import { mainWindow, supervisor as supervisorOf, type SupervisorView } from './launch';
+import { trackPage } from './frame-page';
+import { mainWindow, rpc, supervisor as supervisorOf, type SupervisorView } from './launch';
 
 /**
  * M0 walking skeleton, end to end: the app boots, the renderer gets a port to the Core and shows
@@ -14,6 +15,16 @@ let app: ElectronApplication;
 let page: Page;
 
 const supervisor = (): Promise<SupervisorView> => supervisorOf(app);
+
+async function restartCore(first: SupervisorView) {
+  if (!first.pid || first.pid <= 1 || first.state !== 'running')
+    throw new Error('Missing test Core');
+  process.kill(first.pid, 'SIGKILL');
+  await expect
+    .poll(supervisor, { timeout: 15_000 })
+    .toMatchObject({ coreEpoch: first.coreEpoch + 1, state: 'running' });
+  expect((await supervisor()).pid).not.toBe(first.pid);
+}
 
 /** Mounts Settings → About afresh, so it makes a new `system.info` call. */
 async function openAbout(): Promise<void> {
@@ -52,11 +63,7 @@ test('the renderer reaches the Core, survives a reload and a Core restart', asyn
   expect(await supervisor()).toMatchObject({ pid: first.pid, coreEpoch: 1 });
 
   // Kill the Core; the supervisor restarts it and hands the renderer a new port.
-  process.kill(first.pid ?? -1, 'SIGKILL');
-  await expect.poll(async () => (await supervisor()).coreEpoch, { timeout: 15_000 }).toBe(2);
-  await expect.poll(async () => (await supervisor()).state, { timeout: 15_000 }).toBe('running');
-  const second = await supervisor();
-  expect(second.pid).not.toBe(first.pid);
+  await restartCore(first);
 
   // The next call (a fresh mount of About) succeeds through the new port.
   await openAbout();
@@ -160,4 +167,58 @@ test('L03 §5.8: a renderer reload keeps its origin, Core process and session da
   ]);
   expect(await page.evaluate(() => sessionStorage.getItem('reloadFixture'))).toBe('retained');
   expect(await supervisor()).toEqual(before);
+});
+
+test('L30 AC 12: reopening a page after Core restart mints a grant for the new port', async ({
+  desktop,
+}) => {
+  const { CONTRACT_VERSION } = await import('../../src/contracts/version');
+  const hello = () =>
+    rpc<{ instanceId: string; dataEpoch: string; changeSeqHead: number }>(app, 'system.hello', {
+      contractVersion: CONTRACT_VERSION,
+      client: { kind: 'desktop', version: CONTRACT_VERSION },
+    });
+  await rpc(app, 'vault.setup', { method: 'passphrase', passphrase: desktop.passphrase });
+  await rpc(app, 'onboarding.complete', {
+    skipped: true,
+    idempotencyKey: '01JM0CK00000000000000E2E04',
+  });
+  const { id, agentId } = await trackPage(app, desktop);
+  await page.reload();
+  const openPage = () =>
+    page.evaluate(
+      (route) => {
+        location.hash = route;
+      },
+      '#/agents/' + agentId + '?section=artifacts&artifact=' + id,
+    );
+  const frame = page.getByRole('dialog').locator('iframe');
+  const ready = frame.contentFrame().locator('#ready');
+  const checkSnapshot = async () => {
+    await expect(ready).toHaveText('Snapshot');
+    await expect(ready).toHaveCSS('color', 'rgb(17, 34, 51)');
+  };
+  await openPage();
+  await checkSnapshot();
+  const original = await frame.elementHandle();
+  const start = performance.now();
+  await page.keyboard.press('Escape');
+  await expect(frame).toHaveCount(0);
+  const before = await hello();
+
+  await restartCore(await supervisor());
+  await rpc(app, 'vault.unlock', { passphrase: desktop.passphrase });
+  const after = await hello();
+  expect(after.instanceId === before.instanceId && after.dataEpoch === before.dataEpoch).toBe(true);
+  expect(after.changeSeqHead).toBeGreaterThanOrEqual(before.changeSeqHead);
+  await openPage();
+  await expect(frame).toHaveCount(1);
+  expect(performance.now() - start).toBeLessThan(60_000);
+  expect(
+    await frame.evaluate(
+      (next, old) => next.getAttribute('src') !== old.getAttribute('src'),
+      original,
+    ),
+  ).toBe(true);
+  await checkSnapshot();
 });

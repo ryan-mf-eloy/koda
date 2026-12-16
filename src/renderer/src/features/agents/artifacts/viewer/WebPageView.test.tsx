@@ -65,3 +65,25 @@ it('L14 §5.9: an expired snapshot is never mounted again after an eleven-minute
   expect(await screen.findByTitle('First')).not.toHaveAttribute('src', url);
   expect(urls()).toBe(2);
 });
+
+it('L30 AC 12: even a same-epoch port replacement retires closed page grants without dropping ordinary queries', async () => {
+  const { h, view, mount, first, urls } = await viewer();
+  const original = first.getAttribute('src');
+  view.unmount();
+  const list = h.layer.cache.entry('agents.list', {}).snapshot;
+  const { coreEpoch } = h.layer.connection.current;
+  act(() => h.transport.close());
+  const second = mount();
+  expect(!!second.container.querySelector('iframe')).toBe(false);
+  expect(urls()).toBe(1);
+
+  await act(async () => {
+    h.transport.open(h.client, coreEpoch);
+    await vi.advanceTimersByTimeAsync(200);
+  });
+  expect(h.layer.connection.isReady()).toBe(true);
+  expect(h.reloads).toBe(0);
+  expect(h.layer.cache.entry('agents.list', {}).snapshot).toBe(list);
+  expect((await screen.findByTitle('First')).getAttribute('src') === original).toBe(false);
+  expect(urls()).toBe(2);
+});

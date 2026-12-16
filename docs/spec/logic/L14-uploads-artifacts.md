@@ -661,7 +661,10 @@ share one private descriptor per snapshot. Create it exclusively in
 `cache/artifact-frames/`, unlink before writing, reserve the disk bytes and release them at
 expiry or shutdown. A failure to unlink fails the mint before writing. Service requires the
 issuing window client and a still-readable artifact. Only the selected entry may be the
-initial document (R278, ADR 0039). A versioned URL stays mounted across changes
+initial document (R278, ADR 0039). On port loss, the renderer discards reusable
+grants from the previous client before a new page can mount. A Core restart
+invalidates the snapshots even when the same data directory reopens (R517).
+A versioned URL stays mounted across changes
 to other gallery items. Selecting a new page or version changes the query key. Refresh
 requests another snapshot. Before remounting, discard any URL requested at least ten
 minutes ago, even if the view was closed just now (R473, R474). Main asks the Core for base64 chunks of at most
