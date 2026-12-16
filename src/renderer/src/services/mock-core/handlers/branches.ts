@@ -109,7 +109,7 @@ function isOpenRequest(block: MessageEntity['blocks'][number]): boolean {
 }
 
 /** `sessions.rewind` (L06 §5.6): messages from the target on fold away; its text comes back. */
-function rewind(input: Record<string, unknown>, ctx: MockContext) {
+export function rewind(input: Record<string, unknown>, ctx: MockContext) {
   const conversationId = str(input, 'conversationId');
   const { log, stored } = ctx.sim.sessions.find(str(input, 'toMessageId'));
   const target = stored.message;
@@ -149,7 +149,7 @@ function rewind(input: Record<string, unknown>, ctx: MockContext) {
   );
 }
 
-function textOf(message: MessageEntity): string {
+export function textOf(message: MessageEntity): string {
   return message.blocks.map((block) => (block.type === 'text' ? block.markdown : '')).join('\n');
 }
 

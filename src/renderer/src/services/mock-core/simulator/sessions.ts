@@ -15,6 +15,7 @@ import type { MockState } from '../state';
 export interface StoredMessage {
   sessionId: SessionView['id'];
   createdSeq: number;
+  runId?: RunView['id'];
   ord: number;
   message: MessageEntity;
 }
@@ -133,6 +134,7 @@ export class MockSessions {
     author: Author,
     blocks: MessageBlockEntity[],
     extra: Partial<MessageEntity> = {},
+    runId?: RunView['id'],
   ): MessageEntity {
     const message: MessageEntity = {
       id: this.kernel.newId('msg'),
@@ -147,6 +149,7 @@ export class MockSessions {
     log.messages.push({
       sessionId: log.sessionId,
       createdSeq: log.events.length + 1,
+      ...(runId ? { runId } : {}),
       ord,
       message,
     });
@@ -160,8 +163,9 @@ export class MockSessions {
         blocks,
         ...(message.replyToId ? { replyToId: message.replyToId } : {}),
         ...(message.notice ? { notice: message.notice } : {}),
+        ...(runId ? { runId } : {}),
       },
-      null,
+      runId ?? null,
     );
     return message;
   }

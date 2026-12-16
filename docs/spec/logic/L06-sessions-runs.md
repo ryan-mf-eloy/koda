@@ -882,7 +882,10 @@ of the arguments into an executable request.
 
 Retry on the session's last agent message starts a run with `trigger = 'retry'` and the same input;
 the old message becomes `superseded`, the new one has `version_of` set, and the message shows a
-version switcher. Retry on an earlier agent message performs a rewind with `files: 'keep'` to the
+version switcher. On both transports every retry points to the original version. Querying
+`messages.versions` with any version returns the same ordered group. Superseded messages stay
+out of the normal transcript and cannot be retried again. Retry on an earlier agent message
+performs a rewind with `files: 'keep'` to the
 user message before it, then runs that message again; the client confirms first. The rewind and
 the send commit in one transaction, so a refused send (kill switch, size check, agent) leaves the
 conversation as it was; a message whose run is not terminal (a `steered` message of a run still

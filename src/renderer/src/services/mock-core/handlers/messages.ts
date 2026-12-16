@@ -22,7 +22,9 @@ function list(input: Record<string, unknown>, ctx: MockContext): MessagesPage {
   const before = typeof input.before === 'number' ? input.before : Infinity;
   const limit = int(input.limit, PAGE, 100) || PAGE;
   const sessions = transcript(log, input.sessionId);
-  const older = log.messages.filter((row) => row.ord < before && sessions.has(row.sessionId));
+  const older = log.messages.filter(
+    (row) => row.ord < before && sessions.has(row.sessionId) && row.message.status !== 'superseded',
+  );
   const page = older.slice(-limit);
   const first = page[0];
   return {
@@ -40,7 +42,9 @@ function around(input: Record<string, unknown>, ctx: MockContext): MessagesPage 
   if (!target) fail('message.not_found', id);
   const sessions = transcript(log);
   const scope = sessions.has(target.sessionId) ? sessions : new Set([target.sessionId]);
-  const active = log.messages.filter((row) => scope.has(row.sessionId));
+  const active = log.messages.filter(
+    (row) => scope.has(row.sessionId) && (row === target || row.message.status !== 'superseded'),
+  );
   const index = active.indexOf(target);
   const start = Math.max(0, index - int(input.before, 20, 50));
   const page = active.slice(start, index + 1 + int(input.after, 20, 50));
@@ -63,6 +67,7 @@ function search(input: Record<string, unknown>, ctx: MockContext) {
   const log = ctx.sim.sessions.log(str(input, 'conversationId'));
   const q = str(input, 'q').toLowerCase();
   const items = log.messages.flatMap((row) => {
+    if (row.message.status === 'superseded') return [];
     const text = textOf(row);
     const at = text.toLowerCase().indexOf(q);
     if (at < 0) return [];
@@ -117,10 +122,11 @@ export const messageHandlers: MockHandlers = {
   'messages.versions': (input, ctx) => {
     const id = str(input, 'messageId');
     const { log, stored } = ctx.sim.sessions.find(id);
-    const versions = log.messages
-      .filter((row) => row.message.versionOf === id)
+    const root = stored.message.versionOf ?? stored.message.id;
+    return log.messages
+      .filter(({ message }) => message.id === root || message.versionOf === root)
+      .slice(0, 50)
       .map((row) => row.message);
-    return [stored.message, ...versions].slice(0, 50);
   },
   'messages.react': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'messages.react', () => react(input, ctx)),

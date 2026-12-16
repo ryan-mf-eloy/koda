@@ -3,6 +3,8 @@ import { fail, optionalKey, result, str } from '../kernel';
 import { liveFacts } from '../simulator/events-stream';
 import { replyFor } from '../simulator/replies';
 import { isTerminal } from '../simulator/runs';
+import { textOf } from './branches';
+import { send } from './sessions';
 import type { MockContext, MockHandlers } from './types';
 
 const ok = { ok: true } as const;
@@ -28,34 +30,56 @@ function stop(input: Record<string, unknown>, ctx: MockContext) {
   return result(ok, ctx.kernel.head);
 }
 
-/** `runs.retry`: the input message of the run (or the message) is answered again. */
+function retryTarget(input: Record<string, unknown>, ctx: MockContext) {
+  const sessions = ctx.sim.sessions;
+  if (typeof input.runId === 'string') {
+    const { log, run } = sessions.run(input.runId);
+    const stored = log.messages.findLast(
+      (row) => row.runId === run.id && row.message.status !== 'superseded',
+    );
+    if (!stored) fail('message.not_retryable', run.id);
+    return { log, run, stored };
+  }
+  const { log, stored } = sessions.find(str(input, 'messageId'));
+  if (!stored.runId) fail('message.not_retryable', stored.message.id);
+  return { log, stored, run: sessions.run(stored.runId).run };
+}
+
 function retry(input: Record<string, unknown>, ctx: MockContext) {
   // The Undo of stopping an idle worker: it goes back to work.
   if (typeof input.runId === 'string' && ctx.sim.ambient.resume(input.runId))
     return result({ runId: input.runId as RunView['id'], rewound: false }, ctx.kernel.head);
-  const original =
-    typeof input.runId === 'string'
-      ? ctx.sim.sessions.run(input.runId)
-      : (() => {
-          const { log, stored } = ctx.sim.sessions.find(str(input, 'messageId'));
-          const run = log.runs.find(
-            (row) =>
-              row.inputMessageId === stored.message.id ||
-              row.steps.some((step) => step.messageId === stored.message.id),
-          );
-          if (!run) fail('message.not_retryable', stored.message.id);
-          return { log, run };
-        })();
-  const { log, run } = original;
+  const { log, run, stored } = retryTarget(input, ctx);
+  const { message } = stored;
+  if (
+    !isTerminal(run) ||
+    message.author.kind !== 'agent' ||
+    !['complete', 'stopped', 'failed'].includes(message.status ?? '')
+  )
+    fail('message.not_retryable', message.id);
+  const conversation = ctx.state.conversation(log.conversationId);
   const inputId = run.inputMessageId;
   const prompt = inputId ? ctx.sim.sessions.find(inputId).stored.message : undefined;
-  const text = prompt?.blocks.find((block) => block.type === 'text');
-  const conversation = ctx.state.conversation(log.conversationId);
-  const reply = replyFor(
-    conversation,
-    ctx.state.agents,
-    text?.type === 'text' ? text.markdown : '',
+  const text = prompt ? textOf(prompt) : '';
+  const later = log.messages.some(
+    (row) =>
+      row.ord > stored.ord &&
+      row.message.author.kind === 'agent' &&
+      row.message.branch !== 'rewound' &&
+      row.message.status !== 'superseded',
   );
+  if (later || stored.sessionId !== log.sessionId) {
+    if (!inputId || !prompt) fail('message.not_retryable', message.id);
+    if (prompt.status === 'deleted') fail('rewind.invalid_point', inputId);
+    const sent = send(
+      { conversationId: conversation.id, text: text.trim(), delivery: 'queue' },
+      ctx,
+      inputId,
+    );
+    return result({ runId: sent.value.runId, rewound: true }, sent.changeSeq);
+  }
+  if (ctx.sim.runs.killSwitch) fail('guardrail.killed');
+  const reply = replyFor(conversation, ctx.state.agents, text);
   if (!reply) fail('message.not_retryable', run.id);
   const next = ctx.sim.runs.enqueue(
     log,

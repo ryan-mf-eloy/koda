@@ -138,7 +138,10 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     await client.runs.stop({ conversationId, idempotencyKey: key() });
     await client.queue.continue({ conversationId, idempotencyKey: key() });
     await vi.advanceTimersByTimeAsync(30_000);
-    await client.runs.retry({ runId: reply.value.runId, idempotencyKey: key() });
+    const retry = await client.runs.retry({ runId: reply.value.runId, idempotencyKey: key() });
+    expect(retry.value.rewound).toBe(true);
+    const retried = await client.runs.get({ id: retry.value.runId });
+    if (!retried.inputMessageId) throw new Error('missing prompt of the new branch');
     await vi.advanceTimersByTimeAsync(30_000);
 
     // An approval: pending, then answered; the run completes.
@@ -221,15 +224,18 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     await client.media.allowOnce({ url: 'https://img.example/a.png', idempotencyKey: key() });
     await client.media.addHost({ host: 'img.example', idempotencyKey: key() });
 
-    // Fork from a fixture message, then rewind to the first reply's prompt.
+    // Retry already folded the old branch. Rewind to its replacement prompt.
     const forked = await client.conversations.fork({
       fromMessageId: first.id,
       idempotencyKey: key(),
     });
     expect(forked.value).toMatchObject({ origin: 'fork', parentConversationId: conversationId });
+    await expect(
+      client.sessions.rewind({ conversationId, toMessageId: reply.value.messageId, files: 'keep' }),
+    ).rejects.toMatchObject({ code: 'rewind.invalid_point' });
     const rewound = await client.sessions.rewind({
       conversationId,
-      toMessageId: reply.value.messageId,
+      toMessageId: retried.inputMessageId,
       files: 'keep',
       idempotencyKey: key(),
     });
