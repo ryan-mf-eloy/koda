@@ -364,6 +364,16 @@ output folder), so materialisations belong to the root, not to a session (work#1
 
 Home-directory skill folders (`~/.claude/skills`, `~/.agents/skills`) are never written.
 
+**Root ownership (R274).** Use the canonical physical runtime directory under the signed
+session root as the lease key. Serialize all writes to that directory so two same-named
+skills cannot race to claim a path. Verify the session again before each turn. Preserve
+external edits in `<working root>/.koda/skill-edits/<family>/koda-<name>.external-<ts>`,
+outside both CLI discovery trees. Exclude this quarantine folder from Git too. Use a
+validated common Git directory supplied by the worktree owner when `.git` is a file.
+A text pointer in an untrusted checkout never grants write access. Refuse unsupported
+or changed paths. On acceptance, check the preserved tree hash and original skill version
+again. A second edit cannot replace the reviewed bytes.
+
 ### 5.7 Import and export
 
 **Export** writes a zip with one folder per skill in the §5.1 layout. Multiple skills are allowed
@@ -459,8 +469,8 @@ the library original to that agent's `disabledSkills` in the same transaction.
 | ---------------------- | ------------------- | -------------------------------------------------------------------- |
 | Index assembly per run | 5 ms for 600 skills | current-version rows cached in memory, invalidated by `skills` topic |
 | `skills.list` (all)    | 25 ms               | one query, no instructions bodies (loaded by `skills.get`)           |
-| Materialise 50 skills  | 150 ms              | blob hard-link where the filesystem allows, else copy; parallel 8    |
-| Import stage of 20 MB  | 1 s                 | streaming unzip (`yauzl`) with per-entry limits                      |
+| Materialise 50 skills  | 150 ms              | verify blobs and copy independent bytes, parallel 8    |
+| Import stage of 20 MB  | 1 s                 | bounded archive reader with per-entry limits                      |
 
 ## 9. UI mapping
 

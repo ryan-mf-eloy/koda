@@ -26,6 +26,8 @@ export interface SkillCli {
   /** Resolve the signed working scope again at each start and turn boundary. */
   session(agentId: string, sessionId: string): SkillSession | undefined;
   canUseRoot(root: string): boolean;
+  /** Signed common Git directory for a linked worktree. Never trust its .git text. */
+  gitCommonDir?(root: string): string | undefined;
   taint(tx: WriteTx, sessionId: string, skillId: string): void;
   warn(sessionId: string, key: 'skills.materialize_failed'): void;
 }
