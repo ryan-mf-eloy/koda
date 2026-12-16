@@ -71,6 +71,42 @@ Renderer paths start at `src/renderer/src/`. Locations refer to the reviewed rev
 | N15           | Renderer 1   | `agents/view.ts:123` and renderer `features/agents/lib/creation.ts:241`, `counts.desktop.test.tsx:58,107` cover unknown counts.                                                                                       |
 | Prior partial | Renderer 15  | At review, `test/contract/m3-usage.contract.ts` covered local completed, rejected and interrupted calls. Priced and unknown cloud totals still needed proof across both transports.                                   |
 
+### Follow-up for renderer item 15
+
+The cloud usage cases at `824fdc97` exercised both transports against the same scenarios.
+They distinguish unavailable cost, calculated cost, a provider-reported amount, interrupted
+partial usage and cancellation before the first reply. The shared calculation is recorded
+in [ADR 0023](../adr/0023-shared-usage-pricing.md). The S14 headless case at `4d0f52d9`
+also verified that a priced call can hold and later resume an existing run. This resolves
+the earlier pricing gap without consuming another review round.
+
+### Additional integration checks
+
+- The original production build retained test RPC names, then a transport
+  test caught an incomplete registration of the test contract. The Vite probes now build
+  both variants, and the real contract checks call the test methods over a socket.
+- Seven approval scenarios failed because the Linux fixture used one directory for the
+  workspace and protected application data. The launch fixture now supplies distinct
+  XDG roots, reuses a profile across launches and checks that the directories differ.
+  The path protection is unchanged.
+- On a disposable Linux guest, the mandatory sandbox run passed the 30 tests in the
+  host runtime, child environment, shell timeout and POSIX sandbox suites. We placed
+  logging shims before the actual tools on the executable search path, launched the
+  compiled test CLI with synthetic settings and recorded only whether those settings
+  were present. Neither of two bubblewrap launches nor the socket bridge launch inherited
+  the test flags, extra locale marker, parent marker or proxy credentials. The shims
+  passed their arguments to the installed binaries. This checks the library-owned
+  subprocesses in addition to those created by the Koda spawner.
+- The two shutdown controls first failed to notice a planted synthetic marker. They
+  now detect it on both normal close and crash. The child fixture's positive controls
+  detect an explicit marker in either the argument list or the allowed environment.
+
+- The installed SDK attempted to download a generated file in the one-shot path.
+  Four adapter tests and a composed title test failed before `5104dacf`. The fix protects
+  both calls and preserves inline content and unknown usage. The focused suites passed
+  351 tests. [The verification log](../testing/verify-log.md#m3) separates fixture evidence
+  from the checks that need a live provider or signed package.
+
 The review did not exercise an actual vendor account, an OS keychain or a signed installer.
 The automated checks use simulated providers, temporary data and simulated operating-system
 bridges where noted. The machine-dependent release work remains in the manual checklist.

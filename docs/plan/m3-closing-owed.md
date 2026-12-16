@@ -1,5 +1,8 @@
 # M3 closing: raw notes from every package report (coordinator)
 
+This is the original integration inventory. For current status and remaining ownership
+see [the exit gate](m3-work-breakdown.md#52-exit-gate) and [the handoff](handoff.md).
+
 Every line ends with its status after the closing pass (**→ done**, **→ open (milestone)**,
 re-filed, or renderer-owned for R-c), verified against the code at the closing HEAD.
 

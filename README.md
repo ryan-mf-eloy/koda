@@ -264,6 +264,10 @@ The renderer uses typed queries, commands and streams. On desktop the Core owns 
 provider calls. A feature awaiting its Core implementation shows an unavailable or empty
 state. The browser preview supplies fixtures through the mock transport.
 
+Contract and Electron tests build the app in test mode and use disposable profiles.
+Their startup, crash and scripted-model controls are absent from production RPCs.
+Run `pnpm build` again after these suites before inspecting a release bundle.
+
 Read more:
 
 - [Product spec](docs/spec/README.md) — one document per area, with states and acceptance criteria

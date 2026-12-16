@@ -20,6 +20,15 @@ renderer ──MessagePort (oRPC)──▶ Core (utilityProcess) ──▶ SQLit
     └── preload ◀── main (supervisor: fork, restart with backoff, hand ports) ─┘
 ```
 
+Application procedures share one wire contract. Test builds register a separate extension
+for the scripted provider and crash injection. Router discovery, capabilities, metadata
+and renderer entries follow the selected build. See [ADR 0024](adr/0024-release-procedures.md).
+
+Main selects named variables for the Core. A dedicated host reads its private configuration
+once and then limits the environment inherited by library helpers. Explicit spawns still
+use the environment of their individual consumer. See
+[ADR 0025](adr/0025-inherited-helper-environment.md).
+
 ## Core layout (`src/core`)
 
 | Folder                                                          | Holds                                                                                                                          |

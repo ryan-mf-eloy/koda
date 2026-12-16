@@ -210,12 +210,12 @@ CAP_SYS_ADMIN): Permission denied`. The library runs each command through its he
   guard.
 - **Result:** turndown alone at M3 (L08 §5.10 note); defuddle and unpdf are not installed.
 
-### Remaining `m3-verify` checks in [M3 §5.4](../plan/m3-work-breakdown.md#L1321-L1349)
+### Remaining `m3-verify` checks in [M3 §5.4](../plan/m3-work-breakdown.md#L1335-L1366)
 
 Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
 [installed provider versions](../../package.json#L40-L56), local models and loopback servers.
 
-- **[1. Streaming](../plan/m3-work-breakdown.md#L1323-L1327) — verified locally with `ai` 7.1.4.**
+- **[1. Streaming](../plan/m3-work-breakdown.md#L1340-L1344) — verified locally with `ai` 7.1.4.**
   [Tools without `execute`](../../src/core/provider-net/stream-step.test.ts#L106-L128) yield a
   `tool-call` and end the step with `tool-calls`. The [native runtime](../../src/core/runtimes/native/runtime.ts#L95-L145)
   maps `text-delta`, `reasoning-delta` and `tool-call` to `text.delta`, `reasoning.delta` and
@@ -234,7 +234,7 @@ Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
   [Anthropic metadata](../../src/core/provider-net/one-shot.test.ts#L105-L134) splits writes by
   TTL, with unknown TTL counted as 5m. These are package mappings. Live field availability is open.
 
-- **[2. Image URLs](../plan/m3-work-breakdown.md#L1328-L1329) — verified locally.**
+- **[2. Image URLs](../plan/m3-work-breakdown.md#L1345-L1346) — verified locally.**
   [Streaming](../../src/core/provider-net/stream-step.ts#L198-L213) and
   [one-shot calls](../../src/core/provider-net/one-shot.ts#L107-L119) share the
   [`experimental_download` hook](../../src/core/provider-net/sdk-errors.ts#L13-L32).
@@ -249,7 +249,7 @@ Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
   estimated title usage row. [Inline bytes](../../src/core/provider-net/one-shot.test.ts#L267-L278)
   remain usable. All replies were synthetic.
 
-- **[6. Opened paths](../plan/m3-work-breakdown.md#L1336-L1338) — macOS fallback verified.**
+- **[6. Opened paths](../plan/m3-work-breakdown.md#L1353-L1355) — macOS fallback verified.**
   [LocalWorkspace](../../src/core/workspace/local/verified.ts#L83-L151) uses `/proc/self/fd` on
   Linux. On this Mac, Node exposes no `F_GETPATH` on `fs`, its constants, promises or file handles.
   The fallback opens with `O_NOFOLLOW`, checks the real path in scope, compares handle and path
@@ -259,7 +259,7 @@ Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
   remain open for M11. The Windows branch checks the final link before opening and uses the same
   identity comparison. Windows and `GetFinalPathNameByHandleW` were unavailable here.
 
-- **[8. Packaged ripgrep](../plan/m3-work-breakdown.md#L1342) — partial.**
+- **[8. Packaged ripgrep](../plan/m3-work-breakdown.md#L1359) — partial.**
   The [resolver tests](../../src/core/api/compose/sandbox-without-rg.test.ts#L85-L103) passed.
   A temporary archive made with `@electron/asar` 3.4.1 and the
   [unpack glob](../../package.json#L165-L168) placed the `@vscode/ripgrep-darwin-arm64` 1.18.0
@@ -267,7 +267,7 @@ Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
   returned `ripgrep 15.0.0`. M11 still needs a packaged Electron launch and macOS signature
   verification. No signed release artifact was available.
 
-- **[10. Keychain anchor](../plan/m3-work-breakdown.md#L1345-L1347) — fallback verified.**
+- **[10. Keychain anchor](../plan/m3-work-breakdown.md#L1362-L1364) — fallback verified.**
   [Main](../../src/main/core-supervisor.ts#L58-L62) supplies no Keychain adapter at M3.
   The [bridge](../../src/main/bridge/vault-anchor.test.ts#L20-L50) reports unsupported and the
   [Core](../../src/core/secrets/row-mac/anchor.ts#L210-L234) selects `kernel_meta` on every
@@ -277,7 +277,7 @@ Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
   and [same-machine restore](../spec/logic/L03-secrets-security.md#L1309-L1312) remain M11 work.
   The Keychain cases used a fake host.
 
-- **[11. Live stream](../plan/m3-work-breakdown.md#L1348-L1349) — not verifiable here.**
+- **[11. Live stream](../plan/m3-work-breakdown.md#L1365-L1366) — not verifiable here.**
   No vendor account was used. The [opt-in smoke suite](../../test/smoke/providers.smoke.ts#L45-L97)
   checks a one-shot ledger entry and a separate `generateText` tool round trip. A
   [loopback HTTP test](../../src/core/provider-net/funnel.test.ts#L241-L261) observed `AbortError`

@@ -1271,6 +1271,20 @@ the round-2 corrections and the final blocker review.
 
 ### 5.3 Deferred explicitly (with owner milestone)
 
+The budget hold S14 and L06 AC 64 and 70 have composed coverage. They no longer
+require M4 work. A named test for a local variant does not close a later platform variant.
+
+- **M4** owns provider-native search and the associated run facts. Retain L08's separately
+  reviewed fetch path. Only Linux has the explicit loopback exception. Frame CSP, history
+  import and storage recount and agent import are in M4.
+- **M10** owns the SSH workspace half of L08 AC 13 and the SSH, relay and device
+  controls of the canary invariant.
+- **M11** owns same-machine recovery (L03 AC 39 and the native Keychain anchor), Windows
+  Job Objects and orphan cleanup (R124), measured CPU in L06 AC 32 and B14, moving reader
+  work (L02 AC 2), backups and catalogue parsing off the Core thread, installed protocol
+  registration and the M17 real-provider smoke. The CPU and B14 measurements missed their
+  targets. L29 documents the AppArmor restriction on Ubuntu.
+
 - **L05:** CLI and ACP adapters, detection, sign-in, `runtimes.*`, the enforcement columns other
   than native (M6). ACs 1, 2, 4–44 except 3.
 - **L06:**
@@ -1319,6 +1333,9 @@ the round-2 corrections and the final blocker review.
 - **L14:** uploads and attachments (M4).
 
 ### 5.4 `m3-verify` markers
+
+See [the verification log](../testing/verify-log.md#m3) for observations and limits
+by item. Live provider and signing results require external accounts.
 
 1. AI SDK `ai` 7.1.4 `streamText`:
    - tools declared without `execute` end the step with tool calls;
