@@ -1,3 +1,4 @@
+import type { WriteTx } from '../../db';
 import type { Principal } from '@koda/contracts/principal';
 import { createCheckpointStore } from '../checkpoints/store';
 import { messageSearchSource } from '../messages/search-source';
@@ -32,6 +33,17 @@ export function createEngineRuns(deps: EngineRunsDeps & { readConversation(id: s
     ctx: core.ctx,
     /** For `ConversationsModule.attachRuns`. */
     conversationRuns: {
+      purge(tx: WriteTx, conversationId: string) {
+        core.ctx.compactions?.purge(tx, conversationId);
+        const attachments = core.ctx.attachments;
+        if (attachments?.release) {
+          const messages = tx.conn
+            .prepare('select id from messages where conversation_id=?')
+            .pluck()
+            .all(conversationId) as string[];
+          for (const id of messages) attachments.release(tx, id);
+        }
+      },
       nonTerminal: (conversationId: string) => core.store.nonTerminal(conversationId),
       stopAll(conversationId: string, principal: Principal) {
         for (const run of core.store.nonTerminal(conversationId)) {

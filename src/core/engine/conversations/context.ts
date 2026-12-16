@@ -23,6 +23,7 @@ export interface ConversationsDeps {
 
 /** The run side (package S), attached after both halves of the engine are built. */
 export interface ConversationRuns {
+  purge?(tx: WriteTx, conversationId: string): void;
   /** Non-terminal runs of the conversation, queue order (`conversations.get`). */
   nonTerminal(conversationId: string): RunView[];
   /** Stops every non-terminal run of the conversation (`force` of finish / archive). */

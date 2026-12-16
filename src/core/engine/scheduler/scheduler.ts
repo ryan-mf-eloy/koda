@@ -91,6 +91,7 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
     const moves: { row: RunRow; reason: HoldReason | null }[] = [];
     const now = ctx.clock.now();
     for (const row of orderHeads(heads(conn), now)) {
+      if (ctx.compactions?.busy(row.session_id)) continue;
       if (row.status === 'held' && !rechecked(row, now)) continue;
       const reason = blocking(row, slots);
       if (row.status === 'held' && reason === row.hold_reason) continue;

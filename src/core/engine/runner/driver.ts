@@ -310,6 +310,13 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     } catch (error) {
       // A Core that closed under the run (quit, test teardown) has no database to record it in:
       // boot recovery finds the run `running` of another boot (L06 §6.1 step 2).
+      if (
+        ctx.db.conn.open &&
+        isKodaError(error) &&
+        error.code === 'context.cancelled' &&
+        statusOf(runId) === 'running'
+      )
+        transitions.apply(runId, 'step_boundary', 'system');
       if (ctx.db.conn.open) fail(st, runId, error);
     } finally {
       offSteer();

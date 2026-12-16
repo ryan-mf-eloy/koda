@@ -15,8 +15,8 @@ export const SECTION_CACHE_MAX_ROWS = 20_000;
 /** A hit refreshes the row's age at most this often, so a hot section costs no write per call. */
 const TOUCH_AFTER_MS = 60 * 60 * 1_000;
 
-export function sha256Hex(text: string): string {
-  return createHash('sha256').update(text, 'utf8').digest('hex');
+export function sha256Hex(text: string | Uint8Array): string {
+  return createHash('sha256').update(text).digest('hex');
 }
 
 export interface EstimateCaches {

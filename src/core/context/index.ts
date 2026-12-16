@@ -14,6 +14,8 @@ import { calibrationStore } from './tokens/calibration';
 import { estimateCaches } from './tokens/estimates';
 import { stepEstimates, usageEstimator } from './tokens/step-estimates';
 
+export { createCompactions } from './compaction/service';
+export type { CompactionDeps } from './compaction/deps';
 export type * from './ports';
 export type { TokenAccountingModule } from './tokens/accounting';
 export { KODA_PROMPT_VERSION } from './prompts/version';

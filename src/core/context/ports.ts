@@ -69,7 +69,8 @@ export interface AssembledTool {
 }
 
 export interface ContextAssembler {
-  assemble(runId: string, stepId: string): Promise<AssembledTurn>;
+  assemble(runId: string, stepId: string, signal?: AbortSignal): Promise<AssembledTurn>;
+  overflow?(runId: string, stepId: string, signal: AbortSignal): Promise<AssembledTurn>;
 }
 
 export interface TokenAccounting {

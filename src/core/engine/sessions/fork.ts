@@ -175,6 +175,7 @@ export function fork(
       imported: source['origin'] === 'import',
       principal,
     });
+    ctx.compactions?.inherit(tx, holder, sessionId, point.last_seq);
     appendMessage(
       ctx.log,
       tx,

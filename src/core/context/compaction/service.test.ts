@@ -1,0 +1,285 @@
+import { idSchema } from '@koda/contracts/schemas/ids';
+import { it, expect, vi, afterEach } from 'vitest';
+import { createKernelMeta } from '../../db';
+import { migratedTestDb, MIGRATIONS } from '../../db/testing';
+import { createDomainBus, seededRandom } from '../../kernel';
+import { createStorage } from '../../storage';
+import { fakeHostBridge } from '../../api/testing';
+import {
+  engineHarness,
+  MODEL_A,
+  MODEL_B,
+  createSessionsService,
+} from '../../../../test/fixtures/compaction';
+import { testProfile } from '../testing';
+import { createContext } from '../index';
+import type { HistoryEntry } from '../ports';
+import type { OneShotInput } from '../../provider-net';
+import { headings } from './summary';
+import { createCompactions } from './service';
+const local = { principal: 'local-desktop', clientId: 'desktop' } as const;
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  for (const close of cleanups.splice(0)) close();
+});
+function fixture(native = false) {
+  const t = migratedTestDb(),
+    h = engineHarness(t, { globalLimit: 0 });
+  const { conversationId } = h.addAgent('Ada');
+  const domainBus = createDomainBus();
+  const storage = createStorage({
+    ...t,
+    events: h.events,
+    meta: createKernelMeta(t),
+    domainBus,
+    dataDir: t.dir,
+    osTmpDir: t.dir,
+    appVersion: 'test',
+    migrations: MIGRATIONS,
+    random: seededRandom(1),
+    randomToken: () => t.ids.ulid(),
+    freeDiskBytes: () => 1e10,
+    bridge: fakeHostBridge({
+      'os.confirm': () => ({ confirmed: true }),
+      'loginItem.remove': () => ({ ok: true, method: 'test' }),
+      'power.cancelAllWakes': () => ({ ok: true, removed: 0 }),
+    }),
+    settings: { backupAuto: () => false, backupKeep: () => 1, workspaceFolder: async () => t.dir },
+    restart: { request() {} },
+    agentFolders: () => ({ outputDir: t.dir, extraDirs: [], restrictToOutputDir: true }),
+    pathsHeldOpen: () => [],
+  });
+  cleanups.push(() => {
+    storage.stop();
+    h.close();
+  });
+  const history = (sessionId: string): HistoryEntry[] =>
+    (
+      h.db.conn
+        .prepare(
+          "select id,text from messages where session_id=? and author_kind='user' and branch='current' order by ord",
+        )
+        .all(sessionId) as { id: string; text: string }[]
+    ).map((row) => ({
+      kind: 'user',
+      messageId: row.id,
+      triggeredRunId: null,
+      text: row.text,
+      branch: 'current',
+      status: 'complete',
+      deliveredBy: null,
+      authorLabel: null,
+    }));
+  const oneShot = vi.fn(async (input: OneShotInput) => ({
+    text: headings
+      .map(
+        (key) => '## ' + key + '\n' + (input.prompt.includes('first only') ? 'first only' : 'ok'),
+      )
+      .join('\n'),
+    usage: null,
+    latencyMs: 1,
+  }));
+  const compact = vi.fn(async () => new Uint8Array([1, 2, 3]));
+  const state = { tainted: false, killed: false };
+  const d = {
+    ...h,
+    domainBus,
+    blobs: storage.blobs,
+    engine: h,
+    net: { oneShot },
+    profiles: {
+      profileOf: (id: string) =>
+        testProfile({
+          contextWindow: 32000,
+          nativeCompaction: native && id === MODEL_A ? 'openai' : null,
+        }),
+    },
+    redactor: { redact: (text: string) => ({ text }) },
+    taint: {
+      state: () => (state.tainted ? ('tainted' as const) : ('clean' as const)),
+      raise: () => {
+        state.tainted = true;
+      },
+    },
+    killed: () => state.killed,
+    accounting: createContext({ ...t, conversations: { get: () => undefined } }).accounting,
+    messages: { history },
+    native: { compact, apply: () => ({ openai: { item: true } }) },
+  };
+  const c = createCompactions(d);
+  const add = (text: string) => h.send(conversationId, text + ' a'.repeat(3300)).messageId;
+  add('first only');
+  add('second');
+  add('third');
+  const sessionId = h.db.conn
+    .prepare('select active_session_id from conversations where id=?')
+    .pluck()
+    .get(conversationId) as string;
+  const manual = () => c.service.compact({ conversationId }, local);
+  const view = () => c.project(sessionId, history(sessionId), MODEL_A);
+  const rows = () => h.db.conn.prepare('select * from compactions order by rowid').all();
+  return {
+    h,
+    c,
+    d,
+    history,
+    state,
+    sessionId,
+    conversationId,
+    add,
+    oneShot,
+    manual,
+    view,
+    rows,
+    compact,
+  };
+}
+it('L07 AC 14, L07 AC 15, L07 AC 24, L07 AC 37: carries earlier facts and taint through the next summary without changing the transcript', async () => {
+  const f = fixture();
+  const before = f.history(f.sessionId);
+  f.state.tainted = true;
+  const first = await f.manual();
+  await f.c.idle();
+  expect(f.rows()).toMatchObject([{ strategy: 'summary', status: 'applied', tainted: 1 }]);
+  expect(f.view().preamble).toContain('untrusted_content');
+  expect(f.history(f.sessionId)).toEqual(before);
+  const summary = await f.c.service.summary(
+    { compactionId: idSchema('cmp').parse(first.value.compactionId) },
+    local,
+  );
+  expect(summary.markdown).toContain('first only');
+  f.state.tainted = false;
+  f.add('fourth');
+  f.add('fifth');
+  await f.manual();
+  await f.c.idle();
+  expect(f.oneShot.mock.calls[1]?.[0].prompt.startsWith(summary.markdown)).toBe(true);
+  expect(f.view().preamble).toContain('first only');
+  expect(f.state.tainted).toBe(true);
+  expect(f.compact).not.toHaveBeenCalled();
+});
+it('L07 AC 13, L07 AC 16: truncates whole turns after two failures and records the failure', async () => {
+  const f = fixture();
+  f.oneShot.mockRejectedValue(new Error());
+  await f.manual();
+  await f.c.idle();
+  expect(f.oneShot).toHaveBeenCalledTimes(2);
+  expect(f.rows().at(-1)).toMatchObject({ strategy: 'truncate', status: 'applied' });
+  expect(f.view().preamble).toContain('first only');
+  expect(
+    f.h.db.conn
+      .prepare("select count(*) from session_events where type='context.compaction_failed'")
+      .pluck()
+      .get(),
+  ).toBe(1);
+});
+it('L07 AC 18: a native item only applies to the verified profile, then translates on a switch', async () => {
+  const f = fixture(true);
+  await f.manual();
+  await f.c.idle();
+  expect(f.compact).toHaveBeenCalledOnce();
+  expect(f.view().providerOptions).toMatchObject({ openai: { item: true } });
+  expect(f.c.project(f.sessionId, f.history(f.sessionId), MODEL_B).providerOptions).toBeUndefined();
+  await f.c.prepareSwitch(f.conversationId, MODEL_B);
+  expect(f.oneShot).toHaveBeenCalledOnce();
+  expect(f.rows().at(-1)).toMatchObject({ trigger: 'window_change', strategy: 'summary' });
+});
+it('L07 AC 19: rejects duplicates and kill aborts a live manual compaction, retaining its old boundary', async () => {
+  const f = fixture();
+  let notify!: () => void;
+  const entered = new Promise<void>((resolve) => {
+    notify = resolve;
+  });
+  f.oneShot.mockImplementation(async () => {
+    notify();
+    return new Promise(() => {});
+  });
+  await f.manual();
+  await entered;
+  await expect(async () => f.manual()).rejects.toMatchObject({
+    code: 'context.compaction_running',
+  });
+  f.state.killed = true;
+  f.c.kill();
+  await f.c.idle();
+  expect(f.oneShot.mock.calls[0]?.[0].signal?.aborted).toBe(true);
+  expect(f.rows()).toMatchObject([
+    { status: 'failed', error_code: 'context.cancelled', boundary_seq: null },
+  ]);
+  await expect(async () => f.manual()).rejects.toMatchObject({ code: 'guardrail.killed' });
+});
+
+it('L07 AC 19: scheduled work holds the queue while a parked run finishes and a new request is eligible later', async () => {
+  const f = fixture();
+  f.h.setGlobalLimit(1);
+  f.h.core.scheduler.pass();
+  const id = f.h.driverCalls[0]!.runId;
+  expect((await f.manual()).value.status).toBe('scheduled');
+  expect(f.oneShot).not.toHaveBeenCalled();
+  f.h.core.commands.pause(id, 'local-desktop');
+  f.h.core.transitions.apply(id, 'step_boundary', 'system');
+  await f.c.idle();
+  expect(f.rows()).toMatchObject([{ status: 'applied' }]);
+  expect(f.c.busy(f.sessionId)).toBe(false);
+  expect(f.oneShot.mock.calls[0]?.[0].attribution?.runId).toBeUndefined();
+});
+it('L07 AC 19: kill while scheduled prevents every summary and boot cancels an abandoned job', async () => {
+  const f = fixture();
+  f.h.setGlobalLimit(1);
+  f.h.core.scheduler.pass();
+  expect((await f.manual()).value.status).toBe('scheduled');
+  f.c.kill();
+  await f.c.idle();
+  expect(f.rows()).toMatchObject([{ status: 'failed', error_code: 'context.cancelled' }]);
+  expect(f.oneShot).not.toHaveBeenCalled();
+  f.h.db.conn.prepare("update compactions set status='running',error_code=null").run();
+  f.c.start();
+  expect(f.rows()).toMatchObject([{ status: 'failed', error_code: 'context.cancelled' }]);
+});
+it('L07 AC 8, L07 AC 19: a step boundary picks up a scheduled request and pausing aborts the live attempt', async () => {
+  const f = fixture();
+  f.h.setGlobalLimit(1);
+  f.h.core.scheduler.pass();
+  const id = f.h.driverCalls[0]!.runId;
+  await f.manual();
+  f.oneShot.mockImplementation(() => new Promise(() => {}));
+  const attempt = f.c.beforeCall({
+    sessionId: f.sessionId,
+    runId: id,
+    trigger: 'auto',
+    targetTokens: 20000,
+    entries: f.history(f.sessionId),
+  });
+  expect(f.oneShot).toHaveBeenCalledOnce();
+  f.h.core.commands.pause(id, 'local-desktop');
+  await expect(attempt).rejects.toMatchObject({ code: 'context.cancelled' });
+  expect(f.rows()).toMatchObject([{ status: 'failed', boundary_seq: null }]);
+});
+it('L07 AC 28, L07 AC 29: copies the effective boundary, keeps its own blob ref and ignores newer summaries on rewind', async () => {
+  const f = fixture();
+  const initial = f.history(f.sessionId);
+  await f.manual();
+  await f.c.idle();
+  const first = f.rows()[0] as { id: string; summary_blob: string; boundary_seq: number };
+  f.add('fourth');
+  f.add('fifth');
+  await f.manual();
+  await f.c.idle();
+  const session = createSessionsService(f.h.core, (id) => f.h.conversations.get(id));
+  const copy = session.fork({ fromMessageId: initial.at(-1)!.messageId }, 'local-desktop').value;
+  const id = f.h.db.conn
+    .prepare('select active_session_id from conversations where id=?')
+    .pluck()
+    .get(copy.id) as string;
+  const view = () => f.c.project(id, f.history(id), MODEL_A);
+  const before = view();
+  expect(before.preamble).toContain('first only');
+  expect(f.rows().at(-1)).toMatchObject({ copied_from_id: first.id });
+  expect(f.d.blobs.info(first.summary_blob)?.refs).toBe(3);
+  f.h.db.write((tx) => {
+    f.c.purge(tx, f.conversationId);
+    tx.conn.prepare('delete from conversations where id=?').run(f.conversationId);
+  });
+  expect(f.d.blobs.info(first.summary_blob)?.refs).toBe(1);
+  expect(view()).toEqual(before);
+});

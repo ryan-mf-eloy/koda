@@ -34,7 +34,8 @@ export interface RunDriver {
 
 /** X: assembly of one model call (L07 §5.1). */
 export interface RunnerAssembler {
-  assemble(runId: string, stepId: string): Promise<AssembledTurn>;
+  assemble(runId: string, stepId: string, signal?: AbortSignal): Promise<AssembledTurn>;
+  overflow?(runId: string, stepId: string, signal: AbortSignal): Promise<AssembledTurn>;
 }
 
 /** T: the tool pipeline (L08 §5.3) for one step's calls, in emission order. */

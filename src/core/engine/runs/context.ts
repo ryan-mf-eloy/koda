@@ -48,7 +48,9 @@ export interface EngineRunsDeps {
   /** L25's index for `messages.search` (S2); absent = the scan. */
   messageIndex?: MessageIndex;
   uploads?: UploadBlocks;
-  attachments?: Pick<Attachments, 'copy' | 'import'>;
+  attachments?: Pick<Attachments, 'copy' | 'import'> & {
+    release?(tx: WriteTx, messageId: string): void;
+  };
   /**
    * X (L07 §6, AC 26): `sessions.send` refuses a text estimated above half the window of an
    * addressed agent's model (`context.message_too_large`). Absent in unit tests.
@@ -75,6 +77,14 @@ export type EngineDomainEvent = Extract<
 >;
 
 export interface EngineCtx extends EngineRunsDeps {
+  compactions?: {
+    pause(sessionId: string): void;
+    busy(sessionId: string): boolean;
+    endRun(sessionId: string, runId: string): void;
+    prepareSwitch(conversationId: string, modelId: string): Promise<void>;
+    purge(tx: WriteTx, conversationId: string): void;
+    inherit(tx: WriteTx, from: string, to: string, throughSeq: number): void;
+  };
   hub: LiveHub;
   log: EngineLog;
   /** The run driver (N), late-bound: `start` after dispatch, `abort` on stop. */
