@@ -363,7 +363,11 @@ the other (R271).
     consent exactly like the embedding model (pinned host, revision and sha256 in the app's model
     manifest, checked before use; `knowledge.acceptOcrDownload`). Free, offline, 60 s per page
     timeout. Until consent the item shows "Download text recognition" with the download size read
-    from the manifest; size and speed budgets are measured at M4 (ADR 0005).
+    from the manifest. The shared Settings control shows the pinned host and exact manifest
+    byte count before confirmation. Cancelling the request starts no transfer. A changed size
+    or a failed integrity check requires fresh confirmation. Show byte progress and offline
+    readiness separately for OCR and local search (R486). Size and speed budgets are measured
+    at M4 (ADR 0005).
   - `model`: the page image (rendered at 150 dpi, EXIF stripped, L14 §7) is sent to
     `ocr_model_id`, a connected model that accepts image input, with the instruction "transcribe the
     text as Markdown". The §5.2 cost guard applies (estimate from the page count and L04's price,

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, ConfirmDialog } from '@/design-system/primitives';
-import { useCommand, useQuery, type OutputOf } from '@/services';
+import { useCommand, useDataLayer, useQuery, type OutputOf } from '@/services';
 import { formatBytes } from '@/shared/lib/format';
 import { useDialogTrigger } from '../lib/use-dialog-trigger';
 import { QueryNotice } from '../components/QueryNotice';
@@ -31,13 +31,16 @@ function AssetNotice({ file }: { file: Assets['e5'] }) {
 }
 
 function DownloadButton({ kind, file }: { kind: keyof Assets; file: Assets['e5'] }) {
-  const { t } = useTranslation('settings');
+  const { t, i18n } = useTranslation('settings');
   const command = useCommand(
     kind === 'e5' ? 'memory.acceptModelDownload' : 'knowledge.acceptOcrDownload',
   );
   const [open, setOpen] = useState(false);
   const trigger = useDialogTrigger(open);
-  const size = formatBytes(file.bytes);
+  const size = t('memory.exactSize', {
+    size: formatBytes(file.bytes),
+    bytes: file.bytes.toLocaleString(i18n.language),
+  });
   return (
     <>
       <Button
@@ -71,13 +74,14 @@ function DownloadButton({ kind, file }: { kind: keyof Assets; file: Assets['e5']
 
 export function DownloadControl({ kind }: { kind: keyof Assets }) {
   const status = useQuery('memory.embeddingStatus', {});
+  const layer = useDataLayer();
   if (status.status !== 'ready' || !status.data?.assets) return <QueryNotice query={status} />;
   const file = status.data.assets[kind];
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-fg-secondary">
       <span className="tabular-nums">{formatBytes(file.bytes)}</span>
       <AssetNotice file={file} />
-      {!file.downloading && !file.ready && (
+      {layer.target !== 'pwa' && !file.downloading && !file.ready && (
         <DownloadButton key={file.bytes} kind={kind} file={file} />
       )}
     </div>

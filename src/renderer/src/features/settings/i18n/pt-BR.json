@@ -69,6 +69,7 @@
     "progress": "Baixando {{received}} de {{total}}",
     "integrity": "A verificação de integridade falhou. O arquivo foi rejeitado.",
     "failed": "O download falhou. Verifique sua conexão e tente novamente.",
+    "exactSize": "{{size}} ({{bytes}} bytes)",
     "disclosure": "Baixar {{size}} de {{host}} para este computador? O Koda verifica os arquivos antes de usá-los offline.",
     "download": "Baixar",
     "cancel": "Cancelar",

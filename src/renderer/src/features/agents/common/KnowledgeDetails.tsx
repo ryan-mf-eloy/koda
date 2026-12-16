@@ -11,6 +11,7 @@ import {
   Skeleton,
   Select,
 } from '@/design-system/primitives';
+import { DownloadControl } from '@/features/settings';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { usePage } from './use-page';
 import { Retry } from './Retry';
@@ -149,14 +150,7 @@ function Media({ item }: { item: Item }) {
           ]}
         />
       </Field>
-      {readImages === 'local' && (
-        <Button
-          size="sm"
-          onClick={() => void runCommand('knowledge.acceptOcrDownload', {}).catch(() => undefined)}
-        >
-          {t('indexing.consent')}
-        </Button>
-      )}
+      {readImages === 'local' && <DownloadControl kind="ocr" />}
       {readImages === 'model' && (
         <Field label={t('indexing.model')}>
           <Input value={model} onChange={(e) => setModel(e.target.value)} />
