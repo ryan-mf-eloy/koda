@@ -17,11 +17,20 @@ import {
 } from '../testing';
 
 // Keep native delivery, but allow a real open handle to report a runtime error.
+const denied = vi.hoisted(() => new Set<string>());
 const handles = vi.hoisted(() => new Map<string, FSWatcher>());
 vi.mock('node:fs', async (original) => {
   const fs = await original<typeof NativeFs>();
   return {
     ...fs,
+    promises: {
+      ...fs.promises,
+      open(...args: Parameters<typeof fs.promises.open>) {
+        if (denied.has(String(args[0])))
+          return Promise.reject(Object.assign(new Error('root unavailable'), { code: 'EACCES' }));
+        return fs.promises.open(...args);
+      },
+    },
     watch(...args: Parameters<typeof fs.watch>) {
       const handle = fs.watch(...args);
       const path = String(args[0]);
@@ -88,7 +97,17 @@ async function live() {
   function published(path: string, target: 'missing' | 'present', signal: AbortSignal) {
     return committed(core, signal, () => (state(path) === target ? target : undefined));
   }
-  return { root, change, clock, state, client, agentId: agent.id, restart, published };
+  return {
+    root,
+    change,
+    clock,
+    state,
+    client,
+    agentId: agent.id,
+    restart,
+    published,
+    logger: ports.logger,
+  };
 }
 
 it('L14 AC 11: creation and signed output changes switch live discovery without opening the gallery', async () => {
@@ -166,4 +185,42 @@ it('L14 §6: a running watcher error reconciles within one minute before ten-min
   expect(handles.has(t.root)).toBe(false);
   t.clock.advance(600000);
   await expect.poll(() => handles.has(t.root)).toBe(true);
+});
+
+it('L14 AC 24: a denied root inspection at retry preserves rows and recovers without a list', async ({
+  signal,
+}) => {
+  const t = await live();
+  await expect.poll(() => handles.has(t.root)).toBe(true);
+  await t.client.artifacts.rescan({ agentId: t.agentId });
+  handles.get(t.root)?.emit('error', new Error('overflow'));
+  const existing = join(t.root, 'visible.md');
+  writeFileSync(existing, 'Existing');
+  t.clock.advance(60_000);
+  await t.published(existing, 'present', signal);
+  await expect.poll(() => handles.has(t.root)).toBe(false);
+
+  // Simulate a transient permission failure without changing real system permissions.
+  const warnings = vi.spyOn(t.logger, 'warn');
+  denied.add(t.root);
+  try {
+    t.clock.advance(600_000);
+    await expect
+      .poll(() => warnings.mock.calls.some(([message]) => message === 'artifact rescan failed'))
+      .toBe(true);
+    expect(t.state(existing)).toBe('present');
+    expect(handles.has(t.root)).toBe(false);
+  } finally {
+    denied.delete(t.root);
+    warnings.mockRestore();
+  }
+
+  const changed = join(t.root, 'unwatched.md');
+  writeFileSync(changed, 'New file');
+  t.clock.advance(599_999);
+  expect(t.state(changed)).toBeUndefined();
+  t.clock.advance(1);
+  await expect.poll(() => handles.has(t.root)).toBe(true);
+  await t.published(changed, 'present', signal);
+  expect(t.state(existing)).toBe('present');
 });

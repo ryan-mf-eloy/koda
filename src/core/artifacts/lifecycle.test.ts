@@ -1004,6 +1004,24 @@ it('L14 AC 24: exposes degraded freshness and discovers a file at the ten-minute
   );
 });
 
+it('L14 §5.7: boot retries a denied root inspection and stops the recovered watch at shutdown', async () => {
+  const original = await t.create('notes.md', 'owner');
+  const close = vi.fn();
+  const open = vi.fn(() => close);
+  t.deps.watch = open;
+  vi.spyOn(t.deps.files, 'withDirectory').mockRejectedValueOnce(new KodaError('guardrail.denied'));
+  await t.artifacts.start();
+  expect((await t.get(original.id)).state).toBe('present');
+  t.clock.advance(599_999);
+  expect(open).not.toHaveBeenCalled();
+  t.clock.advance(1);
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+  await t.artifacts.stop();
+  expect(close).toHaveBeenCalledTimes(1);
+  t.clock.advance(600_000);
+  expect(open).toHaveBeenCalledTimes(1);
+});
+
 it('L14 AC 25: rejects an entire colliding mirror page, detaches it and lazily verifies remote bytes', async () => {
   const localFile = await t.create('local.md', 'hello');
   const body = Buffer.from('remote');

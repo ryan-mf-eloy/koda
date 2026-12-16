@@ -1,7 +1,7 @@
 import { watch } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { ArtifactCatalog } from './catalog';
-import { scanLocation, watchedRoot, skipName } from './paths';
+import { scanLocation, watchedRoot, skipName, type Root } from './paths';
 import type { ArtifactDeps, ArtifactRun, ArtifactWatch } from './ports';
 import { tree } from './tree';
 
@@ -134,11 +134,21 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
     forget(id);
     const path = scanLocation(deps, id);
     if (stopped || !path) return;
-    const root = await watchedRoot(deps, path);
-    if (stopped || active.has(id) || scanLocation(deps, id) !== path || (started && !watching(id)))
-      return;
+    // Reserve this attempt before probing so failure can retry and a later refresh can retire it.
     const item: Entry = { path, debounce: new Map() };
     active.set(id, item);
+    let root: Root | undefined;
+    try {
+      root = await watchedRoot(deps, path);
+    } catch (error) {
+      degraded(id, item);
+      throw error;
+    }
+    if (active.get(id) !== item) return;
+    if (scanLocation(deps, id) !== path || (started && !watching(id))) {
+      forget(id);
+      return;
+    }
     try {
       if (root && deps.agents.output(id) === path)
         item.close = (deps.watch ?? native)(

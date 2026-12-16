@@ -631,6 +631,9 @@ have its registered file key.
   when the bytes match. A later outside edit starts a new window (R535).
 - **Runtime errors (R470):** Close a failed watcher and reconcile within one minute.
   Continue on the ten-minute degraded schedule until a watch can be installed.
+  If inspecting the root fails at startup or during a retry, preserve the catalog and
+  retry in ten minutes without requiring a gallery visit. A folder change, deactivation
+  or shutdown cancels retries for the previous watch (R537).
 - **Watcher:** `fs.watch` recursive on each agent's output folder (Node 24 supports recursive
   watching on macOS, Windows and Linux), events debounced 500 ms per path; events under ignored
   paths (§5.6 rule 2) are dropped before any stat or hash.
