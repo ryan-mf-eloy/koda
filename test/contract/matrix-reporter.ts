@@ -29,7 +29,15 @@ function report(modules: readonly TestModule[]) {
   const missing = active
     .filter(({ real, mock }) => !answered(real) || !answered(mock))
     .map(({ path }) => path);
+  const scope = active.filter(({ real }) => real.m4);
+  const typedOnly = (leg: 'mock' | 'real') =>
+    scope.filter((row) => !row[leg].validated && answered(row[leg])).map(({ path }) => path);
   const summary = {
+    m4: {
+      active: scope.length,
+      validatedBoth: scope.filter(({ real, mock }) => real.validated && mock.validated).length,
+      typedOnly: { mock: typedOnly('mock'), real: typedOnly('real') },
+    },
     registered: rows.length,
     shipped: active.length,
     deferred: rows.filter(({ path }) => deferred.has(path)).map(({ path }) => path),

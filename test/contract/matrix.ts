@@ -18,8 +18,9 @@ export interface RunCase {
   calls: Observation[];
 }
 
-// L28 §5.4. Remove each M4 path as the two contract legs land.
-export const deferred = new Set([
+// L28 §5.4. Keep both storage commands in the M4 report, including recount covered by M1.
+export const m4 = new Set([
+  'storage.recount',
   'storage.importAgents',
   'agents.export',
   'agents.importCommit',
@@ -113,6 +114,8 @@ export const deferred = new Set([
   'voice.transcribe',
 ]);
 
+export const deferred = new Set([...m4].filter((path) => path !== 'storage.recount'));
+
 function cell(cases: RunCase[], path: string, leg: Leg) {
   const files = new Set<string>();
   const errors = new Set<string>();
@@ -134,7 +137,7 @@ function cell(cases: RunCase[], path: string, leg: Leg) {
       if (call.code) errors.add(call.code);
     }
   }
-  return { ...counts, files: [...files].sort(), errors: [...errors].sort() };
+  return { ...counts, m4: m4.has(path), files: [...files].sort(), errors: [...errors].sort() };
 }
 
 export function coverageRows(paths: Iterable<string>, cases: RunCase[]) {
@@ -151,6 +154,11 @@ type Cell = ReturnType<typeof cell>;
 export function answered(data: Cell): boolean {
   return (
     data.validated > 0 ||
-    data.errors.some((code) => code !== 'core.internal' && code !== 'core.unavailable')
+    data.errors.some(
+      (code) =>
+        code !== 'core.internal' &&
+        code !== 'core.unavailable' &&
+        !(data.m4 && code === 'rpc.not_found'),
+    )
   );
 }

@@ -47,3 +47,22 @@ describe('contract coverage accounting (L28 §5.4)', () => {
     expect(rows.filter(({ real }) => answered(real)).map(({ path }) => path)).toEqual(['negative']);
   });
 });
+
+it('L28 §5.4 gives no credit for a missing M4 procedure even when it returns a typed error', () => {
+  const path = 'memory.create';
+  const rows = coverageRows(
+    [path],
+    [
+      {
+        state: 'passed',
+        file: 'suite',
+        calls: [
+          { leg: 'real', path, result: 'error', code: 'rpc.not_found' },
+          { leg: 'mock', path, result: 'error', code: 'memory.duplicate' },
+        ],
+      },
+    ],
+  );
+  expect(rows.filter(({ mock }) => answered(mock))).toHaveLength(1);
+  expect(rows.filter(({ real }) => answered(real))).toHaveLength(0);
+});
