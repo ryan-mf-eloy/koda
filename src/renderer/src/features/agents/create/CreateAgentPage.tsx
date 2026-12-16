@@ -68,7 +68,7 @@ export function CreateAgentPage() {
     setVisited(visitedUpTo(draft.step));
     return true;
   };
-  const { create, created } = useCreateAgent(form, step, resume);
+  const { create, created, draftSaved } = useCreateAgent(form, step, resume);
   const seed = useSkillSeeder();
   const { reaction, signal } = useCreationReactions(form);
 
@@ -177,7 +177,9 @@ export function CreateAgentPage() {
                   <Link to="/agents">{t('common:actions.cancel')}</Link>
                 </Button>
               )}
-              <span className="flex-1" />
+              <span className="flex-1 text-xs text-fg-muted" role="status">
+                {draftSaved ? t('create.draftSaved') : null}
+              </span>
               <span className="text-xs text-fg-muted tabular">
                 {t('create.stepOf', { current: index + 1, total: creationSteps.length })}
               </span>
