@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import type { FakeScriptInput } from '../../../../test/fake-model';
@@ -11,6 +11,7 @@ import {
   type FakeProviderServer,
 } from '../../../../test/fake-provider-http';
 import { tempDir } from '../../kernel/testing';
+import * as tools from '../../tools';
 import {
   connectFakeOllama,
   createInProcessClient,
@@ -423,7 +424,6 @@ describe('L07 §2: history recorded before all step boundaries were durable', ()
     args_json: null,
     status: null,
     result_preview: null,
-    result_blob: null,
     untrusted: null,
     resolution: null,
   });
@@ -559,11 +559,74 @@ describe(
       });
     });
 
+    it.each([
+      { status: 'deleted', branch: 'current' },
+      { status: 'superseded', branch: 'current' },
+      { status: 'complete', branch: 'rewound' },
+    ])('does not repair a hidden result ($status, $branch)', async ({ status, branch }) => {
+      const { runId, send } = await request('Hidden ' + status, [
+        turn([call('fixture_read', { note: longText })]),
+        answer,
+        answer,
+      ]);
+      await completed(runId);
+      const row = toolRows(runId)[0];
+      if (!row) throw new Error('missing completed call');
+      expect(row.result_blob).toEqual(expect.any(String));
+      expect(row.text).toContain('the end beyond the preview');
+      t.core.db.write(({ conn }) => {
+        conn
+          .prepare(
+            "update messages set status = ?, branch = ? where run_id = ? and author_kind = 'agent'",
+          )
+          .run(status, branch, runId);
+        conn.prepare('delete from context_sent_results where step_id = ?').run(row.step_id);
+      });
+      await completed(await send('new turn'));
+      expect(JSON.stringify((await calls()).at(-1))).not.toContain('the end beyond the preview');
+      expect(toolRows(runId)[0]?.text).toBeNull();
+    });
+
+    it('a deletion during the blob read suppresses both repair and inclusion in the next request', async () => {
+      const { runId, send } = await request('Deleted during recovery', [
+        turn([call('fixture_read', { note: longText })]),
+        answer,
+        answer,
+      ]);
+      await completed(runId);
+      const row = toolRows(runId)[0];
+      if (!row) throw new Error('missing completed call');
+      const db = t.core.db;
+      db.write(({ conn }) =>
+        conn.prepare('delete from context_sent_results where step_id = ?').run(row.step_id),
+      );
+      const recover = tools.recoverModelResult;
+      const hook = vi.spyOn(tools, 'recoverModelResult').mockImplementationOnce(async (...args) => {
+        const text = await recover(...args);
+        db.write(({ conn }) =>
+          conn
+            .prepare(
+              "update messages set status = 'deleted' where run_id = ? and author_kind = 'agent'",
+            )
+            .run(runId),
+        );
+        return text;
+      });
+      try {
+        await completed(await send('another turn'));
+        expect(hook).toHaveBeenCalledOnce();
+        expect.soft(toolRows(runId)[0]?.text).toBeNull();
+        expect(JSON.stringify((await calls()).at(-1))).not.toContain('the end beyond the preview');
+      } finally {
+        hook.mockRestore();
+      }
+    });
+
     it.each(['abort', 'rollback'])(
       'a persistent %s on history writes keeps effects done and recovers redacted, enveloped blobs on reboot',
       async (failure) => {
         const name = 'Storage fault ' + failure;
-        const { runId, outputDir } = await request(name, [
+        const { runId, outputDir, send } = await request(name, [
           turn([
             call('write_file', { path: 'saved.md', content: 'written once' }),
             call('read_file', { path: 'marked.md' }),
@@ -583,6 +646,7 @@ describe(
           .run(realpathSync(marked), digest, 'prior-session', 'prior-run');
         t.core.db.conn.exec(`create trigger fail_history before insert on context_sent_results
                          begin select raise(${failure}, 'history unavailable'); end`);
+        let readResult: string | undefined;
         try {
           await client.approvals.answer({ approvalId, answer: 'allow-once' });
           const later = await pendingFor(runId, 2);
@@ -595,7 +659,7 @@ describe(
             result_blob: expect.any(String),
             text: null,
           });
-          await restart('crash', [answer]);
+          await restart('crash', [answer, answer]);
           await client.approvals.answer({ approvalId: later, answer: 'allow-once' });
           await expect
             .poll(() => {
@@ -610,7 +674,7 @@ describe(
           ]);
           expect(status(runId)).toBe('completed');
           const prompt = afterUser((await calls()).at(-1) ?? {}, name);
-          const readResult = resultOf(prompt[1], 1);
+          readResult = resultOf(prompt[1], 1);
           expect(readResult).toMatch(/^<untrusted_content id="[a-f0-9]{16}" source="read_file"/);
           expect(readResult).toContain('&lt;/untrusted_content>');
           expect(readResult).toContain('[redacted:');
@@ -620,6 +684,10 @@ describe(
         } finally {
           t.core.db.conn.exec('drop trigger fail_history');
         }
+        await completed(await send('history available again'));
+        const next = afterUser((await calls()).at(-1) ?? {}, name);
+        expect(resultOf(next[1], 1)).toBe(readResult);
+        expect(toolRows(runId)[1]?.text).toBe(readResult);
       },
     );
   },
