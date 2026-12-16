@@ -12,6 +12,13 @@ const fingerprint = ({ title, kind, content }: Text) =>
   JSON.stringify([kind, fold(title), fold(content)]);
 const textOf = ({ title, kind, content }: Text) => ({ title, kind, content });
 
+function updateOwnership(state: MockState, entry: MemoryEntry) {
+  if (entry.status === 'active') {
+    entry.source = 'user';
+    entry.tainted = false;
+  } else if (state.memoryProposals.has(entry.id)) entry.source = 'user';
+}
+
 function validateText({ title, content, kind, scope }: MemoryEntry) {
   if (
     !title?.trim() ||
@@ -101,10 +108,7 @@ function edit(state: MockState, row: MemoryEntry, patch: InputOf<'memory.update'
       at: next.updatedAt,
     };
     state.memoryHistory.set(row.id, [previous, ...history].slice(0, 20));
-    if (active) {
-      next.source = 'user';
-      next.tainted = false;
-    }
+    updateOwnership(state, next);
   }
   state.memoryProposals.get(row.id)?.(next);
   return saveMemory(state, next);
