@@ -36,7 +36,7 @@ function invalid(problem: string, entry?: string): KodaError {
   });
 }
 
-function readAt(fd: number, position: number, length: number): Buffer {
+export function readAt(fd: number, position: number, length: number): Buffer {
   const buf = Buffer.alloc(length);
   const n = readSync(fd, buf, 0, length, position);
   if (n !== length) throw invalid('truncated');
@@ -47,55 +47,94 @@ function readAt(fd: number, position: number, length: number): Buffer {
 export function readZipDirectory(path: string): ZipEntry[] {
   const fd = openSync(path, 'r');
   try {
-    const size = fstatSync(fd).size;
-    if (size < EOCD_MIN) throw invalid('not_a_zip');
-    const tailLength = Math.min(size, EOCD_MIN + MAX_COMMENT);
-    const tail = readAt(fd, size - tailLength, tailLength);
-    let at = -1;
-    for (let i = tail.length - EOCD_MIN; i >= 0; i--) {
-      if (tail.readUInt32LE(i) === 0x06054b50) {
-        at = i;
-        break;
-      }
-    }
-    if (at < 0) throw invalid('not_a_zip');
-    const count = tail.readUInt16LE(at + 10);
-    const cdSize = tail.readUInt32LE(at + 12);
-    const cdOffset = tail.readUInt32LE(at + 16);
-    if (count === 0xffff || cdOffset === 0xffffffff) throw invalid('zip64_unsupported');
-    if (cdSize > MAX_DIRECTORY_BYTES) throw invalid('directory_too_large');
-    if (cdOffset + cdSize > size) throw invalid('truncated');
-    const cd = readAt(fd, cdOffset, cdSize);
-    const entries: ZipEntry[] = [];
-    let p = 0;
-    for (let i = 0; i < count; i++) {
-      if (p + 46 > cd.length || cd.readUInt32LE(p) !== 0x02014b50) throw invalid('bad_directory');
-      const madeBy = cd.readUInt16LE(p + 4);
-      const nameLength = cd.readUInt16LE(p + 28);
-      const extraLength = cd.readUInt16LE(p + 30);
-      const commentLength = cd.readUInt16LE(p + 32);
-      const external = cd.readUInt32LE(p + 38);
-      const nameBytes = cd.subarray(p + 46, p + 46 + nameLength);
-      const name = new TextDecoder('utf-8', { fatal: false }).decode(nameBytes);
-      const unixMode = madeBy >> 8 === 3 ? (external >>> 16) & 0xffff : null;
-      entries.push({
-        name,
-        method: cd.readUInt16LE(p + 10),
-        compressedSize: cd.readUInt32LE(p + 20),
-        size: cd.readUInt32LE(p + 24),
-        localOffset: cd.readUInt32LE(p + 42),
-        unixMode,
-        dosAttributes: external & 0xff,
-        isDirectory: name.endsWith('/'),
-      });
-      p += 46 + nameLength + extraLength + commentLength;
-    }
-    return entries;
+    return readZipListing(fd);
   } finally {
     closeSync(fd);
   }
 }
 
+export interface ListedEntry extends ZipEntry {
+  crc: number;
+  flags: number;
+  attributes: number;
+  directoryAt: number;
+}
+
+function endOfDirectory(fd: number) {
+  const size = fstatSync(fd).size;
+  if (size < EOCD_MIN) throw invalid('not_a_zip');
+  const tailLength = Math.min(size, EOCD_MIN + MAX_COMMENT);
+  const tail = readAt(fd, size - tailLength, tailLength);
+  let at = -1;
+  for (let i = tail.length - EOCD_MIN; i >= 0; i--) {
+    if (tail.readUInt32LE(i) === 0x06054b50) {
+      at = i;
+      break;
+    }
+  }
+  if (at < 0) throw invalid('not_a_zip');
+  return { tail, at, tailLength, size };
+}
+
+function readDirectory(fd: number, maxFiles?: number) {
+  const { tail, at, tailLength, size } = endOfDirectory(fd);
+  const count = tail.readUInt16LE(at + 10);
+  const cdSize = tail.readUInt32LE(at + 12);
+  const cdOffset = tail.readUInt32LE(at + 16);
+  if (count === 0xffff || cdOffset === 0xffffffff) throw invalid('zip64_unsupported');
+  if (cdSize > MAX_DIRECTORY_BYTES) throw invalid('directory_too_large');
+  if (cdOffset + cdSize > size) throw invalid('truncated');
+  if (maxFiles !== undefined) {
+    if (count > maxFiles) throw new KodaError('import.too_large');
+    if (
+      at + EOCD_MIN + tail.readUInt16LE(at + 20) !== tailLength ||
+      tail.readUInt32LE(at + 4) !== 0 ||
+      tail.readUInt16LE(at + 8) !== count ||
+      cdOffset + cdSize !== size - tailLength + at
+    )
+      throw invalid('bad_directory');
+  }
+  const cd = readAt(fd, cdOffset, cdSize);
+  return { count, cdOffset, cd };
+}
+
+/** The package reader pins one descriptor across validation and decompression. */
+export function readZipListing(fd: number, maxFiles?: number): ListedEntry[] {
+  const { count, cdOffset, cd } = readDirectory(fd, maxFiles);
+  const entries: ListedEntry[] = [];
+  let p = 0;
+  for (let i = 0; i < count; i++) {
+    if (p + 46 > cd.length || cd.readUInt32LE(p) !== 0x02014b50) throw invalid('bad_directory');
+    const madeBy = cd.readUInt16LE(p + 4);
+    const nameLength = cd.readUInt16LE(p + 28);
+    const extraLength = cd.readUInt16LE(p + 30);
+    const commentLength = cd.readUInt16LE(p + 32);
+    const external = cd.readUInt32LE(p + 38);
+    const nameBytes = cd.subarray(p + 46, p + 46 + nameLength);
+    const name = new TextDecoder('utf-8', {
+      fatal: maxFiles !== undefined,
+      ignoreBOM: true,
+    }).decode(nameBytes);
+    const unixMode = madeBy >> 8 === 3 ? (external >>> 16) & 0xffff : null;
+    entries.push({
+      name,
+      crc: cd.readUInt32LE(p + 16),
+      flags: cd.readUInt16LE(p + 8),
+      attributes: external,
+      directoryAt: cdOffset,
+      method: cd.readUInt16LE(p + 10),
+      compressedSize: cd.readUInt32LE(p + 20),
+      size: cd.readUInt32LE(p + 24),
+      localOffset: cd.readUInt32LE(p + 42),
+      unixMode,
+      dosAttributes: external & 0xff,
+      isDirectory: name.endsWith('/'),
+    });
+    p += 46 + nameLength + extraLength + commentLength;
+  }
+  if (maxFiles !== undefined && p !== cd.length) throw invalid('bad_directory');
+  return entries;
+}
 /** A stream of the entry's uncompressed bytes (stored or deflated). */
 export function openZipEntry(path: string, entry: ZipEntry): Readable {
   const fd = openSync(path, 'r');
