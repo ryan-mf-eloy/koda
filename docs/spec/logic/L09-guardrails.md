@@ -2054,7 +2054,9 @@ namespaces for `bwrap`.
     with an `unknown` call, paused by the switch, after release still offers Retry (a new approval,
     no `run.invalid_transition`), and resume returns it to `held(approval-expired)`.
 33. `[linux-ci]` Every executed tool call has exactly one `guardrail_decisions` row written in its
-    start transaction.
+    start transaction. On both transports, a dry run of a pending write via `guardrails.explain`
+    leaves that approval unchanged and adds no decision. Neither Retry nor Continue without can
+    resolve the approval before it expires.
 34. `[linux-ci]` `guardrails.enforcement` for a CLI agent returns its L05 §5.9 column unchanged, and
     the composer offers only the modes L05 §5.7 offers for that runtime.
 35. `[linux-ci]` A `write_file` into `.git/config` or `.git/hooks/pre-commit` is denied
