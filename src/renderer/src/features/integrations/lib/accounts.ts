@@ -1,44 +1,9 @@
 import type { ID, Integration, IntegrationAccount } from '@/domain';
 
-/**
- * Account logic for integrations. Every function is pure: it takes an integration and returns a
- * new one with `accounts` changed and the summary fields (`status`, `account`, `agentIds`,
- * `connectedAt`) recomputed.
- */
+import { summarizeAccounts } from '@/domain/integration-summary';
 
-/** Default first, then oldest first. */
-function ordered(accounts: IntegrationAccount[]): IntegrationAccount[] {
-  return [...accounts].sort(
-    (a, b) =>
-      Number(b.isDefault) - Number(a.isDefault) || a.connectedAt.localeCompare(b.connectedAt),
-  );
-}
-
-/** Exactly one default while any account exists: keep the current one, else the first healthy one. */
-function withDefault(accounts: IntegrationAccount[]): IntegrationAccount[] {
-  if (accounts.length === 0) return accounts;
-  const current = accounts.find((account) => account.isDefault);
-  const pick =
-    current ?? accounts.find((account) => account.status === 'connected') ?? accounts[0]!;
-  return accounts.map((account) => ({ ...account, isDefault: account.id === pick.id }));
-}
-
-/** Recompute the summary fields from `accounts`. */
 export function summarize(integration: Integration): Integration {
-  const accounts = ordered(withDefault(integration.accounts));
-  const main = accounts[0];
-  return {
-    ...integration,
-    accounts,
-    status: !main
-      ? 'available'
-      : accounts.some((account) => account.status !== 'connected')
-        ? 'needs-attention'
-        : 'connected',
-    account: main ? `${main.name} · ${main.handle}` : undefined,
-    agentIds: [...new Set(accounts.flatMap((account) => account.agentIds))],
-    connectedAt: accounts.map((account) => account.connectedAt).sort()[0],
-  };
+  return { ...integration, ...summarizeAccounts(integration.accounts) };
 }
 
 const update = (

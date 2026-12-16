@@ -272,6 +272,7 @@ const CONTRACT_VALUE_IMPORTS = [
   'lib/attachment-input',
   'lib/form-answer',
   'lib/usage-cost',
+  'integration-summary',
   'security/credential-check',
   'security/ip',
   'security/media-host',

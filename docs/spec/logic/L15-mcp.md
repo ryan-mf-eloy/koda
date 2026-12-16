@@ -436,6 +436,8 @@ command once, so the test button itself shows the same consent summary first.
 An unconfirmed stdio test returns the masked summary and hash only. Recompute it
 before spawning and require the matching `confirmedHash`. A draft test authorises
 one attempt, grants no stored consent and leaves no running server (R555).
+The consent view lists the applicable warnings for a shell, missing values, an
+unsandboxed process or installation scripts using message keys (R730).
 
 ### 5.3 Minimal environment
 
