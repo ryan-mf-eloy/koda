@@ -208,7 +208,11 @@ export function textReply(
   };
 }
 
-export const toolCall = (name: string, args: Record<string, unknown>): FakeReply => ({
+export const toolCall = (
+  name: string,
+  args: Record<string, unknown>,
+  id = 'call_1',
+): FakeReply => ({
   status: 200,
   headers: SSE,
   chunks: [
@@ -225,7 +229,7 @@ export const toolCall = (name: string, args: Record<string, unknown>): FakeReply
             tool_calls: [
               {
                 index: 0,
-                id: 'call_1',
+                id,
                 type: 'function',
                 function: { name, arguments: JSON.stringify(args) },
               },

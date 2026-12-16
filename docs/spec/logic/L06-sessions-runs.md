@@ -1401,8 +1401,12 @@ conversations that agent leads, so an `agents` feed row (a rename) re-reads them
    (row 33 for a run still `running`) interrupts the run and cancels the input in the same
    transaction. A paused run keeps its pause and loses only the pending input. Recovery also
    closes a request if a second crash followed the call failure and preceded row 35. On resume
-   (step 7 or the user), the model sees the failed call and can ask again (adv-m3 engine #4). The same rebuild happens when an `interrupted` native run is resumed: answered calls proceed and
-   calls still `awaiting_approval` put the run back in `waiting_approval`.
+   (step 7 or the user), the model sees the failed call and can ask again (adv-m3 engine #4).
+   Recovery never reopens the cancelled input. A new `ask_user` call gets a fresh request ID.
+   Answering the old ID still fails with `tool.input_not_pending` while the new form is open.
+   Only the new answer reaches the model, paired with the new tool call (R495).
+   The same rebuild happens when an `interrupted` native run is resumed. Answered calls proceed
+   and calls still `awaiting_approval` put the run back in `waiting_approval`.
 7. **Resume policy** (setting `runs.autoResume`, `off` \| `safe`, default `safe`): with `safe`, an
    interrupted run is re-queued (head) automatically only when it has no `unknown` step,
    `interrupted_at` is < 6 h ago, it has been recovered after a crash at most once
