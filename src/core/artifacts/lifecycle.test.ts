@@ -310,6 +310,24 @@ it('L14 AC 12: preserves a moved file, marks an absence and reattaches from its 
   expect(await t.get(artifact.id)).toMatchObject({ state: 'present', currentVersion: 1 });
 });
 
+it('L14 §5.7: a native move over identical tracked bytes adds a distinct version', async () => {
+  const source = await t.create('source.md', 'same bytes');
+  const target = await t.create('target.md', 'same bytes');
+  await rename(source.path, target.path);
+  await t.artifacts.scan(t.agentId, {
+    runId: t.ids.next('run'),
+    conversationId: t.conversationId,
+    movedTo: target.path,
+  });
+  expect((await t.get(source.id)).state).toBe('missing');
+  const item = await t.get(target.id);
+  expect(item.versions).toMatchObject([
+    { version: 2, author: 'agent' },
+    { version: 1, author: 'agent' },
+  ]);
+  expect(item.versions[0]?.blobId).toBe(item.versions[1]?.blobId);
+});
+
 it('L14 AC 33: ignores a reused identity outside the move window', async () => {
   const first = await t.create('one.md', 'initial text');
   await unlink(first.path);
@@ -984,6 +1002,24 @@ it('L14 AC 24: exposes degraded freshness and discovers a file at the ten-minute
   await vi.waitFor(() =>
     expect(t.db.conn.prepare('select count(*) from artifacts').pluck().get()).toBe(1),
   );
+});
+
+it('L14 §5.7: boot retries a denied root inspection and stops the recovered watch at shutdown', async () => {
+  const original = await t.create('notes.md', 'owner');
+  const close = vi.fn();
+  const open = vi.fn(() => close);
+  t.deps.watch = open;
+  vi.spyOn(t.deps.files, 'withDirectory').mockRejectedValueOnce(new KodaError('guardrail.denied'));
+  await t.artifacts.start();
+  expect((await t.get(original.id)).state).toBe('present');
+  t.clock.advance(599_999);
+  expect(open).not.toHaveBeenCalled();
+  t.clock.advance(1);
+  await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1));
+  await t.artifacts.stop();
+  expect(close).toHaveBeenCalledTimes(1);
+  t.clock.advance(600_000);
+  expect(open).toHaveBeenCalledTimes(1);
 });
 
 it('L14 AC 25: rejects an entire colliding mirror page, detaches it and lazily verifies remote bytes', async () => {

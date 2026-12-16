@@ -815,6 +815,11 @@ removed bytes. Settle the signed live delta in a transaction, then release the l
 failure. A refused reservation returns `guardrail.storage_full` before writing. Registration
 follows settlement. L14 alone decides whether a file qualifies and separately reserves any
 retained version. Rescan moved directories and removed paths to update the catalogue.
+A successful `move_path` within the output tree reports its exact destination to L14.
+When replacing a tracked file, record a native write at that destination even during a
+pending external edit window (R535, L14 §5.7). Scope run attribution and taint to the file
+or directory moved into place. For removal or a move out of the tree, reconcile without
+passing a run to artifact discovery (R536, L14 §5.6).
 `create_artifact` uses L14's own transaction and quota errors.
 
 At M4 `read_file` uses L14's verified converters for supported binary formats (including images,

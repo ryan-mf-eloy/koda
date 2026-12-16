@@ -600,6 +600,10 @@ Registration (`create_artifact`, write tools, CLI-runtime scan after each run, w
    otherwise by `content_hash` only. A match gets its path updated and becomes `present`.
 4. Else, new row: origin from the run (task wins over conversation; label from the task key or the
    conversation's display name at that time), or none for files placed by the user.
+   A native move can attribute new files and versions only at its destination or under
+   the moved directory. Reconcile other discoveries as external changes with no run
+   for that version. Preserve the artifact's original origin. Deleting a file or moving
+   it out of the output tree attributes no other file to the run (R536).
    **Taint mark** (agents-data #2, L09 §5.15 effect 5). When the CLI-runtime scan after a run
    attributes a new or changed file to that run (`run_id` set at registration) and the run is
    tainted, L14 records the file through L09's marking port (`Taint.markFile(realpath, sha256,
@@ -642,9 +646,14 @@ have its registered file key.
   the active roots. Ignore obsolete unlock completions and stop callbacks at shutdown.
 - **Native moves (R469):** Reconcile a moved file and its destination together, including
   explicit destinations below the discovery depth. A matching source keeps its identity,
-  origin and versions. Replacing an existing tracked target keeps the target's history.
+  origin and versions. Replacing an existing tracked target keeps the target's identity and
+  history. Preserve any pending external version and append a separate agent version, even
+  when the bytes match. A later outside edit starts a new window (R535).
 - **Runtime errors (R470):** Close a failed watcher and reconcile within one minute.
   Continue on the ten-minute degraded schedule until a watch can be installed.
+  If inspecting the root fails at startup or during a retry, preserve the catalog and
+  retry in ten minutes without requiring a gallery visit. A folder change, deactivation
+  or shutdown cancels retries for the previous watch (R537).
 - **Watcher:** `fs.watch` recursive on each agent's output folder (Node 24 supports recursive
   watching on macOS, Windows and Linux), events debounced 500 ms per path; events under ignored
   paths (§5.6 rule 2) are dropped before any stat or hash.

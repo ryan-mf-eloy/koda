@@ -213,6 +213,7 @@ it('L08 AC 27: edits, moves and trash charge only live output bytes', async () =
   expect((await call('delete_path', { path: 'out/card.md' })).status).toBe('done');
   expect(used()).toBe(0);
   expect(register).toHaveBeenCalledTimes(2);
+  expect(scan).toHaveBeenCalledWith(h.agentId);
 });
 it('L08 AC 27: registration recounts an exact-limit write once and a retained version only when it fits', async () => {
   register.mockImplementation(catalog.register);
@@ -246,9 +247,17 @@ it('L08 AC 27: a directory crossing the output boundary includes hidden files an
   expect((await call('move_path', { from: 'dir', to: 'out/dir' })).status).toBe('done');
   expect(used()).toBe(5);
   expect(scan).toHaveBeenCalledTimes(1);
+  expect(scan).toHaveBeenLastCalledWith(
+    h.agentId,
+    expect.objectContaining({
+      runId: h.runId,
+      movedTo: join(output!, 'dir'),
+    }),
+  );
   expect((await call('move_path', { from: 'out/dir', to: 'dir' })).status).toBe('done');
   expect(used()).toBe(0);
   expect(scan).toHaveBeenCalledTimes(2);
+  expect(scan).toHaveBeenLastCalledWith(h.agentId);
 });
 it('L08 AC 27: a full workspace returns the agent lease and refuses content before touching disk', async () => {
   workspaceLimit = 1;

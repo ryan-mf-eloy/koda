@@ -45,6 +45,9 @@ export function scanner(deps: ArtifactDeps, db: Catalog, registry: Registry) {
   function liveDelta(old: Row | undefined, measured: boolean, file: Stats) {
     return old && !measured ? file.size - old.size_bytes : 0;
   }
+  function coalescing(deadline: number | null | undefined, runId?: string) {
+    return !!deadline && deadline > deps.clock.now() && !runId;
+  }
   async function reconcile(
     root: Root,
     input: ArtifactWrite,
@@ -54,27 +57,29 @@ export function scanner(deps: ArtifactDeps, db: Catalog, registry: Registry) {
   ) {
     const deadline = old?.pending_version_until;
     const differs = !old || statChanged(old, file);
-    if (deadline && deadline > deps.clock.now() && !input.runId) {
+    if (coalescing(deadline, input.runId)) {
       if (differs && old) absorb(old, file, measured);
       return false;
     }
-    if (!differs && !deadline) return false;
+    // A free destination can reattach the source. A tracked destination owns the overwrite.
+    const replacement = old !== undefined && input.movedTo === input.path;
+    if (!differs && !deadline && !replacement) return false;
     const result = await registry.observe({
       root,
       input,
-      scan: true,
+      scan: !replacement,
       liveDelta: liveDelta(old, measured, file),
     });
     if (!result && old) missing(old);
     return Boolean(result);
   }
   function discovered(
-    scope: string,
+    scope: string | undefined,
     run: ArtifactRun,
     path: string,
     agentId: string,
   ): ArtifactWrite {
-    return run.runId && isWithin(path, scope)
+    return run.runId && scope && isWithin(path, scope)
       ? { ...run, path, agentId, author: 'agent' }
       : { path, agentId, author: 'external' };
   }
@@ -101,6 +106,8 @@ export function scanner(deps: ArtifactDeps, db: Catalog, registry: Registry) {
     const scope = runRoot(root.path, run);
     const prior = new Map(known.map((row) => [row.path, row]));
     const moved = run.movedTo && isWithin(run.movedTo, scope) ? run.movedTo : undefined;
+    // CLI runs own their scope. A native move only owns the destination it reports.
+    const attribution = run.movedTo === undefined ? scope : moved;
     const current = await tree(deps, root.path).observed([...prior.keys()], moved);
     if (deps.agents.output(agentId) !== root.path) forbidden();
     const forgotten = db.exclusions.filter(agentId, current);
@@ -117,7 +124,7 @@ export function scanner(deps: ArtifactDeps, db: Catalog, registry: Registry) {
     for (const [path, file] of current) {
       const old = prior.get(path);
 
-      const input = discovered(scope, run, path, agentId);
+      const input = discovered(attribution, run, path, agentId);
       if (await reconcile(root, input, file, measured, old)) {
         if (old) result.changed++;
         else result.added++;
