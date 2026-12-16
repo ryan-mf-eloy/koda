@@ -397,6 +397,7 @@ function compose(
   });
   // --- end step 9 ---
   const { search, inbox } = buildSearch(k, {
+    artifacts: content.artifacts.search,
     agents,
     engine,
     messages: engineRuns.runs.messageSearch,

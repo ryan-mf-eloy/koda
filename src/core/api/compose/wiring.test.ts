@@ -255,6 +255,39 @@ describe('agents, conversations, settings and search (L10, L06, L26, L25)', () =
     expect(dms.map((c) => c.leadAgentId)).toEqual([team.value[0]?.id]);
   });
 
+  it('L14 AC 23: the index loads artifact extracts and rechecks live visibility before disclosing them', async () => {
+    const { t, client, model } = open();
+    const { id } = (await client.agents.create({ form: form('Surveyor', await model()) })).value;
+    const artifact = 'art_01JF0000000000000000000000';
+    t.core.db.write(({ conn }) =>
+      conn
+        .prepare(
+          `insert into artifacts
+      (id,agent_id,title,path,type,kind,source,extension,size_bytes,content_hash,mtime_ms,state_changed_at,created_at,updated_at,search_text)
+      values(?,?,'Report','report.md','markdown','document','plain','md',23,?,0,0,0,0,'Europa and Ganymede')`,
+        )
+        .run(artifact, id, 'f'.repeat(64)),
+    );
+    await client.search.rebuild({});
+    const query = () => client.search.query({ q: 'Ganymede', scope: 'artifacts' });
+    const [group] = (await query()).groups;
+    expect(group).toMatchObject({
+      id: 'artifacts',
+      items: [
+        {
+          entityId: artifact,
+          href: `/agents/${id}?artifact=${artifact}`,
+          snippet: expect.stringContaining('Ganymede'),
+        },
+      ],
+    });
+    // The query may race a queued index update after a deletion.
+    t.core.db.write(({ conn }) =>
+      conn.prepare("update artifacts set state='deleted' where id=?").run(artifact),
+    );
+    expect((await query()).groups).toEqual([]);
+  });
+
   it('search finds agents (the agents source is registered before search.start)', async () => {
     const { client, model } = open();
     await client.agents.create({ form: form('Quixote', await model()) });
