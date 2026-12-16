@@ -1,3 +1,6 @@
+import { isId } from '@koda/contracts/ids';
+import { KodaError } from '../../kernel';
+import { samePath, resolveAgainst } from '../paths/scope';
 import { lstatSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import type { EffectiveMode } from '@koda/contracts/entities/guardrails';
@@ -88,6 +91,22 @@ export function modeOf(
  */
 export function scopeOf(facts: RunPolicyFacts, machine: MachineFacts): ScopeRoots {
   const real = (paths: string[]) => realpathAll(paths, realpathOptions(machine));
+  if (facts.instructionSource === 'external') {
+    if (!isId('cnv', facts.conversationId)) throw new KodaError('run.external_session_required');
+    const [base] = real([facts.outputDir]);
+    if (!base) throw new KodaError('run.external_session_required');
+    const root = resolveAgainst(base, 'external/' + facts.conversationId);
+    const [actual] = real([root]);
+    if (!actual || !samePath(actual, root, machine.caseInsensitive))
+      throw new KodaError('guardrail.denied');
+    return {
+      read: [actual],
+      write: [actual],
+      cwd: actual,
+      denylist: machine.denylist(),
+      caseInsensitive: machine.caseInsensitive,
+    };
+  }
   const read = [facts.outputDir, ...facts.extraDirs.map((d) => d.path)];
   const write = [
     facts.outputDir,
@@ -150,12 +169,15 @@ export function policyContextFor(
     killEngaged: deps.env.killEngaged(),
     mode,
     unattended: facts.unattended,
-    taint: deps.taint.state(facts.sessionId),
+    taint: facts.instructionSource === 'external' ? 'tainted' : deps.taint.state(facts.sessionId),
     flags: facts.flags,
-    restrictToOutputDir: facts.restrictToOutputDir,
+    restrictToOutputDir: facts.instructionSource === 'external' || facts.restrictToOutputDir,
     scope,
     matchEnv: matchEnvOf(deps.machine),
-    outputDir: realpathAll([facts.outputDir], realpathOptions(deps.machine))[0] ?? facts.outputDir,
+    outputDir:
+      facts.instructionSource === 'external'
+        ? scope.cwd
+        : (realpathAll([facts.outputDir], realpathOptions(deps.machine))[0] ?? facts.outputDir),
     storageFull: deps.env.storageFull(facts.agentId, facts.outputDir),
     sandbox: deps.env.sandbox(facts.hostId),
     grant: extra.grant,

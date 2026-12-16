@@ -12,7 +12,7 @@ import type {
 import type { Principal } from '@koda/contracts/principal';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { WriteTx } from '../db';
-import type { CallFacts } from './decide/types';
+import type { GrantFacts, CallFacts } from './decide/types';
 
 /**
  * Ports of the guardrails module (L09). Frozen at the M3 contract freeze as names and the
@@ -148,6 +148,7 @@ export interface CoveredRowChange {
 
 /** What `decide` needs about a run or a session's next run (owners: S, agents, L20). */
 export interface RunPolicyFacts {
+  conversationId?: string;
   runId: string | null;
   rootRunId: string | null;
   sessionId: string;
@@ -180,7 +181,20 @@ export interface RunFactsSource {
   agentRuntime(agentId: string): string | undefined;
 }
 
+export interface IntegrationDecision {
+  grant: GrantFacts;
+  classes: readonly ToolClass[];
+  externalRead?: boolean;
+  replyInPlace?: boolean;
+  recipient?: CallFacts['recipient'];
+  urls?: readonly string[];
+}
 export interface ToolFacts {
+  integration?(
+    args: Readonly<Record<string, unknown>>,
+    run: RunPolicyFacts,
+  ): IntegrationDecision | null;
+
   /** The spec's persistence (L08 §2.1), for calls decided without T's facts (a retry). */
   persistence?: 'memory' | 'skill' | 'routine' | 'instructions' | null;
   /** A native file tool (`group: 'files'`): steps 4 and 17 apply. */

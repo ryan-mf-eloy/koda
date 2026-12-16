@@ -654,6 +654,13 @@ policy (work3#1):
 owner` and the assignee's mode with §5.1's device cap applied, but still starts tainted when
    `origin_tainted = 1`, because the task text was written by a model.
 
+R794. The registry supplies a synchronous recheck of the call's original
+arguments, active account, effective grant and live classes for each decision.
+An unavailable account denies the call. A retry needs the same facts. Mark a
+reply only from verified delivery and run records, including exact URL and
+attachment provenance and both reply counters. See
+[ADR 0068](../../adr/0068-integration-decisions.md).
+
 #### 5.6.4 Reply in place
 
 External-instruction runs and webhook/event runs start tainted, so every `send` would ask (step 14).

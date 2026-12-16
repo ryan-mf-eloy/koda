@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { evaluate } from '../decide/steps';
 import type { CompiledRule } from '../decide/types';
 import { callFacts, FakeEnvironment, policyContext, runFacts } from '../testing';
-import { modeOf, type ContextDeps } from './policy-context';
+import { scopeOf, modeOf, type ContextDeps } from './policy-context';
 
 /**
  * The §5.10 acknowledgement cap (adv-m3 guardrails #5): a target without an active sandbox is
@@ -64,4 +64,29 @@ describe('unsandboxed target cap (L09 §5.1, §5.10; adv-m3 guardrails #5)', () 
     expect(evaluate(call, ctx(false), opts).reasons).toContain('unattended_sensitive');
     expect(evaluate(call, ctx(true), opts).reasons).not.toContain('unattended_sensitive');
   });
+});
+
+it('L09 AC 25 limits both roots to the actual conversation and rejects a redirected subfolder', () => {
+  const machine = {
+    ...depsWith({ required: false, active: true, allowUnsandboxed: false, acknowledged: true })
+      .machine,
+    flavour: 'posix' as const,
+    realpath: (p: string) => p,
+  };
+  const conversationId = 'cnv_01JF0000000000000000000000';
+  const facts = runFacts({
+    conversationId,
+    instructionSource: 'external',
+    outputDir: '/base',
+    worktree: '/project',
+    repoRoot: '/repo',
+    tempDir: '/tmp',
+    extraDirs: [{ path: '/owner', access: 'read' }],
+  });
+  const root = '/base/external/' + conversationId;
+  expect(scopeOf(facts, machine)).toMatchObject({ cwd: root, read: [root], write: [root] });
+  expect(() => scopeOf({ ...facts, conversationId: '../owner' }, machine)).toThrow();
+  expect(() =>
+    scopeOf(facts, { ...machine, realpath: (p) => (p === root ? '/base/owner' : p) }),
+  ).toThrow();
 });

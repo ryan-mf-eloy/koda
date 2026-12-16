@@ -21,6 +21,7 @@ import type {
   RunPolicyFacts,
   ToolClassesSource,
 } from '../ports';
+import { protectRecord, integrationCall } from './integration';
 import { deriveCallFacts } from './call-facts';
 import { modeOf, policyContextFor, type ContextDeps } from './policy-context';
 import { approvalDetails, enforcementView, explainView, displayEvaluation } from './views';
@@ -70,17 +71,24 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
     },
     dynamicClasses: boolean,
   ) {
-    const { ctx } = policyContextFor(facts, deps);
+    const tool = deps.tools.lookup(input.toolName, facts);
+    const decision = tool?.integration?.(input.args, facts);
+    const { ctx } = policyContextFor(facts, deps, { grant: decision?.grant ?? null });
+    const classes = decision
+      ? [...new Set([...input.classes, ...decision.classes])]
+      : input.classes;
     const call = deriveCallFacts({
       toolName: input.toolName,
-      classes: input.classes,
+      classes,
       args: input.args,
       facts: input.facts,
-      tool: deps.tools.lookup(input.toolName, facts),
+      tool,
       cwd: ctx.scope.cwd,
       shellTarget: deps.shellTarget,
       ...(deps.machine.realpath ? { realpath: deps.machine.realpath } : {}),
     });
+    if (tool?.integration) integrationCall(call, decision ?? null, facts);
+    else protectRecord(call, facts, input.args);
     const evaluation = evaluate(call, ctx, { agentId: agentIdOf(facts.agentId), dynamicClasses });
     return { ctx, call, evaluation: displayEvaluation(call, evaluation, deps.redactor) };
   }

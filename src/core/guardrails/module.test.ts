@@ -3,8 +3,9 @@ import { createRedactor } from '../secrets';
 import { createEventStore } from '../db';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { createGuardrailsPolicy, type GuardrailsPolicy } from './module';
+import { deliverMessage } from './external';
 import { realpathAll } from './paths/resolve';
-import type { DecisionInput } from './ports';
+import type { IntegrationDecision, DecisionInput } from './ports';
 import {
   DATA_DIR,
   FakeCoveredRows,
@@ -32,6 +33,7 @@ describe('guardrails policy over the database (L09)', () => {
   let env: FakeEnvironment;
   let runs: FakeRunFacts;
   let g: GuardrailsPolicy;
+  let integration: IntegrationDecision | null;
 
   beforeEach(() => {
     t = migratedTestDb();
@@ -59,7 +61,13 @@ describe('guardrails policy over the database (L09)', () => {
       },
       env,
       runs,
-      tools: TOOLS,
+      tools: {
+        lookup(name, owner) {
+          if (name === 'bridge__call')
+            return { classes: [], dynamicClasses: false, integration: () => integration };
+          return TOOLS.lookup(name, owner);
+        },
+      },
       shellTarget: 'posix',
       auditRetentionDays: () => 90,
     });
@@ -77,6 +85,60 @@ describe('guardrails policy over the database (L09)', () => {
     args,
   });
 
+  it('L09 AC 7 a live grant limits classes and overrides an allow rule on every decision', async () => {
+    const grant = { access: 'write' as const, askFirst: true, replyInPlace: false };
+    integration = { grant, classes: ['write'] };
+    const call = input('bridge__call');
+    await g.rules.create(
+      { effect: 'allow', matcher: { kind: 'tool' }, toolName: call.toolName },
+      'local-desktop',
+    );
+    expect(g.guardrails.decide(call).reasonCodes).toContain('grant_ask_first');
+    integration = { grant: { ...grant, access: 'read' }, classes: ['write'] };
+    expect(g.guardrails.decide(call).reasonCodes).toContain('grant_read_only');
+    integration = null;
+    expect(g.guardrails.decide(call).decision).toBe('deny');
+  });
+  it('L16 AC 33 and L09 AC 25 external read asks on each call and reply exception only bypasses ask-first', () => {
+    runs.add(
+      runFacts({ instructionSource: 'external', conversationId: 'cnv_01JF0000000000000000000000' }),
+    );
+    const grant = { access: 'write' as const, askFirst: true, replyInPlace: true };
+    const call = input('bridge__call');
+    integration = { grant, classes: ['send'], replyInPlace: true };
+    expect(g.guardrails.decide(call).decision).toBe('allow');
+    integration = {
+      grant: { ...grant, replyInPlace: false },
+      classes: ['send'],
+      replyInPlace: true,
+    };
+    expect(g.guardrails.decide(call).reasonCodes).toContain('grant_ask_first');
+    integration = { grant, classes: ['read', 'network'], externalRead: true };
+    for (let i = 0; i < 2; i++)
+      expect(g.guardrails.decide(call)).toMatchObject({
+        decision: 'ask',
+        reasonCodes: ['external_read'],
+        alwaysOffered: false,
+      });
+  });
+  it('L09 AC 57 forces external record approval and distinguishes a global skill from an allow rule', () => {
+    runs.add(
+      runFacts({ instructionSource: 'external', conversationId: 'cnv_01JF0000000000000000000000' }),
+    );
+    for (const name of ['remember', 'forget_memory', 'create_skill', 'revise_skill']) {
+      expect(g.guardrails.decide(input(name))).toMatchObject({
+        decision: 'ask',
+        reasonCodes: expect.arrayContaining(['protected_record']),
+        details: { external: true },
+        alwaysOffered: false,
+      });
+    }
+    runs.add(runFacts());
+    expect(g.guardrails.decide(input('create_skill', { scope: 'global' }))).toMatchObject({
+      decision: 'ask',
+      details: { global: true },
+    });
+  });
   it('N1: fresh and retried decisions never expose userinfo in approval details or rule proposals', () => {
     const marker = 'fixture-redaction-boundary';
     const args = { command: `node --version https://${marker}@example.test` };
@@ -192,6 +254,18 @@ describe('guardrails policy over the database (L09)', () => {
     expect(first.items).toHaveLength(500);
   });
 
+  it('L09 AC 62 carries taint into a delivered session before the next send', () => {
+    t.db.write((tx) =>
+      deliverMessage(
+        'message',
+        'tainted',
+        () => g.taint.raise(S1, 'tainted', 'delivery', tx),
+        (text) => text,
+      ),
+    );
+    expect(g.taint.state(S1)).toBe('tainted');
+    expect(g.guardrails.decide(input('slack__post')).reasonCodes).toContain('tainted_sensitive');
+  });
   it('L09 AC 70: deleting a tainted session row with a foreign connection leaves it tainted for this process', () => {
     t.db.write((tx) => g.taint.raise(S1, 'tainted', 'web_fetch', tx));
     expect(g.taint.state(S1)).toBe('tainted');

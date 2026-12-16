@@ -674,6 +674,7 @@ separately in the M3 exit gate.
 | R791 | Approval by account                  | Match exact permission tokens. Scope changes invalidate all account selectors. Keep the independent API secret under a dedicated account owner.                                                                                                                                    | L16 §5.5, §5.13               |
 | R792 | Agent grant transactions             | Reserve one ticket for the changed grants and any concurrent agent permission or duplicated budget. Copy only effective grants, retaining their account boundaries. Imported and remote-created agents start with no authority.                                                    | L10 §2, L09 §5.13, L16 §3.5   |
 | R793 | Account selection                    | Regenerate selectors from eligible accounts and approved definitions before execution. Reject stale selectors and keep vendor-owned name collisions on the default account.                                                                                                        | L16 §5.4, L09 §5.4            |
+| R794 | External integration decisions       | Resolve the grant against the exact call for every decision. Require trusted delivery facts to mark a reply, isolate the external run and carry taint into delivered sessions.                                                                                                     | L09 §5.6, L16 §5.5            |
 
 ### M5 integration catalogue
 
