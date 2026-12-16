@@ -33,7 +33,7 @@ async function asMarkdown(html: string) {
   return converter.turndown(html).slice(0, MAX_DOC_CHARS);
 }
 
-async function mainContent(bytes: Uint8Array) {
+async function mainContent(bytes: Uint8Array, format: 'article' | 'html') {
   const { Defuddle } = await import('defuddle/node');
   const html = new TextDecoder().decode(bytes);
   const article = await Defuddle(html, undefined, {
@@ -44,11 +44,12 @@ async function mainContent(bytes: Uint8Array) {
     },
   });
   // Standalone fragments such as a single heading may have no identifiable article.
+  if (format === 'article') return (article.content || html).slice(0, MAX_DOC_CHARS);
   return (await asMarkdown(article.content)) || asMarkdown(html);
 }
 
 export async function markdown(bytes: Uint8Array, format: DocumentFormat) {
-  if (format === 'html') return mainContent(bytes);
+  if (format === 'html' || format === 'article') return mainContent(bytes, format);
   if (format === 'docx') {
     const { default: mammoth } = await import('mammoth');
     const result = await mammoth.convertToHtml(

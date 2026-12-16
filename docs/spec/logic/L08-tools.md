@@ -876,14 +876,20 @@ Every URL returned by `web_search` and every URL a person wrote in the conversat
 listening on (`Workspace.listListeningPorts`), so an agent can fetch its own dev server; every other
 private or loopback address stays blocked by the SSRF guard. Such fetches do not taint.
 
-At M3 `web_fetch` converts HTML with turndown alone (its DOM-less parser; script, style and embedded
-content dropped) and has no PDF text extraction: a PDF is `tool.unsupported_content` like other
-binary content until unpdf and defuddle are added. The conversion is bounded work (adv-m3 tools #7): the
-converters see at most the first 2 MiB of the decoded page; comments and dropped elements are
-removed by a linear scanner (an element never closed drops the rest, as a browser would), text and
-title extraction are linear scanners, and turndown — quadratic on deeply nested markup — runs under
-a 1 s hard limit (a `node:vm` timeout), past which the page is returned as plain text. Measured on
-10 MiB hostile inputs: scanner ≤ 0.4 s, text ≤ 0.12 s, Markdown ≤ 1.2 s. The provider runs `web_search` inside the model
+After the network guard releases the response, `web_fetch` uses the isolated L14 worker to
+extract PDF text with unpdf or the main article with Defuddle. Conversion receives bytes only
+and cannot fetch linked resources. The final URL supplies the origin for the untrusted envelope.
+Abort the conversion on cancellation and cache only a completed result. Unsupported or unreadable
+documents fail with `tool.unsupported_content`.
+
+Keep HTML work bounded (adv-m3 tools #7). Limit the input and extracted HTML to 2 MiB of
+characters each. Remove comments, script and embedded content in a linear scan, dropping the rest
+after an unclosed element. Text and title extraction are linear scans. Turndown runs under a
+1 s hard limit in `node:vm` and falls back to plain text on timeout. Before article extraction,
+the scanner, plain text and Markdown stages measured ≤0.4 s, ≤0.12 s and ≤1.2 s respectively
+on 10 MiB hostile inputs. These figures exclude worker time.
+
+The provider runs `web_search` inside the model
 call; the engine passes the provider's result to `recordSearch` (`core/tools/web`), which keeps only
 `http(s)` URLs, shapes `{ results }` and records them in `run_urls` before the model sees them. The
 URL in `run_urls` is redacted and stripped of userinfo; the key is the hash of the normalised URL.

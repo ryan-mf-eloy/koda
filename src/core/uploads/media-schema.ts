@@ -39,7 +39,7 @@ export type Raster = z.infer<typeof Raster>;
 export const Wave = z.strictObject({ waveform: Waveform, durationMs: count });
 export type Wave = z.infer<typeof Wave>;
 export const DocumentText = z.string().max(MAX_DOC_CHARS);
-const DocumentFormat = z.enum(['office', 'docx', 'html']);
+const DocumentFormat = z.enum(['office', 'docx', 'html', 'article']);
 export type DocumentFormat = z.infer<typeof DocumentFormat>;
 export const MediaTask = z.discriminatedUnion('task', [
   z.strictObject({
