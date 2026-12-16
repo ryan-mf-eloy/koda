@@ -405,6 +405,10 @@ with `tools.setOverride` (§3.2).
 **Live discovery (R1230).** For a model step, skill load or search, join indexed
 MCP and integration names to the approved source for this agent and session.
 Recompute risk, timeout, token count, description and schema from the source.
+Rebuild the account selector from live grants. Bind dispatch to the
+selected account, approved tool and server configuration across queues
+and approvals. Remove the selector before contacting a provider. Only a
+matching delivery may lend its account to an external run (R777).
 Use the index only for lookup, ranking and user preferences. A missing source,
 origin mismatch or revoked grant withdraws the entry even if it is still loaded.
 Settings use the same projection without the run-specific account selector.
