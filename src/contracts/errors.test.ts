@@ -18,6 +18,7 @@ describe('KodaError', () => {
       expect(ERROR_CATALOGUE[code].retryable).toBe(true);
       expect(new KodaError(code).retryable).toBe(true);
     }
+    expect(new KodaError('host.offline').retryable).toBe(false);
     expect(ERROR_CATALOGUE['db.corrupt'].retryable).toBe(false);
   });
 
