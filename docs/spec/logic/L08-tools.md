@@ -537,6 +537,12 @@ Output consumption drains each live pipe and treats an already drained or closed
 as complete. Waiting for a second close would strand the executor and block a later command
 that addresses the same target.
 
+On Linux the supervisor can start a child in a new session, outside the original
+process group. Before sending the first signal the Core records descendants under
+the original group, including those in other sessions. It checks each captured PID's
+start ticks again before signalling it. An exited parent alone does not end the
+three-second grace while one of those children still owns the pipes (R207).
+
 On timeout: SIGTERM to the process group (Windows: terminate the Job Object), then SIGKILL to every
 member still alive after 3 s (L06 AC 9's grace), also when the leader has already exited;
 the call ends per §4.1 once its executor has observed the abort — the pipeline waits up to 5 s

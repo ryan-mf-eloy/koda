@@ -4,7 +4,7 @@ import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { realClock } from '../kernel';
 import { createProcesses, type ProcessesModule } from './index';
 import type { Confiner } from './ports';
-import { createProcInfo, parseLinuxStat } from './proc-info';
+import { createProcInfo, parseLinuxStat, trackLinuxChildren } from './proc-info';
 import { fakeEnvPolicy, firstLine, readAll } from './testing';
 
 const posix = process.platform !== 'win32';
@@ -60,6 +60,23 @@ beforeEach(() => {
   mod = build();
 });
 afterEach(() => t.close());
+
+it('signals a reparented session but never a reused PID or an unrelated session', () => {
+  const leader = { pid: 10, pgrp: 10, parent: 2, start: 11 };
+  const duringStop = { pid: 11, pgrp: 10, parent: 10, start: 12 };
+  const nested = { pid: 12, pgrp: 12, parent: 11, start: 13 };
+  const stranger = { pid: 13, pgrp: 13, parent: 2, start: 14 };
+  const rows = [leader, duringStop, nested, stranger];
+  const live = new Map(rows.map((row) => [row.pid, row]));
+  const outside = trackLinuxChildren(10, rows, (pid) => live.get(pid) ?? null);
+  expect(outside()).toEqual([12]);
+  live.delete(10);
+  live.set(11, { ...duringStop, parent: 1, pgrp: 11 });
+  live.set(12, { ...nested, parent: 1, start: 25 });
+  expect(outside()).toEqual([11]);
+  live.delete(11);
+  expect(outside()).toEqual([]);
+});
 
 describe.skipIf(!posix)('ProcessSpawner (L06 §2.6, L08 §5.10)', () => {
   it('records a processes row with pid, pgid, start time, command hash and boot id', async () => {
@@ -121,6 +138,27 @@ describe.skipIf(!posix)('ProcessSpawner (L06 §2.6, L08 §5.10)', () => {
     expect(info.groupAlive(child.pid)).toBe(false);
     expect(isGone(grandchild)).toBe(true);
   });
+
+  it.skipIf(!linux)(
+    'L09 AC 32: a Linux supervisor cannot leave a separate session holding the output pipe',
+    async () => {
+      const child = await mod.spawner.spawn(
+        base(SH, ['-c', `setsid /bin/sh -c 'trap "" TERM; echo $$; exec sleep 15' & wait`]),
+      );
+      const pid = Number(await firstLine(child.stdout));
+      expect(pid).toBeGreaterThan(1);
+      try {
+        const stopped = await child.stop(100);
+        expect(stopped.escalated).toBe(true);
+        expect(isGone(pid)).toBe(true);
+        await child.exited;
+        expect(row(child.processId).ended_at).not.toBeNull();
+      } finally {
+        if (!isGone(pid)) process.kill(pid, 'SIGKILL');
+        await child.exited;
+      }
+    },
+  );
 
   it('L06 AC 9: a group that ignores SIGTERM is SIGKILLed within 3 s', async () => {
     const child = await mod.spawner.spawn(
