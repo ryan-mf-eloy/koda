@@ -217,7 +217,9 @@
       "detail": "Quitting stops them. You can keep Koda running in the background instead.",
       "stop": "Stop agents and quit",
       "keepRunning": "Keep running in background",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "answersUnconfirmed": "Koda could not confirm delivery. Pending answers may be lost.",
+      "leaveAnyway": "Leave anyway"
     },
     "updating": "Updating your data…",
     "coreFailed": {

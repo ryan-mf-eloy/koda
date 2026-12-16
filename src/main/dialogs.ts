@@ -143,6 +143,19 @@ async function lockReleased(dataDir: string): Promise<void> {
   }
 }
 
+/** The renderer did not confirm delivery. The safe default keeps the window. */
+export async function askLeaveWithoutAnswers(strings: MainStrings): Promise<boolean> {
+  const result = await dialog.showMessageBox({
+    type: 'warning',
+    message: strings.t('shell.quit.answersUnconfirmed'),
+    buttons: [strings.t('shell.quit.cancel'), strings.t('shell.quit.leaveAnyway')],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  });
+  return result.response === 1;
+}
+
 /** The three-button quit dialog of L01 §5.5. */
 export async function askQuit(strings: MainStrings): Promise<QuitAnswer> {
   const result = await dialog.showMessageBox({
