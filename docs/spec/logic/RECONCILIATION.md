@@ -683,6 +683,7 @@ separately in the M3 exit gate.
 | R738 | Bound OAuth operations               | Use the exact server URI for a remote-only BYO client. Account wipe revocation reads the current token pair without deleting registrations or account data. Keep the server and account passes disjoint.                                                                           | L15 §5.8, L16 §5.7                 |
 | R740 | Dropbox identity permission          | Both Dropbox OAuth clients request account_info.read for the current account probe. Keep writes separate from the default read and identity path.                                                                                                                                  | L16 §5.2, §5.8                     |
 | R741 | Secure Form consumers                | Bind a submitted UI form to its creating client and declared component. Validate any supplied destination id before draft probes, account adoption, configuration or claims. An agent request retains its existing run binding.                                                    | L03 §5.4, L04 §5.5, L15 §3, L16 §3 |
+| R743 | Connection messages                  | Resolve system activity, account health, forms, MCP app and elicitation keys in both locales. Describe copied-credential lifetime and GitHub OAuth App revocation before granting host access.                                                                                     | L15 §5.11, L16 §§5.9, 5.11         |
 
 ## How to apply
 

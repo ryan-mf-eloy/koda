@@ -713,6 +713,10 @@ cache is shown with its age.
 
 ### 5.11 Elicitation
 
+The owner UI resolves `mcp.elicitation.*` and MCP app fallback and link
+confirmation keys in the active locale. Peer-supplied questions remain
+untrusted text, never translation keys (R743).
+
 - `form` mode → a `form` block in the session (`MessageBlock` type `form`), mapping JSON Schema
   primitives: `string` → `text` (`textarea` if `maxLength > 200`), `string` + `enum`/`oneOf` →
   `select` (`radio` when ≤ 4 options), `boolean` → `toggle`, `number`/`integer` → `number`,

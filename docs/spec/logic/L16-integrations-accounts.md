@@ -698,6 +698,11 @@ and the host). Avatars are fetched once by the Core, size ≤ 256 KiB, stored as
 
 ### 5.9 Activity log
 
+Use `integration.activity.*` with the tool identifier as `title` for tool
+events. Account events carry no title. A revocation attempt says nothing
+about completion. Translate status reasons, form purposes and the host risk
+message in the renderer (R743).
+
 Every tool call routed through an account writes one row at start (`pending`) and updates it at the
 end (`success`/`failure`). `action_key` is `integration.activity.tool_call` with params `{ title }`
 (the tool's title, else name) and an optional short `target` the tool result declares (e.g.

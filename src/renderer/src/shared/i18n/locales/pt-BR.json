@@ -551,17 +551,52 @@
     },
     "oauth": {
       "private_issuer_risk": "Este servidor quer iniciar o acesso em um endereço privado ou uma porta fora do padrão. Continue apenas se confiar no site."
-    }
+    },
+    "elicitation": {
+      "title": "Um servidor precisa da sua resposta",
+      "submit": "Enviar resposta",
+      "open": "Abrir link",
+      "decline": "Recusar"
+    },
+    "app_unavailable": "Este app interativo está indisponível.",
+    "app_confirm_link": "Abrir o link deste app no navegador?",
+    "import_parse_failed": "O Koda não conseguiu ler a configuração deste servidor. Confira o arquivo de origem.",
+    "tool_limit": "Apenas as 200 primeiras ferramentas em ordem alfabética estão disponíveis.",
+    "review_tools": "Revisar alterações nas ferramentas de {{name}}"
   },
   "integrations": {
     "account_exists": "Esta conta já estava conectada. A autorização foi atualizada.",
     "unverified_notice": "Este método de conexão ainda não foi verificado. Confira as orientações do provedor antes de continuar.",
     "postgres_tls_risk": "Esta opção pode expor credenciais e consultas do banco. Use apenas em uma rede confiável.",
-    "host_token_risk": "O host receberá uma autorização separada ou uma cópia da credencial desta conta. Confira o acesso do host antes de continuar.",
+    "host_token_risk": "O host pode receber uma cópia desta credencial. Se o host for comprometido, essa cópia poderá ser usada até que você troque ou revogue a credencial. O Koda não pode revogar um token de app OAuth do GitHub. Revogue o token nas configurações do GitHub.",
     "registration_missing": "Este método de acesso exige o registro de um aplicativo.",
     "cli_missing": "Instale a ferramenta de linha de comando necessária para usar este método.",
     "delivery_pending": "Esta conexão estará disponível em breve.",
     "vendor_auth_changed": "O provedor mudou os requisitos de acesso. Consulte o guia atualizado.",
-    "field": "{{name}}"
+    "field": "{{name}}",
+    "token_expiring": "Esta credencial expira em breve. Reconecte a conta para continuar usando o serviço.",
+    "sso_required": "Sua organização exige login único (SSO).",
+    "unreachable": "Não foi possível acessar o provedor.",
+    "cli_logged_out": "Entre novamente pela linha de comando.",
+    "secrets_unreadable": "O Koda não conseguiu ler as credenciais desta conta.",
+    "missing_scope": "Falta uma permissão necessária para usar esta conta.",
+    "token_rejected": "O provedor recusou esta credencial.",
+    "suspended": "O provedor suspendeu esta conta.",
+    "refresh_failed": "O Koda não conseguiu renovar o acesso a esta conta.",
+    "apiCredential": "Salvar uma credencial de API",
+    "client": "Usar seu próprio app OAuth",
+    "connect": "Conectar uma conta"
+  },
+  "integration": {
+    "activity": {
+      "connected": "Conta conectada",
+      "refresh_failed": "Falha ao renovar o acesso à conta",
+      "revoked": "Tentativa de revogação",
+      "tool_call": "Chamou {{title}}",
+      "pr_opened": "Abriu uma solicitação de alteração com {{title}}",
+      "pushed": "Enviou um branch com {{title}}",
+      "review_submitted": "Enviou uma revisão com {{title}}",
+      "job_rerun": "Executou um job novamente com {{title}}"
+    }
   }
 }
