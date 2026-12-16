@@ -99,6 +99,21 @@ export function throttle(clock: Clock) {
       });
   };
 }
+async function listing(
+  account: ConnectorAccount,
+  selection: Picked[],
+  cursor: string | undefined,
+  signal: AbortSignal,
+) {
+  if (account.changes) {
+    const delta = Delta.parse(await account.changes(selection, cursor, signal));
+    // Removals only describe a delta within the same selection.
+    return { ...delta, removed: cursor === undefined ? undefined : delta.removed };
+  }
+  const mime = account.brand === 'confluence' ? 'text/html' : 'text/markdown';
+  return { files: selection.map((p) => ({ ...p, mime })), removed: undefined, cursor: undefined };
+}
+
 export async function readConnector(
   account: ConnectorAccount,
   selection: Picked[],
@@ -106,11 +121,8 @@ export async function readConnector(
   signal: AbortSignal,
   wait: ReturnType<typeof throttle>,
 ) {
-  const mime = account.brand === 'confluence' ? 'text/html' : 'text/markdown';
-  const delta = account.changes
-    ? Delta.parse(await account.changes(selection, cursor, signal))
-    : null;
-  const queue: ConnectorFile[] = delta?.files ?? selection.map((p) => ({ ...p, mime }));
+  const batch = await listing(account, selection, cursor, signal);
+  const queue: ConnectorFile[] = batch.files;
   const docs = [];
   const visited = new Set<string>();
   let bytes = 0;
@@ -144,5 +156,5 @@ export async function readConnector(
       queue.push(...data.children.slice(0, 10000 - queue.length));
     }
   }
-  return { docs, removed: delta?.removed, cursor: delta?.cursor, truncated };
+  return { docs, removed: batch.removed, cursor: batch.cursor, truncated };
 }
