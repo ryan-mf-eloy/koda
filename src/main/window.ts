@@ -7,7 +7,7 @@ import { APP_ORIGIN } from './protocol';
 const isMac = process.platform === 'darwin';
 
 /** Creates the main window: sandboxed renderer, no navigation away, external links in the OS. */
-export function createMainWindow(devServerUrl: string | undefined): BrowserWindow {
+export function createMainWindow(devServerUrl: string | undefined, route?: string): BrowserWindow {
   const window = new BrowserWindow({
     width: 1440,
     height: 900,
@@ -35,8 +35,37 @@ export function createMainWindow(devServerUrl: string | undefined): BrowserWindo
 
   hardenNavigation(window.webContents, devServerUrl);
 
-  if (devServerUrl) void window.loadURL(devServerUrl);
-  else void window.loadURL(`${APP_ORIGIN}/index.html`);
+  void window.loadURL(rendererUrl(devServerUrl, route));
 
   return window;
+}
+
+function rendererUrl(devServerUrl: string | undefined, route?: string) {
+  const url = new URL(devServerUrl ?? `${APP_ORIGIN}/index.html`);
+  if (route) url.hash = route;
+  return url.href;
+}
+
+const pending = new WeakMap<BrowserWindow, string>();
+
+/** Only the hash changes. Avoid cancelling an in-flight boot or reloading a repeated target. */
+export function navigateChat(
+  window: BrowserWindow,
+  devServerUrl: string | undefined,
+  route: string,
+): void {
+  const contents = window.webContents;
+  if (contents.isLoadingMainFrame()) {
+    if (!pending.has(window)) {
+      contents.once('did-finish-load', () => {
+        const latest = pending.get(window);
+        pending.delete(window);
+        if (latest && !window.isDestroyed()) navigateChat(window, devServerUrl, latest);
+      });
+    }
+    pending.set(window, route);
+    return;
+  }
+  const target = rendererUrl(devServerUrl, route);
+  if (contents.getURL() !== target) void window.loadURL(target);
 }

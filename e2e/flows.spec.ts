@@ -110,12 +110,14 @@ test.describe('agents', () => {
     await main(page).getByRole('button', { name: 'Next', exact: true }).click();
     const name = main(page).getByRole('textbox', { name: 'Name', exact: true });
     await name.fill('Drafty');
-    // The draft is saved after 1 s of idle (L30 §5.9 row 7); leave once it has been.
-    await page.waitForTimeout(1_600);
+    await expect(main(page).getByText('Draft saved', { exact: true })).toBeVisible();
     await page.evaluate(() => {
       window.location.hash = '#/agents';
     });
     await expect(page).toHaveURL(/#\/agents$/);
+    await expect(
+      main(page).getByRole('heading', { level: 1, name: 'Agents', exact: true }),
+    ).toBeVisible();
     await page.evaluate(() => {
       window.location.hash = '#/agents/new';
     });

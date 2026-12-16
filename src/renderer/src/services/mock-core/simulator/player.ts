@@ -74,6 +74,10 @@ export class RunPlayer {
     if (this.tool?.answer(approval) && !this.halted) this.proceed();
   }
 
+  resolveExpiry(approval: Approval, action: 'retry' | 'continueWithout') {
+    return this.tool?.resolveExpiry(approval, action);
+  }
+
   /** `runs.stop`: the message ends `stopped`, the run `cancelled`, the agent rests. */
   stop(): void {
     this.halt();
@@ -107,7 +111,7 @@ export class RunPlayer {
     }, action.ms);
   }
 
-  private play(action: PlaybackAction): Advance {
+  private play(action: PlaybackAction, granted = false): Advance {
     switch (action.kind) {
       case 'script':
         this.actions.push(...action.play());
@@ -152,11 +156,12 @@ export class RunPlayer {
             draft: this.draft,
             event: (type, payload) => this.event(type, payload),
             live: (mood, activity) => this.live(mood, activity),
+            replay: () => this.play(action, true),
           },
           action,
           this.openStep('tool', action.name),
         );
-        return this.tool.request();
+        return this.tool.request(granted);
       case 'tool-done':
         this.tool?.finish();
         this.tool = undefined;

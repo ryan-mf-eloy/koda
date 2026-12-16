@@ -260,6 +260,14 @@ flag off and finds neither.
   order, the entity's fields that the owning document says change, the follow-up query results,
   the feed topics) on both backends. Values that are data (names, timestamps, IDs) may differ;
   states, transitions and counts may not.
+- **Live shell output** (L08 §3.4). The contract client waits for `live.snapshot` before it sends
+  a prompt and observes the stream through the run's terminal state. Each output frame must
+  belong to the executed step, in order between `tool.started` and `tool.finished`. A completed
+  run can also contain a denied call. Where the local sandbox cannot run and the local switch is
+  off, first verify `sandbox_unavailable` and zero output. Only the disposable test Core may then
+  acknowledge and enable the local switch for the fixed `echo hi` fixture, answer the shell
+  approval once and turn the switch off on exit. With `KODA_REQUIRE_SANDBOX=1`, require an
+  active sandbox and never take that path.
 - **Bundle checks** after `build` and `build:web` (L30 §5.12, §10 #1): the desktop renderer and
   PWA bundles contain no `KODA_MOCK_CORE_SENTINEL` and no `ZodError`; the web bundle contains the
   sentinel and no `ZodError`.
@@ -330,6 +338,11 @@ runs in the `check` job on the `ubuntu-latest` leg only, after `pnpm build`: fir
 - In the interrupted-stream scenario, verify the recovered transcript before resuming. It
   retains the user's message, the stopped partial reply and the effort adjustment notice
   from the fake Ollama model (L04 §5.4, L06 §3.4).
+- Exercise rewind in a disposable home. Change a generated file both before and after the
+  overwrite prompt, verify each change survives until the user confirms the latest preview,
+  then clear the session and reopen its messages after reloading the window (L06 §5.6).
+  Check that both session and message links open the earlier history and that a search hit
+  from the cleared session remains reachable from the current conversation (L06 §5.18).
 
 ### 5.7 Invariants (run after every integration and e2e scenario)
 

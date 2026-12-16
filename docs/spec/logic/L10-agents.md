@@ -336,6 +336,13 @@ archived, updatedAt }`, or `null` once the agent is deleted.
 
 ### 4.2 Creation draft
 
+The creation page re-reads its private draft on entry after any earlier draft writes from
+that window settle. A cached null, a previously saved version or a consumed draft cannot
+answer the request. Draft writes publish no shared feed entry. The UI saves a changed form
+after one second of inactivity and only identifies that revision as saved once acknowledged.
+An untouched page never replaces the draft. Creation includes the latest acknowledged draft id,
+even if a save was in flight at the time the user submitted.
+
 | From \ Event | `saveDraft` | `create` ok | `discardDraft` | 7 days idle (system) |
 | ------------ | ----------- | ----------- | -------------- | -------------------- |
 | none         | `open`      | —           | —              | —                    |
@@ -570,6 +577,11 @@ L08), `agent.activity.thinking` `{ conversation }`, `agent.activity.task` `{ key
 run belongs to a task (overrides `replying`/`thinking`). Null when idle.
 
 #### 5.6.3 Stats (last 7 local days, including today, in the user's time zone)
+
+Until a report is available the four overview figures use the unknown value and no trend
+is drawn. Team totals require a report for every agent included in the sum. An observed zero
+remains zero. The routines shortcut stays navigable without advertising a count until routines
+have a source. Home panels distinguish an unavailable feed from an empty list.
 
 `stats` is L21's `usage.agentStats` (work#43): L21 §5.9.10 owns the token and cost fields
 (`tokensThisWeek`, `billedThisWeekUsd`, `equivalentThisWeekUsd`, `costPartial`, `tokensByDay` and

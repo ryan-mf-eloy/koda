@@ -93,6 +93,7 @@ export class MockSimulator {
 
   dispose(): void {
     this.engine?.stop();
+    this.approvals.dispose();
     this.runs.dispose();
     this.live.dispose();
   }

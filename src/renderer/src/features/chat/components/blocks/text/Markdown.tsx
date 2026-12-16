@@ -1,9 +1,14 @@
 import { useMemo, type ComponentProps, type ReactNode } from 'react';
-import ReactMarkdown, { type Components } from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { cn } from '@/shared/lib/cn';
 import { markdownComponents } from './markdown-components';
 import { useMentions } from './mentions-context';
+
+// Custom app links are validated by MarkdownLink. Images retain the default URL policy.
+function markdownUrl(url: string, key: string) {
+  return key === 'href' && /^koda:/i.test(url) ? url : defaultUrlTransform(url);
+}
 
 export interface MarkdownProps {
   children: string;
@@ -33,7 +38,7 @@ export function Markdown({ children, compact, className }: MarkdownProps) {
         className,
       )}
     >
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} urlTransform={markdownUrl}>
         {source}
       </ReactMarkdown>
     </div>

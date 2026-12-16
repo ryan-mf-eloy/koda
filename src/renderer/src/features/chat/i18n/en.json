@@ -1,5 +1,8 @@
 {
   "title": "Chat",
+  "link_mismatch": "Check the destination",
+  "cancelLink": "Cancel",
+  "openLink": "Open link",
   "commands": {
     "goToChat": "Go to chat",
     "newChat": "New conversation",
@@ -23,6 +26,9 @@
     "previous_one": "Previous session · {{count}} message",
     "previous_other": "Previous session · {{count}} messages",
     "loadEarlier": "Load earlier messages",
+    "historyNotFound": "Message or session not found",
+    "back": "Back to conversation",
+    "readOnly": "{{name}} · Read only",
     "historyLoading": "Loading earlier messages",
     "historyStart": "This is the start of the conversation",
     "historyStartDm": "This is the start of your conversation with {{name}}",

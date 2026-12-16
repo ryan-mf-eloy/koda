@@ -680,11 +680,11 @@ smoke, esforço nas automações, pernas de macOS/Windows e e2e web com Core rea
 `pnpm build`, `pnpm test:contract` (52 passaram, 54 só no real), `pnpm test:contract:real` (103
 passaram, 3 pulados), `pnpm e2e` (145 passaram), `pnpm e2e:electron` (5 passaram, duas vezes).
 
-## 14. M3 em revisão (2026-12-15)
+## 14. M3 em revisão (2026-12-16)
 
-**Portão aberto.** Foram usadas duas das três rodadas adversariais. A validação de 12 de dezembro
-é histórica. Faltam integrar e verificar as quatro séries de correções, rever os bloqueantes e
-registrar a evidência atual de cada item do portão (§5.2 de `m3-work-breakdown.md`).
+**Portão aberto.** As quatro séries de correções foram aplicadas na ordem do plano.
+A terceira e última rodada confere os bloqueantes em `0a0d3f35`. O resultado da revisão e
+a evidência integrada de cada item ainda precisam entrar no §5.2 de `m3-work-breakdown.md`.
 
 **Já implementado.** O primeiro trabalho de verdade dentro de um run: sessões, mensagens e runs
 com a máquina de estados do L06 (fila, agendador com limites por agente, conexão e global, pausa,
@@ -714,24 +714,27 @@ pós-commit que escrevia drenava os _hooks_ ociosos da transação externa antes
 pós-commit, e quem lia "commitado" via falso (o passo 3 da âncora era pulado). Corrigido em
 `db/sqlite.ts` com teste de regressão.
 
-**Medição de partida em `0146a070`.** O Core real anuncia 210 dos 212 procedimentos do contrato
-0.4.0 (faltam `storage.importAgents` e `storage.recount`, do M4). O mock anuncia 137. O
-`pnpm check` local no macOS teve 4.039 testes aprovados, 10 ignorados e uma falha na virada do
-dia do orçamento. A cobertura dos critérios precisa de nova contagem.
+**Correções e evidência.** As decisões R130–R230 e os quatro relatórios em
+`m3-fix-reports/round2-*.md` registram as correções. Entre elas estão o uso dos argumentos
+originais na decisão, a confirmação de comandos opacos, a quarentena de instruções, o
+controle de exclusão, o encerramento de processos e a recuperação de aprovações. O chat
+agora traduz decisões, carrega imagens por concessão, acompanha a saída de comandos e
+abre o histórico em modo de leitura. O M3 inclui os testes compostos do L06 AC 64 e 70.
 
-**O que fica aberto e onde entra.** S14 sem cabeça (orçamento estourado num run real) precisa de uma
-conexão de nuvem com preço sobre o servidor falso, M4; `web_search` nativo do provedor (ferramenta
-do provedor no `stream-step`, partes de resultado → `recordSearch`, perfis com `webSearch`), M4,
-oculto até lá (R109); L06 AC 64 e AC 70, M4; L08 AC 13 na metade `SshWorkspace`, M10; L03 AC 39 e o
-addon `koda-keychain`, M11/L29; Job Objects e árvores órfãs no Windows, M11 (R124); a metade de CPU
-do L06 AC 32 e o B14 no Core, medidos-não-atingidos, na revisão de performance do M11; workers de
-leitura (L02 AC 2) e backup fora da thread do Core, ainda não construídos, M11; a conversa manual
-com provedor real (M17 do checklist), antes do release; validação dos quatro jobs do CI e
-`spec:coverage` na revisão do M3. No renderer (R-c): traduzir os blocos de decisão `apr_` vindos do
-Core (hoje mostram as chaves), ligar os dois botões do marcador de imagem remota a `media.*` e
-`koda-img`, renderizar `tool.output`. O portão de saída (`docs/plan/m3-work-breakdown.md` §5.2) tem
-seis itens marcados e seis abertos por esses motivos.
+**Medições intermediárias.** No macOS, `8dcf5641` passou em tipos, formatação e
+`pnpm check` com 4.750 testes aprovados e 13 ignorados. Em `82aee6ee` a matriz de contrato
+0.4.0 registrou 214 dos 216 procedimentos no Core e no mock. Em 201 houve sucesso validado
+nos dois. Em outros 13 pelo menos uma perna só verificou a recusa tipada. O M4 acrescenta
+`storage.importAgents` e `storage.recount`. O L30 contabiliza 22 das 32 linhas, sendo 14
+locais e 8 das 18 que dependem do Core. A contagem separada de chamadas a `useResource`
+em produção é 53. A cobertura por título no projeto é de 418 dos 1.360 critérios, mais 2
+da lista manual. Dos 203 critérios numerados dos pacotes do M3, 202 têm teste nomeado.
+A contagem não comprova as variantes de outros marcos.
 
-**Registro histórico de 2026-12-12.** `pnpm check` (461 arquivos, 3 571 testes, três vezes seguidas),
-`pnpm format:check`, `pnpm build`, `pnpm test:contract:real` (188 passaram, 29 pulados),
-`pnpm e2e` (149 passaram), `pnpm e2e:electron` (8 passaram).
+**Pendências com responsável.** O M4 recebe o cenário S14 com preço no servidor falso e a
+busca nativa dos provedores. A parte SSH do L08 AC 13 fica no M10. O M11 recebe o Keychain
+nativo e o L03 AC 39, os Job Objects do Windows (R124), a meta de CPU do L06 AC 32 e o
+B14, ambos medidos abaixo da meta de desempenho, e a saída das leituras, do backup e do
+processamento do catálogo da thread principal do Core. A conversa manual com um provedor
+real (M17 da lista) exige uma chave via formulário seguro antes do lançamento. A associação
+de links pelo instalador e o evento real do Finder também precisam de uma máquina de teste.

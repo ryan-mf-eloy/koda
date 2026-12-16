@@ -1,0 +1,120 @@
+import { EventEmitter } from 'node:events';
+import type { BrowserWindow } from 'electron';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const host = Object.assign(new EventEmitter(), {
+  requestSingleInstanceLock: vi.fn(() => true),
+  isPackaged: false,
+  getApplicationNameForProtocol: vi.fn(() => ''),
+  setAsDefaultProtocolClient: vi.fn(() => true),
+});
+vi.mock('electron', () => ({ app: host }));
+const { claimSingleInstance, registerChatProtocol } = await import('./single-instance');
+
+const id = '01JF0000000000000000000000';
+const route = '/chat/cnv_' + id;
+const uri = 'koda:/' + route;
+const message = '?message=msg_' + id;
+const session = '?session=ses_' + id;
+
+beforeEach(() => {
+  host.removeAllListeners();
+  vi.clearAllMocks();
+  host.isPackaged = false;
+});
+
+function desktop(argv: string[] = []) {
+  const focus = vi.fn();
+  let closed = false;
+  const window = {
+    show: vi.fn(),
+    isMinimized: () => false,
+    isDestroyed: () => closed,
+    focus,
+  } as unknown as BrowserWindow;
+  const open = vi.fn(() => {
+    closed = false;
+    return window;
+  });
+  const navigate = vi.fn();
+  const start = claimSingleInstance(open, navigate, argv);
+  return {
+    start,
+    open,
+    navigate,
+    window,
+    focus,
+    close: () => {
+      closed = true;
+    },
+  };
+}
+
+describe('L01 §5.1 and L03 §5.8: desktop deep links', () => {
+  it('queues the last valid open-url before ready and opens only one window', () => {
+    const { start, open, navigate } = desktop(['koda', uri]);
+    const event = { preventDefault: vi.fn() };
+    host.emit('open-url', event, uri + message);
+    host.emit('open-url', event, uri + session + '&action=delete');
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    start?.();
+    expect(open).toHaveBeenCalledExactlyOnceWith(route + message);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('uses a standalone argv URL among runtime flags and routes later launches to the existing window', () => {
+    const { start, open, navigate, window, focus } = desktop(['koda', uri + session, '--flag']);
+    start?.();
+    expect(open).toHaveBeenCalledExactlyOnceWith(route + session);
+    host.emit('second-instance', {}, ['koda', '--flag', uri + message, '--other']);
+    expect(focus).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(window, route + message);
+    expect(open).toHaveBeenCalledOnce();
+  });
+
+  it('rejects commands, embedded URLs, duplicate selectors and ambiguous argv without navigating', () => {
+    const { start, open, navigate } = desktop(['koda', '--url=' + uri]);
+    start?.();
+    expect(open).toHaveBeenCalledExactlyOnceWith(undefined);
+    host.emit('second-instance', {}, [uri, uri + session]);
+    host.emit('second-instance', {}, ['koda://run/delete']);
+    host.emit('open-url', { preventDefault: vi.fn() }, uri + message + '&' + message.slice(1));
+    expect(navigate).not.toHaveBeenCalled();
+    expect(open).toHaveBeenCalledOnce();
+  });
+
+  it('reopens a closed main window directly on the target and ignores a following activate', () => {
+    const { start, open, close } = desktop();
+    start?.();
+    close();
+    host.emit('open-url', { preventDefault: vi.fn() }, uri);
+    host.emit('activate');
+    expect(open).toHaveBeenCalledTimes(2);
+    expect(open).toHaveBeenLastCalledWith(route);
+  });
+
+  it('does not install event handlers in the losing process', () => {
+    host.requestSingleInstanceLock.mockReturnValueOnce(false);
+    expect(desktop().start).toBeUndefined();
+    expect(host.listenerCount('open-url')).toBe(0);
+    expect(host.listenerCount('second-instance')).toBe(0);
+  });
+
+  it('never alters associations during development or when another application owns the scheme', () => {
+    registerChatProtocol();
+    expect(host.getApplicationNameForProtocol).not.toHaveBeenCalled();
+    host.isPackaged = true;
+    host.getApplicationNameForProtocol.mockImplementationOnce(() => {
+      throw new Error('association service unavailable');
+    });
+    registerChatProtocol();
+    expect(host.setAsDefaultProtocolClient).not.toHaveBeenCalled();
+    host.getApplicationNameForProtocol.mockReturnValueOnce('Another app');
+    registerChatProtocol();
+    expect(host.setAsDefaultProtocolClient).not.toHaveBeenCalled();
+    registerChatProtocol();
+    expect(host.getApplicationNameForProtocol).toHaveBeenCalledWith('koda://');
+    expect(host.setAsDefaultProtocolClient).toHaveBeenCalledExactlyOnceWith('koda');
+  });
+});

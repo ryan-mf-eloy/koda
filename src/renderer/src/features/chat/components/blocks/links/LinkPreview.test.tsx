@@ -159,3 +159,22 @@ it('never requests a preview for a local file or a link containing credentials',
   expect(screen.queryByRole('button', { name: 'Show preview' })).toBeNull();
   expect(request).not.toHaveBeenCalled();
 });
+
+it('L03 §5.8: typed chat cards and list rows navigate internally and never request previews', async () => {
+  const id = '01JF0000000000000000000000';
+  const saved = { url: 'koda://chat/cnv_' + id, title: 'Saved chat', site: 'Koda' };
+  const denied = { ...saved, url: 'koda://run/delete', title: 'No command' };
+  const view = render(show({ type: 'link', ...saved }));
+  const check = () => {
+    const link = screen.getByRole('link', { name: /Saved chat/ });
+    expect(link).toHaveAttribute('href', '#/chat/cnv_' + id);
+    expect(link).not.toHaveAttribute('target');
+    expect(screen.queryByRole('button', { name: 'Show preview' })).toBeNull();
+  };
+  check();
+  view.rerender(show({ type: 'links', links: [saved, denied] }));
+  check();
+  expect(screen.queryByRole('link', { name: /No command/ })).toBeNull();
+  await settle();
+  expect(request).not.toHaveBeenCalled();
+});

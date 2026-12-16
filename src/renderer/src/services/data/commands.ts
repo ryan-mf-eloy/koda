@@ -97,6 +97,10 @@ export class CommandRunner {
     return result;
   }
 
+  pending(path: CommandPath, input: unknown) {
+    return this.queues.get(commandEntity(path, input))?.tail;
+  }
+
   private release(entity: string, queue: EntityQueue): void {
     queue.count -= 1;
     if (queue.count === 0 && this.queues.get(entity) === queue) this.queues.delete(entity);

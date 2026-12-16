@@ -141,7 +141,9 @@ guided restore (§5.5).
   fails if any `.node`, `.dylib`, `.so` or `.dll` for another platform remains.
 - Protocol `koda://` registered (deep links, L01); file associations: none. The in-app schemes
   (`app`, `koda-blob`, `koda-img`, `koda-frame`) are registered by main at runtime (L01, L03) and
-  need no packaging entry.
+  need no packaging entry. The build declares only the `koda` URL scheme. Only a packaged
+  production app may request default registration, and only if the OS reports no handler.
+  An existing association or a failed lookup prevents the request (R213, ADR 0022).
 - `extraResources`: `build-manifest.json`, `THIRD_PARTY_NOTICES.txt`, tray icons, the helper
   executables (§5.2).
 - macOS `Info.plist` usage strings: `NSMicrophoneUsageDescription` (voice input) and

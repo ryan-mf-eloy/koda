@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
+import { resolveExpired } from './m3-expired-approval';
 import { approvalKey, chatHref } from '../../src/core/inbox/producers/keys';
 import { STATUS_COALESCE_MS } from '../../src/core/status/service';
 import { loadMockCore } from './transport';
@@ -44,6 +45,26 @@ async function boot(params = 'live=off') {
 }
 
 describe('the mock Core projects needs-you rows like the real Core', () => {
+  it.each(['retry', 'continueWithout'] as const)(
+    'L09 AC 16: %s after a live deadline',
+    async (action) => {
+      const { mock, client, core } = await boot();
+      try {
+        await ask(mock, client, 'dm-sage');
+        const [approval] = (await client.approvals.list({ kind: 'tool' })).items;
+        if (!approval?.expiresAt) throw new Error('expected a pending tool approval');
+        await vi.advanceTimersByTimeAsync(
+          Date.parse(approval.expiresAt) - Date.parse(approval.requestedAt),
+        );
+        const check = await resolveExpired(client, approval, action);
+        await vi.advanceTimersByTimeAsync(15_000);
+        await check();
+      } finally {
+        core.dispose();
+      }
+    },
+  );
+
   it('keys a blocking approval by its run, titles it with the tool name, links to the message', async () => {
     const { mock, client, core } = await boot();
     await ask(mock, client, 'dm-sage');

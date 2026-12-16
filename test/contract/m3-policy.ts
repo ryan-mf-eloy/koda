@@ -2,12 +2,18 @@ import { expect } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { ENFORCEMENT_MATRIX } from '@koda/contracts/entities/runtime';
 
+/** The isolated CLI starts without a vault. Widening a covered row needs a signing key. */
+export async function preparePolicyVault(client: KodaClient): Promise<void> {
+  if ((await client.vault.status({})).state === 'uninitialized') {
+    await client.vault.setup({ method: 'passphrase', passphrase: 'contract workspace only' });
+  }
+  expect((await client.vault.status({})).state).toBe('unlocked');
+}
+
 /** L09 §3. Change covered rows through the public commands and verify their read models. */
 export async function checkPolicy(client: KodaClient): Promise<void> {
   const { guardrails } = client;
-  if ((await client.vault.status({})).state !== 'unlocked') {
-    await client.vault.setup({ method: 'passphrase', passphrase: 'contract workspace only' });
-  }
+  await preparePolicyVault(client);
   const agent = (await client.agents.list({})).items[0];
   if (!agent) throw new Error('the team has an agent');
   const agentId = agent.id;

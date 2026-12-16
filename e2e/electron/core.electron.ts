@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { observeLinks } from './deep-links';
 import { launch, mainWindow, supervisor as supervisorOf, type SupervisorView } from './launch';
 
 /**
@@ -140,31 +141,7 @@ test('L03 AC 13: the renderer and its session reject a direct remote image and l
 
 test('L03 AC 18: a new link reaches the OS opener once and cannot navigate or open an Electron window', async () => {
   const before = page.url().split('#')[0];
-  const probe = await app.evaluateHandle(({ BrowserWindow, shell }) => {
-    const main = BrowserWindow.getAllWindows().find((w) =>
-      w.webContents.getURL().startsWith('app://koda/'),
-    );
-    if (!main) throw new Error('missing main window');
-    const saved = shell.openExternal;
-    const opened: string[] = [];
-    let prevented: string | null = null;
-    shell.openExternal = async (url) => {
-      opened.push(url);
-    };
-    // Observe the installed handler first. Keep the test offline even if it loses the guard.
-    const observe = (event: Electron.Event<Electron.WebContentsWillNavigateEventParams>) => {
-      if (event.defaultPrevented) prevented = event.url;
-      event.preventDefault();
-    };
-    main.webContents.on('will-navigate', observe);
-    return {
-      result: () => ({ opened, prevented, windows: BrowserWindow.getAllWindows().length }),
-      restore() {
-        main.webContents.off('will-navigate', observe);
-        shell.openExternal = saved;
-      },
-    };
-  });
+  const probe = await observeLinks(app);
   try {
     expect(await page.evaluate(() => window.open('https://x') === null)).toBe(true);
     await page.evaluate(() => window.location.assign('https://x'));

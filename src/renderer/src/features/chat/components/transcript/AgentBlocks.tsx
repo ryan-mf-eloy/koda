@@ -24,14 +24,14 @@ export interface AgentBlocksProps {
 
 /** An agent message's blocks as open content (no bubble); streaming text gets a caret. */
 export function AgentBlocks({ message, agent, streaming, className }: AgentBlocksProps) {
-  const { conversation } = useChat();
+  const { conversation, readOnly } = useChat();
   const lastIndex = message.blocks.length - 1;
   const context = {
     conversationId: conversation.id,
     messageId: message.id,
     agentId: agent?.id,
     mascot: agent?.mascot,
-    answers,
+    answers: readOnly ? undefined : answers,
   };
 
   return (
@@ -39,6 +39,13 @@ export function AgentBlocks({ message, agent, streaming, className }: AgentBlock
       {message.blocks.map((block, index) => {
         if (block.type === 'text' && streaming && index === lastIndex) {
           return <StreamingText key={index} text={block.markdown} />;
+        }
+        if (readOnly && (block.type === 'decision' || block.type === 'form')) {
+          return (
+            <fieldset key={index} disabled className="min-w-0">
+              <BlockRenderer block={block} context={context} />
+            </fieldset>
+          );
         }
         return (
           <div key={index} className="min-w-0">

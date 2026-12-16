@@ -1,12 +1,10 @@
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { expect, test } from '@playwright/test';
 import type { BrowserWindow } from 'electron';
-import { desktopArgs, launch, mainWindow, supervisor } from './launch';
+import { desktopHome, launch, launchAgain, mainWindow, supervisor } from './launch';
 
 /**
  * L01 §4.1 and §5.5 against the real app: five Core crashes within 120 s restart it in safe mode,
@@ -35,8 +33,7 @@ test.afterEach(() => {
 
 test('L01 AC 1: launching a second desktop focuses the first window and exits within one second', async () => {
   const profile = join(dataDir, 'desktop-profile');
-  const home = { HOME: dataDir, USERPROFILE: dataDir, XDG_CONFIG_HOME: dataDir, APPDATA: dataDir };
-  const app = await launch(dataDir, home, profile);
+  const app = await launch(dataDir, desktopHome(dataDir), profile);
   try {
     const window = await app.browserWindow(await mainWindow(app));
     await expect.poll(async () => (await supervisor(app)).state).toBe('running');
@@ -50,23 +47,7 @@ test('L01 AC 1: launching a second desktop focuses the first window and exits wi
     await window.evaluate((w: BrowserWindow) => w.hide());
     await expect.poll(state).toEqual({ visible: false, focused: false });
 
-    const start = performance.now();
-    const second = spawn(app.process().spawnfile, desktopArgs(profile), {
-      env: {
-        ...home,
-        KODA_DATA_DIR: dataDir,
-        DISPLAY: process.env['DISPLAY'],
-        PATH: process.env['PATH'],
-        SystemRoot: process.env['SystemRoot'],
-      },
-      stdio: 'ignore',
-      timeout: 1_000,
-      killSignal: 'SIGKILL',
-    });
-    const [exitCode, signal] = await once(second, 'exit');
-    const elapsed = performance.now() - start;
-    expect({ exitCode, signal }).toEqual({ exitCode: 0, signal: null });
-    expect(elapsed).toBeLessThanOrEqual(1_000);
+    await launchAgain(app, dataDir, profile);
     await expect.poll(state).toEqual({ visible: true, focused: true });
     expect(await supervisor(app)).toEqual(before);
     expect(app.windows()).toHaveLength(1);

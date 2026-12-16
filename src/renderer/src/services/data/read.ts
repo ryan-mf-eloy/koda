@@ -12,7 +12,11 @@ export async function readQuery<P extends QueryPath>(
   path: P,
   input: InputOf<P>,
 ): Promise<OutputOf<P>> {
-  const cache = getDataLayer().cache;
+  const layer = getDataLayer();
+  if (path === 'agents.draft') {
+    return (await layer.readAfterWrites(path, input, 'agents.saveDraft')) as OutputOf<P>;
+  }
+  const cache = layer.cache;
   const entry = cache.entry(path, input);
   if (entry.status !== 'ready' || entry.stale) await cache.prefetch(path, input);
   if (entry.status === 'ready') return entry.data as OutputOf<P>;

@@ -31,22 +31,21 @@ type DraftId = CoreAgentDraft['id'];
  */
 function useDraftAutosave(form: CreationForm, step: CreationStep, stopped: boolean) {
   const draftIdRef = useRef<DraftId | undefined>(undefined);
-  const first = useRef(true);
+  const initial = useRef({ form, step });
+  const pending = useRef<Promise<void> | undefined>(undefined);
+  const [saved, setSaved] = useState<{ form: CreationForm; step: CreationStep } | null>(null);
   useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    if (stopped) return;
+    if (stopped || (form === initial.current.form && step === initial.current.step)) return;
     const timer = window.setTimeout(() => {
       const id = draftIdRef.current;
-      void runCommand('agents.saveDraft', {
+      pending.current = runCommand('agents.saveDraft', {
         ...(id ? { id } : {}),
         step,
         form: toCoreForm(form),
       }).then(
         (saved) => {
           draftIdRef.current = saved.id;
+          setSaved({ form, step });
         },
         // A draft is a convenience: a refused one is not worth a message.
         () => undefined,
@@ -54,7 +53,7 @@ function useDraftAutosave(form: CreationForm, step: CreationStep, stopped: boole
     }, DRAFT_IDLE_MS);
     return () => window.clearTimeout(timer);
   }, [form, step, stopped]);
-  return draftIdRef;
+  return { draftIdRef, pending, draftSaved: saved?.form === form && saved.step === step };
 }
 
 /**
@@ -101,7 +100,11 @@ export function useCreateAgent(
   const [busy, setBusy] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  const draftIdRef = useDraftAutosave(form, step, busy || created !== null);
+  const { draftIdRef, pending, draftSaved } = useDraftAutosave(
+    form,
+    step,
+    busy || created !== null,
+  );
 
   const create = async (
     current: CreationForm,
@@ -109,6 +112,7 @@ export function useCreateAgent(
   ) => {
     if (busy) return;
     setBusy(true);
+    await pending.current;
     const name = current.name.trim();
     const row = await runCommand('agents.create', {
       form: toCoreForm(current),
@@ -142,5 +146,5 @@ export function useCreateAgent(
 
   useResumeDraft(draftIdRef, resume);
 
-  return { create, created, busy };
+  return { create, created, busy, draftSaved };
 }

@@ -36,7 +36,7 @@ function notices(h: Chat, runId: string) {
 }
 
 describe('runtime route state', () => {
-  it('AC 8: a changed fallback profile adjusts the step, announces it once per session, and retains the agent choice', async () => {
+  it('L04 AC 8: a changed fallback profile adjusts the step, announces it once per session, and retains the agent choice', async () => {
     const h = await open([billing, billing]);
     const next = await h.local('Lower effort', [response, response]);
     await h.agentFallback(next.modelId);

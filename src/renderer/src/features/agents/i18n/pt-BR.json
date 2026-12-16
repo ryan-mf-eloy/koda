@@ -68,6 +68,7 @@
       "abilities": "Habilidades",
       "review": "Revisão"
     },
+    "draftSaved": "Rascunho salvo",
     "stepOf": "Etapa {{current}} de {{total}}",
     "create": "Criar agente",
     "toastTitle": "{{name}} está pronto",
