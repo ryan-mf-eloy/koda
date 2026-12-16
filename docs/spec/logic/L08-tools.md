@@ -900,6 +900,13 @@ run and the latter’s usage names the requesting model. Require the same agent 
 session. Provider call ids can repeat across runs and remain useful for delivery
 deduplication within a run (R525, [ADR 0051](../../adr/0051-search-origin.md)).
 
+For `read_tool_output`, resolve a step or blob reference through any earlier pages
+to its original tool step. Reading search evidence requires the requesting tool's
+own model usage to match that original session, agent and model. Treat a mismatch
+or unverifiable search origin as `tool.call_not_found` before reading bytes. This
+also applies to a page of a page. Keep ordinary session paging and the user's
+`toolCalls.output` access unchanged (R526).
+
 Every URL returned by `web_search` and every URL a person wrote in the conversation is recorded in
 `run_urls` for the root run (L09 §5.15). Loopback: on a local target, `web_fetch` may reach
 `http://localhost`, `127.0.0.1` or `[::1]` only on a port that a shell job of the same session is

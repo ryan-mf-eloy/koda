@@ -61,13 +61,6 @@ export function nativeSearch(deps: PipelineDeps, receive: Receive): NativeSearch
       (select m.id from steps m where m.run_id=t.run_id and m.kind='model' and m.ord<t.ord order by m.ord desc limit 1) model_step
     from tool_calls c join steps t on c.step_id=t.id
       where c.run_id=? and c.provider_call_id=? order by t.ord desc limit 1`);
-  const historical = deps.db.conn.prepare(`
-    select 1 from tool_calls c join steps t on c.step_id=t.id
-      join steps model on model.id=(select s.id from steps s where s.run_id=t.run_id and s.kind='model' and s.ord<t.ord order by s.ord desc limit 1)
-      join usage_events u on u.id=model.usage_event_id
-      where c.session_id=? and c.agent_id=? and c.step_id=? and c.run_id=t.run_id and c.session_id=t.session_id and c.tool_name='web_search'
-        and c.status='done' and model.status='done' and u.model_id=? limit 1`);
-
   function active(r: SearchRequest) {
     if (deps.killSwitch.isEngaged() || r.signal.aborted) return;
     const id = root.get(r.runId, r.agentId, r.sessionId, r.stepId);
@@ -128,7 +121,14 @@ export function nativeSearch(deps: PipelineDeps, receive: Receive): NativeSearch
       return true;
     },
     allowHistory(r, stepId) {
-      return !!active(r) && !!historical.get(r.sessionId, r.agentId, stepId, r.modelId);
+      const source = deps.results.searchOrigin(stepId);
+      return (
+        !!active(r) &&
+        source?.stepId === stepId &&
+        source.sessionId === r.sessionId &&
+        source.agentId === r.agentId &&
+        source.modelId === r.modelId
+      );
     },
     async completed(r) {
       const grant = grants.get(r.signal);

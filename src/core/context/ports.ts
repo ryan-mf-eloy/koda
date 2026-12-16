@@ -227,6 +227,9 @@ export interface ModelProfiles {
 
 /** One model-visible tool call of the history (S steps with T's `tool_calls` row). */
 export interface HistoryToolCall {
+  /** Restricted result page. A broken reference chain is never portable. */
+  searchOrigin?:
+    (Pick<ContextRun, 'sessionId' | 'agentId' | 'modelId'> & { stepId: string }) | null | undefined;
   stepId: string;
   /** Provider id; null = keyed by `stepId` (re-keyed per provider, L07 §5.1). */
   providerCallId: string | null;

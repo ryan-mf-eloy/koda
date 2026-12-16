@@ -14,6 +14,14 @@ completed usage, agent and session before allowing the evidence into chat.
 Keep the vendor id for transport deduplication. Remove the native call from
 outbound history as before.
 
+Paging produces a separate tool result, potentially with its own blob. Recover
+its search origin through the recorded page references, including for history
+restored from previews. Compare the originating model usage to the requesting
+step for live paging and to the current run on each chat assembly. Suppress both
+halves of restricted pairs in summaries, which can outlive a model switch.
+Relying on an envelope label alone would lose this restriction after re-paging
+or preview recovery.
+
 ## Consequences
 
 A missing or incomplete origin cannot authorize a receipt. Repeated provider ids

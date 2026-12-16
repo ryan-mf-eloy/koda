@@ -399,6 +399,9 @@ the map and reduce stages or a retry on a different model. Preserve the assistan
 and the original turn's taint. Only same-model chat replay may use the validated evidence
 under ADR 0040 (R452). Pair each native search call and result by local step id
 before checking its own model usage, even when the vendor reuses a call id (R525).
+Treat every successful `read_tool_output` derived from such a receipt as equally
+restricted, including nested pages. Omit the complete call and result pair on
+another model, agent or session and from all summary inputs (R526).
 
 Apply persisted attachment prunes before adapting the remaining files for a model.
 Each reference is `<messageId>:<zero-based ordinal>` in the original attachment list.
