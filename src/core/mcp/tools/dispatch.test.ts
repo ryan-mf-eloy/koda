@@ -40,6 +40,7 @@ function setup(account = false) {
     [
       find,
       { ...find, name: 'mutate', annotations: {} },
+      { ...find, name: 'invalid', _meta: { ui: { visibility: ['model', 'bad'] } } },
       { ...find, name: 'display', _meta: { ui: { visibility: ['app'] } } },
     ],
     namespace(server, policy),
@@ -120,8 +121,13 @@ describe('MCP internal reads', () => {
     await expect(f.dispatch.callInternal({ ...f.input, tool: 'display' })).rejects.toMatchObject({
       code: 'mcp.internal_call_refused',
     });
+    await expect(f.dispatch.callInternal({ ...f.input, tool: 'invalid' })).rejects.toMatchObject({
+      code: 'mcp.internal_call_refused',
+    });
     expect(f.acquire).toHaveBeenCalledOnce();
-    expect([...project(f.server, f.rows, true, []).keys()]).not.toContain('mcp__demo__display');
+    const index = project(f.server, f.rows, true, []);
+    expect(index.has('mcp__demo__display')).toBe(true);
+    expect(index.has('mcp__demo__invalid')).toBe(false);
   });
   it('binds an account lookup to one canonical budget and one activity with no agent or content', async () => {
     const f = setup(true);

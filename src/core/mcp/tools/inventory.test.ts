@@ -32,12 +32,13 @@ function inventory(policy: PolicyClasses = () => null) {
   });
 }
 
-function seed(name: string, count = 1, account: string | null = null) {
+function seed(name: string, count = 1, account: string | null = null, visibility?: unknown) {
   const id = t.ids.next('mcp');
   const prefix = account ? 'demo' : 'mcp__' + name;
   const rows = Array.from({ length: count }, (_, i) => {
     const tool = {
       name: 'find_' + i,
+      ...(visibility === undefined ? {} : { _meta: { ui: { visibility } } }),
       description: 'Find an item by its title.',
       annotations: { readOnlyHint: true },
       inputSchema: {
@@ -206,5 +207,38 @@ it.runIf(process.env['KODA_MCP_INVENTORY_PERF'] === '1')(
       'MCP inventory',
       JSON.stringify({ listing: await profile(), lookup: await profile('mcp__beta__find_199') }),
     );
+  },
+);
+
+it.each([
+  [undefined, 1, 1],
+  [['app'], 0, 1],
+  [['model'], 1, 0],
+  [['app', 'model'], 1, 1],
+  [[], 0, 0],
+  ['app', 0, 0],
+  [null, 0, 0],
+  [['app', 'model', 'other'], 0, 0],
+] as const)(
+  'L15 AC 17: scopes visibility %j to the producing account',
+  (visibility, model, app) => {
+    const id = seed('one', 1, 'acc_a', visibility);
+    const other = seed('two', 1, 'acc_b');
+    const { approved } = inventory();
+    const name = 'demo__find_0';
+    expect(approved({ name, scope }).filter((x) => x.server.id === id)).toHaveLength(model);
+    const selected = approved({ appServerId: id, name, scope });
+    expect(selected).toHaveLength(app);
+    expect(selected.every((x) => x.server.id === id)).toBe(true);
+    expect(approved({ appServerId: other, name, scope }).map((x) => x.server.id)).toEqual([other]);
+    expect(approved({ appServerId: '', name, scope })).toEqual([]);
+    expect(approved({ appServerId: id, name: 'absent', scope })).toEqual([]);
+    expect(
+      approved({ appServerId: id, owner: { origin: 'integration', ref: 'different' } }),
+    ).toEqual([]);
+    t.db.conn.prepare("UPDATE integration_accounts SET status='expired' WHERE id='acc_b'").run();
+    expect(approved({ appServerId: other })).toEqual([]);
+    t.db.conn.prepare("UPDATE mcp_servers SET scope_kind='agent', scope_id='agt_two'").run();
+    expect(approved({ appServerId: id, name, scope })).toEqual([]);
   },
 );

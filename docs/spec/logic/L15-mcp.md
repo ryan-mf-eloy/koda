@@ -831,6 +831,15 @@ frame.
   request to open a link (shown through L03's link confirmation, never opened directly), and
   `tools/call`. Any other method gets JSON-RPC error `-32601`. Messages from a frame whose
   `frameToken` does not match its block are dropped.
+- Follow the [MCP Apps tool visibility rules](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx).
+  Absent `_meta.ui.visibility` permits both audiences. Explicit lists permit only
+  the named audiences (`model`, `app`). Empty or malformed values permit neither.
+  The signed internal index retains approved, enabled definitions for either
+  audience. On a shared name prefer a model-visible definition over
+  app-only metadata, preserving normal account order within each group.
+  Ordinary inventory and internal sync require model visibility.
+  An app inventory request requires the exact producing server in `appServerId`
+  and app visibility, with the same scope and account checks (R1691).
 - Tool calls from a frame go through `mcp.appToolCall`: only tools of the **same server**
   (`mcp.app_tool_foreign` otherwise); only within 5 s of a user click or key press inside that frame
   (the renderer issues a one-use `gestureToken`; `mcp.app_gesture_required` otherwise); evaluated by

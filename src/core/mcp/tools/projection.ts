@@ -1,4 +1,4 @@
-import { modelVisible } from './definition';
+import { visibleTo, type Audience } from './definition';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { Principal } from '@koda/contracts/principal';
 import type { Db, WriteTx } from '../../db';
@@ -57,6 +57,23 @@ interface Plan {
   ref: string;
 }
 
+export function available(row: Observed, audience: Audience) {
+  return (
+    row.enabled &&
+    row.state === 'approved' &&
+    row.hash === row.approvedHash &&
+    visibleTo(row.tool, audience)
+  );
+}
+
+// The shared search index should prefer model metadata over an app-only default.
+export function addPreferred(index: Index, entry: IndexEntry) {
+  const { row } = entry;
+  const previous = index.get(row.name);
+  if (!previous || (!visibleTo(previous.row.tool, 'model') && visibleTo(row.tool, 'model')))
+    index.set(row.name, entry);
+}
+
 export function project(
   server: ServerRow,
   rows: Observed[],
@@ -65,15 +82,7 @@ export function project(
 ): Index {
   const result: Index = new Map();
   const include = (entry: IndexEntry) => {
-    const { row } = entry;
-    if (
-      modelVisible(row.tool) &&
-      row.enabled &&
-      row.state === 'approved' &&
-      row.hash === row.approvedHash &&
-      !result.has(row.name)
-    )
-      result.set(row.name, entry);
+    if (available(entry.row, 'index')) addPreferred(result, entry);
   };
   if (!server.is_default) for (const item of alternatives) include(item);
   if (enabled) for (const row of rows) include({ row, timeout: server.call_timeout_ms });

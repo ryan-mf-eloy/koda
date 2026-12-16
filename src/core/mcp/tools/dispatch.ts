@@ -15,7 +15,7 @@ import {
   type PolicyClasses,
   type ServerRow,
 } from './records';
-import { modelVisible } from './definition';
+import { visibleTo } from './definition';
 import { createInternalBudget } from './budget';
 
 type Args = Record<string, unknown>;
@@ -157,7 +157,10 @@ export function createDispatch(d: DispatchDeps) {
     const id = resolve(d.db, input);
     const { server, row } = activeTool(d.db, d.policy, id, input.tool);
     const guard = (now: ServerRow, actual: Observed) => {
-      if (!modelVisible(actual.tool) || actual.risk.some((c) => c !== 'read' && c !== 'network'))
+      if (
+        !visibleTo(actual.tool, 'model') ||
+        actual.risk.some((c) => c !== 'read' && c !== 'network')
+      )
         refuse();
       if (
         now.config_hash !== server.config_hash ||

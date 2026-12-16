@@ -55,3 +55,26 @@ signed dispatch, third-party accounts and other platforms remain unmeasured here
 - `m5-ip-final` covers the full tools directory including the manual risk
   raise and altered approval case, the opt-in workload, complexity review,
   lint and Core type checking. `m5-ip-docs` checks formatting.
+
+## MCP Apps inventory
+
+The model uses `approved({ scope, name })`. A frame resolver derives the
+producing server from the trusted frame binding and uses
+`approved({ scope, name, appServerId })`. Missing visibility permits both.
+An invalid list permits neither. Preserve the same server on replay.
+The signed index contains both audiences. For a shared name, its preferred
+metadata belongs to a model-visible tool if available. Search results still
+need a fresh, agent-specific definition. Internal sync retains model visibility
+and its read-only checks.
+
+The installed MCP Apps SDK 2.0.4 documents those audiences in
+`McpUiToolMeta.visibility`. The local tests cover inventory and internal
+dispatch only. Electron frame isolation, gestures, composed tool search,
+real signing and end-to-end replay remain integration checks.
+
+- `m5-ip-app-red` reproduced ten failures including malformed visibility
+  accepted by internal dispatch and app inventory crossing account boundaries.
+- `m5-ip-app-preference-red` isolated the remaining shared-name regression.
+  The app-only default displaced the available model description.
+- `m5-ip-app-green` runs the eight tool suites, the inventory workload,
+  formatting, complexity, ESLint and Core type checking.

@@ -292,3 +292,63 @@ it('L16 AC 16: rejects a changed grant policy or mismatched server before adopti
   expect(() => t.db.write((tx) => ticket.commit(tx, id, true))).toThrow(KodaError);
   expect(count('mcp_tools')).toBe(0);
 });
+
+it('L15 AC 17: signs app-only tools, preserves them on reindex and withdraws disabled tools', async () => {
+  const display = { ...tool, _meta: { ui: { visibility: ['app'] } } };
+  const preview = await observe([display], true);
+  await manager.enable(id, true, preview.toolsHash, 'local-desktop');
+  const owner = { origin: 'mcp' as const, ref: id };
+  const signed = () => count("tool_definitions WHERE name='mcp__demo__find' AND mac='signed'");
+  expect(signed()).toBe(1);
+  await inventory.reindex(owner);
+  expect(signed()).toBe(1);
+  expect(inventory.approved({ owner })).toEqual([]);
+  expect(inventory.approved({ appServerId: id, owner })).toHaveLength(1);
+  await manager.switchTool(id, 'find', false, 'local-desktop');
+  expect(count('tool_definitions')).toBe(0);
+  await inventory.reindex(owner);
+  expect(count('tool_definitions')).toBe(0);
+  expect(inventory.approved({ appServerId: id })).toEqual([]);
+});
+
+it('L15 §5.13 prefers model-visible metadata over an app-only default and falls back on disable', async () => {
+  const owner = { origin: 'integration' as const, ref: 'demo' };
+  const policy = { integrationId: owner.ref, transport: 'http' as const, allowed: () => true };
+  const second = t.ids.next('mcp');
+  t.db.write((tx) => {
+    tx.conn
+      .exec(`INSERT INTO integration_accounts(id,integration_id,external_id,name,handle,auth_method,connected_at,is_default)
+      VALUES('acc_a','demo','a','App','a','token',0,1), ('acc_b','demo','b','Model','b','token',0,0);
+      UPDATE mcp_servers SET origin='integration',integration_account_id='acc_a',enabled=1;`);
+    tx.conn
+      .prepare(
+        `INSERT INTO mcp_servers(id,name,transport,url,config_hash,consented_hash,created_at,updated_at,origin,integration_account_id,enabled)
+      VALUES(?,'other','http','https://mcp.test',?,?,0,0,'integration','acc_b',1)`,
+      )
+      .run(second, config, config);
+    manager
+      .prepareAccount([{ ...tool, _meta: { ui: { visibility: ['app'] } } }], policy)
+      .commit(tx, id, true);
+    manager.prepareAccount([replacement], policy).commit(tx, second, true);
+  });
+  const description = () =>
+    t.db.conn
+      .prepare("SELECT description FROM tool_definitions WHERE name='demo__find'")
+      .pluck()
+      .get();
+  await inventory.reindex(owner);
+  expect(description()).toBe('Second');
+  await manager.switchTool(second, 'find', false, 'local-desktop');
+  expect(description()).toBe('First');
+  expect(inventory.approved({ owner })).toEqual([]);
+  await manager.switchTool(second, 'find', true, 'local-desktop');
+  expect(description()).toBe('Second');
+  const changed = await observe([tool]);
+  await manager.review(
+    { serverId: id, toolsHash: changed.toolsHash, approve: ['find'], reject: [] },
+    'local-desktop',
+  );
+  expect(description()).toBe('First');
+  await inventory.reindex(owner);
+  expect(description()).toBe('First');
+});

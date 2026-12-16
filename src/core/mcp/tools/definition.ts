@@ -55,9 +55,14 @@ function parseTool(raw: unknown) {
   if (!result.success) throw new KodaError('mcp.invalid_config');
   return result.data;
 }
-export function modelVisible(tool: Definition) {
+const audiences = z.array(z.enum(['app', 'model'])).min(1);
+export type Audience = 'model' | 'app' | 'index';
+
+export function visibleTo(tool: Definition, audience: Audience) {
   const visibility = tool._meta?.ui['visibility'];
-  return visibility === undefined || (Array.isArray(visibility) && visibility.includes('model'));
+  if (visibility === undefined) return true;
+  const explicit = audiences.safeParse(visibility);
+  return explicit.success && (audience === 'index' || explicit.data.includes(audience));
 }
 
 export function definition(raw: unknown, target: Namespace, raised: readonly ToolClass[] = []) {

@@ -693,6 +693,7 @@ separately in the M3 exit gate.
 | #     | Topic                   | Decision                                                                                                                                                                                                                              | Documents            |
 | ----- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
 | R1690 | MCP inventory freshness | Read scoped listings and name lookups from one SQLite snapshot. Reuse verified user definitions only for identical stored inputs and namespaces. Preserve live integration policy, connected account visibility and isolated results. | L15 §8, AC 5, 23, 39 |
+| R1691 | MCP App tool audiences  | Preserve approved app-only tools in the signed internal index while restricting app inventory to the producing server and ordinary reads to model-visible tools. Invalid visibility permits neither audience.                         | L15 §5.13, AC 17, 29 |
 
 ## How to apply
 

@@ -1,5 +1,5 @@
 import type { ReviewDeps } from './review';
-import { includeNative, type IndexedTool, updateIndex } from './projection';
+import { addPreferred, available, includeNative, type IndexEntry, updateIndex } from './projection';
 import {
   type Observed,
   type ServerRow,
@@ -9,7 +9,7 @@ import {
   readToolRows,
   restoreEntries,
 } from './records';
-import { modelVisible } from './definition';
+import type { Audience } from './definition';
 import { stale } from './plan';
 import { canonicalJson, toolDigest } from '../../tools';
 import { KodaError } from '../../kernel';
@@ -23,6 +23,7 @@ interface Owner {
   ref: string;
 }
 interface Selection {
+  appServerId?: string;
   name?: string;
   owner?: Owner;
   scope?: { agentId: string; projectId?: string };
@@ -35,16 +36,6 @@ function included(server: ServerRow, { owner, scope }: Selection) {
   if (server.scope_kind === 'agent') return scope.agentId === server.scope_id;
   return scope.projectId === server.scope_id;
 }
-function candidate(row: Observed, name?: string) {
-  return (
-    (!name || row.name === name) &&
-    row.enabled &&
-    row.state === 'approved' &&
-    row.hash === row.approvedHash &&
-    modelVisible(row.tool)
-  );
-}
-
 interface Verified {
   name: string;
   transport: ServerRow['transport'];
@@ -91,12 +82,17 @@ export function createInventory(d: ReviewDeps) {
     ORDER BY a.is_default DESC,a.connected_at,a.id,s.id`,
     );
     const { owner, name } = input;
-    const id = owner?.origin === 'mcp' ? owner.ref : null;
+    const id = input.appServerId ?? (owner?.origin === 'mcp' ? owner.ref : null);
     const integration = owner?.origin === 'integration' ? owner.ref : null;
-    return servers.all({ id, integration, name: name ?? null, scoped: Number(!!input.scope) });
+    return servers.all({
+      id,
+      integration,
+      name: name ?? null,
+      scoped: Number(!!input.scope || input.appServerId !== undefined),
+    });
   }
 
-  function select(input: Selection): ApprovedTool[] {
+  function select(input: Selection, audience: Audience): ApprovedTool[] {
     const result: ApprovedTool[] = [];
     const next = new Map<string, Verified>();
     for (const record of serversFor(input)) {
@@ -104,7 +100,8 @@ export function createInventory(d: ReviewDeps) {
         const server = readServer(d.db, record.id);
         if (!included(server, input)) continue;
         for (const row of read(server, next)) {
-          if (candidate(row, input.name)) result.push({ server, row });
+          if ((input.name === undefined || input.name === row.name) && available(row, audience))
+            result.push({ server, row });
         }
       } catch (error) {
         if (!(error instanceof KodaError) || error.code !== 'mcp.hash_stale') throw error;
@@ -116,13 +113,18 @@ export function createInventory(d: ReviewDeps) {
     return structuredClone(result);
   }
   const transaction = d.db.conn.transaction(select);
+  function collect(input: Selection, audience: Audience) {
+    return d.db.conn.inTransaction ? select(input, audience) : transaction(input, audience);
+  }
   function approved(input: Selection = {}) {
-    return d.db.conn.inTransaction ? select(input) : transaction(input);
+    if (input.appServerId === undefined) return collect(input, 'model');
+    if (!input.appServerId) return [];
+    return collect(input, 'app');
   }
   function snapshot(owner: Owner) {
-    const rows = new Map<string, { row: IndexedTool; timeout: number }>();
-    for (const { server, row } of approved({ owner })) {
-      if (!rows.has(row.name)) rows.set(row.name, { row, timeout: server.call_timeout_ms });
+    const rows = new Map<string, IndexEntry>();
+    for (const { server, row } of collect({ owner }, 'index')) {
+      addPreferred(rows, { row, timeout: server.call_timeout_ms });
     }
     const index = includeNative(
       rows,
