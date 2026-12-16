@@ -190,7 +190,7 @@ export function FormBlock({
             disabled={unavailable}
             icon={secret ? <Lock strokeWidth={1.75} /> : undefined}
           >
-            {block.submitLabel}
+            {block.submitLabel.trim() || t('common:actions.send')}
           </Button>
         </div>
       </form>

@@ -77,6 +77,7 @@ interface DeferredState {
 
 const useDeferred = create<DeferredState>()(() => ({ entries: {} }));
 const commits = new Map<string, Commit>();
+const inFlight = new Set<Promise<boolean>>();
 let guarded = false;
 
 function setEntry(key: string, entry: AnswerEntry | undefined) {
@@ -103,10 +104,18 @@ export function isUnloading(): boolean {
 }
 
 /** Sends one held answer now: `sending` until the Core takes or refuses it. */
-async function commit(key: string): Promise<void> {
+function commit(key: string): Promise<boolean> {
+  const result = sendHeld(key);
+  inFlight.add(result);
+  const forget = () => inFlight.delete(result);
+  void result.then(forget, forget);
+  return result;
+}
+
+async function sendHeld(key: string): Promise<boolean> {
   const held = commits.get(key);
   const entry = useDeferred.getState().entries[key];
-  if (!held || !entry) return;
+  if (!held || !entry) return true;
   window.clearTimeout(held.timer);
   commits.delete(key);
   const sending: AnswerEntry = { ...entry, phase: 'sending' };
@@ -114,25 +123,34 @@ async function commit(key: string): Promise<void> {
   // A send that threw is a send the Core did not take: the person is told below, never silently.
   const accepted = await (async () => held.run())().catch(() => false);
   // The answer was given again while this one was on its way: that one owns the entry now.
-  if (useDeferred.getState().entries[key] !== sending) return;
+  if (useDeferred.getState().entries[key] !== sending) return true;
   if (accepted) {
     setEntry(key, { ...entry, phase: 'sent' });
-    return;
+    return true;
   }
   // Refused (answered elsewhere, expired…) or failed: the request is back as the Core has it, and
   // the person is told their answer did not go out.
   setEntry(key, undefined);
   held.onDiscard?.();
   dropSink?.(key);
+  return false;
 }
 
 /** The page is going away: send what waits, now (best effort, never drop). */
 function guard() {
   if (guarded || typeof window === 'undefined') return;
   guarded = true;
-  const leave = () => void flushHeldAnswers(true);
-  window.addEventListener('pagehide', leave);
-  window.addEventListener('beforeunload', leave);
+  window.addEventListener('pagehide', () => void flushHeldAnswers(true));
+  window.addEventListener('beforeunload', (event) => {
+    if (window.koda?.onAnswerFlush && (commits.size || inFlight.size)) {
+      // Electron asks us to flush, waits for the result and retries the reload.
+      // Starting a send here could lose the refusal before main asks.
+      event.preventDefault();
+      event.returnValue = false;
+      return;
+    }
+    void flushHeldAnswers(true);
+  });
 }
 
 /**
@@ -201,16 +219,28 @@ export function forgetSentAnswer(key: string): boolean {
 
 /** Sends every held answer now (navigation, another message, the window unloading). */
 export async function flushHeldAnswers(leaving = false): Promise<void> {
+  await Promise.all(sendAll(leaving));
+}
+
+/** A desktop window must survive a refused send so the person can see the notice. */
+export async function flushBeforeExit(): Promise<boolean> {
+  do {
+    const pending = [...inFlight, ...sendAll(true)];
+    if (!(await Promise.all(pending)).every(Boolean)) return false;
+    // A second choice may have arrived while the Core was processing the first.
+  } while (commits.size || inFlight.size);
+  return true;
+}
+
+function sendAll(leaving: boolean): Promise<boolean>[] {
   // Every `send` is called synchronously from here (each `commit` runs up to its `run()` call
   // before its first await), so with `leaving` set the messages are posted within this task.
   unloading = leaving;
-  let pending: Promise<void>[];
   try {
-    pending = [...commits.keys()].map((key) => commit(key));
+    return [...commits.keys()].map((key) => commit(key));
   } finally {
     unloading = false;
   }
-  await Promise.all(pending);
 }
 
 /** The answer state of a request, or undefined when nothing was answered through the screen. */
@@ -232,5 +262,6 @@ export function useAnswerEntries(): Record<string, AnswerEntry> {
 export function resetAnswers(): void {
   for (const { timer } of commits.values()) window.clearTimeout(timer);
   commits.clear();
+  inFlight.clear();
   useDeferred.setState({ entries: {} });
 }

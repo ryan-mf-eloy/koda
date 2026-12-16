@@ -857,6 +857,8 @@ URL in `run_urls` is redacted and stripped of userinfo; the key is the hash of t
 The `form` and `decision` message blocks may carry `expiresAt`, an ISO UTC timestamp
 from the request or null when there is no deadline. Older blocks may omit the field.
 The renderer checks this value before deferring an answer. The Core remains authoritative.
+When `ask_user` omits `submit_label` or supplies only whitespace, the form uses the translated
+Send action as the visible button text and accessible name. A supplied label remains visible.
 
 `ask_user` refuses a form that asks for a credential with `tool.use_request_secret` (adv-m3
 tools #9): when the form has a field a value can be typed into (`text`, `textarea`, `number`,

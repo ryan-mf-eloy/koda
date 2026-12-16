@@ -11,6 +11,8 @@ export const MAIN_STRINGS_EN = {
   'shell.quit.stop': 'Stop agents and quit',
   'shell.quit.keepRunning': 'Keep running in background',
   'shell.quit.cancel': 'Cancel',
+  'shell.quit.answersUnconfirmed': 'Koda could not confirm delivery. Pending answers may be lost.',
+  'shell.quit.leaveAnyway': 'Leave anyway',
   'shell.updating': 'Updating your data…',
   'shell.coreFailed.title': 'Koda could not start',
   'shell.coreFailed.detail': 'Koda’s engine stopped working ({code}). You can try again.',
@@ -69,6 +71,9 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'shell.quit.stop': 'Parar agentes e sair',
   'shell.quit.keepRunning': 'Manter em segundo plano',
   'shell.quit.cancel': 'Cancelar',
+  'shell.quit.answersUnconfirmed':
+    'O Koda não conseguiu confirmar o envio. As respostas pendentes podem ser perdidas.',
+  'shell.quit.leaveAnyway': 'Sair mesmo assim',
   'shell.updating': 'Atualizando seus dados…',
   'shell.coreFailed.title': 'O Koda não conseguiu iniciar',
   'shell.coreFailed.detail':

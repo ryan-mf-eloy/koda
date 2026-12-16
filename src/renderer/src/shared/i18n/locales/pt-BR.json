@@ -217,7 +217,9 @@
       "detail": "Sair vai interrompê-los. Você pode manter o Koda rodando em segundo plano.",
       "stop": "Parar agentes e sair",
       "keepRunning": "Manter em segundo plano",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "answersUnconfirmed": "O Koda não conseguiu confirmar o envio. As respostas pendentes podem ser perdidas.",
+      "leaveAnyway": "Sair mesmo assim"
     },
     "updating": "Atualizando seus dados…",
     "coreFailed": {
