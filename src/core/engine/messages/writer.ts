@@ -229,6 +229,7 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter &
         messageId,
         payload: { messageId, fromIndex, reason: 'retry' },
       });
+      ctx.attachments?.discardImages?.(tx, messageId, fromIndex);
     },
 
     endStep(tx, messageId) {

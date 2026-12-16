@@ -782,6 +782,11 @@ prevents collection of the copied bytes. This hold never permits a read on deskt
 the local media scheme, or from another device. Any independent visible owner of the same
 digest continues to authorize its own use (R277).
 
+Each archived message file and structured media reference must match a source owner.
+A digest anywhere else in the archive is insufficient. Copied attachments and generated
+media use the L14 owner kinds. Only inbound bridge attachment ordinals count toward
+the agent's attachment quota. A displayed image does not incur a second charge (R331).
+
 `importCommit` applies these clamps regardless of the file: permission mode `ask`, every `can*`
 flag false, audience `only-me`, `external_memory` `off`, `external_knowledge` 0,
 `fallback_allow_crossing` 0, `external_runtime_acks` `[]` (all with `perm_mac` `unsigned`, reset and signed at the next

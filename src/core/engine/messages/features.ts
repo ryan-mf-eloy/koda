@@ -86,6 +86,7 @@ export function deleteMessage(
       for (const runId of queued) cancelQueuedRun(runId, tx);
     }
     ctx.log.scrubMessage(tx, messageId);
+    ctx.attachments?.release?.(tx, messageId);
     tx.conn
       .prepare("delete from blob_refs where owner_kind = 'message' and owner_id = ?")
       .run(messageId);

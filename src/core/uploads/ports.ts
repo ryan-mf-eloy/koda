@@ -45,6 +45,8 @@ export interface Attachments {
     runId?: string,
   ): void;
   endTurn(runId: string): void;
+  renderImages(tx: WriteTx, messageId: string, index: number): void;
+  discardImages(tx: WriteTx, messageId: string, fromIndex: number): void;
   release(tx: WriteTx, messageId: string): void;
   copy(tx: WriteTx, sourceId: string, messageId: string): void;
   /** Internal history replay only. The caller verifies membership of every digest in the archive. */

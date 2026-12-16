@@ -11,6 +11,7 @@ import { FILE_BYTES, MESSAGE_BYTES, Waveform } from './media-schema';
 import type { Attachments, UploadClaims } from './ports';
 import type { UploadResources } from './resources';
 import type { BlobVisibility } from './blob-owners';
+import { blockImages } from './block-images';
 import { recordingIndex } from './owner-queries';
 
 const row = UploadRefSchema.pick({ name: true, mime: true, blobId: true }).extend({
@@ -52,6 +53,7 @@ export function attachmentStore(
   visibility: BlobVisibility,
 ) {
   const { blobs, db, clock, quota } = deps;
+  const images = blockImages(deps);
   const rows = db.conn
     .prepare(`SELECT ord,blob_id AS blobId,name,mime,size_bytes AS sizeBytes,width,height,
   duration_ms AS durationMs,page_count AS pageCount,flags FROM message_attachments WHERE message_id=? ORDER BY ord`);
@@ -169,6 +171,7 @@ export function attachmentStore(
 
   const importHistory: Attachments['import'] = (tx, id, files) => {
     const audio = verifiedAudio(tx, id);
+    images.bind(tx, id);
     const recordings = new Set<number>();
     const recording = db.conn.prepare(recordingIndex).pluck();
     const input = MessageAttachmentSchema.array().max(10).safeParse(files);
@@ -203,10 +206,12 @@ export function attachmentStore(
     for (const file of all) blobs.removeRef(tx, file.blobId, owner(id, file.ord));
     for (const ref of audioRefs(id))
       blobs.removeRef(tx, ref.blob_id, { kind: 'audio_block', id: ref.owner_id });
+    images.release(tx, id);
     tx.conn.prepare('DELETE FROM message_attachments WHERE message_id=?').run(id);
   }
   function copy(tx: WriteTx, sourceId: string, id: string) {
     const all = files(sourceId);
+    images.copy(tx, sourceId, id);
     charge(
       tx,
       id,
@@ -254,6 +259,16 @@ export function attachmentStore(
         }),
       ];
     });
-  return { attach, release, copy, list, audio, files, import: importHistory };
+  return {
+    attach,
+    release,
+    copy,
+    list,
+    audio,
+    files,
+    import: importHistory,
+    renderImages: images.render,
+    discardImages: images.release,
+  };
 }
 export type AttachmentStore = ReturnType<typeof attachmentStore>;

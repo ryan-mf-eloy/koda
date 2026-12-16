@@ -340,6 +340,12 @@ All accept `idempotencyKey` (L00 §4.3); a repeated key within 24 h returns the 
   the corresponding uploaded recording owns an audio block in attachment order. A distinct
   speech block retains its own reference even if the bytes are identical. Upload tokens,
   transcription selections and bridge consent never travel with the copy.
+  Accept a rendered image only when the source message holds the exact attachment or the
+  corresponding `image_block` digest at its original block index (R331). Strip archived card
+  actions. Bind copied media to the new message in the same write as its log entries.
+  Release attachment, audio and image owners during message deletion and conversation purge.
+  A failed release rolls back the tombstone and log scrubbing. Retry releases images from
+  the discarded suffix only.
   Commit allocates the ids for the entire set before linking its conversations. A conversation
   with no session gets an empty closed read cursor. Excluded branches, deleted content and
   superseded messages stay out of the new transcript. A historical decision or form becomes

@@ -249,3 +249,77 @@ it('turns an archive control into inert content and ignores an imported trust cl
   expect(prepared.messages[0]).not.toHaveProperty('imported');
   expect(prepared.messages[0]?.blocks[0]).toMatchObject({ type: 'code', language: 'json' });
 });
+
+it('requires a copied digest and binds a rendered cover even when it has no attachment', () => {
+  const { request, replay } = fixture();
+  const digest = 'blb_' + 'b'.repeat(64);
+  const answer = request.messages[1];
+  if (!answer) throw new Error('No answer');
+  const src = 'koda-blob://' + digest;
+  Object.assign(answer, {
+    blocks: [
+      {
+        type: 'cards',
+        layout: 'grid',
+        cards: [
+          {
+            id: 'one',
+            title: 'Archived image',
+            image: src,
+            action: { label: 'stale', href: 'file:///etc' },
+          },
+        ],
+      },
+    ],
+  });
+  let bound = false;
+  h.ctx.attachments = {
+    import(tx, id, files) {
+      const raw = tx.conn.prepare('select blocks from messages where id=?').pluck().get(id);
+      expect(JSON.parse(String(raw))).toEqual([
+        {
+          type: 'cards',
+          layout: 'grid',
+          cards: [{ id: 'one', title: 'Archived image', image: src }],
+        },
+      ]);
+      expect(files).toEqual([]);
+      bound = true;
+    },
+    copy() {
+      throw new Error('unexpected copy');
+    },
+  };
+  expect(replay).toThrow(expect.objectContaining({ code: 'rpc.invalid_input' }));
+  request.copiedBlobs.add(digest);
+  replay();
+  expect(bound).toBe(true);
+});
+
+it('checks the exact source message, block index and digest before copying a rendered image', () => {
+  const { transfer, request, answer } = fixture();
+  const digest = 'blb_' + '7'.repeat(64);
+  const message = request.messages[1];
+  if (!message) throw new Error('Missing message');
+  Object.assign(message, {
+    blocks: [
+      { type: 'text', markdown: 'Cover' },
+      {
+        type: 'images',
+        images: [{ id: 'one', src: 'koda-blob://' + digest, width: 1, height: 1, alt: 'cover' }],
+      },
+    ],
+  });
+  const prepare = (expected: string) =>
+    transfer.prepareHistory(
+      request,
+      (kind, owner, id) => kind === 'image_block' && owner === expected && id === digest,
+    );
+  expect(() => prepare(answer + ':0')).toThrow(
+    expect.objectContaining({ code: 'rpc.invalid_input' }),
+  );
+  expect(() => prepare(h.ids.next('msg') + ':1')).toThrow(
+    expect.objectContaining({ code: 'rpc.invalid_input' }),
+  );
+  expect(prepare(answer + ':1').blobIds).toEqual([digest]);
+});

@@ -29,16 +29,30 @@ artifact viewer, Home panel Files tab, the Storage section's artifact numbers.
 
 **`blobs`, `blob_refs`** are L02's (§2.2). This module's owner kinds for `blob_refs.owner_kind`:
 
-| `owner_kind`       | `owner_id`                         | Taken when                     | Released when                                  |
-| ------------------ | ---------------------------------- | ------------------------------ | ---------------------------------------------- |
-| `upload`           | `upl_…` (pending)                  | `uploads.commit` / `fromPaths` | converted to the final owner, or 24 h later    |
-| `attachment`       | `<message_id>:<ord>`               | message sent                   | message deleted (conversation delete, L06)     |
-| `derivative`       | `<source_blob_id>:<kind>:<params>` | derivative computed            | source blob GC'd, or derivative unused 30 days |
-| `artifact_version` | `<art>:<version>`                  | version recorded               | version pruned or artifact purged              |
-| `knowledge_item`   | `kno_…`                            | knowledge upload added (L13)   | item removed                                   |
-| `skill_file`       | `<skl>:<version>:<path>`           | skill version saved (L12)      | version pruned or skill purged                 |
-| `template_skill`   | `<tpl>:<name>:<path>`              | template saved (L10)           | template purged                                |
-| `audio_block`      | `<message_id>:<blockIndex>`        | speech generated               | message deleted                                |
+| `owner_kind`       | `owner_id`                         | Taken when                      | Released when                                                            |
+| ------------------ | ---------------------------------- | ------------------------------- | ------------------------------------------------------------------------ |
+| `upload`           | `upl_…` (pending)                  | `uploads.commit` / `fromPaths`  | converted to the final owner, or 24 h later                              |
+| `attachment`       | `<message_id>:<ord>`               | message sent                    | message deleted (conversation delete, L06)                               |
+| `derivative`       | `<source_blob_id>:<kind>:<params>` | derivative computed             | source blob GC'd, or derivative unused 30 days                           |
+| `artifact_version` | `<art>:<version>`                  | version recorded                | version pruned or artifact purged                                        |
+| `knowledge_item`   | `kno_…`                            | knowledge upload added (L13)    | item removed                                                             |
+| `skill_file`       | `<skl>:<version>:<path>`           | skill version saved (L12)       | version pruned or skill purged                                           |
+| `template_skill`   | `<tpl>:<name>:<path>`              | template saved (L10)            | template purged                                                          |
+| `audio_block`      | `<message_id>:<blockIndex>`        | speech generated                | message deleted                                                          |
+| `image_block`      | `<message_id>:<blockIndex>`        | local image displayed or copied | slot replaced, retry discards it, message deleted or conversation purged |
+
+A structured image, card cover, link image or favicon with a local blob URL can retain
+one digest per message and block. Multiple distinct images in a block each hold a reference.
+Resolve a read against the current digest in that exact slot and the conversation's visibility.
+Text and links in actions cannot acquire an image reference. The read-only reconciliation worker
+uses the same projection as the writer (R331).
+
+During `render_block` the media adapter stages images as `tool_result` references tied to the
+call. In the block transaction, move only its temporary image references to `image_block`.
+Preserve any independent tool payload, including one with the same digest. A later tool in the
+same session can reuse a visible image on the current branch, after checking the exact block
+against its reference. It cannot use a digest from a discarded, superseded or deleted message,
+a different session or a deleted conversation (R337).
 
 **`blob_derivatives`** — `source_blob_id`, `kind` (`model-image`\|`display-image`\|`thumbnail`\|
 `pdf-text`\|`transcript`\|`waveform`\|`page-inline`), `params` TEXT (e.g. `2048:jpeg:85`; for `page-inline`, source = the
@@ -119,14 +133,14 @@ kind (L02 §2.2), and a principal other than `local-desktop` may read a blob onl
 kind with a rule in this table; a blob whose only refs are of other kinds (tool results, session
 blobs, exports and the other kinds of L06, L07, L08, L16, L18, L20) is `blob.forbidden` for it:
 
-| `owner_kind`                   | A principal may read the blob when                                               |
-| ------------------------------ | -------------------------------------------------------------------------------- |
-| `attachment`, `audio_block`    | it can read the conversation holding the message (L06)                           |
-| `artifact_version`             | it can see the artifact's agent (L10), and the artifact is not `deleted`         |
-| `upload`                       | it is the principal that created the pending upload                              |
-| `knowledge_item`               | it can see the item's agent                                                      |
-| `skill_file`, `template_skill` | it can see the skill (L12 `skills.get`) or the template (L10 `agents.templates`) |
-| `derivative`                   | it may read the source blob by a row above                                       |
+| `owner_kind`                               | A principal may read the blob when                                               |
+| ------------------------------------------ | -------------------------------------------------------------------------------- |
+| `attachment`, `audio_block`, `image_block` | it can read the conversation holding the message (L06)                           |
+| `artifact_version`                         | it can see the artifact's agent (L10), and the artifact is not `deleted`         |
+| `upload`                                   | it is the principal that created the pending upload                              |
+| `knowledge_item`                           | it can see the item's agent                                                      |
+| `skill_file`, `template_skill`             | it can see the skill (L12 `skills.get`) or the template (L10 `agents.templates`) |
+| `derivative`                               | it may read the source blob by a row above                                       |
 
 `local-desktop` reads any blob that has at least one ref. Every DTO that carries an image or file source uses that same form for every
 principal. The Core matches both the blob id and owner id to the live record. It follows at most

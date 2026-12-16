@@ -48,7 +48,8 @@ export interface EngineRunsDeps {
   /** L25's index for `messages.search` (S2); absent = the scan. */
   messageIndex?: MessageIndex;
   uploads?: UploadBlocks;
-  attachments?: Pick<Attachments, 'copy' | 'import'>;
+  attachments?: Pick<Attachments, 'copy' | 'import'> &
+    Partial<Pick<Attachments, 'release' | 'renderImages' | 'discardImages'>>;
   /**
    * X (L07 §6, AC 26): `sessions.send` refuses a text estimated above half the window of an
    * addressed agent's model (`context.message_too_large`). Absent in unit tests.

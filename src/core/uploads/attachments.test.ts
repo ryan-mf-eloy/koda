@@ -1,12 +1,13 @@
 import { existsSync } from 'node:fs';
 import { beforeEach, afterEach, it, expect } from 'vitest';
 import sharp from 'sharp';
-import { migratedTestDb, seedSession, type MigratedTestDb } from '../db/testing';
-import { desktop, testUpload } from './test-upload';
+import { migratedTestDb, seedToolRun, seedSession, type MigratedTestDb } from '../db/testing';
+import { desktop, device, testUpload } from './test-upload';
 import { accessible, addMessage, fakeVoice } from './test-message';
 import { pcm, pdf } from './media-fixtures';
 import { createBlobAccess } from './blobs';
 import { createAttachments } from './attachments';
+import { sessionImage } from './block-images';
 import { DAY, sanitizeUploads } from './receipts';
 
 let t: MigratedTestDb;
@@ -275,4 +276,153 @@ it('refuses history ownership outside import or when attachment size disagrees w
   expect(() => bind(sizeBytes + 1)).toThrow(expect.objectContaining({ code: 'rpc.invalid_input' }));
   expect(att.list(messageId)).toEqual([]);
   expect(u.deps.blobs.info(blobId)?.refs).toBe(1);
+});
+
+it('ties each archived image to its message, live block and digest across a fork and deletion', async () => {
+  const { blobs } = u.deps;
+  const { id } = await blobs.put(
+    Buffer.from('cover'),
+    { kind: 'export', id: 'agent-import:example:1' },
+    { mime: 'image/png' },
+  );
+  const { id: second } = await blobs.put(
+    Buffer.from('thumbnail'),
+    { kind: 'export', id: 'agent-import:example:2' },
+    { mime: 'image/png' },
+  );
+  const set = (msg: string, blocks: unknown[]) =>
+    t.db.conn.prepare('update messages set blocks=? where id=?').run(JSON.stringify(blocks), msg);
+  const src = 'koda-blob://' + id;
+  const gallery = {
+    type: 'images',
+    images: [{ id: 'cover', alt: 'cover', src, width: 1, height: 1 }],
+  };
+  const link = {
+    type: 'link',
+    url: 'https://example.invalid',
+    site: 'source',
+    title: 'cover',
+    image: src,
+    favicon: 'koda-blob://' + second + '?d=thumbnail',
+  };
+  const blocks = [
+    gallery,
+    link,
+    { type: 'cards', layout: 'grid', cards: [{ id: 'art', title: 'A', image: src }] },
+  ];
+  t.db.conn.prepare("update conversations set origin='import' where id=?").run(m.conversationId);
+  set(messageId, blocks);
+  const owned = (msg: string) =>
+    t.db.conn
+      .prepare(
+        "select owner_id from blob_refs where owner_kind='image_block' and substr(owner_id,1,?)=? order by owner_id",
+      )
+      .pluck()
+      .all(msg.length + 1, msg + ':');
+  const allowed = createBlobAccess(u.deps, {
+    ...accessible,
+    conversation: (_, conversation) => conversation === m.conversationId,
+  });
+  const denied = createBlobAccess(u.deps, { ...accessible, conversation: () => false });
+  const forbidden = expect.objectContaining({ code: 'blob.forbidden' });
+  expect(() => allowed.authorize(desktop.principal, id)).toThrow(forbidden);
+  t.db.write((tx) => att.import(tx, messageId, []));
+  expect(owned(messageId)).toEqual([':0', ':1', ':1', ':2'].map((s) => messageId + s));
+  expect(allowed.authorize(device.principal, id).status).toBe('ok');
+  expect(() => denied.authorize(device.principal, id)).toThrow(forbidden);
+  expect(allowed.authorize(device.principal, second).status).toBe('ok');
+  set(messageId, [gallery, { ...link, favicon: src }, blocks[2]]);
+  for (const who of [desktop, device])
+    expect(() => allowed.authorize(who.principal, second)).toThrow(forbidden);
+  set(messageId, blocks);
+  const fork = addMessage(u, m);
+  set(fork, blocks);
+  t.db.write((tx) => {
+    att.copy(tx, messageId, fork);
+    att.release(tx, messageId);
+  });
+  expect(owned(messageId)).toEqual([]);
+  expect(owned(fork)).toHaveLength(4);
+  expect(allowed.authorize(device.principal, id).status).toBe('ok');
+  t.db.write((tx) => att.release(tx, fork));
+  expect(owned(fork)).toEqual([]);
+  expect(() => allowed.authorize(device.principal, id)).toThrow(forbidden);
+});
+
+it('requires a render source in the same session and retains only blocks before a discarded attempt', async () => {
+  const { agentId, sessionId, runId } = seedToolRun(t);
+  const conversationId = String(
+    t.db.conn.prepare('select conversation_id from sessions where id=?').pluck().get(sessionId),
+  );
+  const source = addMessage(u, { conversationId, sessionId });
+  t.db.conn.prepare('update messages set run_id=? where id=?').run(runId, source);
+  const step = t.ids.next('stp');
+  t.db.write(({ conn }) => {
+    conn
+      .prepare(
+        "insert into steps(id,run_id,session_id,kind,status,ord,created_at) values(?,?,?,'tool','running',1,0)",
+      )
+      .run(step, runId, sessionId);
+    conn
+      .prepare(
+        `insert into tool_calls(step_id,run_id,session_id,agent_id,tool_name,args_json,args_digest,classes,status,view_kind,requested_at)
+     values(?,?,?,?,'render_block','{}',?,'[]','running','block',0)`,
+      )
+      .run(step, runId, sessionId, agentId, 'a'.repeat(64));
+  });
+  const { id } = await u.deps.blobs.put(
+    Buffer.from('rendered'),
+    { kind: 'tool_result', id: step },
+    { mime: 'image/png' },
+  );
+  const block = {
+    type: 'links',
+    links: [
+      {
+        site: 'site',
+        title: 'example',
+        url: 'https://example.invalid',
+        image: 'koda-blob://' + id,
+      },
+    ],
+  };
+  const write = (target: string, index: number) =>
+    t.db.write((tx) => {
+      tx.conn
+        .prepare('update messages set blocks=? where id=?')
+        .run(JSON.stringify(Array(index + 1).fill(block)), target);
+      att.renderImages(tx, target, index);
+    });
+  const refs = () =>
+    t.db.conn
+      .prepare(
+        "select owner_id from blob_refs where owner_kind='image_block' and blob_id=? order by owner_id",
+      )
+      .pluck()
+      .all(id);
+  expect(() => write(messageId, 0)).toThrow(expect.objectContaining({ code: 'blob.forbidden' }));
+  expect(refs()).toEqual([]);
+  write(source, 0);
+  expect(sessionImage(t.db.conn, sessionId, id)).toBe(true);
+  expect(sessionImage(t.db.conn, m.sessionId, id)).toBe(false);
+  t.db.conn.prepare("update messages set branch='rewound' where id=?").run(source);
+  expect(sessionImage(t.db.conn, sessionId, id)).toBe(false);
+  t.db.conn.prepare("update messages set branch='current' where id=?").run(source);
+  write(source, 1);
+  expect(refs()).toEqual([source + ':0', source + ':1']);
+  t.db.write((tx) => {
+    att.discardImages(tx, source, 1);
+    tx.conn.prepare('update messages set blocks=? where id=?').run(JSON.stringify([block]), source);
+  });
+  expect(refs()).toEqual([source + ':0']);
+  const access = createBlobAccess(u.deps, accessible);
+  expect(access.authorize(device.principal, id).status).toBe('ok');
+  t.db.write((tx) => att.release(tx, source));
+  expect(refs()).toEqual([]);
+  expect(() => access.authorize(device.principal, id)).toThrow(
+    expect.objectContaining({ code: 'blob.forbidden' }),
+  );
+  expect(() => access.authorize(desktop.principal, id)).toThrow(
+    expect.objectContaining({ code: 'blob.forbidden' }),
+  );
 });

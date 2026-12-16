@@ -40,6 +40,14 @@ function staticBlock(b: MessageBlockEntity, ids: Set<string>): MessageBlockEntit
   switch (b.type) {
     case 'audio':
       return checkedAudio(b, ids);
+    case 'cards':
+      return {
+        ...b,
+        cards: b.cards.map(({ action: _, ...card }) => {
+          checkImage(card.image, ids);
+          return card;
+        }),
+      };
     case 'images':
       for (const image of b.images) checkImage(image.src, ids);
       return b;
@@ -78,17 +86,41 @@ function checkImage(src: string | undefined, blobs: Set<string>) {
     /^data:image\/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(src)
   )
     return;
-  // L14 resolves only message-owned attachments. A URI is not itself an owner.
-  if (!blobs.has(blobUri(src))) invalidHistory();
+  blobs.add(blobUri(src));
 }
 
-function historyBlobs(m: MessageEntity): string[] {
+export type OwnerCheck = (
+  kind: 'attachment' | 'image_block' | 'audio_block',
+  id: string,
+  digest: string,
+) => boolean;
+
+function attachmentDigests(m: MessageEntity, owns?: OwnerCheck) {
   const refs = new Set<string>();
-  for (const file of m.attachments ?? []) {
-    if (!file.blobId) invalidHistory();
+  for (const [i, file] of (m.attachments ?? []).entries()) {
+    if (!file.blobId || (owns && !owns('attachment', m.id + ':' + i, file.blobId)))
+      invalidHistory();
     refs.add(file.blobId);
   }
-  m.blocks = splitBlocks(m.blocks.map((block) => staticBlock(block, refs)));
+  return refs;
+}
+
+function historyBlobs(m: MessageEntity, owns?: OwnerCheck): string[] {
+  const attached = attachmentDigests(m, owns);
+  const refs = new Set(attached);
+  m.blocks = splitBlocks(
+    m.blocks.map((block, index) => {
+      const required = new Set<string>();
+      const result = staticBlock(block, required);
+      const kind = block.type === 'audio' ? 'audio_block' : 'image_block';
+      for (const digest of required) {
+        if (owns && !attached.has(digest) && !owns(kind, m.id + ':' + index, digest))
+          invalidHistory();
+        refs.add(digest);
+      }
+      return result;
+    }),
+  );
   if (m.blocks.length > 200) invalidHistory();
   for (const block of m.blocks) {
     if (Buffer.byteLength(JSON.stringify(block)) > PAYLOAD_MAX_BYTES - 1024) invalidHistory();
@@ -114,7 +146,7 @@ function verifySessions(sessions: z.infer<typeof history>['sessions']) {
   return known;
 }
 
-export function prepareHistory(value: unknown) {
+export function prepareHistory(value: unknown, owns?: OwnerCheck) {
   const parsed = history.safeParse(value);
   if (!parsed.success) invalidHistory();
   const { conversation, sessions } = parsed.data;
@@ -138,7 +170,7 @@ export function prepareHistory(value: unknown) {
     message.ord = ord;
     ordinals.add(ord);
     seen.add(message.id);
-    for (const id of historyBlobs(message)) blobs.add(id);
+    for (const id of historyBlobs(message, owns)) blobs.add(id);
   }
   return { conversation, sessions, messages, blobIds: [...blobs] };
 }

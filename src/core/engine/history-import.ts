@@ -81,7 +81,12 @@ function writeMessage(ctx: EngineCtx, tx: WriteTx, ids: Remap, agentId: Id<'agt'
     },
     'system',
   );
-  if (message.attachments?.length || message.blocks.some((b) => b.type === 'audio' && b.blobId)) {
+  if (
+    message.attachments?.length ||
+    message.blocks.some(
+      (b) => ('blobId' in b && b.blobId) || ['cards', 'link', 'links', 'images'].includes(b.type),
+    )
+  ) {
     if (!ctx.attachments) invalidHistory();
     ctx.attachments.import(tx, messageId, message.attachments ?? []);
   }
@@ -160,7 +165,7 @@ export function createHistoryImporter(ctx: EngineCtx, taint: Taint): HistoryTran
     copiedBlobs: ReadonlySet<string>,
     preallocated?: HistoryImport['ids'],
   ) {
-    const histories = source.map(prepareHistory);
+    const histories = source.map((raw) => prepareHistory(raw));
     for (const history of histories) {
       if (history.blobIds.some((id) => !copiedBlobs.has(id))) invalidHistory();
       // A conversation archived before its first turn must still have a closed read cursor.
