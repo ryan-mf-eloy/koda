@@ -10,6 +10,7 @@ import {
   draft,
   notifySkills,
   relocate,
+  reviseDisabledAgents,
   storeSkill,
   textOf,
   type Guide,
@@ -67,9 +68,10 @@ function setEnabled(state: MockState, skill: Skill, agentId: string, on: boolean
   if (skill.agentId) fail('skill.not_library');
   const agent = state.agent(agentId);
   const disabled = state.skills.record(skill.id).disabledBy;
+  if (enabled(state, skill, agentId) === on) return state.kernel.head;
   if (on) disabled.delete(agentId);
   else disabled.add(agentId);
-  state.kernel.change('agents', agent.id, 'invalidate');
+  state.putAgent({ ...agent, disabledSkills: state.skills.disabledNames(agent.id) });
   return notifySkills(state, skill);
 }
 function copy(
@@ -209,7 +211,9 @@ export const skillHandlers = {
     result({ ok: true as const }, setEnabled(state, state.skills.get(skillId).skill, agentId, on)),
   'skills.delete': ({ id }, { state, kernel }) => {
     const { skill } = state.skills.editable(id);
-    state.skills.record(id).deleted = kernel.now();
+    const record = state.skills.record(id);
+    record.deleted = kernel.now();
+    reviseDisabledAgents(state, record.disabledBy);
     return result({ ok: true as const }, notifySkills(state, skill));
   },
   'skills.restore': ({ id }, { state, kernel }) => {
@@ -219,6 +223,7 @@ export const skillHandlers = {
     const { skill } = record.latest;
     checkSkill(state.skills.active(), skill);
     delete record.deleted;
+    reviseDisabledAgents(state, record.disabledBy);
     return result({ ok: true as const }, notifySkills(state, skill));
   },
   'skills.trustScripts': ({ id, version }, { state }) => {

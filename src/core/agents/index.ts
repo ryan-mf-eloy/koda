@@ -10,6 +10,7 @@ export {
   settingsOverDb,
   unknownModels,
 } from './defaults';
+export { disabledSkillRevisions } from './context';
 export { modelRefsOverDb } from './model-refs';
 export { nodeAgentFs } from './node-fs';
 export { STARTERS } from './seeds/starters';

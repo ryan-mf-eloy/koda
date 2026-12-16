@@ -247,6 +247,12 @@ export function relocate(
   checkSkill(state.skills.active(), next);
   return { skill: next, assets };
 }
+export function reviseDisabledAgents(state: MockState, ids: ReadonlySet<string>) {
+  for (const agent of state.agents) {
+    if (ids.has(agent.id))
+      state.putAgent({ ...agent, disabledSkills: state.skills.disabledNames(agent.id) });
+  }
+}
 export function storeSkill(state: MockState, guide: Guide, author: History['author'] = 'user') {
   const { skill, assets } = guide;
   const { id, version } = skill;
@@ -258,15 +264,18 @@ export function storeSkill(state: MockState, guide: Guide, author: History['auth
     const [old] = versions.splice(99, 1);
     if (old) state.files.release(id + ':' + old.skill.version);
   }
-  const previous = state.skills.rows.get(id);
-  const disabledBy = previous?.disabledBy ?? new Set<string>();
-  if (skill.agentId || previous?.latest.skill.name !== skill.name) {
-    for (const agent of disabledBy) state.kernel.change('agents', agent, 'invalidate');
-    if (skill.agentId) disabledBy.clear();
-  }
-  state.skills.rows.set(id, { latest, versions, disabledBy });
+  replaceSkill(state, latest, versions);
   notifySkills(state, skill);
   return skill;
+}
+
+function replaceSkill(state: MockState, latest: Edition, versions: Edition[]) {
+  const { skill } = latest;
+  const previous = state.skills.rows.get(skill.id);
+  const disabledBy = previous && !skill.agentId ? previous.disabledBy : new Set<string>();
+  state.skills.rows.set(skill.id, { latest, versions, disabledBy });
+  if (previous && (skill.agentId || previous.latest.skill.name !== skill.name))
+    reviseDisabledAgents(state, previous.disabledBy);
 }
 export function notifySkills(state: MockState, skill: Skill) {
   if (skill.agentId) state.kernel.change('agents', skill.agentId, 'invalidate');

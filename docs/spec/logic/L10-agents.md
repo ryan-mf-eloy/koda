@@ -266,6 +266,11 @@ is not `local-desktop` sending a widening patch (turning `fallbackAllowCrossing`
 widening, L04 §3, and so does raising `externalMemory` above `off`, turning `externalKnowledge` on or adding
 to `externalRuntimeAcks`) gets `rpc.forbidden` and nothing is written.
 
+An update advances the agent revision once, including when the patch changes several
+library choices. Changes to the same list through the skill library advance the affected
+agent revisions in the library transaction (L12 §5.9). A stale form must reload after
+`db.conflict` before it can replace the list (R519).
+
 ### 3.3 Streams
 
 | Name          | Input             | Items                                                                              | Principal      |

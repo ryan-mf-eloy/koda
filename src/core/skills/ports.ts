@@ -95,6 +95,7 @@ export interface SkillsDeps extends EventPublisher {
     supersedeProposal(tx: WriteTx, id: string): boolean;
   };
   redact(text: string): string;
+  reviseDisabledSkills(tx: WriteTx, ids: readonly string[]): void;
   required(
     agentId: string | undefined,
     integrationId: string,

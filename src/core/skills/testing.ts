@@ -5,6 +5,7 @@ import type { ContextCaller } from '@koda/contracts/rpc/context-service';
 import { createKernelMeta, createEventStore, MIGRATIONS, type Db, type ChangeFeed } from '../db';
 import { createDomainBus, KodaError, seededRandom, type IdGenerator, type Logger } from '../kernel';
 import { tempDir } from '../kernel/testing';
+import { disabledSkillRevisions } from '../agents';
 import * as archives from '../storage';
 import type { SkillsDeps, SkillSession } from './ports';
 
@@ -80,6 +81,7 @@ export function fixture(t: TestDb) {
     blobs,
     timezone: () => t.clock.zone(),
     resourcesDirs: [],
+    reviseDisabledSkills: disabledSkillRevisions(t),
     required: () => ({ granted: true, connected: true }),
     redact: (text) => text,
     verifySource(path) {

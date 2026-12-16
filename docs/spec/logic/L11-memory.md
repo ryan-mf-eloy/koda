@@ -53,6 +53,20 @@ that the duplicate lookup of §5.2 step 2 uses across every status (work#32).
 `changed_by` (`user`\|`agent`\|`consolidation`), `run_id` NULL, `at`. PK (`memory_id`,`rev`). Kept 30
 days, max 20 per entry.
 
+The positive `rev` identifies the old text shown to a particular window (R521,
+[ADR 0049](../../adr/0049-memory-revision-identities.md)). Retention removes text, never
+reassigns its number. Store the last number in `kernel_meta` under
+`memory.revision.<id>`. Create the counter at zero with a new or imported entry,
+advance it in the same transaction as each revision and delete it on hard removal.
+The simulator allocates from the latest recorded revision before applying the age filter.
+
+Keep existing numbers. On upgrade, respect both surviving revisions and the largest
+number removed by a sweep. If a legacy entry has neither a counter nor any history,
+use its last update time in milliseconds, at least one, as the starting floor.
+Already discarded numbers cannot be reconstructed from such a database. Restore
+only a retained revision of that entry. An expired selector returns
+`memory.not_found` without changing the current text.
+
 **`memories_fts`** — FTS5 external-content table over (`title`, `content`), `content='memories'`,
 `content_rowid='seq'`, tokenizer `unicode61 remove_diacritics 2`; maintained by triggers.
 
@@ -590,6 +604,15 @@ Memory brought by an agent import (L10 §5.9, folder, zip or archive) is untrust
 | Consolidation model call fails                            | cluster skipped; job continues; logged                                                                                             | nothing                                |
 | Crash mid-backfill                                        | `building` space resumes from the last batch checkpoint at boot                                                                    | progress continues                     |
 | FTS/vector out of sync (detected by integrity job weekly) | rebuild FTS from `memories`; re-embed missing vectors                                                                              | nothing                                |
+
+The weekly integrity job stores the last successful completion time under
+`embedding.maintenanceAt` in `kernel_meta` (R522). At boot, schedule the remaining time to
+seven days. If a check is overdue or the timestamp is missing or in the future, run it
+on the next timer tick. In one transaction, remove cached vectors unused for more than
+30 days, verify both external-content FTS indexes, rebuild any inconsistent index and
+record completion. A failure rolls back the timestamp and retries in ten minutes.
+This repair also runs in text-only mode. Only an available vector backend resumes the
+normal embedding queue, with its existing consent and budget rules.
 
 ## 7. Security
 

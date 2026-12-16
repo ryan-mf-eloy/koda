@@ -11,6 +11,7 @@ export function setEnabled(
   id: string,
   enabled: boolean,
   principal: Principal,
+  source: 'standalone' | 'agent' = 'standalone',
 ) {
   requireAgent(ctx, agentId);
   const row = read(ctx, id);
@@ -23,9 +24,19 @@ export function setEnabled(
       skillId: id,
       agentId: idSchema('agt').parse(agentId),
     });
-    notify(ctx, tx, id, agentId);
+    // An agent form owns its revision, even when it changes several choices.
+    if (source === 'standalone') ctx.reviseDisabledSkills(tx, [agentId]);
+    notify(ctx, tx, id);
   }
 }
+export function reviseDisabledAgents(ctx: Context, tx: WriteTx, skillId: string) {
+  const ids = tx.conn
+    .prepare('SELECT agent_id FROM agent_disabled_skills WHERE skill_id=?')
+    .pluck()
+    .all(skillId) as string[];
+  if (ids.length) ctx.reviseDisabledSkills(tx, ids);
+}
+
 export function disabledSkills(ctx: Context, id: string) {
   return ctx.db.conn
     .prepare(
@@ -49,7 +60,7 @@ export function setDisabled(ctx: Context, tx: WriteTx, id: string, names: readon
   const disabled = new Set(disabledSkills(ctx, id));
   for (const row of library) {
     const off = requested.delete(row.name);
-    if (off !== disabled.has(row.name)) setEnabled(ctx, tx, id, row.id, !off, 'system');
+    if (off !== disabled.has(row.name)) setEnabled(ctx, tx, id, row.id, !off, 'system', 'agent');
   }
   if (requested.size) throw new KodaError('skill.not_library');
 }

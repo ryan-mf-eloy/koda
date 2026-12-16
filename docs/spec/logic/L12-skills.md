@@ -473,6 +473,13 @@ history. Moving a library skill to one agent removes it from others (`skills.mov
 `agent_disabled_skills` rows for it are deleted. Copying a skill to an agent (`copySkill`) also adds
 the library original to that agent's `disabledSkills` in the same transaction.
 
+The Core and simulator treat the disabled names as part of the editable agent (R519).
+When a standalone toggle or copy changes the set, advance the agent's revision and notify
+agent readers in the same commit. A repeated toggle does neither. Renaming, deleting,
+restoring or moving a disabled skill out of the library changes the projected names for
+each affected agent. Advance each of those revisions once. Edits to the skill body alone
+leave them unchanged. An agent form already owns its single revision increment (L10 §3.2).
+
 For a portable agent, map disabled names to the active global and built-in skill IDs
 at review time (L10 §5.9, R520). Report a missing match and leave it out of the
 imported set. A direct edit with any nonexistent library name fails atomically.

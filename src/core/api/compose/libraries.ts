@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { disabledSkillRevisions } from '../../agents';
 import { resourceDirs } from '../../catalogue';
 import * as archives from '../../storage';
 import { createSkills, type SkillsDeps } from '../../skills';
@@ -80,6 +81,7 @@ export function buildLibraries(k: Kernel, d: Deps) {
   const cacheDir = join(d.content.resources.dataDir, 'cache', 'models');
   const embeddings = createEmbeddings({
     ...common,
+    logger,
     cacheDir,
     provider: models.embeddings,
     vectorEnabled: db.vector,
@@ -130,6 +132,7 @@ export function buildLibraries(k: Kernel, d: Deps) {
     domainBus,
     logger,
     required,
+    reviseDisabledSkills: disabledSkillRevisions(k),
     archives,
     dataDir: d.content.resources.dataDir,
     blobs: storage.blobs,

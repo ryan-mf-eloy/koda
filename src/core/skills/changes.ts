@@ -22,7 +22,7 @@ import {
 import { append, create, purge } from './versions';
 import { replacePending } from './approvals';
 import { view } from './queries';
-import { setEnabled } from './enabled';
+import { reviseDisabledAgents, setEnabled } from './enabled';
 
 type Changes = Pick<
   ContextService<'skills'>,
@@ -84,7 +84,10 @@ export function relocate(ctx: Context, tx: WriteTx, row: Row, target: SkillPlace
   tx.conn
     .prepare('update skills set scope=?,agent_id=?,updated_at=? where id=?')
     .run(target.scope, next, ctx.clock.now(), row.id);
-  if (next) tx.conn.prepare('delete from agent_disabled_skills where skill_id=?').run(row.id);
+  if (next) {
+    reviseDisabledAgents(ctx, tx, row.id);
+    tx.conn.prepare('delete from agent_disabled_skills where skill_id=?').run(row.id);
+  }
   if (row.agentId && row.agentId !== next)
     ctx.feed.append(tx, [{ topic: 'agents', entityId: row.agentId, op: 'upsert' }]);
 }
@@ -220,6 +223,7 @@ export function changes(ctx: Context): Changes {
           tx.conn
             .prepare("update skills set state='deleted',deleted_at=?,updated_at=? where id=?")
             .run(now, now, id);
+          reviseDisabledAgents(ctx, tx, id);
           event(ctx, tx, principal, 'skill.deleted', row);
         }
         return { ok: true as const };
@@ -238,6 +242,7 @@ export function changes(ctx: Context): Changes {
         tx.conn
           .prepare("update skills set state='active',deleted_at=null,updated_at=? where id=?")
           .run(ctx.clock.now(), id);
+        reviseDisabledAgents(ctx, tx, id);
         event(ctx, tx, principal, 'skill.restored', row);
         return { ok: true as const };
       });

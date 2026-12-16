@@ -6,6 +6,7 @@ import { duplicate, hash, requireRow, validate, type Row } from './rows';
 import type { MemoryDeps, Text } from './ports';
 import type { Connection } from './vector-tables';
 import { day } from './spaces';
+import { keepRevision, nextRevision, revisionKey } from './revision-counter';
 
 export function counts(conn: Connection, owner: string | null) {
   const result = { fact: 0, preference: 0, feedback: 0, project: 0, all: 0, pinned: 0, pending: 0 };
@@ -98,15 +99,12 @@ export function insert(d: MemoryDeps, tx: WriteTx, n: NewNote, by: Principal) {
       hash(n),
       Number(n.tainted),
       n.reviewed ? now : null,
-      n.author ?? null,
-      n.runId ?? null,
-      n.sessionId ?? null,
-      n.conversationId ?? null,
-      n.messageId ?? null,
+      ...[n.author, n.runId, n.sessionId, n.conversationId, n.messageId].map((id) => id ?? null),
       now,
       now,
     );
   const row = requireRow(tx.conn, id);
+  d.meta.set(tx, revisionKey(id), 0);
   account(d, tx, n.owner, bytes(n));
   if (!n.pending) d.embeddings.changed(tx, 'memory', [row.seq]);
   publishEvent(d, tx, 'memory.written', by, {
@@ -123,9 +121,16 @@ export function prune(d: MemoryDeps, tx: WriteTx, r: Row) {
   const removed = tx.conn
     .prepare(
       `DELETE FROM memory_revisions WHERE memory_id=? AND (at<=? OR rev NOT IN
- (SELECT rev FROM memory_revisions WHERE memory_id=? ORDER BY rev DESC LIMIT 20)) RETURNING title,content`,
+ (SELECT rev FROM memory_revisions WHERE memory_id=? ORDER BY rev DESC LIMIT 20)) RETURNING rev,title,content`,
     )
-    .all(r.id, d.clock.now() - 30 * day, r.id) as Text[];
+    .all(r.id, d.clock.now() - 30 * day, r.id) as (Text & { rev: number })[];
+  if (removed.length)
+    keepRevision(
+      d,
+      tx,
+      r.id,
+      removed.reduce((max, old) => Math.max(max, old.rev), 0),
+    );
   for (const old of removed) account(d, tx, r.agent_id, -bytes(old));
 }
 export function revision(
@@ -139,9 +144,18 @@ export function revision(
   tx.conn
     .prepare(
       `INSERT INTO memory_revisions(memory_id,rev,title,content,kind,changed_by,run_id,at)
- VALUES(?,(SELECT coalesce(max(rev),0)+1 FROM memory_revisions WHERE memory_id=?),?,?,?,?,?,?)`,
+ VALUES(?,?,?,?,?,?,?,?)`,
     )
-    .run(row.id, row.id, text.title, text.content, text.kind, by, runId ?? null, d.clock.now());
+    .run(
+      row.id,
+      nextRevision(d, tx, row),
+      text.title,
+      text.content,
+      text.kind,
+      by,
+      runId ?? null,
+      d.clock.now(),
+    );
   account(d, tx, row.agent_id, bytes(text));
   prune(d, tx, row);
 }
@@ -178,9 +192,11 @@ export function erase(
   const owners = new Set<string | null>();
   const read = tx.conn.prepare('SELECT title,content FROM memory_revisions WHERE memory_id=?');
   const del = tx.conn.prepare('DELETE FROM memories WHERE id=?');
+  const forget = tx.conn.prepare('DELETE FROM kernel_meta WHERE key=?');
   for (const r of rows) {
     const old = read.all(r.id) as Text[];
     if (!del.run(r.id).changes) continue;
+    forget.run(revisionKey(r.id));
     if (r.status === 'pending' && r.approval_id) d.approvals.supersedeProposal(tx, r.approval_id);
     account(d, tx, r.agent_id, -old.reduce((sum, x) => sum + bytes(x), bytes(r)));
     owners.add(r.agent_id);

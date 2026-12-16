@@ -77,7 +77,10 @@ INTEGER, `chunk_hash` TEXT (sha256 of `heading_path + '\n' + text`). Index (`doc
 **`embedding_cache`** — `space_id`, `text_hash` (SHA-256 over the JSON array of revision,
 dimensions, chunk hash, heading path and exact text, R271), `vector` BLOB, `last_used_at`;
 PK (`space_id`, `text_hash`). Reused when a chunk with the same hash appears again (re-index,
-duplicate agent, same file on two agents). Rows unused for 30 days are pruned weekly.
+duplicate agent, same file on two agents). Rows unused for more than 30 days are pruned weekly.
+The same transaction checks the full-text indexes of memories and knowledge chunks.
+The previous successful completion determines the next due date across restarts
+(L11 §6, R522).
 On a cache miss, look up an indexed passage with identical hash, heading path and text
 in the target space. Reuse its durable vector before estimating or requesting embeddings,
 including during incremental sync, duplication and background indexing. A different

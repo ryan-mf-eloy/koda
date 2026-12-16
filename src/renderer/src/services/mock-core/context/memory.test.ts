@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createMockCore, fixtureId } from '..';
 
 const agentId = fixtureId('agt', 'nova');
@@ -119,4 +119,29 @@ it('keeps the embedding decision separate from OCR consent, with no network or i
     code: 'embedding.nothing_paused',
   });
   core.dispose();
+});
+
+it('L11 §5.3: an expired revision cannot restore a later text in another window', async () => {
+  const core = fixture();
+  const m = core.client.memory;
+  const {
+    value: { id },
+  } = await m.create(draft);
+  await m.update({ id, patch: { content: 'Tuesday' } });
+  const { rev } = (await core.connect().memory.get({ id })).revisions[0]!;
+  const now = vi.spyOn(core.kernel, 'now').mockReturnValue(core.kernel.now() + 31 * 86_400_000);
+  try {
+    expect((await m.get({ id })).revisions).toEqual([]);
+    await m.update({ id, patch: { content: 'Wednesday' } });
+    await expect(core.connect().memory.restoreRevision({ id, rev })).rejects.toMatchObject({
+      code: 'memory.not_found',
+    });
+    expect(await m.get({ id })).toMatchObject({
+      content: 'Wednesday',
+      revisions: [{ rev: rev + 1, content: 'Tuesday' }],
+    });
+  } finally {
+    now.mockRestore();
+    core.dispose();
+  }
 });

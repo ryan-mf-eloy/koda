@@ -121,10 +121,10 @@ async function desktop(server: LoopbackServer, seed?: number, paired?: Device) {
   await current.client.vault.setup({ method: 'passphrase', passphrase });
   const model = await connectFakeOllama(current.client, server.url);
 
-  async function restart(mode: boolean | 'restore' = false) {
+  async function restart(mode: boolean | 'restore' = false, offlineMs = 0) {
     const crash = mode === true;
     if (!crash) current.clock.advance(BOOT_STABLE_AFTER_MS + 1_000);
-    const next = current.clock.now() + 1_000;
+    const next = current.clock.now() + 1_000 + offlineMs;
     if (crash) current.crash();
     else {
       await current.core.drain('quit', 15_000);

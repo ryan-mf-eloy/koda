@@ -3,6 +3,11 @@ import { activate, indexBatch, pending } from './indexing';
 import { day, drop, notify, spaces, type Space } from './spaces';
 import type { EmbeddingDeps } from './runtime-ports';
 
+const week = 7 * day;
+const retryDelay = 10 * 60_000;
+const retryLimit = 6;
+const lastMaintenance = 'embedding.maintenanceAt';
+
 export function backfill(d: EmbeddingDeps, usable: (s: Space) => boolean) {
   let running: Promise<void> | undefined;
   let requested = false;
@@ -24,7 +29,7 @@ export function backfill(d: EmbeddingDeps, usable: (s: Space) => boolean) {
     }
     if (Number.isFinite(next)) expiry = d.clock.setTimer(Math.min(next, day), expire);
   }
-  function weekly() {
+  function integrity() {
     d.db.write((tx) => {
       tx.conn
         .prepare('DELETE FROM embedding_cache WHERE last_used_at<?')
@@ -36,10 +41,33 @@ export function backfill(d: EmbeddingDeps, usable: (s: Space) => boolean) {
           tx.conn.exec(`INSERT INTO ${fts}(${fts}) VALUES('rebuild')`);
         }
       }
+      d.meta.set(tx, lastMaintenance, d.clock.now());
     });
-    failures.clear();
-    wake();
-    maintenance = d.clock.setTimer(7 * day, weekly);
+  }
+  function scheduleMaintenance(vectors: boolean) {
+    function weekly(resumeVectors = true) {
+      if (stopped) return;
+      try {
+        integrity();
+      } catch {
+        d.logger?.warn('Embedding maintenance failed, retrying in ten minutes');
+        maintenance = d.clock.setTimer(retryDelay, weekly);
+        return;
+      }
+      if (vectors && resumeVectors) {
+        for (const [id, count] of failures) if (count > retryLimit) failures.delete(id);
+        wake();
+      }
+      maintenance = d.clock.setTimer(week, weekly);
+    }
+    const last = d.meta.get(lastMaintenance);
+    const now = d.clock.now();
+    // A clock correction or a missed run must not defer repair for another week.
+    const valid =
+      typeof last === 'number' && Number.isSafeInteger(last) && last >= 0 && last <= now;
+    const delay = valid ? Math.max(0, week - (now - last)) : 0;
+    // Startup already wakes the queue. A second wake could bypass a new retry delay.
+    maintenance = d.clock.setTimer(delay, () => weekly(delay > 0));
   }
   function defer(s: Space) {
     const count = (failures.get(s.id) ?? 0) + 1;
@@ -52,8 +80,8 @@ export function backfill(d: EmbeddingDeps, usable: (s: Space) => boolean) {
       failures.delete(s.id);
       return;
     }
-    if (count <= 6)
-      retry ??= d.clock.setTimer(600000, () => {
+    if (count <= retryLimit)
+      retry ??= d.clock.setTimer(retryDelay, () => {
         retry = undefined;
         wake();
       });
@@ -84,7 +112,12 @@ export function backfill(d: EmbeddingDeps, usable: (s: Space) => boolean) {
       const signal = work.signal;
       for (const s of spaces(d.db.conn)) {
         if (signal.aborted) break;
-        if (s.state === 'retired' || s.reason || !usable(s) || (failures.get(s.id) ?? 0) > 6)
+        if (
+          s.state === 'retired' ||
+          s.reason ||
+          !usable(s) ||
+          (failures.get(s.id) ?? 0) > retryLimit
+        )
           continue;
         await step(s, signal);
       }
@@ -101,9 +134,11 @@ export function backfill(d: EmbeddingDeps, usable: (s: Space) => boolean) {
   return {
     wake,
     expire,
-    start() {
+    start(vectors: boolean) {
+      if (maintenance || stopped) return;
+      scheduleMaintenance(vectors);
+      if (!vectors) return;
       expire();
-      maintenance = d.clock.setTimer(7 * day, weekly);
       wake();
     },
     switch() {

@@ -11,6 +11,7 @@ import { createEmbeddings, createMemory } from '../../memory';
 import { createSkills, renderSkill, sanitizeImportFile, skillDirectories } from '../../skills';
 import * as archives from '../../storage';
 import { createAgents } from '../agents';
+import { disabledSkillRevisions } from '../context';
 import type { AgentKnowledge } from '../ports';
 import { agentsHarness, LOCAL, memoryGrants, PROVIDER, validForm } from '../testing';
 
@@ -145,6 +146,7 @@ export function transferFixture(bridge: archives.StorageBridge) {
     approvals,
     verifySource,
     redact,
+    reviseDisabledSkills: disabledSkillRevisions(deps),
     required: () => ({ granted: false, connected: false }),
     resourcesDirs: [],
     timezone: () => h.clock.zone(),
