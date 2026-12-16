@@ -622,8 +622,21 @@ L05, L08, L15, L20 and L24b reference it. Every spawn
 | Linux                | `XDG_RUNTIME_DIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `DISPLAY`, `WAYLAND_DISPLAY`                                                                                                             |
 | macOS                | `__CF_USER_TEXT_ENCODING`                                                                                                                                                                                         |
 
-Proxy variables are exported with any userinfo (`user:password@`) removed; the removed userinfo is
-added to the redactor as an exact value (core#16).
+Desktop main starts its trusted Core with only the base and current platform groups. It accepts
+the standard locale categories `LC_ALL`, `LC_CTYPE`, `LC_COLLATE`, `LC_MESSAGES`, `LC_MONETARY`,
+`LC_NUMERIC`, `LC_TIME`, `LC_PAPER`, `LC_NAME`, `LC_ADDRESS`, `LC_TELEPHONE`, `LC_MEASUREMENT` and
+`LC_IDENTIFICATION`. Windows names are matched without regard to ASCII case and passed once with
+the spelling above, preferring the uppercase proxy aliases. Data directory and build ID travel by
+argument. Only test builds may also pass `KODA_TEST_PROVIDER_BASE`, `KODA_FAULTS`, the macOS
+fixture home (`CFFIXED_USER_HOME`) and the Linux Xvfb authorization file path (`XAUTHORITY`).
+These inputs are excluded from every child environment listed below.
+
+For the POSIX lock-holder check, main starts `ps` with just `PATH=/usr/bin:/bin`, `LC_ALL=C` and
+the parent's `TZ` if present, so start time is parsed in the same timezone (L01 §5.1).
+
+The trusted Core needs the original proxy settings to authenticate its own tunnels (§5.11).
+Main never logs them. The Core strips inherited proxy userinfo when it builds the environments
+below and primes the redactor with the removed value (core#16).
 
 Additions per consumer:
 
@@ -639,12 +652,12 @@ Additions per consumer:
 | Agent CLI runtime (L05)                                                  | its config-home variable (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, …) pointing into `runtimes/<runtime>/<crd_id>/` (L02 §5.1); the `koda` bridge token by file path, never in argv                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Browser driver (L23)                                                     | base + `PLAYWRIGHT_BROWSERS_PATH` = `<data dir>/ms-playwright` (L02 §5.1, L23 §5.1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
-`SSH_AUTH_SOCK` is never given to the agent shell tool or to CLI runtimes. Never passed, even if a
-user or server config names them: `KODA_*` (except the two above), `ELECTRON_*`, `NODE_OPTIONS`,
-`NODE_PATH`, `LD_PRELOAD`, `DYLD_*`. A user-declared shell env var whose name matches the secret
-pattern of §5.3 is refused with `env.secret_name` (use an MCP or integration instead). This is the
-primary control against `env` dumping secrets into a transcript; redaction (§5.6) is a second,
-best-effort layer.
+`SSH_AUTH_SOCK` is never given to the agent shell tool or to CLI runtimes. The Core never passes
+`KODA_*` (except the two agent IDs above), `ELECTRON_*`, `NODE_OPTIONS`, `NODE_PATH`, `LD_PRELOAD` or
+`DYLD_*` to its children, even if a user or server config names them. A user-declared shell env var
+whose name matches the secret pattern of §5.3 is refused with `env.secret_name` (use an MCP or
+integration instead). This is the primary control against `env` dumping secrets into a transcript.
+Redaction (§5.6) is a second, best-effort layer.
 
 A static test (storage-secrets #18) collects every environment variable name that a spawn in
 `src/core` sets and fails when a name is in neither the base groups nor a consumer row above.

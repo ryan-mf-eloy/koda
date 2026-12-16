@@ -10,6 +10,7 @@ import {
 import type { Activity } from '@koda/contracts/host-bridge';
 import type { CorePortMessage } from '@koda/contracts/desktop-ipc';
 import { createBridgeHandlers, type HostApi } from './bridge-handlers';
+import { desktopCoreEnvironment } from './child-env';
 import { LineRing, writeCrashFile } from './crash-file';
 import { realMainClock } from './crash-history';
 import { createPowerBlocker } from './power-blocker';
@@ -160,8 +161,6 @@ export class CoreSupervisor {
     args: { coreEpoch: number; safeMode: boolean },
     events: ChildEvents,
   ): CoreChild<MessagePortMain> {
-    const env = { ...process.env };
-    delete env['NODE_OPTIONS']; // flags such as --use-openssl-ca are rejected by Electron's Node
     const argv = [
       '--flavour',
       'desktop',
@@ -177,7 +176,7 @@ export class CoreSupervisor {
     const child = utilityProcess.fork(join(import.meta.dirname, 'core.js'), argv, {
       serviceName: 'Koda Core',
       stdio: 'pipe',
-      env,
+      env: desktopCoreEnvironment(process.env, process.platform),
     });
     const ring = new LineRing();
     child.stdout?.on('data', (chunk: Buffer) => process.stdout.write(chunk));

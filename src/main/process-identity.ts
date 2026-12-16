@@ -48,11 +48,12 @@ type Run = (file: string, args: string[]) => Promise<string | undefined>;
 
 const runPs: Run = (file, args) =>
   new Promise((resolve) => {
-    execFile(
-      file,
-      args,
-      { timeout: 2_000, env: { ...process.env, LC_ALL: 'C' }, windowsHide: true },
-      (error, stdout) => resolve(error ? undefined : stdout.trim() || undefined),
+    // Only a system ps may attest a pid. Its lstart must use the same timezone as Date.parse.
+    const env: NodeJS.ProcessEnv = { PATH: '/usr/bin:/bin', LC_ALL: 'C' };
+    const tz = process.env['TZ'];
+    if (tz !== undefined) env['TZ'] = tz;
+    execFile(file, args, { timeout: 2_000, env, windowsHide: true }, (error, stdout) =>
+      resolve(error ? undefined : stdout.trim() || undefined),
     );
   });
 
