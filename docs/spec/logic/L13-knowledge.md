@@ -264,6 +264,11 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      sync. A file that crosses this boundary enters or leaves the indexed set even if its contents
      did not change. Return an explicit removal list for a delta, including an empty list for an
      unchanged selection. Reconcile a full snapshot when the prior revision is unavailable.
+     For local repositories, resolve files or packed references inside the grant. Recheck each
+     path component before reading and the file identity before and after copying. Use only loose
+     objects and pack data with their indexes. Reject external Git directories, hardlinked source
+     files and substituted metadata paths. Ignore hooks, includes, alternate object stores, filters
+     and uncommitted content (ADR 0035).
    - `connector` (via MCP): call the fetch tool for each picked page and each descendant it
      reports; Notion returns Markdown, Confluence returns storage-format HTML (converted below).
      Tool calls are rate-limited to 3 per second per account.

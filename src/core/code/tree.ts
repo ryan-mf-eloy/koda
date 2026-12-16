@@ -16,7 +16,7 @@ export function isOid(id: string) {
 
 interface Options {
   filtered?: boolean;
-  allowed?(name: string): boolean;
+  allowed?(name: string): boolean | Promise<boolean>;
 }
 interface Entry {
   name: string;
@@ -43,7 +43,7 @@ async function* records(chunks: AsyncIterable<Uint8Array>) {
   if (tail.length) throw invalid();
 }
 
-function entry(line: string, options: Options): Entry | undefined {
+function entry(line: string): Entry | undefined {
   const tab = line.indexOf('\t');
   const [mode, type, oid] = line.substring(0, tab).split(' ');
   if (tab < 0 || !oid || !isOid(oid)) throw invalid();
@@ -56,7 +56,6 @@ function entry(line: string, options: Options): Entry | undefined {
       .some((part) => !part || part === '.' || part === '..' || part.toLowerCase() === '.git')
   )
     return;
-  if (options.allowed && !options.allowed(name)) return;
   return { name, oid };
 }
 
@@ -92,8 +91,8 @@ async function load(git: Git, rev: string, options: Options) {
     inRepo: true,
   });
   for await (const record of records(chunks)) {
-    const row = entry(record, options);
-    if (!row) continue;
+    const row = entry(record);
+    if (!row || (options.allowed && !(await options.allowed(row.name)))) continue;
     group.push(row);
     if (group.length < BATCH_SIZE) continue;
     if (await sizes(git, group, options, tree)) return { tree, truncated: true };
