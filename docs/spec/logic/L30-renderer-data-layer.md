@@ -666,7 +666,7 @@ ESLint (`eslint.config.js`):
    `@typescript-eslint/no-restricted-imports`: every `@koda/contracts` path is type-only
    (`allowTypeImports: true`) except the Zod-free value-import list `@koda/contracts/meta`,
    `errors`, `topics`, `version`, `desktop-ipc`, `legacy-settings`, `shortcuts`, `providers/brands`, `lib/fuzzy`,
-   `lib/form-answer`, `security/credential-check`, `security/ip`, `security/media-host` and
+   `lib/form-answer`, `lib/usage-cost`, `security/credential-check`, `security/ip`, `security/media-host` and
    `security/deep-link` (R213). The OS handler and renderer accept the three L06 §5.18
    chat targets with an exact conversation id and at most one typed session or message
    selector. Unknown routes never dispatch commands. There is a
