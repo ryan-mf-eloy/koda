@@ -73,8 +73,13 @@ export function createWaits(deps: {
           and ((e.type = 'approval.requested' and exists (select 1 from approvals a
                   where a.id = json_extract(e.payload, '$.approvalId') and a.state = 'pending'
                     and a.blocking = 1))
-            or (e.type = 'input.requested' and exists (select 1 from agent_inputs i
-                  where i.id = json_extract(e.payload, '$.requestId') and i.state = 'pending')))
+            or (e.type = 'input.requested' and exists (
+                  select 1 from agent_inputs i
+                    where i.id = json_extract(e.payload, '$.requestId') and i.state = 'pending'
+                  union all
+                  select 1 from secure_forms f
+                    where f.id = json_extract(e.payload, '$.requestId') and f.run_id = e.run_id
+                      and f.origin = 'agent' and f.state = 'pending')))
         limit 1`,
     )
     .pluck();

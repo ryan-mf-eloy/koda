@@ -137,7 +137,7 @@ export function buildM3(
   });
   // 5. tools (T) and U's agent inputs; S's session log is set on `toolInputs` at step 8.
   const tools = createTools(k, { secrets, storage: deps.storage, signing });
-  const toolInputs = buildToolInputs(k);
+  const toolInputs = buildToolInputs(k, secrets.agentForms);
   const toolClasses: ToolClassesSource = {
     lookup(name) {
       const spec = tools.registry.spec(name);

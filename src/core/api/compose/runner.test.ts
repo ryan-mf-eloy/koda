@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { SECURE_FORM_TTL_MS, SecureFormIdSchema } from '@koda/contracts/entities/vault';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import {
   defaultRoutes,
@@ -79,7 +80,7 @@ async function open() {
   const model = await connectFakeOllama(client, server.url);
   const agent = (await client.agents.create({ form: form(model) })).value;
   const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
-  return { client, agent, dm, core: t.core };
+  return { client, agent, dm, model, core: t.core, clock: t.clock };
 }
 
 function chatBodies() {
@@ -193,4 +194,54 @@ describe('chat end to end (composed Core, fake provider)', () => {
       { prompt: 'recorded' },
     ]);
   });
+});
+
+describe('r2 #4: a secure form is a waiting input (L03 §5.4, L06 row 8)', () => {
+  for (const end of ['cancel', 'expire', 'steer', 'stop'] as const) {
+    it(`request_secret: ${end} leaves no pending form or stranded run`, async () => {
+      const { client, dm, core, clock, model } = await open();
+      const args = { name: 'Service', host: 'example.test', purpose: 'Connect' };
+      await client.test.fakeModel.load({
+        connectionId: model.providerId,
+        script: {
+          turns: [
+            { stream: [{ toolCall: { name: 'request_secret', args } }] },
+            { stream: [{ text: 'Closed.' }] },
+          ],
+        },
+      });
+      const send = (delivery: 'queue' | 'steer') =>
+        client.sessions.send({
+          conversationId: dm.id,
+          text: delivery === 'queue' ? 'Ask in a form' : 'Skip that',
+          uploadIds: [],
+          delivery,
+        });
+      const { runId } = (await send('queue')).value;
+      const run = () =>
+        core.db.conn.prepare('select status from runs where id = ?').pluck().get(runId);
+      const form = () =>
+        core.db.conn
+          .prepare("select id, state from secure_forms where origin = 'agent' and run_id = ?")
+          .get(runId) as { id: string; state: string } | undefined;
+      await expect.poll(form, { timeout: 5_000 }).toMatchObject({ state: 'pending' });
+      expect(run()).toBe('waiting_input');
+      const requestId = SecureFormIdSchema.parse(form()?.id);
+      if (end === 'cancel') {
+        await client.runs.pause({ runId });
+        await client.runs.resume({ runId });
+        expect(run()).toBe('waiting_input');
+        await client.secrets.cancelRequested({ requestId });
+      } else if (end === 'expire') {
+        clock.advance(SECURE_FORM_TTL_MS);
+      } else if (end === 'steer') {
+        expect((await send('steer')).value.runId).toBe(runId);
+      } else {
+        await client.runs.pause({ runId });
+        await client.runs.stop({ runId });
+      }
+      await expect.poll(() => form()?.state).toBe(end === 'expire' ? 'expired' : 'cancelled');
+      await expect.poll(run, { timeout: 5_000 }).toBe(end === 'stop' ? 'cancelled' : 'completed');
+    });
+  }
 });

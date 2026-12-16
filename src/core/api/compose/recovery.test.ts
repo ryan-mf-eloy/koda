@@ -504,50 +504,79 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     ).toEqual({ n: 1 });
   });
 
-  it('adv-m3 engine #4: a native run waiting on an agent input at a crash is interrupted (row 35); the input is closed, the run re-asks on resume', async () => {
-    const { first, conversationId } = await setup();
-    replies.push(
-      toolCall('ask_user', {
-        title: 'Which colour?',
-        fields: [{ id: 'colour', kind: 'text', label: 'Colour' }],
-      }),
-    );
-    const runId = await send(first.client, conversationId, 'pick a colour');
-    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_input');
-    // A killed process writes nothing: the test Core's abandon aborts the tool's wait (and so
-    // closes the input and the call); put back what the dead Core left on disk.
-    const call = row(first.t, 'select step_id, status from tool_calls where run_id = ?', runId) as {
-      step_id: string;
-      status: string;
-    };
-    first.t.crash();
-    const own = openDb(join(data?.path ?? '', 'koda.db'), {
-      clock: first.t.clock,
-      logger: first.t.logger,
-    });
-    own.write((tx) => {
-      tx.conn.prepare("update agent_inputs set state = 'pending' where run_id = ?").run(runId);
-      tx.conn
-        .prepare('update tool_calls set status = ?, ended_at = null where step_id = ?')
-        .run(call.status, call.step_id);
-      tx.conn.prepare('update steps set status = ? where id = ?').run(call.status, call.step_id);
-    });
-    own.close();
-    const second = boot(first.t.clock.now() + 1_000);
-    await second.client.vault.unlock({ passphrase: PASS });
-    second.t.clock.advance(1);
-    expect(call.status).toBe('running');
-    expect(status(second.t, runId)).toBe('interrupted');
-    expect(row(second.t, 'select state from agent_inputs where run_id = ?', runId)).toEqual({
-      state: 'cancelled',
-    });
-    expect(
-      row(second.t, "select status, error_code from tool_calls where tool_name = 'ask_user'"),
-    ).toEqual({ status: 'failed', error_code: 'run.interrupted' });
-    await second.client.runs.resume({ runId: runId as never });
-    second.t.clock.advance(1);
-    await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
-  });
+  it.each([
+    { tool: 'ask_user', paused: false, classified: false },
+    { tool: 'request_secret', paused: false, classified: false },
+    { tool: 'ask_user', paused: true, classified: false },
+    { tool: 'request_secret', paused: true, classified: false },
+    { tool: 'request_secret', paused: false, classified: true },
+  ])(
+    'adv-m3 engine #4: a crash closes the native $tool input (paused=$paused, classified=$classified) and resume can re-ask',
+    async ({ tool, paused, classified }) => {
+      const table = tool === 'ask_user' ? 'agent_inputs' : 'secure_forms';
+      const { first, conversationId } = await setup();
+      replies.push(
+        tool === 'request_secret'
+          ? toolCall(tool, { name: 'Service', host: 'example.test', purpose: 'Connect' })
+          : toolCall(tool, {
+              title: 'Which colour?',
+              fields: [{ id: 'colour', kind: 'text', label: 'Colour' }],
+            }),
+      );
+      const runId = await send(first.client, conversationId, 'pick a colour');
+      await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_input');
+      if (paused) {
+        await first.client.runs.pause({ runId });
+        expect(status(first.t, runId)).toBe('paused');
+      }
+      // A killed process writes nothing: the test Core's abandon aborts the tool's wait (and so
+      // closes the input and the call); put back what the dead Core left on disk.
+      const call = row(
+        first.t,
+        'select step_id, status from tool_calls where run_id = ?',
+        runId,
+      ) as {
+        step_id: string;
+        status: string;
+      };
+      first.t.crash();
+      const own = openDb(join(data?.path ?? '', 'koda.db'), {
+        clock: first.t.clock,
+        logger: first.t.logger,
+      });
+      own.write((tx) => {
+        tx.conn.prepare(`update ${table} set state = 'pending' where run_id = ?`).run(runId);
+        tx.conn
+          .prepare('update tool_calls set status = ?, ended_at = null where step_id = ?')
+          .run(call.status, call.step_id);
+        tx.conn.prepare('update steps set status = ? where id = ?').run(call.status, call.step_id);
+        // A second crash can follow the committed step classification but precede row 35.
+        if (classified) {
+          tx.conn
+            .prepare(
+              "update tool_calls set status = 'failed', error_code = 'run.interrupted' where step_id = ?",
+            )
+            .run(call.step_id);
+          tx.conn.prepare("update steps set status = 'failed' where id = ?").run(call.step_id);
+        }
+      });
+      own.close();
+      const second = boot(first.t.clock.now() + 1_000);
+      await second.client.vault.unlock({ passphrase: PASS });
+      second.t.clock.advance(1);
+      expect(call.status).toBe('running');
+      expect(status(second.t, runId)).toBe(paused ? 'paused' : 'interrupted');
+      expect(row(second.t, `select state from ${table} where run_id = ?`, runId)).toEqual({
+        state: 'cancelled',
+      });
+      expect(
+        row(second.t, 'select status, error_code from tool_calls where tool_name = ?', tool),
+      ).toEqual({ status: 'failed', error_code: 'run.interrupted' });
+      await second.client.runs.resume({ runId: runId as never });
+      second.t.clock.advance(1);
+      await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
+    },
+  );
 
   it('L06 AC 38: a claude-cli run waiting at boot is interrupted, its approval cancelled core_restart, with an inbox item', async () => {
     const { first, conversationId } = await setup();

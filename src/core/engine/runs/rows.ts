@@ -73,19 +73,27 @@ export function requireRun(db: Pick<Db, 'conn'>, id: string): RunRow {
   return row;
 }
 
-/**
- * The request a paused run waits on is still open (row 20): a pending blocking approval (L09) or
- * a pending agent input (L08 §2.5) of the run.
- */
+/** These input waits belong to in-process tool calls, including L03 agent forms. */
+export function hasOpenAgentInput(db: Pick<Db, 'conn'>, runId: string): boolean {
+  return (
+    db.conn
+      .prepare(
+        `select 1 from agent_inputs where run_id = ? and state = 'pending'
+         union all
+         select 1 from secure_forms where run_id = ? and origin = 'agent' and state = 'pending' limit 1`,
+      )
+      .get(runId, runId) !== undefined
+  );
+}
+
+/** A blocking approval (L09) or pending agent input (L08 §2.5) keeps a paused wait open (row 20). */
 export function hasOpenRequest(db: Pick<Db, 'conn'>, runId: string): boolean {
   return (
     db.conn
       .prepare(
-        `select 1 from approvals where run_id = ? and state = 'pending' and blocking = 1
-         union all
-         select 1 from agent_inputs where run_id = ? and state = 'pending' limit 1`,
+        "select 1 from approvals where run_id = ? and state = 'pending' and blocking = 1 limit 1",
       )
-      .get(runId, runId) !== undefined
+      .get(runId) !== undefined || hasOpenAgentInput(db, runId)
   );
 }
 
