@@ -239,7 +239,7 @@ Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, 
 | `integrations.setScopeEnabled`         | `{ id, scopeId, enabled }`                                                                                                                                                                                                                                                                                                     | `Integration` (+ `reconsent: accountId[]` when enabling needs new OAuth scopes) | remote-allowed; `accessFor` (L01 §3.2): `local-only` when `enabled` is true                                                                                             |                                                                                    |
 | `integrations.disconnectAccount`       | `{ id, accountId }`                                                                                                                                                                                                                                                                                                            | `Integration`                                                                   | remote-with-approval (confirmed at the desktop, L24)                                                                                                                    |                                                                                    |
 | `integrations.disconnectAll`           | `{ id }`                                                                                                                                                                                                                                                                                                                       | `Integration`                                                                   | same                                                                                                                                                                    |                                                                                    |
-| `integrations.setAllowOnHosts`         | `{ id, accountId, allow: boolean }` (§5.11; turning it on shows the risk text first)                                                                                                                                                                                                                                           | `Integration`                                                                   | local-only                                                                                                                                                              | `integrations.not_found`                                                           |
+| `integrations.setAllowOnHosts`         | `{ id, accountId, allow: boolean, challenge? }` (§5.11; turning it on shows the risk text first)                                                                                                                                                                                                                               | `Integration \| { confirmationRequired: true, message, challenge }`             | local-only                                                                                                                                                              | `integrations.not_found`                                                           |
 | `integrations.setApiCredential`        | `{ id, accountId, secretFormId \| null }` (§5.13; null removes it)                                                                                                                                                                                                                                                             | `{ ok, apiScopes }`                                                             | local-only                                                                                                                                                              | `integrations.api_credential_invalid`, `integrations.api_credential_wrong_account` |
 | `integrations.authorizeHost`           | `{ id, accountId, hostId }` (§5.11; opens a connect flow whose grant is recorded in `integration_host_grants` and pushed to the host vault; also the re-authorisation of a `needs_reauthorize` row)                                                                                                                            | `{ flowId }`                                                                    | local-only                                                                                                                                                              | `integrations.host_grant_unsupported`, `host.autonomy_not_installed`               |
 | `integrations.revokeHostGrant`         | `{ id, accountId, grantId }` (§5.11 "Revocation" for one host grant; the drawer's "Hosts" row Revoke)                                                                                                                                                                                                                          | `Integration`                                                                   | local-only                                                                                                                                                              | `integrations.account_not_found`, `integrations.host_grant_not_found`              |
@@ -248,9 +248,9 @@ Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, 
 
 ### 3.3 Streams
 
-| Name                       | Input        | Items                                                                                                                                                                                                                                                                                                              | Principal  |
-| -------------------------- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
-| `integrations.connectFlow` | `{ flowId }` | `{ state: 'opening-browser' }`, `{ state: 'awaiting-user', deviceCode?: { userCode, verificationUri, expiresAt } }`, `{ state: 'exchanging' }`, `{ state: 'probing-identity' }`, `{ state: 'needs-name' }`, `{ state: 'completed', accountId }`, `{ state: 'failed', error: KodaError }`, `{ state: 'cancelled' }` | local-only |
+| Name                       | Input        | Items                                                                                                                                                                                                                                                                                                                                                                | Principal  |
+| -------------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| `integrations.connectFlow` | `{ flowId }` | `{ state: 'needs-client', authFlowId }`, `{ state: 'opening-browser' }`, `{ state: 'awaiting-user', deviceCode?: { userCode, verificationUri, expiresAt } }`, `{ state: 'exchanging' }`, `{ state: 'probing-identity' }`, `{ state: 'needs-name' }`, `{ state: 'completed', accountId, notice? }`, `{ state: 'failed', error: KodaError }`, `{ state: 'cancelled' }` | local-only |
 
 `deviceCode.verificationUri` (the vendor's `verification_uri_complete` when present, else
 `verification_uri`) is sent only after it passed `isOpenableExternalUrl(url, 'server')` (L03 §5.12,
@@ -326,6 +326,12 @@ batched review, §5.5), `agent.deleted` (cascade), and the session event `tool.f
 | `probing-identity` | identity `ask`                                                       | `needs-name` → `completed` after `nameAccount`                                                                                                                                                                                                                                              |
 | `probing-identity` | probe fails (401/403/network)                                        | `failed` with the mapped error                                                                                                                                                                                                                                                              |
 
+When MCP discovery requires a BYO client, `needs-client` supplies the nested
+`authFlowId` for L15's `mcp.provideAuthClient` before opening the browser. The parent
+owns that flow and cancels it on replacement, cancellation or timeout. A duplicate's
+`completed` carries the `integrations.account_exists` notice. A late callback cannot
+publish an account or overwrite the result of another flow (R558, R560).
+
 Only one flow per integration at a time; a second `startConnect` cancels the first (its stream ends
 `cancelled`). Nothing is revoked on a duplicate because some vendors revoke every grant of a client
 for a user when any one of its tokens is revoked (§11 Spikes). For
@@ -340,7 +346,11 @@ connect and is shown on the success step (L15 §4.1 bootstrap).
 `connectMethods` returns the entry's `auth` list in order, each marked `available`:
 `cli` is available only when the binary exists and `gh auth token --hostname <h>` /
 `glab config get token --host <h>` exits 0; `device` requires the catalogue client id; `byo-oauth`
-is always available and shows the guide. The dialog preselects the first available method.
+is always available and shows the guide. The dialog preselects the first available method with verified evidence where one
+exists. A missing project registration makes only the dependent option unavailable.
+Retain the rest of that entry's ordered methods and guides. If none verifies, keep the
+entry and show the §5.2 notice before an explicit attempt. A missing required parameter
+never becomes a placeholder on the wire (R553, R559).
 
 **URLs handed to the OS browser.** A device-flow `verification_uri` (and `verification_uri_complete`),
 an `oauth-pkce`/`byo-oauth`/`authorize-token` authorization URL, and every action link the drawer
@@ -366,7 +376,7 @@ behaviour below is not yet verified. Verification has three parts:
    `docs/research/integrations/<id>.md`: date, PRM and AS metadata dumps (or the probe response),
    the auth path actually observed, and for L13 sources the search and fetch tools L13 §5.1 relies
    on. The entry's `evidence` points at it. An entry whose observed path differs from this table is
-   corrected here before M5 starts: its path moves to the next one in the order of preference
+   corrected here before enabling the affected method: its path moves to the next one in the order of preference
    below that the spike did observe. Removing an entry is not an outcome of the spike (R64).
 2. **Scheduled job.** The catalogue verification test (§10 #14) runs weekly in CI (L29) and before
    every release; a failure opens an issue. At release time a still-failing entry ships with its
@@ -393,6 +403,17 @@ Hugging Face (`token`) verified by the spike and the job. Every other row has a 
 milestone (M5 for the remote-MCP and token rows, M6 for the native connectors that need code,
 M7 for the chat bridges); a row whose milestone has not arrived is listed with the dialog's
 "Coming in a later update" state and the "Add MCP server" alternative, never absent.
+
+Apply delivery per path (R559). M5 owns local and remote MCP, including token-backed
+MCP, and the two native forge accounts above. Intercom's US MCP path and Vercel's
+MCP path belong to M5 subject to the vendor gates. Their native alternatives
+(Intercom EU/AU and Vercel token) require M6 code, as do the other native connectors
+in §5.12 apart from GitHub and GitLab. A token by itself cannot execute a native
+connector. M7 owns bridge delivery and the Webhooks destination. M5 still lists those
+entries, validates their methods and collects their evidence. Verify the six required
+paths with public discovery or probes and the catalogue job. Record authenticated
+smoke separately when the account owner can run it. A mock or an unverified fallback
+does not meet the six-path gate.
 
 | Integration                      | Kind | Endpoint / API                                                                                                                                                                                                                                                                                           | Auth path (default first)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Client registration                                                                                                                                                                                                                                | Expiry and refresh                                                                                                                                                                                                                                                                  | Revocation on disconnect                                                                                                                                                                                                | Gate         |
 | -------------------------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
@@ -459,10 +480,18 @@ and the disconnect confirmation repeats it with the link to revoke on github.com
 
 ### 5.3 CIMD document and pre-registered clients
 
+**Activation (R553, supersedes the M5 timing in R49 and L29 §11).** The project
+domain, application registrations and review settings are external. Until provisioned,
+leave the public configuration unset, skip that client during selection and do not
+publish metadata. Keep the document template, generation and validation testable using
+an isolated fixture. Validate the generated document again before publication. A fixture
+does not establish that an issuer accepts Koda. The following requirements apply to
+the configured deployment.
+
 - `KODA_CIMD_URL` = `https://<project domain>/oauth/client.json`, a constant in `src/contracts`.
   The project domain is a custom domain owned by the project (not a personal account path), set as
   the GitHub Pages domain of a repository under a GitHub **organisation**; the domain name and the
-  organisation are chosen by the maintainers before M5 (§11). The file is published from
+  organisation are chosen by the maintainers before enabling that client (§11). The file is published from
   `site/oauth/client.json` by a Pages workflow (L29).
 - Change control: branch protection on the default branch with required review, and a CODEOWNERS
   entry for `site/oauth/` naming at least two maintainers. A CI test (L29) parses the file and fails
@@ -616,6 +645,12 @@ reports it as an event, so an automation never retriggers itself through the ven
 | Identity probe timeout       | 15 s                                                             |
 
 ### 5.11 Host runs (remote-core mode, R29, R50, R62)
+
+**Confirmation (R565).** Enabling host access without confirmation returns the
+`integrations.host_token_risk` message and a single-use challenge bound to the local
+client, account and current credential. Only a second local request with that challenge
+can commit the change. Cancellation, disconnect or credential replacement invalidates
+it. Disabling needs no challenge. No copy is queued during review.
 
 A run on a remote-core host (L24b §5.12) may use every integration; this section decides which
 credential may leave the desktop and how the rest is reached. L24b owns the transport (§5.20) and
@@ -1142,7 +1177,7 @@ column changes.
 
 - Choose the project domain and GitHub organisation that host `KODA_CIMD_URL` (§5.3), set up
   CODEOWNERS and branch protection for `site/oauth/`, and register the GitHub OAuth App and GitLab
-  application under that organisation (R49). Blocks M5.
+  application under that organisation (R49, R553). These gate activation of the respective project clients.
 - Register Koda's Google client (and apply for verification of the Calendar, `drive.file` and
   YouTube scopes), the Dropbox app (and production status), the Microsoft multi-tenant Entra app
   (publisher verification), the Trello Power-Up key with loopback origins, and apply for Vercel's
