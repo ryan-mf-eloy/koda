@@ -66,7 +66,18 @@ export interface BlobStreams {
   getStream(blobId: string): Readable;
 }
 
+export interface TemporaryDownload {
+  artifactId: string;
+  version: number;
+  principal: Principal;
+  source: Readable;
+  hash: string;
+  size: number;
+  mime: string;
+}
+
 export interface UploadsModule {
+  download(input: TemporaryDownload): Promise<string>;
   bridge: BridgeAttachments;
   uploads: ContextService<'uploads'>;
   blobs: ContextService<'blobs'>;

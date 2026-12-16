@@ -373,6 +373,7 @@ separately in the M3 exit gate.
 | R298 | Process group witness            | Keep the noncooperative leader waiting on stdin after reaping its child to observe SIGKILL reliably. Preserve the real timeout and check for survivors.                                                                                                                   | L06 §5, AC 9                                     |
 | R299 | Storage accounting in Core       | Resolve only the trusted home and data folder aliases for measurement. Read signed agent folders, live registry holds and actual vector usage. Serve storage recount as a durable job.                                                                                    | L02 §5.12, L10 §5.7, L30 §5                      |
 | R304 | Review file reachability         | Leave temporary skill owners to their lifecycle. Reconciliation repairs only durable version files. Local desktop may read unexpired text from a review after a fresh hash check.                                                                                         | L12 §5.7, L14 §5.1                               |
+| R305 | Temporary artifact downloads     | Pin a checked current file without creating a version copy. Authorize only the requesting principal, for ten minutes and no longer than the life of the current Core. Recheck visibility and content identity for each read.                                              | L14 §3.1, L02 §2.2                               |
 
 ## How to apply
 

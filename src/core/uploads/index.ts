@@ -1,4 +1,6 @@
 export type * from './ports';
+export { blobUrl } from './blobs';
+export { readBlob } from './source';
 export { createMediaWorker, type MediaWorker } from './media';
 export { sanitizeUploads } from './receipts';
 export type * from './resources';

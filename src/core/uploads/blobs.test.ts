@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { afterEach, beforeEach, it, expect } from 'vitest';
 import sharp from 'sharp';
@@ -214,6 +215,11 @@ it('L12 AC 26: reconciliation preserves review, stage and pending files but only
       });
     else await expect(read()).rejects.toMatchObject({ code: 'blob.forbidden' });
   }
+  const textId = ids[0] ?? '';
+  await writeFile(u.deps.blobs.pathOf(textId), Buffer.alloc(Buffer.byteLength(owners[0] ?? '')));
+  await expect(service.blobs.url({ blobId: textId }, desktop)).rejects.toMatchObject({
+    code: 'blob.not_found',
+  });
   t.clock.advance(3600000);
   await expect(service.blobs.url({ blobId: ids[0] ?? '' }, desktop)).rejects.toMatchObject({
     code: 'blob.forbidden',

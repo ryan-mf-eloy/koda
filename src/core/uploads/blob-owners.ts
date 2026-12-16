@@ -6,6 +6,7 @@ import { KodaError } from '../kernel';
 import { resolvers, type Gate, type BlobVisibility } from './owner-queries';
 import { scanRefs } from './reconcile';
 import { RETAIN_MS } from './derivatives';
+import type { createDownloads } from './downloads';
 import type { UploadStore } from './resources';
 
 export type { BlobVisibility } from './owner-queries';
@@ -19,7 +20,11 @@ function reviewText(owner: string) {
   return !!match?.[1] && isId('imp', match[1]);
 }
 
-export function createOwners(deps: UploadStore, visibility: BlobVisibility) {
+export function createOwners(
+  deps: UploadStore,
+  visibility: BlobVisibility,
+  downloads: ReturnType<typeof createDownloads>,
+) {
   const { db, blobs, clock } = deps;
   const refs = db.conn.prepare(
     'SELECT owner_kind,owner_id,created_at FROM blob_refs WHERE blob_id=?',
@@ -57,6 +62,10 @@ export function createOwners(deps: UploadStore, visibility: BlobVisibility) {
       const { owner_kind, owner_id, created_at } = ref.parse(raw);
       if (owner_kind === 'skill_file' && reviewText(owner_id)) {
         if (principal === 'local-desktop' && created_at > clock.now() - REVIEW_TTL) return true;
+        continue;
+      }
+      if (owner_kind === 'artifact_download') {
+        if (downloads.allowed(principal, owner_id, id)) return true;
         continue;
       }
       const entry = lookups.get(owner_kind);
