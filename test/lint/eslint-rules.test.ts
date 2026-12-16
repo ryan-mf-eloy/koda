@@ -41,6 +41,7 @@ const VALUE_IMPORTS = [
   'legacy-settings',
   'shortcuts',
   'lib/fuzzy',
+  'security/deep-link',
 ];
 
 const FEATURE = 'src/renderer/src/features/agents/lint-fixture.ts';

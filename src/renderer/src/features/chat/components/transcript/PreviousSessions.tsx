@@ -39,9 +39,10 @@ export function PreviousSessions({ conversationId }: { conversationId: string })
   ));
 }
 
-function PreviousPage({ row, before }: { row: Session; before?: number }) {
+type SessionRef = Pick<Session, 'conversationId' | 'id'>;
+
+function PreviousPage({ row, before }: { row: SessionRef; before?: number }) {
   const { t } = useTranslation('chat');
-  const [more, setMore] = useState(false);
   const page = useQuery('messages.list', {
     conversationId: row.conversationId,
     sessionId: row.id,
@@ -52,21 +53,30 @@ function PreviousPage({ row, before }: { row: Session; before?: number }) {
     return <ComingSoon errorKey={page.error?.code} onRetry={page.refetch} />;
   if (page.status === 'unavailable') return <ComingSoon />;
   if (!page.data) return <Spinner aria-label={t('transcript.historyLoading')} />;
-  const messages = page.data.items
+  return <HistoryPage row={row} page={page.data} />;
+}
+
+export function visibleMessages(page: OutputOf<'messages.list'>) {
+  return page.items
     .filter((message) => message.status !== 'deleted' && message.status !== 'superseded')
     .map((message) => toMessageView(message, translateMessage));
+}
+
+export function HistoryPage({ row, page }: { row: SessionRef; page: OutputOf<'messages.list'> }) {
+  const { t } = useTranslation('chat');
+  const [more, setMore] = useState(false);
   return (
     <>
-      {page.data.nextCursor !== null ? (
+      {page.nextCursor !== null ? (
         more ? (
-          <PreviousPage row={row} before={page.data.nextCursor} />
+          <PreviousPage row={row} before={page.nextCursor} />
         ) : (
           <Button variant="ghost" size="sm" onClick={() => setMore(true)}>
             {t('transcript.loadEarlier')}
           </Button>
         )
       ) : null}
-      <TranscriptRows messages={messages} expanded />
+      <TranscriptRows messages={visibleMessages(page)} expanded />
     </>
   );
 }

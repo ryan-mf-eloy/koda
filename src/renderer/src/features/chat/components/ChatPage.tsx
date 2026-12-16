@@ -1,10 +1,12 @@
 import { CodeXml, Hash, MessageSquare } from 'lucide-react';
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { Mascot } from '@/design-system/mascots';
-import { EmptyState } from '@/design-system/primitives';
+import { EmptyState, toast } from '@/design-system/primitives';
 import type { ComposerSettings, Conversation, Agent } from '@/domain';
 import {
+  chatRoute,
   errorCode,
   isLegacyUnavailable,
   loadAgentViews,
@@ -43,7 +45,8 @@ async function loadChat(conversationId: string) {
     loadConversationView(conversationId),
     loadAgentViews(),
   ]);
-  if (conversation) await loadTranscript(conversationId, defaultComposer(conversation, agents));
+  if (!conversation) return undefined;
+  await loadTranscript(conversationId, defaultComposer(conversation, agents));
   const [commands, providers, repos, contextUsage, conversations] = await Promise.all([
     optional(services.chat.slashCommands(conversationId), []),
     loadProviderViews().catch(() => []),
@@ -76,6 +79,18 @@ const kindIcon = {
   session: <CodeXml strokeWidth={1.75} />,
 } as const;
 
+function MissingConversation({ id }: { id: string }) {
+  const { t } = useTranslation('chat');
+  const navigate = useNavigate();
+  const linked = Boolean(chatRoute(`koda://chat/${id}`));
+  useEffect(() => {
+    if (!linked) return;
+    toast({ id: 'missing-conversation', title: t('notFound.title'), tone: 'warning' });
+    void navigate('/home', { replace: true });
+  }, [linked, navigate, t]);
+  return linked ? null : <ConversationNotFound />;
+}
+
 /** `/chat/:conversationId` — a dm, a channel or a coding session. */
 export function ChatPage() {
   const { t } = useTranslation('chat');
@@ -100,22 +115,26 @@ export function ChatPage() {
       </div>
     );
   }
-  if (data.status === 'error' || !conversation) {
-    return (
-      <div className="flex h-full items-center justify-center">
-        <EmptyState
-          icon={
-            <Mascot
-              spec={{ seed: 'lost', shape: 'bean', hue: 'sky', accessory: 'none' }}
-              mood="sleeping"
-              size="xl"
-            />
-          }
-          title={t('notFound.title')}
-          description={t('notFound.description')}
-        />
-      </div>
-    );
-  }
-  return <ChatView key={conversation.id} {...data.data} conversation={conversation} />;
+  if (data.status === 'error') return <ConversationNotFound />;
+  if (!data.data) return <MissingConversation id={conversationId} />;
+  return <ChatView key={data.data.conversation.id} {...data.data} />;
+}
+
+function ConversationNotFound() {
+  const { t } = useTranslation('chat');
+  return (
+    <div className="flex h-full items-center justify-center">
+      <EmptyState
+        icon={
+          <Mascot
+            spec={{ seed: 'lost', shape: 'bean', hue: 'sky', accessory: 'none' }}
+            mood="sleeping"
+            size="xl"
+          />
+        }
+        title={t('notFound.title')}
+        description={t('notFound.description')}
+      />
+    </div>
+  );
 }

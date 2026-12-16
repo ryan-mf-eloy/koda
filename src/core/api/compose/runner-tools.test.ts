@@ -1080,6 +1080,35 @@ describe(
       expect(owners).toBeGreaterThan(0);
     });
 
+    it('L06 AC 28 and 46: search after clear opens the original message with both neighbours', async () => {
+      const { h } = await twoRuns();
+      const conversationId = h.dm.id;
+      const { items, asOf } = await h.client.messages.list({ conversationId, limit: 50 });
+      const target = items.findLast((row) => row.author.kind === 'user');
+      if (!target) throw new Error('missing second input');
+      await h.client.sessions.clear({ conversationId });
+      const hits = await h.client.messages.search({ conversationId, q: 'run two' });
+      expect(hits.items.map((row) => row.messageId)).toContain(target.id);
+      const around = await h.client.messages.around({
+        conversationId,
+        messageId: target.id,
+        before: 1,
+        after: 1,
+      });
+      const index = items.indexOf(target);
+      expect(around.items.map((row) => row.id)).toEqual(
+        items.slice(index - 1, index + 2).map((row) => row.id),
+      );
+      expect(around.items).toHaveLength(3);
+      const previous = await h.client.messages.list({
+        conversationId,
+        sessionId: asOf.sessionId,
+        limit: 50,
+      });
+      expect(previous.items).toEqual(items);
+      expect((await h.client.messages.list({ conversationId, limit: 50 })).items).toEqual([]);
+    });
+
     it('L06 AC 24 and 71: a second rewind keeps the skipped predecessor and its parent distinct', async () => {
       const { h, target } = await twoRuns();
       const conversationId = h.dm.id;

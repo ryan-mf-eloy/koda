@@ -333,6 +333,8 @@ runs in the `check` job on the `ubuntu-latest` leg only, after `pnpm build`: fir
 - Exercise rewind in a disposable home. Change a generated file both before and after the
   overwrite prompt, verify each change survives until the user confirms the latest preview,
   then clear the session and reopen its messages after reloading the window (L06 §5.6).
+  Check that both session and message links open the earlier history and that a search hit
+  from the cleared session remains reachable from the current conversation (L06 §5.18).
 
 ### 5.7 Invariants (run after every integration and e2e scenario)
 

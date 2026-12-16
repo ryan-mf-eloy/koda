@@ -1267,6 +1267,14 @@ L06 owns these routes (R21); the renderer resolves them through the queries name
 | `koda://chat/<cnv>?session=<ses>` | that session read-only (an earlier session, an automation run's hidden conversation, a worker's view) | `messages.list { sessionId }` |
 | `koda://chat/<cnv>?message=<msg>` | the conversation scrolled to that message, highlighted                                                | `messages.around`             |
 
+The desktop link and the in-app search use the same message selector (R213). If the hit is
+on the loaded page, the renderer opens any rewound group containing it and highlights it in
+place. A hit outside that page opens the centred excerpt returned by `messages.around`. A
+session link pages only that session. Both history views are read-only, keep image origin
+unknown and offer a return to the live conversation. Reading them leaves the active session,
+its event cursor and the draft intact. A session link to a pending decision or form cannot
+answer it.
+
 An unknown or purged id opens the conversation (or Home) with a "not found" notice.
 
 ### 5.19 Search documents

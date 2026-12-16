@@ -4,6 +4,7 @@ import { spring } from '@/design-system/tokens';
 import type { Message } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { useReducedMotion } from '@/shared/preferences';
+import { useChat } from '../chat-context';
 import { reactTo } from '../model';
 
 export interface ReactionBarProps {
@@ -15,6 +16,7 @@ export interface ReactionBarProps {
 export function ReactionBar({ message, align = 'start' }: ReactionBarProps) {
   const { t } = useTranslation('chat');
   const reduced = useReducedMotion();
+  const { readOnly } = useChat();
   if (!message.reactions?.length) return null;
 
   return (
@@ -23,6 +25,7 @@ export function ReactionBar({ message, align = 'start' }: ReactionBarProps) {
         <motion.button
           key={reaction.emoji}
           type="button"
+          disabled={readOnly}
           aria-pressed={reaction.mine}
           aria-label={t('reactions.label', { emoji: reaction.emoji, count: reaction.count })}
           onClick={() => void reactTo(message.id, reaction.emoji, !reaction.mine)}
