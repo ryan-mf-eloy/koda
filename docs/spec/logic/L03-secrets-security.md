@@ -771,6 +771,13 @@ that asked, valid 10 min, redeemable once; anything else fails `path.grant_inval
 renderer cannot fabricate a disk-backed `File`, so it cannot obtain a grant for a path the user did
 not pick or drop.
 
+Main sends the Core a matching device, inode, size and modification time for each dropped path.
+The Core verifies these identities at issuance and retains the original snapshot on the
+single-use grant. A missing or mismatched snapshot cannot authorize a drop. Frame reads include
+the attached window client, with an explicit entry flag on page navigation. Main distinguishes
+the artifact and MCP app policies using the private frame kind. These fields are additive on
+the private bridge. Missing client context cannot authorize a frame (R316).
+
 **CSP** (production, sent as a response header by the `app://` handler, so `frame-ancestors` works):
 
 ```

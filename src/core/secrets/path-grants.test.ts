@@ -17,6 +17,17 @@ function codeOf(fn: () => unknown): string {
 describe('path grants (L03 §5.8)', () => {
   const target = { path: '/home/ada/notes.md', kind: 'file' as const };
 
+  it('L03 AC 27: uses the identity observed on issue even if the drop owner reuses its object', () => {
+    const grants = createPathGrants({ clock: new FakeClock(), random: randomBytes });
+    const identity = { dev: 1, ino: 3, size: 123, mtimeMs: 768.25 };
+    const [token = ''] = grants.grant([{ ...target, identity }], 'client-a');
+    identity.ino = 4;
+    expect(grants.redeem(token, 'client-a')).toEqual({
+      ...target,
+      identity: { ...identity, ino: 3 },
+    });
+  });
+
   it('L03 AC 27: a token is single-use', () => {
     const grants = createPathGrants({ clock: new FakeClock(), random: randomBytes });
     const [token = ''] = grants.grant([target], 'client-a');

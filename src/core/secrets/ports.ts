@@ -9,7 +9,12 @@ import type {
   VaultStatus,
 } from '@koda/contracts/entities/vault';
 import type { Id } from '@koda/contracts/ids';
-import type { BridgeParams, BridgeResult, CoreToMainMethod } from '@koda/contracts/host-bridge';
+import type {
+  BridgeParams,
+  BridgeResult,
+  CoreToMainMethod,
+  DropIdentity,
+} from '@koda/contracts/host-bridge';
 import type { Principal } from '@koda/contracts/principal';
 import type { KodaInputs, KodaOutputs } from '@koda/contracts/rpc';
 import type { CoveredValue } from '@koda/contracts/security/covered-rows';
@@ -259,6 +264,7 @@ export interface PathGrantTarget {
   /** Realpath of the picked or dropped file or directory. */
   path: string;
   kind: 'file' | 'directory';
+  identity?: DropIdentity;
 }
 
 /** L03 §5.8 path grants: 128-bit tokens, bound to the client, single use, valid 10 min. */

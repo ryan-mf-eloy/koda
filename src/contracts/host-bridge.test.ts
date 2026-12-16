@@ -124,6 +124,11 @@ describe('HostBridge protocol (L01 §3.6)', () => {
     expect(accepts({ paths: ['/a'] })).toBe(false);
     expect(accepts({ paths: ['../a'], clientId: 'c1' })).toBe(false);
     expect(accepts({ paths: ['/a', 'C:/b'], clientId: 'c1' })).toBe(true);
+    const file = { dev: 12, ino: 8, size: 94, mtimeMs: 10.25 };
+    const drop = { paths: ['/a'], clientId: 'c1', identities: [file] };
+    expect(accepts(drop)).toBe(true);
+    expect(accepts({ ...drop, identities: [file, file] })).toBe(false);
+    expect(accepts({ ...drop, identities: [{ ...file, size: -1 }] })).toBe(false);
     expect(parseBridgeResult('main-to-core', 'paths.grant', { tokens: ['/a'] }).success).toBe(
       false,
     );
@@ -134,6 +139,25 @@ describe('HostBridge protocol (L01 §3.6)', () => {
       expect(valid('C:/notes.txt')).toBe(true);
       expect(valid('../notes.txt')).toBe(false);
     }
+  });
+
+  it('binds frame navigation to the private window client and classifies the returned CSP', () => {
+    const token = 'a'.repeat(32);
+    const accepts = (method: string, params: unknown) =>
+      MainToCoreMessageSchema.safeParse({ type: 'call', id: 1, method, params }).success;
+    expect(accepts('frames.resolve', { id: token, clientId: 'c1' })).toBe(true);
+    const load = { token, path: '/index.html', entry: true, clientId: 'c1' };
+    expect(accepts('artifacts.resolveFrame', load)).toBe(true);
+    expect(accepts('artifacts.resolveFrame', { ...load, entry: 1 })).toBe(false);
+    const resolves = (kind: string) =>
+      parseBridgeResult('main-to-core', 'frames.resolve', {
+        data: 'YQ==',
+        connectDomains: [],
+        kind,
+      }).success;
+    expect(resolves('artifact')).toBe(true);
+    expect(resolves('mcp-app')).toBe(true);
+    expect(resolves('unknown')).toBe(false);
   });
 
   it('keeps blob paths private and bounds frame reads', () => {

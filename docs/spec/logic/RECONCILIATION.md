@@ -368,6 +368,7 @@ separately in the M3 exit gate.
 | R294 | Artifact version pruning         | Record a connection-local deletion candidate only when pruning a final version reference. Cancel it on every new reference and recheck under the hash lock before unlinking.                                                                                              | L02 §5.6, L14 §5.6                               |
 | R302 | Unlinked artifacts               | Expose host.offline when a remote artifact cannot be read because its host is offline. A manual reconnect is required before requesting the content again.                                                                                                                | L14 §5.6, L24b §3                                |
 | R306 | Artifact eviction markers        | Remember only a path digest and a file fingerprint per agent for unchanged files evicted at the tracking cap. A later scan can identify genuinely new files even if their timestamps predate the eviction.                                                                | L02 §5.4, L14 §5.6                               |
+| R316 | Drop identity and frame clients  | Bind each dropped path to a private stat snapshot. Retain the snapshot through single-use redemption. Bind frame reads to the window client and distinguish entry navigation from an asset request. A frame identifies its CSP class explicitly.                          | L03 §5.8                                         |
 
 ## How to apply
 
