@@ -140,11 +140,11 @@ cap of 64 MB), `blobs.getStream(blobId)`, `derivatives.get(blobId, kind, params)
 
 ### 3.2 Voice
 
-| Name                 | Kind    | Input                                | Output                                                                                                                      | Principal      | Errors                                              |
-| -------------------- | ------- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------- | --------------------------------------------------- |
-| `voice.capabilities` | query   | `{ agentId? }`                       | `{ dictation: boolean, speech: boolean, via?: { providerId, model }, needs?: ('transcription-model' \| 'speech-model')[] }` | remote-allowed | —                                                   |
-| `voice.transcribe`   | command | `{ upload: UploadRef, language? }`   | `{ text, durationMs }`                                                                                                      | remote-allowed | `voice.unavailable`, `voice.too_long`, `provider.*` |
-| `voice.speak`        | command | `{ messageId, blockIndex?, voice? }` | `{ audioBlock }` (appended to the message)                                                                                  | remote-allowed | `voice.unavailable`, `voice.too_long`               |
+| Name                 | Kind    | Input                                        | Output                                                                                                                      | Principal      | Errors                                              |
+| -------------------- | ------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------- | --------------------------------------------------- |
+| `voice.capabilities` | query   | `{ agentId? }`                               | `{ dictation: boolean, speech: boolean, via?: { providerId, model }, needs?: ('transcription-model' \| 'speech-model')[] }` | remote-allowed | —                                                   |
+| `voice.transcribe`   | command | `{ upload: UploadRef, agentId?, language? }` | `{ text, durationMs }`                                                                                                      | remote-allowed | `voice.unavailable`, `voice.too_long`, `provider.*` |
+| `voice.speak`        | command | `{ messageId, blockIndex?, voice? }`         | `{ audioBlock }` (appended to the message)                                                                                  | remote-allowed | `voice.unavailable`, `voice.too_long`               |
 
 ### 3.3 Artifacts
 
@@ -279,6 +279,13 @@ At context assembly (L07 asks, this module answers), each attachment becomes one
 | DOCX/PPTX/XLSX/ODF, HTML  | any                                       | Markdown via the L13 converters, ≤ 20 000 tokens inline                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Text, code, CSV, JSON     | any                                       | inline text ≤ 100 000 chars, then truncated with a `read_attachment` note                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Video, archives, binaries | any                                       | placeholder with name, type and size                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+
+The composer's transcription chip sends a `sessions.send.transcriptions` choice for that upload
+only. Each entry refers to an attached upload once and includes the qualified connection and
+model id. Save the choice on the message attachment, never the shared blob. A later model
+selection cannot inherit approval for a different destination. An archive import carries no
+transcription permission. For direct dictation a selected agent can be passed to
+`voice.transcribe` for model choice and accounting.
 
 Derivatives are computed once per `(blob, kind, params)` in a worker and cached as blobs. Images use
 `sharp` (prebuilt libvips). The original blob is always kept; the display rendition

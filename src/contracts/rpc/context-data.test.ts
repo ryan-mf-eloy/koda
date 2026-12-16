@@ -3,6 +3,8 @@ import { contextDataMeta } from '../context-data-meta';
 import { CHUNK_BYTES, UploadRefSchema } from '../entities/uploads';
 import { SkillIdSchema } from '../entities/skills';
 import { resolveMeta } from '../procedure-meta';
+import { SendInputSchema } from './sessions';
+import { EmbeddingStatusSchema } from '../entities/memory';
 import { memoryContract } from './memory';
 import { uploadsContract } from './uploads';
 import { knowledgeContract } from './knowledge';
@@ -42,6 +44,31 @@ describe('L01 context data boundary', () => {
     expect(append(CHUNK_BYTES)).toBe(true);
     expect(append(CHUNK_BYTES + 1)).toBe(false);
     expect(append(0)).toBe(false);
+  });
+  it('binds transcription choices to an attached upload and a qualified model id', () => {
+    const send = {
+      conversationId: 'cnv_' + ulid,
+      uploadIds: [uploadId],
+      text: '',
+      delivery: 'queue',
+    };
+    const choice = { uploadId, modelId: 'prv_' + ulid + ':voice' };
+    const check = (transcriptions: unknown[]) =>
+      SendInputSchema.safeParse({ ...send, transcriptions }).success;
+    expect(check([choice])).toBe(true);
+    expect(check([choice, choice])).toBe(false);
+    expect(check([{ ...choice, modelId: 'voice' }])).toBe(false);
+    expect(check([{ ...choice, uploadId: 'upl_01JF0000000000000000000001' }])).toBe(false);
+  });
+  it('bounds model progress and keeps download failure text out of status', () => {
+    const status = { active: null, building: null, mode: 'text-only', download: 'not-asked' };
+    const e5 = { bytes: 2, received: 0, ready: false, downloading: false };
+    const check = (extra: unknown) =>
+      EmbeddingStatusSchema.safeParse({ ...status, assets: { e5, ocr: extra } }).success;
+    expect(check({ ...e5, error: 'embedding.integrity' })).toBe(true);
+    expect(check({ ...e5, error: 'private diagnostic' })).toBe(false);
+    expect(check({ ...e5, received: 3 })).toBe(false);
+    expect(EmbeddingStatusSchema.safeParse(status).success).toBe(true);
   });
   it('requires a receipt even when a caller knows an existing file digest', () => {
     const input = { blobId, name: 'report', mime: 'text/plain', sizeBytes: 23, flags: {} };

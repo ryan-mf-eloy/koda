@@ -94,6 +94,9 @@ Projection: the `memory` preview inside the `Agent` view (L10 §5.6).
 `MemoryEntry` gains `scope`, `status`, `tainted` and `provenance?: { conversationId, messageId,
 agentId }` (UI change, §9). `memory.embeddingStatus` also returns `download: 'not-asked' |
 'accepted' | 'declined'` and, for a paused build, `paused: { reason, tokens, costMicro | null }`.
+When the local model host is present it includes `assets.e5` and `assets.ocr` with manifest
+`bytes`, `received` bytes, `ready`, `downloading` and an optional integrity or download failure
+code. No transport URL, file path or provider diagnostic is part of this result.
 
 ### 3.2 Commands
 
