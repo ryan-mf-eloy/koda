@@ -25,6 +25,7 @@ import { interimCalls } from './safety-adapters';
 import { late, type Late } from './late';
 import { egressPolicyOf, messageLookupOf } from './m3-wiring';
 import { buildProcesses, sandboxFacade, type ProcessesArea } from './processes';
+import { trackFileChanges } from './taint-writes';
 import { shellTaintOf } from './sandboxed-spawner';
 import { streamingSpawnerOf } from './streaming-spawner';
 import { createTools } from './tools';
@@ -132,6 +133,7 @@ export function buildM3(
       },
     },
     shellTaint: shellTaintOf(k, policyLate),
+    changedFiles: (runId, paths) => trackFileChanges(k, guardrails, runId, paths),
   });
   // 5. tools (T) and U's agent inputs; S's session log is set on `toolInputs` at step 8.
   const tools = createTools(k, { secrets, storage: deps.storage, signing });
