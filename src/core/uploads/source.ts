@@ -6,7 +6,8 @@ import { BlobIdSchema } from '@koda/contracts/entities/storage';
 import { KodaError } from '../kernel';
 import type { FileIdentity, UploadFiles, UploadResources } from './resources';
 import { FILE_BYTES, type Inspection } from './media-schema';
-import { mismatch, officeType } from './sniff';
+import { mismatch } from './sniff';
+import { officeMime } from './office';
 
 export interface Opened {
   path: string;
@@ -105,27 +106,6 @@ export async function readBlob(
   } finally {
     await file.fh.close();
   }
-}
-
-const packages = ['docx', 'pptx', 'xlsx', 'odt', 'ods', 'odp'];
-export function isOffice(mime: string) {
-  return packages.some((ext) => officeType(ext) === mime);
-}
-
-export function officeMime(files: readonly { name: string; bytes: Buffer }[]) {
-  const header = (name: string) =>
-    files
-      .find((entry) => entry.name === name)
-      ?.bytes.subarray(0, 65536)
-      .toString('utf8') ?? '';
-  const odf = header('mimetype').trim();
-  if (odf.startsWith('application/vnd.oasis.') && isOffice(odf)) return odf;
-  const xml = header('[Content_Types].xml');
-  for (const ext of packages.slice(0, 3)) {
-    const mime = officeType(ext);
-    if (mime && xml.includes(mime + '.') && xml.includes('.main+xml')) return mime;
-  }
-  return undefined;
 }
 
 async function inspectOffice(deps: UploadResources, file: Opened, signal?: AbortSignal) {

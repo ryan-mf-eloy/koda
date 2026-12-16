@@ -381,6 +381,7 @@ separately in the M3 exit gate.
 | R300 | Audio extraction                 | Demultiplex one audio track in a disposable worker using a byte-only source. Rebase each bounded segment to zero and preserve its content type. Never pass video, container metadata or a local file name to the transcription provider.                                  | L13 §5.2.1, ADR 0034                             |
 | R301 | Cooperative recount shutdown     | Stopping a run signals the read worker, drains its exit and rejects the result. Interrupting native SQLite initialization with Worker.terminate can abort the entire process.                                                                                             | L02 §5.12                                        |
 | R309 | Imported link admission          | Apply normal link validation and duplicate checks when staging knowledge for a new agent. Bind and enqueue links as explicitly untrusted in the same transaction as the agent.                                                                                            | L10 §5.9, L13 §5.2                               |
+| R310 | Office opening and preview       | Match the declared main part to an actual archive entry. Reject ambiguous packages and workbooks hiding VBA under a plain extension. Preview macro workbooks as data and require a separate native confirmation and identity recheck for external opening.                | L14 §5.2 and §5.10                               |
 
 ## How to apply
 

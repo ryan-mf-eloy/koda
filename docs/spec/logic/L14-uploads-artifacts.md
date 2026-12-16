@@ -561,7 +561,11 @@ the result is cached as a derivative (`page-inline`, §2).
   `code` artifact (`.js`, `.py`, `.rb`, `.php`, `.sh`, `.ps1` …, which the OS may run by file
   association, for example Windows Script Host for `.js`), and anything with a shebang or an
   executable MIME — is revealed in its folder instead (`os.showItemInFolder`); the viewer still
-  shows the code. The test reads the artifact row and the file's first bytes, not
+  shows the code. For Office Open XML the declared main part must exist. Reject contradictory
+  declarations and a plain spreadsheet package that contains a VBA project. Preview XLSM files
+  as static data. Before opening one in the external application, ask for native confirmation
+  and verify the file identity and digest again. The user can still reveal the file in its
+  folder (R310). The test reads the artifact row and the file's first bytes, not
   `message_attachments.flags`, which artifacts do not have. A **`page`** opens in the browser only
   after L03's link confirmation, with the line "This page runs outside Koda, with network access"
   (key `artifacts.open_page_outside`); inside Koda it stays in the frame of §5.9.
