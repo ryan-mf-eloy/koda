@@ -14,7 +14,7 @@ import {
   ReadImagesSchema,
   ExternalIdSchema as externalId,
 } from '../entities/knowledge';
-import { UploadIdSchema, UploadRefSchema } from '../entities/uploads';
+import { Sha256Schema, UploadIdSchema, UploadRefSchema } from '../entities/uploads';
 import { commandInput, commandResult, CursorSchema, OkResultSchema, page } from './common';
 
 const agentId = idSchema('agt');
@@ -105,7 +105,11 @@ export const knowledgeContract = {
   syncNow: oc.input(commandInput({ id })).output(saved),
   remove: oc.input(commandInput({ ids: z.array(id).min(1).max(200) })).output(OkResultSchema),
   setUntrusted: oc.input(commandInput({ id, untrusted: z.boolean() })).output(saved),
-  resume: oc.input(commandInput({ id, confirmEstimate: z.literal(true) })).output(saved),
+  resume: oc
+    .input(
+      commandInput({ id, confirmEstimate: z.literal(true), estimateId: Sha256Schema.optional() }),
+    )
+    .output(saved),
   setMediaReading: oc
     .input(
       commandInput({

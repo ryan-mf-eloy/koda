@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
+import { Sha256Schema } from './uploads';
 
 export const MemoryIdSchema = idSchema('mem');
 export const MemoryKindSchema = z.enum(['fact', 'preference', 'project', 'feedback']);
@@ -37,6 +38,9 @@ export const MemoryRevisionSchema = MemoryTextSchema.extend({
   at: z.iso.datetime(),
 });
 export const PausedEstimateSchema = z.strictObject({
+  purpose: z.enum(['ocr', 'transcription', 'embedding']).optional(),
+  modelId: z.string().min(1).max(256).optional(),
+  estimateId: Sha256Schema.optional(),
   reason: z.enum(['confirm', 'budget']),
   tokens: z.int().nonnegative(),
   costMicro: z.int().nonnegative().nullable(),

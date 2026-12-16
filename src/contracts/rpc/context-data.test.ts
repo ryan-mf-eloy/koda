@@ -6,7 +6,7 @@ import { CHUNK_BYTES, UploadRefSchema } from '../entities/uploads';
 import { SkillIdSchema } from '../entities/skills';
 import { resolveMeta } from '../procedure-meta';
 import { SendInputSchema } from './sessions';
-import { EmbeddingStatusSchema, MemoryEntrySchema } from '../entities/memory';
+import { PausedEstimateSchema, EmbeddingStatusSchema, MemoryEntrySchema } from '../entities/memory';
 import { memoryContract } from './memory';
 import { uploadsContract } from './uploads';
 import { knowledgeContract } from './knowledge';
@@ -136,6 +136,24 @@ describe('L01 context data boundary', () => {
       'remote-allowed',
     );
     expect(schema?.safeParse({ ...base, readImages: 'unknown' }).success).toBe(false);
+  });
+  it('L13 §5.2: echo a specific estimate without attributing it to other phases', () => {
+    const estimateId = 'b'.repeat(64);
+    const quote = {
+      reason: 'confirm',
+      tokens: 1000001,
+      costMicro: null,
+      purpose: 'embedding',
+      modelId: 'encoder',
+      estimateId,
+    };
+    expect(PausedEstimateSchema.parse(quote)).toEqual(quote);
+    expect(PausedEstimateSchema.safeParse({ ...quote, purpose: 'other' }).success).toBe(false);
+    const legacy = { id: 'kno_' + ulid, confirmEstimate: true };
+    const schema = knowledgeContract.resume['~orpc'].inputSchema;
+    expect(schema?.parse(legacy)).toMatchObject(legacy);
+    expect(schema?.parse({ ...legacy, estimateId })).toMatchObject({ ...legacy, estimateId });
+    expect(schema?.safeParse({ ...legacy, estimateId: 'x' }).success).toBe(false);
   });
   it('uses bounded pages, strict grants and versioned skill ids', () => {
     expect(memoryContract.list['~orpc'].inputSchema?.parse({})).toMatchObject({
