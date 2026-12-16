@@ -9,6 +9,7 @@ import type { RandomBytes } from '../crypto';
 import { canonicalRow, keyOf, type CoveredRows } from '../covered-rows';
 import type { SecretRedactor, SecretsHostBridge } from '../ports';
 import {
+  anchorUnavailable,
   bridgeAnchor,
   instanceIdOf,
   metaAnchor,
@@ -19,6 +20,7 @@ import { createIntegrity, type ReviewInput } from './integrity';
 import { createOverlay } from './overlay';
 import { createProtocol, type CoveredTicket, type PrepareOptions } from './protocol';
 import { createCoveredReader } from './reader';
+import { rotateCovered, type RekeyRows, type RekeyTarget } from './rekey';
 import { replacementSeal } from './replacement';
 import { createReporter } from './report';
 import { createCoveredSanitizer } from './sanitizer';
@@ -195,6 +197,17 @@ export function createRowMac(deps: RowMacDeps) {
       });
     },
     load: loadNow,
+    async rekey(target: RekeyTarget, work: (rows: RekeyRows) => number) {
+      // Repair tampering under the previous key using the ordinary reset and review policy.
+      const status = await loadNow();
+      if (status === 'pending' || status === 'anchor_unconfirmed') throw anchorUnavailable();
+      try {
+        return await rotateCovered(loadDeps, target, work);
+      } catch (error) {
+        if (error instanceof KodaError && error.code === 'db.conflict') reverify();
+        throw error;
+      }
+    },
 
     /** Waits for the boot seal, then write-protocol step 1 (L03 §3.1). */
     prepareCovered: (changes: readonly CoveredChangeInput[], options?: PrepareOptions) =>

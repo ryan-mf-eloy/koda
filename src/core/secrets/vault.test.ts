@@ -1,3 +1,4 @@
+import { seedBootFacts } from './row-mac/test-harness';
 import { afterEach, describe, expect, it } from 'vitest';
 import { KodaError } from '../kernel';
 import { fakeHostBridge, testKeyWrapper } from '../api/testing';
@@ -243,6 +244,7 @@ describe('unlock rate limit (L03 §5.1)', () => {
 describe('rekey (L03 §5.2)', () => {
   it('re-encrypts every secret under a new key; without the passphrase in passphrase mode it fails rpc.invalid_input', async () => {
     t = migratedTestDb();
+    seedBootFacts(t.db);
     let s = start();
     await s.api.vaultSetup({ method: 'passphrase', passphrase: PASS }, P);
     const id = await addSecret(s, 'rekeyed-value-0123456');

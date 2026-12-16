@@ -48,7 +48,7 @@ export function createVault(deps: VaultDeps): Vault {
     if (!rowMac) throw unbound();
     return rowMac;
   };
-  const re = createReencrypt(ctx);
+  const re = createReencrypt(ctx, bound);
   const commands = createVaultCommands(ctx, re);
   const lifecycle = createVaultLifecycle(ctx, re);
 

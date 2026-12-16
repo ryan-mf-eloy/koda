@@ -287,6 +287,8 @@ export function createProtocol(deps: ProtocolDeps) {
     rowMac,
     apply: (tx: WriteTx, ticket: unknown) => void apply(tx, ticket),
     anchorUnavailable,
+    /** Replacing a key must wait for the previous anchor write and all outstanding tickets. */
+    reserveRekey: acquire,
     /** No old writer may overwrite the pending reset once the swap marker exists. */
     async reserveReplacement() {
       const release = await acquire();

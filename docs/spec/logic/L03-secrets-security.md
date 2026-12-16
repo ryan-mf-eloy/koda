@@ -464,10 +464,16 @@ pushed, scopes, deletion); this section owns the cryptography and the threat sta
   changes), and the recovery wrap under `recoveryPassphrase` (required when the active key has a
   recovery wrap). The dialog offers the alternative `{ dropRecovery: true }`, which states that
   recovery is being removed (key `vault.rekey.drop_recovery`) and leaves `recoverySet` false. The
-  same transaction re-seals the anchor of §5.14 under the new key (off macOS). Then secrets are
-  re-encrypted in batches of 200 per transaction (each row records its `key_id`, so a crash mid-way
-  leaves a readable mix); MAC'd rows are re-MACed in the same batches; the old key row keeps its
-  wraps and is retired only after no row references it; then audit.
+  same transaction signs `guardrail_state` under the new key and re-seals the local anchor of
+  §5.14. The Keychain anchor needs no update because the state hash and epoch stay unchanged.
+  Before activation, run the ordinary integrity check and repair. An unconfirmed anchor fails
+  `vault.locked` with `reason: 'anchor_unavailable'`. The covered-write mutex then protects
+  activation, migration and retirement. Each transaction processes up to 200 secrets and covered
+  rows in total. Re-check every covered row's MAC and version against the verified key set
+  inside its batch and sign the same canonical bytes at the same version. Each secret records
+  its `key_id` and each MAC records its signer, so a crash leaves a readable mix. Only after no
+  row references the old key does the Core retire it and emit the audit event. The `rewrapped`
+  count includes successfully re-encrypted secrets only.
 - **Change passphrase, switch method** (`vault.setup` from `unlocked`): the current data key is
   re-wrapped under the given method or passphrase in one transaction; no new key, the recovery wrap
   is unchanged. This is the desktop counterpart of `koda-core vault change-passphrase` (L01 §5.13).
@@ -1235,8 +1241,7 @@ above:
 - _Native tool classes._ An empty native class override resets to `NULL` when sealing. Native
   tools always include their code-declared classes. Nonempty valid additions and disabled
   tools survive the reset (L02 AC 33).
-- _Not yet built._ The same-machine restore branch (a restore takes the foreign branch); re-signing
-  in the re-key batches (rows signed under a retired key verify while that key is held); the
+- _Not yet built._ The same-machine restore branch (a restore takes the foreign branch), the
   native `koda-keychain` addon and the Keychain anchor at vault reset (M11). The import and
   foreign restore paths exercise the Keychain bridge with a fake host. Their pending reset
   survives step 1 of the first signature after a verified reset (ADR 0014).
@@ -1257,9 +1262,10 @@ Where the sections above leave a choice open for M1, `core/secrets` does the nar
   (`secret.updated`, `vault` topic). A row whose key this process does not hold fails
   `vault.unreadable` and is **not** marked: that is a re-key not finished yet, not a damaged row.
 - **Re-key resume.** Every unlock (boot keychain, retry, passphrase, recovery) also unwraps each
-  `retired` key that a secret still references, with the same means (the keychain for a
-  `safe-storage` wrap, the passphrase or recovery passphrase just entered for a scrypt wrap), then
-  re-encrypts what is still under it in batches of 200 and retires it. A retired key that cannot
+  `retired` key awaiting retirement (`retired_at` is null) or still referenced by a secret.
+  Even an empty secrets table may have pending permission signatures. Use the same means
+  (the keychain for a `safe-storage` wrap, the passphrase or recovery passphrase just entered
+  for a scrypt wrap), then finish the batches of §5.2 and retire the key. A retired key that cannot
   be unwrapped is left as it is (its rows read `vault.unreadable` without being marked) and tried
   again at the next unlock. `vault.rekey` and a method change from `unlocked` finish an
   unfinished re-key first. Re-encryption never moves a readable row to a key it was not sealed
