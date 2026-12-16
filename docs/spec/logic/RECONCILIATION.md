@@ -684,6 +684,7 @@ separately in the M3 exit gate.
 | R740 | Dropbox identity permission          | Both Dropbox OAuth clients request account_info.read for the current account probe. Keep writes separate from the default read and identity path.                                                                                                                                  | L16 §5.2, §5.8                     |
 | R741 | Secure Form consumers                | Bind a submitted UI form to its creating client and declared component. Validate any supplied destination id before draft probes, account adoption, configuration or claims. An agent request retains its existing run binding.                                                    | L03 §5.4, L04 §5.5, L15 §3, L16 §3 |
 | R743 | Connection messages                  | Resolve system activity, account health, forms, MCP app and elicitation keys in both locales. Describe copied-credential lifetime and GitHub OAuth App revocation before granting host access.                                                                                     | L15 §5.11, L16 §§5.9, 5.11         |
+| R747 | Connection stream resumption         | Restart sign-in and runtime streams by operation id without a cursor parameter. Rejoin after a gap from the Core rather than keeping sensitive replies in UI memory. Invalidate connection details after a summary mutation.                                                       | L30 §§5.4, 5.7                     |
 
 ## How to apply
 

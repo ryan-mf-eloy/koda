@@ -26,6 +26,13 @@ export const STREAM_TIMING = {
 /** Latest-value streams send no ack (L30 §5.7). */
 const NO_ACK: ReadonlySet<string> = new Set(['status.watch']);
 
+// Operation histories are replayed by the Core. Their cursors are acknowledgement-only.
+const REPLAY: ReadonlySet<StreamPath> = new Set<StreamPath>([
+  'mcp.authFlow',
+  'mcp.runtimeJob',
+  'integrations.connectFlow',
+]);
+
 function isNotServed(error: unknown): boolean {
   return (
     typeof error === 'object' && error !== null && 'code' in error && error.code === 'rpc.not_found'
@@ -147,8 +154,10 @@ export class StreamRegistry {
     const stream = shared;
     if (stream.closeTimer !== undefined) this.host.timers.clearTimeout(stream.closeTimer);
     stream.closeTimer = undefined;
+    const returning = REPLAY.has(path) && stream.handlers.size === 0;
     stream.handlers.add(handler);
-    if (!stream.controller && this.host.isReady()) this.start(stream);
+    if (returning) stream.ended = false;
+    if ((!stream.controller || returning) && this.host.isReady()) this.start(stream);
     return () => {
       stream.handlers.delete(handler);
       if (stream.handlers.size > 0) return;
@@ -199,7 +208,7 @@ export class StreamRegistry {
     const input = {
       ...(this.host.refreshInput?.(stream.path, stream.input) ?? stream.input),
       streamId,
-      ...(stream.cursor === undefined ? {} : { after: stream.cursor }),
+      ...(stream.cursor === undefined || REPLAY.has(stream.path) ? {} : { after: stream.cursor }),
     };
     this.armWatchdog(stream);
     void this.pump(stream, generation, input, controller.signal);
