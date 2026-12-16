@@ -758,7 +758,7 @@ ESLint (`eslint.config.js`):
    `domain` → `domain`, `contracts`; `services` → `services`, `mocks`, `domain`, `contracts`.
    `@typescript-eslint/no-restricted-imports`: every `@koda/contracts` path is type-only
    (`allowTypeImports: true`) except the Zod-free value-import list `@koda/contracts/meta`,
-   `errors`, `topics`, `version`, `desktop-ipc`, `legacy-settings`, `shortcuts`, `providers/brands`, `lib/fuzzy`,
+   `ids`, `errors`, `topics`, `version`, `desktop-ipc`, `legacy-settings`, `shortcuts`, `providers/brands`, `lib/fuzzy`,
    `lib/form-answer`, `lib/usage-cost`, `security/credential-check`, `security/ip`, `security/media-host` and
    `security/deep-link` (R213). The OS handler and renderer accept the three L06 §5.18
    chat targets with an exact conversation id and at most one typed session or message
@@ -772,6 +772,11 @@ ESLint (`eslint.config.js`):
    `test/lint/eslint-rules.test.ts`.
 5. ESLint cannot see transitive imports, so CI's bundle check (§10 criterion 1) greps the built
    renderer assets for `ZodError` and the mock sentinel.
+
+The slash menu observes the conversation, tools, skills and agent changes. Skill commands
+show the library description, while built-ins carry message keys. The mock mirrors all
+public tool definitions and clears memory records and revisions on agent deletion. Empty
+memory scopes still invalidate. Shared prefix validation uses the schema-free ID module (R424).
 
 ### 5.13 Blobs on the PWA
 

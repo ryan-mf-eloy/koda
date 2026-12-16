@@ -61,6 +61,16 @@ for (const leg of LEGS) {
       const commands = await client().chat.slashCommands({ conversationId: dm.id });
       expect(commands.length).toBeGreaterThan(0);
       for (const command of commands) {
+        if (command.id.startsWith('skl_')) {
+          const { skill } = (await client().skills.effective({ agentId: dm.agentIds[0]! })).find(
+            ({ skill, available }) => available && skill.id === command.id,
+          )!;
+          expect(command.name).toBe('/' + skill.name);
+          expect(command.description).toBe(
+            skill.description.slice(0, 200).replace(/[\uD800-\uDBFF]$/, ''),
+          );
+          continue;
+        }
         expect(command.name).toBe(`/${command.id}`);
         expect(command.description).toBe(`chat.slash.${command.id}`);
       }

@@ -103,6 +103,11 @@ function erase(state: MockState, rows: MemoryEntry[]) {
   for (const id of new Set(rows.map((r) => r.agentId))) notifyMemory(state, id);
   return state.kernel.head;
 }
+export function clearAgentMemory(state: MockState, agentId: string) {
+  const rows = Array.from(state.memories.values()).filter((row) => row.agentId === agentId);
+  const changeSeq = rows.length ? erase(state, rows) : notifyMemory(state, agentId);
+  return result({ deleted: rows.length }, changeSeq);
+}
 function review(state: MockState, { ids, action, pin }: InputOf<'memory.reviewImported'>) {
   const accept = action === 'accept';
   if (pin?.some((id) => !accept || !ids.includes(id))) fail('memory.invalid');
@@ -189,8 +194,7 @@ export const memoryHandlers = {
     ),
   'memory.clear': ({ agentId, confirmName }, { state }) => {
     if (state.agent(agentId).name !== confirmName) fail('agent.confirm_mismatch');
-    const rows = Array.from(state.memories.values()).filter((row) => row.agentId === agentId);
-    return result({ deleted: rows.length }, erase(state, rows));
+    return clearAgentMemory(state, agentId);
   },
   'memory.reviewImported': (input, { state }) => review(state, input),
   'memory.consolidateNow': ({ agentId }, { state, kernel }) => {

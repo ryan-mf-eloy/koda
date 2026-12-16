@@ -258,6 +258,7 @@ const allow = (from, to) => ({
  * stays out of the renderer bundle.
  */
 const CONTRACT_VALUE_IMPORTS = [
+  'ids',
   'meta',
   'context-data-meta',
   'errors',

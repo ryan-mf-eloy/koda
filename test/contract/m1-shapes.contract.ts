@@ -353,6 +353,7 @@ for (const leg of LEGS) {
       expect(result.topics).toEqual([
         'agents',
         'conversations',
+        'memory',
         'profile',
         'settings',
         'templates',

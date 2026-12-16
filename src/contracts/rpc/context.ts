@@ -24,8 +24,8 @@ export const contextMeta = {
     since: '0.4',
     topics: defineTopics<{ conversationId?: unknown }>((input) =>
       typeof input.conversationId === 'string' && input.conversationId.startsWith('cnv_')
-        ? [entityTopic('conversation', input.conversationId), 'tools']
-        : ['conversations', 'tools'],
+        ? [entityTopic('conversation', input.conversationId), 'tools', 'skills', 'agents']
+        : ['conversations', 'tools', 'skills', 'agents'],
     ),
   },
 } as const satisfies Record<string, ProcedureMeta>;
