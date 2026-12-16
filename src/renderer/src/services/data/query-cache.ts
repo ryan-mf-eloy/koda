@@ -267,7 +267,7 @@ export class QueryCache {
   /** Marks one entry stale and schedules its refetch when it has subscribers. */
   invalidate(entry: CacheEntry): void {
     entry.stale = true;
-    if (entry.inflight && this.progress.has(entry.path)) {
+    if (entry.inflight && (entry.path === 'profile.get' || this.progress.has(entry.path))) {
       entry.requestSeq++;
       entry.inflight = false;
     }

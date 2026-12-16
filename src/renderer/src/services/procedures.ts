@@ -77,6 +77,7 @@ const secret = { kind: 'command', sensitive: true } as const;
 const s = { kind: 'stream', sensitive: false } as const;
 
 const agentTopic = (input: Record<string, unknown>) => [`agent:${str(input['id'])}`];
+const profileEntity = one('profile', 'usr_local');
 const agentCmd = { ...c, entity: byId('agents') };
 const templateCmd = { ...c, entity: byId('templates') };
 const conversationCmd = { ...c, entity: byId('conversations') };
@@ -187,8 +188,9 @@ export const PROCEDURES: RuntimeTable = {
   'settings.legacyReview': { ...q, topics: fixed('settings') },
   'settings.dismissLegacyReview': { ...c, entity: one('settings', '+legacy') },
   'profile.get': { ...q, topics: fixed('profile') },
-  'profile.update': { ...c, entity: one('profile', 'usr_local') },
-  'profile.clearAvatar': { ...c, entity: one('profile', 'usr_local') },
+  'profile.update': { ...c, entity: profileEntity },
+  'profile.setAvatar': { ...contextDataMeta['profile.setAvatar'], entity: profileEntity },
+  'profile.clearAvatar': { ...c, entity: profileEntity },
   'onboarding.status': { ...q, topics: fixed('settings') },
   'onboarding.complete': { ...c, entity: one('settings', 'onboarding') },
   'app.about': q,

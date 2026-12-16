@@ -361,6 +361,9 @@ requires the same review as a direct package (R398).
   Submit only changed fields. An emptied email becomes NULL. On desktop the picker supplies a
   single file grant. A browser upload uses the selected bytes. Resolve the returned profile photo
   through the window's blob adapter and release unclaimed receipts on failure or cancellation (R368).
+  A name edit and a photo change can overlap. Queue profile writes for the same local user.
+  Once a photo is saved or removed, a read started before that change cannot undo it on screen.
+  A change in another window also supersedes any older read (R446).
 
 ### 5.4 Shortcuts
 
