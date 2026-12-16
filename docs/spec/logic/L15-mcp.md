@@ -999,6 +999,8 @@ UI changes required:
 10. Secret args and URLs render as `•••` with a Replace action; the Add dialog and the import review
     let the user mark an arg as secret.
 
+**MCP draft review (R1100).** Bind each masked input to its own secure form. Clear the field on submission, retaining only its form id through preflight, confirmation and save. Changing the draft discards the test result and confirmation hash. A project uses its repository id until the project picker is served.
+
 ## 10. Acceptance criteria
 
 Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci` or `manual`.

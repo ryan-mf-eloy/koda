@@ -1,3 +1,4 @@
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { CircleCheck, CircleX, Wrench } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
@@ -5,7 +6,7 @@ import { collapse, useVariants } from '@/design-system/motion';
 import type { McpTestResult } from '../lib/mcp';
 
 export interface McpTestResultViewProps {
-  result: McpTestResult | null;
+  result: Exclude<McpTestResult, { needsConsent: true }> | null;
 }
 
 /** Inline outcome of "Test connection": discovered tools, or the error. */
@@ -46,7 +47,9 @@ export function McpTestResultView({ result }: McpTestResultViewProps) {
               <CircleX strokeWidth={1.75} className="mt-0.5 size-4 shrink-0 text-danger" />
               <div className="flex flex-col">
                 <span className="font-medium text-danger">{t('mcpDialog.testFailed')}</span>
-                <span className="font-mono text-xs text-fg-secondary">{result.error}</span>
+                <span className="font-mono text-xs text-fg-secondary">
+                  {translateMessage(result.error.message)}
+                </span>
               </div>
             </div>
           )}
