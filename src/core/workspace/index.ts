@@ -8,7 +8,7 @@ export { rootsGuard, isWithin, insideGitDir, scopeError, type RootsGuardOptions 
 export { changedFileDigests } from './local/taint-files';
 export { purgeTrash } from './local/tree-ops';
 export { KILL_GRACE_MS } from './local/process';
-export { MAX_WHOLE_READ_BYTES, sha256Hex } from './local/fs-ops';
+export { MAX_WHOLE_READ_BYTES, sha256Hex, writeAtomic } from './local/fs-ops';
 export { allListeners, listeningSockets } from './local/listening';
 export { fingerprintOf } from './fingerprint';
 export {

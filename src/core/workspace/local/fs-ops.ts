@@ -101,17 +101,31 @@ function stale(path: string): KodaError {
   return new KodaError('tool.stale_file', { detail: basename(path) });
 }
 
+// A save dialog authorizes one destination. Do not replace a different file that
+// appeared there while a large export was streaming.
+async function targetVersion(path: string) {
+  try {
+    const stat = await fsp.lstat(path, { bigint: true });
+    if (!stat.isFile() || stat.nlink !== 1n) throw scopeRace(path);
+    return [stat.dev, stat.ino, stat.size, stat.ctimeNs, stat.mtimeNs].join(':');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
 /** Step 5: `O_EXCL` temp in the same directory, fsync, re-verify the directory, rename. */
 export async function writeAtomic(
   env: WriteEnv,
   path: string,
-  data: Uint8Array,
-  opts: { expectSha256?: string; expectMtimeMs?: number; mode?: number },
+  data: Uint8Array | AsyncIterable<Uint8Array>,
+  opts: { expectSha256?: string; expectMtimeMs?: number; mode?: number; beforeCommit?(): void },
 ): Promise<WorkspaceStat> {
   const name = basename(path);
   return withDir(env, dirname(path), 'write', async (dir) => {
     assertInScope(env.guard, join(dir.real, name), 'write');
     const target = join(dir.ref, name);
+    const version = opts.beforeCommit ? await targetVersion(target) : undefined;
     const existing = await lstatOrNull(target);
     if (existing?.isSymbolicLink()) throw scopeRace(path);
     if (existing?.isDirectory())
@@ -127,15 +141,22 @@ export async function writeAtomic(
     }
     const mode = opts.mode ?? (existing ? existing.mode & 0o777 : 0o644);
     const tmp = join(dir.ref, `.${name}.${env.token()}.koda-tmp`);
+    const fh = await fsp
+      .open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode)
+      .catch((error) => {
+        throw fsFailure(error, path);
+      });
     try {
-      const fh = await fsp.open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode);
       try {
         await fh.writeFile(data);
         await fh.sync();
       } finally {
         await fh.close();
       }
+      if (version !== undefined && version !== (await targetVersion(target))) throw stale(path);
       await recheckDir(env, dir, 'write');
+      assertInScope(env.guard, join(dir.real, name), 'write');
+      opts.beforeCommit?.();
       await fsp.rename(tmp, target);
     } catch (error) {
       await fsp.rm(tmp, { force: true });

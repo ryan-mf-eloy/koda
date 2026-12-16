@@ -651,6 +651,10 @@ all URLs a program could construct. The sandbox blocks runtime network access.
 - A download with no saved version bytes can use the verified current file only. The desktop
   receives a save dialog with `artifact.save.title`. A remote download uses a temporary reference bound to the actor,
   artifact, version and content hash. It grants no historical restore capability.
+  After the native dialog, recheck the caller's access. Copy the selected blob or the verified
+  current file into a private temporary file beside the destination. Recheck the source, its
+  length and SHA-256, the destination and its parent, and the grant before atomic replacement.
+  On cancellation return `export.cancelled`. On a mismatch discard only the temporary file (R349).
 - `rename`: new basename validated (1–255 bytes UTF-8, no path separators, no control chars, no
   trailing dot or space, not a Windows reserved name), renamed in place; `artifact.name_taken` if the
   target exists.

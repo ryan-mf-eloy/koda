@@ -20,7 +20,7 @@ function valid(stat: Stats) {
 }
 
 export async function checkedFile(
-  deps: UploadFiles,
+  deps: Pick<UploadFiles, 'openFile'>,
   path: string,
   write = false,
   expected?: FileIdentity,
@@ -61,7 +61,7 @@ export async function readRange(fh: FileHandle, start: number, length: number) {
   return bytes;
 }
 
-async function* chunks(file: Opened) {
+export async function* chunks(file: Opened) {
   for (let at = 0; at < file.stat.size; at += 262144)
     yield await readRange(file.fh, at, Math.min(file.stat.size - at, 262144));
   await recheck(file);

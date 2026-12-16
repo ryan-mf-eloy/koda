@@ -45,7 +45,7 @@ export interface ArtifactBridge {
   trash(path: string): Promise<void>;
   save(
     title: string,
-    source: { blobId?: string; path?: string; hash: string; size: number },
+    source: { blobId?: string; path?: string; hash: string; size: number; check(): void },
   ): Promise<string>;
 }
 export interface ArtifactRun {
