@@ -1,7 +1,7 @@
 import { expect } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
 
-async function completed(client: KodaClient, jobId: `job_${string}`) {
+export async function completed(client: KodaClient, jobId: `job_${string}`) {
   const outcomes: string[] = [];
   for await (const frame of await client.jobs.watch({ jobId })) {
     if (frame.type === 'snapshot') outcomes.push(frame.value.status);
