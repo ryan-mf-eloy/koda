@@ -299,6 +299,10 @@ so enabling is the first start. The enable dialog calls `mcp.previewTools`, show
 list (names, descriptions, derived risk classes) and enables with its `toolsHash`; those tools are
 approved in the same step. `setEnabled(true)` without a current preview fails with
 `mcp.hash_stale`. Integration servers (L16) are previewed by the connect flow the same way.
+Bind the preview to its desktop client and exact live peer for up to ten minutes. A change
+notification, stop, replacement or disconnect invalidates that lease. Do not list again
+when accepting a current preview. Refresh live tools directly from the server. A repeated
+cursor, an oversized response or a credential-bearing definition fails closed (R739).
 
 ### 4.2 Runtime (per server, per execution target, per account for integration servers)
 

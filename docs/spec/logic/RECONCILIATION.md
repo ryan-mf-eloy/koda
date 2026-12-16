@@ -674,6 +674,7 @@ separately in the M3 exit gate.
 | R734 | Supervised MCP client                | Use SDK framing on the existing child pipes and a guarded fetch per physical attempt. Bind headers before dispatch, refuse redirects and keep SDK diagnostics private.                                                                                                             | L15 §5.8–5.9                      |
 | R735 | Tool review equality                 | Bind the canonical MCP definition and the sorted name and hash set. Reject ambiguous exposed names and preserve explicit refusals across later observations.                                                                                                                       | L15 §4.3 and §5.6                 |
 | R736 | MCP approval atomicity               | Commit changes to the tool inventory, covered search index, event log and review inbox together. Store manual raises separately from inferred risk.                                                                                                                                | L15 §2.2, §3.2, §5.6 and L08 §2.1 |
+| R739 | Discovery lifetime                   | Keep a single preview lease for ten minutes and bind it to the requesting client. A peer change, notification, disconnect or stop cancels it. Refresh live listings from the wire with bounded pagination and refuse sensitive descriptors.                                        | L15 §4.1, §5.6                    |
 
 ## How to apply
 
