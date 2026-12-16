@@ -432,8 +432,9 @@ For each call the model emits in a step (`executor = koda`):
    fees to the ledger (L21).
 8. Commit the terminal status, event and the result the model sees per call (L07 §2). If
    storing the history copy fails, keep the completed call and its redacted output. A rollback
-   caused by that copy retries only the terminal writes. Recovery never invokes the executor to
-   rebuild a result ([ADR 0012](../../adr/0012-tool-result-history.md)).
+   caused by that copy retries only the terminal writes, then tries the copy again after commit.
+   Recovery never invokes the executor to rebuild a result
+   ([ADR 0012](../../adr/0012-tool-result-history.md)).
 
 Ordering inside a step (core6#8): calls run in emission order. Only a maximal run of adjacent
 **parallel-eligible** calls (tool `parallel`, effective classes only `read`/`network`) is executed

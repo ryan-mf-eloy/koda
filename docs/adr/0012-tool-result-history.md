@@ -14,7 +14,9 @@ The tools pipeline passes each finished result to the context store through the 
 Both writes use the call's existing transaction. This applies to live calls, resumed approvals and
 explicit replays. If writing the history copy fails while the transaction remains active, commit
 the call and retry the copy after commit. If that write rolls back the whole transaction after
-execution, persist just the terminal call, taint and event in a fresh transaction.
+execution, persist just the terminal call, taint and event in a fresh transaction. Retry the
+history copy separately after that commit so even a short result without a blob can be kept
+when the fault clears.
 
 History reads the saved text first. When it is missing, the assembler can await the tools module
 to read the redacted blob and apply its result budget and untrusted wrapper. The assembler tries
