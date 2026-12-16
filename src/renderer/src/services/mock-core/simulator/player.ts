@@ -38,7 +38,9 @@ export class RunPlayer {
     readonly runId: string,
     private readonly reply: SimReply,
   ) {
-    this.actions = compile(reply.script, reply.after);
+    this.actions =
+      deps.state.scripts?.actions(deps.state, log, deps.sessions.run(runId).run) ??
+      compile(reply.script, reply.after);
     this.title = deps.state.conversation(log.conversationId).title || 'chat';
     this.draft = new MessageDraft(deps.sessions, log, (type, payload) => this.event(type, payload));
   }
@@ -103,6 +105,22 @@ export class RunPlayer {
 
   private play(action: PlaybackAction): 'next' | 'wait' {
     switch (action.kind) {
+      case 'script':
+        this.actions.push(...action.play());
+        return 'next';
+      case 'failure':
+        this.closeStep(this.modelStep, 'failed');
+        this.draft.complete('failed');
+        this.runs.transition(this.log, this.deps.sessions.run(this.runId).run, 'failed', {
+          endedAt: this.deps.kernel.iso(),
+          error: new KodaError(action.code).toJSON(),
+        });
+        this.deps.state.putConversation({
+          ...this.deps.state.conversation(this.log.conversationId),
+          queueState: 'paused_after_failure',
+        });
+        this.live('idle', null, 0);
+        return 'wait';
       case 'think':
         this.draft.open(this.reply.agentId);
         return 'next';

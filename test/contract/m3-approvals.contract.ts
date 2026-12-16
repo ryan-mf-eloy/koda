@@ -112,12 +112,20 @@ for (const leg of LEGS) {
       ]);
     });
 
-    // Last: it leaves this backend's switch engaged.
     it('guardrails.engageKillSwitch: engaged at once, and guardrails.state follows', async () => {
       const engaged = await client().guardrails.engageKillSwitch({ idempotencyKey: KEY });
       expect(engaged.value.killSwitch.engaged).toBe(true);
       expect(engaged.changeSeq).toBeGreaterThan(0);
       expect((await client().guardrails.state({})).killSwitch.engaged).toBe(true);
+      if ((await client().vault.status({})).state !== 'unlocked') {
+        await expect(
+          client().guardrails.releaseKillSwitch({ confirm: true }),
+        ).rejects.toMatchObject({ code: 'vault.locked' });
+        await client().vault.setup({ method: 'passphrase', passphrase: 'test workspace only' });
+      }
+      expect(
+        (await client().guardrails.releaseKillSwitch({ confirm: true })).value.killSwitch.engaged,
+      ).toBe(false);
     });
   });
 }

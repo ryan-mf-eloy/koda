@@ -8,7 +8,7 @@ import { LEGS, type ContractBackend } from './transport';
  * rejected call and a stream cut after its first part write to `usage.today`. The real leg drives
  * the scripted player (R125); its connection is local, so money stays 0 there and the priced and
  * unpriced cases are covered by the Core's ledger tests (`usage/recorder.test.ts`,
- * `usage/today.test.ts`). The mock leg simulates runs itself and skips.
+ * `usage/today.test.ts`).
  */
 
 const form = (model: { providerId: string; modelId: string }): CreationForm => ({
@@ -47,10 +47,9 @@ for (const leg of LEGS) {
     it(
       'a completed call adds its tokens; a rejected one adds a request and no tokens; a cut stream is estimated',
       { timeout: 60_000 },
-      async (ctx) => {
-        if (leg.name !== 'real' || !ready().model) ctx.skip();
+      async () => {
         const model = ready().model;
-        if (!model) return;
+        if (!model) throw new Error('team backend requires a model');
         const agent = (
           await client().agents.create({
             form: form(model),

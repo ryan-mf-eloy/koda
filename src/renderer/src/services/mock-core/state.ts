@@ -10,6 +10,7 @@ import type { Backup, JobSnapshot } from '@koda/contracts/entities/storage';
 import type { User } from '@koda/contracts/entities/profile';
 import { fail, type MockKernel } from './kernel';
 import { modelStatusOf } from './providers-ops';
+import { MockScripts } from './simulator/scripted-model';
 import { MockTools } from './tool-calls';
 import { MockPolicy } from './policy';
 import { MockProviders } from './providers-state';
@@ -25,6 +26,8 @@ export class MockState {
   agents: Agent[];
   readonly conversations = new Map<string, Conversation>();
   readonly tools: MockTools;
+  readonly scripts = __KODA_TEST_HOOKS__ ? new MockScripts() : null;
+  crashed = false;
   readonly policy = new MockPolicy();
   readonly storageJobs = new Map<string, JobSnapshot>();
   readonly exports = new Map<string, string>();

@@ -218,6 +218,13 @@ export const MOCK_IMPLEMENTED = {
   'shellJobs.kill': '0.4',
   'shellJobs.list': '0.4',
   'shellJobs.output': '0.4',
+  ...(__KODA_TEST_HOOKS__
+    ? ({
+        'test.fakeModel.load': '0.4',
+        'test.fakeModel.calls': '0.4',
+        'test.crash': '0.4',
+      } as const)
+    : {}),
 } as const satisfies Partial<Record<ProcedurePath, string>>;
 
 export type MockPath = keyof typeof MOCK_IMPLEMENTED;

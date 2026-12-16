@@ -239,6 +239,11 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   Session projections live with their log, so a rebuild refreshes subscribers for the selected
   sessions. Markdown exports stay in the in-memory workspace and omit tool output, superseded
   messages and rewound branches.
+- **Test hooks.** The test build serves `test.fakeModel.load`, `test.fakeModel.calls` and
+  `test.crash`. Each loaded script belongs to one provider connection. The simulator consumes
+  matching turns as they start, records result names without user prompts, counts rejected calls
+  and estimates missing usage after a dropped stream. A simulated Core crash stops that instance.
+  Other builds omit all three hooks.
 - **Tools.** A snapshot of the native tools' public details supplies the browser catalogue.
   The contract suite compares every definition with the headless Core. Fixture tools appear in
   that catalogue only in test builds. Overrides affect the workspace and its scripted decisions.

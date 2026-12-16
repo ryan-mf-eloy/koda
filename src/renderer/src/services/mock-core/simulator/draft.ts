@@ -116,7 +116,7 @@ export class MessageDraft {
     this.setBlock(this.blocks.length, block, 'message.block_closed');
   }
 
-  complete(status: 'complete' | 'stopped'): void {
+  complete(status: 'complete' | 'stopped' | 'failed'): void {
     const message = this.message;
     if (!message) return;
     this.closeText();

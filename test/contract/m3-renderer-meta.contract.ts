@@ -255,6 +255,14 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     await checkTranscript(client);
     await checkTools(client);
     await checkPolicy(client);
+    const connectionId = 'prv_01JM0CK0000000000000000098';
+    expect(
+      (await client.test.fakeModel.load({ connectionId, script: '{"turns":[]}' })).value.turns,
+    ).toBe(0);
+    expect((await client.test.fakeModel.calls({ connectionId })).calls).toEqual([]);
+    expect(await code(client.test.crash({ process: 'renderer' }))).toBe('rpc.invalid_input');
+    expect((await client.test.crash({ process: 'core' })).value.ok).toBe(true);
+    expect(await code(client.system.ping({}))).toBe('core.unavailable');
     const called = new Set(calls.map((call) => call.path));
     for (const [path, since] of Object.entries(mock.MOCK_IMPLEMENTED)) {
       if (since !== '0.4') continue;

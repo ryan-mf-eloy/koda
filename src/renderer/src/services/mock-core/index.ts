@@ -12,6 +12,7 @@ import { agentCreateHandlers } from './handlers/agent-create';
 import { agentHistoryHandlers } from './handlers/agent-history';
 import { agentTemplateHandlers } from './handlers/agent-templates';
 import { agentHandlers } from './handlers/agents';
+import { fixtureHandlers } from './handlers/fixtures';
 import { storageHandlers } from './handlers/storage';
 import { appHandlers } from './handlers/app';
 import { conversationHandlers } from './handlers/conversations';
@@ -157,6 +158,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...liveHandlers,
     ...inboxHandlers,
     ...usageHandlers,
+    ...(__KODA_TEST_HOOKS__ ? fixtureHandlers : {}),
   };
   const client = createMockClient({
     handlers,

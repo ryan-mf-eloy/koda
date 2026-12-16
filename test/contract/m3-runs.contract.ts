@@ -5,14 +5,7 @@ import { CONTRACT_VERSION } from '@koda/contracts/version';
 import { RUN_FIXTURES } from '../fixtures/runs';
 import { LEGS, type ContractBackend } from './transport';
 
-/**
- * Package N (L06 §5 with L05 §5.2): a chat run end to end through the public procedures — send to
- * an agent on the fake provider's model, the run reaches `completed`, the agent's reply is listed
- * — and the `test.fakeModel.*` hooks, which a Core serves only when its host injects a fake model
- * (the headless test build does not, so they stay stubs there). Inputs and outputs go through the
- * validating client. The mock leg runs a case only once the mock Core implements every path it
- * calls (`MOCK_IMPLEMENTED`).
- */
+/** L06 §5 and L05 §5.2. Each run crosses the same validating public client as the UI. */
 
 const KEYS = {
   agent: '01JM0CK00000000000000000N1',
@@ -20,7 +13,7 @@ const KEYS = {
   toolAgent: '01JM0CK00000000000000000N3',
   toolSend: '01JM0CK00000000000000000N4',
 } as const;
-const UNKNOWN_CONNECTION = 'prv_01JM0CK0000000000000000099';
+const UNKNOWN_CONNECTION = 'prv_01JM0CK0000000000000000098';
 
 const form = (
   model: { providerId: string; modelId: string },
@@ -70,7 +63,6 @@ for (const leg of LEGS) {
       if (!backend) throw new Error(`the ${leg.name} backend did not start`);
       return backend;
     };
-    const inScope = (...paths: string[]) => paths.every((p) => ready().inScope(p));
     const client = (): KodaClient => ready().client;
 
     beforeAll(async () => {
@@ -81,12 +73,16 @@ for (const leg of LEGS) {
       backend = undefined;
     });
 
-    it('a message to an agent with a model is answered: the run completes and the reply is listed', async (ctx) => {
-      const paths = ['agents.create', 'conversations.create', 'sessions.send', 'runs.get'];
-      // The mock Core simulates runs itself (R-a); only a real Core drives one through the runner.
-      if (leg.name !== 'real' || !inScope(...paths, 'messages.list') || !ready().model) ctx.skip();
+    it('a message to an agent with a model is answered: the run completes and the reply is listed', async () => {
       const model = ready().model;
-      if (!model) return;
+      if (!model) throw new Error('team backend requires a model');
+      // The real leg exercises the original fake HTTP provider route before loading any script.
+      if (leg.name === 'mock') {
+        await client().test.fakeModel.load({
+          connectionId: model.providerId,
+          script: { turns: [{ stream: [{ text: 'ok' }], usage: { input: 1, output: 1 } }] },
+        });
+      }
       const agent = (
         await client().agents.create({ form: form(model), idempotencyKey: KEYS.agent })
       ).value;
@@ -108,13 +104,17 @@ for (const leg of LEGS) {
       const reply = page.items.find((m) => m.author.kind === 'agent');
       expect(reply).toBeDefined();
       expect(JSON.stringify(reply?.blocks)).toContain('ok');
+      const messageId = sent.value.messageId;
+      const reaction = await client().messages.react({ messageId, emoji: '+', on: true });
+      expect(reaction.value).toContainEqual({ emoji: '+', mine: true, count: 1 });
+      const around = await client().messages.around({ conversationId: dm.id, messageId });
+      expect(around.items.map((row) => row.id)).toContain(messageId);
+      expect((await client().messages.delete({ messageId })).value.ok).toBe(true);
     });
 
-    it('M3 exit gate: a scripted write that needs approval waits; allow-once runs it and the run completes', async (ctx) => {
-      // R125: the headless test Core answers the connection with its scripted player.
-      if (leg.name !== 'real' || !ready().model) ctx.skip();
+    it('M3 exit gate: a scripted write that needs approval waits; allow-once runs it and the run completes', async () => {
       const model = ready().model;
-      if (!model) return;
+      if (!model) throw new Error('team backend requires a model');
       const loaded = await client().test.fakeModel.load({
         connectionId: model.providerId,
         script: RUN_FIXTURES.writeNeedsApproval,
@@ -137,29 +137,75 @@ for (const leg of LEGS) {
       const runId = sent.value.runId;
       const state = async () => (await client().runs.get({ id: runId })).state;
       await expect.poll(state, { timeout: 15_000 }).toBe('waiting_approval');
+      expect((await client().runs.liveFacts({ agentId: agent.id })).length).toBeGreaterThan(0);
+      // L06 §5.3 rule 7. A paused head cannot absorb a steer, so promote changes the queue.
+      expect((await client().runs.pause({ runId })).value.state).toBe('paused');
+      const queue = async (text: string) =>
+        (
+          await client().sessions.send({
+            conversationId: dm.id,
+            text,
+            uploadIds: [],
+            delivery: 'queue',
+          })
+        ).value.runId;
+      const first = await queue('first');
+      const second = await queue('second');
+      expect((await client().runs.promote({ runId: second })).value.id).toBe(second);
+      for (const queued of [first, second]) {
+        expect((await client().runs.removeQueued({ runId: queued })).value.ok).toBe(true);
+      }
+      expect((await client().runs.resume({ runId })).value.state).toBe('waiting_approval');
       const pending = await client().approvals.list({ state: 'pending' });
       const approval = pending.items.find((a) => a.runId === runId);
       expect(approval?.kind).toBe('tool');
-      if (!approval) return;
+      if (!approval?.stepId || !approval.sessionId)
+        throw new Error('expected an approval tied to a tool step');
+      const { stepId, sessionId } = approval;
+      await client().tools.forSession({ sessionId });
+      expect(await client().toolCalls.get({ stepId })).toMatchObject({
+        stepId,
+        sessionId,
+        runId,
+        toolName: 'write_file',
+        approvalId: approval.id,
+      });
       await client().approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
       await expect.poll(state, { timeout: 15_000 }).toBe('completed');
       const page = await client().messages.list({ conversationId: dm.id });
       expect(JSON.stringify(page.items)).toContain('Done: notes.md is written.');
+      const output = await client().toolCalls.output({ stepId });
+      expect(output.totalBytes).toBeGreaterThan(0);
+      expect(new TextEncoder().encode(output.text).byteLength).toBe(output.totalBytes);
       const calls = await client().test.fakeModel.calls({ connectionId: model.providerId });
       expect(calls.calls).toHaveLength(2);
       expect(JSON.stringify(calls.calls[1])).toContain('write_file');
     });
 
-    it('test.fakeModel.*: without a host fake model the hooks are not served', async (ctx) => {
-      if (!inScope('test.fakeModel.load', 'test.fakeModel.calls')) ctx.skip();
+    it('advertises the hooks in test builds, rejects malformed scripts and absent processes', async () => {
       const hello = await client().system.hello({
         contractVersion: CONTRACT_VERSION,
         client: { kind: 'dev', version: '1' },
       });
-      if (hello.capabilities.includes('test.fakeModel.load@0.4')) ctx.skip();
-      expect(
-        await codeOf(client().test.fakeModel.calls({ connectionId: UNKNOWN_CONNECTION })),
-      ).toBe('rpc.not_found');
+      expect(hello.capabilities).toEqual(
+        expect.arrayContaining([
+          'test.fakeModel.load@0.4',
+          'test.fakeModel.calls@0.4',
+          'test.crash@0.4',
+        ]),
+      );
+      const connectionId = UNKNOWN_CONNECTION;
+      expect(await client().test.fakeModel.calls({ connectionId })).toEqual({ calls: [] });
+      for (const script of [
+        'oops',
+        { turns: [{ when: { system: '.*' } }] },
+        { turns: [{ stream: [{ text: 'ok', chunkSize: 0 }] }] },
+      ]) {
+        expect(await codeOf(client().test.fakeModel.load({ connectionId, script }))).toBe(
+          'rpc.invalid_input',
+        );
+      }
+      expect(await codeOf(client().test.crash({ process: 'driver' }))).toBe('rpc.invalid_input');
     });
   });
 }

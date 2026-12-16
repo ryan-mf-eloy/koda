@@ -178,6 +178,7 @@ for (const leg of LEGS) {
 
     it('unknown ids fail with their catalogued codes', async () => {
       expect(await codeOf(client().runs.get({ id: UNKNOWN_RUN }))).toBe('run.not_found');
+      expect(await codeOf(client().runs.pause({ runId: UNKNOWN_RUN }))).toBe('run.not_found');
       expect(await codeOf(client().messages.versions({ messageId: UNKNOWN_MESSAGE }))).toBe(
         'message.not_found',
       );
