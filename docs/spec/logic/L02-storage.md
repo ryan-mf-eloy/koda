@@ -946,7 +946,13 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   (core4#13): stored `source = 'import'`, `tainted = 1`, `pinned = 0`; recalling one before it is
   reviewed (`reviewed_at` set by the review or by `memory.reviewImported`) taints the session, and
   an entry that asked to be pinned is shown in the review with its full text and a Pin switch
-  (local-desktop). `storage.inspectImport` validates
+  (local-desktop). Only the issuing client may select distinct agent ids listed by inspection.
+  Add agents runs once, using an in-memory selection bound to that job. It checks the archive
+  again against the inspected manifest before reading a fresh, read-only copy. A referenced
+  digest must be present in that archive and match the streamed bytes even when the receiving
+  workspace already holds that digest. All selected reviews open together (R277).
+
+  `storage.inspectImport` validates
   first, for both modes,
   writing nothing:
   - entry names: relative, no `..`, no absolute or drive paths, no backslashes, NFC, ≤ 512 bytes;
@@ -964,6 +970,7 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
     pattern is excluded, since a crafted file can hold an object under any name, a reserved
     `sqlite_` one included. Every connection that opens an archive's database or `koda.db.next`
     sets `trusted_schema = OFF`.
+
 - `storage.import` then runs the replacement of §4.4 with the archive's database as the source;
   in the `sanitizing` step it runs **`import.sanitize`** in `koda.db.next` before the imported data
   ever boots (core#18), because an archive is untrusted input that could otherwise start code:

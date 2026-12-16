@@ -12,6 +12,7 @@ import { createBackups } from './backups';
 import { createDiskGuard, createDiskMonitor } from './disk';
 import { emitEvent } from './emit';
 import { createArchiveRegistry, type ImportDeps } from './imports';
+import { installAgentImport, type ImportAgents, type AgentImportTarget } from './import-agents';
 import { createJobs } from './jobs';
 import { createKeyedMutex } from './keyed-mutex';
 import { storageLayout } from './layout';
@@ -71,6 +72,7 @@ export interface StorageDeps extends AccountingPorts {
 
 export interface Storage {
   service: StorageService;
+  installAgentImport(target: AgentImportTarget): ImportAgents;
   accounting: AgentAccounting;
   jobs: Jobs;
   runner: JobRunner;
@@ -255,6 +257,8 @@ export function createStorage(deps: StorageDeps): Storage {
 
   return {
     service,
+    installAgentImport: (target) =>
+      installAgentImport({ registry, ids, disk, layout, schemas, jobs, runner }, target),
     accounting,
     jobs,
     runner,
