@@ -31,7 +31,7 @@ function setup() {
 
 it('L11 AC 7: pin budgets are per scope, prioritize recent text, and disabling memory removes all tools and sections', async () => {
   const h = setup();
-  h.d.estimateTokens = (text)=>text.startsWith('- [')?800:1;
+  h.d.estimateTokens = (text) => (text.startsWith('- [') ? 800 : 1);
   for (let i = 0; i < 4; i++) {
     await h.create('own' + i, true);
     await h.create('global' + i, true, true);
@@ -55,7 +55,7 @@ it('L11 AC 8: limits recall to five and 1000 tokens and flushes usage once at ru
   expect((await h.context()).recall).toHaveLength(2);
   expect(h.t.db.conn.prepare('SELECT sum(use_count) FROM memories').pluck().get()).toBe(0);
   h.reader.finishRun(h.run.runId);
-  expect(h.t.db.conn.prepare('SELECT sum(use_count) FROM memories').pluck().get()).toBe(5);
+  expect(h.t.db.conn.prepare('SELECT sum(use_count) FROM memories').pluck().get()).toBe(7);
 });
 
 it('L11 AC 10: tools search across owner and workspace but never another agent', async () => {
@@ -64,6 +64,7 @@ it('L11 AC 10: tools search across owner and workspace but never another agent',
   await h.create('global', false, true);
   await h.create('theirs', false, false, seedToolRun(h.t).agentId);
   const rows = await h.reader.search({ query: 'pessoal' }, h.input);
+  expect(rows.items[0]).toMatchObject({ updatedAt: expect.any(String) });
   expect(rows.items.map((r) => r.title)).toEqual(['global', 'mine']);
 });
 it('L11 AC 25: an external sender sees no private strings in a captured turn while the owner sees all three', async () => {
@@ -113,4 +114,12 @@ it('L11 AC 32, L09 AC 63: wraps unreviewed taint, neutralizes delimiter injectio
   await h.lib.update({ id, patch: { reviewed: true } }, caller);
   expect((await h.context()).recall[0]?.content).toBe(note.content);
   expect(h.d.taint.raise).toHaveBeenCalledTimes(1);
+});
+it('L11 AC 26: external recall excludes even a pinned, reviewed tainted entry', async () => {
+  const h = setup();
+  await h.create('tainted', true);
+  h.t.db.conn.exec(
+    "UPDATE memories SET tainted=1,reviewed_at=0;UPDATE runs SET instruction_source='external';UPDATE agents SET external_memory='pinned-and-recall'",
+  );
+  expect(await h.context()).toMatchObject({ pins: [], recall: [] });
 });

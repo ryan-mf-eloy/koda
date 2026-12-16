@@ -59,7 +59,18 @@ export function proposalFixture(
     }),
   });
   end.push(async () => approvals.stop());
-  d.approvals = approvals;
+  d.approvals = {
+    raise: approvals.raise,
+    supersedeProposal(tx, id) {
+      const changed = tx.conn
+        .prepare(
+          "UPDATE approvals SET state='cancelled',resolution_reason='superseded' WHERE id=? AND state='pending'",
+        )
+        .run(id).changes;
+      if (changed) resolveApproval(d, tx, id);
+      return !!changed;
+    },
+  };
   const writes = agentWrites(d),
     library = createLibrary(d);
   const messageId = t.ids.next('msg');

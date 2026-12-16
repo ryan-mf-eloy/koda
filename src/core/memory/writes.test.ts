@@ -185,3 +185,92 @@ it('L11 AC 34: approved tainted near duplicates remain separate', async () => {
   expect(await h.get(second.memory_id)).toMatchObject({ status: 'active', tainted: true });
   expect(h.d.embeddings.retrieve).not.toHaveBeenCalled();
 });
+it('L11 AC 4: an unattended expiry rejects the pending card and never activates on replay', async () => {
+  const h = setup();
+  h.t.db.conn.exec('UPDATE runs SET unattended=1');
+  h.approvals.start();
+  const r = await h.remember({ pin: true });
+  h.t.clock.advance(day);
+  expect(h.last().state).toBe('expired');
+  expect(
+    h.t.db.conn.prepare('SELECT status FROM memories WHERE id=?').pluck().get(r.memory_id),
+  ).toBe('rejected');
+  expect(h.appendBlock).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({ status: 'rejected' }),
+  );
+});
+it('L11 AC 4: disabling memory during approval rejects the pending write permanently', async () => {
+  const h = setup();
+  const r = await h.remember({ pin: true });
+  h.t.db.conn.exec('UPDATE agents SET memory_enabled=0');
+  await h.answer();
+  expect(
+    h.t.db.conn.prepare('SELECT status FROM memories WHERE id=?').pluck().get(r.memory_id),
+  ).toBe('rejected');
+});
+it('L11 AC 4: editing a proposal replaces its approval and refuses the stale answer', async () => {
+  const h = setup();
+  const r = await h.remember({ pin: true });
+  const stale = h.last().id;
+  await h.library.update({ id: r.memory_id, patch: { title: 'edited' } }, caller);
+  expect(h.last().id).not.toBe(stale);
+  expect(h.appendBlock).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({
+      status: 'pending',
+      approvalId: h.last().id,
+      replacesApprovalId: stale,
+    }),
+  );
+  expect(h.last().details.rows).toContainEqual({
+    labelKey: 'approval.memory.title',
+    value: 'edited',
+  });
+  await expect(
+    h.approvals.answer({ approvalId: stale, answer: 'allow-once' }, caller.principal),
+  ).rejects.toBeDefined();
+  expect((await h.get(r.memory_id)).status).toBe('pending');
+  await h.answer();
+  expect(await h.get(r.memory_id)).toMatchObject({
+    title: 'edited',
+    status: 'active',
+    pinned: true,
+  });
+});
+it('L11 AC 6: a delayed match cannot overwrite a concurrent write to its candidate', async () => {
+  const h = setup();
+  const original = await h.remember();
+  const seq = Number(h.t.db.conn.prepare('SELECT seq FROM memories').pluck().get());
+  const hits = [{ seq, vectorRank: 1, lexicalRank: null, cosine: 0.96, score: 1 / 61 }];
+  h.d.embeddings.retrieve = vi
+    .fn(async () => hits)
+    .mockImplementationOnce(async () => {
+      expect((await h.remember({ title: 'newer' })).status).toBe('updated');
+      return hits;
+    });
+  expect((await h.remember({ title: 'delayed' })).status).toBe('saved');
+  expect((await h.get(original.memory_id)).title).toBe('newer');
+});
+it('L11 AC 15: rejects an exhausted daily budget before sending a query to an embedding provider', async () => {
+  const h = setup();
+  const key = 'memory.day.' + h.run.agentId + '.' + h.d.dayOf(h.d.clock.now());
+  h.t.db.write((tx) => h.d.meta.set(tx, key, 200));
+  const retrieve = vi.spyOn(h.d.embeddings, 'retrieve');
+  await expect(h.remember()).rejects.toMatchObject({ code: 'memory.limit_reached' });
+  expect(retrieve).not.toHaveBeenCalled();
+});
+it('L11 AC 12: forgotten cards keep their original message and cannot resolve to a later copy', async () => {
+  const h = setup();
+  const first = await h.remember();
+  const card = h.appendBlock.mock.calls[0]?.[1];
+  await h.writes.forget({ memory_id: first.memory_id }, h.context());
+  expect(h.appendBlock).toHaveBeenCalledTimes(1);
+  expect(card).toMatchObject({
+    memoryId: first.memory_id,
+    messageId: h.messageId,
+    status: 'saved',
+  });
+  expect((await h.remember()).memory_id).not.toBe(first.memory_id);
+  expect(() => h.library.get({ id: first.memory_id }, caller)).toThrow('memory.not_found');
+});

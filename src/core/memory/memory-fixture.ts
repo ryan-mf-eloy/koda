@@ -15,13 +15,14 @@ export function memoryFixture(
   const appendBlock = vi.fn();
   const d: MemoryDeps = {
     ...h.deps,
+    logger: { warn: vi.fn() },
     embeddings: h.e,
     random: seededRandom(41),
     dayOf: (at) => new Date(at).toISOString().slice(0, 10),
     taint: { state: () => 'clean', raise: vi.fn() },
     redactor: { containsSecret: () => false },
     appendBlock,
-    approvals: { raise: vi.fn() },
+    approvals: { raise: vi.fn(), supersedeProposal: vi.fn() },
     policy: { resolveRole: () => null },
     net: { oneShot: vi.fn() },
     permit: async () => true,

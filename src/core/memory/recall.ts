@@ -35,7 +35,13 @@ function visibility(d: MemoryDeps, agentId: string, ctx?: Read): Visibility {
       ? 'pinned'
       : 'private';
 }
-function truncate(d: MemoryDeps, text: string) {
+export function entryTokens(
+  d: Pick<MemoryDeps, 'estimateTokens'>,
+  entry: Pick<MemoryEntry, 'title' | 'content' | 'kind'>,
+) {
+  return d.estimateTokens(`- [${entry.kind}] ${entry.title}: ${entry.content}`);
+}
+export function truncate(d: Pick<MemoryDeps, 'estimateTokens'>, text: string) {
   let lo = 0,
     hi = Math.min(text.length, 100000);
   while (lo < hi) {
@@ -46,7 +52,7 @@ function truncate(d: MemoryDeps, text: string) {
   return text.slice(0, lo);
 }
 export function memoryReader(d: MemoryDeps) {
-  const used = new Map<string, Set<number>>();
+  const used = new Map<string, Map<number, number>>();
   function consume(rows: Row[], ctx: Read | undefined, cap: number, dropped: Budget) {
     const accepted: MemoryEntry[] = [];
     const ids: number[] = [];
@@ -62,7 +68,7 @@ export function memoryReader(d: MemoryDeps) {
         });
         entry.title = row.id;
       }
-      const tokens = d.estimateTokens(`- [${entry.kind}] ${entry.title}: ${entry.content}`);
+      const tokens = entryTokens(d, entry);
       if (tokens > cap) {
         dropped.count++;
         dropped.tokens += tokens;
@@ -76,8 +82,8 @@ export function memoryReader(d: MemoryDeps) {
     if (ctx && ids.length) {
       const run = runFacts(d, ctx.runId);
       if (taints) d.db.write((tx) => d.taint.raise(run.sessionId, 'tainted', 'memory', tx));
-      const seen = used.get(ctx.runId) ?? new Set<number>();
-      ids.forEach((id) => seen.add(id));
+      const seen = used.get(ctx.runId) ?? new Map<number, number>();
+      ids.forEach((id) => seen.set(id, (seen.get(id) ?? 0) + 1));
       used.set(ctx.runId, seen);
     }
     return accepted;
@@ -92,7 +98,14 @@ export function memoryReader(d: MemoryDeps) {
           `SELECT * FROM memories WHERE agent_id IS ? AND pinned=1 AND status='active' ORDER BY updated_at DESC,seq DESC`,
         )
         .all(owner) as Row[];
-      result.push(...consume(rows, ctx, owner ? 2000 : 1000, dropped));
+      result.push(
+        ...consume(
+          level === 'private' ? rows.filter((row) => !row.tainted) : rows,
+          ctx,
+          owner ? 2000 : 1000,
+          dropped,
+        ),
+      );
     }
     return result;
   }
@@ -171,7 +184,7 @@ export function memoryReader(d: MemoryDeps) {
         content,
         kind,
         scope,
-        updated_at: updatedAt,
+        updatedAt,
       })),
     };
   }
@@ -201,9 +214,9 @@ export function memoryReader(d: MemoryDeps) {
       d.db.write((tx) =>
         tx.conn
           .prepare(
-            'UPDATE memories SET use_count=use_count+1,last_used_at=? WHERE seq IN (SELECT value FROM json_each(?))',
+            'UPDATE memories SET use_count=use_count+delta,last_used_at=? FROM (SELECT CAST(key AS INTEGER) entry_seq,value delta FROM json_each(?)) WHERE seq=entry_seq',
           )
-          .run(d.clock.now(), JSON.stringify([...ids])),
+          .run(d.clock.now(), JSON.stringify(Object.fromEntries(ids))),
       );
       used.delete(runId);
     },

@@ -1,10 +1,11 @@
+import { refreshProposal } from './proposals';
 import type { ContextService, ContextCaller } from '@koda/contracts/rpc/context-service';
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../kernel';
 import type { WriteTx } from '../db';
 import type { ImportNote, ImportReview, MemoryDeps, Text } from './ports';
-import { capacity, clearAgent, counts, erase, insert, replaceText, updated } from './mutations';
-import { agent, list, requireRow, revisions, textOf, view, type Row } from './rows';
+import { settle, clearAgent, counts, erase, insert, replaceText, updated } from './mutations';
+import { agent, detail, list, requireRow, revisions, textOf, view, type Row } from './rows';
 
 type Library = Pick<
   ContextService<'memory'>,
@@ -73,22 +74,6 @@ export function importNotes(
   }
   return { ids, dropped };
 }
-export function settle(
-  d: MemoryDeps,
-  tx: WriteTx,
-  row: Row,
-  allow: boolean,
-  pin: boolean,
-  by: Principal,
-) {
-  if (row.status !== 'pending') throw new KodaError('memory.not_found');
-  if (allow) capacity(tx.conn, row.agent_id, pin);
-  const now = d.clock.now();
-  tx.conn
-    .prepare(`UPDATE memories SET status=?,pinned=?,reviewed_at=?,updated_at=? WHERE id=?`)
-    .run(allow ? 'active' : 'rejected', Number(allow && pin), allow ? now : null, now, row.id);
-  return updated(d, tx, { ...row, status: allow ? 'active' : 'rejected' }, by, allow);
-}
 function edit(
   d: MemoryDeps,
   tx: WriteTx,
@@ -120,6 +105,8 @@ function edit(
   if (patch.reviewed && r.status === 'active')
     tx.conn.prepare('UPDATE memories SET reviewed_at=? WHERE id=?').run(d.clock.now(), r.id);
   tx.conn.prepare('UPDATE memories SET updated_at=? WHERE id=?').run(d.clock.now(), r.id);
+  if (changed && r.status === 'pending' && r.approval_id)
+    refreshProposal(d, tx, requireRow(tx.conn, r.id), r.approval_id);
   const row = requireRow(tx.conn, r.id);
   return {
     value: view(row),
@@ -129,9 +116,9 @@ function edit(
 export function createLibrary(d: MemoryDeps): Library {
   const { db } = d;
   return {
-    list: (input) => list(db.conn, input),
+    list: (input) => list(db.conn, input, d.clock.now()),
     get({ id }) {
-      const entry = view(requireRow(db.conn, id));
+      const entry = detail(requireRow(db.conn, id), d.clock.now());
       return { ...entry, provenance: entry.provenance ?? {}, revisions: revisions(d, id) };
     },
     counts({ agentId }) {

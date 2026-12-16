@@ -141,3 +141,19 @@ it('invalidates the scoped memory subscription for every write and clear', async
     ['memory', 'agent:' + h.run.agentId, 'invalidate'],
   ]);
 });
+it('L11 §5.7: unused entries older than 180 days are marked stale, never automatically removed', async () => {
+  const h = setup();
+  const id = MemoryIdSchema.parse((await h.create('retained')).value.id);
+  h.t.clock.advance(181 * 86400000);
+  expect(await h.service.get({ id }, caller)).toMatchObject({ stale: true });
+  expect(
+    (
+      await h.service.list(
+        { scope: 'agent', agentId: h.run.agentId, status: 'active', limit: 50 },
+        caller,
+      )
+    ).items[0],
+  ).toMatchObject({ id, stale: true });
+  h.t.db.conn.exec('UPDATE memories SET use_count=1');
+  expect(await h.service.get({ id }, caller)).toMatchObject({ stale: false });
+});

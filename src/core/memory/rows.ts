@@ -24,6 +24,7 @@ export interface Row extends Text {
   pinned: number;
   updated_at: number;
   created_at: number;
+  use_count: number;
   content_hash: string;
   reviewed_at: number | null;
   author_agent_id: string | null;
@@ -52,7 +53,7 @@ export function agent(conn: Connection, id: string) {
 export function textOf({ kind, title, content }: Text) {
   return { kind, title, content };
 }
-export function validate(d: MemoryDeps, text: Text, workspace: boolean) {
+export function validate(d: Pick<MemoryDeps, 'redactor'>, text: Text, workspace: boolean) {
   if (
     !MemoryTextSchema.safeParse(textOf(text)).success ||
     !text.title.trim() ||
@@ -139,7 +140,13 @@ export function revisions(d: MemoryDeps, id: string) {
   );
 }
 type List = Parameters<ContextService<'memory'>['list']>[0];
-export function list(conn: Connection, input: List) {
+export function detail(r: Row, now: number) {
+  return {
+    ...view(r),
+    stale: r.status === 'active' && r.use_count === 0 && r.created_at < now - 180 * day,
+  };
+}
+export function list(conn: Connection, input: List, now: number) {
   const { agentId, scope, status, kind, limit, cursor } = input;
   if (agentId) agent(conn, agentId);
   const search = input.query?.trim() ? ftsExpression(input.query) : undefined;
@@ -177,7 +184,7 @@ export function list(conn: Connection, input: List) {
     )
     .all(...args, limit + 1, start) as Row[];
   return {
-    items: rows.slice(0, limit).map(view),
+    items: rows.slice(0, limit).map((r) => detail(r, now)),
     nextCursor: rows.length > limit ? String(start + limit) : null,
   };
 }

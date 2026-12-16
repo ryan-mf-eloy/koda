@@ -9,7 +9,7 @@ import { KodaError } from '../kernel';
 import { WriteCall, charge, runFacts, type Call, type Facts } from './run';
 import type { MemoryDeps, Text } from './ports';
 import { erase, insert, replaceText, updated } from './mutations';
-import { duplicate, requireRow, validate, type Row } from './rows';
+import { duplicate, lookup, requireRow, validate, type Row } from './rows';
 import { digest } from './inference';
 import { propose } from './proposals';
 
@@ -48,7 +48,11 @@ function check(d: MemoryDeps, call: Call) {
 }
 function receipt(d: MemoryDeps, call: Call, input: unknown) {
   const key = 'memory.receipt.' + digest([call.runId, call.callId]);
-  const hash = digest([JSON.stringify(input), call.messageId]);
+  const hash = digest([
+    JSON.stringify(input),
+    call.messageId,
+    JSON.stringify(call.recorded ?? null),
+  ]);
   function prior() {
     const raw = d.meta.get(key);
     if (raw === undefined) return;
@@ -77,6 +81,7 @@ function receipt(d: MemoryDeps, call: Call, input: unknown) {
   return { prior, commit };
 }
 async function nearest(d: MemoryDeps, run: Facts, text: Text, call: Call) {
+  const head = d.feed.head();
   const hits = await d.embeddings.retrieve({
     agentId: run.agentId,
     corpus: 'memory',
@@ -88,6 +93,17 @@ async function nearest(d: MemoryDeps, run: Facts, text: Text, call: Call) {
   });
   const match = hits.find((h) => h.vectorRank === 1 && (h.cosine ?? 0) >= 0.92);
   if (!match) return;
+  // A worker result may refer to text that changed during inference.
+  const feed = d.feed.read(head);
+  if (
+    feed.type === 'resync' ||
+    feed.cursor < d.feed.head() ||
+    feed.items.some(
+      (item) =>
+        item.topic === 'memory' && (!item.entityId || item.entityId === 'agent:' + run.agentId),
+    )
+  )
+    return;
   return d.db.conn.prepare('SELECT * FROM memories WHERE seq=?').get(match.seq) as Row | undefined;
 }
 function save(
@@ -120,7 +136,15 @@ function save(
     conversationId: run.conversationId,
     messageId: call.messageId,
   };
-  if (!pending && near && canUpdate(near, run, n)) {
+  const current = near ? lookup(tx.conn, near.id) : null;
+  if (
+    !pending &&
+    near &&
+    current &&
+    current.content_hash === near.content_hash &&
+    current.updated_at === near.updated_at &&
+    canUpdate(current, run, n)
+  ) {
     replaceText(d, tx, near, n, 'agent', call.runId);
     tx.conn
       .prepare(
@@ -167,6 +191,7 @@ export function agentWrites(d: MemoryDeps) {
       const result = ticket.prior();
       if (result) return result;
       const run = check(d, call);
+      charge(d, null, run);
       const lookup =
         n.scope === 'agent' && !n.pin && !ask(run) && !duplicate(d, run.agentId, n, true);
       const near = lookup ? await nearest(d, run, n, call) : undefined;

@@ -36,7 +36,7 @@ export function bytes(text: Text) {
 export function account(d: MemoryDeps, tx: WriteTx, owner: string | null, n: number) {
   if (owner && n) d.quota.applyDelta(tx, owner, { memory: n });
 }
-function invalidate(d: MemoryDeps, tx: WriteTx, owner: string | null) {
+export function invalidate(d: MemoryDeps, tx: WriteTx, owner: string | null) {
   const topic = toStoredTopic(scopedTopic('memory', owner ? 'agent:' + owner : 'workspace'));
   return d.feed.append(tx, [{ ...topic, op: 'invalidate' }]);
 }
@@ -181,6 +181,7 @@ export function erase(
   for (const r of rows) {
     const old = read.all(r.id) as Text[];
     if (!del.run(r.id).changes) continue;
+    if (r.status === 'pending' && r.approval_id) d.approvals.supersedeProposal(tx, r.approval_id);
     account(d, tx, r.agent_id, -old.reduce((sum, x) => sum + bytes(x), bytes(r)));
     owners.add(r.agent_id);
   }
@@ -204,4 +205,20 @@ export function clearAgent(d: MemoryDeps, tx: WriteTx, agentId: string, by: Prin
     value: { deleted: rows.length },
     changeSeq: rows.length ? seq : invalidate(d, tx, agentId),
   };
+}
+export function settle(
+  d: MemoryDeps,
+  tx: WriteTx,
+  row: Row,
+  allow: boolean,
+  pin: boolean,
+  by: Principal,
+) {
+  if (row.status !== 'pending') throw new KodaError('memory.not_found');
+  if (allow) capacity(tx.conn, row.agent_id, pin);
+  const now = d.clock.now();
+  tx.conn
+    .prepare(`UPDATE memories SET status=?,pinned=?,reviewed_at=?,updated_at=? WHERE id=?`)
+    .run(allow ? 'active' : 'rejected', Number(allow && pin), allow ? now : null, now, row.id);
+  return updated(d, tx, { ...row, status: allow ? 'active' : 'rejected' }, by, allow);
 }

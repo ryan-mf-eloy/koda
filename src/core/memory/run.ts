@@ -57,7 +57,7 @@ export function runFacts(d: MemoryDeps, runId: string, recorded?: z.output<typeo
 }
 export type Facts = ReturnType<typeof runFacts>;
 
-export function charge(d: MemoryDeps, tx: WriteTx, run: Facts, settling = false) {
+export function charge(d: MemoryDeps, tx: WriteTx | null, run: Facts, settling = false) {
   const date = d.dayOf(d.clock.now());
   for (const [key, cap] of [
     ['memory.run.' + run.runId, 20],
@@ -66,6 +66,6 @@ export function charge(d: MemoryDeps, tx: WriteTx, run: Facts, settling = false)
     const count = d.meta.get(key) ?? 0;
     if (typeof count !== 'number' || count < 0 || count + (settling ? 0 : 1) > cap)
       throw new KodaError('memory.limit_reached');
-    if (!settling) d.meta.set(tx, key, count + 1);
+    if (!settling && tx) d.meta.set(tx, key, count + 1);
   }
 }

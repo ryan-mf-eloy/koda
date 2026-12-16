@@ -3,7 +3,7 @@ import { publishEvent } from '../db';
 import { KodaError, nextDayBoundary } from '../kernel';
 import { clusters, eligible } from './clusters';
 import { agent, duplicate, lookup, textOf, validate, type Row } from './rows';
-import { erase, prune, replaceText, revision, updated } from './mutations';
+import { erase, invalidate, prune, replaceText, revision, updated } from './mutations';
 import type { MemoryDeps, Text } from './ports';
 import { day } from './spaces';
 
@@ -96,7 +96,7 @@ function next(d: MemoryDeps) {
     minute: '2-digit',
     hourCycle: 'h23',
   });
-  const lo = format.format(start) < '03:40' ? start : nextDayBoundary(start, d.dayOf);
+  const lo = format.format(start) < '03:40' ? start : nextDayBoundary(start, (t) => d.dayOf(t));
   const date = lo === start ? today : d.dayOf(lo);
   return nextDayBoundary(lo, (t) =>
     d.dayOf(t) === date && format.format(t) < '03:40' ? 'early' : 'later',
@@ -138,7 +138,7 @@ export function consolidation(d: MemoryDeps) {
             removed += count;
           }
         } catch {
-          /* L11 §6 skips a failed cluster without overwriting its inputs. */
+          d.logger.warn('memory consolidation cluster skipped');
         }
       }
       stop.signal.throwIfAborted();
@@ -150,9 +150,7 @@ export function consolidation(d: MemoryDeps) {
         }
         return {
           value: { merged, removed },
-          changeSeq: d.feed.append(tx, [
-            { topic: 'memory', entityId: 'agent:' + agentId, op: 'invalidate' },
-          ]),
+          changeSeq: invalidate(d, tx, agentId),
         };
       });
     } finally {
@@ -180,7 +178,9 @@ export function consolidation(d: MemoryDeps) {
     cancel = d.clock.setTimer(next(d) - d.clock.now(), run);
   }
   function run() {
-    work = daily().finally(arm);
+    work = daily()
+      .catch(() => d.logger.warn('memory maintenance failed'))
+      .finally(arm);
   }
   return {
     now,

@@ -175,3 +175,18 @@ it('honors the daily threshold and discards model output after a concurrent edit
   h.jobs.sweep();
   expect(h.conn.prepare('SELECT count(*) FROM memory_revisions').pluck().get()).toBe(0);
 });
+it('L11 AC 11: cosine grouping with a real vector index caps each group at eight', async () => {
+  const h = setup();
+  await h.d.embeddings.start();
+  await h.d.embeddings.service.setEmbeddingModel(
+    { kind: 'provider', providerId: h.t.ids.next('prv'), model: 'fake' },
+    caller,
+  );
+  await h.d.embeddings.idle();
+  const notes = h.seed(50);
+  await h.d.embeddings.idle();
+  expect((await h.jobs.now(h.run.agentId)).value).toEqual({ merged: 7, removed: 43 });
+  expect(
+    h.conn.prepare('SELECT count(*) FROM memories WHERE id=?').pluck().get(notes[49]?.id),
+  ).toBe(1);
+});
