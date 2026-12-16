@@ -120,4 +120,6 @@ export interface ProcInfo {
   /** Whether any member of the process group (POSIX) or the pid (Windows) is alive. */
   groupAlive(pgid: number): boolean;
   pidAlive(pid: number): boolean;
+  /** Captured before a supervisor can exit. Re-check each identity after reparenting. */
+  detachedChildren?(pgid: number): () => readonly number[];
 }

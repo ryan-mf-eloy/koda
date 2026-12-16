@@ -146,6 +146,26 @@ describe.skipIf(!posix)('shell timeout with the real spawner (L08 AC 11)', () =>
     expect(result.output).toMatchObject({ timed_out: true, exit_code: null });
   });
 
+  it.skipIf(!linux)(
+    'L08 AC 11: a detached session holding the pipes cannot keep the executor busy after cancellation',
+    async () => {
+      const started = realClock.now();
+      try {
+        const result = await timedOut(
+          `setsid /bin/sh -c 'trap "" TERM; echo $$ > gc.pid; exec sleep 6' & wait`,
+          400,
+        );
+        expect(result.output).toMatchObject({ timed_out: true });
+        expect(realClock.now() - started).toBeLessThan(5_000);
+        expect(await goneWithin(grandchild(), 500)).toBe(true);
+      } finally {
+        const pid = grandchild();
+        if (pid > 1 && !isGone(pid)) process.kill(pid, 'SIGKILL');
+      }
+    },
+    10_000,
+  );
+
   it('L08 AC 11: a foreground command exceeding its timeout is killed with its whole group, grandchild included', async () => {
     const started = realClock.now();
     const result = await timedOut('sleep 30 & echo $! > gc.pid; wait', 400);
