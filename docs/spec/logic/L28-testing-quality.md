@@ -219,6 +219,13 @@ flag off and finds neither.
 
 ### 5.4 Contract tests: mock Core versus real Core
 
+A typed host refusal covers the headless boundary, but cannot demonstrate a successful
+file selection. The composed desktop suite drives `knowledge.addFolder`, `skills.export`,
+`skills.importStage` and `skills.importCommit` through the router, with native picker
+responses supplied by the test host. Verify a second window cannot consume a grant or
+review, a successful owner consumes it exactly once, and the selected content survives
+restart (R496, `m4-library.test.ts`).
+
 - One suite (`test/contract/*.contract.ts`) receives a `transport` factory and runs against
   (a) the in-memory mock Core used by the web build (L30 §5.2), wrapped in
   `test/contract/validating-client.ts`, which parses every input and output with the real Zod
