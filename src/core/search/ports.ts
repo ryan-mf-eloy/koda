@@ -33,6 +33,8 @@ export interface SearchDocument {
  */
 export interface SearchSource {
   kind: SearchDocKind;
+  /** Bump when the indexed representation changes without an edit to the source entities. */
+  readonly projectionVersion?: number;
   /**
    * The change-feed collection of the kind (`agents`, `conversations`; L01 §5.8), whose rows name
    * this kind's entities. `null` for a kind with no collection of its own (messages: the feed names

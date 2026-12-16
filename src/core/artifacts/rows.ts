@@ -141,6 +141,7 @@ export function database(deps: ArtifactDeps) {
   }
   const search: SearchSource = {
     kind: 'artifact',
+    projectionVersion: 2,
     topic: null,
     entityIds: () =>
       conn.prepare("select id from artifacts where state='present'").pluck().all() as string[],
@@ -156,7 +157,9 @@ export function database(deps: ArtifactDeps) {
       if (!row || row.state !== 'present') return null;
       return {
         title: row.title,
-        body: row.summary + '\n' + row.search_text,
+        body: row.search_text.startsWith(row.summary)
+          ? row.search_text
+          : row.summary + '\n' + row.search_text,
         keywords: row.extension + ' ' + deps.agents.name(row.agent_id),
         parentId: row.agent_id,
         hidden: false,

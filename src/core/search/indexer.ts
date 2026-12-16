@@ -10,7 +10,7 @@ import type { SearchSource } from './ports';
  * (a delete row finds `null` and removes it), and so does every entity a source names as its
  * `dependents` of that row, in a write right after the command's commit. The
  * position is `kernel_meta` `search.cursor`; a cursor the feed no longer holds, or a change in the
- * registered kinds (`search.kinds`), rebuilds the index from the sources.
+ * registered kinds or projections (`search.kinds`), rebuilds the index from the sources.
  */
 
 const ARTIFACT_CURSOR = 'search.artifactCursor';
@@ -41,7 +41,9 @@ export function createIndexer(deps: IndexerDeps): Indexer {
   const kindsKey = () =>
     deps
       .sources()
-      .map((source) => source.kind)
+      .map(({ kind, projectionVersion }) =>
+        projectionVersion === undefined ? kind : `${kind}@${projectionVersion}`,
+      )
       .sort()
       .join(',');
 

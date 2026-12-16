@@ -182,8 +182,10 @@ The Artifacts "New" menu asks the agent to start a file: the renderer composes t
 user's language and calls `sessions.send` on the agent's DM (L06); no artifact command is involved.
 
 **Search source** (L25 §2.1): `SearchSource.document('artifact', artifactId)` returns `{ title,
-body: summary + extracted text (first 32 KB), keywords: extension and agent name, parentId: agentId,
-hidden: false, updatedAt }`, or `null` when the artifact is not `present`.
+body, keywords: extension and agent name, parentId: agentId, hidden: false, updatedAt }`,
+or `null` when the artifact is not `present`. The body contains the first 32 KB of extracted
+text. Prepend a distinct summary on its own line. Omit a summary that is already a prefix
+of the text, including the automatic summary, so each occurrence appears once in the snippet.
 
 ### 3.4 Tool semantics (schemas in L08)
 
