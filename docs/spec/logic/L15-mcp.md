@@ -385,6 +385,13 @@ the call returns `mcp.elicitation_expired`. While an elicitation, a sign-in (`ne
 state `waiting_input` (L06; R5), not held. It never auto-answers, attended or unattended; expiry
 answers the server with `cancel` and the tool call returns `mcp.elicitation_expired`.
 
+Bind reverse requests to the exact live peer and operation. Modern in-request
+challenges use the active asynchronous request context. A legacy reverse request
+may have no trustworthy correlation. Only one outstanding operation can then receive
+a question. An ambiguous request is cancelled and never reaches a session.
+A success response cannot override the local refusal. Expire a whole paginated
+tool listing after 15 seconds, including callbacks and page changes (R746).
+
 ## 5. Rules and limits
 
 ### 5.1 stdio launch: no shell, pinned code

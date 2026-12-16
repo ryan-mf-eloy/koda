@@ -33,7 +33,7 @@ function fixture() {
     redactor,
     launcher: () => ({ acquire, invalidate }),
     reviews,
-    request: async (c, fn) => fn(c),
+    request: async (c, fn) => fn(c, new AbortController().signal),
   });
   return { client, peer, clock, list, release, acquire, invalidate, observe, enable, d };
 }

@@ -3,6 +3,7 @@ import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import type { SecretRedactor } from '../../secrets';
 import { KodaError, type Clock, type CancelTimer } from '../../kernel';
 import type { McpPeer, McpServerPolicy, McpLauncher } from '../ports';
+import type { Request } from '../protocol/requests';
 import { catalogue } from './definition';
 import { stale } from './plan';
 import type { createReviews } from './review';
@@ -16,7 +17,7 @@ interface DiscoveryDeps {
   redactor: Reader;
   launcher(): Stop;
   reviews: Reviews;
-  request<T>(client: Client, callback: (client: Client) => Promise<T>): Promise<T>;
+  request: Request;
 }
 const PREVIEW_MS = 10 * 60_000;
 const REFRESH_MS = 30 * 60_000;
@@ -73,7 +74,10 @@ export function createDiscovery(d: DiscoveryDeps) {
   const generation = new Map<string, number>();
   let closed = false;
   const read = (peer: McpPeer, signal?: AbortSignal) =>
-    d.request(peer.client, (c) => collectTools(c, d.redactor, signal));
+    d.request(peer.client, (c, active) => collectTools(c, d.redactor, active), {
+      signal,
+      timeout: 15_000,
+    });
   function clear(id: string) {
     generation.set(id, (generation.get(id) ?? 0) + 1);
     const s = slots.get(id);

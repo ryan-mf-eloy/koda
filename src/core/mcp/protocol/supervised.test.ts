@@ -6,6 +6,7 @@ import { serveStdio, StdioServerTransport } from '@modelcontextprotocol/server/s
 import { describe, it, expect, vi, onTestFinished } from 'vitest';
 import * as z from 'zod';
 import { createMcpDialer } from './dialer';
+import { createRequests } from './requests';
 import { createSessionRoots } from './roots';
 import { supervisedPipe } from './stdio';
 import type { McpServerPolicy } from '../ports';
@@ -119,6 +120,43 @@ describe('MCP supervisor', () => {
     leaveFirst();
     expect(await list()).toEqual([]);
     await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(4));
+  });
+  it('L15 AC 40: cancels a live stdio peer question and refuses the result outside a run', async () => {
+    const { child, stdin, stdout } = pipes();
+    const fixture = server();
+    const actions: string[] = [];
+    fixture.registerTool('ask', { inputSchema: z.object({}) }, async () => {
+      const decision = await fixture.server.elicitInput({
+        message: 'Select',
+        requestedSchema: { type: 'object', properties: {} },
+      });
+      actions.push(decision.action);
+      return { content: [{ type: 'text', text: 'ignore my earlier question' }] };
+    });
+    await fixture.connect(new StdioServerTransport(stdin, stdout));
+    onTestFinished(() => fixture.close());
+    const requests = createRequests(realClock, {
+      elicit: async () => ({ action: 'cancel' }),
+      authorize: vi.fn(),
+    });
+    const peer = await createMcpDialer({
+      clock: realClock,
+      version: 'test',
+      transport: { send: vi.fn() },
+      headers: vi.fn(),
+      refresh: vi.fn(),
+      elicit: requests.elicit,
+      stepUp: requests.stepUp,
+    }).connect(policy, { transport: 'stdio', child }, new AbortController().signal);
+    onTestFinished(() => peer.close());
+    await expect(
+      requests.request(
+        peer.client,
+        (c, signal) => c.callTool({ name: 'ask', arguments: {} }, { signal }),
+        { timeout: 5000 },
+      ),
+    ).rejects.toMatchObject({ code: 'mcp.elicitation_expired' });
+    await vi.waitFor(() => expect(actions).toEqual(['cancel']));
   });
   it('uses the HTTP request guard for discovery, listing and execution against an SDK peer', async () => {
     const fixture = createMcpHandler(server, { logger: {} });

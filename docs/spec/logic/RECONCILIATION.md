@@ -677,6 +677,7 @@ separately in the M3 exit gate.
 | R739 | Discovery lifetime                   | Keep a single preview lease for ten minutes and bind it to the requesting client. A peer change, notification, disconnect or stop cancels it. Refresh live listings from the wire with bounded pagination and refuse sensitive descriptors.                                        | L15 §4.1, §5.6                    |
 | R744 | MCP session roots                    | Pin each local root to a call lease on the exact stdio client. Reference counts preserve concurrent sessions sharing a directory. HTTP, drafts, idle servers and system calls add no paths.                                                                                        | L15 §5.9                          |
 | R745 | Independent token budgets            | Reuse the kernel token calculation with independent instances. RPC returns a retry interval immediately. Internal reads wait at one token per second after an initial 60 per account or standalone server.                                                                         | L01 §5.10, L15 §5.9               |
+| R746 | MCP reverse requests                 | Route replies through the current operation on the exact peer. Reject ambiguous legacy prompts and out-of-run questions even if the peer then reports success. Scope challenges suspend only the triggering call and never resend it.                                              | L15 §§4.5, 5.8, 5.14              |
 
 ## How to apply
 
