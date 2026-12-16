@@ -91,6 +91,22 @@ export function createCoveredReader(deps: {
       : (entry.sanitize(narrowed).row ?? narrowed);
   }
 
+  /** A matcher, status or scope change can hide a restriction from the owner's SQL filter. */
+  function stillApplies(
+    entry: CoveredEntry,
+    key: string,
+    found: (Row & { __mac: string }) | undefined,
+    prior: Row | undefined,
+  ) {
+    if (!found) return false;
+    if (!prior) return true;
+    if (entry.scopeOf && entry.scopeOf(found) !== entry.scopeOf(prior)) return false;
+    return (
+      entry.kind !== 'grant' ||
+      deps.trusted.verify(entry.table, key, canonicalRow(entry, found), found.__mac, deps.keyFor)
+    );
+  }
+
   return {
     effective(table, row) {
       const entry = deps.registry.get(table);
@@ -141,18 +157,7 @@ export function createCoveredReader(deps: {
         const known = deps.trusted.known(table, key);
         const row: Row = { ...known, [keyColumn]: key };
         const restrictive = known && (entry.restoresDeleted?.(row) ?? entry.kind === 'default');
-        const found = present.get(key);
-        // An ask can disappear from the SQL result by changes to scope, status or matcher.
-        const moved =
-          found && restrictive && entry.scopeOf && entry.scopeOf(found) !== entry.scopeOf(row);
-        if (
-          found &&
-          !moved &&
-          (!restrictive ||
-            entry.kind !== 'grant' ||
-            deps.trusted.verify(table, key, canonicalRow(entry, found), found.__mac, deps.keyFor))
-        )
-          continue;
+        if (stillApplies(entry, key, present.get(key), restrictive ? row : undefined)) continue;
         deps.onUnverified();
         if (restrictive) out.push(applyOverlay(deps.registry, overlay, table, key, row) ?? row);
       }
