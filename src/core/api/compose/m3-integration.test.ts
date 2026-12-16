@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as secrets from './secrets';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import {
   defaultRoutes,
@@ -332,7 +333,7 @@ function signed(table: string, id: string): boolean {
 
 describe('covered owner deletions', () => {
   it.each([false, true])(
-    'removes all signed versions of an agent cascade (locked = %s)',
+    'L10 AC 30: revokes an agent and removes signed versions of its cascade (locked = %s)',
     async (locked) => {
       let client = await open();
       const model = await connectFakeOllama(client, server.url);
@@ -361,10 +362,32 @@ describe('covered owner deletions', () => {
       expect(signed('guardrail_rules', rule.id)).toBe(true);
       if (locked) {
         t?.close();
+        const builder = vi.spyOn(secrets, 'buildSecrets');
         client = await open(false);
+        const vault = builder.mock.results[0]?.value?.vault;
+        builder.mockRestore();
+        if (!vault || !t) throw new Error('Missing composed vault');
+        const conn = t.core.db.conn;
+        const row = conn
+          .prepare<[string], Record<string, string | number | null>>(
+            "select *, '[]' as extra_dirs from agents where id=?",
+          )
+          .get(agent.id);
+        if (!row) throw new Error('Missing agent');
+        const overlay = () =>
+          conn
+            .prepare("select col, value from guardrail_narrowings where tbl='agents' and row_key=?")
+            .all(agent.id);
+        expect(vault.effectiveCovered('agents', row)).not.toBeNull();
+        await client.agents.delete({ id: agent.id, confirmName: agent.name });
+        expect(overlay()).toEqual([{ col: '*', value: JSON.stringify('revoked') }]);
+        // A cached copy of the pre-delete row must immediately lose all authority.
+        expect(vault.effectiveCovered('agents', row)).toBeNull();
+        await client.vault.unlock({ passphrase: PASS });
+        await expect.poll(overlay).toEqual([]);
+      } else {
+        await client.agents.delete({ id: agent.id, confirmName: agent.name });
       }
-      await client.agents.delete({ id: agent.id, confirmName: agent.name });
-      if (locked) await client.vault.unlock({ passphrase: PASS });
       await expect.poll(() => signed('agents', agent.id)).toBe(false);
       expect(signed('budgets', budget.id)).toBe(false);
       expect(signed('guardrail_rules', rule.id)).toBe(false);
