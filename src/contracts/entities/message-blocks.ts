@@ -230,6 +230,7 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
     serverId: idSchema('mcp'),
     resourceUri: z.string().min(1).max(8192),
     frameBlobId: BlobIdSchema,
+    connectDomains: z.array(z.string().min(1).max(2048)).max(64).optional(),
     toolCallId: Id.optional(),
   }),
   z.object({ type: t('text'), markdown: Long }),

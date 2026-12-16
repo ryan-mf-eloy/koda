@@ -945,6 +945,12 @@ string[]): string` in `src/contracts/security/frame-csp.ts` (pure, no imports; a
   so `frame-ancestors` (ignored in a meta element) is the only directive that differs in effect.
   HTML artifacts use L14 §5.9's policy, exported beside it as `ARTIFACT_CSP` from the same file.
   A test compares both renderers' output with these exports, so the texts cannot drift.
+- **Gesture evidence (R950).** Before app scripts execute, the bootstrap posts a private random
+  challenge to the parent and captures the native sender and clock. Only trusted click or keydown
+  events repeat this challenge with a timestamp. Only a bridged parent listens, pins the first
+  challenge per mounted opaque window, and never returns it to child code. The paired block
+  carries only the already intersected connection origins (up to 64). A missing list permits
+  no network connections. See L15 §5.13.
 - **One frame bootstrap** (storage-secrets #7). CSP does not govern WebRTC or DNS hints, so the same
   file exports `FRAME_BOOTSTRAP`, a script that deletes `RTCPeerConnection`,
   `webkitRTCPeerConnection`, `RTCDataChannel` and `RTCSessionDescription` from the frame's global

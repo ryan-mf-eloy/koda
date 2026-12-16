@@ -673,6 +673,7 @@ separately in the M3 exit gate.
 | R733 | Contract freeze checks               | Keep the exact shipped set on both transports. Check the 54 pending procedures and their stub behavior independently until the facades land.                                                                                                                                       | L28 §5.4                      |
 | R734 | Supervised MCP client                | Use SDK framing on the existing child pipes and a guarded fetch per physical attempt. Bind headers before dispatch, refuse redirects and keep SDK diagnostics private.                                                                                                             | L15 §5.8–5.9                  |
 | R735 | Tool review equality                 | Bind the canonical MCP definition and the sorted name and hash set. Reject ambiguous exposed names and preserve explicit refusals across later observations.                                                                                                                       | L15 §4.3 and §5.6             |
+| R950 | MCP App gestures                     | Pin the first bootstrap challenge to the opaque window and require trusted input evidence for each app tool call.                                                                                                                                                                  | L03 §5.10, L15 §5.13          |
 
 ## How to apply
 

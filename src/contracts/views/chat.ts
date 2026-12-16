@@ -264,6 +264,7 @@ export type MessageBlock =
       serverId: ID;
       resourceUri: string;
       frameBlobId: ID;
+      connectDomains?: string[] | undefined;
       toolCallId?: ID | undefined;
     }
   | { type: 'text'; markdown: string }
