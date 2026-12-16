@@ -12,7 +12,7 @@ const workflowShape = z.object({
   }),
 });
 
-function hasCiTriggers(source: string): boolean {
+function parseWorkflow(source: string): unknown {
   const doc = parseDocument(source, {
     version: '1.2',
     schema: 'core',
@@ -22,7 +22,11 @@ function hasCiTriggers(source: string): boolean {
     prettyErrors: false,
   });
   if (doc.errors.length || doc.warnings.length) throw new Error('Invalid CI workflow YAML');
-  const workflow = workflowShape.safeParse(doc.toJS({ maxAliasCount: 0 }));
+  return doc.toJS({ maxAliasCount: 0 });
+}
+
+function hasCiTriggers(source: string): boolean {
+  const workflow = workflowShape.safeParse(parseWorkflow(source));
   if (!workflow.success) return false;
   const { branches } = workflow.data.on.push;
   return (
@@ -32,9 +36,43 @@ function hasCiTriggers(source: string): boolean {
   );
 }
 
+const source = readFileSync(
+  resolve(import.meta.dirname, '../..', '.github', 'workflows', 'ci.yml'),
+  'utf8',
+);
+
+it('N17: Linux and macOS require the active sandbox at the check step', () => {
+  const {
+    jobs: { check },
+  } = z
+    .object({
+      jobs: z.object({
+        check: z.object({
+          strategy: z.object({ matrix: z.object({ os: z.array(z.string()) }) }),
+          steps: z.array(
+            z.object({
+              run: z.string().optional(),
+              name: z.string().optional(),
+              env: z.record(z.string(), z.unknown()).optional(),
+            }),
+          ),
+        }),
+      }),
+    })
+    .parse(parseWorkflow(source));
+  expect(check.strategy.matrix.os).toEqual(
+    expect.arrayContaining(['ubuntu-latest', 'macos-latest', 'windows-latest']),
+  );
+  const unit = check.steps.find((step) => step.run === 'pnpm check');
+  if (process.env.CI && ['darwin', 'linux'].includes(process.platform)) {
+    expect(process.env['KODA_REQUIRE_SANDBOX']).toBe('1');
+  }
+  expect(unit?.env?.['KODA_SANDBOX_REPORT']).toBeTruthy();
+  expect(check.steps.some((step) => step.name === 'Real sandbox suite ran or skipped')).toBe(true);
+});
+
 it('L28 AC 13 / L29 AC 1: CI runs for main, claude/**, pull requests and dispatch', () => {
-  const workflow = resolve(import.meta.dirname, '../..', '.github', 'workflows', 'ci.yml');
-  expect(hasCiTriggers(readFileSync(workflow, 'utf8'))).toBe(true);
+  expect(hasCiTriggers(source)).toBe(true);
 });
 
 const push = "push: {branches: [main, 'claude/**']}";

@@ -352,6 +352,10 @@ release by the release workflow (L29).
 
 ### 5.9 CI gates and `spec:coverage`
 
+On Linux and macOS, the Node test project sets `KODA_REQUIRE_SANDBOX=1` in CI. An inactive
+probe fails the suite. The check job always reports the probe result, including failures.
+Windows runs the platform policy tests without requiring a POSIX sandbox (R174).
+
 | Gate                     | Jobs that must be green                                                                                                                                                                                                                                                                                                                                        | When                                                                      |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | Push / pull request      | format, typecheck (all projects), lint (boundaries, no `electron` in core, no secret logging), unit + property + integration (Linux, macOS, Windows), contract, headless e2e (3 OSes), web e2e mock + a11y, web e2e real Core, PWA mobile, Electron e2e (Linux), `spec:coverage`                                                                               | every push to `main`, `claude/**` branches, every PR, `workflow_dispatch` |
