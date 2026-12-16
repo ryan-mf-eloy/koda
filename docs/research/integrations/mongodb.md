@@ -1,0 +1,20 @@
+# MongoDB
+
+2026-12-16 · M5 public documentation review · `mongodb`
+
+**Local server.** The [MongoDB maintained server](https://github.com/mongodb-js/mongodb-mcp-server)
+documents the npm package `mongodb-mcp-server`, `MDB_MCP_CONNECTION_STRING` and `--readOnly`. Supply
+only that connection setting from the vault, never through argv. Keep the flag for read grants and
+restrict the database role independently. L16 requires exact package version and integrity before
+execution.
+
+**Disconnect.** Stop the process and clear the local reference. Rotate the database credential at
+its source to invalidate copies. Connection and query limits depend on the target deployment.
+
+**Routing and events.** L16 keeps this local MCP on the desktop. There is no Koda OAuth refresh
+family, REST token reuse or autonomous grant. L18 schedules a precheck. Webhook signatures, retries,
+retention, hook counts and event cursors do not apply to that path.
+
+**Not verified.** No package was installed. Pin, integrity, database permissions, tool manifest and
+effective server limits remain open. No account, installation or callback was exercised. This record
+alone cannot pass L16 AC 14.
