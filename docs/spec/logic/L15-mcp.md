@@ -695,6 +695,9 @@ endpoint before reading credentials, disables redirects and uses one guarded req
 per attempt. A failed OAuth refresh or a second HTTP 401 passes the exact
 server ID and configuration digest back to the triggering operation for
 user reauthorization. Preserve that binding on a 403 scope challenge.
+Carry the actual header snapshot from the final physical request into the
+grant check. A response for a superseded grant must neither expire its
+replacement nor open a scope request for it (R773).
 Never turn a static-header refusal or a transient transport error into
 an OAuth grant (R769). Only an explicit OAuth 401 permits a single refresh and retry. An
 insufficient-scope challenge signals the active call and never resends it (R734).

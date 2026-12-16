@@ -60,6 +60,7 @@ describe('MCP supervisor', () => {
         transport: { send: vi.fn() },
         headers: vi.fn(),
         refresh: vi.fn(),
+        checkChallenge: vi.fn(() => true),
         stepUp: vi.fn(),
       });
       const peer = await dialer.connect(
@@ -99,6 +100,7 @@ describe('MCP supervisor', () => {
       transport: { send: vi.fn() },
       headers: vi.fn(),
       refresh: vi.fn(),
+      checkChallenge: vi.fn(() => true),
       stepUp: vi.fn(),
       roots: (_, client) => roots.list(client),
     }).connect(policy, { transport: 'stdio', child }, new AbortController().signal);
@@ -145,6 +147,7 @@ describe('MCP supervisor', () => {
       transport: { send: vi.fn() },
       headers: vi.fn(),
       refresh: vi.fn(),
+      checkChallenge: vi.fn(() => true),
       elicit: requests.elicit,
       stepUp: requests.stepUp,
     }).connect(policy, { transport: 'stdio', child }, new AbortController().signal);
@@ -178,6 +181,7 @@ describe('MCP supervisor', () => {
       },
       headers: vi.fn(),
       refresh: vi.fn(),
+      checkChallenge: vi.fn(() => true),
       stepUp: vi.fn(),
     });
     const peer = await dialer.connect(

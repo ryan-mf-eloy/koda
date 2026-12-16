@@ -19,17 +19,19 @@ function fixture(oauth = false) {
   const refresh = vi.fn<HttpAuthority['refresh']>(
     async () => new Headers({ authorization: 'Bearer fixture-b' }),
   );
+  const checkChallenge = vi.fn<HttpAuthority['checkChallenge']>(() => true);
   const stepUp = vi.fn<HttpAuthority['stepUp']>();
   const headers = vi.fn<HttpAuthority['headers']>(
     async () => new Headers({ authorization: 'Bearer fixture-a' }),
   );
-  const fetcher = boundFetch({ transport: { send }, headers, refresh, stepUp }, policy, {
+  const authority = { transport: { send }, headers, refresh, stepUp, checkChallenge };
+  const fetcher = boundFetch(authority, policy, {
     transport: 'http',
     url,
     headers: new Headers({ 'X-Client': 'fixture' }),
     oauth,
   });
-  return { send, refresh, headers, stepUp, fetcher };
+  return { send, refresh, headers, stepUp, fetcher, checkChallenge };
 }
 describe('MCP physical requests', () => {
   it('L15 AC 43: confines configured headers to the reviewed endpoint, rejecting all redirects', async () => {
@@ -122,6 +124,31 @@ describe('MCP physical requests', () => {
     await expect(outage.fetcher(url)).rejects.toMatchObject({ code: 'net.timeout' });
     expect(outage.stepUp).not.toHaveBeenCalled();
   });
+  it.each([401, 403] as const)(
+    'L15 AC 43: a late %i cannot challenge a replacement grant',
+    async (status) => {
+      const { send, fetcher, stepUp, checkChallenge, refresh, headers } = fixture(true);
+      checkChallenge.mockReturnValueOnce(false);
+      if (status === 401) send.mockResolvedValueOnce(new Response(null, { status: 401 }));
+      send.mockResolvedValueOnce(
+        new Response(null, {
+          status,
+          headers: { 'WWW-Authenticate': 'Bearer error="insufficient_scope", scope="read"' },
+        }),
+      );
+      await expect(fetcher(url, { method: 'POST' })).rejects.toMatchObject({
+        code: 'mcp.auth_required',
+      });
+      const sent = await (status === 401 ? refresh : headers).mock.results[0]?.value;
+      expect(checkChallenge).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ resource: url }),
+        sent,
+        status,
+      );
+      expect(checkChallenge.mock.calls[0]?.[1]).toBe(sent);
+      expect(stepUp).not.toHaveBeenCalled();
+    },
+  );
   it('rejects legacy SSE, ambient cookies and private transport diagnostics', async () => {
     const { send, fetcher } = fixture();
     await expect(fetcher(url, { headers: { Cookie: 'fixture' } })).rejects.toBeInstanceOf(

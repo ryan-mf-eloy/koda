@@ -63,6 +63,7 @@ it('L15 §4.1 uses the live preview exactly once and denies replacement of an en
     transport: { send: vi.fn() },
     headers: vi.fn(),
     refresh: vi.fn(),
+    checkChallenge: vi.fn(() => true),
     check: vi.fn(),
     checkAccount: vi.fn(),
     withActivity: async (_info, run) => run(),

@@ -19,7 +19,7 @@ export interface McpToolsDeps
     FrameCommands,
     Pick<ContentDeps, 'uploads' | 'ids' | 'check'>,
     Pick<DispatchDeps, 'redactor' | 'checkAccount' | 'withActivity'>,
-    Pick<DialerDeps, 'version' | 'transport' | 'headers' | 'refresh'> {
+    Pick<DialerDeps, 'version' | 'transport' | 'headers' | 'refresh' | 'checkChallenge'> {
   launcher(): Pick<McpLauncher, 'acquire' | 'getServer' | 'invalidate'>;
   invalidateFrames(id: string): void;
   includeTool(accountId: string, tool: string): boolean;
