@@ -246,6 +246,7 @@ export function removeConnection(
       closePlanPeriod(tx, cred.id, now);
       ctx.secrets.deleteOwned(tx, 'provider', cred.id, principal);
     }
+    ctx.removeConsents?.(tx, credIds, principal);
     ctx.defaults.onConnectionRemoved(tx, row.id, principal);
     tx.conn.prepare('delete from provider_connections where id = ?').run(row.id);
     tx.afterCommit(() => {

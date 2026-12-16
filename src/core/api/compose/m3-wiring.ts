@@ -31,6 +31,21 @@ export function agentCovered(signing: CoveredSigning): AgentCoveredWrites {
       signing.signStored(tx, 'agents', id, ticket);
     },
     narrow: (tx, id, values, by) => signing.narrowLocked(tx, 'agents', id, values, by),
+    remove: (id, by, commit) =>
+      signing.remove(
+        (conn) => [
+          { table: 'agents', key: id },
+          ...conn
+            .prepare<[string, string], { table: string; key: string }>(
+              `select 'budgets' as "table", id as "key" from budgets where agent_id = ?
+         union all select 'guardrail_rules', id from guardrail_rules where agent_id = ?
+         order by 1, 2`,
+            )
+            .all(id, id),
+        ],
+        by,
+        commit,
+      ),
   };
 }
 

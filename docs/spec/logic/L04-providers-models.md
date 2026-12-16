@@ -480,6 +480,9 @@ appears only when the runtime's feature flag is on (L05 §5.10).
 - Removing a credential that agents pin (`agents.credential_id`) fails `provider.in_use` listing
   them; with `force: true` the pins are cleared in the same transaction (those agents then follow
   the rule above) and the result lists them in `unpinnedAgents`. A pin never dangles.
+- A credential removal, including the cascade when removing its connection, records the deleted
+  consent key in the same transaction (L03 §5.14 item 1). The Core signs the removal immediately
+  after commit when unlocked, or during the next unlock.
 - Agents use the connection's default unless the agent pins a credential (`agents.credential_id`,
   L10 §2). Each ledger row records the credential, so Reports split plan versus API spend per
   connection (L21).
