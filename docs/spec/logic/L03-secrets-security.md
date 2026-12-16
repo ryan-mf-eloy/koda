@@ -714,6 +714,13 @@ L13, L14). This document keeps the threats (T1, T13, T14) and two rules the chec
 | Preload                                                 | exposes `window.koda = { platform, versions, grantDroppedFiles(files) }`; forwards the Core port; nothing else                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Fuses (`@electron/fuses`, applied at package time, L29) | `RunAsNode=false`, `EnableCookieEncryption=true`, `EnableNodeOptionsEnvironmentVariable=false`, `EnableNodeCliInspectArguments=false`, `EnableEmbeddedAsarIntegrityValidation=true`, `OnlyLoadAppFromAsar=true`, `LoadBrowserProcessSpecificV8Snapshot=false`, `GrantFileProtocolExtraPrivileges=false`                                                                                                                                                                                                                                                                                                                |
 
+**Desktop deep links (R213).** The registered M3 routes are exactly L06 §5.18. The `session`
+selector belongs to `koda://chat/<cnv>?session=<ses>`. Main and rendered content use the same
+literal parser before URL normalization. Only a validated local path can change the renderer
+hash. An unknown scheme owner, path segments, a duplicate query or a mismatched id prefix
+cannot open a window on another origin or invoke a command. L13 will supply the knowledge route
+when its document view is available. Registration follows L29 §5.1 and ADR 0022.
+
 `RunAsNode=false` means the Electron binary cannot run Node scripts; helpers that CLIs call (for
 example L05's Claude Code hook) are an HTTP endpoint on the loopback bridge or a separately built
 single-file helper (L05, L29), never a Node script run by the app binary (core#24).

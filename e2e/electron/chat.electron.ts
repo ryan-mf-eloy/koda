@@ -11,8 +11,9 @@ import {
   type FakeRoute,
 } from '../../test/fake-provider-http';
 import { keepInBackground, quitAfterResetHold } from './background-quit';
+import { chatTargets, verifyDeepLinks } from './deep-links';
 import { observeImages, prepareImage, seedTaintedSession } from './image-fixture';
-import { launch, mainWindow, rpc, supervisor } from './launch';
+import { desktopHome, launch, mainWindow, rpc, supervisor } from './launch';
 
 /**
  * M3 exit gate, the chat through the real UI on the real Core (L06 §5, L09 §5.8, L28 §5.6):
@@ -90,8 +91,13 @@ function toolCall(name: string, args: Record<string, unknown>): FakeReply {
   };
 }
 
-async function launchChat() {
-  app = await launch(dataDir, { KODA_TEST_PROVIDER_BASE: server.url });
+async function launchChat(profile?: string, args?: string[]) {
+  app = await launch(
+    dataDir,
+    { ...desktopHome(dataDir), KODA_TEST_PROVIDER_BASE: server.url },
+    profile,
+    args,
+  );
   closed = false;
   app.once('close', () => {
     closed = true;
@@ -446,4 +452,19 @@ test('L01 §5.5: closing the last window retains a run with a usage reset, then 
   });
   const id = await sendRun('hit a usage limit');
   await quitAfterResetHold(app, page, id);
+});
+
+test('L03 §5.8: deep links reach one live chat from CLI startup, a second process and open-url', async () => {
+  await openChat();
+  replies.push(text(['A saved reply.']));
+  const id = await sendRun('make this conversation linkable');
+  const links = await chatTargets(app, conversationId, id);
+  await app.close();
+  expect(closed).toBe(true);
+
+  const profile = join(dataDir, 'handoff-profile');
+  await launchChat(profile, ['koda:/' + links.message]);
+  await rpc(app, 'vault.unlock', { passphrase: PASS });
+  await verifyDeepLinks(app, page, dataDir, profile, links);
+  await expect(transcript().getByText('A saved reply.')).toBeVisible();
 });

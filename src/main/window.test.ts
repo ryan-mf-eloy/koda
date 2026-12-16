@@ -1,17 +1,22 @@
 import { EventEmitter } from 'node:events';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const contents = Object.assign(new EventEmitter(), { setWindowOpenHandler: vi.fn() });
+const contents = Object.assign(new EventEmitter(), {
+  setWindowOpenHandler: vi.fn(),
+  isLoadingMainFrame: vi.fn(() => false),
+  getURL: vi.fn(() => ''),
+});
 vi.mock('electron', () => ({
   BrowserWindow: class extends EventEmitter {
     webContents = contents;
-    loadURL = vi.fn();
+    loadURL = vi.fn(() => Promise.resolve());
+    isDestroyed = () => false;
   },
   shell: {},
   protocol: {},
   session: {},
 }));
-const { createMainWindow } = await import('./window');
+const { createMainWindow, navigateChat } = await import('./window');
 
 function prevented(
   event: 'will-navigate' | 'will-redirect' | 'will-frame-navigate',
@@ -26,6 +31,35 @@ function prevented(
 describe('L03 §5.8: main-window navigation', () => {
   beforeEach(() => {
     contents.removeAllListeners();
+  });
+
+  it('loads the initial target, coalesces launches during boot and leaves repeated targets alone', () => {
+    const route = '/chat/cnv_01JF0000000000000000000000';
+    const base = 'app://koda/index.html#' + route;
+    const message = '?message=msg_01JF0000000000000000000000';
+    const session = '?session=ses_01JF0000000000000000000000';
+    const window = createMainWindow(undefined, route);
+    expect(window.loadURL).toHaveBeenCalledExactlyOnceWith(base);
+    contents.isLoadingMainFrame.mockReturnValue(true);
+    navigateChat(window, undefined, route + message);
+    navigateChat(window, undefined, route + session);
+    expect(window.loadURL).toHaveBeenCalledOnce();
+    expect(contents.listenerCount('did-finish-load')).toBe(1);
+
+    contents.isLoadingMainFrame.mockReturnValue(false);
+    contents.emit('did-finish-load');
+    expect(window.loadURL).toHaveBeenLastCalledWith(base + session);
+    contents.getURL.mockReturnValue(base + session);
+    navigateChat(window, undefined, route + session);
+    expect(window.loadURL).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the trusted development origin and base path when a route arrives', () => {
+    const dev = 'http://localhost:5173/renderer/';
+    const route = '/chat/cnv_01JF0000000000000000000000';
+    const window = createMainWindow(dev);
+    navigateChat(window, dev, route);
+    expect(window.loadURL).toHaveBeenLastCalledWith(dev + '#' + route);
   });
 
   it('keeps the custom app origin, including reloads and local redirects', () => {

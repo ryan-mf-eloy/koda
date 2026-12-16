@@ -414,6 +414,10 @@ race. `koda.lock.json` is informational only. The lock is on `koda.lock`, not on
 
 - Desktop: `app.requestSingleInstanceLock()` before `app.whenReady()`. A second launch exits; the
   first focuses its last-focused window and handles `second-instance` argv (deep links).
+  Main accepts a single standalone `koda://` argument on first and later launches, and listens for
+  macOS `open-url` before ready. The last valid early target becomes the initial application
+  window's hash. Later links focus that window or reopen it if closed. A supervisor dialog is
+  never a link target (L03 §5.8, L06 §5.18, R213).
 - Any Core (desktop or headless): data-dir lock (§4.3). A second Core on the same directory exits
   with code 3 and message key `core.datadir_locked { pid, kind }`.
 - Desktop Core blocked by a headless Core (`blocked` state): main shows "This data folder is in use
