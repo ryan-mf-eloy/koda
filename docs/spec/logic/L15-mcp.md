@@ -368,6 +368,8 @@ answers the server with `cancel` and the tool call returns `mcp.elicitation_expi
 
 ### 5.1 stdio launch: no shell, pinned code
 
+Use separate private install directories per review, compare npm registry integrity to the lock, and verify the original lock before replay. Run script-enabled installs only after consent. Keep installer credentials separate from the server environment. Execute OCI images by digest, with a read-only filesystem and a writable data mount. (R592).
+
 Normalize npx and uvx exactly once before reviewing. Pin absolute binary and script paths as well as their contents. Resolve the reviewed Windows shim before execution and pass batch values only by delayed variable expansion. Reject ambiguous package selectors. (R590).
 
 The managed process registry owns one process per attempt. Run the official MCP client
