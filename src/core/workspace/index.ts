@@ -12,3 +12,4 @@ export { MAX_WHOLE_READ_BYTES, sha256Hex } from './local/fs-ops';
 export { allListeners, listeningSockets } from './local/listening';
 export { fingerprintOf } from './fingerprint';
 export { realpathDeep } from './local/verified';
+export { parseGitignore, type IgnoreMatcher } from './local/gitignore';

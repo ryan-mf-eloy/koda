@@ -208,6 +208,56 @@ describe('blob store (L02 §5.6)', () => {
     expect(await maint.gc()).toBe(1);
   });
 
+  it('L02 AC 37: pruning bypasses the grace period and backups only on the last version ref', async () => {
+    const { blobs, maint } = setup();
+    const version = { kind: 'artifact_version' as const, id: 'art_1:3' };
+    const { id } = await blobs.put(bytes('last'), version);
+    const shared = await blobs.put(bytes('shared'), version);
+    const extra = owner('shared');
+    backupTimes.daily = t.clock.now() - 1;
+    t.db.write((tx) => {
+      blobs.addRef(tx, shared.id, extra);
+      blobs.pruneVersion(tx, id, version.id);
+      blobs.pruneVersion(tx, shared.id, version.id);
+      blobs.removeRef(tx, shared.id, extra);
+    });
+    await blobs.dropPrunedVersion(id);
+    await blobs.dropPrunedVersion(shared.id);
+    expect(existsSync(blobs.pathOf(id))).toBe(false);
+    expect(blobs.info(id)).toBeUndefined();
+    expect(existsSync(blobs.pathOf(shared.id))).toBe(true);
+    backupTimes.daily = null;
+    t.clock.advance(GC_GRACE_MS - 1);
+    expect(await maint.gc()).toBe(0);
+    t.clock.advance(1);
+    expect(await maint.gc()).toBe(1);
+  });
+
+  it('L02 AC 37: rollback and same-tick reacquisition cancel a queued deletion', async () => {
+    const { blobs } = setup();
+    const version = { kind: 'artifact_version' as const, id: 'art_1:2' };
+    const { id } = await blobs.put(bytes('renew'), version);
+    const prune = (tx: WriteTx) => blobs.pruneVersion(tx, id, version.id);
+    expect(() =>
+      t.db.write((tx) => {
+        prune(tx);
+        throw new Error('rollback');
+      }),
+    ).toThrow('rollback');
+    await blobs.dropPrunedVersion(id);
+    expect(blobs.info(id)?.refs).toBe(1);
+    t.db.write(prune);
+    const drop = blobs.dropPrunedVersion(id);
+    t.db.write((tx) => {
+      blobs.addRef(tx, id, owner('again'));
+      blobs.removeRef(tx, id, owner('again'));
+      blobs.pruneVersion(tx, id, version.id);
+    });
+    await drop;
+    expect(blobs.info(id)).toMatchObject({ refs: 0, zeroRefSince: t.clock.now() });
+    expect(existsSync(blobs.pathOf(id))).toBe(true);
+  });
+
   it('L02 AC 9: a crash between temp write and rename leaves no row; boot removes the temp', async () => {
     const { blobs, maint, layout } = setup();
     fault = (p) => {

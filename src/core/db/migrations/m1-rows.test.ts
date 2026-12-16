@@ -90,6 +90,8 @@ const ROWS: Record<string, string> = {
   skills: `insert into skills(id,name,scope,source,created_at,updated_at) values ('skl_1','report','global','custom',0,0)`,
   skill_versions: `insert into skill_versions(skill_id,version,title,description,instructions,author,created_at) values ('skl_1',1,'Report','Write a report','','user',0)`,
   agent_disabled_skills: `insert into agent_disabled_skills values ('agt_1','skl_1')`,
+  skill_writes: `insert into skill_writes values ('run_1','call','agt_1',lower(hex(zeroblob(32))),'{}',0)`,
+  skill_external_edits: `insert into skill_external_edits values ('/root','skl_1','/dir',lower(hex(zeroblob(32))),1,0)`,
   skill_materializations: `insert into skill_materializations values ('/root','skl_1','/dir',1,'h',1,0)`,
   skills_fts: `select * from skills_fts`,
   sync_jobs: `insert into sync_jobs(id,kind) values ('catalogue:catalogue','catalogue')`,

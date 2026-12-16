@@ -68,6 +68,20 @@ export function createBlobStore(deps: {
   const stampZero = c.prepare('update blobs set zero_ref_since = ? where id = ?');
   const setStatus = c.prepare('update blobs set status = ?, verified_at = ? where id = ?');
 
+  // The same hash can be acquired and released again before the mutex is available,
+  // even in one clock tick. Capture that transition, including raw SQL writers, transactionally.
+  db.write(({ conn }) =>
+    conn.exec(`
+    CREATE TEMP TABLE IF NOT EXISTS pending_version_prunes(blob_id TEXT PRIMARY KEY) STRICT;
+    CREATE TEMP TRIGGER IF NOT EXISTS cancel_version_prune AFTER INSERT ON main.blob_refs
+      BEGIN DELETE FROM pending_version_prunes WHERE blob_id=NEW.blob_id; END;
+  `),
+  );
+  const markPruned = c.prepare('insert or ignore into pending_version_prunes values (?)');
+  const consumePruned = c.prepare('delete from pending_version_prunes where blob_id = ?');
+  const deletePruned = c.prepare(`delete from blobs where id=? and zero_ref_since is not null
+    and not exists (select 1 from blob_refs where blob_id=?)`);
+
   const tmpPath = () => join(layout.blobsTmp, ids.ulid());
 
   /** Under the mutex: moves a verified temp file into place unless an `ok` copy is there. */
@@ -137,6 +151,25 @@ export function createBlobStore(deps: {
       deleteRef.run(blobId, owner.kind, owner.id);
       // The trigger stamps SQLite's wall clock; the kernel clock is the one GC compares with.
       if (countRefs.get(blobId) === 0) stampZero.run(clock.now(), blobId);
+    },
+    pruneVersion(_tx, blobId, ownerId) {
+      if (
+        !deleteRef.run(blobId, 'artifact_version', ownerId).changes ||
+        countRefs.get(blobId) !== 0
+      )
+        return;
+      stampZero.run(clock.now(), blobId);
+      markPruned.run(blobId);
+    },
+    async dropPrunedVersion(blobId) {
+      const hex = hexOf(blobId);
+      await mutex.run(hex, () =>
+        db.write(() => {
+          if (!consumePruned.run(blobId).changes) return;
+          if (deletePruned.run(blobId, blobId).changes)
+            rmSync(blobPath(layout, hex), { force: true });
+        }),
+      );
     },
     info(id) {
       const raw = getRaw.get(id) as Raw | undefined;

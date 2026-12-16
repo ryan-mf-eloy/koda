@@ -35,7 +35,7 @@ describe('M3 to M4 context data', () => {
   it('backs up, upgrades existing agents and sessions exactly once and marks unknown usage for recount', () => {
     const { agentId, sessionId } = seedSession(t.db, t.ids);
     const result = upgrade();
-    expect(additions).toHaveLength(6);
+    expect(additions).toHaveLength(8);
     expect(result.applied).toEqual(additions.map((m) => m.id));
     expect(result.backupPath).toBeTruthy();
     expect(upgrade()).toMatchObject({ applied: [], backupPath: null });
@@ -59,6 +59,8 @@ describe('M3 to M4 context data', () => {
       'skill_versions',
       'agent_disabled_skills',
       'skill_materializations',
+      'skill_writes',
+      'skill_external_edits',
       'sync_jobs',
       'knowledge_items',
       'knowledge_docs',
@@ -72,6 +74,45 @@ describe('M3 to M4 context data', () => {
         t.db.conn.prepare('SELECT strict FROM pragma_table_list WHERE name=?').pluck().get(table),
         table,
       ).toBe(1);
+  });
+  it('preserves pre-existing versions without granting access to a former root or host', () => {
+    const { agentId } = seedSession(t.db, t.ids);
+    upgrade([...older, ...additions.slice(0, -1)]);
+    t.db.write((tx) => {
+      tx.conn
+        .prepare(
+          `INSERT INTO artifacts (id,agent_id,title,path,type,kind,source,extension,
+        size_bytes,content_hash,mtime_ms,state_changed_at,created_at,updated_at)
+        VALUES ('art_1',?,'note','/note','code','code','plain','txt',0,hex(zeroblob(32)),0,0,0,0)`,
+        )
+        .run(agentId);
+      tx.conn
+        .exec(`INSERT INTO artifact_versions(artifact_id,version,size_bytes,content_hash,author,created_at)
+        VALUES ('art_1',1,0,hex(zeroblob(32)),'user',0)`);
+    });
+    t.clock.advance(1000);
+    expect(upgrade().applied).toEqual(['20261222000700_artifact_origins']);
+    expect(
+      t.db.conn
+        .prepare(
+          `SELECT path,registered_root,registered_root_key,registered_proof,search_text,
+      pending_version_until,host_id,mirror_session_id,version,remote_blob_id FROM artifacts
+      JOIN artifact_versions ON artifacts.id=artifact_versions.artifact_id`,
+        )
+        .get(),
+    ).toEqual({
+      path: '/note',
+      registered_root: null,
+      registered_root_key: null,
+      registered_proof: null,
+      search_text: '',
+      pending_version_until: null,
+      host_id: null,
+      mirror_session_id: null,
+      version: 1,
+      remote_blob_id: null,
+    });
+    expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
   });
   it('rolls back a failed migration without losing its predecessor or leaking partial FTS objects', () => {
     const target = additions.find((m) => m.id.endsWith('memory_init'));
@@ -127,6 +168,25 @@ describe('M3 to M4 context data', () => {
     expect(scalar("SELECT count(*) FROM memories_fts WHERE memories_fts MATCH 'cha'")).toBe(1);
     exec('DELETE FROM memories');
     expect(scalar("SELECT count(*) FROM memories_fts WHERE memories_fts MATCH 'cha'")).toBe(0);
+  });
+  it('preserves earlier templates without inventing trust, and keeps write limits after removing a skill', () => {
+    upgrade(MIGRATIONS.slice(0, -1));
+    exec(`INSERT INTO agent_templates(id,name,name_key,role,mascot_seed,mascot_shape,mascot_hue,instructions,saved_at)
+    VALUES ('t','Old','old','role','seed','circle','fog','notes',1);
+    INSERT INTO agent_template_skills(template_id,name,title,instructions) VALUES('t','s','Snapshot','notes');`);
+    upgrade();
+    expect(scalar('select provenance from agent_template_skills')).toBeNull();
+    expect(() => exec("update agent_template_skills set provenance='not-json'")).toThrow();
+    const write = "INSERT INTO skill_writes VALUES ('r','c','a',lower(hex(zeroblob(32))),'{}',10)";
+    exec(write);
+    expect(() => exec(write)).toThrow();
+    expect(() => exec(write.replace("'c'", "'d'").replace("'{}'", "'bad'"))).toThrow();
+    exec(`INSERT INTO skills(id,name,scope,source,created_at,updated_at) VALUES ('s','one','global','custom',1,1);
+    INSERT INTO skill_external_edits VALUES ('root','s','dir',lower(hex(zeroblob(32))),1,2);
+    DELETE FROM skills WHERE id='s';`);
+    expect(scalar('select count(*) from skill_external_edits')).toBe(0);
+    expect(scalar('select count(*) from skill_writes')).toBe(1);
+    expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
   });
   it('publishes only the active skill version in the search index', () => {
     upgrade();

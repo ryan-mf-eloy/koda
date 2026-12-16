@@ -36,6 +36,7 @@ export const ArtifactSchema = z.strictObject({
     })
     .optional(),
   path: z.string().max(32768),
+  onHost: z.boolean().optional(),
   transparent: z.boolean().optional(),
   currentVersion: z.int().positive(),
   state: z.enum(['present', 'missing', 'deleted']),
