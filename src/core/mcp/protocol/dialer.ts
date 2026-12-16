@@ -20,7 +20,7 @@ const DISCOVERY_MS = 3_000;
 export interface DialerDeps extends HttpAuthority {
   version: string;
   clock: Clock;
-  roots?(policy: McpServerPolicy): Root[];
+  roots?(policy: McpServerPolicy, client: Client): Root[];
   changed?(policy: McpServerPolicy, client: Client): void;
   elicit?(
     policy: McpServerPolicy,
@@ -52,7 +52,8 @@ function clientFor(deps: DialerDeps, policy: McpServerPolicy, stdio: boolean) {
       logger: {},
     },
   );
-  if (stdio) client.setRequestHandler('roots/list', () => ({ roots: deps.roots?.(policy) ?? [] }));
+  if (stdio)
+    client.setRequestHandler('roots/list', () => ({ roots: deps.roots?.(policy, client) ?? [] }));
   client.setRequestHandler('elicitation/create', async (request, ctx) => {
     if (!deps.elicit) return { action: 'cancel' as const };
     return deps.elicit(policy, client, request.params, ctx.mcpReq.signal);

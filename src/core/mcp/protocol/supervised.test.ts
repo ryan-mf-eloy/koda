@@ -1,9 +1,12 @@
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { PassThrough } from 'node:stream';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { serveStdio, StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 import { describe, it, expect, vi, onTestFinished } from 'vitest';
 import * as z from 'zod';
 import { createMcpDialer } from './dialer';
+import { createSessionRoots } from './roots';
 import { supervisedPipe } from './stdio';
 import type { McpServerPolicy } from '../ports';
 import type { SpawnedProcess } from '../../processes';
@@ -81,6 +84,42 @@ describe('MCP supervisor', () => {
       expect(stdout.listenerCount('data')).toBe(0);
     },
   );
+  it('L15 AC 30: shares only active session roots over stdio and notifies when a session ends', async () => {
+    const { child, stdin, stdout } = pipes();
+    const fixture = server();
+    const change = vi.fn();
+    fixture.server.setNotificationHandler('notifications/roots/list_changed', change);
+    await fixture.connect(new StdioServerTransport(stdin, stdout));
+    onTestFinished(() => fixture.close());
+    const roots = createSessionRoots();
+    const peer = await createMcpDialer({
+      clock: realClock,
+      version: 'test',
+      transport: { send: vi.fn() },
+      headers: vi.fn(),
+      refresh: vi.fn(),
+      stepUp: vi.fn(),
+      roots: (_, client) => roots.list(client),
+    }).connect(policy, { transport: 'stdio', child }, new AbortController().signal);
+    onTestFinished(() => peer.close());
+    const one = resolve('dir #1');
+    const two = resolve('worktree');
+    const list = async () => (await fixture.server.listRoots()).roots.map((r) => r.uri).sort();
+    expect(await list()).toEqual([]);
+    const leaveFirst = roots.hold(peer.client, one);
+    const concurrent = roots.hold(peer.client, one);
+    const leaveSecond = roots.hold(peer.client, two);
+    await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(2));
+    expect(await list()).toEqual([one, two].map((path) => pathToFileURL(path).href).sort());
+    concurrent();
+    concurrent();
+    leaveSecond();
+    await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(3));
+    expect(await list()).toEqual([pathToFileURL(one).href]);
+    leaveFirst();
+    expect(await list()).toEqual([]);
+    await vi.waitFor(() => expect(change).toHaveBeenCalledTimes(4));
+  });
   it('uses the HTTP request guard for discovery, listing and execution against an SDK peer', async () => {
     const fixture = createMcpHandler(server, { logger: {} });
     onTestFinished(() => fixture.close());

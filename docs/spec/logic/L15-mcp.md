@@ -683,6 +683,10 @@ insufficient-scope challenge signals the active call and never resends it (R734)
 - **Roots**: one process per server per target is shared by all sessions (§8), so a stdio server's
   `roots` = the union of the worktrees or output dirs of the sessions currently using it (`file://`
   URIs); Koda sends `notifications/roots/list_changed` when the set changes. HTTP servers get none.
+  Only a live local call can hold a root. The Core obtains the absolute directory
+  from its run scope. Concurrent calls using the same directory share one entry
+  until the last lease finishes, including timeout and cancellation. A replacement
+  peer always starts with an empty set (R744).
   Roots are advisory; the sandbox (§5.4) is the control. **Sampling** is not advertised.
   **Resource subscriptions** are not used.
 - **Core-internal calls** (for L13 knowledge sync): `McpPort.callInternal({ serverId |
