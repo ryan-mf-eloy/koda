@@ -25,6 +25,7 @@ beforeEach(() => {
   att = createAttachments(u.deps, u.api.claims, access, {
     visibility: accessible,
     provider: f.provider,
+    appendTranscript() {},
     truncate: (text, max) => ({ text: text.slice(0, max), truncated: text.length > max }),
   });
 });

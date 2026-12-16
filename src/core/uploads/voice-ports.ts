@@ -36,6 +36,14 @@ export interface VoiceProvider {
   speak(request: SpeechRequest): Promise<Uint8Array>;
 }
 
+export type AppendTranscript = (
+  tx: WriteTx,
+  messageId: string,
+  ord: number,
+  blobId: string,
+  text: string,
+) => void;
+
 export interface AudioWriter {
   appendAudio(tx: WriteTx, messageId: string, block: AudioBlock): void;
 }

@@ -348,7 +348,9 @@ durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call â
   with the same connect link (`needs: 'speech-model'`).
 - **Uploaded audio files** in messages render as `audio` blocks with the waveform computed in the
   renderer from decoded audio (Web Audio) and sent with the upload as `meta.waveform`; the transcript
-  is filled lazily when transcription is available.
+  is filled lazily when transcription is available. The first successful transcription updates
+  the corresponding message and ordinal in the transaction that records its derivative.
+  Cached reads do not append duplicate log entries.
 - Microphone permission is granted only for the app's own origin (L03 permission handler).
 
 ### 5.6 Artifact tracking

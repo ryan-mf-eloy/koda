@@ -14,12 +14,13 @@ import { MAX_AUDIO_BYTES, MODEL_IMAGE_BYTES } from './media-schema';
 import type { UploadResources } from './resources';
 import { readBlob } from './source';
 import { createTranscripts } from './transcripts';
-import type { VoiceProvider } from './voice-ports';
+import type { AppendTranscript, VoiceProvider } from './voice-ports';
 
 export interface Adaptation {
   visibility: BlobVisibility;
   provider: VoiceProvider;
   truncate: TokenClipper;
+  appendTranscript: AppendTranscript;
 }
 
 export function createAttachments(
@@ -29,7 +30,12 @@ export function createAttachments(
   adapt: Adaptation,
 ): Attachments {
   const store = attachmentStore(deps, claims, adapt.visibility);
-  const transcripts = createTranscripts(deps, access.derivatives, adapt.provider);
+  const transcripts = createTranscripts(
+    deps,
+    access.derivatives,
+    adapt.provider,
+    adapt.appendTranscript,
+  );
   const docs = createDocumentParts(deps, access.derivatives, adapt.truncate);
 
   function guard(

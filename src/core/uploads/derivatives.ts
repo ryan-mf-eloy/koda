@@ -77,7 +77,12 @@ export function createDerivatives(deps: UploadResources) {
     );
     return row.data.blob_id;
   }
-  async function get(key: Key, make: () => Promise<Variant>, check: Guard) {
+  async function get(
+    key: Key,
+    make: () => Promise<Variant>,
+    check: Guard,
+    created?: (tx: WriteTx, variant: Variant) => void,
+  ) {
     return mutex.run(idOf(key), async () => {
       check();
       const existing = lookup(key);
@@ -94,6 +99,7 @@ export function createDerivatives(deps: UploadResources) {
             bind(tx, id) {
               check();
               remember(tx, key, id, variant);
+              created?.(tx, variant);
             },
           },
         );
@@ -114,11 +120,19 @@ export function createDerivatives(deps: UploadResources) {
       check,
     );
   }
-  async function text(key: Key, make: () => Promise<string>, check: Guard) {
+  async function text(
+    key: Key,
+    make: () => Promise<string>,
+    check: Guard,
+    created?: (tx: WriteTx, text: string) => void,
+  ) {
     const id = await get(
       key,
       async () => ({ data: Buffer.from(await make()), mime: 'text/plain' }),
       check,
+      created
+        ? (tx, variant) => created(tx, Buffer.from(variant.data).toString('utf8'))
+        : undefined,
     );
     const data = await readBlob(deps, id);
     check();

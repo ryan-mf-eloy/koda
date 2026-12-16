@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import { KodaError } from '../kernel';
 import type { Principal } from '@koda/contracts/principal';
-import type { VoiceProvider } from './voice-ports';
+import type { AppendTranscript, VoiceProvider } from './voice-ports';
 import type { FileRow, Location } from './attachment-store';
 import type { UploadResources } from './resources';
 import type { WriteTx } from '../db';
@@ -49,6 +49,7 @@ export function createTranscripts(
   deps: UploadResources,
   cache: Derivatives,
   provider: VoiceProvider,
+  appendTranscript: AppendTranscript,
 ) {
   const active = new Map<string, Choice>();
   function remember(
@@ -114,6 +115,7 @@ export function createTranscripts(
         return z.string().max(65536).parse(value);
       },
       check,
+      (tx, text) => appendTranscript(tx, messageId, file.ord, file.blobId, text),
     );
   }
   return {

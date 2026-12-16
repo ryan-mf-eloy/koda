@@ -26,6 +26,7 @@ beforeEach(() => {
   att = createAttachments(u.deps, u.api.claims, access, {
     visibility: accessible,
     provider: f.provider,
+    appendTranscript() {},
     truncate: (text, max) => ({ text: text.slice(0, max), truncated: text.length > max }),
   });
 });
@@ -191,6 +192,7 @@ it('L14 AC 36 does not replay live permission after a copy, restart or end of tu
   const reboot = createAttachments(u.deps, u.api.claims, createBlobAccess(u.deps, accessible), {
     visibility: accessible,
     provider: f.provider,
+    appendTranscript() {},
     truncate: (text) => ({ text, truncated: false }),
   });
   const expectBlocked = async (service: typeof att, id: string) => {

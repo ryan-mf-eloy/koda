@@ -32,6 +32,7 @@ beforeEach(() => {
   att = createAttachments(u.deps, u.api.claims, access, {
     visibility: accessible,
     provider: f.provider,
+    appendTranscript() {},
     truncate: (text) => ({ text, truncated: false }),
   });
   bridge = createBridge(u.deps, u.api, att, access.streams, f.provider, (text, source) =>
