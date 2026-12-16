@@ -132,36 +132,31 @@ export function wireRunHolds(
     if (entry.probe === 'answered') return null;
     if (entry.probe === 'probing') return 'offline';
     entry.probe = 'probing';
-    void deps.reachable(runId).then(
-      (ok) => {
-        if (backoff.get(runId) !== entry) return;
-        if (ok) {
-          entry.probe = 'answered';
-          deps.engineRuns.scheduler.poke();
-          return;
-        }
-        entry.attempt += 1;
-        entry.nextAt = k.clock.now() + holdDwell('offline', entry.attempt);
-        entry.probe = 'idle';
-      },
-      () => {
-        entry.probe = 'idle';
-        entry.nextAt = k.clock.now() + holdDwell('offline', entry.attempt);
-      },
-    );
+    const settled = (ok: boolean) => {
+      if (backoff.get(runId) !== entry) return;
+      if (ok) {
+        entry.probe = 'answered';
+        deps.engineRuns.scheduler.poke();
+        return;
+      }
+      entry.attempt += 1;
+      entry.nextAt = k.clock.now() + holdDwell('offline', entry.attempt);
+      entry.probe = 'idle';
+    };
+    void deps.reachable(runId).then(settled, () => settled(false));
     return 'offline';
   };
 
   deps.engineRuns.attachHolds({
     blocking(run): HoldReason | null {
-      if (deps.storage.diskGuard.state() === 'critical') return 'storage';
-      if (deps.secrets.vault.state() !== 'unlocked' && needsSecret(run.providerConnectionId)) {
-        return 'credentials';
-      }
       const row = held.get(run.id) as
         { status: string; hold_reason: string | null; held_since: number | null } | undefined;
       const reason = row?.hold_reason ?? '';
       if (row?.status === 'held' && reason === 'budget') return budgetHolds(run.id, row.held_since);
+      if (deps.storage.diskGuard.state() === 'critical') return 'storage';
+      if (deps.secrets.vault.state() !== 'unlocked' && needsSecret(run.providerConnectionId)) {
+        return 'credentials';
+      }
       if (row?.status !== 'held' || row.held_since === null || !(reason in HOLD_DWELL_MS)) {
         return null;
       }
@@ -200,15 +195,16 @@ export function wireRunHolds(
     `select id, agent_id, model_id, root_run_id from runs
       where status = 'held' and hold_reason = 'budget'`,
   );
-  const offBudget = deps.m3.safety.budgets.onChanged(() => {
+  const offBudget = deps.m3.safety.budgets.onChanged((change) => {
+    if (!k.db.conn.open || change.scope === 'run') return;
     const rows = heldOnBudget.all() as BudgetRunRow[];
-    if (rows.length === 0 || !k.db.conn.open) return;
+    if (rows.length === 0) return;
     k.db.write((tx) => {
       for (const row of rows) {
         // The spend against the limit itself (adv-m3 r2 N5): a run still at or over a period
         // limit stays held. One under it returns; if its next call's projection still crosses,
         // row 28a holds it again (once per change, never in a loop).
-        if (overLimit(row)) continue;
+        if (!change.affectsHold(row.agent_id) || overLimit(row)) continue;
         deps.engineRuns.transitions.apply(row.id, 'budget_clear', 'system', {}, tx);
       }
     });
@@ -224,6 +220,7 @@ export function wireRunHolds(
       },
     },
     close() {
+      backoff.clear();
       offBudget();
       deps.engineRuns.attachHolds(undefined);
     },

@@ -306,4 +306,6 @@ export interface AgentForms {
   open(tx: WriteTx, request: AgentFormRequest): { id: Id<'sfm'>; field: SecureFormField };
   /** Resolves once the person submits, the form expires, or `signal` stops the run. */
   wait(id: Id<'sfm'>, signal: AbortSignal): Promise<AgentFormOutcome>;
+  /** L06 rows 16, 17 and 35, in the same transaction as other pending requests. */
+  cancelForRun(runId: string, tx: WriteTx): number;
 }

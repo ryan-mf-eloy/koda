@@ -63,7 +63,7 @@ export interface RecoveryRequests {
   cancelForRun(runId: string, tx: WriteTx): void;
   /**
    * U: the pending agent inputs of a native run the dead Core left (rows 33, 35): no call waits on
-   * them any more (the `ask_user` / `request_decision` call failed `run.interrupted` at step 4), so
+   * them any more (the question or Secure Form call failed `run.interrupted` at step 4), so
    * they are closed and the model asks again when the run resumes.
    */
   cancelInputs?(runId: string, tx: WriteTx): void;

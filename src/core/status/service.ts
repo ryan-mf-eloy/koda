@@ -102,6 +102,7 @@ export function createStatus(deps: StatusDeps): Status {
   let heldTimer: CancelTimer | undefined;
   /** The next local midnight (only while a stream is open). */
   let dayTimer: CancelTimer | undefined;
+  let dayEnd: number | undefined;
   let lastDispatchAt = Number.NEGATIVE_INFINITY;
   let usageDirty = true;
   let cached: { at: number; value: TodayUsage } | undefined;
@@ -145,6 +146,7 @@ export function createStatus(deps: StatusDeps): Status {
     if (subs.size === 0) return;
     const now = clock.now();
     lastDispatchAt = now;
+    if (dayEnd !== undefined && now >= dayEnd) armDay();
     const snapshot = base();
     let heldUntil: number | null = null;
     for (const sub of subs) {
@@ -204,23 +206,30 @@ export function createStatus(deps: StatusDeps): Status {
     }
   }
 
-  /** At the next local midnight: today's numbers are another day's (L21 §5.9.9). */
-  function armDay(): void {
+  /** Recompute from wall time: a duration timer may still be pending when the host wakes. */
+  function armDay(): boolean {
+    const now = clock.now();
+    const changed = dayEnd !== undefined && dayEnd <= now;
     dayTimer?.();
-    dayTimer = undefined;
-    const endsAt = deps.today.dayEndsAt?.();
-    if (endsAt === undefined) return;
-    dayTimer = clock.setTimer(Math.max(1, endsAt - clock.now()), () => {
-      dayTimer = undefined;
-      usageDirty = true;
-      try {
-        deps.onDayChanged?.();
-      } catch (error) {
-        deps.logger.warn('day change not published', { error });
-      }
-      dirty();
-      if (subs.size > 0) armDay();
-    });
+    dayEnd = deps.today.dayEndsAt?.();
+    dayTimer =
+      dayEnd === undefined ? undefined : clock.setTimer(Math.max(1, dayEnd - now), wakeDay);
+    if (!changed) return false;
+    usageDirty = true;
+    try {
+      deps.onDayChanged?.();
+    } catch (error) {
+      deps.logger.warn('day change not published', { error });
+    }
+    return true;
+  }
+
+  function wakeDay(): void {
+    if (!armDay()) return;
+    // A coalescing timer armed before sleep can also be overdue.
+    timer?.();
+    timer = undefined;
+    dirty();
   }
 
   function attach(): void {
@@ -229,6 +238,7 @@ export function createStatus(deps: StatusDeps): Status {
       // Every module that changes a source (runs, approvals, inbox, kill switch) appends to the
       // feed in the same transaction.
       deps.bus.on('feed.appended', dirty),
+      deps.bus.on('power.resumed', wakeDay),
       deps.domainBus.on('usage.recorded', () => {
         usageDirty = true;
         dirty();
@@ -259,6 +269,7 @@ export function createStatus(deps: StatusDeps): Status {
       if (subs.size > 0) return;
       dayTimer?.();
       dayTimer = undefined;
+      dayEnd = undefined;
       for (const off of offHandlers) off();
       offHandlers = [];
       timer?.();
@@ -347,6 +358,7 @@ export function createStatus(deps: StatusDeps): Status {
     stop() {
       dayTimer?.();
       dayTimer = undefined;
+      dayEnd = undefined;
       for (const off of offHandlers) off();
       offHandlers = [];
       timer?.();

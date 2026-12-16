@@ -25,6 +25,7 @@ import { argsSealerOf, cryptoRandom, registerUiTools, toolScopesOf } from './run
 import { shellLineClasses } from './runner-classes';
 import { egressCollector } from './runner-egress';
 import { webTools } from './runner-web';
+import { agentFormRunsOf } from './runner-inputs';
 import { wireRunHolds } from './runner-holds';
 import { trackFileChanges } from './taint-writes';
 import { userUrlsOf } from './runner-urls';
@@ -201,6 +202,7 @@ export function buildRunner(
         m3.safety.approvals.raise(
           {
             kind: input.kind,
+            subjectRef: input.limit,
             runId: input.runId,
             stepId: null,
             details: input.details,
@@ -370,10 +372,16 @@ export function buildRunner(
   });
   // The scope of each running UI-tool call, by step id (render_block's local sources, #19).
   const workspaces = new Map<string, ToolScope>();
+  const runs = { set: () => undefined, get: () => engineRuns, isSet: () => true };
   const web = webTools(k, {
-    secrets: deps.secrets,
+    secrets: {
+      agentForms: agentFormRunsOf(k, deps.secrets.agentForms, {
+        runs,
+        limits: m3.safety.limits.loop,
+      }),
+    },
     storage: deps.storage,
-    events: sessionLogSink({ set: () => undefined, get: () => engineRuns, isSet: () => true }),
+    events: sessionLogSink(runs),
     spawner: m3.streamingSpawner,
     sandbox: m3.procs.sandbox.status(),
     workspaces,
@@ -387,7 +395,7 @@ export function buildRunner(
     // yet, so `web_search` is never exposed (it never fails at call time either).
     webSearch: () => false,
     extra: (adapt) => web.specs(adapt),
-    engineRuns: { set: () => undefined, get: () => engineRuns, isSet: () => true },
+    engineRuns: runs,
     ui: {
       messageOf: (runId) => driver.messageOf(runId),
       openMessage: (runId, agentId) => driver.openMessage(runId, agentId),

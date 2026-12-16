@@ -204,7 +204,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
             return false;
           }
           // Superseded by a steer = deny (row 16): no call now; the next step asks again.
-          return (await park(st, run, 'budget', 'budget_run')) === 'granted';
+          return (await park(st, run, 'budget')) === 'granted';
         },
       });
       st.stepCtl = null;
@@ -270,9 +270,8 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
    * supersedes (rows 16, 16a).
    */
   function catchUp(runId: string, limits: boolean) {
-    if (limits && waits.unusedContinue(runId)) {
-      ports.limits.continued(runId, 'steps');
-    }
+    const cause = limits ? waits.unusedContinue(runId) : null;
+    if (cause) ports.limits.continued(runId, cause);
     const steer = watch.lastSteer(runId);
     if (steer > 0 && waits.openBeforeSteer(runId, steer)) supersedeRequests(runId);
   }

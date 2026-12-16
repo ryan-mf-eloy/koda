@@ -36,6 +36,8 @@ export interface ApprovalRequest extends RaiseApprovalInput {
   runAgain?: boolean;
   /** Review of a confined command's output. No tool or run is waiting for the answer. */
   postCommand?: true;
+  /** Private subject of the approval (L09 §2.2), preserved on retry. */
+  subjectRef?: string | null;
 }
 
 // ---------------------------------------------------------------------------------------------

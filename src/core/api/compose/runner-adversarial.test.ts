@@ -389,6 +389,61 @@ describe(
       expect(asked).toBe(1);
     });
 
+    for (const cause of ['wall_time', 'consecutive_failures'] as const) {
+      it(`r2 N8: a fresh drive applies continue to ${cause} only`, async () => {
+        const turns =
+          cause === 'wall_time'
+            ? [turn([call('fixture_slow', { note: 'wait' })])]
+            : [
+                turn(Array.from({ length: 10 }, (_, i) => call('fixture_fail', { n: i }))),
+                turn([call('fixture_fail', { n: 11 })]),
+              ];
+        const h = await open(
+          { turns: [...turns, turn([{ text: 'Finished after the grant.' }])] },
+          'full-access',
+        );
+        h.core.db.conn
+          .prepare('update agents set max_run_minutes = 1 where id = ?')
+          .run(h.agent.id);
+        const runId = await h.send('try a tool');
+        if (cause === 'wall_time') {
+          await expect.poll(() => startedOrder(h, runId), POLL).toEqual(['fixture_slow']);
+          h.clock.advance(60_001);
+        }
+        const id = () =>
+          h.core.db.conn
+            .prepare(
+              "select id from approvals where kind = 'limit' and run_id = ? and state = 'pending'",
+            )
+            .pluck()
+            .get(runId) as string | undefined;
+        await expect.poll(id, POLL).toBeDefined();
+        const approvalId = id();
+        if (!approvalId) throw new Error('no limit approval');
+        await h.client.runs.pause({ runId });
+        await settle();
+        await h.client.approvals.answer({ approvalId, answer: 'continue' });
+        expect(h.status(runId)).toBe('paused');
+        const grant = vi.spyOn((await core()).loop, 'continued');
+        try {
+          await h.client.runs.resume({ runId });
+          await expect
+            .poll(() => {
+              tick(h, runId);
+              return grant.mock.calls.length;
+            }, POLL)
+            .toBe(1);
+          expect(grant).toHaveBeenCalledWith(runId, cause);
+          await expect.poll(() => tick(h, runId), POLL).toBe('completed');
+          expect(agentText(h, runId)).toContain('Finished after the grant.');
+          expect(id()).toBeUndefined();
+        } finally {
+          grant.mockRestore();
+          if (h.status(runId) !== 'completed') await h.client.runs.stop({ runId });
+        }
+      });
+    }
+
     it('#6: a steer during a limit approval is a deny: no `continue` grant, the limit asks again', async () => {
       const { h, runId, limit } = await atLimit();
       const callsBefore = (await h.calls()).length;
@@ -459,6 +514,52 @@ describe('adv-m3 engine #4: waiting_input (L06 rows 8, 9, 12b; §5.4)', { timeou
     expect(states).toEqual(['running', 'waiting_input', 'running', 'completed']);
   });
 
+  it('r2 N7: a steer closing an input restarts the running clock and enforces the remaining time', async () => {
+    const h = await open({
+      turns: [
+        ...askScript('ignored').turns.slice(0, 1),
+        turn([call('fixture_slow', { note: 'after steer' })]),
+        turn([{ text: 'Done after continue.' }]),
+      ],
+    });
+    h.core.db.conn.prepare('update agents set max_run_minutes = 1 where id = ?').run(h.agent.id);
+    const runId = await h.send('pick a colour');
+    const { loop } = await core();
+    try {
+      await expect.poll(() => h.status(runId), POLL).toBe('waiting_input');
+      h.clock.advance(120_000);
+      expect(loop.runningMs(runId)).toBe(0);
+      expect(await h.send('wait a minute', 'steer')).toBe(runId);
+      await expect.poll(() => startedOrder(h, runId), POLL).toContain('fixture_slow');
+      h.clock.advance(15_000);
+      expect(loop.runningMs(runId)).toBe(15_000);
+      h.clock.advance(45_001);
+      await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
+      const limit = await firstPending(h, 'limit');
+      expect(limit.runId).toBe(runId);
+      await h.client.approvals.answer({ approvalId: limit.id, answer: 'continue' });
+      await expect.poll(() => tick(h, runId), POLL).toBe('completed');
+    } finally {
+      if (h.status(runId) !== 'completed') await h.client.runs.stop({ runId });
+    }
+  });
+
+  it('r2 N7: stop cancels the pending input without restarting the clock', async () => {
+    const h = await open(askScript('unreachable'));
+    const runId = await h.send('pick a colour');
+    await expect.poll(() => h.status(runId), POLL).toBe('waiting_input');
+    const enter = vi.spyOn((await core()).loop, 'enterRunning');
+    try {
+      await h.client.runs.stop({ runId });
+      await settle();
+      expect(h.status(runId)).toBe('cancelled');
+      expect(pendingInput(h, runId)).toBeUndefined();
+      expect(enter).not.toHaveBeenCalledWith(runId);
+    } finally {
+      enter.mockRestore();
+    }
+  });
+
   it('row 12b: an expired input returns the run to running with `answered: false`', async () => {
     const h = await open(askScript('No answer, moving on.'), 'ask');
     const runId = await h.send('pick a colour');
@@ -507,9 +608,9 @@ describe(
       h.core.db.write((tx) => {
         tx.conn
           .prepare(
-            "update runs set status = 'held', hold_reason = 'budget', held_since = 0 where id = ?",
+            "update runs set status = 'held', hold_reason = 'budget', held_since = ? where id = ?",
           )
-          .run(second);
+          .run(h.clock.now(), second);
       });
       const requestId = h.core.db.conn
         .prepare("select id from agent_inputs where run_id = ? and state = 'pending'")
@@ -517,6 +618,13 @@ describe(
         .get(first) as string;
       await h.client.toolInputs.answer({ requestId, optionId: 'yes' });
       await expect.poll(() => h.status(first), POLL).toBe('completed');
+      expect(tick(h, second)).toBe('held');
+      // A run limit asks for approval. Editing it cannot release a period hold.
+      await h.client.guardrails.setBudget({
+        scope: 'run',
+        agentId: h.agent.id as never,
+        limitMicroUsd: 3_000_000,
+      });
       expect(tick(h, second)).toBe('held');
       await h.client.guardrails.setBudget({
         scope: 'agent-day',

@@ -59,6 +59,7 @@ function raiseCopy(
       toolName: approval.toolName,
       classes: z.array(ToolClassSchema).parse(approval.classes),
       target: approval.target,
+      subjectRef: row.subject_ref,
       alwaysOffered: approval.alwaysOffered,
       proposedRule: approval.proposedRule,
       messageId: approval.messageId,

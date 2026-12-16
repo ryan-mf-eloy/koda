@@ -542,7 +542,9 @@ Local day `today`, from `usage_hourly`: the `Usage` fields (`inputTokens`, `outp
 `cachedTokens`, `tokens`, `requests`, `cliTurns`, `billedMicro`, `equivalentMicro` with the same
 null rule, `unpricedRequests`, `estimatedRequests`) and `topModels: { modelId, label, tokens,
 billedMicro, equivalentMicro, share }[≤ 3]`, ordered and shared by `tokens` (the one measure every
-source has).
+source has). The Core invalidates `usage` once at the workspace day boundary, including when
+it first observes the change after sleep. Budgets (L09 §5.13) and status subscribers (L22 §5.7)
+share that invalidation even on the first day of a new month.
 
 #### 5.9.10 `AgentStats` ledger fields (agent overview)
 

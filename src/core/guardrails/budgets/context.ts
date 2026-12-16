@@ -45,7 +45,7 @@ export interface BudgetsContext extends BudgetsDeps {
     principal: Principal,
     payload: Record<string, unknown>,
   ): void;
-  touch(tx: WriteTx, budgetId: string): number;
+  touch(tx: WriteTx, budgetId: string | readonly string[]): number;
   /** What a budget row counts for a run or agent now (`null` when `Spend` is absent). */
   totals(row: BudgetRow, subject: { rootRunId?: string; agentId?: string }): SpendTotals | null;
   extension(rootRunId: string): { extraMicroUsd: number; extraTokens: number };
@@ -91,8 +91,9 @@ export function createBudgetsContext(deps: BudgetsDeps): BudgetsContext {
       });
     },
     touch(tx, budgetId) {
+      const ids = typeof budgetId === 'string' ? [budgetId] : budgetId;
       return deps.feed.append(tx, [
-        { topic: 'guardrails', entityId: budgetId, op: 'upsert' },
+        ...ids.map((entityId) => ({ topic: 'guardrails', entityId, op: 'upsert' as const })),
         { topic: 'usage', entityId: null, op: 'invalidate' },
       ]);
     },

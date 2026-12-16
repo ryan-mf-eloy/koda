@@ -377,6 +377,19 @@ describe('retry and continue without it', () => {
     await expect(code(() => approvals.continueWithout(id))).resolves.toBe('guardrail.killed');
   });
 
+  it('r2 N8: retry preserves the private limit cause without displaying a target', () => {
+    addRun(RUN1, []);
+    approvals.start();
+    const id = raise('limit', RUN1, null, { subjectRef: 'wall_time' });
+    t.clock.advance(TEST_LIMITS.attendedMinutes * MIN);
+    const retry = approvals.retry(id, 'local-desktop').value;
+    if (!('kind' in retry)) throw new Error('missing retry');
+    expect(retry.target).toBeNull();
+    expect(retry).not.toHaveProperty('subjectRef');
+    const subject = t.db.conn.prepare('select subject_ref from approvals where id = ?').pluck();
+    expect(subject.get(retry.id)).toBe('wall_time');
+  });
+
   it('L09 AC 78 / L06 AC 68: continueWithout on an expired limit or budget approval is not_continuable', async () => {
     addRun(RUN1, []);
     addRun(RUN2, []);

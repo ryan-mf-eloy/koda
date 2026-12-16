@@ -553,8 +553,12 @@ Two kinds of form share the table, the block and `secrets.submitRequested`.
    adv-m3 tools #25). It is refused with `secret.request_tainted` when the run is
    tainted (L09). Otherwise it creates a `secure_forms` row with `run_id`, `agent_id` and
    `target_origins = [host]`, and a session event that renders a `form` block whose fields have
-   `kind: 'secret'` and whose id is the `sfm_` id (L06 §5.11, L08). The run waits (`waiting_input`,
-   L06).
+   `kind: 'secret'` and whose id is the `sfm_` id (L06 §5.11, L08). In the same transaction
+   the run enters `waiting_input`, releasing its slot and suspending the running clock.
+   A submission, dismissal or expiry settles the wait under L06 rows 9, 10 and 12b. A paused
+   run with an open form resumes the same wait. Steer, Stop and crash recovery cancel pending
+   agent forms alongside other requests of that run (L06 rows 16, 17 and 35). UI forms are
+   independent of run state.
 2. The form shows the requesting agent, the run, the target origin in plain text, and the agent's
    purpose labelled as the agent's words. L23 uses the same flow for `login` entries: the tool
    result is `{ credentialId, label, origins }` and never a value.

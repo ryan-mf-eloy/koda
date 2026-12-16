@@ -218,6 +218,55 @@ describe('pre-call evaluation', () => {
     expect(budgets.evaluate(call(PRICED)).kind).toBe('ok');
   });
 
+  it('row 29 compares spend directly, including at the exact limit, and uses current periods', async () => {
+    const priced = call(PRICED, 0, 0);
+    spend.set({ scope: 'agent-day', agentId: AGENT, day: today() }, { billedMicro: 25 * USD });
+    expect(budgets.overLimit(priced)).toBe(true);
+    cost.local.add('local:llama');
+    expect(budgets.overLimit(call('local:llama'))).toBe(false);
+    t.clock.advance(DAY);
+    expect(budgets.overLimit(priced)).toBe(false);
+    await budgets.set({ scope: 'workspace-month', limitMicroUsd: 60 * USD }, 'local-desktop');
+    spend.set({ scope: 'workspace-month', month: today().slice(0, 7) }, { billedMicro: 61 * USD });
+    expect(budgets.overLimit(priced)).toBe(true);
+    t.clock.advance(32 * DAY);
+    expect(budgets.overLimit(priced)).toBe(false);
+  });
+
+  it('agent budget changes affect only the effective row, including removal of an override', async () => {
+    const changes: boolean[] = [];
+    budgets.onChanged((c) => changes.push(c.affectsHold(AGENT)));
+    const override = await budgets.set(
+      { scope: 'agent-day', agentId: AGENT, limitMicroUsd: 2 * USD },
+      'local-desktop',
+    );
+    await budgets.set({ scope: 'agent-day', limitMicroUsd: 30 * USD }, 'local-desktop');
+    await budgets.remove(override.value.id, 'local-desktop');
+    await budgets.set({ scope: 'agent-day', limitMicroUsd: 40 * USD }, 'local-desktop');
+    expect(changes).toEqual([true, false, true, true]);
+  });
+
+  it('L06 AC 36: a timer started just before midnight rolls at the first millisecond of the day', () => {
+    const midnight = Date.UTC(2026, 6, 2);
+    t.clock.set(midnight - 1);
+    budgets.start();
+    t.clock.advance(1);
+    expect(events('budget.changed')).toHaveLength(1);
+  });
+
+  it('a month rollover invalidates usage once across the day and month budgets', async () => {
+    await budgets.set({ scope: 'workspace-month', limitMicroUsd: 60 * USD }, 'local-desktop');
+    const cursor = t.feed.head();
+    t.clock.set(Date.UTC(2026, 0, 31, 12));
+    budgets.start();
+    t.clock.advance(DAY);
+    const page = t.feed.read(cursor);
+    expect(
+      page.type === 'items' && page.items.filter((r) => r.topic === 'guardrails'),
+    ).toHaveLength(2);
+    expect(page.type === 'items' && page.items.filter((r) => r.topic === 'usage')).toHaveLength(1);
+  });
+
   it('L06 AC 36: the rollover into the next day notifies the agent-day listeners', () => {
     const changes: string[] = [];
     budgets.onChanged((c) => changes.push(c.budgetId));

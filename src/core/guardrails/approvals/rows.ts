@@ -21,7 +21,7 @@ import { canReplay, isNonTerminal } from './kinds';
  */
 
 export const APPROVAL_COLUMNS = `id, kind, answerable_by, blocking, run_id, session_id,
-  conversation_id, message_id, step_id, agent_id, tool_name, classes, reason_codes, target,
+  conversation_id, message_id, step_id, agent_id, tool_name, classes, reason_codes, target, subject_ref,
   details, options, always_offered, proposed_rule, unattended, state, requested_at, expires_at,
   answered_at, answered_by, answer, resolution_reason, rule_id`;
 
@@ -40,6 +40,7 @@ export interface ApprovalRow {
   classes: string;
   reason_codes: string;
   target: string | null;
+  subject_ref: string | null;
   details: string;
   options: string;
   always_offered: number;

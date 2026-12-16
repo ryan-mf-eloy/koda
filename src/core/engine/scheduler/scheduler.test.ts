@@ -238,4 +238,21 @@ describe('sessions.send addressing (L06 §5.3)', () => {
       .all(run);
     expect(states).toEqual(['running', 'held', 'queued', 'running']);
   });
+
+  it('row 29 restores a non-head budget hold to queued in place without starting it', () => {
+    const { agentId, conversationId } = h.addAgent('Ada');
+    const first = h.send(conversationId, 'first').runId;
+    const second = h.send(conversationId, 'second').runId;
+    h.core.transitions.apply(second, 'budget_hold', 'system');
+    const order = h.run(second).queue_ord;
+    h.hold(agentId, 'budget');
+    h.core.scheduler.pass();
+    expect(h.run(second)).toMatchObject({ status: 'held', hold_reason: 'budget' });
+    h.hold(agentId, null);
+    expect(h.core.scheduler.pass()).toEqual([]);
+    expect(h.run(second)).toMatchObject({ status: 'queued', queue_ord: order });
+    expect(h.status(first)).toBe('running');
+    finish(first);
+    expect(h.core.scheduler.pass()).toEqual([second]);
+  });
 });

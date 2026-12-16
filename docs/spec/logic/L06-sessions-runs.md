@@ -603,18 +603,21 @@ credential, an unreachable provider) keeps its run held for a minimum dwell (`of
 last completed model step, up to 30 min; only then does the run try again, so a condition that
 persists never loops (adv-m3 r2 N4). An `offline` run past its dwell is not dispatched to find
 out: the provider is probed (its model list: no model call, no ledger row, nothing written to the
-run) and the hold clears only once the provider answers; a failed probe waits the next, longer
-dwell. A drive that ends before its first model step writes no agent message: the run's message
+run) and the hold clears only once the provider answers. A failed or rejected probe waits
+the next, longer dwell. The runner discards replies received after it closes. A drive that ends before its first model step writes no agent message: the run's message
 opens with its first model step (or a card of the run's own, a `limit` approval), so a retry
 that holds again adds no empty message. Mid-run (row 31) a failure `vault.locked` holds `credentials`, `provider.unreachable` and
 `provider.local_unreachable` hold `offline`, `storage.disk_full` holds `storage`. Row 27 stores as
 `hold_until` the provider's own reset hint (`retry-after` of the last attempt), else L04
 `limitResetAt` of the connection's default credential, else null; a pass at or after a known
 `hold_until` clears the hold (row 4 or 5; at most one 5 s pass late), a null one waits for row 30
-or 30a. Row 29 runs after every committed `budget.changed` (a limit raised or disabled, and the
-period rollover, which emits it): each `held(budget)` run whose agent-day and workspace-month
-budgets no longer hold it on spend alone returns to `queued` in place; if the next call's
-projection still crosses, row 28a holds it again. `host.status_changed` (L24b) and
+or 30a. Row 29 runs after a committed change to the run's effective agent-day or workspace-month
+budget. Editing a run limit or another agent's budget leaves the hold intact. At boot and on each
+scheduler pass, the Core also compares the workspace day of each budget hold with today's day.
+This catches a missed midnight even for runs behind the head of a queue. Spend at or above
+either enabled period limit keeps the run held. Once clear, the run returns to `queued` in place
+before the scheduler checks any other dispatch condition. If the next call's projection still
+crosses, row 28a holds it again. `host.status_changed` (L24b) and
 `runtime-unavailable` (L05, external runtimes) arrive with their owners (M10, M6).
 
 A `held(home)` run releases its slots like any hold. Its `delegate` call is the only tool call that
@@ -1240,12 +1243,12 @@ conversations that agent leads, so an `agents` feed row (a rename) re-reads them
    its state. Its calls in `awaiting_approval` stay; when the approval is answered after the restart
    the engine rebuilds the run from the log and `tool_calls`: an allowed call re-enters L08 §5.3 step
    5 (commit `running`, then execute once), a denied or expired one returns its denial, and the run
-   continues per §4.1. A pending agent input does not survive a crash: its `ask_user` or
-   `request_decision` call was `running`, so step 4 failed it with `run.interrupted`, row 35 (row
-   33 for a run still `running`) interrupted the run, and the input is closed `cancelled` in the
-   same transaction; when the run resumes (step 7 or the user) the model sees the failed call and
-   asks again (adv-m3 engine #4: an inert question repeated is safe, and nothing waits on a card
-   no call can receive). The same rebuild happens when an `interrupted` native run is resumed: answered calls proceed and
+   continues per §4.1. A pending agent input does not survive a crash. Step 4 fails its
+   `ask_user`, `request_decision` or `request_secret` call with `run.interrupted`. Row 35
+   (row 33 for a run still `running`) interrupts the run and cancels the input in the same
+   transaction. A paused run keeps its pause and loses only the pending input. Recovery also
+   closes a request if a second crash followed the call failure and preceded row 35. On resume
+   (step 7 or the user), the model sees the failed call and can ask again (adv-m3 engine #4). The same rebuild happens when an `interrupted` native run is resumed: answered calls proceed and
    calls still `awaiting_approval` put the run back in `waiting_approval`.
 7. **Resume policy** (setting `runs.autoResume`, `off` \| `safe`, default `safe`): with `safe`, an
    interrupted run is re-queued (head) automatically only when it has no `unknown` step,

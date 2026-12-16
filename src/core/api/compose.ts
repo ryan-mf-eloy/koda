@@ -353,6 +353,12 @@ function compose(
     killSwitch: m3.safety.killSwitch,
     sandboxStatus: () => m3.procs.sandbox.status(),
     activity: runActivity,
+    onDayChanged: k.config.safeMode
+      ? () =>
+          k.db.write((tx) =>
+            k.feed.append(tx, [{ topic: 'usage', entityId: null, op: 'invalidate' }]),
+          )
+      : m3.safety.budgets.resume,
   });
   agentLiveLate.set(live.agentLive);
   live.start();
