@@ -32,6 +32,7 @@ export interface ArtifactRootProof {
   agentId: string;
   root: string;
   rootKey: string;
+  fileKey: string | null;
   path: string;
   hash: string;
 }
@@ -137,6 +138,15 @@ export interface ArtifactDeps extends EventPublisher {
     ): Promise<{ mime: string; flags: { executable?: boolean | undefined } }>;
   };
   bridge: ArtifactBridge | null;
+  download(input: {
+    artifactId: string;
+    version: number;
+    principal: Principal;
+    source: Readable;
+    hash: string;
+    size: number;
+    mime: string;
+  }): Promise<string>;
   readBlob(id: string, limit: number): Promise<Buffer>;
   imageUrl(id: string): string;
   taint: {

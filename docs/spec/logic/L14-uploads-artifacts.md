@@ -83,7 +83,9 @@ was over the 50 MB versioning cap, §5.6, so no copy exists), `size_bytes`, `con
 (`agent`\|`external`\|`user`), `run_id` NULL, `created_at`. PK (`artifact_id`, `version`).
 
 **Preview cache** — files under the data dir's `cache/agents/<agentId>/previews/<art>-<version>.json`
-(counted as agent cache, L10 §5.7); no table.
+(counted as agent cache, L10 §5.7). Thumbnails use the suffix `-thumbnail.json`. Cache reads
+verify the version digest, title, purpose and content shape. Only a matching private display
+URL can be reused for an image.
 
 ## 3. Contract
 
@@ -404,7 +406,9 @@ runId, hostId?)`, L09 §3.2) in the same pass, as Koda's file tools do for nativ
 Readers and writers use the same portable basename checks. A normal path must be relative to
 the effective run output and each opened file must be a regular single-link leaf. Recheck its
 identity, the physical path and instruction review before accepting the read. The former folder
-exception also requires a matching registration proof and the original directory identity.
+exception also requires a matching registration proof, the original directory identity and the
+registered file identity. On filesystems without a stable file key a move must match the file
+hash. Without a stable directory identity, the former folder grants no access.
 
 ### 5.7 Reconciliation outside Koda
 
@@ -522,6 +526,9 @@ the result is cached as a derivative (`page-inline`, §2).
   `message_attachments.flags`, which artifacts do not have. A **`page`** opens in the browser only
   after L03's link confirmation, with the line "This page runs outside Koda, with network access"
   (key `artifacts.open_page_outside`); inside Koda it stays in the frame of §5.9.
+- A download with no saved version bytes can use the verified current file only. The desktop
+  receives a save dialog. A remote download uses a temporary reference bound to the actor,
+  artifact, version and content hash. It grants no historical restore capability.
 - `rename`: new basename validated (1–255 bytes UTF-8, no path separators, no control chars, no
   trailing dot or space, not a Windows reserved name), renamed in place; `artifact.name_taken` if the
   target exists.

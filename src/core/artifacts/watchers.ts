@@ -1,0 +1,161 @@
+import { watch } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+import type { ArtifactCatalog } from './catalog';
+import { rootFor, skipName } from './paths';
+import type { ArtifactDeps, ArtifactRun, ArtifactWatch } from './ports';
+import { tree } from './tree';
+
+const DEBOUNCE = 500;
+const DEGRADED = 10 * 60_000;
+const PERIODIC = 6 * 3_600_000;
+const native: ArtifactWatch = (root, changed, error) => {
+  const watcher = watch(root, { recursive: true, persistent: false }, (_event, name) =>
+    changed(name),
+  );
+  watcher.on('error', error);
+  return () => watcher.close();
+};
+interface Entry {
+  path: string;
+  close?: () => void;
+  cancel?: () => void;
+  debounce: Map<string, () => void>;
+}
+export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
+  const active = new Map<string, Entry>();
+  const recent = new Map<string, number>();
+  const timers = new Map<string, () => void>();
+  const inflight = new Set<Promise<void>>();
+  let stopped = false;
+  function pending(id: string) {
+    timers.get(id)?.();
+    timers.delete(id);
+    if (stopped) return;
+    const next = deps.db.conn
+      .prepare(
+        "select min(pending_version_until) from artifacts where agent_id=? and state='present' and registered_root=?",
+      )
+      .pluck()
+      .get(id, deps.agents.output(id) ?? null);
+    if (typeof next !== 'number') return;
+    timers.set(
+      id,
+      deps.clock.setTimer(Math.max(1, next - deps.clock.now()), () => background(id)),
+    );
+  }
+  async function scan(id: string, run?: ArtifactRun) {
+    const result = await app.scan(id, run);
+    recent.set(id, deps.clock.now());
+    pending(id);
+    return result;
+  }
+  function background(id: string) {
+    if (stopped) return;
+    const work = scan(id)
+      .then(
+        () => {},
+        () => {
+          deps.logger.warn('artifact rescan failed', { agentId: id });
+        },
+      )
+      .finally(() => inflight.delete(work));
+    inflight.add(work);
+  }
+  function schedule(id: string, item: Entry) {
+    item.cancel?.();
+    const delay = item.close ? PERIODIC : DEGRADED;
+    item.cancel = deps.clock.setTimer(delay, () => {
+      if (active.get(id) !== item) return;
+      if (deps.agents.output(id) !== item.path) {
+        void refresh(id).catch(() => {});
+        return;
+      }
+      background(id);
+      schedule(id, item);
+    });
+  }
+  function degraded(id: string, item: Entry) {
+    if (active.get(id) !== item) return;
+    item.close?.();
+    delete item.close;
+    schedule(id, item);
+  }
+  function debounce(id: string, item: Entry, path: string) {
+    if (active.get(id) !== item) return;
+    item.debounce.get(path)?.();
+    item.debounce.set(
+      path,
+      deps.clock.setTimer(DEBOUNCE, () => {
+        if (active.get(id) !== item) return;
+        for (const cancel of item.debounce.values()) cancel();
+        item.debounce.clear();
+        background(id);
+      }),
+    );
+  }
+  async function changed(id: string, item: Entry, path: string | null) {
+    if (!path || isAbsolute(path)) {
+      debounce(id, item, '');
+      return;
+    }
+    const parts = path.split(/[\\/]/);
+    if (['.gitignore', '.kodaignore'].includes(parts.at(-1) ?? '')) {
+      debounce(id, item, '');
+      return;
+    }
+    if (parts.some(skipName)) return;
+    const absolute = join(item.path, ...parts);
+    if (await tree(deps, item.path).allowed(absolute)) debounce(id, item, absolute);
+  }
+  function forget(id: string) {
+    const existing = active.get(id);
+    active.delete(id);
+    recent.delete(id);
+    timers.get(id)?.();
+    timers.delete(id);
+    if (!existing) return;
+    existing.close?.();
+    existing.cancel?.();
+    for (const cancel of existing.debounce.values()) cancel();
+  }
+  async function refresh(id: string) {
+    forget(id);
+    if (stopped || !deps.agents.output(id)) return;
+    const root = await rootFor(deps, id);
+    if (stopped || active.has(id) || deps.agents.output(id) !== root.path) return;
+    const item: Entry = { path: root.path, debounce: new Map() };
+    active.set(id, item);
+    try {
+      item.close = (deps.watch ?? native)(
+        root.path,
+        (path) => void changed(id, item, path).catch(() => degraded(id, item)),
+        () => degraded(id, item),
+      );
+    } catch {
+      degraded(id, item);
+    }
+    schedule(id, item);
+    await scan(id);
+  }
+  async function onList(id: string) {
+    const last = recent.get(id);
+    const current = active.get(id);
+    if (current && current.path !== deps.agents.output(id)) await refresh(id);
+    else if (last === undefined || last + DEGRADED < deps.clock.now()) await scan(id);
+    return Boolean(active.get(id)?.close);
+  }
+  async function start() {
+    for (const id of deps.agents.ids())
+      await refresh(id).catch(() =>
+        deps.logger.warn('artifact watch unavailable', { agentId: id }),
+      );
+  }
+  async function stop() {
+    stopped = true;
+    for (const id of active.keys()) forget(id);
+    for (const cancel of timers.values()) cancel();
+    timers.clear();
+    await Promise.allSettled(inflight);
+  }
+  return { start, stop, refresh, scan, onList, forget, pending };
+}

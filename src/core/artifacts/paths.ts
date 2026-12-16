@@ -49,6 +49,7 @@ export const proof = (row: Row, root: Root): ArtifactRootProof => ({
   agentId: row.agent_id,
   root: root.path,
   rootKey: root.key,
+  fileKey: row.file_key,
   path: row.path,
   hash: row.content_hash,
 });

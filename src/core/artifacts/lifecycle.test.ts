@@ -1,4 +1,7 @@
 import { tempDir } from '../kernel/testing';
+import { Readable } from 'node:stream';
+import { fakeHostBridge } from '../api/testing';
+import { ArtifactSchema } from '@koda/contracts/entities/artifacts';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import {
@@ -22,9 +25,10 @@ import { createStorage, createKeyedMutex } from '../storage';
 import { createSearch } from '../search';
 import { isWithin } from '../workspace';
 import type { ArtifactDeps, ArtifactFiles, ArtifactRootProof } from './ports';
-import { catalog } from './catalog';
+import { createArtifacts } from './create';
 
 const local = { principal: 'local-desktop', clientId: 'desktop' } as const;
+const device = { principal: 'device:reader', clientId: 'reader' } as const;
 
 function checked(path: string, root: string) {
   if (path !== root && !isWithin(path, root)) throw new KodaError('artifact.path_forbidden');
@@ -53,11 +57,11 @@ async function fixture(override: Partial<ArtifactDeps> = {}) {
     random: seededRandom(23),
     randomToken: () => t.ids.ulid(),
     freeDiskBytes: () => 10_000_000_000,
-    bridge: {
-      call: async () => {
-        throw new Error();
-      },
-    },
+    bridge: fakeHostBridge({
+      'os.confirm': () => ({ confirmed: true }),
+      'loginItem.remove': () => ({ ok: true, method: 'test' }),
+      'power.cancelAllWakes': () => ({ ok: true, removed: 0 }),
+    }),
     settings: { backupAuto: () => false, backupKeep: () => 1, workspaceFolder: async () => t.dir },
     restart: { request() {} },
     agentFolders: () => ({ outputDir: location.current, extraDirs: [], restrictToOutputDir: true }),
@@ -99,6 +103,9 @@ async function fixture(override: Partial<ArtifactDeps> = {}) {
     authority: { issue: sign, accepts: (proof, tag) => sign(proof) === tag },
     files,
     bridge: null,
+    download: async () => {
+      throw new Error();
+    },
     mutex: createKeyedMutex(),
     taint: { tainted: () => false, markFile },
     media: {
@@ -128,29 +135,22 @@ async function fixture(override: Partial<ArtifactDeps> = {}) {
     watch: () => () => {},
     ...override,
   };
-  const artifacts = catalog(deps);
+  const artifacts = createArtifacts(deps);
   const search = createSearch({
     ...t,
     meta,
     onFeedAppended: (fn) => t.bus.on('feed.appended', fn),
   });
-  search.register(artifacts.db.search);
+  search.register(artifacts.search);
   search.start();
-  const service = {
-    get: ({ id }: { id: string }, _caller: typeof local) =>
-      artifacts.db.detail(artifacts.db.get(id)),
-    list: ({ agentId, limit }: { agentId: string; limit: number }, _caller: typeof local) =>
-      artifacts.db.list({ agentId: agentId as `agt_${string}`, limit }),
-    track: async ({ agentId, path }: { agentId: string; path: string }, caller: typeof local) => ({
-      value: await artifacts.track(agentId, path, caller.principal),
-    }),
-  };
-  const get = (id: string) => service.get({ id }, local);
+  const { service } = artifacts;
+  const get = (id: string) => service.get({ id: id as `art_${string}` }, local);
   const list = () => service.list({ agentId, limit: 100 }, local);
   const create = (path: string, content: string | Uint8Array) =>
     artifacts.create({ agentId, path, content, conversationId });
   return {
     ...t,
+    outside,
     root,
     location,
     agentId,
@@ -165,7 +165,7 @@ async function fixture(override: Partial<ArtifactDeps> = {}) {
     list,
     create,
     async finish() {
-      await artifacts.worker.close();
+      await artifacts.stop();
       search.stop();
       storage.stop();
       t.close();
@@ -361,6 +361,20 @@ it('L14 AC 17: refuses before writing when the workspace or agent is full', asyn
   await expect(stat(join(t.root, 'notes.md'))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
+it('L14 AC 21: a 60 MB file keeps its metadata and cannot be restored by version', async () => {
+  const path = join(t.root, 'notes.txt');
+  await writeFile(path, Buffer.alloc(60_000_000, 65));
+  const value = ArtifactSchema.parse(
+    (await t.service.track({ agentId: t.agentId, path }, local)).value,
+  );
+  expect(await t.get(value.id)).toMatchObject({
+    versions: [{ blobId: null, sizeBytes: 60_000_000 }],
+  });
+  await expect(t.service.restoreVersion({ id: value.id, version: 1 }, local)).rejects.toMatchObject(
+    { code: 'artifact.no_version_copy' },
+  );
+});
+
 it('L14 AC 20: untracks the oldest row at 5001 without deleting the corresponding file', async () => {
   const first = await t.create('old.md', 'old');
   const version = (await t.get(first.id)).versions[0];
@@ -427,7 +441,6 @@ it('L14 AC 32: coalesces 600 one-second rewrites, finalizes the last digest and 
     await t.artifacts.scan(t.agentId);
   }
   expect((await t.get(file.id)).versions.length).toBeLessThanOrEqual(11);
-  // Let the last partially filled window close, even when this test drives only manual scans.
   t.clock.advance(60_000);
   await t.artifacts.scan(t.agentId);
   const { versions, currentVersion } = await t.get(file.id);
@@ -445,3 +458,302 @@ it('L14 AC 32: coalesces 600 one-second rewrites, finalizes the last digest and 
   await t.artifacts.scan(t.agentId);
   expect((await t.get(file.id)).versions[0]?.blobId).toBeNull();
 }, 45000);
+
+it('L14 AC 16, L02 AC 29: moves the file into private trash, restores it and retains it for exactly 30 days', async () => {
+  const first = await t.create('today.md', 'daily');
+  const input = { ids: [first.id] };
+  const before = t.storage.accounting.summary(t.agentId).usedBytes;
+  if (before === null) throw new Error();
+  expect((await t.service.delete(input, local)).value.freedBytes).toBe(5);
+  expect(t.storage.accounting.summary(t.agentId).usedBytes).toBe(before - 5);
+  const trash = join(t.dir, 'trash', 'artifacts', first.id, 'content');
+  expect(await readFile(trash, 'utf8')).toBe('daily');
+  await t.service.restore(input, local);
+  expect(await readFile(first.path, 'utf8')).toBe('daily');
+  await t.service.delete(input, local);
+  t.clock.advance(30 * 86_400_000 - 1);
+  await t.artifacts.retain();
+  expect(await readFile(trash, 'utf8')).toBe('daily');
+  t.clock.advance(1);
+  await t.artifacts.retain();
+  await expect(stat(trash)).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(t.db.conn.prepare('select id from artifacts where id=?').get(first.id)).toBeUndefined();
+});
+
+it('L14 AC 30: restores a 60 MB file without a version copy and never overwrites an intervening file', async () => {
+  const path = join(t.root, 'big.md');
+  await writeFile(path, Buffer.alloc(60_000_000, 65));
+  const value = ArtifactSchema.parse(
+    (await t.service.track({ agentId: t.agentId, path }, local)).value,
+  );
+  const input = { ids: [value.id] };
+  await t.service.delete(input, local);
+  await writeFile(path, 'external');
+  await expect(t.service.restore(input, local)).rejects.toMatchObject({
+    code: 'artifact.restore_conflict',
+  });
+  expect(await readFile(path, 'utf8')).toBe('external');
+  await unlink(path);
+  await t.service.restore(input, local);
+  expect((await stat(path)).size).toBe(60_000_000);
+}, 15000);
+
+it('L14 AC 23: indexes document text, evicts stale preview cache and removes hits on delete', async () => {
+  const file = await t.create('notes.md', 'Before');
+  const content = { id: file.id, purpose: 'viewer' as const };
+  const q = () => t.search.query({ q: 'aardvark' }, 'local-desktop');
+  expect(await t.service.content(content, local)).toMatchObject({ markdown: 'Before' });
+  await t.create('notes.md', 'The aardvark');
+  expect(q().groups[0]?.items[0]?.entityId).toBe(file.id);
+  expect(await t.service.content(content, local)).toMatchObject({ markdown: 'The aardvark' });
+  expect(await t.service.content({ ...content, version: 1 }, local)).toMatchObject({
+    markdown: 'Before',
+  });
+  await t.service.delete({ ids: [file.id] }, local);
+  expect(q().groups).toEqual([]);
+  expect(
+    t.db.conn.prepare("select entity_id from events where name='artifact.deleted'").pluck().get(),
+  ).toBe(file.id);
+});
+
+it('L14 AC 22: a device receives private image and file references and never receives a desktop frame URL', async () => {
+  const image = await t.create(
+    'plot.svg',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="red"/></svg>',
+  );
+  const content = await t.service.content({ id: image.id, purpose: 'viewer' }, device);
+  expect(content?.type === 'image' && content.src.startsWith('koda-blob://')).toBe(true);
+  expect(JSON.stringify(content)).not.toContain('https://');
+  const saved = await t.service.download({ id: image.id }, device);
+  expect(saved.value).toMatchObject({
+    blobId: (await t.get(image.id)).versions[0]?.blobId,
+    name: 'plot.svg',
+  });
+  await expect(t.service.frameUrl({ id: image.id }, device)).rejects.toMatchObject({
+    code: 'rpc.forbidden',
+  });
+});
+
+function desktop() {
+  const bridge = {
+    open: vi.fn(async (_path: string) => {}),
+    reveal: vi.fn(async (_path: string) => {}),
+    confirmPage: vi.fn(async (_path: string) => true),
+    openUrl: vi.fn(async (_url: string) => {}),
+    trash: vi.fn(async (path: string) => unlink(path)),
+    save: vi.fn(async () => join(t.dir, 'saved.md')),
+  };
+  t.deps.bridge = bridge;
+  return bridge;
+}
+it('L14 AC 18: a changed digest triggers reconciliation and no OS call', async () => {
+  const bridge = desktop();
+  const file = await t.create('plain.txt', 'first');
+  await writeFile(file.path, 'other');
+  await t.service.open({ id: file.id }, local);
+  expect(bridge.open).not.toHaveBeenCalled();
+  expect(bridge.reveal).not.toHaveBeenCalled();
+  expect((await t.get(file.id)).currentVersion).toBe(2);
+});
+
+it('L14 AC 31: reveals scripts, confirms page navigation and authenticates former roots', async () => {
+  const bridge = desktop();
+  for (const [name, text] of [
+    ['x.js', 'x'],
+    ['x.py', 'y'],
+    ['note.txt', '#!/bin/sh'],
+  ] as const) {
+    const { id, path } = await t.create(name, text);
+    await t.service.open({ id }, local);
+    expect(bridge.reveal).toHaveBeenCalledWith(path);
+  }
+  expect(bridge.open).not.toHaveBeenCalled();
+  const page = await t.create('index.html', '<html>Hi</html>');
+  bridge.confirmPage.mockResolvedValueOnce(false);
+  await t.service.open({ id: page.id }, local);
+  expect(bridge.confirmPage).toHaveBeenCalledWith(page.path);
+  expect(bridge.open).not.toHaveBeenCalled();
+  await t.service.open({ id: page.id }, local);
+  expect(bridge.open).toHaveBeenCalledWith(page.path);
+  const file = await t.create('report.pdf', '%PDF-1.5');
+  t.location.current = join(t.outside.path, 'changed');
+  await mkdir(t.location.current);
+  await t.service.open({ id: file.id }, local);
+  expect(bridge.open).toHaveBeenCalledWith(file.path);
+  t.db.write(({ conn }) =>
+    conn.prepare("update artifacts set registered_proof='foreign' where id=?").run(file.id),
+  );
+  await expect(t.service.open({ id: file.id }, local)).rejects.toMatchObject({
+    code: 'artifact.path_forbidden',
+  });
+});
+
+it('renames without clobbering, restores a pinned version and invokes OS trash only after validation', async () => {
+  const bridge = desktop();
+  const file = await t.create('notes.md', 'hello');
+  await t.create('notes.md', 'updated');
+  await writeFile(join(t.root, 'existing.md'), 'keep me');
+  await expect(t.service.rename({ id: file.id, title: 'CON.txt' }, local)).rejects.toMatchObject({
+    code: 'artifact.name_invalid',
+  });
+  await expect(
+    t.service.rename({ id: file.id, title: 'existing.md' }, local),
+  ).rejects.toMatchObject({ code: 'artifact.name_taken' });
+  const renamed = await t.service.rename({ id: file.id, title: 'plans.md' }, local);
+  expect(renamed.value.path).toBe(join(t.root, 'plans.md'));
+  await t.service.restoreVersion({ id: file.id, version: 1 }, local);
+  expect(await readFile(renamed.value.path, 'utf8')).toBe('hello');
+  expect((await t.get(file.id)).versions[0]?.author).toBe('user');
+  await t.service.delete({ ids: [file.id] }, local);
+  expect(bridge.trash).toHaveBeenCalledWith(renamed.value.path);
+  expect(await readFile(join(t.root, 'existing.md'), 'utf8')).toBe('keep me');
+});
+
+it('L14 AC 11: a recursive watcher records a real outside edit within two seconds, then follows a new output folder', async () => {
+  delete t.deps.watch;
+  await t.artifacts.start();
+  const first = await t.create('sub/notes.md', 'before');
+  await writeFile(first.path, 'after edit');
+  await vi.waitFor(
+    async () => {
+      t.clock.advance(500);
+      expect((await t.get(first.id)).versions[0]).toMatchObject({ author: 'external', version: 2 });
+    },
+    { timeout: 2000, interval: 40 },
+  );
+  t.location.current = join(t.outside.path, 'second');
+  await mkdir(t.location.current);
+  await t.artifacts.refresh(t.agentId);
+  await writeFile(join(t.root, 'old.md'), 'ignored');
+  await writeFile(join(t.location.current, 'new.md'), 'new');
+  await vi.waitFor(
+    async () => {
+      t.clock.advance(500);
+      expect((await t.list()).items.map((item) => item.title).sort()).toEqual([
+        'new.md',
+        'notes.md',
+      ]);
+    },
+    { timeout: 2000, interval: 40 },
+  );
+}, 8000);
+
+it('L14 AC 24: exposes degraded freshness and discovers a file at the ten-minute fallback scan', async () => {
+  t.deps.watch = () => {
+    throw Object.assign(new Error(), { code: 'ENOSPC' });
+  };
+  await t.artifacts.start();
+  const first = await t.list();
+  expect(first.liveUpdates).toBe(false);
+  await writeFile(join(t.root, 'later.md'), 'hello');
+  t.clock.advance(599_999);
+  expect(t.db.conn.prepare('select count(*) from artifacts').pluck().get()).toBe(0);
+  t.clock.advance(1);
+  await vi.waitFor(() =>
+    expect(t.db.conn.prepare('select count(*) from artifacts').pluck().get()).toBe(1),
+  );
+});
+
+it('L14 AC 25: rejects an entire colliding mirror page, detaches it and lazily verifies remote bytes', async () => {
+  const localFile = await t.create('local.md', 'hello');
+  const body = Buffer.from('remote');
+  const blobId = 'blb_' + createHash('sha256').update(body).digest('hex');
+  const file = {
+    id: t.ids.next('art'),
+    title: 'host.md',
+    mime: 'text/plain',
+    sizeBytes: body.length,
+    blobId,
+    version: 1,
+  };
+  const page = {
+    hostId: t.ids.next('hst'),
+    mirrorSessionId: t.sessionId,
+    agentId: t.agentId,
+    conversationId: t.conversationId,
+    label: 'Mirror',
+    files: [file],
+  };
+  const detach = vi.fn();
+  const read = vi.fn(async () => Readable.from([body]));
+  t.deps.hosts = { read, detach };
+  expect(() =>
+    t.artifacts.mirror({ ...page, files: [file, { ...file, id: localFile.id }] }),
+  ).toThrow();
+  expect(detach).toHaveBeenCalled();
+  expect((await t.list()).items.map((item) => item.id)).toEqual([localFile.id]);
+  t.artifacts.mirror(page);
+  expect((await t.get(file.id)).onHost).toBe(true);
+  expect(read).not.toHaveBeenCalled();
+  read.mockRejectedValueOnce(Object.assign(new Error(), { code: 'host.offline' }));
+  await expect(t.service.content({ id: file.id, purpose: 'viewer' }, local)).rejects.toMatchObject({
+    code: 'host.offline',
+  });
+  expect(await t.service.content({ id: file.id, purpose: 'viewer' }, local)).toMatchObject({
+    type: 'markdown',
+    markdown: 'remote',
+  });
+  expect((await t.get(file.id)).onHost).toBeUndefined();
+  expect(() => t.artifacts.mirror({ ...page, mirrorSessionId: t.ids.next('ses') })).toThrow();
+  expect((await t.get(localFile.id)).path).toBe(localFile.path);
+});
+
+it('revalidates an old-folder identity even when both the inode column and same-length file are replaced', async () => {
+  const bridge = desktop();
+  const item = await t.create('old.txt', 'same bytes');
+  t.location.current = join(t.outside.path, 'new-output');
+  await mkdir(t.location.current);
+  await rename(item.path, join(t.root, 'retained.txt'));
+  await writeFile(item.path, 'same bytes');
+  const fresh = await stat(item.path);
+  t.db.write(({ conn }) =>
+    conn
+      .prepare('update artifacts set file_key=? where id=?')
+      .run(String(fresh.dev) + ':' + String(fresh.ino), item.id),
+  );
+  await expect(t.service.open({ id: item.id }, local)).rejects.toMatchObject({
+    code: 'artifact.path_forbidden',
+  });
+  expect(bridge.open).not.toHaveBeenCalled();
+});
+
+it('streams a verified current file without a version copy to the principal-bound temporary download', async () => {
+  const bytes = 'no permanent copy';
+  const path = join(t.root, 'download.md');
+  await writeFile(path, bytes);
+  vi.spyOn(t.deps.accounting, 'reserve').mockImplementationOnce(() => {
+    throw new KodaError('storage.quota_exceeded');
+  });
+  const value = ArtifactSchema.parse(
+    (await t.service.track({ agentId: t.agentId, path }, local)).value,
+  );
+  expect((await t.get(value.id)).versions[0]?.blobId).toBeNull();
+  const download = vi.fn(async (input: { source: Readable }) => {
+    const chunks: Buffer[] = [];
+    for await (const chunk of input.source) chunks.push(chunk as Buffer);
+    expect(Buffer.concat(chunks).toString()).toBe(bytes);
+    return 'blb_' + createHash('sha256').update(bytes).digest('hex');
+  });
+  Object.assign(t.deps, { download });
+  const result = await t.service.download({ id: value.id }, device);
+  expect(result.value).toMatchObject({ sizeBytes: bytes.length, name: 'download.md' });
+  expect(download).toHaveBeenCalledWith(
+    expect.objectContaining({ artifactId: value.id, version: 1, principal: device.principal }),
+  );
+  await t.create('download.md', 'new');
+  await expect(t.service.download({ id: value.id, version: 1 }, device)).rejects.toMatchObject({
+    code: 'artifact.no_version_copy',
+  });
+});
+
+it('L02 AC 29: storage wipe removes the real headless trash tree, leaving external files untouched', async () => {
+  const file = await t.create('removed.md', 'retained bytes');
+  await t.service.delete({ ids: [file.id] }, local);
+  const trash = join(t.dir, 'trash', 'artifacts', file.id, 'content');
+  expect(await readFile(trash, 'utf8')).toBe('retained bytes');
+  await writeFile(join(t.root, 'untouched.txt'), 'untouched');
+  await t.artifacts.stop();
+  await t.storage.service.wipe({ alsoWorkspaceFiles: false });
+  await expect(stat(join(t.dir, 'trash'))).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(await readFile(join(t.root, 'untouched.txt'), 'utf8')).toBe('untouched');
+});
