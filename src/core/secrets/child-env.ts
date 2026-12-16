@@ -1,62 +1,8 @@
+import { BASE_ENV, PLATFORM_ENV, selectBaseEnvironment } from '@koda/contracts/security/child-env';
 import { KodaError } from '../kernel';
 import type { SecretRedactor } from './ports';
 
-/**
- * The environment of every child process (L03 §5.5; the only such list, core#16): built from
- * nothing, the base groups below plus one consumer row. Proxy variables lose their userinfo, which
- * is primed into the redactor. Consumed by kernel `process.spawn` from M3 (L01 §5.11).
- */
-
-export const BASE_ENV = [
-  'PATH',
-  'HOME',
-  'USER',
-  'LOGNAME',
-  'SHELL',
-  'LANG',
-  'TERM',
-  'COLORTERM',
-  'TZ',
-  'TMPDIR',
-  'TMP',
-  'TEMP',
-  'NO_COLOR',
-  'FORCE_COLOR',
-  'HTTP_PROXY',
-  'HTTPS_PROXY',
-  'NO_PROXY',
-  'http_proxy',
-  'https_proxy',
-  'no_proxy',
-] as const;
-
-export const PLATFORM_ENV: Readonly<Record<string, readonly string[]>> = {
-  win32: [
-    'SystemRoot',
-    'SystemDrive',
-    'ComSpec',
-    'PATHEXT',
-    'WINDIR',
-    'USERPROFILE',
-    'APPDATA',
-    'LOCALAPPDATA',
-    'ProgramFiles',
-    'ProgramFiles(x86)',
-    'ProgramData',
-    'PROCESSOR_ARCHITECTURE',
-    'NUMBER_OF_PROCESSORS',
-    'OS',
-  ],
-  linux: [
-    'XDG_RUNTIME_DIR',
-    'XDG_CONFIG_HOME',
-    'XDG_DATA_HOME',
-    'XDG_CACHE_HOME',
-    'DISPLAY',
-    'WAYLAND_DISPLAY',
-  ],
-  darwin: ['__CF_USER_TEXT_ENCODING'],
-};
+export { BASE_ENV, PLATFORM_ENV };
 
 /** Names each consumer row of §5.5 may add (the static test of AC 53 checks spawns against it). */
 export const CONSUMER_ENV = {
@@ -124,7 +70,7 @@ export const SECRET_ENV_NAME = /(TOKEN|KEY|SECRET|PASS|PASSWORD|AUTH|CREDENTIAL|
 
 /** True when `name` is in a base group or in some consumer row (the AC 53 static test). */
 export function isListedEnvName(name: string): boolean {
-  if ((BASE_ENV as readonly string[]).includes(name) || /^LC_[A-Z_]+$/.test(name)) return true;
+  if ((BASE_ENV as readonly string[]).includes(name)) return true;
   if (Object.values(PLATFORM_ENV).some((names) => names.includes(name))) return true;
   return Object.values(CONSUMER_ENV).some((names) => (names as readonly string[]).includes(name));
 }
@@ -133,10 +79,13 @@ const PROXY_NAMES = new Set(['HTTP_PROXY', 'HTTPS_PROXY', 'http_proxy', 'https_p
 
 /** A proxy URL without `user:password@`; the removed part is returned for the redactor. */
 export function stripProxyUserinfo(value: string): { value: string; userinfo: string | null } {
-  const match = /^([a-z][a-z0-9+.-]*:\/\/)([^/@]*)@/i.exec(value);
-  if (!match) return { value, userinfo: null };
-  const userinfo = match[2] ?? '';
-  return { value: (match[1] ?? '') + value.slice(match[0].length), userinfo };
+  const endpoint = value.trim();
+  // A literal @ inside the password is accepted by URL parsers. Only the last one
+  // delimits the host. Proxy tools also accept authorities without a scheme.
+  const at = endpoint.lastIndexOf('@');
+  if (at < 0) return { value: endpoint, userinfo: null };
+  const scheme = /^(?:[a-z][a-z0-9+.-]*:)?\/\//i.exec(endpoint)?.[0] ?? '';
+  return { value: scheme + endpoint.slice(at + 1), userinfo: endpoint.slice(scheme.length, at) };
 }
 
 export interface ChildEnvOptions {
@@ -153,28 +102,28 @@ export interface ChildEnvOptions {
   redactor?: SecretRedactor;
 }
 
+export function inheritedEnvironment({
+  source,
+  platform,
+  redactor,
+}: Pick<ChildEnvOptions, 'source' | 'platform' | 'redactor'>) {
+  const env = selectBaseEnvironment(source, platform);
+  for (const name of PROXY_NAMES) {
+    const proxy = env[name];
+    if (proxy === undefined) continue;
+    const stripped = stripProxyUserinfo(proxy);
+    if (stripped.userinfo) {
+      const parts = stripped.userinfo.split(':').filter((part) => part.length > 0);
+      redactor?.prime(`env:proxy:${name}`, [stripped.userinfo, ...parts], 'proxy');
+    }
+    env[name] = stripped.value;
+  }
+  return env;
+}
+
 /** Builds a child environment from nothing (§5.5). */
 export function buildChildEnv(options: ChildEnvOptions): Record<string, string> {
-  const env: Record<string, string> = {};
-  const platformNames = PLATFORM_ENV[options.platform] ?? [];
-  for (const [name, value] of Object.entries(options.source)) {
-    if (value === undefined) continue;
-    const listed =
-      (BASE_ENV as readonly string[]).includes(name) ||
-      /^LC_[A-Z_]+$/.test(name) ||
-      platformNames.includes(name);
-    if (!listed) continue;
-    if (PROXY_NAMES.has(name)) {
-      const stripped = stripProxyUserinfo(value);
-      if (stripped.userinfo) {
-        const parts = stripped.userinfo.split(':').filter((p) => p.length > 0);
-        options.redactor?.prime(`env:proxy:${name}`, [stripped.userinfo, ...parts], 'proxy');
-      }
-      env[name] = stripped.value;
-    } else {
-      env[name] = value;
-    }
-  }
+  const env = inheritedEnvironment(options);
   const allowed = CONSUMER_ENV[options.consumer] as readonly string[];
   for (const [name, value] of Object.entries(options.set ?? {})) {
     if (!allowed.includes(name) || isNeverPassed(name)) {

@@ -33,7 +33,7 @@ import { userUrlsOf } from './runner-urls';
 import { sessionLogSink } from './m3-wiring';
 import type { FakeModelHost, Kernel } from './types';
 import type { FakeModelFacade } from '../routes/recovery';
-import { coreFaults } from './recovery';
+import { noFaults } from '../../kernel/faults';
 
 /**
  * Step 9 of the M3 breakdown §2.5 (package N): the native runtime over provider-net's step stream
@@ -384,7 +384,7 @@ export function buildRunner(
       checkpoints: { store: engineRuns.checkpoints, storage: deps.storage },
     }),
     // Test builds read `KODA_FAULTS` (crash injection for recovery tests, package V).
-    faults: coreFaults(),
+    faults: __KODA_TEST_HOOKS__ ? (k.ports.faults ?? noFaults) : noFaults,
     random: cryptoRandom,
     sealer: argsSealerOf(deps.secrets),
   });

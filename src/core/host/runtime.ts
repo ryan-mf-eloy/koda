@@ -14,7 +14,8 @@ import {
   type LogSink,
   type Logger,
 } from '../kernel';
-import { createSecretRedactor, secretLogRedactor } from '../api';
+import { faultsFromEnv } from '../kernel/faults';
+import { inheritedEnvironment, createSecretRedactor, secretLogRedactor } from '../api';
 import type { CoreNetwork, CorePorts, EventLoopMonitor, OsUser } from '../api';
 
 /**
@@ -83,6 +84,7 @@ export function networkFromEnv(
 export function productionPorts(
   argv: string[],
   loaded?: CoreConfig,
+  env: NodeJS.ProcessEnv = process.env,
 ): {
   config: CoreConfig;
   ports: CorePorts;
@@ -93,7 +95,7 @@ export function productionPorts(
     loadCoreConfig(argv, {
       platform: process.platform,
       home: homedir(),
-      env: process.env,
+      env,
     });
   const layout = dataDirLayout(config.dataDir);
   ensureDataDir(layout);
@@ -121,7 +123,17 @@ export function productionPorts(
     osUser,
     eventLoop: eventLoopMonitor(),
     redactor,
-    network: networkFromEnv(process.env),
+    network: networkFromEnv(env),
+    ...(__KODA_TEST_HOOKS__
+      ? { faults: faultsFromEnv(env['KODA_FAULTS'], (code) => process.exit(code)) }
+      : {}),
   };
+  // Library probes may inherit the host environment. Only the dedicated host owns
+  // this process, and it has consumed its private configuration before this point.
+  const inherited = inheritedEnvironment({ source: env, platform: process.platform, redactor });
+  for (const name of Object.keys(env)) {
+    if (!Object.hasOwn(inherited, name)) delete env[name];
+  }
+  Object.assign(env, inherited);
   return { config, ports, logger };
 }

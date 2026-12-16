@@ -26,7 +26,10 @@ const ENTRIES = {
   tools: resolve(ROOT, 'src/core/api/compose/tools.ts'),
 };
 
-async function bundle(testHooks: boolean): Promise<string> {
+async function bundle(
+  testHooks: boolean,
+  entries: Record<string, string> = ENTRIES,
+): Promise<string> {
   const out = await build({
     configFile: false,
     logLevel: 'silent',
@@ -39,7 +42,7 @@ async function bundle(testHooks: boolean): Promise<string> {
       minify: false,
       target: 'node22',
       rollupOptions: {
-        input: ENTRIES,
+        input: entries,
         // Packages and Node built-ins are not what this checks. Koda's own modules are relative
         // or, once resolved, absolute: `C:\…` on Windows, so not a `/` prefix test.
         external: (id) => !id.startsWith('.') && !isAbsolute(id) && !id.startsWith('@koda/'),
@@ -68,3 +71,18 @@ describe('test-only Core code is not in a release build (L28 AC 12, R125)', () =
     expect(code).toContain('fixture_send');
   }, 120_000);
 });
+
+it.each([false, true])(
+  'L28 AC 12: desktop test environment names match the build mode (%s)',
+  async (testHooks) => {
+    const code = await bundle(testHooks, { supervisor: resolve(ROOT, 'src/main/child-env.ts') });
+    for (const name of [
+      'KODA_TEST_PROVIDER_BASE',
+      'KODA_FAULTS',
+      'CFFIXED_USER_HOME',
+      'XAUTHORITY',
+    ])
+      expect(code.includes(name), name).toBe(testHooks);
+    expect(code).toContain('XDG_CONFIG_HOME');
+  },
+);

@@ -10,7 +10,6 @@ import {
   type EngineRuns,
   type RecoveryReport,
 } from '../../engine';
-import { faultsFromEnv, noFaults, type FaultPoints } from '../../kernel/faults';
 import type { RecoveryFacade } from '../routes/recovery';
 import type { M3Area } from './m3';
 import type { RunnerArea } from './runner';
@@ -29,12 +28,6 @@ export interface RecoveryArea {
   /** L01 §5.5: interrupt the runs in flight and wait for them, at most `budgetMs`. */
   drain(budgetMs: number): Promise<void>;
   close(): void;
-}
-
-/** Test builds read `KODA_FAULTS` so a real Core process can be crashed at a named point. */
-export function coreFaults(): FaultPoints {
-  if (!__KODA_TEST_HOOKS__) return noFaults;
-  return faultsFromEnv(process.env['KODA_FAULTS'], (code) => process.exit(code));
 }
 
 const PendingSchema = z.array(

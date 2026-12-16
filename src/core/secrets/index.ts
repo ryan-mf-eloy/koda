@@ -23,6 +23,7 @@ export {
   CONSUMER_ENV,
   PLATFORM_ENV,
   buildChildEnv,
+  inheritedEnvironment,
   gitEnv,
   GIT_HARDENING_ARGS,
   isListedEnvName,
