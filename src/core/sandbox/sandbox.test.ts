@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import {
   existsSync,
   lstatSync,
@@ -260,6 +261,23 @@ describe('confine (L09 §5.10, R109 fail closed)', () => {
     expect(sandbox.status()).toBe('active');
     expect(sandbox.wrap('ls', [], request.profile)).toBeNull();
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'L09 AC 32: Linux tracks the sandbox supervisor PID through the launcher',
+    async () => {
+      const { sandbox, backend } = sandboxWith('linux');
+      await sandbox.probe();
+      backend.wrap = () => Promise.resolve("/bin/sh -c 'echo $$'");
+      const launch = await sandbox.confine(request);
+      try {
+        const child = spawnSync(launch.command, launch.args, { env: launch.env, encoding: 'utf8' });
+        expect(child.status).toBe(0);
+        expect(Number(child.stdout.trim())).toBe(child.pid);
+      } finally {
+        await launch.release();
+      }
+    },
+  );
 
   it('wraps the quoted command with this group credentials and runs it with sh -c', async () => {
     const { sandbox, backend } = sandboxWith('linux');

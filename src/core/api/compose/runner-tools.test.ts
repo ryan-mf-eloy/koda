@@ -886,6 +886,7 @@ describe(
       // (adv-m3 tools #10).
       h.clock.advance(5_000);
       await expect.poll(() => callRows(h, runId, 'shell')[0]?.status, POLL).toBe('cancelled');
+      await explained(h, runId, expect.poll(() => livePid(h, runId), POLL).toBeUndefined());
     });
 
     it('L09 AC 32 (shell half): engaging the kill switch kills a running shell', async (ctx) => {
@@ -899,6 +900,7 @@ describe(
         h.clock.advance(3_000);
         await explained(h, runId, expect.poll(() => alive(pid), { timeout: 5_000 }).toBe(false));
         await explained(h, runId, expect.poll(() => h.status(runId), POLL).not.toBe('running'));
+        await explained(h, runId, expect.poll(() => livePid(h, runId), POLL).toBeUndefined());
       } finally {
         await h.client.guardrails.releaseKillSwitch({ confirm: true });
       }
