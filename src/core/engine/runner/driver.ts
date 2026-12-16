@@ -164,6 +164,25 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     return false;
   }
 
+  async function budgetDecision(st: Driving, run: RunFacts, action: 'hold' | 'ask') {
+    if (action === 'hold') {
+      transitions.apply(run.runId, 'budget_hold', 'system');
+      return false;
+    }
+    // A steer supersedes the current approval. The next step evaluates its own estimate.
+    return (await park(st, run, 'budget')) === 'granted';
+  }
+
+  async function summaryBlocked(st: Driving, run: RunFacts, error: unknown) {
+    if (!isKodaError(error) || error.code !== 'context.budget_paused') throw error;
+    // Release the compaction job before parking. Reassemble after any extension
+    // so the resumed request uses the new remaining balance.
+    if (!st.ctl.signal.aborted && statusOf(run.runId) === 'running') {
+      await budgetDecision(st, run, error.messageRef.params?.['scope'] === 'run' ? 'ask' : 'hold');
+    }
+    return { kind: 'gated' as const };
+  }
+
   async function loop(st: Driving, run: RunFacts) {
     const step = createRoutedStep({ ctx, writer, ports, transitions });
     // The run's agent message opens with its first model step (or a card of the run's own), never
@@ -203,14 +222,9 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         gate: async (estimate) => {
           const verdict = ports.budgets.check({ ...run, ...estimate });
           if (verdict.kind === 'ok') return verdict.maxOutputTokens ?? true;
-          if (verdict.kind === 'hold') {
-            transitions.apply(run.runId, 'budget_hold', 'system');
-            return false;
-          }
-          // Superseded by a steer = deny (row 16): no call now; the next step asks again.
-          return (await park(st, run, 'budget')) === 'granted';
+          return budgetDecision(st, run, verdict.kind);
         },
-      });
+      }).catch((error: unknown) => summaryBlocked(st, run, error));
       st.stepCtl = null;
       if (outcome.kind === 'switch') {
         run = { ...run, modelId: outcome.modelId };

@@ -1,4 +1,4 @@
-import type { FakeReply } from '../fake-provider-http';
+import { defaultRoutes, startFakeProviderServer, type FakeReply } from '../fake-provider-http';
 
 const slug = 'claude-opus-5-5';
 const site = 'https://example.org/paper';
@@ -99,4 +99,23 @@ export function compactionAttempts(model: string): FakeReply[] {
     };
   }
   return [response('bad structure'), ...Array.from({ length: 5 }, () => response(summary))];
+}
+
+export function searchServer(fallback: string, supported: boolean) {
+  return startFakeProviderServer([
+    (r) =>
+      r.method === 'GET' && r.path.split('?')[0] === '/v1/models'
+        ? {
+            status: 200,
+            json: {
+              data: [slug, fallback].map((id) => ({
+                id,
+                capabilities: { server_tools: { web_search: { supported } } },
+              })),
+              has_more: false,
+            },
+          }
+        : undefined,
+    ...defaultRoutes,
+  ]);
 }

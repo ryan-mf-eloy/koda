@@ -1,4 +1,5 @@
 import { it, expect, vi } from 'vitest';
+import { KodaError } from '../../kernel';
 import { testKernel } from '../../kernel/testing';
 import type { OneShotInput } from '../../provider-net';
 import { o200kCount } from '../tokens/tokenizer';
@@ -78,4 +79,19 @@ it('L07 AC 16, L07 AC 19: two errors stop the summary and cancellation aborts a 
   await expect(attempt).rejects.toMatchObject({ code: 'context.cancelled' });
   expect(oneShot.mock.calls.at(-1)?.[0].signal?.aborted).toBe(true);
   k.clock.advance(120000);
+});
+
+it('L07 AC 24: a budget refusal after the first map stops reduction and retry', async () => {
+  const { args, oneShot } = setup();
+  const refusal = new KodaError('context.budget_paused');
+  oneShot.mockResolvedValueOnce({ text: valid(), usage: null, latencyMs: 1 });
+  oneShot.mockRejectedValueOnce(refusal);
+  await expect(
+    summarise({
+      ...args,
+      range: ' part'.repeat(24000),
+      model: { ...args.model, limit: 18000, buffer: 3200 },
+    }),
+  ).rejects.toBe(refusal);
+  expect(oneShot).toHaveBeenCalledTimes(2);
 });

@@ -375,6 +375,12 @@ attempt separately. An overflow with automatic compacting disabled or a second o
 ends the turn with `context.window_exceeded`. Recover interrupted compactions before
 dispatch. Kill aborts active jobs and settles scheduled jobs. Normal drain waits for them.
 
+Evaluate the effective L09 §5.13 budget for each summary request, including every map,
+reduction and retry. Attribute active requests to their agent, run and root. A period limit
+holds the run. A run limit uses its normal extension approval. Without a running owner the
+period budgets still apply. Report `context.budget_paused` without sending an unaffordable
+request, retrying a refusal or truncating the transcript (R453).
+
 Never serialize a native `web_search` action or receipt into a portable transcript, including
 the map and reduce stages or a retry on a different model. Preserve the assistant response
 and the original turn's taint. Only same-model chat replay may use the validated evidence

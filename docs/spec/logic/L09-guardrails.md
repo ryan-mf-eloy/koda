@@ -1475,6 +1475,10 @@ mirrored spend so far (in that budget's basis), so the cap and the mirrored rows
 twice; once the run is terminal and its rows are mirrored, only the rows count. Concurrent local
 and host runs therefore cannot overshoot a budget together.
 
+A context summary is a native call. Each part is evaluated at its own model and output
+limit, using the latest spend including any preceding parts. Standalone summaries without a
+run use the agent and workspace periods (R453, L07 §5.5).
+
 **Evaluation.** Before every native model call and every priced tool call:
 `projected = spent + max cost of the next call`, where max cost = input tokens × input price +
 the request's `maxOutputTokens` × output price (L04 price rule); for an unpriced model the same

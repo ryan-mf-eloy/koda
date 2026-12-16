@@ -236,6 +236,7 @@
     "prefix_too_large": "As instruções e ferramentas do agente não cabem no contexto do modelo.",
     "window_exceeded": "A conversa ficou longa demais para o modelo. Limpe-a para continuar.",
     "cancelled": "A compactação foi cancelada. O contexto anterior foi mantido.",
+    "budget_paused": "O orçamento não cobre este resumo. Revise o limite antes de tentar novamente.",
     "compaction_failed": "O Koda não conseguiu compactar esta conversa.",
     "compaction_running": "Esta conversa já está sendo compactada.",
     "invalid_threshold": "Escolha a compactação automática, desative-a ou defina um limite de 50% a 95%.",

@@ -58,6 +58,7 @@ export function createCompactions(d: CompactionDeps) {
       .catch((error: unknown) => {
         const code = isKodaError(error) ? error.code : 'context.compaction_failed';
         fail(d, j, code);
+        if (code === 'context.budget_paused') throw error;
         if (code !== 'context.nothing_to_compact') throw new KodaError(code);
       })
       .finally(() => {

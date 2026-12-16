@@ -16,6 +16,7 @@ import { createNativeRuntime, createRuntimeRegistry, type RuntimeRegistry } from
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import type { UsageLedger } from '../../usage';
+import { summaryNetwork } from './runner-summary';
 import type { M3Area } from './m3';
 import type { Late } from './late';
 import { effortMapperOf } from './provider-net';
@@ -148,7 +149,7 @@ export function buildRunner(
     engine: engineRuns,
     blobs: deps.storage.blobs,
     taint: policy.taint,
-    net: deps.net,
+    net: summaryNetwork(k.db, m3.safety.budgets, deps.net),
     profiles: assembly.profiles,
     messages: assembly.messages,
     redactor: assembly.redactor,

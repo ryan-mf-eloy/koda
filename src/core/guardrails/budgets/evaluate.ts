@@ -15,7 +15,8 @@ import type { BudgetRow } from './store';
 export const CLAMP_FLOOR_TOKENS = 4_096;
 
 export interface CallEstimate {
-  rootRunId: string;
+  /** Standalone jobs have no run to charge or extend. */
+  rootRunId: string | null;
   agentId: string;
   modelId: string;
   inputTokens: number;

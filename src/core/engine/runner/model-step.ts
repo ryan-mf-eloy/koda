@@ -210,7 +210,9 @@ export async function modelStep(
           continue;
         } catch (error) {
           close(
-            signal.aborted ? 'cancelled' : 'failed',
+            signal.aborted || (isKodaError(error) && error.code === 'context.budget_paused')
+              ? 'cancelled'
+              : 'failed',
             null,
             isKodaError(error) ? error.code : 'context.window_exceeded',
           );
