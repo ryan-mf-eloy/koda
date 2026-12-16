@@ -827,7 +827,9 @@ cannot reopen a mutable workspace path.
 Conversion uses the L14 file limit and worker. For PDF and Office, paginate the converted
 lines using the regular `read_file` offsets and budget. For images, the text result carries
 the source MIME type and digest, with zero text lines. Store the metadata-stripped model
-derivative as a `tool_result` blob owned by that step (R322). L07 requests it only for a
+derivative as a `tool_result` blob owned by that step (R322). Commit a
+`tool_result_images` row and its reference together (R428). Require both for the same
+step and blob. The image ordinal is zero-based. L07 requests it only for a
 visible, successful `read_file` and a model accepting images. Before and after a bounded,
 hash-verified read, check the exact blob reference, current run, agent, session, step name,
 completion and resolution. An absent or revoked image supplies no part. In all cases the
