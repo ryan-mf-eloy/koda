@@ -113,6 +113,7 @@ export const BLOB_OWNER_KINDS = [
   'artifact_download',
   'knowledge_item',
   'mcp_lock',
+  'mcp_app',
   'template_skill',
   'audio_block',
   'image_block',

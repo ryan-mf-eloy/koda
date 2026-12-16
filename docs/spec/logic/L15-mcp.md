@@ -740,6 +740,13 @@ result is shown per field, and the user can mark any other arg as secret in the 
 
 ### 5.13 MCP Apps
 
+R952. Bind the live app to its producing step and blob digest. Keep the trusted server,
+agent, session, run, configuration hash and approved origin intersection in Core memory.
+The registration and tool RPC identify that exact pair. They cannot select a server or
+agent. Re-check authority before and after asynchronous reads and invocations. Stop,
+shutdown or loss of authorization makes a stale block fall back to text. Reconciliation
+retains an app blob for a matching message block but never grants access by digest alone.
+
 MCP Apps ship in M5 behind the setting `labs.mcpApps` (default off, local-only; R32). It is an
 opt-in the user can turn on; the Labs row states that server-supplied code runs in an isolated
 frame.
