@@ -1,3 +1,9 @@
+import { realpathSync } from 'node:fs';
+import { join, sep } from 'node:path';
+import type { EngineRuns } from '../../engine';
+import { vectorBytes } from '../../memory';
+import { agentStorage } from './agent-scope';
+import type { CoveredSigning } from './covered';
 import { randomBytes, randomInt } from 'node:crypto';
 import { MIGRATIONS, defaultFreeDiskBytes } from '../../db';
 import type { Secrets } from '../../secrets';
@@ -40,15 +46,36 @@ function providersSanitizer(providers: Late<Providers>): ImportSanitizer {
   };
 }
 
+function resolveHome(home: string) {
+  try {
+    return realpathSync.native(home);
+  } catch {
+    return home;
+  }
+}
+
 /**
  * Step 7 of the M1 breakdown §2.5 (L02 M1): jobs, blobs, backups, export/import and wipe. Built
  * before the modules that enqueue jobs; `bootStorage` runs once their job handlers are registered.
  */
 export function buildStorage(
   k: Kernel,
-  deps: { secrets: Secrets; search: Late<SearchService>; providers: Late<Providers> },
+  deps: {
+    secrets: Secrets;
+    search: Late<SearchService>;
+    providers: Late<Providers>;
+    signing: CoveredSigning;
+    runs: Late<EngineRuns>;
+  },
 ): Storage {
   const { ports, overrides, opened } = k;
+  const home = ports.osUser.homeDir;
+  // Resolve only the OS-supplied prefix. A subsequent redirect below it must still fail.
+  const canonicalHome = home && resolveHome(home);
+  const homePath = (folder: string) =>
+    home && canonicalHome && folder.startsWith(home + sep)
+      ? join(canonicalHome, folder.slice(home.length + 1))
+      : folder;
   return createStorage({
     db: k.db,
     feed: k.feed,
@@ -59,12 +86,22 @@ export function buildStorage(
     logger: k.logger,
     random: () => randomInt(0x100000000) / 0x100000000,
     randomToken: () => randomBytes(16).toString('base64url'),
-    dataDir: opened.layout.root,
+    dataDir: realpathSync.native(opened.layout.root),
+    domainBus: k.domainBus,
+    agentFolders(id) {
+      const scope = agentStorage(k, id, deps.signing.effective('agents', id));
+      return { ...scope, outputDir: homePath(scope.outputDir) };
+    },
+    pathsHeldOpen: (id) => deps.runs.get().registry.pathsHeldOpen(id),
+    vectorBytes: (id) => (k.db.vector ? vectorBytes(k.db.conn, id) : { memory: 0, knowledge: 0 }),
     appVersion: opened.appVersion,
     migrations: ports.migrations ?? MIGRATIONS,
     freeDiskBytes: ports.freeDiskBytes ?? defaultFreeDiskBytes,
     bridge: ports.hostBridge ?? noHostBridge,
-    settings: storageSettings(k.settings, async () => (await ports.osUser.info()).homeDir),
+    settings: storageSettings(
+      k.settings,
+      async () => canonicalHome ?? (await ports.osUser.info()).homeDir,
+    ),
     paths: deps.secrets.paths,
     secrets: {
       // L02 §5.11 step 7: the vault drops its keys and caches; the Core restarts right after.

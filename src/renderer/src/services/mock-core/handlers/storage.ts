@@ -38,6 +38,8 @@ function stats({ state, sim }: MockContext): StorageStats {
 function maintenance(path: string) {
   return (input: Record<string, unknown>, ctx: MockContext) =>
     ctx.kernel.once(optionalKey(input), path, () => {
+      if (path === 'storage.recount' && input['agentId'] !== undefined)
+        ctx.state.agent(str(input, 'agentId'));
       const jobId = ctx.kernel.newId('job');
       if (path === 'storage.backup') {
         const { dbBytes } = stats(ctx);
@@ -88,6 +90,7 @@ export const storageHandlers: MockHandlers = {
   'storage.inspectImport': noGrant,
   'storage.checkIntegrity': maintenance('storage.checkIntegrity'),
   'storage.rebuildProjections': maintenance('storage.rebuildProjections'),
+  'storage.recount': maintenance('storage.recount'),
   'storage.clearCache': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'storage.clearCache', () =>
       result({ freedBytes: 0 }, ctx.kernel.head),

@@ -16,3 +16,4 @@ export { createMemory } from './memory';
 export { hostMemory } from './host';
 export type { Snapshot, LocalQuery } from './snapshot';
 export type { Call as MemoryWriteCall } from './run';
+export { vectorBytes } from './spaces';

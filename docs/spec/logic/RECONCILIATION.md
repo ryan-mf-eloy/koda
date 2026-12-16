@@ -371,6 +371,7 @@ separately in the M3 exit gate.
 | R294 | Artifact version pruning         | Record a connection-local deletion candidate only when pruning a final version reference. Cancel it on every new reference and recheck under the hash lock before unlinking.                                                                                              | L02 §5.6, L14 §5.6                               |
 | R295 | Mirrored storage                 | Exclude mirrored versions from the local agent quota after fetching their content.                                                                                                                                                                                        | L02 §5.12, L14 §5.6                              |
 | R298 | Process group witness            | Keep the noncooperative leader waiting on stdin after reaping its child to observe SIGKILL reliably. Preserve the real timeout and check for survivors.                                                                                                                   | L06 §5, AC 9                                     |
+| R299 | Storage accounting in Core       | Resolve only the trusted home and data folder aliases for measurement. Read signed agent folders, live registry holds and actual vector usage. Serve storage recount as a durable job.                                                                                    | L02 §5.12, L10 §5.7, L30 §5                      |
 
 ## How to apply
 

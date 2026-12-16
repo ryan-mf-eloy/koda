@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as secrets from './secrets';
 import type { CreationForm } from '@koda/contracts/entities/agent';
@@ -117,6 +117,31 @@ async function reload(): Promise<Client> {
 }
 
 describe('M3 wave-1 wiring (composed Core)', () => {
+  it('L10 AC 14: measures signed outputs, clears only agent caches and starts a durable recount', async () => {
+    const client = await open();
+    const model = await connectFakeOllama(client, server.url);
+    const agent = (await client.agents.create({ form: form(model) })).value;
+    if (!data || !t) throw new Error('missing core');
+    const cache = join(data.path, 'cache', 'agents', agent.id);
+    mkdirSync(cache, { recursive: true });
+    const output = join(agent.storage.outputDir, 'report');
+    writeFileSync(output, 'report');
+    writeFileSync(join(cache, 'preview'), 'image');
+    expect((await client.storage.stats({})).workspaceBytes).toBeGreaterThanOrEqual(6);
+    const {
+      value: { freedBytes },
+    } = await client.storage.clearCache({ agentId: agent.id });
+    expect(freedBytes).toBe(5);
+    expect(existsSync(output)).toBe(true);
+    expect(existsSync(join(cache, 'preview'))).toBe(false);
+    const {
+      value: { jobId },
+    } = await client.storage.recount({ agentId: agent.id });
+    expect(t.core.db.conn.prepare('select kind from jobs where id=?').pluck().get(jobId)).toBe(
+      'storage.recount',
+    );
+  });
+
   it('L10 AC 26 / N8: sign the changed write root and reject a move while locked', async () => {
     let client = await open();
     const model = await connectFakeOllama(client, server.url);
