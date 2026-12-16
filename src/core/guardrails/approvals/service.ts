@@ -60,11 +60,11 @@ export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
       tx.afterCommit(timer.arm);
       return { approvalId: raised.approvalId };
     },
-    list: (input) => listApprovals(deps.db, input),
+    list: (input) => listApprovals(ctx, input),
     get(approvalId) {
       const row = ctx.store.get(approvalId);
       if (!row) throw new KodaError('approval.not_found', { params: { id: approvalId } });
-      return toApproval(row);
+      return toApproval(ctx, row);
     },
     accessRow(approvalId) {
       const row = ctx.store.get(approvalId);

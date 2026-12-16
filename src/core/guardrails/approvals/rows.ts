@@ -11,6 +11,8 @@ import {
 import { ReasonCodeSchema, RuleFieldsSchema } from '@koda/contracts/entities/guardrails';
 import { ToolClassSchema } from '@koda/contracts/entities/tool';
 import { toIso } from '../../kernel';
+import type { ApprovalsContext } from './context';
+import { canReplay, isNonTerminal } from './kinds';
 
 /**
  * The `approvals` row (L09 §2.2) and its `ApprovalView` (§3.1). `details` is stored as the JSON
@@ -78,8 +80,28 @@ function detailsFromJson(text: string): ApprovalDetails {
 const json = <T extends z.ZodType>(schema: T, text: string): z.infer<T> =>
   schema.parse(JSON.parse(text));
 
+type ReplayContext = Pick<ApprovalsContext, 'runs' | 'calls'>;
+
+/** L06 §5.5 retains the decision after Stop, but a final run cannot resume or expire. */
+export function blockingRun(ctx: Pick<ApprovalsContext, 'runs'>, row: ApprovalRow): string | null {
+  if (row.blocking !== 1 || !row.run_id) return null;
+  if (row.kind === 'outcome_unknown' && !isNonTerminal(ctx.runs.facts(row.run_id)?.status))
+    return null;
+  return row.run_id;
+}
+
+/** A pending card can outlive its run. Preserve the historical options of settled approvals. */
+export function currentOptions(ctx: ReplayContext, row: ApprovalRow) {
+  const options = json(z.array(ApprovalAnswerSchema), row.options);
+  if (row.state !== 'pending' || !options.includes('run_again')) return options;
+  const status = row.run_id === null ? undefined : ctx.runs.facts(row.run_id)?.status;
+  return canReplay(ctx.calls, row.step_id, status)
+    ? options
+    : options.filter((answer) => answer !== 'run_again');
+}
+
 /** The row as the contract's `ApprovalView`; a row the contract rejects is a Core bug. */
-export function toApproval(row: ApprovalRow): Approval {
+export function toApproval(ctx: ReplayContext, row: ApprovalRow): Approval {
   return ApprovalSchema.parse({
     id: row.id,
     kind: row.kind,
@@ -97,7 +119,7 @@ export function toApproval(row: ApprovalRow): Approval {
     reasonCodes: json(z.array(ReasonCodeSchema), row.reason_codes),
     target: row.target,
     details: detailsFromJson(row.details),
-    options: json(z.array(ApprovalAnswerSchema), row.options),
+    options: currentOptions(ctx, row),
     alwaysOffered: row.always_offered === 1,
     proposedRule: row.proposed_rule === null ? null : json(RuleFieldsSchema, row.proposed_rule),
     unattended: row.unattended === 1,

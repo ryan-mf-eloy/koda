@@ -8,7 +8,7 @@ import { KodaError } from '../../kernel';
 import type { ApprovalsContext } from './context';
 import { DEVICE_ANSWERS } from './kinds';
 import type { AnswerEffect, PreparedRule } from './ports';
-import { kindOf, toApproval, type ApprovalRow } from './rows';
+import { blockingRun, currentOptions, kindOf, toApproval, type ApprovalRow } from './rows';
 
 /** Classes whose allowed call records first use (§5.2 step 26, §5.8.2 item 5). */
 const FIRST_USE_CLASSES = new Set(['send', 'delete', 'publish', 'computer']);
@@ -41,7 +41,7 @@ function settled(
 ): AnswerOutcome {
   if (row.state === 'answered' && row.answer === answer) {
     return {
-      approval: toApproval(row),
+      approval: toApproval(ctx, row),
       ruleCreated: row.rule_id !== null,
       changeSeq: ctx.feed.head(),
     };
@@ -65,7 +65,7 @@ function validate(ctx: ApprovalsContext, row: ApprovalRow, input: AnswerInput, p
   if (input.answer === 'always-allow' && row.always_offered !== 1) {
     throw new KodaError('approval.always_not_offered', { params: { id: row.id } });
   }
-  const options = z.array(z.string()).parse(JSON.parse(row.options));
+  const options = currentOptions(ctx, row);
   if (!options.includes(input.answer)) {
     throw new KodaError('approval.invalid_answer', { params: { id: row.id } });
   }
@@ -112,9 +112,10 @@ function apply(ctx: ApprovalsContext, row: ApprovalRow, answer: ApprovalAnswer, 
     default:
       break;
   }
-  if (row.blocking === 1 && row.run_id) {
+  const runId = blockingRun(ctx, row);
+  if (runId) {
     const effect: AnswerEffect = answer === 'stop' ? 'stop' : 'resume';
-    ctx.runs.answered(row.run_id, { id: row.id, kind: kindOf(row), answer }, effect, tx);
+    ctx.runs.answered(runId, { id: row.id, kind: kindOf(row), answer }, effect, tx);
   }
 }
 
@@ -183,7 +184,7 @@ export async function answerApproval(
   });
   if (!committed) return settled(ctx, requireRow(ctx, row.id), input.answer);
   return {
-    approval: toApproval(requireRow(ctx, row.id)),
+    approval: toApproval(ctx, requireRow(ctx, row.id)),
     ruleCreated: committed.ruleId !== null,
     changeSeq: committed.changeSeq,
   };

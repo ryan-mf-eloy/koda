@@ -38,10 +38,7 @@ export function raiseApproval(
   const requested = new Set(input.options);
   const wantsAlways = input.alwaysOffered ?? requested.has('always-allow');
   const alwaysOffered = wantsAlways && alwaysAllowed(input.kind, unattended);
-  const all = optionsFor(input.kind, {
-    alwaysOffered,
-    ...(input.runAgain === undefined ? {} : { runAgain: input.runAgain }),
-  });
+  const all = optionsFor(input, { alwaysOffered, calls: ctx.calls, status: facts?.status });
   // The caller may narrow the kind's options (never widen them); an empty result keeps the kind's.
   const narrowed = all.filter((o) => requested.has(o) || o === 'always-allow');
   const options = requested.size > 0 && narrowed.length > 0 ? narrowed : all;

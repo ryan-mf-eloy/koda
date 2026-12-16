@@ -445,10 +445,16 @@ function approvalRow(h: Harness, id: string) {
 function callRows(h: Harness, runId: string, tool: string) {
   return h.core.db.conn
     .prepare(
-      `select c.step_id, c.status, c.error_code from tool_calls c join steps s on s.id = c.step_id
+      `select c.step_id, coalesce(c.provider_call_id, c.step_id) as tool_call_id, c.status,
+              c.error_code from tool_calls c join steps s on s.id = c.step_id
         where c.run_id = ? and c.tool_name = ? order by s.ord`,
     )
-    .all(runId, tool) as { step_id: string; status: string; error_code: string | null }[];
+    .all(runId, tool) as {
+    step_id: string;
+    tool_call_id: string;
+    status: string;
+    error_code: string | null;
+  }[];
 }
 
 async function answerFirst(
@@ -537,14 +543,12 @@ describe('approvals on the tool path (L09 §5.8 with L06 rows 9–16)', { timeou
 });
 
 describe('outcome unknown (L06 rows 6a, 12; AC 20, 50; L09 AC 47)', { timeout: 30_000 }, () => {
-  const unknownScript = {
-    turns: [
-      turn([call('fixture_send_slow', { to: 'someone@example.com' })]),
-      turn([{ text: 'The message went out.' }], { toolResultFor: 'fixture_send_slow' }),
-    ],
-  } satisfies FakeScriptInput;
+  const slowSend = turn([call('fixture_send_slow', { to: 'someone@example.com' })]);
+  const afterSend = (text: string) => ({
+    turns: [slowSend, turn([{ text }], { toolResultFor: 'fixture_send_slow' })],
+  });
 
-  async function untilUnknown(h: Harness, runId: string) {
+  async function untilSending(h: Harness, runId: string) {
     await answerFirst(h, runId, 'allow-once');
     await expect
       .poll(() => callRows(h, runId, 'fixture_send_slow')[0]?.status, POLL)
@@ -555,6 +559,10 @@ describe('outcome unknown (L06 rows 6a, 12; AC 20, 50; L09 AC 47)', { timeout: 3
       .pluck()
       .get(runId);
     expect(started).toBe(1);
+  }
+
+  async function untilUnknown(h: Harness, runId: string) {
+    await untilSending(h, runId);
     h.clock.advance(30_000);
     await expect
       .poll(() => callRows(h, runId, 'fixture_send_slow')[0]?.status, POLL)
@@ -565,8 +573,121 @@ describe('outcome unknown (L06 rows 6a, 12; AC 20, 50; L09 AC 47)', { timeout: 3
     return unknown;
   }
 
+  async function expectDispatched(h: Harness, runId: string) {
+    // A dispatch after Stop or Resume starts with a zero-delay scheduler pass on the Core clock.
+    await expect
+      .poll(() => {
+        h.clock.advance(0);
+        return h.status(runId);
+      }, POLL)
+      .toBe('completed');
+  }
+
+  async function expectSendHistory(h: Harness, runId: string, result: string) {
+    const [row] = callRows(h, runId, 'fixture_send_slow');
+    if (!row) throw new Error('missing send call');
+    const prompt = (await h.calls()).at(-1)?.['prompt'] as { role: string; content: unknown }[];
+    const pair = prompt.filter((m) => m.role === 'assistant' || m.role === 'tool');
+    const call = { toolName: 'fixture_send_slow', toolCallId: row.tool_call_id };
+    expect(pair.filter((m) => m.role === 'tool')).toHaveLength(1);
+    const resultIndex = pair.findIndex((m) => m.role === 'tool');
+    expect(pair[resultIndex - 1]).toMatchObject({
+      role: 'assistant',
+      content: expect.arrayContaining([expect.objectContaining({ type: 'tool-call', ...call })]),
+    });
+    expect(pair[resultIndex]).toMatchObject({
+      role: 'tool',
+      content: [{ type: 'tool-result', ...call, output: { type: 'text', value: result } }],
+    });
+  }
+
+  it('L06 AC 70: Stop leaves an unknown send paired in queued history and only permits happened or skip', async () => {
+    const h = await open({
+      turns: [
+        slowSend,
+        turn([{ text: 'Waiting for confirmation.' }], { lastUserIncludes: 'while uncertain' }),
+        turn([{ text: 'Skipping.' }], { lastUserIncludes: 'after confirmation' }),
+      ],
+    });
+    const runId = await h.send('send it');
+    await untilSending(h, runId);
+    const queued = await h.send('check while uncertain');
+    expect(h.status(queued)).toBe('queued');
+    await h.client.runs.stop({ runId });
+    await expect.poll(() => h.status(runId), POLL).toBe('cancelled');
+    await expectDispatched(h, queued);
+    expect(callRows(h, runId, 'fixture_send_slow')).toMatchObject([{ status: 'unknown' }]);
+    await expectSendHistory(
+      h,
+      runId,
+      'outcome unknown: the user has not confirmed whether this happened; do not repeat it',
+    );
+    const [unknown] = await h.pending();
+    if (!unknown) throw new Error('no pending outcome for the cancelled run');
+    const approvalId = unknown.id;
+    expect(await h.client.approvals.get({ approvalId })).toMatchObject({
+      kind: 'outcome_unknown',
+      runId,
+      options: ['happened', 'skip'],
+    });
+    await expect(
+      h.client.approvals.answer({ approvalId, answer: 'run_again' }),
+    ).rejects.toMatchObject({
+      code: 'approval.invalid_answer',
+    });
+    await h.client.approvals.answer({ approvalId, answer: 'skip' });
+    const after = await h.send('check after confirmation');
+    await expectDispatched(h, after);
+    await expectSendHistory(
+      h,
+      runId,
+      'the user confirmed this did not happen and chose to skip it; do not repeat it',
+    );
+    expect(h.status(runId)).toBe('cancelled');
+    expect(callRows(h, runId, 'fixture_send_slow')).toHaveLength(1);
+  });
+
+  it('L06 row 19b: a paused send can be skipped while killed and resumes only on request', async () => {
+    const other = await open(RUN_FIXTURES.writeNeedsApproval);
+    const otherRun = await other.send('please write notes');
+    await expect.poll(() => other.status(otherRun), POLL).toBe('waiting_approval');
+    const [tool] = await other.pending();
+    if (!tool || tool.kind !== 'tool') throw new Error('no pending tool approval');
+
+    const h = await open(afterSend('Skipped.'));
+    const runId = await h.send('send it');
+    await untilSending(h, runId);
+    await h.client.guardrails.engageKillSwitch({});
+    try {
+      await expect.poll(() => h.status(runId), POLL).toBe('paused');
+      await expect
+        .poll(() => callRows(h, runId, 'fixture_send_slow')[0]?.status, POLL)
+        .toBe('unknown');
+      expect(approvalRow(other, tool.id)).toMatchObject({
+        state: 'cancelled',
+        resolution_reason: 'kill_switch',
+      });
+      const [unknown] = await h.pending();
+      if (!unknown) throw new Error('no pending outcome after the kill switch');
+      expect(unknown).toMatchObject({ kind: 'outcome_unknown', runId });
+      await h.client.approvals.answer({ approvalId: unknown.id, answer: 'skip' });
+      expect(h.status(runId)).toBe('paused');
+      await expect(h.client.runs.resume({ runId })).rejects.toMatchObject({
+        code: 'guardrail.killed',
+      });
+    } finally {
+      await h.client.guardrails.releaseKillSwitch({ confirm: true });
+      await other.client.runs.stop({ runId: otherRun });
+    }
+    expect(h.status(runId)).toBe('paused');
+    await h.client.runs.resume({ runId });
+    await expectDispatched(h, runId);
+    expect(agentText(h, runId)).toContain('Skipped.');
+    expect(callRows(h, runId, 'fixture_send_slow')).toHaveLength(1);
+  });
+
   it('L06 AC 50: a remote-effect call past its timeout asks; `happened` resumes with a synthetic success', async () => {
-    const h = await open(unknownScript, 'ask');
+    const h = await open(afterSend('The message went out.'), 'ask');
     const runId = await h.send('send it');
     const unknown = await untilUnknown(h, runId);
     await h.client.approvals.answer({ approvalId: unknown.id, answer: 'happened' });
@@ -575,7 +696,7 @@ describe('outcome unknown (L06 rows 6a, 12; AC 20, 50; L09 AC 47)', { timeout: 3
   });
 
   it('L09 AC 47 / L06 row 12: `run_again` runs the call exactly once more', async () => {
-    const h = await open(unknownScript, 'ask');
+    const h = await open(afterSend('The message went out.'), 'ask');
     const runId = await h.send('send it');
     const unknown = await untilUnknown(h, runId);
     const [row] = callRows(h, runId, 'fixture_send_slow');

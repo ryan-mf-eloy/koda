@@ -511,6 +511,72 @@ describe('cancel passes', () => {
     expect(approvals.get(unknown).state).toBe('pending');
   });
 
+  it.each(['cancelled', 'completed', 'failed'])(
+    'L06 §6.2: a pending replay loses run_again when its run becomes %s',
+    async (status) => {
+      addRun(RUN1, [STP1]);
+      calls.setInfo(STP1, { status: 'unknown' });
+      const approvalId = raise('outcome_unknown', RUN1, STP1);
+      expect(approvals.get(approvalId).options).toContain('run_again');
+      runs.add(RUN1, { status });
+      const replay = { approvalId, answer: 'run_again' as const };
+      await expect(code(approvals.answer(replay, 'local-desktop'))).resolves.toBe(
+        'approval.invalid_answer',
+      );
+      expect(calls.log).toEqual([]);
+      expect(approvals.get(approvalId)).toMatchObject({
+        state: 'pending',
+        options: ['happened', 'skip'],
+      });
+      expect(approvals.list({ state: 'pending' }).items[0]?.options).toEqual(['happened', 'skip']);
+      await approvals.answer({ approvalId, answer: 'skip' }, 'local-desktop');
+      expect(calls.log).toEqual([{ stepId: STP1, kind: 'resolve', resolution: 'skip' }]);
+      expect(runs.log).toEqual([]);
+      expect(runs.get(RUN1)?.status).toBe(status);
+    },
+  );
+
+  it('L06 §5.5: expiry and Retry of an unknown outcome leave a cancelled run final', () => {
+    addRun(RUN1, [STP1], { unattended: true });
+    calls.setInfo(STP1, { status: 'unknown' });
+    approvals.start();
+    const id = raise('outcome_unknown', RUN1, STP1);
+    runs.add(RUN1, { status: 'cancelled', unattended: true });
+    t.clock.advance(TEST_LIMITS.unattendedMinutes * MIN);
+    expect(approvals.get(id).state).toBe('expired');
+    const retried = approvals.retry(id, 'local-desktop').value;
+    expect(retried).toMatchObject({ state: 'pending', options: ['happened', 'skip'] });
+    expect(runs.get(RUN1)?.status).toBe('cancelled');
+    expect(runs.log).toEqual([]);
+    expect(calls.log).toEqual([]);
+  });
+
+  it.each(['paused', 'interrupted', 'held'])(
+    'L06 row 19b: a Koda call can still be replayed on a %s run',
+    async (status) => {
+      addRun(RUN1, [STP1], { status });
+      calls.setInfo(STP1, { status: 'unknown' });
+      const approvalId = raise('outcome_unknown', RUN1, STP1);
+      expect(approvals.get(approvalId).options).toEqual(['happened', 'run_again', 'skip']);
+      await approvals.answer({ approvalId, answer: 'run_again' }, 'local-desktop');
+      expect(calls.log).toEqual([{ stepId: STP1, kind: 'resolve', resolution: 'run_again' }]);
+    },
+  );
+
+  it('L06 §6.2: even an explicit replay request cannot widen a runtime-executed call', async () => {
+    addRun(RUN1, [STP1], { runtime: 'external' });
+    calls.setInfo(STP1, { status: 'unknown', executor: 'runtime' });
+    const approvalId = raise('outcome_unknown', RUN1, STP1, {
+      runAgain: true,
+      options: ['happened', 'run_again', 'skip'],
+    });
+    expect(approvals.get(approvalId).options).toEqual(['happened', 'skip']);
+    await expect(
+      code(approvals.answer({ approvalId, answer: 'run_again' }, 'local-desktop')),
+    ).resolves.toBe('approval.invalid_answer');
+    expect(calls.log).toEqual([]);
+  });
+
   it('L09 AC 32: an outcome_unknown approval is answerable at the desktop while killed; run_again fails', async () => {
     addRun(RUN1, [STP1]);
     calls.setInfo(STP1, { status: 'unknown' });
