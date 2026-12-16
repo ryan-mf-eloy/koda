@@ -42,7 +42,7 @@ export function enqueue(d: KnowledgeDeps, tx: WriteTx, i: Item, force = false, c
   tx.conn
     .prepare(
       `UPDATE knowledge_items SET status=?,progress=0,stage='fetching',next_sync_at=null,error_code=null,paused_reason=null,
- estimated_tokens=null,estimated_cost_micro=null,updated_at=? WHERE id=?`,
+ warning_codes=CASE WHEN status='paused' THEN null ELSE warning_codes END,estimated_tokens=null,estimated_cost_micro=null,updated_at=? WHERE id=?`,
     )
     .run(syncing ? 'syncing' : 'queued', d.clock.now(), i.id);
   const result = d.jobs.enqueue(
@@ -135,14 +135,7 @@ export function fail(d: KnowledgeDeps, tx: WriteTx, i: Item, error: KodaError | 
       .prepare(
         "UPDATE knowledge_items SET status='paused',stage=null,paused_reason=?,estimated_tokens=?,estimated_cost_micro=?,warning_codes=?,next_sync_at=null,updated_at=? WHERE id=?",
       )
-      .run(
-        reason,
-        tokens,
-        costMicro,
-        JSON.stringify(['knowledge.budget_paused']),
-        d.clock.now(),
-        i.id,
-      );
+      .run(reason, tokens, costMicro, JSON.stringify([error.warning]), d.clock.now(), i.id);
     sync(d, tx, i, 'idle', null, 'knowledge.budget_paused');
     publishEvent(d, tx, 'knowledge.budget_paused', 'system', { ...payload(i), reason });
     return;

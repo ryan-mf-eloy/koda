@@ -4,7 +4,7 @@ import type { BudgetsService, CallCost, KillSwitchService } from '../../guardrai
 import { KodaError, type Clock } from '../../kernel';
 import type { KnowledgeSources } from '../../knowledge';
 import type { ModelPolicy } from '../../model-policy';
-import { supportsModelMedia, type ProviderNet } from '../../provider-net';
+import { supportsModelMedia, type MediaDelivery, type ProviderNet } from '../../provider-net';
 import type { ModelInfo, ProviderDirectory } from '../../providers';
 import type { VoiceProvider } from '../../uploads';
 import type { PriceRules } from '../../usage';
@@ -98,16 +98,21 @@ export function mediaPolicy(d: MediaPolicyDeps) {
     return { modelId, attribution };
   }
 
+  async function transcribe(
+    input: Parameters<VoiceProvider['transcribe']>[0],
+    delivery?: MediaDelivery,
+  ) {
+    const { modelId, agentId, signal, mime, language, audio: bytes } = input;
+    const target = audio(input, 'transcription');
+    return send({ modelId, agentId, projectedMicro: null }, signal, (s) =>
+      net.media.transcribe({ ...target, mime, audio: bytes, language, signal: s, delivery }),
+    );
+  }
+
   const voice: VoiceProvider = {
     paths,
     isReachable: (from, to, id) => d.policy.isReachable(from, to, id),
-    async transcribe(input) {
-      const { modelId, agentId, signal, mime, language, audio: bytes } = input;
-      const target = audio(input, 'transcription');
-      return send({ modelId, agentId, projectedMicro: null }, signal, (s) =>
-        net.media.transcribe({ ...target, mime, audio: bytes, language, signal: s }),
-      );
-    },
+    transcribe,
     async speak(input) {
       const { modelId, agentId, text, voice, signal } = input;
       const target = audio(input, 'speech');
@@ -140,13 +145,14 @@ export function mediaPolicy(d: MediaPolicyDeps) {
       const valid = purpose === 'ocr' ? vision(modelId) : paths(agentId).transcription === modelId;
       return valid && permitted({ agentId, modelId, projectedMicro: estimateCost(input) });
     },
-    async recognise({ agentId, modelId, image, mime, signal }) {
+    async recognise({ agentId, modelId, image, mime, signal, delivery }) {
       const model = directory.model(modelId);
       if (!model || !vision(modelId)) throw new KodaError('knowledge.ocr_model_invalid');
       const projectedMicro = estimateCost({ agentId, modelId, purpose: 'ocr', amount: 1 });
       const result = await send({ agentId, modelId, projectedMicro }, signal, (s) =>
         net.oneShot({
           purpose: 'ocr',
+          delivery,
           modelId,
           attribution: { agentId: agent.parse(agentId) },
           file: { bytes: image, mime },
@@ -159,7 +165,10 @@ export function mediaPolicy(d: MediaPolicyDeps) {
       return result.text;
     },
     transcribeSegment(input) {
-      return voice.transcribe({ ...input, principal: 'system', purpose: 'transcription' });
+      return transcribe(
+        { ...input, principal: 'system', purpose: 'transcription' },
+        input.delivery,
+      );
     },
   };
 

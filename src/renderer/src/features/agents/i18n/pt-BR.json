@@ -64,6 +64,8 @@
     "device": "Neste computador",
     "remote": "Com um modelo",
     "transcribe": "Transcrever áudio e vídeo",
+    "mediaInterrupted": "O provedor pode ter cobrado pelo processamento deste arquivo. Tentar de novo pode gerar outra cobrança.",
+    "retryMedia": "Tentar processar novamente",
     "estimate": "Retomar processamento de {{tokens}} tokens · {{cost}}",
     "charge": "O uso de modelos pode enviar conteúdo ao provedor e gerar cobranças.",
     "change": "Alterar seleção",

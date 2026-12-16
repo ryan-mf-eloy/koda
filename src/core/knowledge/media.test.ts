@@ -6,6 +6,7 @@ import { createKnowledge } from './index';
 import { writeZip } from '../storage';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { makeCanary } from '../../../test/canaries';
 import { pdf, pcm } from './workload-data';
 const clean: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -136,6 +137,47 @@ it('L13 AC 2: a paid OCR budget pause reuses the first page after resume', async
       .get(),
   ).toBe(0);
 });
+it('L13 §6: losing the second checkpoint after a paid reply cannot replay it automatically', async () => {
+  const h = setup();
+  const marker = makeCanary();
+  h.redactor.addSecret('sec_canary', 'canary', 'api-key', marker);
+  const read = vi
+    .mocked(h.d.recognise)
+    .mockResolvedValueOnce('Completed page ' + marker)
+    .mockResolvedValueOnce('Second page');
+  const save = h.d.meta.set;
+  h.d.meta.set = (tx, key, value) => {
+    save(tx, key, value);
+    if (value === 'Second page') throw new Error('checkpoint transaction failed');
+  };
+  const item = await h.file('scan.pdf', 'application/pdf', pdf(2, 2), {
+    readImages: 'model',
+    ocrModelId: 'vision',
+  });
+  const id = KnowledgeIdSchema.parse(item.id);
+  const entries = () =>
+    h.t.db.conn
+      .prepare('SELECT value FROM kernel_meta WHERE key GLOB ?')
+      .pluck()
+      .all('knowledge-media:' + id + ':*');
+  expect(item).toMatchObject({
+    status: 'indexing',
+    paused: { reason: 'confirm', costMicro: null },
+  });
+  expect(entries()).toHaveLength(2);
+  const saved = JSON.stringify(entries());
+  expect(saved).toContain('Completed page');
+  expect(saved.includes(marker)).toBe(false);
+  expect(saved).not.toContain('Second page');
+  await h.s.setMediaReading({ id, readImages: 'model', ocrModelId: 'other' }, caller);
+  await h.drain();
+  expect((await h.s.get({ id }, caller)).paused?.reason).toBe('confirm');
+  expect(read).toHaveBeenCalledTimes(2);
+  await h.s.remove({ ids: [id] }, caller);
+  await h.drain();
+  expect(entries()).toEqual([]);
+});
+
 it('L13 AC 3: forwards codec metadata and closes a demux iterator on a budget pause', async () => {
   const t = migratedTestDb(),
     run = seedToolRun(t),

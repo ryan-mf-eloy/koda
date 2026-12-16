@@ -64,6 +64,8 @@
     "device": "On this computer",
     "remote": "With a model",
     "transcribe": "Transcribe audio and video",
+    "mediaInterrupted": "The provider may have charged for processing this file. Retrying may incur another charge.",
+    "retryMedia": "Retry media processing",
     "estimate": "Resume processing {{tokens}} tokens · {{cost}}",
     "charge": "A model may send content to your provider and incur charges.",
     "change": "Change selection",

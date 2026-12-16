@@ -1,5 +1,6 @@
 import type { KnowledgeBrand, KnowledgeSource } from '@koda/contracts/entities/knowledge';
 import type { ContextService } from '@koda/contracts/rpc/context-service';
+import type { MediaDelivery } from '../provider-net';
 import type { VoicePaths } from '../uploads';
 type Browse = ContextService<'knowledge'>['sourceBrowse'];
 export type BrowseInput = Parameters<Browse>[0];
@@ -60,6 +61,7 @@ interface Paid {
   amount: number;
 }
 interface Media {
+  delivery?: MediaDelivery;
   agentId: string;
   mime: string;
   signal: AbortSignal;

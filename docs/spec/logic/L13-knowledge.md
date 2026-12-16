@@ -424,6 +424,24 @@ before conversion would instead lose a usable index on failure. Holding a writer
 through provider calls would block unrelated commands. A failed source scan keeps the old index,
 while a completed scan reporting no remaining files retires them.
 
+#### 5.3.2 Interrupted paid media (R439, ADR 0043)
+
+Before requesting a page or audio segment, check consent, availability, policy and budget.
+After admission, save its digest under `knowledge-media:<itemId>:pending`. Save no source
+bytes or credentials there. Atomically replace the marker with the redacted result. A
+definite failure before sending or an explicit provider rejection clears the marker and
+follows normal retry rules. The provider owns the ledger, including unknown usage on lost
+responses (L04 §5.10 and L21 §5.8).
+
+On a lost response, failed checkpoint write or reboot with a pending marker, pause the item
+for confirmation with unknown cost and `agents.indexing.mediaInterrupted`. Warn the owner
+that another attempt can incur another charge. A queued job, a change of reading settings
+or a prior approval cannot clear the marker. A fresh local `knowledge.resume` consumes it
+and queues the retry in the same transaction. Each new attempt checks policy and budget
+again. Prompts for a large scan or embedding estimate remain separate. Completed parts are
+reused only when their full checkpoint identity matches. Removing the item clears both the
+pending marker and the completed parts.
+
 ### 5.4 Daily sync
 
 `link`, `folder`, `repo` and `connector` items sync once per 24 h: `next_sync_at = last_synced_at +

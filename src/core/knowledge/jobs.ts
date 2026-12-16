@@ -2,7 +2,7 @@ import { publishEvent, type WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import type { JobHandler } from '../storage';
 import { lookup, invalidate, type Item } from './records';
-import { clearCheckpoints, Pause, type Runtime } from './media';
+import { clearCheckpoints, Pause, type Runtime, interrupted, requireSettledMedia } from './media';
 import { plan } from './plan';
 import { write, clean, removeBatch, copyVectors } from './write';
 import { enqueue, progress, payload, detach, success, fail } from './states';
@@ -23,6 +23,8 @@ export function jobs(d: Runtime) {
     try {
       update('fetching', 0);
       await clean(d, i);
+      signal.throwIfAborted();
+      requireSettledMedia(d, i.id);
       await d.quota.ensureMeasured(i.agent_id);
       signal.throwIfAborted();
       const force = !!job.payload.force;
@@ -142,6 +144,21 @@ export function jobs(d: Runtime) {
       }),
     );
   }
+  function recoverMedia() {
+    // The last permitted lease can become dead on boot. It must remain actionable too.
+    const items = d.db.conn
+      .prepare(
+        `SELECT i.* FROM knowledge_items i
+      JOIN kernel_meta m ON m.key='knowledge-media:'||i.id||':pending'
+      WHERE i.status IN ('queued','indexing','syncing')`,
+      )
+      .all() as Item[];
+    for (const i of items)
+      d.db.write((tx) => {
+        detach(d, tx, i);
+        fail(d, tx, i, interrupted());
+      });
+  }
   let stop: (() => void) | undefined;
   let off: (() => void) | undefined;
   function tick() {
@@ -200,6 +217,7 @@ export function jobs(d: Runtime) {
     },
     start() {
       if (stop) return;
+      recoverMedia();
       off = d.accountChange?.(account);
       stop = d.clock.setTimer(120000, tick);
     },
