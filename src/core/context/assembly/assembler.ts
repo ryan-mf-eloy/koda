@@ -21,8 +21,7 @@ import type {
 import { KODA_PROMPT_VERSION } from '../prompts/version';
 import { familyOfBrand, type CalibrationStore } from '../tokens/calibration';
 import { project } from './project';
-import { pruneRows } from '../compaction/project';
-import { withFiles } from './attachments';
+import { compactionInput } from './compaction-input';
 import { resourcesFor, type ContextResources } from './resources';
 import { sha256Hex, type EstimateCaches } from '../tokens/estimates';
 import type { StepEstimates } from '../tokens/step-estimates';
@@ -71,7 +70,9 @@ export interface AssemblerDeps {
 
 const FILE_TOOL_GROUP = 'files';
 
-export function createAssembler(deps: AssemblerDeps): ContextAssembler {
+export function createAssembler(
+  deps: AssemblerDeps,
+): ContextAssembler & { prepare: ReturnType<typeof compactionInput>['prepare'] } {
   const freeze = async (run: ContextRun, signal?: AbortSignal): Promise<FrozenDoc> => {
     const agent = deps.agents.forAgent(run.agentId);
     if (!agent) throw new KodaError('agent.not_found', { detail: run.agentId });
@@ -165,6 +166,7 @@ export function createAssembler(deps: AssemblerDeps): ContextAssembler {
     return doc ? doc.turn : 'missing';
   };
 
+  const { inputFor, prepare } = compactionInput(deps, turnOf);
   async function assemble(
     runId: string,
     stepId: string,
@@ -189,31 +191,7 @@ export function createAssembler(deps: AssemblerDeps): ContextAssembler {
     const autoCompact = resolveAutoCompact(run.autoCompact, agent?.compactPolicy ?? 'auto');
     const bufferTokens = bufferTokensFor(limitTokens, outputReserveOf(limit));
     const threshold = compactionThreshold(limitTokens, bufferTokens, autoCompact);
-    const all = await deps.messages.history(run.sessionId);
-    const attachments = deps.resources?.attachments;
-    const toolImage = deps.resources?.toolImage;
-    const visible =
-      (toolImage || attachments) && deps.compactions
-        ? new Set(
-            deps.compactions
-              .project(run.sessionId, all, run.modelId)
-              .entries.map((e) => e.messageId),
-          )
-        : undefined;
-    const pruned =
-      (toolImage || attachments) && deps.compactions
-        ? new Set(pruneRows(deps, run.sessionId).map((p) => p.ref))
-        : undefined;
-    const entries = await withFiles(
-      attachments,
-      all,
-      run,
-      profile,
-      signal,
-      visible,
-      pruned,
-      toolImage,
-    );
+    const { entries, measure } = await inputFor(run, doc, ratio, signal);
     const view = () => project(deps, doc, run, turnOf, entries, ratio);
     let input = view();
     checkFits({ ...input, limitTokens, totalTokens: 0 });
@@ -229,7 +207,7 @@ export function createAssembler(deps: AssemblerDeps): ContextAssembler {
         runId,
         entries,
         projected: input.estimateTokens,
-        prefixTokens: input.prefixTokens + (input.categories.memory ?? 0) + input.turnTokens,
+        measure,
         trigger: overflow ? 'overflow' : 'auto',
         targetTokens: overflow
           ? Math.floor(0.6 * limitTokens)
@@ -292,5 +270,10 @@ export function createAssembler(deps: AssemblerDeps): ContextAssembler {
       },
     };
   }
-  return { assemble, overflow: (runId, stepId, signal) => assemble(runId, stepId, signal, true) };
+  return {
+    prepare,
+    assemble,
+    overflow: (runId: string, stepId: string, signal: AbortSignal) =>
+      assemble(runId, stepId, signal, true),
+  };
 }

@@ -101,6 +101,7 @@ export interface EngineCtx extends EngineRunsDeps {
     pause(sessionId: string): void;
     busy(sessionId: string): boolean;
     endRun(sessionId: string, runId: string): void;
+    switched?(tx: WriteTx, sessionId: string): void;
     prepareSwitch(conversationId: string, modelId: string): Promise<void>;
     purge(tx: WriteTx, conversationId: string): void;
     inherit(tx: WriteTx, from: string, to: string, throughSeq: number): void;

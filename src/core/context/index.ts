@@ -3,7 +3,7 @@ import type { Db } from '../db';
 import type { Clock } from '../kernel';
 import { createAssembler, type AssemblerDeps } from './assembly/assembler';
 import { sentResults, type SentResults } from './assembly/sent-results';
-import type { ContextAssembler, ContextFacade, ConversationsRead } from './ports';
+import type { ContextFacade, ConversationsRead } from './ports';
 import { createSlashCommands } from './slash-commands';
 import { createTokenAccounting, type TokenAccountingModule } from './tokens/accounting';
 import { calibrationStore } from './tokens/calibration';
@@ -44,7 +44,7 @@ export interface ContextModule {
   /** What each tool call's result sent to the model (history replays it, §5.1). */
   sentResults: SentResults;
   /** Builds the assembler once S, T and G are composed (breakdown §2.5 steps 7–9). */
-  assembler(ports: AssemblerPorts): ContextAssembler;
+  assembler(ports: AssemblerPorts): ReturnType<typeof createAssembler>;
 }
 
 export function createContext(deps: {

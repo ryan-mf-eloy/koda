@@ -393,7 +393,18 @@ export function assemblerPortsOf(
       },
     },
     guardrails: { visibleClasses: (runId) => deps.policy.guardrails.visibleClasses(runId) },
-    profiles: { profileOf: (modelId) => directory().model(modelId)?.profile },
+    profiles: {
+      profileOf: (modelId) => directory().model(modelId)?.profile,
+      identity(id) {
+        const m = directory().model(id);
+        return m
+          ? {
+              modelSlug: m.slug,
+              providerBrand: directory().connection(m.connectionId)?.brand ?? 'custom',
+            }
+          : undefined;
+      },
+    },
     messages: {
       async history(sessionId) {
         const out: HistoryEntry[] = [];

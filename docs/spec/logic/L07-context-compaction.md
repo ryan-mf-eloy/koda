@@ -319,6 +319,8 @@ The prompt never contains secrets, timestamps or IDs that change per call.
   only for sections 1–9 whose hash is not in `section_token_cache`. The local estimate is used with
   calibration.
 
+After local compaction estimate categories from the retained projection, including the section 11 wrapper. Refresh stored model limits on switch and derive the pending threshold from the current native profile on read (R451).
+
 Category of content placed in history:
 
 | Content                                                            | Category       | `items`                                        |
@@ -375,6 +377,8 @@ attempt separately. An overflow with automatic compacting disabled or a second o
 ends the turn with `context.window_exceeded`. Recover interrupted compactions before
 dispatch. Kill aborts active jobs and settles scheduled jobs. Normal drain waits for them.
 
+Size manual, scheduled and pre-switch jobs with the same visible attachment parts, tool images and calibrated history as assembly. Between calls reuse the last frozen prefix and turn. Check the destination projection as well as the last reported usage before skipping a smaller window (R448).
+
 Compaction stays: every provider has a finite window, long agent sessions exceed it, and a
 server-side transcript cannot be assumed. Layers 2–4 always run with the local estimate; layer 1
 runs per model profile (core#43). Layers run in order until the projected input is at or below
@@ -393,6 +397,8 @@ visible history since the last own boundary (L06 §5.8).
 
 **Tail**: the most recent messages totalling ≤ 20 % of the threshold, extended backwards to include
 at least the last complete user turn; a tool call and its result are never split.
+
+The 20% tail applies to summarisation only. After two failures reserve items 1–4 and fit the longest suffix of whole turns under the target. Advance through only the omitted prefix. If every turn fits, leave the boundary unchanged (R449).
 
 **When the target cannot be reached.** If the projected input is still above the threshold after
 layer 3, the re-injection items are dropped lowest priority first (§5.7, items 6 to 1), then the
@@ -453,6 +459,8 @@ section 11), in this order, total ≤ 10,000 tokens (lowest priority dropped fir
 | 4   | The session's first user message, verbatim                                 | 2,000 tokens |
 | 5   | Bodies of skills loaded in the summarised range, most recent first         | 6,000 tokens |
 | 6   | Paths of files edited in the summarised range (no content)                 | 100 paths    |
+
+Resolve covered skill steps by ID against visible sent results before pruning. Keep stubs in the summariser input and use the original sent instruction for item 5 (R450).
 
 Pinned memory and instructions need no re-injection: they live in sections 5–10.
 

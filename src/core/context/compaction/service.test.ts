@@ -162,11 +162,13 @@ it('L07 AC 14, L07 AC 15, L07 AC 24, L07 AC 37: carries earlier facts and taint 
 });
 it('L07 AC 13, L07 AC 16: truncates whole turns after two failures and records the failure', async () => {
   const f = fixture();
+  for (let i = 3; i < 10; i++) f.add('turn ' + i);
   f.oneShot.mockRejectedValue(new Error());
   await f.manual();
   await f.c.idle();
   expect(f.oneShot).toHaveBeenCalledTimes(2);
   expect(f.rows().at(-1)).toMatchObject({ strategy: 'truncate', status: 'applied' });
+  expect(f.view().entries).toEqual(f.history(f.sessionId).slice(-5));
   expect(f.view().preamble).toContain('first only');
   expect(
     f.h.db.conn
@@ -439,7 +441,7 @@ it('L07 AC 13: restores only unresolved request details, active plan, task, firs
       })),
     },
   ];
-  const items = restore(d, info, f.history(f.sessionId), range, false);
+  const items = restore(d, info, [...f.history(f.sessionId), ...range], range, false);
   expect(items.map((i) => i.kind)).toEqual([
     'decision',
     'form',
@@ -460,4 +462,13 @@ it('L07 AC 13: restores only unresolved request details, active plan, task, firs
     'task',
     'first',
   ]);
+});
+
+it('L07 §5.5: failed manual summaries cannot move an already fitting boundary', async () => {
+  const f = fixture();
+  f.oneShot.mockRejectedValue(new Error());
+  await f.manual();
+  await f.c.idle();
+  expect(f.rows()).toMatchObject([{ status: 'failed', boundary_seq: null }]);
+  expect(f.view().entries).toEqual(f.history(f.sessionId));
 });

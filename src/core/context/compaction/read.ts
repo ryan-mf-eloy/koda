@@ -32,10 +32,7 @@ export function snapshot(d: CompactionDeps, id: string, pending: boolean) {
     .get(id) as
     { id: string; finished_at: number; tokens_before: number; tokens_after: number } | undefined;
   const native = s.runtime === 'native';
-  const fallback =
-    !usage && s.model_id && d.profiles.profileOf(s.model_id) ? windowOf(d, s) : undefined;
-  const limitTokens = usage?.limitTokens ?? fallback?.limit ?? 0;
-  const bufferTokens = usage?.bufferTokens ?? fallback?.buffer ?? 0;
+  const { limitTokens, bufferTokens } = limitsOf(d, s, usage);
   const threshold = compactionThreshold(limitTokens, bufferTokens, s.setting);
   return ContextSnapshotSchema.parse({
     ...empty,
@@ -96,4 +93,20 @@ export function summary(d: CompactionDeps, id: string) {
     coversFrom: RangeInfo.parse(JSON.parse(row.reinjected)).start,
     coversTo: row.boundary_seq,
   };
+}
+
+function limitsOf(
+  d: CompactionDeps,
+  s: ReturnType<typeof session>,
+  usage: ReturnType<CompactionDeps['accounting']['contextUsage']>,
+) {
+  const native = s.runtime === 'native';
+  const fallback =
+    (native || !usage) && s.model_id && d.profiles.profileOf(s.model_id)
+      ? windowOf(d, s)
+      : undefined;
+  const limitTokens = fallback?.limit ?? usage?.limitTokens ?? 0;
+  const bufferTokens = fallback?.buffer ?? usage?.bufferTokens ?? 0;
+
+  return { limitTokens, bufferTokens };
 }
