@@ -25,8 +25,10 @@ charge again for a file excluded from an incremental estimate. Always using incr
 mode can skip rereading a file when the owner changed reading options. A surviving job
 can recover an older mode. Without evidence of a forced pass, prefer incremental sync.
 
-For unfinished initial copies, carry redacted part checkpoints and a pending interruption
-when paid work may already have started. Never transfer an approval. Reconcile active
+For unfinished ingests and refreshes, carry redacted part checkpoints and a pending
+interruption when paid work may already have started. The last published index and
+the unfinished operation coexist on each copy (R533). The owner can search the copy
+while deciding whether to retry. Never transfer an approval. Reconcile active
 items without live leases or queued work at boot after queue recovery, giving unresolved
 media precedence.
 

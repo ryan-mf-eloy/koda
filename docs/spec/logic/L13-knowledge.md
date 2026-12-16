@@ -488,8 +488,11 @@ reused only when their full checkpoint identity matches. Removing the item clear
 pending marker and the completed parts.
 
 During agent duplication, copy successful redacted parts of an unfinished first ingest
-under the new item id. Keep unresolved media blocked until an independent local retry.
-Do not copy a quote or a prior decision (R479).
+or refresh under the new item id. If a previous index exists, keep it searchable during
+the interruption. Give the copy its own pending marker, original sync mode and local
+retry decision. Keep unresolved media blocked until that decision is accepted. Do not
+transfer a quote or approval from the source. Successful recovery schedules the copy's
+next sync under §5.4 and leaves the original pause intact (R479, R533).
 
 At boot after queue recovery, check busy items for a live ingest or sync job. If none
 exists, fail an initial ingest for manual retry. A sync keeps its previous index with
