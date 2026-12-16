@@ -269,6 +269,7 @@ export interface PathGrantTarget {
 
 /** L03 §5.8 path grants: 128-bit tokens, bound to the client, single use, valid 10 min. */
 export interface PathGrants {
+  revokeClient?(clientId: string): void;
   grant(targets: readonly PathGrantTarget[], clientId: string): string[];
   /** Consumes the token; fails `path.grant_invalid`. */
   redeem(token: string, clientId: string): PathGrantTarget;

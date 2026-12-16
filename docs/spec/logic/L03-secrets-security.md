@@ -772,7 +772,9 @@ the client for 30 min that `storage.import` and `storage.importAgents` take); L1
 `skills.importStage`. A grant names a file or a directory; a directory grant (from `os.pickFolder`
 or a dropped folder) covers that directory and what lies under it after realpath, never a path a
 symlink leads outside it. A grant is a 128-bit random token bound to the client
-that asked, valid 10 min, redeemable once; anything else fails `path.grant_invalid`. A compromised
+that asked, valid 10 min and redeemable once. Replacing or closing the desktop connection
+revokes unused tokens. Picked and dropped items use the same exact file identity checks.
+An invalid, expired or reused grant fails `path.grant_invalid`. A compromised
 renderer cannot fabricate a disk-backed `File`, so it cannot obtain a grant for a path the user did
 not pick or drop.
 

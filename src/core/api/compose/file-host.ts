@@ -1,4 +1,9 @@
+import { lstat, realpath } from 'node:fs/promises';
+import type { ContextService } from '@koda/contracts/rpc/context-service';
+import type { HostBridge } from '../ports';
 import {
+  CORE_TO_MAIN_CALLS,
+  exactDropIdentity,
   MAIN_TO_CORE_CALLS,
   type MainCallParams,
   type MainCallResult,
@@ -11,7 +16,7 @@ import type { UploadsModule } from '../../uploads';
 import type { Core } from './types';
 
 interface FileHostDeps {
-  paths: Pick<PathGrants, 'grant'>;
+  paths: Pick<PathGrants, 'grant' | 'revokeClient'>;
   allowed(path: string): boolean;
   resolveBlob: UploadsModule['resolve'];
   resolveFrame: ArtifactsModule['resolveFrame'];
@@ -31,10 +36,40 @@ function parse<T>(
   return result.data;
 }
 
+async function choose(host: HostBridge, kind: 'file' | 'directory', multiple: boolean) {
+  if (kind === 'directory') {
+    const { path } = parse(
+      CORE_TO_MAIN_CALLS['os.pickFolder'].result,
+      await host.call('os.pickFolder', {}),
+    );
+    return path ? [path] : [];
+  }
+  const { paths } = parse(
+    CORE_TO_MAIN_CALLS['os.pickFiles'].result,
+    await host.call('os.pickFiles', { multiple }),
+  );
+  if (paths.length > (multiple ? 200 : 1)) invalid();
+  return paths;
+}
+
+async function selected(
+  path: string,
+  kind: 'file' | 'directory',
+  allowed: FileHostDeps['allowed'],
+) {
+  const canonical = await realpath(path).catch(invalid);
+  if (!allowed(canonical)) invalid();
+  const stat = await lstat(canonical, { bigint: true }).catch(invalid);
+  const target = await inspectDrop(canonical, exactDropIdentity(stat));
+  if (target.kind !== kind) invalid();
+  return target;
+}
+
 export function fileHost(deps: FileHostDeps) {
   const desktops = new Map<string, symbol>();
   const recordClient: Core['recordClient'] = (change, client) => {
     if (client.kind !== 'desktop' || client.principal !== 'local-desktop') return;
+    deps.paths.revokeClient?.(client.clientId);
     if (change === 'connected') desktops.set(client.clientId, Symbol());
     else desktops.delete(client.clientId);
   };
@@ -48,9 +83,28 @@ export function fileHost(deps: FileHostDeps) {
       if (!expected || !deps.allowed(path)) invalid();
       targets.push(await inspectDrop(path, expected));
     }
+    return { tokens: issue(clientId, port, targets) };
+  }
+  function issue(clientId: string, port: symbol, targets: Parameters<PathGrants['grant']>[0]) {
     if (desktops.get(clientId) !== port || !targets.every(({ path }) => deps.allowed(path)))
       invalid();
-    return { tokens: deps.paths.grant(targets, clientId) };
+    return targets.length ? deps.paths.grant(targets, clientId) : [];
+  }
+
+  function picker(host: HostBridge | undefined, head: () => number): ContextService<'app'> {
+    return {
+      async pickGrants({ kind, multiple }, { principal, clientId }) {
+        if (principal !== 'local-desktop') throw new KodaError('rpc.forbidden');
+        if (!host) throw new KodaError('core.no_host');
+        const port = desktops.get(clientId);
+        if (!port) invalid();
+        const paths = await choose(host, kind, multiple ?? false);
+        const targets = [];
+        for (const path of paths) targets.push(await selected(path, kind, deps.allowed));
+        const grants = issue(clientId, port, targets);
+        return { value: { grants }, changeSeq: head() };
+      },
+    };
   }
 
   async function read<T>(clientId: string | undefined, load: () => Promise<T>) {
@@ -80,5 +134,5 @@ export function fileHost(deps: FileHostDeps) {
     }
   }
 
-  return { call, recordClient, clear: () => desktops.clear() };
+  return { call, picker, recordClient, clear: () => desktops.clear() };
 }

@@ -70,6 +70,9 @@ export function createPathGrants(deps: { clock: Clock; random: RandomBytes }): P
 
   return {
     prune,
+    revokeClient(clientId) {
+      for (const [key, grant] of grants) if (grant.clientId === clientId) grants.delete(key);
+    },
     grant(targets, clientId) {
       prune();
       const expiresAt = deps.clock.now() + PATH_GRANT_TTL_MS;
