@@ -1,3 +1,4 @@
+import { terminalRun } from './testing-run';
 import { join } from 'node:path';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -576,7 +577,9 @@ describe('L10 §4.1: lifecycle with real DM runs', () => {
     expect((await h.client.approvals.list({ state: 'pending' })).items).toEqual([approval]);
   });
 
-  it('rolls back cancellation and keeps the pending tool usable if the archive write fails', async () => {
+  it('rolls back cancellation and keeps the pending tool usable if the archive write fails', async ({
+    signal,
+  }) => {
     const { h, id, approval } = await awaitingWrite();
     h.core.db.conn.exec(`create temp trigger fail_archive before update of state on agents
       when new.state = 'archived' begin select raise(abort, 'archive failed'); end`);
@@ -586,7 +589,7 @@ describe('L10 §4.1: lifecycle with real DM runs', () => {
     expect(h.run(id)).toMatchObject({ status: 'waiting_approval' });
     expect((await h.client.approvals.list({ state: 'pending' })).items).toEqual([approval]);
     await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
-    await expect.poll(() => h.run(id)).toMatchObject({ status: 'completed' });
+    expect(await terminalRun(h.core, id, signal)).toBe('completed');
     expect(existsSync(join(h.agent.storage.outputDir, 'notes.md'))).toBe(true);
   });
 

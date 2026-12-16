@@ -1,3 +1,4 @@
+import { terminalRun } from './testing-run';
 import { it, expect } from 'vitest';
 import {
   defaultRoutes,
@@ -19,6 +20,7 @@ import {
 
 it('L08 §5.10: web_fetch gives only guarded article bytes to the isolated converter', async ({
   onTestFinished,
+  signal,
 }) => {
   const requests: string[] = [];
   const page = await startTlsUpstream((req, res) => {
@@ -82,9 +84,7 @@ it('L08 §5.10: web_fetch gives only guarded article bytes to the isolated conve
   ).value;
   t.clock.advance(0);
   const db = t.core.db.conn;
-  await expect
-    .poll(() => db.prepare('select status from runs where id=?').pluck().get(runId))
-    .toBe('completed');
+  expect(await terminalRun(t.core, runId, signal)).toBe('completed');
   expect(requests).toEqual(['/story']);
   expect(proxy.connects).toContain('93.184.216.34:443');
   const result = db

@@ -1,3 +1,4 @@
+import { terminalRun } from './testing-run';
 import { existsSync, linkSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -1210,7 +1211,9 @@ describe(
       return { digest, count, paths, shown };
     }
 
-    it('L06 AC 22: changing even an unlisted conflict requires another confirmation', async () => {
+    it('L06 AC 22: changing even an unlisted conflict requires another confirmation', async ({
+      signal,
+    }) => {
       const names = Array.from(
         { length: 21 },
         (_, index) => `notes-${String(index).padStart(2, '0')}.txt`,
@@ -1233,7 +1236,7 @@ describe(
         uploadIds: [],
         delivery: 'queue',
       });
-      await expect.poll(() => h.status(value.runId), POLL).toBe('completed');
+      expect(await terminalRun(h.core, value.runId, signal)).toBe('completed');
       const paths = names.map((name) => join(h.outputDir, name));
       for (const path of paths) {
         expect(readFileSync(path, 'utf8')).toBe('file tool');
