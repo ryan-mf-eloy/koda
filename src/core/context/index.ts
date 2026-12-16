@@ -1,8 +1,4 @@
-/**
- * Context (L07, the M3 half): assembly of each model call (§5.1), the Koda prompt (`prompts/`,
- * R105), token estimates, calibration and the context snapshot (§5.3, §5.4), the hard checks of
- * §6 and `chat.slashCommands` (§5.10). Compaction is M4.
- */
+/** Assembly, token accounting and session compaction (L07). */
 import type { Db } from '../db';
 import type { Clock } from '../kernel';
 import { createAssembler, type AssemblerDeps } from './assembly/assembler';

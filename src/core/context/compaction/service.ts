@@ -68,7 +68,14 @@ export function createCompactions(d: CompactionDeps) {
     tasks.add(task);
     return task;
   }
-  function manual(conversationId: string, focus?: string) {
+  function useful(s: Session, entries: readonly HistoryEntry[], local = false) {
+    const current = projection(d, s.id, entries, s.model_id, local);
+    return (
+      prunable(current.entries).length > 0 ||
+      splitTail(turns(current.entries), windowOf(d, s).threshold).range.length > 0
+    );
+  }
+  async function manual(conversationId: string, focus?: string) {
     const id = active(d, conversationId);
     if (d.killed()) throw new KodaError('guardrail.killed');
     if (!id) throw new KodaError('context.nothing_to_compact');
@@ -80,6 +87,13 @@ export function createCompactions(d: CompactionDeps) {
       throw new KodaError('context.unsupported_by_runtime');
     if (s.runtime === 'native' && (s.setting === 'off' || !hasRange(s)))
       throw new KodaError('context.nothing_to_compact');
+    const entries =
+      s.runtime === 'native' && !runId && !hasTools(d, id)
+        ? await d.messages.history(id)
+        : undefined;
+    if (entries && !useful(s, entries)) throw new KodaError('context.nothing_to_compact');
+    if (active(d, conversationId) !== id || runId !== running(d, id))
+      throw new KodaError('context.cancelled');
     const { j, changeSeq } = reserve(
       s,
       'manual',
@@ -88,7 +102,7 @@ export function createCompactions(d: CompactionDeps) {
     );
     const status = runId || hasTools(d, id) ? ('scheduled' as const) : ('running' as const);
     if (status === 'scheduled') scheduled.add(j.id);
-    else void launch(j).catch(() => {});
+    else void launch(j, entries ? { entries } : {}).catch(() => {});
     return { value: { compactionId: idSchema('cmp').parse(j.id), status }, changeSeq };
   }
   function hasRange(s: Session) {
@@ -126,15 +140,7 @@ export function createCompactions(d: CompactionDeps) {
       );
     const s = session(d, id, b.runId);
     if (s.setting === 'off' || s.runtime !== 'native' || !hasRange(s)) return;
-    if (b.entries) {
-      const current = projection(d, id, b.entries, s.model_id, b.trigger === 'overflow');
-      const prunes = prunable(current.entries);
-      if (
-        !prunes.length &&
-        !splitTail(turns(current.entries), windowOf(d, s).threshold).range.length
-      )
-        return;
-    }
+    if (b.entries && !useful(s, b.entries, b.trigger === 'overflow')) return;
     const trigger =
       b.trigger === 'auto' && s.seed === 'inherit' && !effective(d, id) ? 'inherited' : b.trigger;
     const { j } = reserve(s, trigger, b.runId, undefined, b.projected);

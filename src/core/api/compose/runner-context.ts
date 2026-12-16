@@ -65,6 +65,7 @@ interface RunRow {
 
 interface MessageRow {
   imported: number | null;
+  delivered: string | null;
   first_seq: number;
   id: string;
   author_kind: string;
@@ -193,6 +194,8 @@ export function assemblerPortsOf(
     .pluck();
   const messageRows = db.conn.prepare(
     `select id, author_kind, run_id, text, blocks, status, branch,first_seq,
+      (select json_extract(e.payload,'$.deliveredBy') from session_events e
+       where e.session_id=m.session_id and e.seq=m.first_seq and e.type='message.created') delivered,
       (select json_extract(e.payload,'$.imported') from session_events e
         where e.session_id=m.session_id and e.seq=m.first_seq and e.type='message.created') imported
       from messages m
@@ -408,7 +411,11 @@ export function assemblerPortsOf(
                 triggeredRunId: (triggered.get(row.id) as string | undefined) ?? null,
                 text: historyText(row, row.text),
                 authorLabel: null,
-                deliveredBy: null,
+                deliveredBy: row.delivered
+                  ? z
+                      .object({ runId: z.string(), taint: z.enum(['clean', 'exposed', 'tainted']) })
+                      .parse(parseJson(row.delivered))
+                  : null,
                 status,
                 branch,
               });

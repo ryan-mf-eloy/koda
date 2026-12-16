@@ -60,6 +60,7 @@ export interface Result {
   tainted: boolean;
   native?: Uint8Array;
   summary?: string;
+  usageKey?: string;
   modelId?: string;
   through?: string;
   tail?: string;
@@ -122,6 +123,12 @@ export function record(d: CompactionDeps, tx: WriteTx, j: Job, result: Result, b
       id,
     );
   if (!changes) throw new KodaError('context.cancelled');
+  if (result.usageKey)
+    tx.conn
+      .prepare(
+        "update compactions set usage_event_id=(select id from usage_events where idempotency_key=? and session_id=? and purpose='compaction') where id=?",
+      )
+      .run(result.usageKey, s.id, id);
   if (boundary !== null)
     tx.conn.prepare('update sessions set compaction_boundary_seq=? where id=?').run(boundary, s.id);
   const save = tx.conn.prepare(

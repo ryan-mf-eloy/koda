@@ -138,8 +138,21 @@ export function convertHistory(input: HistoryInput): HistoryOutput {
         type: 'tool-result',
         toolCallId: id,
         toolName: call.toolName,
-        output: { type: result.error ? 'error-text' : 'text', value: result.text },
+        output: call.image
+          ? {
+              type: 'content',
+              value: [
+                { type: 'text', text: result.text },
+                {
+                  type: 'file',
+                  mediaType: call.image.mediaType,
+                  data: { type: 'data', data: call.image.bytes },
+                },
+              ],
+            }
+          : { type: result.error ? 'error-text' : 'text', value: result.text },
       });
+      if (call.image) add('files', call.image.tokens);
       add(toolCategory(call.toolName), input.count(result.text));
     }
     if (content.length === 0) continue;

@@ -21,6 +21,7 @@ import type {
 import { KODA_PROMPT_VERSION } from '../prompts/version';
 import { familyOfBrand, type CalibrationStore } from '../tokens/calibration';
 import { project } from './project';
+import { pruneRows } from '../compaction/project';
 import { withFiles } from './attachments';
 import { resourcesFor, type ContextResources } from './resources';
 import { sha256Hex, type EstimateCaches } from '../tokens/estimates';
@@ -188,12 +189,30 @@ export function createAssembler(deps: AssemblerDeps): ContextAssembler {
     const autoCompact = resolveAutoCompact(run.autoCompact, agent?.compactPolicy ?? 'auto');
     const bufferTokens = bufferTokensFor(limitTokens, outputReserveOf(limit));
     const threshold = compactionThreshold(limitTokens, bufferTokens, autoCompact);
+    const all = await deps.messages.history(run.sessionId);
+    const attachments = deps.resources?.attachments;
+    const toolImage = deps.resources?.toolImage;
+    const visible =
+      (toolImage || attachments) && deps.compactions
+        ? new Set(
+            deps.compactions
+              .project(run.sessionId, all, run.modelId)
+              .entries.map((e) => e.messageId),
+          )
+        : undefined;
+    const pruned =
+      (toolImage || attachments) && deps.compactions
+        ? new Set(pruneRows(deps, run.sessionId).map((p) => p.ref))
+        : undefined;
     const entries = await withFiles(
-      deps.resources?.attachments,
-      await deps.messages.history(run.sessionId),
+      attachments,
+      all,
       run,
       profile,
       signal,
+      visible,
+      pruned,
+      toolImage,
     );
     const view = () => project(deps, doc, run, turnOf, entries, ratio);
     let input = view();

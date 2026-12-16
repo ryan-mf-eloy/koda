@@ -241,6 +241,7 @@ export interface HistoryToolCall {
     | 'awaiting_approval';
   /** What the model was sent (enveloped, truncated, redacted by T), when the call ended. */
   modelResult: string | null;
+  image?: { bytes: Uint8Array; mediaType: string; tokens: number } | undefined;
   /** The resolution of an `unknown` call (L06 §6.2). */
   resolution: 'happened' | 'run_again' | 'skip' | null;
 }

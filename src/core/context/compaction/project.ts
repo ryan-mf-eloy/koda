@@ -64,7 +64,7 @@ export function visible(entries: readonly HistoryEntry[]) {
     (e) => e.branch === 'current' && e.status !== 'deleted' && e.status !== 'superseded',
   );
 }
-export function pruneRows(d: CompactionDeps, id: string) {
+export function pruneRows(d: Pick<CompactionDeps, 'db'>, id: string) {
   return d.db.conn
     .prepare('select kind,ref_id ref,tokens_freed tokens from context_prunes where session_id=?')
     .all(id) as Prune[];
@@ -91,7 +91,8 @@ export function projection(
   const tail = rows.slice(through + 1);
   const entries = prunes.length ? replacePruned(tail, prunes) : tail;
   const previous = row?.summary_blob ? readBytes(d, row.summary_blob).toString('utf8') : '';
-  const tainted = !!row?.tainted;
+  const tainted =
+    !!row?.tainted || (!!row && row.session_id !== id && d.taint.state(id) === 'tainted');
   let preamble: string | null = null;
   if (row && info) {
     const text = [previous, ...info.items]

@@ -34,6 +34,7 @@ interface Input {
   model: SummaryModel;
   next?: SummaryModel;
   focus?: string;
+  nextKey?(modelId: string): string;
   attribution: OneShotInput['attribution'];
   previous: string;
   range: string;
@@ -84,6 +85,7 @@ async function call(
     const result = await Promise.race([
       input.net.oneShot({
         modelId: model.id,
+        idempotencyKey: input.nextKey?.(model.id),
         effort: EFFORT_LEVELS.find((e) => model.efforts.includes(e)),
         purpose: 'compaction',
         system: instructions,

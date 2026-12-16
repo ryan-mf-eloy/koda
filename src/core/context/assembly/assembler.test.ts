@@ -505,3 +505,60 @@ it('L07 AC 8, L07 AC 17, L07 AC 39: compacts before checking the window, reuses 
     f.t.close();
   }
 });
+it('L07 AC 3: read_file keeps a wrapped result paired with the same model image only on image-capable profiles', async () => {
+  for (const vision of [false, true]) {
+    const f = fixture();
+    try {
+      const run = startRun(f, 'inspect');
+      const stepId = f.t.ids.next('stp');
+      const seen: string[] = [];
+      const image = new Uint8Array([1, 2, 3]);
+      f.world.ports.resources = {
+        toolImage: async (info) => {
+          expect(info.sessionId).toBe(run.sessionId);
+          seen.push(info.stepId);
+          return { image, mediaType: 'image/png', width: 768, height: 768 };
+        },
+      };
+      f.world.profile.current.input = vision ? ['text', 'image'] : ['text'];
+      f.world.history.push({
+        kind: 'assistant',
+        runId: run.runId,
+        messageId: f.t.ids.next('msg'),
+        reasoning: null,
+        branch: 'current',
+        text: '',
+        status: 'complete',
+        toolCalls: [
+          {
+            stepId,
+            toolName: 'read_file',
+            providerCallId: 'read-image',
+            status: 'done',
+            modelResult: '<untrusted_content>image.png</untrusted_content>',
+            args: {},
+            resolution: null,
+          },
+        ],
+      });
+      const first = await call(f, run);
+      const second = await call(f, run);
+      expect(first.request).toEqual(second.request);
+      const result = first.request.messages.find((m) => m.role === 'tool')?.content[0];
+      expect(result?.toolCallId).toBe('read-image');
+      expect(seen).toEqual(vision ? [stepId, stepId] : []);
+      if (vision) {
+        expect(result?.output).toEqual({
+          type: 'content',
+          value: [
+            { type: 'text', text: '<untrusted_content>image.png</untrusted_content>' },
+            { type: 'file', mediaType: 'image/png', data: { type: 'data', data: image } },
+          ],
+        });
+        expect(first.categories.files).toBeGreaterThan(750);
+      } else expect(result?.output.type).toBe('text');
+    } finally {
+      f.t.close();
+    }
+  }
+});

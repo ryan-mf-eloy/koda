@@ -66,7 +66,14 @@ export async function execute(d: CompactionDeps, j: Job, r: Request) {
     });
   } else {
     try {
+      let call = 0;
       const answer = await summarise({
+        nextKey(modelId) {
+          const slug = modelId.slice(modelId.indexOf(':') + 1);
+          const key = j.id + ':0:' + ++call + ':' + slug + ':0';
+          result.usageKey = key;
+          return key;
+        },
         clock: d.clock,
         net: d.net,
         model,

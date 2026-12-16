@@ -30,7 +30,7 @@ export function prunable(entries: readonly HistoryEntry[]) {
           prunes.push({ kind: 'attachment', ref: entry.messageId + ':' + ord, tokens: a.tokens });
     } else
       for (const call of entry.toolCalls) {
-        const tokens = count(resultTextOf(call).text);
+        const tokens = count(resultTextOf(call).text) + (call.image?.tokens ?? 0);
         if (tokens > 1000 && call.status !== 'unknown')
           prunes.push({ kind: 'tool_result', ref: call.stepId, tokens });
       }
@@ -64,6 +64,7 @@ export function replacePruned(
         return n
           ? {
               ...c,
+              image: undefined,
               modelResult:
                 '[pruned: ' +
                 c.toolName +
@@ -108,6 +109,8 @@ export function turns(entries: readonly HistoryEntry[]) {
     const text = render(e);
     group.text += (group.text ? '\n' : '') + text;
     group.tokens += count(text);
+    if (e.kind === 'assistant') for (const c of e.toolCalls) group.tokens += c.image?.tokens ?? 0;
+    else for (const a of e.attachments ?? []) if (a.part.type !== 'text') group.tokens += a.tokens;
   }
   return groups;
 }

@@ -1,3 +1,5 @@
+import { session } from './session';
+import { restore } from './restore';
 import { idSchema } from '@koda/contracts/schemas/ids';
 import { it, expect, vi, afterEach } from 'vitest';
 import { createKernelMeta } from '../../db';
@@ -386,4 +388,76 @@ it('L07 AC 28: rewind chooses a parent boundary only when it precedes the select
   expect(f.c.project(earlier, initial, MODEL_A).info?.through).toEqual(initial[1]?.messageId);
   const earliest = await rewind(initial[0]!.messageId);
   expect(f.c.project(earliest, [], MODEL_A).preamble).toBeNull();
+});
+
+it('L07 AC 13: restores only unresolved request details, active plan, task, first message, loaded skills and paths in order', async () => {
+  const f = fixture();
+  const row = f.history(f.sessionId)[1]!;
+  const owner = f.h.db.conn
+    .prepare('select lead_agent_id from conversations where id=?')
+    .pluck()
+    .get(f.conversationId);
+  const blocks = [
+    {
+      type: 'decision',
+      id: 'd1',
+      title: 'Choose target',
+      options: [{ id: 'one', label: 'first choice' }],
+    },
+    { type: 'decision', id: 'd2', title: 'Already resolved', options: [], resolvedOptionId: 'two' },
+    {
+      type: 'form',
+      id: 'f1',
+      title: 'New options',
+      submitLabel: 'Save',
+      fields: [{ id: 'myfield', kind: 'text', label: 'fieldname' }],
+    },
+    { type: 'plan', title: 'Active plan', steps: [{ label: 'Next phase', status: 'pending' }] },
+  ];
+  f.h.db.conn
+    .prepare("update messages set author_kind='agent',author_agent_id=?,blocks=? where id=?")
+    .run(owner, JSON.stringify(blocks), row.messageId);
+  const d = { ...f.d, linkedTask: () => ({ title: 'Linked task', description: 'Details' }) };
+  const info = session(d, f.sessionId);
+  const range: HistoryEntry[] = [
+    {
+      kind: 'assistant',
+      messageId: row.messageId,
+      runId: null,
+      text: 'done',
+      branch: 'current',
+      status: 'complete',
+      reasoning: null,
+      toolCalls: ['load_skill', 'edit_file'].map((toolName) => ({
+        stepId: 's',
+        providerCallId: null,
+        status: 'done',
+        toolName,
+        args: { path: 'edited.txt' },
+        modelResult: toolName === 'load_skill' ? 'skill body' : 'redacted file contents',
+        resolution: null,
+      })),
+    },
+  ];
+  const items = restore(d, info, f.history(f.sessionId), range, false);
+  expect(items.map((i) => i.kind)).toEqual([
+    'decision',
+    'form',
+    'plan',
+    'task',
+    'first',
+    'skill',
+    'paths',
+  ]);
+  const text = items.map((i) => i.text).join(' ');
+  expect(text).toContain('fieldname');
+  expect(text).not.toContain('Already resolved');
+  expect(text).not.toContain('redacted file contents');
+  expect(restore(d, info, f.history(f.sessionId), range, true).map((i) => i.kind)).toEqual([
+    'decision',
+    'form',
+    'plan',
+    'task',
+    'first',
+  ]);
 });

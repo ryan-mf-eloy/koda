@@ -33,6 +33,13 @@ export interface ContextResources {
       audience: { external: boolean },
     ): { skills: SkillLine[]; deferred: SkillLine[]; search: boolean };
   };
+  toolImage?(info: {
+    stepId: string;
+    runId: string;
+    sessionId: string;
+    modelId: string;
+    signal?: AbortSignal;
+  }): Promise<{ image: Uint8Array; mediaType: string; width: number; height: number } | undefined>;
   attachments?: Pick<Attachments, 'list' | 'parts'>;
   projectInstructions?(run: ContextRun): EnvironmentFacts['projectInstructions'];
   instructions?(run: ContextRun): readonly { source: string; text: string; mcp: boolean }[];

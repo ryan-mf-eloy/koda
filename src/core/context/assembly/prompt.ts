@@ -35,7 +35,16 @@ export interface ToolResultPart {
   type: 'tool-result';
   toolCallId: string;
   toolName: string;
-  output: { type: 'text'; value: string } | { type: 'error-text'; value: string };
+  output:
+    | { type: 'text'; value: string }
+    | { type: 'error-text'; value: string }
+    | {
+        type: 'content';
+        value: [
+          TextPart,
+          { type: 'file'; mediaType: string; data: { type: 'data'; data: Uint8Array } },
+        ];
+      };
   providerOptions?: ProviderOptions;
 }
 

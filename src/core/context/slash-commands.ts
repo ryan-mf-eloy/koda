@@ -3,13 +3,7 @@ import type { RuntimeKind } from '@koda/contracts/entities/runtime';
 import { KodaError } from '../kernel';
 import type { ContextFacade, ConversationsRead } from './ports';
 
-/**
- * `chat.slashCommands({ conversationId })` (L07 §3.1, §5.10): the commands the conversation's
- * runtime supports, then the agent's user-invocable skills (L12, none before M4), then the
- * commands a CLI runtime advertises (L05, M6). At M3 (R105) `/compact` is absent (compaction is
- * M4); `/remember` (L11), `/review` (L20) and `/task` (L17) arrive with their modules.
- * `description` is a message key (`chat.slash.<id>`), translated by the renderer.
- */
+/** Native compaction is built in. CLI adapters advertise support per runtime (L07 §5.10). */
 
 interface CommandRow {
   id: string;
