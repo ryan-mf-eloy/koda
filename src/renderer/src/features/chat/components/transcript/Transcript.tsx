@@ -1,17 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ScrollArea } from '@/design-system/primitives';
 import type { Message } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { useChatColumn } from '../../lib/use-chat-column';
-import { groupMessages } from '../model';
 import { useChatStore } from '../model';
 import { useChat } from '../chat-context';
-import { DaySeparator } from './DaySeparator';
 import { HistoryStart } from './HistoryStart';
 import { JumpToLatest } from './JumpToLatest';
-import { MessageGroup } from './MessageGroup';
+import { TranscriptRows } from './TranscriptRows';
 import { ThinkingRow } from './ThinkingRow';
-import { clockNow } from '@/shared/live';
 
 const EMPTY: Message[] = [];
 const NEAR_BOTTOM = 56;
@@ -21,7 +18,6 @@ export function Transcript() {
   const { conversation, agentById } = useChat();
   const chat = useChatStore((state) => state.chats[conversation.id]);
   const messages = chat?.messages ?? EMPTY;
-  const items = useMemo(() => groupMessages(messages, new Date(clockNow())), [messages]);
   const thinkingAgent = chat?.phase === 'thinking' ? agentById(chat.activeAgentId) : undefined;
   const column = useChatColumn();
 
@@ -97,13 +93,11 @@ export function Transcript() {
           className={cn('mx-auto flex w-full flex-col gap-4 px-6 pt-2 pb-10', column)}
         >
           <HistoryStart root={viewport} />
-          {items.map((item) =>
-            item.kind === 'day' ? (
-              <DaySeparator key={item.key} item={item} />
-            ) : (
-              <MessageGroup key={item.key} item={item} streamingId={chat?.streamingId} />
-            ),
-          )}
+          <TranscriptRows
+            messages={messages}
+            streamingId={chat?.streamingId}
+            hasEarlier={chat?.nextCursor != null}
+          />
           {thinkingAgent ? <ThinkingRow agent={thinkingAgent} /> : null}
         </div>
       </ScrollArea>

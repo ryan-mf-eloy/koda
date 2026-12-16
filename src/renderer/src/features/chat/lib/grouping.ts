@@ -20,7 +20,13 @@ export interface MessageGroupItem {
   messages: Message[];
 }
 
-export type TranscriptItem = DaySeparatorItem | MessageGroupItem;
+interface RewoundItem {
+  kind: 'rewound';
+  key: string;
+  messages: Message[];
+}
+
+export type TranscriptItem = DaySeparatorItem | MessageGroupItem | RewoundItem;
 
 function authorKey(author: Message['author']): string {
   return author.kind === 'agent' ? `agent:${author.agentId}` : author.kind;
@@ -38,16 +44,37 @@ export function dayKind(iso: string, now: Date = new Date()): DayKind {
   return 'earlier';
 }
 
+function joinsGroup(group: MessageGroupItem, message: Message, created: Date): boolean {
+  const previous = group.messages.at(-1);
+  return (
+    previous !== undefined &&
+    authorKey(group.author) === authorKey(message.author) &&
+    created.getTime() - new Date(previous.createdAt).getTime() <= GROUP_WINDOW_MS &&
+    !message.replyToId
+  );
+}
+
 /**
  * Splits a transcript into day separators and author groups. A new group starts when the
  * author changes, more than five minutes pass, the day changes, or a message is a reply.
  */
-export function groupMessages(messages: Message[], now: Date = new Date()): TranscriptItem[] {
+export function groupMessages(
+  messages: Message[],
+  now: Date = new Date(),
+  foldRewound = true,
+): TranscriptItem[] {
   const items: TranscriptItem[] = [];
   let lastDay: number | undefined;
   let group: MessageGroupItem | undefined;
 
   for (const message of messages) {
+    if (foldRewound && message.branch === 'rewound') {
+      const previous = items.at(-1);
+      if (previous?.kind === 'rewound') previous.messages.push(message);
+      else items.push({ kind: 'rewound', key: `rewound-${message.id}`, messages: [message] });
+      group = undefined;
+      continue;
+    }
     const created = new Date(message.createdAt);
     const day = startOfDay(created);
     if (day !== lastDay) {
@@ -60,14 +87,7 @@ export function groupMessages(messages: Message[], now: Date = new Date()): Tran
       lastDay = day;
       group = undefined;
     }
-    const previous = group?.messages.at(-1);
-    const joins =
-      group !== undefined &&
-      previous !== undefined &&
-      authorKey(group.author) === authorKey(message.author) &&
-      created.getTime() - new Date(previous.createdAt).getTime() <= GROUP_WINDOW_MS &&
-      !message.replyToId;
-    if (joins && group) {
+    if (group && joinsGroup(group, message, created)) {
       group.messages.push(message);
     } else {
       group = {

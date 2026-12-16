@@ -289,10 +289,20 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, ()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Rewind to here' }));
     await advance(1_000);
     expect(harness.callsTo('sessions.rewind')).toHaveLength(1);
+    expect(harness.callsTo('sessions.rewind')[0]?.input).toMatchObject({ files: 'keep' });
+    const history = await screen.findByRole('button', { name: 'Rewound · 2 messages' });
+    expect(history).toHaveAttribute('aria-expanded', 'false');
     await waitFor(() => expect(screen.queryByText('Hello! How can I help?')).toBeNull());
     expect(await screen.findByRole('textbox', { name: /Message Nova/ })).toHaveValue(
       'fixture:textReply',
     );
+    await user.click(history);
+    expect(history).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByText('Hello! How can I help?')).toBeVisible();
+    expect(within(screen.getByRole('log')).getByText('fixture:textReply')).toBeVisible();
+    await user.click(history);
+    expect(screen.queryByText('Hello! How can I help?')).toBeNull();
+    expect(box).toHaveValue('fixture:textReply');
   });
 
   it('Fork from here opens the new conversation with the copied history', async () => {
