@@ -5,6 +5,7 @@ import { KodaError, isKodaError, type Clock, type CancelTimer } from '../kernel'
 import type { SecretStore } from '../secrets';
 import { toResponse } from './body';
 import { ERROR_BODY_MAX } from './error-map';
+import type { MediaDelivery } from './ports';
 import type { Egress } from './egress';
 import type { RawRequest, Transport } from './transport';
 import { cleartextKeyAllowed } from './url-policy';
@@ -24,6 +25,7 @@ export interface AuthBinding {
 }
 
 export interface CallPolicy {
+  delivery?: MediaDelivery | undefined;
   auth?: AuthBinding | undefined;
   /** Fixed brand headers (Anthropic's API version). */
   extraHeaders?: Readonly<Record<string, string>> | undefined;
@@ -119,6 +121,20 @@ function toBytes(body: FunnelRequest['body']): Uint8Array | undefined {
   return typeof body === 'string' ? new TextEncoder().encode(body) : body;
 }
 
+// A reset after the complete request left the socket can conceal a billable result.
+// A refusal before that point or an explicit HTTP rejection can be retried normally.
+function trackDelivery(req: ClientRequest, delivery: MediaDelivery) {
+  const sent = () => {
+    delivery.possibleCharge = true;
+  };
+  req.once('finish', sent);
+  req.once('response', (res) => {
+    req.off('finish', sent);
+    delivery.possibleCharge =
+      res.statusCode !== undefined && res.statusCode >= 200 && res.statusCode < 300;
+  });
+}
+
 export function createFunnel(deps: FunnelDeps): Funnel {
   const { egress, transport, secrets, clock } = deps;
 
@@ -164,7 +180,14 @@ export function createFunnel(deps: FunnelDeps): Funnel {
             Object.assign(sent, authHeaders(policy.auth.style, key));
           }
           const raw: RawRequest = { url, method, headers: sent, body, pinned };
-          return transport.send(raw, (r) => (req = r), cut.signal);
+          return transport.send(
+            raw,
+            (r) => {
+              req = r;
+              if (policy.delivery) trackDelivery(r, policy.delivery);
+            },
+            cut.signal,
+          );
         };
         go().then(resolve, reject);
       });

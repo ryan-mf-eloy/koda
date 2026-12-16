@@ -121,7 +121,8 @@ export async function metered<T>(
       mapped.code === 'rpc.cancelled' ? 'aborted' : 'error';
     const usage = failureUsage(status, {
       usage: null,
-      responded: seen.responded || receivedSuccessfulResponse(error),
+      responded:
+        seen.responded || !!target.delivery?.possibleCharge || receivedSuccessfulResponse(error),
     });
     recordPreservingOutcome(() => finish({ status, usage, errorCode: mapped.code }), deps.logger);
     throw mapped;
@@ -185,13 +186,15 @@ export async function runOneShot(
   return { text, usage, latencyMs };
 }
 
-export function oneShotTarget(
+export async function oneShotTarget(
   deps: OneShotDeps,
-  input: Pick<OneShotInput, 'modelId' | 'attribution'>,
+  input: Pick<OneShotInput, 'modelId' | 'attribution' | 'delivery'>,
 ) {
   const agentId = input.attribution?.agentId;
   const pin = agentId ? deps.pin?.(agentId, input.modelId) : undefined;
-  return deps.targets.target(input.modelId, pin ?? undefined);
+  const target = await deps.targets.target(input.modelId, pin ?? undefined);
+  // A directory may share its resolved target between calls.
+  return input.delivery ? { ...target, delivery: input.delivery } : target;
 }
 
 export function createOneShot(deps: OneShotDeps) {

@@ -910,6 +910,11 @@ reset without clearing the hint for other runs. For a run held before sending an
   L06 row 31 parks a native run after three attempts without reaching a provider, or sooner if
   the user set fewer retries. The next attempt waits for a successful reachability probe. Other
   retryable errors and non-chat callers retain the configured retry ceiling.
+  For paid knowledge OCR and transcription, the transport tracks possible delivery for the
+  individual attempt (R438, ADR 0043). A refused connection before transmission or an explicit
+  HTTP rejection follows the normal policy. A lost response after sending the request or an
+  unreadable successful response may represent paid work. Keep the original error code, record
+  unknown usage when no counts arrived and pause for a new decision under L13 §5.3.1.
 - Delay before retry _n_ (1-based): `random(0, min(30 s, 1 s × 2^(n−1)))` (full jitter).
 - A server hint overrides the computed delay when present: `retry-after-ms`, `retry-after`
   (seconds or HTTP date), `anthropic-ratelimit-*-reset`, `x-ratelimit-reset-requests|tokens`
