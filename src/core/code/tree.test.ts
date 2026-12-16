@@ -79,6 +79,8 @@ describe('L13 AC 19: read committed regular files, with no checkout', () => {
       expect(files[0]?.name).toBe('b-exact');
       expect(files[0]?.bytes.length).toBe(1_000_000);
       expect(files.at(-1)?.name).toBe('x4998');
+      files[1]!.bytes.fill(0);
+      expect(files[2]!.bytes).toEqual(Buffer.from('x'));
       const next = await commit(git, rows, revision);
       const delta = await snapshot(git, next, revision, {});
       expect(delta.truncated).toBe(false);
@@ -87,6 +89,46 @@ describe('L13 AC 19: read committed regular files, with no checkout', () => {
       const objects = children.mock.calls.filter(([args]) => args[0] === 'cat-file');
       expect(objects.filter(([args]) => args[1] === '--batch-check')).toHaveLength(5);
       expect(objects.filter(([args]) => args[1] === '--batch')).toHaveLength(2);
+      const requests = (mode: string) =>
+        objects
+          .filter(([args]) => args[1] === mode)
+          .map(
+            ([, options]) => Buffer.from(options!.stdin!).toString().trimEnd().split('\n').length,
+          );
+      expect(requests('--batch-check')).toEqual([3, 1, 1, 3, 1]);
+      expect(requests('--batch')).toEqual([2, 1]);
+    } finally {
+      t.close();
+    }
+  });
+
+  it('counts the bytes of each alias against the batch budget and rechecks the next batch', async () => {
+    const t = await setup();
+    try {
+      const { git } = t;
+      const oid = await putBlob(git, Buffer.alloc(1_000_000, 1));
+      const revision = await commit(
+        git,
+        Array.from({ length: 9 }, (_, i) => '100644 blob ' + oid + '\tfile' + i),
+      );
+      const result = await snapshot(git, revision, undefined, {});
+      const run = git.run.bind(git);
+      let count = 0;
+      const read = vi.spyOn(git, 'run').mockImplementation(async (args, cap, options) => {
+        const data = await run(args, cap, options);
+        count += 1;
+        if (count === 2) data[data.length - 2] = 0;
+        return data;
+      });
+      const files = result.files[Symbol.asyncIterator]();
+      for (let i = 0; i < 8; i += 1) {
+        const file = await files.next();
+        expect(file.done).toBe(false);
+        expect(file.value).toMatchObject({ name: 'file' + i });
+      }
+      expect(read).toHaveBeenCalledTimes(1);
+      await expect(files.next()).rejects.toMatchObject({ code: 'knowledge.repo_invalid' });
+      expect(read).toHaveBeenCalledTimes(2);
     } finally {
       t.close();
     }

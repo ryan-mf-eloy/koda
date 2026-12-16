@@ -60,24 +60,38 @@ function entry(line: string): Entry | undefined {
   return { name, oid };
 }
 
+function distinctObjects<T extends Entry>(rows: readonly T[]) {
+  return [...new Map(rows.map((row) => [row.oid, row])).values()];
+}
+
 function ids(rows: readonly Entry[]) {
   return Buffer.from(rows.map((row) => row.oid + '\n').join(''));
 }
 
-async function sizes(git: Git, group: Entry[], options: Options, tree: Tree) {
-  const bytes = await git.run(['cat-file', '--batch-check'], group.length * 100, {
+async function objectSizes(git: Git, objects: Entry[], options: Options) {
+  const bytes = await git.run(['cat-file', '--batch-check'], objects.length * 100, {
     inRepo: true,
-    stdin: ids(group),
+    stdin: ids(objects),
   });
   const lines = bytes.toString().split('\n');
-  if (lines.length !== group.length + 1 || lines.at(-1) !== '') throw invalid();
-  for (const [index, row] of group.entries()) {
+  if (lines.length !== objects.length + 1 || lines.at(-1) !== '') throw invalid();
+  const result = new Map<string, number>();
+  for (const [index, row] of objects.entries()) {
     const [id, type, raw] = lines[index]!.split(' ');
     if (id !== row.oid) throw invalid();
     if (type === 'missing' && options.filtered) continue;
     const size = Number(raw);
     if (type !== 'blob' || !Number.isSafeInteger(size) || size < 0) throw invalid();
-    if (size > MAX_BYTES) continue;
+    if (size <= MAX_BYTES) result.set(id, size);
+  }
+  return result;
+}
+
+async function sizes(git: Git, group: Entry[], options: Options, tree: Tree) {
+  const lengths = await objectSizes(git, distinctObjects(group), options);
+  for (const row of group) {
+    const size = lengths.get(row.oid);
+    if (size === undefined) continue;
     if (tree.size === MAX_FILES) return true;
     tree.set(row.name, { ...row, size });
   }
@@ -163,25 +177,37 @@ function* groups(rows: Blob[]) {
   if (group.length) yield group;
 }
 
+async function readObjects(git: Git, objects: Blob[]) {
+  const cap = objects.reduce((total, row) => total + row.size + 100, 0);
+  const data = await git.run(['cat-file', '--batch'], cap, { inRepo: true, stdin: ids(objects) });
+  const result = new Map<string, Buffer>();
+  let offset = 0;
+  for (const { size, oid } of objects) {
+    git.signal.throwIfAborted();
+    const header = Buffer.from(oid + ' blob ' + size + '\n');
+    if (!data.subarray(offset, offset + header.length).equals(header)) throw invalid();
+    offset += header.length;
+    const bytes = data.subarray(offset, offset + size);
+    offset += size;
+    const hash = createHash(oid.length === 40 ? 'sha1' : 'sha256')
+      .update('blob ' + size + '\0')
+      .update(bytes);
+    if (data[offset++] !== 10 || hash.digest('hex') !== oid) throw invalid();
+    result.set(oid, bytes);
+  }
+  if (offset !== data.length) throw invalid();
+  return result;
+}
+
 async function* blobs(git: Git, rows: Blob[]) {
   for (const group of groups(rows)) {
-    const cap = group.reduce((total, row) => total + row.size + 100, 0);
-    const data = await git.run(['cat-file', '--batch'], cap, { inRepo: true, stdin: ids(group) });
-    let offset = 0;
-    for (const { name, size, oid } of group) {
+    const objects = await readObjects(git, distinctObjects(group));
+    for (const { name, oid, size } of group) {
       git.signal.throwIfAborted();
-      const header = Buffer.from(oid + ' blob ' + size + '\n');
-      if (!data.subarray(offset, offset + header.length).equals(header)) throw invalid();
-      offset += header.length;
-      const bytes = data.subarray(offset, offset + size);
-      offset += size;
-      const hash = createHash(oid.length === 40 ? 'sha1' : 'sha256')
-        .update('blob ' + size + '\0')
-        .update(bytes);
-      if (data[offset++] !== 10 || hash.digest('hex') !== oid) throw invalid();
-      yield { name, bytes };
+      const bytes = objects.get(oid);
+      if (!bytes || bytes.length !== size) throw invalid();
+      yield { name, bytes: objects.size === group.length ? bytes : Buffer.from(bytes) };
     }
-    if (offset !== data.length) throw invalid();
   }
 }
 

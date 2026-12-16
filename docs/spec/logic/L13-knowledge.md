@@ -317,7 +317,10 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      unchanged selection. Reconcile a full snapshot when the prior revision is unavailable.
      Batch size queries over at most 5,001 candidates or 512 KiB of path records, whichever
      comes first. Batch reads over at most 5,000 files and 8 MB of content. Verify the
-     returned object id, length and content hash per file.
+     returned object ID, length and content hash for each distinct object in a batch. Within
+     a batch, request a shared object only once. Keep the selection limits and byte budgets
+     per path, retain tree order and give each path independent bytes. Recheck the object in
+     each new batch or revision (R552).
      Pass `-c core.longpaths=true` on each private Git invocation. A SHA-256 pack and
      its index can exceed 260 characters in a temporary cache on Windows. Do not update
      any persistent configuration to access them. Start commands in the private staging
