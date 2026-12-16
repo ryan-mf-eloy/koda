@@ -46,6 +46,104 @@ async function open(factory: TransportFactory, ...answers: string[]) {
 
 for (const leg of LEGS) {
   describe.skipIf(!leg.enabled)(`version history on the ${leg.name} Core`, () => {
+    it('L06 §5.7: retry by message and by run keeps one version chain with one visible reply', async () => {
+      const { client, conversationId, send, list, completed } = await open(
+        leg.factory,
+        'first reply',
+        'second reply',
+        'final reply',
+      );
+      const original = await send('try this');
+      const { value: second } = await client.runs.retry({ messageId: original.answer.id });
+      expect(second.rewound).toBe(false);
+      const next = await completed(second.runId);
+      expect(next.versionOf).toBe(original.answer.id);
+      const { value: last } = await client.runs.retry({ runId: second.runId });
+      const final = await completed(last.runId);
+      expect(final.versionOf).toBe(original.answer.id);
+      const versions = await client.messages.versions({ messageId: final.id });
+      expect(versions.map((row) => [row.id, row.status])).toEqual([
+        [original.answer.id, 'superseded'],
+        [next.id, 'superseded'],
+        [final.id, 'complete'],
+      ]);
+      expect(await client.messages.versions({ messageId: original.answer.id })).toEqual(versions);
+      const visible = [original.messageId, final.id];
+      expect((await list()).items.filter(current).map((row) => row.id)).toEqual(visible);
+      const around = await client.messages.around({ conversationId, messageId: final.id });
+      expect(around.items.filter(current).map((row) => row.id)).toEqual(visible);
+      await expect(client.runs.retry({ messageId: original.answer.id })).rejects.toMatchObject({
+        code: 'message.not_retryable',
+      });
+      await expect(client.runs.retry({ messageId: original.messageId })).rejects.toMatchObject({
+        code: 'message.not_retryable',
+      });
+      await expect(client.runs.retry({ runId: original.runId })).rejects.toMatchObject({
+        code: 'message.not_retryable',
+      });
+    });
+
+    it('L06 §5.7: retry of an earlier answer rewinds before its prompt and resends only that prompt', async () => {
+      const { client, send, list, completed } = await open(
+        leg.factory,
+        'old',
+        'later',
+        'replacement',
+      );
+      const first = await send('start');
+      const later = await send('later');
+      const before = await list();
+      const { value: retry } = await client.runs.retry({ messageId: first.answer.id });
+      expect(retry.rewound).toBe(true);
+      const reply = await completed(retry.runId);
+      expect(reply.versionOf).toBeUndefined();
+      const after = await list();
+      expect(after.asOf.sessionId).not.toBe(before.asOf.sessionId);
+      expect(
+        after.items.filter((row) => row.branch === 'rewound' && !row.notice).map((row) => row.id),
+      ).toEqual([first.messageId, first.answer.id, later.messageId, later.answer.id]);
+      const active = after.items.filter(current);
+      expect(active).toHaveLength(2);
+      expect(active[0]?.blocks).toEqual([{ type: 'text', markdown: 'start' }]);
+      expect(active[1]?.blocks).toEqual([{ type: 'text', markdown: 'replacement' }]);
+    });
+
+    it('L06 §5.7: refusing a retry leaves the original branch and session intact', async () => {
+      const { client, send, list } = await open(leg.factory, 'old', 'later');
+      const first = await send('start');
+      await send('later');
+      await client.guardrails.engageKillSwitch({});
+      const before = await list();
+      await expect(client.runs.retry({ messageId: first.answer.id })).rejects.toMatchObject({
+        code: 'guardrail.killed',
+      });
+      expect(await list()).toEqual(before);
+    });
+
+    it('L06 AC 43: deleting a prompt in a closed session removes its body from cursor replay', async () => {
+      const { client, conversationId, send, list } = await open(leg.factory, 'short reply');
+      const { asOf: after } = await list();
+      const prompt = 'discard this example';
+      const { messageId } = await send(prompt);
+      await client.sessions.clear({ conversationId });
+      await client.messages.delete({ messageId });
+      const events = await client.sessions.events({ conversationId, after });
+      const previous = [];
+      for await (const frame of events) {
+        if (frame.kind === 'session.switched') break;
+        if (frame.kind === 'event' && frame.sessionId === after.sessionId) previous.push(frame);
+      }
+      expect(previous).toContainEqual(
+        expect.objectContaining({ type: 'message.deleted', payload: { messageId } }),
+      );
+      expect(JSON.stringify(previous)).not.toContain(prompt);
+      const page = await client.messages.list({ conversationId, sessionId: after.sessionId });
+      expect(page.items.find((row) => row.id === messageId)).toMatchObject({
+        status: 'deleted',
+        blocks: [],
+      });
+    });
+
     it('L06 AC 23, 24, 71: a fork survives source rewind and clear, and the old transcript stays readable', async () => {
       const { client, conversationId, send, list } = await open(leg.factory, 'reply 1', 'reply 2');
       const first = await send('question 1');

@@ -75,6 +75,7 @@ function run(patch: Partial<RunSnapshot> = {}, id = RUN): RunSnapshot {
     agentId: AGENT,
     conversationId: CNV,
     status: 'running',
+    resumeTo: null,
     holdReason: null,
     holdUntil: null,
     parentRunId: null,
@@ -452,6 +453,22 @@ describe('inbox and snooze with the projection', () => {
     expect(Date.parse(result.value.until)).toBe(pending.expiresAt);
     expect(ny.count().count).toBe(1);
     expect(rows()).toHaveLength(1);
+  });
+
+  it('a pause requires both an approval wait and a pending blocking request', () => {
+    run({ status: 'paused', resumeTo: 'waiting_approval' });
+    emitRun('run.paused');
+    expect(keys()).toEqual([]);
+    approval();
+    run({ status: 'paused', resumeTo: 'queued' });
+    emitRun('run.paused');
+    expect(keys()).toEqual([]);
+    run({ status: 'paused', resumeTo: 'waiting_approval' });
+    emitRun('run.paused');
+    expect(keys()).toEqual([`run:${RUN}`]);
+    approval({ state: 'answered' });
+    emitRun('run.paused');
+    expect(keys()).toEqual([]);
   });
 
   it('a pending decision cannot be marked read; a resolved one can', () => {

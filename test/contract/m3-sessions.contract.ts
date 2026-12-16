@@ -133,14 +133,14 @@ for (const leg of LEGS) {
         if (first.done) throw new Error('the stream ended at once');
         const { asOf } = await client().messages.list({ conversationId });
         expect((await client().streams.ack({ streamId, cursor: asOf })).value.ok).toBe(true);
-        if (leg.name === 'real') {
-          // Without `after`, the real Core starts with the live snapshot at the head (§5.2 item 9).
-          expect(first.value).toMatchObject({ kind: 'live.snapshot', asOf });
-          // A cursor that is not a session cursor is refused (L06 §5.2 item 10).
-          expect(await codeOf(client().streams.ack({ streamId, cursor: 7 }))).toBe(
-            'rpc.invalid_input',
-          );
-        }
+        expect(first.value).toMatchObject({ kind: 'live.snapshot', asOf });
+        expect(await codeOf(client().streams.ack({ streamId, cursor: 7 }))).toBe(
+          'rpc.invalid_input',
+        );
+        await client().streams.cancel({ streamId });
+        expect(await codeOf(client().streams.ack({ streamId, cursor: asOf }))).toBe(
+          'rpc.not_found',
+        );
       } finally {
         await events.return(undefined);
       }
@@ -175,6 +175,58 @@ for (const leg of LEGS) {
         if (modelBackend !== ready()) await modelBackend.close();
       }
     }, 30_000);
+
+    it('L06 AC 47: a cursor beyond the head receives resync and a fresh snapshot', async () => {
+      const conversationId = await dm();
+      const { asOf } = await client().messages.list({ conversationId });
+      const stream = await client().sessions.events({
+        conversationId,
+        after: { ...asOf, seq: asOf.seq + 10_000 },
+      });
+      try {
+        expect((await stream.next()).value).toMatchObject({ kind: 'resync', head: asOf });
+        expect((await stream.next()).value).toMatchObject({ kind: 'live.snapshot', asOf });
+      } finally {
+        await stream.return(undefined);
+      }
+    });
+
+    it('L06 §5.2: a stale cursor receives the tail, switch, new session and current snapshot in order', async () => {
+      const conversationId = await dm();
+      const { asOf: after } = await client().messages.list({ conversationId });
+      const {
+        value: { sessionId },
+      } = await client().sessions.clear({ conversationId });
+      const { asOf } = await client().messages.list({ conversationId });
+      const stream = await client().sessions.events({ conversationId, after });
+      try {
+        for (const type of ['context.cleared', 'session.closed']) {
+          expect((await stream.next()).value).toMatchObject({
+            kind: 'event',
+            sessionId: after.sessionId,
+            type,
+          });
+        }
+        expect((await stream.next()).value).toMatchObject({
+          kind: 'session.switched',
+          fromSessionId: after.sessionId,
+          toSessionId: sessionId,
+          reason: 'clear',
+        });
+        expect((await stream.next()).value).toMatchObject({
+          kind: 'event',
+          seq: 1,
+          sessionId,
+          type: 'session.opened',
+          payload: { predecessorSessionId: after.sessionId },
+        });
+        for (let seq = 2; seq <= asOf.seq; seq += 1)
+          expect((await stream.next()).value).toMatchObject({ kind: 'event', seq, sessionId });
+        expect((await stream.next()).value).toMatchObject({ kind: 'live.snapshot', asOf });
+      } finally {
+        await stream.return(undefined);
+      }
+    });
 
     it('unknown ids fail with their catalogued codes', async () => {
       expect(await codeOf(client().runs.get({ id: UNKNOWN_RUN }))).toBe('run.not_found');

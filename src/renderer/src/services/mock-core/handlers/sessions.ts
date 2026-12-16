@@ -4,8 +4,9 @@ import { slashCommands } from '../../../mocks/chat';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import { sessionEvents } from '../simulator/events-stream';
 import { replyFor } from '../simulator/replies';
-import { isTerminal } from '../simulator/runs';
+import { isTerminal, QUEUE_MAX } from '../simulator/runs';
 import type { ConversationLog } from '../simulator/sessions';
+import { rewind } from './branches';
 import { sessionView, switchSession } from './history';
 import type { MockContext, MockHandlers } from './types';
 
@@ -44,7 +45,7 @@ function bringIn(ctx: MockContext, log: ConversationLog, ids: unknown): void {
     ctx.state.putConversation({ ...conversation, agentIds: [...conversation.agentIds, ...joined] });
 }
 
-function send(input: Record<string, unknown>, ctx: MockContext) {
+export function send(input: Record<string, unknown>, ctx: MockContext, rewindTo?: string) {
   const conversation = ctx.state.conversation(str(input, 'conversationId'));
   if (conversation.status === 'archived') fail('conversation.read_only', conversation.id);
   const text = str(input, 'text');
@@ -60,9 +61,12 @@ function send(input: Record<string, unknown>, ctx: MockContext) {
   if (!reply) fail('agent.no_lead', conversation.id);
   if (current.modelId === null && ctx.state.agent(reply.agentId).modelId === null)
     fail('agent.no_model', reply.agentId);
-  if (log.runs.filter((run) => run.state === 'queued').length >= 20) fail('queue.full');
+  if (log.runs.filter((run) => run.state === 'queued').length >= QUEUE_MAX) fail('queue.full');
   const replyToId = typeof input.replyToId === 'string' ? input.replyToId : undefined;
   if (replyToId) ctx.sim.sessions.find(replyToId);
+  // An earlier retry must pass all send checks before changing the visible branch.
+  if (rewindTo)
+    rewind({ conversationId: conversation.id, toMessageId: rewindTo, files: 'keep' }, ctx);
   const message = ctx.sim.sessions.addMessage(
     log,
     { kind: 'user' },
@@ -113,13 +117,15 @@ export const sessionHandlers: MockHandlers = {
     // Fails `conversation.not_found` before the stream opens.
     ctx.sim.sessions.log(conversationId);
     const after = input.after === undefined ? undefined : (record(input.after) as SessionCursor);
-    return sessionEvents(
-      ctx.sim.sessions,
-      ctx.sim.approvals,
-      ctx.kernel.timers,
-      conversationId,
-      after,
-      ctx.signal,
+    return ctx.feed.session(input.streamId, ctx.signal, (signal) =>
+      sessionEvents(
+        ctx.sim.sessions,
+        ctx.sim.approvals,
+        ctx.kernel.timers,
+        conversationId,
+        after,
+        signal,
+      ),
     );
   },
   'chat.slashCommands': (input, ctx) => {

@@ -429,7 +429,7 @@ that causes it, so the projector stays pure (§5.9) and a rebuild yields the sam
 Never persisted: `delta`, `live.snapshot`, `tool.output` (L08), `heartbeat`.
 
 Persisted domain events (L00 §4.6; rows of L18 §2.6, which holds the payloads): `run.queued`,
-`run.started`, `run.held`, `run.waiting` (wait kind and `waitSeq`), `run.resumed` (wait ended:
+`run.started`, `run.held`, `run.paused`, `run.waiting` (wait kind and `waitSeq`), `run.resumed` (wait ended:
 answered, retried or continued; L17), `run.completed`, `run.failed`, `run.cancelled`,
 `run.interrupted` (with `autoResume`: whether §6.1 step 7 re-queues it; L25), `step.outcome_unknown`,
 `message.created` (agent replies only, at the final snapshot; the search consumer's final-message
@@ -440,8 +440,9 @@ persisted): `conversation.updated` `{ conversationId, kind, changed }`, emitted 
 any change to the conversation's title, model (`modelId`, `providerConnectionId`, `effort`, by
 `conversations.update` or `conversations.switchModel`), `permissionMode`, `autoCompact`, or
 archived state (`archive`, `finish`, `reopen`); `changed` lists the fields that changed among
-`title`, `model`, `mode`, `autoCompact`, `archived` (L07 recomputes context limits from it). A pause is the session event
-`run.state_changed` with `to = 'paused'`, not a domain event. Consumed: `approval.requested`,
+`title`, `model`, `mode`, `autoCompact`, `archived` (L07 recomputes context limits from it). The session stream records
+a pause as `run.state_changed` with `to = 'paused'`. The same transition produces the stored
+`run.paused` domain event for consumers such as the inbox (L25 §5.13). Consumed: `approval.requested`,
 `approval.resolved`, `approval.expired`, `budget.exceeded`, `budget.changed`,
 `guardrails.kill_engaged` (L09); `host.status_changed` (L24b); `usage_window.reset` (L04);
 `agent.updated` (`taskLimit`), `agent.paused`, `agent.resumed` (L10); `runtime.process_exited`,
@@ -709,13 +710,16 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
    `data.epoch`), the Core answers `resync` (L01 §5.8) and the client refetches.
 9. Without `after` the stream starts at the head of the active session: it sends the live snapshot
    and later events only (the client reads history with `messages.list`, whose `asOf` it passes
-   on its next subscription).
+   on its next subscription). The mock and real transports send a snapshot even when idle.
+   Replaying a closed session includes its closing events and skips scrubbed message bodies.
 10. Credit (L01 §5.7): every item but `heartbeat` counts at a stream position that grows with
     each item sent (a session's `seq` restarts at a clear or rewind, so it is not the position).
     `streams.ack` carries the last `{ sessionId, seq }` the client applied; the Core maps it to the
     position of the last item that brought the stream to that session at or below that seq.
     Deltas move no cursor, so they are freed only by a later acknowledged cursor; a well-formed
     cursor the stream never reached frees nothing, any other cursor is `rpc.invalid_input`.
+    Both transports release the stream on cancellation. Later acknowledgements for that id
+    return `rpc.not_found` until it is used for a new subscription.
 
 ### 5.3 Queue
 
@@ -885,7 +889,10 @@ of the arguments into an executable request.
 
 Retry on the session's last agent message starts a run with `trigger = 'retry'` and the same input;
 the old message becomes `superseded`, the new one has `version_of` set, and the message shows a
-version switcher. Retry on an earlier agent message performs a rewind with `files: 'keep'` to the
+version switcher. On both transports every retry points to the original version. Querying
+`messages.versions` with any version returns the same ordered group. Superseded messages stay
+out of the normal transcript and cannot be retried again. Retry on an earlier agent message
+performs a rewind with `files: 'keep'` to the
 user message before it, then runs that message again; the client confirms first. The rewind and
 the send commit in one transaction, so a refused send (kill switch, size check, agent) leaves the
 conversation as it was; a message whose run is not terminal (a `steered` message of a run still

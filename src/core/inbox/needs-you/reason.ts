@@ -23,13 +23,20 @@ export interface RunReason {
   approval?: ApprovalSnapshot;
 }
 
+export function waitsForApproval(run: RunSnapshot) {
+  return (
+    run.status === 'waiting_approval' ||
+    (run.status === 'paused' && run.resumeTo === 'waiting_approval')
+  );
+}
+
 export function runReason(
   run: RunSnapshot,
   blocking: readonly ApprovalSnapshot[],
   options: { skipInterrupted?: boolean } = {},
 ): RunReason | undefined {
   const first = blocking[0];
-  if (run.status === 'waiting_approval' && first) return { reason: 'approval', approval: first };
+  if (waitsForApproval(run) && first) return { reason: 'approval', approval: first };
   if (run.status === 'waiting_input') return { reason: 'input' };
   if (run.hasUnknownStep && !ENDED.has(run.status)) return { reason: 'unknown' };
   if (run.status === 'interrupted') {

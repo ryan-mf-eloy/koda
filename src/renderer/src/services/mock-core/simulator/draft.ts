@@ -1,7 +1,7 @@
 import type { MessageEntity } from '@koda/contracts/entities/message';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { SessionEventType } from '@koda/contracts/entities/session-events';
-import type { SimReply } from './replies';
+import type { RunView } from '@koda/contracts/entities/session';
 import type { ConversationLog, MockSessions } from './sessions';
 
 type WorkBlock = Extract<MessageBlockEntity, { type: 'work' }>;
@@ -30,11 +30,30 @@ export class MessageDraft {
     return this.message?.id;
   }
 
-  open(agentId: SimReply['agentId']): void {
-    this.message = this.sessions.addMessage(this.log, { kind: 'agent', agentId }, [], {
-      streaming: true,
-      status: 'streaming',
-    });
+  open(run: RunView): void {
+    const old = run.retryOfRunId
+      ? this.log.messages.findLast(
+          (row) =>
+            row.runId === run.retryOfRunId &&
+            row.message.branch !== 'rewound' &&
+            row.message.status !== 'superseded',
+        )
+      : undefined;
+    this.message = this.sessions.addMessage(
+      this.log,
+      { kind: 'agent', agentId: run.agentId },
+      [],
+      {
+        streaming: true,
+        status: 'streaming',
+        ...(old ? { versionOf: old.message.versionOf ?? old.message.id } : {}),
+      },
+      run.id,
+    );
+    if (old) {
+      old.message = { ...old.message, status: 'superseded' };
+      this.emit('message.superseded', { messageId: old.message.id, byMessageId: this.message.id });
+    }
     this.sessions.touch(this.log);
   }
 

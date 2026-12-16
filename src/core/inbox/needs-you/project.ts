@@ -2,7 +2,7 @@ import type { WriteTx } from '../../db';
 import { approvalKey, chatHref, isStandalone } from '../producers/keys';
 import type { ConsumedEvent } from '../producers/events';
 import type { ApprovalSnapshot, InboxConsumerDeps } from '../producers/ports';
-import { runReason, runTitle } from './reason';
+import { runReason, runTitle, waitsForApproval } from './reason';
 import {
   deleteProducedRows,
   deleteRow,
@@ -47,11 +47,7 @@ export function createProjection(deps: Deps) {
     const key = `run:${runId}`;
     const run = sources.run(runId);
     const found = run
-      ? runReason(
-          run,
-          run.status === 'waiting_approval' ? sources.pendingBlocking(runId) : [],
-          options,
-        )
+      ? runReason(run, waitsForApproval(run) ? sources.pendingBlocking(runId) : [], options)
       : undefined;
     if (!run || !found) return remove(tx, key);
     const title = runTitle(run, found, sources.agentName(run.agentId) ?? '');
@@ -68,7 +64,7 @@ export function createProjection(deps: Deps) {
       titleKey: title.key,
       titleParams: title.params,
       href: chatHref(run.conversationId, approval?.messageId),
-      pendingSince: getRow(tx, key)?.pendingSince ?? at,
+      pendingSince: getRow(tx, key)?.pendingSince ?? approval?.requestedAt ?? at,
       expiresAt: approval?.expiresAt ?? null,
     });
   }

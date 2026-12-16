@@ -129,7 +129,7 @@ export class RunPlayer {
         this.live('idle', null, 0);
         return 'wait';
       case 'think':
-        this.draft.open(this.reply.agentId);
+        this.draft.open(this.deps.sessions.run(this.runId).run);
         return 'next';
       case 'turn':
         this.closeStep(this.modelStep, 'done');

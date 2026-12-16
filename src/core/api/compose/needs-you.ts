@@ -20,6 +20,7 @@ interface RunRow {
   agent_id: string;
   conversation_id: string;
   status: string;
+  resume_to: string | null;
   hold_reason: string | null;
   hold_until: number | null;
   parent_run_id: string | null;
@@ -44,7 +45,7 @@ interface ApprovalRow {
   expires_at: number | null;
 }
 
-const RUN_SELECT = `select id, agent_id, conversation_id, status, hold_reason, hold_until,
+const RUN_SELECT = `select id, agent_id, conversation_id, status, resume_to, hold_reason, hold_until,
   parent_run_id, input_message_id, task_id, updated_at,
   exists (select 1 from tool_calls t where t.run_id = runs.id and t.status = 'unknown') as unknown_step
   from runs`;
@@ -60,6 +61,7 @@ function runOf(row: RunRow): RunSnapshot {
     agentId: row.agent_id,
     conversationId: row.conversation_id,
     status: row.status,
+    resumeTo: row.resume_to,
     holdReason: row.hold_reason,
     holdUntil: row.hold_until,
     parentRunId: row.parent_run_id,
@@ -99,6 +101,7 @@ export function inboxSourcesOf(db: Db): InboxSources {
   );
   const candidates = db.conn.prepare(
     `${RUN_SELECT} where status in ('waiting_approval', 'waiting_input', 'held', 'interrupted')
+       or (status = 'paused' and resume_to = 'waiting_approval')
        or (status not in ('completed', 'failed', 'cancelled')
          and exists (select 1 from tool_calls t where t.run_id = runs.id and t.status = 'unknown'))`,
   );
