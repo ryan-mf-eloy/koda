@@ -2493,6 +2493,14 @@ of an installed automation receives a credential only if its automation id is in
 - **Removal.** Disabling autonomy deletes the vault rows and the key file; removing an install
   deletes the entries only it used (`hostlink.vault.delete`, owed while unreachable).
 
+**M5 integration boundary (R1030).** The desktop asks the authenticated link for
+the current installation scope before each put. A synchronous transaction records
+the delete obligation in the host index when revocation starts, independent of the
+vendor call. Acknowledgements are accepted for the same host and grant generation
+only. Repeating an already applied put after a lost reply must acknowledge the
+original grant id without replacing a token rotated by the receiver. M10 supplies
+the actual encrypted link, host index and host vault.
+
 **5.33.4 Installation, updates and conflicts (R78, R82).** The desktop's `host_installs` rows are
 the desired state; `hostlink.automations.reconcile` sends all of them in one call at reconnect step 3,
 whenever one changes while linked, and at least once a day while linked (so leases renew, §4.8 rule

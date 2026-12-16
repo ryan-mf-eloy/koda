@@ -8,3 +8,4 @@ export {
 } from './policy';
 export * from './native';
 export * from './accounts';
+export * from './hosts';
