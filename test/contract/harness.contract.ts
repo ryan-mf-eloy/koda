@@ -53,8 +53,8 @@ async function expectLeak(verification: Promise<void>, location: 'file' | 'reque
   expect(safe).toBe(true);
 }
 
-it.each(['stdout', 'stderr', 'reply'] as const)(
-  'L28 AC 9, I2: the first parent marker remains protected across a restart in %s',
+it.each(['stdout', 'stderr', 'reply', 'refused passphrase'] as const)(
+  'L28 AC 9, I2: earlier inputs remain protected across a restart (%s)',
   async (sink) => {
     const root = await mkdtemp(join(tmpdir(), 'koda-i2-'));
     try {
@@ -64,7 +64,11 @@ it.each(['stdout', 'stderr', 'reply'] as const)(
       expect(first !== next).toBe(true);
       const child = { spawnargs: [], stderr: new PassThrough(), stdout: new PassThrough() };
       guard.captureProcess(child);
-      if (sink === 'reply') guard.captureReply(Buffer.from(first));
+      if (sink === 'refused passphrase') {
+        const passphrase = makeCanary().slice(-5);
+        guard.captureCalls([{ path: 'vault.setRecoveryPassphrase', input: { passphrase } }]);
+        guard.captureReply(Buffer.from(passphrase));
+      } else if (sink === 'reply') guard.captureReply(Buffer.from(first));
       else {
         child[sink].write(first.slice(0, 12));
         child[sink].end(first.slice(12));

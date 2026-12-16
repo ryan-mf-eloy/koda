@@ -1,6 +1,8 @@
 import { mkdtemp, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from 'vitest';
+import { PASSPHRASE_MIN_CHARS } from '@koda/contracts/entities/vault';
+import { makeCanary } from '../canaries';
 import type { ContractBackend } from './transport';
 
 const marker = 'contract-only-placeholder';
@@ -12,7 +14,9 @@ export async function checkVault({ client, home }: ContractBackend): Promise<voi
   await expect(client.vault.reset({ confirm: 'RESET' })).rejects.toMatchObject({
     code: 'vault.invalid_state',
   });
-  await expect(client.vault.setRecoveryPassphrase({ passphrase: 'short' })).rejects.toMatchObject({
+  // Ordinary dictionary words can already occur in earlier onboarding and settings responses.
+  const weak = makeCanary().slice(1 - PASSPHRASE_MIN_CHARS);
+  await expect(client.vault.setRecoveryPassphrase({ passphrase: weak })).rejects.toMatchObject({
     code: 'vault.weak_passphrase',
   });
   await expect(client.vault.rekey({ passphrase: marker })).rejects.toMatchObject({
