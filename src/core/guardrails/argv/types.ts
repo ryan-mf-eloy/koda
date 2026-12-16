@@ -5,6 +5,11 @@
 
 export type ShellTarget = 'posix' | 'win32';
 
+/** Both shells treat controls and separators inconsistently even inside quoted words. */
+export const CONTROL = /\p{Cc}/u;
+export const UNSAFE_QUOTED = /[\p{Z}\p{C}]/u;
+export const isAscii = (c: string) => c.charCodeAt(0) < 0x80;
+
 /** One word after quote removal. */
 export interface Word {
   text: string;

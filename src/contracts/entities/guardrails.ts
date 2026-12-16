@@ -64,6 +64,8 @@ export const ReasonCodeSchema = z.union([
   z.string().regex(/^mode_[a-z-]+$/),
 ]);
 
+const PathAccessSchema = z.enum(['read', 'write', 'delete']);
+
 /** L09 §5.7.1 matchers. `tool` carries the tool name in the rule's `toolName`. */
 export const RuleMatcherSchema = z.discriminatedUnion('kind', [
   z.object({
@@ -75,7 +77,13 @@ export const RuleMatcherSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('path'),
     glob: z.string().min(1).max(4_096),
-    access: z.enum(['read', 'write']),
+    access: PathAccessSchema,
+  }),
+  z.object({
+    kind: z.literal('literal_path'),
+    path: z.string().min(1).max(4_096),
+    scope: z.enum(['file', 'directory']),
+    access: PathAccessSchema,
   }),
   z.object({ kind: z.literal('host'), host: z.string().min(1).max(253) }),
   z.object({

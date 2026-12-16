@@ -2,9 +2,10 @@ import { posix, win32 } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { evaluate } from '../decide/steps';
 import type { PathFlavour } from '../paths/resolve';
+import { pathMatches, pathTooBroad } from '../rules/matchers';
 import { policyContext, runFacts } from '../testing';
 import { deriveCallFacts } from './call-facts';
-import { scopeOf, type MachineFacts } from './policy-context';
+import { matchEnvOf, scopeOf, type MachineFacts } from './policy-context';
 
 /**
  * The §5.9 scope roots are realpathed like the path arguments they are compared with (step 3),
@@ -100,7 +101,36 @@ function decideWrite(p: Platform, path: string) {
   return evaluate(call, ctx, { agentId: null, dynamicClasses: false });
 }
 
-describe.each([macos, windows])('scope roots are realpathed: $name (L09 §5.9)', (p) => {
+const linux: Platform = {
+  name: 'Linux (symlinked home)',
+  flavour: 'posix',
+  outputDir: '/home/u/Koda/agents/ada',
+  realpath: fakePosixFs(
+    ['/', '/srv', '/srv/u', '/srv/u/Koda', '/srv/u/Koda/agents', '/srv/u/Koda/agents/ada'],
+    { '/home/u': '/srv/u' },
+  ),
+};
+
+describe.each([macos, windows, linux])('scope roots are realpathed: $name (L09 §5.9)', (p) => {
+  it('L09 §5.7.1: a home-relative rule and its target use the same physical root', () => {
+    const home = p.flavour === 'win32' ? 'C:\\Users\\RUNNER~1' : '/home/u';
+    const machine: MachineFacts = {
+      home,
+      caseInsensitive: p !== linux,
+      denylist: () => [],
+      vaultUnlocked: () => true,
+      flavour: p.flavour,
+      realpath: p.realpath,
+    };
+    const env = matchEnvOf(machine);
+    const scope = scopeOf(runFacts({ outputDir: p.outputDir }), machine);
+    const paths = p.flavour === 'win32' ? win32 : posix;
+    expect(env.home).toBe(p.realpath(home).replaceAll('\\', '/'));
+    const rule = { kind: 'path' as const, glob: '~/Koda/agents/ada/**', access: 'write' as const };
+    expect(pathMatches(rule, paths.join(scope.cwd, 'notes.md'), 'write', env)).toBe(true);
+    expect(pathTooBroad({ ...rule, glob: paths.join(p.realpath(home), '**') }, env)).toBe(true);
+  });
+
   it('a plain write into the output folder is inside the scope and allowed in auto-edit', () => {
     expect(decideWrite(p, 'notes.md')).toMatchObject({ decision: 'allow' });
   });

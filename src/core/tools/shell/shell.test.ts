@@ -54,6 +54,45 @@ const run = (args: unknown, signal = new AbortController().signal) =>
 const lastChild = () => h.spawn.children.at(-1);
 
 describe('shell (L08 §5.10)', () => {
+  it('N1: a reattached shell approval rechecks the validated line, cwd and environment', async () => {
+    const command =
+      "echo '-----BEGIN PRIVATE KEY-----'; echo marker; echo '-----END PRIVATE KEY-----'";
+    const call = h.call('shell', { command, env: { MY_FLAG: '1' } });
+    const decide = vi.spyOn(h.guard.guardrails, 'decide');
+    decide.mockReturnValueOnce({
+      decision: 'ask',
+      effectiveMode: 'ask',
+      reasonCodes: ['mode_ask'],
+      taint: 'clean',
+      ruleId: null,
+      details: {
+        rows: [{ labelKey: 'tool.command', value: command }],
+        external: false,
+        global: false,
+      },
+    });
+    const controller = new AbortController();
+    const first = h.pipeline.run(call, controller.signal);
+    await vi.waitFor(() => expect(h.approvals.raised).toHaveLength(1));
+    controller.abort('quit');
+    expect((await first).status).toBe('awaiting_approval');
+    const card = h.approvals.raised[0];
+    expect(JSON.stringify([h.row(call.stepId), card])).not.toContain('echo marker');
+    const resumed = h.pipeline.run(
+      { ...call, args: { truncated: true } },
+      new AbortController().signal,
+    );
+    h.approvals.answer(card?.approvalId ?? '', 'allow-once');
+    expect((await resumed).status).toBe('done');
+    expect(decide).toHaveBeenCalledTimes(2);
+    expect(decide.mock.calls[1]?.[0].facts?.shell).toEqual({
+      line: command,
+      cwd: expect.any(String),
+      env: ['MY_FLAG'],
+    });
+    expect(lastChild()?.request.args).toEqual(['-c', command]);
+  });
+
   it('L08 AC 10 / L03 AC 10: the child env holds only the allow-list and the four shell variables', async () => {
     const out = await run({ command: 'env' });
     expect(out.status).toBe('done');

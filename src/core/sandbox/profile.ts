@@ -9,12 +9,29 @@ const { join } = posix;
 
 /**
  * The filesystem scope of a sandboxed process (L09 §5.10), as the four lists the library takes.
- * Reads are allowed by default outside the denies, which keeps the toolchain's system directories
- * (`/usr`, `/bin`, `/etc`, `/opt`, `/System`, `/nix/store`, Homebrew prefixes …) readable; the
- * home directory is denied as a whole and only the user toolchain paths, the git configuration,
- * the package caches and the profile's roots are read back, read-only unless a write root. The
- * denylist is denied for read and write in every one of them.
+ * A root deny also covers new mounts and hosts whose data directories differ from the defaults.
+ * The runtime supplies its own kernel mounts on Linux. Toolchain paths are read-only.
  */
+export const SYSTEM_TOOLCHAIN = [
+  '/usr',
+  '/bin',
+  '/sbin',
+  '/lib',
+  '/lib32',
+  '/lib64',
+  '/libx32',
+  '/dev',
+  '/etc',
+  '/System',
+  '/private/etc',
+  '/private/var/select',
+  '/Library',
+  '/Applications',
+  '/nix/store',
+  '/opt/homebrew',
+  '/opt/local',
+  '/opt/hostedtoolcache',
+] as const;
 
 /** User toolchain installs and package caches under `~`, read-only (§5.10, core3#13). */
 export const HOME_TOOLCHAIN = [
@@ -108,8 +125,6 @@ export interface ProfileContext {
   kind?: (path: string) => 'file' | 'dir' | 'other' | null;
   /** Paths the library itself needs inside a denied directory (`sandbox.ts`). */
   libraryPaths?: readonly string[];
-  /** Existing instruction paths below a write root's top level (`instruction-guard.ts`). */
-  nestedInstructions?: (root: string) => readonly string[];
   /** Koda's data directories (this one and the other channels', §5.9 Koda row). */
   dataDirs: readonly string[];
   /** G's built-in denylist plus `guardrails.denylistExtra`, absolute and expanded. */
@@ -129,6 +144,7 @@ export function buildFsConfig(profile: SandboxProfile, ctx: ProfileContext): San
   ]);
   const allowWrite = unique([...profile.writeRoots, ...runTemp, ...cache]);
   const allowRead = unique([
+    ...SYSTEM_TOOLCHAIN,
     ...HOME_TOOLCHAIN.map((p) => join(ctx.home, p)),
     ...profile.readRoots,
     ...(profile.readExtra ?? []),
@@ -140,33 +156,16 @@ export function buildFsConfig(profile: SandboxProfile, ctx: ProfileContext): San
     ...(profile.gitDirs ?? []).flatMap((gitDir) => gitProtected(gitDir, ctx)),
     // A write root's `.git` file names the gitdir: rewriting it redirects git (#6).
     ...profile.writeRoots.map((root) => join(root, '.git')).filter((p) => kind(p) === 'file'),
-    ...(profile.allowInstructionWrites
-      ? []
-      : profile.writeRoots.flatMap((root) => instructionDenies(root, ctx))),
   ]);
   const systemDenied = SYSTEM_DENIED_READ.filter((path) => kind(path) !== null);
   return {
-    denyRead: unique([ctx.home, ...systemDenied, ...denied]),
+    denyRead: unique(['/', ctx.home, ...systemDenied, ...denied]),
     // The library's own per-command files in the temp root (Linux: the network bridge sockets)
     // stay reachable under the denied temp root.
     allowRead: unique([...allowRead, ...(ctx.libraryPaths ?? [])]),
     allowWrite,
     denyWrite,
   };
-}
-
-/**
- * The instruction files and CI config of a write root, at its top level and at any depth below
- * it (`packages/x/CLAUDE.md`, `sub/.claude/…`; adv-m3 guardrails #10).
- */
-function instructionDenies(root: string, ctx: ProfileContext): string[] {
-  return [
-    ...INSTRUCTION_PATHS.map((p) => join(root, p)),
-    ...(ctx.nestedInstructions?.(root) ?? []),
-    // Seatbelt matches patterns, so new nested ones are refused too; bubblewrap binds literal
-    // paths only (Linux: `instruction-guard.ts`).
-    ...(ctx.denyAbsent ? INSTRUCTION_PATHS.map((p) => join(root, '**', p)) : []),
-  ];
 }
 
 /**

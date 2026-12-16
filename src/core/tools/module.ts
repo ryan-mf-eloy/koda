@@ -91,7 +91,7 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
   const results = createResultStore(deps);
   const jobs = createJobManager({ ...deps, dir: join(deps.dataDir, 'jobs') });
   const ledger = createReadLedger();
-  const taintLate: { taint: Pick<ToolTaint, 'fileTainted' | 'fileWritten'> } = {
+  const taintLate: { taint: Pick<ToolTaint, 'fileTainted' | 'fileWritten' | 'pathMoved'> } = {
     taint: { fileTainted: () => false },
   };
   const logLate: { log: ToolSessionLog | null } = { log: null };
@@ -102,6 +102,7 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
       taint: {
         fileTainted: (p, s) => taintLate.taint.fileTainted(p, s),
         fileWritten: (input) => taintLate.taint.fileWritten?.(input),
+        pathMoved: (input) => taintLate.taint.pathMoved?.(input) ?? Promise.resolve(),
       },
     }),
     ...shellTools({

@@ -438,12 +438,15 @@
       "preview": {
         "command": "Executar {{program}} {{args}}",
         "path": "{{access}} {{glob}}",
+        "file": "{{access}} o arquivo {{path}}",
+        "directory": "{{access}} no diretório {{path}}",
         "host": "Conectar a {{host}}",
         "recipient": "Enviar para {{target}}",
         "tool": "Usar {{toolName}}"
       }
     },
     "detail": {
+      "reviewFiles": "O comando terminou. Permitir que o Koda leia estas versões dos arquivos de instruções e de CI alterados? Total de arquivos",
       "tool": "Ferramenta",
       "target": "Alvo",
       "command": "Comando",

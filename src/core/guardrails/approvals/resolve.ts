@@ -2,7 +2,7 @@ import type { WriteTx } from '../../db';
 import type { CancelTimer } from '../../kernel';
 import type { ApprovalsContext } from './context';
 import type { CallDenial, CancelReason } from './ports';
-import { kindOf, type ApprovalRow } from './rows';
+import { blockingRun, kindOf, type ApprovalRow } from './rows';
 
 /**
  * Resolutions other than an answer (L09 §4.1): expiry (fails closed: the call is denied and the
@@ -27,7 +27,8 @@ function expireRow(ctx: ApprovalsContext, row: ApprovalRow, tx: WriteTx): boolea
   if (CALL_KINDS.has(kind) && row.step_id) {
     ctx.calls.settle(row.step_id, { kind: 'deny', reason: 'approval_expired' }, tx);
   }
-  if (row.blocking === 1 && row.run_id) ctx.runs.expired(row.run_id, { id: row.id, kind }, tx);
+  const runId = blockingRun(ctx, row);
+  if (runId) ctx.runs.expired(runId, { id: row.id, kind }, tx);
   ctx.emit(tx, 'approval.expired', 'system', {
     approvalId: row.id,
     kind,
@@ -102,11 +103,18 @@ export function cancelPending(
   tx: WriteTx,
 ): string[] {
   const keepUnknown = reason === 'kill_switch' || reason === 'run_stopped';
-  return ctx.store
-    .pendingWhere(scope)
-    .filter((row) => !(keepUnknown && row.kind === 'outcome_unknown'))
-    .filter((row) => cancelRow(ctx, row, reason, tx))
-    .map((row) => row.id);
+  return (
+    ctx.store
+      .pendingWhere(scope)
+      // A completed command remains on disk. Its review can outlive the interrupted run.
+      .filter(
+        (row) =>
+          !(reason === 'core_restart' && row.kind === 'instructions.write' && row.blocking === 0),
+      )
+      .filter((row) => !(keepUnknown && row.kind === 'outcome_unknown'))
+      .filter((row) => cancelRow(ctx, row, reason, tx))
+      .map((row) => row.id)
+  );
 }
 
 /** Keeps one clock timer armed at the earliest `expires_at` of a pending row. */

@@ -24,7 +24,13 @@ export type { ScopeRoots } from './paths/scope';
 export { parseCommandLine } from './argv/parse';
 export type { CommandLine, ShellTarget } from './argv/types';
 export { EGRESS_HOSTS_COVERED, GUARDRAIL_RULES_COVERED } from './rules/covered';
-export { normaliseUrl } from './taint/store';
+export {
+  createRunUrls,
+  normaliseUrl,
+  urlHash,
+  type RunUrlSource,
+  type RunUrls,
+} from './taint/run-urls';
 
 // Package A: approvals, budgets, kill switch and loop limits.
 export * from './approvals';

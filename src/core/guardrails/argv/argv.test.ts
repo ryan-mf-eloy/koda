@@ -66,6 +66,65 @@ describe('command rules (L09 §5.7.2)', () => {
     }
   });
 
+  it('N11: package runner options also ask on Windows', () => {
+    for (const line of [
+      'npm.cmd --prefix app test',
+      'cargo.exe run --bin util',
+      'go.exe run main.go',
+    ]) {
+      const out = evaluate(shell(line, 'win32'), win32Ctx([], 'full-access'), opts);
+      expect(out.decision, line).toBe('ask');
+      expect(out.proposedRule?.matcher, line).toMatchObject({ kind: 'command', rest: 'none' });
+    }
+  });
+
+  it('N6: names inherited by JavaScript objects are ordinary program names', () => {
+    for (const line of ['constructor build', '__proto__ -x', 'toString hello']) {
+      expect(evaluate(shell(line), policyContext(), opts).decision).toBe('ask');
+    }
+  });
+
+  it.each([
+    'npm --prefix ./app test',
+    'npm exec prettier',
+    'npm run lint',
+    'go run ./server',
+    'cargo run --bin demo',
+    'pip install ./project',
+    'yarn run lint',
+    'python3 -c "print(1)"',
+  ])('N11: an executable target or a leading option stays exact in %s', (line) => {
+    const out = evaluate(shell(line), policyContext({ mode: 'full-access' }), opts);
+    expect(out.decision).toBe('ask');
+    const matcher = out.proposedRule?.matcher;
+    expect(matcher).toMatchObject({ kind: 'command', rest: 'none' });
+    if (!matcher) throw new Error('missing approval rule');
+    const ctx = policyContext({ rules: [rule('rul_1', 'allow', matcher)] });
+    expect(evaluate(shell(line), ctx, opts).reasons).toEqual(['rule_allow']);
+    expect(evaluate(shell(line + ' other'), ctx, opts).reasons).not.toContain('rule_allow');
+  });
+
+  it('N11: an explicitly pinned script can take literal arguments without admitting another script', () => {
+    const ctx = policyContext({
+      rules: [rule('rul_2', 'allow', command('python3', ['manage.py'], 'any'))],
+    });
+    expect(evaluate(shell('python3 manage.py test'), ctx, opts).reasons).toEqual(['rule_allow']);
+    for (const line of [
+      'python3 -c "print(1)"',
+      'python3 other.py',
+      'python3 manage.py $x',
+      'python3 manage.py test; echo other',
+    ]) {
+      expect(evaluate(shell(line), ctx, opts).reasons, line).not.toContain('rule_allow');
+    }
+    const ruleWithFlag = evaluate(
+      shell('custom-tool -n hello'),
+      policyContext(),
+      opts,
+    ).proposedRule;
+    expect(ruleWithFlag?.matcher).toEqual(command('custom-tool', ['-n', 'hello'], 'none'));
+  });
+
   it('L09 AC 72: wrappers are unwrapped for ask rules and the dangerous table, and never widen an allow rule', () => {
     const gitPush = rule('rul_push', 'ask', command('git', ['push'], 'any'));
     const asked = evaluate(
@@ -96,6 +155,20 @@ describe('command rules (L09 §5.7.2)', () => {
     expect(
       evaluate(shell('timeout 60 npm test'), policyContext({ rules: [npm] }), opts).reasons,
     ).toEqual(['mode_ask']);
+  });
+
+  it('N10: a full Windows argument grant cannot change a value by case', () => {
+    const signed = rule('rul_exact', 'allow', command('cmd', ['/c', 'echo ABC'], 'none'));
+    const saved = win32Ctx([signed]);
+    expect(evaluate(shell('CMD.EXE /c "echo ABC"', 'win32'), saved, opts).decision).toBe('allow');
+    expect(evaluate(shell('cmd /c "echo abc"', 'win32'), saved, opts).decision).toBe('ask');
+  });
+
+  it('N10: Windows command parsing ignores inherited aliases', () => {
+    for (const name of ['constructor', '__proto__']) {
+      const line = parseCommandLine(name + ' -a', 'win32');
+      expect(line.commands[0]?.base).toBe(name);
+    }
   });
 
   it('L09 AC 72: on win32 command-string wrappers are opaque, dangerous, proposed as a full argv and too broad with rest any', () => {

@@ -138,6 +138,28 @@ describe('chat end to end (composed Core, fake provider)', () => {
     }
   });
 
+  it('L26 AC 8: the next turn uses the changed agent language in the system prompt', async () => {
+    const { client, dm, core } = await open();
+    for (const locale of ['en', 'pt-BR'] as const) {
+      await client.settings.set({ key: 'agentLocale', value: locale });
+      const before = chatBodies().length;
+      const sent = await client.sessions.send({
+        conversationId: dm.id,
+        text: 'Olá',
+        uploadIds: [],
+        delivery: 'queue',
+      });
+      const status = () =>
+        core.db.conn.prepare('select status from runs where id = ?').pluck().get(sent.value.runId);
+      await expect.poll(status, { timeout: 10_000 }).toBe('completed');
+      const messages = chatBodies()[before]?.['messages'] as { role: string; content: unknown }[];
+      expect(messages[0]?.role).toBe('system');
+      const prompt = JSON.stringify(messages[0]?.content);
+      expect(prompt).toContain(`Reply in ${locale} unless`);
+      expect(prompt).not.toContain(`Reply in ${locale === 'en' ? 'pt-BR' : 'en'} unless`);
+    }
+  });
+
   it('L10 AC 21: sending to an agent whose model is not reachable fails `agent.no_model`', async () => {
     const { client, dm, core } = await open();
     core.db.write((tx) => tx.conn.prepare('update models set available = 0').run());

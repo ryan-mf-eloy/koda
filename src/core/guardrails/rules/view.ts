@@ -32,6 +32,11 @@ function preview(m: RuleMatcher, toolName: string | null) {
         args: m.args.join(' '),
         rest: m.rest,
       });
+    case 'literal_path':
+      return keyText(
+        m.scope === 'file' ? 'guardrails.rule.preview.file' : 'guardrails.rule.preview.directory',
+        { path: m.path, access: m.access },
+      );
     case 'path':
       return keyText('guardrails.rule.preview.path', { glob: m.glob, access: m.access });
     case 'host':

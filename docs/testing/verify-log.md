@@ -7,6 +7,23 @@ exercised by a test through provider-net's funnel against the fake provider serv
 Koda sends and parses, not what a vendor answers today. Items that need a live vendor stay open
 until the opt-in smoke run (L28 §5.8, `pnpm test:smoke`).
 
+## Marker index
+
+This table links current source lines to the observations below. A package check leaves the
+corresponding live vendor behaviour open where stated. Each unavailable check names its blocker.
+
+| Marker    | Location | Evidence                                                        | Result                                                                                                                    |
+| --------- | -------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| m3-verify | L03:1234 | [Anchor handoff](../plan/m3-integration-owed.md)                | Not verifiable here. The same-machine branch needs the macOS Keychain addon scheduled for M11.                            |
+| m3-verify | L08:1209 | [Platform tests](../../src/core/processes/platforms.test.ts)    | Not verifiable here. The Windows fallback can stop a running tree, but Job Objects require a native addon. See M3 item 7. |
+| m2-verify | L04:506  | [Catalogue snapshot](../../src/core/catalogue/snapshot.test.ts) | Verified against the models.dev snapshot in M2 item 1.                                                                    |
+| m2-verify | L04:584  | [Provider listing](../../src/core/provider-net/listing.test.ts) | Verified against the fake server. A live probe needs vendor accounts.                                                     |
+| m2-verify | L04:601  | [Provider options](../../src/core/provider-net/sdk.test.ts)     | Verified in pinned SDK payloads. A live request needs vendor accounts.                                                    |
+| m2-verify | L04:658  | [Local endpoints](../../src/core/provider-net/local.test.ts)    | Verified offline. Whether a live Ollama honours the think option needs a running model.                                   |
+| m2-verify | L04:841  | [Error mapping](../../src/core/provider-net/error-map.test.ts)  | Verified against fixtures. Live headers and error responses need vendor accounts.                                         |
+| m2-verify | L04:871  | [OpenRouter probe](../../src/core/provider-net/local.test.ts)   | Verified package cost parsing in M2 item 6. A live limits probe needs an OpenRouter account.                              |
+| m2-verify | L21:263  | [TTL split](../../src/core/provider-net/one-shot.test.ts)       | Verified against the pinned Anthropic package in M2 item 8.                                                               |
+
 ## M3
 
 Items of `docs/plan/m3-work-breakdown.md` §5.4, checked 2026-12-12 on the pinned packages.

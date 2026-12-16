@@ -1,5 +1,6 @@
 import { RuleMatcherSchema, type RuleMatcher } from '@koda/contracts/entities/guardrails';
 import { KodaError } from '../../kernel';
+import { exactRunner } from '../argv/grammar';
 import { programBase } from '../argv/command';
 import { normaliseWinParameter, normaliseWinProgram } from '../argv/pwsh-aliases';
 import type { ShellTarget, SimpleCommand } from '../argv/types';
@@ -48,12 +49,31 @@ function isAncestorOrSelf(base: string, of: string, caseInsensitive: boolean): b
   return a === b || b.startsWith(a.endsWith('/') ? a : `${a}/`);
 }
 
+export type PathRule = Extract<RuleMatcher, { kind: 'path' | 'literal_path' }>;
+
+export function isPathRule(m: RuleMatcher): m is PathRule {
+  return m.kind === 'path' || m.kind === 'literal_path';
+}
+
 /** A path glob that covers `/`, `~`, a drive root, or an ancestor of `~`. */
-export function pathTooBroad(glob: string, env: MatchEnv): boolean {
-  const expanded = toSlashes(expandHome(glob, env.home));
-  const base = globBase(expanded);
+export function pathTooBroad(m: PathRule, env: MatchEnv): boolean {
+  const base =
+    m.kind === 'path'
+      ? globBase(expandHome(m.glob, env.home))
+      : toSlashes(expandHome(m.path, env.home));
   if (base === '' || base === '/' || /^[A-Za-z]:\/?$/.test(base)) return true;
   return isAncestorOrSelf(base, toSlashes(env.home), env.caseInsensitive);
+}
+
+/** A literal script is the first operand. Later words are script data, never interpreter options. */
+function tooBroadTail(base: string, args: readonly string[]): boolean {
+  if (exactRunner(base, args)) return true;
+  const script = args[0];
+  if (script && !script.startsWith('-') && !/[?*$]/.test(script)) {
+    if (/^(?:python|pypy)[0-9.]*$/.test(base) && /\.pyw?$/.test(script)) return false;
+    if (/^node(?:js)?$/.test(base) && /\.[cm]?js$/.test(script)) return false;
+  }
+  return isWrapperProgram(base);
 }
 
 /** Validates a rule's fields; throws `rule.invalid_matcher` or `rule.too_broad`. */
@@ -75,10 +95,10 @@ export function validateRule(rule: RuleShape, env: MatchEnv, tools: ToolNameChec
     // The basename decides (`/usr/bin/env` is `env`; adv-m3 #7), on both spellings.
     const posix = programBase(m.program, 'posix');
     const win = programBase(m.program, 'win32');
-    if (m.rest === 'any' && (isWrapperProgram(posix) || isWrapperProgram(win)))
+    if (m.rest === 'any' && (tooBroadTail(posix, m.args) || tooBroadTail(win, m.args)))
       throw tooBroad('wrapper with rest any');
   }
-  if (m.kind === 'path' && pathTooBroad(m.glob, env)) throw tooBroad('path glob');
+  if (isPathRule(m) && pathTooBroad(m, env)) throw tooBroad('path glob');
   if (m.kind === 'host') {
     if (m.host === '*' || (m.host.startsWith('*') && !m.host.startsWith('*.')))
       throw tooBroad('host');
@@ -132,7 +152,12 @@ export function commandMatches(
   for (let i = 0; i < m.args.length; i++) {
     const word = command.args[i];
     if (!word || (strict && !word.literal)) return false;
-    if (!sameArg(m.args[i] ?? '', word.text, command.base ?? '', target)) return false;
+    const arg = m.args[i] ?? '';
+    const equal =
+      strict && m.rest === 'none'
+        ? arg === word.text
+        : sameArg(arg, word.text, command.base ?? '', target);
+    if (!equal) return false;
   }
   return m.rest === 'any' || command.args.length === m.args.length;
 }
@@ -147,12 +172,18 @@ export function opaqueLineMentions(
 }
 
 export function pathMatches(
-  m: Extract<RuleMatcher, { kind: 'path' }>,
+  m: PathRule,
   abs: string,
-  access: 'read' | 'write',
+  access: PathRule['access'],
   env: MatchEnv,
 ): boolean {
   if (m.access !== access) return false;
+  if (m.kind === 'literal_path') {
+    const base = toSlashes(expandHome(m.path, env.home));
+    const target = toSlashes(abs);
+    if (m.scope === 'directory') return isAncestorOrSelf(base, target, env.caseInsensitive);
+    return env.caseInsensitive ? base.toLowerCase() === target.toLowerCase() : base === target;
+  }
   return globMatches(expandHome(m.glob, env.home), abs, { caseInsensitive: env.caseInsensitive });
 }
 

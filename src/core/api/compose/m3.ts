@@ -15,7 +15,7 @@ import type { EgressApprovals } from '../../egress-proxy';
 import type { Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
-import type { ToolsModule } from '../../tools';
+import { renderTargets, type ToolsModule } from '../../tools';
 import type { CoveredSigning } from './covered';
 import { createApprovalBlocks, type ApprovalBlocks } from './approval-blocks';
 import { buildGuardrails, machineDenylist } from './guardrails';
@@ -25,6 +25,7 @@ import { interimCalls } from './safety-adapters';
 import { late, type Late } from './late';
 import { egressPolicyOf, messageLookupOf } from './m3-wiring';
 import { buildProcesses, sandboxFacade, type ProcessesArea } from './processes';
+import { trackFileChanges } from './taint-writes';
 import { shellTaintOf } from './sandboxed-spawner';
 import { streamingSpawnerOf } from './streaming-spawner';
 import { createTools } from './tools';
@@ -101,7 +102,25 @@ export function buildM3(
   };
   // --- end step 9 hooks ---
   // 4. processes and sandbox (P): G's egress lists and denylist, A's egress approval (late).
-  const procs = buildProcesses(k, {
+  const procs: ProcessesArea = buildProcesses(k, {
+    review: (runId, count, tx) =>
+      safety.approvals.raise(
+        {
+          kind: 'instructions.write',
+          postCommand: true,
+          runId,
+          stepId: null,
+          details: {
+            rows: [{ labelKey: 'guardrails.detail.reviewFiles', value: String(count) }],
+            external: false,
+            global: false,
+          },
+          options: ['allow-once', 'deny'],
+          reasonCodes: ['persistent_instructions'],
+          toolName: 'shell',
+        },
+        tx,
+      ).approvalId,
     signing,
     effective: (row) => secrets.rowMac.reader.effective('unsandboxed_targets', row),
     absent: (row) => secrets.rowMac.reader.absent('unsandboxed_targets', row),
@@ -114,6 +133,7 @@ export function buildM3(
       },
     },
     shellTaint: shellTaintOf(k, policyLate),
+    changedFiles: (runId, paths) => trackFileChanges(k, guardrails, runId, paths),
   });
   // 5. tools (T) and U's agent inputs; S's session log is set on `toolInputs` at step 8.
   const tools = createTools(k, { secrets, storage: deps.storage, signing });
@@ -129,6 +149,7 @@ export function buildM3(
         // For calls decided without T's prepared facts (an approval retry; adv-m3 #4).
         persistence: spec.persistence ?? null,
         fileTool: spec.group === 'files',
+        ...(spec.name === 'render_block' ? { readTargets: renderTargets } : {}),
       };
     },
   };

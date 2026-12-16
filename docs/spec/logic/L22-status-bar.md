@@ -496,7 +496,7 @@ Errors (catalogue entries, R17): `status.too_many_subscribers` (retryable), `sta
    over 60 s (spy).
 8. Sampler rates (fake clock): one sample per 15 s while visible with no Memory popover open; one
    per 2 s while a local client has `detail = 'memory'`; back to 15 s when it closes; a `device:`
-   client setting `detail` changes nothing.
+   client changing `detail` has no effect.
 9. Linux: with a fixture `/proc` tree containing the Core, a CLI child (`processes.owner =
 runtime`) and a PTY grandchild (`owner = terminal`), `memoryBytes` = Σ RSS of Electron metrics +
    the descendants, and categories are `agents` and `terminals` respectively.

@@ -43,6 +43,9 @@ export default defineConfig({
         test: {
           name: 'node',
           ...ciLimits,
+          ...(process.env.CI && ['darwin', 'linux'].includes(process.platform)
+            ? { env: { KODA_REQUIRE_SANDBOX: '1' } }
+            : {}),
           root: import.meta.dirname,
           environment: 'node',
           include: [

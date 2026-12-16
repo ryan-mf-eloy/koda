@@ -38,7 +38,7 @@ function sqlOf(name: string): string {
 }
 
 describe('M3 schema', () => {
-  it('registers the eleven M3 migrations', () => {
+  it('registers the twelve M3 migrations', () => {
     expect(M3_IDS).toEqual([
       '20261221000000_engine_sessions',
       '20261221000100_engine_processes',
@@ -51,7 +51,40 @@ describe('M3 schema', () => {
       '20261221000800_engine_step_blocks',
       '20261221000900_context_sent_results',
       '20261221001100_tools_sealed_args',
+      '20261221001200_guardrails_quarantine',
     ]);
+  });
+
+  it('L09 AC 45: a command and its observed files survive restart independently of a run', () => {
+    const { conn } = t.db;
+    for (const name of ['sandbox_commands', 'sandbox_instruction_files']) {
+      expect(sqlOf(name)).toMatch(/STRICT$/);
+    }
+    const insert = conn.prepare(
+      "insert into sandbox_commands(id,run_id,step_id,roots,started_at) values('q','run_a','stp_a',?,1)",
+    );
+    expect(() => insert.run('{}')).toThrow(/CHECK/);
+    insert.run('["/work"]');
+    expect(
+      conn
+        .prepare(
+          "select scan_complete, git_before, instruction_before from sandbox_commands where id = 'q'",
+        )
+        .get(),
+    ).toEqual({ scan_complete: 0, git_before: '[]', instruction_before: '[]' });
+    const file = conn.prepare(
+      'insert into sandbox_instruction_files(command_id,path,fingerprint) values(?,?,?)',
+    );
+    expect(() => file.run('missing', 'p', 'f')).toThrow(/FOREIGN KEY/);
+    file.run('q', 'p', 'f');
+    expect(() => file.run('q', 'p', 'g')).toThrow(/UNIQUE/);
+    expect(indexes('sandbox_instruction_files')).toEqual([
+      'sandbox_instruction_identity',
+      'sandbox_instruction_path',
+    ]);
+    expect(() => conn.prepare("delete from sandbox_commands where id = 'q'").run()).toThrow(
+      /FOREIGN KEY/,
+    );
   });
 
   it('adv-m3 round 2 tools N7: tool_call_sealed_args (STRICT, cascades with the call)', () => {

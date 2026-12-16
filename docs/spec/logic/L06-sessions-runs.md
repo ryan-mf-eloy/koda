@@ -348,6 +348,8 @@ All accept `idempotencyKey` (L00 §4.3); a repeated key within 24 h returns the 
 | `run.step_skipped`              | no        | an `unknown` step resolved `skip` (§5.11)                                                                                  |
 | `run.external_session_required` | no        | an external-instruction run was enqueued into a conversation without `external_thread_key` (§5.3 rule 8)                   |
 | `queue.full`                    | yes       | 20 queued runs in the session (§5.3)                                                                                       |
+| `agent.audience_denied`         | no        | audience rules prevent delivery to this agent (§3.2, L09)                                                                  |
+| `session.not_found`             | no        | no session with that id                                                                                                    |
 | `conversation.not_found`        | no        | no conversation with that id                                                                                               |
 | `conversation.kind_unsupported` | no        | the operation is not defined for this conversation kind (`finish` on a dm; at M1, `create` of a `channel` or `session`)    |
 | `conversation.busy`             | no        | the operation needs no non-terminal run in the session (not retryable)                                                     |
@@ -834,6 +836,12 @@ run can move, so an idle Core does no write every 5 s.
   committed log.
 
 ### 5.7 Retry
+
+When an expired tool approval is retried, the policy reads the original arguments through the
+pipeline's verified replay store (L08 §5.6). A locked or unreadable replay fails before granting
+anything. A grant can answer one matching request and cannot override a fresh denial. A parked
+approval passes its step identity back to the pipeline. Recovery never turns the display copy
+of the arguments into an executable request.
 
 Retry on the session's last agent message starts a run with `trigger = 'retry'` and the same input;
 the old message becomes `superseded`, the new one has `version_of` set, and the message shows a

@@ -1,8 +1,8 @@
 import { Buffer } from 'node:buffer';
 import * as z from 'zod';
 import type { Approval, ApprovalKind, ApprovalState } from '@koda/contracts/entities/approval';
-import type { Db } from '../../db';
 import { KodaError } from '../../kernel';
+import type { ApprovalsContext } from './context';
 import { APPROVAL_COLUMNS, toApproval, type ApprovalRow } from './rows';
 
 /** `approvals.list` (L09 §3.1): newest first, `id` breaking ties, pages of up to 200. */
@@ -32,7 +32,7 @@ const encode = (row: ApprovalRow) =>
   Buffer.from(JSON.stringify([row.requested_at, row.id])).toString('base64url');
 
 export function listApprovals(
-  db: Db,
+  ctx: Pick<ApprovalsContext, 'db' | 'runs' | 'calls'>,
   input: ListApprovalsInput,
 ): { items: Approval[]; nextCursor: string | null } {
   const where = ['state = @state'];
@@ -51,7 +51,7 @@ export function listApprovals(
     params.at = at;
     params.id = id;
   }
-  const rows = db.conn
+  const rows = ctx.db.conn
     .prepare(
       `select ${APPROVAL_COLUMNS} from approvals where ${where.join(' and ')}
        order by requested_at desc, id desc limit @limit`,
@@ -60,7 +60,7 @@ export function listApprovals(
   const page = rows.slice(0, APPROVALS_PAGE);
   const last = page.at(-1);
   return {
-    items: page.map(toApproval),
+    items: page.map((row) => toApproval(ctx, row)),
     nextCursor: rows.length > APPROVALS_PAGE && last ? encode(last) : null,
   };
 }

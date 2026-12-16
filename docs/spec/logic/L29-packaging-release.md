@@ -163,6 +163,14 @@ guided restore (§5.5).
   same page is the target of
   L09's `guardrails.sandbox.ubuntu_userns` notice and of L15's `mcp.sandbox_unavailable` with
   reason `userns_restricted`.
+  The release smoke test runs Koda’s actual sandbox probe under the installed profile. It
+  verifies that the shipped `apply-seccomp` helper can start a nested user namespace inside
+  bubblewrap, then runs a confined command with the bundled ripgrep and the egress bridge.
+  On restricted Ubuntu hosts, including installations with `bwrap-userns-restrict`, a successful
+  outer namespace test alone is insufficient. If the nested probe fails, keep
+  `userns_restricted`, recommend the signed package and check the installed profile covers the
+  executable and helper paths. Repeat the probe after the administrator reloads the profile.
+  Never change a system-wide sysctl automatically.
 - Playwright browsers are **not** packaged (L23 §5.1 downloads them on first use).
 
 ### 5.2 Native modules, helpers and ASAR

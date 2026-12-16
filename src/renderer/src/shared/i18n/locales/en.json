@@ -438,12 +438,15 @@
       "preview": {
         "command": "Run {{program}} {{args}}",
         "path": "{{access}} {{glob}}",
+        "file": "{{access}} the file {{path}}",
+        "directory": "{{access}} in the directory {{path}}",
         "host": "Connect to {{host}}",
         "recipient": "Send to {{target}}",
         "tool": "Use {{toolName}}"
       }
     },
     "detail": {
+      "reviewFiles": "The command finished. Allow Koda to read these versions of the changed instruction and CI files? File count",
       "tool": "Tool",
       "target": "Target",
       "command": "Command",

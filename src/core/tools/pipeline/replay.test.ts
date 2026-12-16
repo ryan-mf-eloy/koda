@@ -96,6 +96,31 @@ describe('run_again replays the exact args (adv-m3 round 2 tools N7)', () => {
     await again;
   });
 
+  it('N1: a policy denial after recovery keeps the outcome unknown and starts no executor', async () => {
+    const ctx = setup();
+    const call = await unknownCall(ctx, CURL);
+    vi.spyOn(ctx.h.guard.guardrails, 'decide').mockReturnValue({
+      decision: 'deny',
+      reasonCodes: ['not_exposed'],
+      effectiveMode: 'plan',
+      taint: 'clean',
+      ruleId: null,
+      details: null,
+    });
+    const result = ctx.h.pipeline.runAgain(
+      { ...call, args: storedArgs(ctx, call.stepId) },
+      new AbortController().signal,
+    );
+    // Let the baseline executor return, so a missing policy check fails on its observable effect.
+    await vi.waitFor(() =>
+      expect(ctx.s.spy.calls.length || ctx.h.approvals.raised.length > 1).toBeTruthy(),
+    );
+    ctx.s.spy.release.forEach((release) => release());
+    expect((await result).status).toBe('unknown');
+    expect(ctx.s.spy.calls).toHaveLength(0);
+    expect(ctx.h.approvals.raised.at(-1)?.details.rows[0]?.value).toBe('guardrail.denied');
+  });
+
   it('a concluded call drops its sealed args', async () => {
     const ctx = setup();
     const call = await unknownCall(ctx, CURL);
@@ -181,6 +206,68 @@ describe('a resumed approval runs the exact args (adv-m3 round 2 tools N7)', () 
     h.approvals.answer(h.approvals.raised[0]?.approvalId ?? '', 'allow-once');
     expect(await resumed).toMatchObject({ status: 'done' });
     expect(s.spy.calls).toEqual([{ name: 'note', id: CURL }]);
+  });
+
+  it('N1: a parked call checks the current policy before invoking its executor', async () => {
+    const s = testSpecs();
+    let denied = false;
+    const h = toolHarness(t, {
+      specs: [s.write],
+      decide: () =>
+        denied
+          ? { decision: 'deny', reasonCodes: ['not_exposed'] }
+          : { decision: 'ask', reasonCodes: ['mode_ask'] },
+    });
+    const call = h.call('note', { id: CURL });
+    const first = new AbortController();
+    const result = h.pipeline.run(call, first.signal);
+    await vi.waitFor(() => expect(h.approvals.raised).toHaveLength(1));
+    first.abort('quit');
+    await result;
+    denied = true;
+    const resumed = h.pipeline.run({ ...call, args: {} }, new AbortController().signal);
+    h.approvals.answer(h.approvals.raised[0]?.approvalId ?? '', 'allow-once');
+    expect(await resumed).toMatchObject({ status: 'denied', errorCode: 'guardrail.denied' });
+    expect(s.spy.calls).toHaveLength(0);
+  });
+
+  it('N1: a live answer uses the sealed input even if its caller edited the request', async () => {
+    const s = testSpecs();
+    const sealing = fakeSealer();
+    const h = toolHarness(t, {
+      specs: [s.write],
+      sealer: sealing.sealer,
+      decide: () => ({ decision: 'ask', reasonCodes: ['mode_ask'] }),
+    });
+    const call = h.call('note', { id: CURL });
+    const run = h.pipeline.run(call, new AbortController().signal);
+    await vi.waitFor(() => expect(h.approvals.raised).toHaveLength(1));
+    call.args = { id: 'edited' };
+    h.approvals.answer(h.approvals.raised[0]?.approvalId ?? '', 'allow-once');
+    expect(await run).toMatchObject({ status: 'done' });
+    expect(h.guard.inputs).toHaveLength(2);
+    expect(h.guard.inputs[1]?.argsDigest).toBe(h.guard.inputs[0]?.argsDigest);
+    expect(s.spy.calls).toEqual([{ name: 'note', id: CURL }]);
+  });
+
+  it('N1: a reattached approval cannot be used for another tool with the same schema', async () => {
+    const s = testSpecs();
+    const alias = { ...s.write, name: 'note_copy' };
+    const h = toolHarness(t, {
+      specs: [s.write, alias],
+      decide: () => ({ decision: 'ask', reasonCodes: ['mode_ask'] }),
+    });
+    const call = h.call('note', { id: 'example' });
+    const first = new AbortController();
+    const run = h.pipeline.run(call, first.signal);
+    await vi.waitFor(() => expect(h.approvals.raised).toHaveLength(1));
+    first.abort('quit');
+    await run;
+    const resumed = h.pipeline.run({ ...call, toolName: alias.name }, new AbortController().signal);
+    h.approvals.answer(h.approvals.raised[0]?.approvalId ?? '', 'allow-once');
+    await expect(resumed).rejects.toMatchObject({ code: 'run.invalid_transition' });
+    expect(s.spy.calls).toEqual([]);
+    expect(h.row(call.stepId)?.status).toBe('awaiting_approval');
   });
 
   it('awaiting with the vault locked: allowed, it fails vault.locked and never runs other args', async () => {

@@ -98,7 +98,13 @@ export function buildRecovery(
   const boot = createBootRecovery({
     ctx: engineRuns.ctx,
     transitions: engineRuns.transitions,
-    reaper: { reapOrphans: (bootId) => m3.procs.processes.registry.reapOrphans(bootId) },
+    reaper: {
+      async reapOrphans(bootId) {
+        const reaped = await m3.procs.processes.registry.reapOrphans(bootId);
+        await m3.procs.files.recover();
+        return reaped;
+      },
+    },
     calls: openCallsOf(k, runner),
     requests: {
       cancelForRun(runId, tx) {

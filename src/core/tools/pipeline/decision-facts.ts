@@ -3,6 +3,7 @@ import type { ReasonCode } from '@koda/contracts/entities/guardrails';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { DecisionFacts } from '../../guardrails';
 import type { ToolScope } from '../ports';
+import { renderTargets } from '../ui/render-check';
 import type { AnyToolSpec } from '../registry/spec';
 
 /**
@@ -15,8 +16,10 @@ import type { AnyToolSpec } from '../registry/spec';
  *   (instruction files such as `AGENTS.md`, `CLAUDE.md`, `.claude/**`), 18 and 20 and the
  *   `execute` class of CI and hook paths apply;
  * - `persistence` from the spec (step 15–17);
- * - `shell`: the working directory (realpath) and the names of the variables set out of band;
- * - native fetches (`web_fetch`, `browser_open`, `render_block`): every remote URL (step 23).
+ * - `shell`: the command line as validated (never the redacted copy), the working directory
+ *   (realpath) and the names of the variables set out of band;
+ * - native fetches and blocks: every remote URL (step 23), and every local image or file
+ *   resolved as a read (steps 3 and 18).
  *
  * Recipient, protected-record, pre-authorised-send, borrowed-grant and external-read facts come
  * from integration, memory and skill tools, none of which is registered at M3; their owners add
@@ -28,7 +31,7 @@ interface PathField {
   access: 'read' | 'write' | 'delete';
 }
 
-const FETCH_TOOLS = new Set(['web_fetch', 'browser_open', 'render_block']);
+const FETCH_TOOLS = new Set(['web_fetch', 'browser_open']);
 
 const record = (input: unknown): Record<string, unknown> =>
   input !== null && typeof input === 'object' ? (input as Record<string, unknown>) : {};
@@ -56,7 +59,7 @@ function pathFields(spec: AnyToolSpec, classes: readonly ToolClass[]): PathField
   ];
 }
 
-/** Every `http(s)` URL among the input's string values (a rendered block's images and links). */
+/** Every `http(s)` URL among the native fetch inputs. */
 function remoteUrls(value: unknown, out: string[] = [], depth = 0): string[] {
   if (depth > 8 || out.length >= 100) return out;
   if (typeof value === 'string') {
@@ -106,7 +109,19 @@ export async function decisionFactsFor(
   if (spec.name === 'shell' && text(args.command) !== null) {
     const cwd = await resolved(scope, text(args.cwd) ?? '.', 'read');
     const env = Object.keys(record(args.env));
-    facts.shell = { ...(cwd !== null ? { cwd } : {}), env };
+    // The validated line itself, never the redacted copy `decide`'s args carry: a secret-shaped
+    // string must not hide a second command (adv-m3 round 2 N1).
+    facts.shell = { line: text(args.command) ?? '', ...(cwd !== null ? { cwd } : {}), env };
+  }
+  if (spec.name === 'render_block') {
+    const { paths, urls } = renderTargets(input);
+    facts.urls = urls;
+    facts.paths = await Promise.all(
+      paths.map(async (raw) => ({
+        path: (await resolved(scope, raw, 'read')) ?? raw,
+        access: 'read' as const,
+      })),
+    );
   }
   if (FETCH_TOOLS.has(spec.name)) facts.urls = remoteUrls(input);
   return facts;

@@ -1,4 +1,5 @@
 import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
+import type { ReasonCode } from '@koda/contracts/entities/guardrails';
 import type { Db } from '../../db';
 import type { KillSwitch } from '../../guardrails';
 import type { FaultPoints } from '../../kernel/faults';
@@ -23,10 +24,10 @@ import { event, readCall, setStatus, type CallRow } from './calls';
 import { conclude, markUnknown, type ConcludeDeps } from './conclude';
 import { createInFlight, executeCall, touchKeys } from './execute';
 import { asKodaError } from '../../kernel';
-import { prepareCall, type PreparedCall } from './prepare';
+import { decisionInput, prepareCall, type PreparedCall } from './prepare';
 import { recordDecision, recordFailed } from './record';
 import { createReplayStore } from './replay';
-import { createReplayRuns } from './replay-runs';
+import { assertReplayIdentity, createReplayRuns } from './replay-runs';
 import { touchLoaded } from '../meta/tool-search';
 import { recoverInterrupted, resolveUnknown, type Resolution } from './resolve';
 import { runStep } from './step';
@@ -185,8 +186,6 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
 
   async function afterApproval(
     call: ToolCallRequest,
-    prepared: PreparedCall,
-    scope: ToolScope,
     approvalId: string,
     signal: AbortSignal,
     admitted?: () => void,
@@ -202,7 +201,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
         admitted?.();
         return { status: 'awaiting_approval' as const, modelResult: '', errorCode: null };
       }
-      return start(call, prepared, scope, signal, admitted);
+      return runApproved(call, signal, admitted);
     }
     return denyAnswered(call, answer, signal, admitted);
   }
@@ -213,6 +212,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     answer: ApprovalAnswer | 'expired' | 'cancelled',
     signal: AbortSignal,
     admitted?: () => void,
+    reasons?: readonly ReasonCode[],
   ): ToolCallOutcome {
     admitted?.();
     if (answer === 'cancelled' && (signal.reason === 'quit' || signal.reason === 'drain')) {
@@ -220,7 +220,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       return { status: 'awaiting_approval' as const, modelResult: '', errorCode: null };
     }
     const cancelled = answer === 'cancelled';
-    const reason = answer === 'expired' ? 'approval_expired' : 'user_denied';
+    const reasonCodes = reasons ?? [answer === 'expired' ? 'approval_expired' : 'user_denied'];
     deps.db.write((tx) => {
       setStatus(deps.log, tx, call.stepId, cancelled ? 'cancelled' : 'denied', deps.clock.now(), {
         error_code: cancelled ? null : 'guardrail.denied',
@@ -235,12 +235,16 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
         event(deps.log, tx, call, 'tool.denied', {
           stepId: call.stepId,
           runId: call.runId,
-          reasonCodes: [reason],
+          reasonCodes,
         });
     });
     return cancelled
       ? reject('cancelled', 'run.user_stopped', 'Cancelled (stop).')
-      : reject('denied', 'guardrail.denied', `Error guardrail.denied: ${reason}`);
+      : reject(
+          'denied',
+          'guardrail.denied',
+          `Error guardrail.denied: ${reasonCodes.join(', ') || 'denied'}`,
+        );
   }
 
   async function resume(
@@ -250,20 +254,8 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     admitted?: () => void,
   ): Promise<ToolCallOutcome> {
     if (row.status === 'awaiting_approval' && row.approval_id) {
-      // The call as it was recorded, never the redacted copy the caller may hold (N7).
-      const exact = replay.read(call.stepId);
-      if (exact.kind === 'unavailable') {
-        return unavailableAfterApproval(call, row.approval_id, exact.code, signal, admitted);
-      }
-      const again = { ...call, args: exact.args };
-      const scope = await deps.scopes.forRun(call.runId, call.sessionId, call.agentId);
-      const prepared = await prepareCall(
-        { ...deps, exposedNames },
-        again,
-        ctxFor(again, scope, signal),
-      );
-      if (prepared.kind === 'ok')
-        return afterApproval(again, prepared, scope, row.approval_id, signal, admitted);
+      assertReplayIdentity(row, call);
+      return afterApproval(call, row.approval_id, signal, admitted);
     }
     admitted?.();
     // Rebuilt as the model first got it: truncated and enveloped (adv-m3 tools #15).
@@ -311,19 +303,11 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       );
       return { status: 'failed', modelResult: text, errorCode };
     }
-    const decision = deps.guardrails.decide({
-      runId: call.runId,
-      stepId: call.stepId,
-      agentId: call.agentId,
-      sessionId: call.sessionId,
-      toolName: prepared.spec.name,
-      classes: prepared.classes,
-      argsDigest: prepared.argsDigest,
-      args: prepared.canonicalArgs,
-      facts: prepared.facts,
-    });
+    const input = decisionInput(call, prepared);
+    const decision = deps.guardrails.decide(input);
     const approvalId = deps.db.write((tx) => {
       const id = recordDecision(deps, tx, call, prepared, decision, now);
+      deps.guardrails.recordDecision(tx, input, decision, id);
       // A call that may be replayed keeps its exact args sealed (L08 §5.6 "Replay", N7).
       if (decision.decision !== 'deny' && (id !== null || prepared.unknownSet !== null)) {
         replay.sweep(tx);
@@ -339,18 +323,16 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
         `Error guardrail.denied: ${decision.reasonCodes.join(', ') || 'denied'}`,
       );
     }
-    if (approvalId !== null)
-      return afterApproval(call, prepared, scope, approvalId, signal, admitted);
+    if (approvalId !== null) return afterApproval(call, approvalId, signal, admitted);
     return start(call, prepared, scope, signal, admitted);
   }
 
-  const { runAgain, unavailableAfterApproval } = createReplayRuns({
+  const { runAgain, runApproved } = createReplayRuns({
     deps,
     replay,
     inFlight,
     exposedNames,
     ctxFor,
-    runStatus,
     start,
     denyAnswered,
   });
@@ -360,6 +342,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     runStep: (calls, signal) => runStep({ ...deps, runOne }, calls, signal),
     resolveUnknown: (stepId, answer) => resolveUnknown(deps, stepId, answer),
     async runAgain(call, signal) {
+      assertReplayIdentity(readCall(deps.db, call.stepId), call);
       try {
         return await runAgain(call, signal);
       } catch (error) {

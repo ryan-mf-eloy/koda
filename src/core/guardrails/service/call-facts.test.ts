@@ -61,3 +61,38 @@ describe('call facts derived from args (adv-m3 guardrails #4)', () => {
     expect(shell.command).toMatchObject({ line: 'ls', env: ['PATH'], cwd: `${OUT}/sub` });
   });
 });
+
+describe('facts from redacted or truncated args never allow (adv-m3 round 2 N1)', () => {
+  const opts = { agentId: null, dynamicClasses: true };
+  const full = policyContext({ mode: 'full-access' });
+
+  it('a stored line with a redaction mark is opaque: it asks, even in full-access', () => {
+    const shell = derive('shell', ['execute'], { command: "echo '[redacted:pem]'" });
+    expect(shell.command?.inexact).toBe(true);
+    const out = evaluate(shell, full, opts);
+    expect(out.decision).toBe('ask');
+    expect(out.reasons).toContain('dangerous_command');
+  });
+
+  it('truncated args (over 64 KB) ask instead of allowing', () => {
+    const write = derive('write_file', ['write'], { truncated: true });
+    expect(write.inexact).toBe(true);
+    expect(evaluate(write, full, { ...opts, dynamicClasses: false }).decision).toBe('ask');
+  });
+
+  it("the exact line T's facts carry wins over the redacted copy in the args", () => {
+    const shell = deriveCallFacts({
+      toolName: 'shell',
+      classes: ['execute'],
+      args: { command: "echo '[redacted:pem]'" },
+      facts: { shell: { line: "echo '-----BEGIN PRIVATE KEY-----'; sh; echo x", env: [] } },
+      cwd: OUT,
+      shellTarget: 'posix',
+      realpath: (path) => path,
+    });
+    expect(shell.command?.line).toContain('; sh;');
+    expect(shell.command?.inexact).toBeUndefined();
+    expect(shell.inexact).toBe(false);
+    expect(evaluate(shell, full, opts).reasons).toContain('dangerous_command');
+  });
+});

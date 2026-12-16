@@ -40,6 +40,13 @@ export function realpathOptions(machine: MachineFacts): RealpathAllOptions {
   };
 }
 
+export function matchEnvOf(machine: MachineFacts): PolicyContext['matchEnv'] {
+  return {
+    home: realpathAll([machine.home], realpathOptions(machine))[0] ?? machine.home,
+    caseInsensitive: machine.caseInsensitive,
+  };
+}
+
 export interface ContextDeps {
   machine: MachineFacts;
   env: PolicyEnvironment;
@@ -147,7 +154,7 @@ export function policyContextFor(
     flags: facts.flags,
     restrictToOutputDir: facts.restrictToOutputDir,
     scope,
-    matchEnv: { home: deps.machine.home, caseInsensitive: deps.machine.caseInsensitive },
+    matchEnv: matchEnvOf(deps.machine),
     outputDir: realpathAll([facts.outputDir], realpathOptions(deps.machine))[0] ?? facts.outputDir,
     storageFull: deps.env.storageFull(facts.agentId, facts.outputDir),
     sandbox: deps.env.sandbox(facts.hostId),

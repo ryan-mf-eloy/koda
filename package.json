@@ -26,6 +26,7 @@
     "test": "vitest run --project web --project node",
     "test:contract": "vitest run --project contract",
     "test:contract:real": "electron-vite build --mode test && vite build --config vite.web.config.ts && vitest run --project contract-real",
+    "spec:coverage": "node --experimental-strip-types scripts/spec-coverage.ts",
     "contract:top-commands": "node --experimental-strip-types scripts/contract-top-commands.ts",
     "test:watch": "vitest --project web --project node",
     "test:smoke": "vitest run --project smoke --passWithNoTests",
@@ -33,7 +34,7 @@
     "e2e": "playwright test --trace off --project=e2e",
     "e2e:electron": "electron-vite build --mode test && playwright test -c playwright.electron.config.ts",
     "screenshots": "playwright test --trace off --project=screenshots",
-    "check": "pnpm typecheck && pnpm lint && pnpm test"
+    "check": "pnpm typecheck && pnpm lint && pnpm spec:coverage --ratchet && pnpm test"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.119",
@@ -110,7 +111,8 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.75.0",
     "vite": "^8.4.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

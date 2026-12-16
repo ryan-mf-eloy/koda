@@ -5,7 +5,8 @@ import type {
 } from '@koda/contracts/entities/guardrails';
 import { TOOL_CLASSES, type ToolClass } from '@koda/contracts/entities/tool';
 import type { Id } from '@koda/contracts/ids';
-import type { Principal } from '@koda/contracts/principal';
+import { PrincipalSchema } from '@koda/contracts/schemas/principal';
+import type { SecretRedactor } from '../../secrets';
 import type { WriteTx } from '../../db';
 import { KodaError, type Clock } from '../../kernel';
 import type { ShellTarget } from '../argv/types';
@@ -22,7 +23,7 @@ import type {
 } from '../ports';
 import { deriveCallFacts } from './call-facts';
 import { modeOf, policyContextFor, type ContextDeps } from './policy-context';
-import { approvalDetails, enforcementView, explainView } from './views';
+import { approvalDetails, enforcementView, explainView, displayEvaluation } from './views';
 
 /**
  * G's `Guardrails` (L09 §5.1–§5.3): the synchronous `decide` over the run's facts and G's stores,
@@ -31,6 +32,7 @@ import { approvalDetails, enforcementView, explainView } from './views';
  */
 
 export interface GuardrailsServiceDeps extends ContextDeps {
+  redactor: SecretRedactor;
   runs: RunFactsSource;
   tools: ToolClassesSource;
   audit: AuditStore;
@@ -50,12 +52,7 @@ export interface GuardrailsService extends Guardrails {
     tx: WriteTx,
     input: DecisionInput,
     decision: Decision,
-    extra: {
-      principal: Principal;
-      unattended: boolean;
-      classes: readonly ToolClass[];
-      approvalId: string | null;
-    },
+    approvalId: string | null,
   ): number;
 }
 
@@ -85,7 +82,7 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
       ...(deps.machine.realpath ? { realpath: deps.machine.realpath } : {}),
     });
     const evaluation = evaluate(call, ctx, { agentId: agentIdOf(facts.agentId), dynamicClasses });
-    return { ctx, call, evaluation };
+    return { ctx, call, evaluation: displayEvaluation(call, evaluation, deps.redactor) };
   }
 
   const dynamic = (toolName: string) => deps.tools.lookup(toolName)?.dynamicClasses ?? true;
@@ -107,6 +104,7 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
       }
       const { ctx, call, evaluation: e } = run(facts, input, dynamic(input.toolName));
       return {
+        audit: { principal: facts.principal, unattended: facts.unattended, classes: e.classes },
         decision: e.decision,
         reasonCodes: e.reasons,
         effectiveMode: ctx.mode,
@@ -114,7 +112,7 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
         ruleId: e.ruleId,
         details:
           e.decision === 'ask'
-            ? approvalDetails(call, e, facts.instructionSource === 'external')
+            ? approvalDetails(call, e, facts.instructionSource === 'external', deps.redactor)
             : null,
         alwaysOffered: e.alwaysOffered,
         proposedRule: e.proposedRule,
@@ -158,7 +156,11 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
       return enforcementView(agentId as Id<'agt'>, runtime, hostId ?? 'local');
     },
 
-    recordDecision(tx, input, decision, extra) {
+    recordDecision(tx, input, decision, approvalId) {
+      const audit = decision.audit;
+      const principal = PrincipalSchema.safeParse(audit?.principal);
+      if (!audit || !principal.success)
+        throw new KodaError('core.internal', { detail: 'missing audit context' });
       const at = deps.clock.now();
       if (decision.ruleId) deps.rules.recordMatch(tx, decision.ruleId, at);
       return deps.audit.record(
@@ -167,16 +169,16 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
           runId: input.runId,
           stepId: input.stepId,
           agentId: input.agentId,
-          principal: extra.principal,
+          principal: principal.data,
           toolName: input.toolName,
-          classes: extra.classes,
+          classes: audit.classes,
           effectiveMode: decision.effectiveMode,
           taint: decision.taint,
-          unattended: extra.unattended,
+          unattended: audit.unattended,
           decision: decision.decision,
           reasons: decision.reasonCodes,
           ruleId: decision.ruleId,
-          approvalId: extra.approvalId,
+          approvalId,
           argsDigest: input.argsDigest,
         },
         at,

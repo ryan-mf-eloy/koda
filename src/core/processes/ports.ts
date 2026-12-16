@@ -104,7 +104,7 @@ export interface Confiner {
     args: string[];
     env: Record<string, string>;
     /** Releases what the wrap holds (mount points); called once the child has exited. */
-    release(): void;
+    release(): void | Promise<void>;
   }>;
 }
 

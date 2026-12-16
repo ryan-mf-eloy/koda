@@ -29,7 +29,6 @@ const CallSchema = z.object({
   agent_id: z.string(),
   tool_name: z.string(),
   provider_call_id: z.string().nullable(),
-  args_json: z.string(),
   approval_id: z.string(),
 });
 type Parked = z.infer<typeof CallSchema> & { ctl: AbortController };
@@ -67,7 +66,6 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
       string | undefined;
 
   const request = (call: Parked): ToolCallRequest => {
-    const args = z.record(z.string(), z.unknown()).safeParse(JSON.parse(call.args_json));
     return {
       runId: call.run_id,
       stepId: call.step_id,
@@ -75,7 +73,8 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
       agentId: call.agent_id,
       toolName: call.tool_name,
       providerCallId: call.provider_call_id,
-      args: args.success ? args.data : {},
+      // Only the step identity crosses recovery. The pipeline verifies and unseals its input.
+      args: {},
     };
   };
 
@@ -113,7 +112,7 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
    */
   const answeredCalls = ctx.db.conn.prepare(
     `select c.step_id, c.run_id, c.session_id, c.agent_id, c.tool_name, c.provider_call_id,
-            c.args_json, c.approval_id
+            c.approval_id
        from tool_calls c join steps s on s.id = c.step_id join approvals a on a.id = c.approval_id
       where c.run_id = ? and c.status = 'awaiting_approval' and a.state <> 'pending'
       order by s.ord`,
@@ -161,7 +160,7 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
         ctx.db.conn
           .prepare(
             `select c.step_id, c.run_id, c.session_id, c.agent_id, c.tool_name, c.provider_call_id,
-                    c.args_json, c.approval_id
+                    c.approval_id
                from tool_calls c join runs r on r.id = c.run_id join steps s on s.id = c.step_id
               where c.status = 'awaiting_approval' and c.approval_id is not null
                 and r.runtime = 'native'

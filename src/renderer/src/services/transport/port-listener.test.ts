@@ -36,11 +36,18 @@ describe('listenForCorePorts (L30 §10.4)', () => {
     expect(onPort).toHaveBeenCalledWith({ port, clientId: 'c', coreEpoch: 1 });
   });
 
-  it('L30 AC 4: ignores other sources, other origins and malformed messages', () => {
+  it('L01 AC 21 / L30 AC 4: ignores a core port posted from a different window', () => {
     const target = fakeWindow();
     const onPort = vi.fn();
     listenForCorePorts(target, onPort);
     post(target, { data: message(1), port: fakePort(), source: {} });
+    expect(onPort).not.toHaveBeenCalled();
+  });
+
+  it('L30 AC 4: ignores other origins and malformed messages', () => {
+    const target = fakeWindow();
+    const onPort = vi.fn();
+    listenForCorePorts(target, onPort);
     post(target, { data: message(1), port: fakePort(), origin: 'https://evil.example' });
     post(target, { data: { type: 'other' }, port: fakePort() });
     post(target, { data: message(1) });

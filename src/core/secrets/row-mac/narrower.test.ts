@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import type { Secrets } from '../create-secrets';
+import { canonicalRow } from '../covered-rows';
 import { budgetsEntry, guardrailStateEntry } from './entries/guardrails';
 import { toolDefinitionsEntry } from './entries/others';
 import { narrowerSetting } from './entries/sets';
-import { boot, seedBootFacts, setUp, signedWrite, unlock } from './test-harness';
+import { boot, eventsNamed, seedBootFacts, setUp, signedWrite, unlock } from './test-harness';
 
 /**
  * adv-m3 tools #1 (L03 §5.14 item 1): "an overlay row can only narrow, whoever wrote it". List
@@ -30,7 +31,7 @@ async function signedSetting(key: string, value: string) {
   await signedWrite(s, t.db, 'settings', { key, value }, (conn, mac) => {
     conn
       .prepare(
-        "insert into settings (key, value, updated_at, updated_by, mac) values (?, ?, 0, 'local-desktop', ?)",
+        "insert into settings (key, value, updated_at, updated_by, mac) values (?, ?, 0, 'local-desktop', ?) on conflict(key) do update set value=excluded.value, mac=excluded.mac",
       )
       .run(key, value, mac);
   });
@@ -53,6 +54,35 @@ const effective = (key: string) =>
   s?.rowMac.reader.effective('settings', { key, value: stored(key) })?.value;
 
 describe('overlay narrowing is set-based and schema-checked (adv-m3 tools #1)', () => {
+  it.each(['mac_mismatch', 'unsigned', 'replayed'])(
+    'L26 AC 24: a widened setting with cause %s resets once and is signed at its default',
+    async (cause) => {
+      s = await boot(t);
+      await setUp(s);
+      const key = 'guardrails.limits.identicalCalls';
+      const mac = () =>
+        String(t.db.conn.prepare('select mac from settings where key=?').pluck().get(key));
+      await signedSetting(key, '9');
+      const old = mac();
+      await signedSetting(key, '2');
+      const current = mac();
+      expect(old).not.toBe(current);
+      const invalid = cause === 'replayed' ? old : cause === 'unsigned' ? 'unsigned' : current;
+      t.db.conn.prepare("update settings set value='9', mac=? where key=?").run(invalid, key);
+      s.close();
+      s = await boot(t);
+      await unlock(s);
+      expect(stored(key)).toBe('3');
+      const entry = s.coveredRows.get('settings');
+      if (!entry) throw new Error('Missing settings entry');
+      const bytes = canonicalRow(entry, { key, value: stored(key) });
+      expect(s.vault.verifyRowMac('settings', key, bytes, mac())).toBe(true);
+      expect(eventsNamed(t.db, 'row_mac.invalid')).toEqual([
+        expect.objectContaining({ table: 'settings', id: key, action: 'reset_to_default', cause }),
+      ]);
+    },
+  );
+
   it('a shorter sandboxReadExtra list with other content does not replace the stored list', async () => {
     s = await boot(t);
     await setUp(s);

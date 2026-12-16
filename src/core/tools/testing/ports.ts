@@ -22,7 +22,11 @@ import type { TestDb } from './run';
 /** G: `decide` scripted per call (default allow); shell lines classed `execute`. */
 export function fakeGuardrails(decide?: (input: DecisionInput) => Partial<Decision>) {
   const inputs: DecisionInput[] = [];
+  const decisions: { stepId: string; decision: Decision['decision']; approvalId: string | null }[] =
+    [];
   const guardrails: ToolGuardrails = {
+    recordDecision: (_tx, input, decision, approvalId) =>
+      decisions.push({ stepId: input.stepId, decision: decision.decision, approvalId }),
     decide(input) {
       inputs.push(input);
       return {
@@ -38,7 +42,7 @@ export function fakeGuardrails(decide?: (input: DecisionInput) => Partial<Decisi
     shellClasses: (command): readonly ToolClass[] =>
       /^(ls|cat|echo|pwd|git status)\b/.test(command) ? ['read'] : ['execute'],
   };
-  return { guardrails, inputs };
+  return { guardrails, inputs, decisions };
 }
 
 /** A: approvals held in memory; the test answers them. */

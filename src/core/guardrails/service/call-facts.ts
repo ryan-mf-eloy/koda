@@ -3,7 +3,7 @@ import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { ShellTarget } from '../argv/types';
 import type { CallFacts, PathTarget, Persistence } from '../decide/types';
 import { resolvePath } from '../paths/resolve';
-import type { DecisionFacts } from '../ports';
+import type { DecisionFacts, ToolFacts } from '../ports';
 
 /**
  * Builds the `CallFacts` of a call from its canonical args (validated here: they come from a
@@ -30,11 +30,6 @@ const ArgsSchema = z
   })
   .loose();
 
-export interface ToolFacts {
-  persistence?: 'memory' | 'skill' | 'routine' | 'instructions' | null;
-  fileTool?: boolean;
-}
-
 export interface DeriveOptions {
   toolName: string;
   classes: readonly ToolClass[];
@@ -47,6 +42,19 @@ export interface DeriveOptions {
   shellTarget: ShellTarget;
   /** The realpath the scope roots were resolved with (the host's unless given; tests inject). */
   realpath?: (path: string) => string;
+}
+
+/** Marks the redactor writes (`[redacted:pem]`, `[secret:name]`) and the 64 KB truncation. */
+const REDACTED = /\[(redacted|secret):[^\]]*\]/;
+
+/** Args stored redacted or truncated: they may not be what the model asked for. */
+function looksRedacted(args: Readonly<Record<string, unknown>>): boolean {
+  if (args.truncated === true && Object.keys(args).length === 1) return true;
+  try {
+    return REDACTED.test(JSON.stringify(args));
+  } catch {
+    return true;
+  }
 }
 
 function accessOf(classes: readonly ToolClass[]): PathTarget['access'] {
@@ -85,22 +93,30 @@ export function deriveCallFacts(o: DeriveOptions): CallFacts {
   add(args.to, 'write');
   const urls = [...(args.url ? [args.url] : []), ...(args.urls ?? [])];
   const f = o.facts ?? {};
+  const targets = o.facts ? undefined : o.tool?.readTargets?.(o.args);
+  for (const path of targets?.paths ?? []) add(path, 'read');
   const paths = f.paths ?? derivedPaths;
   const writesNamedPath = paths.some((p) => p.access !== 'read');
   const shell = f.shell ?? {
     ...(args.cwd ? { cwd: resolveLoose(args.cwd, o) } : {}),
     env: Object.keys(args.env ?? {}),
   };
+  // The exact line (round 2 N1): T's facts carry the validated input; the args `decide` is given
+  // are redacted for storage, so a line rebuilt from them is read only when it shows no mark.
+  const rawLine = shell.line ?? args.command;
+  const inexactLine = shell.line === undefined && rawLine !== undefined && REDACTED.test(rawLine);
   const command =
     f.command ??
-    (args.command
+    (rawLine
       ? {
-          line: args.command,
+          line: rawLine,
           target: o.shellTarget,
           ...(shell.cwd !== undefined ? { cwd: shell.cwd } : {}),
           env: shell.env ?? [],
+          ...(inexactLine ? { inexact: true as const } : {}),
         }
       : null);
+  const inexact = inexactLine || (o.facts === undefined && looksRedacted(o.args));
   return {
     toolName: o.toolName,
     classes: o.classes,
@@ -110,7 +126,7 @@ export function deriveCallFacts(o: DeriveOptions): CallFacts {
     audienceRefused: f.audienceRefused ?? false,
     paths,
     command,
-    urls: f.urls ?? urls,
+    urls: f.urls ?? targets?.urls ?? urls,
     recipient: f.recipient ?? null,
     deleteCount: f.deleteCount ?? null,
     recursiveDelete: f.recursiveDelete ?? (access === 'delete' && args.recursive === true),
@@ -121,5 +137,6 @@ export function deriveCallFacts(o: DeriveOptions): CallFacts {
     externalRead: f.externalRead ?? false,
     computerOwnObservationOnly: f.computerOwnObservationOnly ?? false,
     skillFolderWrite: f.skillFolderWrite ?? false,
+    inexact,
   };
 }

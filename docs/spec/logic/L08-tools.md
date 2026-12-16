@@ -556,6 +556,14 @@ raised with a row `approvals.outcomeUnknown.runAgainRefused` = the code, so the 
 an answer that cannot come and the user can still answer "it happened" or "skip". A resumed call
 whose args cannot be read waits for its answer; allowed, it fails with the code and does not run.
 
+A grant answers a specific call. Before executing it, the pipeline checks the run, session, agent
+and tool against the recorded step, validates its verified arguments again, resolves the current
+scope and evaluates policy with those facts (L09 §5.3). This includes a live approval, an approval
+reattached after restart, a Retry and `run_again`. A fresh denial takes precedence. A denied
+`run_again` keeps the original outcome unknown and raises the refusal card described above.
+The transient facts include the validated shell command, working directory and environment names.
+Only redacted text reaches storage, card rows and previews.
+
 ### 5.7 The `Workspace` port (R24)
 
 File, shell and git tools, and the L20 code services, never touch `fs` or `child_process` directly.
@@ -634,6 +642,19 @@ the per-socket form is `listeningSockets`.
 | `LocalWorkspace` | `hostId` null                   | `node:fs`, bundled ripgrep (`@vscode/ripgrep`), `node-pty`, process groups / Job Objects                                                                                  |
 | `SshWorkspace`   | host in agentless mode (L24b)   | SFTP for files, exec channels for processes, host's `rg` or a `grep -rn` fallback; a POSIX driver (`/bin/sh -s`) or the Windows driver in tier 1 or 2 (below, L24b §5.30) |
 | remote Core      | host in remote-Core mode (L24b) | the tool executes inside the remote Core's `LocalWorkspace`; this Core only relays                                                                                        |
+
+When file provenance or approval depends on the bytes (L09 §5.10, §5.15), compute SHA-256
+on the verified regular-file handle with bounded reads at explicit offsets. A concurrent change
+invalidates the observation. A page of a file never stands in for its full fingerprint.
+After `move_path` succeeds, the Core verifies regular files at the destination and maps their
+digests to the source names for L09 §5.15. A moved directory includes hidden and ignored files.
+The walk skips links, devices and denylisted paths. Failed moves leave the marks unchanged.
+
+The local Workspace enforces L09 §5.10 on every read of a command-generated instruction or
+workflow. Pending files and their aliases cannot supply bytes to tools, checkpoints or skill
+imports. Recheck the open handle after reading, including pages, before exposing bytes.
+Directory listings, glob and content search omit quarantined entries. File tools still
+use the normal pre-write policy and sandboxed processes retain access within their scope.
 
 **Member semantics and the Windows mechanisms (R60, R75; core4#17).** This section owns what every
 member guarantees; L24b §5.30 alone owns how a Windows host provides it, in two tiers chosen by the
@@ -759,7 +780,15 @@ L09 §5.10 sandbox when available. The environment is the L03 §5.5 list for the
 (nothing inherited beyond it, no secret values, no `SSH_AUTH_SOCK`), plus `PAGER=cat`,
 `GIT_PAGER=cat`, `GIT_TERMINAL_PROMPT=0`, `TERM=xterm-256color` and `TMPDIR` = the run temp dir
 (L09 §5.9). A command that needs a credential uses a tool that accepts secret refs, not the shell.
-ANSI escapes are stripped from what the model sees.
+ANSI escapes are stripped from what the model sees. The foreground result or background job
+exit waits for the sandbox's filesystem checks (§5.10 of L09), including on nonzero exit and
+termination. A failed check cannot publish a successful exit.
+
+A shell running without confinement taints the session before file provenance is applied.
+The observer compares regular files in the declared write roots and run temp directory on
+all platforms. It skips links and includes nonzero exits. Unconfined commands can also write
+outside these roots, where Koda has no inventory. Helper processes without a shell step do
+not trigger the observer.
 
 **Web** (group `web`)
 
@@ -791,13 +820,13 @@ URL in `run_urls` is redacted and stripped of userinfo; the key is the hash of t
 
 **UI** (group `ui`)
 
-| Tool               | Input                                                                                                                       | Output                                                         | Classes                                     | Block                                                                  |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------- |
-| `ask_user`         | `{ title, description?, fields: FormField[] (1–12), submit_label? }`                                                        | `{ answered: true, values } \| { answered: false, reason }`    | inert                                       | `form` (id `frm_…`)                                                    |
-| `request_decision` | `{ title, description?, details?[{ label, value }] (≤8), options[{ id, label, description?, tone?, recommended? }] (2–6) }` | `{ answered: true, option_id } \| { answered: false, reason }` | inert                                       | `decision` (id `dec_…`)                                                |
-| `update_plan`      | `{ title, steps[{ label, status }] (1–20) }`                                                                                | `{ ok }`                                                       | inert                                       | `plan`; one plan block per run, replaced in place on every call        |
-| `render_block`     | `{ block: RenderableBlock }` (§5.11)                                                                                        | `{ ok, block_index }`                                          | inert; _network_ when it names a remote URL | the given block                                                        |
-| `react`            | `{ message_id, emoji, on: boolean }`                                                                                        | `{ ok }`                                                       | write                                       | none (`view_kind = none`); only messages of its own conversation (L06) |
+| Tool               | Input                                                                                                                       | Output                                                         | Classes                                    | Block                                                                  |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------- |
+| `ask_user`         | `{ title, description?, fields: FormField[] (1–12), submit_label? }`                                                        | `{ answered: true, values } \| { answered: false, reason }`    | inert                                      | `form` (id `frm_…`)                                                    |
+| `request_decision` | `{ title, description?, details?[{ label, value }] (≤8), options[{ id, label, description?, tone?, recommended? }] (2–6) }` | `{ answered: true, option_id } \| { answered: false, reason }` | inert                                      | `decision` (id `dec_…`)                                                |
+| `update_plan`      | `{ title, steps[{ label, status }] (1–20) }`                                                                                | `{ ok }`                                                       | inert                                      | `plan`; one plan block per run, replaced in place on every call        |
+| `render_block`     | `{ block: RenderableBlock }` (§5.11)                                                                                        | `{ ok, block_index }`                                          | _read_ local, _network_ remote, else inert | the given block                                                        |
+| `react`            | `{ message_id, emoji, on: boolean }`                                                                                        | `{ ok }`                                                       | write                                      | none (`view_kind = none`); only messages of its own conversation (L06) |
 
 `ask_user` refuses a form that asks for a credential with `tool.use_request_secret` (adv-m3
 tools #9): when the form has a field a value can be typed into (`text`, `textarea`, `number`,
@@ -992,6 +1021,11 @@ filling the fields marked _Core_:
 | `audio`   | title, source (path, `art_…`, `blb_…`), transcript?                                       | _Core_: `durationSeconds`, 64-bar `waveform`                                        | ≤ 100 MB                                       |
 | `sources` | sources[{ title, url }]                                                                   | _Core_: site, favicon, brand                                                        | ≤ 30                                           |
 | `file`    | source (path in scope or `art_…`)                                                         | _Core_: name, sizeBytes, mime                                                       | —                                              |
+
+A file source, image source or card image that names a local path is a read. Every such path is
+resolved against the working root for the L09 decision, including its denylist and sensitive-file
+rules. Retry and `guardrails.explain` use the same source selection. A blob or artifact identifier
+is not a path. Captions and descriptions do not initiate a fetch.
 
 Rules for remote resources (link previews, `og:image`, images, favicons), aligned with L03 §5.10:
 

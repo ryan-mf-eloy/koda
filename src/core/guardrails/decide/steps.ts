@@ -2,7 +2,7 @@ import type { ReasonCode, RuleFields } from '@koda/contracts/entities/guardrails
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { Id } from '@koda/contracts/ids';
 import { inAny, isDenylisted, isWithin } from '../paths/scope';
-import { pathTooBroad } from '../rules/matchers';
+import { isPathRule, pathTooBroad } from '../rules/matchers';
 import { proposeRule } from '../rules/propose';
 import { analyse, type Analysis } from './analyse';
 import { baseOutcome } from './base-table';
@@ -166,8 +166,7 @@ function offer(
     uncoveredSensitive(a, ctx),
   );
   if (!proposed) return none;
-  if (proposed.matcher.kind === 'path' && pathTooBroad(proposed.matcher.glob, ctx.matchEnv))
-    return none;
+  if (isPathRule(proposed.matcher) && pathTooBroad(proposed.matcher, ctx.matchEnv)) return none;
   return { alwaysOffered: true, proposedRule: proposed };
 }
 
@@ -193,9 +192,20 @@ export function evaluate(
       : { alwaysOffered: false, proposedRule: null };
     return result('ask', reasons, a, { ruleId, ...offered });
   }
+  // Facts rebuilt from redacted or truncated args never allow without an answer (round 2 N1).
+  if (call.inexact) return result('ask', [`mode_${ctx.mode}`], a);
   if (marked) return result('allow', ['preauthorised_send'], a); // 10a → 27
   const allowRule = matchingAllowRule(call, a, ctx);
   if (allowRule) return result('allow', ['rule_allow'], a, { ruleId: allowRule.id }); // 25
+  if (a.line?.opaque) {
+    const reasons: ReasonCode[] = [`mode_${ctx.mode}`];
+    return result(
+      'ask',
+      reasons,
+      a,
+      offer(call, a, ctx, reasons, options.agentId, options.dynamicClasses),
+    );
+  }
   if (FIRST_USE.some((cls) => has(a.classes, cls) && !ctx.firstUseRecorded(call.toolName, cls))) {
     return result(
       'ask',
