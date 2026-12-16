@@ -472,6 +472,13 @@ Every write from every feature goes through `runCommand` (state machine §4.2). 
 
 ### 5.5 Reconnect and resync
 
+When a port closes, immediately discard its cached `artifacts.frameUrl` grants
+and cancel their outstanding requests and retry timers. Ignore a reply queued by
+the previous client. A pending viewer can obtain a new grant when the replacement
+port is ready. Reopening a closed viewer must mint a new grant even when the
+profile, data epoch, Core epoch and feed head are unchanged. Preserve ordinary
+query data through this transition (R517, L14 §5.9).
+
 After every successful `system.hello` that follows a drop (§4.1):
 
 1. If `instanceId` or `dataEpoch` changed → drop the cache and pending commands and reload to `#/`
@@ -495,6 +502,11 @@ and disappears on `ready`. Budget: Core crash → window ready with fresh data �
 - `useQuery` subscribes on mount and releases on unmount; identical keys share one request.
   Previous data stays visible while a refetch runs (`refetching: true`); a stale response never
   overwrites a newer one (request sequence per key, as `useResource` does today).
+- A desktop `artifacts.frameUrl` viewer shares the request until it acquires its document,
+  then releases the cache subscription. Only Refresh or a new page selection replaces
+  its loaded document. Other viewers can reuse a valid cached grant from the same port.
+  Count its lifetime from request dispatch after the connection is ready. Reject a reply
+  that has already expired as `rpc.timeout` and follow the normal retry policy (R518).
 - Topics come from `@koda/contracts/meta` (zod-free, §5.11): `meta[path].topics(input)`; a query
   with no topics is refetched only on resync or explicit `refetch()`.
 - The matcher implements L01 §5.8's three-form grammar using the generated
@@ -938,7 +950,8 @@ otherwise (core#42).
 6. Two components calling `useQuery('agents.get', { id })` produce one request; unmounting both and
    remounting within 5 min shows cached data and refetches if stale. A frame URL
    remains bound to its version while mounted and must be renewed after its own
-   ten-minute lifetime on remount (L14 §5.9).
+   ten-minute lifetime on remount. Opening a second viewer after eleven minutes
+   obtains a fresh snapshot and preserves the first viewer's edits (L14 §5.9).
 7. A feed item `{ topic: 'agents', entityId: 'agt_1', op: 'upsert' }` refetches mounted
    `agents.list` and `agents.get({ id: 'agt_1' })` once within 100 ms, and not `agents.get` of
    another id.
@@ -954,9 +967,11 @@ otherwise (core#42).
     resend returns the earlier boot's stored result (L01 §5.10) and nothing is applied twice.
 11. Two commands on the same entity run in call order; the second starts only after the first is
     confirmed or rolled back.
-12. After a simulated Core restart with the feed position still held, no query is refetched except
-    those with matching feed items; with the position pruned (`resync`), every mounted query is
-    refetched with at most 6 in flight.
+12. After a simulated Core restart with the feed position still held, only ordinary queries
+    with matching feed items refetch. Client-bound page grants must be issued again on demand
+    (§5.5). Already loaded pages keep their documents through a reconnect to
+    the same data set. With the position pruned (`resync`), every mounted query is refetched with at
+    most 6 in flight.
 13. A `hello` with a different `instanceId`, or the same `instanceId` and a different `dataEpoch`,
     clears the cache, discards pending commands without resending them, and navigates to `#/`.
 14. The "Reconnecting…" banner is not shown for a reconnect that completes in < 1 s and is shown

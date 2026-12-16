@@ -14,6 +14,7 @@ import { closeWindow, keepInBackground, quitAfterResetHold } from './background-
 import { chatTargets, verifyDeepLinks, verifyRenderedLinks } from './deep-links';
 import { observeImages, prepareImage, seedTaintedSession } from './image-fixture';
 import { mainWindow, rpc, supervisor } from './launch';
+import { verifyConcurrentPages } from './frame-page';
 
 /**
  * M3 exit gate, the chat through the real UI on the real Core (L06 §5, L09 §5.8, L28 §5.6):
@@ -38,6 +39,7 @@ let dataDir: string;
 let conversationId: string;
 let homeDir: string;
 let outputDir: string;
+let agentId: string;
 
 const line = (o: unknown) => `data: ${JSON.stringify(o)}\n\n`;
 const base = { id: 'c', object: 'chat.completion.chunk', created: 0, model: 'fake' };
@@ -107,7 +109,7 @@ test.beforeEach(async ({ desktop }) => {
   dataDir = desktop.dataDir;
   homeDir = desktop.homeDir;
   await launchChat(desktop);
-  ({ conversationId, outputDir } = await createNativeChat(app, desktop, server));
+  ({ conversationId, outputDir, agentId } = await createNativeChat(app, desktop, server));
 });
 
 /** The debounced tray count can lag the live quit check by 250 ms. */
@@ -523,4 +525,37 @@ test('L03 §5.8: deep links reach one live chat from CLI startup, a second proce
   await rpc(app, 'vault.unlock', { passphrase: desktop.passphrase });
   await verifyDeepLinks(app, page, desktop, links);
   await verifyRenderedLinks(app, page, links);
+});
+
+test('L30 AC 6: opening the same page in the agent gallery after eleven minutes preserves the chat document', async () => {
+  await openChat();
+  expect(realpathSync(outputDir).startsWith(realpathSync(homeDir) + sep)).toBe(true);
+  writeFileSync(join(outputDir, 'page.css'), 'input{color:rgb(15, 30, 45)}');
+  replies.push(
+    toolCall('create_artifact', {
+      path: 'draft.html',
+      title: 'Editable sample',
+      summary: 'A local draft',
+      type: 'page',
+      content: '<link rel="stylesheet" href="page.css"><input aria-label="Draft">',
+    }),
+    text(['The page is ready.']),
+  );
+  await composer().fill('create a page');
+  await page.keyboard.press('Enter');
+  const card = page.getByLabel(/Rhea needs a decision/);
+  await card.getByRole('button', { name: 'Answer' }).click();
+  await page
+    .getByRole('button', { name: /Allow once/ })
+    .first()
+    .click();
+  await expect(transcript().getByText('The page is ready.')).toBeVisible({ timeout: 30_000 });
+  const list = await rpc<{ items: { id: string }[] }>(app, 'artifacts.list', {
+    agentId,
+    type: 'page',
+  });
+  const entry = list.items[0];
+  if (!entry) throw new Error('Missing page artifact');
+  await transcript().getByRole('button', { name: 'Open', exact: true }).click();
+  await verifyConcurrentPages(page, agentId, entry.id, outputDir);
 });

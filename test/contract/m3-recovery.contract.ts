@@ -1,8 +1,10 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
+import { z } from 'zod';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
+import { AgentInputIdSchema } from '@koda/contracts/rpc/tools';
 import { resolveExpired } from './m3-expired-approval';
 import {
   defaultRoutes,
@@ -85,6 +87,44 @@ function filesUnder(dir: string): string[] {
   });
 }
 
+function toolResults(body: string | undefined) {
+  if (!body) throw new Error('expected a chat request');
+  const message = z.object({
+    role: z.string(),
+    tool_call_id: z.string().optional(),
+    content: z.unknown(),
+  });
+  const { messages } = z.object({ messages: z.array(message) }).parse(JSON.parse(body));
+  return messages.filter((m) => m.role === 'tool');
+}
+
+function checkFormJournal(dataDir: string, runId: string, first: string, requestId: string) {
+  const db = new Database(join(dataDir, 'koda.db'), { readonly: true, fileMustExist: true });
+  try {
+    const states = db
+      .prepare(
+        `select i.id, i.state, c.status, c.error_code from agent_inputs i
+         join tool_calls c on c.step_id = i.step_id join steps s on s.id = i.step_id
+        where i.run_id = ? order by s.ord`,
+      )
+      .all(runId);
+    expect(states).toEqual([
+      { id: first, state: 'cancelled', status: 'failed', error_code: 'run.interrupted' },
+      { id: requestId, state: 'answered', status: 'done', error_code: null },
+    ]);
+    const answered = db
+      .prepare(
+        `select json_extract(payload, '$.requestId') from session_events
+        where run_id = ? and type = 'input.answered'`,
+      )
+      .pluck()
+      .all(runId);
+    expect(answered).toEqual([requestId]);
+  } finally {
+    db.close();
+  }
+}
+
 describe.skipIf(!REAL_CORE_LEG)('crash scenarios on a real koda-core (L28 §5.5)', () => {
   const replies: FakeReply[] = [];
   const scripted: FakeRoute = (r) =>
@@ -113,9 +153,16 @@ describe.skipIf(!REAL_CORE_LEG)('crash scenarios on a real koda-core (L28 §5.5)
     return { core, conversationId: dm.id };
   }
 
-  async function restart(dead: RealCore, expired?: string) {
+  async function restart(
+    dead: RealCore,
+    trigger: 'fault' | 'test.crash' = 'fault',
+    expired?: string,
+  ) {
+    if (trigger === 'test.crash') {
+      expect((await dead.client.test.crash({ process: 'core' })).value).toEqual({ ok: true });
+    }
     const code = await dead.exited;
-    if (!expired) expect(code).toBe(137);
+    if (trigger === 'fault') expect(code).toBe(137);
     else if (process.platform === 'win32') {
       // Windows reports process termination with an exit code instead of a Unix signal.
       expect(code).toEqual(expect.any(Number));
@@ -177,8 +224,7 @@ describe.skipIf(!REAL_CORE_LEG)('crash scenarios on a real koda-core (L28 §5.5)
         .toBe('waiting_approval');
       const [approval] = (await core.client.approvals.list({ kind: 'tool' })).items;
       if (!approval?.expiresAt) throw new Error('expected a pending tool approval');
-      expect((await core.client.test.crash({ process: 'core' })).value).toEqual({ ok: true });
-      const second = await restart(core, approval.id);
+      const second = await restart(core, 'test.crash', approval.id);
       const files = () => filesUnder(dirs.home).filter((file) => file.endsWith('waiting.txt'));
       expect(files()).toEqual([]);
       const check = await resolveExpired(second.client, approval, action);
@@ -187,6 +233,67 @@ describe.skipIf(!REAL_CORE_LEG)('crash scenarios on a real koda-core (L28 §5.5)
       expect(files()).toHaveLength(action === 'retry' ? 1 : 0);
     },
   );
+
+  it('L06 §6.1: a crash in waiting_input invalidates the old form and delivers a fresh answer once after resume', async () => {
+    const { core, conversationId } = await firstCore('', 'ask');
+    await core.client.settings.set({ key: 'runs.autoResume', value: 'off' });
+    const from = provider.requests.length;
+    const chats = () =>
+      provider.requests
+        .slice(from)
+        .filter(
+          (r) =>
+            r.method === 'POST' &&
+            r.path.endsWith('/chat/completions') &&
+            r.body.includes('"tools"'),
+        );
+    const question = {
+      title: 'Which city?',
+      fields: [{ id: 'city', kind: 'text', label: 'City', required: true }],
+    };
+    replies.push(toolCall('ask_user', question, 'call_first'));
+    const runId = await send(core.client, conversationId, 'Ask me where to meet.');
+    const waitForForm = async (client: KodaClient, previous?: string) => {
+      await expect.poll(() => stateOf(client, runId), { timeout: 15_000 }).toBe('waiting_input');
+      const { items } = await client.messages.list({ conversationId });
+      const forms = items
+        .flatMap((item) => item.blocks)
+        .filter((b) => b.type === 'form')
+        .filter((b) => b.id !== previous);
+      expect(forms).toHaveLength(1);
+      return AgentInputIdSchema.parse(forms[0]?.id);
+    };
+    const first = await waitForForm(core.client);
+    const { client } = await restart(core, 'test.crash');
+    expect(await stateOf(client, runId)).toBe('interrupted');
+    expect(chats()).toHaveLength(1);
+
+    replies.push(toolCall('ask_user', question, 'call_fresh'));
+    await client.runs.resume({ runId });
+    const requestId = await waitForForm(client, first);
+    await expect(
+      client.toolInputs.answer({ requestId: first, values: { city: 'ObsoleteCity' } }),
+    ).rejects.toMatchObject({ code: 'tool.input_not_pending' });
+    expect(await stateOf(client, runId)).toBe('waiting_input');
+    await client.toolInputs.answer({ requestId, values: { city: 'FreshCity' } });
+    await expect(
+      client.toolInputs.answer({ requestId, values: { city: 'DuplicateCity' } }),
+    ).rejects.toMatchObject({ code: 'tool.input_already_answered' });
+    await expect.poll(() => stateOf(client, runId), { timeout: 15_000 }).toBe('completed');
+
+    const requests = chats().map((request) => request.body);
+    expect(requests).toHaveLength(3);
+    const wire = requests.join('');
+    expect(wire).not.toMatch(/ObsoleteCity|DuplicateCity/);
+    expect(wire.match(/FreshCity/g)).toHaveLength(1);
+    const interrupted = { tool_call_id: 'call_first', content: 'the tool failed without a result' };
+    expect(toolResults(requests[1])).toMatchObject([interrupted]);
+    expect(toolResults(requests[2])).toMatchObject([
+      interrupted,
+      { tool_call_id: 'call_fresh', content: expect.stringContaining('FreshCity') },
+    ]);
+    checkFormJournal(dirs.dataDir, runId, first, requestId);
+  });
 
   it('L28 AC 18, S2a: a kill during write_file fails the call run.interrupted, raises no approval, re-queues the run once', async () => {
     const { core, conversationId } = await firstCore('tool.afterStarted:exit', 'auto-edit');

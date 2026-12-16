@@ -237,6 +237,35 @@ describe('L03 AC 55: frame authorization', () => {
     );
   });
 
+  it.each(['darwin', 'win32'] as const)(
+    'L03 AC 55: %s PAC closes a still-mounted frame when renewal finishes after expiry',
+    async (platform) => {
+      const t = fixture(platform);
+      const host = 'api.vendor.test';
+      await t.access.start();
+      expect(t.proxy(host)).toBe('PROXY 127.0.0.1:9');
+      const widget = t.frame(2);
+      expect(t.navigation(widget.handle, t.url)).toBe(true);
+      expect(await t.request(widget.handle, t.url)).toBe(true);
+      widget.child.url = t.url;
+      expect((await t.access.serve(new Request(t.url))).status).toBe(200);
+      expect(t.proxy(host)).toBe('DIRECT');
+      expect(t.proxy(host + '.other')).toBe('PROXY 127.0.0.1:9');
+
+      // Keep the touch reply queued until the original ten-minute lease has elapsed.
+      const halfLease = 5 * 60_000;
+      t.clock.advance(halfLease);
+      expect(t.api.callCore).toHaveBeenCalledWith(
+        'frames.resolve',
+        expect.objectContaining({ action: 'touch' }),
+        expect.any(Number),
+      );
+      t.clock.advance(halfLease);
+      await vi.waitFor(() => expect(t.proxy(host)).toBe('PROXY 127.0.0.1:9'));
+      expect(await t.request(widget.handle, 'https://' + host + '/', 'xhr')).toBe(false);
+    },
+  );
+
   it('drops the lease when Chromium replaces the document after a blocked navigation', async () => {
     const t = fixture();
     await t.access.start();

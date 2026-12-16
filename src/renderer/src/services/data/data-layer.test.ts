@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KodaError } from '@koda/contracts/errors';
 import { createMockCore, fixtureId, type MockCore } from '../mock-core';
 import { rendererMeta, type ProcedurePath } from '../procedures';
-import { CONNECT_TIMEOUT_MS } from './data-layer';
-import { createHarness, delayReplies, wrapClient, type Harness } from './test-harness';
+import { CONNECT_TIMEOUT_MS, DataLayer } from './data-layer';
+import { createLoopbackTransport } from '../transport/loopback';
+import { queryKey } from './keys';
+import { createHarness, delayReplies, testId, wrapClient, type Harness } from './test-harness';
 
 const nova = fixtureId('agt', 'nova');
 
@@ -69,6 +71,45 @@ describe('reconnect and resync (L30 §5.5)', () => {
         : call,
     );
   }
+
+  it('L30 AC 12: a reply already queued for delivery cannot restore a grant from a dead client', async () => {
+    const core = createMockCore({ params: new URLSearchParams('live=off') });
+    const port = createLoopbackTransport();
+    let grants = 0;
+    // Hold the reply above the link, after the transport would have stopped racing a close.
+    const client = wrapClient(core.client, (path, call) =>
+      path !== 'artifacts.frameUrl'
+        ? call
+        : async () => {
+            const grant = ++grants;
+            if (grant === 1) await new Promise((resolve) => setTimeout(resolve, 1_000));
+            return { url: 'koda-artifact://' + String(grant).repeat(32) + '/file.html' };
+          },
+    );
+    const layer = new DataLayer({
+      transport: { ...port, client },
+      target: 'desktop',
+      newId: testId,
+    });
+    layer.start();
+    port.open(core.client, 1);
+    await vi.advanceTimersByTimeAsync(0);
+    const input = { id: fixtureId('art', 'example'), version: 1 };
+    const key = queryKey('artifacts.frameUrl', input);
+    const release = layer.cache.subscribe('artifacts.frameUrl', input, () => {});
+    await vi.advanceTimersByTimeAsync(1);
+    expect(grants).toBe(1);
+    port.close();
+    port.open(core.client, 2);
+    await vi.advanceTimersByTimeAsync(100);
+    expect(grants).toBe(2);
+    const fresh = layer.cache.peek(key)?.snapshot;
+    expect(fresh?.status).toBe('ready');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(layer.cache.peek(key)?.snapshot).toBe(fresh);
+    release();
+    layer.dispose();
+  });
 
   it('L30 AC 12: after a Core restart with the feed position held, only entries with matching items refetch', async () => {
     const h = createHarness();

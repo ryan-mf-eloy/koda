@@ -1,5 +1,5 @@
 import { FRAME_SNAPSHOT_LIFETIME_MS } from '@koda/contracts/security/frame-csp';
-import { toKodaError } from '@koda/contracts/errors';
+import { KodaError, toKodaError } from '@koda/contracts/errors';
 import { topicsOf, type ProcedurePath } from '../procedures';
 import type { Timers } from '../transport/types';
 import { isPage, snapshotOf, type CacheEntry, type Page, type PendingPatch } from './entry';
@@ -9,7 +9,7 @@ import { isEntityTopicOf, itemMatches, parseEntryTopics, type FeedItem } from '.
 /** What the cache needs from the data layer. */
 export interface CacheHost {
   /** Calls a query once the connection is ready; rejects with a `KodaError`. */
-  call(path: ProcedurePath, input: unknown): Promise<unknown>;
+  call(path: ProcedurePath, input: unknown, onDispatch?: () => void): Promise<unknown>;
   /** `false` when the connection is ready and `hello.capabilities` lacks the procedure. */
   isAvailable(path: ProcedurePath): boolean;
   timers: Timers;
@@ -54,12 +54,7 @@ export class QueryCache {
 
   peek(key: string): CacheEntry | undefined {
     const entry = this.entries.get(key);
-    // A mounted document keeps its state. An expired grant must never reach a new iframe.
-    if (
-      entry?.expiresAt !== undefined &&
-      !entry.subscribers &&
-      this.host.timers.now() >= entry.expiresAt
-    )
+    if (entry?.expiresAt !== undefined && this.host.timers.now() >= entry.expiresAt)
       return undefined;
     return entry;
   }
@@ -181,20 +176,14 @@ export class QueryCache {
     entry.inflight = true;
     if (entry.retryTimer !== undefined) this.host.timers.clearTimeout(entry.retryTimer);
     entry.retryTimer = undefined;
+    if (entry.path === 'artifacts.frameUrl') this.resetGrant(entry);
     this.notify(entry);
-    const requestedAt = this.host.timers.now();
     const pageCount = entry.pages.length;
-    const load =
-      pageCount > 1 && pageCount <= CACHE_LIMITS.maxPagesRefetched
-        ? this.loadPages(entry, pageCount)
-        : this.host.call(entry.path, entry.input);
-    return load.then(
+    return this.load(entry, seq, pageCount).then(
       (value) => {
         if (seq !== entry.requestSeq) return;
         entry.inflight = false;
         entry.attempt = 0;
-        if (entry.path === 'artifacts.frameUrl')
-          entry.expiresAt = requestedAt + FRAME_SNAPSHOT_LIFETIME_MS;
         if (Array.isArray(value) && value.every(isPage) && pageCount > 1) {
           this.writePages(entry, value as Page[]);
         } else {
@@ -226,6 +215,31 @@ export class QueryCache {
         this.notify(entry);
       },
     );
+  }
+
+  private load(entry: CacheEntry, seq: number, count: number): Promise<unknown> {
+    if (entry.path === 'artifacts.frameUrl') return this.loadFrame(entry, seq);
+    if (count > 1 && count <= CACHE_LIMITS.maxPagesRefetched) return this.loadPages(entry, count);
+    return this.host.call(entry.path, entry.input);
+  }
+
+  private async loadFrame(entry: CacheEntry, seq: number) {
+    // Time spent waiting for a usable port does not consume the new grant.
+    let expiresAt = 0;
+    const value = await this.host.call(entry.path, entry.input, () => {
+      if (seq !== entry.requestSeq) throw new KodaError('rpc.cancelled');
+      expiresAt = this.host.timers.now() + FRAME_SNAPSHOT_LIFETIME_MS;
+    });
+    if (this.host.timers.now() >= expiresAt) throw new KodaError('rpc.timeout');
+    if (seq === entry.requestSeq) entry.expiresAt = expiresAt;
+    return value;
+  }
+
+  private resetGrant(entry: CacheEntry): void {
+    entry.status = 'loading';
+    entry.data = undefined;
+    entry.error = undefined;
+    delete entry.expiresAt;
   }
 
   /** Every page up to `count`, in order; resolves the list. */
@@ -330,6 +344,21 @@ export class QueryCache {
     }
   }
 
+  /** An IPC port owns its grants even if the next hello has the same data and feed head. */
+  dropFrameGrants(): void {
+    for (const entry of this.entries.values()) {
+      if (entry.path !== 'artifacts.frameUrl') continue;
+      if (entry.subscribers === 0) {
+        this.remove(entry);
+        continue;
+      }
+      // Keep waiting subscribers attached. The new hello checks capabilities before loading.
+      this.cancel(entry);
+      this.resetGrant(entry);
+      this.notify(entry);
+    }
+  }
+
   /** Drops everything (a different data set, L30 §5.5 step 1). */
   clear(): void {
     for (const entry of [...this.entries.values()]) this.remove(entry);
@@ -420,10 +449,18 @@ export class QueryCache {
     }
   }
 
-  private remove(entry: CacheEntry): void {
+  private cancel(entry: CacheEntry): void {
     if (entry.retryTimer !== undefined) this.host.timers.clearTimeout(entry.retryTimer);
     if (entry.refetchTimer !== undefined) this.host.timers.clearTimeout(entry.refetchTimer);
+    entry.retryTimer = undefined;
+    entry.refetchTimer = undefined;
     entry.requestSeq += 1;
+    entry.inflight = false;
+    entry.attempt = 0;
+  }
+
+  private remove(entry: CacheEntry): void {
+    this.cancel(entry);
     this.entries.delete(entry.key);
   }
 

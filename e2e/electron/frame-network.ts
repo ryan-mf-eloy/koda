@@ -1,46 +1,67 @@
-import { startWitness } from './frame-witness';
+import { frameLab } from './frame-witness';
 import { createSocket } from 'node:dgram';
 import { once } from 'node:events';
 import { expect, type ElectronApplication, type Frame } from '@playwright/test';
 import { startTlsUpstream, TEST_TLS } from '../../test/fake-provider-http/tunnel';
 
 export async function startFrameNetwork() {
+  const lab = await frameLab();
   const socket = createSocket('udp4');
   let packets = 0;
   socket.on('message', () => packets++);
-  socket.bind(0, '127.0.0.1');
+  socket.bind(lab?.stun ?? 0, '127.0.0.1');
   await once(socket, 'listening');
-  const fake = await startTlsUpstream((_request, response) => {
-    response.writeHead(200, {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Private-Network': 'true',
-      'Content-Type': 'text/plain',
-    });
+  const headers = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Private-Network': 'true',
+    'Cache-Control': 'no-store',
+    'Content-Type': 'text/plain',
+  };
+  let redirects = 0;
+  const fake = await startTlsUpstream((request, response) => {
+    if (request.url === '/redirect') {
+      response.once('finish', () => redirects++);
+      response.writeHead(302, { ...headers, Location: 'https://blocked.frames.test/redirected' });
+      response.end();
+      return;
+    }
+    response.writeHead(200, headers);
     response.end('fixture ok');
-  }).catch((error: unknown) => {
+  }, lab?.approved).catch((error: unknown) => {
     socket.close();
     throw error;
   });
-  const witness = await startWitness().catch(async (error: unknown) => {
+  // Observe TCP accepts separately. A failed handshake would otherwise look like a blocked hop.
+  const blocked = await startTlsUpstream(undefined, lab?.denied).catch(async (error: unknown) => {
     socket.close();
     await fake.close();
     throw error;
   });
+  async function closeListeners() {
+    socket.close();
+    await Promise.all([fake.close(), blocked.close()]);
+  }
+  const witness = await lab?.start().catch(async (error: unknown) => {
+    await closeListeners();
+    throw error;
+  });
   const rules = [
     'MAP api.vendor.test:443 127.0.0.1:' + fake.port,
-    'MAP api.vendor.test:444 127.0.0.1:' + fake.port,
+    'MAP api.vendor.test:444 127.0.0.1:' + blocked.port,
     'MAP *.vendor.test ~NOTFOUND',
-    'MAP blocked.frames.test:443 127.0.0.1:' + fake.port,
+    'MAP blocked.frames.test:443 127.0.0.1:' + blocked.port,
   ];
   // The optional packet run belongs in an isolated network namespace with loopback only.
   if (!witness) rules.push('MAP * ~NOTFOUND');
   return {
     args: ['--host-resolver-rules=' + rules.join(',')],
     port: socket.address().port,
-    tls: fake.port,
+    tls: blocked.port,
     connections: () => fake.peers.length,
+    checkpoint: witness?.checkpoint,
     async pin(app: ElectronApplication) {
       if (witness) {
+        await witness.checkpoint('before');
         const probe = createSocket('udp4');
         try {
           probe.send('control', socket.address().port, '127.0.0.1');
@@ -62,8 +83,12 @@ export async function startFrameNetwork() {
     },
     async assertOnlyApproved(app: ElectronApplication) {
       await witness?.assertSilent(app);
+      await witness?.checkpoint('after');
       expect(packets).toBe(witness ? 1 : 0);
-      expect(fake.requests.map((r) => r.path)).toEqual(['/allowed']);
+      expect(fake.requests.map((r) => r.path)).toEqual(['/redirect', '/allowed']);
+      expect(redirects).toBe(1);
+      expect(blocked.peers).toHaveLength(0);
+      expect(blocked.requests).toHaveLength(0);
       expect(fake.cleartext).toHaveLength(0);
       if (witness)
         console.warn(
@@ -73,12 +98,17 @@ export async function startFrameNetwork() {
           packets - 1,
           'allowed HTTPS requests',
           fake.requests.length,
+          'redirects served',
+          redirects,
+          'blocked destination accepts',
+          blocked.peers.length,
+          'blocked destination requests',
+          blocked.requests.length,
         );
     },
     async close() {
       witness?.close();
-      socket.close();
-      await fake.close();
+      await closeListeners();
     },
   };
 }
@@ -148,6 +178,26 @@ export async function probeIsolation(frame: Frame, port: number) {
     noRtc: true,
     noHints: true,
   });
+}
+
+export async function probeRedirect(frame: Frame) {
+  const result = await frame.evaluate(async () => {
+    const ready = document.getElementById('ready');
+    const signal = AbortSignal.timeout(4000);
+    try {
+      const response = await fetch('https://api.vendor.test/redirect', {
+        signal,
+        redirect: 'follow',
+      });
+      return { outcome: 'response', status: response.status };
+    } catch (error) {
+      return {
+        outcome: signal.aborted ? 'timeout' : error instanceof TypeError ? 'blocked' : 'unexpected',
+        retained: ready?.textContent === 'Widget' && ready === document.getElementById('ready'),
+      };
+    }
+  });
+  expect(result).toEqual({ outcome: 'blocked', retained: true });
 }
 
 export async function fetchAllowed(frame: Frame, url: string) {

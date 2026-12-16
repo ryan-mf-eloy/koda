@@ -23,6 +23,7 @@ import type { RunCommandOptions } from './commands';
 import type { ConnectionView } from './connection';
 import type { DataLayer } from './data-layer';
 import type { Page, QuerySnapshot, QueryStatus } from './entry';
+import { frameView } from './frame-view';
 import { queryKey } from './keys';
 import { getDataLayer } from './runtime';
 import type { FrameHandler } from './streams';
@@ -72,11 +73,7 @@ function useLatest<T>(value: T): { readonly current: T } {
 }
 
 /** Reads the cache entry of `(path, input)`, subscribing while mounted (L30 §3, §5.6). */
-function useEntry(
-  path: QueryPath,
-  input: unknown,
-  enabled: boolean,
-): [QuerySnapshot, string, DataLayer] {
+function useEntry(path: QueryPath, input: unknown, enabled: boolean) {
   const layer = useDataLayer();
   const key = queryKey(path, input);
   const stableInput = useStableInput(input, key);
@@ -85,11 +82,19 @@ function useEntry(
       enabled ? layer.cache.subscribe(path, stableInput, onChange) : IDLE(),
     [layer, path, stableInput, enabled],
   );
-  const snapshot = useSyncExternalStore(
-    subscribe,
-    () => layer.cache.peek(key)?.snapshot ?? LOADING,
+  const frame = useMemo(
+    () =>
+      enabled && path === 'artifacts.frameUrl'
+        ? frameView(layer.cache, key, stableInput)
+        : undefined,
+    [enabled, path, layer, key, stableInput],
   );
-  return [snapshot, key, layer];
+  const snapshot = useSyncExternalStore(
+    frame?.subscribe ?? subscribe,
+    () => (frame ? frame.snapshot() : layer.cache.peek(key)?.snapshot) ?? LOADING,
+  );
+  const refetch = useCallback(() => layer.cache.refetch(key), [layer, key]);
+  return { snapshot, key, layer, refetch: frame?.refetch ?? refetch };
 }
 
 export interface UseQueryOptions<T, S> {
@@ -103,7 +108,7 @@ export function useQuery<P extends QueryPath, S = OutputOf<P>>(
   input: InputOf<P>,
   options: UseQueryOptions<OutputOf<P>, S> = {},
 ): QueryResult<S> {
-  const [snapshot, key, layer] = useEntry(path, input, options.enabled ?? true);
+  const { snapshot, refetch } = useEntry(path, input, options.enabled ?? true);
   const select = options.select;
   const data = useMemo(
     () =>
@@ -112,7 +117,6 @@ export function useQuery<P extends QueryPath, S = OutputOf<P>>(
     // eslint-disable-next-line react-hooks/exhaustive-deps -- select is a mapper, not state
     [snapshot.data],
   ) as S | undefined;
-  const refetch = useCallback(() => layer.cache.refetch(key), [layer, key]);
   return {
     status: snapshot.status,
     data,
@@ -138,12 +142,11 @@ export function usePagedQuery<P extends QueryPath>(
   path: P,
   input: InputOf<P>,
 ): PagedQueryResult<ItemOf<P>> {
-  const [snapshot, key, layer] = useEntry(path, input, true);
+  const { snapshot, key, layer, refetch } = useEntry(path, input, true);
   const items = useMemo(
     () => (snapshot.pages as Page<ItemOf<P>>[]).flatMap((page) => page.items),
     [snapshot.pages],
   );
-  const refetch = useCallback(() => layer.cache.refetch(key), [layer, key]);
   const fetchNext = useCallback(() => layer.cache.fetchNext(key), [layer, key]);
   return {
     status: snapshot.status,

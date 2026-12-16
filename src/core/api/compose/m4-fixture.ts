@@ -195,12 +195,12 @@ async function desktop(server: LoopbackServer, seed?: number, paired?: Device) {
     get client() {
       return current.client;
     },
-    frame(url: string) {
+    frame(url: string, asset?: string) {
       const { hostname: token, pathname } = new URL(url);
       return current.core.hostCall('artifacts.resolveFrame', {
         token,
-        entry: true,
-        path: decodeURIComponent(pathname.slice(1)),
+        entry: asset === undefined,
+        path: asset ?? decodeURIComponent(pathname.slice(1)),
         clientId: 'in-process',
       });
     },

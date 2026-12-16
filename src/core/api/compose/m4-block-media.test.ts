@@ -158,14 +158,27 @@ it('L14 §5.9: versioned frames survive unrelated writes and can be minted again
     return (await t.client.artifacts.track({ agentId: agent.id, path })).value;
   };
   const page = await track('one.html');
+  const css = 'theme.css';
+  const stylesheet = (color: string) => Buffer.from('p { color: ' + color + ' }');
+  writeFileSync(join(dir, css), stylesheet('red'));
   const mint = () => t.client.artifacts.frameUrl({ id: page.id, version: page.currentVersion });
   const { url } = await mint();
   const read = { mime: 'text/html', data: Buffer.from('<p>one.html</p>').toString('base64') };
   await track('two.html');
+  writeFileSync(join(dir, css), stylesheet('green'));
   expect(await t.frame(url)).toMatchObject(read);
+  expect(await t.frame(url, css)).toMatchObject({
+    mime: 'text/css',
+    data: stylesheet('red').toString('base64'),
+  });
   t.clock.advance(11 * 60_000);
   expect(await t.frame(url)).toBeNull();
+  expect(await t.frame(url, css)).toBeNull();
   const next = await mint();
   expect(next.url).not.toBe(url);
   expect(await t.frame(next.url)).toMatchObject(read);
+  expect(await t.frame(next.url, css)).toMatchObject({
+    mime: 'text/css',
+    data: stylesheet('green').toString('base64'),
+  });
 });

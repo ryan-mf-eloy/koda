@@ -64,7 +64,10 @@ function readBody(req: IncomingMessage): Promise<string> {
  * handed to an HTTPS server answering `{ "data": [] }`; anything else is recorded as cleartext and
  * closed.
  */
-export async function startTlsUpstream(serve?: RequestListener): Promise<TlsUpstream> {
+export async function startTlsUpstream(
+  serve?: RequestListener,
+  listenPort = 0,
+): Promise<TlsUpstream> {
   const requests: RecordedRequest[] = [];
   const cleartext: Buffer[] = [];
   const peers: number[] = [];
@@ -100,7 +103,13 @@ export async function startTlsUpstream(serve?: RequestListener): Promise<TlsUpst
       setTimeout(() => socket.destroy(), 50);
     });
   });
-  await new Promise<void>((resolve) => raw.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve, reject) => {
+    raw.once('error', reject);
+    raw.listen(listenPort, '127.0.0.1', () => {
+      raw.off('error', reject);
+      resolve();
+    });
+  });
   const { port } = raw.address() as AddressInfo;
   return {
     port,
