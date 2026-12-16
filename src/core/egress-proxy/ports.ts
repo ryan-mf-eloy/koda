@@ -20,8 +20,9 @@ export interface EgressListener {
 }
 
 export interface EgressProxy {
-  /** One listener per process group, scoped to the run's allowed hosts. */
+  /** One listener per process group, scoped to a run or a consented MCP server. */
   open(input: { runId: string; agentId: string; stepId?: string }): Promise<EgressListener>;
+  openMcp(input: { serverId: string; hosts: readonly string[] }): Promise<EgressListener>;
   /** P: the loopback port every listener shares (started on first use). */
   port(): Promise<number>;
   /** P: stops the server and refuses every listener. */
@@ -40,6 +41,7 @@ export type EgressBlockReason = 'not_allowed' | 'write_on_fetch_only' | 'killed'
  * answered `egress` approval, the kill switch. Synchronous: it reads G's in-memory state.
  */
 export interface EgressPolicy {
+  killEngaged?(): boolean;
   decide(input: {
     runId: string;
     agentId: string;

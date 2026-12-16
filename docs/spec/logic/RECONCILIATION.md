@@ -741,6 +741,12 @@ separately in the M3 exit gate.
 | R1312 | Profile cleanup      | Measure and wipe one canonical profile. Await client shutdown and reject redirected roots, including during interrupted wipe recovery. | L02 §5.11, L15 §2           |
 | R1313 | Detached connections | Rebuild the consent digest after removing authority, grants and private bindings. Require consent and account reconnection before use. | L02 §5.10, L15 §2, L16 §5.4 |
 
+### M5 local platform
+
+| #     | Topic        | Decision                                                                                                | Documents           |
+| ----- | ------------ | ------------------------------------------------------------------------------------------------------- | ------------------- |
+| R1420 | Peer egress  | Keep one sandbox proxy port with a separate host set and lifetime per MCP listener.                     | L09 §5.11, L15 §5.4 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

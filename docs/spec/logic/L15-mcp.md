@@ -511,6 +511,12 @@ root; reads allowed to its package dir and the toolchain paths, denied for the L
 pre-installed). Roots (§5.9) are advisory to the server and are not a control; only the sandbox
 limits what a server can read.
 
+Bind a separate listener credential to each sandboxed peer on the common
+sandbox proxy port (R1420). Match only its reviewed host names, ignoring
+DNS case. Reject all other destinations without a run approval. The shared
+dialer still rejects local and reserved addresses. Closing the peer retires
+its credential and active tunnels.
+
 Test host isolation against a real read-only bind and the underlying host filesystem.
 Bubblewrap may accept a write to a hidden path in its private, temporary mount.
 That path must leave no host file and a pinned script must remain read-only.

@@ -1,7 +1,7 @@
 import { createServer, type Server, type Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import type { Logger } from '../kernel';
-import { httpResponse, parseProxyHead } from './http-head';
+import { httpResponse, normaliseHost, parseProxyHead } from './http-head';
 import type {
   EgressApprovals,
   EgressDialer,
@@ -35,9 +35,7 @@ export interface EgressProxyDeps {
 
 interface ListenerState {
   token: string;
-  runId: string;
-  agentId: string;
-  stepId: string | null;
+  scope: { runId: string; agentId: string; stepId: string | null } | { hosts: ReadonlySet<string> };
   connected: boolean;
   blocked: string[];
   closed: boolean;
@@ -78,9 +76,15 @@ export function createEgressProxy(deps: EgressProxyDeps): EgressProxy {
 
   /** Decides a destination for a listener; records and escalates a refusal. */
   const admit = (state: ListenerState, host: string, targetPort: number): boolean => {
+    const { scope } = state;
+    if ('hosts' in scope) {
+      if (!deps.policy.killEngaged?.() && scope.hosts.has(host)) return true;
+      if (!state.blocked.includes(host)) state.blocked.push(host);
+      return false;
+    }
     const decision = deps.policy.decide({
-      runId: state.runId,
-      agentId: state.agentId,
+      runId: scope.runId,
+      agentId: scope.agentId,
       host,
       port: targetPort,
     });
@@ -89,15 +93,15 @@ export function createEgressProxy(deps: EgressProxyDeps): EgressProxy {
       state.blocked.push(host);
       deps.events.blocked({
         host,
-        runId: state.runId,
-        agentId: state.agentId,
+        runId: scope.runId,
+        agentId: scope.agentId,
         reason: decision.reason,
       });
       if (decision.reason !== 'killed') {
         deps.approvals.raise({
-          runId: state.runId,
-          agentId: state.agentId,
-          stepId: state.stepId,
+          runId: scope.runId,
+          agentId: scope.agentId,
+          stepId: scope.stepId,
           host,
           hostClass: decision.hostClass,
         });
@@ -183,37 +187,38 @@ export function createEgressProxy(deps: EgressProxyDeps): EgressProxy {
     if (!ok) client.end(httpResponse(502, 'upstream_unreachable'));
   }
 
+  async function listen(scope: ListenerState['scope']) {
+    const listenPort = await port();
+    const token = deps.token();
+    const state: ListenerState = {
+      token,
+      scope,
+      connected: false,
+      blocked: [],
+      closed: false,
+      sockets: new Set(),
+    };
+    listeners.set(token, state);
+    const listener: EgressListener = {
+      port: listenPort,
+      proxyUrl: `http://koda:${token}@127.0.0.1:${listenPort}`,
+      connected: () => state.connected,
+      blockedHosts: () => [...state.blocked],
+      close() {
+        state.closed = true;
+        listeners.delete(token);
+        for (const socket of state.sockets) socket.destroy();
+        state.sockets.clear();
+        return Promise.resolve();
+      },
+    };
+    return listener;
+  }
   return {
     port,
-    async open(input) {
-      const listenPort = await port();
-      const token = deps.token();
-      const state: ListenerState = {
-        token,
-        runId: input.runId,
-        agentId: input.agentId,
-        stepId: input.stepId ?? null,
-        connected: false,
-        blocked: [],
-        closed: false,
-        sockets: new Set(),
-      };
-      listeners.set(token, state);
-      const listener: EgressListener = {
-        port: listenPort,
-        proxyUrl: `http://koda:${token}@127.0.0.1:${listenPort}`,
-        connected: () => state.connected,
-        blockedHosts: () => [...state.blocked],
-        close() {
-          state.closed = true;
-          listeners.delete(token);
-          for (const socket of state.sockets) socket.destroy();
-          state.sockets.clear();
-          return Promise.resolve();
-        },
-      };
-      return listener;
-    },
+    open: ({ runId, agentId, stepId }) => listen({ runId, agentId, stepId: stepId ?? null }),
+    openMcp: ({ hosts }) =>
+      listen({ hosts: new Set(hosts.map(normaliseHost).filter((name) => name !== null)) }),
     async close() {
       for (const state of listeners.values()) {
         state.closed = true;

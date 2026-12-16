@@ -299,3 +299,31 @@ describe('upstream address check', () => {
     expect(isDeniedAddress('64:ff9b::5db8:d822', new Set(['93.184.216.34']))).toBe(true);
   });
 });
+
+it('L15 AC 31: sandboxed peers share the port but no run grants, approvals or host lists', async () => {
+  const policy = fakePolicy({ allowed: ['pypi.org'] });
+  let killed = false;
+  const egress = build({ ...policy, killEngaged: () => killed });
+  const hosts = ['Allowed.test'];
+  const opening = egress.openMcp({ serverId: 'mcp_a', hosts });
+  hosts.push('pypi.org');
+  const peer = await opening;
+  const other = await egress.openMcp({ serverId: 'mcp_b', hosts: [] });
+  expect(other.port).toBe(peer.port);
+  const request = (host: string, url: string) =>
+    exchange(peer.port, [connectRequest(host, tokenOf(url))], has('\r\n\r\n'));
+  for (const host of ['pypi.org', 'evil.allowed.test', 'allowed.test.example']) {
+    expect(String(await request(host, peer.proxyUrl))).toContain('403');
+  }
+  expect(String(await request('allowed.test', other.proxyUrl))).toContain('403');
+  expect(String(await request('allowed.test', peer.proxyUrl))).toContain(
+    '200 Connection Established',
+  );
+  expect(dialer.dialled).toEqual(['allowed.test:443']);
+  killed = true;
+  expect(String(await request('allowed.test', peer.proxyUrl))).toContain('403');
+  expect(approvals.raised).toEqual([]);
+  expect(events.blockedEvents).toEqual([]);
+  await peer.close();
+  expect(String(await request('allowed.test', peer.proxyUrl))).toContain('407');
+});

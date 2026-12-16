@@ -1331,6 +1331,10 @@ are refused (`guardrail.unsandboxed_ack_required`).
 
 ### 5.11 Egress
 
+The rules below govern run commands. A sandboxed MCP server uses a separate
+credential on the same proxy and only the hosts in its consented configuration
+(L15 §5.4, R1420).
+
 - Sandboxed processes reach the network only through a Core-run HTTP/SOCKS proxy that allows the
   union of the default list, the hosts of the session repo's remotes, user entries of
   `egress_hosts` (global, agent, repo), and the hosts of active, enabled, MAC-valid `host` allow
