@@ -655,6 +655,7 @@ interface ExecOpts {
   timeoutMs: number;
   signal: AbortSignal; // abort kills the process group
   stdin?: Uint8Array | 'pipe';
+  stdoutOnly?: boolean; // drain stderr separately for binary protocols such as git cat-file
   credentials?: CredentialChannel; // side channel for a credential helper (L20), never argv or env
   sandbox?: SandboxProfile | null; // L09 §5.10 profile for this call
 }
@@ -670,6 +671,10 @@ M3 (package T): `exec` and `spawn` resolve once the child is spawned, because L0
 the number of entries moved, which `delete_path` reports as `count`. The port name
 `listListeningPorts` was already taken by the loopback-port list U's `web-fetch` exception reads, so
 the per-socket form is `listeningSockets`.
+
+By default process output combines both pipes. For a binary reader, `stdoutOnly` preserves the
+raw bytes of stdout. The workspace drains stderr without logging or forwarding it. A backend
+with no separate stdout must terminate the process and fail with `tool.unavailable`.
 
 | Implementation   | Used when                       | Notes                                                                                                                                                                     |
 | ---------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

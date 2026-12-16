@@ -1,4 +1,4 @@
-import type { Clock } from '../../kernel';
+import { KodaError, type Clock } from '../../kernel';
 import type { ProcessHandle, SpawnOpts, StreamingSpawner } from '../ports';
 
 /**
@@ -31,6 +31,18 @@ export async function spawnLocal(
     stdin: opts.stdin === undefined ? 'null' : 'pipe',
     ...(opts.pty ? { pty: opts.pty } : {}),
   });
+  let output = proc.output;
+  if (opts.stdoutOnly) {
+    // The default merged iterator is lazy. Drain diagnostics independently so the child
+    // cannot block behind a full stderr pipe or inject bytes into a binary frame.
+    proc.stderr?.on('error', () => undefined).resume();
+    if (!proc.stdout) {
+      proc.kill('SIGKILL');
+      await proc.exited;
+      throw new KodaError('tool.unavailable', { detail: 'separate stdout required' });
+    }
+    output = proc.stdout;
+  }
   if (opts.stdin instanceof Uint8Array) {
     proc.write(opts.stdin);
     proc.endInput();
@@ -53,7 +65,7 @@ export async function spawnLocal(
   return {
     pid: proc.pid,
     pgid: proc.pgid,
-    output: proc.output,
+    output,
     write: (data) => proc.write(data),
     endInput: () => proc.endInput(),
     kill: (signal) => proc.kill(signal ?? 'SIGKILL'),
