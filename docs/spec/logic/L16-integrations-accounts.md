@@ -263,6 +263,10 @@ Host grants use the `ihg` id prefix. See R575–R576.
 
 ### 3.2 Commands
 
+Use a setup form for the same client with target kind `integration-connect`. The
+connect form names the integration, and a supplemental API credential names the
+selected account. Check the purpose and the owner before probing (R741).
+
 | Name                                   | Input                                                                                                                                                                                                                                                                                                                          | Output                                                                          | Principal                                                                                                                                                               | Errors                                                                             |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | `integrations.startConnect`            | `{ id, mode: {kind:'new'}\|{kind:'add'}\|{kind:'reconnect', accountId}, method, input? }` — `input` carries non-secret values (client id, base URL) and secret values (token, client secret, secret URL, connection string) only as a `secretFormId` from an L03 Secure Form, claimed for the account with `secrets.claimForm` | `{ flowId }`                                                                    | local-only                                                                                                                                                              | `integrations.method_unavailable`, `integrations.not_found`                        |
@@ -723,11 +727,19 @@ Per account, in order:
 "Delete all data" (L02, L26) calls `revokeAll()` first: the revocation step above for every
 account, best effort, failures returned to the wipe's result list (with the manual-revocation link
 for GitHub OAuth App tokens, PATs and keys Koda cannot revoke); rows and secrets are then deleted by
-the wipe itself.
+the wipe itself. For an OAuth account, visit each member of its token pair once, refresh
+token first. Leave local account, client, and grant rows in place. Exclude these grants from
+the standalone server pass. A failed revocation must be visible to the wipe. Switching a
+duplicate to another method detaches its old grant in the account transaction without
+vendor revocation. Keep shared registrations until the last reference disappears (R738).
 
 ### 5.8 Identity
 
 Fetch a forge avatar through the media allow-list after adoption. Remove query parameters and fragments and store at most 256 KiB as a raster image. A failed download leaves a usable account without a picture (R843).
+
+Both Dropbox OAuth client methods request `account_info.read` to verify the connected
+account before committing a grant. File read and write scopes do not imply access to
+that identity endpoint (R740).
 
 `native`: GitHub `GET /user` (+ `/user/emails` primary when `email` is null), GitLab `GET /user`.
 `tool`: the catalogue names an MCP tool (e.g. a "whoami" tool) and a field map; the call uses the new
@@ -737,6 +749,11 @@ and the host). Avatars are fetched once by the Core, size ≤ 256 KiB, stored as
 ### 5.9 Activity log
 
 A call records routing identifiers only. The cursor continues below the last timestamp and activity id even if newer activity arrives (R840).
+
+Use `integration.activity.*` with the tool identifier as `title` for tool
+events. Account events carry no title. A revocation attempt says nothing
+about completion. Translate status reasons, form purposes and the host risk
+message in the renderer (R743).
 
 Every tool call routed through an account writes one row at start (`pending`) and updates it at the
 end (`success`/`failure`). `action_key` is `integration.activity.tool_call` with params `{ title }`
@@ -765,6 +782,13 @@ reports it as an event, so an automation never retriggers itself through the ven
 | Identity probe timeout       | 15 s                                                             |
 
 ### 5.11 Host runs (remote-core mode, R29, R50, R62)
+
+A local desktop `integrations.get` can return `owedHostGrants` after an
+account is disconnected. Include only unresolved revocations for the requested
+integration that no longer appear under a live account. A row retains the account
+label and integration id along with the public host grant. Do not include a vault
+reference, token or revocation endpoint credential. The field is absent for paired
+readers. Successful confirmation removes that row from the next projection (R751).
 
 **Confirmation (R565).** Enabling host access without confirmation returns the
 `integrations.host_token_risk` message and a single-use challenge bound to the local

@@ -70,6 +70,32 @@ afterEach(() => {
 });
 
 describe('streams (L30 §5.7)', () => {
+  it.each(['mcp.authFlow', 'integrations.connectFlow', 'mcp.runtimeJob'] as const)(
+    'replays %s from the operation id after disconnect and when a viewer returns during grace',
+    async (path) => {
+      const { registry, opened, last } = setup();
+      const key = path === 'mcp.runtimeJob' ? { jobId: 'job_1' } : { flowId: 'flow_1' };
+      const off = registry.subscribe(path, key, () => {});
+      last().stream.push(items(1));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(registry.cursorOf(path, key)).toBe(1);
+      registry.dropAll();
+      registry.reopenAll();
+      expect(last().input).toMatchObject(key);
+      expect(last().input).not.toHaveProperty('after');
+      off();
+      last().stream.push(items(2));
+      await vi.advanceTimersByTimeAsync(10);
+      const resumed = vi.fn();
+      const close = registry.subscribe(path, key, resumed);
+      expect(opened).toHaveLength(3);
+      expect(last().input).not.toHaveProperty('after');
+      last().stream.push(items(3));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(resumed).toHaveBeenCalledExactlyOnceWith(items(3));
+      close();
+    },
+  );
   it('computes the input again on every open, so a reconnect sends the state of the moment (adv-m3 #20)', async () => {
     let visible = false;
     const { registry, opened } = setup((_path, input) => ({ ...input, visible }));

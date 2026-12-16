@@ -14,7 +14,7 @@ Register the supported loopback callbacks exactly. Confirm vendor support before
 
 ## Permissions to review
 
-- Read data (read). `files.metadata.read`, `files.content.read`
+- Read data (read). `account_info.read`, `files.metadata.read`, `files.content.read`
 - Make changes (write). `files.content.write`, `sharing.write`
 
 [manual] Confirm identity, granted permissions and actual tools on a controlled account. Check disconnect and rotation separately. No authenticated smoke is recorded here.

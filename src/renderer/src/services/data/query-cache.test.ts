@@ -167,3 +167,17 @@ describe('query cache (L30 §5.6)', () => {
     expect(entry.snapshot.data).toBeUndefined();
   });
 });
+
+it.each(['mcp.getServer', 'integrations.get'] as const)(
+  'keeps %s detail until a refetch after a summary command',
+  async (path) => {
+    const h = createHarness({ params: 'live=off' });
+    await vi.advanceTimersByTimeAsync(0);
+    const id = path === 'mcp.getServer' ? fixtureId('mcp', 'demo') : 'demo';
+    const entry = h.layer.cache.entry(path, { id });
+    const full = { id, name: 'first', detail: 'preserve' };
+    entry.data = full;
+    h.layer.cache.replaceEntity({ id, name: 'second' });
+    expect(entry.data).toEqual(full);
+  },
+);

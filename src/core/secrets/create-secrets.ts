@@ -212,6 +212,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     resolveForSpawn: store.resolveForSpawn,
     deleteOwned: store.deleteOwned,
     claimForm: forms.claim,
+    authorizeForm: forms.authorizeForm,
     peekForm: forms.peek,
     bindUnbound: forms.bindUnbound,
   };

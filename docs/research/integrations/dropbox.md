@@ -9,6 +9,10 @@ via POST `/2/auth/token/revoke` uses the access token and invalidates its associ
 and access tokens derived from it. This does not establish RFC 7009 behavior for an old refresh
 token. Keep host removal [manual](https://www.dropbox.com/account/connected_apps).
 
+**Identity.** Both client configurations include `account_info.read` for the
+[Dropbox SDK current-account request](https://github.com/dropbox/dropbox-sdk-js/blob/main/lib/routes.js).
+Read the account identifier before choosing between a new account and a reconnect.
+
 **L13 reads.** Request `files.metadata.read` and `files.content.read`. Use
 [recursive listing](https://developers.dropbox.com/dbx-file-access-guide) on
 `api.dropboxapi.com/2/files/list_folder` with `path`, `recursive` and `include_deleted`. Parse

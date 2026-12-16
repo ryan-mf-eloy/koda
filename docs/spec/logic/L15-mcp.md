@@ -188,6 +188,10 @@ schema_json, state TEXT, created_at, answered_at)` — `session_id` and `run_id`
 
 ## 3. Contract
 
+Bind setup forms to the requesting desktop and the MCP target. For an update, bind
+to the server id. For confidential client setup, use the active flow id. Check every
+environment, header, URL and positional reference before resolving values (R741).
+
 The 0.6.0 boundary uses the common L01 command envelope, paged queries and sequenced stream
 frames. Each new or replaced private argument, environment entry or header takes a Secure Form
 handle, as does a private URL. An omitted handle on an existing private slot keeps it bound to
@@ -687,8 +691,9 @@ simulated peers and sentinel environment values in the fixture tree (R588).
   when advertised; RFC 7592 `DELETE registration_client_uri` when the last grant of a DCR client
   goes away. Retire the local registration before waiting for remote deletion so a new
   sign-in cannot reuse a retiring client (R645). Failures are logged, never block removal. The port `McpPort.revokeAll()` revokes every
-  grant this way (5 s per grant, failures returned as a list); L02/L26 call it first during "Delete
-  all data".
+  standalone server grant this way (5 s per grant, failures returned as a list). L16 owns
+  account grants during wipe. A remote-only BYO client binds the exact catalogue MCP URI,
+  including its path, under the same matching rules as discovery (R738).
 
 ### 5.9 Exposure to sessions
 
@@ -761,6 +766,10 @@ missing required fields before releasing the wait. Expiry, shutdown, disconnecti
 revocation consume the wait once. An orphaned pending record expires at startup.
 A date field with `dateTime: true` collects a local date and time, converted to an ISO
 timestamp with an explicit offset at submission. A plain date remains a calendar day.
+
+The owner UI resolves `mcp.elicitation.*` and MCP app fallback and link
+confirmation keys in the active locale. Peer-supplied questions remain
+untrusted text, never translation keys (R743).
 
 - `form` mode → a `form` block in the session (`MessageBlock` type `form`), mapping JSON Schema
   primitives: `string` → `text` (`textarea` if `maxLength > 200`), `string` + `enum`/`oneOf` →

@@ -69,17 +69,18 @@ export function createSecretsApi(m: {
       return m.reveal.copy(input.id, principal);
     },
 
-    async createForm(input, principal) {
+    authorizeForm: m.forms.authorizeForm,
+    async createForm(input, principal, clientId) {
       await ready();
-      return m.forms.create(input, principal);
+      return m.forms.create(input, principal, clientId);
     },
-    async submitForm(input, principal) {
+    async submitForm(input, principal, clientId) {
       await ready();
-      return m.forms.submit(input, principal);
+      return m.forms.submit(input, principal, clientId);
     },
-    async cancelForm(input, principal) {
+    async cancelForm(input, principal, clientId) {
       await ready();
-      return m.forms.cancel(input, principal);
+      return m.forms.cancel(input, principal, clientId);
     },
 
     async trustFolder(input, principal) {

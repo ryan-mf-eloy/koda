@@ -4,7 +4,7 @@ import type { ChangeFeed, Db, EventStore, WriteTx } from '../../db';
 import type { Clock, IdGenerator, Logger } from '../../kernel';
 import type { OAuthListener, OAuthTransport } from '../../provider-net';
 import type { Secrets } from '../../secrets';
-import type { McpAuthTarget, McpAuthorization } from '../ports';
+import type { AuthOwner, McpAuthTarget, McpAuthorization } from '../ports';
 
 export interface McpAuthorizationDeps {
   db: Db;
@@ -40,6 +40,8 @@ export type OAuthMethod = Extract<
 >;
 export type DeviceMethod = Extract<IntegrationAuthMethod, { type: 'device' }>;
 export interface OAuthManager extends McpAuthorization {
+  revokeOnly(owner: AuthOwner, signal: AbortSignal): Promise<boolean>;
+  detach(tx: WriteTx, accountId: string): void;
   stageDevice(
     target: McpAuthTarget,
     method: DeviceMethod,

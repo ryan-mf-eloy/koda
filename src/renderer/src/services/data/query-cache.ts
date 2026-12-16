@@ -35,6 +35,8 @@ export class QueryCache {
     'knowledge.get',
     'artifacts.get',
     'skills.get',
+    'mcp.getServer',
+    'integrations.get',
   ]);
   private readonly progress = new Set([
     'context.usage',

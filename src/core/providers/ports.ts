@@ -155,6 +155,11 @@ export interface PriceLookup {
 
 /** The `SecretStore` members this module calls; never `resolve` (that is provider-net's). */
 export interface ProviderSecrets {
+  authorizeForm(
+    formId: string,
+    clientId: string,
+    target: { kind: 'provider-credential'; id?: string; probe?: boolean },
+  ): string | undefined;
   /** Claims the form's refs for the credential and binds them to `allowedOrigins` (L03 §5.4). */
   claimForm(
     tx: WriteTx,

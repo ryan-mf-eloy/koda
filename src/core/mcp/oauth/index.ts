@@ -183,6 +183,8 @@ export function createMcpAuthorization(deps: McpAuthorizationDeps): OAuthManager
         await registry.cleanup(current.client_id, new AbortController().signal);
       return result;
     },
+    revokeOnly: access.revokeOnly,
+    detach: access.detach,
     async revoke(owner) {
       await revoke(owner);
     },

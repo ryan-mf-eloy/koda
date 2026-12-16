@@ -45,3 +45,21 @@ it('localizes import review, compaction and memory actions in both languages', (
     expect(i18n.t('agent.feed.tool', { lng, tool: 'create_skill' })).toContain('create_skill');
   }
 });
+
+it('localizes connection events, MCP actions and the host warning', () => {
+  initI18n({}, 'pt-BR');
+  for (const lng of ['en', 'pt-BR']) {
+    expect(i18n.t('integrations.host_token_risk', { lng })).toContain('GitHub');
+    expect(i18n.t('integration.activity.job_rerun', { lng, title: 'ci-tool' })).toContain(
+      'ci-tool',
+    );
+    for (const key of [
+      'mcp.elicitation.open',
+      'mcp.app_unavailable',
+      'integrations.refresh_failed',
+      'integrations.connect',
+    ]) {
+      expect(i18n.t(key, { lng })).not.toBe(key);
+    }
+  }
+});

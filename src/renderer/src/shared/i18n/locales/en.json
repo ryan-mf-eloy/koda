@@ -553,17 +553,52 @@
     },
     "oauth": {
       "private_issuer_risk": "This server wants to sign you in through a private address or a nonstandard port. Continue only if you trust the site."
-    }
+    },
+    "elicitation": {
+      "title": "A server needs your input",
+      "submit": "Send response",
+      "open": "Open link",
+      "decline": "Decline"
+    },
+    "app_unavailable": "This interactive app is unavailable.",
+    "app_confirm_link": "Open this app’s link in your browser?",
+    "import_parse_failed": "Koda could not read this server configuration. Check the source file.",
+    "tool_limit": "Only the first 200 tools in alphabetical order are available.",
+    "review_tools": "Review tool changes for {{name}}"
   },
   "integrations": {
     "account_exists": "This account was already connected. Its authorization has been updated.",
     "unverified_notice": "This connection method has not been verified. Check the provider’s instructions before continuing.",
     "postgres_tls_risk": "This setting can expose database credentials and queries. Use it only on a trusted network.",
-    "host_token_risk": "The host will receive a separate authorization or a copy of this account’s credential. Review host access before continuing.",
+    "host_token_risk": "The host may receive a copy of this credential. A compromised host could keep using it until you rotate or revoke it. Koda can’t revoke a GitHub OAuth App token. Revoke it in GitHub settings.",
     "registration_missing": "This sign-in method needs an app registration.",
     "cli_missing": "Install the required command-line tool to use this method.",
     "delivery_pending": "This connection is coming soon.",
     "vendor_auth_changed": "The provider has changed its sign-in requirements. Check the updated guide.",
-    "field": "{{name}}"
+    "field": "{{name}}",
+    "token_expiring": "This credential expires soon. Reconnect the account to keep using it.",
+    "sso_required": "Your organization requires single sign-on.",
+    "unreachable": "The provider could not be reached.",
+    "cli_logged_out": "Sign in again with the command-line tool.",
+    "secrets_unreadable": "Koda could not read this account’s credentials.",
+    "missing_scope": "The account is missing a required permission.",
+    "token_rejected": "The provider rejected this credential.",
+    "suspended": "The provider suspended this account.",
+    "refresh_failed": "Koda could not renew access to this account.",
+    "apiCredential": "Save an API credential",
+    "client": "Use your own OAuth app",
+    "connect": "Connect an account"
+  },
+  "integration": {
+    "activity": {
+      "connected": "Account connected",
+      "refresh_failed": "Account refresh failed",
+      "revoked": "Revocation attempted",
+      "tool_call": "Called {{title}}",
+      "pr_opened": "Opened a change request with {{title}}",
+      "pushed": "Pushed a branch with {{title}}",
+      "review_submitted": "Submitted a review with {{title}}",
+      "job_rerun": "Reran a job with {{title}}"
+    }
   }
 }
