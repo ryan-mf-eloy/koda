@@ -86,6 +86,28 @@ describe('M3 entities (m3-work-breakdown §2.1)', () => {
     expect(schema.safeParse({ ...payload, messageId: SES }).success).toBe(false);
   });
 
+  it('L06 §3.4 preserves a queued slash target without copying arguments or accepting an invalid version', () => {
+    const schema = SESSION_EVENT_PAYLOADS['run.queued'];
+    const queued = { runId: 'run_01JM0CK0000000000000000004', trigger: 'user', queueOrd: 1 };
+    expect(schema.parse(queued)).toEqual(queued);
+    const skill = { kind: 'skill', id: 'skl_builtin_koda-guide', version: 1 };
+    for (const directive of [skill, { kind: 'remember' }]) {
+      expect(schema.parse({ ...queued, directive: { ...directive, args: 'private' } })).toEqual({
+        ...queued,
+        directive,
+      });
+    }
+    for (const directive of [
+      { ...skill, version: 0 },
+      { ...skill, version: 1.5 },
+      { ...skill, id: SES },
+      { kind: 'skill' },
+      { kind: 'tool' },
+    ]) {
+      expect(schema.safeParse({ ...queued, directive }).success).toBe(false);
+    }
+  });
+
   it('gives every session event type a payload schema and streams the eight item kinds', () => {
     expect(SESSION_EVENT_TYPES.length).toBe(Object.keys(SESSION_EVENT_PAYLOADS).length);
     const kinds = SessionStreamItemSchema.options.map((o) => o.shape.kind.value);
