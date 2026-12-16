@@ -11,7 +11,7 @@ import { fakeApprovals, fakeBlobs, fakeCovered, fakeGuardrails, fakeTaint } from
 import { fakeSessionLog, seedRun, type TestDb } from './run';
 import { fakeScopes, scriptedSpawner, type ScriptedChild } from './spawner';
 import type { Decision, DecisionInput } from '../../guardrails';
-import type { ToolCallRequest } from '../ports';
+import type { ToolArgsSealer, ToolCallRequest } from '../ports';
 
 /**
  * Test-only (imported by `*.test.ts` alone): the registry and the pipeline wired to the fakes of
@@ -23,6 +23,8 @@ export interface HarnessOptions {
   decide?: (input: DecisionInput) => Partial<Decision>;
   faults?: readonly FaultPoint[];
   script?: (child: ScriptedChild) => void;
+  /** M's sealing of replayable args; absent: kept in memory (no vault). */
+  sealer?: ToolArgsSealer;
 }
 
 export function toolHarness(t: TestDb, options: HarnessOptions = {}) {
@@ -68,6 +70,7 @@ export function toolHarness(t: TestDb, options: HarnessOptions = {}) {
     scopes: scopes.scopes,
     results,
     redactor,
+    sealer: options.sealer,
   });
   let n = 0;
   const call = (toolName: string, args: unknown): ToolCallRequest => ({

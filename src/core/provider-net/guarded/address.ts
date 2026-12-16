@@ -13,6 +13,7 @@ import type { ConsumerPolicy, GuardedConsumer } from './consumers';
 
 /** One TCP listener: its bound address (as `/proc/net/tcp{,6}` shows it) and port. */
 export interface Listener {
+  inode: string;
   address: string;
   port: number;
 }
@@ -150,11 +151,13 @@ async function loopbackTarget(
   if (owned.length === 0) return undefined;
   const everyone = (await deps.sessionPorts.all()).filter((l) => l.port === port);
   for (const address of candidates) {
-    const mine = owned.filter((l) => accepts(l.address, address)).length;
-    if (mine === 0) continue;
-    // Another process listening where this connection could land: not the session's server.
-    const all = everyone.filter((l) => accepts(l.address, address)).length;
-    if (all > mine) return undefined;
+    const inodes = (listeners: readonly Listener[]) =>
+      new Set(listeners.filter((l) => accepts(l.address, address)).map((l) => l.inode));
+    const mine = inodes(owned);
+    if (mine.size === 0) continue;
+    // Sharing descriptors across processes must not hide a foreign SO_REUSEPORT listener.
+    const all = inodes(everyone);
+    if (all.size !== mine.size || [...all].some((id) => !mine.has(id))) return undefined;
     return { host, port, address, loopback: true };
   }
   return undefined;

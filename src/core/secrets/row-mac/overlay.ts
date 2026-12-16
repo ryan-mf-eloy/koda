@@ -100,6 +100,7 @@ export function applyOverlay(
     if (o.tbl !== table || o.row_key !== key) continue;
     if (o.col === REVOKED_COLUMN) return null;
     if (!entry.columns.includes(o.col)) continue;
+    if (entry.acceptsOverlay && !entry.acceptsOverlay(result, o.col, o.value)) continue;
     result = { ...result, [o.col]: narrowerOf(entry, key, o.col, result[o.col] ?? null, o.value) };
   }
   return result;

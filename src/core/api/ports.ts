@@ -48,6 +48,8 @@ export interface OsUserInfo {
 
 /** The OS account the Core runs as (L26 §5.3 profile, home-relative setting defaults). */
 export interface OsUser {
+  /** Trusted synchronous root for path policy before the profile has loaded. */
+  readonly homeDir?: string;
   info(): Promise<OsUserInfo>;
 }
 

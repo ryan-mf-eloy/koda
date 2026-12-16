@@ -157,6 +157,7 @@ const parseJson = (text: string): unknown => {
 export function assemblerPortsOf(
   k: Kernel,
   deps: {
+    outputDir(agentId: string): string;
     secrets: Secrets;
     storage: Storage;
     providers: Late<Providers>;
@@ -177,7 +178,7 @@ export function assemblerPortsOf(
        from runs r join conversations c on c.id = r.conversation_id where r.id = ?`,
   );
   const agentRow = db.conn.prepare(
-    `select a.name, a.role, a.max_output_tokens, a.output_dir, a.memory_enabled,
+    `select a.name, a.role, a.max_output_tokens, a.memory_enabled,
        a.compact_policy, a.instructions_version, v.text as instructions
        from agents a left join agent_instruction_versions v
          on v.agent_id = a.id and v.version = a.instructions_version
@@ -262,7 +263,6 @@ export function assemblerPortsOf(
               name: string;
               role: string;
               max_output_tokens: number | null;
-              output_dir: string;
               memory_enabled: number;
               compact_policy: string;
               instructions_version: number;
@@ -280,7 +280,7 @@ export function assemblerPortsOf(
           instructionsVersion: row.instructions_version,
           locale: typeof locale === 'string' ? locale : 'en',
           maxOutputTokens: row.max_output_tokens,
-          outputDir: row.output_dir,
+          outputDir: deps.outputDir(agentId),
           memoryEnabled: row.memory_enabled === 1,
           compactPolicy: row.compact_policy === 'off' ? 'off' : 'auto',
           userName: typeof userName === 'string' ? userName : '',
@@ -289,12 +289,11 @@ export function assemblerPortsOf(
     },
     environment: {
       forRun(run) {
-        const agent = agentRow.get(run.agentId) as { output_dir: string } | undefined;
         return {
           os: deps.machine.os,
           shell: deps.machine.os === 'win32' ? 'powershell' : 'bash',
           hostAlias: deps.machine.hostAlias,
-          workingDirectory: agent?.output_dir ?? null,
+          workingDirectory: deps.outputDir(run.agentId),
           branch: null,
           projectInstructions: null,
         };

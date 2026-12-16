@@ -1,6 +1,7 @@
 import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
 import type { SessionEventType } from '@koda/contracts/entities/session-events';
 import type { ToolCallState, ToolClass, ToolDefinitionView } from '@koda/contracts/entities/tool';
+import type { Buffer } from 'node:buffer';
 import type { WriteTx } from '../db';
 import type { Approvals, Decision, DecisionInput, RaiseApprovalInput } from '../guardrails';
 import type { RuleFields } from '@koda/contracts/entities/guardrails';
@@ -50,6 +51,27 @@ export interface ToolRegistry {
 /** T: the pipeline of L08 §5.3 (validate, classify, decide, persist, execute, truncate, envelope). */
 export interface ToolPipeline {
   run(call: ToolCallRequest, signal: AbortSignal): Promise<ToolCallOutcome>;
+}
+
+/**
+ * The exact arguments of a recorded call, for replay (`run_again`, Retry, a resumed approval;
+ * L08 §5.6 "Replay", adv-m3 round 2 tools N7): `args_json` is redacted (and `{truncated:true}`
+ * above 64 KB), so the pipeline keeps the exact validated args sealed under the vault, bound to
+ * the step. `unavailable`: the vault is locked (`vault.locked`) or the sealed args are gone
+ * (`vault.unreadable`); the call is never replayed with other arguments.
+ */
+export type ReplayArgs =
+  | { kind: 'ok'; args: Record<string, unknown> }
+  | { kind: 'unavailable'; code: 'vault.locked' | 'vault.unreadable' };
+
+/** M: sealing of a call's exact args (L03 §5.1 "Bound values"); faked in tests. */
+export interface ToolArgsSealer {
+  /** `null` when nothing can be sealed now (no vault, or locked). */
+  seal(stepId: string, exactJson: string): { keyId: string; sealed: Buffer } | null;
+  open(
+    stepId: string,
+    sealed: { keyId: string; sealed: Buffer },
+  ): { kind: 'ok'; json: string } | { kind: 'locked' } | { kind: 'gone' };
 }
 
 /** U: pending `ask_user` / `request_decision` requests (L08 §2.5). */
@@ -128,6 +150,8 @@ export interface ToolApprovals extends Approvals {
 
 /** M: the covered-write protocol for `tool_definitions` (L03 §5.14). */
 export interface ToolCoveredWrites {
+  /** Signal the absence of a definition whose signed version still exists. */
+  checkMissing?(): void;
   vaultUnlocked(): boolean;
   prepare(change: {
     table: 'tool_definitions';

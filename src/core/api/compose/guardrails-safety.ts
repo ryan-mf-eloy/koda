@@ -19,7 +19,7 @@ import {
   type KillSwitchService,
   type LimitsService,
 } from '../../guardrails';
-import type { Spend } from '../../usage';
+import { resolveZone, type Spend } from '../../usage';
 import type { SafetyFacade } from '../routes/approvals';
 import type { ApprovalBlocks } from './approval-blocks';
 import { approvalLogOf, approvalRulesOf, approvalRunsOf, safetyCovered } from './safety-adapters';
@@ -93,12 +93,11 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     cost: deps.cost,
     spend: deps.spend,
     verified: (id) => deps.signing.effective('budgets', id),
+    missing: () => deps.signing.missing('budgets'),
     zone: {
       zone: () => {
         const value = k.settings.get('timezone');
-        return typeof value === 'string' && value !== 'auto'
-          ? value
-          : Intl.DateTimeFormat().resolvedOptions().timeZone;
+        return resolveZone(typeof value === 'string' ? value : 'auto', k.clock.zone());
       },
     },
   });

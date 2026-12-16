@@ -129,7 +129,7 @@ export function fakeGitConfig(
 /** The OS account `ada` (full name unknown) with home `/home/ada`, or the given values. */
 export function fakeOsUser(info: Partial<OsUserInfo> = {}): OsUser {
   const value: OsUserInfo = { username: 'ada', fullName: null, homeDir: '/home/ada', ...info };
-  return { info: () => Promise.resolve(value) };
+  return { homeDir: value.homeDir, info: () => Promise.resolve(value) };
 }
 
 /**

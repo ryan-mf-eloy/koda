@@ -303,7 +303,9 @@ re-resolution must run in the connection's transaction).
 | `updated_at`              | INTEGER | no   | ms                                                                       |
 
 The migration inserts the row with every model id null; `chat` and `coding` are filled when a
-connection is first connected (§5.8).
+connection is first connected (§5.8). If this singleton is deleted outside the Core, reads use
+the initial values with no crossing consent. L03 §5.14 reports the deletion and signs a fresh
+singleton at those defaults. No model selection or consent is inferred from other rows.
 
 ## 3. Contract
 
@@ -371,8 +373,10 @@ never synced starts its first sync (§5.4 "on connect").
 `allowCrossing` on `setFallback` (and the agent's equivalent, L10) is the consent of §5.9; it is
 `local-only` because it lets a run be billed or sent to another provider. The consent names the
 fallback's provider: a `setFallback` without `allowCrossing` keeps it only when the new fallback
-model is on the same connection as the stored one, and clears it otherwise (another connection, or
-no fallback model). For the same reason a
+model is on the same connection as the verified one, and clears it otherwise. The signature
+binds the consent to the fallback model. A same-provider edit transfers only a verified consent.
+A local selection before vault setup can authorize that exact choice for this process only. No
+consent is inferred from unsigned bytes on disk. For the same reason a
 `fast` or `title` default is set only at `local-desktop` (§5.8), and a device's change of the `chat`
 or `coding` default, or of an agent's model or credential (L10 §3.2), that would be a crossing hop
 waits for a `remote_call` approval. With no current model (an agent without one, an unset `chat` or
@@ -478,6 +482,9 @@ appears only when the runtime's feature flag is on (L05 §5.10).
 - Removing a credential that agents pin (`agents.credential_id`) fails `provider.in_use` listing
   them; with `force: true` the pins are cleared in the same transaction (those agents then follow
   the rule above) and the result lists them in `unpinnedAgents`. A pin never dangles.
+- A credential removal, including the cascade when removing its connection, records the deleted
+  consent key in the same transaction (L03 §5.14 item 1). The Core signs the removal immediately
+  after commit when unlocked, or during the next unlock.
 - Agents use the connection's default unless the agent pins a credential (`agents.credential_id`,
   L10 §2). Each ledger row records the credential, so Reports split plan versus API spend per
   connection (L21).

@@ -125,6 +125,12 @@ export interface CoveredRows {
   apply(tx: WriteTx, ticket: unknown): void;
   /** A revocation recorded in the overlay while locked (M `revokeCovered`, §5.14 item 1). */
   revoke(tx: WriteTx, table: string, key: string, by: Principal): void;
+  /**
+   * Rows verified or signed earlier and deleted since (adv-m3 round 2 tools N9), at their last
+   * verified covered values plus the key: a deleted `ask` rule or budget keeps applying until the
+   * load restores it. Absent in unit tests.
+   */
+  missing?(table: string): Record<string, string | number | null>[];
 }
 
 export interface CoveredRowChange {

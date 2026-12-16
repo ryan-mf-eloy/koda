@@ -302,6 +302,15 @@ export interface AgentFs {
  * above `ask` (L09 §5.19).
  */
 export interface AgentCoveredWrites {
+  storage(agentId: string): {
+    outputDir: string;
+    restrictToOutputDir: boolean;
+    extraDirs: { path: string; access: 'read' | 'write' }[];
+  };
+  defaultDir(agentId: string): string;
+  inserted(tx: WriteTx, agentId: string): void;
+  signNew(tx: WriteTx, agentId: string, ticket: unknown): void;
+  assertVerified(agentId: string): void;
   /** The `COVERED_ROWS` columns of `agents`. */
   readonly columns: readonly string[];
   unlocked(): boolean;
@@ -318,4 +327,6 @@ export interface AgentCoveredWrites {
     values: Readonly<Record<string, unknown>>,
     by: Principal,
   ): void;
+  /** Retires the agent and covered FK children in the owner's final delete transaction. */
+  remove<T>(agentId: string, by: Principal, commit: (tx: WriteTx) => T): Promise<T>;
 }

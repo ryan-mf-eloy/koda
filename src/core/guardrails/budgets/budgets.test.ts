@@ -4,6 +4,8 @@ import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { isKodaError } from '../../kernel';
 import { AGENT, fakeVault, seedBase, seedRun, tid } from '../approvals/testing';
 import { fakeCovered } from '../kill-switch/testing';
+import { createNarrowings } from '../kill-switch/covered';
+import { createBudgetStore } from './store';
 import { CLAMP_FLOOR_TOKENS } from './evaluate';
 import { localDay } from './periods';
 import { createBudgets, type BudgetsService } from './service';
@@ -119,6 +121,55 @@ describe('seeded rows and the view', () => {
     );
     expect(equivalent.value.spentMicroUsd).toBe(3 * USD);
   });
+});
+
+describe('verified budget reads', () => {
+  it('compares a replacement row with a verified missing budget before evaluating a call', () => {
+    t.db.conn
+      .prepare("update budgets set id = 'bud_00000000000000000000000009' where id = ?")
+      .run(RUN_BUDGET);
+    const store = createBudgetStore(t.db, createNarrowings(t.db), undefined, () => [
+      {
+        id: RUN_BUDGET,
+        scope: 'run',
+        agent_id: null,
+        limit_micro_usd: 1_000_000,
+        limit_tokens: 2_000_000,
+        basis: 'equivalent',
+        warn_ratio: 0.8,
+        enabled: 1,
+      },
+    ]);
+    expect(store.effective('run', AGENT)).toMatchObject({
+      id: RUN_BUDGET,
+      limitMicroUsd: 1_000_000,
+    });
+  });
+
+  it.each([null, undefined, {}, { enabled: 2 }, { warn_ratio: 1 }, { limit_tokens: 1 }])(
+    'falls back to the stricter limits when verification returns %j',
+    (invalid) => {
+      t.db.conn
+        .prepare(
+          "update budgets set limit_micro_usd = 900000000, limit_tokens = 200000, basis = 'billable', warn_ratio = 0.9, enabled = 0 where id = ?",
+        )
+        .run(RUN_BUDGET);
+      const store = createBudgetStore(t.db, createNarrowings(t.db), (id) => {
+        if (!invalid || !Object.keys(invalid).length) return invalid;
+        return {
+          ...(t.db.conn.prepare('select * from budgets where id = ?').get(id) as object),
+          ...invalid,
+        };
+      });
+      expect(store.effective('run', AGENT)).toMatchObject({
+        limitMicroUsd: 5 * USD,
+        limitTokens: 200_000,
+        basis: 'equivalent',
+        enabled: true,
+        warnRatio: 0.8,
+      });
+    },
+  );
 });
 
 describe('pre-call evaluation', () => {

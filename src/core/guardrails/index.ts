@@ -5,7 +5,7 @@
 export type * from './ports';
 export { createGuardrailsPolicy, type GuardrailsPolicy, type GuardrailsPolicyDeps } from './module';
 export type { GuardrailsService } from './service/guardrails';
-export type { MachineFacts } from './service/policy-context';
+export { scopeOf, type MachineFacts } from './service/policy-context';
 export type { RuleStore } from './rules/store';
 export type { RuleSource } from './rules/view';
 export type { TaintStore } from './taint/store';

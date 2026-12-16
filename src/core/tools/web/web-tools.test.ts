@@ -145,12 +145,14 @@ describe('L08 AC 26: web_fetch of http://localhost:<port>', () => {
       resolver: () => Promise.reject(new Error('no DNS in this test')),
       sessionPorts: {
         forSession: (id) =>
-          Promise.resolve((held[id] ?? []).map((p) => ({ address: '127.0.0.1', port: p }))),
+          Promise.resolve(
+            (held[id] ?? []).map((p) => ({ inode: String(p), address: '127.0.0.1', port: p })),
+          ),
         all: () =>
           Promise.resolve(
             Object.values(held)
               .flat()
-              .map((p) => ({ address: '127.0.0.1', port: p })),
+              .map((p) => ({ inode: String(p), address: '127.0.0.1', port: p })),
           ),
       },
       kodaPorts: { list: () => [] },

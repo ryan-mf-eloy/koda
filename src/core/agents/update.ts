@@ -211,12 +211,13 @@ export async function update(
   if (fields.length === 1 && errors.name === 'nameTaken') throw new KodaError('agent.name_taken');
   if (fields.length > 0) throw new KodaError('agent.invalid', { params: errors });
   const folders = await checkFolders(ctx, id, patch);
-  const covered = await coveredPlan(ctx, stored, patch, folders.extraDirs);
+  const covered = await coveredPlan(ctx, stored, patch, folders.extraDirs, folders.outputDir);
 
   const changeSeq = ctx.db.write((tx) => {
     // Re-read under the write lock: the folder checks above awaited.
     const row = requireAgent(ctx, id);
     if (row.rev !== input.rev) throw new KodaError('db.conflict');
+    if (covered.kind === 'signed') covered.port.assertVerified(id);
     // The folder checks awaited: another agent may have taken an overlapping folder since.
     const others = otherAgentDirs(ctx, id);
     if (folders.outputDir !== undefined) {
@@ -307,19 +308,22 @@ async function coveredPlan(
   stored: AgentRow,
   patch: AgentPatch,
   extraDirs?: readonly { path: string; access: string }[],
+  outputDir?: string,
 ): Promise<CoveredPlan> {
   const port = ctx.covered;
   if (!port) return { kind: 'none' };
   const columns = Object.keys(columnsOf(patch)).filter((c) => port.columns.includes(c));
   if (extraDirs !== undefined && port.columns.includes('extra_dirs')) columns.push('extra_dirs');
+  if (outputDir !== undefined && outputDir !== stored.output_dir) columns.push('output_dir');
   if (columns.length === 0) return { kind: 'none' };
   if (port.unlocked()) {
+    port.assertVerified(stored.id);
     try {
       return { kind: 'signed', port, ticket: await port.prepare([stored.id]) };
     } catch (error) {
       if (!(isKodaError(error) && error.code === 'vault.locked')) throw error;
     }
-  } else if (!port.locked()) {
+  } else if (!port.locked() && !columns.includes('output_dir')) {
     return { kind: 'none' };
   }
   const coveredOnly: AgentPatch = {
@@ -336,10 +340,11 @@ async function coveredPlan(
   const lifted =
     columns.includes('restrict_to_output_dir') &&
     patch.storage?.restrictToOutputDir === false &&
-    stored.restrict_to_output_dir === 1;
+    port.storage(stored.id).restrictToOutputDir;
   if (
+    columns.includes('output_dir') ||
     lifted ||
-    (extraDirs !== undefined && widensDirs(ctx.store.extraDirs(stored.id), extraDirs))
+    (extraDirs !== undefined && widensDirs(port.storage(stored.id).extraDirs, extraDirs))
   ) {
     throw new KodaError('vault.locked');
   }

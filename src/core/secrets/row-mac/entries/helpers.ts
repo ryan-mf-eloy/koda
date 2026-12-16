@@ -64,7 +64,7 @@ export function fewerEntries(a: CoveredValue, b: CoveredValue): CoveredValue {
   return result === a ? a : result === b ? b : result;
 }
 
-function narrowRow(entry: CoveredEntry, found: Row, dflt: Row): Row {
+export function narrowRow(entry: CoveredEntry, found: Row, dflt: Row): Row {
   const key = String(found[entry.key[0] ?? ''] ?? '');
   const row: Row = { ...found };
   for (const column of entry.columns) {
@@ -79,6 +79,21 @@ function narrowRow(entry: CoveredEntry, found: Row, dflt: Row): Row {
 
 function sameCovered(entry: CoveredEntry, a: Row, b: Row): boolean {
   return entry.columns.every((c) => (a[c] ?? null) === (b[c] ?? null));
+}
+
+/**
+ * Never discard a verified restriction when signing a reset. The reference comes first so it
+ * wins ties (including scope identity and a union exceeding a set's size limit). Narrow before
+ * sanitize: a target reset to its default may otherwise be represented by an absent row.
+ */
+export function resetRow(entry: CoveredEntry, found: Row, known?: Row) {
+  if (!known || entry.kind !== 'default') return entry.sanitize(found);
+  const original = { ...found, ...known };
+  const changedScope = entry.scopeOf && entry.scopeOf(found) !== entry.scopeOf(original);
+  const safe = changedScope ? original : narrowRow(entry, original, found);
+  const reset = entry.sanitize(safe);
+  if (reset.row === null || sameCovered(entry, found, reset.row)) return reset;
+  return { action: 'reset_to_default' as const, row: reset.row };
 }
 
 /**

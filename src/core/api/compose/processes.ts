@@ -64,6 +64,7 @@ export interface ProcessesDeps {
   signing: CoveredSigning;
   /** M's reader over `unsandboxed_targets` (overlay and locked-vault narrowing). */
   effective: (row: Record<string, string | number | null>) => Record<string, unknown> | null;
+  absent?: (row: Record<string, string | number | null>) => Record<string, unknown> | null;
   /** G's built-in denylist plus `guardrails.denylistExtra`, expanded (L09 §5.9, §5.10). */
   denylist: () => readonly string[];
   /** G's per-run host lists (L09 §5.11), late: G is composed after P. */
@@ -134,6 +135,7 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
     hosts: { status: () => null },
     covered: coveredWriter(k, deps.signing),
     feed: k.feed,
+    absent: (row) => (deps.absent ? asTarget(deps.absent({ ...row })) : null),
     effective: (row) => {
       const out = deps.effective({ ...row });
       return out === null
@@ -243,4 +245,15 @@ export function sandboxFacade(deps: {
       return { value: deps.state(), changeSeq: deps.feed.head() };
     },
   };
+}
+
+/** M's read of an `unsandboxed_targets` row as the switch's row shape. */
+function asTarget(out: Record<string, unknown> | null) {
+  return out === null
+    ? null
+    : {
+        allow_unsandboxed: Number(out.allow_unsandboxed ?? 0),
+        ack_at: typeof out.ack_at === 'number' ? out.ack_at : null,
+        ack_source: typeof out.ack_source === 'string' ? out.ack_source : null,
+      };
 }

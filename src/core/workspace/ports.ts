@@ -123,6 +123,7 @@ export interface WatchHandle extends Disposable {
 }
 
 export interface ListeningSocket {
+  inode: string;
   pid: number;
   port: number;
   address: string;

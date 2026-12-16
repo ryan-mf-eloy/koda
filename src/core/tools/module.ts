@@ -12,6 +12,7 @@ import { toolSearchTool } from './meta/tool-search';
 import { createToolPipeline, type Pipeline, type PipelineDeps } from './pipeline/pipeline';
 import type {
   ToolApprovals,
+  ToolArgsSealer,
   ToolBlobs,
   ToolCoveredWrites,
   ToolGuardrails,
@@ -67,6 +68,8 @@ export interface PipelinePorts {
   random: RandomSource;
   /** A's identical-call rule (L09 §5.12, AC 29), asked before the decision. */
   limits?: PipelineLimits;
+  /** M: seals the exact args of replayable calls (L08 §5.6 "Replay"). */
+  sealer?: ToolArgsSealer;
 }
 
 export interface ToolsModule {

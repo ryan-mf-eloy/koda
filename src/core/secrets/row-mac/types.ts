@@ -39,6 +39,21 @@ export interface CoveredEntry extends CoveredEntryShape<Row> {
    * as a new row holding the narrowed default.
    */
   absentIsDefault?: boolean;
+  /**
+   * A row verified or signed and then deleted outside a covered write (adv-m3 round 2 tools N9):
+   * true when its presence narrows (a `default` row unless said otherwise; an `ask` rule), so
+   * readers keep reading its last verified values until the load restores it.
+   */
+  restoresDeleted?(row: Row): boolean;
+  /**
+   * The full insertable row the load restores a deleted row as (its last verified covered values
+   * plus the key are in `known`); `null` or absent: the load only reports it.
+   */
+  restoreRow?(conn: Database.Database, known: Row): Row | null;
+  /** A second uniqueness constraint whose scope must stay with the verified key (`budgets`). */
+  scopeOf?(row: Row): string;
+  /** Whether a proposed overlay value belongs to the column's domain for this row. */
+  acceptsOverlay?(row: Row, column: string, value: CoveredValue): boolean;
   /** `guardrail_state`: holds the epoch and `row_versions`; verified first, never in them. */
   role?: 'state';
   /**

@@ -157,7 +157,7 @@ export function moreWorkspaceCases(fixture: () => WorkspaceFixture) {
     const f = fixture();
     if (!f.procRoot || !f.ws.capabilities.listeningPorts) ctx.skip();
     expect(await f.ws.listeningSockets([100])).toEqual([
-      { pid: 101, port: 5173, address: '127.0.0.1' },
+      { inode: '777', pid: 101, port: 5173, address: '127.0.0.1' },
     ]);
     expect(await f.ws.listListeningPorts([100])).toEqual([5173]);
     expect(await f.ws.listListeningPorts([999])).toEqual([]);

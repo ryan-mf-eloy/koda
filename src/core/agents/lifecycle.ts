@@ -1,4 +1,5 @@
 import { dirname } from 'node:path';
+import type { WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import {
   agentChange,
@@ -127,7 +128,7 @@ export async function finishDelete(
   await ctx.runs.cancelRuns(id);
   await ctx.conversations.deleteDms(id);
   await ctx.skills.deleteForAgent(id);
-  return ctx.db.write((tx) => {
+  const finish = (tx: WriteTx) => {
     const current = ctx.store.getAny(id);
     if (!current || current.state !== 'deleting') return ctx.feed.head();
     ctx.db.conn
@@ -140,7 +141,8 @@ export async function finishDelete(
     ctx.store.remove(id);
     emit(ctx, tx, 'agent.deleted', principal, { agentId: id });
     return ctx.feed.append(tx, [agentChange(id, 'delete')]);
-  });
+  };
+  return ctx.covered ? ctx.covered.remove(id, principal, finish) : ctx.db.write(finish);
 }
 
 /** Resumes every cascade a crash interrupted (§6). */

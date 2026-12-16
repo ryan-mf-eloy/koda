@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import { mkdirSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import {
@@ -46,7 +48,7 @@ afterEach(() => {
 });
 
 /** A Core on a kept data dir; the first open sets the vault up, a reopen unlocks it. */
-async function open() {
+async function open(unlock = true) {
   home ??= tempDir('koda-m3-home-');
   const first = data === undefined;
   data ??= tempDir('koda-m3-data-');
@@ -68,7 +70,7 @@ async function open() {
   });
   const client = createInProcessClient(t.core);
   if (first) await client.vault.setup({ method: 'passphrase', passphrase: PASS });
-  else await client.vault.unlock({ passphrase: PASS });
+  else if (unlock) await client.vault.unlock({ passphrase: PASS });
   return client;
 }
 
@@ -113,6 +115,119 @@ async function reload(): Promise<Client> {
 }
 
 describe('M3 wave-1 wiring (composed Core)', () => {
+  it('L10 AC 26 / N8: sign the changed write root and reject a move while locked', async () => {
+    let client = await open();
+    const model = await connectFakeOllama(client, server.url);
+    const agent = (await client.agents.create({ form: form(model) })).value;
+    if (!home || !t) throw new Error('missing core');
+    const outputDir = join(home.path, 'Koda', 'moved');
+    const other = join(home.path, 'Koda', 'other');
+    mkdirSync(outputDir, { recursive: true });
+    mkdirSync(other, { recursive: true });
+    const mac = () =>
+      t?.core.db.conn.prepare('select perm_mac from agents where id=?').pluck().get(agent.id);
+    const first = mac();
+    const moved = (
+      await client.agents.update({
+        id: agent.id,
+        rev: agent.rev,
+        patch: { storage: { outputDir } },
+      })
+    ).value;
+    expect(mac()).not.toBe(first);
+    expect(moved.storage.outputDir).toBe(outputDir);
+    t.close();
+    client = await open(false);
+    await expect(
+      client.agents.update({
+        id: agent.id,
+        rev: moved.rev,
+        patch: { storage: { outputDir: other } },
+      }),
+    ).rejects.toMatchObject({ code: 'vault.locked' });
+    await client.vault.unlock({ passphrase: PASS });
+    await expect
+      .poll(async () => (await client.agents.get({ id: agent.id })).storage.outputDir)
+      .toBe(outputDir);
+  });
+
+  it('L10 AC 26 / N8: a permission edit cannot bless a foreign output folder', async () => {
+    const client = await open();
+    const model = await connectFakeOllama(client, server.url);
+    const agent = (await client.agents.create({ form: form(model) })).value;
+    if (!home || !t) throw new Error('missing core');
+    t.core.db.conn.prepare('update agents set output_dir=? where id=?').run(home.path, agent.id);
+    await expect(
+      client.agents.update({
+        id: agent.id,
+        rev: agent.rev,
+        patch: { permissions: { mode: 'full-access' } },
+      }),
+    ).rejects.toMatchObject({ code: 'db.conflict' });
+    expect((await client.agents.get({ id: agent.id })).storage.outputDir).not.toBe(home.path);
+  });
+
+  it('L03 AC 42 / N8: a locked removal survives unlock and a new folder is refused', async () => {
+    let client = await open();
+    const model = await connectFakeOllama(client, server.url);
+    const agent = (await client.agents.create({ form: form(model) })).value;
+    if (!home || !t) throw new Error('missing core');
+    const path = join(home.path, 'Koda', 'grant');
+    mkdirSync(path, { recursive: true });
+    const extraDirs = [{ path, access: 'write' as const }];
+    const id = agent.id;
+    const changed = await client.agents.update({
+      id,
+      rev: agent.rev,
+      patch: { storage: { extraDirs } },
+    });
+    expect(changed.value.storage.extraDirs).toEqual(extraDirs);
+    t.close();
+    client = await open(false);
+    const dropped = await client.agents.update({
+      id,
+      rev: changed.value.rev,
+      patch: { storage: { extraDirs: [] } },
+    });
+    expect(dropped.value.storage.extraDirs).toEqual([]);
+    await expect(
+      client.agents.update({ id, rev: dropped.value.rev, patch: { storage: { extraDirs } } }),
+    ).rejects.toMatchObject({ code: 'vault.locked' });
+    await client.vault.unlock({ passphrase: PASS });
+    await expect
+      .poll(() =>
+        t?.core.db.conn
+          .prepare('select count(*) from agent_extra_dirs where agent_id=?')
+          .pluck()
+          .get(id),
+      )
+      .toBe(0);
+    expect((await client.agents.get({ id })).storage.extraDirs).toEqual([]);
+  });
+
+  it.each(['agents', 'provider_credentials'])(
+    '%s: a deleted row is reported on the first integrity read and no grant is recreated',
+    async (table) => {
+      let client = await open();
+      const model = await connectFakeOllama(client, server.url);
+      await client.agents.create({ form: form(model) });
+      client = await reload();
+      const db = t?.core.db;
+      if (!db) throw new Error('no core');
+      const mac = table === 'agents' ? 'perm_mac' : 'mac';
+      await expect
+        .poll(() => db.conn.prepare(`select ${mac} from ${table} limit 1`).pluck().get())
+        .toMatch(/^vk_/);
+      const id = String(db.conn.prepare(`select id from ${table} limit 1`).pluck().get());
+      db.conn.prepare(`delete from ${table} where id = ?`).run(id);
+      expect((await client.guardrails.state({})).integrity.reviewPending).toBe(true);
+      await expect
+        .poll(async () => (await client.guardrails.state({})).integrity.resets)
+        .toContainEqual({ table, id, cause: 'deleted' });
+      expect(db.conn.prepare(`select id from ${table} where id = ?`).get(id)).toBeUndefined();
+    },
+  );
+
   it('L03 AC 38: agents, settings, rules, egress hosts and consents written by their owners verify at load', async () => {
     let client = await open();
     const model = await connectFakeOllama(client, server.url);
@@ -205,4 +320,77 @@ describe('M3 wave-1 wiring (composed Core)', () => {
       expect(hello.capabilities).toContain(`${path}@0.4`);
     }
   });
+});
+
+function signed(table: string, id: string): boolean {
+  return (
+    t?.core.db.conn
+      .prepare('select 1 from guardrail_state g, json_each(g.row_versions, ?) r where r.key = ?')
+      .get(`$.${table}`, id) !== undefined
+  );
+}
+
+describe('covered owner deletions', () => {
+  it.each([false, true])(
+    'removes all signed versions of an agent cascade (locked = %s)',
+    async (locked) => {
+      let client = await open();
+      const model = await connectFakeOllama(client, server.url);
+      const agent = (await client.agents.create({ form: form(model) })).value;
+      const budget = (
+        await client.guardrails.setBudget({
+          scope: 'run',
+          agentId: agent.id,
+          limitMicroUsd: 1_000_000,
+        })
+      ).value;
+      const rule = (
+        await client.guardrails.createRule({
+          rule: {
+            effect: 'ask',
+            matcher: { kind: 'host', host: 'api.example.org' },
+            toolName: null,
+            agentId: agent.id,
+            appliesUnattended: false,
+          },
+        })
+      ).value;
+      client = await reload();
+      await expect.poll(() => signed('agents', agent.id)).toBe(true);
+      expect(signed('budgets', budget.id)).toBe(true);
+      expect(signed('guardrail_rules', rule.id)).toBe(true);
+      if (locked) {
+        t?.close();
+        client = await open(false);
+      }
+      await client.agents.delete({ id: agent.id, confirmName: agent.name });
+      if (locked) await client.vault.unlock({ passphrase: PASS });
+      await expect.poll(() => signed('agents', agent.id)).toBe(false);
+      expect(signed('budgets', budget.id)).toBe(false);
+      expect(signed('guardrail_rules', rule.id)).toBe(false);
+      expect((await client.guardrails.state({})).integrity.resets).toEqual([]);
+      expect((await client.guardrails.state({})).integrity.reviewPending).toBe(false);
+    },
+  );
+
+  it.each(['credential', 'connection'])(
+    'deleting a %s retires its credential version without an integrity reset',
+    async (target) => {
+      let client = await open();
+      const model = await connectFakeOllama(client, server.url);
+      client = await reload();
+      const id = String(
+        t?.core.db.conn
+          .prepare('select id from provider_credentials where connection_id = ?')
+          .pluck()
+          .get(model.providerId),
+      );
+      await expect.poll(() => signed('provider_credentials', id)).toBe(true);
+      if (target === 'credential') await client.providers.removeCredential({ id });
+      else await client.providers.removeConnection({ id: model.providerId, force: true });
+      await expect.poll(() => signed('provider_credentials', id)).toBe(false);
+      expect((await client.guardrails.state({})).integrity.resets).toEqual([]);
+      expect((await client.guardrails.state({})).integrity.reviewPending).toBe(false);
+    },
+  );
 });

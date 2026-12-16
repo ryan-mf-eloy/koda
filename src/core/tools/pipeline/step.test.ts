@@ -243,9 +243,11 @@ describe('an aborted call never overlaps its own retry (adv-m3 tools #10)', () =
     const again = h.pipeline.runAgain(call, new AbortController().signal);
     await ticks();
     t.clock.advance(30_000);
-    await expect(again).rejects.toMatchObject({ code: 'run.invalid_transition' });
+    // Not a log line (round 2 N7): the call stays unknown and the user is asked again.
+    expect(await again).toMatchObject({ status: 'unknown' });
     expect(started).toEqual(['x']); // never a second execution beside the first
     expect(h.approvals.raised).toHaveLength(2); // asked again
+    expect(h.approvals.raised[1]?.details.rows[0]?.value).toBe('run.invalid_transition');
 
     finishFirst?.();
     await new Promise((r) => setImmediate(r));
@@ -255,7 +257,7 @@ describe('an aborted call never overlaps its own retry (adv-m3 tools #10)', () =
     expect(await retry).toMatchObject({ status: 'done' });
   });
 
-  it('run_again with other arguments is refused', async () => {
+  it('run_again never runs other arguments: it replays the recorded call', async () => {
     const { s, h } = setup();
     const ac = new AbortController();
     const call = h.call('fake_send', { id: 'a' });
@@ -263,9 +265,102 @@ describe('an aborted call never overlaps its own retry (adv-m3 tools #10)', () =
     await vi.waitFor(() => expect(s.spy.calls.length).toBeGreaterThan(0));
     ac.abort('quit');
     expect(await run).toMatchObject({ status: 'unknown' });
-    await expect(
-      h.pipeline.runAgain({ ...call, args: { id: 'b' } }, new AbortController().signal),
-    ).rejects.toMatchObject({ code: 'run.invalid_transition' });
+    s.spy.calls.length = 0;
+    s.spy.release.length = 0;
+    const again = h.pipeline.runAgain({ ...call, args: { id: 'b' } }, new AbortController().signal);
+    await vi.waitFor(() => expect(s.spy.calls).toEqual([{ name: 'fake_send', id: 'a' }]));
+    s.spy.release.forEach((r) => r());
+    await again;
+  });
+});
+
+describe('a hung executor is never overlapped by a later call on the same target (round 2 #10)', () => {
+  function hungTool(started: string[], finish: Map<string, () => void>) {
+    return defineTool({
+      name: 'hung_write',
+      group: 'meta',
+      origin: 'native',
+      description: 'test tool',
+      classes: ['write'],
+      taints: false,
+      timeout: { defaultMs: 30_000, maxMs: 120_000 },
+      maxResultTokens: 1_000,
+      deferred: false,
+      available: () => true,
+      input: z.object({ id: z.string() }).strict(),
+      concurrency: 'serial',
+      view: {
+        kind: 'tool',
+        labelKey: 'tool.label.used',
+        activityKey: 'tool.activity.using',
+        target: (input) => input.id,
+      },
+      // Ignores its abort signal: still writing after the call ended.
+      execute: (input) => {
+        started.push(input.id);
+        return new Promise<ToolResult>((resolve) => {
+          finish.set(input.id, () => resolve({ output: 'ok' }));
+        });
+      },
+    });
+  }
+
+  async function hangFirst(h: ReturnType<typeof toolHarness>, started: string[]) {
+    const ac = new AbortController();
+    const first = h.pipeline.run(h.call('hung_write', { id: 'out.md' }), ac.signal);
+    await vi.waitFor(() => expect(started).toEqual(['out.md']));
+    ac.abort('stop');
+    await ticks();
+    t.clock.advance(5_000); // the grace ends with the executor still running
+    expect(await first).toMatchObject({ status: 'cancelled' });
+  }
+
+  it('the model retry (a new step id) waits until the hung executor settles', async () => {
+    const started: string[] = [];
+    const finish = new Map<string, () => void>();
+    const h = toolHarness(t, { specs: [hungTool(started, finish)] });
+    await hangFirst(h, started);
+    const retry = h.pipeline.run(
+      h.call('hung_write', { id: 'out.md' }),
+      new AbortController().signal,
+    );
+    await ticks();
+    expect(started).toEqual(['out.md']); // not started beside the hung one
+    finish.get('out.md')?.();
+    await vi.waitFor(() => expect(started).toEqual(['out.md', 'out.md']));
+    finish.get('out.md')?.();
+    expect(await retry).toMatchObject({ status: 'done' });
+  });
+
+  it('still running after the retry`s timeout: the retry fails tool.timeout and never runs', async () => {
+    const started: string[] = [];
+    const finish = new Map<string, () => void>();
+    const h = toolHarness(t, { specs: [hungTool(started, finish)] });
+    await hangFirst(h, started);
+    const retry = h.pipeline.run(
+      h.call('hung_write', { id: 'out.md' }),
+      new AbortController().signal,
+    );
+    await ticks();
+    t.clock.advance(30_000);
+    const outcome = await retry;
+    expect(outcome).toMatchObject({ status: 'failed', errorCode: 'tool.timeout' });
+    expect(outcome.modelResult).toContain('still running');
+    expect(started).toEqual(['out.md']);
+  });
+
+  it('a call on another target is not held', async () => {
+    const started: string[] = [];
+    const finish = new Map<string, () => void>();
+    const h = toolHarness(t, { specs: [hungTool(started, finish)] });
+    await hangFirst(h, started);
+    const other = h.pipeline.run(
+      h.call('hung_write', { id: 'other.md' }),
+      new AbortController().signal,
+    );
+    await vi.waitFor(() => expect(started).toEqual(['out.md', 'other.md']));
+    finish.get('other.md')?.();
+    expect(await other).toMatchObject({ status: 'done' });
   });
 });
 

@@ -52,12 +52,12 @@ to their owning milestone (R98)". Tables defined here:
 
 **`media_allowlist`**
 
-| Column      | Type    | Null | Default | Notes                                                                                   |
-| ----------- | ------- | ---- | ------- | --------------------------------------------------------------------------------------- |
-| host        | TEXT    | no   | —       | PK, lowercase ASCII (punycode), exact host match                                        |
-| source      | TEXT    | no   | —       | `default \| user`                                                                       |
-| path_prefix | TEXT    | yes  | —       | `default` rows only: the URL path must start with it; NULL = the whole host (user rows) |
-| added_at    | INTEGER | no   | —       |                                                                                         |
+| Column      | Type    | Null | Default | Notes                                                                                                                                                  |
+| ----------- | ------- | ---- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| host        | TEXT    | no   | —       | PK, lowercase ASCII (punycode), exact host match                                                                                                       |
+| source      | TEXT    | no   | —       | `default \| user`                                                                                                                                      |
+| path_prefix | TEXT    | yes  | —       | `default` rows only: the URL path must match at a segment boundary before any cache read and on every redirect. NULL covers the whole host (user rows) |
+| added_at    | INTEGER | no   | —       |                                                                                                                                                        |
 
 Defaults, each limited to a path prefix (storage-secrets #8): `avatars.githubusercontent.com`
 (`/u/`), `secure.gravatar.com` (`/avatar/`), `gitlab.com` (`/uploads/-/system/user/avatar/`). For a
@@ -357,6 +357,13 @@ can be lost, so paired devices render the block with "Enter this on your compute
   key while the vault is `unlocked` (a damaged or moved ciphertext) is set to
   `status = 'unreadable'` at that read, emits `secret.updated`, and is shown like an orphaned row
   ("needs re-entry"); writing a new value returns it to `ok` (storage-secrets #19).
+- **Bound values** (adv-m3 round 2 tools N7): a value another module must keep exactly but never
+  store in the clear — the exact arguments of a tool call kept for `run_again`, Retry and a
+  resumed approval (L08 §5.6 "Replay") — is sealed with AES-256-GCM under the active data key,
+  `nonce ‖ ciphertext ‖ tag` with AAD `koda-bound-v1|<purpose>|<owner id>|<key id>` (purpose
+  `tool-call-args`, owner the step id), so it cannot be moved to another call. It is sealed and
+  opened only while the vault is `unlocked`; locked, the replay is refused `vault.locked`; a key no
+  longer held (vault reset, a finished re-key) or a damaged value is refused `vault.unreadable`.
 - **Row-MAC key**: `HKDF-SHA256(dataKey, salt = instance.id, info = "koda-row-mac-v1")`, derived at
   unlock, held in memory only (§5.14).
 - **No dependence on a code signature** (R31): the database, the wrapped key and the recovery wrap
@@ -842,7 +849,11 @@ admits `/u/x`, never `/uploads-evil`) (adv-m3 tools #20). The match is on the **
 job must accept the address the socket connects to (`127.0.0.1` matches a `127.0.0.1`, `0.0.0.0`
 or dual-stack `::` listener; `::1` a `::1` or `::` one; `localhost` tries `127.0.0.1`, then
 `::1`), the socket connects to that literal, and no listener of any other process may accept the
-same address and port (a shared port is refused). The exception never applies to a hop reached by
+same address and port (a shared port is refused). Compare nonempty sets of socket inodes,
+not descriptor counts. An inherited socket counts once and any new or lost listener invalidates
+the exception. An image redirected off the allow-list returns its host separately to the placeholder.
+The error detail is fixed, so a remote host never supplies trusted error text. A one-time grant
+also covers redirects when the first host was already listed. The exception never applies to a hop reached by
 a redirect from a hop that was not itself a loopback target. Koda's own ports are the dev-attach
 default (7317) and every socket the Core and main hold themselves (read from the process table,
 without descendants). Listeners are read from `/proc` on Linux; macOS and Windows report none at
@@ -1122,11 +1133,21 @@ compiled default unless a person chose it through the owner's local-desktop comm
      vault state.
 2. **Unsigned or failing rows.** At unlock, and whenever verification fails later, each `unsigned`
    row and each row that fails (bad MAC, replayed, inserted) is **reset** with its registry action:
-   `default` rows take, column by column, the narrower of the found value and the compiled default
-   and are signed; `grant` rows are deleted (an `ask` rule is kept and signed). A deleted row of a
-   `default` table that holds its default as a seeded row is re-created at its default; a deleted
-   `grant` row stays deleted. `row_versions` then records the versions of the rows as signed by
-   the reset.
+   `default` rows take the narrowest of the found, compiled and last verified values per column.
+   The same restriction applies on the first read and when the reset is signed. The Core resolves
+   deletions and resets before applying pending narrowings. The signed result becomes the new
+   reference immediately. A changed or deleted `ask` rule keeps its verified
+   scope and matcher. Other failing grants are removed. While the reference is available, a missing
+   budget, covered setting or restrictive target is restored with any pending narrowing in one
+   signed insert. A missing target loses its acknowledgement and cannot turn unsandboxed execution
+   on. Without an in-process reference a deleted seeded row is restored at its default. Other
+   deleted rows remain absent. The reset records the resulting live versions in `row_versions`.
+   Integrity checks compare the signed key sets of every registered table with its live rows.
+   An unexpected absence immediately starts review even when the missing row granted access
+   and cannot be restored. Repeated failures schedule another load after the one-second limit.
+   Loss of `guardrail_state` itself is a full failure. Rebuild it after the latest anchored epoch,
+   keeping verified restrictions, reporting missing keys, and starting with the kill switch engaged
+   if the previous switch state is unknown.
 3. **Report.** Every reset writes `row_mac.invalid { table, id, cause, action, found }` (audit,
    inbox; L09's tables also `guardrails.integrity_failed`). `found` keeps the covered values as they
    were found, so the user can see them. A reset of an **inserted** row (its key absent from a
@@ -1181,11 +1202,17 @@ above:
   `createSecrets`. Every owner signs through one compose adapter (`compose/covered.ts`) that takes
   the canonical bytes from the registered entry, so no owner keeps a second column list (M3
   integration, R120). `agents` sign in the write that changes a covered column (update) or right
-  after the insert (create, duplicate, onboarding; an unsigned new row is capped until then);
+  after the insert (create, duplicate, onboarding). Until then the unsigned row is capped.
+  Signing verifies the original insert snapshot or the previous signature under the write lock.
+  This covers the output folder, the extra-folder list, its restriction and fallback destination
+  as well as the permission flags (L10 §2).
   `settings.set` signs workspace `guardrails.*` rows; the two consents are signed right after
   their write. With a vault that is locked, a narrowing goes to the overlay and a widening fails
   `vault.locked`; with no vault at all (`uninitialized`, `unavailable`, `unreadable`) rows are
-  written unsigned as before M3 and treated at the first load (reset case).
+  never trusted from disk. A narrowing can only restrict the compiled default. Before setup a
+  local selection of a fallback can hold consent in memory for that exact model until restart
+  or vault activation. A consent writer signs only when the values in the transaction still
+  match the authorized change. The first load handles unsigned rows as a reset.
 - _Report causes._ `row_mac.invalid.cause` names the case: a row with no recorded version is
   `inserted`, a key of `row_versions` with no row is `deleted`, a lower or unknown version is
   `replayed`, a recorded row whose MAC is `unsigned` or does not verify is `unsigned` /

@@ -14,8 +14,10 @@ import {
   type ToolCtx,
   type ToolScope,
   type ToolScopes,
+  type ToolArgsSealer,
   type ToolsModule,
 } from '../../tools';
+import type { Secrets } from '../../secrets';
 import type { BlockHandle } from '../../tools';
 
 /** U's call context (`tools/ui/spec.ts`), shadowed by T's `ToolCtx` in the module index. */
@@ -42,6 +44,27 @@ import { inputRunsOf } from './runner-inputs';
 export const cryptoRandom = () => randomBytes(4).readUInt32BE(0) / 0x1_0000_0000;
 
 /**
+ * M's sealing of a call's exact args for replay (L08 §5.6 "Replay", L03 §5.1 "Bound values";
+ * adv-m3 round 2 tools N7): vault-encrypted and bound to the step id.
+ */
+export function argsSealerOf(secrets: Pick<Secrets, 'bound'>): ToolArgsSealer {
+  const PURPOSE = 'tool-call-args';
+  return {
+    seal(stepId, exactJson) {
+      const sealed = secrets.bound.seal(PURPOSE, stepId, exactJson);
+      return sealed === null ? null : { keyId: sealed.keyId, sealed: sealed.packed };
+    },
+    open(stepId, sealed) {
+      const opened = secrets.bound.open(PURPOSE, stepId, {
+        keyId: sealed.keyId,
+        packed: sealed.sealed,
+      });
+      return opened.kind === 'ok' ? { kind: 'ok', json: opened.value } : opened;
+    },
+  };
+}
+
+/**
  * The scope guard of a run's workspace: on macOS and Windows paths compare case-insensitively, so a
  * denylisted path spelled in another case inside a root is still matched (adv-m3 tools #21; as
  * `compose/guardrails.ts` configures G).
@@ -57,12 +80,10 @@ export function toolScopesOf(
   k: Kernel,
   deps: {
     m3: M3Area;
-    denylist: () => string[];
     /** S's preimage checkpoints and L02's blobs (absent: no checkpoints are recorded). */
     checkpoints?: { store: EngineRuns['checkpoints']; storage: Pick<Storage, 'blobs'> };
   },
 ): ToolScopes {
-  const outputDir = k.db.conn.prepare('select output_dir from agents where id = ?').pluck();
   // Step 17 (L09 §5.10): the call's own approved `persistent_instructions` approval, one call only.
   const approvedInstructions = k.db.conn
     .prepare(
@@ -73,21 +94,23 @@ export function toolScopesOf(
     .pluck();
   let n = 0;
   return {
-    forRun(runId, _sessionId, agentId) {
-      const root = (outputDir.get(agentId) as string | undefined) ?? join(k.config.dataDir, 'work');
+    forRun(runId, sessionId, agentId) {
+      const scope = deps.m3.guardrails.scope(runId, sessionId, agentId);
+      if (!scope) throw new KodaError('db.conflict');
+      const root = scope.cwd;
       const runsRoot = join(k.config.dataDir, 'tmp', 'runs');
       const tempDir = join(runsRoot, runId);
       mkdirSync(root, { recursive: true, mode: 0o700 });
       mkdirSync(tempDir, { recursive: true, mode: 0o700 });
-      const readRoots = [root, tempDir];
-      const writeRoots = [root, tempDir];
+      const readRoots = [...scope.read];
+      const writeRoots = [...scope.write];
       // P2 (L09 §5.10): sandboxed commands are confined to the same roots as the guard; the
       // overlay caches live under the run temp root, one per working root (no worktrees at M3).
       const spawner = deps.m3.procs.spawnerFor({
         runId,
         agentId,
-        readRoots: [root],
-        writeRoots: [root],
+        readRoots: readRoots.filter((dir) => dir !== tempDir),
+        writeRoots: writeRoots.filter((dir) => dir !== tempDir),
         runTempDir: tempDir,
         cacheDir: join(
           runsRoot,
@@ -98,7 +121,10 @@ export function toolScopesOf(
           stepId !== null && approvedInstructions.get(stepId) !== undefined,
       });
       const workspace = createLocalWorkspace({
-        guard: scopeGuard({ readRoots, writeRoots, denylist: deps.denylist() }, process.platform),
+        guard: scopeGuard(
+          { readRoots, writeRoots, denylist: [...scope.denylist] },
+          process.platform,
+        ),
         clock: k.clock,
         token: () => `${randomBytes(4).toString('hex')}${(n += 1).toString(16)}`,
         trashDir: join(k.config.dataDir, 'trash'),
@@ -114,7 +140,10 @@ export function toolScopesOf(
         workspace,
         async resolvePath(path) {
           const real = await workspace.realpath(isAbsolute(path) ? path : join(root, path));
-          return { real, inRoots: isWithin(real, root) || isWithin(real, tempDir) };
+          return {
+            real,
+            inRoots: readRoots.some((dir) => isWithin(real, dir, scope.caseInsensitive)),
+          };
         },
       });
     },

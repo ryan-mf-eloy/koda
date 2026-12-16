@@ -208,7 +208,7 @@ function compose(
   const agentLiveLate = late<AgentLive>('agent-live');
   const storage = buildStorage(k, { secrets, search: searchLate, providers: providersLate });
   const settings = buildSettings(k, agentsLate, engineLate, {
-    covered: settingsCovered(signing),
+    covered: settingsCovered(signing, k.settings),
     activeRuns: activeRunsOf(k),
   });
 
@@ -285,7 +285,7 @@ function compose(
       activeRuns: (agentId) => engineRunsLate.get().runControl.activeRuns(agentId),
       cancelRuns: (agentId) => engineRunsLate.get().runControl.cancelRuns(agentId),
     },
-    covered: agentCovered(signing),
+    covered: agentCovered(k, signing),
     // L10 §5.6 (adv-m3 renderer #1): the views show `agents.live`'s own facts, never invented ones.
     live: {
       forAgent: (agent) => {

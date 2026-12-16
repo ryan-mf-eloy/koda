@@ -1129,3 +1129,48 @@ describe(
     });
   },
 );
+
+describe('verified file scopes (N8)', () => {
+  it.each(['write', 'read'] as const)(
+    'L09 §5.9: enforce the extra folder with %s access through the real file tool',
+    async (access) => {
+      const { home } = await core();
+      const extra = join(home.path, 'Koda', 'extra-' + access);
+      mkdirSync(extra, { recursive: true });
+      const file = join(extra, 'notes.txt');
+      const h = await open(
+        {
+          turns: [
+            turn([call('write_file', { path: file, content: 'approved' })]),
+            turn([{ text: 'Finished.' }], { toolResultFor: 'write_file' }),
+          ],
+        },
+        'auto-edit',
+      );
+      const { id } = h.agent;
+      const agent = await h.client.agents.get({ id });
+      await h.client.agents.update({
+        id,
+        rev: agent.rev,
+        patch: { storage: { extraDirs: [{ path: extra, access }] } },
+      });
+      const runId = await h.send('write the file');
+      await expect.poll(() => h.status(runId), POLL).toBe('completed');
+      expect(existsSync(file)).toBe(access === 'write');
+      expect(callRows(h, runId, 'write_file')[0]?.status === 'done').toBe(access === 'write');
+    },
+  );
+
+  it('L10 AC 26 / N8: the approved tool never follows a replaced output_dir', async () => {
+    const { home } = await core();
+    const h = await open(RUN_FIXTURES.writeNeedsApproval, 'ask');
+    const foreign = join(home.path, 'foreign');
+    h.core.db.conn.prepare('update agents set output_dir=? where id=?').run(foreign, h.agent.id);
+    const runId = await h.send('write notes');
+    await answerFirst(h, runId, 'allow-once');
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    expect(existsSync(join(foreign, 'notes.md'))).toBe(false);
+    const effective = (await h.client.agents.get({ id: h.agent.id })).storage.outputDir;
+    expect(readFileSync(join(effective, 'notes.md'), 'utf8')).toBe('# Notes\n');
+  });
+});

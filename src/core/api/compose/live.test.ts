@@ -241,7 +241,9 @@ describe('package L on a composed Core', () => {
     const client = await open();
     const [agent] = (await client.agents.list({})).items;
     if (!agent) throw new Error('no agent');
-    const bucket = new Date(t?.clock.now() ?? 0).toISOString().slice(0, 13);
+    t?.clock.set(Date.UTC(2026, 0, 1, 1));
+    t?.clock.setZone('America/Sao_Paulo');
+    const bucket = '2025-12-31T22';
     db().write((tx) =>
       tx.conn
         .prepare(
@@ -251,9 +253,16 @@ describe('package L on a composed Core', () => {
         )
         .run(bucket, agent.id),
     );
-    const budgets = await client.guardrails.budgets({ agentId: agent.id });
-    const day = budgets.find((b) => b.scope === 'agent-day');
-    expect(day?.spentMicroUsd).toBe(750_000);
+    const spend = async () =>
+      (await client.guardrails.budgets({ agentId: agent.id })).find((b) => b.scope === 'agent-day')
+        ?.spentMicroUsd;
+    expect(await spend()).toBe(750_000);
+    expect((await client.usage.today({})).billedMicro).toBe(750_000);
+    t?.clock.setZone('UTC');
+    expect(await spend()).toBe(0);
+    expect((await client.usage.today({})).billedMicro).toBe(0);
+    await client.settings.set({ key: 'timezone', value: 'America/Sao_Paulo' });
+    expect(await spend()).toBe(750_000);
   });
 
   it('the tray and system.activity follow the run table', async () => {

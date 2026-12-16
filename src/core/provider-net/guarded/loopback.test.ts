@@ -36,7 +36,7 @@ type Held = number | Listener;
 
 /** Listeners as `/proc/net/tcp` shows them; a bare port is a `127.0.0.1` listener. */
 const asListener = (h: Held): Listener =>
-  typeof h === 'number' ? { address: '127.0.0.1', port: h } : h;
+  typeof h === 'number' ? { inode: '1', address: '127.0.0.1', port: h } : h;
 
 function guard(
   options: { held?: Record<string, Held[]>; others?: Listener[]; koda?: number[] } = {},
@@ -125,7 +125,7 @@ describe('L03 AC 17 / L08 AC 26: web_fetch reaches a loopback port its own sessi
   });
 
   it('adv-m3 tools #4: a session listener on [::1] does not open 127.0.0.1 on the same port', async () => {
-    const g = guard({ held: { ses_A: [{ address: '::1', port }] } });
+    const g = guard({ held: { ses_A: [{ inode: '1', address: '::1', port }] } });
     expect(await code(g.fetch('web-fetch', `http://127.0.0.1:${port}/`, own))).toBe(
       'net.ssrf_blocked',
     );
@@ -133,7 +133,7 @@ describe('L03 AC 17 / L08 AC 26: web_fetch reaches a loopback port its own sessi
   });
 
   it('adv-m3 tools #4: a session listener on a LAN address opens no loopback address', async () => {
-    const g = guard({ held: { ses_A: [{ address: '192.168.1.20', port }] } });
+    const g = guard({ held: { ses_A: [{ inode: '1', address: '192.168.1.20', port }] } });
     for (const host of ['127.0.0.1', 'localhost', '[::1]']) {
       expect(await code(g.fetch('web-fetch', `http://${host}:${port}/`, own))).toBe(
         'net.ssrf_blocked',
@@ -144,8 +144,8 @@ describe('L03 AC 17 / L08 AC 26: web_fetch reaches a loopback port its own sessi
 
   it('adv-m3 tools #4: a port another process also listens on is refused', async () => {
     const g = guard({
-      held: { ses_A: [{ address: '::', port }] },
-      others: [{ address: '127.0.0.1', port }],
+      held: { ses_A: [{ inode: '1', address: '::', port }] },
+      others: [{ inode: '2', address: '127.0.0.1', port }],
     });
     expect(await code(g.fetch('web-fetch', `http://127.0.0.1:${port}/`, own))).toBe(
       'net.ssrf_blocked',
@@ -153,18 +153,42 @@ describe('L03 AC 17 / L08 AC 26: web_fetch reaches a loopback port its own sessi
   });
 
   it('adv-m3 tools #4: a dual-stack (::) listener of the session is reached on 127.0.0.1', async () => {
-    const g = guard({ held: { ses_A: [{ address: '0:0:0:0:0:0:0:0', port }] } });
+    const g = guard({ held: { ses_A: [{ inode: '1', address: '0:0:0:0:0:0:0:0', port }] } });
     const response = await g.fetch('web-fetch', `http://localhost:${port}/x`, own);
     expect(response.loopback).toBe(true);
     expect(requests).toEqual(['/x']);
+  });
+
+  it('L03 AC 17 / L08 AC 26: duplicate descriptors cannot mask a foreign or replaced listener', async () => {
+    const socket = { inode: '1', address: '127.0.0.1', port };
+    const replacement = { ...socket, inode: '2' };
+    const ctx = {
+      consumer: 'web-fetch' as const,
+      policy: CONSUMERS['web-fetch'],
+      sessionId: own.sessionId,
+      local: true,
+    };
+    const target = new URL(`http://127.0.0.1:${port}/`);
+    for (const listeners of [[socket, replacement], [replacement], []]) {
+      await expect(
+        checkTarget(target, ctx, {
+          resolver: () => Promise.reject(new Error('no DNS')),
+          sessionPorts: {
+            forSession: () => Promise.resolve([socket, socket]),
+            all: () => Promise.resolve(listeners),
+          },
+          kodaPorts: { list: () => [] },
+        }),
+      ).rejects.toMatchObject({ code: 'net.ssrf_blocked' });
+    }
   });
 
   it('adv-m3 tools #4: never on a hop reached by a redirect from a non-loopback hop', async () => {
     const deps = {
       resolver: () => Promise.reject(new Error('no DNS')),
       sessionPorts: {
-        forSession: () => Promise.resolve([{ address: '127.0.0.1', port }]),
-        all: () => Promise.resolve([{ address: '127.0.0.1', port }]),
+        forSession: () => Promise.resolve([{ inode: '1', address: '127.0.0.1', port }]),
+        all: () => Promise.resolve([{ inode: '1', address: '127.0.0.1', port }]),
       },
       kodaPorts: { list: () => [] },
     };

@@ -38,6 +38,8 @@ export interface GuardedFetchOptions {
    * (SSRF) still apply to every hop.
    */
   allowedOnce?: boolean | undefined;
+  /** Only the image placeholder receives the redirect host, separately from trusted errors. */
+  onBlockedMediaHost?: (host: string) => void;
   signal?: AbortSignal | undefined;
 }
 
@@ -229,9 +231,8 @@ export function createGuardedFetch(deps: GuardedFetchDeps): GuardedFetch {
       for (let hops = 0; ; hops += 1) {
         checkShape(url, policy);
         if (policy.mediaAllowlist && !options.allowedOnce && !deps.mediaAllowlist.allows(url)) {
-          throw new KodaError('net.ssrf_blocked', {
-            detail: `not on the media allow-list: ${url.hostname}`,
-          });
+          options.onBlockedMediaHost?.(url.hostname);
+          throw new KodaError('net.ssrf_blocked', { detail: 'not on the media allow-list' });
         }
         const target = await checkTarget(url, ctx, deps);
         if (options.signal?.aborted) throw abortError();

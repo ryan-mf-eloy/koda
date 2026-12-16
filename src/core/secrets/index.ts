@@ -29,6 +29,12 @@ export {
 } from './vault-cli';
 export type { Vault } from './vault';
 export {
+  createBoundSealer,
+  type BoundOpen,
+  type BoundSealed,
+  type BoundSealer,
+} from './bound-seal';
+export {
   createCoveredRows,
   canonicalRow,
   derivedSelect,

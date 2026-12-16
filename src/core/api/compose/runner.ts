@@ -20,8 +20,7 @@ import { assemblerPortsOf } from './runner-context';
 import { titlesOf } from './runner-title';
 import { createMedia, type Media } from '../../media';
 import type { ToolScope } from '../../tools';
-import { cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
-import { machineDenylist } from './guardrails';
+import { argsSealerOf, cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
 import { shellLineClasses } from './runner-classes';
 import { egressCollector } from './runner-egress';
 import { webTools } from './runner-web';
@@ -112,6 +111,7 @@ export function buildRunner(
   };
   const assembler = deps.context.assembler(
     assemblerPortsOf(k, {
+      outputDir: m3.guardrails.outputDir,
       secrets: deps.secrets,
       storage: deps.storage,
       providers: deps.providers,
@@ -140,6 +140,7 @@ export function buildRunner(
         results.set(call.stepId, outcome);
         return outcome;
       },
+      replayArgs: (stepId) => pipeline().replayArgs(stepId),
     }),
     logger: k.logger,
   });
@@ -355,12 +356,12 @@ export function buildRunner(
     killSwitch: m3.safety.killSwitch,
     scopes: toolScopesOf(k, {
       m3,
-      denylist: machineDenylist(k),
       checkpoints: { store: engineRuns.checkpoints, storage: deps.storage },
     }),
     // Test builds read `KODA_FAULTS` (crash injection for recovery tests, package V).
     faults: coreFaults(),
     random: cryptoRandom,
+    sealer: argsSealerOf(deps.secrets),
   });
   // The scope of each running UI-tool call, by step id (render_block's local sources, #19).
   const workspaces = new Map<string, ToolScope>();

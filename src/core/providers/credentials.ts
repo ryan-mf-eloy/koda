@@ -199,6 +199,7 @@ export function removeCredential(
     const unpinned = ctx.agents.unpinCredentials(tx, [row.id], principal);
     closePlanPeriod(tx, row.id, ctx.clock.now());
     ctx.secrets.deleteOwned(tx, 'provider', row.id, principal);
+    ctx.removeConsents?.(tx, [row.id], principal);
     tx.conn.prepare('delete from provider_credentials where id = ?').run(row.id);
     tx.afterCommit(() => {
       ctx.boot.okThisBoot.delete(row.id);

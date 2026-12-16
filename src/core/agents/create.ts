@@ -125,8 +125,8 @@ export async function create(
     }
     return { id, outputDir, changeSeq: ctx.feed.head() };
   });
-  ensureOutputDir(ctx, result.outputDir);
   await signNewAgents(ctx, [result.id]);
+  ensureOutputDir(ctx, ctx.covered?.storage(result.id).outputDir ?? result.outputDir);
   const row = ctx.store.get(result.id);
   if (!row) throw new KodaError('agent.not_found');
   return { value: agentOf(row, ctx.views), changeSeq: result.changeSeq };

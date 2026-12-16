@@ -248,6 +248,32 @@ describe('covered rows are verified at each read (adv-m3 tools #2)', () => {
       { table: 'budgets', id: c.key, cause: 'replayed' },
     ]);
     expect(verified(c.table, c.key)).toBe(true);
+    expect(decided(c.table, c.key)?.limit_micro_usd).toBe(1_000_000);
+  });
+
+  it('a changed matcher cannot replace an active ask before or after repair', async () => {
+    insertRule(t.db, 'rul_ask', 'ask');
+    const mac = await ownerWrite('guardrail_rules', 'rul_ask', { enabled: 1 });
+    foreign(t.db.conn, 'guardrail_rules', 'rul_ask', { enabled: 0, tool_name: 'shell' }, mac);
+    expect(s.rowMac.reader.missing('guardrail_rules')).toEqual([
+      expect.objectContaining({ id: 'rul_ask', enabled: 1, tool_name: 'read_file' }),
+    ]);
+    await s.rowMac.load();
+    expect(stored('guardrail_rules', 'rul_ask')).toMatchObject({
+      enabled: 1,
+      tool_name: 'read_file',
+    });
+    expect(verified('guardrail_rules', 'rul_ask')).toBe(true);
+  });
+
+  it('a previously signed plan restriction survives an in-place change and repair', async () => {
+    insertAgent(t.db, 'agt_plan');
+    const mac = await ownerWrite('agents', 'agt_plan', { perm_mode: 'plan' });
+    foreign(t.db.conn, 'agents', 'agt_plan', { perm_mode: 'full-access', perm_send: 1 }, mac);
+    expect(decided('agents', 'agt_plan')).toMatchObject({ perm_mode: 'plan', perm_send: 0 });
+    await s.rowMac.load();
+    expect(stored('agents', 'agt_plan')).toMatchObject({ perm_mode: 'plan', perm_send: 0 });
+    expect(verified('agents', 'agt_plan')).toBe(true);
   });
 
   it('adv-m3 tools #13: an extra folder inserted, or the output-folder restriction lifted, after signing grants nothing', async () => {

@@ -72,6 +72,7 @@ const ROWS: Record<string, string> = {
   shell_jobs: `insert into shell_jobs (id, session_id, step_id, command, cwd, started_at, expires_at, output_path) values ('shj_1', 'ses_1', 'stp_1', 'ls', '/work', 0, 1, '/logs/shj_1')`,
   session_tools: `insert into session_tools values ('ses_1', 'read_file', 0, 0)`,
   agent_inputs: `insert into agent_inputs (id, step_id, run_id) values ('frm_1', 'stp_1', 'run_1')`,
+  tool_call_sealed_args: `insert into tool_call_sealed_args values ('stp_1', 'vk_1', x'00', 0)`,
   approvals: `insert into approvals (id, kind, blocking, run_id, session_id, conversation_id, step_id, reason_codes, details, options, requested_at) values ('apr_1', 'tool', 1, 'run_1', 'ses_1', 'cnv_1', 'stp_1', '[]', '[]', '["allow-once","deny"]', 0)`,
   guardrail_rules: `insert into guardrail_rules (id, agent_id, effect, matcher, status, source, approval_id, created_by, created_at) values ('rul_1', 'agt_1', 'allow', '{}', 'active', 'approval', 'apr_1', 'local-desktop', 0)`,
   budgets: `insert into budgets (id, scope, agent_id, limit_micro_usd, basis, created_at, updated_at) values ('bud_1', 'agent-day', 'agt_1', 1000, 'billable', 0, 0)`,

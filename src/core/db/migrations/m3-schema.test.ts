@@ -38,7 +38,7 @@ function sqlOf(name: string): string {
 }
 
 describe('M3 schema', () => {
-  it('registers the ten M3 migrations', () => {
+  it('registers the eleven M3 migrations', () => {
     expect(M3_IDS).toEqual([
       '20261221000000_engine_sessions',
       '20261221000100_engine_processes',
@@ -50,7 +50,15 @@ describe('M3 schema', () => {
       '20261221000700_providers_row_mac',
       '20261221000800_engine_step_blocks',
       '20261221000900_context_sent_results',
+      '20261221001100_tools_sealed_args',
     ]);
+  });
+
+  it('adv-m3 round 2 tools N7: tool_call_sealed_args (STRICT, cascades with the call)', () => {
+    expect(sqlOf('tool_call_sealed_args')).toMatch(/STRICT$/);
+    expect(sqlOf('tool_call_sealed_args')).toMatch(
+      /REFERENCES tool_calls \(step_id\) ON DELETE CASCADE/,
+    );
   });
 
   it('adv-m3 renderer #5, #6: steps.blocks_end and context_sent_results (STRICT, cascades with the step)', () => {

@@ -7,7 +7,7 @@ import { workspaceContract, type WorkspaceFixture } from './contract';
 import { rootsGuard } from './guard';
 import { createLocalWorkspace } from './local/local-workspace';
 import { parseGitignore } from './local/gitignore';
-import { parseProcNet } from './local/listening';
+import { listeningSockets, parseProcNet } from './local/listening';
 import { parseRgLine, rgArgs } from './local/search';
 import { fakeSpawner } from './testing';
 
@@ -87,6 +87,22 @@ describe('rootsGuard (L09 §5.9 step 3)', () => {
 });
 
 describe('LocalWorkspace helpers', () => {
+  it.skipIf(process.platform === 'win32')(
+    'L08 AC 26: a socket inherited by a child counts once by inode',
+    async () => {
+      const dir = tempDir();
+      try {
+        const proc = fakeProc(dir.path);
+        symlinkSync('socket:[777]', join(proc, '100', 'fd', '4'));
+        symlinkSync('socket:[777]', join(proc, '101', 'fd', '5'));
+        const owned = await listeningSockets(proc, [100]);
+        expect(owned).toEqual([{ inode: '777', pid: 100, address: '127.0.0.1', port: 5173 }]);
+      } finally {
+        dir.cleanup();
+      }
+    },
+  );
+
   it('parses /proc/net/tcp listeners only', () => {
     const text =
       'sl local rem st\n 0: 0100007F:1F90 00000000:0000 0A 0:0 0:0 0 1 0 42 1\n 1: 00000000:0050 0:0 06 0:0 0:0 0 1 0 43\n';

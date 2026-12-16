@@ -18,7 +18,7 @@ import type { Storage } from '../../storage';
 import type { ToolsModule } from '../../tools';
 import type { CoveredSigning } from './covered';
 import { createApprovalBlocks, type ApprovalBlocks } from './approval-blocks';
-import { buildGuardrails, machineDenylist, type guardrailsFacade } from './guardrails';
+import { buildGuardrails, machineDenylist } from './guardrails';
 import { storageQuotaOf } from './guardrails-storage';
 import { buildSafety, killSwitchKeys, type SafetyArea } from './guardrails-safety';
 import { interimCalls } from './safety-adapters';
@@ -44,7 +44,7 @@ export interface M3Area {
   procs: ProcessesArea;
   tools: ToolsModule;
   toolInputs: ToolInputsModule;
-  guardrails: { policy: GuardrailsPolicy; facade: ReturnType<typeof guardrailsFacade> };
+  guardrails: ReturnType<typeof buildGuardrails>;
   safety: SafetyArea;
   sandbox: ReturnType<typeof sandboxFacade>;
   /** P's spawner as T's workspace consumes it (for the runner's scopes). */
@@ -104,6 +104,7 @@ export function buildM3(
   const procs = buildProcesses(k, {
     signing,
     effective: (row) => secrets.rowMac.reader.effective('unsandboxed_targets', row),
+    absent: (row) => secrets.rowMac.reader.absent('unsandboxed_targets', row),
     denylist,
     egressPolicy: egressPolicyOf(k, policyLate, killEngaged),
     // A's `egress` approval through the runner's step (N, step 9); refused until it is wired.
