@@ -1,8 +1,9 @@
-import { createHash } from 'node:crypto';
 import type { TaintState } from '@koda/contracts/entities/guardrails';
 import type { Principal } from '@koda/contracts/principal';
 import type { CommandResult, WriteTx } from '../../db';
 import type { Taint } from '../ports';
+import type { SecretRedactor } from '../../secrets';
+import { createRunUrls } from './run-urls';
 import { emit, guardrailsChange, type StoreContext } from '../store/context';
 
 /**
@@ -16,25 +17,6 @@ export const MAX_TAINTED_FILES = 10_000;
 const MAX_SOURCES = 50;
 const RANK: Record<TaintState, number> = { clean: 0, exposed: 1, tainted: 2 };
 const max = (a: TaintState, b: TaintState): TaintState => (RANK[a] >= RANK[b] ? a : b);
-
-/** Lower-case scheme and host, no default port, no fragment (§5.15 effect 3). */
-export function normaliseUrl(text: string): string | null {
-  try {
-    const url = new URL(text);
-    url.hash = '';
-    if (
-      (url.protocol === 'https:' && url.port === '443') ||
-      (url.protocol === 'http:' && url.port === '80')
-    ) {
-      url.port = '';
-    }
-    return url.toString();
-  } catch {
-    return null;
-  }
-}
-
-const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 interface FileMark {
   path: string;
@@ -81,7 +63,8 @@ export interface TaintStore extends Taint {
   urlFree(rootRunId: string, url: string): boolean;
 }
 
-export function createTaintStore(ctx: StoreContext): TaintStore {
+export function createTaintStore(ctx: StoreContext & { redactor: SecretRedactor }): TaintStore {
+  const urls = createRunUrls(ctx);
   const { db, clock } = ctx;
   const seen = new Map<string, TaintState>();
 
@@ -266,24 +249,9 @@ export function createTaintStore(ctx: StoreContext): TaintStore {
     },
 
     recordUrl(rootRunId, url, source, tx) {
-      const normal = normaliseUrl(url);
-      if (!normal || normal.length > 4_096) return;
-      tx.conn
-        .prepare(
-          `INSERT OR IGNORE INTO run_urls (root_run_id, url_hash, url, source, at)
-           VALUES (?, ?, ?, ?, ?)`,
-        )
-        .run(rootRunId, sha256(normal), normal, source, clock.now());
+      urls.record(tx, rootRunId, [url], source);
     },
 
-    urlFree(rootRunId, url) {
-      const normal = normaliseUrl(url);
-      if (!normal) return false;
-      return (
-        db.conn
-          .prepare('SELECT 1 FROM run_urls WHERE root_run_id = ? AND url_hash = ?')
-          .get(rootRunId, sha256(normal)) !== undefined
-      );
-    },
+    urlFree: urls.has,
   };
 }

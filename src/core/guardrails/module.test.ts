@@ -289,6 +289,19 @@ describe('guardrails policy over the database (L09)', () => {
     expect(g.taint.fileMarked('/w/source', null, sha256)).toBe(false);
   });
 
+  it('L09 AC 22: exact search URLs are matched by digest and only redacted display text is stored', () => {
+    const raw = 'https://fixture-user@docs.example.test/guide#top';
+    t.db.write((tx) => {
+      g.taint.recordUrl('run_01', raw, 'search', tx);
+      g.taint.recordUrl('run_01', 'ftp://docs.example.test/guide', 'search', tx);
+    });
+    const rows = t.db.conn.prepare('select url,source from run_urls').all();
+    expect(rows).toEqual([{ url: 'https://docs.example.test/guide', source: 'search' }]);
+    expect(g.taint.urlFree('run_01', raw)).toBe(true);
+    expect(g.taint.urlFree('run_01', 'https://docs.example.test/guide')).toBe(false);
+    expect(g.taint.urlFree('run_02', raw)).toBe(false);
+  });
+
   it('L09 AC 22: only the exact URL of a search result is free; proxy.golang.org is write-capable and not allowed while tainted', () => {
     t.db.write((tx) => {
       g.taint.raise(S1, 'tainted', 'web_fetch', tx);
