@@ -181,23 +181,28 @@ export async function removeBudget(
 }
 
 /**
- * `Budgets.copyAgentDay` (§3.2, L10 §5.3): inside the caller's transaction, copies the source
- * agent's own `agent-day` row (never the default) with a fresh id, signed with the caller's
- * ticket (`unsigned` without one, for M's next sealing step). `budget_state` is not copied.
+ * L09 §3.2 and L10 §5.3. A covered insert needs its final key before the synchronous
+ * transaction. Re-read the effective limits inside that transaction. With a locked vault
+ * M returns only the narrower of stored and default, including any pending narrowing.
  */
-export function copyAgentDay(
-  ctx: BudgetsContext,
-  from: string,
-  to: string,
-  tx: WriteTx,
-  ticket: CoveredTicket | null,
-): string | null {
-  const source = ctx.store.own('agent-day', from);
-  if (!source) return null;
-  const copy: BudgetRow = { ...source, id: ctx.ids.next('bud'), agentId: to };
-  const mac = ticket ? ticket.sign(BUDGETS_TABLE, copy.id, coveredValues(copy), tx) : 'unsigned';
-  upsert(ctx, tx, copy, mac);
-  return copy.id;
+export async function copyAgentDay(ctx: BudgetsContext, from: string) {
+  const sourceId = ctx.store.own('agent-day', from)?.id;
+  const id = sourceId ? ctx.ids.next('bud') : null;
+  const ticket =
+    id && ctx.vault.unlocked()
+      ? await ctx.covered.prepare([{ table: BUDGETS_TABLE, key: id, op: 'insert' }])
+      : null;
+  return (to: string, tx: WriteTx): string | null => {
+    const source = ctx.store.own('agent-day', from);
+    if (source?.id !== sourceId) throw new KodaError('db.conflict');
+    if (!source || !id) return null;
+    if (ctx.vault.unlocked() !== Boolean(ticket) || ctx.store.get(id))
+      throw new KodaError('db.conflict');
+    const copy: BudgetRow = { ...source, id, agentId: to };
+    const mac = ticket ? ticket.sign(BUDGETS_TABLE, id, coveredValues(copy), tx) : 'unsigned';
+    upsert(ctx, tx, copy, mac);
+    return id;
+  };
 }
 
 /** `extend` on a `budget` approval: the run limit (and token limit) again (§5.13 "Effects"). */

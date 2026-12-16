@@ -4,6 +4,7 @@ import type { ChangeEntry, ChangeFeed, Db, EventStore, JsonValue, WriteTx } from
 import { KodaError, type Clock, type IdGenerator, type Logger } from '../kernel';
 import type { FolderDeps } from './folders';
 import type {
+  AgentBudgets,
   AgentConversations,
   AgentCoveredWrites,
   AgentFs,
@@ -30,6 +31,7 @@ export interface AgentsContext {
   folders: FolderDeps;
   conversations: AgentConversations;
   runs: RunControl;
+  budgets: AgentBudgets;
   catalog: ModelCatalog;
   trust: FolderTrust;
   skills: SkillsPort;

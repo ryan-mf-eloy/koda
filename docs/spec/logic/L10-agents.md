@@ -127,8 +127,8 @@ core4#1, #2; L03 §5.14 owns the mechanism):
   and the default (L02 §5.10), both `unsigned` under the sealing step, so the first unlock's reset
   (L03's reset case) changes nothing a user chose.
 
-The per-agent daily budget is not a column here: it is the `agent_day` row of L09's budget table
-(L09 §5.13), edited from the agent's Limits section through L09's budget command (R3, work#2).
+The agent's Limits section uses `guardrails.setBudget` to edit its `agent-day` row in L09's
+budget table (L09 §5.13, R3, work#2). The agent row holds no budget field.
 Agents carry no environment variables; if they ever do, they are plain values only (L03 §5.5).
 
 **`agent_instruction_versions`** — `agent_id` TEXT FK→agents ON DELETE CASCADE, `version` INTEGER,
@@ -415,9 +415,11 @@ duplicate made by a principal other than `local-desktop` leaves every copy's scr
 §4.2), knowledge items (L13's copy port, called in the same operation: new rows that reuse
 chunks and embeddings by content hash, L13 §5.3), routines (copied **disabled**), storage settings
 with a new default output folder. The agent's own agent-day budget row is copied by L09's
-`Budgets.copyAgentDay` port (L09 §3.2) in the same transaction. Not copied:
-memory (as Grok Bot: memory is the agent's own experience), artifacts, activity, conversations,
-tasks. `origin = 'duplicated'`.
+`Budgets.copyAgentDay` port (L09 §3.2, ADR 0015) in the same transaction. When locked,
+a permitted copy uses only the effective daily limit, capped at the compiled default and
+including any tighter overlay. Unlock signs the resulting unsigned row under L03 §5.14.
+The new agent starts without memory, artifacts, activity, conversations, tasks or budget state.
+`origin = 'duplicated'`.
 
 ### 5.4 Delete cascade
 

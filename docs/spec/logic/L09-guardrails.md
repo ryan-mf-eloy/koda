@@ -231,11 +231,12 @@ Core cannot produce a decision within 10 s (for example while the vault is locke
 answers `deny` with `decision_timeout`. An `ask` decision returns the approval id; the bridge waits
 on `approval.resolved`.
 
-Internal port `Budgets.copyAgentDay(fromAgentId, toAgentId, tx)`: inside the caller's transaction,
-copies the source agent's own `agent-day` row of `budgets` (if it has one; the default row with
-`agent_id` NULL is never copied) to the new agent with a fresh id and a fresh MAC (§5.19). L10 calls
-it when duplicating an agent (L10 §5.3); `budget_state` is not copied. Deleting an agent's rows is the
-`budgets.agent_id` FK cascade (§2.3).
+Internal port `await Budgets.copyAgentDay(fromAgentId)` prepares a fresh budget ID and, when
+unlocked, its signing ticket (§5.19). L10 §5.3 invokes the returned function with
+`(toAgentId, tx)` inside the agent insertion transaction. It copies only the source agent's own
+effective `agent-day` row. The default row (`agent_id` NULL) and `budget_state` stay untouched.
+A locked vault permits only the narrow default-row insertion of L03 §5.14. The agent's budget
+rows are deleted by the `budgets.agent_id` FK cascade (§2.3). See ADR 0015.
 
 Internal port `Taint.fileMark(realpath, sha256, hostId?): boolean` (work5#3): a read of
 `tainted_files` — true when a mark exists for that realpath (and host) whose `sha256` equals the

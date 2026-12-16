@@ -366,6 +366,101 @@ it('L10 AC 24: the Limits budget command updates the agent-day row and never the
   );
 });
 
+describe('L10 §5.3: duplicate with an agent-day budget', () => {
+  const own = async (client: Client, agentId: string) =>
+    (await client.guardrails.budgets({ agentId })).filter((row) => row.agentId === agentId);
+
+  async function create(client: Client) {
+    const model = await connectFakeOllama(client, server.url);
+    const source = form(model);
+    delete source.permissions;
+    return (await client.agents.create({ form: source })).value;
+  }
+
+  it('L09 AC 43: the copy gets a fresh, independently signed daily limit and no run override', async () => {
+    const client = await open();
+    const { id } = await create(client);
+    const defaultCopy = (await client.agents.duplicate({ id })).value;
+    expect(await own(client, defaultCopy.id)).toEqual([]);
+    const policy = {
+      scope: 'agent-day' as const,
+      limitMicroUsd: 11_000_000,
+      warnRatio: 0.66,
+      basis: 'equivalent' as const,
+    };
+    const source = (await client.guardrails.setBudget({ agentId: id, ...policy })).value;
+    if (!t) throw new Error('missing Core');
+    const { conn } = t.core.db;
+    conn.prepare("insert into budget_state values (?, '2026-01-01', 'exceeded', 1)").run(source.id);
+    await client.guardrails.setBudget({ scope: 'run', agentId: id, limitMicroUsd: 1_000_000 });
+    const copy = (await client.agents.duplicate({ id })).value;
+    const rows = await own(client, copy.id);
+    expect(rows).toMatchObject([{ ...policy, enabled: true }]);
+    const budget = rows[0];
+    if (!budget) throw new Error('missing copied daily limit');
+    expect(budget.id).not.toBe(source.id);
+    expect(signed('budgets', budget.id)).toBe(true);
+    expect(
+      conn.prepare('select 1 from budget_state where budget_id=?').get(budget.id),
+    ).toBeUndefined();
+    await client.guardrails.removeBudget({ budgetId: source.id });
+    const reopened = await reload();
+    expect(await own(reopened, copy.id)).toMatchObject([{ ...policy, id: budget.id }]);
+  });
+
+  it('L09 AC 43: a failed daily limit insert rolls back the whole duplicate', async () => {
+    const client = await open();
+    const { id } = await create(client);
+    await client.guardrails.setBudget({
+      scope: 'agent-day',
+      agentId: id,
+      limitMicroUsd: 1_000_000,
+    });
+    if (!t) throw new Error('missing Core');
+    const { conn } = t.core.db;
+    const agents = conn.prepare('select id from agents').pluck();
+    conn.exec(`create temp trigger fail_copy before insert on budgets begin
+      select raise(abort, 'simulated budget write failure'); end;`);
+    await expect(client.agents.duplicate({ id })).rejects.toThrow();
+    expect(agents.all()).toEqual([id]);
+    expect(await own(client, id)).toMatchObject([{ limitMicroUsd: 1_000_000 }]);
+    conn.exec('drop trigger fail_copy');
+    const copy = (await client.agents.duplicate({ id })).value;
+    expect(await own(client, copy.id)).toMatchObject([{ limitMicroUsd: 1_000_000 }]);
+  });
+
+  it.each([
+    { limitMicroUsd: 3_000_000, enabled: true, expected: 3_000_000 },
+    { limitMicroUsd: 40_000_000, enabled: false, expected: 25_000_000 },
+  ])(
+    'L10 AC 30: a locked ask duplicate keeps the safe $expected daily limit until unlock signs it',
+    async ({ limitMicroUsd, enabled, expected }) => {
+      let client = await open();
+      const { id } = await create(client);
+      await client.guardrails.setBudget({
+        scope: 'agent-day',
+        agentId: id,
+        limitMicroUsd,
+        enabled,
+      });
+      t?.close();
+      client = await open(false);
+      const copy = (await client.agents.duplicate({ id })).value;
+      expect(copy.permissions.mode).toBe('ask');
+      const [row] = await own(client, copy.id);
+      expect(row).toMatchObject({ scope: 'agent-day', limitMicroUsd: expected, enabled: true });
+      if (!row) throw new Error('missing locked daily limit');
+      expect(signed('budgets', row.id)).toBe(false);
+      await client.vault.unlock({ passphrase: PASS });
+      await expect.poll(() => signed('budgets', row.id)).toBe(true);
+      expect(await own(client, copy.id)).toMatchObject([
+        { id: row.id, limitMicroUsd: expected, enabled: true },
+      ]);
+      expect((await client.guardrails.state({})).integrity.reviewPending).toBe(false);
+    },
+  );
+});
+
 describe('covered owner deletions', () => {
   it.each([false, true])(
     'L10 AC 30: revokes an agent and removes signed versions of its cascade (locked = %s)',

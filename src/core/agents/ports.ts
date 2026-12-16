@@ -165,6 +165,11 @@ export interface RunControl {
   cancelRuns(agentId: string): MaybePromise<void>;
 }
 
+/** L09 prepares its own signature and writes inside the duplicate's transaction. */
+export interface AgentBudgets {
+  copyAgentDay(fromAgentId: string): Promise<(toAgentId: string, tx: WriteTx) => string | null>;
+}
+
 /**
  * The live facts the agent views show (L10 §5.6; adv-m3 renderer #1): the same values `agents.live`
  * streams, read once. `contextUsage` is the 0–1 share, null when there is no snapshot.

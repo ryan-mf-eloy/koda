@@ -280,6 +280,7 @@ function compose(
     settings,
     engine: engineLate,
     catalog: modelPolicy.catalog,
+    budgets: m3.safety.budgets,
     // S's run control (L10 `agents.runs`): active runs and cancelling them on archive or pause.
     runs: {
       activeRuns: (agentId) => engineRunsLate.get().runControl.activeRuns(agentId),
