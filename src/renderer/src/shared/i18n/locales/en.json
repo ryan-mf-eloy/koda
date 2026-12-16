@@ -544,7 +544,10 @@
   "mcp": {
     "app_available_off": "An interactive app is available. Turn on MCP Apps to use it.",
     "consent": {
-      "runs_shell": "This server runs a shell. Its commands may load code that changes after approval."
+      "runs_shell": "This server runs a shell. Its commands may load code that changes after approval.",
+      "unsandboxed": "This process will run without an operating system sandbox.",
+      "install_scripts": "Installation scripts may run code from these packages.",
+      "missing_value": "Enter the missing values before starting the server."
     },
     "oauth": {
       "private_issuer_risk": "This server wants to sign you in through a private address or a nonstandard port. Continue only if you trust the site."
@@ -554,6 +557,11 @@
     "account_exists": "This account was already connected. Its authorization has been updated.",
     "unverified_notice": "This connection method has not been verified. Check the provider’s instructions before continuing.",
     "postgres_tls_risk": "This setting can expose database credentials and queries. Use it only on a trusted network.",
-    "host_token_risk": "The host will receive a separate authorization or a copy of this account’s credential. Review host access before continuing."
+    "host_token_risk": "The host will receive a separate authorization or a copy of this account’s credential. Review host access before continuing.",
+    "registration_missing": "This sign-in method needs an app registration.",
+    "cli_missing": "Install the required command-line tool to use this method.",
+    "delivery_pending": "This connection is coming soon.",
+    "vendor_auth_changed": "The provider has changed its sign-in requirements. Check the updated guide.",
+    "field": "{{name}}"
   }
 }
