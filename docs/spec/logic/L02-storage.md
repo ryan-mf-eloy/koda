@@ -864,6 +864,13 @@ memory) stays in that backup until it rotates out or the user deletes it (`stora
 the Delete action of each row of the Backups list). Settings → Privacy & data says so (key
 `settings.privacy.backups_keep_deleted`, core#35).
 
+The per-profile MCP root (L15 §2) contributes its total to `mcpBytes` and
+the subset under `runtime/` to `runtimeBytes`. These exclude logs, which
+already contribute to `logsBytes`. Missing directories count as zero. Unavailable
+or redirected roots yield unknown counts and a failed deletion result. Wipe
+awaits client shutdown before revocation, and interrupted wipe derives the same
+profile path at boot without trusting a path from a marker (R1312).
+
 ### 5.8 Backups and restore
 
 - Daily backup (L26 setting `backup.auto`, default `true`; `backup.keep`, default 7, range 1–30):

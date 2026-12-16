@@ -95,7 +95,10 @@ function removeDbFiles(layout: StorageLayout): void {
  * or a wipe, deletes an uncommitted `koda.db.next`. Returns the wipe's results so the fresh
  * database can record `storage.wiped`, or `undefined`.
  */
-export function applyPendingReplacement(layout: StorageLayout): WipeStepResult[] | undefined {
+export function applyPendingReplacement(
+  layout: StorageLayout,
+  mcpRoot?: () => string,
+): WipeStepResult[] | undefined {
   rmSync(`${layout.replaceMarker}.tmp`, { force: true });
   const marker = readMarker(layout);
   let wiped: WipeStepResult[] | undefined;
@@ -110,7 +113,7 @@ export function applyPendingReplacement(layout: StorageLayout): WipeStepResult[]
       wiped = [
         ...wiped,
         { step: 'wipe', target: 'interrupted', ok: false, errorKey: 'storage.wipe.interrupted' },
-        ...deleteDataDirEntries(layout.root).filter((r) => !r.ok),
+        ...deleteDataDirEntries(layout.root, mcpRoot).filter((r) => !r.ok),
       ];
     }
     removeDbFiles(layout);

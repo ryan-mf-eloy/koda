@@ -737,6 +737,7 @@ separately in the M3 exit gate.
 | # | Topic | Decision | Documents |
 | --- | --- | --- | --- |
 | R1311 | Runtime portability | Publish only sanitized database backups. Remove machine-specific runtime state again when staging older copies. | L02 §5.8 |
+| R1312 | Profile cleanup | Measure and wipe one canonical profile. Await client shutdown and reject redirected roots, including during interrupted wipe recovery. | L02 §5.11, L15 §2 |
 
 ## How to apply
 

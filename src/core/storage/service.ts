@@ -79,6 +79,7 @@ export function createStorageService(deps: ServiceDeps): StorageService {
   const stats = () =>
     storageStats({
       db: deps.db,
+      mcpRoot: deps.wipeDeps.mcpRoot,
       layout,
       disk,
       workspaceAgentsDir: deps.workspaceAgentsDirSync(),
