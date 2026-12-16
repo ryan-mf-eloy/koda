@@ -218,6 +218,12 @@ Rules:
 
 Location `src/renderer/src/services/mock-core/` (layer `services`, may import `mocks`).
 
+The simulator reads the argument of a fresh `/remember` from the triggering user message at tool
+execution. The queue stores only the directive kind. A retry or rewind does not issue a second
+write. The simulator applies the stricter permission mode and the memory limits in L11 §5.2.
+A proposal uses a nonblocking `memory.write` decision, and the chat card reflects the actual
+entry and decision. No scripted claim of success or model usage is needed for this tool.
+
 - **Shape.** It implements the contract's client type directly (`KodaClient`, type-only import of
   `ContractRouterClient<typeof contract>`), in-process, with structured-clone of inputs and outputs
   so callers cannot mutate its tables. It does not import Zod; the contract test (L28 §5.4) wraps it

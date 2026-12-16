@@ -10,6 +10,20 @@ const draft = {
   content: 'Monday',
 };
 const fixture = () => createMockCore({ params: new URLSearchParams('live=off') });
+it('L11 §5.8 clears only the deleted agent and invalidates its memory scope even when empty', async () => {
+  const core = fixture();
+  const { memory, agents } = core.client;
+  const agent = await agents.get({ id: agentId });
+  const empty = await memory.clear({ agentId, confirmName: agent.name });
+  expect(empty.value.deleted).toBe(0);
+  const note = (await memory.create(draft)).value;
+  const workspace = (
+    await memory.create({ scope: 'workspace', kind: 'fact', title: 'Desk', content: 'Tuesday' })
+  ).value;
+  await agents.delete({ id: agentId, confirmName: agent.name });
+  await expect(memory.get({ id: note.id })).rejects.toMatchObject({ code: 'memory.not_found' });
+  expect((await memory.get({ id: workspace.id })).title).toBe('Desk');
+});
 it('L11 AC 1: keeps workspace and agent notes distinct and restores a revision across windows', async () => {
   const core = fixture(),
     m = core.client.memory,

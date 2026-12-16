@@ -46,6 +46,8 @@ export class MockState {
   readonly knowledge = new MockKnowledge();
   readonly embeddings = emptyEmbeddings();
   readonly memories = new Map<string, MemoryEntry>();
+  readonly memoryWrites = new Map<string, { day: string; count: number }>();
+  readonly memoryProposals = new Map<string, (next?: MemoryEntry) => void>();
   readonly memoryHistory = new Map<string, MemoryRevision[]>();
   readonly scripts = __KODA_TEST_HOOKS__ ? new MockScripts() : null;
   crashed = false;

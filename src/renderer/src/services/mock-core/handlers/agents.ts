@@ -1,5 +1,6 @@
 import type { Agent } from '@koda/contracts/entities/agent';
 import { fail, optionalKey, record, result, str } from '../kernel';
+import { clearAgentMemory } from '../context/memory';
 import { agentPage } from './lists';
 import type { MockContext, MockHandlers } from './types';
 
@@ -107,6 +108,7 @@ export const agentHandlers: MockHandlers = {
       // L10 §5.4: compared after trim, case-sensitive, like the Core.
       if (str(input, 'confirmName').trim() !== agent.name) fail('agent.confirm_mismatch');
       releaseLead(ctx, agent);
+      clearAgentMemory(ctx.state, agent.id);
       ctx.state.agents = ctx.state.agents.filter((candidate) => candidate.id !== agent.id);
       return result({ ok: true }, ctx.kernel.change('agents', agent.id, 'delete'));
     }),

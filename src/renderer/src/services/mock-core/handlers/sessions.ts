@@ -6,6 +6,7 @@ import { skillCommands } from '../context/skills';
 import { conversationModel } from '../context/usage';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import { sessionEvents } from '../simulator/events-stream';
+import { directiveFor } from '../simulator/directives';
 import { replyFor } from '../simulator/replies';
 import { isTerminal, QUEUE_MAX } from '../simulator/runs';
 import type { ConversationLog } from '../simulator/sessions';
@@ -64,6 +65,10 @@ function prepareSend(input: Record<string, unknown>, ctx: MockContext) {
 export function send(input: Record<string, unknown>, ctx: MockContext, rewindTo?: string) {
   const { log, text, refs, conversation, reply, replyToId, waveforms } = prepareSend(input, ctx);
   // An earlier retry must pass all send checks before changing the visible branch.
+  if (!rewindTo) {
+    const directive = directiveFor(text);
+    if (directive) reply.directive = directive;
+  }
   if (rewindTo)
     rewind({ conversationId: conversation.id, toMessageId: rewindTo, files: 'keep' }, ctx);
   const { blocks, extra } = sendBody(ctx.state, refs, text, replyToId, waveforms);

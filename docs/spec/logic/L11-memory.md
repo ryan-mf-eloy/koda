@@ -563,6 +563,11 @@ closes the prior confirmation. Save again is available in that mounted card only
 person removed an active entry there. It creates a new user entry and leaves the historical
 id forgotten on reload. The text used for this action never enters the persisted UI state.
 
+The web simulator binds a pending card to the exact revision in the inbox. Editing that revision
+retires the previous decision and updates the transcript with the new approval id. Rejecting,
+expiring or removing the pending entry closes the card. Approval refreshes the card with the
+active entry. Clearing the agent's memory or deleting the agent cancels open proposals.
+
 | Screen / type                            | Fed by                                                                                  | UI change required                                                                                                                                                                                        |
 | ---------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Memory section list, search, kind filter | `memory.list`, `memory.counts`                                                          | paged list instead of `agent.memory`; `filterMemory` stays for the visible page; a "Shared" badge and group for `scope: 'workspace'`; "Pending approval" group with Approve/Reject (answers the approval) |

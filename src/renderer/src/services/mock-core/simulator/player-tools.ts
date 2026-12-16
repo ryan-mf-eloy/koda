@@ -3,6 +3,7 @@ import type { DecisionExplain } from '@koda/contracts/entities/guardrails';
 import type { RunView, StepView } from '@koda/contracts/entities/session';
 import type { SessionEventType } from '@koda/contracts/entities/session-events';
 import type { KeyText } from '@koda/contracts/text';
+import { memoryDecision } from './directives';
 import { explain, recordDecision } from '../decisions';
 import type { MessageDraft } from './draft';
 import { toolActivity, toolTarget, type PlaybackAction } from './playback';
@@ -19,6 +20,7 @@ interface Context {
   log: ConversationLog;
   runId: RunView['id'];
   draft: MessageDraft;
+  memoryDirective: boolean;
   event(type: SessionEventType, payload: object): void;
   live(mood: 'waiting' | 'working', activity: KeyText): void;
   replay(): Advance;
@@ -36,6 +38,8 @@ export class ToolPlayback {
     private readonly step: StepView,
   ) {}
 
+  memoryReasons: DecisionExplain['reasons'] = [];
+
   get waiting(): boolean {
     return this.approval !== undefined || this.queued !== undefined;
   }
@@ -45,14 +49,17 @@ export class ToolPlayback {
     const { state } = deps;
     const { action, step } = this;
     const run = deps.sessions.run(runId).run;
-    const check = explain(state, { ...action, agentId: run.agentId }, runs.killSwitch);
+    const base = explain(state, { ...action, agentId: run.agentId }, runs.killSwitch);
+    const check = this.ctx.memoryDirective ? memoryDecision(state, run, base) : base;
     // A Retry grant only replaces an ask. A fresh denial always wins.
     const decision: DecisionExplain =
       granted && check.decision === 'ask' ? { ...check, decision: 'allow' } : check;
     const ids = { stepId: step.id, runId };
     const classes = state.tools.classes(action.name);
     event('tool.requested', { ...ids, toolName: action.name, classes });
-    if (decision.decision !== 'ask') {
+    if (decision.decision !== 'ask' || this.ctx.memoryDirective) {
+      // The pending memory owns the nonblocking approval, even for a tool ask rule.
+      if (decision.decision === 'ask') this.memoryReasons = decision.reasons;
       recordDecision(state, run, step, action, decision, null);
       event('tool.decided', { ...ids, decision: decision.decision, reasonCodes: decision.reasons });
       return decision.decision === 'deny' ? this.deny() : this.start();
@@ -163,7 +170,7 @@ export class ToolPlayback {
     return 'skip-finish';
   }
 
-  private fail(errorCode: string): Advance {
+  fail(errorCode: string): Advance {
     this.update('failed', errorCode);
     this.ctx.event('tool.failed', { stepId: this.step.id, runId: this.ctx.runId, errorCode });
     this.ctx.draft.setRow('failed');
