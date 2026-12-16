@@ -154,7 +154,12 @@ recheck the principal, agent access, present state, current version and digest a
 An expired grant no longer permits reads even before maintenance releases the ref. Drop leftover
 refs at boot and remove them from exported and restored copies. The stored version stays unchanged.
 
-`local-desktop` reads referenced blobs except where private or temporary refs restrict access (§5.1). Every DTO that carries an image or file source uses that same form for every
+`local-desktop` reads referenced blobs subject to private and temporary restrictions (§5.1).
+An attachment, image or audio block requires a live message and conversation even on the
+desktop. Retained rows after deletion cannot authorize a URL, protocol lookup or byte range.
+A separate live owner can still grant access to the same bytes (R510).
+
+Every DTO that carries an image or file source uses that same form for every
 principal. The Core matches both the blob id and owner id to the live record. It follows at most
 eight entries in a derivative chain and rejects cycles. A location or range is checked again after
 file I/O, including after a cold conversion. The desktop renderer loads it through the protocol handler (L03). A paired device has no
@@ -462,6 +467,9 @@ durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call �
   Attribute speech to the message's conversation and its lead agent. Preserve the original
   author. The system appends the audio block through the session log. Rebuilding the projection
   reuses the committed bytes without another request or charge (R509).
+  Before contacting the speech model, reject deleted conversations and deleted or
+  superseded messages with `blob.forbidden`. Recheck at commit so a change during the
+  provider call cannot attach speech to an ineligible message (R510).
   Playback uses the local blob and the media element's position and duration. The transcript
   remains available as text. A missing or unreadable source disables playback and seeking.
 - Commit a speech block with its blob ownership. A transcription updates the existing audio

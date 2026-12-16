@@ -102,11 +102,13 @@ export function createVoice(deps: UploadResources, claims: UploadClaims, ports: 
   }
   function load(principal: Principal, messageId: string) {
     const { conversationId, agentId } = messageLocation(deps, messageId);
-    if (principal !== 'local-desktop' && !visibility.conversation(principal, conversationId))
-      throw new KodaError('blob.forbidden');
-    const raw = z
-      .string()
-      .parse(db.conn.prepare('SELECT blocks FROM messages WHERE id=?').pluck().get(messageId));
+    if (!visibility.conversation(principal, conversationId)) throw new KodaError('blob.forbidden');
+    // Earlier versions stay readable, but cannot receive another audio block.
+    const raw = db.conn
+      .prepare("SELECT blocks FROM messages WHERE id=? AND status!='superseded'")
+      .pluck()
+      .get(messageId);
+    if (typeof raw !== 'string') throw new KodaError('blob.forbidden');
     return { conversationId, raw, agentId: agentId ?? undefined };
   }
   async function speak({ messageId, blockIndex, voice }: Speech, { principal }: ContextCaller) {

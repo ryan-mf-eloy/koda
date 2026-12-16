@@ -174,3 +174,61 @@ it('L14 AC 9: read aloud commits the agent message, event, owner and WAV and sur
   await t.client.sessions.rebuildProjection({});
   await verify();
 });
+
+const outcome = (work: Promise<unknown>) =>
+  work.then(
+    () => 'allowed',
+    (err: { code: string }) => err.code,
+  );
+
+it('R510: an erased chat cannot authorize desktop reads or another paid call, but a live upload can still play', async () => {
+  const t = await desktop();
+  const { conversationId, blobId, input, source } = await speak(t);
+  const { blobs, voice, uploads, conversations } = t.client;
+  const copy = await upload(t.client, 'duplicate.wav', wav);
+  expect(copy.blobId).toBe(blobId);
+  const attachment = () => blobs.url({ blobId: source.blobId });
+  expect(await outcome(attachment())).toBe('allowed');
+  await conversations.delete({ id: conversationId });
+  expect((await blobs.read({ blobId, offset: 0, length: 4 })).bytes).toBe(
+    wav.subarray(0, 4).toString('base64'),
+  );
+  await uploads.cancel({ uploadId: copy.uploadId });
+  const url = await outcome(blobs.url({ blobId }));
+  const read = await outcome(blobs.read({ blobId, offset: 0, length: 1 }));
+  const repeat = await outcome(voice.speak(input));
+  expect({
+    attachment: await outcome(attachment()),
+    url,
+    read,
+    repeat,
+    requests: calls(t).length,
+    charges: ledger(t).length,
+  }).toEqual({
+    attachment: 'blob.forbidden',
+    url: 'blob.forbidden',
+    read: 'blob.forbidden',
+    repeat: 'blob.forbidden',
+    requests: 1,
+    charges: 1,
+  });
+});
+
+it('R510: an old version cannot start speech when the event writer cannot append to it', async () => {
+  const t = await desktop();
+  const { input } = await speak(t);
+  await t.load([turn([{ text: 'Replacement answer.' }])]);
+  const {
+    value: { runId },
+  } = await t.client.runs.retry({ messageId: input.messageId });
+  await t.waitForRun(runId);
+  expect(t.db.prepare('select status from messages where id=?').pluck().get(input.messageId)).toBe(
+    'superseded',
+  );
+  const repeat = await outcome(t.client.voice.speak(input));
+  expect({ repeat, requests: calls(t).length, charges: ledger(t).length }).toEqual({
+    repeat: 'blob.forbidden',
+    requests: 1,
+    charges: 1,
+  });
+});

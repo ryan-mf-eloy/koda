@@ -60,6 +60,14 @@ it('L14 AC 8: dictation consumes a real PCM receipt only on success and speech r
   expect((await blobs.read({ blobId: upload.blobId, offset: 0, length: 4 })).bytes).toBe(
     'UklGRg==',
   );
+  const { stored } = core.sim.sessions.find(message.id);
+  for (const status of ['superseded', 'deleted'] as const) {
+    stored.message = { ...message, status };
+    await expect(voice.speak({ messageId: message.id })).rejects.toMatchObject({
+      code: 'blob.forbidden',
+    });
+    expect(stored.message.blocks).toHaveLength(2);
+  }
   connection.enabled = false;
   expect(await voice.capabilities({})).toMatchObject({ dictation: false, speech: false });
   core.dispose();
