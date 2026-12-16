@@ -229,6 +229,13 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   of L10 §5.10 (runs per `idempotencyKey`, ` 2` on a name clash, deselected starters archived, one
   DM per agent, the lead set when none is) and L10 §5.11 (archive or delete of the lead refused
   only while another non-archived agent exists).
+- **Files and clients (R341).** Each browser Core owns a virtual picker, transfers and
+  content-addressed byte arrays. Windows on that Core have distinct client ids. Grants
+  expire after ten minutes and can be redeemed only by their issuing window. The upload
+  protocol checks decoded byte offsets, SHA-256, size and current blob ownership. An
+  unsuccessful batch leaves no receipts. The browser reads through `blobs.read` and
+  turns approved media into local object URLs. It never opens a host path or starts
+  a native decoder. Its MIME checks cover common signatures and text fixtures.
 - **Vault.** The browser starts unlocked unless onboarding selects another state. A submitted
   secret leaves metadata and at most a masked hint. A provider reveal reconstructs a fixture
   from its hint. The mock keeps only a transient verifier for comparing passphrases on re-key.

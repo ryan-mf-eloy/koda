@@ -9,6 +9,7 @@ import type { Conversation } from '@koda/contracts/entities/conversation';
 import type { AuditRow, SecretMeta, TrustedFolder } from '@koda/contracts/entities/vault';
 import type { Backup, JobSnapshot } from '@koda/contracts/entities/storage';
 import type { User } from '@koda/contracts/entities/profile';
+import { MockFiles } from './context/files';
 import { fail, type MockKernel } from './kernel';
 import { modelStatusOf } from './providers-ops';
 import { MockScripts } from './simulator/scripted-model';
@@ -27,6 +28,7 @@ export class MockState {
   agents: Agent[];
   readonly conversations = new Map<string, Conversation>();
   readonly tools: MockTools;
+  readonly files: MockFiles;
   readonly scripts = __KODA_TEST_HOOKS__ ? new MockScripts() : null;
   crashed = false;
   readonly policy = new MockPolicy();
@@ -80,6 +82,7 @@ export class MockState {
     seed: MockSeed,
   ) {
     this.tools = new MockTools(kernel);
+    this.files = new MockFiles(kernel);
     this.agents = seed.agents;
     this.templates = seed.templates.map((template) => ({ ...template, deletedAt: null }));
     for (const conversation of seed.conversations)

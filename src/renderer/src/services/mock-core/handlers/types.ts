@@ -5,6 +5,7 @@ import type { MockState } from '../state';
 
 /** What a mock handler can reach. */
 export interface MockContext {
+  clientId: string;
   kernel: MockKernel;
   state: MockState;
   feed: MockFeed;

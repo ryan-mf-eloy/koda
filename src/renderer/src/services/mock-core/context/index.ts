@@ -1,0 +1,27 @@
+import { contextDataMeta } from '@koda/contracts/context-data-meta';
+import { rendererMeta } from '../../procedures';
+import { queryKey } from '../../data/keys';
+import { optionalKey } from '../kernel';
+import type { MockHandler, MockHandlers } from '../handlers/types';
+import { uploadHandlers } from './uploads';
+import type { ContextHandlers } from './types';
+
+const handlers = { ...uploadHandlers } satisfies ContextHandlers;
+type Served = keyof typeof handlers;
+const paths = Object.keys(handlers) as Served[];
+
+export const contextVersions = Object.fromEntries(
+  paths.map((p) => [p, contextDataMeta[p].since]),
+) as Record<Served, '0.5'>;
+export const contextHandlers: MockHandlers = Object.fromEntries(
+  paths.map((path) => {
+    const handle = handlers[path] as MockHandler;
+    const { sensitive, kind } = rendererMeta(path);
+    const run: MockHandler = (input, ctx) => {
+      const key = optionalKey(input);
+      if (!key || sensitive || kind !== 'command') return handle(input, ctx);
+      return ctx.kernel.writeOnce(key, queryKey(path, input), () => handle(input, ctx));
+    };
+    return [path, run];
+  }),
+);

@@ -96,6 +96,7 @@ export const settingsHandlers: MockHandlers = {
       const profile = ctx.state.profile;
       if (profile.avatarUrl === undefined) return result(profile, ctx.kernel.head);
       const { avatarUrl: _avatar, ...cleared } = profile;
+      ctx.state.files.release('avatar');
       ctx.state.profile = cleared;
       return result(cleared, ctx.kernel.change('profile', profile.id));
     }),

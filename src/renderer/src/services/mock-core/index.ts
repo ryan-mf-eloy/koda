@@ -6,6 +6,7 @@ import {
   type Timers,
   type Transport,
 } from '../transport/types';
+import { contextHandlers } from './context';
 import { createMockClient } from './client';
 import { MockFeed } from './feed';
 import { agentCreateHandlers } from './handlers/agent-create';
@@ -87,6 +88,7 @@ export interface MockCoreOptions {
 
 export interface MockCore {
   client: KodaClient;
+  connect(): KodaClient;
   kernel: MockKernel;
   state: MockState;
   feed: MockFeed;
@@ -158,20 +160,24 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...liveHandlers,
     ...inboxHandlers,
     ...usageHandlers,
+    ...contextHandlers,
     ...(__KODA_TEST_HOOKS__ ? fixtureHandlers : {}),
   };
-  const client = createMockClient({
-    handlers,
-    context: { kernel, state, feed, sim },
-    timers,
-    latencyMs: params.latencyMs,
-    failPaths: params.failPaths,
-    ...(options.onCall ? { onCall: options.onCall } : {}),
-  });
+  let nextWindow = 0;
+  const connect = () =>
+    createMockClient({
+      handlers,
+      context: { kernel, state, feed, sim, clientId: 'window-' + ++nextWindow },
+      timers,
+      latencyMs: params.latencyMs,
+      failPaths: params.failPaths,
+      ...(options.onCall ? { onCall: options.onCall } : {}),
+    });
   // The idle activity loop runs only under `?live=on` (L30 §5.2, AC 18).
   sim.start();
   return {
-    client,
+    client: connect(),
+    connect,
     kernel,
     state,
     feed,
