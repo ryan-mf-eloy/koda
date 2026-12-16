@@ -15,7 +15,7 @@ import type { EgressApprovals } from '../../egress-proxy';
 import type { Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
-import type { ToolsModule } from '../../tools';
+import { renderTargets, type ToolsModule } from '../../tools';
 import type { CoveredSigning } from './covered';
 import { createApprovalBlocks, type ApprovalBlocks } from './approval-blocks';
 import { buildGuardrails, machineDenylist } from './guardrails';
@@ -129,6 +129,7 @@ export function buildM3(
         // For calls decided without T's prepared facts (an approval retry; adv-m3 #4).
         persistence: spec.persistence ?? null,
         fileTool: spec.group === 'files',
+        ...(spec.name === 'render_block' ? { readTargets: renderTargets } : {}),
       };
     },
   };

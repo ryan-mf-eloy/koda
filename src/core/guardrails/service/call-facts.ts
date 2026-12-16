@@ -3,7 +3,7 @@ import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { ShellTarget } from '../argv/types';
 import type { CallFacts, PathTarget, Persistence } from '../decide/types';
 import { resolvePath } from '../paths/resolve';
-import type { DecisionFacts } from '../ports';
+import type { DecisionFacts, ToolFacts } from '../ports';
 
 /**
  * Builds the `CallFacts` of a call from its canonical args (validated here: they come from a
@@ -29,11 +29,6 @@ const ArgsSchema = z
     urls: z.array(z.string().max(8_192)).max(100).optional(),
   })
   .loose();
-
-export interface ToolFacts {
-  persistence?: 'memory' | 'skill' | 'routine' | 'instructions' | null;
-  fileTool?: boolean;
-}
 
 export interface DeriveOptions {
   toolName: string;
@@ -98,6 +93,8 @@ export function deriveCallFacts(o: DeriveOptions): CallFacts {
   add(args.to, 'write');
   const urls = [...(args.url ? [args.url] : []), ...(args.urls ?? [])];
   const f = o.facts ?? {};
+  const targets = o.facts ? undefined : o.tool?.readTargets?.(o.args);
+  for (const path of targets?.paths ?? []) add(path, 'read');
   const paths = f.paths ?? derivedPaths;
   const writesNamedPath = paths.some((p) => p.access !== 'read');
   const shell = f.shell ?? {
@@ -129,7 +126,7 @@ export function deriveCallFacts(o: DeriveOptions): CallFacts {
     audienceRefused: f.audienceRefused ?? false,
     paths,
     command,
-    urls: f.urls ?? urls,
+    urls: f.urls ?? targets?.urls ?? urls,
     recipient: f.recipient ?? null,
     deleteCount: f.deleteCount ?? null,
     recursiveDelete: f.recursiveDelete ?? (access === 'delete' && args.recursive === true),

@@ -803,13 +803,13 @@ URL in `run_urls` is redacted and stripped of userinfo; the key is the hash of t
 
 **UI** (group `ui`)
 
-| Tool               | Input                                                                                                                       | Output                                                         | Classes                                     | Block                                                                  |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------- |
-| `ask_user`         | `{ title, description?, fields: FormField[] (1–12), submit_label? }`                                                        | `{ answered: true, values } \| { answered: false, reason }`    | inert                                       | `form` (id `frm_…`)                                                    |
-| `request_decision` | `{ title, description?, details?[{ label, value }] (≤8), options[{ id, label, description?, tone?, recommended? }] (2–6) }` | `{ answered: true, option_id } \| { answered: false, reason }` | inert                                       | `decision` (id `dec_…`)                                                |
-| `update_plan`      | `{ title, steps[{ label, status }] (1–20) }`                                                                                | `{ ok }`                                                       | inert                                       | `plan`; one plan block per run, replaced in place on every call        |
-| `render_block`     | `{ block: RenderableBlock }` (§5.11)                                                                                        | `{ ok, block_index }`                                          | inert; _network_ when it names a remote URL | the given block                                                        |
-| `react`            | `{ message_id, emoji, on: boolean }`                                                                                        | `{ ok }`                                                       | write                                       | none (`view_kind = none`); only messages of its own conversation (L06) |
+| Tool               | Input                                                                                                                       | Output                                                         | Classes                                    | Block                                                                  |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------- |
+| `ask_user`         | `{ title, description?, fields: FormField[] (1–12), submit_label? }`                                                        | `{ answered: true, values } \| { answered: false, reason }`    | inert                                      | `form` (id `frm_…`)                                                    |
+| `request_decision` | `{ title, description?, details?[{ label, value }] (≤8), options[{ id, label, description?, tone?, recommended? }] (2–6) }` | `{ answered: true, option_id } \| { answered: false, reason }` | inert                                      | `decision` (id `dec_…`)                                                |
+| `update_plan`      | `{ title, steps[{ label, status }] (1–20) }`                                                                                | `{ ok }`                                                       | inert                                      | `plan`; one plan block per run, replaced in place on every call        |
+| `render_block`     | `{ block: RenderableBlock }` (§5.11)                                                                                        | `{ ok, block_index }`                                          | _read_ local, _network_ remote, else inert | the given block                                                        |
+| `react`            | `{ message_id, emoji, on: boolean }`                                                                                        | `{ ok }`                                                       | write                                      | none (`view_kind = none`); only messages of its own conversation (L06) |
 
 `ask_user` refuses a form that asks for a credential with `tool.use_request_secret` (adv-m3
 tools #9): when the form has a field a value can be typed into (`text`, `textarea`, `number`,
@@ -1004,6 +1004,11 @@ filling the fields marked _Core_:
 | `audio`   | title, source (path, `art_…`, `blb_…`), transcript?                                       | _Core_: `durationSeconds`, 64-bar `waveform`                                        | ≤ 100 MB                                       |
 | `sources` | sources[{ title, url }]                                                                   | _Core_: site, favicon, brand                                                        | ≤ 30                                           |
 | `file`    | source (path in scope or `art_…`)                                                         | _Core_: name, sizeBytes, mime                                                       | —                                              |
+
+A file source, image source or card image that names a local path is a read. Every such path is
+resolved against the working root for the L09 decision, including its denylist and sensitive-file
+rules. Retry and `guardrails.explain` use the same source selection. A blob or artifact identifier
+is not a path. Captions and descriptions do not initiate a fetch.
 
 Rules for remote resources (link previews, `og:image`, images, favicons), aligned with L03 §5.10:
 

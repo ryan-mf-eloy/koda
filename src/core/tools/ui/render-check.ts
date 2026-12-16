@@ -1,5 +1,5 @@
 import { KodaError } from '../../kernel';
-import type { RenderableBlock } from './render-schemas';
+import { RenderBlockInputSchema, type RenderableBlock } from './render-schemas';
 
 /**
  * The checks of L08 §5.11 that Zod's shape cannot state: action hrefs (an app route or an
@@ -85,6 +85,14 @@ export function localSources(block: RenderableBlock): string[] {
   }
 }
 
+/** Sources opened by this block. Retry and explain receive untyped input. */
+export function renderTargets(input: unknown) {
+  const parsed = RenderBlockInputSchema.safeParse(input);
+  if (!parsed.success) return { paths: [], urls: [] };
+  const { block } = parsed.data;
+  return { paths: localSources(block), urls: remoteUrls(block) };
+}
+
 function checkSource(source: string, path: string): void {
   try {
     sourceKind(source);
@@ -141,8 +149,12 @@ export function checkBlock(block: RenderableBlock, agentExists: (id: string) => 
     case 'images':
       block.images.forEach((image, i) => checkSource(image.source, `block.images.${i}.source`));
       return;
+    case 'file': {
+      const kind = sourceKind(block.source);
+      if (kind === 'blob' || kind === 'remote') throw invalidBlock('block.source');
+      return;
+    }
     case 'stats':
-    case 'file':
       return;
   }
 }

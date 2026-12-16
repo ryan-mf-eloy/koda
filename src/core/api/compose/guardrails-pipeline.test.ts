@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { PermissionMode } from '@koda/contracts/entities/common';
+import { SessionIdSchema } from '@koda/contracts/entities/session';
 import type { KodaClient } from '@koda/contracts/rpc';
 import type { FakeScriptInput } from '../../../../test/fake-model';
 import {
@@ -312,6 +313,47 @@ describe(
       expect(out.approval?.proposedRule?.matcher).toMatchObject({ kind: 'path', access: 'read' });
       // The file's realpath, in the host's separators (`C:\…\.env` on Windows).
       expect(String(out.approval?.proposedRule?.matcher.glob)).toMatch(/[\\/]\.env$/);
+    });
+
+    it.each([
+      { type: 'file', source: 'fixture.key' },
+      {
+        type: 'images',
+        images: [
+          { source: 'normal.png', alt: 'First' },
+          { source: 'fixture.key', alt: 'Second' },
+        ],
+      },
+      { type: 'cards', layout: 'grid', cards: [{ id: 'first', title: 'A', image: 'fixture.key' }] },
+    ])(
+      'L08 AC 14: $type sources are checked as reads before opening a local file',
+      async (block) => {
+        const out = await decideCall('auto-edit', 'render_block', () => ({ block }));
+        expect(out.decision).toBe('ask');
+        expect(out.approval?.reasonCodes).toContain('sensitive_file');
+        expect(out.approval?.proposedRule?.matcher).toMatchObject({ kind: 'path', access: 'read' });
+        const { client, t } = await core();
+        const sessionId = SessionIdSchema.parse(
+          t.core.db.conn.prepare('select session_id from runs where id = ?').pluck().get(out.runId),
+        );
+        const explanation = await client.guardrails.explain({
+          sessionId,
+          toolName: 'render_block',
+          args: { block },
+        });
+        expect(explanation.reasons).toContain('sensitive_file');
+      },
+    );
+
+    it('step 3: a denylisted render_block image is denied before its workspace read', async () => {
+      const { t } = await core();
+      const out = await decideCall('full-access', 'render_block', () => ({
+        block: {
+          type: 'images',
+          images: [{ source: join(t.dataDir, 'media-fixture.png'), alt: 'Image' }],
+        },
+      }));
+      expect(out).toMatchObject({ decision: 'deny', reason: 'denylisted_path' });
     });
 
     it('step 20: a recursive delete_path of a directory with more than 50 entries asks bulk_delete', async () => {
