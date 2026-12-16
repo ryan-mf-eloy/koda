@@ -67,7 +67,6 @@
     "transcribe": "Transcrever áudio e vídeo",
     "mediaInterrupted": "O provedor pode ter cobrado pelo processamento deste arquivo. Tentar de novo pode gerar outra cobrança.",
     "retryMedia": "Tentar processar novamente",
-    "estimate": "Retomar processamento de {{tokens}} tokens · {{cost}}",
     "charge": "O uso de modelos pode enviar conteúdo ao provedor e gerar cobranças.",
     "change": "Alterar seleção",
     "missing": "Esta fonte não está mais disponível.",
@@ -76,7 +75,20 @@
     "empty": "Nenhum item disponível",
     "upload": "Enviando {{percent}}%",
     "cancel": "Cancelar envio",
-    "warning": "Alguns arquivos não foram adicionados."
+    "warning": "Alguns arquivos não foram adicionados.",
+    "confirmEstimate": "Confirmar esta estimativa",
+    "retryBudget": "Verificar orçamento novamente",
+    "costUnknown": "Custo desconhecido",
+    "purpose": {
+      "ocr": "Reconhecimento de texto",
+      "transcription": "Transcrição",
+      "embedding": "Indexação semântica"
+    },
+    "pages_one": "{{value}} página",
+    "pages_other": "{{value}} páginas",
+    "tokens_one": "{{value}} token",
+    "tokens_other": "{{value}} tokens",
+    "seconds": "{{value}} s"
   },
   "files": {
     "page": "Prévia do arquivo",

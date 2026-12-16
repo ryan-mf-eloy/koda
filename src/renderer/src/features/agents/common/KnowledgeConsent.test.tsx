@@ -88,3 +88,119 @@ it('L13: shows OCR progress and integrity failure before asking again', async ()
   expect(h.callsTo('knowledge.acceptOcrDownload')).toHaveLength(0);
   expect(await screen.findByRole('dialog', { name: 'Download text recognition' })).toBeVisible();
 });
+
+it.each(['en', 'pt-BR'] as const)(
+  'L13: asks for each stage independently and forwards only the displayed estimate in %s',
+  async (locale) => {
+    const { h, item, show } = await setup(locale);
+    const pt = locale === 'pt-BR';
+    const confirm = pt ? 'Confirmar esta estimativa' : 'Confirm this estimate';
+    const first = 'a'.repeat(64),
+      second = 'b'.repeat(64);
+    const modelId = 'vision-e2e';
+    item.paused = {
+      reason: 'confirm',
+      purpose: 'ocr',
+      pages: 201,
+      modelId,
+      estimateId: first,
+      costMicro: 1,
+      tokens: 0,
+    };
+    show();
+    const firstAction = await button(confirm);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent(pt ? 'Reconhecimento de texto' : 'Text recognition');
+    expect(dialog).toHaveTextContent(pt ? '201 páginas' : '201 pages');
+    expect(dialog).toHaveTextContent(modelId);
+    expect(dialog).toHaveTextContent(pt ? /<\s*US\$\s*0,001/ : /<\s*\$0\.001/);
+    expect(dialog).not.toHaveTextContent('0 tokens');
+    expect(h.callsTo('knowledge.resume')).toHaveLength(0);
+    fireEvent.click(firstAction);
+    fireEvent.click(firstAction);
+    await waitFor(() => expect(item.paused).toBeUndefined());
+    expect(h.callsTo('knowledge.resume').map((c) => c.input)).toEqual([
+      { id: item.id, confirmEstimate: true, idempotencyKey: expect.any(String), estimateId: first },
+    ]);
+    item.status = 'indexing';
+    item.paused = {
+      reason: 'confirm',
+      purpose: 'embedding',
+      modelId: 'embed-e2e',
+      estimateId: second,
+      costMicro: 12340000,
+      tokens: 1234567,
+    };
+    await act(async () =>
+      h.layer.cache.refetch(h.layer.cache.entry('knowledge.get', { id: item.id }).key),
+    );
+    const next = await button(confirm);
+    expect(next).toBeEnabled();
+    expect(dialog).toHaveTextContent(pt ? 'Indexação semântica' : 'Semantic indexing');
+    expect(dialog).toHaveTextContent('embed-e2e');
+    expect(dialog).not.toHaveTextContent(modelId);
+    expect(dialog).toHaveTextContent(pt ? '1.234.567 tokens' : '1,234,567 tokens');
+    expect(dialog).toHaveTextContent(pt ? /US\$\s*12,34/ : '$12.34');
+    expect(h.callsTo('knowledge.resume')).toHaveLength(1);
+    fireEvent.click(next);
+    await waitFor(() => expect(h.callsTo('knowledge.resume')).toHaveLength(2));
+    expect(h.callsTo('knowledge.resume')[1]?.input).toEqual({
+      id: item.id,
+      confirmEstimate: true,
+      idempotencyKey: expect.any(String),
+      estimateId: second,
+    });
+  },
+);
+
+it('L13: reports transcription time and unknown cost and lets the owner check the budget again', async () => {
+  const { h, item, show } = await setup();
+  item.paused = {
+    reason: 'budget',
+    purpose: 'transcription',
+    modelId: 'voice-e2e',
+    durationMs: 32_525,
+    tokens: 0,
+    costMicro: null,
+  };
+  show();
+  const action = await button('Check budget again');
+  const dialog = screen.getByRole('dialog');
+  expect(dialog).toHaveTextContent('Transcription');
+  expect(dialog).toHaveTextContent('voice-e2e');
+  expect(dialog).toHaveTextContent('32.525 s');
+  expect(dialog).toHaveTextContent('Cost unknown');
+  expect(dialog).not.toHaveTextContent('0 tokens');
+  expect(screen.queryByRole('button', { name: 'Confirm this estimate' })).toBeNull();
+  fireEvent.click(action);
+  await waitFor(() => expect(h.callsTo('knowledge.resume')).toHaveLength(1));
+  expect(h.callsTo('knowledge.resume')[0]?.input).toEqual({
+    id: item.id,
+    confirmEstimate: true,
+    idempotencyKey: expect.any(String),
+  });
+});
+
+it('L13: refreshes a superseded estimate without automatically approving its replacement', async () => {
+  const { h, item, show } = await setup();
+  const first = 'a'.repeat(64),
+    second = 'b'.repeat(64);
+  item.paused = {
+    reason: 'confirm',
+    purpose: 'ocr',
+    pages: 201,
+    estimateId: first,
+    costMicro: null,
+    tokens: 0,
+  };
+  show();
+  const action = await button('Confirm this estimate');
+  item.paused = { ...item.paused, estimateId: second, pages: 304 };
+  fireEvent.click(action);
+  expect(await screen.findByText(/304 pages/)).toBeInTheDocument();
+  expect(h.callsTo('knowledge.resume').map((c) => c.input)).toEqual([
+    { id: item.id, confirmEstimate: true, idempotencyKey: expect.any(String), estimateId: first },
+  ]);
+  expect(await button('Confirm this estimate')).toBeEnabled();
+  expect(item.paused?.estimateId).toBe(second);
+});

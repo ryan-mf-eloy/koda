@@ -36,9 +36,7 @@ it.each([
     render(<KnowledgeDetails item={item} change={vi.fn()} />);
     const { indexing } = locale === 'en' ? en : ptBR;
     fireEvent.click(screen.getByRole('button', { name: indexing.docs }));
-    const label = interrupted
-      ? indexing.retryMedia
-      : indexing.estimate.replace('{{tokens}}', '0').replace('{{cost}}', '—');
+    const label = interrupted ? indexing.retryMedia : indexing.confirmEstimate;
     const action = await screen.findByRole('button', { name: label });
     if (interrupted) expect(screen.getByText(indexing.mediaInterrupted)).toBeVisible();
     else expect(screen.queryByText(indexing.mediaInterrupted)).toBeNull();

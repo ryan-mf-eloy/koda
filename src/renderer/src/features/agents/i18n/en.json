@@ -67,7 +67,6 @@
     "transcribe": "Transcribe audio and video",
     "mediaInterrupted": "The provider may have charged for processing this file. Retrying may incur another charge.",
     "retryMedia": "Retry media processing",
-    "estimate": "Resume processing {{tokens}} tokens · {{cost}}",
     "charge": "A model may send content to your provider and incur charges.",
     "change": "Change selection",
     "missing": "This source is no longer available.",
@@ -76,7 +75,20 @@
     "empty": "No entries to select",
     "upload": "Uploading {{percent}}%",
     "cancel": "Cancel upload",
-    "warning": "Some files could not be added."
+    "warning": "Some files could not be added.",
+    "confirmEstimate": "Confirm this estimate",
+    "retryBudget": "Check budget again",
+    "costUnknown": "Cost unknown",
+    "purpose": {
+      "ocr": "Text recognition",
+      "transcription": "Transcription",
+      "embedding": "Semantic indexing"
+    },
+    "pages_one": "{{value}} page",
+    "pages_other": "{{value}} pages",
+    "tokens_one": "{{value}} token",
+    "tokens_other": "{{value}} tokens",
+    "seconds": "{{value}} s"
   },
   "files": {
     "page": "File preview",

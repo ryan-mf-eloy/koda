@@ -114,10 +114,16 @@ export function folderRow(ctx: MockContext, agentId: string, grant: string, incl
   );
 }
 
-function refresh(state: MockState, id: string, action: 'resume' | 'sync' | 'retry') {
+function refresh(
+  state: MockState,
+  id: string,
+  action: 'resume' | 'sync' | 'retry',
+  estimateId?: string,
+) {
   const row = state.knowledge.get(id);
   if (action === 'retry' && row.item.status !== 'failed') fail('knowledge.not_failed');
-  if (action === 'resume' && !row.item.paused) fail('knowledge.not_paused');
+  if (action === 'resume' && (!row.item.paused || row.item.paused.estimateId !== estimateId))
+    fail('knowledge.not_paused');
   if (action === 'sync' && row.item.status !== 'indexed') fail('knowledge.busy');
   if (row.item.needs) fail('integrations.not_connected');
   const files = state.knowledge.addresses.get(row.item.location);
@@ -196,7 +202,7 @@ export const knowledgeHandlers = {
     return indexItem(state, row);
   },
   'knowledge.retry': ({ id }, { state }) => refresh(state, id, 'retry'),
-  'knowledge.resume': ({ id }, { state }) => refresh(state, id, 'resume'),
+  'knowledge.resume': ({ id, estimateId }, { state }) => refresh(state, id, 'resume', estimateId),
   'knowledge.syncNow': ({ id }, { state }) => refresh(state, id, 'sync'),
   'knowledge.setMediaReading': (input, { state }) => {
     const row = state.knowledge.get(input.id);

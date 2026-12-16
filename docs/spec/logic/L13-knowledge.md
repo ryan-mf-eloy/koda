@@ -395,6 +395,10 @@ reports `pages` for OCR (one page for a standalone image) or `durationMs` for tr
 These are optional nonnegative integers, independent of the embedding token count (R491).
 The client echoes the estimate identifier in `knowledge.resume` with `confirmEstimate: true` to approve the displayed work.
 A stale or omitted identifier for a bound estimate returns `knowledge.not_paused`.
+After refusal, refresh the request and wait for another decision. Show the operation and
+model with the applicable units (pages, seconds or tokens) when known. Mark unknown cost
+explicitly and never round a positive estimate to a free operation. Each estimate identifier
+starts a fresh confirmation, even when it arrives during acknowledgement of a prior stage.
 A budget retry or an interrupted-delivery decision grants no subsequent estimate (R488). Each embedding batch on a
 provider space first checks the workspace-month budget (L09 §5.13); a batch that would exceed it
 pauses the item with reason `budget`. Local spaces cost nothing and skip both checks. Embedding
@@ -786,7 +790,7 @@ A missing, malformed or ambiguous chunk reference stays visible as an unavailabl
 Only HTTP(S) links without embedded credentials can leave the app from this list.
 
 `KnowledgeItem` gains `warnings?: MessageRef[]`, `skippedCount?`, `lastSyncedAt?`, `syncing?`,
-`untrusted: boolean`, `paused?: { reason, tokens, costMicro | null }`, `readImages`,
+`untrusted: boolean`, `paused?: { reason, tokens, costMicro | null, purpose?, modelId?, estimateId?, pages?, durationMs? }`, `readImages`,
 `transcribeMedia`, `hostCopy`, `taintedFiles: number` (documents with a `tainted_files` mark, §7),
 `needs?: 'connect'` (account removed, §6). `KnowledgeSourceBrand` gains `gitlab` and `bitbucket`.
 
