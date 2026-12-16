@@ -1,5 +1,6 @@
 import {
   UserRound,
+  Brain,
   Bell,
   Blocks,
   Cpu,
@@ -23,6 +24,7 @@ export const sectionIcons: Record<SettingsSectionId, LucideIcon> = {
   shortcuts: Keyboard,
   providers: Cpu,
   integrations: Blocks,
+  memory: Brain,
   git: GitBranch,
   privacy: ShieldCheck,
   about: Info,

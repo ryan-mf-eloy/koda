@@ -425,11 +425,18 @@ in Settings → Memory and knowledge, where the dialog names the host and the si
 (`memory.acceptModelDownload`, which sets setting `memory.embeddingDownloadAccepted`). Until then,
 and after "Not now", retrieval runs in `text-only`
 mode. Files go to the data dir's `cache/models/` (L02 §5.1) with progress shown in Settings.
+Read the total for the complete revision from the manifest-backed status, including the tokenizer
+and configuration. Settings distinguishes transfer and integrity failures. A manual retry shows
+the current host and size again. The onboarding row shares this confirmation with Settings but
+never starts OCR. The separate text recognition download names its own host and size (R369).
 
 The user may instead pick a provider embedding model (`setEmbeddingModel`) from a connected
 provider whose profile lists embedding models (L04); those calls are recorded with
 `purpose = 'embedding'` and the Settings choice names the provider. `kind: 'none'` selects
-text-only mode.
+text-only mode. Before switching to a provider, show its name, selected model and which content
+will be sent for indexing and search. An estimate requiring approval is a second decision.
+Unpriced work is labelled as unknown. Recheck the selected provider and any paused build's identity
+and estimate before sending a confirmation (R369).
 
 Model files are installed as a set under a revision-specific cache directory. The downloader
 uses only manifest URLs through the guarded transport and enforces exact lengths and SHA-256

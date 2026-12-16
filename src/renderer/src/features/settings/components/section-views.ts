@@ -6,6 +6,7 @@ import { GeneralSection } from '../sections/GeneralSection';
 import { GitSection } from '../sections/GitSection';
 import { IntegrationsSection } from '../sections/IntegrationsSection';
 import { LanguageSection } from '../sections/LanguageSection';
+import { MemorySection } from '../sections/MemorySection';
 import { NotificationsSection } from '../sections/NotificationsSection';
 import { ProfileSection } from '../sections/ProfileSection';
 import { PrivacySection } from '../sections/PrivacySection';
@@ -21,6 +22,7 @@ export const sectionViews: Record<SettingsSectionId, ComponentType> = {
   shortcuts: ShortcutsSection,
   providers: ProvidersSection,
   integrations: IntegrationsSection,
+  memory: MemorySection,
   git: GitSection,
   privacy: PrivacySection,
   about: AboutSection,

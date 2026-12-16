@@ -9,6 +9,7 @@ export type SettingsSectionId =
   | 'shortcuts'
   | 'providers'
   | 'integrations'
+  | 'memory'
   | 'git'
   | 'privacy'
   | 'about';
@@ -22,6 +23,7 @@ export const settingsSections: SettingsSectionId[] = [
   'shortcuts',
   'providers',
   'integrations',
+  'memory',
   'git',
   'privacy',
   'about',
@@ -58,6 +60,8 @@ export const settingsIndex: SettingEntry[] = [
   ...rows('notifications', 'delivery', ['sounds', 'doNotDisturb', 'badge']),
   ...rows('providers', 'providers', ['providersList']),
   ...rows('integrations', 'integrations', ['integrationsList']),
+  ...rows('memory', 'memorySearch', ['searchMode', 'localSearch', 'providerSearch']),
+  ...rows('memory', 'reading', ['ocr', 'consolidate']),
   ...rows('git', 'profiles', ['gitProfiles']),
   ...rows('git', 'branches', ['branchPrefix', 'autoFetch', 'worktreePath']),
   ...rows('git', 'commits', ['coAuthor']),
