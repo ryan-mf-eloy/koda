@@ -157,6 +157,55 @@ describe.skipIf(process.platform === 'win32')('L09 AC 45: confined instruction r
     expect(await workspace.readFile(prompt)).toEqual(new TextEncoder().encode('pending'));
   });
 
+  it('withholds new or changed real files reached through instruction aliases until reconciliation', async () => {
+    const existing = join(root, 'existing');
+    const unchanged = join(root, 'unchanged');
+    const added = join(root, 'added');
+    writeFileSync(existing, 'original');
+    writeFileSync(unchanged, 'safe');
+    await begin();
+    writeFileSync(existing, 'pending new');
+    writeFileSync(added, 'pending');
+    symlinkSync('added', join(root, 'AGENTS.md'));
+    symlinkSync('existing', join(root, 'CLAUDE.md'));
+    expect(await workspace.readFile(unchanged)).toEqual(new TextEncoder().encode('safe'));
+    for (const name of [existing, added]) {
+      await expect(workspace.readFile(name)).rejects.toMatchObject({ code: 'guardrail.denied' });
+    }
+    build();
+    await expect(workspace.readFile(existing)).rejects.toMatchObject({ code: 'guardrail.denied' });
+    await files.recover();
+    await expect(workspace.readFile(added)).rejects.toMatchObject({ code: 'guardrail.denied' });
+    expect(approvals).toHaveLength(1);
+    answer(0);
+    expect(await workspace.readFile(added)).toEqual(new TextEncoder().encode('pending'));
+  });
+
+  it('rechecks the handle if an ordinary file becomes a changed instruction target mid-read', async () => {
+    const path = join(root, 'notes');
+    writeFileSync(path, 'initial');
+    const cmd = await begin();
+    let changed = false;
+    const reader = createLocalWorkspace({
+      guard: rootsGuard({ readRoots: [root], writeRoots: [root], denylist: [] }),
+      clock: t.clock,
+      token: () => t.ids.ulid(),
+      trashDir: join(root, 'trash'),
+      sandbox: 'active',
+      review(name, stat) {
+        if (!changed) {
+          changed = true;
+          writeFileSync(path, 'pending version');
+          symlinkSync('notes', join(root, 'CLAUDE.md'));
+        }
+        return files.review(name, stat);
+      },
+    });
+    await expect(reader.readFile(path)).rejects.toMatchObject({ code: 'guardrail.denied' });
+    await cmd.finish();
+    await expect(workspace.readFile(path)).rejects.toMatchObject({ code: 'guardrail.denied' });
+  });
+
   it('keeps missing overlay directories under a canonical parent through first creation', async () => {
     const parent = join(realpathSync(t.dir), 'alias');
     symlinkSync(root, parent);

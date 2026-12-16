@@ -13,7 +13,7 @@ import {
 import { gitInventory } from './git-inventory';
 import type { SandboxProfile } from './ports';
 import { protectNewMetadata } from './git-reconcile';
-import { scanRoots, under } from './scan';
+import { sameStamp, scanRoots, under } from './scan';
 
 export interface CommandFileDeps {
   db: Db;
@@ -57,9 +57,12 @@ export function createCommandFiles(deps: CommandFileDeps) {
   const interrupted = db.conn
     .prepare('select * from sandbox_commands where scan_complete = 0')
     .all() as Pending[];
-  const active = new Map<string, readonly string[]>(
-    interrupted.map((row) => [row.id, paths.parse(JSON.parse(row.roots))]),
-  );
+  const active = new Map<string, { roots: readonly string[]; stamps: Map<string, string> }>();
+  for (const row of interrupted) {
+    const known = baseline.safeParse(JSON.parse(row.instruction_before));
+    const stamps = new Map((known.data ?? []).map(([key, stamp]) => [key, stamp]));
+    active.set(row.id, { roots: paths.parse(JSON.parse(row.roots)), stamps });
+  }
   // File rowids reflect publication order even for overlapping commands or a frozen wall clock.
   const latest = db.conn.prepare(`
     select f.fingerprint,
@@ -70,11 +73,16 @@ export function createCommandFiles(deps: CommandFileDeps) {
     where f.path = ? or f.identity = ? order by f.rowid desc limit 1`);
 
   function review(path: string, stat: Stats) {
-    for (const roots of active.values()) {
-      if (isInstruction(path, roots) || (stat.isFile() && stat.nlink > 1 && under(path, roots)))
+    const key = pathKey(path, platform);
+    for (const { roots, stamps } of active.values()) {
+      if (!under(path, roots)) continue;
+      // A changed ordinary file can be the target of an instruction link created after spawn.
+      // Its role cannot be known safely until every overlapping inventory has finished.
+      if (isInstruction(path, roots) || (stat.isFile() && !sameStamp(stamps.get(key), stat))) {
         return 'deny' as const;
+      }
     }
-    const row = latest.get(pathKey(path, platform), fileIdentity(stat)) as Decision | undefined;
+    const row = latest.get(key, fileIdentity(stat)) as Decision | undefined;
     if (!row) return 'allow' as const;
     if (row.allowed !== 1 || !row.fingerprint) return 'deny' as const;
     return { fingerprint: row.fingerprint };
@@ -115,7 +123,7 @@ export function createCommandFiles(deps: CommandFileDeps) {
     before: Baseline,
     cache?: string | null,
   ) {
-    const roots = active.get(id);
+    const roots = active.get(id)?.roots;
     if (!roots) return;
     const canonical = await scanRoots(roots);
     if (canonical.some((root, i) => roots[i] !== root)) throw new KodaError('guardrail.scope_race');
@@ -162,7 +170,7 @@ export function createCommandFiles(deps: CommandFileDeps) {
           deps.clock.now(),
         );
     });
-    active.set(id, roots);
+    active.set(id, { roots, stamps: initial.stamps });
     return {
       git: initial.git,
       finish: () => finish(id, runId, initial.git.existing, before, cacheDir),

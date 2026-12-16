@@ -1,4 +1,4 @@
-import { constants, type BigIntStats, type Dirent } from 'node:fs';
+import { constants, type BigIntStats, type Dirent, type Stats } from 'node:fs';
 import { lstat, open, opendir, readlink, realpath, type FileHandle } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { realpathDeep } from '../workspace';
@@ -55,6 +55,26 @@ async function verifiedDirectory(
 
 export function fileStamp(stat: BigIntStats) {
   return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':');
+}
+
+// Stats exposes time in fractional milliseconds. Reconstruct it without first converting
+// epoch nanoseconds to a Number, which would silently round the low bits.
+function milliseconds(value: string) {
+  const ns = BigInt(value);
+  return Number(ns / 1_000_000_000n) * 1_000 + Number(ns % 1_000_000_000n) / 1_000_000;
+}
+
+export function sameStamp(saved: string | undefined, current: Stats) {
+  if (!saved) return false;
+  const [dev, ino, size, mtime, ctime] = saved.split(':');
+  if (!mtime || !ctime) return false;
+  return (
+    Number(dev) === current.dev &&
+    Number(ino) === current.ino &&
+    Number(size) === current.size &&
+    milliseconds(mtime) === current.mtimeMs &&
+    milliseconds(ctime) === current.ctimeMs
+  );
 }
 
 /** Without confinement only the run's declared writable paths have observable provenance. */
