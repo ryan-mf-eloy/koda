@@ -16,8 +16,8 @@ import { canReplay, isNonTerminal } from './kinds';
 
 /**
  * The `approvals` row (L09 §2.2) and its `ApprovalView` (§3.1). `details` is stored as the JSON
- * array of card rows the table names; the two card flags travel as rows with the reserved label
- * keys below and are lifted back into `external` / `global` when read.
+ * array of card rows the table names; the reserved flags travel as rows with the reserved label
+ * keys below and are lifted back into `external`, `global` and `warning` when read.
  */
 
 export const APPROVAL_COLUMNS = `id, kind, answerable_by, blocking, run_id, session_id,
@@ -56,12 +56,13 @@ export interface ApprovalRow {
   rule_id: string | null;
 }
 
+export const FLAG_PIN_LIMIT = 'approval.flag.pinLimit';
 export const FLAG_EXTERNAL = 'approval.flag.external';
 export const FLAG_GLOBAL = 'approval.flag.global';
 
 /** Card rows plus flags as the stored JSON array. */
 export function detailsToJson(details: ApprovalDetails): string {
-  const rows = [...details.rows];
+  const rows = details.rows.filter((r) => r.labelKey !== FLAG_PIN_LIMIT);
   if (details.external) rows.push({ labelKey: FLAG_EXTERNAL, value: 'true' });
   if (details.global) rows.push({ labelKey: FLAG_GLOBAL, value: 'true' });
   return JSON.stringify(rows);
@@ -72,7 +73,13 @@ const StoredDetails = z.array(ApprovalDetailSchema);
 function detailsFromJson(text: string): ApprovalDetails {
   const rows = StoredDetails.parse(JSON.parse(text));
   return {
-    rows: rows.filter((r) => r.labelKey !== FLAG_EXTERNAL && r.labelKey !== FLAG_GLOBAL),
+    rows: rows.filter(
+      (r) =>
+        r.labelKey !== FLAG_EXTERNAL && r.labelKey !== FLAG_GLOBAL && r.labelKey !== FLAG_PIN_LIMIT,
+    ),
+    ...(rows.some((r) => r.labelKey === FLAG_PIN_LIMIT)
+      ? { warning: 'memory.pin_limit' as const }
+      : {}),
     external: rows.some((r) => r.labelKey === FLAG_EXTERNAL),
     global: rows.some((r) => r.labelKey === FLAG_GLOBAL),
   };

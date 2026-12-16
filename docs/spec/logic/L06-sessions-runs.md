@@ -1516,7 +1516,7 @@ What the run does (§4.1):
 View changes (R18): `Message` adds `status`, `runId`, `branch`, `versionCount`; `ConversationNotice.kind`
 adds `model-switched`, `fallback`, `effort-adjusted`, `compacted`, `truncated`, `cleared`,
 `rewound`, `forked-from`, `queue-paused`; the `error` block adds `code` and
-`message: { key, params }`; the `memory` block adds `memoryId` and `status` (L11); `sources` entries
+`message: { key, params }`; the `memory` block adds `memoryId`, `status` and an optional `warning` (L11); `sources` entries
 add `ref` (L13); the `audio` block adds `blobId` (L14); `Conversation` adds `status`, `muted`,
 `hidden`, `taskId`, `hostId`, `parentConversationId`, `queueState`; new `RunView`, `SessionView`
 (with `syncState`) and `RunLiveFacts`; `chat.messages` is replaced by paged `messages.list`.

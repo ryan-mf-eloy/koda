@@ -41,7 +41,12 @@ export interface SafetyFacade {
     answer(
       input: { approvalId: string; answer: ApprovalAnswer; ruleEdit?: RuleFields | undefined },
       principal: Principal,
-    ): Promise<{ approval: Approval; ruleCreated: boolean; changeSeq: number }>;
+    ): Promise<{
+      approval: Approval;
+      ruleCreated: boolean;
+      warning?: 'memory.pin_limit';
+      changeSeq: number;
+    }>;
     retry(approvalId: string, principal: Principal): Result<Approval | { ok: true }>;
     continueWithout(approvalId: string): Result<{ ok: true }>;
   };
@@ -119,7 +124,11 @@ export function safetyRoutes(os: Implementer, safety: SafetyFacade | undefined) 
           context.principal,
         );
         return {
-          value: { ...out.approval, ruleCreated: out.ruleCreated },
+          value: {
+            ...out.approval,
+            ruleCreated: out.ruleCreated,
+            ...(out.warning ? { warning: out.warning } : {}),
+          },
           changeSeq: out.changeSeq,
         };
       }),

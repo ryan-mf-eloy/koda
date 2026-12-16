@@ -156,3 +156,19 @@ it.each([
   expect(MessageBlockSchema.parse(block)).toEqual(block);
   expect(MessageBlockSchema.safeParse({ ...block, expiresAt: 'tomorrow' }).success).toBe(false);
 });
+
+it('preserves pending and resolved memory cards and rejects unknown states', () => {
+  const card = {
+    type: 'memory',
+    text: 'Title',
+    memoryId: 'memory',
+    status: 'saved',
+    warning: 'memory.pin_limit',
+  };
+  expect(MessageBlockSchema.parse(card)).toEqual(card);
+  expect(MessageBlockSchema.safeParse({ ...card, status: 'unknown' }).success).toBe(false);
+  expect(MessageBlockSchema.parse({ type: 'memory', text: 'Title' })).toEqual({
+    type: 'memory',
+    text: 'Title',
+  });
+});

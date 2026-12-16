@@ -370,6 +370,16 @@
       "usage-limit": "{{agent}} está em espera: o limite de uso do provedor foi atingido"
     }
   },
+  "approval": {
+    "memory": {
+      "title": "Título",
+      "content": "Conteúdo",
+      "source": "Origem",
+      "pin": "Fixar esta memória",
+      "result": "Resultado",
+      "pinLimit": "Memória salva sem fixar. As 20 vagas de fixação estão ocupadas."
+    }
+  },
   "approvals": {
     "rule_not_saved_vault_locked": "Regra não salva: o cofre está trancado. Só desta vez.",
     "detail": {

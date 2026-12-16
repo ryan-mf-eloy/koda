@@ -370,6 +370,16 @@
       "usage-limit": "{{agent}} is on hold: the provider's usage limit was reached"
     }
   },
+  "approval": {
+    "memory": {
+      "title": "Title",
+      "content": "Content",
+      "source": "Source",
+      "pin": "Pin this memory",
+      "result": "Result",
+      "pinLimit": "Saved without a pin. All 20 pins are in use."
+    }
+  },
   "approvals": {
     "rule_not_saved_vault_locked": "Rule not saved: the vault is locked. This time only.",
     "detail": {

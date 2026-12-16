@@ -32,10 +32,20 @@ export function toApprovalCard(approval: Approval, translate: Translate): Approv
     reasons: approval.reasonCodes
       .map((code) => translate({ key: reasonKey(code) }))
       .filter((line) => line.length > 0),
-    details: approval.details.rows.map((row) => ({
-      label: translate({ key: row.labelKey }) || row.labelKey,
-      value: row.value,
-    })),
+    details: [
+      ...approval.details.rows.map((row) => ({
+        label: translate({ key: row.labelKey }) || row.labelKey,
+        value: row.value,
+      })),
+      ...(approval.details.warning === 'memory.pin_limit'
+        ? [
+            {
+              label: translate({ key: 'approval.memory.result' }),
+              value: translate({ key: 'approval.memory.pinLimit' }),
+            },
+          ]
+        : []),
+    ],
     options: approval.alwaysOffered
       ? approval.options
       : approval.options.filter((option) => option !== 'always-allow'),

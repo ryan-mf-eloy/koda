@@ -372,6 +372,9 @@
     "truncated": "The indexing limit was reached. Some content was left out.",
     "unsupported_type": "This file type cannot be indexed."
   },
+  "host": {
+    "home_unreachable": "Unable to reach the home computer. Try again after reconnecting."
+  },
   "memory": {
     "busy": "Memory consolidation is already running.",
     "contains_secret": "Remove sensitive information before saving this memory.",

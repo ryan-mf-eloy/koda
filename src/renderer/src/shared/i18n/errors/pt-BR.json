@@ -372,6 +372,9 @@
     "truncated": "A indexação atingiu o limite. Parte do conteúdo ficou de fora.",
     "unsupported_type": "Não é possível indexar este tipo de arquivo."
   },
+  "host": {
+    "home_unreachable": "Não foi possível acessar o computador de origem. Reconecte-se e tente novamente."
+  },
   "memory": {
     "busy": "A consolidação de memórias já está em andamento.",
     "contains_secret": "Remova as informações confidenciais antes de salvar esta memória.",
