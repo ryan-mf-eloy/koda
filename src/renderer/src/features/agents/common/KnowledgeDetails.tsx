@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { KnowledgeItem, KnowledgeSourceBrand } from '@/domain';
-import { useQuery, runCommand, type OutputOf } from '@/services';
+import { useQuery, useCommand, runCommand, type OutputOf } from '@/services';
 import {
   Button,
   Checkbox,
@@ -11,7 +11,7 @@ import {
   Skeleton,
   Select,
 } from '@/design-system/primitives';
-import { useMessageText } from '../store/use-agents';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { usePage } from './use-page';
 import { Retry } from './Retry';
 type Item = OutputOf<'knowledge.get'>;
@@ -50,14 +50,13 @@ export function KnowledgeDetails({ item, change }: { item: KnowledgeItem; change
 }
 function Details({ item, change }: { item: Item; change: Change }) {
   const { t } = useTranslation('agents');
-  const text = useMessageText();
   const { id, paused, source } = item;
   const docs = usePage('knowledge.docs', { id, limit: 100 });
   return (
     <div className="flex flex-col gap-3 text-sm">
-      {item.error && <p role="alert">{text(item.error) || item.error.key}</p>}
+      {item.error && <p role="alert">{translateMessage(item.error)}</p>}
       {item.warnings.map((warning, i) => (
-        <p key={i}>{text(warning) || warning.key}</p>
+        <p key={i}>{translateMessage(warning)}</p>
       ))}
       {item.skipped > 0 && <p>{t('indexing.skipped', { count: item.skipped })}</p>}
       {item.origin !== 'upload' && (
@@ -90,20 +89,7 @@ function Details({ item, change }: { item: Item; change: Change }) {
           )
         }
       />
-      {paused && (
-        <Button
-          onClick={() =>
-            void runCommand('knowledge.resume', { id, confirmEstimate: true }).catch(
-              () => undefined,
-            )
-          }
-        >
-          {t('indexing.estimate', {
-            tokens: paused.tokens,
-            cost: paused.costMicro === null ? '—' : '$' + paused.costMicro / 1000000,
-          })}
-        </Button>
-      )}
+      {paused && <Resume item={item} estimate={paused} />}
       <Media item={item} />
       {docs.failed ? (
         <Retry retry={docs.refetch} />
@@ -120,6 +106,24 @@ function Details({ item, change }: { item: Item; change: Change }) {
       )}
       {docs.hasMore && <Button onClick={docs.fetchNext}>{t('recall.more')}</Button>}
     </div>
+  );
+}
+function Resume({ item, estimate }: { item: Item; estimate: NonNullable<Item['paused']> }) {
+  const { t } = useTranslation('agents');
+  const resume = useCommand('knowledge.resume');
+  const interrupted = item.warnings.some((w) => w.key === 'agents.indexing.mediaInterrupted');
+  return (
+    <Button
+      disabled={resume.state === 'pending' || resume.state === 'saved'}
+      onClick={() => void resume.run({ id: item.id, confirmEstimate: true })}
+    >
+      {interrupted
+        ? t('indexing.retryMedia')
+        : t('indexing.estimate', {
+            tokens: estimate.tokens,
+            cost: estimate.costMicro === null ? '—' : '$' + estimate.costMicro / 1000000,
+          })}
+    </Button>
   );
 }
 function Media({ item }: { item: Item }) {

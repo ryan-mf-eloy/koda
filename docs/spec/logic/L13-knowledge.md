@@ -435,7 +435,10 @@ responses (L04 §5.10 and L21 §5.8).
 
 On a lost response, failed checkpoint write or reboot with a pending marker, pause the item
 for confirmation with unknown cost and `agents.indexing.mediaInterrupted`. Warn the owner
-that another attempt can incur another charge. A queued job, a change of reading settings
+that another attempt can incur another charge. In the source details dialog, show an explicit
+retry action alongside this warning. Disable it during submission and acknowledgement. Keep
+the token and cost estimate action for ordinary admission pauses.
+A queued job, a change of reading settings
 or a prior approval cannot clear the marker. A fresh local `knowledge.resume` consumes it
 and queues the retry in the same transaction. Each new attempt checks policy and budget
 again. Prompts for a large scan or embedding estimate remain separate. Completed parts are
