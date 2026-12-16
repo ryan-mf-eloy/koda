@@ -772,6 +772,10 @@ refuses a file larger than `write_file`'s 10 MB before reading it.
 | `job_kill`   | `{ job_id }`                                                                  | `{ killed }`                                             | execute                                                            |                                                                                              |
 | `job_list`   | `{}`                                                                          | `{ jobs[{ job_id, command, running, started_at }] }`     | read                                                               |                                                                                              |
 
+The shell, process supervisor, file observer and sandbox probe use the same host platform.
+Integration tests that launch a real child must exercise that host's process rules and check the
+file contents as well as the exit status.
+
 Shell behaviour: POSIX runs `/bin/bash -c` (or `/bin/sh -c` when bash is absent), Windows runs
 `pwsh -NoProfile -NonInteractive -Command` (or `powershell.exe`). Default is pipes with merged
 stdout/stderr and stdin from `/dev/null` (so prompts fail instead of hanging); `tty: true` uses a
