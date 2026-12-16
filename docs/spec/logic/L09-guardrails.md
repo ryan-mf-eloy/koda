@@ -1207,6 +1207,11 @@ unprivileged user namespaces; the first time Koda meets `userns_restricted` it s
 the AppArmor profile the `deb` installs, or the documented sysctl) and the option to continue
 without a sandbox.
 
+The executor uses the same verified target as the decision. An active sandbox always wins.
+When confinement is unavailable the executor requires an effective `allowUnsandboxed` for
+that target, including the local Windows default. A pending approval does not retain a
+revoked setting. Failure to launch a confined command never retries it without confinement.
+
 The status comes from a probe, not from the library's dependency check (which sees binaries
 only): on Linux `bwrap` must start a user, PID and network namespace (`/bin/true` inside), the
 library's seccomp helper (`apply-seccomp`, which runs every confined command) must start its own

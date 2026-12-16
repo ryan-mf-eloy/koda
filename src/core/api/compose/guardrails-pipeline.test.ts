@@ -510,6 +510,61 @@ describe(
   },
 );
 
+const COPY_TEXT = 'temporary copy fixture';
+const COPY_COMMAND =
+  process.platform === 'win32'
+    ? 'Copy-Item -LiteralPath original.md -Destination copied.md'
+    : 'cp original.md copied.md';
+
+async function approvedCopy(revoke = false) {
+  await allowUnsandboxed();
+  const { t, client } = await core();
+  const out = await decideCall(
+    'ask',
+    'shell',
+    () => ({ command: COPY_COMMAND }),
+    (h) => {
+      taint(h);
+      writeFileSync(join(h.outputDir, 'original.md'), COPY_TEXT);
+    },
+  );
+  const pending = await client.approvals.list({ state: 'pending' });
+  const approval = pending.items.find((item) => item.runId === out.runId);
+  if (!approval) throw new Error('expected a shell approval');
+  if (revoke) await client.guardrails.setAllowUnsandboxed({ value: false });
+  const target = (await client.guardrails.state({})).sandbox.find((row) => row.target === 'local');
+  await client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+  const db = t.core.db.conn;
+  await expect
+    .poll(() => db.prepare('select status from runs where id = ?').pluck().get(out.runId), POLL)
+    .toBe('completed');
+  const call = db
+    .prepare(
+      "select status,error_code,exit_code from tool_calls where run_id = ? and tool_name = 'shell'",
+    )
+    .get(out.runId);
+  return { out, db, call, target };
+}
+
+describe('L09 §5.10: shell execution uses the verified target', { timeout: 90_000 }, () => {
+  it('L09 AC 28: an acknowledged local shell can copy a fixture even if confinement is unavailable', async () => {
+    const { call, target } = await approvedCopy();
+    expect(target?.allowUnsandboxed).toBe(true);
+    expect(call, JSON.stringify(target)).toMatchObject({
+      status: 'done',
+      error_code: null,
+      exit_code: 0,
+    });
+  });
+
+  it('L09 AC 28: revocation while waiting permits only a confined copy', async () => {
+    const { call, target } = await approvedCopy(true);
+    expect(target?.allowUnsandboxed).toBe(false);
+    if (target?.status === 'active') expect(call).toMatchObject({ status: 'done', exit_code: 0 });
+    else expect(call).toMatchObject({ error_code: 'guardrail.denied', exit_code: null });
+  });
+});
+
 describe('shell env and cwd reach the decision (adv-m3 guardrails #3)', { timeout: 90_000 }, () => {
   it('`ls` with env PATH is never read-only nor allowed by a rule: it asks in auto-edit', async () => {
     await allowUnsandboxed();
