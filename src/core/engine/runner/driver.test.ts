@@ -505,10 +505,17 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
         select: ({ modelId, effort }, unavailable) =>
           unavailable?.has('account')
             ? null
-            : { modelId, credentialId: 'account', connectionId: 'local', effort },
+            : {
+                modelId,
+                credentialId: 'account',
+                cooldownUntil: null,
+                connectionId: 'local',
+                effort,
+              },
         fallbacks: () => [{ modelId: 'local:fallback', allowCrossing: false }],
         crosses: () => false,
         permitted: () => true,
+        limit: (_model, _code, hint) => hint,
         rejectCredential: () => {
           throw new Error('unexpected auth failure');
         },

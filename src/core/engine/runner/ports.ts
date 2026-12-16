@@ -170,6 +170,7 @@ export interface RunnerCommits {
 export interface RoutedModel {
   modelId: string;
   credentialId: string;
+  cooldownUntil: number | null;
   connectionId: string;
   effort: EffortLevel | null;
 }
@@ -184,6 +185,7 @@ export interface RunnerRouting {
   crosses(from: RoutedModel, to: RoutedModel): boolean;
   permitted(runId: string, agentId: string, model: RoutedModel): boolean;
   rejectCredential(id: string): void;
+  limit(model: RoutedModel, code: string, hint: number | null): number | null;
 }
 
 export interface RunnerPorts {

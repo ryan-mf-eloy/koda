@@ -1,5 +1,6 @@
 import type { ChangeFeed, Db, EventStore } from '../db';
 import type { Clock, DomainBus, IdGenerator, Logger } from '../kernel';
+import { createCooldowns } from './cooldowns';
 import { recordAuthFailure } from './connection-test';
 import { startBackground } from './background';
 import type { BootState, ProvidersContext } from './context';
@@ -56,6 +57,7 @@ export interface Providers {
   selection: CredentialSelection;
   /** provider-net's `ModelTargets`: a model id → its row, connection and selected credential. */
   targets: ModelTargets;
+  cooldowns: ReturnType<typeof createCooldowns>;
   recordAuthFailure(credentialId: string): void;
   onUserTestPassed(listener: (credentialId: string) => void): () => void;
   /** Hosts of user-configured base URLs, for provider-net's egress allow-list (§4.1 rule 4). */
@@ -104,6 +106,7 @@ export function createProviders(deps: ProvidersDeps): Providers {
     directory: createDirectory(ctx),
     selection,
     targets: createModelTargets(ctx, selection),
+    cooldowns: createCooldowns(ctx),
     recordAuthFailure: (id) => recordAuthFailure(ctx, id),
     onUserTestPassed(listener) {
       tested.add(listener);

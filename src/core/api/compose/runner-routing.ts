@@ -12,7 +12,11 @@ export function nativeRoutingOf(
   providers: Providers,
   policy: ModelPolicyModule,
   catalogue: CatalogueModule,
-): Routing & { credentialReady(runId: string): boolean; target: Providers['targets']['target'] } {
+): Routing & {
+  activeCredential(runId: string): string | null;
+  credentialReady(runId: string): boolean;
+  target: Providers['targets']['target'];
+} {
   const find = k.db.conn.prepare('select agent_id, model_id from runs where id = ?');
   const read = (runId: string) =>
     find.get(runId) as { agent_id: string; model_id: string } | undefined;
@@ -23,6 +27,10 @@ export function nativeRoutingOf(
     return providers.selection.selectCredential(model.connectionId, { credentialId }, unavailable);
   }
 
+  const activeCredential = (runId: string) => {
+    const run = read(runId);
+    return run ? (credential(run.agent_id, run.model_id)?.id ?? null) : null;
+  };
   const history = k.db.conn.prepare(`
     select json_extract(payload, '$.from') as source, json_extract(payload, '$.to') as target
       from session_events where run_id=? and type='model.fallback' order by seq desc limit 1
@@ -46,6 +54,19 @@ export function nativeRoutingOf(
     crosses: policy.policy.isCrossingHop,
     permitted,
     rejectCredential: providers.recordAuthFailure,
+    limit(model, code, hint) {
+      const resetAt =
+        hint !== null && hint > k.clock.now()
+          ? hint
+          : providers.selection.limitResetAt(model.credentialId);
+      providers.cooldowns.note(
+        model.modelId,
+        model.credentialId,
+        resetAt,
+        code === 'provider.usage_limit',
+      );
+      return resetAt;
+    },
     select({ modelId, agentId, effort }, unavailable) {
       const model = providers.directory.model(modelId);
       if (
@@ -55,19 +76,27 @@ export function nativeRoutingOf(
         !providers.directory.connection(model.connectionId)?.enabled
       )
         return null;
-      const selected = credential(agentId, modelId, unavailable);
-      if (!selected || selected.kind === 'cli') return null;
-      return {
-        modelId,
-        connectionId: model.connectionId,
-        credentialId: selected.id,
-        effort: catalogue.effort.resolve(effort, model.profile.efforts).effective,
-      };
+      const excluded = new Set(unavailable);
+      const { effective: effortForModel } = catalogue.effort.resolve(effort, model.profile.efforts);
+      let cooling: ReturnType<Routing['select']> = null;
+      // A signed rotation can avoid a cooling credential on this very model.
+      for (;;) {
+        const selected = credential(agentId, modelId, excluded);
+        if (!selected || selected.kind === 'cli') return cooling;
+        const candidate = {
+          modelId,
+          connectionId: model.connectionId,
+          credentialId: selected.id,
+          effort: effortForModel,
+          cooldownUntil: providers.cooldowns.until(modelId, selected.id),
+        };
+        if (candidate.cooldownUntil === null) return candidate;
+        cooling ??= candidate;
+        excluded.add(selected.id);
+      }
     },
-    credentialReady(runId: string) {
-      const run = read(runId);
-      return !run || !!credential(run.agent_id, run.model_id);
-    },
+    activeCredential,
+    credentialReady: (runId: string) => activeCredential(runId) !== null,
     target(modelId: string, credentialId?: string, runId?: string) {
       if (!runId) return providers.targets.target(modelId, credentialId);
       const run = read(runId);
@@ -87,19 +116,25 @@ export function nativeRoutingOf(
   };
 }
 
-/** L06 row 30a: only a successful explicit test of the billed credential resumes a held run. */
-export function resumeOnTest(k: Kernel, providers: Providers, engine: EngineRuns) {
+/** L06 row 30a: match the billed credential. A preflight hold has no attempt to look up. */
+export function resumeOnTest(
+  k: Kernel,
+  providers: Providers,
+  engine: EngineRuns,
+  activeCredential: (runId: string) => string | null,
+) {
   const matching = k.db.conn.prepare(
-    `select r.id from runs r where status = 'held' and hold_reason = 'usage-limit'
-       and (select credential_id from usage_events u where u.run_id = r.id and u.purpose = 'chat'
-            order by u.rowid desc limit 1) = ?`,
+    `select r.id, (select credential_id from usage_events u where u.run_id = r.id and u.purpose = 'chat'
+            order by u.rowid desc limit 1) as billed
+       from runs r where status = 'held' and hold_reason = 'usage-limit'`,
   );
   return providers.onUserTestPassed((id) => {
     if (!k.db.conn.open || engine.ctx.killSwitch.isEngaged()) return;
-    const rows = matching.all(id) as { id: string }[];
-    if (rows.length === 0) return;
+    const rows = matching.all() as { id: string; billed: string | null }[];
+    const ready = rows.filter((row) => (row.billed ?? activeCredential(row.id)) === id);
+    if (ready.length === 0) return;
     k.db.write((tx) => {
-      for (const row of rows) engine.transitions.apply(row.id, 'resume', 'system', {}, tx);
+      for (const row of ready) engine.transitions.apply(row.id, 'resume', 'system', {}, tx);
     });
   });
 }

@@ -8,6 +8,7 @@ import {
   type StepDeps,
   type StepOutcome,
 } from './model-step';
+import { USAGE_LIMIT_CODES } from './failure';
 import { crossingBlocked, modelNotice } from './model-notice';
 import type { RoutedModel, RunnerRouting } from './ports';
 
@@ -79,7 +80,7 @@ function fallback(
     const { modelId } = proposal;
     if (tried.has(modelId)) continue;
     const target = routing.select({ ...run, modelId });
-    if (!target) continue;
+    if (!target || target.cooldownUntil !== null) continue;
     if (!proposal.allowCrossing && routing.crosses(source, target)) {
       crossingBlocked(d.ctx, run, modelId);
       continue;
@@ -87,6 +88,31 @@ function fallback(
     return move(d, run, target, code.replace(/^(provider|model)\./, ''));
   }
   return null;
+}
+
+/** A released usage hold is an explicit Retry or a successful credential test (L06 row 30a). */
+function retryingHold(d: Deps, runId: string) {
+  return (
+    d.ctx.db.conn
+      .prepare(
+        `select json_extract(payload,'$.holdReason')
+    from session_events where type='run.state_changed' and run_id=? and json_extract(payload,'$.to')='held'
+    order by seq desc limit 1`,
+      )
+      .pluck()
+      .get(runId) === 'usage-limit'
+  );
+}
+
+function cooling(d: Deps, routing: RunnerRouting, run: RunFacts, model: RoutedModel): Next | null {
+  if (model.cooldownUntil === null || retryingHold(d, run.runId)) return null;
+  return (
+    fallback(d, routing, run, model, 'cooldown') ?? {
+      kind: 'failed',
+      error: new KodaError('provider.rate_limited'),
+      resetAt: model.cooldownUntil,
+    }
+  );
 }
 
 /** Failed credentials are local to this dispatch and model. Another model may share a key. */
@@ -101,18 +127,24 @@ export function createRoutedStep(d: Deps) {
       crossingBlocked(d.ctx, run, run.modelId);
       return { kind: 'failed', error: new KodaError('model.unavailable'), resetAt: null };
     }
+    const skip = cooling(d, routing, run, model);
+    if (skip) return skip;
     const outcome = await modelStep(d, run, messageId, { ...control, model });
     if (outcome.kind !== 'failed' || !TRIGGERS.has(outcome.error.code) || control.signal.aborted)
       return outcome;
     const code = outcome.error.code;
     if (code === 'provider.auth_failed') routing.rejectCredential(model.credentialId);
+    if (USAGE_LIMIT_CODES.has(code) || (outcome.error.retryable && outcome.resetAt !== null)) {
+      outcome.resetAt = routing.limit(model, code, outcome.resetAt);
+    }
     if (!routing.permitted(run.runId, run.agentId, model)) {
       crossingBlocked(d.ctx, run, run.modelId);
       return outcome;
     }
     if (code !== 'provider.model_unavailable' && code !== 'model.unavailable') {
       unavailable.add(model.credentialId);
-      if (routing.select(run, unavailable)) return { kind: 'switch', modelId: run.modelId };
+      const next = routing.select(run, unavailable);
+      if (next?.cooldownUntil === null) return { kind: 'switch', modelId: run.modelId };
     }
     unavailable.clear();
     return fallback(d, routing, run, model, code) ?? outcome;

@@ -15,6 +15,7 @@ afterAll(() => server.close());
 const open = (turns: object[]) => openChatTest(server.url, turns, onTestFinished);
 type Chat = Awaited<ReturnType<typeof open>>;
 const response = { stream: [{ text: 'complete' }], usage: { input: 20, output: 3 } };
+const limit = { error: { kind: 'rate_limit', retryAfterS: 120 } };
 const billing = { error: { kind: 'billing' } };
 
 function events(h: Chat, runId: string, type: string) {
@@ -109,5 +110,75 @@ describe('runtime route state', () => {
     expect(
       (await h.client.test.fakeModel.calls({ connectionId: next.providerId })).calls,
     ).toHaveLength(1);
+  });
+  it('AC 10,13: a long reset skips the primary before R, stays out of the usage view, and permits the primary at R', async () => {
+    const h = await open([limit, response]);
+    const next = await h.local('Another', [response, response]);
+    await h.agentFallback(next.modelId);
+    const first = await h.send();
+    await expect.poll(() => h.row(first)).toMatchObject({ status: 'completed' });
+    expect(h.ledger(first)).toMatchObject([
+      { model_id: h.primary.modelId },
+      { model_id: next.modelId },
+    ]);
+    expect(
+      h.db
+        .prepare('select resets_at from usage_windows where credential_id=?')
+        .pluck()
+        .get(h.credential.id),
+    ).toEqual(h.clock.now() + 120_000);
+    expect(
+      (await h.client.providers.list({})).find((c) => c.id === h.primary.providerId)?.usage,
+    ).toEqual([]);
+    h.clock.advance(119_999);
+    const second = await h.send();
+    await expect.poll(() => h.row(second)).toMatchObject({ status: 'completed' });
+    expect(h.ledger(second)).toMatchObject([{ model_id: next.modelId }]);
+    h.clock.advance(1);
+    const third = await h.send();
+    await expect.poll(() => h.row(third)).toMatchObject({ status: 'completed' });
+    expect(h.ledger(third)).toMatchObject([{ model_id: h.primary.modelId }]);
+  });
+
+  it('AC 13: the owner can retry the held attempt early without sending other chats to a cooled primary', async () => {
+    const h = await open([limit, response, response]);
+    const run = await h.send();
+    await expect
+      .poll(() => h.row(run))
+      .toMatchObject({ status: 'held', hold_reason: 'usage-limit' });
+    await h.client.runs.resume({ runId: run });
+    h.clock.advance(0);
+    await expect.poll(() => h.row(run)).toMatchObject({ status: 'completed' });
+    expect(h.ledger(run)).toHaveLength(2);
+    const other = await h.send();
+    await expect
+      .poll(() => h.row(other))
+      .toMatchObject({
+        status: 'held',
+        hold_reason: 'usage-limit',
+        hold_until: h.clock.now() + 120_000,
+      });
+    expect(h.ledger(other)).toHaveLength(0);
+    const alternative = await h.second();
+    await h.client.providers.test({ credentialId: alternative.id });
+    expect(h.row(other)).toMatchObject({ status: 'held' });
+    await h.client.providers.test({ credentialId: h.credential.id });
+    h.clock.advance(0);
+    await expect.poll(() => h.row(other)).toMatchObject({ status: 'completed' });
+    expect(h.ledger(other)).toMatchObject([{ credential_id: h.credential.id }]);
+  });
+
+  it('AC 13: a zero retry hint cannot form a hot loop of immediately due holds', async () => {
+    const h = await open([{ error: { kind: 'rate_limit', retryAfterS: 0 } }, response]);
+    await h.client.settings.set({ key: 'providers.maxRetries', value: 0 });
+    const run = await h.send();
+    await expect.poll(() => h.ledger(run).length).toBe(1);
+    expect(h.row(run)).toMatchObject({
+      status: 'held',
+      hold_reason: 'usage-limit',
+      hold_until: null,
+    });
+    h.clock.advance(5_000);
+    expect(h.ledger(run)).toHaveLength(1);
   });
 });

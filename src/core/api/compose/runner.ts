@@ -78,7 +78,7 @@ export function buildRunner(
   const directory = () => deps.providers.get().directory;
   const providers = deps.providers.get();
   const routing = nativeRoutingOf(k, providers, deps.modelPolicy, deps.catalogue);
-  const offTest = resumeOnTest(k, providers, engineRuns);
+  const offTest = resumeOnTest(k, providers, engineRuns, routing.activeCredential);
   const stepStream = createStepStream({
     languageModel: (target) => deps.net.languageModel(target),
     targets: routing,

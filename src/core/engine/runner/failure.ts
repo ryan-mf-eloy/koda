@@ -13,7 +13,7 @@ import type { RunnerCommits } from './ports';
  * successful commit (§4.2, "When the append that would record `held(storage)` itself fails").
  */
 
-const USAGE_LIMIT_CODES: ReadonlySet<string> = new Set([
+export const USAGE_LIMIT_CODES: ReadonlySet<string> = new Set([
   'provider.usage_limit',
   'provider.billing',
   'provider.rate_limited',

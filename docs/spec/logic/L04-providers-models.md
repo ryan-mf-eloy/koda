@@ -849,7 +849,14 @@ another credential cannot release them. The kill switch still governs row 30a.
 
 **Returning:** the next run starts on the primary again, except when the primary failed with a
 usage limit or `retry-after` whose reset time is known: the primary is skipped until that time
-(cool-down, stored in memory and in `usage_windows.resets_at`).
+(cool-down, stored in memory and in `usage_windows.resets_at`). Native chat keys this hint by
+credential and full model id. The reserved `retry:<modelId>` window has `source = none` and null
+usage and peak. It is private to routing, excluded from the reported windows in §2.7, the usage
+view and history. Only future resets hold a call. A zero or expired hint with no other known
+reset leaves an unknown deadline, avoiding an immediate redispatch loop. A signed alternative
+credential can still serve the model. Row 30a permits the owner to retry a held chat before the
+reset without clearing the hint for other runs. For a run held before sending any request,
+`providers.test` must match the credential that the run would select.
 
 ### 5.10 Retry, backoff and `retry-after`
 
