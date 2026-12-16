@@ -738,6 +738,9 @@ The row-MAC columns that M1 does create (`trusted_folders.mac`, `agents.perm_mac
 `'unsigned'` until M3. `notification_log` and `needs_you` (L25 §2.3, §2.4) and the session, run and
 message tables of L06 arrive with their milestones' features (M7, M3), not under this rule.
 
+Storage recount includes local artifact versions only. A blob cached for a mirrored version
+belongs to the host for per-agent accounting. Local disk usage still includes the file (R295).
+
 The eight M4 migrations start at `20261222000000_storage_agents` and end at
 `20261222000700_artifact_origins`. They add 23 ordinary STRICT tables plus three FTS5
 indexes. Earlier checksums are unchanged. Existing and new agents receive a storage row with

@@ -132,6 +132,17 @@ async function scan() {
 }
 
 describe('read-only recount worker', () => {
+  it('L10 AC 14: charges only local version copies even after fetching a host blob', async () => {
+    t.db.write((tx) => {
+      artifacts(tx);
+      tx.conn
+        .prepare(
+          "update artifacts set path='remote/host/art',host_id='host',mirror_session_id=? where agent_id=?",
+        )
+        .run(owner.sessionId, owner.agentId);
+    });
+    expect(await scan()).toMatchObject({ artifacts: 7 });
+  });
   it('L10 AC 14: owner deltas equal live files, copies, knowledge, memory and two bridge attachments through deletion', async () => {
     const other = seedToolRun(t);
     const cache = join(t.dir, 'cache', 'agents', owner.agentId);
