@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KodaError } from '@koda/contracts/errors';
@@ -45,6 +45,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+function audioBarrier() {
+  let release!: () => void;
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
 const offerAudio = async () => {
   const box = await screen.findByRole('textbox', { name: /Message/ });
   offerFile(harness, { name: 'memo.mp3', bytes: new Uint8Array([73, 68, 51, 1]) });
@@ -53,7 +61,6 @@ const offerAudio = async () => {
     ctrlKey: false,
   });
   fireEvent.click(await screen.findByRole('menuitem', { name: /Upload file/ }));
-  await advance(600);
   return box;
 };
 
@@ -128,12 +135,25 @@ describe('the chat on the desktop build (AGENTS.md rule 12)', () => {
           }
         },
       );
-      await open();
+      const grant = audioBarrier();
+      await open((core) =>
+        wrapClient(core.client, (path, call) =>
+          path !== 'uploads.fromPaths'
+            ? call
+            : async (input, opts) => {
+                await grant.promise;
+                return call(input, opts);
+              },
+        ),
+      );
       const box = await offerAudio();
+      expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+      await act(async () => grant.release());
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
       expect(harness.callsTo('blobs.read')).toHaveLength(1);
       expect(harness.callsTo('uploads.begin')).toHaveLength(0);
       fireEvent.keyDown(box, { key: 'Enter' });
-      await advance(600);
+      await waitFor(() => expect(harness.callsTo('sessions.send')).toHaveLength(1));
       const sent = harness.callsTo('sessions.send')[0]?.input;
       expect(sent).toMatchObject({ uploadIds: [expect.stringMatching(/^upl_/)] });
       if (support === 'decoded') {
@@ -147,31 +167,28 @@ describe('the chat on the desktop build (AGENTS.md rule 12)', () => {
   );
 
   it('L14 §5.5: discards an audio grant while the blob read is still pending', async () => {
-    let unblock!: () => void;
-    const barrier = new Promise<void>((resolve) => {
-      unblock = resolve;
-    });
+    const barrier = audioBarrier();
     await open((core) =>
       wrapClient(core.client, (path, call) =>
         path !== 'blobs.read'
           ? call
           : async (input, opts) => {
               const response = await call(input, opts);
-              await barrier;
+              await barrier.promise;
               return response;
             },
       ),
     );
     const box = await offerAudio();
-    expect(harness.callsTo('blobs.read')).toHaveLength(1);
+    await waitFor(() => expect(harness.callsTo('blobs.read')).toHaveLength(1));
     fireEvent.click(await screen.findByRole('button', { name: 'Remove memo.mp3' }));
-    unblock();
-    await advance(400);
-    expect(harness.callsTo('uploads.cancel')).toHaveLength(1);
+    barrier.release();
+    await waitFor(() => expect(harness.callsTo('uploads.cancel')).toHaveLength(1));
     fireEvent.change(box, { target: { value: 'Only this' } });
     fireEvent.keyDown(box, { key: 'Enter' });
-    await advance(400);
-    expect(harness.callsTo('sessions.send')[0]?.input).toMatchObject({ uploadIds: [] });
+    await waitFor(() =>
+      expect(harness.callsTo('sessions.send')[0]?.input).toMatchObject({ uploadIds: [] }),
+    );
     expect(harness.callsTo('sessions.send')[0]?.input).not.toHaveProperty('waveforms');
   });
   it('L14 §9: requests drop grants synchronously, releases a cancelled file and never falls back to bytes', async () => {

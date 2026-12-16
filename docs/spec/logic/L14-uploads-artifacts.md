@@ -464,6 +464,8 @@ durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call â
   grants of at most 25 MB the composer reads the pending audio as its original principal, checks
   its size against the receipt, and supplies measured peaks by upload id in `sessions.send`.
   Removing the file abandons that read. A failed preview never implies transcription consent.
+  Sending waits for the grant and the local measurement attempt to settle, including
+  when the picker is slow or decoding fails (R477).
   The Core verifies ownership and audio type. Its worker can measure PCM WAV directly.
   Explicit receipt metadata takes precedence (R409). The transcript
   is filled lazily when transcription is available. The first successful transcription updates
