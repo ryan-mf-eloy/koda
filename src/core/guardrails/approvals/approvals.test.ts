@@ -120,6 +120,31 @@ const events = (name: string) =>
   t.db.conn.prepare('select payload from events where name = ?').pluck().all(name) as string[];
 
 describe('approval side effects', () => {
+  it('supersedes only the requested memory card and never authorizes its replacement', async () => {
+    addRun(RUN1, [STP1]);
+    const resolved: string[] = [];
+    approvals = build((_tx, id) => {
+      resolved.push(id);
+    });
+    const card = raise('memory.write', RUN1, null);
+    const unrelated = raise('tool', RUN1, STP1);
+    const replace = (id: string) => t.db.write((tx) => approvals.supersedeProposal(tx, id));
+    expect(replace(unrelated)).toBe(false);
+    expect(replace(card)).toBe(true);
+    expect(replace(card)).toBe(false);
+    const replacement = raise('memory.write', RUN1, null);
+    expect(approvals.get(card)).toMatchObject({
+      state: 'cancelled',
+      resolutionReason: 'superseded',
+    });
+    await expect(
+      approvals.answer({ approvalId: card, answer: 'allow-once' }, 'local-desktop'),
+    ).rejects.toMatchObject({ code: 'approval.already_resolved' });
+    expect(resolved).toEqual([card]);
+    expect(approvals.get(unrelated).state).toBe('pending');
+    expect(approvals.get(replacement).state).toBe('pending');
+  });
+
   it('persists a pin warning in the decision transaction and replays it without another write', async () => {
     addRun(RUN1, []);
     const seen: string[] = [];

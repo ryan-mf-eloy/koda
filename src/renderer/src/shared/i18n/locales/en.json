@@ -370,7 +370,11 @@
       "usage-limit": "{{agent}} is on hold: the provider's usage limit was reached"
     }
   },
+  "skills": {
+    "materialize_failed": "The session started without this skill. Its files could not be prepared."
+  },
   "approval": {
+    "skill": { "name": "Skill", "reason": "Reason" },
     "memory": {
       "title": "Title",
       "content": "Content",

@@ -9,7 +9,13 @@ import { createRetryGrants } from './grants';
 import { listApprovals, type ListApprovalsInput } from './list';
 import type { ApprovalRequest, CancelReason } from './ports';
 import { raiseApproval } from './raise';
-import { cancelPending, createExpiryTimer, expireDue, supersede } from './resolve';
+import {
+  cancelPending,
+  createExpiryTimer,
+  expireDue,
+  supersede,
+  supersedeProposal,
+} from './resolve';
 import { continueWithout, reraiseBeforeTurn, retryApproval, type RetryValue } from './retry';
 import { toApproval } from './rows';
 
@@ -27,6 +33,7 @@ export interface ApprovalsService {
   answer(input: AnswerInput, principal: Principal): Promise<AnswerOutcome>;
   retry(approvalId: string, principal: Principal): { value: RetryValue; changeSeq: number };
   continueWithout(approvalId: string): { value: { ok: true }; changeSeq: number };
+  supersedeProposal(tx: WriteTx, approvalId: string): boolean;
   /** S on a steer (L06 rows 16, 16a): supersede the run's blocking approvals. */
   supersede(runId: string, tx: WriteTx): { superseded: string[]; steerWaits: boolean };
   /** Run stopped (`run_stopped`), agent deleted, Core restart of an external run, kill switch. */
@@ -80,6 +87,7 @@ export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
       return result;
     },
     continueWithout: (approvalId) => continueWithout(ctx, approvalId),
+    supersedeProposal: (tx, id) => supersedeProposal(ctx, tx, id),
     supersede: (runId, tx) => supersede(ctx, runId, tx),
     cancel(scope, reason, tx) {
       if (reason === 'run_stopped' && 'runId' in scope) grants.endTurn(scope.runId, tx);

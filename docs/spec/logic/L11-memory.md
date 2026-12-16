@@ -184,6 +184,10 @@ reaches this module as the `memory.clear` port call of L10 §5.4, not as an even
 | `active`                                        | —                                                                                                              | —             | —                         | `active` (+ revision)                      | removed       | `active` (survivor, + revision) or removed (merged source) |
 | `rejected`                                      | —                                                                                                              | —             | —                         | —                                          | removed       | —                                                          |
 
+When editing a pending proposal with a live decision, replace that decision in the same
+transaction. Mark the original as superseded and show the updated text in a fresh decision.
+An answer to the old card cannot approve the edited content.
+
 `rejected` rows are purged after 7 days; they exist so the same proposal is not asked again
 (the step-2 lookup of §5.2 finds them and the tool returns `duplicate`). They are outside
 `ux_mem_hash`, so a person may still save the same text themselves. Pending entries are never
