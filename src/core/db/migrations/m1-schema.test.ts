@@ -97,6 +97,36 @@ const M1_TABLES: Record<string, readonly string[]> = {
   '20261221001100_tools_sealed_args': ['tool_call_sealed_args'],
   '20261221001200_guardrails_quarantine': ['sandbox_commands', 'sandbox_instruction_files'],
   '20261221001300_guardrails_retries': ['approval_retry_waits'],
+  '20261222000000_storage_agents': ['agent_storage_usage', 'agent_imports'],
+  '20261222000100_uploads_artifacts': [
+    'blob_derivatives',
+    'uploads_pending',
+    'message_attachments',
+    'artifacts',
+    'artifact_versions',
+  ],
+  '20261222000200_memory_init': [
+    'embedding_spaces',
+    'memories',
+    'memory_revisions',
+    'memories_fts',
+  ],
+  '20261222000300_skills_init': [
+    'skills',
+    'skill_versions',
+    'agent_disabled_skills',
+    'skill_materializations',
+    'skills_fts',
+  ],
+  '20261222000400_knowledge_sync': [
+    'sync_jobs',
+    'knowledge_items',
+    'knowledge_docs',
+    'knowledge_chunks',
+    'knowledge_chunks_fts',
+    'embedding_cache',
+  ],
+  '20261222000500_context_compactions': ['compactions', 'context_prunes'],
 };
 
 const M3_FIRST = '20261221000000_engine_sessions';
@@ -129,20 +159,20 @@ function indexes(table: string): string[] {
 }
 
 describe('M1 schema', () => {
-  it('registers the ten M1, three M2 and thirteen M3 migrations and applies them in id order', () => {
+  it('registers the migrations through M4 and applies them in id order', () => {
     const ids = MIGRATIONS.map((m) => m.id).sort();
     expect(ids).toEqual(Object.keys(M1_TABLES).sort());
-    expect(ids).toHaveLength(26);
-    expect(SCHEMA_HEAD).toBe('20261221001300_guardrails_retries');
+    expect(ids).toHaveLength(32);
+    expect(SCHEMA_HEAD).toBe('20261222000500_context_compactions');
     expect(t.db.conn.prepare('select id from schema_migrations order by id').pluck().all()).toEqual(
       ids,
     );
   });
 
-  it('creates exactly the M1, M2 and M3 tables, every ordinary table STRICT', () => {
+  it('creates exactly the M1 through M4 tables, every ordinary table STRICT', () => {
     const expected = ['schema_migrations', ...Object.values(M1_TABLES).flat()].sort();
     const shadow =
-      /^(search_fts|search_titles_tri|tool_definitions_fts)_(data|idx|docsize|config|content)$/;
+      /^(search_fts|search_titles_tri|tool_definitions_fts|memories_fts|skills_fts|knowledge_chunks_fts)_(data|idx|docsize|config|content)$/;
     const actual = (
       t.db.conn
         .prepare(

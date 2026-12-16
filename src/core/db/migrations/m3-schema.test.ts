@@ -7,12 +7,12 @@ import { MIGRATIONS } from '.';
 
 const M3_FIRST = '20261221000000_engine_sessions';
 const M3_IDS = MIGRATIONS.map((m) => m.id)
-  .filter((id) => id >= M3_FIRST)
+  .filter((id) => id >= M3_FIRST && id < '20261222')
   .sort();
 
 let t: MigratedTestDb;
 beforeEach(() => {
-  t = migratedTestDb();
+  t = migratedTestDb({ migrations: MIGRATIONS.filter((m) => m.id < '20261222') });
 });
 afterEach(() => t.close());
 
@@ -279,7 +279,7 @@ describe('M3 schema', () => {
 });
 
 describe('M2 → M3 upgrade', () => {
-  it('applies the seven M3 migrations on an M2 database and keeps its rows', () => {
+  it('applies all M3 migrations on an M2 database and keeps its rows', () => {
     t.close();
     t = migratedTestDb({ migrations: MIGRATIONS.filter((m) => m.id < M3_FIRST) });
     t.db.write(() => {
@@ -301,7 +301,7 @@ describe('M2 → M3 upgrade', () => {
         .run();
     });
     const result = runMigrations(t.db, {
-      migrations: MIGRATIONS,
+      migrations: MIGRATIONS.filter((m) => m.id < '20261222'),
       appVersion: 'test',
       clock: t.clock,
       logger: t.logger,

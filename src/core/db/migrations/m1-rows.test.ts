@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../testing';
 
 /**
- * R98 (L02 §5.4): open the M1–M3 schema with `foreign_keys = ON` and insert one minimal row into
+ * R98 (L02 §5.4): open the M1–M4 schema with `foreign_keys = ON` and insert one minimal row into
  * every table. A `REFERENCES` clause naming a missing table makes every write to its table fail,
  * so this catches a column pulled forward from a later milestone.
  */
@@ -76,6 +76,30 @@ const ROWS: Record<string, string> = {
   sandbox_instruction_files: `insert into sandbox_instruction_files(command_id,path,fingerprint) values ('q_1','path-hash','content-hash')`,
   tool_call_sealed_args: `insert into tool_call_sealed_args values ('stp_1', 'vk_1', x'00', 0)`,
   approval_retry_waits: `insert into approval_retry_waits values ('run_1')`,
+  agent_storage_usage: `select * from agent_storage_usage where agent_id='agt_1'`,
+  agent_imports: `insert into agent_imports(id,client_id,staging_dir,manifest,review,created_at,expires_at) values('imp_1','client','/stage','{}','{}',0,1)`,
+  blob_derivatives: `insert into blob_derivatives values ('blb_1','thumbnail','1','blb_1','{}')`,
+  uploads_pending: `insert into uploads_pending(id,principal,name,declared_size,created_at,expires_at) values ('upl_1','local-desktop','name',0,0,1)`,
+  message_attachments: `insert into message_attachments(message_id,ord,blob_id,name,mime,size_bytes) values ('msg_1',0,'blb_1','file','image/png',0)`,
+  artifacts: `insert into artifacts(id,agent_id,title,path,type,kind,source,extension,size_bytes,content_hash,mtime_ms,state_changed_at,created_at,updated_at) values ('art_1','agt_1','note','/note','code','code','plain','txt',0,hex(zeroblob(32)),0,0,0,0)`,
+  artifact_versions: `insert into artifact_versions(artifact_id,version,size_bytes,content_hash,author,created_at) values ('art_1',1,0,hex(zeroblob(32)),'user',0)`,
+  embedding_spaces: `insert into embedding_spaces(id,kind,model,model_revision,dimensions,recall_floor,vector_only_floor,state,created_at) values ('ems_1','local','e5','v1',384,0.35,0.5,'building',0)`,
+  memories: `insert into memories(id,scope,kind,title,content,source,content_hash,created_at,updated_at) values ('mem_1','workspace','fact','k','v','user',hex(zeroblob(32)),0,0)`,
+  memory_revisions: `insert into memory_revisions(memory_id,rev,title,content,kind,changed_by,at) values ('mem_1',1,'t','old','fact','user',0)`,
+  memories_fts: `select * from memories_fts`,
+  skills: `insert into skills(id,name,scope,source,created_at,updated_at) values ('skl_1','report','global','custom',0,0)`,
+  skill_versions: `insert into skill_versions(skill_id,version,title,description,instructions,author,created_at) values ('skl_1',1,'Report','Write a report','','user',0)`,
+  agent_disabled_skills: `insert into agent_disabled_skills values ('agt_1','skl_1')`,
+  skill_materializations: `insert into skill_materializations values ('/root','skl_1','/dir',1,'h',1,0)`,
+  skills_fts: `select * from skills_fts`,
+  sync_jobs: `insert into sync_jobs(id,kind) values ('catalogue:catalogue','catalogue')`,
+  knowledge_items: `insert into knowledge_items(id,agent_id,kind,origin,name,location,added_at,updated_at) values ('kno_1','agt_1','file','upload','t','loc',0,0)`,
+  knowledge_docs: `insert into knowledge_docs(id,item_id,external_id,title,mime,size_bytes,content_hash,markdown_hash,status) values (1,'kno_1','ext','a','text/plain',1,'c','m','indexed')`,
+  knowledge_chunks: `insert into knowledge_chunks(doc_id,item_id,agent_id,ord,heading_path,text,tokens,chunk_hash) values(1,'kno_1','agt_1',0,'h','a',1,'c')`,
+  knowledge_chunks_fts: `select * from knowledge_chunks_fts`,
+  embedding_cache: `insert into embedding_cache values('ems_1','c',zeroblob(1536),0)`,
+  compactions: `insert into compactions(id,session_id,trigger,strategy,tokens_before,created_at) values ('cmp_1','ses_1','manual','prune',42,0)`,
+  context_prunes: `insert into context_prunes values('ses_1','tool_result','stp_1','cmp_1',10)`,
   approvals: `insert into approvals (id, kind, blocking, run_id, session_id, conversation_id, step_id, reason_codes, details, options, requested_at) values ('apr_1', 'tool', 1, 'run_1', 'ses_1', 'cnv_1', 'stp_1', '[]', '[]', '["allow-once","deny"]', 0)`,
   guardrail_rules: `insert into guardrail_rules (id, agent_id, effect, matcher, status, source, approval_id, created_by, created_at) values ('rul_1', 'agt_1', 'allow', '{}', 'active', 'approval', 'apr_1', 'local-desktop', 0)`,
   budgets: `insert into budgets (id, scope, agent_id, limit_micro_usd, basis, created_at, updated_at) values ('bud_1', 'agent-day', 'agt_1', 1000, 'billable', 0, 0)`,
@@ -97,14 +121,14 @@ const ROWS: Record<string, string> = {
 let t: MigratedTestDb | undefined;
 afterEach(() => t?.close());
 
-describe('M1, M2 and M3 schema with foreign_keys = ON (R98)', () => {
+describe('M1 through M4 schema with foreign_keys = ON (R98)', () => {
   it('takes a minimal row in every table', () => {
     t = migratedTestDb();
     const conn = t.db.conn;
     expect(conn.pragma('foreign_keys', { simple: true })).toBe(1);
 
     const shadow =
-      /^(search_fts|search_titles_tri|tool_definitions_fts)_(data|idx|docsize|config|content)$/;
+      /^(search_fts|search_titles_tri|tool_definitions_fts|memories_fts|skills_fts|knowledge_chunks_fts)_(data|idx|docsize|config|content)$/;
     const tables = (
       conn
         .prepare(

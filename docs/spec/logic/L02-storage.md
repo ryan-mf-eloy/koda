@@ -738,6 +738,14 @@ The row-MAC columns that M1 does create (`trusted_folders.mac`, `agents.perm_mac
 `'unsigned'` until M3. `notification_log` and `needs_you` (L25 §2.3, §2.4) and the session, run and
 message tables of L06 arrive with their milestones' features (M7, M3), not under this rule.
 
+The six M4 migrations start at `20261222000000_storage_agents` and end at
+`20261222000500_context_compactions`. They add 21 ordinary STRICT tables plus three FTS5
+indexes. Earlier checksums are unchanged. Existing and new agents receive a storage row with
+null `recounted_at` until measured. Never display its unmeasured zero counters. A composite
+foreign key binds each chunk to the document, knowledge item and agent that owns it. Pruned
+references must point to a compaction of the same session. Estimates on paused embedding and
+knowledge jobs persist their token count and nullable micro-cost. See [ADR 0028](../../adr/0028-context-indexes.md).
+
 ### 5.5 Full-text and vector tables
 
 - FTS5 tables use external content with triggers on the source table, keyed on the source's
@@ -1129,6 +1137,8 @@ The members declared at M3 (R113, R203) include revocation of image access
 (`media.removeHost`), `runs.stop`, `runs.pause`, `shellJobs.kill`,
 `guardrails.engageKillSwitch`, the frozen `system.v1.stopRuns`, and the in-memory client-state
 commands `status.setFocus`, `status.setVisibility`.
+M4 adds `agents.importDiscard`, `uploads.cancel`, `memory.delete`, `memory.clear`, `skills.delete`,
+`knowledge.remove` and `artifacts.delete`.
 Later milestones add theirs with their procedures. A deny answer to an approval is exempt by its
 handler (L09 package A), since the flag is per procedure and an allow answer is not a narrowing.
 

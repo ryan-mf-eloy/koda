@@ -24,6 +24,12 @@ import { contextSentResults } from './20261221000900_context_sent_results';
 import { toolsSealedArgs } from './20261221001100_tools_sealed_args';
 import { guardrailsQuarantine } from './20261221001200_guardrails_quarantine';
 import { guardrailsRetries } from './20261221001300_guardrails_retries';
+import { storageAgents } from './20261222000000_storage_agents';
+import { uploadsArtifacts } from './20261222000100_uploads_artifacts';
+import { memoryInit } from './20261222000200_memory_init';
+import { skillsInit } from './20261222000300_skills_init';
+import { knowledgeSync } from './20261222000400_knowledge_sync';
+import { contextCompactions } from './20261222000500_context_compactions';
 import type { Migration } from './types';
 
 export type { Migration } from './types';
@@ -56,6 +62,12 @@ export const MIGRATIONS: readonly Migration[] = [
   toolsSealedArgs,
   guardrailsQuarantine,
   guardrailsRetries,
+  storageAgents,
+  uploadsArtifacts,
+  memoryInit,
+  skillsInit,
+  knowledgeSync,
+  contextCompactions,
 ];
 
 /** The newest migration id: the `schema.head` of a database this binary has migrated. */

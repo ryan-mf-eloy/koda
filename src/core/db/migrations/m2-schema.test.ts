@@ -10,7 +10,7 @@ const M2_IDS = [M2_FIRST, '20261218000100_model_defaults', '20261218000200_usage
 
 let t: MigratedTestDb;
 beforeEach(() => {
-  t = migratedTestDb();
+  t = migratedTestDb({ migrations: MIGRATIONS.filter((m) => m.id < '20261222') });
 });
 afterEach(() => t.close());
 

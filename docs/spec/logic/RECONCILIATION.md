@@ -341,10 +341,11 @@ separately in the M3 exit gate.
 
 ### M4 contract and integration
 
-| #    | Topic                 | Decision                                                                                                                                                                                                                                                                  | Documents                |
-| ---- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| R260 | Context data metadata | Share a Zod-free access and invalidation table. Validate all procedures in both directions. Derive handler types from parsed contract inputs and advertise real services only. Extend sensitive handling to transient capabilities, staging, chunks and private previews. | L01 §3, L03 §3, L13 §3.2 |
-| R261 | File transport        | Encode bytes in padded base64 with decoded limits and wire caps. Use case-stable random frame hosts. Read large review text through bounded blob ranges before trust.                                                                                                     | L12 §3, L14 §3, L26 §3   |
+| #    | Topic                   | Decision                                                                                                                                                                                                                                                                  | Documents                                |
+| ---- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
+| R260 | Context data metadata   | Share a Zod-free access and invalidation table. Validate all procedures in both directions. Derive handler types from parsed contract inputs and advertise real services only. Extend sensitive handling to transient capabilities, staging, chunks and private previews. | L01 §3, L03 §3, L13 §3.2                 |
+| R261 | File transport          | Encode bytes in padded base64 with decoded limits and wire caps. Use case-stable random frame hosts. Read large review text through bounded blob ranges before trust.                                                                                                     | L12 §3, L14 §3, L26 §3                   |
+| R263 | Context data migrations | Append six checksummed migrations. Mark storage as unmeasured until recounted. Bind chunks and prunes to the correct owners with composite foreign keys and project only current active skill versions. Include seven cleanup commands in the critical disk exemption.    | L02 §5.4–5.5 and §5.12, L07, L10–14, L22 |
 
 ## How to apply
 

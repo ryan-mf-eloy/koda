@@ -46,7 +46,9 @@ entry file's blob and params = `<art_id>:<version>`, §5.9), `blob_id`, `meta` J
 (`width`, `height`, `pages`, `durationMs`). PK (`source_blob_id`, `kind`, `params`).
 
 **`uploads_pending`** — `id` `upl_<ulid>`, `principal`, `name`, `declared_size`, `received_bytes`,
-`temp_path`, `expires_at` (+1 h), `created_at`.
+`temp_path`, `expires_at` (+1 h), `created_at`. A committed upload persists its `declared_hash`
+(if supplied), `blob_id`, width, height, duration, page count and flags. Its lifetime becomes
+24 hours. A claim transfers ownership before removing the receipt.
 
 **`message_attachments`** — `message_id` FK→messages CASCADE, `ord`, `blob_id`, `name`, `mime`,
 `size_bytes`, `width` NULL, `height` NULL, `duration_ms` NULL, `page_count` NULL, `flags` JSON

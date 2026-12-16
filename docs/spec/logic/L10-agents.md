@@ -174,7 +174,7 @@ key), `starter_id` TEXT, `agent_id` TEXT FK→agents ON DELETE CASCADE. PK (`onb
 `starter_id`). Lets a repeated `createTeam` in the same onboarding run archive starters the user
 deselected (§5.10).
 
-**`agent_imports`** — `id` `imp_<ulid>`, `staging_dir` TEXT, `manifest` TEXT JSON, `review` TEXT JSON,
+**`agent_imports`** — `id` `imp_<ulid>`, `client_id` TEXT, `job_id` TEXT NULL, `staging_dir` TEXT, `manifest` TEXT JSON, `review` TEXT JSON,
 `state` (`staged`\|`committed`\|`discarded`\|`expired`), `created_at`, `expires_at` (+1 h).
 
 **`agent_tombstones`** — `id` (former `agt_`), `name`, `mascot` JSON, `deleted_at`. Kept forever so
