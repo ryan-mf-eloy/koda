@@ -1,40 +1,41 @@
-import type { GuardrailsState } from '@koda/contracts/entities/guardrails';
-import { optionalKey, result } from '../kernel';
+import type { GuardrailLimits, GuardrailsState } from '@koda/contracts/entities/guardrails';
+import type { EnforcementRowKey } from '@koda/contracts/entities/runtime';
+import { explain, requireTool } from '../decisions';
+import { fail, optionalKey, record, result, str } from '../kernel';
+import { paginate } from './lists';
 import type { MockContext, MockHandlers } from './types';
 
-/** L09 §3.3 setting defaults (`guardrails.approvalExpiry.*`, `guardrails.limits.*`). */
-const LIMITS: GuardrailsState['limits'] = {
-  attendedMinutes: 1_440,
-  unattendedMinutes: 30,
-  remoteCallMinutes: 10,
-  unattendedWallMinutes: 30,
-  identicalCalls: 3,
-  repeatedCallResults: 3,
-  consecutiveFailures: 10,
-};
+const NATIVE: EnforcementRowKey[] = [
+  'approval',
+  'scope',
+  'denylist',
+  'koda_sandbox',
+  'egress',
+  'taint',
+  'loops',
+  'budgets',
+  'redaction',
+  'env',
+  'mcp',
+  'kill',
+];
 
-/**
- * `guardrails.state` of the mock Core: the kill switch it simulates; a browser has no sandbox
- * (`not_applicable`) and nothing to review.
- */
 function state(ctx: MockContext): GuardrailsState {
   const engaged = ctx.sim.runs.killSwitch;
+  const { sandbox, limits } = ctx.state.policy;
   return {
     killSwitch: {
       engaged,
       engagedAt: ctx.sim.runs.killSwitchAt,
-      engagedBy: engaged ? ('local-desktop' as GuardrailsState['killSwitch']['engagedBy']) : null,
+      engagedBy: engaged ? 'local-desktop' : null,
     },
-    sandbox: [
-      {
-        target: 'local',
-        status: 'not_applicable',
-        reasonKey: null,
-        allowUnsandboxed: false,
-        acknowledged: false,
-      },
-    ],
-    limits: LIMITS,
+    sandbox: [...sandbox].map(([target, row]) => ({
+      target,
+      status: 'not_applicable',
+      reasonKey: null,
+      ...row,
+    })),
+    limits,
     integrity: { reviewPending: false, resets: [], anchorUnconfirmed: null },
   };
 }
@@ -44,8 +45,75 @@ function changed(ctx: MockContext): number {
   return ctx.kernel.change('status', null);
 }
 
+function sandbox(input: Record<string, unknown>, ctx: MockContext) {
+  const target = typeof input.hostId === 'string' ? input.hostId : 'local';
+  const settings = ctx.state.policy.sandbox;
+  const allowUnsandboxed = input.value === true;
+  const acknowledged = input.acknowledge === true || settings.get(target)?.acknowledged === true;
+  if (allowUnsandboxed && !acknowledged) fail('guardrail.unsandboxed_ack_required');
+  if (allowUnsandboxed && ctx.state.vault.state !== 'unlocked') fail('vault.locked');
+  settings.set(target, { allowUnsandboxed, acknowledged });
+  return result(state(ctx), changed(ctx));
+}
+
+function setLimits(input: Record<string, unknown>, ctx: MockContext) {
+  const { limits } = ctx.state.policy;
+  const patch: Partial<GuardrailLimits> = {};
+  for (const field of Object.keys(limits) as (keyof GuardrailLimits)[]) {
+    const value = input[field];
+    if (typeof value !== 'number') continue;
+    if (ctx.state.vault.state !== 'unlocked' && value > limits[field]) fail('vault.locked');
+    patch[field] = value;
+  }
+  Object.assign(limits, patch);
+  return result({ ...limits }, changed(ctx));
+}
+
 export const guardrailHandlers: MockHandlers = {
   'guardrails.state': (_input, ctx) => state(ctx),
+  'guardrails.setLimits': (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), 'guardrails.setLimits', () => setLimits(input, ctx)),
+  'guardrails.setAllowUnsandboxed': (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), 'guardrails.setAllowUnsandboxed', () =>
+      sandbox(input, ctx),
+    ),
+  'guardrails.reviewIntegrity': (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), 'guardrails.reviewIntegrity', () =>
+      result(state(ctx), ctx.kernel.head),
+    ),
+  'guardrails.clearFileTaint': (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), 'guardrails.clearFileTaint', () => {
+      ctx.state.audit('taint.cleared', 'file', null);
+      return result({ ok: true }, ctx.kernel.change('guardrails', null));
+    }),
+  'guardrails.enforcement': (input, ctx) => ({
+    agentId: ctx.state.agent(str(input, 'agentId')).id,
+    runtime: 'native',
+    target: input.hostId ?? 'local',
+    rows: NATIVE.map((guardrail) => ({ guardrail, level: 'M', noteKey: null })),
+    guarantee: 'full',
+    fullAccess: { ackRequired: false, unenforced: [] },
+    external: { ackRequired: false, unenforced: [] },
+  }),
+  'guardrails.audit': (input, ctx) => {
+    const rows = ctx.state.policy.audit
+      .filter((row) => input.runId === undefined || input.runId === row.runId)
+      .filter((row) => input.agentId === undefined || input.agentId === row.agentId)
+      .filter((row) => typeof input.from !== 'string' || row.at >= input.from)
+      .filter((row) => typeof input.to !== 'string' || row.at <= input.to);
+    return paginate(rows, input, 100, 500);
+  },
+  'guardrails.explain': (input, ctx) => {
+    const log = ctx.sim.sessions.all().find((item) => item.sessionId === input.sessionId);
+    if (!log) fail('session.not_found');
+    const tool = requireTool(str(input, 'toolName'));
+    const agentId = ctx.state.conversation(log.conversationId).agentIds[0] ?? '';
+    return explain(
+      ctx.state,
+      { agentId, name: tool.name, args: record(input.args) },
+      ctx.sim.runs.killSwitch,
+    );
+  },
   'guardrails.engageKillSwitch': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'guardrails.engageKillSwitch', () => {
       if (!ctx.sim.runs.killSwitch) ctx.sim.runs.engageKillSwitch();
@@ -53,6 +121,7 @@ export const guardrailHandlers: MockHandlers = {
     }),
   'guardrails.releaseKillSwitch': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'guardrails.releaseKillSwitch', () => {
+      if (ctx.state.vault.state !== 'unlocked') fail('vault.locked');
       ctx.sim.runs.releaseKillSwitch();
       return result(state(ctx), changed(ctx));
     }),

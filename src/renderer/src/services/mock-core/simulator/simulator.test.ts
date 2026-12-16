@@ -259,6 +259,25 @@ describe('mock Core simulator: approvals and the kill switch (L09)', () => {
     expect((await mock.client.needsYou.count({})).count).toBe(0);
   });
 
+  it('L09 AC 15: always-allow stores one rule and the next matching write uses it', async () => {
+    const mock = core();
+    await send(mock, 'fixture:writeNeedsApproval');
+    await vi.advanceTimersByTimeAsync(10_000);
+    const [approval] = (await mock.client.approvals.list({ state: 'pending' })).items;
+    if (!approval) throw new Error('the fixture asks for its first write');
+    const input = { approvalId: approval.id, answer: 'always-allow' } as const;
+    expect((await mock.client.approvals.answer(input)).value.ruleCreated).toBe(true);
+    await mock.client.approvals.answer(input);
+    expect((await mock.client.guardrails.rules({})).items).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    const again = await send(mock, 'fixture:writeNeedsApproval');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect((await mock.client.runs.get({ id: again.runId })).state).toBe('completed');
+    const decisions = await mock.client.guardrails.audit({ runId: again.runId });
+    expect(decisions.items[0]).toMatchObject({ decision: 'allow', reasonCodes: ['rule_allow'] });
+    expect((await mock.client.guardrails.rules({})).items[0]?.matchCount).toBe(1);
+  });
+
   it('a shell call streams an ephemeral tool.output item (L08 §3.4)', async () => {
     const mock = core();
     const items = await collect<SessionStreamItem>(

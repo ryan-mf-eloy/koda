@@ -10,6 +10,7 @@ import type { Backup, JobSnapshot } from '@koda/contracts/entities/storage';
 import type { User } from '@koda/contracts/entities/profile';
 import { fail, type MockKernel } from './kernel';
 import { modelStatusOf } from './providers-ops';
+import { MockPolicy } from './policy';
 import { MockProviders } from './providers-state';
 import type { MockSeed } from './seed';
 import { MOCK_SETTING_DEFAULTS } from './settings-defaults';
@@ -22,6 +23,7 @@ export class MockState {
   /** Sidebar order is the array order (`agents.reorder`). */
   agents: Agent[];
   readonly conversations = new Map<string, Conversation>();
+  readonly policy = new MockPolicy();
   readonly storageJobs = new Map<string, JobSnapshot>();
   readonly backups: Backup[] = [];
   readonly snoozes = new Map<string, number>();

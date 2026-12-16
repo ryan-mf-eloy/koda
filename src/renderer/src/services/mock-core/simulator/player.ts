@@ -7,7 +7,7 @@ import type { MockAgentLive } from './live';
 import { SETTLE_MS, compile, toolActivity, toolTarget, type PlaybackAction } from './playback';
 import type { SimReply } from './replies';
 import type { MockRuns, RunSimDeps } from './runs';
-import { ASKING_TOOLS } from './scripts';
+import { explain, recordDecision, toolClasses } from '../decisions';
 import type { ConversationLog } from './sessions';
 
 type ToolAction = Extract<PlaybackAction, { kind: 'tool' }>;
@@ -144,20 +144,39 @@ export class RunPlayer {
     this.draft.addCall(action.row);
     this.toolStep = this.openStep('tool', action.name);
     const ids = { stepId: this.toolStep.id, runId: this.runId };
-    this.event('tool.requested', { ...ids, toolName: action.name, classes: [] });
-    if (!ASKING_TOOLS.has(action.name)) {
-      this.event('tool.decided', { ...ids, decision: 'allow', reasonCodes: [] });
+    const { state, sessions } = this.deps;
+    const run = sessions.run(this.runId).run;
+    const decision = explain(state, { ...action, agentId: run.agentId }, this.runs.killSwitch);
+    this.event('tool.requested', {
+      ...ids,
+      toolName: action.name,
+      classes: toolClasses(action.name),
+    });
+    if (decision.decision !== 'ask') {
+      recordDecision(state, run, this.toolStep, action.name, decision, null);
+      this.event('tool.decided', {
+        ...ids,
+        decision: decision.decision,
+        reasonCodes: decision.reasons,
+      });
+      if (decision.decision === 'deny') {
+        this.closeStep(this.toolStep, 'denied');
+        this.draft.setRow('failed');
+        this.cursor++;
+        return 'next';
+      }
       this.startTool(action);
       return 'next';
     }
-    const run = this.deps.sessions.run(this.runId).run;
     const approval = this.deps.approvals.create({
       run,
+      decision,
       messageId: this.draft.id ?? null,
       stepId: this.toolStep.id,
       toolName: action.name,
       target: toolTarget(action.args) ?? null,
     });
+    recordDecision(state, run, this.toolStep, action.name, decision, approval.id);
     this.waiting = approval;
     this.decision = null;
     this.event('tool.decided', {

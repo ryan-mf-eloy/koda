@@ -35,6 +35,8 @@ import {
 import { approvalHandlers } from './handlers/approvals';
 import { mediaHandlers } from './handlers/media';
 import { branchHandlers } from './handlers/branches';
+import { budgetHandlers } from './handlers/budgets';
+import { ruleHandlers } from './handlers/rules';
 import { guardrailHandlers } from './handlers/guardrails';
 import { inboxHandlers } from './handlers/inbox';
 import { liveHandlers } from './handlers/live';
@@ -145,6 +147,8 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...approvalHandlers,
     ...mediaHandlers,
     ...guardrailHandlers,
+    ...budgetHandlers,
+    ...ruleHandlers,
     ...statusHandlers,
     ...liveHandlers,
     ...inboxHandlers,

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { checkPolicy } from './m3-policy';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { meta } from '@koda/contracts/rpc';
 import { loadMockCore } from './transport';
@@ -145,6 +146,12 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     const approval = pending.items[0];
     if (!approval) throw new Error('the approval fixture asks');
     await client.approvals.get({ approvalId: approval.id });
+    const decisions = await client.guardrails.audit({ runId: asking.value.runId });
+    expect(decisions.items[0]).toMatchObject({
+      toolName: 'write_file',
+      decision: 'ask',
+      approvalId: approval.id,
+    });
     const item = (await client.inbox.list({ filter: 'needs-you' })).items[0];
     if (!item) throw new Error('the pending approval has an inbox item');
     await client.inbox.markRead({ ids: [item.id], read: true });
@@ -231,6 +238,7 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     expect('full' in (status.items[0] ?? {})).toBe(true);
     expect(status.items.some((item) => 'patch' in item)).toBe(true);
 
+    await checkPolicy(client);
     const called = new Set(calls.map((call) => call.path));
     for (const [path, since] of Object.entries(mock.MOCK_IMPLEMENTED)) {
       if (since !== '0.4') continue;
