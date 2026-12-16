@@ -1,62 +1,8 @@
+import { BASE_ENV, PLATFORM_ENV } from '@koda/contracts/security/child-env';
 import { KodaError } from '../kernel';
 import type { SecretRedactor } from './ports';
 
-/**
- * The environment of every child process (L03 §5.5; the only such list, core#16): built from
- * nothing, the base groups below plus one consumer row. Proxy variables lose their userinfo, which
- * is primed into the redactor. Consumed by kernel `process.spawn` from M3 (L01 §5.11).
- */
-
-export const BASE_ENV = [
-  'PATH',
-  'HOME',
-  'USER',
-  'LOGNAME',
-  'SHELL',
-  'LANG',
-  'TERM',
-  'COLORTERM',
-  'TZ',
-  'TMPDIR',
-  'TMP',
-  'TEMP',
-  'NO_COLOR',
-  'FORCE_COLOR',
-  'HTTP_PROXY',
-  'HTTPS_PROXY',
-  'NO_PROXY',
-  'http_proxy',
-  'https_proxy',
-  'no_proxy',
-] as const;
-
-export const PLATFORM_ENV: Readonly<Record<string, readonly string[]>> = {
-  win32: [
-    'SystemRoot',
-    'SystemDrive',
-    'ComSpec',
-    'PATHEXT',
-    'WINDIR',
-    'USERPROFILE',
-    'APPDATA',
-    'LOCALAPPDATA',
-    'ProgramFiles',
-    'ProgramFiles(x86)',
-    'ProgramData',
-    'PROCESSOR_ARCHITECTURE',
-    'NUMBER_OF_PROCESSORS',
-    'OS',
-  ],
-  linux: [
-    'XDG_RUNTIME_DIR',
-    'XDG_CONFIG_HOME',
-    'XDG_DATA_HOME',
-    'XDG_CACHE_HOME',
-    'DISPLAY',
-    'WAYLAND_DISPLAY',
-  ],
-  darwin: ['__CF_USER_TEXT_ENCODING'],
-};
+export { BASE_ENV, PLATFORM_ENV };
 
 /** Names each consumer row of §5.5 may add (the static test of AC 53 checks spawns against it). */
 export const CONSUMER_ENV = {
