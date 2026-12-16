@@ -1,0 +1,75 @@
+# Integration and registry performance
+
+## Composition
+
+Construct `createIntegrationCatalogue` from `src/core/integrations/catalogue` once at boot.
+Give `createIntegrationAccounts` from `src/core/integrations/accounts` the same catalogue
+and database as the policy service. List reads use a single SQLite snapshot. A displayed
+link never replaces grant verification during dispatch. Keep the guarded transport in
+`createMcpLauncher` from `src/core/mcp/launch` and close the launcher before the database.
+Registry expiry refreshes the exact query and cursor in the background. The next search
+sees a successful replacement. An offline search retains the age of the last valid page.
+
+## Reproduction
+
+Run on a machine with the project's dependencies and native SQLite binding installed.
+The local measurements use a temporary migrated database, synthetic accounts and
+a fake transport. They need no provider key or internet access.
+
+```sh
+CI=1 KODA_INTEGRATION_BENCH=local pnpm exec vitest run --project node --reporter verbose \
+  src/core/integrations/accounts/views.test.ts \
+  src/core/integrations/catalogue/workload.test.ts \
+  src/core/mcp/launch/registry.test.ts
+```
+
+Measure the first invocation and 50 more calls in each worker. Report nearest-rank
+p50 and p95 for the latter. Catalogue construction validates all 40 imported entries
+and builds the lookup map. Module loading and whole-Core startup are separate.
+The list workload uses 100 copies of the GitHub entry with distinct IDs, two accounts
+per entry, two agents and two host grants per account, and every scope overridden.
+The registry page contains 30 packages. The deterministic tests also hold an expired
+page's refresh open, cancel it, and verify shutdown and failed updates.
+
+## Evidence
+
+The original list prepared three statements and executed a prepared scope lookup for
+each catalogue scope. `m5-pf-list-red` reproduced the extra prepares. `m5-pf-reg-red`
+reproduced a blocked expired page, failed cancellation isolation and an uncatalogued
+error on invalid cached data. In `m5-pf-base` the first list took 28.98 ms and warm
+p95 was 19.89 ms. First catalogue construction took 9.78 ms in that run and 9.28 ms
+in `m5-pf-parse0`. The first run with per-parse JIT disabled took 6.54 ms
+(`m5-pf-parse1`). The same Zod schema and policy checks remain mandatory.
+
+On macOS arm64 with Node 26.10.0, `m5-pf-list1` passed 13 tests and `m5-pf-reg1`
+passed nine. `m5-pf-qa1` passed Core type checking, scoped lint and the complexity
+check at 12. `m5-pf-core` passed 240 tests, skipping the Windows-only case and
+three opt-in workloads. All local runs used the shared queue with at most eight
+test workers. No provider credentials, external service or CI changes were involved.
+
+The following values are milliseconds. `m5-pf-dist` repeated the command with
+`-t '§8'` in five separate Vitest runs. Warm columns show the range of the five
+per-run percentiles. The first call was measured before functional tests in each file.
+
+| Operation       | First p50 | First range |    Warm p50 |    Warm p95 | Target |
+| --------------- | --------: | ----------: | ----------: | ----------: | -----: |
+| List            |     15.93 | 14.57–16.12 |   4.81–5.12 |   5.82–6.24 |     20 |
+| Cached registry |      0.87 |   0.82–0.94 | 0.048–0.052 | 0.105–0.126 |     50 |
+| Catalogue       |      6.20 |   5.93–7.73 |   1.00–1.06 |   1.70–2.08 |      5 |
+
+The isolated cold catalogue exceeds the target. `m5-pf-bundle1` independently
+built the catalogue entry with Vite SSR and timed the first factory invocation
+after module import in 20 fresh Node processes. The median was 6.49 ms and
+p95 was 7.23 ms. Preserve schema validation and remeasure the actual boot call
+in the composed Core. The local timings do not certify reference release machines.
+
+In `m5-pf-after1`, the first catalogue construction after `openTestCore()`
+took 4.32–4.95 ms across 12 fresh processes, with p50 4.49 ms and p95 4.95 ms.
+For this comparison, use Vite's SSR build with two inputs, `src/core/api/testing.ts`
+and `src/core/integrations/catalogue/index.ts`, the Core contracts alias and test
+hooks enabled. Import both entries in each process, open the temporary headless
+Core, time only `createIntegrationCatalogue()`, assert 40 entries, then close
+the Core. This measures the first catalogue call with other modules initialized.
+The tested Core at base `bce9779b` does not yet invoke this factory during boot.
+The M5 composition owner must time that call at its final position. M11 owns
+reference-machine verification.
