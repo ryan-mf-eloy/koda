@@ -1,4 +1,4 @@
-import type { Dirent } from 'node:fs';
+import type { BigIntStats, Dirent } from 'node:fs';
 import { lstat } from 'node:fs/promises';
 import { dirname, join, sep } from 'node:path';
 import { gitDirsOf } from './git-dirs';
@@ -26,7 +26,7 @@ function metadataDir(path: string) {
 export async function gitInventory(
   roots: readonly string[],
   mode: 'before' | 'after',
-  visit?: (path: string, entry: Dirent) => Promise<void>,
+  visit?: (path: string, entry: Dirent, stat?: BigIntStats) => Promise<void>,
 ): Promise<GitInventory> {
   const dirs = new Set<string>();
   const pointers = new Set<string>();
@@ -42,8 +42,9 @@ export async function gitInventory(
     } else if (entry.isDirectory() && metadataDir(path)) {
       dirs.add(path);
     }
+    let stat: BigIntStats | undefined;
     if (entry.isFile()) {
-      const stat = await lstat(path, { bigint: true });
+      stat = await lstat(path, { bigint: true });
       if (stat.nlink > 1n) {
         const id = `${stat.dev}:${stat.ino}`;
         const group = links.get(id) ?? [];
@@ -51,7 +52,7 @@ export async function gitInventory(
         links.set(id, group);
       }
     }
-    await visit?.(path, entry);
+    await visit?.(path, entry, stat);
   });
   const existing = [...pointers];
   for (const dir of dirs) {

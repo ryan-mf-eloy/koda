@@ -84,14 +84,6 @@ export function toolScopesOf(
     checkpoints?: { store: EngineRuns['checkpoints']; storage: Pick<Storage, 'blobs'> };
   },
 ): ToolScopes {
-  // Step 17 (L09 §5.10): the call's own approved `persistent_instructions` approval, one call only.
-  const approvedInstructions = k.db.conn
-    .prepare(
-      `select 1 from approvals where step_id = ? and state = 'answered'
-          and answer in ('allow-once', 'always-allow')
-          and exists (select 1 from json_each(reason_codes) where value = 'persistent_instructions')`,
-    )
-    .pluck();
   let n = 0;
   return {
     forRun(runId, sessionId, agentId) {
@@ -117,8 +109,6 @@ export function toolScopesOf(
           'cache',
           `wtr_${createHash('sha256').update(root).digest('hex').slice(0, 16)}`,
         ),
-        instructionWrites: (stepId) =>
-          stepId !== null && approvedInstructions.get(stepId) !== undefined,
       });
       const workspace = createLocalWorkspace({
         guard: scopeGuard(
@@ -129,6 +119,7 @@ export function toolScopesOf(
         token: () => `${randomBytes(4).toString('hex')}${(n += 1).toString(16)}`,
         trashDir: join(k.config.dataDir, 'trash'),
         sandbox: deps.m3.procs.sandbox.status(),
+        review: deps.m3.procs.files.review,
         spawner,
       });
       const cp = deps.checkpoints;

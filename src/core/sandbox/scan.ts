@@ -1,6 +1,7 @@
 import { constants, type Dirent } from 'node:fs';
 import { lstat, open, opendir, readlink, realpath, type FileHandle } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
+import { realpathDeep } from '../workspace';
 import { KodaError } from '../kernel';
 
 /** Walk every directory, including hidden ones and dependencies. Never let an ignore file
@@ -50,7 +51,7 @@ export async function scanRoots(roots: readonly string[]) {
       if (!missing(error)) throw error;
     });
     if (stat && !stat.isDirectory()) throw new KodaError('guardrail.scope_race');
-    out.add(stat ? await realpath(path) : path);
+    out.add(await realpathDeep(path));
   }
   return [...out];
 }

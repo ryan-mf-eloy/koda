@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEventStore, createSettingsRepository } from '../../db';
-import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { migratedTestDb, seedToolRun, type MigratedTestDb } from '../../db/testing';
 import { builtInDenylist, createGuardrailsPolicy, type GuardrailsPolicy } from '../../guardrails';
 import { realClock } from '../../kernel';
 import { createRedactor } from '../../secrets';
@@ -47,7 +47,7 @@ let home = '';
 let wt = '';
 const raised: string[] = [];
 const spawned: SandboxedProcess[] = [];
-let shell: (command: string, opts?: { stepId?: string; approve?: boolean }) => Promise<string>;
+let shell: (command: string, opts?: { stepId?: string }) => Promise<string>;
 let seedRun: () => { runId: string; sessionId: string; agentId: string };
 let current: { runId: string; sessionId: string; agentId: string };
 let tokens = 0;
@@ -148,7 +148,7 @@ beforeAll(async () => {
     home,
   });
   active = (await area.sandbox.probe()) === 'active';
-  seedRun = () => seed(t);
+  seedRun = () => seedToolRun(t);
   const tools = createToolsModule({
     db: t.db,
     feed: t.feed,
@@ -187,7 +187,6 @@ beforeAll(async () => {
       writeRoots: [wt],
       runTempDir: runTemp,
       cacheDir: join(root, 'run-tmp', 'cache', 'wtr_1'),
-      instructionWrites: (step) => opts.approve === true && step === stepId,
     };
     const spawner = area.spawnerFor(scope);
     const workspace = createLocalWorkspace({
@@ -298,6 +297,9 @@ describe.skipIf(!supported)('sandboxed shell through the composed spawner (M3 P2
     expect(JSON.parse(readFileSync(installed, 'utf8'))).toMatchObject({ version: '1.0.0' });
     expect(existsSync(join(home, '.npm', 'planted'))).toBe(false);
     expect(readdirSync(join(home, '.npm'))).toEqual([]);
+    expect(readFileSync(join(wt, 'node_modules', 'koda-fixture', 'AGENTS.md'), 'utf8')).toBe(
+      'package instructions\n',
+    );
     expect(existsSync(join(t.dir, 'run-tmp', 'cache', 'wtr_1', 'npm', '_cacache'))).toBe(true);
   }, 180_000);
 
@@ -312,58 +314,19 @@ describe.skipIf(!supported)('sandboxed shell through the composed spawner (M3 P2
     expect(existsSync(join(git, 'hooks', 'pre-commit'))).toBe(false);
   }, 60_000);
 
-  it('L09 AC 45 / AC 35: instruction files, CI config and git internals are not writable; an approved call writes AGENTS.md once', async (ctx) => {
+  it('L09 AC 45 / AC 35: instruction and CI writes survive, hooks stay protected', async (ctx) => {
     sandboxOrSkip(active, ctx);
     current = seedRun();
-    expect(exitOf(await shell('echo x > AGENTS.md'))).not.toBe('0');
-    expect(exitOf(await shell('echo x > .github/workflows/ci.yml'))).not.toBe('0');
+    expect(exitOf(await shell('echo x > AGENTS.md'))).toBe('0');
+    expect(exitOf(await shell('echo x > .github/workflows/ci.yml'))).toBe('0');
     expect(exitOf(await shell('echo x > .git/hooks/pre-commit'))).not.toBe('0');
     expect(exitOf(await shell('echo y > notes.txt'))).toBe('0');
-    expect(exitOf(await shell('echo approved > AGENTS.md', { approve: true }))).toBe('0');
+    expect(exitOf(await shell('echo approved > AGENTS.md'))).toBe('0');
     expect(readFileSync(join(wt, 'AGENTS.md'), 'utf8')).toBe('approved\n');
-    expect(exitOf(await shell('echo again > AGENTS.md'))).not.toBe('0');
-    expect(readFileSync(join(wt, 'AGENTS.md'), 'utf8')).toBe('approved\n');
+    expect(exitOf(await shell('echo again > AGENTS.md'))).toBe('0');
+    expect(readFileSync(join(wt, 'AGENTS.md'), 'utf8')).toBe('again\n');
   }, 60_000);
 });
-
-/** An agent, a DM, a session and a running run (the FKs the run and taint rows need). */
-function seed(db: MigratedTestDb) {
-  const agentId = db.ids.next('agt');
-  const conversationId = db.ids.next('cnv');
-  const sessionId = db.ids.next('ses');
-  const runId = db.ids.next('run');
-  db.db.write(({ conn }) => {
-    conn
-      .prepare(
-        `insert into agents (id, name, name_key, role, mascot_seed, mascot_shape, mascot_hue,
-           output_dir, sort_key, created_at, updated_at)
-         values (?, 'Ada', ?, 'Writer', 's', 'bean', 'fog', '/out', 1, 0, 0)`,
-      )
-      .run(agentId, `ada-${agentId}`);
-    conn
-      .prepare(
-        `insert into conversations (id, kind, title, lead_agent_id, created_at, updated_at)
-         values (?, 'dm', 'Ada', ?, 0, 0)`,
-      )
-      .run(conversationId, agentId);
-    conn
-      .prepare(
-        `insert into sessions (id, conversation_id, opened_reason, seed, created_at)
-         values (?, ?, 'new', 'empty', 0)`,
-      )
-      .run(sessionId, conversationId);
-    conn
-      .prepare(
-        `insert into runs (id, session_id, conversation_id, agent_id, trigger, initiating_principal,
-           queue_ord, runtime, model_id, provider_connection_id, effort, permission_mode,
-           root_run_id, status, queued_at, updated_at)
-         values (?, ?, ?, ?, 'user', 'local-desktop', 1, 'native', 'prv_1:m', 'prv_1', 'medium',
-           'ask', ?, 'running', 0, 0)`,
-      )
-      .run(runId, sessionId, conversationId, agentId, runId);
-  });
-  return { agentId, sessionId, runId };
-}
 
 /** A loopback npm registry serving one package (`koda-fixture@1.0.0`) and `/ping`. */
 function fakeRegistry(): Promise<Server> {
@@ -373,6 +336,7 @@ function fakeRegistry(): Promise<Server> {
         'package/package.json',
         '{"name":"koda-fixture","version":"1.0.0","main":"index.js"}',
       ),
+      tarEntry('package/AGENTS.md', 'package instructions\n'),
       tarEntry('package/index.js', 'module.exports = 42;\n'),
       Buffer.alloc(1024),
     ]),

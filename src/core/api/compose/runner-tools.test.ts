@@ -11,7 +11,7 @@ import {
   type FakeProviderServer,
 } from '../../../../test/fake-provider-http';
 import { RUN_FIXTURES } from '../../../../test/fixtures/runs';
-import { tempDir } from '../../kernel/testing';
+import { sandboxOrSkip, tempDir } from '../../kernel/testing';
 import {
   connectFakeOllama,
   createInProcessClient,
@@ -294,6 +294,44 @@ describe.skipIf(!SANDBOXED)(
   'sandboxed shell in a scripted run (P2 item, L09 §5.10)',
   { timeout: 30_000 },
   () => {
+    it('L09 AC 45: one review quarantines confined instructions and CI without replaying the shell', async (ctx) => {
+      const command = 'mkdir -p sub && echo keep > sub/AGENTS.md && echo ci > sub/.gitlab-ci.yml';
+      const h = await open({
+        turns: [
+          turn([call('shell', { command })]),
+          turn([call('read_file', { path: 'sub/AGENTS.md' })]),
+          turn([{ text: 'Finished.' }]),
+        ],
+      });
+      const state = await h.client.guardrails.state({});
+      sandboxOrSkip(
+        state.sandbox.some((target) => target.status === 'active'),
+        ctx,
+      );
+      const runId = await h.send('run the build');
+      await answerFirst(h, runId, 'allow-once');
+      await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('completed'));
+      expect(readFileSync(join(h.outputDir, 'sub', 'AGENTS.md'), 'utf8')).toBe('keep\n');
+      expect(readFileSync(join(h.outputDir, 'sub/.gitlab-ci.yml'), 'utf8')).toBe('ci\n');
+      expect(callRows(h, runId, 'read_file')[0]?.error_code).toBe('guardrail.denied');
+      const reviews = await h.pending();
+      expect(reviews).toEqual([{ id: expect.any(String), kind: 'instructions.write', runId }]);
+      const review = reviews[0];
+      if (!review) throw new Error('missing review');
+      await h.client.approvals.answer({ approvalId: review.id, answer: 'allow-once' });
+      expect(h.status(runId)).toBe('completed');
+      expect(callRows(h, runId, 'shell')).toHaveLength(1);
+      await h.client.test.fakeModel.load({
+        connectionId: h.model.providerId,
+        script: {
+          turns: [turn([call('read_file', { path: 'sub/AGENTS.md' })]), turn([{ text: 'Done.' }])],
+        },
+      });
+      const next = await h.send('read the reviewed version');
+      await explained(h, next, expect.poll(() => h.status(next), POLL).toBe('completed'));
+      expect(callRows(h, next, 'read_file')[0]?.status).toBe('done');
+    });
+
     it('a `shell` call of a run runs under the real sandbox with the run scope', async (ctx) => {
       const h = await open(RUN_FIXTURES.shellCall, 'ask');
       const runId = await h.send('say hi');

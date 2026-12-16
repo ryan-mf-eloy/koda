@@ -16,6 +16,9 @@ import {
 import { KodaError } from '../../kernel';
 import { createProcesses, type ProcessesModule } from '../../processes';
 import {
+  createCommandFiles,
+  type CommandFileDeps,
+  type CommandFiles,
   createSandbox,
   createSrtBackend,
   createUnsandboxedTargets,
@@ -40,6 +43,7 @@ import { streamingSpawnerOf } from './streaming-spawner';
 import type { Kernel } from './types';
 
 export interface ProcessesArea {
+  files: CommandFiles;
   processes: ProcessesModule;
   sandbox: LocalSandbox;
   egress: EgressProxy;
@@ -60,7 +64,7 @@ export interface ProcessesArea {
  * The consumed ports are the real ones: G's egress lists and denylist, A's `egress` approval and
  * M's covered write (`compose/covered.ts`), each read late where its owner is composed after P.
  */
-export interface ProcessesDeps {
+export interface ProcessesDeps extends Pick<CommandFileDeps, 'review' | 'changedFiles'> {
   signing: CoveredSigning;
   /** M's reader over `unsandboxed_targets` (overlay and locked-vault narrowing). */
   effective: (row: Record<string, string | number | null>) => Record<string, unknown> | null;
@@ -92,7 +96,17 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
     envPolicy: { isAllowedName: (name) => isListedEnvName(name) && !isNeverPassed(name) },
   });
   const backend = createSrtBackend();
+  const files = createCommandFiles({
+    db: k.db,
+    clock: k.clock,
+    ids: k.ids,
+    platform,
+    logger,
+    ...(deps.review ? { review: deps.review } : {}),
+    ...(deps.changedFiles ? { changedFiles: deps.changedFiles } : {}),
+  });
   const sandbox = createSandbox({
+    files,
     platform,
     probe: processes.probe,
     backend,
@@ -159,6 +173,7 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
   };
   return {
     processes,
+    files,
     sandbox,
     egress,
     targets,

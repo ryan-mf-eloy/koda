@@ -5,12 +5,9 @@ import type { SandboxStatus } from '@koda/contracts/entities/guardrails';
 import { KodaError, type Logger } from '../kernel';
 import type { Confiner, ProbeRunner } from '../processes';
 import type { Sandbox, SandboxBackend, SandboxProfile, SandboxReason } from './ports';
-import { gitInventory } from './git-inventory';
-import { protectNewMetadata } from './git-reconcile';
-import { scanRoots } from './scan';
 import { guardGitRedirects } from './git-guard';
 import { libraryDirs } from './srt-adapter';
-import { guardNestedInstructions, nestedInstructionPaths } from './instruction-guard';
+import { beginScan, type CommandFiles } from './command-files';
 import { buildFsConfig, cacheEnv, type ProfileContext } from './profile';
 import { probeSandbox, type ProbeOutcome } from './status';
 
@@ -22,6 +19,7 @@ import { probeSandbox, type ProbeOutcome } from './status';
  */
 
 export interface SandboxDeps {
+  files?: CommandFiles;
   platform: NodeJS.Platform;
   probe: ProbeRunner;
   backend: SandboxBackend;
@@ -108,16 +106,10 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
       if (profile.proxyPort === null) {
         throw new KodaError('core.internal', { detail: 'sandboxed command without a proxy' });
       }
-      const roots = await scanRoots([
-        ...profile.writeRoots,
-        ...(profile.runTempDir ? [profile.runTempDir] : []),
-        ...(profile.cacheDir ? [profile.cacheDir] : []),
-      ]).catch(() => {
+      const scan = await beginScan(profile, deps.logger, deps.files).catch(() => {
         throw refuse();
       });
-      const before = await gitInventory(roots, 'before').catch(() => {
-        throw refuse();
-      });
+      const before = scan.git;
       const existing = new Set(before.existing);
       const config = buildFsConfig(
         {
@@ -129,7 +121,6 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
           listDir: () => [],
           kind: lstatKind,
           denyAbsent: deps.platform === 'darwin',
-          nestedInstructions: nestedInstructionPaths,
           libraryPaths: [
             ...libraryDirs(),
             ...(deps.platform === 'linux'
@@ -153,6 +144,7 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
           config,
         });
       } catch (error) {
+        await scan.finish().catch(() => deps.logger.warn('sandbox.review_pending_recovery', {}));
         deps.logger.warn('sandbox.wrap_failed', {
           error: error instanceof Error ? error.name : 'unknown',
           message: error instanceof Error ? error.message.slice(0, 300) : 'unknown',
@@ -160,12 +152,6 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
         throw refuse();
       }
       const stop = deps.platform === 'linux' ? guardGitRedirects(before.dirs, existing) : null;
-      const instructions =
-        deps.platform === 'linux' && !profile.allowInstructionWrites
-          ? guardNestedInstructions(profile.writeRoots, (path) =>
-              deps.logger.warn('sandbox.instruction_write_removed', { path }),
-            )
-          : null;
       let released = false;
       return {
         command: '/bin/sh',
@@ -174,12 +160,14 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
         async release() {
           if (released) return;
           released = true;
-          deps.backend.release();
-          await stop?.();
-          instructions?.stop();
           try {
-            const count = await protectNewMetadata(existing, await gitInventory(roots, 'after'));
-            if (count) deps.logger.warn('sandbox.git_metadata_quarantined', { count });
+            try {
+              deps.backend.release();
+              await stop?.();
+              await profile.onExit?.();
+            } finally {
+              await scan.finish();
+            }
           } catch {
             throw refuse();
           }

@@ -101,7 +101,25 @@ export function buildM3(
   };
   // --- end step 9 hooks ---
   // 4. processes and sandbox (P): G's egress lists and denylist, A's egress approval (late).
-  const procs = buildProcesses(k, {
+  const procs: ProcessesArea = buildProcesses(k, {
+    review: (runId, count, tx) =>
+      safety.approvals.raise(
+        {
+          kind: 'instructions.write',
+          postCommand: true,
+          runId,
+          stepId: null,
+          details: {
+            rows: [{ labelKey: 'guardrails.detail.reviewFiles', value: String(count) }],
+            external: false,
+            global: false,
+          },
+          options: ['allow-once', 'deny'],
+          reasonCodes: ['persistent_instructions'],
+          toolName: 'shell',
+        },
+        tx,
+      ).approvalId,
     signing,
     effective: (row) => secrets.rowMac.reader.effective('unsandboxed_targets', row),
     absent: (row) => secrets.rowMac.reader.absent('unsandboxed_targets', row),
