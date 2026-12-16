@@ -11,7 +11,7 @@ import { type LaunchManager, type McpLauncherDeps } from './ports';
 import { createRuntimeManager } from './runtime';
 import { createLifecycle, errorOf } from './lifecycle';
 import { createImports } from './imports';
-import { searchRegistry } from './registry';
+import { createRegistry } from './registry';
 import { endpointUrl, privateValues, type ImportedValues } from './fields';
 import {
   readServer,
@@ -40,6 +40,7 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
   });
   const d = { ...deps, runtime, installations: createInstallations() };
   const life = createLifecycle(d);
+  const registry = createRegistry(d);
   const row = (id: string) => readServer(d, id);
   const view = (id: string) => serverView(d, row(id), life.state(id));
   const result = (id: string) => ({ value: view(id), changeSeq: feed.head() });
@@ -193,7 +194,7 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
     logs: life.logs,
     scanImports: imports.scanImports,
     applyImport: imports.applyImport,
-    searchRegistry: (input, caller) => searchRegistry(d, input, signal(caller.signal)),
+    searchRegistry: (input, caller) => registry.searchRegistry(input, signal(caller.signal)),
     listRuntimes: runtime.listRuntimes,
     installRuntime: runtime.installRuntime,
     async removeRuntime(input) {
@@ -236,6 +237,7 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
     async close() {
       closing.abort();
       imports.clear();
+      await registry.drain();
       await life.close();
       await runtime.close();
       await d.installations.close();
