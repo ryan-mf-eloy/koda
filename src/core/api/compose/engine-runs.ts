@@ -129,7 +129,6 @@ export function buildEngineRuns(
     readConversation: (id) => deps.engine.service.get(id),
   });
   deps.engine.attachRuns(runs.conversationRuns);
-  if (!k.config.safeMode) runs.scheduler.start();
   return { runs, facade: runs.service };
 }
 

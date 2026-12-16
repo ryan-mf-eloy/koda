@@ -11,7 +11,13 @@ import { scheduleNext, type RecurringKind } from './schedule';
 
 const DAY = 86_400_000;
 
+export interface ContentMaintenance {
+  retain(): Promise<void>;
+  reconcile(): Promise<void>;
+}
+
 export interface HandlerDeps {
+  content?: ContentMaintenance | undefined;
   runner: JobRunner;
   jobs: Jobs;
   db: Db;
@@ -56,12 +62,17 @@ export function registerHandlers(deps: HandlerDeps): void {
 
   recurring('storage.dailyRecount', () => deps.projections['agent-storage']?.());
   recurring('feed.prune', () => pruneFeed(deps.feed));
-  recurring('storage.retention', () => {
+  recurring('storage.retention', async () => {
+    await deps.content?.retain();
     pruneKernelTables(db, clock.now());
     jobs.prune();
   });
-  recurring('blobs.gc', () => deps.maint.gc());
-  recurring('blobs.reconcile', () => deps.maint.reconcile());
+  for (const operation of ['gc', 'reconcile'] as const) {
+    recurring(`blobs.${operation}`, async () => {
+      await deps.content?.reconcile();
+      await deps.maint[operation]();
+    });
+  }
   recurring('storage.dailyBackup', () => {
     if (!deps.settings.backupAuto()) return;
     const newest = backups.list().find((b) => b.kind === 'daily');

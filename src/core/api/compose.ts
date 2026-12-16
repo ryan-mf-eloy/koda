@@ -122,7 +122,7 @@ export function openCore(
   const boot = prepareCore(config, ports, overrides);
   try {
     boot.restore()?.local();
-    return boot.open();
+    return boot.open().start();
   } catch (error) {
     return boot.abort(error);
   }
@@ -135,11 +135,17 @@ export async function openCoreWithRestore(
   overrides: CoreOverrides = {},
 ): Promise<Core> {
   const boot = prepareCore(config, ports, overrides);
+  let opened: ReturnType<typeof boot.open> | undefined;
   try {
-    await boot.restore()?.desktop();
-    return boot.open();
+    if (config.flavour === 'desktop') await boot.restore()?.desktop();
+    else boot.restore()?.local();
+    opened = boot.open();
+    await opened.recover();
+    return opened.start();
   } catch (error) {
-    return boot.abort(error);
+    if (!opened) return boot.abort(error);
+    await opened.abort();
+    throw asKodaError(error);
   }
 }
 
@@ -191,12 +197,7 @@ function prepareCore(config: CoreConfig, ports: CorePorts, overrides: CoreOverri
 }
 
 /** Wires the modules in the M1 and M2 breakdown §2.5 order, then the API and the `Core` object. */
-function compose(
-  config: CoreConfig,
-  ports: CorePorts,
-  overrides: CoreOverrides,
-  opened: Opened,
-): Core {
+function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides, opened: Opened) {
   // L03 §5.6: one redactor masks every line the Core logs, the interceptor's included.
   const redactor = ports.redactor ?? createRedactor();
   const logger = ports.redactor ? ports.logger : redactingLogger(ports.logger, redactor);
@@ -231,7 +232,9 @@ function compose(
   });
   const engineRunsLate = late<EngineRuns>('engine-runs');
   const agentLiveLate = late<AgentLive>('agent-live');
+  const contentLate = late<ReturnType<typeof buildContent>>('content');
   const storage = buildStorage(k, {
+    content: contentLate,
     secrets,
     search: searchLate,
     providers: providersLate,
@@ -356,6 +359,7 @@ function compose(
     runs: engineRunsLate,
     signing,
   });
+  contentLate.set(content);
   const engine = buildConversations(k, { agents, storage, modelCheck: modelPolicy.modelCheck });
   engineLate.set(engine);
   // M3 step 8 (S): sessions, runs, log, scheduler, session streams.
@@ -426,16 +430,18 @@ function compose(
   // --- M3 step 11 (V): L06 §6.1 boot recovery, before the RPC server accepts commands; the
   // scheduler now starts runs through the wrapper that finishes calls a dead Core left waiting. ---
   const recovery = buildRecovery(k, { engineRuns: engineRuns.runs, m3, runner });
-  if (!overrides.recovery) recovery.recover(k.facts);
-  // Due approvals need the live call resolver and transitions. External waits close first.
-  if (!k.config.safeMode) m3.safety.approvals.start();
-  // --- end step 11 ---
   bootStorage(k, storage);
-  // Background work once every port is wired (L01 §5.3): no catalogue refresh timer and no
-  // provider boot work (seed, discovery, polls, stale sync) in safe mode; the RPC surface still
-  // answers from the database.
-  if (!k.config.safeMode) catalogue.start();
-  providers.start({ safeMode: k.config.safeMode });
+  function start() {
+    if (!overrides.recovery) recovery.recover(k.facts);
+    if (!k.config.safeMode) {
+      engineRuns.runs.scheduler.start();
+      m3.safety.approvals.start();
+      catalogue.start();
+    }
+    storage.start({ safeMode: k.config.safeMode });
+    providers.start({ safeMode: k.config.safeMode });
+    return core;
+  }
 
   const lifecycle = createLifecycle();
   const f = overrides.facades;
@@ -520,7 +526,10 @@ function compose(
         ? mediaHostCall(runner.media, method, params)
         : content.host.call(method, params),
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
-    drainWork: (budgetMs) => recovery.drain(budgetMs),
+    async drainWork(budgetMs) {
+      await Promise.all([recovery.drain(budgetMs), storage.stop()]);
+      await content.close();
+    },
     // Stops the scheduler, the catalogue timer, the M3 areas, provider-net's pooled sockets, then
     // the data key from memory and the Secure Form sweep (L03 §4.1). A Core abandoned like a
     // killed process writes nothing more (crash tests).
@@ -531,7 +540,7 @@ function compose(
       // L06 row 32: in-flight calls are cut and `running` runs become `interrupted`.
       if (mode === 'close') void runner.quit();
       runner.close();
-      content.close();
+      void content.close();
       catalogue.stop();
       m3.close();
       providerNet.close();
@@ -540,5 +549,12 @@ function compose(
   });
   abandonHooks.set(core, abandon);
   vaults.set(core, secrets.vault);
-  return core;
+  return {
+    start,
+    recover: content.recover,
+    async abort() {
+      await content.close();
+      abandon();
+    },
+  };
 }

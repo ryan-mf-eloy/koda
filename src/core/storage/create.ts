@@ -33,7 +33,7 @@ import type {
   StorageSettings,
   WipeParticipants,
 } from './ports';
-import { registerHandlers } from './handlers';
+import { registerHandlers, type ContentMaintenance } from './handlers';
 import { createReplacementGuard } from './replace-guard';
 import { createJobRunner } from './runner';
 import { keepRecurringChains, scheduleRecurring } from './schedule';
@@ -42,6 +42,7 @@ import { createStorageService } from './service';
 import { truncateResults } from './wipe';
 
 export interface StorageDeps extends AccountingPorts {
+  content?: ContentMaintenance;
   db: Db;
   feed: ChangeFeed;
   meta: KernelMeta;
@@ -90,7 +91,7 @@ export interface Storage {
   }): void;
   /** `safeMode`: the runner drains only on manual commands (no poll timer). */
   start(options?: { safeMode?: boolean }): void;
-  stop(): void;
+  stop(): Promise<void>;
 }
 
 /** Builds the storage module (L02 M1): jobs, blobs, backups, export/import, wipe, stats. */
@@ -195,6 +196,7 @@ export function createStorage(deps: StorageDeps): Storage {
   const runTempRoot = () => join(deps.osTmpDir ?? tmpdir(), `koda-${instanceId().slice(0, 8)}`);
 
   registerHandlers({
+    content: deps.content,
     runner,
     jobs,
     db,
@@ -298,7 +300,7 @@ export function createStorage(deps: StorageDeps): Storage {
       loadWorkspace();
     },
     start: (options = {}) => runner.start({ poll: !(options.safeMode ?? false) }),
-    stop: () => void stopStorage(),
+    stop: stopStorage,
   };
 }
 

@@ -258,6 +258,10 @@ L02 §4.1. This module only adds and removes refs as in §2.
 
 ### 5.1 Blob store
 
+Daily retention expires unclaimed receipts and releases retained artifact trash (R374).
+Before both orphan reconciliation and garbage collection, reconcile receipt ownership
+and derivative references. Failure prevents the sweep from deleting data.
+
 The composed Core owns one upload intake and one artifact registry per profile. They share
 storage accounting, the path review policy and the file store. Register and revoke desktop
 window identities at the connection boundary. A disconnected window cannot issue new grants
