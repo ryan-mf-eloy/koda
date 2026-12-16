@@ -194,8 +194,9 @@ describe.skipIf(!REAL_CORE_LEG)('crash scenarios on a real koda-core (L28 §5.5)
     },
   );
 
-  it('S2a: a kill during write_file fails the call run.interrupted, raises no approval, re-queues the run once', async () => {
+  it('L28 AC 18, S2a: a kill during write_file fails the call run.interrupted, raises no approval, re-queues the run once', async () => {
     const { core, conversationId } = await firstCore('tool.afterStarted:exit', 'auto-edit');
+    expect((await core.client.settings.all({})).workspace['runs.autoResume']).toBe('safe');
     replies.push(toolCall('write_file', { path: 's2a.txt', content: 'cut' }));
     const runId = await send(core.client, conversationId, 'write s2a.txt');
     await untilKilled(core);
@@ -223,7 +224,7 @@ describe.skipIf(!REAL_CORE_LEG)('crash scenarios on a real koda-core (L28 §5.5)
     }
   }, 90_000);
 
-  it('S2: a kill during a shell call leaves it unknown; resume is refused; skip runs nothing twice and the run resumes', async (ctx) => {
+  it('L28 AC 7, S2: a kill during a shell call leaves it unknown; resume is refused; skip runs nothing twice and the run resumes', async (ctx) => {
     const { core, conversationId } = await firstCore('tool.beforeFinished:exit', 'auto-edit');
     const state = await core.client.guardrails.state({});
     if (!state.sandbox.some((s) => s.target === 'local' && s.status === 'active')) {
@@ -243,10 +244,8 @@ describe.skipIf(!REAL_CORE_LEG)('crash scenarios on a real koda-core (L28 §5.5)
     await second.client.approvals.answer({ approvalId: unknown.id, answer: 'skip' });
     await second.client.runs.resume({ runId: runId as never });
     await expect.poll(() => stateOf(second.client, runId), { timeout: 20_000 }).toBe('completed');
-    // L28 AC 7: the command ran at most once (the counter has one line, or none where the
-    // sandboxed shell cannot run), and the call was never started again.
     const counters = filesUnder(dirs.home).filter((f) => f.endsWith('s2-counter.txt'));
-    expect(counters.length).toBeLessThanOrEqual(1);
+    expect(counters).toHaveLength(1);
     for (const file of counters) expect(readFileSync(file, 'utf8')).toBe('ran\n');
     const db = new Database(join(dirs.dataDir, 'koda.db'), { readonly: true });
     try {
