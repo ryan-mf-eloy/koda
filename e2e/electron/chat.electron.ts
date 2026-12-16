@@ -1,6 +1,13 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import Database from 'better-sqlite3';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import {
@@ -36,6 +43,8 @@ let page: Page;
 let server: FakeProviderServer;
 let dataDir: string;
 let conversationId: string;
+let homeDir: string;
+let outputDir: string;
 
 const line = (o: unknown) => `data: ${JSON.stringify(o)}\n\n`;
 const base = { id: 'c', object: 'chat.completion.chunk', created: 0, model: 'fake' };
@@ -91,7 +100,11 @@ function toolCall(name: string, args: Record<string, unknown>): FakeReply {
 }
 
 async function launchChat() {
-  app = await launch(dataDir, { KODA_TEST_PROVIDER_BASE: server.url });
+  app = await launch(dataDir, {
+    KODA_TEST_PROVIDER_BASE: server.url,
+    HOME: homeDir,
+    USERPROFILE: homeDir,
+  });
   closed = false;
   app.once('close', () => {
     closed = true;
@@ -103,6 +116,7 @@ test.beforeEach(async () => {
   replies.length = 0;
   server = await startFakeProviderServer([scripted, ...defaultRoutes]);
   dataDir = mkdtempSync(join(tmpdir(), 'koda-e2e-chat-'));
+  homeDir = mkdtempSync(join(tmpdir(), 'koda-chat-home-'));
   await launchChat();
   await rpc(app, 'vault.setup', { method: 'passphrase', passphrase: PASS });
   // A reload re-reads the onboarding state: mark it done so the window stays on the chat.
@@ -128,42 +142,48 @@ test.beforeEach(async () => {
   });
   const model = models.find((m) => m.enabled);
   if (!model) throw new Error('the fake server listed no enabled model');
-  const agent = await rpc<{ value: { id: string } }>(app, 'agents.create', {
-    form: {
-      templateId: null,
-      name: 'Rhea',
-      role: 'Helper',
-      description: '',
-      mascot: { seed: 'rhea', shape: 'circle', hue: 'moss', accessory: 'none' },
-      providerId: connection.value.id,
-      modelId: model.id,
-      effort: 'medium',
-      instructions: 'Do what the user asks with the tools you have, then say done.',
-      tools: [],
-      skills: [],
-      disabledSkills: [],
-      knowledge: [],
-      permissions: {
-        mode: 'ask',
-        canSendMessages: false,
-        canSpendMoney: false,
-        canDeleteFiles: false,
-        canPublish: false,
-        audience: 'only-me',
+  const agent = await rpc<{ value: { id: string; storage: { outputDir: string } } }>(
+    app,
+    'agents.create',
+    {
+      form: {
+        templateId: null,
+        name: 'Rhea',
+        role: 'Helper',
+        description: '',
+        mascot: { seed: 'rhea', shape: 'circle', hue: 'moss', accessory: 'none' },
+        providerId: connection.value.id,
+        modelId: model.id,
+        effort: 'medium',
+        instructions: 'Do what the user asks with the tools you have, then say done.',
+        tools: [],
+        skills: [],
+        disabledSkills: [],
+        knowledge: [],
+        permissions: {
+          mode: 'ask',
+          canSendMessages: false,
+          canSpendMoney: false,
+          canDeleteFiles: false,
+          canPublish: false,
+          audience: 'only-me',
+        },
       },
     },
-  });
+  );
   const dm = await rpc<{ value: { id: string } }>(app, 'conversations.create', {
     kind: 'dm',
     agentIds: [agent.value.id],
   });
   conversationId = dm.value.id;
+  outputDir = agent.value.storage.outputDir;
 });
 
 test.afterEach(async () => {
   if (!closed) await app?.close();
   await server?.close();
   rmSync(dataDir, { recursive: true, force: true });
+  rmSync(homeDir, { recursive: true, force: true });
 });
 
 /** What main's quit gate knows of the Core's runs (pushed by the Core, debounced 250 ms). */
@@ -238,6 +258,64 @@ test('reload the window during a run: same Core, the transcript resumes from the
   expect(after.pid).toBe(before.pid);
   expect(after.coreEpoch).toBe(before.coreEpoch);
   await expect.poll(runningRuns, { timeout: 10_000 }).toBe(0);
+});
+
+test('L06 AC 21, 22 and 24: rewind protects an external edit, then clear keeps history readable', async () => {
+  test.setTimeout(100_000);
+  await openChat();
+  expect(realpathSync(outputDir).startsWith(realpathSync(homeDir) + sep)).toBe(true);
+  const file = join(outputDir, 'draft.txt');
+  replies.push(
+    toolCall('write_file', { path: 'draft.txt', content: 'created here' }),
+    text(['The draft is ready.']),
+  );
+  await composer().fill('write a draft');
+  await page.keyboard.press('Enter');
+  const card = page.getByLabel(/Rhea needs a decision/);
+  await card.getByRole('button', { name: 'Answer' }).click();
+  await page
+    .getByRole('button', { name: /Allow once/ })
+    .first()
+    .click();
+  const log = page.getByRole('log');
+  await expect(log.getByText('The draft is ready.')).toBeVisible({ timeout: 30_000 });
+  await expect.poll(runningRuns).toBe(0);
+  expect(readFileSync(file, 'utf8')).toBe('created here');
+  writeFileSync(file, 'first external edit');
+  const sent = log.getByRole('article').filter({ hasText: 'write a draft' });
+  await sent.hover();
+  await sent.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitem', { name: 'Rewind to here' }).click();
+  const dialog = page.getByRole('dialog');
+  const restore = dialog.getByRole('checkbox', { name: 'Restore files' });
+  await expect(restore).not.toBeChecked();
+  await restore.click();
+  await dialog.getByRole('button', { name: 'Restore files and rewind' }).click();
+  await expect(dialog.getByText(file)).toBeVisible();
+  expect(readFileSync(file, 'utf8')).toBe('first external edit');
+  const confirm = dialog.getByRole('checkbox', { name: 'Overwrite this changed file' });
+  const submit = dialog.getByRole('button', { name: 'Overwrite and rewind' });
+  await confirm.click();
+  writeFileSync(file, 'second external edit');
+  await submit.click();
+  await expect(confirm).not.toBeChecked();
+  await expect(submit).toBeDisabled();
+  expect(readFileSync(file, 'utf8')).toBe('second external edit');
+  await confirm.click();
+  await submit.click();
+  await expect(dialog).toBeHidden();
+  expect(existsSync(file)).toBe(false);
+  await expect(composer()).toHaveValue('write a draft');
+  await expect(log.getByText('The draft is ready.')).toBeHidden();
+  await log.getByRole('button', { name: /^Rewound/ }).click();
+  await expect(log.getByText('The draft is ready.')).toBeVisible();
+  await rpc(app, 'sessions.clear', { conversationId });
+  await expect(log.getByText('The draft is ready.')).toBeHidden();
+  await expect(composer()).toHaveValue('write a draft');
+  await page.reload();
+  await expect(composer()).toBeVisible({ timeout: 20_000 });
+  await log.getByRole('button', { name: /^Previous session/ }).click();
+  await expect(log.getByText('The draft is ready.')).toBeVisible();
 });
 
 /** Query the disposable fixture even after Electron and its Core have exited. */
