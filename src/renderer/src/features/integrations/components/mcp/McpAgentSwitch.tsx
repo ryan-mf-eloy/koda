@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog, Switch } from '@/design-system/primitives';
 import { translateMessage } from '@/shared/i18n/translate-message';
-import { McpReview } from './McpReview';
+import { ServerReview } from './ServerReview';
 import { useMcpActivation } from '../../lib/mcp-activation';
 
 interface Props {
@@ -44,7 +44,7 @@ export function McpAgentSwitch({ id, name, enabled, managed, starting }: Props) 
           title={t('mcpManage.review') + ' · ' + name}
           closeLabel={t('common:actions.close')}
         >
-          <McpReview id={id} />
+          <ServerReview id={id} managed={managed} />
         </Dialog>
       )}
     </>

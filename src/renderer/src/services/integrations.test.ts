@@ -35,6 +35,7 @@ it('L30 AC 20: consumes the MCP cursor and preserves enabled, starting and maske
     items: [
       {
         id: 'mcp_a',
+        accountId: 'acc_owner',
         enabled: true,
         status: 'starting',
         env: [{ key: 'TOKEN', set: true }],
@@ -53,7 +54,12 @@ it('L30 AC 20: consumes the MCP cursor and preserves enabled, starting and maske
   });
   rerender();
   expect(result.current.data?.map((x) => x.id)).toEqual(['mcp_a', 'mcp_b']);
-  expect(result.current.data?.[0]).toMatchObject({ enabled: true, starting: true, toolCount: 0 });
+  expect(result.current.data?.[0]).toMatchObject({
+    accountId: 'acc_owner',
+    enabled: true,
+    starting: true,
+    toolCount: 0,
+  });
   expect(result.current.data?.[0]).not.toHaveProperty('env');
   expect(fetchNext).toHaveBeenCalledOnce();
 });

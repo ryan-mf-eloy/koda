@@ -157,6 +157,10 @@
     }
   },
   "mcpManage": {
+    "manageAccount": "Gerenciar conta",
+    "noServers": "Nenhum servidor MCP para esta integração.",
+    "missingAccount": "Conta indisponível. Atualize a integração para tentar novamente.",
+    "restoreAccount": "Reconecte a conta para restaurar o acesso ao servidor.",
     "secret": "Valor secreto",
     "set": "Definido",
     "replace": "Substituir",

@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, type OutputOf } from '@/services';
 import { draftFromConfig } from '../../lib/mcp';
+import { isManaged } from '../../lib/managed';
 import { McpEditor } from './McpEditor';
 import { McpQueryState } from './McpQueryState';
 function Edit({ server, onClose }: { server: OutputOf<'mcp.getServer'>; onClose: () => void }) {
   const { t } = useTranslation('integrations');
   const [hash] = useState(server.configHash);
-  if (hash !== server.configHash) return <p role="alert">{t('mcpManage.changed')}</p>;
+  if (isManaged(server) || hash !== server.configHash)
+    return <p role="alert">{t('mcpManage.changed')}</p>;
   return (
     <McpEditor serverId={server.id} initial={draftFromConfig(server.config)} onClose={onClose} />
   );

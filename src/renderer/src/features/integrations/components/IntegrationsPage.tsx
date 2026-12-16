@@ -34,7 +34,7 @@ export function IntegrationsPage() {
 
   // `?integration=…&account=…` (from Settings → Git) opens that integration with the account
   // focused, once; the parameters are dropped so closing the drawer stays closed.
-  const linkedIntegration = params.get(DEEP_LINK_PARAMS.integration) ?? params.get('review');
+  const linkedIntegration = params.get(DEEP_LINK_PARAMS.integration);
   const linkedAccount = params.get(DEEP_LINK_PARAMS.account);
   useEffect(() => {
     if (!ready || !linkedIntegration || !integrations) return;
@@ -46,7 +46,6 @@ export function IntegrationsPage() {
       (current) => {
         const next = new URLSearchParams(current);
         next.delete(DEEP_LINK_PARAMS.integration);
-        next.delete('review');
         next.delete(DEEP_LINK_PARAMS.account);
         return next;
       },

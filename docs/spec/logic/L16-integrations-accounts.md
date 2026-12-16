@@ -1165,6 +1165,13 @@ Postgres TLS controls await the M6 connector. Unavailable entries offer the MCP 
 The Hosts action also reaches outstanding manual revocations when the last account has
 been removed. An acknowledgement requires an explicit user action.
 
+**Batched tool review (R1540).** The inbox link `?review=<integration id>` opens
+one review dialog for the integration's account-owned servers after inventory paging.
+Match exact account ids and verify ownership again on details. Include pending tools
+even when the server reports no attention. Separate account health from tool state.
+Each decision uses the displayed server's tools hash. Missing accounts never fall
+back to another identity or a new connection. Preserve focused account links.
+
 UI changes required:
 
 1. `Integration.auth` becomes `'oauth' | 'api-key' | 'local' | 'byo'`; the connect step shows a

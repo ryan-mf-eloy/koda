@@ -4,7 +4,8 @@ import { McpRegistry } from './mcp/McpRegistry';
 import { McpRuntimes } from './mcp/McpRuntimes';
 import { useSearchParams } from 'react-router';
 import { isId } from '@/services';
-import { McpReview } from './mcp/McpReview';
+import { ServerReview } from './mcp/ServerReview';
+import { IntegrationReview } from './mcp/IntegrationReview';
 import { useTranslation } from 'react-i18next';
 import { Dialog, SegmentedControl } from '@/design-system/primitives';
 import { emptyDraft, type McpDraft } from '../lib/mcp';
@@ -48,7 +49,8 @@ export function AddMcpServerDialog() {
   const setOpen = useIntegrations((state) => state.setMcpDialogOpen);
   const [params, setParams] = useSearchParams();
   const serverId = params.get('mcp');
-  if (isId('mcp', serverId))
+  const integrationId = params.get('review');
+  if (isId('mcp', serverId) || integrationId)
     return (
       <Dialog
         open
@@ -61,13 +63,18 @@ export function AddMcpServerDialog() {
               (current) => {
                 const updated = new URLSearchParams(current);
                 updated.delete('mcp');
+                updated.delete('review');
                 return updated;
               },
               { replace: true },
             );
         }}
       >
-        <McpReview key={serverId} id={serverId} />
+        {isId('mcp', serverId) ? (
+          <ServerReview key={serverId} id={serverId} />
+        ) : (
+          integrationId && <IntegrationReview integrationId={integrationId} />
+        )}
       </Dialog>
     );
   return (

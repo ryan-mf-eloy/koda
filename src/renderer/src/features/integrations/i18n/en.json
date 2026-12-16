@@ -157,6 +157,10 @@
     }
   },
   "mcpManage": {
+    "manageAccount": "Manage account",
+    "noServers": "No MCP servers for this integration.",
+    "missingAccount": "Account unavailable. Refresh the integration to try again.",
+    "restoreAccount": "Reconnect the account to restore server access.",
     "secret": "Secret value",
     "set": "Set",
     "replace": "Replace",

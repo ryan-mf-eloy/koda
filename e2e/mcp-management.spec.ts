@@ -29,3 +29,27 @@ test('L15 AC 22, 43: test once, consent to a saved server and approve its previe
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 });
+
+test('L16 AC 16: a batched review without owned servers does not open sign-in', async ({
+  page,
+}) => {
+  await page.goto('/?lang=en#/integrations?review=github&keep=1');
+  const review = page.getByRole('dialog', { name: 'Review' });
+  await expect(review).toContainText('No MCP servers for this integration.');
+  await page.keyboard.press('Escape');
+  await expect(review).toBeHidden();
+  await expect(page).toHaveURL(/#\/integrations\?keep=1$/);
+});
+
+test('L15 AC 5: a direct inbox link opens just the named server and dismisses once', async ({
+  page,
+}) => {
+  const filesystemId = 'mcp_01JM0CK0000000000056ZJ3WAJ';
+  await page.goto('/?lang=en#/integrations?mcp=' + filesystemId + '&keep=1');
+  const review = page.getByRole('dialog', { name: 'Review' });
+  await expect(review.getByText('filesystem', { exact: true })).toBeVisible();
+  await expect(review.getByRole('strong').filter({ hasText: /^read_file$/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(review).toBeHidden();
+  await expect(page).toHaveURL(/#\/integrations\?keep=1$/);
+});
