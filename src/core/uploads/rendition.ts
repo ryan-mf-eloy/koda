@@ -1,30 +1,24 @@
-import { imageCodec } from '../kernel/image-codec.ts';
-import { MAX_PIXELS, MB, MODEL_IMAGE_BYTES, type Raster, type Rendition } from './media-schema.ts';
+import { imageSource } from '../kernel/image-codec.ts';
+import { MB, MODEL_IMAGE_BYTES, type Raster, type Rendition } from './media-schema.ts';
 
 const edge = { 'model-image': 2048, 'display-image': 4096, thumbnail: 320, avatar: 512 };
 
-function source(bytes: Uint8Array) {
-  const sharp = imageCodec();
-  return sharp(bytes, { limitInputPixels: MAX_PIXELS, failOn: 'error', sequentialRead: true });
-}
-
 export async function dimensions(bytes: Uint8Array) {
-  const metadata = await source(bytes).metadata();
-  const { width, height } = metadata.autoOrient;
-  if (width * height * (metadata.pages ?? 1) > MAX_PIXELS) throw new Error();
+  const { meta, raster } = await imageSource(bytes);
+  const { width, height } = meta.autoOrient;
   // Header parsing alone accepts truncated images.
-  await source(bytes).resize(1, 1).toBuffer();
+  await raster().resize(1, 1).toBuffer();
   return { width, height };
 }
 
 export async function render(bytes: Uint8Array, kind: Rendition): Promise<Raster> {
-  const meta = await source(bytes).metadata();
+  const { meta, raster } = await imageSource(bytes);
   const square = kind === 'avatar';
-  const png = square || (meta.hasAlpha && !(await source(bytes).stats()).isOpaque);
+  const png = square || (meta.hasAlpha && !(await raster().stats()).isOpaque);
   let side = edge[kind];
   const limit = square ? MB : kind === 'model-image' ? MODEL_IMAGE_BYTES : 100 * MB;
   while (side > 0) {
-    const resized = source(bytes)
+    const resized = raster()
       .autoOrient()
       .resize(side, side, {
         fit: square ? 'cover' : 'inside',

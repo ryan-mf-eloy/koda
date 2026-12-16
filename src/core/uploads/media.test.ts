@@ -64,6 +64,17 @@ describe('L14 media worker', () => {
       .toBuffer();
     expect(await media.image(alpha, 'model-image')).toMatchObject({ mime: 'image/png' });
   });
+  it('L14 AC 4 bounds SVG rasterization before rendering labels', async () => {
+    const bytes = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="10000" height="6000"><text x="1" y="12">A</text></svg>',
+    );
+    await expect(media.inspect(bytes, 'wide.svg')).rejects.toMatchObject({
+      code: 'upload.image_too_large',
+    });
+    await expect(media.image(bytes, 'display-image')).rejects.toMatchObject({
+      code: 'upload.not_found',
+    });
+  });
   it('stops a cancelled request without sharing output with the next worker', async () => {
     await expect(media.inspect(Buffer.from('a'), 'a.txt', AbortSignal.abort())).rejects.toThrow();
     expect(await media.inspect(Buffer.from('b'), 'b.txt')).toMatchObject({ mime: 'text/plain' });

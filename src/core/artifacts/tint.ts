@@ -1,4 +1,4 @@
-import { imageCodec } from '../kernel/image-codec.ts';
+import { imageSource } from '../kernel/image-codec.ts';
 import type { ContentOf, PreviewTask } from './preview-task.ts';
 
 function hue({ r, g, b }: { r: number; g: number; b: number }) {
@@ -20,16 +20,9 @@ export async function image(input: PreviewTask, ext: string): Promise<ContentOf<
     )
       return null;
   }
-  const sharp = imageCodec();
-  const raster = sharp(input.bytes, {
-    limitInputPixels: 50_000_000,
-    failOn: 'error',
-    sequentialRead: true,
-  });
-  const meta = await raster.metadata();
+  const { meta, raster } = await imageSource(input.bytes);
   const { width, height } = meta.autoOrient;
-  if (width * height * (meta.pages ?? 1) > 50_000_000) return null;
-  const stats = await raster.stats();
+  const stats = await raster().stats();
   return {
     type: 'image',
     width,
