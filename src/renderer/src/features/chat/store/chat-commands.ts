@@ -8,7 +8,7 @@ import {
   runCommand,
 } from '@/services';
 import { flushHeldAnswers } from '@/shared/lib/deferred-answers';
-import { loadTranscript } from './chat-load';
+import { refreshTranscript } from './chat-load';
 import { useChatStore } from './chat-store';
 import type { Delivery, OutgoingMessage } from './chat-types';
 
@@ -153,8 +153,7 @@ export async function rewindTo(
     return { conflict: { paths, count, shown, digest: valid ? digest : undefined } };
   });
   if (!done || 'conflict' in done) return done;
-  const composer = useChatStore.getState().chats[id]?.composer;
-  if (composer) await loadTranscript(id, composer).catch(() => undefined);
+  await refreshTranscript(id, done.sessionId);
   const typed = useChatStore.getState().chats[id]?.draft ?? '';
   const text = [done.composerText, typed].filter((part) => part !== '').join('\n');
   useChatStore.getState().setDraft(id, text);

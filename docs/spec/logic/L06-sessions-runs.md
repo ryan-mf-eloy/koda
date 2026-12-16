@@ -862,7 +862,11 @@ run can move, so an idle Core does no write every 5 s.
 - **Previous sessions**: `sessions.list` returns the same-conversation history parent and the
   previously active session as separate optional ids. Omit an absent relation. Follow the parent
   to avoid duplicating inherited messages. The predecessor preserves access to intermediate
-  branches skipped by a later rewind and to sessions closed by a clear.
+  branches skipped by a later rewind and to sessions closed by a clear. On a switch the client
+  rereads the active page, open runs and history before resubscribing at its new cursor. It
+  keeps the draft, drops the previous session’s reply target and discards late older pages.
+  Closed sessions outside the inherited transcript appear as separate dividers, even if the
+  new session is empty. Opening a divider reads that session in pages of 50.
 - **Restore confirmation**: `rewind.conflict` includes the path count, a bounded path preview and
   a SHA-256 digest of the checkpoint and complete, sorted conflicts with their current contents.
   The UI confirms a restore with `force: true` and `expectedConflictDigest`. A changed set or new

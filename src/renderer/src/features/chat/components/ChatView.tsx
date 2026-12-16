@@ -16,7 +16,6 @@ import { useChatStore } from '../store/chat-store';
 import { ChatContext, type ChatContextValue } from './chat-context';
 import { ChatSession } from './ChatSession';
 import { ComposerDock } from './composer/ComposerDock';
-import { EmptyConversation } from './EmptyConversation';
 import { ChatHeader } from './header/ChatHeader';
 import { ChatRightPanel } from './panel/ChatRightPanel';
 import { Mention } from './transcript/Mention';
@@ -118,7 +117,7 @@ export function ChatView({
           <ChatHeader />
           <div className="relative flex min-h-0 flex-1 flex-col">
             <ConversationTaint conversationId={conversation.id}>
-              {empty ? <EmptyConversation /> : <Transcript />}
+              <Transcript empty={empty} />
             </ConversationTaint>
           </div>
           <ComposerDock />

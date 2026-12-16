@@ -22,11 +22,15 @@ export function transcript(log: ConversationLog, sessionId?: unknown): Set<strin
 }
 
 export function sessionView(log: ConversationLog): SessionView {
+  const parentSessionId = log.parents.get(log.sessionId);
+  const predecessorSessionId = log.closed.at(-1)?.id;
   return {
     id: log.sessionId,
     conversationId: log.conversationId as SessionView['conversationId'],
     reason: log.reason,
     seed: log.reason === 'rewind' ? 'inherit' : log.reason === 'fork' ? 'copy' : 'empty',
+    ...(parentSessionId ? { parentSessionId } : {}),
+    ...(predecessorSessionId ? { predecessorSessionId } : {}),
     status: 'active',
     createdAt: log.createdAt,
     closedAt: null,

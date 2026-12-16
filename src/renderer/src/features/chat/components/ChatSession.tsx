@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { coreEntityId, useStream, type SessionStreamItem, type StreamFrame } from '@/services';
-import { loadTranscript } from '../store/chat-load';
+import { refreshTranscript } from '../store/chat-load';
 import { feedChat, flushChat, useChatStore } from '../store/chat-store';
 
 /**
@@ -22,13 +22,15 @@ export function ChatSession({ conversationId }: { conversationId: string }) {
   const onFrame = useCallback(
     (frame: StreamFrame) => {
       if (frame.type === 'items') {
-        feedChat(conversationId, frame.items as SessionStreamItem[]);
+        const items = frame.items as SessionStreamItem[];
+        const switched = items.findLast((item) => item.kind === 'session.switched');
+        if (switched) return refreshTranscript(conversationId, switched.toSessionId);
+        feedChat(conversationId, items);
         return;
       }
       if (frame.type !== 'resync') return;
       // The stream restarts from the Core's head: what was missed is read again.
-      const composer = useChatStore.getState().chats[conversationId]?.composer;
-      if (composer) void loadTranscript(conversationId, composer).catch(() => {});
+      return refreshTranscript(conversationId);
     },
     [conversationId],
   );
