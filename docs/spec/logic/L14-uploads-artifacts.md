@@ -664,10 +664,12 @@ issuing window client and a still-readable artifact. Only the selected entry may
 initial document (R278, ADR 0039). On port loss, the renderer discards reusable
 grants from the previous client before a new page can mount. A Core restart
 invalidates the snapshots even when the same data directory reopens (R517).
-A versioned URL stays mounted across changes
-to other gallery items. Selecting a new page or version changes the query key. Refresh
-requests another snapshot. Before remounting, discard any URL requested at least ten
-minutes ago, even if the view was closed just now (R473, R474). Main asks the Core for base64 chunks of at most
+Each open viewer keeps its loaded document and local state through expiry, gallery
+updates and reconnection to the same profile. The Core still refuses further reads using
+an expired grant. Selecting a new page or version changes the query key. Refresh requests
+another snapshot for that viewer alone. At every mount, even with another viewer open,
+discard URLs requested at least ten minutes ago (R473, R474, R518, ADR 0050).
+Main asks the Core for base64 chunks of at most
 256 KiB at a nonnegative byte offset, starting at zero. Each reply includes the MIME type and total
 byte size. An unknown or expired token returns null. Only `blobs.resolve` can return a private blob
 path to main. Its public URL uses `?d=` for display derivatives and readers also accept the

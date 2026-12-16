@@ -1,7 +1,14 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, it, expect, vi } from 'vitest';
 import { setDataLayerForTests } from '@/services/data/runtime';
-import { createHarness, fixtureId, installCrypto } from '@/services/data/test-harness';
+import {
+  createHarness,
+  fixtureId,
+  installCrypto,
+  trackExample,
+  wrapClient,
+  type HarnessOptions,
+} from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
 import en from '../../i18n/en.json';
 import ptBR from '../../i18n/pt-BR.json';
@@ -14,24 +21,22 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function viewer() {
+async function viewer(options: HarnessOptions = {}) {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  const h = createHarness({ target: 'desktop' });
+  const h = createHarness({ ...options, target: 'desktop' });
   setDataLayerForTests(h.layer);
   const agentId = fixtureId('agt', 'nova');
-  const track = async (name: string) => {
-    const path = h.core.state.agent(agentId).storage.outputDir + '/' + name;
-    h.core.state.files.output(agentId, path, new TextEncoder().encode('<h1>' + name + '</h1>'));
-    return (await h.core.client.artifacts.track({ agentId, path })).value;
-  };
+  const track = (name: string) => trackExample(h, agentId, name, '<h1>' + name + '</h1>');
   const a = await track('first.html');
-  const mount = () =>
-    render(<WebPageView id={a.id} version={a.currentVersion} url="First" blocks={[]} />);
+  const page = (url: string) => (
+    <WebPageView id={a.id} version={a.currentVersion} url={url} blocks={[]} />
+  );
+  const mount = (title = 'First') => render(page(title));
   const view = mount();
   const first = await screen.findByTitle('First');
   const urls = () => h.callsTo('artifacts.frameUrl').length;
   expect(urls()).toBe(1);
-  return { h, urls, first, agentId, track, view, mount };
+  return { h, urls, first, agentId, track, view, mount, page };
 }
 
 it('L14 §5.9: updating a sibling artifact preserves the open page and does not mint a snapshot', async () => {
@@ -86,4 +91,72 @@ it('L30 AC 12: even a same-epoch port replacement retires closed page grants wit
   expect(h.layer.cache.entry('agents.list', {}).snapshot).toBe(list);
   expect((await screen.findByTitle('First')).getAttribute('src') === original).toBe(false);
   expect(urls()).toBe(2);
+});
+
+it('L30 AC 6: a second viewer after eleven minutes gets a fresh page without replacing the first document', async () => {
+  const { first, view, urls, mount, page } = await viewer();
+  const original = first.getAttribute('src');
+  first.dataset.retained = 'yes';
+  vi.setSystemTime(Date.now() + 11 * 60_000);
+  const second = mount('Second');
+  expect(second.container.querySelector('iframe')?.getAttribute('src') === original).toBe(false);
+  const next = await screen.findByTitle('Second');
+  expect(next.getAttribute('src') === original).toBe(false);
+  expect(urls()).toBe(2);
+
+  view.rerender(page('Original'));
+  expect(screen.getByTitle('Original') === first).toBe(true);
+  expect(first.dataset.retained).toBe('yes');
+  expect(first.getAttribute('src') === original).toBe(true);
+  fireEvent.click(within(view.container).getByRole('button', { name: 'Refresh' }));
+  await waitFor(() => expect(screen.getByTitle('Original') === first).toBe(false));
+  expect(urls()).toBe(3);
+  expect(screen.getByTitle('Second') === next).toBe(true);
+});
+
+it('L30 AC 12: an offline page retains its document while another viewer waits for a new client', async () => {
+  const { h, first, mount, urls, page, view } = await viewer();
+  const original = first.getAttribute('src');
+  act(() => h.transport.close());
+  const second = mount('Second');
+  view.rerender(page('Original'));
+  expect(screen.queryByTitle('Original') === first).toBe(true);
+  expect(!!second.container.querySelector('iframe')).toBe(false);
+  vi.setSystemTime(Date.now() + 11 * 60_000);
+  await act(async () => {
+    h.transport.open(h.client, 2);
+    await vi.advanceTimersByTimeAsync(100);
+  });
+  const fresh = (await screen.findByTitle('Second')).getAttribute('src');
+  expect(!!fresh && fresh !== original).toBe(true);
+  expect(screen.getByTitle('Original') === first).toBe(true);
+  expect(urls()).toBe(2);
+  mount('Third');
+  expect((await screen.findByTitle('Third')).getAttribute('src') === fresh).toBe(true);
+  expect(urls()).toBe(2);
+});
+
+it('L30 §5.6: Refresh retains the current page while retrying a reply that expired in transit', async () => {
+  let attempts = 0;
+  const { first, urls } = await viewer({
+    client: ({ client }) =>
+      wrapClient(client, (path, call) => {
+        if (path !== 'artifacts.frameUrl') return call;
+        return async (input, options) => {
+          const value = await call(input, options);
+          if (++attempts === 2) vi.setSystemTime(Date.now() + 11 * 60_000);
+          return value;
+        };
+      }),
+  });
+  const refresh = screen.getByRole('button', { name: 'Refresh' });
+  fireEvent.click(refresh);
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  expect(screen.getByTitle('First') === first).toBe(true);
+  expect(refresh).toBeDisabled();
+  expect(urls()).toBe(2);
+  await act(() => vi.advanceTimersByTimeAsync(500));
+  expect(urls()).toBe(3);
+  expect(screen.getByTitle('First') === first).toBe(false);
+  expect(refresh).toBeEnabled();
 });

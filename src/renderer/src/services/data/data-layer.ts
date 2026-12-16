@@ -89,7 +89,7 @@ export class DataLayer {
     this.cache = new QueryCache({
       timers: this.timers,
       isAvailable: (path) => this.connection.serves(path),
-      call: (path, input) => this.query(path, input),
+      call: (path, input, onDispatch) => this.query(path, input, onDispatch),
     });
     this.streams = new StreamRegistry({
       timers: this.timers,
@@ -319,11 +319,16 @@ export class DataLayer {
     return this.query(path, input);
   }
 
-  private async query(path: ProcedurePath, input: unknown): Promise<unknown> {
+  private async query(
+    path: ProcedurePath,
+    input: unknown,
+    onDispatch?: () => void,
+  ): Promise<unknown> {
     await this.connection.whenReady();
     if (!this.connection.serves(path)) {
       throw new KodaError('rpc.not_found', { detail: `${path} is not in capabilities` });
     }
+    onDispatch?.();
     return this.raw(path, input);
   }
 

@@ -1,6 +1,6 @@
 import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import { join, sep } from 'node:path';
-import { expect, type ElectronApplication } from '@playwright/test';
+import { expect, type ElectronApplication, type Page } from '@playwright/test';
 import type { DesktopScenario } from './desktop';
 import { rpc } from './launch';
 
@@ -33,4 +33,34 @@ export async function trackPage(app: ElectronApplication, desktop: DesktopScenar
     path: entry,
   });
   return { id: value.id, dir, agentId: lead.id };
+}
+
+export async function verifyConcurrentPages(page: Page, agentId: string, id: string, dir: string) {
+  const viewers = page.locator('iframe[src^="koda-artifact:"]');
+  const first = await viewers.elementHandle();
+  await first.evaluate((iframe) => iframe.setAttribute('data-first-view', ''));
+  const before = page.frameLocator('[data-first-view]').getByLabel('Draft');
+  await expect(before).toHaveCSS('color', 'rgb(15, 30, 45)');
+  await before.fill('Retained edit');
+  await writeFile(join(dir, 'page.css'), 'input{color:rgb(65, 80, 95)}');
+
+  // Only the renderer clock advances. The composed Core test expires the actual registry.
+  await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 11 * 60_000);
+  await page.evaluate(
+    (route) => {
+      location.hash = route;
+    },
+    '#/agents/' + agentId + '?section=artifacts&artifact=' + id,
+  );
+  await expect.poll(() => viewers.count()).toBe(2);
+  const next = page.locator('iframe[src^="koda-artifact:"]:not([data-first-view])');
+  expect(
+    await next.evaluate(
+      (iframe, old) => iframe.getAttribute('src') !== old.getAttribute('src'),
+      first,
+    ),
+  ).toBe(true);
+  await expect(next.contentFrame().getByLabel('Draft')).toHaveCSS('color', 'rgb(65, 80, 95)');
+  await expect(before).toHaveCSS('color', 'rgb(15, 30, 45)');
+  await expect(before).toHaveValue('Retained edit');
 }
