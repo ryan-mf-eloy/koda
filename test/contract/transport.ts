@@ -7,6 +7,12 @@ import { CORE_CLI, ROOT } from './real-core';
 import { MOCK_MODEL, connectFakeModel, seedTeam, type ContractModel } from './seed';
 import { validatingClient, type ObservedCall } from './validating-client';
 
+type OfferedFile = { name: string; bytes: Uint8Array };
+interface VirtualFiles {
+  offer(...items: (OfferedFile | { name: string; files: OfferedFile[] })[]): void;
+  output(agentId: string, path: string, bytes: Uint8Array): void;
+}
+
 /** One backend of the contract suite (L28 §5.4), behind the validating client. */
 export interface ContractBackend {
   name: 'mock' | 'real';
@@ -26,6 +32,8 @@ export interface ContractBackend {
    * (`KODA_TEST_PROVIDER_BASE`, L28 §5.3); the mock leg makes no network calls.
    */
   provider?: FakeProviderServer;
+  files?: VirtualFiles;
+  reconnect?(): Promise<KodaClient>;
   close(): Promise<void>;
 }
 
@@ -43,7 +51,12 @@ export type TransportFactory = (state?: BackendState) => Promise<ContractBackend
 
 /** What the suites need from `services/mock-core` (declared here: its source is renderer code). */
 interface MockCoreModule {
-  createMockCore(options: { params: URLSearchParams }): { client: KodaClient; dispose(): void };
+  createMockCore(options: { params: URLSearchParams }): {
+    client: KodaClient;
+    dispose(): void;
+    state: { files: VirtualFiles };
+    connect(): KodaClient;
+  };
   MOCK_IMPLEMENTED: Record<string, string>;
   MOCK_SETTING_DEFAULTS: Record<string, { scope: string; default: unknown }>;
   MOCK_SETTINGS_ENV: Record<string, unknown>;
@@ -72,6 +85,8 @@ export const mockTransport: TransportFactory = async (state = 'fresh') => {
     client,
     calls,
     model: MOCK_MODEL,
+    files: core.state.files,
+    reconnect: async () => validatingClient(core.connect(), 'mock').client,
     close: () => {
       core.dispose();
       return Promise.resolve();
@@ -109,7 +124,8 @@ export const realTransport: TransportFactory = async (state = 'fresh') => {
     dirs: { home, dataDir },
   } = scenario;
   try {
-    const { client, calls } = await scenario.start();
+    const core = await scenario.start();
+    const { client, calls } = core;
     if (state === 'team') await seedTeam(client);
     const model = state === 'team' ? await connectFakeModel(client, provider.url) : undefined;
     return {
@@ -120,6 +136,10 @@ export const realTransport: TransportFactory = async (state = 'fresh') => {
       home,
       dataDir,
       provider,
+      reconnect: async () => {
+        core.drop();
+        return (await core.connect()).client;
+      },
       close: scenario.close,
     };
   } catch (error) {

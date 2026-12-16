@@ -95,10 +95,7 @@ function setModelOverride(input: Record<string, unknown>, ctx: MockContext) {
   if (!validProfile(merged)) fail('provider.override_invalid', key);
   if (empty) providers.overrides.delete(key);
   else providers.overrides.set(key, { ...patch, defaultEffort: merged.defaultEffort });
-  for (const row of rows) {
-    row.profile = { ...row.profile, ...providers.overrides.get(key) };
-    row.profileSource = empty ? 'catalogue' : 'override';
-  }
+  for (const row of rows) providers.applyOverride(row);
   return result(merged, providers.touch());
 }
 

@@ -114,6 +114,25 @@ export class MockProviders {
     this.defaults = seed.defaults;
   }
 
+  private readonly originals = new WeakMap<
+    MockModel,
+    Pick<MockModel, 'profile' | 'profileSource'>
+  >();
+
+  applyOverride(row: MockModel) {
+    const patch = row.catalogueKey && this.overrides.get(row.catalogueKey);
+    const original = this.originals.get(row);
+    if (!patch) {
+      if (original) Object.assign(row, original);
+      this.originals.delete(row);
+      return;
+    }
+    if (!original)
+      this.originals.set(row, { profile: row.profile, profileSource: row.profileSource });
+    row.profile = { ...(original?.profile ?? row.profile), ...patch };
+    row.profileSource = 'override';
+  }
+
   connection(id: unknown): MockConnection {
     const found = this.connections.find((row) => row.id === id);
     if (!found) fail('provider.not_found', String(id));

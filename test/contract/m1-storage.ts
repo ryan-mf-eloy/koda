@@ -1,7 +1,7 @@
 import { expect } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
 
-async function completed(client: KodaClient, jobId: `job_${string}`) {
+export async function completed(client: KodaClient, jobId: `job_${string}`) {
   const outcomes: string[] = [];
   for await (const frame of await client.jobs.watch({ jobId })) {
     if (frame.type === 'snapshot') outcomes.push(frame.value.status);
@@ -55,6 +55,11 @@ export async function checkStorage(client: KodaClient): Promise<void> {
   ).rejects.toMatchObject({
     code: 'path.grant_invalid',
   });
+  const [agent] = (await client.agents.list({})).items;
+  if (!agent) throw new Error('Expected an agent from team setup');
+  await expect(
+    client.storage.importAgents({ archiveId: grant, agentIds: [agent.id] }),
+  ).rejects.toMatchObject({ code: 'path.grant_invalid' });
   await completed(client, (await client.storage.checkIntegrity({ full: false })).value.jobId);
   await completed(
     client,

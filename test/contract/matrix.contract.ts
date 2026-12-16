@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { answered, coverageRows, type RunCase } from './matrix';
+import { contextDataMeta } from '@koda/contracts/context-data-meta';
+import { m4, answered, coverageRows, type RunCase } from './matrix';
 
 describe('contract coverage accounting (L28 §5.4)', () => {
   it('counts passed helper calls and separates setup, skipped and failed tests from evidence', () => {
@@ -46,4 +47,29 @@ describe('contract coverage accounting (L28 §5.4)', () => {
     expect(row('absent')?.mock.called).toBe(0);
     expect(rows.filter(({ real }) => answered(real)).map(({ path }) => path)).toEqual(['negative']);
   });
+});
+
+it('L28 §5.4 gives no credit for a missing M4 procedure even when it returns a typed error', () => {
+  const path = 'memory.create';
+  const rows = coverageRows(
+    [path],
+    [
+      {
+        state: 'passed',
+        file: 'suite',
+        calls: [
+          { leg: 'real', path, result: 'error', code: 'rpc.not_found' },
+          { leg: 'mock', path, result: 'error', code: 'memory.duplicate' },
+        ],
+      },
+    ],
+  );
+  expect(rows.filter(({ mock }) => answered(mock))).toHaveLength(1);
+  expect(rows.filter(({ real }) => answered(real))).toHaveLength(0);
+});
+
+it('L28 §5.4 reports the complete context and storage surface on both legs', () => {
+  expect(m4).toEqual(
+    new Set([...Object.keys(contextDataMeta), 'storage.importAgents', 'storage.recount']),
+  );
 });

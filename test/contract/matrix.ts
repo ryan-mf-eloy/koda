@@ -18,8 +18,9 @@ export interface RunCase {
   calls: Observation[];
 }
 
-// L28 §5.4. Remove each M4 path as the two contract legs land.
-export const deferred = new Set([
+// L28 §5.4. Keep both storage commands in the M4 report, including recount covered by M1.
+export const m4 = new Set([
+  'storage.recount',
   'storage.importAgents',
   'agents.export',
   'agents.importCommit',
@@ -117,9 +118,11 @@ function cell(cases: RunCase[], path: string, leg: Leg) {
   const files = new Set<string>();
   const errors = new Set<string>();
   const counts = { called: 0, validated: 0, frames: 0, open: 0, empty: 0, setup: 0, ignored: 0 };
+  const applies = (call: Observation) =>
+    call.leg === leg && call.path === path && call.result !== 'missing';
   for (const row of cases) {
     for (const call of row.calls) {
-      if (call.leg !== leg || call.path !== path || call.result === 'missing') continue;
+      if (!applies(call)) continue;
       if (row.state !== 'passed') {
         if (row.state === 'setup') counts.setup++;
         else counts.ignored++;
@@ -134,7 +137,7 @@ function cell(cases: RunCase[], path: string, leg: Leg) {
       if (call.code) errors.add(call.code);
     }
   }
-  return { ...counts, files: [...files].sort(), errors: [...errors].sort() };
+  return { ...counts, m4: m4.has(path), files: [...files].sort(), errors: [...errors].sort() };
 }
 
 export function coverageRows(paths: Iterable<string>, cases: RunCase[]) {
@@ -151,6 +154,11 @@ type Cell = ReturnType<typeof cell>;
 export function answered(data: Cell): boolean {
   return (
     data.validated > 0 ||
-    data.errors.some((code) => code !== 'core.internal' && code !== 'core.unavailable')
+    data.errors.some(
+      (code) =>
+        code !== 'core.internal' &&
+        code !== 'core.unavailable' &&
+        !(data.m4 && code === 'rpc.not_found'),
+    )
   );
 }

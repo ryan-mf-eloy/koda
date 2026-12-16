@@ -572,6 +572,9 @@ profile is supplied. See [verification evidence](../../testing/verify-log.md#emb
 
 ### 5.4 Model sync
 
+Apply user overrides by catalogue key even when the first sync occurs after the
+override. Context limits and the model profile must agree on both transports (R381).
+
 For connection C (on connect, on "Refresh models", on catalogue refresh, every 24 h for connected
 connections):
 
