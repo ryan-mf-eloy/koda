@@ -40,7 +40,7 @@ export interface Attachments {
     tx: WriteTx,
     principal: Principal,
     messageId: string,
-    uploads: readonly UploadRef[],
+    uploads: readonly Pick<UploadRef, 'uploadId'>[],
     transcribeWith?: ReadonlyMap<number, string>,
     runId?: string,
   ): void;

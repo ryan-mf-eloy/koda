@@ -6,6 +6,7 @@ import {
   startFakeProviderServer,
   type FakeProviderServer,
 } from '../../../../test/fake-provider-http';
+import { sha256Hex } from '../../workspace';
 import { tempDir } from '../../kernel/testing';
 import {
   connectFakeOllama,
@@ -90,6 +91,35 @@ function chatBodies() {
 }
 
 describe('chat end to end (composed Core, fake provider)', () => {
+  it('L06 §5.7 and L14 §5.4: an attachment-only send claims the receipt atomically and survives reload', async () => {
+    const { client, dm, core } = await open();
+    const body = Buffer.from('Submitted in a single transaction.');
+    const sha256 = sha256Hex(body);
+    const name = 'owner.txt';
+    const { uploadId } = (await client.uploads.begin({ name, size: body.length, sha256 })).value;
+    await client.uploads.append({ uploadId, offset: 0, bytes: body.toString('base64') });
+    const { blobId } = (await client.uploads.commit({ uploadId, sha256 })).value;
+    const conversationId = dm.id;
+    const send = (uploadIds: (typeof uploadId)[]) =>
+      client.sessions.send({ conversationId, text: '', uploadIds, delivery: 'queue' });
+    const users = async () =>
+      (await client.messages.list({ conversationId })).items.filter(
+        (m) => m.author.kind === 'user',
+      );
+    await expect(send([uploadId, uploadId])).rejects.toMatchObject({ code: 'upload.not_found' });
+    expect(await users()).toEqual([]);
+    const { messageId, runId } = (await send([uploadId])).value;
+    const attachments = [{ name, blobId, sizeBytes: body.length, mime: 'text/plain' }];
+    expect(await users()).toMatchObject([{ id: messageId, attachments }]);
+    const around = await client.messages.around({ conversationId, messageId });
+    expect(around.items.find((m) => m.id === messageId)).toMatchObject({ attachments });
+    await expect(send([uploadId])).rejects.toMatchObject({ code: 'upload.not_found' });
+    expect(await users()).toHaveLength(1);
+    await expect
+      .poll(() => core.db.conn.prepare('select status from runs where id=?').pluck().get(runId))
+      .toBe('completed');
+  });
+
   it('L07 AC 3, AC 5 end to end: a sent message gets the model reply; run, message, step, ledger row, snapshot', async () => {
     const { client, dm, core } = await open();
     const before = chatBodies().length;

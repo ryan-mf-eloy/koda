@@ -15,6 +15,7 @@ import {
   type TaintSeed,
 } from '../../engine';
 import type { SettingsService } from '../../settings';
+import type { Attachments } from '../../uploads';
 import type { Storage } from '../../storage';
 import type { SessionsFacade } from '../routes/sessions';
 import { machineDenylist } from './guardrails';
@@ -33,6 +34,7 @@ export function buildEngineRuns(
   k: Kernel,
   deps: {
     agents: Agents;
+    attachments: Attachments;
     onCancelled(runId: string, tx: WriteTx): void;
     engine: ConversationsModule;
     settings: SettingsService;
@@ -86,6 +88,7 @@ export function buildEngineRuns(
   const exportsDir = join(k.opened.layout.root, 'exports');
   const runs = createEngineRuns({
     db: k.db,
+    attachments: deps.attachments,
     feed: k.feed,
     events: k.events,
     clock: k.clock,

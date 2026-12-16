@@ -35,6 +35,7 @@ export function createEngineCore(deps: EngineRunsDeps) {
     hub,
     log,
     driver: () => driver,
+    appendIn: (tx, id, block) => writer.appendIn(tx, id, block),
     poke: (tx) => {
       if (tx) tx.afterCommit(() => late.scheduler?.poke());
       else late.scheduler?.poke();

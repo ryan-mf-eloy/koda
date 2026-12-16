@@ -72,17 +72,32 @@ function addressed(ctx: EngineCtx, conv: ConversationLite, input: SendInput): Ru
   return [lead];
 }
 
-function userBlocks(ctx: EngineCtx, input: SendInput): MessageBlockEntity[] {
-  const blocks: MessageBlockEntity[] = [];
-  if (input.text.trim().length > 0) blocks.push({ type: 'text', markdown: input.text });
-  if (input.uploadIds.length > 0) {
-    const attached = ctx.uploads?.blocks(input.uploadIds);
-    if (!attached)
-      throw new KodaError('upload.not_found', { params: { id: input.uploadIds[0] ?? '' } });
-    blocks.push(...attached);
-  }
-  if (blocks.length === 0) throw new KodaError('message.empty');
-  return blocks;
+function userBlocks(input: SendInput): MessageBlockEntity[] {
+  if (input.text.trim()) return [{ type: 'text', markdown: input.text }];
+  if (input.uploadIds.length) return [];
+  throw new KodaError('message.empty');
+}
+
+function attachSend(
+  ctx: EngineCtx,
+  tx: WriteTx,
+  input: SendInput,
+  principal: Principal,
+  messageId: string,
+  runId: string,
+) {
+  if (!input.uploadIds.length) return;
+  const { attachments } = ctx;
+  if (!attachments?.attach) throw new KodaError('upload.not_found');
+  const files = input.uploadIds.map((uploadId) => ({ uploadId }));
+  const choices = new Map(
+    (input.transcriptions ?? []).map(({ uploadId, modelId }) => [
+      input.uploadIds.indexOf(uploadId),
+      modelId,
+    ]),
+  );
+  attachments.attach(tx, principal, messageId, files, choices, runId);
+  for (const block of attachments.audio?.(messageId) ?? []) ctx.appendIn(tx, messageId, block);
 }
 
 function reopenAndContinue(ctx: EngineCtx, tx: WriteTx, conv: ConversationLite, sessionId: string) {
@@ -144,7 +159,7 @@ export function sendIn(
   // A rewind is rolling the tree back (adv-m3 engine #9): nothing may start a run meanwhile.
   if (ctx.maintenance.has(conv.id)) throw new KodaError('conversation.busy');
   if (ctx.killSwitch.isEngaged()) throw new KodaError('guardrail.killed');
-  const blocks = userBlocks(ctx, input);
+  const blocks = userBlocks(input);
   const agents = addressed(ctx, conv, input);
   // L07 AC 26: the hard size check runs before anything is written.
   if (ctx.messageFits && input.text.length > 0) {
@@ -215,5 +230,6 @@ export function sendIn(
     }
   }
   if (!runId) throw new KodaError('core.internal', { detail: 'send queued no run' });
+  attachSend(ctx, tx, input, principal, messageId, runId);
   return { messageId, runId, disposition, changeSeq: ctx.touch(tx, conv.id) };
 }
