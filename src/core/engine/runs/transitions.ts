@@ -191,8 +191,10 @@ export function writeTransition(
     }
   }
   ctx.touch(tx, row.conversation_id, row.agent_id);
-  if (from === 'running' && target.state !== 'running')
-    tx.afterCommit(() => ctx.compactions?.endRun(row.session_id, row.id));
+  if (terminal || (from === 'running' && target.state !== 'running'))
+    tx.afterCommit(() =>
+      ctx.compactions?.endRun(row.session_id, row.id, target.state === 'cancelled'),
+    );
   if (target.pauseRequested) tx.afterCommit(() => ctx.compactions?.pause(row.session_id));
   ctx.poke(tx);
   // Rows 9, 12b, 16: a waiting run an answer, an expiry or a steer returns to `running` may have

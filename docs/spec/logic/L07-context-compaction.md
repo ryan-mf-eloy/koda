@@ -123,7 +123,10 @@ an agent message grows while its run streams; `message_token_estimates` holds us
 | `conversations.update({ autoCompact })` | L06 §3.2                                 | —                                                    | remote-allowed | `context.invalid_threshold`                                                                                                                       |
 | `sessions.clear`                        | L06 §3.2                                 | —                                                    | remote-allowed | —                                                                                                                                                 |
 
-`scheduled` means a run is `running`; compaction happens at its next step boundary, or between
+`scheduled` binds to the running run or the owner of an outstanding tool, including
+while a decision is pending. An explicit stop cancels that run's scheduled work,
+releases the queue and leaves the boundary intact (R454). Otherwise compaction
+happens at its next step boundary, or between
 runs when that run ends or is parked first (§4.1). `conversations.switchModel` (L06 §3.2) runs the
 `window_change` compaction of §4.1 before it commits. While the kill switch is engaged no
 compaction makes a model call: `context.compact`, and a `conversations.switchModel` that needs a

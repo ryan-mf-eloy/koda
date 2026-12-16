@@ -7,7 +7,7 @@ import { KodaError, isKodaError } from '../../kernel';
 import type { CompactionBoundary, HistoryEntry } from '../ports';
 import type { CompactionDeps } from './deps';
 import { begin, fail, type Job } from './persist';
-import { active, hasTools, running, session, windowOf, type Session } from './session';
+import { active, hasTools, owner, running, session, windowOf, type Session } from './session';
 import { effective, projection } from './project';
 import { list, summary, snapshot, empty } from './read';
 import { prunable, splitTail, turns } from './layout';
@@ -81,19 +81,16 @@ export function createCompactions(d: CompactionDeps) {
     if (d.killed()) throw new KodaError('guardrail.killed');
     if (!id) throw new KodaError('context.nothing_to_compact');
     available(id);
-    const runId = running(d, id),
+    const runId = owner(d, id),
       s = session(d, id, runId);
     if (s.origin === 'import') throw new KodaError('conversation.read_only');
     if (s.runtime !== 'native' && !d.runtime?.supports(s.runtime))
       throw new KodaError('context.unsupported_by_runtime');
     if (s.runtime === 'native' && (s.setting === 'off' || !hasRange(s)))
       throw new KodaError('context.nothing_to_compact');
-    const entries =
-      s.runtime === 'native' && !runId && !hasTools(d, id)
-        ? await d.messages.history(id)
-        : undefined;
+    const entries = s.runtime === 'native' && !runId ? await d.messages.history(id) : undefined;
     if (entries && !useful(s, entries)) throw new KodaError('context.nothing_to_compact');
-    if (active(d, conversationId) !== id || runId !== running(d, id))
+    if (active(d, conversationId) !== id || runId !== owner(d, id))
       throw new KodaError('context.cancelled');
     const { j, changeSeq } = reserve(
       s,
@@ -101,7 +98,7 @@ export function createCompactions(d: CompactionDeps) {
       runId,
       focus ? d.redactor.redact(focus).text : undefined,
     );
-    const status = runId || hasTools(d, id) ? ('scheduled' as const) : ('running' as const);
+    const status = runId ? ('scheduled' as const) : ('running' as const);
     if (status === 'scheduled') scheduled.add(j.id);
     else void launch(j, entries ? { entries } : {}).catch(() => {});
     return { value: { compactionId: idSchema('cmp').parse(j.id), status }, changeSeq };
@@ -118,9 +115,13 @@ export function createCompactions(d: CompactionDeps) {
         .get(s.id, boundary)
     );
   }
-  function endRun(sessionId: string, runId: string) {
+  function endRun(sessionId: string, runId: string, cancelled = false) {
     const j = jobs.get(sessionId);
     if (!j || j.runId !== runId) return;
+    if (cancelled) {
+      cancel(j);
+      return;
+    }
     if (!scheduled.has(j.id)) {
       j.stop.abort();
       return;
@@ -175,14 +176,15 @@ export function createCompactions(d: CompactionDeps) {
     const { j } = reserve(s, 'window_change');
     await launch(j, { nextId });
   }
-  function kill() {
-    for (const j of jobs.values()) {
-      j.stop.abort();
-      if (scheduled.has(j.id)) {
-        fail(d, j, 'context.cancelled');
-        release(j);
-      }
+  function cancel(j: Job) {
+    j.stop.abort();
+    if (scheduled.has(j.id)) {
+      fail(d, j, 'context.cancelled');
+      release(j);
     }
+  }
+  function kill() {
+    for (const j of jobs.values()) cancel(j);
   }
   function start() {
     const rows = d.db.conn

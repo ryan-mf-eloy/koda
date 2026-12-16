@@ -63,11 +63,18 @@ export function windowOf(d: CompactionDeps, s: Session, id = s.model_id) {
   };
 }
 export function hasTools(d: CompactionDeps, id: string) {
-  return !!d.db.conn
+  return toolOwner(d, id) !== undefined;
+}
+export function owner(d: CompactionDeps, id: string) {
+  return running(d, id) ?? toolOwner(d, id);
+}
+function toolOwner(d: CompactionDeps, id: string) {
+  return d.db.conn
     .prepare(
-      "select 1 from tool_calls where session_id=? and status in ('running','pending','awaiting_approval') limit 1",
+      "select run_id from tool_calls where session_id=? and status in ('running','pending','awaiting_approval') limit 1",
     )
-    .get(id);
+    .pluck()
+    .get(id) as string | undefined;
 }
 export function running(d: CompactionDeps, id: string) {
   return d.db.conn

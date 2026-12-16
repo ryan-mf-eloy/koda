@@ -541,6 +541,28 @@ describe('L10 §4.1: lifecycle with real DM runs', () => {
     return { h, id, approval };
   }
 
+  it('L07 AC 19: stopping a waiting tool settles its scheduled compaction and releases the next turn', async () => {
+    const h = await chat();
+    await h.load(RUN_FIXTURES.textReply);
+    const first = await h.send();
+    await expect.poll(() => h.run(first)).toMatchObject({ status: 'completed' });
+    await h.load(RUN_FIXTURES.writeNeedsApproval);
+    const id = await h.send();
+    await expect.poll(() => h.run(id)).toMatchObject({ status: 'waiting_approval' });
+    const { value } = await h.client.context.compact({ conversationId: h.dm.id });
+    expect(value.status).toBe('scheduled');
+    const job = () =>
+      h.core.db.conn
+        .prepare('select run_id,status from compactions where id=?')
+        .get(value.compactionId);
+    await h.client.runs.stop({ runId: id });
+    await h.load(RUN_FIXTURES.textReply);
+    const next = await h.send();
+    h.clock.advance(5000);
+    await expect.poll(() => h.run(next)).toMatchObject({ status: 'completed' });
+    expect(job()).toMatchObject({ run_id: id, status: 'failed' });
+  });
+
   it('refuses a busy archive, cancels the pending write on request and denies DM sends until unarchive', async () => {
     const { h, id } = await awaitingWrite();
     const queued = await h.send();
