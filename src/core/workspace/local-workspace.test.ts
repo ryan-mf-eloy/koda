@@ -1,9 +1,11 @@
+import { open } from 'node:fs/promises';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../kernel';
 import { tempDir } from '../kernel/testing';
 import { workspaceContract, type WorkspaceFixture } from './contract';
+import { fingerprintOf, sha256Hex } from './index';
 import { rootsGuard } from './guard';
 import { createLocalWorkspace } from './local/local-workspace';
 import { parseGitignore } from './local/gitignore';
@@ -189,4 +191,23 @@ describe('LocalWorkspace helpers', () => {
     handle[Symbol.dispose]();
     f.cleanup();
   });
+});
+
+it('L09 AC 45: fingerprints the entire open file in blocks without moving the reader cursor', async () => {
+  const dir = tempDir();
+  const path = join(dir.path, 'versions');
+  const bytes = Buffer.alloc(180_010, 'k');
+  bytes[3] = 65;
+  writeFileSync(path, bytes);
+  const fh = await open(path, 'r');
+  try {
+    await fh.read(Buffer.alloc(3));
+    expect(await fingerprintOf(fh)).toBe(sha256Hex(bytes));
+    const next = Buffer.alloc(1);
+    expect((await fh.read(next)).bytesRead).toBe(1);
+    expect(next.toString()).toBe('A');
+  } finally {
+    await fh.close();
+    dir.cleanup();
+  }
 });

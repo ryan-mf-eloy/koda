@@ -635,6 +635,10 @@ the per-socket form is `listeningSockets`.
 | `SshWorkspace`   | host in agentless mode (L24b)   | SFTP for files, exec channels for processes, host's `rg` or a `grep -rn` fallback; a POSIX driver (`/bin/sh -s`) or the Windows driver in tier 1 or 2 (below, L24b §5.30) |
 | remote Core      | host in remote-Core mode (L24b) | the tool executes inside the remote Core's `LocalWorkspace`; this Core only relays                                                                                        |
 
+When file provenance or approval depends on the bytes (L09 §5.10, §5.15), compute SHA-256
+on the verified regular-file handle with bounded reads at explicit offsets. A concurrent change
+invalidates the observation. A page of a file never stands in for its full fingerprint.
+
 **Member semantics and the Windows mechanisms (R60, R75; core4#17).** This section owns what every
 member guarantees; L24b §5.30 alone owns how a Windows host provides it, in two tiers chosen by the
 probe (`capabilities.windows.driver`: tier 1 `winsup`, the uploaded native helper `koda-winsup`;
