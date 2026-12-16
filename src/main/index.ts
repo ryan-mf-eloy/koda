@@ -9,10 +9,10 @@ import { electronHost } from './electron-host';
 import { hardenSessions } from './hardening';
 import { applyDevCsp, registerAppScheme, serveImages, serveRenderer } from './protocol';
 import { decideQuit, holdOsShutdown, type QuitTrigger } from './quit-gate';
-import { claimSingleInstance } from './single-instance';
+import { claimSingleInstance, registerChatProtocol } from './single-instance';
 import { mainStrings, type MainStrings } from './strings';
 import { exposeTestRpc } from './test-rpc';
-import { createMainWindow } from './window';
+import { createMainWindow, navigateChat } from './window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
 const BUILD_ID = /^[A-Za-z0-9._+-]{1,128}$/;
@@ -35,9 +35,16 @@ const answers = new AnswerBarrier(
   () => askLeaveWithoutAnswers(mainStrings(app.getLocale())),
   () => quitting,
 );
-const openWindow = () => answers.watch(createMainWindow(devServerUrl));
+const startDesktop = claimSingleInstance(
+  (route) => {
+    const window = createMainWindow(devServerUrl, route);
+    answers.watch(window);
+    return window;
+  },
+  (window, route) => navigateChat(window, devServerUrl, route),
+);
 
-if (!claimSingleInstance(() => void app.whenReady().then(openWindow))) {
+if (!startDesktop) {
   app.quit();
 } else {
   registerAppScheme();
@@ -140,11 +147,9 @@ if (!claimSingleInstance(() => void app.whenReady().then(openWindow))) {
         MAIN_TO_CORE_CALLS['media.fetchImage'].timeoutMs,
       ),
     );
+    if (!__KODA_TEST_HOOKS__) registerChatProtocol();
     supervisor.start();
-    openWindow();
-    app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) openWindow();
-    });
+    startDesktop();
     powerMonitor.on('suspend', () => supervisor.notify('suspend'));
     powerMonitor.on('resume', () => supervisor.notify('resume'));
     powerMonitor.on('lock-screen', () => supervisor.notify('screen.locked'));

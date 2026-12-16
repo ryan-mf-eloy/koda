@@ -1,5 +1,8 @@
 {
   "title": "Chat",
+  "link_mismatch": "Confira o destino",
+  "cancelLink": "Cancelar",
+  "openLink": "Abrir link",
   "commands": {
     "goToChat": "Ir para o chat",
     "newChat": "Nova conversa",

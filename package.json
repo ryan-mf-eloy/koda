@@ -127,6 +127,14 @@
   "build": {
     "appId": "dev.koda.app",
     "productName": "Koda",
+    "protocols": [
+      {
+        "name": "Koda",
+        "schemes": [
+          "koda"
+        ]
+      }
+    ],
     "directories": {
       "output": "release"
     },

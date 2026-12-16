@@ -716,6 +716,13 @@ L13, L14). This document keeps the threats (T1, T13, T14) and two rules the chec
 | Preload                                                 | exposes `window.koda = { platform, versions, grantDroppedFiles(files) }`; forwards the Core port; nothing else                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Fuses (`@electron/fuses`, applied at package time, L29) | `RunAsNode=false`, `EnableCookieEncryption=true`, `EnableNodeOptionsEnvironmentVariable=false`, `EnableNodeCliInspectArguments=false`, `EnableEmbeddedAsarIntegrityValidation=true`, `OnlyLoadAppFromAsar=true`, `LoadBrowserProcessSpecificV8Snapshot=false`, `GrantFileProtocolExtraPrivileges=false`                                                                                                                                                                                                                                                                                                                |
 
+**Desktop deep links (R213).** The registered M3 routes are exactly L06 §5.18. The `session`
+selector belongs to `koda://chat/<cnv>?session=<ses>`. Main and rendered content use the same
+literal parser before URL normalization. Only a validated local path can change the renderer
+hash. An unknown scheme owner, path segments, a duplicate query or a mismatched id prefix
+cannot open a window on another origin or invoke a command. L13 will supply the knowledge route
+when its document view is available. Registration follows L29 §5.1 and ADR 0022.
+
 `RunAsNode=false` means the Electron binary cannot run Node scripts; helpers that CLIs call (for
 example L05's Claude Code hook) are an HTTP endpoint on the loopback bridge or a separately built
 single-file helper (L05, L29), never a Node script run by the app binary (core#24).
@@ -821,7 +828,10 @@ the expected origin for the build: `app://koda` when packaged, the dev-server or
 - **Links**: markdown rendering does not enable raw HTML. Clicking an `http(s)` link opens the system
   browser through main; `koda://` links follow the deep-link allow-list (§5.8); when the visible text
   is a URL whose host differs from the target host, the UI shows the real URL first (key
-  `chat.link_mismatch`).
+  `chat.link_mismatch`). When markdown displays a different host, the label opens a review
+  dialog. The only outbound link appears there with the actual address and an explicit cancel
+  action. Valid chat links in markdown and link cards stay in the current renderer, and invalid
+  `koda:` targets have no link action. Image URL handling remains separate.
 - **MCP Apps**: rendered in `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" allow="">`
   pointing at `koda-frame://<random 128-bit id>/`. No `allow-same-origin` (the frame origin is
   opaque), no `allow-top-navigation*`, `allow-popups`, `allow-forms`, `allow-modals`,

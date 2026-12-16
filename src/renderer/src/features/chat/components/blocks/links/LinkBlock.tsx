@@ -7,6 +7,7 @@ import { VideoPlayer } from '../media/VideoPlayer';
 import type { BlockOf } from '../types';
 import { LinkFavicon } from './LinkFavicon';
 import { linkMeta } from './link-meta';
+import { linkTarget } from './link-target';
 import { useLinkPreview } from './use-link-preview';
 
 export interface LinkBlockProps {
@@ -23,7 +24,7 @@ export function LinkBlock({ block: source, messageId }: LinkBlockProps) {
   const { link: block, action } = useLinkPreview(source, messageId);
   const layout = source.layout ?? (block.image || block.remoteImage ? 'large' : 'compact');
   const meta = linkMeta(block, i18n.language);
-  const external = { href: block.url, target: '_blank', rel: 'noreferrer' } as const;
+  const target = linkTarget(block.url);
 
   const text = (
     <div className="relative flex min-w-0 flex-1 flex-col gap-1">
@@ -32,7 +33,7 @@ export function LinkBlock({ block: source, messageId }: LinkBlockProps) {
         <span className="truncate">{meta}</span>
       </p>
       <a
-        {...external}
+        {...target}
         className="line-clamp-2 text-sm font-medium text-fg outline-none after:absolute after:-inset-2 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-line-strong"
       >
         {block.title}
@@ -73,7 +74,7 @@ export function LinkBlock({ block: source, messageId }: LinkBlockProps) {
           className="aspect-video"
         />
       ) : block.image ? (
-        <a {...external} tabIndex={-1} aria-hidden className="block aspect-[1.91] bg-inset">
+        <a {...target} tabIndex={-1} aria-hidden className="block aspect-[1.91] bg-inset">
           <img
             src={block.image}
             alt={block.imageAlt ?? ''}
