@@ -1,4 +1,4 @@
-# Logic phase handoff (2026-12-15)
+# Logic phase handoff (2026-12-16)
 
 ## State of the working branch
 
@@ -23,7 +23,17 @@
 - Series 1 of 4 (`tools`) through `d3dcea6b` passed `pnpm typecheck` and `pnpm check` on macOS
   with 4,116 passes and 10 skips. Formatting passed on all 131 changed files. See
   [the tools report](m3-fix-reports/round2-tools.md) and R130–R169. This includes N7–N9, N13–N15
-  and N18. Next apply `guardrails`. A newly exercised real approval has no audit row yet (L09 AC 33).
+  and N18. The four CI jobs passed for `79a5b8d6`.
+- Series 2 of 4 (`guardrails`) through `9611af28` passed `pnpm typecheck` and `pnpm check`
+  with 4,365 passes and 11 skips and an active real sandbox on macOS. Formatting passed. The
+  real pipeline now audits allow, ask and deny before dispatch. See
+  [the guardrails report](m3-fix-reports/round2-guardrails.md), R170–R182 and ADRs 0007–0009.
+  Next apply `engine` and then `renderer`. The real and mock parity work is separate and awaits
+  integration and a fresh run of the contract suites.
+- The coverage regression check is part of `pnpm check`. There are 400 of 1,360 numbered criteria
+  with named tests, two additional manual entries and 958 missing. Strict `pnpm spec:coverage`
+  still fails and 100 verification references lack an entry. The renderer contains 54 literal
+  `useResource(` occurrences against a ceiling of 57. That count is independent of L30's 32 rows.
 - The title scan at the baseline found tests for 381 of 1,360 numbered acceptance criteria.
   The eight extra numbered steps under L05 are manual instructions.
 
@@ -54,14 +64,17 @@ Apply order: `tools` first, then `guardrails` (its decision-facts work reads the
 
 ## Other open work for M3
 
-1. Continue the decision register with the remaining round-2 reports after R169.
+1. Continue the decision register with the engine and renderer reports after R182. The
+   engine must preserve the fixes for approvals, audit and command observation. L06 AC 70
+   now passes. AC 64 still has an external Retry recovery case after a crash. Check L04
+   fallback, retry and effort routing owed by M2 before the final review.
 2. Revalidate §14 and the exit gate with current evidence, including web e2e
    against a real Core, macOS/Windows real-machine checks, real-provider chat (needs keys via the
    secure form), L06 AC 32 CPU and B14 measured-not-met (owner M11), `web_search` and S14 (M4).
-3. Open residuals the audits named: Linux brief windows for git redirect files and nested instruction
-   files, a repository created inside a write root, the `web_fetch` loopback exception only on Linux,
-   Windows orphan process trees (M11), sandbox unavailable on Ubuntu with a restrictive AppArmor policy
-   (L29 must document the fix).
+3. The post-command review records instructions even in dependencies. External programs
+   can observe new Git metadata before reconciliation and see instructions pending review.
+   The `web_fetch` loopback exception remains Linux-only. Windows orphan process trees are
+   tracked in M11. L29 now documents restrictive Ubuntu AppArmor policies.
 4. Then M4 to M11 (`docs/plan/logic-phase.pt-BR.md` §5), one milestone at a time.
 
 ## Rules that keep applying
