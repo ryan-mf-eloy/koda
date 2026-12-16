@@ -8,11 +8,18 @@ import { noFaults, type FaultPoints } from '../../kernel/faults';
 import type { RandomBytes } from '../crypto';
 import { canonicalRow, keyOf, type CoveredRows } from '../covered-rows';
 import type { SecretRedactor, SecretsHostBridge } from '../ports';
-import { instanceIdOf, metaAnchor, resolveAnchorStore, type AnchorStore } from './anchor';
+import {
+  bridgeAnchor,
+  instanceIdOf,
+  metaAnchor,
+  resolveAnchorStore,
+  type AnchorStore,
+} from './anchor';
 import { createIntegrity, type ReviewInput } from './integrity';
 import { createOverlay } from './overlay';
 import { createProtocol, type CoveredTicket, type PrepareOptions } from './protocol';
 import { createCoveredReader } from './reader';
+import { replacementSeal } from './replacement';
 import { createReporter } from './report';
 import { createCoveredSanitizer } from './sanitizer';
 import { dataEpochOf, sealCovered } from './seal';
@@ -172,6 +179,21 @@ export function createRowMac(deps: RowMacDeps) {
       suspect: () => suspect,
     }),
     sanitizer: createCoveredSanitizer({ registry, now: () => clock.now() }),
+    async prepareReplacement(instanceId: string) {
+      await ready;
+      const store = await anchor();
+      const external = store.kind === 'bridge';
+      return replacementSeal({
+        registry,
+        now: () => clock.now(),
+        current: db.conn,
+        // Bind both bridge calls to the id written to the new database.
+        store: external
+          ? bridgeAnchor({ bridge: deps.bridge, clock, instanceId: () => instanceId })
+          : store,
+        finish: external ? await protocol.reserveReplacement() : () => undefined,
+      });
+    },
     load: loadNow,
 
     /** Waits for the boot seal, then write-protocol step 1 (L03 §3.1). */

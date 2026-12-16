@@ -1,4 +1,4 @@
-import { rmSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ImportReport } from '@koda/contracts/entities/storage';
 import { KodaError, type Clock, type IdGenerator } from '../kernel';
@@ -11,11 +11,12 @@ import type {
   DiskMonitor,
   FaultPoint,
   ImportSanitizer,
+  PrepareSeal,
   JobContext,
 } from './ports';
-import { stageNext, writeMarker } from './replace';
+import { stageNext } from './replace';
 import type { ReplacementGuard } from './replace-guard';
-import { sealNext } from './seal';
+import { sealReplacement } from './seal';
 import { copyWorkspaceEntry } from './workspace-copy';
 import { openZipEntry } from './zip-read';
 
@@ -80,6 +81,7 @@ export interface ImportDeps {
   backups: Backups;
   blobs: Blobs;
   sanitizers: () => readonly ImportSanitizer[];
+  prepareSeal?: PrepareSeal;
   instanceId: () => string;
   workspaceFolder: () => Promise<string>;
   restart: CoreRestart;
@@ -133,18 +135,16 @@ export async function runImport(
       ctx.setProgress({ done: ++done, total: archive.entries.length, phase: 'preparing' });
     }
     ctx.setProgress({ done: 0, total: null, phase: 'sealing' });
-    sealNext(deps.layout, deps, {
+    await sealReplacement(deps.layout, deps, {
       source: 'import',
       instanceId: deps.instanceId(),
       sanitizers: deps.sanitizers(),
       reported: skipped,
     });
   } catch (error) {
-    rmSync(deps.layout.next, { force: true });
+    if (!existsSync(deps.layout.replaceMarker)) rmSync(deps.layout.next, { force: true });
     throw error;
   }
-  await fault('replace.afterSealing');
-  writeMarker(deps.layout, { op: 'swap' });
   await fault('replace.afterRename');
   rmSync(archive.dir, { recursive: true, force: true });
   deps.restart.request('import');

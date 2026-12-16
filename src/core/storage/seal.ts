@@ -1,3 +1,4 @@
+import { existsSync, rmSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import type { ImportReport } from '@koda/contracts/entities/storage';
 import { parseEventPayload, type EventName } from '@koda/contracts/events';
@@ -6,7 +7,8 @@ import { EXPORT_REMOVED_META_KEYS } from './export';
 import { clearImported } from './import-clear';
 import { sealLiveWork } from './seal-work';
 import type { StorageLayout } from './layout';
-import type { ImportSanitizer } from './ports';
+import type { FaultPoint, ImportSanitizer, PrepareSeal, PreparedSeal } from './ports';
+import { writeMarker } from './replace';
 
 /**
  * The `sanitizing` (import) and `sealing` steps of a database replacement (L02 §4.4, §5.10), in
@@ -56,8 +58,8 @@ function insertEvent(
 /**
  * The `sanitizing` (import) and `sealing` steps (L02 §4.4, §5.10) in one transaction of
  * `koda.db.next`. Steps 1, 2 and 5 (runs, approvals, agent inputs, processes) are
- * `seal-work.ts` (M3); steps 4, 6 and 7 name tables of later milestones (automations, guardrail
- * rows, devices) and join with them.
+ * `seal-work.ts` (M3). The covered-row sanitizer owns step 6. Automations and devices
+ * join with their owners.
  */
 export function sealNext(
   layout: StorageLayout,
@@ -128,5 +130,29 @@ export function sealNext(
     return report;
   } finally {
     conn.close();
+  }
+}
+
+/** The reservation spans the sealed copy, external anchor and marker, never a SQLite await. */
+export async function sealReplacement(
+  layout: StorageLayout,
+  deps: { clock: Clock; ids: IdGenerator; prepareSeal?: PrepareSeal; fault?: FaultPoint },
+  options: SealOptions,
+): Promise<void> {
+  let seal: PreparedSeal | undefined;
+  try {
+    seal = await deps.prepareSeal?.(options.instanceId);
+    sealNext(layout, deps, {
+      ...options,
+      sanitizers: seal ? [...options.sanitizers, seal] : options.sanitizers,
+    });
+    await seal?.stageAnchor();
+    await deps.fault?.('replace.afterSealing');
+    writeMarker(layout, { op: 'swap' });
+  } finally {
+    // A directory fsync can throw after the marker's rename. Never discard a committed copy.
+    const committed = existsSync(layout.replaceMarker);
+    seal?.finish(committed);
+    if (!committed) rmSync(layout.next, { force: true });
   }
 }

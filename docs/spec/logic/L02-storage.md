@@ -513,6 +513,13 @@ or boot recovery would treat it as its own and repeat side effects the source ne
    reset; `guardrail.anchor` is written by step 6 only, and on macOS step 6 writes the Keychain
    item named by the `instance.id` this step sets.
 
+For a live import or foreign restore with a Keychain bridge, the covered writer reserves the
+anchor before sealing (ADR 0014). The staged transaction computes the digest and closes before
+the bridge receives it. An unreadable anchor, a failed write or a timeout aborts the replacement
+before the marker. The import job fails without an automatic retry. Once the marker exists the
+old Core refuses covered writes with `data.replaced` until restart. Headless runs and bridges
+reporting `unsupported` seal the metadata anchor in the staged transaction.
+
 Step 3's non-portable kinds are those whose `jobs.portable = 0`; L18 and L22 write no `jobs` rows
 of their own. `koda.db.next` may be at any head this binary knows (a backup taken before the
 migration that adds `jobs`): each sealing and sanitizing statement runs only when its table
