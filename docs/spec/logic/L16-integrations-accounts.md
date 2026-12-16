@@ -805,9 +805,12 @@ A native connector is the Core's own client for a vendor API, used where the ven
 server Koda can connect to. GitHub and GitLab (L20) were the first; §5.2's N and B rows add the
 rest. Every native connector has the same shape:
 
-- **Module.** `src/core/integrations/connectors/<connector>/` with `client.ts` (HTTP or wire
-  client), `tools.ts` (tool declarations and handlers), `identity.ts`, `revoke.ts` and, where it
-  has events, `events.ts` (the L18 intake adapter, §5.13). One instance per account (§5.4).
+- **Module (R890).** `src/core/integrations/native` binds one guarded client to
+  the account and method for each operation. Re-read CLI credentials on demand. Use
+  an explicitly reviewed HTTPS origin only for self-hosted GitHub and GitLab.
+  REST fallbacks on mixed entries use separate credentials from MCP. Never
+  infer permissions from the requested scopes. Return only validated identity
+  fields and reject responses echoing credential values. See ADR 0073.
 - **Hosts.** The client calls only the hosts in the entry's `native.apiHosts` (plus the account's
   `base_url`/region host); any other URL, including a redirect to another host, fails with
   `integrations.host_not_allowed`. Calls use the Core's HTTP client with the proxy settings of L03
