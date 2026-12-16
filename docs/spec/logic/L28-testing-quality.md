@@ -114,6 +114,10 @@ Coverage (V8, lines/branches): `src/core` ≥ 80/70; `core/guardrails`, `core/se
 `core/remote`, `core/hosts` host-key and quoting code ≥ 95/90; `src/contracts` schemas 100 %
 exercised by the contract suite.
 
+In the shell harness, advance the virtual timeout only after the consumer has read the first
+output chunk. Advance the termination grace period after observing the actual first signal.
+A wall-clock poll of a child list races workspace setup on a loaded runner.
+
 ### 5.2 The deterministic fake language model
 
 `FakeLanguageModel` implements the AI SDK 7 language-model provider interface of the pinned `ai`
