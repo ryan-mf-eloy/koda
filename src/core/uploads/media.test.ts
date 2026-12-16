@@ -1,4 +1,4 @@
-import { pcm, pdf } from './media-fixtures';
+import { pcm, pdf, webm } from './media-fixtures';
 import { afterEach, describe, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { realClock } from '../kernel';
@@ -87,4 +87,12 @@ it('extracts selected pages from a real PDF and converts passive HTML to Markdow
   expect(
     await media.markdown(Buffer.from('<h1>Heading</h1><script>forbidden()</script>'), true),
   ).toBe('# Heading');
+});
+
+it('distinguishes a WebM microphone recording from a video with an audio track', async () => {
+  expect(await media.inspect(webm(), 'voice.webm')).toMatchObject({
+    mime: 'audio/webm',
+    durationMs: 1000,
+  });
+  expect(await media.inspect(webm(true), 'clip.webm')).toMatchObject({ mime: 'video/webm' });
 });

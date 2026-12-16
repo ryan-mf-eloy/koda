@@ -53,10 +53,16 @@ export function pcmWaveform(input: Uint8Array): Wave {
 }
 
 export async function audioMetadata(bytes: Uint8Array, mime: string) {
-  const { parseBuffer } = await import('music-metadata');
+  const { parseBuffer, TrackType } = await import('music-metadata');
   const { format } = await parseBuffer(bytes, mime, { duration: true, skipCovers: true });
+  // Both microphone recordings and WebM video use the same EBML header.
+  const onlySound =
+    mime === 'video/webm' &&
+    format.trackInfo.length > 0 &&
+    format.trackInfo.every((track) => track.type === TrackType.audio);
+  const type = onlySound ? { mime: 'audio/webm' } : {};
   const duration = format.duration;
-  if (!duration || !Number.isFinite(duration) || duration <= 0) return {};
+  if (!duration || !Number.isFinite(duration) || duration <= 0) return type;
   const durationMs = Math.round(duration * 1000);
-  return { durationMs };
+  return { ...type, durationMs };
 }

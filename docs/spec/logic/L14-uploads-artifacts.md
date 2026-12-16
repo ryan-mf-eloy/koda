@@ -303,7 +303,8 @@ pixel limit. File size caps stated in MB use decimal bytes. The original blob is
 - **Dictation** (composer mic): available when `voice.capabilities.dictation` is true, i.e. a
   connected provider offers a transcription model (L04 profile kind `transcription`: e.g.
   OpenAI `gpt-4o-transcribe`, Groq Whisper, Mistral Voxtral) or the active agent's model accepts
-  audio input (then a one-shot transcription call is made to that model). The renderer records with
+  audio input (then a one-shot transcription call is made to that model). The Core identifies
+  audio-only WebM by its track types after checking the EBML header. The renderer records with
   `MediaRecorder` (Opus/WebM, mono), shows the recording bar, uploads on stop, and
   `voice.transcribe` returns text that is inserted into the draft (as the composer does today).
   Dictation produces text, not an `audio` block. The audio blob is released after transcription.
