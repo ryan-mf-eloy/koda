@@ -1,4 +1,4 @@
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
 import { createConnectionTransport } from '../../../src/core/provider-net/connections';
 import { bindOAuthCallback } from '../../../src/core/provider-net/connections/callback';
@@ -25,10 +25,11 @@ export async function reply(url: URL, params: Record<string, string> = {}) {
   await response.text();
   return response.status;
 }
-export async function authority() {
+export async function authority(mcp?: (request: Request) => Promise<Response>) {
   const origin = { url: '' };
   const data = {
     dcr: true,
+    scope: 'read',
     authenticated: false,
     cimd: false,
     challenge: '',
@@ -68,7 +69,7 @@ export async function authority() {
       token_type: 'Bearer',
       access_token: data.wrongAudience ? 'e30.e30.sig' : 'synthetic-access-' + data.refreshes,
       refresh_token: 'synthetic-refresh-' + data.refreshes,
-      scope: 'read',
+      scope: data.scope,
       expires_in: 3600,
     });
   }
@@ -87,6 +88,37 @@ export async function authority() {
   function challenge(base: string) {
     return 'Bearer resource_metadata="' + (data.prm || base + '/prm') + '", scope="read"';
   }
+  async function resource(req: IncomingMessage, res: ServerResponse, text: string) {
+    const base = origin.url;
+    if (mcp && req.headers.authorization === 'Bearer synthetic-access-' + data.refreshes) {
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(req.headers))
+        if (typeof value === 'string') headers.set(name, value);
+      const request = new Request(base + '/mcp', {
+        method: req.method ?? 'GET',
+        headers,
+        ...(text ? { body: text } : {}),
+      });
+      try {
+        const response = await mcp(request);
+        res.writeHead(response.status, Object.fromEntries(response.headers));
+        if (response.body) for await (const chunk of response.body) res.write(chunk);
+        res.end();
+      } catch {
+        res.destroy();
+      }
+      return;
+    }
+    res
+      .writeHead(401, {
+        'WWW-Authenticate': challenge(base),
+      })
+      .end();
+  }
+  function deleteClient(req: IncomingMessage) {
+    if (req.method === 'DELETE' && req.headers.authorization === 'Bearer synthetic-management')
+      data.deletes++;
+  }
   const server = createServer(async (req, res) => {
     const base = origin.url;
     const issuer = data.issuer || base;
@@ -98,11 +130,7 @@ export async function authority() {
     const form = new URLSearchParams(text);
     switch (req.url?.split('?')[0]) {
       case '/mcp':
-        res
-          .writeHead(401, {
-            'WWW-Authenticate': challenge(base),
-          })
-          .end();
+        await resource(req, res, text);
         break;
       case '/prm':
         json({
@@ -128,8 +156,7 @@ export async function authority() {
         break;
       }
       case '/client':
-        if (req.method === 'DELETE' && req.headers.authorization === 'Bearer synthetic-management')
-          data.deletes++;
+        deleteClient(req);
         json({});
         break;
       case '/revoke':

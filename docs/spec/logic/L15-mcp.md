@@ -609,6 +609,14 @@ origin. "Default-derived" means exactly the transport default (`network` or `exe
 
 ### 5.8 Streamable HTTP and OAuth 2.1
 
+The Core binds OAuth once per boot (R1460). Resolve user-managed servers from
+the consented launcher record and reject integration-managed servers on this path.
+For account drafts, require the initiating account when specified and select the
+entry again from the trusted catalogue. Keep the browser opener and connection
+transport internal. In test builds deny vendor traffic by default, including runtime
+archives and registry requests. Only an in-process fixture can supply transport
+and browser callbacks. Close authorization before its transport.
+
 One Core listener belongs to one flow (R641). Bind before registering redirects.
 Require a GET with the exact loopback Host, path and a single matching state.
 The page contains only fixed bilingual text. Cancellation closes outstanding sockets.
