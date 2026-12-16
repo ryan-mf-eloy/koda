@@ -74,7 +74,7 @@ function scope(input: RankRequest | Retrieval) {
   };
 }
 
-export function hasCandidate(conn: Connection, input: Retrieval) {
+export function hasCandidate(conn: Connection, input: Retrieval | RankRequest) {
   const { source, args } = scope(input);
   return conn.prepare(`SELECT 1 FROM (${source}) LIMIT 1`).get(...args) !== undefined;
 }

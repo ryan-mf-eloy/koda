@@ -257,3 +257,17 @@ it('invalidates stale vectors on recovery from extension loss and honors none ac
   await h.restart();
   expect((await h.status()).mode).toBe('text-only');
 });
+
+it('L13 §5.5: empty knowledge scopes do not send query text to an embedding provider', async () => {
+  const h = harness();
+  const { item } = h.chunk();
+  await h.set();
+  await h.e.idle();
+  h.embed.mockClear();
+  const query = { ...h.input, corpus: 'knowledge' as const };
+  expect(await h.e.retrieve({ ...query, itemIds: [] })).toEqual([]);
+  expect(await h.e.retrieve({ ...query, agentId: h.t.ids.next('agt') })).toEqual([]);
+  expect(h.embed).not.toHaveBeenCalled();
+  expect(await h.e.retrieve({ ...query, itemIds: [item] })).toHaveLength(1);
+  expect(h.embed).toHaveBeenCalledOnce();
+});

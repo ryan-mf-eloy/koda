@@ -440,6 +440,9 @@ filtering, cosine floor, RRF with k = 60) over the agent's chunks in partition `
 `limit`, at most 2 chunks per document, adjacent chunks of the same document merged. Text-only mode when no
 space is active. Each result gets a run-local `ref` (`k1`, `k2`, …) stable within the run.
 
+If no indexed chunk is eligible for this agent and item selection, return an empty result
+before submitting query text for embedding or launching the ranking worker (R445).
+
 For a search without an item filter, take the nearest 50 vectors in the agent partition
 and include any ties at the cutoff. Check each candidate against the current item owner,
 item status and document status. If fewer than 50 eligible rows survive before the cosine

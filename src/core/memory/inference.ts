@@ -4,7 +4,7 @@ import type { EmbeddingDeps, InputMode } from './runtime-ports';
 import { findSpace, type Space } from './spaces';
 import { normalize } from './vector-tables';
 import type { Retrieval } from './embedding-ports';
-import { rank, RankInput, type RankRequest } from './ranking';
+import { hasCandidate, rank, RankInput, type RankRequest } from './ranking';
 
 export function digest(values: readonly (string | number)[]) {
   return createHash('sha256').update(JSON.stringify(values)).digest('hex');
@@ -57,6 +57,8 @@ export function retrieval(d: EmbeddingDeps, active: () => Space | undefined, sto
   return async ({ signal: caller, runId, ...request }: Retrieval) => {
     const input = RankInput.omit({ vector: true }).parse(request);
     const signal = caller ? AbortSignal.any([caller, stop]) : stop;
+    signal.throwIfAborted();
+    if (input.corpus === 'knowledge' && !hasCandidate(d.db.conn, input)) return [];
     const s = active();
     if (s) {
       try {
