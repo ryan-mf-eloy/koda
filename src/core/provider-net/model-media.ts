@@ -21,20 +21,28 @@ function options(deps: TransportDeps, target: ModelTarget) {
   return { baseURL: endpoint.base + suffix, apiKey: PLACEHOLDER_KEY, fetch };
 }
 
-function audioProvider(deps: TransportDeps, target: ModelTarget) {
-  const config = options(deps, target);
-  switch (target.connection.brand) {
+type Brand = ModelTarget['connection']['brand'];
+function audioAdapter(brand: Brand) {
+  switch (brand) {
     case 'google':
-      return createGoogleGenerativeAI(config);
+      return createGoogleGenerativeAI;
     case 'mistral':
-      return createMistral(config);
+      return createMistral;
     case 'openai':
     case 'custom':
     case 'ollama':
-      return createOpenAI(config);
+      return createOpenAI;
     default:
-      return unsupported();
+      return undefined;
   }
+}
+export function supportsModelMedia(brand: Brand, kind: 'speech' | 'transcription' | 'embedding') {
+  return !!audioAdapter(brand) || (kind === 'embedding' && brand === 'openrouter');
+}
+function audioProvider(deps: TransportDeps, target: ModelTarget) {
+  const adapter = audioAdapter(target.connection.brand);
+  if (!adapter) return unsupported();
+  return adapter(options(deps, target));
 }
 
 function embeddingModel(deps: TransportDeps, target: ModelTarget) {

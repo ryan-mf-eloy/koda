@@ -121,6 +121,7 @@ export async function transcript(task: Task, bytes: Uint8Array, mime: string) {
     end = endMs;
     const text = await paid(task, model, 'transcription', duration, audio, startMs, () =>
       d.transcribeSegment({
+        modelId: model,
         agentId,
         audio,
         mime: 'mime' in clip && typeof clip.mime === 'string' ? clip.mime : 'audio/wav',

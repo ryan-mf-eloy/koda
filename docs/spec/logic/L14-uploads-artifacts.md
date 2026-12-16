@@ -349,6 +349,11 @@ reconciliation worker returns candidate corrections to the writer for revalidati
 
 ### 5.5 Voice
 
+Prefer the active agent's connected native chat model when it accepts audio input. Otherwise
+select the first connected, enabled and available specialist with an installed adapter in
+directory order. Apply the same filters to speech. Recheck selection at dispatch, including
+the kill switch and applicable period budgets, and cancel in-flight calls on engagement.
+
 - **Dictation** (composer mic): available when `voice.capabilities.dictation` is true, i.e. a
   connected provider offers a transcription model (L04 profile kind `transcription`: e.g.
   OpenAI `gpt-4o-transcribe`, Groq Whisper, Mistral Voxtral) or the active agent's model accepts

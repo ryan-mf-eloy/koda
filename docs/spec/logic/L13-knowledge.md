@@ -388,6 +388,9 @@ calls are recorded with `purpose = 'embedding'` (L21).
 
 **Context.** The previous index stays searchable during a sync. A worker can stop after writing
 one batch, and paid OCR or transcription can pause before the next page or segment.
+Pass the exact authorised model id through each segment. A change to the voice route while the
+worker is decoding must stop that request before audio leaves the Core. An unknown time or
+page price stays null. A per-image fee can estimate the image component of a scan.
 
 **Decision.** Stage new chunks in groups of at most 500 under hidden documents with status
 `skipped` and a reserved `staging` skip reason for new documents or a U+0001 external ID prefix for replacements. Exclude them from document pages, retrieval
