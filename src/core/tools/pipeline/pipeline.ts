@@ -3,7 +3,7 @@ import type { ReasonCode } from '@koda/contracts/entities/guardrails';
 import type { Db } from '../../db';
 import type { KillSwitch } from '../../guardrails';
 import type { FaultPoints } from '../../kernel/faults';
-import type { Clock, RandomSource } from '../../kernel';
+import type { Clock, RandomSource, IdGenerator } from '../../kernel';
 import type { SecretRedactor } from '../../secrets';
 import type {
   ReplayArgs,
@@ -23,7 +23,9 @@ import type { ResultStore } from '../result-store/result-store';
 import { event, readCall, setStatus, type CallRow } from './calls';
 import { conclude, markUnknown, type ConcludeDeps } from './conclude';
 import { createInFlight, executeCall, touchKeys } from './execute';
-import { asKodaError } from '../../kernel';
+import { asKodaError, KodaError } from '../../kernel';
+import { nativeSearch, attachSearch, type SearchDelivery } from './native-search';
+import type { NativeSearch } from '../../provider-net';
 import { decisionInput, prepareCall, proposalCall, type PreparedCall } from './prepare';
 import { denial, recordDecision, recordDenied, recordFailed } from './record';
 import { createReplayStore } from './replay';
@@ -36,6 +38,7 @@ import { storedModelResult } from './stored-result';
 /** The call pipeline of L08 §5.3 (steps 1–8) and the call state machine of §4.1. */
 
 export interface PipelineDeps {
+  ids?: IdGenerator;
   db: Db;
   clock: Clock;
   random: RandomSource;
@@ -74,6 +77,7 @@ export interface RunGate {
 }
 
 export interface Pipeline extends ToolPipeline {
+  search: NativeSearch;
   /** One step's calls in emission order (parallel reads, at most 16 calls; core6#8). */
   runStep(calls: readonly ToolCallRequest[], signal: AbortSignal): Promise<ToolCallOutcome[]>;
   /** `outcome_unknown` answered `happened` or `skip` (A calls it with the answer). */
@@ -269,6 +273,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     call: ToolCallRequest,
     signal: AbortSignal,
     admitted?: () => void,
+    search?: SearchDelivery,
   ): Promise<ToolCallOutcome> {
     const existing = readCall(deps.db, call.stepId);
     if (existing) return resume(existing, call, signal, admitted);
@@ -297,7 +302,9 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     }
     const input = decisionInput(call, prepared);
     const decision = deps.guardrails.decide(input);
-    const dispatch = proposalCall(prepared, decision);
+    // A provider result cannot be deferred to an approval or retried as a local action.
+    if (search && decision.decision === 'ask') throw new KodaError('guardrail.denied');
+    const dispatch = search ? attachSearch(prepared, search) : proposalCall(prepared, decision);
     const approvalId = deps.db.write((tx) => {
       const id = recordDecision(deps, tx, call, dispatch, decision, now);
       deps.guardrails.recordDecision(tx, input, decision, id);
@@ -326,6 +333,9 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
   });
 
   return {
+    search: nativeSearch(deps, (call, signal, delivery) =>
+      runOne(call, signal, undefined, delivery),
+    ),
     run: (call, signal) => runOne(call, signal),
     runStep: (calls, signal) => runStep({ ...deps, runOne }, calls, signal),
     resolveUnknown: (stepId, answer) => resolveUnknown(deps, stepId, answer),

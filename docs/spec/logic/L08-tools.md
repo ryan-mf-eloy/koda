@@ -882,8 +882,11 @@ not trigger the observer.
 | `web_fetch`  | `{ url, format?='markdown'\|'text', max_bytes? }`        | `{ url (final), status, content_type, title?, content }`    | read, network; taint | http/https only; SSRF guard row `web-fetch` of L03 §5.11 (redirects, size cap, user agent); HTML → Markdown (defuddle + turndown); PDF → text (unpdf); other binary → `tool.unsupported_content`; no cookies; 15-min per-session cache |
 | `web_search` | `{ query, max_results?=8 (1–20), site?, recency_days? }` | `{ results[{ title, url, site, snippet, published_at? }] }` | read, network; taint | Backend order: the model's provider-native search when its profile has it (L04; per-request fee to L21), else a connected search integration (L16), else not exposed                                                                   |
 
-At M3 (R109, Q9) only the provider-native backend exists: where the model's profile has no search
-tool, `web_search` is absent from the definitions (never failing at call time).
+At M4 the only supported backend is provider-native (R249, R280). The registry checks the
+profile, then the runtime checks the resolved target, policy and remaining allowance before
+sending the declaration. An absent capability or adapter, an ask or a denial omits the tool.
+On the provider wire use its own query schema. Additional filters in the common input apply
+only to backends that implement them. Connected search belongs to M5.
 
 Every URL returned by `web_search` and every URL a person wrote in the conversation is recorded in
 `run_urls` for the root run (L09 §5.15). Loopback: on a local target, `web_fetch` may reach
@@ -904,10 +907,15 @@ after an unclosed element. Text and title extraction are linear scans. Turndown 
 the scanner, plain text and Markdown stages measured ≤0.4 s, ≤0.12 s and ≤1.2 s respectively
 on 10 MiB hostile inputs. These figures exclude worker time.
 
-The provider runs `web_search` inside the model
-call; the engine passes the provider's result to `recordSearch` (`core/tools/web`), which keeps only
-`http(s)` URLs, shapes `{ results }` and records them in `run_urls` before the model sees them. The
-URL in `run_urls` is redacted and stripped of userinfo; the key is the hash of the normalised URL.
+The provider runs `web_search` inside the model call and controls its own network access.
+Before consuming the following text, the Core pairs each server action with its result by
+provider call id and validates the actual query, public URLs and returned fields. Missing,
+mismatched or conflicting parts fail the response. The pipeline checks policy again, writes a
+tool step with audit and stores the enveloped result. Its terminal transaction also taints the
+session and records normalized URLs with `recordSearch` under the root run. A duplicate receipt
+for the same step, query and result has no effect. These calls count toward the same 16-call
+ceiling as client tools, including across retries of the model step. The Core never repeats
+the provider action. A subsequent `web_fetch` still goes through L03.
 
 **UI** (group `ui`)
 

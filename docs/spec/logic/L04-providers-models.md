@@ -241,6 +241,14 @@ A reported false revokes the capability. A user can turn it off. A user patch al
 introduce support, and a positive listing cannot replace a user's override. Local servers,
 custom bases and other adapters remain ineligible. Verified on 2026-12-16.
 
+Use the basic `web_search_20250305` server tool after L09 admission (R280, ADR 0040).
+Preserve current-answer citations for exact validated results whose URLs pass redaction.
+The [provider's continuation protocol](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool)
+requires retaining encrypted search content. Koda discards these handles and the encrypted
+citation index. Later requests to the same model may include the verified untrusted result as
+context, without a native continuation or a replay of the query. A fallback to a different
+model omits those search parts. The ordinary conversation remains visible under L07.
+
 `NativeEffort.param` is the dotted `providerOptions` path (§5.6): one to five identifiers
 (`[A-Za-z][A-Za-z0-9]*`), never `__proto__`, `constructor` or `prototype`. Overrides, the Koda
 overrides file and rows restored from an archive are untrusted input (§7): a patch or row that

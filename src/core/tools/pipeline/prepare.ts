@@ -4,7 +4,7 @@ import type { SecretRedactor } from '../../secrets';
 import type { ToolCallRequest } from '../ports';
 import type { Registry } from '../registry/registry';
 import type { AnyToolSpec, ToolCtx, ViewKind } from '../registry/spec';
-import type { Db } from '../../db';
+import type { Db, WriteTx } from '../../db';
 import type { Decision, DecisionFacts, DecisionInput } from '../../guardrails';
 import { canonicalJson } from './calls';
 import { decisionFactsFor } from './decision-facts';
@@ -21,6 +21,7 @@ export interface PreparedCall {
   kind: 'ok';
   spec: AnyToolSpec;
   proposing?: true;
+  onFinish?: (tx: WriteTx) => void;
   input: unknown;
   classes: ToolClass[];
   unknownSet: UnknownSet | null;
@@ -115,7 +116,10 @@ export function argsColumns(redactor: SecretRedactor, args: unknown) {
   return { argsJson, argsDigest: sha256(canonical) };
 }
 
-function availability(db: Db, call: ToolCallRequest) {
+export function availability(
+  db: Db,
+  call: Pick<ToolCallRequest, 'agentId' | 'sessionId' | 'runId'>,
+) {
   return {
     agentId: call.agentId,
     sessionId: call.sessionId,

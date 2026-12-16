@@ -4,15 +4,8 @@ import { KodaError } from '../../kernel';
 import type { NativeToolSpec } from '../ui/spec';
 import { normaliseUrl, type RunUrls } from './run-urls';
 
-/**
- * `web_search` (L08 §5.10; R109, Q9): at M3 the only backend is the model's provider-native search,
- * so the tool is exposed only when the run's model profile has `webSearch` (L04) and is absent
- * otherwise, never failing at call time. The provider runs the search inside the model call
- * (`providerExecuted`); the engine hands the provider's result here to be checked, shaped as
- * `{ results }` and recorded in `run_urls` (source `search`, L09 §5.15) before the model sees it.
- * The per-request fee is the provider's and is recorded with the step's usage (L21).
- */
-
+// Native queries execute on the provider. The pipeline admits and records matched
+// receipts separately so a local retry can never issue the same search (L08 R280).
 export const WebSearchInputSchema = z.strictObject({
   query: z.string().min(1).max(500),
   max_results: z.number().int().min(1).max(20).default(8),
@@ -118,7 +111,6 @@ export function webSearchTool(): NativeToolSpec<WebSearchInput, { results: Searc
       activityKey: 'tool.activity.searching_web',
       target: (input) => input.query,
     },
-    // Q9: provider-native only at M3; no profile search, no tool (never a call-time failure).
     available: (ctx) => ctx.model.webSearch,
     execute() {
       // The provider executes it inside the model call; Koda never runs this tool itself.

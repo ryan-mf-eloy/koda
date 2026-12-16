@@ -312,6 +312,12 @@ separately from token charges. As verified on 2026-12-16, USD 10 per 1,000 searc
 tool-capable models with known input and output prices. A missing rule stays missing.
 Other providers and user-defined price rules never inherit that rate.
 
+For native search (R280), read the provider's cumulative
+`usage.server_tool_use.web_search_requests` from the stream. Use the highest valid count
+once in `toolFees.web_search` on the originating model attempt. Each retry has its own usage
+row. The receipt and citation counts never supply a missing measurement. A tool step for the
+same action adds no separate charge.
+
 ### 5.4 Spend for budgets (port for L09)
 
 L09 owns budgets (R3): the `budgets` table, scopes, defaults, `basis`, warn ratio, the

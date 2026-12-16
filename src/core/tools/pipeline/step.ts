@@ -88,13 +88,30 @@ async function runGroup(
   if (failure) throw failure.error;
 }
 
+// Provider tools finish during streaming, before the driver hands over ordinary calls.
+// A retry of the same model step must include those earlier receipts in its allowance.
+export function remainingCalls(db: Db, runId: string) {
+  const n = db.conn
+    .prepare(
+      `
+    select count(*) from steps t join tool_calls c on c.step_id=t.id
+    where t.run_id=? and c.tool_name='web_search' and c.status='done'
+      and t.ord>(select max(ord) from steps where run_id=t.run_id and kind='model')`,
+    )
+    .pluck()
+    .get(runId);
+  return Math.max(0, MAX_CALLS_PER_STEP - Number(n));
+}
+
 export async function runStep(
   deps: StepDeps,
   calls: readonly ToolCallRequest[],
   signal: AbortSignal,
 ): Promise<ToolCallOutcome[]> {
   const outcomes: ToolCallOutcome[] = [];
-  const allowed = calls.slice(0, MAX_CALLS_PER_STEP);
+  if (!calls[0]) return outcomes;
+  const limit = remainingCalls(deps.db, calls[0].runId);
+  const allowed = calls.slice(0, limit);
   let i = 0;
   while (i < allowed.length) {
     const call = allowed[i];
@@ -113,8 +130,8 @@ export async function runStep(
     }
     await runGroup(deps, group, outcomes, signal);
   }
-  calls.slice(MAX_CALLS_PER_STEP).forEach((call, k) => {
-    outcomes[MAX_CALLS_PER_STEP + k] = tooMany(deps, call, k < MAX_RECORDED_OVERFLOW);
+  calls.slice(limit).forEach((call, k) => {
+    outcomes[limit + k] = tooMany(deps, call, k < MAX_RECORDED_OVERFLOW);
   });
   return outcomes;
 }
