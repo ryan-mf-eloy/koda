@@ -145,7 +145,13 @@ export interface Blobs {
   put(
     source: Readable | Uint8Array,
     owner: BlobOwner,
-    options?: { mime?: string },
+    options?: {
+      mime?: string;
+      maxBytes?: number;
+      expectedId?: string;
+      /** Synchronous owner commit after insertRef. A throw rolls back both rows. */
+      bind?: (tx: WriteTx, blobId: string, sizeBytes: number) => void;
+    },
   ): Promise<{ id: string; sizeBytes: number }>;
   /** Writes a file only (import, §4.4 `preparing`); fails when its hash is not `expectedId`. */
   putFile(source: Readable, expectedId: string): Promise<void>;

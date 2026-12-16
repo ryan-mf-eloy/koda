@@ -11,3 +11,4 @@ export { diskStateOf, DISK_THRESHOLDS } from './disk';
 export type * from './ports';
 export { BLOB_OWNER_KINDS } from './ports';
 export { storageSettings } from './settings';
+export { createKeyedMutex, type KeyedMutex } from './keyed-mutex';

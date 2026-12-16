@@ -771,7 +771,10 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
   the final path exists and the row is `ok`, delete the temp file; otherwise (no file, or a row in
   `corrupt`/`missing`) `rename` the temp file into `blobs/sha256/<h[0..2]>/<h[2..4]>/<h>` and set
   `status = 'ok'`; then insert the `blobs` row (or no-op) and the `blob_refs` row in one
-  transaction; release. Max blob size 4 GiB (module limits are lower, L14).
+  transaction. M4 allows the upload owner to bind the verified blob in that same transaction.
+  Check the caller's byte limit while streaming and any expected blob ID before the rename.
+  If binding fails, roll back the reference and owner writes together. A rowless file left after
+  the rename follows the reconciliation rule below. Max blob size 4 GiB (lower for L14 uploads).
 - Reference counting is derived, not stored: a blob is referenced while at least one `blob_refs`
   row points to it. Triggers on `blob_refs` set `blobs.zero_ref_since = now` when the last ref is
   deleted and clear it when a ref is inserted (§4.1).

@@ -92,7 +92,10 @@ export function createBlobStore(deps: {
       const tmp = tmpPath();
       let written: { hex: string; size: number };
       try {
-        written = await writeHashed(source, tmp);
+        written = await writeHashed(source, tmp, options.maxBytes);
+        if (options.expectedId !== undefined && options.expectedId !== `blb_${written.hex}`) {
+          throw new KodaError('upload.hash_mismatch');
+        }
       } catch (error) {
         rmSync(tmp, { force: true });
         throw error;
@@ -103,9 +106,10 @@ export function createBlobStore(deps: {
       const id = `blb_${hex}`;
       await mutex.run(hex, async () => {
         await place(hex, tmp, true);
-        db.write(() => {
+        db.write((tx) => {
           insertBlob.run(id, size, options.mime ?? 'application/octet-stream', clock.now());
           insertRef.run(id, owner.kind, owner.id, clock.now());
+          options.bind?.(tx, id, size);
         });
       });
       return { id, sizeBytes: size };
