@@ -237,18 +237,18 @@ transaction that records the write); PK `(checkpoint_id, path)`.
 
 ### 3.1 Queries
 
-| Name                 | Input                                                          | Output                                                                                                    | Principal              | Errors                   |
-| -------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------ |
-| `conversations.list` | `{ status?, kind?, includeHidden?, cursor?, limit≤100 }`       | page of `Conversation`                                                                                    | remote-allowed         | —                        |
-| `conversations.get`  | `{ id }`                                                       | `{ conversation: Conversation, runs: RunView[] }` (`runs`: non-terminal; `[]` until runs exist, M3)       | remote-allowed         | `conversation.not_found` |
-| `messages.list`      | `{ conversationId, sessionId?, before?: ord, limit≤100 (50) }` | `{ items: Message[], nextCursor, asOf: { sessionId, seq } }`                                              | remote-allowed         | `conversation.not_found` |
-| `messages.around`    | `{ conversationId, messageId, before≤50, after≤50 }`           | same shape                                                                                                | remote-allowed         | `message.not_found`      |
-| `messages.search`    | `{ conversationId, q (1–200 chars), cursor? }`                 | page of `{ messageId, ord, author, snippet, ranges }` (FTS, L25)                                          | remote-allowed         | —                        |
-| `messages.versions`  | `{ messageId }`                                                | `Message[]` (retry variants)                                                                              | remote-allowed         | `message.not_found`      |
-| `sessions.list`      | `{ conversationId }`                                           | `SessionView[]` (reason, created, message count, `syncState`)                                             | remote-allowed         | —                        |
-| `runs.get`           | `{ id }`                                                       | `RunView` (state, hold, steps summary, unknown steps, session taint for L03's image loading)              | remote-allowed         | `run.not_found`          |
-| `runs.listActive`    | `{ agentId?, cursor? }`                                        | page of `RunView`                                                                                         | remote-allowed         | —                        |
-| `runs.liveFacts`     | `{ agentId }`                                                  | `RunLiveFacts[]` (state, open step kind, streaming flag, title of open request) — the input of L10's mood | system, remote-allowed | —                        |
+| Name                 | Input                                                          | Output                                                                                                     | Principal              | Errors                   |
+| -------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------ |
+| `conversations.list` | `{ status?, kind?, includeHidden?, cursor?, limit≤100 }`       | page of `Conversation`                                                                                     | remote-allowed         | —                        |
+| `conversations.get`  | `{ id }`                                                       | `{ conversation: Conversation, runs: RunView[] }` (`runs`: non-terminal; `[]` until runs exist, M3)        | remote-allowed         | `conversation.not_found` |
+| `messages.list`      | `{ conversationId, sessionId?, before?: ord, limit≤100 (50) }` | `{ items: Message[], nextCursor, asOf: { sessionId, seq } }`                                               | remote-allowed         | `conversation.not_found` |
+| `messages.around`    | `{ conversationId, messageId, before≤50, after≤50 }`           | same shape                                                                                                 | remote-allowed         | `message.not_found`      |
+| `messages.search`    | `{ conversationId, q (1–200 chars), cursor? }`                 | page of `{ messageId, ord, author, snippet, ranges }` (FTS, L25)                                           | remote-allowed         | —                        |
+| `messages.versions`  | `{ messageId }`                                                | `Message[]` (retry variants)                                                                               | remote-allowed         | `message.not_found`      |
+| `sessions.list`      | `{ conversationId }`                                           | `SessionView[]` (reason, created, message count, `syncState`, `parentSessionId?`, `predecessorSessionId?`) | remote-allowed         | —                        |
+| `runs.get`           | `{ id }`                                                       | `RunView` (state, hold, steps summary, unknown steps, session taint for L03's image loading)               | remote-allowed         | `run.not_found`          |
+| `runs.listActive`    | `{ agentId?, cursor? }`                                        | page of `RunView`                                                                                          | remote-allowed         | —                        |
+| `runs.liveFacts`     | `{ agentId }`                                                  | `RunLiveFacts[]` (state, open step kind, streaming flag, title of open request) — the input of L10's mood  | system, remote-allowed | —                        |
 
 `messages.list` without `sessionId` returns the active session (with inherited and predecessor
 messages as today); with `sessionId` it returns that session's messages (deep link `?session=`,
@@ -846,6 +846,10 @@ run can move, so an idle Core does no write every 5 s.
   title + " (fork)" (`title_source = 'derived'`). Deleting or purging the source afterwards changes
   nothing in the fork. M3 copies the whole range in the fork's creating transaction (`copy_state`
   goes straight to `done`); the batched copy arrives with the first fork large enough to need it.
+- **Previous sessions**: `sessions.list` returns the same-conversation history parent and the
+  previously active session as separate optional ids. Omit an absent relation. Follow the parent
+  to avoid duplicating inherited messages. The predecessor preserves access to intermediate
+  branches skipped by a later rewind and to sessions closed by a clear.
 - **Restore confirmation**: `rewind.conflict` includes the path count, a bounded path preview and
   a SHA-256 digest of the checkpoint and complete, sorted conflicts with their current contents.
   The UI confirms a restore with `force: true` and `expectedConflictDigest`. A changed set or new
