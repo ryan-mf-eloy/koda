@@ -329,6 +329,24 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
     expect(s.script.seen[0]?.idempotencyKey).toMatch(new RegExp(`^${sent.runId}:stp_`));
   });
 
+  it('L07 §5.10: only the triggering person can request a single remember before the first model step', async () => {
+    const s = setup([{ text: ['done'] }, { text: ['ignored'] }]);
+    const content = 'Report the sunset time.\nUse local time.';
+    const first = s.h.send(s.conversationId, ' /remember  ' + content);
+    await s.driver.start(first.runId);
+    const second = s.h.send(s.conversationId, '/remember internal', 'system');
+    await s.driver.start(second.runId);
+    expect(s.gate.calls).toMatchObject([
+      {
+        toolName: 'remember',
+        agentId: s.agentId,
+        runId: first.runId,
+        args: { content, kind: 'fact', scope: 'agent', pin: false },
+      },
+    ]);
+    expect(s.script.count()).toBe(2);
+  });
+
   it('runs the tool calls of a step through the pipeline, then the next step', async () => {
     const s = setup([{ calls: [{ name: 'read_file', args: { path: 'a' } }] }, { text: ['done'] }]);
     const sent = s.h.send(s.conversationId, 'read a');

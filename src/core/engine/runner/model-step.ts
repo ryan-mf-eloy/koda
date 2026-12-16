@@ -31,7 +31,7 @@ export interface RunFacts {
 }
 
 export type StepOutcome =
-  | { kind: 'calls'; calls: ToolCallRequest[] }
+  | { kind: 'calls'; calls: ToolCallRequest[]; initial?: true }
   | { kind: 'final' }
   /** The stream was cut: a steer (the run goes on) or an abort (stop, kill, quit). */
   | { kind: 'cut' }

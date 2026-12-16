@@ -10,7 +10,7 @@ import type { EngineCtx } from '../runs/context';
 import type { RunAgent, RunTransitions } from '../runs/ports';
 import { hasUnknownStep } from '../runs/rows';
 import { ensureActive } from '../sessions/sessions';
-import { directive } from './directive';
+import { directive, resolveDirective } from './directive';
 import { capForPrincipal, enqueueRun, headRun } from './enqueue';
 
 /**
@@ -117,6 +117,8 @@ function reopenAndContinue(ctx: EngineCtx, tx: WriteTx, conv: ConversationLite, 
 }
 
 function trySteer(
+  ctx: EngineCtx,
+  agents: RunAgent[],
   tx: WriteTx,
   transitions: RunTransitions,
   sessionId: string,
@@ -130,7 +132,9 @@ function trySteer(
     ['running', 'waiting_approval', 'waiting_input'].includes(head.status);
 
   if (!steering || !head) return { disposition: 'queued' };
-  if (directive(input.text, principal)) return { disposition: 'queued_no_steer' };
+  const command = directive(input.text, principal);
+  if (command && agents.some((a) => resolveDirective(ctx, command, a.id)))
+    return { disposition: 'queued_no_steer' };
   // Row 16b: a device steer joins only a head at or below `auto-edit` (L09 §5.1).
   const mayJoin =
     !principal.startsWith('device:') ||
@@ -154,7 +158,7 @@ export function send(
   input: SendInput,
   principal: Principal,
 ): SendResult {
-  const result = ctx.db.write((tx) => sendIn(ctx, transitions, tx, input, principal));
+  const result = ctx.db.write((tx) => sendIn(ctx, transitions, tx, input, principal, 'send'));
   return afterSend(ctx, pass, result);
 }
 
@@ -178,6 +182,7 @@ export function sendIn(
   tx: WriteTx,
   input: SendInput,
   principal: Principal,
+  inputOrigin: 'send' | 'rewind',
 ): SendResult {
   const conv = tx.conn
     .prepare(
@@ -201,7 +206,7 @@ export function sendIn(
   const session = ensureActive(ctx, tx, conv.id, principal);
   reopenAndContinue(ctx, tx, conv, session.id);
   const messageId = ctx.ids.next('msg');
-  const delivery = trySteer(tx, transitions, session.id, input, principal);
+  const delivery = trySteer(ctx, agents, tx, transitions, session.id, input, principal);
   const { disposition } = delivery;
   let runId = delivery.runId;
   appendMessage(
@@ -235,6 +240,7 @@ export function sendIn(
         principal,
         trigger: conv.kind === 'channel' ? 'channel' : 'user',
         inputMessageId: messageId,
+        inputOrigin,
       });
       runId ??= id;
     }

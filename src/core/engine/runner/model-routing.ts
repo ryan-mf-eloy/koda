@@ -1,3 +1,4 @@
+import { firstTool } from './directive';
 import { KodaError } from '../../kernel';
 import type { RunTransitions } from '../runs/ports';
 import { countSlots, limitFull } from '../scheduler/slots';
@@ -155,10 +156,23 @@ function afterFailure(
 
 /** Failed credentials are local to this dispatch and model. Another model may share a key. */
 export function createRoutedStep(d: Deps) {
+  let initial = true;
+  async function next(
+    run: RunFacts,
+    messageId: string,
+    control: StepControl,
+  ): Promise<StepOutcome> {
+    if (initial) {
+      initial = false;
+      const command = firstTool(d.ctx, run);
+      if (command) return { kind: 'calls', initial: true, calls: [command] };
+    }
+    return modelStep(d, run, messageId, control);
+  }
   const routing = d.ports.routing;
   const unavailable = new Set<string>();
   return async (run: RunFacts, messageId: string, control: StepControl): Promise<Next> => {
-    if (!routing) return modelStep(d, run, messageId, control);
+    if (!routing) return next(run, messageId, control);
     const model = routing.select(run, unavailable);
     if (!model) return { kind: 'failed', error: new KodaError('model.unavailable'), resetAt: null };
     if (!routing.permitted(run.runId, run.agentId, model)) {
@@ -167,7 +181,7 @@ export function createRoutedStep(d: Deps) {
     }
     const skip = cooling(d, routing, run, model);
     if (skip) return skip;
-    const outcome = await modelStep(d, run, messageId, { ...control, model });
+    const outcome = await next(run, messageId, { ...control, model });
     if (outcome.kind !== 'failed' || !TRIGGERS.has(outcome.error.code) || control.signal.aborted)
       return outcome;
     return afterFailure(d, routing, run, model, outcome, unavailable);

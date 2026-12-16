@@ -9,7 +9,7 @@ import { active, reviewable, read, requireAgent, type Context, type Row } from '
 type Queries = Pick<ContextService<'skills'>, 'list' | 'get' | 'file' | 'effective' | 'usage'>;
 type Tools = Pick<
   SkillsModule,
-  'commands' | 'discover' | 'index' | 'search' | 'load' | 'readFile' | 'readText'
+  'commands' | 'loadInvoked' | 'discover' | 'index' | 'search' | 'load' | 'readFile' | 'readText'
 >;
 const order = { agent: 0, global: 1, 'built-in': 2 };
 function required(ctx: Context, row: Row, id?: string) {
@@ -121,7 +121,7 @@ export function createQueries(ctx: Context) {
     commands(id, audience) {
       return enabled(id, audience)
         .filter((row) => userInvocable(row.extra) && view(ctx, row, id).available)
-        .map(({ id, name, description }) => ({ id, name, description }));
+        .map(({ id, name, description, version }) => ({ id, name, description, version }));
     },
     index(id, audience) {
       return enabled(id, audience)
@@ -150,6 +150,25 @@ export function createQueries(ctx: Context) {
           description: row.description,
           available: view(ctx, row, id).available,
         }));
+    },
+    loadInvoked(id, name, stepId, audience) {
+      const current = available(id, name, undefined, audience);
+      // Only the initial slash load is version-bound. Later model calls use ordinary discovery.
+      const command = ctx.db.conn
+        .prepare(
+          `select e.payload->>'$.directive.id' id,e.payload->>'$.directive.version' version
+             from steps s join session_events e on s.run_id=e.run_id and e.type='run.queued'
+            where s.id=? and s.ord=0 and e.payload->>'$.directive.kind'='skill'`,
+        )
+        .get(stepId) as { id: string; version: number } | undefined;
+      if (
+        command &&
+        (!userInvocable(current.extra) ||
+          current.id !== command.id ||
+          current.version !== command.version)
+      )
+        throw new KodaError('skill.not_available');
+      return detail(ctx, current, id);
     },
     load(id, name, version, audience) {
       return detail(ctx, available(id, name, version, audience), id);

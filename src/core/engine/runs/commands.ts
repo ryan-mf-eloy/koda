@@ -83,7 +83,15 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
     if (!head || head.id === row.id || !STEERABLE.has(head.status) || !row.input_message_id) {
       return null;
     }
-    if (inputDirective(tx, row.session_id, row.input_message_id)) return null;
+    if (
+      inputDirective(tx, row.session_id, row.input_message_id)?.kind === 'plan' ||
+      tx.conn
+        .prepare(
+          "select 1 from session_events where run_id=? and type='run.queued' and payload->'$.directive' is not null",
+        )
+        .get(row.id)
+    )
+      return null;
     const runtime = requireRun(tx, head.id).runtime;
     const mode = head.permission_mode as PermissionMode;
     if (runtime !== 'native' || capForPrincipal(mode, principal) !== mode) return null;

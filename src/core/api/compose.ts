@@ -392,6 +392,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   engineLate.set(engine);
   // M3 step 8 (S): sessions, runs, log, scheduler, session streams.
   const engineRuns = buildEngineRuns(k, {
+    skills: libraries.skills.commands,
     attachments: content.uploads.attachments,
     agents,
     engine,

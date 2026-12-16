@@ -1,6 +1,7 @@
 import { appendMessage, nextOrd } from '../messages/append';
 import { parseEventPayload, type EventName } from '@koda/contracts/events';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
+import type { Skill } from '@koda/contracts/entities/skills';
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError, type Clock, type IdGenerator, type Logger } from '../../kernel';
 import type { ChangeEntry, ChangeFeed, Db, EventStore, JsonValue, WriteTx } from '../../db';
@@ -32,6 +33,7 @@ export interface EngineRunsDeps {
   ids: IdGenerator;
   logger?: Logger;
   agents: RunAgentDirectory;
+  invocable?(agentId: string, name: string): Pick<Skill, 'id' | 'version'> | undefined;
   /** A (L09 §5.16); until composed, never engaged. */
   killSwitch: KillSwitchRead;
   /** G (L09 §4.3); until composed, copies nothing. */

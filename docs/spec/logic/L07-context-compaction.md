@@ -509,6 +509,23 @@ packaged skills and runtime commands (R397).
 | `/review`, `/task`, `/export`, `/help` | L20, L17, L06, client-side list     | none beyond the run they start                                  | all                                |
 | `/<skill>`                             | starts a run with the skill loaded  | skill body enters history as `skills`                           | native, CLI with skills sync (L12) |
 
+**Command dispatch (R394).** Only the initiating person's own message can request a command.
+A tool result, a delivered message, an imported transcript or an automated trigger grants
+nothing. Keep the visible message and its arguments intact. A recognized command needs its own
+run, including on steer or promotion. A queued command records its kind and, for a skill, the
+effective skill ID and version. Its text remains in the message so deletion also removes the
+arguments. Unrecognized names remain ordinary chat. Retrying a response, including a rewind,
+does not give stored text fresh authority to invoke a tool. The plan ceiling still applies.
+
+Before the first model call, dispatch one ordinary tool step through L08 and L09. A resume with
+an existing step cannot repeat it. For `/remember`, send the exact trimmed argument as an
+unpinned agent-scope fact to `remember`. Use a single-line title of up to 120 characters and
+reject a missing argument or more than 4,000 characters. Apply L11 checks including nonblocking
+approval for tainted or exposed writes. For `/<skill>`, recheck availability and the selected
+version at dispatch and at `load_skill` execution after any approval. A stale selection fails
+before the model sees instructions. The ordinary tool history accounts for the returned body
+under skills. No slash command bypasses script trust or grants access to a file.
+
 **M4 implementation (R279, ADR 0038).** The native command list now includes `/compact` and
 `/remember`. CLI compact support comes from the runtime capability. The step boundary receives
 the calibrated input before dispatch. A scheduled manual attempt is durable as a running row

@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { EffortLevelSchema } from '@koda/contracts/entities/common';
+import type { SkillsModule } from '../../skills';
+import { isSkillCommand } from '../../context';
 import type { Agents } from '../../agents';
 import type { WriteTx } from '../../db';
 import {
@@ -35,6 +37,7 @@ export function buildEngineRuns(
   k: Kernel,
   deps: {
     agents: Agents;
+    skills: SkillsModule['commands'];
     attachments: Attachments;
     citations: NonNullable<EngineRunsDeps['citations']>;
     onFinished(runId: string): void;
@@ -112,6 +115,10 @@ export function buildEngineRuns(
     onCancelled: deps.onCancelled,
     taint: deps.taint,
     messageFits: deps.messageFits,
+    invocable(agentId, name) {
+      if (!isSkillCommand(name)) return;
+      return deps.skills(agentId).find((skill) => skill.name === name);
+    },
     ...(deps.messageIndex ? { messageIndex: deps.messageIndex } : {}),
     limits: {
       maxConcurrentRuns: (id) =>

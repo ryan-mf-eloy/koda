@@ -32,6 +32,7 @@ export function createSkills(deps: SkillsDeps): SkillsModule {
     discover: lib.discover,
     search: lib.search,
     load: lib.load,
+    loadInvoked: lib.loadInvoked,
     readFile: lib.readFile,
     readText: lib.readText,
     ...writes,

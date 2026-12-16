@@ -7,7 +7,7 @@ import type { WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';
 import type { RunAgent } from '../runs/ports';
 import { NON_TERMINAL_SQL } from '../runs/rows';
-import { inputDirective } from './directive';
+import { inputDirective, resolveDirective } from './directive';
 import { decide } from '../runs/table';
 
 /**
@@ -34,6 +34,7 @@ export interface EnqueueInput {
   trigger:
     'user' | 'retry' | 'task' | 'automation' | 'routine' | 'channel' | 'delegate' | 'recovery';
   inputMessageId?: string;
+  inputOrigin?: 'send' | 'rewind';
   unattended?: boolean;
   retryOfRunId?: string;
   parentRunId?: string;
@@ -47,16 +48,24 @@ interface ConversationModel {
   permission_mode: string | null;
 }
 
+function commandFor(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput) {
+  const command = input.inputMessageId
+    ? inputDirective(tx, input.sessionId, input.inputMessageId)
+    : undefined;
+  // A retry inherits the plan ceiling but must never repeat a memory write.
+  if (!command || command.kind === 'plan' || input.inputOrigin !== 'send')
+    return { plan: command?.kind === 'plan', payload: {} };
+  const action = resolveDirective(ctx, command, input.agent.id);
+  return { plan: false, payload: action && action.kind !== 'plan' ? { directive: action } : {} };
+}
+
 function runMode(
-  tx: WriteTx,
+  plan: boolean,
   input: EnqueueInput,
   conv: ConversationModel | undefined,
 ): PermissionMode {
   const stored = (conv?.permission_mode ?? input.agent.permissionMode) as PermissionMode;
-  return input.inputMessageId &&
-    inputDirective(tx, input.sessionId, input.inputMessageId)?.kind === 'plan'
-    ? 'plan'
-    : capForPrincipal(MODES.includes(stored) ? stored : 'ask', input.principal);
+  return plan ? 'plan' : capForPrincipal(MODES.includes(stored) ? stored : 'ask', input.principal);
 }
 
 export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id<'run'> {
@@ -97,7 +106,8 @@ export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id
   if (!modelId || !connectionId) {
     throw new KodaError('agent.no_model', { params: { agentId: input.agent.id } });
   }
-  const mode = runMode(tx, input, conv);
+  const command = commandFor(ctx, tx, input);
+  const mode = runMode(command.plan, input, conv);
   const ord = tx.conn
     .prepare('select coalesce(max(queue_ord), -1) + 1 from runs where session_id = ?')
     .pluck()
@@ -140,6 +150,7 @@ export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id
       runId: id,
       trigger: input.trigger,
       queueOrd: ord,
+      ...command.payload,
       ...(input.inputMessageId ? { inputMessageId: input.inputMessageId } : {}),
     },
   });

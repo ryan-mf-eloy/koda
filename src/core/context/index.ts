@@ -10,6 +10,7 @@ import { calibrationStore } from './tokens/calibration';
 import { estimateCaches } from './tokens/estimates';
 import { stepEstimates, usageEstimator } from './tokens/step-estimates';
 
+export { isSkillCommand } from './slash-commands';
 export { createCompactions } from './compaction/service';
 export type { CompactionDeps } from './compaction/deps';
 export type * from './ports';

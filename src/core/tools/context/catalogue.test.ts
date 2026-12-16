@@ -59,7 +59,7 @@ function setup(decision: 'allow' | 'ask' | 'deny' = 'allow') {
         version: 2,
         status: 'pending_approval' as const,
       })),
-      load: vi.fn(() => ({
+      loadInvoked: vi.fn(() => ({
         instructions: guide.instructions,
         files: [{ name: 'outline.txt', sizeBytes: 14 }],
         tools: ['newsletter_send'],
@@ -192,7 +192,12 @@ it('L08 §5.10: the serving skill library sees the external audience and the tru
     instructions: guide.instructions,
     files: [{ name: 'outline.txt', size: 14 }],
   });
-  expect(owners.skills.load).toHaveBeenCalledWith(h.agentId, guide.name, undefined, access);
+  expect(owners.skills.loadInvoked).toHaveBeenCalledWith(
+    h.agentId,
+    guide.name,
+    expect.any(String),
+    access,
+  );
   expect(
     (await run('read_skill_file', { name: guide.name, file: 'outline.txt' })).modelResult,
   ).toContain('Monthly digest');
