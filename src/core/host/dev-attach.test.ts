@@ -115,7 +115,11 @@ describe('dev attach server', () => {
       expect(statSync(layout.devAttachToken).mode & 0o777).toBe(0o600);
     }
     const info = JSON.parse(readFileSync(layout.lockInfo, 'utf8')) as Record<string, unknown>;
-    expect(info).toMatchObject({ devAttach: true, listen: { host: '127.0.0.1', port: 0 } });
+    expect(server.port).toBeGreaterThan(0);
+    expect(info).toMatchObject({
+      devAttach: true,
+      listen: { host: '127.0.0.1', port: server.port },
+    });
     expect(JSON.stringify(info)).not.toContain(token);
     await server.close();
     expect(existsSync(layout.devAttachToken)).toBe(false);

@@ -223,9 +223,12 @@ flag off and finds neither.
   through public procedures only (`test/contract/seed.ts`): the mock starts with `?seed=empty`, the
   real Core with a fresh data dir, and both then run `onboarding.starterTeam` and
   `onboarding.createTeam` for the three preselected starters (L10 §5.10) under one fixed run key.
-  Scenarios drive the first listed agent that is not the workspace lead (L10 §5.11). A real Core
-  is ready once its `dev-attach.token` file exists (L01 §5.13); a factory that fails stops the
-  Core it spawned. The spawned Core's `HOME`/`USERPROFILE` is a temp folder beside its data dir,
+  Scenarios drive the first listed agent that is not the workspace lead (L10 §5.11). The real leg
+  and crash scenarios share one launcher. It requests `--listen 127.0.0.1:0` (L01 §5.13), waits
+  for `koda.lock.json` to identify its child by PID, start time and bound loopback port, then
+  authenticates and checks `system.ping`. Reconnect waits for token rotation. A child exit ends
+  the wait with its exit code. A failed factory stops only its own child and leaves another
+  owner's token untouched. The spawned Core's `HOME`/`USERPROFILE` is a temp folder beside its data dir,
   so agent folders (`<home>/Koda/agents`, L10 §5.5) never land under the real home; the harness
   asserts it. Where the two legs disagree, the owning L-doc decides which side is fixed; where
   it is silent, the real Core is the reference unless its behaviour is clearly a bug, and the

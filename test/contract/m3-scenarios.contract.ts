@@ -92,6 +92,45 @@ describe.skipIf(!REAL_CORE_LEG)(
       }
     };
 
+    it('L28 §5.4: each child binds its own port and publishes its actual loopback listener', async () => {
+      const { core } = await boot();
+      const peerDir = join(root, 'peer-data');
+      const peerHome = join(root, 'peer-home');
+      await mkdir(peerDir);
+      await mkdir(peerHome);
+      await writeFile(join(peerDir, '.koda-dev'), '');
+      const peer = await startCore({ dataDir: peerDir, home: peerHome }, provider);
+      cores.push(peer);
+      const ports = new Set<number>();
+      for (const [dir, running] of [
+        [dataDir, core],
+        [peerDir, peer],
+      ] as const) {
+        const info = JSON.parse(readFileSync(join(dir, 'koda.lock.json'), 'utf8')) as {
+          pid: number;
+          listen: { host: string; port: number };
+        };
+        expect(info.pid).toBe(running.child.pid);
+        expect(info.listen.host).toBe('127.0.0.1');
+        expect(info.listen.port).toBeGreaterThan(0);
+        ports.add(info.listen.port);
+        const args = running.child.spawnargs;
+        expect(args[args.indexOf('--listen') + 1]).toBe('127.0.0.1:0');
+        await running.client.system.ping({});
+      }
+      expect(ports.size).toBe(2);
+      expect((await peer.client.agents.list({})).items).toHaveLength(0);
+    });
+
+    it('L01 §4.3: a second Core reports the lock exit without disturbing the live owner', async () => {
+      const { core, home } = await boot();
+      const duplicate = startCore({ dataDir, home }, provider).then((other) => cores.push(other));
+      await expect(duplicate).rejects.toThrow(/exited.*code 3/);
+      expect(existsSync(join(dataDir, 'dev-attach.token'))).toBe(true);
+      await core.client.system.ping({});
+      expect(core.child.exitCode).toBeNull();
+    });
+
     it('S1: DM → write_file asks → allow once → reply; the ledger rows are purpose chat', async () => {
       const { client, conversationId } = await boot('ask');
       replies.push(
