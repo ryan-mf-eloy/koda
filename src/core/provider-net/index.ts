@@ -17,6 +17,7 @@ import { createProbe } from './probe';
 import { createRemote } from './remote';
 import type { ScriptedModels } from './scripted/registry';
 import { createModelMedia } from './model-media';
+export { supportsModelMedia } from './model-media';
 import { createSdkFactory, type TestModelFactory } from './sdk';
 import { endpointOf } from './targets';
 import { createTransport, type ProxyConfig } from './transport';
@@ -41,6 +42,7 @@ export interface ProviderNetDeps {
   effort: EffortMapper;
   /** Package B (late-bound in compose). */
   targets: ModelTargets;
+  pin?: OneShotDeps['pin'];
   /** Package B: hosts of stored user base URLs (the egress allow-list's user part). */
   userHosts: UserEndpointHosts;
   /** `HTTPS_PROXY` / `NO_PROXY` as the Core's environment gives them. */
@@ -84,6 +86,7 @@ export function createProviderNet(deps: ProviderNetDeps): ProviderNet {
   const oneShotDeps: OneShotDeps = {
     languageModel,
     targets: deps.targets,
+    pin: deps.pin,
     effort: deps.effort,
     usage: deps.usage,
     logger: deps.logger,

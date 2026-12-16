@@ -27,6 +27,7 @@ export interface OneShotDeps {
   languageModel(target: ModelTarget): LanguageModel;
   /** Package B, composed after provider-net: compose passes a late-bound port. */
   targets: ModelTargets;
+  pin?: ((agentId: string, modelId: string) => string | null) | undefined;
   effort: EffortMapper;
   usage: UsageRecorder;
   logger?: Pick<Logger, 'error'> | undefined;
@@ -184,9 +185,18 @@ export async function runOneShot(
   return { text, usage, latencyMs };
 }
 
+export function oneShotTarget(
+  deps: OneShotDeps,
+  input: Pick<OneShotInput, 'modelId' | 'attribution'>,
+) {
+  const agentId = input.attribution?.agentId;
+  const pin = agentId ? deps.pin?.(agentId, input.modelId) : undefined;
+  return deps.targets.target(input.modelId, pin ?? undefined);
+}
+
 export function createOneShot(deps: OneShotDeps) {
   return async function oneShot(input: OneShotInput): Promise<OneShotResult> {
-    const target = await deps.targets.target(input.modelId);
+    const target = await oneShotTarget(deps, input);
     return runOneShot(deps, target, input);
   };
 }

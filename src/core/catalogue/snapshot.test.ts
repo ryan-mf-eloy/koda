@@ -56,27 +56,42 @@ describe('the committed catalogue snapshot', () => {
     }
   });
 
+  const koda = parseKodaOverrides(read('models.overrides.json'));
+  if (!koda) throw new Error('invalid overrides file');
+  const merged = (key: string) => {
+    const entry = parsed.entries.get(key);
+    if (!entry) throw new Error(`no ${key}`);
+    const outcome = mergeProfile({
+      brand: brandOfProvider(entry.provider),
+      slug: entry.slug,
+      local: false,
+      bundled: entry,
+      koda: [
+        koda.providers[entry.provider],
+        entry.fields.family === undefined ? undefined : koda.families[entry.fields.family],
+        koda.models[key],
+      ],
+      outputPriceMicro: entry.price?.base.output ?? null,
+    });
+    if (!outcome.ok) throw new Error(`${key}: ${outcome.detail}`);
+    return { entry, profile: outcome.profile };
+  };
+
+  it.each([
+    ['openai/text-embedding-3-small', 1536],
+    ['openai/text-embedding-3-large', 3072],
+    ['openai/text-embedding-ada-002', 1536],
+    ['google/gemini-embedding-001', 3072],
+    ['google/gemini-embedding-2', 3072],
+    ['mistral/mistral-embed', 1024],
+  ] as const)('L11 AC 14: %s has a verified native vector width', (key, dimensions) => {
+    expect(merged(key).profile).toMatchObject({
+      kind: 'embedding',
+      embedding: { dimensions, recallFloor: 0.35, vectorOnlyFloor: 0.5 },
+    });
+  });
+
   it('L21 §5.3 / AGENTS rule 12: a model offers a 1h cache only with a 1h write price, and explicit caching only where the overrides say so', () => {
-    const koda = parseKodaOverrides(read('models.overrides.json'));
-    if (!koda) throw new Error('invalid overrides file');
-    const merged = (key: string) => {
-      const entry = parsed.entries.get(key);
-      if (!entry) throw new Error(`no ${key}`);
-      const outcome = mergeProfile({
-        brand: brandOfProvider(entry.provider),
-        slug: entry.slug,
-        local: false,
-        bundled: entry,
-        koda: [
-          koda.providers[entry.provider],
-          entry.fields.family === undefined ? undefined : koda.families[entry.fields.family],
-          koda.models[key],
-        ],
-        outputPriceMicro: entry.price?.base.output ?? null,
-      });
-      if (!outcome.ok) throw new Error(`${key}: ${outcome.detail}`);
-      return { entry, profile: outcome.profile };
-    };
     for (const key of parsed.entries.keys()) {
       const { entry, profile } = merged(key);
       // A 1h write would be priced at the 5m rate and labelled `computed` (L21 §5.3 step 3).

@@ -16,12 +16,12 @@ corresponding live vendor behaviour open where stated. Each unavailable check na
 | --------- | -------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | m3-verify | L03:1349 | [Anchor handoff](../plan/m3-integration-owed.md)                | Not verifiable here. The same-machine branch needs the macOS Keychain addon scheduled for M11.                            |
 | m3-verify | L08:1278 | [Platform tests](../../src/core/processes/platforms.test.ts)    | Not verifiable here. The Windows fallback can stop a running tree, but Job Objects require a native addon. See M3 item 7. |
-| m2-verify | L04:509  | [Catalogue snapshot](../../src/core/catalogue/snapshot.test.ts) | Verified against the models.dev snapshot in M2 item 1.                                                                    |
-| m2-verify | L04:587  | [Provider listing](../../src/core/provider-net/listing.test.ts) | Verified against the fake server. A live probe needs vendor accounts.                                                     |
-| m2-verify | L04:604  | [Provider options](../../src/core/provider-net/sdk.test.ts)     | Verified in pinned SDK payloads. A live request needs vendor accounts.                                                    |
-| m2-verify | L04:661  | [Local endpoints](../../src/core/provider-net/local.test.ts)    | Verified offline. Whether a live Ollama honours the think option needs a running model.                                   |
-| m2-verify | L04:881  | [Error mapping](../../src/core/provider-net/error-map.test.ts)  | Verified against fixtures. Live headers and error responses need vendor accounts.                                         |
-| m2-verify | L04:931  | [OpenRouter probe](../../src/core/provider-net/local.test.ts)   | Verified package cost parsing in M2 item 6. A live limits probe needs an OpenRouter account.                              |
+| m2-verify | L04:520  | [Catalogue snapshot](../../src/core/catalogue/snapshot.test.ts) | Verified against the models.dev snapshot in M2 item 1.                                                                    |
+| m2-verify | L04:598  | [Provider listing](../../src/core/provider-net/listing.test.ts) | Verified against the fake server. A live probe needs vendor accounts.                                                     |
+| m2-verify | L04:615  | [Provider options](../../src/core/provider-net/sdk.test.ts)     | Verified in pinned SDK payloads. A live request needs vendor accounts.                                                    |
+| m2-verify | L04:672  | [Local endpoints](../../src/core/provider-net/local.test.ts)    | Verified offline. Whether a live Ollama honours the think option needs a running model.                                   |
+| m2-verify | L04:892  | [Error mapping](../../src/core/provider-net/error-map.test.ts)  | Verified against fixtures. Live headers and error responses need vendor accounts.                                         |
+| m2-verify | L04:942  | [OpenRouter probe](../../src/core/provider-net/local.test.ts)   | Verified package cost parsing in M2 item 6. A live limits probe needs an OpenRouter account.                              |
 | m2-verify | L21:263  | [TTL split](../../src/core/provider-net/one-shot.test.ts)       | Verified against the pinned Anthropic package in M2 item 8.                                                               |
 
 ## M4
@@ -44,6 +44,25 @@ The [converted multilingual E5 files](https://huggingface.co/Xenova/multilingual
 supply published large-file digests. The two
 [OCR files](https://github.com/tesseract-ocr/tessdata_fast/tree/87416418657359cb625c412a48b6e1d6d41c29bd)
 were hashed directly and checked against their Git blob IDs. No user profile was opened.
+
+### Embedding dimensions
+
+Checked the supplier documentation on 2026-12-16. The packaged catalogue snapshot contains
+six embedding profiles. The output-token field is not a reliable vector width.
+
+- [OpenAI embedding guide](https://developers.openai.com/api/docs/guides/embeddings)
+  gives 1,536 dimensions for text-embedding-3-small and 3,072 for text-embedding-3-large.
+  The [Ada release note](https://openai.com/index/new-and-improved-embedding-model/)
+  gives 1,536 for text-embedding-ada-002.
+- The [Gemini embedding guide](https://ai.google.dev/gemini-api/docs/embeddings) specifies
+  3,072 dimensions by default for gemini-embedding-001 and gemini-embedding-2.
+- The [Mistral model table](https://docs.mistral.ai/studio/search/search-toolkit/concepts/embedding-model)
+  lists mistral-embed at 1,024 dimensions with cosine distance.
+
+The catalogue snapshot test checks each merged profile. The provider transport tests use a
+local HTTP server and check batch splitting, prefixes, dimensions, cardinality and usage.
+The two recall thresholds are initial search policy. Quality calibration and authenticated
+cloud requests have not been verified.
 
 ### Local inference
 

@@ -57,6 +57,7 @@ export function buildProviderNet(
     usage: UsageLedger;
     catalogue: CatalogueModule;
     providers: Late<Providers>;
+    pin: (agentId: string, modelId: string) => string | null;
   },
 ): ProviderNet & { scripted: ScriptedModels | undefined } {
   const network = k.ports.network ?? {};
@@ -72,7 +73,10 @@ export function buildProviderNet(
     redactor: deps.redactor,
     usage: { record: (event) => deps.usage.record(event) },
     effort: effortMapperOf(deps.catalogue),
-    targets: { target: (modelId) => deps.providers.get().targets.target(modelId) },
+    targets: {
+      target: (modelId, credentialId) => deps.providers.get().targets.target(modelId, credentialId),
+    },
+    pin: deps.pin,
     userHosts: userHostsOf(deps.providers),
     proxy: network.proxy,
     resolver: network.resolver,

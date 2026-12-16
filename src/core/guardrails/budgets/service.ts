@@ -30,7 +30,12 @@ export interface BudgetsService {
    * L06 row 29 (adv-m3 r2 N5): the spend of the run's agent-day or the workspace-month budget has
    * reached its limit in the current period (a local model's run never is: it spends nothing).
    */
-  overLimit(run: { agentId: string; rootRunId: string; modelId: string }): boolean;
+  overLimit(run: {
+    agentId?: string | undefined;
+    rootRunId?: string;
+    modelId: string;
+    projectedMicro?: number | null;
+  }): boolean;
   /** The local day (`YYYY-MM-DD`, workspace zone) of `at`: the period a day budget counts in. */
   dayOf(at: number): string;
   onUsageRecorded(event: UsageRecorded): void;
@@ -158,13 +163,15 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
     overLimit(run) {
       if (deps.cost.isLocal(run.modelId)) return false;
       const rows = [
-        ctx.store.effective('agent-day', run.agentId),
+        run.agentId ? ctx.store.effective('agent-day', run.agentId) : undefined,
         ctx.store.own('workspace-month', null),
       ];
       return rows.some((row) => {
         if (!row?.enabled) return false;
-        const totals = ctx.totals(row, { rootRunId: run.rootRunId, agentId: run.agentId });
-        return totals !== null && spentIn(row.basis, totals) >= row.limitMicroUsd;
+        const totals = ctx.totals(row, run.agentId ? { agentId: run.agentId } : {});
+        if (!totals) return false;
+        const remaining = row.limitMicroUsd - spentIn(row.basis, totals);
+        return remaining <= 0 || (run.projectedMicro ?? 0) > remaining;
       });
     },
     dayOf: (at) => localDay(at, deps.zone.zone()),
