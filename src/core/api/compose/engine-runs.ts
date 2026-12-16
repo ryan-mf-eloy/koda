@@ -9,6 +9,7 @@ import {
   localRewindFiles,
   type ConversationsModule,
   type EngineRuns,
+  type EngineRunsDeps,
   type MessageIndex,
   type ModelCheck,
   type RunAgent,
@@ -35,6 +36,7 @@ export function buildEngineRuns(
   deps: {
     agents: Agents;
     attachments: Attachments;
+    citations: NonNullable<EngineRunsDeps['citations']>;
     onFinished(runId: string): void;
     onCancelled(runId: string, tx: WriteTx): void;
     engine: ConversationsModule;
@@ -105,6 +107,7 @@ export function buildEngineRuns(
       },
     },
     killSwitch: deps.killSwitch,
+    citations: deps.citations,
     onFinished: deps.onFinished,
     onCancelled: deps.onCancelled,
     taint: deps.taint,

@@ -460,7 +460,9 @@ by best rank, at most 8. Each entry: `title`, `url` (link URL, connector web URL
 `koda://knowledge/<kno>?doc=<docId>` for files, folders and repos, which the renderer opens in the
 knowledge preview or reveals the file), `site` (host or brand name), `brand`, and `ref`. If the
 model's text contains `[kN]` markers, only cited refs are listed. The block is a record of what was
-consulted, not a claim about correctness.
+consulted, not a claim about correctness. The writer filters against all closed text blocks of
+that assistant message and appends the result in the same transaction as completion. Cancelled and
+failed messages do not receive a new sources block. Run-local references expire after commit (R403).
 
 ### 5.8 Limits
 

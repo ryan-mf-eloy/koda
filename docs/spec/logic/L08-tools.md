@@ -343,6 +343,10 @@ grants nothing.
 
 ### 5.1 Registry and naming
 
+At boot the runner registers the context tools with the same library and upload owners used for
+assembly. Output accounting and artifact registration share the agent's signed output directory.
+Only the reading step can supply its image result to a subsequent model call (R403).
+
 A tool is declared in code as:
 
 ```ts

@@ -2,14 +2,14 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { hostname } from 'node:os';
 import type { ContextModule } from '../../context';
-import type { AssemblerPorts } from '../../context';
 import { createCompactions, familyOfBrand, resolveAutoCompact } from '../../context';
 import type { CatalogueModule } from '../../catalogue';
 import type { EngineRuns } from '../../engine';
 import { createCallApprovals, createRunDriver, type RunnerPorts } from '../../engine';
 import { isKodaError } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
-import type { UploadResources } from '../../uploads';
+import type { buildContent } from './content';
+import type { buildLibraries } from './libraries';
 import { createRunRetry, createStepStream, type ProviderNet } from '../../provider-net';
 import type { Providers } from '../../providers';
 import { createNativeRuntime, createRuntimeRegistry, type RuntimeRegistry } from '../../runtimes';
@@ -23,7 +23,13 @@ import { assemblerPortsOf } from './runner-context';
 import { titlesOf } from './runner-title';
 import { createMedia, type Media } from '../../media';
 import type { LinkPreviews, ToolScope } from '../../tools';
-import { argsSealerOf, cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
+import {
+  argsSealerOf,
+  cryptoRandom,
+  registerUiTools,
+  toolScopesOf,
+  type UiCallContext,
+} from './runner-tools';
 import { shellLineClasses } from './runner-classes';
 import { egressCollector } from './runner-egress';
 import { webTools } from './runner-web';
@@ -78,8 +84,8 @@ export function buildRunner(
     net: ProviderNet;
     usage: UsageLedger;
     context: ContextModule;
-    mediaWorker: UploadResources['media'];
-    resources: NonNullable<AssemblerPorts['resources']>;
+    content: ReturnType<typeof buildContent>;
+    libraries: ReturnType<typeof buildLibraries>['resources'];
     modelPolicy: ModelPolicyModule;
     m3: M3Area;
     engineRuns: EngineRuns;
@@ -118,8 +124,10 @@ export function buildRunner(
       },
     },
   });
+  const { content, libraries } = deps;
+  const { attachments } = content.uploads;
   const assembly = assemblerPortsOf(k, {
-    resources: deps.resources,
+    resources: { ...libraries, attachments, toolImage: (input) => m3.tools.toolImage(input) },
     outputDir: m3.guardrails.outputDir,
     secrets: deps.secrets,
     storage: deps.storage,
@@ -416,7 +424,7 @@ export function buildRunner(
   const workspaces = new Map<string, ToolScope>();
   const runs = { set: () => undefined, get: () => engineRuns, isSet: () => true };
   const web = webTools(k, {
-    mediaWorker: deps.mediaWorker,
+    mediaWorker: content.resources.media,
     taint: policy.taint,
     secrets: {
       agentForms: agentFormRunsOf(k, deps.secrets.agentForms, {
@@ -430,6 +438,26 @@ export function buildRunner(
     sandbox: m3.procs.sandbox.status(),
     workspaces,
   });
+  const ui: UiCallContext = {
+    messageOf: (runId) => driver.messageOf(runId),
+    openMessage: (runId, agentId) => driver.openMessage(runId, agentId),
+    appendBlock: (messageId, block) => engineRuns.writer.appendBlock(messageId, block),
+    updateBlock: (messageId, index, block) =>
+      engineRuns.writer.updateBlock(messageId, index, block, 'system'),
+  };
+  m3.tools.registerContext({
+    ...libraries,
+    attachments,
+    artifacts: content.artifacts,
+    accounting: deps.storage.accounting,
+    outputDir: content.agents.output,
+    taint: policy.taint,
+    messageOf: ui.messageOf,
+    appendBlock: ui.appendBlock,
+    media: content.resources.media,
+    blobs: deps.storage.blobs,
+    readBlob: content.readBlob,
+  });
   registerUiTools(k, {
     m3,
     tools: m3.tools,
@@ -441,13 +469,7 @@ export function buildRunner(
     },
     extra: (adapt) => web.specs(adapt),
     engineRuns: runs,
-    ui: {
-      messageOf: (runId) => driver.messageOf(runId),
-      openMessage: (runId, agentId) => driver.openMessage(runId, agentId),
-      appendBlock: (messageId, block) => engineRuns.writer.appendBlock(messageId, block),
-      updateBlock: (messageId, index, block) =>
-        engineRuns.writer.updateBlock(messageId, index, block, 'system'),
-    },
+    ui,
   });
   // A's late hooks (`buildM3`): the call side, in-flight work and egress approvals.
   m3.runner.calls.set(callApprovals.calls);
@@ -455,12 +477,7 @@ export function buildRunner(
   // P's blocked connections: asked about after the step's calls (L09 §5.11, `askEgress`).
   m3.runner.egress.set({ raise: (input) => egressAsks.add(input.runId, input) });
   // L09 §5.8.2 step 2: approvals project their decision block onto the run's open message.
-  m3.runner.blocks.attach({
-    messageOf: (runId) => driver.messageOf(runId),
-    appendBlock: (messageId, block) => engineRuns.writer.appendBlock(messageId, block),
-    updateBlock: (messageId, index, block) =>
-      engineRuns.writer.updateBlock(messageId, index, block, 'system'),
-  });
+  m3.runner.blocks.attach(ui);
   engineRuns.attachDriver(driver);
   // L03 §3, §5.10: click-to-load remote images over the same guarded fetch (`image-proxy`).
   const media = createMedia({

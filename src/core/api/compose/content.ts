@@ -212,6 +212,7 @@ export function buildContent(k: Kernel, deps: Deps) {
     host,
     files,
     agents,
+    readBlob: reader,
     resources,
     untrusted,
     async recover() {

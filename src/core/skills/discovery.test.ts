@@ -44,6 +44,40 @@ it('L12 AC 3, 4: orders available own skills first, omits off or disconnected in
   ]);
 });
 
+it('L12 §5.3: a user-invocable opt-out hides a slash command but keeps progressive disclosure', async () => {
+  for (const [name, flag] of [
+    ['automatic', 'false'],
+    ['manual', 'true'],
+  ] as const) {
+    t.db.write((tx) =>
+      create(
+        lib.ctx,
+        tx,
+        {
+          name,
+          title: 'Import',
+          description: 'A method from an import.',
+          instructions: 'Raw.',
+          files: [],
+          extra: {
+            header: `name: ${name}\ndescription: A method from an import.\nuser-invocable: ${flag}\n`,
+          },
+          tools: [],
+          runId: null,
+          author: 'import',
+          note: null,
+          tainted: true,
+          trusted: false,
+        },
+        { source: 'imported', principal: local.principal, target: { scope: 'global' } },
+      ),
+    );
+  }
+  expect(lib.commands(a).map((s) => s.name)).toEqual(['manual']);
+  expect(lib.commands(a, { external: true })).toEqual([]);
+  expect(lib.index(a).map((s) => s.name)).toEqual(['automatic', 'manual']);
+});
+
 it('restricts the index, search, loads and file reads to own skills for an external instruction', async () => {
   await lib.service.create({ form: form('public') }, local);
   await lib.service.create({ form: form('mine', a) }, local);

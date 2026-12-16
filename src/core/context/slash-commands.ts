@@ -22,6 +22,11 @@ const COMMANDS: readonly CommandRow[] = [
   { id: 'help', runtimes: 'all' },
 ];
 
+const reserved = new Set([...COMMANDS.map((c) => c.id), 'review', 'task']);
+export function isSkillCommand(name: string) {
+  return !reserved.has(name);
+}
+
 export function slashCommandsFor(runtime: RuntimeKind, compact = false): SlashCommandEntity[] {
   return COMMANDS.filter(
     (c) => c.runtimes === 'all' || c.runtimes.includes(runtime) || (compact && c.id === 'compact'),
@@ -38,7 +43,17 @@ export function createSlashCommands(deps: {
     slashCommands({ conversationId }) {
       const conversation = deps.conversations.get(conversationId);
       if (!conversation) throw new KodaError('conversation.not_found', { detail: conversationId });
-      return slashCommandsFor(conversation.runtime, deps.supportsCompact?.(conversation.runtime));
+      const builtins = slashCommandsFor(
+        conversation.runtime,
+        deps.supportsCompact?.(conversation.runtime),
+      );
+      if (conversation.runtime !== 'native') return builtins;
+      for (const { id, name, description } of conversation.skills ?? []) {
+        if (!isSkillCommand(name)) continue;
+        const preview = description.slice(0, 200).replace(/[\uD800-\uDBFF]$/, '');
+        builtins.push(SlashCommandSchema.parse({ id, name: '/' + name, description: preview }));
+      }
+      return builtins;
     },
   };
 }

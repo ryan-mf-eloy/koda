@@ -140,6 +140,7 @@ export interface SkillsModule {
   inputs: typeof skillInputs;
   service: ContextService<'skills'>;
   agents: SkillAgents;
+  commands(agentId: string, audience?: SkillAudience): Pick<Skill, 'id' | 'name' | 'description'>[];
   index(agentId: string, audience?: SkillAudience): Skill[];
   discover(
     agentId: string,

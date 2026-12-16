@@ -257,7 +257,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const catalogue = buildCatalogue(k, { settings, net: netLate, providers: providersLate });
   // M3 step 7 (X) is built here, before usage: the ledger counts a call without usage with X's
   // estimator; `chat.slashCommands` reads the engine late.
-  const context = buildContext(k, { engine: engineLate });
+  const context = buildContext(k, {
+    engine: engineLate,
+    skills: (id) => librariesLate.get().skills.commands(id),
+  });
   // 3. usage: catalogue price rules by model id through providers' directory; `isLocal`.
   const usage = buildUsage(k, {
     catalogue,
@@ -395,6 +398,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     settings,
     modelCheck: modelPolicy.modelCheck,
     killSwitch: m3.safety.killSwitch,
+    citations: libraries.knowledge.citations,
     onFinished: libraries.finishRun,
     onCancelled(runId, tx) {
       m3.safety.approvals.cancel({ runId }, 'run_stopped', tx);
@@ -413,8 +417,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   m3.toolInputs.sessionLog.set(sessionLogSink(engineRunsLate));
   // --- M3 step 9 (N): the native runtime and the run driver over S, X, T, U, G and A. ---
   const runner = buildRunner(k, {
-    mediaWorker: content.resources.media,
-    resources: { ...libraries.resources, attachments: content.uploads.attachments },
+    content,
+    libraries: libraries.resources,
     secrets,
     storage,
     catalogue,

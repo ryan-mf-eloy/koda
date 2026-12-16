@@ -10,6 +10,7 @@ import type { EngineCtx } from '../runs/context';
 import type { RunAgent, RunTransitions } from '../runs/ports';
 import { hasUnknownStep } from '../runs/rows';
 import { ensureActive } from '../sessions/sessions';
+import { directive } from './directive';
 import { capForPrincipal, enqueueRun, headRun } from './enqueue';
 
 /**
@@ -114,6 +115,37 @@ function reopenAndContinue(ctx: EngineCtx, tx: WriteTx, conv: ConversationLite, 
   }
 }
 
+function trySteer(
+  tx: WriteTx,
+  transitions: RunTransitions,
+  sessionId: string,
+  input: SendInput,
+  principal: Principal,
+): { disposition: SendDisposition; runId?: Id<'run'> } {
+  const head = headRun(tx, sessionId);
+  const steering =
+    input.delivery === 'steer' &&
+    head !== undefined &&
+    ['running', 'waiting_approval', 'waiting_input'].includes(head.status);
+
+  if (!steering || !head) return { disposition: 'queued' };
+  if (directive(input.text, principal)) return { disposition: 'queued_no_steer' };
+  // Row 16b: a device steer joins only a head at or below `auto-edit` (L09 §5.1).
+  const mayJoin =
+    !principal.startsWith('device:') ||
+    capForPrincipal(head.permission_mode as PermissionMode, principal) === head.permission_mode;
+  const moved = transitions.apply(
+    head.id,
+    'steer',
+    principal,
+    { steerMayJoin: mayJoin, unknownPending: hasUnknownStep(tx, head.id) },
+    tx,
+  );
+  return moved.row === '16b'
+    ? { disposition: 'queued_no_steer' }
+    : { runId: head.id, disposition: 'steered' };
+}
+
 export function send(
   ctx: EngineCtx,
   transitions: RunTransitions,
@@ -168,32 +200,9 @@ export function sendIn(
   const session = ensureActive(ctx, tx, conv.id, principal);
   reopenAndContinue(ctx, tx, conv, session.id);
   const messageId = ctx.ids.next('msg');
-  const head = headRun(tx, session.id);
-  const steering =
-    input.delivery === 'steer' &&
-    head !== undefined &&
-    ['running', 'waiting_approval', 'waiting_input'].includes(head.status);
-  let runId: Id<'run'> | undefined;
-  let disposition: SendDisposition = 'queued';
-  if (steering && head) {
-    // Row 16b: a device steer joins only a head at or below `auto-edit` (L09 §5.1).
-    const mayJoin =
-      !principal.startsWith('device:') ||
-      capForPrincipal(head.permission_mode as PermissionMode, principal) === head.permission_mode;
-    const moved = transitions.apply(
-      head.id,
-      'steer',
-      principal,
-      { steerMayJoin: mayJoin, unknownPending: hasUnknownStep(tx, head.id) },
-      tx,
-    );
-    if (moved.row !== '16b') {
-      runId = head.id;
-      disposition = 'steered';
-    } else {
-      disposition = 'queued_no_steer';
-    }
-  }
+  const delivery = trySteer(tx, transitions, session.id, input, principal);
+  const { disposition } = delivery;
+  let runId = delivery.runId;
   appendMessage(
     ctx.log,
     tx,

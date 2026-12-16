@@ -1,5 +1,6 @@
 import { appendMessage, nextOrd } from '../messages/append';
 import { parseEventPayload, type EventName } from '@koda/contracts/events';
+import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError, type Clock, type IdGenerator, type Logger } from '../../kernel';
 import type { ChangeEntry, ChangeFeed, Db, EventStore, JsonValue, WriteTx } from '../../db';
@@ -38,8 +39,12 @@ export interface EngineRunsDeps {
   limits: ConnectionLimits;
   settings: RunSettings;
   holds?: HoldProbe;
-  /** L09 §4.1 requires cancellation of pending requests to commit with the run. */
+  citations?: (
+    runId: string,
+    answer: string,
+  ) => Extract<MessageBlockEntity, { type: 'sources' }> | null;
   onFinished?: (runId: string) => void;
+  /** L09 §4.1 requires cancellation of pending requests to commit with the run. */
   onCancelled?: (runId: string, tx: WriteTx) => void;
   bus: EngineEvents;
   models?: ModelCheck;

@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
+import { SkillIdSchema } from './skills';
 import { BlobIdSchema } from './storage';
 import { MessageBlockSchema } from './message-blocks';
 import { ConversationNoticeSchema, MessageAuthorSchema, SessionCursorSchema } from './message';
@@ -110,6 +111,12 @@ export const SESSION_EVENT_PAYLOADS = {
     runId: RunIdSchema,
     trigger: RunTriggerSchema,
     inputMessageId: MessageIdSchema.optional(),
+    directive: z
+      .discriminatedUnion('kind', [
+        z.object({ kind: z.literal('remember') }),
+        z.object({ kind: z.literal('skill'), id: SkillIdSchema, version: z.int().positive() }),
+      ])
+      .optional(),
     queueOrd: Count,
   }),
   'run.state_changed': z.object({

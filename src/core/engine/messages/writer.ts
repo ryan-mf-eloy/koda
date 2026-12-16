@@ -57,6 +57,19 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter &
     const state = open.get(messageId);
     if (!state) return;
     closeText(tx, state);
+    if (status === 'complete' && state.live.runId && ctx.citations) {
+      const answer = tx.conn
+        .prepare(
+          `SELECT json_extract(b.value, '$.markdown')
+         FROM messages m, json_each(m.blocks) b
+         WHERE m.id = ? AND json_extract(b.value, '$.type') = 'text' ORDER BY b.key`,
+        )
+        .pluck()
+        .all(messageId)
+        .join('\n');
+      const sources = ctx.citations(state.live.runId, answer);
+      if (sources) appendIn(tx, messageId, sources);
+    }
     ctx.log.deleteSnapshots(tx, messageId);
     ctx.log.append(tx, state.live.sessionId, {
       type: 'message.completed',

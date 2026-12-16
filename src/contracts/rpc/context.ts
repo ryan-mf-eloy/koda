@@ -12,7 +12,7 @@ import { entityTopic } from '../topics';
  */
 export const slashCommands = oc
   .input(z.strictObject({ conversationId: ConversationIdSchema }))
-  .output(z.array(SlashCommandSchema).max(100));
+  .output(z.array(SlashCommandSchema).max(1_000));
 
 export const contextContract = { chat: { slashCommands } };
 

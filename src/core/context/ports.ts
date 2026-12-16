@@ -320,6 +320,7 @@ export interface Envelope {
 
 /** The conversation as `chat.slashCommands` reads it (engine `Conversations.get`). */
 export interface SlashConversation {
+  skills?: readonly { id: string; name: string; description: string }[];
   id: string;
   runtime: RuntimeKind;
 }

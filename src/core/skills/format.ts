@@ -45,6 +45,13 @@ function titleFromName(name: string) {
   return name.charAt(0).toUpperCase() + name.slice(1).replaceAll('-', ' ');
 }
 
+/** Koda-authored skills default to user-invocable. Preserve an import's opt-out. */
+export function userInvocable(extra: SkillContent['extra']): boolean {
+  if (!extra.header) return true;
+  const value = parseHeader(extra.header).get('user-invocable');
+  return value === undefined || value === true || value === 'true';
+}
+
 function readHeader(header: string) {
   const document = parseHeader(header);
   const value = data.parse(document.toJS({ maxAliasCount: 0 }));

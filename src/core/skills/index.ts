@@ -27,6 +27,7 @@ export function createSkills(deps: SkillsDeps): SkillsModule {
   return {
     agents: lib.agents,
     service: { ...lib.service, ...archives.service, resolveExternalEdit: cli.resolveExternalEdit },
+    commands: lib.commands,
     index: lib.index,
     discover: lib.discover,
     search: lib.search,
