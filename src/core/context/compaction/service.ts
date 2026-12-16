@@ -12,7 +12,7 @@ import { effective, projection } from './project';
 import { list, summary, snapshot, empty } from './read';
 import { prunable, splitTail, turns } from './layout';
 import { execute } from './execute';
-import type {Request} from './plan';
+import type { Request } from './plan';
 export function createCompactions(d: CompactionDeps) {
   const jobs = new Map<string, Job>();
   const tasks = new Set<Promise<void>>();
