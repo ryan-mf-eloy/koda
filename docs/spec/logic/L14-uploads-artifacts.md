@@ -451,7 +451,9 @@ durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call â
   append stale audio. Audio ownership and the conversation feed change commit alongside the new
   block. With no speech model connected, "Read aloud" stays in the menu, disabled,
   with the same connect link (`needs: 'speech-model'`).
-  Playback uses the local blob and the media element's position and duration. The transcript
+  Playback uses the local blob and the media element's position and duration. Receiving
+  the speech block does not make the media ready. Keep playback disabled until the
+  asynchronous read supplies a local object URL, including after a delayed read (R502). The transcript
   remains available as text. A missing or unreadable source disables playback and seeking.
 - Commit a speech block with its blob ownership. A transcription updates the existing audio
   block at its assigned index only after checking the original blob id.
