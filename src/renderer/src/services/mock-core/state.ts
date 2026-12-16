@@ -27,6 +27,7 @@ export class MockState {
   readonly tools: MockTools;
   readonly policy = new MockPolicy();
   readonly storageJobs = new Map<string, JobSnapshot>();
+  readonly exports = new Map<string, string>();
   readonly backups: Backup[] = [];
   readonly snoozes = new Map<string, number>();
   profile: User;

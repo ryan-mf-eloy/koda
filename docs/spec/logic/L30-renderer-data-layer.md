@@ -235,6 +235,10 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   same topics as the real Core (checked by the contract test on the implemented subset), honour
   `idempotencyKey` and `expectedRev` (`db.conflict`), and return `CommandResult`; like the Core, it
   stores no key for a `sensitive` procedure (L01 §5.10).
+- **Transcripts.** Switching to an available model writes a notice and changes the next run.
+  Session projections live with their log, so a rebuild refreshes subscribers for the selected
+  sessions. Markdown exports stay in the in-memory workspace and omit tool output, superseded
+  messages and rewound branches.
 - **Tools.** A snapshot of the native tools' public details supplies the browser catalogue.
   The contract suite compares every definition with the headless Core. Fixture tools appear in
   that catalogue only in test builds. Overrides affect the workspace and its scripted decisions.

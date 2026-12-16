@@ -42,6 +42,7 @@ import { inboxHandlers } from './handlers/inbox';
 import { liveHandlers } from './handlers/live';
 import { messageHandlers } from './handlers/messages';
 import { runHandlers } from './handlers/runs';
+import { transcriptHandlers } from './handlers/transcript';
 import { sessionHandlers } from './handlers/sessions';
 import { statusHandlers } from './handlers/status';
 import { catalogueHandlers } from './handlers/catalogue';
@@ -141,6 +142,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...providerTestHandlers,
     ...providerModelHandlers,
     ...sessionHandlers,
+    ...transcriptHandlers,
     ...messageHandlers,
     ...branchHandlers,
     ...runHandlers,

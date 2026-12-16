@@ -61,6 +61,7 @@ export class MockRuns {
     const queued = log.runs.filter((run) => run.state === 'queued').length;
     if (queued >= QUEUE_MAX) fail('queue.full');
     const agent = this.deps.state.agent(reply.agentId);
+    const conversation = this.deps.state.conversation(log.conversationId);
     const id = this.deps.kernel.newId('run');
     const at = this.deps.kernel.iso();
     const run: RunView = {
@@ -79,8 +80,8 @@ export class MockRuns {
       inputMessageId: options.inputMessageId,
       queueOrd: log.runs.length + 1,
       runtime: 'native',
-      modelId: agent.modelId ?? 'unknown',
-      effort: null,
+      modelId: conversation.modelId ?? agent.modelId ?? 'unknown',
+      effort: conversation.effort,
       permissionMode: 'ask',
       retryOfRunId: options.retryOf ?? null,
       parentRunId: null,

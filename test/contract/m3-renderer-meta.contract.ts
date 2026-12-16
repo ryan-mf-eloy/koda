@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { checkTranscript } from './m3-transcript';
 import { checkTools } from './m3-tool-cases';
 import { checkPolicy } from './m3-policy';
 import type { KodaClient } from '@koda/contracts/rpc';
@@ -251,6 +252,7 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     expect('full' in (status.items[0] ?? {})).toBe(true);
     expect(status.items.some((item) => 'patch' in item)).toBe(true);
 
+    await checkTranscript(client);
     await checkTools(client);
     await checkPolicy(client);
     const called = new Set(calls.map((call) => call.path));

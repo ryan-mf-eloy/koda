@@ -73,7 +73,8 @@ function send(input: Record<string, unknown>, ctx: MockContext) {
   const members = ctx.state.agents.filter((agent) => agent.state !== 'archived');
   const reply = replyFor(current, members, text);
   if (!reply) fail('agent.no_lead', conversation.id);
-  if (ctx.state.agent(reply.agentId).modelId === null) fail('agent.no_model', reply.agentId);
+  if (current.modelId === null && ctx.state.agent(reply.agentId).modelId === null)
+    fail('agent.no_model', reply.agentId);
   if (log.runs.filter((run) => run.state === 'queued').length >= 20) fail('queue.full');
   const replyToId = typeof input.replyToId === 'string' ? input.replyToId : undefined;
   if (replyToId) ctx.sim.sessions.find(replyToId);
