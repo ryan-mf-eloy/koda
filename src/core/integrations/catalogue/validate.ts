@@ -86,7 +86,8 @@ function validRow(row: IntegrationEntry) {
 }
 
 export function validateCatalogue(input: unknown) {
-  const parsed = IntegrationCatalogueSchema.safeParse(input);
+  // Boot validates the bundle once, so compiling per-shape parsers costs more than it saves.
+  const parsed = IntegrationCatalogueSchema.safeParse(input, { jitless: true });
   if (!parsed.success || !parsed.data.entries.every(validRow))
     throw new KodaError('core.invalid_config');
   return parsed.data.entries;
