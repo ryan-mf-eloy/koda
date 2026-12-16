@@ -420,6 +420,9 @@ exception also requires a matching registration proof and the original directory
   stay, and their dropped blobs are deleted at once (§5.6 step 5). When the watcher cannot start or fails
   (for example the Linux inotify watch limit, `ENOSPC`), the folder falls back to scans every
   10 min and the Artifacts section says live updates are off.
+  The first observation retains its version number while a window is pending. Closing the
+  window replaces that copy only if the bytes changed. An unchanged final digest closes the
+  window without adding a version. Manual scans also close overdue windows after restart.
 - **Scans:** full scan at boot, every 6 h, on `artifacts.rescan`, and when the Artifacts section opens
   if the last scan is older than 10 min. Scans compare `size + mtime` first and hash only on change.
 - **Moves:** a disappearance followed within 5 s by an appearance with the same `file_key` (or same
