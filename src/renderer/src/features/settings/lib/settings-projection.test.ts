@@ -49,6 +49,18 @@ describe('settings projection (L30 §5.9 rows 21 and 32)', () => {
     });
   });
 
+  it('projects persisted backup policy and writes only the changed keys', async () => {
+    await start();
+    await runCommand('settings.set', { key: 'backup.keep', value: 13 });
+    await vi.advanceTimersByTimeAsync(250);
+    const settings = useSettingsStore.getState();
+    expect(settings.backupRetention).toBe(13);
+    settings.update('automaticBackups', { automaticBackups: false });
+    await vi.advanceTimersByTimeAsync(250);
+    expect(harness.core.state.settings.get('backup.auto')).toBe(false);
+    expect(harness.core.state.settings.get('backup.keep')).toBe(13);
+  });
+
   it('makes no settings command just by loading', async () => {
     await start();
     expect(settingsWrites()).toEqual([]);

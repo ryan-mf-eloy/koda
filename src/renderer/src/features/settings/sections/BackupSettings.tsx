@@ -1,0 +1,127 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button, Select, toast } from '@/design-system/primitives';
+import { storageJobSucceeded, useCommand, useQuery } from '@/services';
+import { formatBytes } from '@/shared/lib/format';
+import { SettingGroup } from '../components/SettingGroup';
+import { SettingRow } from '../components/SettingRow';
+import { SettingSwitch } from '../components/SettingSwitch';
+import { useSave } from '../lib/use-save';
+import { useSettingsStore } from '../lib/settings-store';
+
+const retention = Array.from({ length: 30 }, (_, i) => ({
+  value: String(i + 1),
+  label: String(i + 1),
+}));
+
+export function useStorageJob(success: string) {
+  const { t } = useTranslation('settings');
+  const [busy, setBusy] = useState(false);
+  const follow = async (jobId: string) => {
+    setBusy(true);
+    try {
+      const ok = await storageJobSucceeded(jobId).catch(() => false);
+      toast(
+        ok
+          ? { title: success, tone: 'success' }
+          : { title: t('toasts.storageFailed'), tone: 'danger' },
+      );
+      return ok;
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, follow };
+}
+
+export function BackupSettings({ onChange }: { onChange: () => Promise<void> }) {
+  const { t, i18n } = useTranslation('settings');
+  const { automaticBackups, backupRetention, loaded } = useSettingsStore();
+  const save = useSave();
+  const backups = useQuery('storage.listBackups', {});
+  const start = useCommand('storage.backup');
+  const restore = useCommand('storage.restore');
+  const remove = useCommand('storage.deleteBackup');
+  const job = useStorageJob(t('toasts.backedUp'));
+  const refresh = async () => {
+    await Promise.all([backups.refetch(), onChange()]);
+  };
+  const backUp = async () => {
+    const queued = await start.run({});
+    if (queued && (await job.follow(queued.jobId))) await refresh();
+  };
+  const rows = backups.data?.items ?? [];
+  const pending = remove.state === 'pending' || restore.state === 'pending';
+  const format = new Intl.DateTimeFormat(i18n.language, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+  return (
+    <SettingGroup id="backups">
+      <SettingRow id="automaticBackups">
+        {loaded && (
+          <SettingSwitch
+            rowId="automaticBackups"
+            checked={automaticBackups}
+            onCheckedChange={(value) =>
+              save.settings('automaticBackups', { automaticBackups: value })
+            }
+          />
+        )}
+      </SettingRow>
+      <SettingRow id="backupRetention">
+        {loaded && (
+          <Select
+            value={String(backupRetention)}
+            options={retention}
+            aria-label={t('rows.backupRetention.label')}
+            onValueChange={(value) =>
+              save.settings('backupRetention', { backupRetention: Number(value) })
+            }
+          />
+        )}
+      </SettingRow>
+      <SettingRow
+        id="backupNow"
+        below={
+          rows.length ? (
+            <ul className="flex flex-col gap-2">
+              {rows.map(({ id, createdAt, bytes }) => (
+                <li key={id} className="flex flex-wrap items-center gap-2">
+                  <span className="min-w-0 flex-1 text-xs text-fg-secondary">
+                    {format.format(new Date(createdAt))} · {formatBytes(bytes)}
+                  </span>
+                  <Button
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => void restore.run({ backupId: id, confirm: 'restore' })}
+                  >
+                    {t('actions.restore')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={pending}
+                    onClick={async () => {
+                      if (await remove.run({ id })) await refresh();
+                    }}
+                  >
+                    {t('actions.deleteBackup')}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span className="text-xs text-fg-muted">
+              {backups.status === 'ready' ? t('privacyData.noBackups') : t('privacyData.unknown')}
+            </span>
+          )
+        }
+      >
+        <Button loading={job.busy || start.state === 'pending'} onClick={() => void backUp()}>
+          {t('actions.backup')}
+        </Button>
+      </SettingRow>
+    </SettingGroup>
+  );
+}

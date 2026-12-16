@@ -376,6 +376,14 @@ space up down left right [ ] , . / \ ; ' \` - = @`. `mod` = Cmd on macOS, Ctrl e
 
 ### 5.6 Privacy and data
 
+The data folder and its size come from `app.storageStats`. Privacy lists each image
+grant with its prefix, supports revoking default and user grants, and never sends a
+remote image request to build the list. Backups use the two `backup.*` settings and
+the storage job stream. A wipe requires a localized typed confirmation followed by
+the native confirmation. The optional workspace checkbox starts unchecked (R206).
+Memory clearing and crash reporting remain visible with their availability until L11
+and L29 provide their respective commands.
+
 - Koda collects no usage data. Crash reports are uploaded only when the user turns on **Send
   crash reports** (`diagnostics.crashUpload.enabled`, off by default, R65) to the endpoint in
   `diagnostics.crashUpload.endpoint`; the row shows what is sent, an example envelope

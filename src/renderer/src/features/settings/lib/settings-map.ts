@@ -21,6 +21,8 @@ const RENAMED = {
   worktreePath: 'git.worktreePath',
   draftPrs: 'git.draftPrs',
   coAuthor: 'git.coAuthor',
+  automaticBackups: 'backup.auto',
+  backupRetention: 'backup.keep',
 } as const satisfies Partial<Record<keyof SettingsValues, string>>;
 
 const DND_KEY = 'notifications.doNotDisturb';
@@ -72,7 +74,8 @@ export function settingsFromCore(
     worktreePath: str(values[RENAMED.worktreePath]),
     draftPrs: bool(values[RENAMED.draftPrs]),
     coAuthor: bool(values[RENAMED.coAuthor]),
-    storeLocally: undefined,
+    automaticBackups: bool(values[RENAMED.automaticBackups]),
+    backupRetention: pickValue.num(values[RENAMED.backupRetention]),
   });
   return Object.fromEntries(
     Object.entries(read).filter(

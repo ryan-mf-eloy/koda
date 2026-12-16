@@ -43,10 +43,12 @@
     "branches": "Branches",
     "commits": "Commits",
     "pullRequests": "Pull requests",
-    "telemetry": "Telemetry",
+    "telemetry": "Diagnostics",
     "storage": "Storage",
     "danger": "Danger zone",
-    "updates": "Updates"
+    "updates": "Updates",
+    "imageHosts": "Remote images",
+    "backups": "Backups"
   },
   "rows": {
     "launchAtLogin": {
@@ -182,12 +184,8 @@
       "description": "Agents open drafts until you mark them ready."
     },
     "telemetry": {
-      "label": "Send anonymous usage data",
-      "description": "Off by default. Helps us fix crashes and slow spots."
-    },
-    "storeLocally": {
-      "label": "Store conversations locally",
-      "description": "Keep a copy of every conversation on this computer."
+      "label": "Crash reports",
+      "description": "Koda sends no usage data. Sending crash reports will be optional."
     },
     "exportData": {
       "label": "Export all data",
@@ -216,6 +214,26 @@
     "github": {
       "label": "Source code",
       "description": "Report issues and contribute on GitHub."
+    },
+    "dataFolder": {
+      "label": "Data folder",
+      "description": "Your conversations are stored on this computer."
+    },
+    "remoteImages": {
+      "label": "Allowed hosts",
+      "description": "Remove a host to ask before loading its images. Only the paths shown are allowed."
+    },
+    "automaticBackups": {
+      "label": "Automatic backups",
+      "description": "Save a local backup every day."
+    },
+    "backupRetention": {
+      "label": "Daily backups to keep",
+      "description": "Deleted content remains in a backup until that copy expires or is removed."
+    },
+    "backupNow": {
+      "label": "Local backups",
+      "description": "Restoring a backup replaces current data and restarts Koda."
     }
   },
   "options": {
@@ -314,7 +332,11 @@
     "deleteAll": "Delete all data",
     "checkUpdates": "Check now",
     "open": "Open",
-    "view": "View"
+    "view": "View",
+    "removeHost": "Remove {{host}}",
+    "backup": "Back up now",
+    "restore": "Restore",
+    "deleteBackup": "Delete backup"
   },
   "toasts": {
     "folderChanged": "Workspace folder changed to {{path}}",
@@ -322,7 +344,9 @@
     "exported": "Your data is ready",
     "deleted": "All local data deleted",
     "memoryCleared": "Memory cleared for all agents",
-    "reset": "Settings restored to defaults"
+    "reset": "Settings restored to defaults",
+    "backedUp": "Backup saved",
+    "storageFailed": "The storage operation did not finish."
   },
   "shortcuts": {
     "search": "Search shortcuts",
@@ -396,7 +420,7 @@
   },
   "confirm": {
     "deleteTitle": "Delete all data?",
-    "deleteDescription": "Conversations, agents, memory and settings on this computer will be deleted. This cannot be undone.",
+    "deleteDescription": "Koda will erase conversations, agents, settings, secrets, backups, browser data and caches. It will try to remove registered webhooks, grants, paired devices, remote files and the login item. This cannot be undone.",
     "memoryTitle": "Clear memory for all agents?",
     "memoryDescription": "All seven agents will forget the facts and preferences they learned. Conversations are kept."
   },
@@ -534,5 +558,19 @@
     "root": "Koda can't use the top folder of a drive.",
     "runs_active": "Wait until agents finish their work, then try again.",
     "login_item": "Your computer didn't let Koda change this. Check the login items in your system settings."
+  },
+  "privacyData": {
+    "comingSoon": "Coming soon",
+    "unknown": "Unknown",
+    "empty": "No hosts allowed",
+    "noBackups": "No backups yet",
+    "hostWide": "Entire host",
+    "defaultHost": "Default path",
+    "includingFiles": "Include workspace files",
+    "deleteFiles": "Also delete files in {{folder}} and Koda worktrees",
+    "workspace": "the workspace",
+    "typeToDelete": "Type {{word}} to confirm",
+    "word": "DELETE",
+    "remove": "Remove"
   }
 }
