@@ -14,7 +14,10 @@ export interface InferenceOptions {
 // Serialize messages to a worker. A timeout discards that instance and its entire reply channel.
 function channel(opts: InferenceOptions, reader: boolean) {
   let worker: Worker | undefined;
-  let queue = Promise.resolve();
+  type Job = () => Promise<void>;
+  const urgent: Job[] = [];
+  const normal: Job[] = [];
+  let running: Promise<void> | undefined;
   let closed = false;
   let cancel: (() => void) | undefined;
   const failed = () => new KodaError('embedding.unavailable');
@@ -27,6 +30,7 @@ function channel(opts: InferenceOptions, reader: boolean) {
     const w = new Worker(opts.workerUrl, {
       env: {},
       execArgv: [],
+      resourceLimits: { maxOldGenerationSizeMb: 512 },
       workerData: { cacheDir: opts.cacheDir, ...(reader ? { dbFile: opts.dbFile } : {}) },
     });
     w.on('error', () => {
@@ -80,20 +84,35 @@ function channel(opts: InferenceOptions, reader: boolean) {
       }
     });
   }
+  function next() {
+    const task = urgent.shift() ?? normal.shift();
+    running = task?.().finally(next);
+  }
   function schedule<T>(work: Work, output: ZodType<T>, signal: AbortSignal) {
-    const result = queue.then(() => send(work, output, signal));
-    queue = result.then(
-      () => {},
-      () => {},
-    );
-    return result;
+    if (closed || signal.aborted || urgent.length + normal.length >= 64)
+      return Promise.reject<T>(failed());
+    return new Promise<T>((resolve, reject) => {
+      const queue = work.op === 'embed' && work.mode === 'query' ? urgent : normal;
+      const abort = () => {
+        const index = queue.indexOf(task);
+        if (index >= 0) queue.splice(index, 1);
+        reject(failed());
+      };
+      const task = () => {
+        signal.removeEventListener('abort', abort);
+        return send(work, output, signal).then(resolve, reject);
+      };
+      signal.addEventListener('abort', abort, { once: true });
+      queue.push(task);
+      if (!running) next();
+    });
   }
   return {
     schedule,
     async close() {
       closed = true;
       cancel?.();
-      await queue;
+      while (running) await running;
       await stop();
     },
   };

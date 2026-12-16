@@ -34,7 +34,7 @@ export interface LocalInference {
   close(): Promise<void>;
 }
 export interface EmbeddingDeps extends EventPublisher {
-  vectorEnabled?:boolean;
+  vectorEnabled?: boolean;
   db: Db;
   clock: Clock;
   ids: IdGenerator;
