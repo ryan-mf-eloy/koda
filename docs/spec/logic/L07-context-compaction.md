@@ -123,7 +123,10 @@ an agent message grows while its run streams; `message_token_estimates` holds us
 | `conversations.update({ autoCompact })` | L06 §3.2                                 | —                                                    | remote-allowed | `context.invalid_threshold`                                                                                                                       |
 | `sessions.clear`                        | L06 §3.2                                 | —                                                    | remote-allowed | —                                                                                                                                                 |
 
-`scheduled` means a run is `running`; compaction happens at its next step boundary, or between
+`scheduled` binds to the running run or the owner of an outstanding tool, including
+while a decision is pending. An explicit stop cancels that run's scheduled work,
+releases the queue and leaves the boundary intact (R454). Otherwise compaction
+happens at its next step boundary, or between
 runs when that run ends or is parked first (§4.1). `conversations.switchModel` (L06 §3.2) runs the
 `window_change` compaction of §4.1 before it commits. While the kill switch is engaged no
 compaction makes a model call: `context.compact`, and a `conversations.switchModel` that needs a
@@ -342,7 +345,8 @@ available but not loaded. `dropped[]` lists pinned memory left out by L11's budg
 ### 5.4 Thresholds
 
 `autoCompactAt` comes from the conversation (`auto_compact`, L06) or, when `inherit`, from the agent's
-`compact_policy` (L10: `auto` or `off`).
+`compact_policy` (L10: `auto` or `off`). Dispatch and the final usage estimate both
+decode the stored two-decimal threshold before checking the policy (R466).
 
 | Setting                   | Compaction threshold         | Notes                            |
 | ------------------------- | ---------------------------- | -------------------------------- |
@@ -378,6 +382,17 @@ ends the turn with `context.window_exceeded`. Recover interrupted compactions be
 dispatch. Kill aborts active jobs and settles scheduled jobs. Normal drain waits for them.
 
 Size manual, scheduled and pre-switch jobs with the same visible attachment parts, tool images and calibrated history as assembly. Between calls reuse the last frozen prefix and turn. Check the destination projection as well as the last reported usage before skipping a smaller window (R448).
+
+Evaluate the effective L09 §5.13 budget for each summary request, including every map,
+reduction and retry. Attribute active requests to their agent, run and root. A period limit
+holds the run. A run limit uses its normal extension approval. Without a running owner the
+period budgets still apply. Report `context.budget_paused` without sending an unaffordable
+request, retrying a refusal or truncating the transcript (R453).
+
+Never serialize a native `web_search` action or receipt into a portable transcript, including
+the map and reduce stages or a retry on a different model. Preserve the assistant response
+and the original turn's taint. Only same-model chat replay may use the validated evidence
+under ADR 0040 (R452).
 
 Compaction stays: every provider has a finite window, long agent sessions exceed it, and a
 server-side transcript cannot be assumed. Layers 2–4 always run with the local estimate; layer 1

@@ -5,7 +5,12 @@ import type { ContextModule } from '../../context';
 import { createCompactions, familyOfBrand, resolveAutoCompact } from '../../context';
 import type { CatalogueModule } from '../../catalogue';
 import type { EngineRuns } from '../../engine';
-import { createCallApprovals, createRunDriver, type RunnerPorts } from '../../engine';
+import {
+  autoCompactFromColumn,
+  createCallApprovals,
+  createRunDriver,
+  type RunnerPorts,
+} from '../../engine';
 import { isKodaError } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
 import type { buildContent } from './content';
@@ -16,6 +21,7 @@ import { createNativeRuntime, createRuntimeRegistry, type RuntimeRegistry } from
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import type { UsageLedger } from '../../usage';
+import { summaryNetwork } from './runner-summary';
 import type { M3Area } from './m3';
 import type { Late } from './late';
 import { effortMapperOf } from './provider-net';
@@ -148,7 +154,7 @@ export function buildRunner(
     engine: engineRuns,
     blobs: deps.storage.blobs,
     taint: policy.taint,
-    net: deps.net,
+    net: summaryNetwork(k.db, m3.safety.budgets, deps.net),
     profiles: assembly.profiles,
     messages: assembly.messages,
     prepare: (...args) => assembler.prepare(...args),
@@ -336,7 +342,7 @@ export function buildRunner(
               agentMaxOutputTokens: row?.max_output_tokens ?? null,
             },
             autoCompact: resolveAutoCompact(
-              (row?.auto_compact ?? 'inherit') as Parameters<typeof resolveAutoCompact>[0],
+              autoCompactFromColumn(row?.auto_compact ?? 'inherit'),
               row?.compact_policy === 'off' ? 'off' : 'auto',
             ),
             reported: input.usage,

@@ -105,6 +105,11 @@ async function call(
     stop();
   }
 }
+const REQUEST_OVERHEAD = 16;
+export function summaryInputTokens(instructions: string, prompt: string) {
+  return o200kCount(instructions) + o200kCount(prompt) + REQUEST_OVERHEAD;
+}
+
 async function attempt(
   input: Input,
   model: SummaryModel,
@@ -113,7 +118,7 @@ async function attempt(
   split: boolean,
 ) {
   const instructions = system(input.focus);
-  const overhead = o200kCount(instructions) + 16;
+  const overhead = summaryInputTokens(instructions, '');
   const capacity = model.limit - model.buffer - overhead;
   const maxOutput = summaryLimit(tokens);
   const send = (value: string, limit = maxOutput) => call(input, model, value, instructions, limit);
@@ -140,7 +145,8 @@ export async function summarise(input: Input) {
     const model = retry && input.next ? input.next : input.model;
     try {
       return { text: await attempt(input, model, text, tokens, retry), modelId: model.id };
-    } catch {
+    } catch (error) {
+      if (error instanceof KodaError && error.code === 'context.budget_paused') throw error;
       if (input.signal.aborted) throw new KodaError('context.cancelled');
     }
   }

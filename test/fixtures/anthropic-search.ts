@@ -1,4 +1,9 @@
-import type { FakeReply } from '../fake-provider-http';
+import {
+  defaultRoutes,
+  startFakeProviderServer,
+  type FakeReply,
+  type FakeRoute,
+} from '../fake-provider-http';
 
 const slug = 'claude-opus-5-5';
 const site = 'https://example.org/paper';
@@ -85,3 +90,44 @@ export function anthropicSearchReply(): FakeReply {
   return reply([...input(), ...output()], 1, true);
 }
 export const searchFrames = { slug, id, site, receipt, start, end, delta, input, output, reply };
+
+export function compactionAttempts(model: string): FakeReply[] {
+  const summary =
+    '## Goal\nDone.\n## Decisions and constraints\n## Work done\n## Current state\n## Open items\n## Identifiers';
+  function response(text: string): FakeReply {
+    return {
+      status: 200,
+      json: {
+        id: 'msg_summary',
+        type: 'message',
+        role: 'assistant',
+        model,
+        content: [{ type: 'text', text }],
+        stop_reason: 'end_turn',
+        stop_sequence: null,
+        usage: { input_tokens: 50, output_tokens: 25 },
+      },
+    };
+  }
+  return [response('bad structure'), ...Array.from({ length: 5 }, () => response(summary))];
+}
+
+export function searchServer(fallback: string, supported: boolean, route?: FakeRoute) {
+  return startFakeProviderServer([
+    (r) =>
+      r.method === 'GET' && r.path.split('?')[0] === '/v1/models'
+        ? {
+            status: 200,
+            json: {
+              data: [slug, fallback].map((id) => ({
+                id,
+                capabilities: { server_tools: { web_search: { supported } } },
+              })),
+              has_more: false,
+            },
+          }
+        : undefined,
+    ...(route ? [route] : []),
+    ...defaultRoutes,
+  ]);
+}

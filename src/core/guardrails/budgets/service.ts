@@ -140,7 +140,8 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
       return { value: { ok: true }, changeSeq };
     },
     evaluate(call) {
-      const runBudget = ctx.store.effective('run', call.agentId);
+      const { rootRunId, agentId } = call;
+      const runBudget = rootRunId ? ctx.store.effective('run', agentId) : undefined;
       const periodBudgets = [
         ctx.store.effective('agent-day', call.agentId),
         ctx.store.own('workspace-month', null),
@@ -155,9 +156,8 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
       return evaluateCall(deps.cost, call, {
         runBudget,
         periodBudgets,
-        extension: ctx.extension(call.rootRunId),
-        spendOf: (row) =>
-          ctx.totals(row, { rootRunId: call.rootRunId, agentId: call.agentId }) ?? zero,
+        extension: rootRunId ? ctx.extension(rootRunId) : { extraMicroUsd: 0, extraTokens: 0 },
+        spendOf: (row) => ctx.totals(row, rootRunId ? { rootRunId, agentId } : { agentId }) ?? zero,
       });
     },
     overLimit(run) {

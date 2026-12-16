@@ -100,7 +100,7 @@ export interface EngineCtx extends EngineRunsDeps {
   compactions?: {
     pause(sessionId: string): void;
     busy(sessionId: string): boolean;
-    endRun(sessionId: string, runId: string): void;
+    endRun(sessionId: string, runId: string, cancelled: boolean): void;
     switched?(tx: WriteTx, sessionId: string): void;
     prepareSwitch(conversationId: string, modelId: string): Promise<void>;
     purge(tx: WriteTx, conversationId: string): void;

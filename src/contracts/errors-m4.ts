@@ -13,6 +13,7 @@ export const M4_ERROR_CATALOGUE = {
   'blob.not_found': { retryable: false },
   'blob.range_invalid': { retryable: false },
   'context.cancelled': { retryable: false },
+  'context.budget_paused': { retryable: false },
   'context.compaction_failed': { retryable: false },
   'context.compaction_running': { retryable: false },
   'context.invalid_threshold': { retryable: false },
