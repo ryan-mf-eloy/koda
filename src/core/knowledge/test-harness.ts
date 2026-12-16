@@ -143,6 +143,7 @@ export function harness(
     mime: 'text/plain',
     bytes: Buffer.from('postal vocabulary'),
   }));
+  const redactor = createRedactor();
   const d: KnowledgeDeps = {
     ...shared,
     embeddings,
@@ -154,7 +155,7 @@ export function harness(
     blobs: app.blobs,
     jobs: app.jobs,
     runner: app.runner,
-    redactor: createRedactor(),
+    redactor,
     paths,
     taint,
     link,
@@ -185,6 +186,7 @@ export function harness(
   };
   return {
     d,
+    redactor,
     app,
     run,
     t,

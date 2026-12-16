@@ -1,4 +1,5 @@
 import { clearAgentReviews } from '../../agents';
+import { clearMediaCheckpoints } from '../../knowledge';
 import { clearSkillReviews } from '../../skills';
 import { sanitizeUploads } from '../../uploads';
 import { KodaError } from '../../kernel';
@@ -16,6 +17,7 @@ import type { CorePorts } from './types';
 
 export const transientContent = temporaryContentSanitizer({
   clearAgentReviews,
+  clearMediaCheckpoints,
   clearSkillReviews,
   sanitizeUploads,
 });

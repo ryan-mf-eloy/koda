@@ -44,8 +44,14 @@ export interface NetCredential {
   secretRef: SecretRef | null;
 }
 
+/** A fresh receipt per billed knowledge call. Contains no provider or request data. */
+export interface MediaDelivery {
+  possibleCharge: boolean;
+}
+
 /** A model to call: package B resolves `modelId` to its row, connection and selected credential. */
 export interface ModelTarget {
+  delivery?: MediaDelivery;
   /** `<prv_id>:<slug>`; a draft's 1-token test uses the slug alone. */
   modelId: string;
   slug: string;
@@ -132,6 +138,7 @@ export interface CatalogueFetch {
 }
 
 export interface OneShotInput {
+  delivery?: MediaDelivery | undefined;
   /** `<prv_id>:<slug>`, resolved through `ModelTargets` (package B). */
   modelId: string;
   /** Required: a model call without a ledger purpose does not compile (L21 §5.1, AC 2). */
@@ -158,7 +165,12 @@ export interface OneShotResult {
 type MediaInput = Pick<OneShotInput, 'modelId' | 'signal' | 'attribution'>;
 export interface ModelMedia {
   transcribe(
-    input: MediaInput & { audio: Uint8Array; mime: string; language?: string | undefined },
+    input: MediaInput & {
+      delivery?: MediaDelivery | undefined;
+      audio: Uint8Array;
+      mime: string;
+      language?: string | undefined;
+    },
   ): Promise<string>;
   speak(input: MediaInput & { text: string; voice?: string | undefined }): Promise<Uint8Array>;
   embed(input: MediaInput & { texts: string[]; mode: 'query' | 'passage' }): Promise<number[][]>;

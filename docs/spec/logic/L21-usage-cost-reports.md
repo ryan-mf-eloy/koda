@@ -409,7 +409,9 @@ If the usage write for a failed request throws, retry the same ledger event once
 idempotency key. If storage is still unavailable, log the missing write without vendor details.
 The caller still receives the original provider error and reset hint. The stream emits a failed
 part with a null row ID. A malformed successful HTTP response can be billable, so a one-shot
-without reported counts records unknown usage rather than zero.
+without reported counts records unknown usage rather than zero. A paid knowledge media attempt
+whose complete request left the Core and whose response was lost also has unknown usage (R438).
+A reboot never creates an additional ledger row from a recovery marker.
 
 The streamed step and the one-shot apply the same rule (`provider-net/failure-usage.ts`): reported
 usage wins (a cut after `finish-step` keeps it); an aborted one-shot has no step to estimate from, so

@@ -1,15 +1,33 @@
 import type { PausedEstimate } from '@koda/contracts/entities/memory';
+import type { WriteTx } from '../db';
 import { KodaError } from '../kernel';
+import type { MediaDelivery } from '../provider-net';
 import type { KnowledgeDeps } from './ports';
 import type { IngestWorker } from './worker';
 import type { Item } from './records';
 import { digest } from './fetch';
 export type Runtime = KnowledgeDeps & { worker: IngestWorker };
 export class Pause extends Error {
-  constructor(readonly estimate: PausedEstimate) {
+  constructor(
+    readonly estimate: PausedEstimate,
+    readonly warning = 'knowledge.budget_paused',
+  ) {
     super('knowledge.budget_paused');
   }
 }
+export const interruptedMedia = 'agents.indexing.mediaInterrupted';
+export function interrupted() {
+  return new Pause({ reason: 'confirm', tokens: 0, costMicro: null }, interruptedMedia);
+}
+const prefix = (id: string) => 'knowledge-media:' + id + ':';
+const pending = (id: string) => prefix(id) + 'pending';
+export function requireSettledMedia(d: KnowledgeDeps, id: string) {
+  if (d.meta.get(pending(id)) !== undefined) throw interrupted();
+}
+export function releaseAttempt(tx: WriteTx, id: string) {
+  tx.conn.prepare('DELETE FROM kernel_meta WHERE key=?').run(pending(id));
+}
+
 export interface Task {
   d: Runtime;
   i: Item;
@@ -30,7 +48,7 @@ export function needsReading(mime: string, images: string, media: boolean) {
   if (kind) throw new KodaError('knowledge.needs_reading', { params: { kind } });
 }
 export function clearCheckpoints(d: KnowledgeDeps, id: string) {
-  d.db.conn.prepare('DELETE FROM kernel_meta WHERE key GLOB ?').run('knowledge-media:' + id + ':*');
+  d.db.conn.prepare('DELETE FROM kernel_meta WHERE key GLOB ?').run(prefix(id) + '*');
 }
 async function paid(
   task: Task,
@@ -39,32 +57,47 @@ async function paid(
   amount: number,
   bytes: Uint8Array,
   part: number,
-  read: () => Promise<string>,
+  read: (delivery: MediaDelivery) => Promise<string>,
 ) {
   const { i, d, signal } = task;
-  const key =
-    'knowledge-media:' +
-    i.id +
-    ':' +
-    digest(JSON.stringify([modelId, purpose, digest(bytes), part]));
+  const hash = digest(JSON.stringify([modelId, purpose, digest(bytes), part]));
+  const key = prefix(i.id) + hash;
   const cached = d.meta.get(key);
   if (typeof cached === 'string') return cached;
   const args = { modelId, purpose, amount, agentId: i.agent_id };
   if (!(await d.permit(args)))
     throw new Pause({ reason: 'budget', tokens: 0, costMicro: d.estimateCost(args) });
   signal.throwIfAborted();
-  const result = d.redactor.redact(await read()).text;
-  signal.throwIfAborted();
-  d.db.write((tx) => d.meta.set(tx, key, result));
-  return result;
+  d.db.write((tx) => {
+    requireSettledMedia(d, i.id);
+    d.meta.set(tx, pending(i.id), hash);
+  });
+  const delivery = { possibleCharge: false };
+  try {
+    const text = await read(delivery);
+    // The gateway may have committed usage even if redaction or storage now fails.
+    delivery.possibleCharge = true;
+    signal.throwIfAborted();
+    const result = d.redactor.redact(text).text;
+    d.db.write((tx) => {
+      d.meta.set(tx, key, result);
+      releaseAttempt(tx, i.id);
+    });
+    return result;
+  } catch (error) {
+    signal.throwIfAborted();
+    if (delivery.possibleCharge) throw interrupted();
+    d.db.write((tx) => releaseAttempt(tx, i.id));
+    throw error;
+  }
 }
 async function recognise(task: Task, image: Uint8Array, mime: string, page: number) {
   const { d, i, signal } = task;
   if (i.read_images === 'local') return d.embeddings.ocr(image, signal);
   const modelId = i.ocr_model_id;
   if (!modelId || !d.vision(modelId)) throw new KodaError('knowledge.ocr_model_invalid');
-  return paid(task, modelId, 'ocr', 1, image, page, () =>
-    d.recognise({ agentId: i.agent_id, modelId, image, mime, signal }),
+  return paid(task, modelId, 'ocr', 1, image, page, (delivery) =>
+    d.recognise({ agentId: i.agent_id, modelId, image, mime, signal, delivery }),
   );
 }
 export async function pdfText(task: Task, bytes: Uint8Array) {
@@ -119,11 +152,12 @@ export async function transcript(task: Task, bytes: Uint8Array, mime: string) {
     if (startMs < end || !(duration > 0 && duration <= 600000) || endMs > 14400000)
       throw new KodaError('knowledge.too_large');
     end = endMs;
-    const text = await paid(task, model, 'transcription', duration, audio, startMs, () =>
+    const text = await paid(task, model, 'transcription', duration, audio, startMs, (delivery) =>
       d.transcribeSegment({
         modelId: model,
         agentId,
         audio,
+        delivery,
         mime: 'mime' in clip && typeof clip.mime === 'string' ? clip.mime : 'audio/wav',
         signal,
       }),

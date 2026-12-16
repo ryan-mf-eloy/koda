@@ -7,11 +7,13 @@ import { additions } from './create';
 import { reading } from './admission';
 import { queries, invalidate, local, view, requireItem, type Item, type Service } from './records';
 import { enqueue } from './states';
+import { releaseAttempt, interruptedMedia } from './media';
 import { jobs } from './jobs';
 import type { KnowledgeDeps, KnowledgeModule } from './ports';
 export type * from './ports';
 export type { KnowledgeCopy, LocalSearch } from './copy';
 export { createIngestWorker } from './worker';
+export { clearMediaCheckpoints } from './detached';
 
 export function createKnowledge(deps: KnowledgeDeps) {
   const d = { ...deps, worker: deps.worker ?? createIngestWorker(deps.clock) };
@@ -47,7 +49,10 @@ export function createKnowledge(deps: KnowledgeDeps) {
       local(caller);
       return update(id, (tx, i) => {
         if (i.status !== 'paused') throw new KodaError('knowledge.not_paused');
-        enqueue(d, tx, i, true, true);
+        const retry = i.warning_codes === JSON.stringify([interruptedMedia]);
+        // A retry of interrupted media must not approve a fresh scan or embedding estimate.
+        if (retry) releaseAttempt(tx, id);
+        enqueue(d, tx, i, true, !retry);
       });
     },
     async syncNow({ id }) {

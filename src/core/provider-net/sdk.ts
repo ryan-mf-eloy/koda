@@ -138,14 +138,17 @@ function build(
 }
 
 export type TransportDeps = Pick<SdkDeps, 'funnel' | 'limiter' | 'testBase'>;
-export function modelTransport(deps: TransportDeps, { connection, credential }: ModelTarget) {
+export function modelTransport(
+  deps: TransportDeps,
+  { connection, credential, delivery }: ModelTarget,
+) {
   const endpoint = endpointOf(connection, credential, deps.testBase);
   const policy = policyFor(endpoint, credential, {
     maxBytes: LIMITS.modelBytes,
     local: connection.kind === 'local',
   });
   const fetch = limited(
-    deps.funnel.fetchFor(policy),
+    deps.funnel.fetchFor({ ...policy, delivery }),
     deps.limiter,
     connection.id ?? `draft:${endpoint.origin}`,
     connection.maxInFlight ?? 4,

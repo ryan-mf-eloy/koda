@@ -68,6 +68,32 @@ it('resolves a background request against its agent pin before any network acces
   expect(resolve).toHaveBeenLastCalledWith(modelId, undefined);
 });
 
+it('L04 §5.10: keeps interrupted media usage unknown only after a possible charge', async () => {
+  const { media, modelId, recorded } = fixture('transcription');
+  server.script(
+    'POST',
+    '/v1/audio/transcriptions',
+    { reset: true },
+    { status: 429, json: { error: { message: 'try later' } } },
+    { status: 200, headers: { connection: 'close' }, text: 'invalid' },
+  );
+  async function interrupted() {
+    const delivery = { possibleCharge: false };
+    await expect(
+      media.transcribe({ modelId, audio: new Uint8Array(4), mime: 'audio/wav', delivery }),
+    ).rejects.toThrow();
+    return delivery.possibleCharge;
+  }
+  const reset = await interrupted();
+  const rejected = await interrupted();
+  const malformed = await interrupted();
+  await server.close();
+  const refused = await interrupted();
+  expect(server.requests).toHaveLength(3);
+  expect(recorded.map((row) => row.usage)).toEqual([null, {}, null, {}]);
+  expect([reset, rejected, malformed, refused]).toEqual([true, false, true, false]);
+});
+
 it('L14 AC 8: transcribes only audio bytes over the metered multipart transport', async () => {
   const { modelId, media, recorded } = fixture('transcription');
   server.script('POST', '/v1/audio/transcriptions', {
