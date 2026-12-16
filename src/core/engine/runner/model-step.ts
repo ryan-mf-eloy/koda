@@ -3,6 +3,7 @@ import { stream, type Progress } from './model-call';
 import { adjustedEffort, modelNotice } from './model-notice';
 import { KodaError, isKodaError } from '../../kernel';
 import type { ToolCallRequest } from '../../tools';
+import type { WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';
 import type { MessageWriter } from '../runs/ports';
 import type { RunnerPorts, RoutedModel } from './ports';
@@ -40,7 +41,13 @@ export type StepOutcome =
    * The call failed (after its retries): the step is closed `failed` with its ledger row; the run
    * fails (row 26) or is held (rows 27, 31). `resetAt`: when the provider said its window resets.
    */
-  | { kind: 'failed'; error: KodaError; resetAt: number | null };
+  | {
+      kind: 'failed';
+      error: KodaError;
+      resetAt: number | null;
+      /** Only a switch discards partial output. A terminal failure keeps it stopped. */
+      discardPartial?: (tx: WriteTx) => void;
+    };
 
 /** L07 §5.4 default output reserve when the agent sets none. */
 const DEFAULT_MAX_OUTPUT = 16_000;
@@ -154,6 +161,15 @@ export async function modelStep(
       }),
     );
   };
+  const discard = (tx: WriteTx) => {
+    d.writer.discardAttempt(tx, messageId, fromIndex);
+    modelNotice(ctx, tx, run, 'run.notice.model_retry');
+  };
+  const discardClosed = (tx: WriteTx) => {
+    discard(tx);
+    // A fallback opens another step. History must not assign the replacement blocks to this one.
+    tx.conn.prepare('update steps set blocks_end = ? where id = ?').run(fromIndex, stepId);
+  };
   for (let attempt = 0; ; attempt += 1) {
     let result: Awaited<ReturnType<typeof stream>>;
     const progress: Progress = {
@@ -183,10 +199,7 @@ export async function modelStep(
         run = retry;
         ctx.db.write((tx) => {
           linkUsage(ctx, tx, { ...run, stepId, usageEventId: progress.usageEventId });
-          if (progress.streamed) {
-            d.writer.discardAttempt(tx, messageId, fromIndex);
-            modelNotice(ctx, tx, run, 'run.notice.model_retry');
-          }
+          if (progress.streamed) discard(tx);
         });
         d.ports.context.retryStep?.(stepId, assembled.estimateTokens);
         continue;
@@ -196,7 +209,12 @@ export async function modelStep(
         return { kind: 'cut' };
       }
       close('failed', progress.usageEventId, failure.code);
-      return { kind: 'failed', error: failure, resetAt: progress.resetAt };
+      return {
+        kind: 'failed',
+        error: failure,
+        resetAt: progress.resetAt,
+        ...(progress.streamed && !progress.finished ? { discardPartial: discardClosed } : {}),
+      };
     }
     if (result.interrupted || signal.aborted) {
       close('cancelled', result.usageEventId);

@@ -23,7 +23,11 @@ type Turn =
       stop?: 'end' | 'max-steps' | 'refusal' | 'error';
     }
   | { hold: true; text?: string[]; cutRow?: string }
-  | { error: KodaError; failed?: { usageEventId: string | null; resetAt: number | null } };
+  | {
+      error: KodaError;
+      partial?: string;
+      failed?: { usageEventId: string | null; resetAt: number | null };
+    };
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 async function until(cond: () => boolean, label = 'condition') {
@@ -55,6 +59,7 @@ function scriptedRuntime(turns: Turn[]) {
     n += 1;
     yield { type: 'turn.started', turnId: input.stepId, model: input.model.slug, effort: null };
     if ('error' in turn) {
+      if (turn.partial) yield { type: 'text.delta', blockId: 'b', text: turn.partial };
       if (turn.failed) yield { type: 'call.failed', ...turn.failed };
       throw turn.error;
     }
@@ -529,6 +534,52 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
       });
       expect(s.script.seen).toHaveLength(2);
       expect(s.script.seen[1]?.model.modelId).toBe('local:fallback');
+    },
+  );
+
+  it.each(['credential', 'model'])(
+    'L04 AC 42: discard a broken answer before %s fallback',
+    async (fallback) => {
+      const routing: NonNullable<RunnerPorts['routing']> = {
+        select: ({ modelId, effort }, unavailable) => {
+          const first = unavailable?.has('one') ?? false;
+          if (first && fallback === 'model') return null;
+          return {
+            modelId,
+            credentialId: first ? 'two' : 'one',
+            connectionId: 'local',
+            effort,
+            cooldownUntil: null,
+          };
+        },
+        fallbacks: () => [{ modelId: 'local:fallback', allowCrossing: false }],
+        crosses: () => false,
+        permitted: () => true,
+        limit: (_model, _code, hint) => hint,
+        rejectCredential: () => {
+          throw new Error('unexpected auth failure');
+        },
+      };
+      const s = setup(
+        [
+          {
+            error: new KodaError('provider.timeout', { retryable: false }),
+            partial: 'partial'.repeat(3_000),
+          },
+          { text: ['done'] },
+        ],
+        { routing },
+      );
+      const sent = s.h.send(s.conversationId, 'hi');
+      await s.driver.start(sent.runId);
+      expect(s.h.run(sent.runId)).toMatchObject({ status: 'completed' });
+      expect(s.messages(sent.runId)).toMatchObject([{ text: 'done' }]);
+      expect(
+        s.h.db.conn
+          .prepare("select blocks_end from steps where run_id=? and kind='model' order by ord")
+          .pluck()
+          .all(sent.runId),
+      ).toEqual([0, 1]);
     },
   );
 

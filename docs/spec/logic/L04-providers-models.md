@@ -891,7 +891,9 @@ reset without clearing the hint for other runs. For a run held before sending an
   Before resending, check the budget again and apply any lower output cap. Publish
   `message.blocks_discarded` and a `run.notice.model_retry` message in the same transaction as
   the failed attempt's usage link. Keep the original input estimate and count streamed text and
-  reasoning anew. A final stop reason of error, refusal or length follows L06 §6.3.
+  reasoning anew. A credential rotation or fallback after a broken stream also discards the
+  interrupted attempt. It resets that step's block boundary to the last retained block count, so
+  the replacement text belongs only to the next step in history. A final stop reason of error, refusal or length follows L06 §6.3.
 - The concurrency limit per connection (`max_in_flight`, default 4 in-flight calls, range 1–32)
   queues calls; a 429 halves it for 60 s (AIMD; further 429s inside those 60 s do not cut again), then it grows by 1 per successful minute.
 - Separately, `max_concurrent_runs` (default 4, or 2 when the default credential is `cli`; range

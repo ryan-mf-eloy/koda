@@ -25,14 +25,22 @@ const TRIGGERS: ReadonlySet<string> = new Set([
 ]);
 const MAX_MODEL_HOPS = 2;
 
+type Failed = Extract<StepOutcome, { kind: 'failed' }>;
 type Next = StepOutcome | { kind: 'switch'; modelId: string };
 interface Deps extends StepDeps {
   transitions: RunTransitions;
 }
 
-function move(d: Deps, run: RunFacts, to: RoutedModel, reason: string): Next {
+function move(
+  d: Deps,
+  run: RunFacts,
+  to: RoutedModel,
+  reason: string,
+  discard?: Failed['discardPartial'],
+): Next {
   const { ctx } = d;
   return ctx.db.write((tx) => {
+    discard?.(tx);
     const payload = { from: run.modelId, to: to.modelId, reason };
     tx.conn
       .prepare('update runs set model_id = ?, provider_connection_id = ? where id = ?')
@@ -64,6 +72,7 @@ function fallback(
   run: RunFacts,
   source: RoutedModel,
   code: string,
+  discard?: Failed['discardPartial'],
 ): Next | null {
   const history = d.ctx.db.conn
     .prepare(
@@ -85,7 +94,7 @@ function fallback(
       crossingBlocked(d.ctx, run, modelId);
       continue;
     }
-    return move(d, run, target, code.replace(/^(provider|model)\./, ''));
+    return move(d, run, target, code.replace(/^(provider|model)\./, ''), discard);
   }
   return null;
 }
@@ -115,6 +124,35 @@ function cooling(d: Deps, routing: RunnerRouting, run: RunFacts, model: RoutedMo
   );
 }
 
+function afterFailure(
+  d: Deps,
+  routing: RunnerRouting,
+  run: RunFacts,
+  model: RoutedModel,
+  outcome: Failed,
+  unavailable: Set<string>,
+): Next {
+  const code = outcome.error.code;
+  if (code === 'provider.auth_failed') routing.rejectCredential(model.credentialId);
+  if (USAGE_LIMIT_CODES.has(code) || (outcome.error.retryable && outcome.resetAt !== null)) {
+    outcome.resetAt = routing.limit(model, code, outcome.resetAt);
+  }
+  if (!routing.permitted(run.runId, run.agentId, model)) {
+    crossingBlocked(d.ctx, run, run.modelId);
+    return outcome;
+  }
+  if (code !== 'provider.model_unavailable' && code !== 'model.unavailable') {
+    unavailable.add(model.credentialId);
+    const next = routing.select(run, unavailable);
+    if (next?.cooldownUntil === null) {
+      if (outcome.discardPartial) d.ctx.db.write(outcome.discardPartial);
+      return { kind: 'switch', modelId: run.modelId };
+    }
+  }
+  unavailable.clear();
+  return fallback(d, routing, run, model, code, outcome.discardPartial) ?? outcome;
+}
+
 /** Failed credentials are local to this dispatch and model. Another model may share a key. */
 export function createRoutedStep(d: Deps) {
   const routing = d.ports.routing;
@@ -132,21 +170,6 @@ export function createRoutedStep(d: Deps) {
     const outcome = await modelStep(d, run, messageId, { ...control, model });
     if (outcome.kind !== 'failed' || !TRIGGERS.has(outcome.error.code) || control.signal.aborted)
       return outcome;
-    const code = outcome.error.code;
-    if (code === 'provider.auth_failed') routing.rejectCredential(model.credentialId);
-    if (USAGE_LIMIT_CODES.has(code) || (outcome.error.retryable && outcome.resetAt !== null)) {
-      outcome.resetAt = routing.limit(model, code, outcome.resetAt);
-    }
-    if (!routing.permitted(run.runId, run.agentId, model)) {
-      crossingBlocked(d.ctx, run, run.modelId);
-      return outcome;
-    }
-    if (code !== 'provider.model_unavailable' && code !== 'model.unavailable') {
-      unavailable.add(model.credentialId);
-      const next = routing.select(run, unavailable);
-      if (next?.cooldownUntil === null) return { kind: 'switch', modelId: run.modelId };
-    }
-    unavailable.clear();
-    return fallback(d, routing, run, model, code) ?? outcome;
+    return afterFailure(d, routing, run, model, outcome, unavailable);
   };
 }
