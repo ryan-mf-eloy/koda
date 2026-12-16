@@ -10,6 +10,7 @@ import {
   type FakeReply,
   type FakeRoute,
 } from '../../test/fake-provider-http';
+import { observeImages, prepareImage, seedTaintedSession } from './image-fixture';
 import { launch, mainWindow, rpc, supervisor } from './launch';
 
 /**
@@ -88,16 +89,20 @@ function toolCall(name: string, args: Record<string, unknown>): FakeReply {
   };
 }
 
-test.beforeEach(async () => {
-  replies.length = 0;
-  server = await startFakeProviderServer([scripted, ...defaultRoutes]);
-  dataDir = mkdtempSync(join(tmpdir(), 'koda-e2e-chat-'));
+async function launchChat() {
   app = await launch(dataDir, { KODA_TEST_PROVIDER_BASE: server.url });
   closed = false;
   app.once('close', () => {
     closed = true;
   });
   page = await mainWindow(app);
+}
+
+test.beforeEach(async () => {
+  replies.length = 0;
+  server = await startFakeProviderServer([scripted, ...defaultRoutes]);
+  dataDir = mkdtempSync(join(tmpdir(), 'koda-e2e-chat-'));
+  await launchChat();
   await rpc(app, 'vault.setup', { method: 'passphrase', passphrase: PASS });
   // A reload re-reads the onboarding state: mark it done so the window stays on the chat.
   await rpc(app, 'onboarding.complete', {
@@ -361,4 +366,48 @@ test('an answer won by another client is never replaced and shows a warning', as
   await page.reload();
   expect(recordedChoice(id).choice).toBe('deny');
   await expect.poll(runningRuns).toBe(0);
+});
+
+test('L03 AC 14: a tainted session still asks before loading an allowed markdown image', async () => {
+  await openChat();
+  const { host, remote, width } = await prepareImage(page, dataDir);
+  const cleanRequests = await observeImages(app);
+  replies.push(text([`![A chart](${remote})`]));
+  const sent = await rpc<{ value: { runId: string } }>(app, 'sessions.send', {
+    conversationId,
+    text: 'show a chart',
+    uploadIds: [],
+    delivery: 'queue',
+  });
+  const run = () =>
+    rpc<{ sessionId: string; sessionTaint: string; state: string }>(app, 'runs.get', {
+      id: sent.value.runId,
+    });
+  const placeholder = () => transcript().getByText('Load image from ' + host);
+  const image = () => transcript().getByRole('img', { name: 'A chart' });
+  await expect(placeholder()).toBeVisible();
+  await expect.poll(run).toMatchObject({ state: 'completed', sessionTaint: 'clean' });
+  const { sessionId } = await run();
+  expect(await cleanRequests()).toBe(0);
+  await rpc(app, 'media.addHost', { host });
+  await expect(image()).toHaveJSProperty('naturalWidth', width);
+  await expect.poll(cleanRequests).toBe(1);
+
+  // Hold the same message, cache and host grant constant. Only the saved session taint changes.
+  await app.close();
+  expect(closed).toBe(true);
+  seedTaintedSession(dataDir, sessionId);
+  await launchChat();
+  const taintedRequests = await observeImages(app);
+  await rpc(app, 'vault.unlock', { passphrase: PASS });
+  await openChat();
+  await expect.poll(run).toMatchObject({ sessionId, sessionTaint: 'tainted' });
+  const grants = await rpc<{ items: { host: string }[] }>(app, 'media.listHosts');
+  expect(grants.items).toContainEqual({ host, source: 'user', pathPrefix: null });
+  await expect(placeholder()).toBeVisible();
+  await expect(image()).toHaveCount(0);
+  expect(await taintedRequests()).toBe(0);
+  await transcript().getByRole('button', { name: 'Load once' }).click();
+  await expect(image()).toHaveJSProperty('naturalWidth', width);
+  await expect.poll(taintedRequests).toBe(1);
 });

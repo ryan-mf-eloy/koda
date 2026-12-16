@@ -202,6 +202,8 @@
     }
   },
   "links": {
+    "showPreview": "Mostrar prévia",
+    "previewFailed": "Não foi possível carregar a prévia.",
     "title": "Links",
     "count_one": "{{count}} link",
     "count_other": "{{count}} links",

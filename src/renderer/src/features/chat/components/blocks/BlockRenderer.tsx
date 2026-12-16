@@ -49,9 +49,15 @@ export function BlockRenderer({ block, context, onChange }: BlockRendererProps) 
     case 'audio':
       return <AudioBlock block={block} />;
     case 'link':
-      return <LinkBlock block={block} />;
+      return (
+        <LinkBlock
+          key={[context.messageId, block.url].join(':')}
+          block={block}
+          messageId={context.messageId}
+        />
+      );
     case 'links':
-      return <LinksBlock block={block} />;
+      return <LinksBlock key={context.messageId} block={block} messageId={context.messageId} />;
     case 'cards':
       return <CardsBlock block={block} />;
     case 'list':

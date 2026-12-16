@@ -10,11 +10,12 @@ import { LinkRow } from './LinkRow';
 export const LINKS_VISIBLE = 3;
 
 export interface LinksBlockProps {
+  messageId?: string;
   block: BlockOf<'links'>;
 }
 
 /** Several links as one tidy stack of rows: favicon, title, meta, thumbnail. */
-export function LinksBlock({ block }: LinksBlockProps) {
+export function LinksBlock({ block, messageId }: LinksBlockProps) {
   const { t } = useBlocksT();
   const [all, setAll] = useState(false);
   const hidden = block.links.length - LINKS_VISIBLE;
@@ -28,8 +29,8 @@ export function LinksBlock({ block }: LinksBlockProps) {
         meta={t('links.count', { count: block.links.length })}
       />
       <ul className="flex flex-col p-1.5 pt-1">
-        {shown.map((link) => (
-          <LinkRow key={link.url} link={link} />
+        {shown.map((link, index) => (
+          <LinkRow key={`${String(index)}:${link.url}`} link={link} messageId={messageId} />
         ))}
       </ul>
       {hidden > 1 ? (

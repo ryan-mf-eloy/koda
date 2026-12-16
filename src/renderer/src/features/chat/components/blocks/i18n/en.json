@@ -202,6 +202,8 @@
     }
   },
   "links": {
+    "showPreview": "Show preview",
+    "previewFailed": "Could not load the preview.",
     "title": "Links",
     "count_one": "{{count}} link",
     "count_other": "{{count}} links",

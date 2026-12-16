@@ -32,6 +32,7 @@ export interface UserMessageProps {
 export const UserMessage = memo(function UserMessage({ message }: UserMessageProps) {
   const { t, i18n } = useTranslation('chat');
   const { conversation } = useChat();
+  const context = { conversationId: conversation.id, messageId: message.id };
   const time = formatTime(message.createdAt, i18n.language);
 
   return (
@@ -55,17 +56,13 @@ export const UserMessage = memo(function UserMessage({ message }: UserMessagePro
               segment.bubble ? (
                 <div key={index} className="min-w-0 rounded-bubble bg-raised px-4 py-2.5 text-fg">
                   {segment.blocks.map((block, blockIndex) => (
-                    <BlockRenderer
-                      key={blockIndex}
-                      block={block}
-                      context={{ conversationId: conversation.id }}
-                    />
+                    <BlockRenderer key={blockIndex} block={block} context={context} />
                   ))}
                 </div>
               ) : (
                 segment.blocks.map((block, blockIndex) => (
                   <div key={`${index}-${blockIndex}`} className="flex w-full min-w-0 justify-end">
-                    <BlockRenderer block={block} context={{ conversationId: conversation.id }} />
+                    <BlockRenderer block={block} context={context} />
                   </div>
                 ))
               ),
