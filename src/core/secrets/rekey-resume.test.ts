@@ -68,6 +68,48 @@ function readAll(s: Secrets, values: Map<string, string>): void {
 }
 
 describe('interrupted rekey (L03 §5.2, §6)', () => {
+  it('keeps permission decisions restricted if the old signing key is temporarily unavailable', async () => {
+    t = migratedTestDb();
+    seedBootFacts(t.db);
+    for (let i = 0; i < COUNT; i++) insertRule(t.db, 'rul_' + i, 'ask');
+    const wrapper = testKeyWrapper();
+    let s = start({ keyWrapper: wrapper, fault: crashAfterFirstBatch() });
+    await s.vault.ready();
+    await s.rowMac.load();
+    const before = readState(t.db.conn);
+    await expect(s.api.vaultRekey({}, P)).rejects.toMatchObject({ code: 'core.internal' });
+    s.close();
+
+    let calls = 0;
+    s = start({
+      keyWrapper: {
+        ...wrapper,
+        unwrap: (wrapped) =>
+          ++calls === 1
+            ? wrapper.unwrap(wrapped)
+            : Promise.reject(new KodaError('vault.unreadable')),
+      },
+    });
+    await s.vault.ready();
+    expect((await s.api.vaultStatus()).state).toBe('unlocked');
+    const status = await s.rowMac.load();
+    expect(readState(t.db.conn).epoch).toBe(before.epoch);
+    expect(status).toBe('pending');
+    expect(s.rowMac.reader.capAtAsk()).toBe(true);
+    await expect(s.vault.prepareCovered([])).rejects.toMatchObject({ code: 'vault.locked' });
+    await expect(
+      s.api.vaultSetup({ method: 'passphrase', passphrase: t.ids.next('vk') }, P),
+    ).rejects.toMatchObject({ code: 'vault.locked' });
+    await expect(s.api.vaultRekey({}, P)).rejects.toMatchObject({ code: 'vault.locked' });
+    s.close();
+
+    s = start({ keyWrapper: wrapper });
+    await s.vault.ready();
+    expect(await s.rowMac.load()).toBe('verified');
+    expect(readState(t.db.conn).epoch).toBe(before.epoch);
+    expect(s.rowMac.integrity.view().resets).toEqual([]);
+  });
+
   it('refuses a permission modified between batches and retries with the repaired version', async () => {
     t = migratedTestDb();
     seedBootFacts(t.db);
