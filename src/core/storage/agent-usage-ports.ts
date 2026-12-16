@@ -28,3 +28,17 @@ export interface ArchiveLimits {
   maxFileBytes: number;
   maxTotalBytes: number;
 }
+
+export interface ArchiveEntry {
+  name: string;
+  type: 'file' | 'directory';
+  size: number;
+  compressedSize?: number;
+}
+
+export interface ArchiveFile {
+  name: string;
+  bytes: Buffer;
+  /** Preserve the source mode for review only. It does not authorize execution. */
+  mode: number;
+}

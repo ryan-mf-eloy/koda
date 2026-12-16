@@ -12,3 +12,10 @@ export type * from './ports';
 export { BLOB_OWNER_KINDS } from './ports';
 export { storageSettings } from './settings';
 export { createKeyedMutex, type KeyedMutex } from './keyed-mutex';
+export {
+  AGENT_ARCHIVE_LIMITS,
+  SKILL_ARCHIVE_LIMITS,
+  validateArchiveEntries,
+} from './archive-entries';
+export { readValidatedFolder, readValidatedZip } from './archive-files';
+export { writeZip, type ZipSource } from './zip-write';

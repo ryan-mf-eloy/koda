@@ -694,6 +694,13 @@ staged imports) applying, for a folder or a zip:
 - `agent.json` ≤ 1 MB, parsed by the Zod schema; unknown fields dropped; `kodaAgent` must be 1;
 - each `skills/*` folder is validated by L12 §5.7.
 
+Storage validates the full package listing before returning file bytes to the importer.
+The skill and agent limits apply to directories as well as files for the entry count.
+Each disk file stays on one checked descriptor. ZIP entries must also match their local
+name, decoded size and CRC, without padding the compressed size. Script mode bits are
+review metadata only. The importer stages only these checked bytes in a private directory
+and applies the format-specific manifest checks above (R270).
+
 `ImportReview` lists: identity, model (mapped to a connected model with the same id, else
 `modelUnavailable`), instructions (full text), each requested tool grant, permissions (including
 the requested `external_memory`, `external_knowledge` and `fallback_allow_crossing`), skills with

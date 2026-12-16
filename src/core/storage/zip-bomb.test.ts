@@ -6,6 +6,7 @@ import { tempDir, testKernel } from '../kernel/testing';
 import { MIGRATIONS } from '../db/testing';
 import { hashEntry, inspectArchive } from './archive-inspect';
 import { createKnownSchemas } from './schema-hash';
+import { AGENT_ARCHIVE_LIMITS, readValidatedZip } from './index';
 import { readZipDirectory } from './zip-read';
 
 /** Review M1 #5: what an archive declares is never what bounds the bytes read from it. */
@@ -64,6 +65,34 @@ function rawZip(file: string, entries: RawEntry[]): void {
 }
 
 describe('zip limits (L02 §5.10)', () => {
+  it('checks deflated package bytes against both the ratio and the declared size', async () => {
+    const path = join(dir.path, 'package.zip');
+    const write = (bytes: Buffer, declared: number) =>
+      rawZip(path, [
+        {
+          name: 'sample.txt',
+          method: 8,
+          data: deflateRawSync(bytes),
+          declared,
+          crc: crc32(bytes),
+        },
+      ]);
+    const normal = Buffer.from('review me');
+    write(normal, normal.length);
+    expect(await readValidatedZip(path, AGENT_ARCHIVE_LIMITS)).toMatchObject([
+      { name: 'sample.txt', bytes: normal },
+    ]);
+    const bomb = Buffer.alloc(128 * 1024, 65);
+    write(bomb, bomb.length);
+    await expect(readValidatedZip(path, AGENT_ARCHIVE_LIMITS)).rejects.toMatchObject({
+      code: 'import.too_large',
+    });
+    write(bomb, normal.length);
+    await expect(readValidatedZip(path, AGENT_ARCHIVE_LIMITS)).rejects.toMatchObject({
+      code: 'import.too_large',
+    });
+  });
+
   it('L02 AC 12: a manifest that inflates past its declared size is cut off, not read whole', async () => {
     const kernel = testKernel();
     const schemas = createKnownSchemas(MIGRATIONS, kernel.clock);
