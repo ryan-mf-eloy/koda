@@ -48,6 +48,8 @@ export const noTrustedFolders: FolderTrust = { isTrusted: () => false };
 /** L12 skills are M4. */
 export const noSkills: SkillsPort = {
   createMany: () => undefined,
+  captureTemplate: () => undefined,
+  releaseTemplate: () => undefined,
   copy: () => undefined,
   disabledSkills: () => [],
   setDisabled: () => undefined,

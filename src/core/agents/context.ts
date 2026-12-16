@@ -5,6 +5,7 @@ import { KodaError, type Clock, type IdGenerator, type Logger } from '../kernel'
 import type { FolderDeps } from './folders';
 import type {
   AgentBudgets,
+  AgentContent,
   AgentConversations,
   AgentCoveredWrites,
   AgentFs,
@@ -19,7 +20,7 @@ import type { AgentRow, AgentStore } from './store';
 import type { ViewDeps } from './view';
 
 /** What every operation of the module shares (built once by `createAgents`). */
-export interface AgentsContext {
+export interface AgentsContext extends AgentContent {
   db: Db;
   feed: ChangeFeed;
   events: EventStore;

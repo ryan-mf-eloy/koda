@@ -21,7 +21,7 @@ import { agentsRoot, pickOutputDir } from './folders';
 import { refuseWiderWhileLocked, signNewAgents } from './covered';
 import { defaultPermissions, insertAgent, type NewAgent } from './insert';
 import type { CallContext } from './ports';
-import { insertTemplate, valuesFromForm } from './templates';
+import { insertTemplate, liveTemplate, valuesFromForm } from './templates';
 import { agentOf } from './view';
 
 /** `agents.validate` and `agents.create` (L10 §5.1, §5.2). */
@@ -86,45 +86,65 @@ export async function create(
   const permissions = permissionsFor(ctx, form, local);
   refuseWiderWhileLocked(ctx, permissions);
 
-  const result = ctx.db.write((tx) => {
-    // Under the write lock (the root was awaited): limits, the name index and other folders.
-    assertRoomForAgents(ctx);
-    const outputDir = pickOutputDir(ctx.folders, root, form.name, otherAgentDirs(ctx));
-    const id = insertAgent(
-      ctx,
-      tx,
-      {
-        name: form.name,
-        role: form.role,
-        description: form.description,
-        mascot: MascotSpecSchema.parse(form.mascot),
-        providerId: form.providerId,
-        modelId: form.modelId,
-        effort: form.effort,
-        instructions: form.instructions.trim(),
-        author: form.templateId ? 'template' : 'user',
-        outputDir,
-        origin: form.templateId ? 'template' : 'created',
-        originRef: form.templateId,
-        permissions,
-      },
-      call.principal,
-    );
-    // A remote create stores every grant `off` (§5.2).
-    const tools = local ? form.tools : form.tools.map((g) => ({ ...g, access: 'off' as const }));
-    ctx.grants.set(tx, id, tools);
-    ctx.skills.createMany(tx, id, form.skills);
-    ctx.skills.setDisabled(tx, id, form.disabledSkills);
-    // §5.2 "Knowledge items at M1": the form's `knowledge` list is ignored until L13 (M4).
-    if (template && input.saveAsTemplate)
-      insertTemplate(ctx, tx, input.saveAsTemplate.name, template);
-    if (input.draftId) {
-      ctx.db.conn
-        .prepare('delete from agent_drafts where id = ? and client_id = ?')
-        .run(input.draftId, draftOwner(call));
-    }
-    return { id, outputDir, changeSeq: ctx.feed.head() };
-  });
+  if (form.knowledge.length && !ctx.knowledge) throw new KodaError('rpc.invalid_input');
+  const prepared = await ctx.knowledge?.prepare(form.knowledge, call);
+  const insert = () =>
+    ctx.db.write((tx) => {
+      // Under the write lock (the root was awaited): limits, the name index and other folders.
+      assertRoomForAgents(ctx);
+      refuseWiderWhileLocked(ctx, permissions);
+      if (form.templateId) liveTemplate(ctx, form.templateId);
+      const outputDir = pickOutputDir(ctx.folders, root, form.name, otherAgentDirs(ctx));
+      const id = insertAgent(
+        ctx,
+        tx,
+        {
+          name: form.name,
+          role: form.role,
+          description: form.description,
+          mascot: MascotSpecSchema.parse(form.mascot),
+          providerId: form.providerId,
+          modelId: form.modelId,
+          effort: form.effort,
+          instructions: form.instructions.trim(),
+          author: form.templateId ? 'template' : 'user',
+          outputDir,
+          origin: form.templateId ? 'template' : 'created',
+          originRef: form.templateId,
+          permissions,
+        },
+        call.principal,
+      );
+      // A remote create stores every grant `off` (§5.2).
+      const tools = local ? form.tools : form.tools.map((g) => ({ ...g, access: 'off' as const }));
+      ctx.grants.set(tx, id, tools);
+      ctx.skills.createMany(tx, id, form.skills, {
+        principal: call.principal,
+        templateId: form.templateId,
+      });
+      ctx.skills.setDisabled(tx, id, form.disabledSkills);
+      prepared?.bind(tx, id);
+      if (template && input.saveAsTemplate)
+        insertTemplate(
+          ctx,
+          tx,
+          input.saveAsTemplate.name,
+          { ...template, sourceAgentId: id, librarySkills: ctx.skills.enabledLibrarySkills(id) },
+          call.principal,
+        );
+      if (input.draftId) {
+        ctx.db.conn
+          .prepare('delete from agent_drafts where id = ? and client_id = ?')
+          .run(input.draftId, draftOwner(call));
+      }
+      return { id, outputDir, changeSeq: ctx.feed.head() };
+    });
+  let result;
+  try {
+    result = insert();
+  } finally {
+    if (prepared) await prepared.dispose();
+  }
   await signNewAgents(ctx, [result.id]);
   ensureOutputDir(ctx, ctx.covered?.storage(result.id).outputDir ?? result.outputDir);
   const row = ctx.store.get(result.id);
