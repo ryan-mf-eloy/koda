@@ -279,7 +279,10 @@ bridge request and Core behavior, leaving the actual OS trash to the platform ch
   leg for every shipped path. It reports the subset with validated outputs or frames on both
   legs separately. Opening an iterator alone and a transport or internal failure give no credit.
   The report contains paths, counts, file names and error codes only. The capabilities
-  check expects every registered procedure at its advertised version on each test transport.
+  check requires the exact set of shipped procedures at their advertised versions on
+  each test transport. During a freeze, assert the names and number of pending procedures
+  separately. Their absence from capabilities is mandatory. Exercise a stub from each new
+  namespace and replace these negative checks with served cases when wired (R733).
   The reporter checks all paths and breaks out the 90 context procedures plus
   `storage.importAgents` and `storage.recount` (R344). For all procedures, exclude
   `rpc.not_found` as standalone proof (R542). An existing handler can return that

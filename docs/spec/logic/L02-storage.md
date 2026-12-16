@@ -194,7 +194,7 @@ in the same transaction as the owning row; the `blobs.reconcile` job (L14, §5.6
 Registered `owner_kind` values: `upload`, `attachment`, `derivative`, `artifact_version`, `artifact_download`,
 `knowledge_item`, `template_skill`, `audio_block`, `image_block` (L14); `skill_file` (L12); `tool_result` (L08); `link_preview` (L03);
 `file_preimage`, `session_event` (L06); `compaction_summary`, `turn_context` (L07); `avatar` (L16,
-L26); `terminal_scrollback` (L20); `automation_payload` (L18); `export` (§5.10). A document adding
+L26); `mcp_lock` (L15, internal only, R731), `terminal_scrollback` (L20); `automation_payload` (L18); `export` (§5.10). A document adding
 a value adds it here in the same change.
 
 A requested link preview owns its local image blobs for 24 hours after the latest use.
