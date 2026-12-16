@@ -20,9 +20,11 @@ test('L15 AC 22, 43: test once, consent to a saved server and approve its previe
   await button('Review').click();
   await button('Allow this configuration').click();
   await button('Preview tools').click();
-  await expect(dialog.getByText('read_document', { exact: true })).toBeVisible();
+  const names = dialog.getByRole('strong').filter({ hasText: /^(read|write)_document$/ });
+  await expect(names).toHaveText(['read_document', 'write_document']);
   await dialog.getByRole('button', { name: 'Enable', exact: true }).click();
-  await expect(dialog.getByText('Approved', { exact: true }).first()).toBeVisible();
+  await expect(dialog.getByText('Approved', { exact: true })).toHaveCount(2);
+  await expect(names).toHaveText(['read_document', 'write_document']);
   await page.keyboard.press('Escape');
   await button('fixture-review log').click();
   await expect(page.getByRole('dialog', { name: /Log · fixture-review/ })).toBeVisible();

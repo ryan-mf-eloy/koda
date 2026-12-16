@@ -281,7 +281,7 @@ L09 kill switch (stop all servers).
 
 ### 4.1 Server configuration
 
-The web simulator uses fixture descriptors, a hash-bound preview lease and a per-client authorization flow (R1070). Redacted configuration, imports, progress and log cursors are local to one mock instance. An unknown app frame or elicitation cannot authorize an action.
+The web simulator uses fixture descriptors, a hash-bound preview lease and a per-client authorization flow (R1070). The preview lists the tool names separately from their untrusted descriptions, which may repeat those names. Verify each reviewed tool after approval (R771). Redacted configuration, imports, progress and log cursors are local to one mock instance. An unknown app frame or elicitation cannot authorize an action.
 
 | State                   | Event                                             | Next                                  | Who                   |
 | ----------------------- | ------------------------------------------------- | ------------------------------------- | --------------------- |
