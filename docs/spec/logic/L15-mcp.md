@@ -327,6 +327,12 @@ terminate).
 
 ### 4.3 Tool definition
 
+An account identity check is a connection operation on the provisional
+peer. Invoke only the exact no-argument tool chosen by the reviewed
+catalogue binding if the server advertises it. Reject ambiguous, failed,
+oversized and secret-bearing replies before account matching. Discovery
+grants no agent authority (R768).
+
 R765. Resolve active definitions from enabled, consented servers and
 recompute their hashes and risk from the stored snapshots. Apply session
 scope, account grants and visibility before offering the result. Discovery

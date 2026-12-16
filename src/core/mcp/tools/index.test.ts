@@ -82,6 +82,39 @@ it('L15 §4.1 uses the live preview exactly once and denies replacement of an en
       code: 'mcp.hash_stale',
     });
 
+    const signal = new AbortController().signal;
+    const account = {
+      integrationId: 'sample',
+      transport: 'http' as const,
+      allowed: () => false,
+      include: () => true,
+      identityTool: 'self',
+    };
+    const call = vi
+      .spyOn(client, 'callTool')
+      .mockResolvedValue({ content: [{ type: 'text', text: '{"user":"one"}' }] });
+    expect((await tools.prepareAccountTools(peer, signal, account)).identity).toBeUndefined();
+    expect(call).not.toHaveBeenCalled();
+    vi.mocked(client.listTools).mockResolvedValue({
+      tools: [{ name: 'self', inputSchema: { type: 'object' } }],
+    });
+    const candidate = await tools.prepareAccountTools(peer, signal, account);
+    expect(candidate.identity).toEqual({ user: 'one' });
+    expect(candidate.tools[0]?.state).toBe('pending');
+    expect(call.mock.calls[0]?.[0]).toEqual({ name: 'self', arguments: {} });
+    call.mockResolvedValueOnce({
+      content: [
+        { type: 'text', text: '{}' },
+        { type: 'text', text: '{}' },
+      ],
+    });
+    await expect(tools.prepareAccountTools(peer, signal, account)).rejects.toMatchObject({
+      code: 'integrations.account_mismatch',
+    });
+    call.mockResolvedValueOnce({ content: [], isError: true, structuredContent: { user: 'one' } });
+    await expect(tools.prepareAccountTools(peer, signal, account)).rejects.toMatchObject({
+      code: 'integrations.account_mismatch',
+    });
     const [current] = tools.approved();
     expect(current).toMatchObject({
       server: { id, scope_kind: 'workspace' },

@@ -7,6 +7,7 @@ import { createReviews, type AccountReview, type ReviewDeps } from './review';
 import { createDiscovery, collectTools } from './discovery';
 import { createDispatch, type DispatchDeps } from './dispatch';
 import { createContent, type ContentDeps } from './content';
+import { probeIdentity } from './identity';
 import { createInventory } from './inventory';
 import { readServer } from './records';
 
@@ -97,17 +98,21 @@ export function createMcpTools(deps: McpToolsDeps) {
     async prepareAccountTools(
       peer: McpPeer,
       signal: AbortSignal,
-      policy: AccountReview & { include(name: string): boolean },
+      policy: AccountReview & { include(name: string): boolean; identityTool?: string | undefined },
     ) {
       const raw = await request.request(
         peer.client,
         (c, active) => collectTools(c, deps.redactor, active),
         { signal, timeout: 15000 },
       );
-      return reviews.prepareAccount(
-        raw.filter((tool) => policy.include(tool.name)),
-        policy,
-      );
+      const filtered = raw.filter((t) => policy.include(t.name));
+      const ticket = reviews.prepareAccount(filtered, policy);
+      const name = policy.identityTool;
+      const identity =
+        name && filtered.some((t) => t.name === name)
+          ? await probeIdentity(request.request, peer, signal, name, deps.redactor)
+          : undefined;
+      return { ...ticket, identity };
     },
     listDraftTools: discovery.listDraftTools,
 
