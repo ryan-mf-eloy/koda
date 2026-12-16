@@ -40,20 +40,24 @@ export function createAttachments(
     options: AdaptOptions,
     signal?: AbortSignal,
   ) {
+    const sender = options.principal ?? 'local-desktop';
+    const readers =
+      options.reader && options.reader !== sender ? [options.reader, sender] : [sender];
     return () => {
       if (signal?.aborted) throw new KodaError('rpc.cancelled');
-      const principal = options.principal ?? 'local-desktop';
       if (
         messageLocation(deps, messageId).conversationId !== conversationId ||
         !store.files(messageId).some((row) => row.ord === file.ord && row.blobId === file.blobId)
       )
         throw new KodaError('blob.forbidden');
-      if (
-        principal !== 'local-desktop' &&
-        !adapt.visibility.conversation(principal, conversationId)
-      )
-        throw new KodaError('blob.forbidden');
-      access.authorize(principal, file.blobId);
+      for (const principal of readers) {
+        if (
+          principal !== 'local-desktop' &&
+          !adapt.visibility.conversation(principal, conversationId)
+        )
+          throw new KodaError('blob.forbidden');
+        access.authorize(principal, file.blobId);
+      }
     };
   }
   async function image(

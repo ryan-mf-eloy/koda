@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { expect, onTestFinished } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
-import { assertCanaryFree, type CanaryScenario } from '../../../../test/canaries';
+import { assertCanaryFree, makeCanary, type CanaryScenario } from '../../../../test/canaries';
+import { keyForm } from '../../../../test/contract/key-form';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { tempDir } from '../../kernel/testing';
 import {
@@ -45,12 +46,13 @@ interface LoopbackServer {
   close(): Promise<void>;
 }
 
-export function desktopFixture(start: () => Promise<LoopbackServer>) {
-  return async (seed?: number) => desktop(await start(), seed);
+type Device = `device:${string}`;
+export function desktopFixture(start: () => Promise<LoopbackServer>, paired?: Device) {
+  return async (seed?: number) => desktop(await start(), seed, paired);
 }
 
 /** Only OS dialogs, credential storage, time and the loopback model cross the test boundary. */
-async function desktop(server: LoopbackServer, seed?: number) {
+async function desktop(server: LoopbackServer, seed?: number, paired?: Device) {
   onTestFinished(() => server.close());
   const home = tempDir('koda-m4-home-');
   onTestFinished(home.cleanup);
@@ -72,6 +74,13 @@ async function desktop(server: LoopbackServer, seed?: number) {
   function boot(clockStart?: number) {
     const test = openTestCore({ flavour: 'desktop' }, data.path, {
       ...(clockStart === undefined ? {} : { clockStart }),
+      ...(paired
+        ? {
+            guards: {
+              scopes: { scopesOf: (principal) => (principal === paired ? ['read', 'chat'] : []) },
+            },
+          }
+        : {}),
       ports: {
         hostBridge,
         gitConfig: fakeGitConfig(),
@@ -93,13 +102,15 @@ async function desktop(server: LoopbackServer, seed?: number) {
 
   let current = boot(seed);
   const { passphrase } = current;
+  const providerKey = makeCanary();
   onTestFinished(async () => {
     try {
       await current.core.drain('quit', 15_000);
     } finally {
       current.close();
       await assertCanaryFree({
-        markers: [passphrase],
+        markers: [passphrase, providerKey],
+        providerKeys: [providerKey],
         roots: [home.path, data.path],
         requests: server.requests,
       });
@@ -181,6 +192,7 @@ async function desktop(server: LoopbackServer, seed?: number) {
     get client() {
       return current.client;
     },
+    device: (principal: Device) => createInProcessClient(current.core, principal, 'paired-window'),
     get other() {
       return createInProcessClient(current.core, 'local-desktop', 'another-window');
     },
@@ -195,6 +207,7 @@ async function desktop(server: LoopbackServer, seed?: number) {
     hostBridge,
     model,
     server,
+    providerForm: () => keyForm(current.client, providerKey),
     restart,
     grant,
     chat,

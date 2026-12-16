@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import * as z from 'zod';
+import { PrincipalSchema } from '@koda/contracts/schemas/principal';
 import { AutoCompactSchema, ConversationKindSchema } from '@koda/contracts/entities/conversation';
 import { PermissionModeSchema } from '@koda/contracts/entities/common';
 import { InstructionSourceSchema, RunTriggerSchema } from '@koda/contracts/entities/session';
@@ -48,6 +49,7 @@ const CALL_STATUS = z.enum([
 const RESOLUTION = z.enum(['happened', 'run_again', 'skip']).nullable();
 
 interface RunRow {
+  initiating_principal: string;
   id: string;
   session_id: string;
   conversation_id: string;
@@ -64,6 +66,7 @@ interface RunRow {
 }
 
 interface MessageRow {
+  principal: string | null;
   imported: number | null;
   delivered: string | null;
   first_seq: number;
@@ -170,7 +173,7 @@ export function assemblerPortsOf(
   const { db } = k;
   const runRow = db.conn.prepare(
     `select r.id, r.session_id, r.conversation_id, r.agent_id, r.trigger, r.instruction_source,
-       r.unattended, r.permission_mode, r.input_message_id, r.model_id, r.provider_connection_id,
+       r.initiating_principal, r.unattended, r.permission_mode, r.input_message_id, r.model_id, r.provider_connection_id,
        c.kind, c.auto_compact
        from runs r join conversations c on c.id = r.conversation_id where r.id = ?`,
   );
@@ -193,16 +196,14 @@ export function assemblerPortsOf(
     )
     .pluck();
   const messageRows = db.conn.prepare(
-    `select id, author_kind, run_id, text, blocks, status, branch,first_seq,
-      (select json_extract(e.payload,'$.deliveredBy') from session_events e
-       where e.session_id=m.session_id and e.seq=m.first_seq and e.type='message.created') delivered,
-      (select json_extract(e.payload,'$.imported') from session_events e
-        where e.session_id=m.session_id and e.seq=m.first_seq and e.type='message.created') imported
-      from messages m
-      where session_id = ? and author_kind <> 'system' and ${visible}
+    `select m.id, m.author_kind, m.run_id, m.text, m.blocks, m.status, m.branch, m.first_seq,
+        e.principal, json_extract(e.payload,'$.deliveredBy') delivered, json_extract(e.payload,'$.imported') imported
+      from messages m left join session_events e on e.session_id=m.session_id
+        and e.seq=m.first_seq and e.type='message.created' and e.message_id=m.id
+      where m.session_id = ? and m.author_kind <> 'system' and ${visible}
         and not exists (select 1 from runs q where q.session_id=m.session_id and q.input_message_id=m.id
           and q.started_at is null and q.status in ('queued','held','paused'))
-        order by ord`,
+        order by m.ord`,
   );
   const triggered = db.conn
     .prepare('select id from runs where input_message_id = ? order by queue_ord limit 1')
@@ -318,6 +319,7 @@ export function assemblerPortsOf(
           conversationId: row.conversation_id,
           conversationKind: ConversationKindSchema.parse(row.kind),
           agentId: row.agent_id,
+          initiatingPrincipal: PrincipalSchema.parse(row.initiating_principal),
           trigger: RunTriggerSchema.parse(row.trigger),
           instructionSource: InstructionSourceSchema.parse(row.instruction_source),
           unattended: row.unattended === 1,
@@ -411,6 +413,9 @@ export function assemblerPortsOf(
               out.push({
                 kind: 'user',
                 messageId: row.id,
+                ...(row.principal === null
+                  ? {}
+                  : { principal: PrincipalSchema.parse(row.principal) }),
                 triggeredRunId: (triggered.get(row.id) as string | undefined) ?? null,
                 text: historyText(row, row.text),
                 authorLabel: null,

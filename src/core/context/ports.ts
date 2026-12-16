@@ -1,3 +1,4 @@
+import type { Principal } from '@koda/contracts/principal';
 import type { AttachmentPart } from '../uploads';
 import type { ContextCategoryId, ContextUsageEntity } from '@koda/contracts/entities/context';
 import type { SlashCommandEntity, TurnContextRef } from '@koda/contracts/entities/context';
@@ -136,6 +137,7 @@ export interface ContextRun {
   conversationId: string;
   conversationKind: ConversationKind;
   agentId: string;
+  initiatingPrincipal: Principal;
   trigger: RunTrigger;
   instructionSource: InstructionSource;
   unattended: boolean;
@@ -255,6 +257,8 @@ export type HistoryEntry =
   | {
       kind: 'user';
       messageId: string;
+      /** Sender from message.created. A steer can come from another principal. */
+      principal?: Principal;
       /** The run this message triggered (its frozen turn context is replayed with it). */
       triggeredRunId: string | null;
       attachments?: readonly {

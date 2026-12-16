@@ -44,3 +44,52 @@ it('L07 AC 3, L07 AC 40: reserves image slots for newer messages and never adapt
   expect(imageTokens('openai', 4096, 4096)).toBe(85 + 170 * 16);
   expect(imageTokens('google', 512, 512)).toBe(258);
 });
+
+it('L14 §5.4 keeps the active reader separate from steering, imported and older senders', async () => {
+  const { ids } = testKernel();
+  const device = `device:${ids.next('dev')}` as const;
+  const sender = `device:${ids.next('dev')}` as const;
+  const run = fakeRun(
+    ids,
+    { agentId: 'a', sessionId: 's', conversationId: 'c' },
+    {
+      initiatingPrincipal: device,
+    },
+  );
+  const user = {
+    kind: 'user',
+    triggeredRunId: null,
+    authorLabel: null,
+    deliveredBy: null,
+    status: 'complete',
+    branch: 'current',
+    text: '',
+  } as const;
+  const entries: HistoryEntry[] = [
+    { ...user, messageId: 'import', principal: 'system' },
+    { ...user, messageId: 'history', principal: 'local-desktop' },
+    { ...user, messageId: 'current', triggeredRunId: run.runId },
+    { ...user, messageId: 'steer', principal: sender },
+  ];
+  const calls = new Map<string, unknown>();
+  await withFiles(
+    {
+      list: () => [{ name: 'voice.wav', mime: 'audio/wav', sizeBytes: 100 }],
+      parts: async (id, _model, _signal, options) => {
+        calls.set(id, options);
+        return [{ type: 'text', text: 'heard' }];
+      },
+    },
+    entries,
+    run,
+    testProfile(),
+  );
+  for (const entry of entries) {
+    if (entry.kind !== 'user') throw new Error('Unexpected assistant');
+    expect(calls.get(entry.messageId)).toMatchObject({
+      principal: entry.principal ?? device,
+      reader: device,
+      runId: run.runId,
+    });
+  }
+});

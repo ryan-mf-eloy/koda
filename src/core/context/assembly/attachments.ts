@@ -94,6 +94,8 @@ export async function withFiles(
     const parts = await attachments.parts(e.messageId, profile, signal, {
       runId: run.runId,
       modelId: run.modelId,
+      principal: e.principal ?? run.initiatingPrincipal,
+      reader: run.initiatingPrincipal,
       imageSlots,
     });
     out.push({

@@ -17,19 +17,23 @@ let m: ReturnType<typeof seedSession>;
 let messageId: string;
 let f: ReturnType<typeof fakeVoice>;
 
+function attachments(visibility: Parameters<typeof createBlobAccess>[1] = accessible) {
+  const access = createBlobAccess(u.deps, visibility);
+  return createAttachments(u.deps, u.api.claims, access, {
+    visibility,
+    provider: f.provider,
+    appendTranscript() {},
+    truncate: (text, max) => ({ text: text.slice(0, max), truncated: text.length > max }),
+  });
+}
+
 beforeEach(() => {
   t = migratedTestDb();
   u = testUpload(t);
   m = seedSession(t.db, t.ids);
   messageId = addMessage(u, m);
   f = fakeVoice(u, t.logger);
-  const access = createBlobAccess(u.deps, accessible);
-  att = createAttachments(u.deps, u.api.claims, access, {
-    visibility: accessible,
-    provider: f.provider,
-    appendTranscript() {},
-    truncate: (text, max) => ({ text: text.slice(0, max), truncated: text.length > max }),
-  });
+  att = attachments();
 });
 afterEach(async () => {
   f.close();
@@ -166,6 +170,37 @@ it('L14 AC 36 scopes explicit transcription consent to one attached ordinal and 
   expect(f.calls.map((call) => call.modelId)).toEqual([f.remote, f.nearby]);
 });
 
+it('L14 §5.4 checks both actors before automatic transcription and keeps provider attribution', async () => {
+  const blocked = new Set<string>();
+  const visibility = {
+    ...accessible,
+    conversation: (principal: string) => !blocked.has(principal),
+  };
+  const guarded = attachments(visibility);
+  f.paths.transcription = f.nearby;
+  const reader = `device:${t.ids.next('dev')}` as const;
+  const file = await u.put(pcm(), 'voice.wav', device);
+  t.db.write((tx) => guarded.attach(tx, device.principal, messageId, [file]));
+  const parts = () =>
+    guarded.parts(messageId, { input: ['text'] }, undefined, {
+      principal: device.principal,
+      reader,
+      modelId: f.local,
+      runId: t.ids.next('run'),
+    });
+  for (const denied of [reader, device.principal]) {
+    blocked.add(denied);
+    await expect(parts()).rejects.toMatchObject({ code: 'blob.forbidden' });
+    expect(f.calls).toHaveLength(0);
+    blocked.clear();
+  }
+  expect(await parts()).toEqual([{ type: 'text', text: 'Transcribed words' }]);
+  expect(f.calls).toMatchObject([{ principal: device.principal, modelId: f.nearby }]);
+  blocked.add(reader);
+  await expect(parts()).rejects.toMatchObject({ code: 'blob.forbidden' });
+  expect(f.calls).toHaveLength(1);
+});
+
 it('L14 AC 7 reads a valid requested page range independently of the native model cap', async () => {
   const file = await u.put(pdf(300), 'report.pdf');
   t.db.write((tx) => att.attach(tx, desktop.principal, messageId, [file]));
@@ -190,12 +225,7 @@ it('L14 AC 36 does not replay live permission after a copy, restart or end of tu
     att.attach(tx, desktop.principal, messageId, [file], new Map([[0, f.remote]]), runId);
     att.copy(tx, messageId, fork);
   });
-  const reboot = createAttachments(u.deps, u.api.claims, createBlobAccess(u.deps, accessible), {
-    visibility: accessible,
-    provider: f.provider,
-    appendTranscript() {},
-    truncate: (text) => ({ text, truncated: false }),
-  });
+  const reboot = attachments();
   const expectBlocked = async (service: typeof att, id: string) => {
     expect(
       await service.parts(id, { input: ['text'] }, undefined, { runId, modelId: f.local }),
@@ -250,6 +280,16 @@ it('binds imported bytes once to a recording and once to a separate speech block
       .pluck()
       .get(),
   ).toBeNull();
+  f.paths.transcription = f.remote;
+  expect(
+    await att.parts(messageId, { input: ['text'] }, undefined, {
+      principal: 'system',
+      reader: device.principal,
+      modelId: f.local,
+      runId: t.ids.next('run'),
+    }),
+  ).toMatchObject([{ text: '[audio brief.wav, 2s]' }]);
+  expect(f.calls).toHaveLength(0);
   const other = addMessage(u, m);
   t.db.write((tx) => {
     att.copy(tx, messageId, other);

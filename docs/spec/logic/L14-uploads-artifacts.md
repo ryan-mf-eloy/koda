@@ -401,6 +401,12 @@ attachment. This also covers restored rows. DOCX conversion uses Mammoth with ex
 access disabled. HTML extraction runs offline with Defuddle and LinkeDOM. Turndown converts
 the resulting HTML into Markdown, omitting active elements and embedded images.
 
+For every attached message, use the sender from its `message.created` event for
+transcription, including when a device steers a desktop run. Check both the sender and
+the current run's initiating principal against conversation and blob access before using
+the file or a cached transcript. A legacy message without its event uses the run's
+initiating principal. Keep both identities internal (R471, ADR 0047).
+
 A transcription choice supplied with a send is specific to its caller, run, message, ordinal,
 verified blob and complete destination model id. The Core retains this permission in memory
 after the send commits and consumes it before one provider call. A copied message does not
