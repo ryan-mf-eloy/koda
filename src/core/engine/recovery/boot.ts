@@ -127,6 +127,16 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
     return { crashed: out, external };
   }
 
+  // The frame service expires abandoned rows before recovery. A clean shutdown can
+  // also have settled the tool already, leaving no running call to classify.
+  const lostElicitation = ctx.db.conn.prepare(`select 1 from mcp_elicitations i
+    where i.run_id=? and i.state='expired' and exists(
+      select 1 from session_events e where e.run_id=i.run_id and e.type='input.requested'
+      and json_extract(e.payload,'$.requestId')=i.id and not exists(
+        select 1 from session_events r where r.run_id=e.run_id and r.seq>e.seq
+        and ((r.type='run.state_changed' and json_extract(r.payload,'$.to') not in ('paused','waiting_input'))
+          or (r.type in ('input.answered','input.expired') and json_extract(r.payload,'$.requestId')=i.id))))
+    limit 1`);
   /** Step 4, then row 35 for the native waits whose calls it classified. */
   function classifyCalls(args: BootArgs) {
     const classified = deps.calls.classifyRunning();
@@ -141,7 +151,9 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
         (status in ${WAITING} or (status = 'paused' and resume_to = 'waiting_input'))`,
     )) {
       // A crash after the call's classification can leave an orphan even on a later boot.
-      const orphan = run.status !== 'waiting_approval' && hasOpenAgentInput(ctx.db, run.id);
+      const orphan =
+        run.status !== 'waiting_approval' &&
+        (hasOpenAgentInput(ctx.db, run.id) || !!lostElicitation.get(run.id));
       if (!orphan && !touched.has(run.id)) continue;
       if (run.status === 'paused') {
         ctx.db.write((tx) => deps.requests.cancelInputs?.(run.id, tx));

@@ -80,9 +80,10 @@ export function hasOpenAgentInput(db: Pick<Db, 'conn'>, runId: string): boolean 
       .prepare(
         `select 1 from agent_inputs where run_id = ? and state = 'pending'
          union all
-         select 1 from secure_forms where run_id = ? and origin = 'agent' and state = 'pending' limit 1`,
+         select 1 from secure_forms where run_id = ? and origin = 'agent' and state = 'pending'
+         union all select 1 from mcp_elicitations where run_id=? and state='pending' limit 1`,
       )
-      .get(runId, runId) !== undefined
+      .get(runId, runId, runId) !== undefined
   );
 }
 

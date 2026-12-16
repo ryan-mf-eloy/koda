@@ -25,7 +25,7 @@ export function raiseApproval(
 ): { approvalId: string; changeSeq: number } {
   const spec = KIND_SPECS[input.kind];
   const review = input.postCommand && input.kind === 'instructions.write' && input.stepId === null;
-  const blocking = spec.blocking && !review;
+  const blocking = spec.blocking && !review && !input.mcpApp;
   const facts = input.runId === null ? undefined : ctx.runs.facts(input.runId);
   if (input.runId !== null && !facts) {
     throw new KodaError('run.not_found', { params: { id: input.runId } });

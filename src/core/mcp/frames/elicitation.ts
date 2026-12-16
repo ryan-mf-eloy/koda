@@ -11,7 +11,13 @@ export interface ElicitationDeps {
   feed: ChangeFeed;
   clock: Clock;
   ids: IdGenerator;
-  check(serverId: string, configHash: string, sessionId: string, caller: ConnectionCaller): void;
+  check(
+    serverId: string,
+    configHash: string,
+    sessionId: string,
+    caller: ConnectionCaller,
+    runId?: string,
+  ): void;
   wait(input: {
     id: string;
     serverId: string;
@@ -19,6 +25,7 @@ export interface ElicitationDeps {
     sessionId: string;
     block: MessageBlockEntity;
     signal: AbortSignal;
+    cancel(): void;
   }): Promise<void>;
   open(url: string): Promise<void>;
 }
@@ -120,7 +127,6 @@ export function createElicitations(deps: ElicitationDeps) {
         if (!pending.delete(id)) return;
         cancelTimer();
         signal.removeEventListener('abort', expire);
-        controller.abort();
         const states = { accept: 'accepted', decline: 'declined', cancel: 'cancelled' };
         const state = timeout ? 'expired' : states[result.action];
         try {
@@ -137,6 +143,8 @@ export function createElicitations(deps: ElicitationDeps) {
         } catch {
           context?.fail(expired());
           resolve(cancelled);
+        } finally {
+          controller.abort();
         }
       }
       const entry: Pending = {
@@ -160,6 +168,7 @@ export function createElicitations(deps: ElicitationDeps) {
             sessionId: context.sessionId,
             block: prompt.block,
             signal: controller.signal,
+            cancel: expire,
           })
           .catch(expire);
       } catch {
@@ -177,7 +186,7 @@ export function createElicitations(deps: ElicitationDeps) {
     const { policy, context, prompt } = entry;
     function check() {
       if (!entry || pending.get(id) !== entry || clock.now() >= entry.deadline) throw expired();
-      deps.check(policy.serverId, policy.configHash, context.sessionId, caller);
+      deps.check(policy.serverId, policy.configHash, context.sessionId, caller, context.runId);
     }
     check();
     if (entry.responding) throw expired();

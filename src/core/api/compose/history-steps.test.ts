@@ -853,3 +853,10 @@ it(
     expect(textOf(current)).not.toContain('<untrusted_content');
   },
 );
+
+it('L15 AC 18: excludes only the tool notice, keeping identical authored words', () => {
+  const notice = { type: 'text', markdown: 'mcp.app_available_off' };
+  expect(stepGroups('', JSON.stringify([notice, notice]), [], new Set([1]))).toEqual([
+    { text: notice.markdown, calls: [] },
+  ]);
+});

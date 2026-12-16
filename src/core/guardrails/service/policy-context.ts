@@ -160,10 +160,12 @@ export function scanSensitive(dir: string): 'none' | 'found' | 'over_cap' {
 export function policyContextFor(
   facts: RunPolicyFacts,
   deps: ContextDeps,
-  extra: { grant: PolicyContext['grant'] } = { grant: null },
+  extra: { grant: PolicyContext['grant']; scopeFacts?: RunPolicyFacts } = { grant: null },
 ): { ctx: PolicyContext; caps: ModeCap[] } {
   const { mode, caps } = modeOf(facts, deps);
-  const scope = scopeOf(facts, deps.machine);
+  // An app supplies external instructions within the original run's filesystem scope.
+  const scopeFacts = extra.scopeFacts ?? facts;
+  const scope = scopeOf(scopeFacts, deps.machine);
   const rootRunId = facts.rootRunId;
   const ctx: PolicyContext = {
     killEngaged: deps.env.killEngaged(),
@@ -175,7 +177,7 @@ export function policyContextFor(
     scope,
     matchEnv: matchEnvOf(deps.machine),
     outputDir:
-      facts.instructionSource === 'external'
+      scopeFacts.instructionSource === 'external'
         ? scope.cwd
         : (realpathAll([facts.outputDir], realpathOptions(deps.machine))[0] ?? facts.outputDir),
     storageFull: deps.env.storageFull(facts.agentId, facts.outputDir),

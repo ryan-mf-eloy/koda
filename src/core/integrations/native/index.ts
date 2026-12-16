@@ -13,6 +13,7 @@ import { identity, probe } from './identity';
 import type { NativeConnectors, NativeContext, NativeDeps } from './ports';
 import { guarded } from './request';
 export type * from './ports';
+export { nativeRequestTimeoutMs } from './request';
 const implementations = new Map<string, Handlers>([
   ['bitbucket', bitbucketTools],
   ['intercom', intercomTools],

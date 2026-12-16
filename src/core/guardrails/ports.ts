@@ -25,6 +25,7 @@ import type { GrantFacts, CallFacts } from './decide/types';
 
 /** One tool call as the pipeline (T) presents it to `decide` (L09 §5.3). */
 export interface DecisionInput {
+  mcpApp?: true;
   runId: string;
   stepId: string;
   agentId: string;
@@ -103,6 +104,7 @@ export interface Taint {
 
 /** A: raising and resolving approvals (L09 §5.8). */
 export interface RaiseApprovalInput {
+  mcpApp?: true;
   kind: ApprovalKind;
   runId: string | null;
   stepId: string | null;

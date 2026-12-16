@@ -206,12 +206,18 @@ export interface ContextToolDefinition {
   origin: ToolOrigin;
   originRef: string | null;
   effectiveClasses: readonly ToolClass[];
+  /** An eligible definition loaded through search or under the token threshold. */
+  onDemand?: boolean;
   deferred: boolean;
 }
 
 /** T: `ToolRegistry.definitionsFor` with the input schema (adapted in compose). */
 export interface ContextTools {
-  definitionsFor(runId: string, visible: readonly ToolClass[]): readonly ContextToolDefinition[];
+  definitionsFor(
+    runId: string,
+    visible: readonly ToolClass[],
+    contextWindow?: number | null,
+  ): readonly ContextToolDefinition[];
 }
 
 /** G: `Guardrails.visibleClasses` (L08 AC 6). */

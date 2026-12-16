@@ -1,3 +1,4 @@
+import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { BlockSource } from '../artifacts';
 import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
 import type { SessionEventType } from '@koda/contracts/entities/session-events';
@@ -8,6 +9,7 @@ import type {
   Approvals,
   Decision,
   DecisionInput,
+  ToolFacts,
   GuardrailsService,
   RaiseApprovalInput,
 } from '../guardrails';
@@ -25,6 +27,8 @@ import type { Workspace } from '../workspace';
 
 /** One model-requested call, after the provider's id is attached (L08 §5.3 step 1). */
 export interface ToolCallRequest {
+  /** Core-only authorization. Never accepted from a model or renderer. */
+  app?: { target: DynamicToolTarget; check(): void };
   runId: string;
   stepId: string;
   sessionId: string;
@@ -34,7 +38,50 @@ export interface ToolCallRequest {
   args: unknown;
 }
 
+/** No context is the local settings inventory. A session may have no active run. */
+export interface DynamicToolContext {
+  agentId: string;
+  sessionId?: string;
+  runId?: string;
+}
+
+/** Derived from approved metadata, including catalogue and user raises. */
+export interface DynamicToolDefinition {
+  name: string;
+  origin: 'mcp' | 'integration';
+  originRef: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  hash: string;
+  declared: readonly ToolClass[];
+  defaults: readonly ToolClass[];
+  timeoutMs: number;
+  tokenEstimate: number;
+  integration?: ToolFacts['integration'];
+}
+
+export interface DynamicToolTarget {
+  serverId: string | null;
+  configHash: string;
+  accountId: string | null;
+}
+
+/** Discovery and routing are synchronous and acquire no leases. Only execute may start a server. */
+export interface DynamicToolSource {
+  list(ctx?: DynamicToolContext): readonly DynamicToolDefinition[];
+  lookup(name: string, ctx?: DynamicToolContext): DynamicToolDefinition | undefined;
+  visible?(ctx: DynamicToolContext): readonly ToolClass[];
+  target(def: DynamicToolDefinition, call: ToolCallRequest): DynamicToolTarget;
+  execute(
+    def: DynamicToolDefinition,
+    target: DynamicToolTarget,
+    call: ToolCallRequest,
+    signal: AbortSignal,
+  ): Promise<{ text: string; isError?: boolean; blocks?: MessageBlockEntity[] }>;
+}
+
 export interface ToolCallOutcome {
+  blocks?: MessageBlockEntity[];
   status: ToolCallState;
   /** What goes back to the model (enveloped, truncated, redacted). */
   modelResult: string;
@@ -68,7 +115,7 @@ export interface ToolPipeline {
  * (`vault.unreadable`); the call is never replayed with other arguments.
  */
 export type ReplayArgs =
-  | { kind: 'ok'; args: Record<string, unknown> }
+  | { kind: 'ok'; args: Record<string, unknown>; binding?: string }
   | { kind: 'unavailable'; code: 'vault.locked' | 'vault.unreadable' };
 
 /** M: sealing of a call's exact args (L03 §5.1 "Bound values"); faked in tests. */
@@ -94,12 +141,20 @@ export type AbortCause = 'stop' | 'kill' | 'quit' | 'drain';
 
 /** S: the session log and the step rows (L06 §2.3, §3.4). */
 export interface ToolSessionLog {
+  recordBlocks?(
+    tx: WriteTx,
+    call: Pick<ToolCallRequest, 'runId' | 'sessionId' | 'stepId' | 'agentId'>,
+    blocks: readonly MessageBlockEntity[],
+  ): void;
   /** L07 §2. Commit the model-facing result with its terminal state, before later calls run. */
   recordResult?(tx: WriteTx, stepId: string, text: string): void;
   /** Preserve even the envelope ID on an idempotent return. */
   recordedResult?(stepId: string): string | undefined;
   /** Creates the `steps` row (kind `tool`) in the transaction of `tool.requested`. */
-  openToolStep(tx: WriteTx, step: { runId: string; sessionId: string; stepId: string }): void;
+  openToolStep(
+    tx: WriteTx,
+    step: { runId: string; sessionId: string; stepId: string; mcpApp?: true },
+  ): void;
   /** `steps.status` is a copy of `tool_calls.status`, written in the same transaction. */
   setStepStatus(tx: WriteTx, stepId: string, status: ToolCallState, endedAt: number | null): void;
   append(

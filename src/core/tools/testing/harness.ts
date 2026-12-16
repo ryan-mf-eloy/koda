@@ -11,7 +11,7 @@ import { fakeApprovals, fakeBlobs, fakeCovered, fakeGuardrails, fakeTaint } from
 import { fakeSessionLog, seedRun, type TestDb } from './run';
 import { fakeScopes, scriptedSpawner, type ScriptedChild } from './spawner';
 import type { Decision, DecisionInput } from '../../guardrails';
-import type { ToolArgsSealer, ToolCallRequest } from '../ports';
+import type { DynamicToolSource, ToolArgsSealer, ToolCallRequest } from '../ports';
 
 /**
  * Test-only (imported by `*.test.ts` alone): the registry and the pipeline wired to the fakes of
@@ -19,6 +19,7 @@ import type { ToolArgsSealer, ToolCallRequest } from '../ports';
  */
 
 export interface HarnessOptions {
+  dynamic?: DynamicToolSource;
   specs?: readonly AnyToolSpec[];
   decide?: (input: DecisionInput) => Partial<Decision>;
   faults?: readonly FaultPoint[];
@@ -42,6 +43,7 @@ export function toolHarness(t: TestDb, options: HarnessOptions = {}) {
     events,
     settings,
     covered: covered.covered,
+    ...(options.dynamic ? { dynamic: options.dynamic } : {}),
   });
   for (const spec of options.specs ?? []) registry.register(spec);
   registry.sync();
@@ -63,6 +65,7 @@ export function toolHarness(t: TestDb, options: HarnessOptions = {}) {
     random: seededRandom(7),
     faults,
     registry,
+    ...(options.dynamic ? { dynamic: options.dynamic } : {}),
     log: session.log,
     guardrails: guard.guardrails,
     approvals: approvals.approvals,

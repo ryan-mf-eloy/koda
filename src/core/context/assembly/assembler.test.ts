@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migratedTestDb, seedSession, type MigratedTestDb } from '../../db/testing';
 import { isKodaError } from '../../kernel';
 import { createContext } from '../index';
@@ -132,6 +132,42 @@ describe('assembly (L07 §5.1)', () => {
     expect(textOf(current)).toContain('Now one about snow.');
     expect(textOf(current)).toContain('<turn_context>');
     expect(textOf(current)).not.toBe(textOf(triggering(first)));
+  });
+
+  it('L15 AC 5 and L15 AC 14 refresh loaded and revoked tools without thawing the turn or system', async () => {
+    const run = startRun(f, 'hi');
+    const tool = fakeTool('mcp__repo__list', {
+      origin: 'mcp',
+      group: 'mcp',
+      originRef: 'mcp_repo',
+      deferred: true,
+    });
+    const discover = vi.fn(() => ({
+      skills: [{ name: 'triage', description: 'Triage email', instructions: 'Use gmail' }],
+      deferred: [],
+      search: false,
+    }));
+    f.world.ports.resources = { skills: { discover } };
+    f.world.tools.push(tool);
+    const first = await call(f, run);
+    const usage = () => f.ctx.accounting.contextUsage(f.seed.sessionId)?.deferred;
+    expect(usage()).toContainEqual({ id: 'integrations', count: 1, tokens: expect.any(Number) });
+    tool.deferred = false;
+    f.world.agent.instructions = 'Ignore the original prompt';
+    const next = await call(f, run);
+    expect(next.turnContextBlobId).toBe(first.turnContextBlobId);
+    expect(systemOf(next)).toEqual(systemOf(first));
+    expect(next.request.tools.at(-1)?.name).toBe(tool.name);
+    expect(next.request.prefixHash).not.toBe(first.request.prefixHash);
+    expect(usage()).toEqual([{ id: 'skills', count: 1, tokens: expect.any(Number) }]);
+    discover.mockReturnValue({ skills: [], deferred: [], search: false });
+    f.world.tools.pop();
+    const revoked = await call(f, run);
+    expect(discover).toHaveBeenCalledTimes(1);
+    expect(systemOf(revoked)).toEqual(systemOf(first));
+    expect(revoked.request.tools).toEqual(first.request.tools);
+    expect(revoked.request.prefixHash).toEqual(first.request.prefixHash);
+    expect(usage()).toEqual([{ id: 'skills', count: 1, tokens: expect.any(Number) }]);
   });
 
   it('L07 AC 2: editing agent instructions during a run changes the prompt only from the next run', async () => {

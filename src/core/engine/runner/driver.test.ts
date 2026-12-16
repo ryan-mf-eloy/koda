@@ -974,3 +974,40 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
     expect(s.h.status(sent.runId)).toBe('completed');
   });
 });
+
+it('L15 AC 17 / L15 AC 18: projects only the producing step’s UI onto its open message', async () => {
+  const s = setup([{ calls: [{ name: 'mcp__widget__read', args: {} }] }, { text: ['done'] }]);
+  const sent = s.h.send(s.conversationId, 'open');
+  const log = s.driver.toolLog;
+  s.ports.tools.runStep = async ([call]) => {
+    if (!call) throw new Error('missing call');
+    s.h.db.write((tx) => {
+      log.openToolStep(tx, { runId: call.runId, stepId: call.stepId, sessionId: call.sessionId });
+      log.setStepStatus(tx, call.stepId, 'done', 1);
+      const app = {
+        type: 'mcp-app' as const,
+        toolCallId: call.stepId,
+        serverId: s.h.ctx.ids.next('mcp'),
+        resourceUri: 'ui://example',
+        frameBlobId: 'blb_' + 'a'.repeat(64),
+      };
+      log.recordBlocks?.(tx, call, [
+        app,
+        { ...app, toolCallId: s.h.ctx.ids.next('stp') },
+        { type: 'text', markdown: 'foreign' },
+      ]);
+      log.recordBlocks?.(tx, { ...call, sessionId: s.h.ctx.ids.next('ses') }, [app]);
+    });
+    return [{ status: 'done', modelResult: 'safe', errorCode: null }];
+  };
+  await s.driver.start(sent.runId);
+  const rows = s.h.db.conn
+    .prepare(
+      "select step_id,json_extract(payload,'$.block.toolCallId') as origin from session_events where run_id=? and type='message.block_closed' order by seq",
+    )
+    .all(sent.runId);
+  expect(rows).toEqual([
+    { step_id: expect.stringMatching(/^stp_/), origin: expect.stringMatching(/^stp_/) },
+    { step_id: null, origin: null },
+  ]);
+});

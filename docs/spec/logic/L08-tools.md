@@ -135,6 +135,12 @@ vault and bound to the step. Deleted when the call concludes (`done`, `failed`, 
 locked when the call was recorded) the exact args are kept in Core memory only and are lost on
 restart.
 
+A frame action (L15 §5.13, R1800) can await approval after its producing run completes.
+Keep its step-bound arguments and dynamic binding only for the live approval wait, including
+across unrelated sweeps. Discard them on consumption, rejection, cancellation, abandonment
+or restart. A late answer cannot reopen a cancelled step. An interrupted gesture cannot
+be resumed as a model call.
+
 ### 2.3 `shell_jobs` — background processes
 
 | Column         | Type    | Null | Default   | Notes                                                   |
@@ -406,7 +412,35 @@ classes come from the L16 catalogue; L08 stores the result in `tool_definitions.
 integration results always `taint` (they carry third-party content). The user corrects classes
 with `tools.setOverride` (§3.2).
 
+**Live discovery (R1230).** For a model step, skill load or search, join indexed
+MCP and integration names to the approved source for this agent and session.
+Recompute risk, timeout, token count, description and schema from the source.
+Use the index only for lookup, ranking and user preferences. A missing source,
+origin mismatch or revoked grant withdraws the entry even if it is still loaded.
+Settings use the same projection without the run-specific account selector.
+Search and context assembly never acquire a server lease. Preserve both
+untrusted delimiters when shortening a description to one line. A skill index
+line or earlier skill load never confers access after a grant withdrawal.
+
+Catalogue integrations supply explicit recipients and risk classes. Do not infer a local file
+target from a remote argument such as `to` (R781). Preserve the original argument for recipient
+and egress checks, and enforce declared classes even when the caller requests a narrower
+override. A peer's `isError` result retains its untrusted content and records
+`mcp.tool_error`, as in L15 §6 and R754.
+
 ### 5.3 Execution pipeline
+
+**Dynamic admission (R1231).** Parse a JSON object and check the approved
+schema without substituting vendor defaults. Resolve the actual account from
+the original arguments, never the redacted view. Re-evaluate policy after a
+wait. For an approval or unknown outcome keep a fingerprint of the definition,
+configuration, account and effective risk beside the exact arguments in the
+step-bound replay store. Never dispatch on a changed or missing binding.
+The shared server is outside the process set. Use its configured timeout
+(L15 §6) and the L08 outcome rules. Persist the account with the call.
+Wrap returned text, including error results, as untrusted source `mcp` after
+redaction and truncation. Return only validated app blocks for the producing
+server and step, separately from model content.
 
 For each call the model emits in a step (`executor = koda`):
 

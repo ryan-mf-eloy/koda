@@ -69,6 +69,7 @@ interface CallRow {
   classes: string;
   status: string;
   executor: string;
+  view_kind: string;
 }
 
 export function createCallApprovals(deps: {
@@ -113,7 +114,7 @@ export function createCallApprovals(deps: {
   };
   const select = ctx.db.conn.prepare(
     `select step_id, run_id, session_id, agent_id, tool_name, provider_call_id,
-       args_digest, classes, status, executor from tool_calls where step_id = ?`,
+       args_digest, classes, status, executor, view_kind from tool_calls where step_id = ?`,
   );
   const row = (stepId: string) => select.get(stepId) as CallRow | undefined;
   const classesOf = (r: CallRow) => {
@@ -139,7 +140,7 @@ export function createCallApprovals(deps: {
   const tool: ToolApprovals = {
     raise(input: RaiseApprovalInput, tx) {
       const raised = deps.approvals.raise(input, tx);
-      if (input.runId !== null) {
+      if (input.runId !== null && !input.mcpApp) {
         const event =
           input.kind === 'outcome_unknown'
             ? 'unknown_raised'
@@ -211,7 +212,7 @@ export function createCallApprovals(deps: {
         // Row 13: Retry allowed a call nobody waits for any more; the next dispatch runs it. The
         // grant exists only once the answer commits: a rolled-back answer grants nothing.
         const r = row(stepId);
-        if (r) {
+        if (r && r.view_kind !== 'mcp-app') {
           exactArgs(stepId);
           tx.afterCommit(() => {
             const set = grants.get(r.run_id) ?? new Set<string>();
@@ -260,7 +261,7 @@ export function createCallApprovals(deps: {
     },
     decideAgain(stepId) {
       const r = row(stepId);
-      if (!r) return undefined;
+      if (!r || r.view_kind === 'mcp-app') return undefined;
       const facts = preparedFacts.get(stepId);
       return deps.decide({
         runId: r.run_id,

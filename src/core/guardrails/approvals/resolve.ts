@@ -70,6 +70,13 @@ export function supersedeProposal(ctx: ApprovalsContext, tx: WriteTx, approvalId
   return cancelRow(ctx, row, 'superseded', tx);
 }
 
+/** A disconnected app must never settle another approval of the same run. */
+export function cancelApp(ctx: ApprovalsContext, tx: WriteTx, id: string) {
+  const row = ctx.store.get(id);
+  if (!row || row.blocking || row.kind !== 'tool' || !row.step_id) return false;
+  return cancelRow(ctx, row, 'superseded', tx);
+}
+
 /** Cancels one pending row with `reason`, denying its waiting call. */
 function cancelRow(
   ctx: ApprovalsContext,

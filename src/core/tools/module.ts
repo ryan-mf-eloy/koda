@@ -20,6 +20,7 @@ import {
   type RunGate,
 } from './pipeline/pipeline';
 import type {
+  DynamicToolSource,
   ToolApprovals,
   ToolArgsSealer,
   ToolBlobs,
@@ -41,6 +42,7 @@ import { shellChildEnv, shellTools } from './shell/catalogue';
  */
 
 export interface ToolsModuleDeps {
+  dynamic?: DynamicToolSource;
   db: Db;
   feed: ChangeFeed;
   events: EventStore;

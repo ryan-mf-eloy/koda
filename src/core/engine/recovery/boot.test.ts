@@ -302,3 +302,41 @@ describe('boot recovery (L06 §6.1)', () => {
     expect(announced(quit)).toEqual([false]);
   });
 });
+
+it.each([false, true])(
+  'L15 AC 16: an expired MCP question cannot strand a native wait after clean shutdown, resumed=%s',
+  (resumed) => {
+    const runId = r.runIn(dm, 'waiting_input');
+    r.setAutoResume('off');
+    const serverId = h.ids.next('mcp');
+    h.db.conn
+      .prepare(
+        `insert into mcp_servers(id,name,transport,url,config_hash,created_at,updated_at)
+    values (?,'widget','http','https://widget.test',printf('%064x',0),0,0)`,
+      )
+      .run(serverId);
+    const id = h.ids.next('eli');
+    h.db.conn
+      .prepare(
+        `insert into mcp_elicitations(id,server_id,session_id,run_id,mode,schema_json,state,created_at,answered_at)
+    select ?,?,session_id,id,'form','{}','expired',0,1 from runs where id=?`,
+      )
+      .run(id, serverId, runId);
+    h.db.write((tx) =>
+      h.ctx.log.append(tx, String(h.run(runId)['session_id']), {
+        type: 'input.requested',
+        runId,
+        principal: 'system',
+        payload: { requestId: id, kind: 'elicitation' },
+      }),
+    );
+    if (resumed) {
+      h.core.transitions.apply(runId, 'pause', 'system');
+      h.core.transitions.apply(runId, 'resume', 'system', { requestOpen: true });
+      expect(h.status(runId)).toBe('waiting_input');
+    }
+    const result = r.boot.recover({ ...BOOT, previousShutdown: 'clean' });
+    expect(result.interrupted).toEqual([runId]);
+    expect(h.status(runId)).toBe('interrupted');
+  },
+);

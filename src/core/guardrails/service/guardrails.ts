@@ -60,20 +60,45 @@ export interface GuardrailsService extends Guardrails {
 const agentIdOf = (id: string): Id<'agt'> | null =>
   id.startsWith('agt_') ? (id as Id<'agt'>) : null;
 
+function frameDecision(e: ReturnType<typeof displayEvaluation>) {
+  const sensitive = e.classes.some((c) => c !== 'read' && c !== 'network');
+  if (e.decision === 'allow' && sensitive)
+    return {
+      ...e,
+      decision: 'ask' as const,
+      reasons: ['tainted_sensitive' as const],
+      ruleId: null,
+      alwaysOffered: false,
+      proposedRule: null,
+    };
+  return { ...e, alwaysOffered: false, proposedRule: null };
+}
+
 export function createGuardrailsService(deps: GuardrailsServiceDeps): GuardrailsService {
   function run(
-    facts: RunPolicyFacts,
+    runFacts: RunPolicyFacts,
     input: {
       toolName: string;
       classes: readonly ToolClass[];
       args: Readonly<Record<string, unknown>>;
       facts?: DecisionInput['facts'];
+      mcpApp?: true;
     },
     dynamicClasses: boolean,
   ) {
+    const facts = input.mcpApp
+      ? {
+          ...runFacts,
+          instructionSource: 'external' as const,
+          principal: `agent:${runFacts.agentId}` as const,
+        }
+      : runFacts;
     const tool = deps.tools.lookup(input.toolName, facts);
     const decision = tool?.integration?.(input.args, facts);
-    const { ctx } = policyContextFor(facts, deps, { grant: decision?.grant ?? null });
+    const { ctx } = policyContextFor(facts, deps, {
+      grant: decision?.grant ?? null,
+      scopeFacts: runFacts,
+    });
     const classes = decision
       ? [...new Set([...input.classes, ...decision.classes])]
       : input.classes;
@@ -90,15 +115,15 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
     if (tool?.integration) integrationCall(call, decision ?? null, facts);
     else protectRecord(call, facts, input.args);
     const evaluation = evaluate(call, ctx, { agentId: agentIdOf(facts.agentId), dynamicClasses });
-    return { ctx, call, evaluation: displayEvaluation(call, evaluation, deps.redactor) };
+    return { ctx, call, facts, evaluation: displayEvaluation(call, evaluation, deps.redactor) };
   }
 
   const dynamic = (toolName: string) => deps.tools.lookup(toolName)?.dynamicClasses ?? true;
 
   return {
     decide(input) {
-      const facts = deps.runs.forRun(input.runId);
-      if (!facts) {
+      const runFacts = deps.runs.forRun(input.runId);
+      if (!runFacts) {
         return {
           decision: 'deny',
           reasonCodes: ['not_exposed'],
@@ -110,7 +135,8 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
           proposedRule: null,
         };
       }
-      const { ctx, call, evaluation: e } = run(facts, input, dynamic(input.toolName));
+      const { ctx, call, evaluation, facts } = run(runFacts, input, dynamic(input.toolName));
+      const e = input.mcpApp ? frameDecision(evaluation) : evaluation;
       return {
         audit: {
           principal: facts.principal,

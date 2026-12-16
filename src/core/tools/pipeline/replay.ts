@@ -13,7 +13,8 @@ import { canonicalJson } from './calls';
  * args keeps them sealed under the vault in `tool_call_sealed_args`, bound to its step id; without
  * a vault that can seal they are kept in memory only (lost on restart). A replay reads them back
  * and checks them against `args_digest`; it never runs the redacted copy. The sealed row is
- * deleted when the call concludes (`done`, `failed`, `cancelled`, `skipped`) or its run ends.
+ * deleted when the call concludes or its run ends. A frame gesture has its own lifetime:
+ * only the live approval wait can keep the binding, even when the producing run is complete.
  */
 
 const PURPOSE_ROW = z.object({ args_json: z.string(), args_digest: z.string() });
@@ -25,17 +26,24 @@ const MAX_MEMORY = 256;
 const CONCLUDED = "('done', 'failed', 'cancelled', 'skipped')";
 const ENDED_RUNS = "('completed', 'failed', 'cancelled')";
 
+// Both storage paths use the same rule. On boot there are no live gestures.
+const KEEP = `case when c.view_kind = 'mcp-app' then
+    c.status = 'awaiting_approval' and c.approval_id is not null
+    and r.status in ('running', 'completed') and c.step_id in (select value from json_each(?))
+  else c.status not in ${CONCLUDED} and r.status not in ${ENDED_RUNS} end`;
+
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 export interface ReplayStore {
   /** In the call's recording transaction: keeps its exact args when `args_json` is not them. */
-  keep(tx: WriteTx, stepId: string, args: unknown, argsJson: string): void;
+  keep(tx: WriteTx, stepId: string, args: unknown, argsJson: string, binding?: string): void;
   /** The exact args of a recorded call, verified against its `args_digest`. */
   read(stepId: string): ReplayArgs;
   /** True when a replay source exists (exact `args_json`, a sealed row, or memory). */
   available(stepId: string): boolean;
   /** Drops what concluded calls and ended runs keep (also run at boot). */
-  sweep(tx: WriteTx): void;
+  sweep(tx: WriteTx, liveApps?: Iterable<string>): void;
+  discard(stepId: string): void;
 }
 
 function exactFrom(json: string, digest: string): Record<string, unknown> | null {
@@ -48,6 +56,22 @@ function exactFrom(json: string, digest: string): Record<string, unknown> | null
   const args = ArgsSchema.safeParse(parsed);
   if (!args.success || sha256(canonicalJson(args.data)) !== digest) return null;
   return args.data;
+}
+
+function fromKept(json: string, digest: string): ReplayArgs {
+  const unavailable = { kind: 'unavailable' as const, code: 'vault.unreadable' as const };
+  if (!json.startsWith('[')) {
+    const args = exactFrom(json, digest);
+    return args ? { kind: 'ok', args } : unavailable;
+  }
+  try {
+    const [binding, args] = z
+      .tuple([z.string().regex(/^[a-f0-9]{64}$/), ArgsSchema])
+      .parse(JSON.parse(json));
+    return sha256(canonicalJson(args)) === digest ? { kind: 'ok', args, binding } : unavailable;
+  } catch {
+    return unavailable;
+  }
 }
 
 export function createReplayStore(deps: {
@@ -77,12 +101,13 @@ export function createReplayStore(deps: {
   };
 
   return {
-    keep(tx, stepId, args, argsJson) {
-      const exact = canonicalJson(args);
+    keep(tx, stepId, args, argsJson, binding) {
+      // A tuple is distinct from every legal argument object, including legacy sealed rows.
+      const exact = canonicalJson(binding ? [binding, args] : args);
       if (exact === argsJson) return;
       const sealed = deps.sealer?.seal(stepId, exact) ?? null;
       if (sealed === null) {
-        remember(stepId, exact);
+        tx.afterCommit(() => remember(stepId, exact));
         return;
       }
       tx.conn
@@ -97,17 +122,18 @@ export function createReplayStore(deps: {
       const row = PURPOSE_ROW.safeParse(callRow.get(stepId));
       if (!row.success) return { kind: 'unavailable', code: 'vault.unreadable' };
       const digest = row.data.args_digest;
-      const direct = exactFrom(row.data.args_json, digest);
-      if (direct) return { kind: 'ok', args: direct };
       const kept = memory.get(stepId);
-      const fromMemory = kept === undefined ? null : exactFrom(kept, digest);
-      if (fromMemory) return { kind: 'ok', args: fromMemory };
+      if (kept !== undefined) return fromKept(kept, digest);
       const sealed = sealedOf(stepId);
-      if (!sealed || !deps.sealer) return { kind: 'unavailable', code: 'vault.unreadable' };
-      const opened = deps.sealer.open(stepId, sealed);
-      if (opened.kind === 'locked') return { kind: 'unavailable', code: 'vault.locked' };
-      const args = opened.kind === 'ok' ? exactFrom(opened.json, digest) : null;
-      return args ? { kind: 'ok', args } : { kind: 'unavailable', code: 'vault.unreadable' };
+      if (sealed && deps.sealer) {
+        const opened = deps.sealer.open(stepId, sealed);
+        if (opened.kind === 'locked') return { kind: 'unavailable', code: 'vault.locked' };
+        if (opened.kind === 'ok') return fromKept(opened.json, digest);
+      }
+      const direct = exactFrom(row.data.args_json, digest);
+      return direct
+        ? { kind: 'ok', args: direct }
+        : { kind: 'unavailable', code: 'vault.unreadable' };
     },
     available(stepId) {
       const row = PURPOSE_ROW.safeParse(callRow.get(stepId));
@@ -115,29 +141,27 @@ export function createReplayStore(deps: {
       if (exactFrom(row.data.args_json, row.data.args_digest)) return true;
       return memory.has(stepId) || sealedOf(stepId) !== null;
     },
-    sweep(tx) {
+    discard(stepId) {
+      memory.delete(stepId);
+      deps.db.write((tx) => {
+        tx.conn.prepare('delete from tool_call_sealed_args where step_id = ?').run(stepId);
+      });
+    },
+    sweep(tx, liveApps = []) {
+      const steps = JSON.stringify([...liveApps]);
       tx.conn
         .prepare(
-          `delete from tool_call_sealed_args where step_id in (
-             select c.step_id from tool_calls c left join runs r on r.id = c.run_id
-              where c.status in ${CONCLUDED} or r.id is null or r.status in ${ENDED_RUNS})`,
+          `delete from tool_call_sealed_args where not exists (
+            select 1 from tool_calls c join runs r on r.id = c.run_id
+             where c.step_id = tool_call_sealed_args.step_id and ${KEEP})`,
         )
-        .run();
+        .run(steps);
       if (memory.size === 0) return;
-      const status = tx.conn.prepare(
-        `select c.status as call, r.status as run from tool_calls c
-           left join runs r on r.id = c.run_id where c.step_id = ?`,
+      const keep = tx.conn.prepare(
+        `select 1 from tool_calls c join runs r on r.id = c.run_id where c.step_id = ? and ${KEEP}`,
       );
-      for (const stepId of [...memory.keys()]) {
-        const s = status.get(stepId) as { call: string; run: string | null } | undefined;
-        if (
-          !s ||
-          ['done', 'failed', 'cancelled', 'skipped'].includes(s.call) ||
-          s.run === null ||
-          ['completed', 'failed', 'cancelled'].includes(s.run)
-        ) {
-          memory.delete(stepId);
-        }
+      for (const stepId of memory.keys()) {
+        if (!keep.get(stepId, steps)) memory.delete(stepId);
       }
     },
   };

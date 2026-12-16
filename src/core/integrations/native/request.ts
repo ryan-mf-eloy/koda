@@ -3,7 +3,7 @@ import { KodaError, type Clock } from '../../kernel';
 import { authorize, denied, invalid, HealthError } from './auth';
 import type { NativeContext, NativeDeps } from './ports';
 const reset = z.object({ error: z.object({ '.tag': z.literal('reset') }) });
-const timeoutMs = 30_000;
+export const nativeRequestTimeoutMs = 30_000;
 const attempts = 4;
 const jsonLimit = 4 * 1024 * 1024;
 export const fileLimit = 25 * 1024 * 1024;
@@ -33,7 +33,8 @@ function wait(clock: Clock, signal: AbortSignal, value: string | null, index: nu
       : /^\d+$/.test(value)
         ? Number(value) * 1000
         : Date.parse(value) - clock.now();
-  if (!Number.isFinite(delay) || delay > timeoutMs) throw new KodaError('rpc.rate_limited');
+  if (!Number.isFinite(delay) || delay > nativeRequestTimeoutMs)
+    throw new KodaError('rpc.rate_limited');
   if (delay <= 0) return;
   return new Promise<void>((resolve, reject) => {
     function abort() {
@@ -173,7 +174,7 @@ export async function guarded<T>(
   run: (client: Client) => Promise<T>,
 ) {
   const timeout = new AbortController();
-  const stop = deps.clock.setTimer(timeoutMs, () => timeout.abort());
+  const stop = deps.clock.setTimer(nativeRequestTimeoutMs, () => timeout.abort());
   const signal = AbortSignal.any([closed, timeout.signal, ...(ctx.signal ? [ctx.signal] : [])]);
   try {
     signal.throwIfAborted();

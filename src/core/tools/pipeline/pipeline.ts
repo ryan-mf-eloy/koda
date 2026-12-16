@@ -1,11 +1,12 @@
 import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
 import type { ReasonCode } from '@koda/contracts/entities/guardrails';
 import type { Db } from '../../db';
-import type { KillSwitch } from '../../guardrails';
+import type { Decision, KillSwitch } from '../../guardrails';
 import type { FaultPoints } from '../../kernel/faults';
 import type { Clock, RandomSource, IdGenerator } from '../../kernel';
 import type { SecretRedactor } from '../../secrets';
 import type {
+  DynamicToolSource,
   ReplayArgs,
   ToolApprovals,
   ToolArgsSealer,
@@ -38,6 +39,7 @@ import { storedModelResult } from './stored-result';
 /** The call pipeline of L08 §5.3 (steps 1–8) and the call state machine of §4.1. */
 
 export interface PipelineDeps {
+  dynamic?: DynamicToolSource;
   ids?: IdGenerator;
   db: Db;
   clock: Clock;
@@ -95,6 +97,7 @@ export interface Pipeline extends ToolPipeline {
 
 export function createToolPipeline(deps: PipelineDeps): Pipeline {
   const replay = createReplayStore(deps);
+  const liveApps = new Set<string>();
   const cd: ConcludeDeps = { ...deps, replayable: (stepId) => replay.available(stepId) };
   // Executors that outlived their abort (adv-m3 tools #10): `run_again` waits for them.
   const inFlight = createInFlight();
@@ -111,6 +114,15 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
 
   const runStatus = deps.db.conn.prepare('select status from runs where id = ?').pluck();
 
+  function beforeDispatch(call: ToolCallRequest, prepared: PreparedCall) {
+    if (!prepared.dynamic) return null;
+    const current = deps.guardrails.decide(decisionInput(call, prepared));
+    if (current.decision === 'deny') return current.reasonCodes;
+    if (current.decision === 'ask' && !readCall(deps.db, call.stepId)?.approval_id)
+      return current.reasonCodes;
+    return null;
+  }
+
   async function start(
     call: ToolCallRequest,
     prepared: PreparedCall,
@@ -121,7 +133,10 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
   ) {
     // A paused, held or waiting run starts no call: it waits here, holding the step's later calls
     // (they launch only once this one is admitted), until the run is `running` again.
-    const gate = gated && deps.runGate ? await deps.runGate.untilRunning(call.runId, signal) : null;
+    const gate =
+      gated && !call.app && deps.runGate
+        ? await deps.runGate.untilRunning(call.runId, signal)
+        : null;
     if (deps.killSwitch.isEngaged() || signal.aborted || gate === 'ended') {
       admitted();
       const reason = deps.killSwitch.isEngaged() ? 'killed' : 'stop';
@@ -134,6 +149,8 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       admitted();
       return failBusy(call, prepared);
     }
+    const refusal = beforeDispatch(call, prepared);
+    if (refusal) return denyAnswered(call, 'deny', signal, admitted, refusal);
     const write = prepared.unknownSet
       ? deps.db.writeDurable.bind(deps.db)
       : deps.db.write.bind(deps.db);
@@ -202,12 +219,41 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     return { status: 'failed', modelResult: text, errorCode: 'tool.timeout' };
   }
 
+  // A late answer must never re-open a cancelled or replaced step.
+  const waitingFrame = deps.db.conn.prepare(`select 1 from tool_calls
+    where step_id=? and approval_id=? and view_kind='mcp-app' and status='awaiting_approval'`);
+
+  async function frameApproval(
+    call: ToolCallRequest,
+    approvalId: string,
+    signal: AbortSignal,
+    admitted?: () => void,
+  ) {
+    let exact: ReplayArgs;
+    liveApps.add(call.stepId);
+    try {
+      const answer = await deps.approvals.wait(approvalId, signal);
+      if (!waitingFrame.get(call.stepId, approvalId)) {
+        admitted?.();
+        return { status: 'cancelled' as const, modelResult: '', errorCode: 'mcp.app_disabled' };
+      }
+      if (answer !== 'allow-once' && answer !== 'always-allow')
+        return denyAnswered(call, answer, signal, admitted);
+      exact = replay.read(call.stepId);
+    } finally {
+      liveApps.delete(call.stepId);
+      replay.discard(call.stepId);
+    }
+    return runApproved(call, signal, admitted, exact);
+  }
+
   async function afterApproval(
     call: ToolCallRequest,
     approvalId: string,
     signal: AbortSignal,
     admitted?: () => void,
   ) {
+    if (call.app) return frameApproval(call, approvalId, signal, admitted);
     const answer: ApprovalAnswer | 'expired' | 'cancelled' = await deps.approvals.wait(
       approvalId,
       signal,
@@ -240,7 +286,11 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     reasons?: readonly ReasonCode[],
   ): ToolCallOutcome {
     admitted?.();
-    if (answer === 'cancelled' && (signal.reason === 'quit' || signal.reason === 'drain')) {
+    if (
+      !call.app &&
+      answer === 'cancelled' &&
+      (signal.reason === 'quit' || signal.reason === 'drain')
+    ) {
       // Quit or drain: the approval and the row survive the restart (L08 AC 22).
       return { status: 'awaiting_approval' as const, modelResult: '', errorCode: null };
     }
@@ -257,6 +307,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     admitted?: () => void,
   ): Promise<ToolCallOutcome> {
     if (row.status === 'awaiting_approval' && row.approval_id) {
+      if (call.app || row.view_kind === 'mcp-app') throw new KodaError('mcp.app_disabled');
       assertReplayIdentity(row, call);
       return afterApproval(call, row.approval_id, signal, admitted);
     }
@@ -267,6 +318,29 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       modelResult: deps.log.recordedResult?.(row.step_id) ?? (await storedModelResult(deps, row)),
       errorCode: row.error_code,
     };
+  }
+
+  function admitRoute(prepared: PreparedCall, current: Decision): Decision {
+    if (prepared.dynamic?.binding !== null || current.decision === 'deny') return current;
+    return {
+      ...current,
+      decision: 'deny',
+      reasonCodes: ['not_exposed'],
+      ruleId: null,
+      details: null,
+    };
+  }
+
+  function checkLimit(call: ToolCallRequest, prepared: PreparedCall) {
+    // A gesture is a separate action. The producing model loop can already have ended.
+    if (call.app) {
+      call.app.check();
+      return undefined;
+    }
+    return deps.limits?.beforeToolCall(call.runId, {
+      toolName: prepared.spec.name,
+      argsDigest: prepared.argsDigest,
+    }).kind;
   }
 
   async function runOne(
@@ -288,10 +362,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       return { status: 'failed', modelResult: text, errorCode };
     };
     if (prepared.kind === 'rejected') return fail(prepared.errorCode, prepared.modelText);
-    const limit = deps.limits?.beforeToolCall(call.runId, {
-      toolName: prepared.spec.name,
-      argsDigest: prepared.argsDigest,
-    }).kind;
+    const limit = checkLimit(call, prepared);
     if (limit === 'repeated_call' || limit === 'loop_detected') {
       const errorCode = limit === 'repeated_call' ? 'guardrail.repeated_call' : 'limit.reached';
       const text =
@@ -301,7 +372,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       return fail(errorCode, text);
     }
     const input = decisionInput(call, prepared);
-    const decision = deps.guardrails.decide(input);
+    const decision = admitRoute(prepared, deps.guardrails.decide(input));
     // A provider result cannot be deferred to an approval or retried as a local action.
     if (search && decision.decision === 'ask') throw new KodaError('guardrail.denied');
     const dispatch = search ? attachSearch(prepared, search) : proposalCall(prepared, decision);
@@ -309,9 +380,18 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       const id = recordDecision(deps, tx, call, dispatch, decision, now);
       deps.guardrails.recordDecision(tx, input, decision, id);
       // A call that may be replayed keeps its exact args sealed (L08 §5.6 "Replay", N7).
-      if (decision.decision !== 'deny' && (id !== null || prepared.unknownSet !== null)) {
-        replay.sweep(tx);
-        replay.keep(tx, call.stepId, call.args, prepared.argsJson);
+      if (
+        id !== null ||
+        (!call.app && decision.decision !== 'deny' && prepared.unknownSet !== null)
+      ) {
+        replay.sweep(tx, liveApps);
+        replay.keep(
+          tx,
+          call.stepId,
+          call.args,
+          prepared.argsJson,
+          prepared.dynamic?.binding ?? undefined,
+        );
       }
       return id;
     });

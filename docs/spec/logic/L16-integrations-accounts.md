@@ -508,7 +508,16 @@ MCP, and the two native forge accounts above. Intercom's US MCP path and Vercel'
 MCP path belong to M5 subject to the vendor gates. Their native alternatives
 (Intercom EU/AU and Vercel token) require M6 code, as do the other native connectors
 in §5.12 apart from GitHub and GitLab. A token by itself cannot execute a native
-connector. M7 owns bridge delivery and the Webhooks destination. M5 still lists those
+connector. M7 owns bridge delivery and the Webhooks destination.
+
+Build native tool definitions only for connected, delivered native
+integrations. Derive input schemas from the executable handlers and classes
+from the catalogue. Bind review to their canonical names and schemas.
+The M5 inventory consists of 13 GitHub and 11 GitLab API tools.
+The GitLab `push_branch` action uses Git execution in L20 at M6.
+Remove credentials and account labels from this shared index. The agent
+selector is added at read time after eligibility checks (R776).
+M5 still lists those
 entries, validates their methods and collects their evidence. Verify the six required
 paths with public discovery or probes and the catalogue job. Record authenticated
 smoke separately when the account owner can run it. A mock or an unverified fallback
@@ -692,6 +701,10 @@ must have an enabled and approved definition of the expected hash. The model
 can select only an account eligible for this exact definition. Repeat the
 lookup before dispatch and withhold the tool if none qualify. A name collision
 keeps the vendor property intact on the default account only.
+
+The run's projected schema reaches context assembly together with its classes.
+Reading the unscoped settings detail again would discard account selection or
+expose options from another agent (R1230).
 
 ### 5.5 Scopes and grants
 

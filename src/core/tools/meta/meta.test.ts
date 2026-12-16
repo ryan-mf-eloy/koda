@@ -1,3 +1,4 @@
+import { discoveryFixture } from '../testing/dynamic';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FIXTURE_TOOLS } from '../../../../test/fixtures/tools';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
@@ -11,11 +12,14 @@ import { loadTools, toolSearchTool } from './tool-search';
 import { toolCallRow, workBlocks, type ToolCallRowInput } from './view';
 
 let t: MigratedTestDb;
+let discovery: ReturnType<typeof discoveryFixture>;
 let h: ToolHarness;
 beforeEach(() => {
   t = migratedTestDb();
+  discovery = discoveryFixture(t);
   const s = testSpecs();
   h = toolHarness(t, {
+    dynamic: discovery.source,
     specs: [
       s.echo,
       defineTool({
@@ -40,15 +44,7 @@ function insertForeign(
   description: string,
   tokens = 9_000,
 ) {
-  t.db.write(({ conn }) =>
-    conn
-      .prepare(
-        `insert into tool_definitions (name, origin, group_key, description, input_schema, classes,
-           timeout_ms, timeout_max_ms, definition_hash, token_estimate, updated_at)
-         values (?, ?, ?, ?, '{"type":"object"}', '["read","network"]', 60000, 300000, ?, ?, 0)`,
-      )
-      .run(name, origin, origin, description, 'b'.repeat(64), tokens),
-  );
+  discovery.add(name, { origin, description, tokenEstimate: tokens });
 }
 
 const ctx = () => ({

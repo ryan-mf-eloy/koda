@@ -801,3 +801,13 @@ describe('L09 AC 45: post-command instruction review', () => {
     expect(runs.log.some((event) => event.approvalId === id)).toBe(false);
   });
 });
+
+it('L15 AC 17: a frame approval blocks its action without reviving a completed run', async () => {
+  addRun(RUN1, [STP1, STP2], { status: 'completed' });
+  const id = raise('tool', RUN1, STP1, { mcpApp: true });
+  const other = raise('tool', RUN1, STP2);
+  expect(approvals.get(id)).toMatchObject({ blocking: false });
+  t.db.write((tx) => approvals.cancelApp(tx, id));
+  expect(approvals.get(id)).toMatchObject({ state: 'cancelled' });
+  expect(approvals.get(other)).toMatchObject({ state: 'pending', blocking: true });
+});

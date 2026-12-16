@@ -9,7 +9,7 @@ import type {
 import { fill, renderKodaPrompt } from '../prompts/koda-prompt';
 import * as T from '../prompts/templates';
 import { o200kCount, truncateToTokens } from '../tokens/tokenizer';
-import type { FrozenSystem, FrozenTool } from './frozen';
+import type { FrozenDoc, FrozenSystem, FrozenTool } from './frozen';
 
 /** The stable prefix is frozen once per run. Optional sections 7–9 come from the resource owners. */
 
@@ -43,6 +43,30 @@ export function toolSections(defs: readonly ContextToolDefinition[]): {
     late.filter((d) => d.origin === 'mcp' || d.origin === 'integration'),
   );
   return { tools, deferred };
+}
+
+// Keep the original built-ins and instruction snapshot. Search loads and external
+// grants change between model calls, including a resume from a stored turn.
+export function refreshTools(
+  doc: FrozenDoc,
+  definitions: readonly ContextToolDefinition[],
+): FrozenDoc {
+  const initial = new Map(doc.tools.filter((t) => t.category === 'tools').map((t) => [t.name, t]));
+  const eligible = definitions.filter(
+    (d) =>
+      d.origin === 'mcp' ||
+      d.origin === 'integration' ||
+      d.onDemand ||
+      d.deferred ||
+      d.name === 'tool_search' ||
+      initial.has(d.name),
+  );
+  const { tools, deferred } = toolSections(eligible);
+  return {
+    ...doc,
+    tools: tools.map((t) => (t.category === 'tools' ? (initial.get(t.name) ?? t) : t)),
+    deferred: [...deferred, ...doc.deferred.filter((d) => d.id === 'skills')],
+  };
 }
 
 function frozenTool(

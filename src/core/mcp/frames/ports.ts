@@ -15,8 +15,18 @@ export interface McpFrameDeps extends ElicitationDeps {
   blobs: Pick<Blobs, 'put'>;
   readBlob(id: string, limit: number): Promise<Buffer>;
   enabled(): boolean;
+  checkFrame?(input: Origin & { toolCallId: string; frameBlobId: string }): void;
   invoke(
-    input: Origin & { tool: string; args: Record<string, unknown>; tainted: true },
+    input: Origin & {
+      tool: string;
+      args: Record<string, unknown>;
+      tainted: true;
+      toolCallId: string;
+      frameBlobId: string;
+      configHash: string;
+      signal: AbortSignal;
+      authorize(): void;
+    },
     caller: ConnectionCaller,
   ): Promise<KodaOutputs['mcp']['appToolCall']['value']>;
 }

@@ -664,6 +664,10 @@ L08 §5.3 step 3 recomputes an `mcp` row's declared classes from `mcp_tools` (th
 above plus the annotations and the user's raises), and `taints` is true for every MCP tool by
 origin. "Default-derived" means exactly the transport default (`network` or `execute`).
 
+L08 obtains both the declared classes and transport defaults from the current
+approved definition on each read. Only a verified override may drop a transport
+default. A retained search hit grants no permission (R1230).
+
 ### 5.8 Streamable HTTP and OAuth 2.1
 
 The Core binds OAuth once per boot (R1460). Resolve user-managed servers from
@@ -895,6 +899,12 @@ at launcher shutdown. A miss still waits for a validated page (R1581).
 
 ### 5.11 Elicitation
 
+R1382. Write the input event and its validated form or decision with the transition
+to waiting for input, releasing the native slot and suspending the running timer.
+Resume after the last matching response or timeout, respecting pause, stop and
+slot availability. Only the server identifier goes on the domain bus. A steer,
+shutdown or restart cannot transfer an old answer to another call.
+
 R951. Bind the pending response to a live server, run and session. Keep the server message,
 raw schema, URL and answers out of the audit row. Only the validated field descriptors or URL
 origin enter the wait block. Reject unknown answer keys, invalid types, option values and
@@ -948,6 +958,19 @@ only the ref: an `args_json` `{ ref }` entry, `url` = origin with `url_ref`, an 
 result is shown per field, and the user can mark any other arg as secret in the same step.
 
 ### 5.13 MCP Apps
+
+R1380. Attach the validated UI block to the generating tool step in the same
+transaction as its sanitized result, after the result event. Require the original
+agent message in the live session. Ignore UI from failed or displaced calls.
+Only the result text belongs in model history. Identify a disabled-app notice by
+the producing step on its block event so identical authored words survive.
+
+R1383. A frame gesture creates an independent tool step without a model message.
+Validate the persisted step and block on every access. The session must be active
+and its current lead must match the producing agent. Calls require a running or
+completed native run. Recheck these facts and the live target, including its
+account, after approval. Disconnect, revocation, kill or shutdown aborts the
+action. An outstanding approval cannot be reused after a restart.
 
 R952. Bind the live app to its producing step and blob digest. Keep the trusted server,
 agent, session, run, configuration hash and approved origin intersection in Core memory.

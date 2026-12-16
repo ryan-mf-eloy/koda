@@ -1,3 +1,4 @@
+import { discoveryFixture } from '../testing/dynamic';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
@@ -22,7 +23,11 @@ const guide = {
 };
 
 function setup(decision: 'allow' | 'ask' | 'deny' = 'allow') {
-  const h = toolHarness(t, { decide: () => ({ decision, reasonCodes: ['rule_ask'] }) });
+  const discovery = discoveryFixture(t);
+  const h = toolHarness(t, {
+    dynamic: discovery.source,
+    decide: () => ({ decision, reasonCodes: ['rule_ask'] }),
+  });
   const messageId = t.ids.next('msg');
   const memoryId = t.ids.next('mem');
   const artifactId = t.ids.next('art');
@@ -98,7 +103,7 @@ function setup(decision: 'allow' | 'ask' | 'deny' = 'allow') {
   h.registry.sync();
   const run = (name: string, args: unknown) =>
     h.pipeline.run(h.call(name, args), new AbortController().signal);
-  return { h, run, owners, messageId, memoryId, artifactId, skillId };
+  return { discovery, h, run, owners, messageId, memoryId, artifactId, skillId };
 }
 
 it('L08 AC 34: pinned remember receives its own nonblocking proposal with an immutable call identity', async () => {
@@ -300,14 +305,13 @@ it('L14 §5.6: both paths reach policy in the external thread root and a revoked
 });
 
 it('L08 §5.8: skill loading activates a declared integration by ID, preserving other grants', async () => {
-  const { h, run } = setup();
-  t.db.conn
-    .prepare(
-      `insert into tool_definitions (name,origin,origin_ref,group_key,description,input_schema,classes,
-         timeout_ms,timeout_max_ms,definition_hash,token_estimate,updated_at)
-       values (?,'integration',?,'integration','Send','{}','["send"]',60000,300000,?,22000,0)`,
-    )
-    .run('post_issue', 'newsletter_send', 'd'.repeat(64));
+  const { h, run, discovery } = setup();
+  discovery.add('post_issue', {
+    origin: 'integration',
+    originRef: 'newsletter_send',
+    declared: ['send'],
+    tokenEstimate: 22000,
+  });
   await run('load_skill', { name: guide.name });
   expect(h.types()).toContain('tools.loaded');
   expect(
@@ -316,4 +320,11 @@ it('L08 §5.8: skill loading activates a declared integration by ID, preserving 
       .pluck()
       .all(h.sessionId),
   ).toEqual(['post_issue']);
+  const current = () => h.registry.definitionsFor(h.runId, ['send', 'read']).map((d) => d.name);
+  expect(current()).toContain('post_issue');
+  discovery.source.list = () => [];
+  discovery.source.lookup = () => undefined;
+  expect(current()).not.toContain('post_issue');
+  expect((await run('post_issue', {})).status).toBe('failed');
+  expect(h.types().filter((type) => type === 'tool.started')).toHaveLength(1);
 });

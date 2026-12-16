@@ -67,7 +67,8 @@ function shapeStored(deps: StoredDeps, row: CallRow, stored: StoredText, id: () 
   if (row.untrusted === 1) {
     model = wrapUntrusted(model, {
       id: id(),
-      source: row.tool_name,
+      source:
+        row.integration_account_id || row.tool_name.startsWith('mcp__') ? 'mcp' : row.tool_name,
       origin: row.target,
     });
   }

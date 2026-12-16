@@ -113,6 +113,7 @@ export function recordDecision(
     argsJson: prepared.argsJson,
     argsDigest: prepared.argsDigest,
     classes: prepared.classes,
+    accountId: prepared.dynamic?.accountId ?? null,
     unknownClass: prepared.unknownSet !== null,
     target: prepared.target,
     viewKind: prepared.viewKind,
@@ -135,6 +136,7 @@ export function recordDecision(
     approvalId = deps.approvals.raise(
       {
         kind,
+        ...(call.app ? { mcpApp: true as const } : {}),
         runId: call.runId,
         stepId: call.stepId,
         details: card.details,

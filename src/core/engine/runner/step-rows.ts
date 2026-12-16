@@ -144,6 +144,13 @@ export function toolSessionLog(
   ctx: EngineCtx,
   messageOf: (runId: string) => string | null,
 ): ToolSessionLog {
+  const producing = ctx.db.conn.prepare(`select 1 from steps s
+    join messages m on m.id=s.message_id and m.run_id=s.run_id and m.session_id=s.session_id
+    join runs r on r.id=s.run_id and r.session_id=s.session_id and r.agent_id=m.author_agent_id
+    join sessions c on c.id=r.session_id and c.status='active'
+    where s.id=? and s.run_id=? and s.session_id=? and m.id=? and m.author_agent_id=?
+      and s.kind='tool' and s.status='done' and r.status='running'
+      and m.status='streaming' and m.branch='current'`);
   const session = ctx.db.conn.prepare('select conversation_id from sessions where id = ?');
   const runOf = ctx.db.conn.prepare('select run_id from steps where id = ?').pluck();
   /** Characters of live output sent per call (bounded: oldest calls dropped). */
@@ -156,8 +163,25 @@ export function toolSessionLog(
     }
   };
   return {
+    recordBlocks(tx, call, blocks) {
+      const { stepId, runId, sessionId, agentId } = call;
+      const id = messageOf(runId);
+      if (!id || !producing.get(stepId, runId, sessionId, id, agentId)) return;
+      for (const block of blocks) {
+        if (
+          (block.type === 'mcp-app' && block.toolCallId === stepId) ||
+          (block.type === 'text' && block.markdown === 'mcp.app_available_off')
+        ) {
+          ctx.appendIn(tx, id, block, stepId);
+        }
+      }
+    },
     openToolStep(tx, step) {
-      insertStep(ctx, tx, { ...step, kind: 'tool', messageId: messageOf(step.runId) });
+      insertStep(ctx, tx, {
+        ...step,
+        kind: 'tool',
+        messageId: step.mcpApp ? null : messageOf(step.runId),
+      });
     },
     setStepStatus(tx, stepId, status: ToolCallState, endedAt) {
       tx.conn

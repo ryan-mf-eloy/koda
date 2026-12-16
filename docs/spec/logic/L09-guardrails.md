@@ -708,6 +708,12 @@ message renders the frame, with that session's taint state and with `instruction
 external` for this call: any class outside `{read, network}` asks with Allow once / Deny, whatever
 the mode or rules.
 
+R1381. A frame action uses a separate step of the producing run. Its approval
+blocks only the action, even when that run has already completed. Keep the
+original run state, attribute the call to the agent, and disable approval replay
+after the frame is invalidated. A denial takes precedence over every request
+for confirmation, including an integration reply-in-place exception.
+
 ### 5.7 User rules
 
 #### 5.7.1 Matchers

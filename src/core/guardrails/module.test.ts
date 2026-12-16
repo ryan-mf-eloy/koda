@@ -85,6 +85,23 @@ describe('guardrails policy over the database (L09)', () => {
     args,
   });
 
+  it('L15 AC 17 / L09 §5.6.5: an app write asks even for a preauthorized reply and preserves denials', () => {
+    runs.add(runFacts());
+    const grant = { access: 'write' as const, askFirst: false, replyInPlace: true };
+    integration = { grant, classes: ['send'], replyInPlace: true };
+    const call = { ...input('bridge__call'), mcpApp: true as const };
+    expect(g.guardrails.decide(call)).toMatchObject({
+      decision: 'ask',
+      taint: 'tainted',
+      alwaysOffered: false,
+      audit: { principal: 'agent:agt_01' },
+      effectiveMode: 'ask',
+      details: { external: true },
+    });
+    integration = null;
+    expect(g.guardrails.decide(call).decision).toBe('deny');
+  });
+
   it('L09 AC 7 a live grant limits classes and overrides an allow rule on every decision', async () => {
     const grant = { access: 'write' as const, askFirst: true, replyInPlace: false };
     integration = { grant, classes: ['write'] };

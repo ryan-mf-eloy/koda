@@ -1,0 +1,71 @@
+import * as z from 'zod';
+import type { Db } from '../../db';
+import type {
+  IntegrationCataloguePort,
+  NativeConnectors,
+  NativeDefinition,
+} from '../../integrations';
+import { nativeRequestTimeoutMs } from '../../integrations';
+import {
+  canonicalJson,
+  estimateTokens,
+  normaliseToolName,
+  toolDigest,
+  sortClasses,
+} from '../../tools';
+import { KodaError } from '../../kernel';
+
+interface Deps {
+  db: Db;
+  catalogue: IntegrationCataloguePort;
+  native: Pick<NativeConnectors, 'definitions'>;
+}
+function compile(id: string, label: string, def: NativeDefinition) {
+  const name = normaliseToolName(id + '__' + def.name);
+  const description = label + ' · ' + def.name.replaceAll('_', ' ') + ' (' + def.scope + ')';
+  const inputSchema = z.toJSONSchema(def.input, { target: 'draft-2020-12', io: 'input' });
+  const tool = { name: def.name, description, inputSchema };
+  const json = canonicalJson(tool);
+  const row = {
+    name,
+    tool,
+    hash: toolDigest(json),
+    tokenEstimate: estimateTokens(json),
+    risk: sortClasses([...def.classes, 'network']),
+  };
+  return { integrationId: id, row, timeout: nativeRequestTimeoutMs, declared: def.classes };
+}
+export type NativeOperation = ReturnType<typeof compile>;
+
+export function nativeInventory({ db, catalogue, native }: Deps) {
+  const definitions = new Map<string, ReadonlyMap<string, NativeOperation>>();
+  const stored = db.conn.prepare<[], { id: string }>(
+    'SELECT DISTINCT integration_id as id FROM integration_accounts ORDER BY integration_id',
+  );
+  const present = db.conn.prepare<[string]>(
+    'SELECT 1 FROM integration_accounts WHERE integration_id=? LIMIT 1',
+  );
+  function operations(id: string) {
+    const current = definitions.get(id);
+    if (current) return current;
+    const result = new Map<string, NativeOperation>();
+    const entry = catalogue.get(id);
+    if (entry.delivery === 'm5' && entry.kind === 'native') {
+      for (const def of native.definitions(id)) {
+        const op = compile(id, entry.name, def);
+        if (result.has(op.row.name)) throw new KodaError('tool.name_conflict');
+        result.set(op.row.name, op);
+      }
+    }
+    definitions.set(id, result);
+    return result;
+  }
+  return {
+    index(id: string): ReadonlyMap<string, NativeOperation> {
+      return present.get(id) ? operations(id) : new Map();
+    },
+    *list() {
+      for (const { id } of stored.all()) yield* operations(id).values();
+    },
+  };
+}

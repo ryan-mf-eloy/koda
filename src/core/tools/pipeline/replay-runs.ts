@@ -1,7 +1,7 @@
 import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
 import type { ReasonCode } from '@koda/contracts/entities/guardrails';
 import { asKodaError, KodaError } from '../../kernel';
-import type { ToolCallOutcome, ToolCallRequest, ToolScope } from '../ports';
+import type { ReplayArgs, ToolCallOutcome, ToolCallRequest, ToolScope } from '../ports';
 import { event, readCall, setStatus, type CallRow } from './calls';
 import type { InFlight } from './execute';
 import type { PipelineDeps } from './pipeline';
@@ -59,8 +59,11 @@ export function assertReplayIdentity(
 export function createReplayRuns(r: ReplayRunDeps) {
   const { deps, replay, inFlight, ctxFor, start, denyAnswered } = r;
 
-  async function prepareReplay(call: ToolCallRequest, signal: AbortSignal) {
-    const exact = replay.read(call.stepId);
+  async function prepareReplay(
+    call: ToolCallRequest,
+    signal: AbortSignal,
+    exact = replay.read(call.stepId),
+  ) {
     if (exact.kind === 'unavailable') {
       throw new KodaError(exact.code, { params: { reason: 'call_args' } });
     }
@@ -70,6 +73,8 @@ export function createReplayRuns(r: ReplayRunDeps) {
     if (prepared.kind !== 'ok') throw new KodaError(prepared.errorCode);
     const row = readCall(deps.db, again.stepId);
     assertReplayIdentity(row, again);
+    if (row.view_kind === 'mcp-app' && !call.app) throw new KodaError('mcp.app_disabled');
+    if (exact.binding !== prepared.dynamic?.binding) throw new KodaError('mcp.tool_changed');
     if (row.args_digest !== prepared.argsDigest) {
       throw new KodaError('run.invalid_transition', { detail: 'replay with other arguments' });
     }
@@ -108,10 +113,11 @@ export function createReplayRuns(r: ReplayRunDeps) {
     call: ToolCallRequest,
     signal: AbortSignal,
     admitted?: () => void,
+    exact?: ReplayArgs,
   ): Promise<ToolCallOutcome> {
     let replayed;
     try {
-      replayed = await prepareReplay(call, signal);
+      replayed = await prepareReplay(call, signal, exact);
     } catch (error) {
       admitted?.();
       return failedApproval(call, asKodaError(error).code);
