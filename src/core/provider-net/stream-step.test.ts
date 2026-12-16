@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { UsageEventInput } from '@koda/contracts/entities/usage';
 import { FakeLanguageModel, type FakeScriptInput } from '../../../test/fake-model';
 import { FakeClock, KodaError } from '../kernel';
@@ -332,5 +332,54 @@ describe('R115: no URL download by the SDK', () => {
     const failure = await collect(h.stream(input({ messages }))).catch((e: unknown) => e);
     expect(failure).toBeInstanceOf(KodaError);
     expect(h.model.calls).toHaveLength(0);
+    expect(h.recorded.map((row) => row.usage)).toEqual([{}]);
   });
+
+  it('allows inline image bytes to reach the model unchanged', async () => {
+    const h = harness({ turns: [{ stream: [{ text: 'ok' }] }] });
+    const bytes = Uint8Array.of(1, 2, 3);
+    const result = await collect(
+      h.stream(
+        input({
+          messages: [
+            { role: 'user', content: [{ type: 'image', image: bytes, mediaType: 'image/png' }] },
+          ],
+        }),
+      ),
+    );
+    expect(result.at(-1)).toMatchObject({ type: 'finish', finishReason: 'stop' });
+    expect(h.model.calls[0]?.prompt).toMatchObject([
+      { role: 'user', content: [{ type: 'file', data: { type: 'data', data: bytes } }] },
+    ]);
+  });
+
+  it.each(['file', 'reasoning-file'] as const)(
+    'refuses a generated %s URL before global fetch',
+    async (type) => {
+      const h = harness({ turns: [] });
+      const url = new URL('https://example.invalid/generated.png');
+      h.model.doStream = () =>
+        Promise.resolve({
+          stream: new ReadableStream({
+            start(controller) {
+              controller.enqueue({ type: 'stream-start', warnings: [] });
+              controller.enqueue({ type, mediaType: 'image/png', data: { type: 'url', url } });
+              controller.close();
+            },
+          }),
+        });
+      const download = vi
+        .spyOn(globalThis, 'fetch')
+        .mockRejectedValue(new Error('unexpected download'));
+      try {
+        await expect(collect(h.stream(input()))).rejects.toMatchObject({
+          code: 'provider.invalid_url',
+        });
+        expect(download).not.toHaveBeenCalled();
+        expect(h.recorded).toMatchObject([{ status: 'error', usage: null }]);
+      } finally {
+        download.mockRestore();
+      }
+    },
+  );
 });

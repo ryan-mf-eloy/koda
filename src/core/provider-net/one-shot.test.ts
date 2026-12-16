@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeLanguageModel } from '../../../test/fake-model';
 import type { EffortLevel } from '@koda/contracts/entities/model';
 import { startFakeProviderServer, type FakeProviderServer } from '../../../test/fake-provider-http';
 import type { ModelTarget, NetConnection, OneShotInput, ProviderOptionsFragment } from './ports';
@@ -215,6 +216,63 @@ describe('oneShot (L21 §5.1, §5.2)', () => {
       const headers = Object.entries(r.headers).filter(([, v]) => String(v).includes(CANARY_KEY));
       expect(headers.map(([k]) => k)).toHaveLength(1);
       expect(['authorization', 'x-api-key', 'x-goog-api-key']).toContain(headers[0]?.[0]);
+    }
+  });
+});
+
+describe('L04 §7: SDK downloads from one-shot replies', () => {
+  function fileReply(
+    type: 'file' | 'reasoning-file',
+    data: { type: 'url'; url: URL } | { type: 'data'; data: Uint8Array },
+  ) {
+    const fake = new FakeLanguageModel({
+      turns: [{ stream: [{ text: 'Title' }], usage: { input: 5, output: 2 } }],
+    });
+    const generate = fake.doGenerate;
+    fake.doGenerate = async (call) => {
+      const result = await generate(call);
+      return { ...result, content: [...result.content, { type, mediaType: 'image/png', data }] };
+    };
+    const target = targetOf(connection('fake'));
+    return testNet(server.url, { targets: { target: () => target }, testModels: () => fake });
+  }
+
+  it.each(['file', 'reasoning-file'] as const)(
+    'refuses a generated %s URL before global fetch and records one failed reply',
+    async (type) => {
+      const url = new URL('https://example.invalid/generated.png');
+      const { net, recorded } = fileReply(type, { type: 'url', url });
+      const download = vi
+        .spyOn(globalThis, 'fetch')
+        .mockRejectedValue(new Error('unexpected download'));
+      try {
+        const error: unknown = await net.oneShot(ASK).catch((cause: unknown) => cause);
+        expect(download).not.toHaveBeenCalled();
+        expect(error).toMatchObject({ code: 'provider.invalid_url' });
+        expect(JSON.stringify([error, recorded])).not.toContain(url.hostname);
+        expect(recorded).toEqual([
+          expect.objectContaining({
+            status: 'error',
+            errorCode: 'provider.invalid_url',
+            usage: null,
+          }),
+        ]);
+      } finally {
+        download.mockRestore();
+        net.close();
+      }
+    },
+  );
+
+  it('keeps text and usage when the adapter returns inline bytes', async () => {
+    const { net, recorded } = fileReply('file', { type: 'data', data: Uint8Array.of(1, 2, 3) });
+    try {
+      await expect(net.oneShot(ASK)).resolves.toMatchObject({ text: 'Title' });
+      expect(recorded).toMatchObject([
+        { status: 'ok', usage: { inputTokens: 5, outputTokens: 2 } },
+      ]);
+    } finally {
+      net.close();
     }
   });
 });
