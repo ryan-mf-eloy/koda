@@ -38,7 +38,24 @@ function outstanding(d: CompactionDeps, session: string) {
     }
   return [...requests.values(), ...(plan ? [plan] : [])];
 }
-function tools(range: HistoryEntry[]) {
+function sentSkills(all: readonly HistoryEntry[]) {
+  // Only visible sent results are eligible, including when a previous layer already stored a prune.
+  const sent = new Map<string, string>();
+  for (const entry of all) {
+    if (entry.kind !== 'assistant') continue;
+    for (const call of entry.toolCalls)
+      if (
+        call.toolName === 'load_skill' &&
+        call.status === 'done' &&
+        !call.resolution &&
+        call.modelResult
+      )
+        sent.set(call.stepId, call.modelResult);
+  }
+  return sent;
+}
+function tools(range: HistoryEntry[], all: readonly HistoryEntry[]) {
+  const sent = sentSkills(all);
   const items: Restore[] = [],
     paths = new Set<string>();
   let budget = 6000;
@@ -46,8 +63,9 @@ function tools(range: HistoryEntry[]) {
     if (e.kind !== 'assistant') continue;
     for (const call of [...e.toolCalls].reverse()) {
       if (call.status !== 'done') continue;
-      if (call.toolName === 'load_skill' && call.modelResult && budget) {
-        const { text } = truncateToTokens(call.modelResult, budget);
+      const original = call.toolName === 'load_skill' ? sent.get(call.stepId) : undefined;
+      if (original && budget) {
+        const { text } = truncateToTokens(original, budget);
         items.push({ kind: 'skill', text });
         budget = Math.max(0, budget - o200kCount(text));
       }
@@ -78,6 +96,6 @@ export function restore(
     });
   const first = all.find((e) => e.kind === 'user');
   if (first) items.push({ kind: 'first', text: truncateToTokens(first.text, 2000).text });
-  if (!truncate) items.push(...tools(range));
+  if (!truncate) items.push(...tools(range, all));
   return items.map((i) => ({ ...i, text: d.redactor.redact(i.text).text }));
 }

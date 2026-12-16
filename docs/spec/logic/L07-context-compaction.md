@@ -458,6 +458,8 @@ section 11), in this order, total ≤ 10,000 tokens (lowest priority dropped fir
 | 5   | Bodies of skills loaded in the summarised range, most recent first         | 6,000 tokens |
 | 6   | Paths of files edited in the summarised range (no content)                 | 100 paths    |
 
+Resolve covered skill steps by ID against visible sent results before pruning. Keep stubs in the summariser input and use the original sent instruction for item 5 (R450).
+
 Pinned memory and instructions need no re-injection: they live in sections 5–10.
 
 ### 5.8 Deferred loading

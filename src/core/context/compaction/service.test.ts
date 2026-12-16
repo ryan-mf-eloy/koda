@@ -441,7 +441,7 @@ it('L07 AC 13: restores only unresolved request details, active plan, task, firs
       })),
     },
   ];
-  const items = restore(d, info, f.history(f.sessionId), range, false);
+  const items = restore(d, info, [...f.history(f.sessionId), ...range], range, false);
   expect(items.map((i) => i.kind)).toEqual([
     'decision',
     'form',

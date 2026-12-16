@@ -190,3 +190,32 @@ it('L07 AC 16: truncation retains all whole turns that fit after restoring the f
   expect(total).toBeLessThanOrEqual(26000);
   expect(26000 - total).toBeLessThan(2750);
 });
+
+it('L07 §5.7: a pruned skill restores the sent instruction in section 11', async () => {
+  const { t, agent, send, compact, last } = await setup();
+  const marker = 'Count the kingfishers.';
+  await t.client.skills.create({
+    form: {
+      name: 'chapter',
+      scope: 'agent',
+      agentId: agent.id,
+      title: 'Chapter',
+      description: 'Format a chapter.',
+      instructions: marker + ' bird'.repeat(1500),
+      files: [],
+      tools: [],
+    },
+  });
+  await send('/chapter first');
+  for (let i = 0; i < 4; i++) await send('more ' + i + ' sea'.repeat(2800));
+  expect((await compact())?.strategy).toBe('summary');
+  await send('continue');
+  const prompt = last();
+  expect(prompt.indexOf('<conversation_summary ')).toBeGreaterThan(-1);
+  expect(prompt.indexOf(marker)).toBeGreaterThan(prompt.indexOf('<conversation_summary '));
+  expect(prompt.indexOf(marker)).toBeLessThan(prompt.indexOf('</conversation_summary>'));
+  expect(prompt.lastIndexOf(marker)).toBe(prompt.indexOf(marker));
+  expect(
+    t.db.prepare("select count(*) from context_prunes where kind='tool_result'").pluck().get(),
+  ).toBe(1);
+});
