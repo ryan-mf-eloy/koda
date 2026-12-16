@@ -119,6 +119,11 @@ paired device cannot plant a script that agents then run on the desktop (work#16
 | `create_skill`    | `{ name, title, description, instructions, tools?: ID[], files?: { path, text }[], scope?: 'agent'\|'global' = 'agent' }` | `{ id, status: 'created'\|'pending_approval'\|'deferred' }`           | `write` |
 | `revise_skill`    | `{ name, note, title?, description?, instructions?, tools?, files? }`                                                     | `{ version, status: 'created'\|'pending_approval'\|'deferred' }`      | `write` |
 
+Reading a skill from a workspace, including discovery, import, `SKILL.md` and support files,
+uses L08 §5.7’s verified Workspace reader. A command-generated file pending review under L09
+§5.10 cannot enter an index, skill version or model context. Version review never grants script
+execution or changes the trust state of a skill.
+
 **Runs whose instruction comes from outside** (L09 §5.6.1, agents-data #5). For a run whose
 instruction source is `external`, the effective skills are the agent's own skills (scope `agent`)
 only: the index (§5.3), `skill_search`, `load_skill` and `read_skill_file` see nothing else, and

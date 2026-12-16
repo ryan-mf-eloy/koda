@@ -444,6 +444,7 @@
       }
     },
     "detail": {
+      "reviewFiles": "O comando terminou. Permitir que o Koda leia estas versões dos arquivos de instruções e de CI alterados? Total de arquivos",
       "tool": "Ferramenta",
       "target": "Alvo",
       "command": "Comando",

@@ -650,6 +650,11 @@ After `move_path` succeeds, the Core verifies regular files at the destination a
 digests to the source names for L09 §5.15. A moved directory includes hidden and ignored files.
 The walk skips links, devices and denylisted paths. Failed moves leave the marks unchanged.
 
+The local Workspace enforces L09 §5.10 on every read of a command-generated instruction or
+workflow. Pending files and their aliases cannot supply bytes to tools, checkpoints or skill
+imports. Directory listings, glob and content search omit quarantined entries. File tools still
+use the normal pre-write policy and sandboxed processes retain access within their scope.
+
 **Member semantics and the Windows mechanisms (R60, R75; core4#17).** This section owns what every
 member guarantees; L24b §5.30 alone owns how a Windows host provides it, in two tiers chosen by the
 probe (`capabilities.windows.driver`: tier 1 `winsup`, the uploaded native helper `koda-winsup`;
@@ -774,7 +779,15 @@ L09 §5.10 sandbox when available. The environment is the L03 §5.5 list for the
 (nothing inherited beyond it, no secret values, no `SSH_AUTH_SOCK`), plus `PAGER=cat`,
 `GIT_PAGER=cat`, `GIT_TERMINAL_PROMPT=0`, `TERM=xterm-256color` and `TMPDIR` = the run temp dir
 (L09 §5.9). A command that needs a credential uses a tool that accepts secret refs, not the shell.
-ANSI escapes are stripped from what the model sees.
+ANSI escapes are stripped from what the model sees. The foreground result or background job
+exit waits for the sandbox's filesystem checks (§5.10 of L09), including on nonzero exit and
+termination. A failed check cannot publish a successful exit.
+
+A shell running without confinement taints the session before file provenance is applied.
+The observer compares regular files in the declared write roots and run temp directory on
+all platforms. It skips links and includes nonzero exits. Unconfined commands can also write
+outside these roots, where Koda has no inventory. Helper processes without a shell step do
+not trigger the observer.
 
 **Web** (group `web`)
 

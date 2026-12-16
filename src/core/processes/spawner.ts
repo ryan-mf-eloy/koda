@@ -40,10 +40,13 @@ export function createProcessSpawner(deps: SpawnerDeps): ProcessSpawner {
     async spawn(request) {
       checkEnv(request.env, deps.envPolicy);
       const launch = await confineIfAsked(request, deps.confiner);
-      const child = await start(launch, request, deps.platform);
+      const child = await start(launch, request, deps.platform).catch(async (error: unknown) => {
+        await launch.release();
+        throw error;
+      });
       const pid = child.pid;
       if (pid === undefined) {
-        launch.release();
+        await launch.release();
         throw new KodaError('core.internal', { detail: 'child has no pid' });
       }
       const posix = deps.platform !== 'win32';
@@ -62,11 +65,14 @@ export function createProcessSpawner(deps: SpawnerDeps): ProcessSpawner {
         startedAt: deps.clock.now(),
       });
       const exited = new Promise<{ exitCode: number | null; signal: string | null }>((resolve) => {
-        child.once('close', (code, signal) => {
-          launch.release();
-          deps.rows.end(processId, code, deps.clock.now());
-          resolve({ exitCode: code, signal });
-        });
+        child.once('close', (exitCode, signal) => resolve({ exitCode, signal }));
+      }).then(async (result) => {
+        try {
+          await launch.release();
+          return result;
+        } finally {
+          deps.rows.end(processId, result.exitCode, deps.clock.now());
+        }
       });
       const target = pgid ?? pid;
       const spawned: SpawnedProcess = {
@@ -102,7 +108,7 @@ interface Launch {
   command: string;
   args: readonly string[];
   env: Readonly<Record<string, string>>;
-  release(): void;
+  release(): void | Promise<void>;
 }
 
 async function confineIfAsked(request: SpawnRequest, confiner: Confiner | null): Promise<Launch> {
@@ -144,7 +150,6 @@ function start(
     // Stays registered: a later error (a failed signal, a pipe) must not crash the Core.
     child.on('error', (error) => {
       if (started) return;
-      launch.release();
       reject(
         new KodaError('tool.unavailable', {
           detail: `spawn failed: ${(error as NodeJS.ErrnoException).code ?? 'unknown'}`,

@@ -108,8 +108,6 @@ export interface ProfileContext {
   kind?: (path: string) => 'file' | 'dir' | 'other' | null;
   /** Paths the library itself needs inside a denied directory (`sandbox.ts`). */
   libraryPaths?: readonly string[];
-  /** Existing instruction paths below a write root's top level (`instruction-guard.ts`). */
-  nestedInstructions?: (root: string) => readonly string[];
   /** Koda's data directories (this one and the other channels', §5.9 Koda row). */
   dataDirs: readonly string[];
   /** G's built-in denylist plus `guardrails.denylistExtra`, absolute and expanded. */
@@ -140,9 +138,6 @@ export function buildFsConfig(profile: SandboxProfile, ctx: ProfileContext): San
     ...(profile.gitDirs ?? []).flatMap((gitDir) => gitProtected(gitDir, ctx)),
     // A write root's `.git` file names the gitdir: rewriting it redirects git (#6).
     ...profile.writeRoots.map((root) => join(root, '.git')).filter((p) => kind(p) === 'file'),
-    ...(profile.allowInstructionWrites
-      ? []
-      : profile.writeRoots.flatMap((root) => instructionDenies(root, ctx))),
   ]);
   const systemDenied = SYSTEM_DENIED_READ.filter((path) => kind(path) !== null);
   return {
@@ -153,20 +148,6 @@ export function buildFsConfig(profile: SandboxProfile, ctx: ProfileContext): San
     allowWrite,
     denyWrite,
   };
-}
-
-/**
- * The instruction files and CI config of a write root, at its top level and at any depth below
- * it (`packages/x/CLAUDE.md`, `sub/.claude/…`; adv-m3 guardrails #10).
- */
-function instructionDenies(root: string, ctx: ProfileContext): string[] {
-  return [
-    ...INSTRUCTION_PATHS.map((p) => join(root, p)),
-    ...(ctx.nestedInstructions?.(root) ?? []),
-    // Seatbelt matches patterns, so new nested ones are refused too; bubblewrap binds literal
-    // paths only (Linux: `instruction-guard.ts`).
-    ...(ctx.denyAbsent ? INSTRUCTION_PATHS.map((p) => join(root, '**', p)) : []),
-  ];
 }
 
 /**

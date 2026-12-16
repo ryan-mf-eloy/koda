@@ -141,7 +141,7 @@ export function retryApproval(
   }
   if (kind === 'outcome_unknown') return retryUnknown(ctx, row, principal);
   if (ctx.kill.isEngaged()) throw new KodaError('guardrail.killed');
-  if (!KIND_SPECS[kind].blocking) {
+  if (row.blocking !== 1 || !KIND_SPECS[kind].blocking) {
     throw new KodaError('approval.not_continuable', { params: { id: row.id } });
   }
   const pending = row.step_id
@@ -199,7 +199,7 @@ export function continueWithout(
   approvalId: string,
 ): { value: { ok: true }; changeSeq: number } {
   const row = requireExpired(ctx, approvalId);
-  if (!KIND_SPECS[kindOf(row)].continuable) {
+  if (row.blocking !== 1 || !KIND_SPECS[kindOf(row)].continuable) {
     throw new KodaError('approval.not_continuable', { params: { id: row.id } });
   }
   if (ctx.kill.isEngaged()) throw new KodaError('guardrail.killed');

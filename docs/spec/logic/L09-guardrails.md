@@ -912,6 +912,12 @@ The kind of an approval that comes from `decide` follows the tool: persistence `
 only on `tool` and `egress` approvals, only when every reason offers it (§5.2), and never in an
 unattended run (§5.2 "Unattended runs"). Limit approvals never create rules.
 
+A confined command can also produce one `instructions.write` review when it finishes (§5.10).
+This review has `blocking = 0` and no waiting step. It uses the same expiry and choices. Its
+answer applies only to the recorded files. It survives cancellation of interrupted calls on
+Core restart. It never starts a command, consumes a blocking
+approval slot, changes a run's state or accepts Retry or Continue without.
+
 #### 5.8.2 Lifecycle
 
 1. `decide` returns `ask` → in one transaction: `approvals` row (kind per §5.8.1),
@@ -1037,11 +1043,17 @@ host paths.
 The sandbox profile (§5.10) denies writes to `<gitdir>/config`, `<gitdir>/config.worktree`,
 `<gitdir>/hooks/**`, `<gitdir>/info/**`, the redirect files `<gitdir>/commondir` and
 `<gitdir>/gitdir`, the same paths under `<gitdir>/modules/**`, `config.worktree`, `commondir` and
-`gitdir` of every `<gitdir>/worktrees/*`, and a write root's `.git` when it is a file; the rest of
-the gitdir stays writable so `git commit` in a shell works. bubblewrap can refuse an absent path
+`gitdir` of every `<gitdir>/worktrees/*`, and every nested `.git` file in the writable tree; the rest of
+the gitdir stays writable so `git commit` in a shell works. Git pathnames are literal, including
+when a directory name contains glob metacharacters. bubblewrap can refuse an absent path
 only with a placeholder git itself cannot read, so on Linux an absent `commondir` or `gitdir` is
-watched while the confined command runs and removed at once (and again when it ends); Seatbelt
-refuses its creation by path (adv-m3 guardrails #6). Every git call Koda makes passes `-c
+watched while the confined command runs. Seatbelt denies its creation by path.
+The Core inventories all writable roots asynchronously before and after the command, including
+dependencies, linked checkouts, module hierarchies and temporary directories. It protects hardlink
+aliases of Git metadata too. Before reporting exit, it moves new redirect files, active hooks and
+unsafe configuration into private, inert names under their verified parent. Ordinary init and
+clone settings, sample hooks and the default info/exclude survive. This also protects a parent's
+next `git status` if the command staged a new repository as a gitlink. Every git call Koda makes passes `-c
 core.fsmonitor=false -c core.hooksPath=/dev/null` before its subcommand (L08 §5.12). A shell line that sets git configuration
 (`git config` with a key and a value, `--add`, `--replace-all`, `--unset`, `-e`) or redirects into a
 `.git` directory gets class `execute` and reason `persistent_instructions` (step 17).
@@ -1145,13 +1157,31 @@ deleted with it, L20), exported through `npm_config_cache`, `PIP_CACHE_DIR`, `GO
 `PNPM_STORE_DIR` and `MAVEN_OPTS=-Dmaven.repo.local=…`; the shared caches stay readable as a
 fallback source where the tool supports one.
 
-**Instruction files.** The profile denies writes to the instruction-file list of §5.15 effect 2 and
-to `.github/workflows/**`, `.gitlab-ci.yml` and `.husky/**`, at the top of each write root and at
-any depth below it (`packages/x/CLAUDE.md`), unless the call carried an approved
-`persistent_instructions` reason (step 17), in which case those paths are writable for that one
-call. bubblewrap binds literal paths only, so on Linux the existing nested ones are bound
-read-only and a nested one a confined command creates is removed when it ends; Seatbelt refuses
-their creation by pattern (adv-m3 guardrails #10).
+**Instruction files and CI configuration.** A confined command may create, change and check out
+the instruction files in §5.15 effect 2, skill folders and manifests, `.github/workflows/**`,
+`.gitlab-ci.yml` and `.husky/**`. Koda preserves the files on disk. The pre-command decision still
+applies. Its approval cannot grant the Core permission to consume any resulting instructions.
+
+Before spawn and on exit, Koda inventories the write roots, run temp directory and overlay cache
+asynchronously. The walk has no entry cap and includes tracked files, hidden directories and
+dependencies. It never descends through a symlink. For a linked instruction it fingerprints a
+regular target verified inside these roots. It treats children of linked instruction directories
+as instructions when they appear in the real tree. Koda never follows an external instruction link
+to fingerprint its target.
+
+The private `sandbox_commands` journal saves the pre-command inventory until reconciliation.
+Incomplete commands withhold instruction reads in their roots. After the orphan reaper, the Core
+reconciles unfinished scans before releasing those reads. Failure leaves the command pending.
+After a command with changes, one transaction records the changed files and requests one
+nonblocking `instructions.write` review (§5.8). The card shows the file count. It includes no
+command text, contents or paths. The Core clears the temporary inventory after reconciliation.
+
+Workspace file reads, copies, listings, glob, search and project or skill loaders use this same
+gate. A path or file-identity match selects the most recently published record, regardless of
+when earlier reviews were answered. Allow once permits the exact recorded SHA-256, including
+for a page read. Pending, denied, expired, cancelled or missing reviews keep that version in
+quarantine. Changing the bytes invalidates the grant. A later command can submit another version
+for review. CLI tools in the sandbox and host applications still see the files on disk.
 
 Fail closed: on macOS and Linux, if the sandbox cannot start, `execute` is denied
 (`sandbox_unavailable`, step 9) with a reason (`bwrap_missing`, `socat_missing`,
@@ -1180,7 +1210,7 @@ asynchronously, so confinement happens in L06's `ProcessSpawner` (`sandboxed: tr
 profile), and any failure there refuses the command (`sandbox_unavailable`), never runs it bare.
 The profile is built per command from the run's scope (the runner's roots, run temp dir and
 overlay cache; the gitdirs of the write roots, for a linked worktree its gitdir and the common dir
-that holds `config` and `hooks`; the step's approved `persistent_instructions`;
+that holds `config` and `hooks`;
 `guardrails.sandboxReadExtra`), with its own egress listener.
 Residual: the library keeps `/tmp/claude` writable for every confined command and shared between
 them; Koda points `TMPDIR`, `TMP` and `TEMP` at the run's own temp directory instead. The helper's
@@ -1779,7 +1809,7 @@ Message keys are `error.<code>` (L00 §4.5). Documents that return these codes l
 | Confused deputy through delegation                                         | targets limited to conversation members; child mode ≤ parent and ≤ target; taint inherited; borrowed integration access asks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Runaway agent-created task chains                                          | agent-created tasks never auto-start; chain depth and per-root-run start caps; taint and mode inherited                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Agent rewriting its own guardrails without a sandbox                       | acknowledgement before full-access or unattended rules; MAC on guardrail-critical rows with per-row versions and an anchor outside `koda.db` (L03 §5.14; §5.19 here); unsigned or failing rows reset to the narrower of found and default, never re-signed as found; tool class overrides read through L08's effective-class function. Residual: such a command can still read transcripts and the database, and on Windows and Linux can obtain the MAC key and re-sign rows; stated in the acknowledgement. Uncovered inputs it can rewrite (core5#8): `session_taint`, `tainted_files`, `guardrail_first_use`, `guardrail_recipients`, `run_budget_extensions`, `run_urls`, `budget_state`, `integration_account_agents`, `mcp_tools` annotations and unmerged `guardrail_narrowings` rows; taint and extension totals are monotone within a process (§5.19)   |
-| Sandboxed command planting code for later unsandboxed use                  | shared package caches read-only with per-worktree overlays; instruction files and CI config not writable without an approved `persistent_instructions` call, at any depth (§5.10); git config, hooks and the redirect files (`commondir`, `gitdir`, a `.git` file) not writable, and Koda's own git calls never run fsmonitor or hooks (§5.9). Residual: the worktree's own build scripts (`package.json` scripts, `Makefile`) stay writable, and the user's next unsandboxed build runs them; a repository a confined command creates in a write root that had none is its own (its config and hooks are not protected; the user's or the IDE's next git there runs them); on Linux a new nested instruction file exists until the command ends (it is removed then); tainted `execute` asks, and files written by file tools of tainted runs are marked (§5.15) |
+| Sandboxed command planting code for later unsandboxed use                  | shared package caches read-only with per-worktree overlays; Koda quarantines changed instruction and CI files until reviewed (§5.10); git config, hooks and the redirect files (`commondir`, `gitdir`, a `.git` file) not writable, and Koda's own git calls never run fsmonitor or hooks (§5.9). Residual: the worktree's own build scripts (`package.json` scripts, `Makefile`) stay writable, and the user's next unsandboxed build runs them; an unrelated host process running Git during a command can see a new repository's metadata before exit reconciliation, including through a newly staged gitlink; other clients can read changed instructions and CI config without Koda’s review; tainted `execute` asks, and files written by file tools of tainted runs are marked (§5.15) |
 | Compromised remote host                                                    | approval copies checked and `answerable_by` recomputed; host "Always allow" is run-scoped; namespace checks on mirrored ids (L24b §5.27); bundle carries no secrets (R50 e); every `home.*` call and desktop worker for a host caller decided by the desktop's L09, tainted whatever the host reports (§5.20)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | CLI agent in `full-access` where Koda cannot mediate or sandbox            | per-runtime acknowledgement naming every unenforced row (L05 §5.15), persistent "Not enforced by Koda" marker, unattended and device caps unchanged, acknowledgement rows MAC-covered                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Desktop away while a host runs on its own                                  | same policy from the bundle snapshot; approvals wait under unattended expiry; device answers only through the opted-in relay path and only for `any` kinds (§5.20)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -2030,8 +2060,10 @@ namespaces for `bwrap`.
     not fit at the 4,096-token floor and the `budget` approval fires.
 45. `[linux-ci]` `[macos-ci]` Sandbox caches (core3#13): a sandboxed command cannot write
     `~/.m2/repository` or `~/.npm` (it writes the per-worktree overlay instead, and `npm install`
-    succeeds); it cannot write `AGENTS.md` or `.github/workflows/ci.yml` in the worktree; after an
-    approved `persistent_instructions` call it can write `AGENTS.md` once.
+    succeeds). Clone, checkout and repeated instruction or CI writes preserve the working tree.
+    One post-command review covers new and changed versions, even beyond 10,000 entries. Pending
+    versions remain unavailable to Workspace readers after restart. Approval permits a matching
+    version and leaves both the command and run finished. Denial keeps the files on disk.
 46. `[linux-ci]` Taint seeding (R56): a runtime handoff and a rewind of a tainted session start
     tainted; an automation run whose previous run ended tainted starts tainted, and its
     `{{last_run}}` text is inside an `untrusted_content` envelope; a run of an agent-written routine

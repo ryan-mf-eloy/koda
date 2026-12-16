@@ -2,6 +2,7 @@ import { constants, promises as fsp, type Stats } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import { dirname, basename, join } from 'node:path';
 import { KodaError } from '../../kernel';
+import type { FileReview } from './review';
 import { assertInScope } from '../guard';
 import type { ScopeGuard, WorkspaceStat } from '../ports';
 
@@ -27,6 +28,7 @@ function lacksNoFollow(env: FsEnv): boolean {
 }
 
 export interface FsEnv {
+  review?: FileReview;
   guard: ScopeGuard;
   platform: NodeJS.Platform;
   /** `/proc` (tests point it at a fixture tree for the listening-port reader only). */

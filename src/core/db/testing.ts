@@ -47,3 +47,42 @@ export function migratedTestDb(options: MigratedTestDbOptions = {}) {
 }
 
 export type MigratedTestDb = ReturnType<typeof migratedTestDb>;
+
+/** An agent, a DM, a session and a running run (the FKs the run and taint rows need). */
+export function seedToolRun(db: MigratedTestDb) {
+  const agentId = db.ids.next('agt');
+  const conversationId = db.ids.next('cnv');
+  const sessionId = db.ids.next('ses');
+  const runId = db.ids.next('run');
+  db.db.write(({ conn }) => {
+    conn
+      .prepare(
+        `insert into agents (id, name, name_key, role, mascot_seed, mascot_shape, mascot_hue,
+           output_dir, sort_key, created_at, updated_at)
+         values (?, 'Ada', ?, 'Writer', 's', 'bean', 'fog', '/out', 1, 0, 0)`,
+      )
+      .run(agentId, `ada-${agentId}`);
+    conn
+      .prepare(
+        `insert into conversations (id, kind, title, lead_agent_id, created_at, updated_at)
+         values (?, 'dm', 'Ada', ?, 0, 0)`,
+      )
+      .run(conversationId, agentId);
+    conn
+      .prepare(
+        `insert into sessions (id, conversation_id, opened_reason, seed, created_at)
+         values (?, ?, 'new', 'empty', 0)`,
+      )
+      .run(sessionId, conversationId);
+    conn
+      .prepare(
+        `insert into runs (id, session_id, conversation_id, agent_id, trigger, initiating_principal,
+           queue_ord, runtime, model_id, provider_connection_id, effort, permission_mode,
+           root_run_id, status, queued_at, updated_at)
+         values (?, ?, ?, ?, 'user', 'local-desktop', 1, 'native', 'prv_1:m', 'prv_1', 'medium',
+           'ask', ?, 'running', 0, 0)`,
+      )
+      .run(runId, sessionId, conversationId, agentId, runId);
+  });
+  return { agentId, sessionId, runId };
+}
