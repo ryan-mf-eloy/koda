@@ -1,0 +1,190 @@
+import { Readable } from 'node:stream';
+import { afterEach, beforeEach, it, expect } from 'vitest';
+import sharp from 'sharp';
+import { migratedTestDb, seedSession, type MigratedTestDb } from '../db/testing';
+import { testUpload, device, desktop } from './test-upload';
+import { createBlobAccess } from './blobs';
+import { DAY } from './receipts';
+
+let t: MigratedTestDb;
+let u: ReturnType<typeof testUpload>;
+let service: ReturnType<typeof createBlobAccess>;
+let visible: boolean;
+
+beforeEach(() => {
+  t = migratedTestDb();
+  u = testUpload(t);
+  visible = false;
+  service = createBlobAccess(u.deps, {
+    conversation: () => visible,
+    agent: () => visible,
+    skill: () => visible,
+    template: () => visible,
+  });
+});
+afterEach(async () => {
+  await u.close();
+  t.close();
+});
+
+function message() {
+  const { agentId, sessionId, conversationId } = seedSession(t.db, t.ids);
+  const id = t.ids.next('msg');
+  t.db.conn
+    .prepare(
+      `insert into messages(id,conversation_id,session_id,ord,author_kind,status,blocks,first_seq,last_seq,created_at,updated_at)
+ values(?,?,?,1,'user','complete','[]',1,1,0,0)`,
+    )
+    .run(id, conversationId, sessionId);
+  return { id, agentId };
+}
+
+it('L14 AC 2 repairs an artifact reference, drops the dead message reference and preserves an unknown kind', async () => {
+  const { agentId } = message();
+  const id = t.ids.next('art');
+  const { id: blobId } = await u.deps.blobs.put(Buffer.from('example'), {
+    kind: 'attachment',
+    id: 'missing:0',
+  });
+  t.db.conn
+    .prepare(
+      `insert into artifacts(id,agent_id,title,path,type,kind,source,extension,size_bytes,content_hash,mtime_ms,state_changed_at,created_at,updated_at)
+ values(?,?,'note','/note','code','code','plain','txt',7,hex(zeroblob(32)),0,0,0,0)`,
+    )
+    .run(id, agentId);
+  t.db.conn
+    .prepare(
+      `insert into artifact_versions(artifact_id,version,blob_id,size_bytes,content_hash,author,created_at)
+ values(?,1,?,7,hex(zeroblob(32)),'user',0)`,
+    )
+    .run(id, blobId);
+  t.db.conn.prepare("insert into blob_refs values(?,'future_kind','keep',0)").run(blobId);
+  await service.reconcile();
+  expect(
+    t.db.conn
+      .prepare('SELECT owner_kind,owner_id FROM blob_refs WHERE blob_id=? ORDER BY owner_kind')
+      .all(blobId),
+  ).toEqual([
+    { owner_kind: 'artifact_version', owner_id: id + ':1' },
+    { owner_kind: 'future_kind', owner_id: 'keep' },
+  ]);
+  visible = true;
+  await expect(service.blobs.url({ blobId }, device)).resolves.toEqual({
+    url: 'koda-blob://' + blobId,
+  });
+  t.db.conn.prepare("UPDATE artifacts SET state='deleted'").run();
+  await expect(service.blobs.url({ blobId }, device)).rejects.toMatchObject({
+    code: 'blob.forbidden',
+  });
+});
+it('L14 AC 29 requires a visible owner on every URL and range, including across awaits', async () => {
+  const { id } = message();
+  const { id: blobId } = await u.deps.blobs.put(Buffer.from('abc'), {
+    kind: 'tool_result',
+    id: 'tool',
+  });
+  const take = () => service.blobs.read({ blobId, offset: 1, length: 10 }, device);
+  const url = () => service.blobs.url({ blobId }, device);
+  await expect(url()).rejects.toMatchObject({ code: 'blob.forbidden' });
+  await expect(take()).rejects.toMatchObject({ code: 'blob.forbidden' });
+  t.db.conn
+    .prepare(
+      'INSERT INTO message_attachments(message_id,ord,blob_id,name,mime,size_bytes) VALUES(?,0,?,?,?,3)',
+    )
+    .run(id, blobId, 'a', 'text/plain');
+  await service.reconcile();
+  await expect(url()).rejects.toMatchObject({ code: 'blob.forbidden' });
+  await expect(take()).rejects.toMatchObject({ code: 'blob.forbidden' });
+  visible = true;
+  await expect(take()).resolves.toMatchObject({ bytes: 'YmM=', totalBytes: 3 });
+  await expect(url()).resolves.toEqual({ url: 'koda-blob://' + blobId });
+  await expect(service.blobs.read({ blobId, offset: 3, length: 1 }, device)).rejects.toMatchObject({
+    code: 'blob.range_invalid',
+  });
+  const open = u.deps.openFile;
+  u.deps.openFile = async (path, write) => {
+    const file = await open(path, write);
+    visible = false;
+    return file;
+  };
+  await expect(take()).rejects.toMatchObject({ code: 'blob.forbidden' });
+});
+it('rechecks source receipts for cached variants and refuses a detached or cyclic derivative', async () => {
+  const photo = await sharp({ create: { width: 640, height: 480, channels: 3, background: 'red' } })
+    .png()
+    .toBuffer();
+  const { blobId, uploadId } = await u.put(photo, 'a.png', device);
+  const params = { blobId, derivative: 'thumbnail' as const };
+  await expect(service.blobs.url(params, device)).resolves.toEqual({
+    url: 'koda-blob://' + blobId + '?derivative=thumbnail',
+  });
+  const thumb = await service.blobs.read({ ...params, offset: 0, length: 262144 }, device);
+  expect((await sharp(Buffer.from(thumb.bytes, 'base64')).metadata()).width).toBe(320);
+  const variant = t.db.conn
+    .prepare('SELECT blob_id FROM blob_derivatives WHERE source_blob_id=?')
+    .pluck()
+    .get(blobId) as string;
+  expect((await service.resolve({ id: blobId, derivative: 'thumbnail' }))?.path).toBe(
+    u.deps.blobs.pathOf(variant),
+  );
+  await u.api.uploads.cancel({ uploadId }, device);
+  await expect(service.blobs.url({ blobId: variant }, device)).rejects.toMatchObject({
+    code: 'blob.forbidden',
+  });
+  expect(await service.resolve({ id: variant })).toBeNull();
+  t.db.conn
+    .prepare(
+      "INSERT INTO blob_derivatives(source_blob_id,kind,params,blob_id) VALUES(?,'model-image','x',?)",
+    )
+    .run(variant, blobId);
+  await service.reconcile();
+  await expect(service.blobs.url({ blobId: variant }, device)).rejects.toMatchObject({
+    code: 'blob.forbidden',
+  });
+  expect(await service.resolve({ id: variant })).toBeNull();
+  t.clock.advance(30 * DAY);
+  await service.expire();
+  expect(t.db.conn.prepare('SELECT count(*) FROM blob_derivatives').pluck().get()).toBe(0);
+});
+it('bounds internal streams and refuses byte ranges past the cap', async () => {
+  const owner = { kind: 'tool_result' as const, id: 't' };
+  await expect(
+    service.streams.putStream(Readable.from(['ab', 'cd']), { maxBytes: 3, owner }),
+  ).rejects.toMatchObject({ code: 'upload.too_large' });
+  const { blobId } = await service.streams.putStream(Readable.from('abc'), { owner, maxBytes: 3 });
+  const chunks: Buffer[] = [];
+  for await (const chunk of service.streams.getStream(blobId)) chunks.push(chunk);
+  expect(Buffer.concat(chunks).toString()).toBe('abc');
+  await expect(
+    service.blobs.read({ blobId, offset: 0, length: 262145 }, desktop),
+  ).rejects.toMatchObject({ code: 'blob.range_invalid' });
+});
+
+it('does not serve stale derivative bytes by direct id before the expiry job runs', async () => {
+  const photo = await sharp({ create: { width: 64, height: 48, channels: 3, background: 'red' } })
+    .png()
+    .toBuffer();
+  const { blobId } = await u.put(photo, 'photo.png', device);
+  const id = await service.derivatives.image(blobId, 'thumbnail', () =>
+    service.authorize(device.principal, blobId),
+  );
+  await expect(service.blobs.url({ blobId: id }, device)).resolves.toEqual({
+    url: 'koda-blob://' + id,
+  });
+  // Keep a live source through an attachment after the pending receipt's TTL.
+  const msg = message();
+  visible = true;
+  t.db.conn
+    .prepare(
+      "INSERT INTO message_attachments(message_id,ord,blob_id,name,mime,size_bytes) VALUES(?,0,?,'photo.png','image/png',?)",
+    )
+    .run(msg.id, blobId, photo.length);
+  await service.reconcile();
+  t.clock.advance(30 * DAY);
+  await expect(service.blobs.url({ blobId: id }, device)).rejects.toMatchObject({
+    code: 'blob.forbidden',
+  });
+  await expect(
+    service.blobs.url({ blobId, derivative: 'thumbnail' }, device),
+  ).resolves.toMatchObject({ url: expect.stringContaining('thumbnail') });
+});

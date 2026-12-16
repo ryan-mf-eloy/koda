@@ -1,1 +1,10 @@
 export type * from './ports';
+export { createMediaWorker, type MediaWorker } from './media';
+export { sanitizeUploads } from './receipts';
+export type * from './resources';
+export { createUploads, type UploadsDeps } from './create';
+export type * from './voice-ports';
+export type * from './bridge-ports';
+export type { BlobVisibility } from './blob-owners';
+export type { AvatarProfile } from './avatar';
+export type { Adaptation } from './attachments';

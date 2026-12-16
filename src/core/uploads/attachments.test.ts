@@ -1,0 +1,208 @@
+import { existsSync } from 'node:fs';
+import { beforeEach, afterEach, it, expect } from 'vitest';
+import sharp from 'sharp';
+import { migratedTestDb, seedSession, type MigratedTestDb } from '../db/testing';
+import { desktop, testUpload } from './test-upload';
+import { accessible, addMessage, fakeVoice } from './test-message';
+import { pcm, pdf } from './media-fixtures';
+import { createBlobAccess } from './blobs';
+import { createAttachments } from './attachments';
+import { DAY, sanitizeUploads } from './receipts';
+
+let t: MigratedTestDb;
+let u: ReturnType<typeof testUpload>;
+let att: ReturnType<typeof createAttachments>;
+let m: ReturnType<typeof seedSession>;
+let messageId: string;
+let f: ReturnType<typeof fakeVoice>;
+
+beforeEach(() => {
+  t = migratedTestDb();
+  u = testUpload(t);
+  m = seedSession(t.db, t.ids);
+  messageId = addMessage(u, m);
+  f = fakeVoice(u, t.logger);
+  const access = createBlobAccess(u.deps, accessible);
+  att = createAttachments(u.deps, u.api.claims, access, {
+    visibility: accessible,
+    provider: f.provider,
+    appendTranscript() {},
+    truncate: (text, max) => ({ text: text.slice(0, max), truncated: text.length > max }),
+  });
+});
+afterEach(async () => {
+  f.close();
+  await u.close();
+  t.close();
+});
+
+it('L14 AC 1 stores one digest with two attachment owners and collects after both conversations are gone', async () => {
+  const session = { sessionId: t.ids.next('ses'), conversationId: t.ids.next('cnv') };
+  t.db.conn
+    .prepare(
+      "insert into conversations(id,kind,title,lead_agent_id,created_at,updated_at) values(?,'dm','second',?,0,0)",
+    )
+    .run(session.conversationId, m.agentId);
+  t.db.conn
+    .prepare(
+      "insert into sessions(id,conversation_id,opened_reason,seed,created_at) values(?,?,'new','empty',0)",
+    )
+    .run(session.sessionId, session.conversationId);
+  const other = addMessage(u, session);
+  const one = await u.put(Buffer.from('identical'));
+  const two = await u.put(Buffer.from('identical'));
+  t.db.write((tx) => {
+    att.attach(tx, 'local-desktop', messageId, [one]);
+    att.attach(tx, 'local-desktop', other, [two]);
+  });
+  expect(one.blobId).toBe(two.blobId);
+  expect(u.deps.blobs.info(one.blobId)?.refs).toBe(2);
+  expect(att.list(messageId)).toMatchObject([
+    { name: 'file.txt', url: 'koda-blob://' + one.blobId },
+  ]);
+  const path = u.deps.blobs.pathOf(one.blobId);
+  t.db.write((tx) => {
+    att.release(tx, messageId);
+    att.release(tx, other);
+    tx.conn.prepare('DELETE FROM conversations').run();
+  });
+  expect(existsSync(path)).toBe(true);
+  t.clock.advance(DAY + 1);
+  u.storage.jobs.enqueue({ kind: 'blobs.gc' });
+  await u.storage.runner.drain();
+  expect(existsSync(path)).toBe(false);
+});
+it('L14 AC 4 enforces the message limits and never trusts forged DTO sizes or names', async () => {
+  const file = await u.put(Buffer.from('sample'));
+  const forged = { ...file, name: 'fake.jpg', sizeBytes: 1, mime: 'image/jpeg' };
+  const attach = (count: number) =>
+    t.db.write((tx) => att.attach(tx, desktop.principal, messageId, Array(count).fill(forged)));
+  expect(() => attach(11)).toThrowError(expect.objectContaining({ code: 'upload.too_large' }));
+  expect(() => attach(2)).toThrow();
+  attach(1);
+  expect(att.list(messageId)).toMatchObject([
+    { name: 'file.txt', sizeBytes: 6, mime: 'text/plain' },
+  ]);
+});
+it('L14 AC 6 adapts an EXIF photo afresh for each provider and remaining image slot', async () => {
+  const photo = await sharp({
+    create: { width: 4000, height: 1800, channels: 3, background: 'red' },
+  })
+    .withMetadata()
+    .jpeg()
+    .toBuffer();
+  const file = await u.put(photo, 'photo.jpg');
+  t.db.write((tx) => att.attach(tx, 'local-desktop', messageId, [file]));
+  const sent = await att.parts(messageId, { input: ['text'] });
+  expect(sent).toEqual([{ type: 'text', text: '[image photo.jpg, 4000×1800]' }]);
+  const [part] = await att.parts(messageId, { input: ['image'] });
+  if (part?.type !== 'image') throw new Error('Expected inline image');
+  const meta = await sharp(part.image).metadata();
+  expect(meta).toMatchObject({ format: 'jpeg', width: 2048 });
+  expect(meta.exif).toBeUndefined();
+  expect(await att.parts(messageId, { input: ['image'] }, undefined, { imageSlots: 0 })).toEqual(
+    sent,
+  );
+  expect(
+    t.db.conn
+      .prepare("SELECT count(*) FROM blob_derivatives WHERE kind='model-image'")
+      .pluck()
+      .get(),
+  ).toBe(1);
+});
+it('L14 AC 7 uses extracted text for 300 pages and scopes late page reads to the conversation', async () => {
+  const file = await u.put(pdf(300), 'report.pdf');
+  t.db.write((tx) => att.attach(tx, 'local-desktop', messageId, [file]));
+  const [part] = await att.parts(messageId, {
+    input: ['pdf'],
+    pdfLimits: { maxPages: 100, maxBytes: 32_000_000 },
+  });
+  expect(part).toMatchObject({ type: 'text', text: expect.stringContaining('Example page 1') });
+  const read = { messageId, conversationId: m.conversationId, ord: 0, pages: '299-300' };
+  expect(await att.read(read)).toContain('Example page 300');
+  await expect(att.read({ ...read, conversationId: t.ids.next('cnv') })).rejects.toMatchObject({
+    code: 'blob.forbidden',
+  });
+  await expect(att.read({ ...read, pages: '0-999999999999' })).rejects.toMatchObject({
+    code: 'rpc.invalid_input',
+  });
+});
+it('L14 AC 36 scopes explicit transcription consent to one attached ordinal and destination', async () => {
+  f.paths.transcription = f.remote;
+  const file = await u.put(pcm(), 'record.wav');
+  const runId = t.ids.next('run');
+  const selected = await u.put(pcm(), 'record.wav');
+  const other = addMessage(u, m);
+  t.db.write((tx) => {
+    att.attach(tx, 'local-desktop', messageId, [file]);
+    att.attach(tx, 'local-desktop', other, [selected], new Map([[0, f.remote]]), runId);
+  });
+  const parts = (id: string) =>
+    att.parts(id, { input: ['text'] }, undefined, { modelId: f.local, runId });
+  expect(await parts(messageId)).toMatchObject([{ text: expect.stringContaining('[audio') }]);
+  expect(f.calls).toHaveLength(0);
+  t.db.conn
+    .prepare(
+      "UPDATE message_attachments SET flags=json_set(flags,'$.transcribeWith',?) WHERE message_id=?",
+    )
+    .run(f.remote, messageId);
+  expect(await parts(messageId)).toMatchObject([{ text: expect.stringContaining('[audio') }]);
+  expect(
+    await att.parts(other, { input: ['text'] }, undefined, {
+      modelId: f.local,
+      runId: t.ids.next('run'),
+    }),
+  ).toMatchObject([{ text: expect.stringContaining('[audio') }]);
+  expect(f.calls).toHaveLength(0);
+  expect(await parts(other)).toEqual([{ type: 'text', text: 'Transcribed words' }]);
+  expect(await parts(messageId)).toMatchObject([{ text: expect.stringContaining('[audio') }]);
+  expect(await parts(other)).toEqual([{ type: 'text', text: 'Transcribed words' }]);
+  expect(f.calls).toHaveLength(1);
+  t.db.write((tx) => sanitizeUploads(tx.conn));
+  expect(await parts(other)).toMatchObject([{ text: expect.stringContaining('[audio') }]);
+  f.paths.transcription = f.nearby;
+  expect(await parts(messageId)).toEqual([{ type: 'text', text: 'Transcribed words' }]);
+  expect(f.calls.map((call) => call.modelId)).toEqual([f.remote, f.nearby]);
+});
+
+it('L14 AC 7 reads a valid requested page range independently of the native model cap', async () => {
+  const file = await u.put(pdf(300), 'report.pdf');
+  t.db.write((tx) => att.attach(tx, desktop.principal, messageId, [file]));
+  const text = await att.read({
+    conversationId: m.conversationId,
+    messageId,
+    ord: 0,
+    pages: '150-260,230-275',
+  });
+  expect(text).toContain('Example page 150');
+  expect(text).toContain('Example page 275');
+  expect(text).not.toContain('Example page 276');
+  expect(text.match(/Example page 250/g)).toHaveLength(1);
+});
+
+it('L14 AC 36 does not replay live permission after a copy, restart or end of turn', async () => {
+  f.paths.transcription = f.remote;
+  const runId = t.ids.next('run');
+  const fork = addMessage(u, m);
+  const file = await u.put(pcm(), 'voice.wav');
+  t.db.write((tx) => {
+    att.attach(tx, desktop.principal, messageId, [file], new Map([[0, f.remote]]), runId);
+    att.copy(tx, messageId, fork);
+  });
+  const reboot = createAttachments(u.deps, u.api.claims, createBlobAccess(u.deps, accessible), {
+    visibility: accessible,
+    provider: f.provider,
+    appendTranscript() {},
+    truncate: (text) => ({ text, truncated: false }),
+  });
+  const expectBlocked = async (service: typeof att, id: string) => {
+    expect(
+      await service.parts(id, { input: ['text'] }, undefined, { runId, modelId: f.local }),
+    ).toMatchObject([{ text: expect.stringContaining('[audio') }]);
+  };
+  await expectBlocked(att, fork);
+  await expectBlocked(reboot, messageId);
+  att.endTurn(runId);
+  await expectBlocked(att, messageId);
+  expect(f.calls).toHaveLength(0);
+});

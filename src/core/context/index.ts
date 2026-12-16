@@ -19,6 +19,7 @@ export type { TokenAccountingModule } from './tokens/accounting';
 export { KODA_PROMPT_VERSION } from './prompts/version';
 export { RESULT_PREVIEW_ONLY } from './prompts/templates';
 export type { SentResults } from './assembly/sent-results';
+export { truncateToTokens, o200kCount } from './tokens/tokenizer';
 export { familyOfBrand } from './tokens/calibration';
 export { resolveAutoCompact } from './tokens/snapshot-row';
 export {

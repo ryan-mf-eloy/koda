@@ -49,6 +49,8 @@ entry file's blob and params = `<art_id>:<version>`, §5.9), `blob_id`, `meta` J
 `temp_path`, `expires_at` (+1 h), `created_at`. A committed upload persists its `declared_hash`
 (if supplied), `blob_id`, width, height, duration, page count and flags. Its lifetime becomes
 24 hours. A claim transfers ownership before removing the receipt.
+The stored flags object may also hold exactly 64 waveform samples between zero and one.
+These samples stay out of public upload flags. Only audio presentation uses them (R272).
 
 **`message_attachments`** — `message_id` FK→messages CASCADE, `ord`, `blob_id`, `name`, `mime`,
 `size_bytes`, `width` NULL, `height` NULL, `duration_ms` NULL, `page_count` NULL, `flags` JSON
@@ -127,7 +129,9 @@ blobs, exports and the other kinds of L06, L07, L08, L16, L18, L20) is `blob.for
 | `derivative`                   | it may read the source blob by a row above                                       |
 
 `local-desktop` reads any blob that has at least one ref. Every DTO that carries an image or file source uses that same form for every
-principal. The desktop renderer loads it through the protocol handler (L03). A paired device has no
+principal. The Core matches both the blob id and owner id to the live record. It follows at most
+eight entries in a derivative chain and rejects cycles. A location or range is checked again after
+file I/O, including after a cold conversion. The desktop renderer loads it through the protocol handler (L03). A paired device has no
 such protocol and there is no HTTPS blob route (edge#23): the PWA's resolver (L30) parses the id and
 reads the bytes over the encrypted `/rpc` channel with `blobs.read` (owned here, R43: chunked,
 ≤ 256 KiB per call, same visibility check as `blobs.url`; L24 states the device scope that may call
@@ -214,7 +218,13 @@ their version blobs.
 ### 4.2 Pending upload
 
 `begun` → (`append`)* → `committed` | `cancelled` | `expired` (1 h without `append`). Temp files of
-expired uploads are deleted by the GC job.
+expired uploads are deleted by the GC job. Resumable bytes live at
+`blobs/uploads/<uploadId>`, outside both boot-swept temporary directories and the exported SHA
+tree. The Core derives this location from a validated id, ignoring paths in stored rows. At boot it
+restores workspace reservations, discards unowned parts and preserves live parts if quota is
+temporarily unavailable. An append at the durable offset replaces any uncommitted tail. A failed
+hash check discards the part and its receipt. A portable import discards pending ownership and
+per-message transcription choices tied to the original connections.
 
 ### 4.3 Blob
 
@@ -234,8 +244,12 @@ L02 §4.1. This module only adds and removes refs as in §2.
   resolver in `blob-owners.ts` (`(ownerId) → exists`, and the expected refs of its table); the job
   never deletes, and never inserts, a ref of a kind that has no resolver, so a module that has not
   registered one cannot lose its tool results or session blobs to GC.
+  A dedicated read-only worker compares the owner tables and existing references. It passes
+  differences to the single writer in batches of at most 500 and waits for acknowledgement.
+  The writer rechecks each association in the transaction so concurrent claims and deletions
+  take precedence over an older scan. A failed scan stops the sweep.
 - **Derivatives** unused for 30 days (no read recorded) drop their `derivative` ref and are
-  recomputed on demand.
+  recomputed on demand. Reads by derivative id enforce the same age limit before the sweep.
 - **Quotas:** the disk states of L02 §5.12 apply (`storage.disk_full` below 500 MiB free). In
   addition, a workspace limit `storage.workspaceLimitBytes` (L26), default unlimited, range 1 GiB –
   10 TiB, caps blobs + artifact files + caches; past it, new uploads fail `upload.quota` and
@@ -288,19 +302,49 @@ transcription permission. For direct dictation a selected agent can be passed to
 `voice.transcribe` for model choice and accounting.
 
 Derivatives are computed once per `(blob, kind, params)` in a worker and cached as blobs. Images use
-`sharp` (prebuilt libvips). The original blob is always kept; the display rendition
-(`display-image`, long edge ≤ 4 096 px) is what the UI shows.
+`sharp` (prebuilt libvips). The media worker runs one conversion at a time with a
+256 MiB old generation limit and a ten-second deadline per request. It discards parser diagnostics,
+stops on timeout or cancellation, and starts afresh on demand. The image decoder checks dimensions
+and decodes before admission. An undecodable image returns `upload.image_too_large` as for the
+pixel limit. File size caps stated in MB use decimal bytes. The original blob is always kept; the display rendition
+(`display-image`, long edge ≤ 4 096 px) is what the UI shows. Message projections always
+request this raster derivative for images, including SVG. The download action can still
+request the original by blob id.
+
+A requested PDF page range can exceed the native model's 100-page cap. The reader validates
+the range against the stored page count, combines overlapping selections and returns the
+requested text in page order within the worker's output limit of eight million characters.
+
+The Core checks the Office package signature and archive limits again when opening a stored
+attachment. This also covers restored rows. DOCX conversion uses Mammoth with external file
+access disabled. HTML extraction runs offline with Defuddle and LinkeDOM. Turndown converts
+the resulting HTML into Markdown, omitting active elements and embedded images.
+
+A transcription choice supplied with a send is specific to its caller, run, message, ordinal,
+verified blob and complete destination model id. The Core retains this permission in memory
+after the send commits and consumes it before one provider call. A copied message does not
+inherit the permission. A restart, end of the turn or import discards unused permission. Stored
+flags may identify an existing transcript for that exact message and destination. If there is
+no such derivative, only normal reachability or a fresh choice permits a call. Bridge voice
+notes follow §5.11, including when added to a later context.
+
+Attachment text uses the same local token counter and prefix clipping as the L07 assembler.
+Run media converters in a dedicated worker. The separate read-only
+reconciliation worker returns candidate corrections to the writer for revalidation.
 
 ### 5.5 Voice
 
 - **Dictation** (composer mic): available when `voice.capabilities.dictation` is true, i.e. a
   connected provider offers a transcription model (L04 profile kind `transcription`: e.g.
   OpenAI `gpt-4o-transcribe`, Groq Whisper, Mistral Voxtral) or the active agent's model accepts
-  audio input (then a one-shot transcription call is made to that model). The renderer records with
+  audio input (then a one-shot transcription call is made to that model). The Core identifies
+  audio-only WebM by its track types after checking the EBML header. The renderer records with
   `MediaRecorder` (Opus/WebM, mono), shows the recording bar, uploads on stop, and
   `voice.transcribe` returns text that is inserted into the draft (as the composer does today).
   Dictation produces text, not an `audio` block. The audio blob is released after transcription.
   Cost goes to the ledger with `purpose = 'transcription'`. Recording stops at 10 min.
+  A successful dictation consumes the recording receipt. A failed attempt keeps its existing
+  expiry for retry. The server rechecks duration, media type and size from the committed receipt.
 - **No transcription path yet:** the composer's voice button stays, disabled, with the tooltip
   "Connect a model that can transcribe speech" and a link to Settings → Providers
   (`voice.capabilities.dictation = false`, `needs: 'transcription-model'`). The renderer never
@@ -309,11 +353,18 @@ Derivatives are computed once per `(blob, kind, params)` in a worker and cached 
   audio block) calls a provider speech model (L04 kind `speech`), requesting WAV/PCM so the Core can
   compute the waveform (64 peaks) and duration; the result is an `audio` block `{ title,
 durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call ≤ 4 000 chars.
-  `purpose = 'speech'`. With no speech model connected, "Read aloud" stays in the menu, disabled,
+  `purpose = 'speech'`. If the message changes before speech completes, the Core refuses to
+  append stale audio. Audio ownership and the conversation feed change commit alongside the new
+  block. With no speech model connected, "Read aloud" stays in the menu, disabled,
   with the same connect link (`needs: 'speech-model'`).
 - **Uploaded audio files** in messages render as `audio` blocks with the waveform computed in the
   renderer from decoded audio (Web Audio) and sent with the upload as `meta.waveform`; the transcript
-  is filled lazily when transcription is available.
+  is filled lazily when transcription is available. The first successful transcription updates
+  the corresponding message and ordinal in the transaction that records its derivative.
+  Cached reads do not append duplicate log entries. Recording blocks appear in attachment order
+  before generated speech. To distinguish identical audio on multiple chips, the Core matches
+  each block by this position and its blob id. Recordings retain their attachment reference.
+  Generated speech alone needs an additional `audio_block` owner.
 - Microphone permission is granted only for the app's own origin (L03 permission handler).
 
 ### 5.6 Artifact tracking
@@ -542,6 +593,13 @@ it sends back:
 - **Outbound.** Files the agent's reply sends are decided by L09 §5.6.4 (pre-authorised for files
   the same run created; any other file asks) and sent within the vendor's size limit; the bridge
   reads them from the blob store, never from a path the model names.
+
+The bridge supplies the trusted conversation and agent binding, an abortable download stream
+and a callback that inserts the user message. Each file holds quota during download. The message,
+its file references and quota deltas commit together. A failed download releases the reservation
+and yields a notice. Voice opt-in and budget are checked again immediately before transcription.
+The opt-in must still name the configured transcription model. The bridge supplies the account
+settings and credentials at the call boundary, never in message metadata.
 
 ## 6. Failure and recovery
 
