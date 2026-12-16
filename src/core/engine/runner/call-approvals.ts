@@ -29,11 +29,8 @@ type WaitResult = ApprovalAnswer | 'expired' | 'cancelled';
 export interface UnknownResolver {
   resolveUnknown(stepId: string, answer: 'happened' | 'skip'): unknown;
   runAgain(call: ToolCallRequest, signal: AbortSignal): Promise<unknown>;
-  /**
-   * The exact args of a recorded call (T's sealed copy, never the redacted `args_json`; adv-m3
-   * round 2 tools N7). A resolver without it (engine unit tests) replays `args_json`.
-   */
-  replayArgs?(stepId: string): ReplayArgs;
+  /** Only the pipeline can recover and verify a call's exact arguments (L08 §5.6). */
+  replayArgs(stepId: string): ReplayArgs;
 }
 
 export interface CallApprovals {
@@ -41,7 +38,7 @@ export interface CallApprovals {
   tool: ToolApprovals;
   /** A's `ApprovalCalls`. */
   calls: ApprovalCalls;
-  /** G's decide with this module's single-use Retry grants applied first. */
+  /** A single-use Retry grant can answer an ask. A current denial takes precedence. */
   decide(input: DecisionInput): Decision;
   /** The calls of a run allowed by Retry while no one waited (row 13), consumed. */
   takeGrants(runId: string): ToolCallRequest[];
@@ -68,7 +65,6 @@ interface CallRow {
   agent_id: string;
   tool_name: string;
   provider_call_id: string | null;
-  args_json: string;
   args_digest: string;
   classes: string;
   status: string;
@@ -116,7 +112,7 @@ export function createCallApprovals(deps: {
     return next;
   };
   const select = ctx.db.conn.prepare(
-    `select step_id, run_id, session_id, agent_id, tool_name, provider_call_id, args_json,
+    `select step_id, run_id, session_id, agent_id, tool_name, provider_call_id,
        args_digest, classes, status, executor from tool_calls where step_id = ?`,
   );
   const row = (stepId: string) => select.get(stepId) as CallRow | undefined;
@@ -125,18 +121,11 @@ export function createCallApprovals(deps: {
     return parsed.success ? parsed.data : [];
   };
   /** A replay needs the call's exact args: refused with their code when they cannot be read. */
-  const replayOf = (stepId: string, r: CallRow): ReplayArgs =>
-    deps.unknown().replayArgs?.(stepId) ?? { kind: 'ok', args: argsOf(r) };
-  const exactArgs = (stepId: string, r: CallRow): Record<string, unknown> => {
-    const exact = replayOf(stepId, r);
+  const exactArgs = (stepId: string): Record<string, unknown> => {
+    const exact = deps.unknown().replayArgs(stepId);
     if (exact.kind === 'ok') return exact.args;
     throw new KodaError(exact.code, { params: { reason: 'call_args' } });
   };
-  const argsOf = (r: CallRow): Record<string, unknown> => {
-    const parsed = z.record(z.string(), z.unknown()).safeParse(JSON.parse(r.args_json));
-    return parsed.success ? parsed.data : {};
-  };
-
   const resolve = (approvalOrStep: string, result: WaitResult, tx: WriteTx) => {
     tx.afterCommit(() => {
       const waiter = waiters.get(approvalOrStep);
@@ -223,7 +212,7 @@ export function createCallApprovals(deps: {
         // grant exists only once the answer commits: a rolled-back answer grants nothing.
         const r = row(stepId);
         if (r) {
-          exactArgs(stepId, r);
+          exactArgs(stepId);
           tx.afterCommit(() => {
             const set = grants.get(r.run_id) ?? new Set<string>();
             set.add(stepId);
@@ -235,13 +224,12 @@ export function createCallApprovals(deps: {
     },
     resolveUnknown(stepId, resolution, tx) {
       // `run_again` only with the exact args; else the answer is refused and the card stays.
-      const r0 = resolution === 'run_again' ? row(stepId) : undefined;
-      if (r0) exactArgs(stepId, r0);
+      const args = resolution === 'run_again' ? exactArgs(stepId) : null;
       tx.afterCommit(() => {
         const resolver = deps.unknown();
         if (resolution === 'run_again') {
           const r = row(stepId);
-          if (!r) return;
+          if (!r || !args) return;
           const call: ToolCallRequest = {
             runId: r.run_id,
             stepId,
@@ -249,7 +237,7 @@ export function createCallApprovals(deps: {
             agentId: r.agent_id,
             toolName: r.tool_name,
             providerCallId: r.provider_call_id,
-            args: argsOf(r),
+            args,
           };
           const again = resolver
             .runAgain(call, controllerOf(r.run_id).signal)
@@ -282,7 +270,7 @@ export function createCallApprovals(deps: {
         toolName: r.tool_name,
         classes: classesOf(r),
         argsDigest: r.args_digest,
-        args: argsOf(r),
+        args: exactArgs(stepId),
         ...(facts ? { facts } : {}),
       });
     },
@@ -296,7 +284,8 @@ export function createCallApprovals(deps: {
       const grant = allowed.get(input.stepId);
       if (grant && grant.toolName === input.toolName && grant.argsDigest === input.argsDigest) {
         allowed.delete(input.stepId);
-        return { ...deps.decide(input), decision: 'allow' };
+        const current = deps.decide(input);
+        return current.decision === 'deny' ? current : { ...current, decision: 'allow' };
       }
       return deps.decide(input);
     },
@@ -315,7 +304,7 @@ export function createCallApprovals(deps: {
       for (const stepId of set ?? []) {
         const r = row(stepId);
         if (!r) continue;
-        const exact = replayOf(stepId, r);
+        const exact = deps.unknown().replayArgs(stepId);
         if (exact.kind !== 'ok') {
           deps.logger?.warn('retry grant without its exact args', { stepId, code: exact.code });
           continue;
