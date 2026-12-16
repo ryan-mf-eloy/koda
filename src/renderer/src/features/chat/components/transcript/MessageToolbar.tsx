@@ -27,10 +27,10 @@ import {
   messageText,
   reactTo,
   retryMessage,
-  rewindTo,
   useChatStore,
 } from '../model';
 import { useChat } from '../chat-context';
+import { RewindDialog } from './RewindDialog';
 import { ReactionPicker } from './ReactionPicker';
 
 export interface MessageToolbarProps {
@@ -135,20 +135,18 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
         </MenuItem>
       </Menu>
       <ConfirmDialog
-        open={confirm !== null}
+        open={confirm === 'retry'}
         onOpenChange={(open) => !open && setConfirm(null)}
-        title={t(confirm === 'rewind' ? 'toolbar.rewindTitle' : 'toolbar.retryTitle')}
-        description={t(
-          confirm === 'rewind' ? 'toolbar.rewindDescription' : 'toolbar.retryDescription',
-        )}
-        confirmLabel={t(confirm === 'rewind' ? 'toolbar.rewind' : 'common:actions.retry')}
+        title={t('toolbar.retryTitle')}
+        description={t('toolbar.retryDescription')}
+        confirmLabel={t('common:actions.retry')}
         cancelLabel={t('common:actions.cancel')}
         tone="neutral"
-        onConfirm={() => {
-          if (confirm === 'rewind') void rewindTo(id, message.id, 'keep');
-          else void retryMessage(message.id);
-        }}
+        onConfirm={() => void retryMessage(message.id)}
       />
+      {confirm === 'rewind' ? (
+        <RewindDialog conversationId={id} messageId={message.id} close={() => setConfirm(null)} />
+      ) : null}
     </div>
   );
 }

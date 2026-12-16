@@ -42,7 +42,16 @@
     "retryTitle": "Retry from this message?",
     "retryDescription": "The messages after it are set aside and stay readable; the agent answers again from here.",
     "rewindTitle": "Rewind to this message?",
-    "rewindDescription": "The messages after it are set aside and stay readable. Changes the agent made to files are kept."
+    "rewindDescription": "This message goes back into the composer. You can expand the history to read it and the messages after it. Files stay as they are unless you choose to restore them.",
+    "restoreFiles": "Restore files",
+    "restoreDescription": "Undo changes from file tools, including moving files they created to the trash. Changes made by shell commands stay in place.",
+    "restoreConfirm": "Restore files and rewind",
+    "restoreReview": "These files changed since the agent last wrote them. Restoring will discard your changes.",
+    "restoreChanged": "The files changed again. Check them before retrying the restore.",
+    "restorePartial": "Showing {{shown}} of {{count}} changed files. Overwriting affects all of them.",
+    "overwrite_one": "Overwrite this changed file",
+    "overwrite_other": "Overwrite all {{count}} changed files",
+    "overwriteConfirm": "Overwrite and rewind"
   },
   "menu": {
     "mention": "Mention",
