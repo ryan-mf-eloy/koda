@@ -38,6 +38,30 @@ assigns a real-machine exception to a criterion. A mapped test may also have an 
 | M24  | —         | Label only | macOS and Windows hosts, headless browser        | Verify access grants for the host bundle on macOS, interactive Windows sessions, indicator visibility, desktop stop and live browser takeover.                                                                                                                                                     |
 | M25  | —         | Label only | All                                              | With approved test accounts, connect each native service in L28 §9, perform one reversible read and write, and disconnect. Verify revocation and link the vendor evidence in the verification log.                                                                                                 |
 
+## Context checks on reference devices
+
+These checks extend M17 and M18 above. Record the exact build, OS, device and
+credential source by label. Retain only sanitized evidence.
+
+- With an authorized provider account, compare the native search and usage results
+  with the provider's receipt. Try one small document at a known price, hold the
+  next batch at the configured limit, then resume. Confirm that the first batch
+  was charged once and that no network request crossed the paused boundary.
+  [Provider observations](verify-log.md#direct-provider-search) distinguish SDK
+  requests and simulated responses from a live vendor result.
+- Run the [memory, ingestion and query workloads](verify-log.md#m4) on the
+  reference Mac and Windows machines. Include English and Portuguese OCR,
+  a large provider rebuild with the vault locked and unlocked, and the same
+  20 MB PDF during streaming and report reads. Measure event-loop delay, peak
+  worker memory and the slowest transaction separately. Report cold and warm
+  samples. Keep reference-machine results distinct from virtual CPU runs.
+- Repeat [the frame tests](frame-isolation.md) on the signed build using the
+  native network stack and a controlled endpoint. Verify the permitted origin,
+  revocation and expiry, sibling previews, blocked redirects and DNS hints on
+  Windows and macOS. Use a calibrated observer for packet claims. Record actual
+  OS file grants, display protocol registration, image loading and cancellation
+  across restart separately from injected chooser results.
+
 ## Evidence per release
 
 Record one row per item, version and platform. For M16 record separate results for discovery,

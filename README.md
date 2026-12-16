@@ -264,6 +264,13 @@ The renderer uses typed queries, commands and streams. On desktop the Core owns 
 provider calls. A feature awaiting its Core implementation shows an unavailable or empty
 state. The browser preview supplies fixtures through the mock transport.
 
+The Core indexes local knowledge and agent memories. Text search works without
+the optional embedding model. A provider model sends the selected text to that
+provider for indexing and retrieval. Review the estimate and workspace budget
+before enabling it. Keep document reading and embedding permissions separate.
+See the [local inference measurements](docs/testing/verify-log.md#m4)
+and [frame isolation checks](docs/testing/frame-isolation.md).
+
 Contract and Electron tests build the app in test mode and use disposable profiles.
 Their startup, crash and scripted-model controls are absent from production RPCs.
 Run `pnpm build` again after these suites before inspecting a release bundle.

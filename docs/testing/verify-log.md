@@ -303,6 +303,41 @@ changed an owner between scanning and applying the repair. The final set contain
 99,999 references and the writer prepared no set-difference scan. The test checks
 the repair path independently from the [packaged workload](../plan/m4-work-breakdown.md#53-later-producers-and-retests).
 
+### Cost of a provider rebuild quote (R534 and R545)
+
+On 2026-12-16, macOS arm64, Apple M4 Pro, 14 logical processors, 48 GiB,
+Node 26.10.0. Use the following command from `64fe861d`. The benchmark uses
+SQLite and the Core tokenizer. It performs no provider inference.
+
+```sh
+KODA_MEMORY_BENCH=provider pnpm exec vitest run --project node src/core/memory/workload.test.ts --reporter verbose -t "provider quote"
+```
+
+All ten estimates must report exactly 1,527,000 tokens. For each integer from
+0 through 1,999, input is `passage: Harbor ` followed by its decimal index, a
+newline and the trimmed result of repeating `A quiet harbor at dawn. ` 126 times.
+The body alone has 756 tokens. SHA-256 over concatenated UTF-8 passages without
+additional separators is `393103d34bb690a3989bf72d31ef29fd1469641fdaff9832cede93b8f79e9be5`.
+The first call is measured separately. The next nine give a nearest-rank p95
+equal to the largest warm observation. The first call need not start a cold process.
+
+| Revision and workload                     | First (ms) | Warm p95 (ms) | Token counts during a SQLite transaction |
+| ----------------------------------------- | ---------: | ------------: | ---------------------------------------: |
+| Before, new regression on `bedaca48`      |      65.81 |         57.93 |                                   20,000 |
+| After, focused 128-test run at `64fe861d` |     213.37 |        243.22 |                                        0 |
+
+The first check failed on the count. The change moves all counting outside
+the writer and preserves an existing build when the estimate needs approval.
+It does not reduce synchronous CPU work. An earlier four-call probe on
+`bedaca48` measured 62.72, 56.03, 57.83 and 57.43 ms. A first corrected run
+alongside other suites measured 234.40 ms first and 143.09 ms warm p95.
+The host load varied across these runs. The timings do not establish a speedup.
+They measure whole quotes, including the test's rejection assertion, separately
+from whether the connection is inside a transaction. They are neither statement
+timings nor event-loop delay samples. M11 must profile synchronous quoting
+alongside L27 B15 (write p95 at most 4 ms) and run B14 with streaming, report
+reads and PDF ingestion (p99 at most 20 ms and maximum 50 ms).
+
 ## M3
 
 Items of `docs/plan/m3-work-breakdown.md` §5.4, checked 2026-12-12 on the pinned packages.
