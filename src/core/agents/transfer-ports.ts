@@ -20,7 +20,7 @@ export interface AgentTransferDeps {
   skillDirectories: typeof skillDirectories;
   sanitizeImportFile: typeof sanitizeImportFile;
   blobs: Storage.Blobs;
-  accounting: Pick<Storage.AgentAccounting, 'reserveWorkspace'>;
+  accounting: Pick<Storage.AgentAccounting, 'reserveWorkspace' | 'assertImportQuota'>;
   domainBus: DomainBus;
   paths?: Storage.PathGrants | undefined;
   bridge?: Storage.StorageBridge | undefined;

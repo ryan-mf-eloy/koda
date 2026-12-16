@@ -17,6 +17,8 @@ export interface AgentQuota {
 
 export interface AgentAccounting extends AgentQuota {
   storage: ContextService<'agents'>['storage'];
+  /** Only inside the creation transaction, after binding all imported owners. */
+  assertImportQuota(agentId: string): void;
   /** Await once before reserving growth for an unmeasured agent. */
   ensureMeasured(agentId: string): Promise<void>;
   summary(agentId: string): Pick<AgentStorage, 'usedBytes' | 'status'>;

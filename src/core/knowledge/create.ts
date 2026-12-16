@@ -12,6 +12,7 @@ import {
   local,
   invalidate,
   requireItem,
+  uploadOwner,
   view,
   selection as picks,
   type Item,
@@ -129,22 +130,17 @@ export function additions(d: KnowledgeDeps) {
         for (const ref of uploads) {
           const file = d.claims.inspect(caller.principal, ref.uploadId);
           if (file.blobId !== ref.blobId) throw new KodaError('upload.not_found');
-          const existing = conn
-            .prepare(
-              "SELECT id FROM knowledge_items WHERE agent_id=? AND blob_id=? AND status!='deleting'",
-            )
-            .pluck()
-            .get(agentId, file.blobId) as string | undefined;
-          if (existing) {
+          const existing = uploadOwner(tx, agentId, file.blobId);
+          if (existing && existing.status !== 'deleting') {
             skipped.push({
               uploadId: file.uploadId,
-              existingId: existing,
+              existingId: existing.id,
               code: 'knowledge.duplicate',
             });
             continue;
           }
           const source = upload(file, media);
-          d.quota.assertQuota(agentId, file.sizeBytes);
+          if (!existing) d.quota.assertQuota(agentId, file.sizeBytes);
           const row = bind(d, tx, agentId, source);
           d.claims.claim(tx, caller.principal, file.uploadId, {
             kind: 'knowledge_item',

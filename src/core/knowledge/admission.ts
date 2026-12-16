@@ -4,7 +4,15 @@ import type { ContextCaller } from '@koda/contracts/rpc/context-service';
 import { publishEvent, type WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import { address } from './fetch';
-import { agent, local, invalidate, requireItem, type Item } from './records';
+import {
+  accountUpload,
+  agent,
+  local,
+  invalidate,
+  uploadOwner,
+  requireItem,
+  type Item,
+} from './records';
 import { copyCheckpoints, interrupted } from './media';
 import { enqueue, payload, fail } from './states';
 import { copyRows } from './write';
@@ -55,7 +63,7 @@ function create(d: KnowledgeDeps, tx: WriteTx, agentId: string, s: Source) {
     throw new KodaError('knowledge.limit_reached');
   const id = d.ids.next('kno'),
     now = d.clock.now();
-  if (s.blob && s.size) d.quota.applyDelta(tx, agentId, { knowledge: s.size });
+  accountUpload(d, tx, agentId, s.blob, s.size);
   tx.conn
     .prepare(
       `INSERT INTO knowledge_items(id,agent_id,kind,origin,name,location,source_brand,source_account_id,source_selection,blob_id,size_bytes,force_taint,read_images,ocr_model_id,transcribe_media,added_at,updated_at)
@@ -111,6 +119,8 @@ export function admission(d: KnowledgeDeps) {
     return item.id;
   }
   function importFile(tx: WriteTx, agentId: string, blobId: string, name: string) {
+    const owner = uploadOwner(tx, agentId, blobId);
+    if (owner && owner.status !== 'deleting') throw new KodaError('knowledge.duplicate');
     const info = d.blobs.resolve(blobId);
     if (!info) throw new KodaError('blob.not_found');
     const row = bind(d, tx, agentId, {

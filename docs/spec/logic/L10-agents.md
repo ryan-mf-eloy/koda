@@ -701,6 +701,11 @@ usage is allowed and sets `full`. A limit edit recomputes status in the same tra
 The two agent feed topics, updated counters and any threshold event commit or roll back with
 the owner. An unmeasured row exposes null usage and status until its first recount (R270).
 
+A queued automatic eviction can run before the boot recount. Refresh the agent's
+current usage before trimming, then verify the measurement still applies to its
+effective output folder. A failed measurement or pending reservation must leave
+the files intact. Explicit cache clearing remains independent of the limit (R513).
+
 **Clear cache** is L02's `storage.clearCache { agentId }`; for an agent it deletes everything in
 the agent's cache dir except files held open by an active run (L06 `RunRegistry.pathsHeldOpen`), sets
 `cache_cleared_at`, deducts the actual bytes removed and enqueues a reconciliation.
@@ -838,6 +843,18 @@ The failed attempt must leave no searchable messages. A fresh review can use the
 agent name. Once staged, a valid commit needs no access to the original archive.
 On restart the copied messages and untrusted knowledge must remain searchable with
 their new IDs, and the measured storage must agree with a full recount.
+
+After replaying the last conversation, recheck the staged root, the parent paths
+and each reviewed file's identity, link count, size and change stamp before
+committing. A later callback may have changed an earlier file after its descriptor
+closed. On a mismatch roll back and discard the review. Use the existing verified
+metadata without rereading the archive or retaining message bodies (R514).
+
+Check the new agent’s allocation after binding the reviewed content and before
+committing. The target folder is new and empty. Include every category already
+charged in this transaction and reject excess with `storage.quota_exceeded`.
+A quota or duplicate rejection leaves the unchanged review available for retry or
+discard, without committing any new agent, item, job or owner (R512).
 
 On `importCommit`, in the commit transaction, each conversation is inserted through L06's
 `Conversations.importHistory` (L06 §3.2): new `cnv_`/`ses_`/`msg_` IDs, remapped references,
