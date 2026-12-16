@@ -62,7 +62,7 @@ export function webTools(
   k: Kernel,
   deps: {
     mediaWorker: UploadResources['media'];
-    taint: Pick<TaintStore, 'state'>;
+    taint: Pick<TaintStore, 'state' | 'fileMarked'>;
     secrets: Pick<Secrets, 'agentForms'>;
     storage: Pick<Storage, 'blobs'>;
     events: SessionEventSink;
@@ -139,6 +139,12 @@ export function webTools(
     // Local sources resolve like `read_file` (working root, G's path step; adv-m3 tools #19).
     resolve: async (source, ctx) => (await scopeOf(ctx.stepId).resolvePath(source, 'read')).real,
     blobOfSession: sessionBlobs(k.db),
+    fileMarked: (path, hash) => deps.taint.fileMarked(path, null, hash),
+    artifact: async (id, ctx, limit) => {
+      const owner = scopeOf(ctx.stepId).renderArtifact;
+      if (!owner) throw new KodaError('tool.invalid_block');
+      return owner.read(id, limit);
+    },
   });
   const messageSession = k.db.conn.prepare('select session_id from messages where id = ?').pluck();
   const previews = createLinkPreviews({

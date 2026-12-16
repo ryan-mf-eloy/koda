@@ -1,3 +1,4 @@
+import type { BlockSource } from '../artifacts';
 import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
 import type { SessionEventType } from '@koda/contracts/entities/session-events';
 import type { ToolCallState, ToolClass, ToolDefinitionView } from '@koda/contracts/entities/tool';
@@ -217,6 +218,10 @@ export interface ToolCheckpoints {
 }
 
 export interface ToolScope {
+  renderArtifact?: {
+    select(id: string): string | undefined;
+    read(id: string, limit?: number): Promise<BlockSource>;
+  };
   /** Absent: the scope records no checkpoints (a host target, a test scope). */
   checkpoints?: ToolCheckpoints;
   workingRoot: string;

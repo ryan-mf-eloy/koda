@@ -414,6 +414,7 @@ export function buildRunner(
     scopes: toolScopesOf(k, {
       m3,
       accounting: deps.storage.accounting,
+      artifacts: content.artifacts,
       checkpoints: { store: engineRuns.checkpoints, storage: deps.storage },
     }),
     // Test builds read `KODA_FAULTS` (crash injection for recovery tests, package V).

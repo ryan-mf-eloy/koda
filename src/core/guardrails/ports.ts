@@ -191,7 +191,10 @@ export interface ToolFacts {
 
 /** The registry's classes of a tool (T, L08 §5.3 step 2). */
 export interface ToolClassesSource {
-  lookup(toolName: string):
+  lookup(
+    toolName: string,
+    owner?: RunPolicyFacts,
+  ):
     | (ToolFacts & {
         classes: readonly ToolClass[];
         dynamicClasses: boolean;

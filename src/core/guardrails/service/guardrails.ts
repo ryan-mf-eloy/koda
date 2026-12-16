@@ -76,7 +76,7 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
       classes: input.classes,
       args: input.args,
       facts: input.facts,
-      tool: deps.tools.lookup(input.toolName),
+      tool: deps.tools.lookup(input.toolName, facts),
       cwd: ctx.scope.cwd,
       shellTarget: deps.shellTarget,
       ...(deps.machine.realpath ? { realpath: deps.machine.realpath } : {}),

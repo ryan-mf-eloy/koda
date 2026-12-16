@@ -24,6 +24,7 @@ export interface ToolCtx {
   local: boolean;
   /** Session taint at call time (L09 §4.3). */
   taint: TaintState;
+  markSource?(path: string, check?: () => void): void;
   /** Fired by timeout, run stop, quit drain or the kill switch (L08 §5.3 step 6). */
   signal: AbortSignal;
   /**

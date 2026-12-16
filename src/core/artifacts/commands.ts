@@ -1,11 +1,19 @@
 import { basename, dirname, join } from 'node:path';
 import { isOpenableExternalUrl } from '@koda/contracts/security/external-url';
 import { KodaError } from '../kernel';
-import { fingerprintOf } from '../workspace';
+import { fingerprintOf, sha256Hex } from '../workspace';
 import type { ArtifactCatalog } from './catalog';
 import { classify, openAction, safeName } from './file-types';
 import { existing, renameFile } from './io';
-import { checkRegisteredFile, fileKey, forbidden, recheck, rootFor, withFile } from './paths';
+import {
+  readBytes,
+  checkRegisteredFile,
+  fileKey,
+  forbidden,
+  recheck,
+  rootFor,
+  withFile,
+} from './paths';
 import type { ArtifactBridge, ArtifactDeps } from './ports';
 import { inspectFile } from './office';
 import type { Row } from './rows';
@@ -29,7 +37,7 @@ function shortcut(data: Buffer) {
 }
 
 export function localFiles(deps: ArtifactDeps, app: ArtifactCatalog) {
-  async function locate(row: Row, access: 'read' | 'write', renamed?: string) {
+  async function locate(row: Row, access: 'read' | 'write', renamed?: string, limit?: number) {
     if (row.state !== 'present') throw new KodaError('artifact.missing');
     const root = await rootFor(deps, row.agent_id, row);
     if (!(await tree(deps, root.path).allowed(row.path))) forbidden();
@@ -39,11 +47,21 @@ export function localFiles(deps: ArtifactDeps, app: ArtifactCatalog) {
       row.path,
       async (file) => {
         checkRegisteredFile(deps, row, root, file.stat);
-        const hash = await fingerprintOf(file.fh);
+        if (limit !== undefined && file.stat.size > limit) forbidden();
+        const bytes = limit === undefined ? undefined : await readBytes(file, limit);
+        const hash = bytes ? sha256Hex(bytes) : await fingerprintOf(file.fh);
         const name = renamed ?? basename(row.path);
         const { mime, flags, header } = await inspectFile(deps, file, name);
         await recheck(deps, file, hash);
-        return { hash, stat: file.stat, header, name, mime, executable: Boolean(flags.executable) };
+        return {
+          bytes,
+          hash,
+          stat: file.stat,
+          header,
+          name,
+          mime,
+          executable: Boolean(flags.executable),
+        };
       },
       access,
     );

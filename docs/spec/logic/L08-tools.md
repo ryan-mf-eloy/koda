@@ -1163,6 +1163,13 @@ resolved against the working root for the L09 decision, including its denylist a
 rules. Retry and `guardrails.explain` use the same source selection. A blob or artifact identifier
 is not a path. Captions and descriptions do not initiate a fetch.
 
+For an `art_` image, card or file, resolve only the calling agent's current local artifact
+inside its effective output folder (R419). An external run also requires the same conversation
+and its restricted subfolder. Apply the read policy to the resolved path, including on approval
+retry. Before publishing, require the same current version, content digest, path and byte count.
+Use the verified file's MIME and name. Apply the image limit before reading a raster, and check
+the file taint by path and digest as for `read_file`. Never substitute a mirror or an old version.
+
 Rules for remote resources (link previews, `og:image`, images, favicons), aligned with L03 §5.10:
 
 - A block that names any remote URL gets class `network`, so it is decided by L09 (denied in

@@ -1,3 +1,4 @@
+import { blockTarget, type BlockTarget, type ArtifactsModule } from '../../artifacts';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
@@ -81,6 +82,7 @@ export function toolScopesOf(
   deps: {
     m3: M3Area;
     accounting: Storage['accounting'];
+    artifacts: Pick<ArtifactsModule, 'blockSource'>;
     /** S's preimage checkpoints and L02's blobs (absent: no checkpoints are recorded). */
     checkpoints?: { store: EngineRuns['checkpoints']; storage: Pick<Storage, 'blobs'> };
   },
@@ -132,8 +134,22 @@ export function toolScopesOf(
         spawner,
       });
       const cp = deps.checkpoints;
+      const owner = { runId, agentId, sessionId, outputDir: scope.cwd };
+      const chosen = new Map<string, BlockTarget>();
       return Promise.resolve({
         ...(cp ? { checkpoints: toolCheckpointsOf(k, { ...cp, workspace }) } : {}),
+        renderArtifact: {
+          select(id) {
+            const target = blockTarget(k.db, owner, id);
+            if (target) chosen.set(id, target);
+            return target?.path;
+          },
+          async read(id, limit) {
+            const target = chosen.get(id);
+            if (!target) throw new KodaError('tool.invalid_block');
+            return deps.artifacts.blockSource(owner, target, limit);
+          },
+        },
         workingRoot: root,
         tempDir,
         hostId: null,
