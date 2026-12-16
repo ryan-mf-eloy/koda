@@ -1,3 +1,5 @@
+import type { MemoryKind } from '@koda/contracts/entities/memory';
+import type { ChunkInput, Prepared } from './chunk-cache';
 import type { ContextService } from '@koda/contracts/rpc/context-service';
 import type { WriteTx } from '../db';
 
@@ -13,6 +15,10 @@ export interface Retrieval {
   mode: 'auto' | 'search';
   limit: number;
   includeWorkspace?: boolean;
+  workspaceOnly?: boolean;
+  excludeTainted?: boolean;
+  kind?: MemoryKind;
+  runId?: string;
   itemIds?: readonly string[];
   signal?: AbortSignal;
 }
@@ -26,6 +32,13 @@ export interface Match {
 }
 
 export interface Embeddings {
+  vectorBytes(agentId: string): { memory: number; knowledge: number };
+  prepareChunks(
+    chunks: readonly ChunkInput[],
+    confirm: boolean,
+    signal?: AbortSignal,
+  ): Promise<Prepared>;
+  idle(): Promise<void>;
   service: EmbeddingService;
   acceptOcrDownload: ContextService<'knowledge'>['acceptOcrDownload'];
   retrieve(input: Retrieval): Promise<Match[]>;

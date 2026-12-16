@@ -1,0 +1,224 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { migratedTestDb, seedToolRun } from '../db/testing';
+import { caller, embeddingFixture, respond } from './testing';
+import { consent, day, spaces } from './spaces';
+import { table } from './vector-tables';
+
+const end: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  for (const fn of end.splice(0).reverse()) await fn();
+});
+function harness(extension = true) {
+  const t = migratedTestDb();
+  return embeddingFixture(t, seedToolRun(t).agentId, end, extension);
+}
+
+it('L11 AC 9: serves scoped text-only hits without an active space', async () => {
+  const h = harness();
+  const seq = h.memory();
+  await h.e.start();
+  expect(await h.status()).toMatchObject({
+    mode: 'text-only',
+    download: 'not-asked',
+    active: null,
+  });
+  expect(await h.e.retrieve(h.input)).toMatchObject([{ seq, vectorRank: null, lexicalRank: 1 }]);
+  expect(h.embed).not.toHaveBeenCalled();
+});
+it('L02 AC 18: boots with no extension and retains lexical recall', async () => {
+  const h = harness(false);
+  const seq = h.memory();
+  await h.e.start();
+  expect(await h.e.retrieve(h.input)).toMatchObject([{ seq, vectorRank: null }]);
+  expect((await h.status()).mode).toBe('text-only');
+  expect(() => h.set()).toThrow(expect.objectContaining({ code: 'embedding.unavailable' }));
+});
+it('L26 AC 19: false consent prevents acquisition across restarts and local selection', async () => {
+  const h = harness();
+  h.deps.settings.set(consent, false, 'local-desktop');
+  await h.e.start();
+  expect(() => h.e.service.setEmbeddingModel({ kind: 'local' }, caller)).toThrow();
+  await h.none();
+  await h.restart();
+  expect((await h.status()).download).toBe('declined');
+  expect(h.download).not.toHaveBeenCalled();
+});
+it('L11 AC 21: checks consent independently, surfaces failed verification and retries with backoff', async () => {
+  const h = harness();
+  await h.e.start();
+  expect(() =>
+    h.e.service.acceptModelDownload({}, { principal: 'system', clientId: 'bad' }),
+  ).toThrow();
+  expect(h.download).not.toHaveBeenCalled();
+  await h.e.service.acceptModelDownload({}, caller);
+  await vi.waitFor(async () =>
+    expect(await h.status()).toMatchObject({
+      mode: 'text-only',
+      download: 'accepted',
+      assets: { e5: { error: 'embedding.integrity', ready: false } },
+    }),
+  );
+  expect(h.download).toHaveBeenCalledTimes(1);
+  h.t.clock.advance(59999);
+  expect(h.download).toHaveBeenCalledTimes(1);
+  h.t.clock.advance(1);
+  await vi.waitFor(() => expect(h.download).toHaveBeenCalledTimes(2));
+  await expect(h.e.ocr(new Uint8Array(1))).rejects.toMatchObject({
+    code: 'knowledge.needs_reading',
+  });
+  await h.e.acceptOcrDownload({}, caller);
+  await vi.waitFor(() => expect(h.download).toHaveBeenCalledTimes(3));
+  expect(h.download.mock.calls[2]?.[0]).toContain('tessdata_fast');
+});
+
+it('L11 AC 14: serves the old space through replacement, activates both indexes and expires the old tables after one day', async () => {
+  const h = harness();
+  const seq = h.memory(),
+    { item } = h.chunk();
+  await h.e.start();
+  const first = await h.set();
+  await h.e.idle();
+  expect((await h.status()).active?.id).toBe(first.value?.id);
+  expect(h.e.vectorBytes(h.agentId)).toEqual({ memory: 512, knowledge: 512 });
+  const second = await h.set('two');
+  expect(await h.status()).toMatchObject({
+    active: first.value && { id: first.value.id },
+    building: { id: second.value?.id },
+  });
+  expect(await h.e.retrieve(h.input)).toMatchObject([{ seq, vectorRank: 1 }]);
+  expect(h.embed.mock.calls.at(-1)?.[0].model).toBe('one');
+  await h.e.idle();
+  expect((await h.status()).active?.model).toBe('two');
+  const query = { ...h.input, corpus: 'knowledge' as const, itemIds: [item] };
+  expect(await h.e.retrieve(query)).toMatchObject([{ vectorRank: 1, lexicalRank: 1 }]);
+  expect(await h.e.retrieve({ ...query, itemIds: [] })).toEqual([]);
+  expect(h.embed.mock.calls.filter(([req]) => req.mode === 'query')).toHaveLength(2);
+  expect(h.e.vectorBytes(h.agentId)).toEqual({ memory: 1024, knowledge: 1024 });
+  h.t.clock.advance(day - 1);
+  expect(spaces(h.conn)).toHaveLength(2);
+  h.t.clock.advance(1);
+  expect(spaces(h.conn)).toHaveLength(1);
+  expect(h.e.vectorBytes(h.agentId)).toEqual({ memory: 512, knowledge: 512 });
+  expect(() => h.conn.prepare('select * from ' + table('memory', first.value!.id))).toThrow();
+});
+it('L11 AC 22: guards a 1.5M-token rebuild and resumes after a budget pause', async () => {
+  const h = harness();
+  h.chunk(1500000);
+  await h.e.start();
+  expect(() => h.set()).toThrow(
+    expect.objectContaining({
+      code: 'embedding.confirm_required',
+      messageRef: {
+        key: 'embedding.confirm_required',
+        params: { tokens: 1500000, costMicro: 'unknown' },
+      },
+    }),
+  );
+  expect(spaces(h.conn)).toEqual([]);
+  h.permit.mockResolvedValueOnce(false);
+  await h.set('one', true);
+  await h.e.idle();
+  expect((await h.status()).paused).toEqual({ reason: 'budget', tokens: 1500000, costMicro: null });
+  expect(h.embed).not.toHaveBeenCalled();
+  await h.e.service.resumeEmbedding({ confirmEstimate: true }, caller);
+  await h.e.idle();
+  expect((await h.status()).mode).toBe('hybrid');
+  h.profile.mockReturnValue({ ...h.profile(), revision: '2' });
+  await h.restart();
+  expect(await h.status()).toMatchObject({
+    mode: 'hybrid',
+    paused: { reason: 'confirm' },
+    active: { modelRevision: '1' },
+  });
+});
+it('L11 AC 35: none discards unfinished work immediately and retires the active index for 24h', async () => {
+  const h = harness();
+  h.memory();
+  await h.e.start();
+  await h.set();
+  await h.e.idle();
+  await h.set('two');
+  await h.none();
+  await h.e.idle();
+  expect(await h.status()).toMatchObject({ mode: 'text-only', active: null, building: null });
+  expect(spaces(h.conn).map((s) => s.state)).toEqual(['retired']);
+  h.t.clock.advance(day);
+  expect(spaces(h.conn)).toEqual([]);
+});
+it('resumes after 64 rows without repeating the first batch and rejects stale results on delete', async () => {
+  const h = harness();
+  const seq = h.memory('oldest');
+  for (let n = 0; n < 64; n++) h.memory();
+  h.embed.mockImplementationOnce(respond).mockRejectedValueOnce(new Error('offline'));
+  await h.e.start();
+  await h.set();
+  await h.e.idle();
+  expect(h.e.vectorBytes(h.agentId).memory).toBe(64 * 512);
+  expect((await h.status()).building?.progress).toBeCloseTo(64 / 65);
+  h.embed.mockImplementationOnce(async (req) => {
+    expect(req.texts).toEqual(['title\noldest']);
+    h.t.db.write((tx) => {
+      h.e.remove(tx, 'memory', [seq]);
+      tx.conn.prepare('DELETE FROM memories WHERE seq=?').run(seq);
+    });
+    return respond(req);
+  });
+  await h.restart();
+  expect((await h.status()).mode).toBe('hybrid');
+  expect(h.embed).toHaveBeenCalledTimes(3);
+  expect(h.e.vectorBytes(h.agentId).memory).toBe(64 * 512);
+});
+it('retries vector failures without disturbing the active index and rolls back quota changes with deletion', async () => {
+  const h = harness();
+  const seq = h.memory();
+  await h.e.start();
+  await h.set();
+  await h.e.idle();
+  expect(h.applyDelta).toHaveBeenCalledWith(expect.anything(), h.agentId, { memory: 512 });
+  expect(() =>
+    h.t.db.write((tx) => {
+      h.e.remove(tx, 'memory', [seq]);
+      throw new Error('rollback');
+    }),
+  ).toThrow('rollback');
+  expect(h.e.vectorBytes(h.agentId).memory).toBe(512);
+  h.embed.mockResolvedValue([new Float32Array(128)]);
+  await h.set('broken');
+  await h.e.idle();
+  for (let n = 0; n < 2; n++) {
+    h.t.clock.advance(600000);
+    await h.e.idle();
+  }
+  expect(await h.status()).toMatchObject({ active: { model: 'one' }, building: null });
+  expect(await h.e.retrieve(h.input)).toMatchObject([{ seq, vectorRank: null }]);
+  h.deps.domainBus.emit('provider.disconnected', { providerId: h.providerId });
+  expect((await h.status()).mode).toBe('text-only');
+  expect(h.download).not.toHaveBeenCalled();
+});
+it('checks chunk eligibility and cost before staging and consumes only exact cached passages', async () => {
+  const h = harness();
+  await h.e.start();
+  await h.set();
+  await h.e.idle();
+  const chunk = { tokens: 1200000, hash: 'hash', headingPath: 'title', text: 'pessoal' };
+  expect((await h.e.prepareChunks([chunk], false)).paused?.reason).toBe('confirm');
+  h.permit.mockResolvedValueOnce(false);
+  expect((await h.e.prepareChunks([chunk], true)).paused?.reason).toBe('budget');
+  expect(h.embed).not.toHaveBeenCalled();
+  await h.e.prepareChunks([chunk, chunk], true);
+  expect(h.embed.mock.calls[0]?.[0].texts).toEqual(['title\npessoal']);
+  const seq = h.chunk().seq;
+  h.t.db.write((tx) => h.e.changed(tx, 'knowledge', [seq]));
+  expect(h.e.vectorBytes(h.agentId).knowledge).toBe(512);
+  await h.e.idle();
+  expect(h.embed).toHaveBeenCalledTimes(1);
+  expect(
+    (await h.e.prepareChunks([{ ...chunk, headingPath: 'other' }], false)).paused?.reason,
+  ).toBe('confirm');
+  h.t.db.write((tx) => {
+    h.e.remove(tx, 'knowledge', [seq]);
+    tx.conn.prepare('DELETE FROM knowledge_chunks WHERE id=?').run(seq);
+  });
+  expect(h.e.vectorBytes(h.agentId).knowledge).toBe(0);
+  expect(h.applyDelta).toHaveBeenCalledWith(expect.anything(), h.agentId, { knowledge: -512 });
+});

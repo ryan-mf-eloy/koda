@@ -1,0 +1,200 @@
+import * as z from 'zod';
+import {
+  EmbeddingSpaceInfoSchema,
+  type EmbeddingSpaceInfo,
+  type EmbeddingStatus,
+  type PausedEstimate,
+} from '@koda/contracts/entities/memory';
+import { publishEvent, type WriteTx } from '../db';
+import { KodaError } from '../kernel';
+import { LOCAL_MODEL, MODEL_REVISION } from './models';
+import type { EmbeddingDeps } from './runtime-ports';
+import {
+  corpora,
+  createTables,
+  Dimensions,
+  dropTables,
+  partition,
+  table,
+  type Connection,
+} from './vector-tables';
+import type { Corpus } from './embedding-ports';
+
+type Choice = { kind: 'local' } | { kind: 'provider'; providerId: string; model: string };
+const floor = z.number().min(-1).max(1);
+const Profile = z
+  .strictObject({
+    revision: z.string().min(1).max(512),
+    dimensions: Dimensions,
+    recallFloor: floor,
+    vectorOnlyFloor: floor,
+  })
+  .refine((p) => p.recallFloor <= p.vectorOnlyFloor);
+export const localProfile = {
+  revision: MODEL_REVISION,
+  dimensions: 384,
+  recallFloor: 0.35,
+  vectorOnlyFloor: 0.5,
+};
+export const day = 86400000;
+export const threshold = 1000000;
+export const consent = 'memory.embeddingDownloadAccepted';
+export type Space = Omit<EmbeddingSpaceInfo, 'download' | 'providerId' | 'paused'> & {
+  providerId: string | null;
+  recallFloor: number;
+  vectorOnlyFloor: number;
+  retiredAt: number | null;
+  reason: PausedEstimate['reason'] | null;
+  tokens: number;
+  costMicro: number | null;
+};
+export function spaces(conn: Connection) {
+  return conn
+    .prepare(
+      `SELECT id,kind,provider_id providerId,model,model_revision modelRevision,
+ dimensions,recall_floor recallFloor,vector_only_floor vectorOnlyFloor,state,retired_at retiredAt,
+ paused_reason reason,coalesce(estimated_tokens,0) tokens,estimated_cost_micro costMicro FROM embedding_spaces`,
+    )
+    .all() as Space[];
+}
+export function findSpace(conn: Connection, state: 'active' | 'building') {
+  return spaces(conn).find((s) => s.state === state);
+}
+export function describe(s: Space, download: EmbeddingStatus['download']) {
+  return EmbeddingSpaceInfoSchema.parse({
+    id: s.id,
+    kind: s.kind,
+    model: s.model,
+    modelRevision: s.modelRevision,
+    dimensions: s.dimensions,
+    state: s.state,
+    download,
+    ...(s.providerId ? { providerId: s.providerId } : {}),
+    ...(s.reason ? { paused: { reason: s.reason, tokens: s.tokens, costMicro: s.costMicro } } : {}),
+  });
+}
+export function notify(d: EmbeddingDeps, tx: WriteTx) {
+  return d.feed.append(tx, [{ topic: 'memory', entityId: null, op: 'upsert' }]);
+}
+export function retire(d: EmbeddingDeps, tx: WriteTx) {
+  tx.conn
+    .prepare("UPDATE embedding_spaces SET state='retired',retired_at=? WHERE state='active'")
+    .run(d.clock.now());
+}
+export function removeRows(
+  d: EmbeddingDeps,
+  tx: WriteTx,
+  s: Space,
+  corpus: Corpus,
+  seqs?: readonly number[],
+) {
+  const name = table(corpus, s.id),
+    key = partition(corpus);
+  const filter = seqs ? 'WHERE rowid IN (SELECT value FROM json_each(?))' : '';
+  const args = seqs ? [JSON.stringify(seqs)] : [];
+  const owners = tx.conn
+    .prepare(`SELECT ${key} owner,count(*) n FROM ${name} ${filter} GROUP BY ${key}`)
+    .all(...args) as { owner: string; n: number }[];
+  if (seqs) tx.conn.prepare(`DELETE FROM ${name} ${filter}`).run(...args);
+  for (const { owner, n } of owners)
+    if (owner !== 'ws') d.quota.applyDelta(tx, owner, { [corpus]: -n * s.dimensions * 4 });
+}
+export function drop(d: EmbeddingDeps, tx: WriteTx, s: Space) {
+  for (const corpus of corpora) removeRows(d, tx, s, corpus);
+  dropTables(tx.conn, s.id);
+  tx.conn.prepare('DELETE FROM embedding_spaces WHERE id=?').run(s.id);
+}
+export function vectorBytes(conn: Connection, agentId: string) {
+  const bytes = { memory: 0, knowledge: 0 };
+  for (const s of spaces(conn))
+    for (const corpus of corpora) {
+      const n = Number(
+        conn
+          .prepare(`SELECT count(*) FROM ${table(corpus, s.id)} WHERE ${partition(corpus)}=?`)
+          .pluck()
+          .get(agentId),
+      );
+      bytes[corpus] += n * s.dimensions * 4;
+    }
+  return bytes;
+}
+export function pause(
+  d: EmbeddingDeps,
+  tx: WriteTx,
+  id: Space['id'],
+  reason: PausedEstimate['reason'],
+) {
+  tx.conn
+    .prepare("UPDATE embedding_spaces SET paused_reason=? WHERE id=? AND state='building'")
+    .run(reason, id);
+  publishEvent(d, tx, 'embedding.space_paused', 'system', { spaceId: id, reason });
+}
+function estimate(d: EmbeddingDeps) {
+  const conn = d.db.conn;
+  let tokens = Number(
+    conn.prepare('SELECT coalesce(sum(tokens),0) FROM knowledge_chunks').pluck().get(),
+  );
+  const memory = conn
+    .prepare<[], string>("SELECT title||char(10)||content FROM memories WHERE status='active'")
+    .pluck();
+  for (const text of memory.iterate()) tokens += d.estimateTokens(text);
+  return tokens;
+}
+export function candidate(d: EmbeddingDeps, choice: Choice) {
+  const providerId = choice.kind === 'provider' ? choice.providerId : null;
+  const model = choice.kind === 'provider' ? choice.model : LOCAL_MODEL;
+  const result = Profile.safeParse(
+    providerId ? d.provider.profile(providerId, model) : localProfile,
+  );
+  if (!result.success) throw new KodaError('embedding.model_unsupported');
+  return { providerId, model, ...result.data };
+}
+export function build(
+  d: EmbeddingDeps,
+  tx: WriteTx,
+  choice: Choice,
+  confirmation: 'ask' | 'automatic' | 'confirmed',
+) {
+  const { conn } = tx;
+  const p = candidate(d, choice);
+  const same = (s: Space) =>
+    s.providerId === p.providerId &&
+    s.model === p.model &&
+    s.modelRevision === p.revision &&
+    s.dimensions === p.dimensions;
+  const building = findSpace(conn, 'building');
+  if (building && same(building)) return building;
+  const active = findSpace(conn, 'active');
+  if (building) drop(d, tx, building);
+  if (active && same(active)) return active;
+  const tokens = p.providerId ? estimate(d) : 0;
+  const costMicro = p.providerId ? d.provider.estimateCost(p.providerId, p.model, tokens) : 0;
+  const confirm = tokens > threshold && confirmation !== 'confirmed';
+  if (confirm && confirmation === 'ask')
+    throw new KodaError('embedding.confirm_required', {
+      params: { tokens, costMicro: costMicro ?? 'unknown' },
+    });
+  const id = d.ids.next('ems');
+  createTables(conn, id, p.dimensions);
+  conn
+    .prepare(
+      `INSERT INTO embedding_spaces(id,kind,provider_id,model,model_revision,dimensions,recall_floor,vector_only_floor,state,estimated_tokens,estimated_cost_micro,created_at)
+ VALUES(?,?,?,?,?,?,?,?,'building',?,?,?)`,
+    )
+    .run(
+      id,
+      choice.kind,
+      p.providerId,
+      p.model,
+      p.revision,
+      p.dimensions,
+      p.recallFloor,
+      p.vectorOnlyFloor,
+      tokens,
+      costMicro,
+      d.clock.now(),
+    );
+  publishEvent(d, tx, 'embedding.space_building', 'system', { spaceId: id });
+  if (confirm) pause(d, tx, id, 'confirm');
+  return findSpace(conn, 'building')!;
+}
