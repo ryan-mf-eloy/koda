@@ -433,6 +433,12 @@ filtering, cosine floor, RRF with k = 60) over the agent's chunks in partition `
 `limit`, at most 2 chunks per document, adjacent chunks of the same document merged. Text-only mode when no
 space is active. Each result gets a run-local `ref` (`k1`, `k2`, …) stable within the run.
 
+For a search without an item filter, take the nearest 50 vectors in the agent partition
+and check every candidate against the current item owner, item status and document status.
+If fewer than 50 eligible rows survive before the cosine floor, repeat the exact search
+over eligible rows. An explicit item selection always uses the eligible set first. Keep
+the same distance, update time and sequence ordering on both paths (R399).
+
 ### 5.6 Auto-injection
 
 When `agents.knowledge_auto_inject = 1` (default) and the agent has at least one `indexed` item, at

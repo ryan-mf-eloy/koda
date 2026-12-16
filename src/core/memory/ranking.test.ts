@@ -3,6 +3,7 @@ import Database from 'better-sqlite3';
 import { afterEach, expect, it } from 'vitest';
 import { enableVectors } from '../db';
 import { migratedTestDb, seedToolRun } from '../db/testing';
+import { testChunk } from './testing';
 import { rank, type RankRequest } from './ranking';
 import { createTables, normalize, table } from './vector-tables';
 
@@ -97,4 +98,90 @@ it('L11 AC 20: preserves scoped FTS and vector joins on seq after VACUUM INTO an
 it('rejects invalid dimensions, zero norms and non-finite inputs before storage', () => {
   for (const vector of [[], new Float32Array(128), direction(NaN), direction(Infinity)])
     expect(() => normalize(vector, 128)).toThrow();
+});
+
+function knowledge() {
+  const { t, conn, input, other } = fixture();
+  const vector = input.vector!;
+  const insert = conn.prepare(
+    `INSERT INTO ${table('knowledge', vector.id)}(rowid,agent_id,embedding) VALUES(CAST(? AS INTEGER),?,?)`,
+  );
+  const items: string[] = [];
+  const own: number[] = [];
+  function add(score: number, agent = input.agentId, partition = agent) {
+    const { item, seq } = testChunk(t, agent, 3, 'postal', 'heading');
+    conn.prepare('UPDATE knowledge_items SET updated_at=? WHERE id=?').run(seq % 11, item);
+    insert.run(seq, partition, direction(score));
+    if (agent === input.agentId) {
+      items.push(item);
+      own.push(seq);
+    }
+    return { seq, item };
+  }
+  const request: RankRequest = {
+    corpus: 'knowledge',
+    mode: 'search',
+    agentId: input.agentId,
+    query: '',
+    limit: 100,
+    vector,
+  };
+  const reference = () => rank(conn, { ...request, itemIds: items });
+  return { conn, request, add, reference, items, own, other };
+}
+
+it('checks ownership for only the nearest 50 knowledge candidates when all are visible', () => {
+  const { conn, request, add, reference, other } = knowledge();
+  for (let i = 0; i < 130; i++) add(0.7);
+  for (let i = 0; i < 60; i++) add(1, other);
+  const expected = reference();
+  expect(expected).toHaveLength(50);
+  let checks = 0;
+  conn.function('checked_owner', (owner) => {
+    checks++;
+    return owner;
+  });
+  conn.exec(
+    'CREATE TEMP VIEW knowledge_items AS SELECT id,checked_owner(agent_id) agent_id,status,updated_at FROM main.knowledge_items',
+  );
+  expect(rank(conn, request)).toEqual(expected);
+  expect(checks).toBeGreaterThan(0);
+  expect(checks).toBeLessThanOrEqual(50);
+});
+it('preserves tied lexical and vector ranks, floors and explicit document selections', () => {
+  const { conn, request, add, reference, items, own, other } = knowledge();
+  for (let i = 0; i < 90; i++) add(i < 70 ? 0.8 : 0.1);
+  for (let i = 0; i < 15; i++) add(1, other);
+  request.query = 'postal';
+  for (const mode of ['search', 'auto'] as const) {
+    request.mode = mode;
+    expect(rank(conn, request)).toEqual(reference());
+  }
+  request.mode = 'search';
+  const chosen = rank(conn, { ...request, itemIds: [items[0]!, items[70]!] });
+  expect(new Set(chosen.map((h) => h.seq))).toEqual(new Set([own[0], own[70]]));
+  expect(chosen.find((h) => h.seq === own[70])?.vectorRank).toBeNull();
+  expect(rank(conn, { ...request, itemIds: [] })).toEqual([]);
+});
+it('refills the exact eligible top 50 for deleted, staged, skipped and mispartitioned rows', () => {
+  const { conn, request, add, reference, other, own } = knowledge();
+  for (let i = 0; i < 80; i++) add(0.7);
+  const visible = new Set(own);
+  for (let i = 0; i < 15; i++) {
+    const deleting = add(1);
+    const staged = add(1);
+    const failed = add(1);
+    const missing = add(1);
+    conn.prepare("UPDATE knowledge_items SET status='deleting' WHERE id=?").run(deleting.item);
+    conn
+      .prepare("UPDATE knowledge_docs SET status='skipped',skip_reason='staging' WHERE item_id=?")
+      .run(staged.item);
+    conn.prepare("UPDATE knowledge_docs SET status='failed' WHERE item_id=?").run(failed.item);
+    conn.prepare('DELETE FROM knowledge_docs WHERE item_id=?').run(missing.item);
+    add(1, other, request.agentId);
+  }
+  const expected = reference();
+  expect(expected).toHaveLength(50);
+  expect(expected.every((hit) => visible.has(hit.seq))).toBe(true);
+  expect(rank(conn, request)).toEqual(expected);
 });

@@ -39,17 +39,19 @@ interface Hit {
 const CANDIDATES = 50;
 const RRF_K = 60;
 
-function scope(input: RankRequest) {
-  if (input.corpus === 'knowledge') {
-    return {
-      source: `SELECT c.id seq,i.updated_at updated FROM knowledge_chunks c JOIN knowledge_items i ON c.item_id=i.id
+function knowledgeScope(input: RankRequest) {
+  return {
+    source: `SELECT c.id seq,i.updated_at updated FROM knowledge_chunks c JOIN knowledge_items i ON c.item_id=i.id
  JOIN knowledge_docs d ON d.id=c.doc_id WHERE c.agent_id=? AND i.agent_id=c.agent_id AND i.status!='deleting'
  AND d.status='indexed' ${input.itemIds ? 'AND c.item_id IN (SELECT value FROM json_each(?))' : ''}`,
-      args: input.itemIds ? [input.agentId, JSON.stringify(input.itemIds)] : [input.agentId],
-      owners: [input.agentId],
-      fts: 'knowledge_chunks_fts',
-    };
-  }
+    args: input.itemIds ? [input.agentId, JSON.stringify(input.itemIds)] : [input.agentId],
+    owners: [input.agentId],
+    fts: 'knowledge_chunks_fts',
+  };
+}
+
+function scope(input: RankRequest) {
+  if (input.corpus === 'knowledge') return knowledgeScope(input);
   const owners = input.workspaceOnly
     ? ['ws']
     : input.includeWorkspace
@@ -86,10 +88,26 @@ function nearest(conn: Connection, input: RankRequest): Hit[] {
   if (!vector) return [];
   const { source, args, owners } = scope(input);
   const owner = partition(input.corpus);
+  const index = table(input.corpus, vector.id);
+  if (input.corpus === 'knowledge' && !input.itemIds) {
+    // A partition can contain stale, staged or deleted rows. Only a complete
+    // eligible top 50 proves that filtering first would return the same hits.
+    const candidates = conn
+      .prepare(
+        `WITH hits AS MATERIALIZED (
+ SELECT rowid,distance FROM ${index} WHERE embedding MATCH ? AND k=${CANDIDATES}
+ AND agent_id=? ORDER BY distance)
+ SELECT seq,updated,1-distance cosine FROM hits CROSS JOIN (${source}) ON seq=hits.rowid
+ ORDER BY distance,updated DESC,seq DESC`,
+      )
+      .all(vector.embedding, input.agentId, ...args) as Required<Hit>[];
+    if (candidates.length === CANDIDATES)
+      return candidates.filter((hit) => hit.cosine >= vector.floor);
+  }
   const rows = conn
     .prepare(
       `WITH eligible AS MATERIALIZED (${source}),
- hits AS MATERIALIZED (SELECT rowid,distance FROM ${table(input.corpus, vector.id)}
+ hits AS MATERIALIZED (SELECT rowid,distance FROM ${index}
  WHERE embedding MATCH ? AND k=${CANDIDATES} AND ${owner} IN (${owners.map(() => '?').join(',')})
  AND rowid IN (SELECT seq FROM eligible) ORDER BY distance)
  SELECT seq,updated,1-distance cosine FROM hits JOIN eligible ON seq=hits.rowid
