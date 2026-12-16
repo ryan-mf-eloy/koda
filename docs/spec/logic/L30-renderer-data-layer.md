@@ -462,6 +462,10 @@ and disappears on `ready`. Budget: Core crash → window ready with fresh data �
   stale entries with subscribers refetch after a 50 ms debounce (one refetch per key per window);
   without subscribers they refetch on next mount. `op: 'delete'` on an entity topic sets the
   entity's `get` entries to `ready` with `data: undefined` (the screen shows its not-found state).
+- Context usage, knowledge indexing and embedding progress coalesce feed-triggered reads
+  for 500 ms per key. An invalidation during a request supersedes the older response.
+  Summary rows returned by a save cannot replace the richer detail responses of memory,
+  skills, knowledge or artifacts. Commands targeting the same record share a queue.
 - Paged queries keep loaded pages; on invalidation, if ≤ 10 pages are loaded, all are refetched in
   order; otherwise the entry resets to page 1 and keeps the scroll anchor's id (L27).
 - High-frequency data (token deltas, terminal bytes, live mood, status samples) never goes through
