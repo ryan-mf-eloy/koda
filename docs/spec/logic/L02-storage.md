@@ -738,8 +738,8 @@ The row-MAC columns that M1 does create (`trusted_folders.mac`, `agents.perm_mac
 `'unsigned'` until M3. `notification_log` and `needs_you` (L25 §2.3, §2.4) and the session, run and
 message tables of L06 arrive with their milestones' features (M7, M3), not under this rule.
 
-The seven M4 migrations start at `20261222000000_storage_agents` and end at
-`20261222000600_skill_history`. They add 23 ordinary STRICT tables plus three FTS5
+The eight M4 migrations start at `20261222000000_storage_agents` and end at
+`20261222000700_artifact_origins`. They add 23 ordinary STRICT tables plus three FTS5
 indexes. Earlier checksums are unchanged. Existing and new agents receive a storage row with
 null `recounted_at` until measured. Never display its unmeasured zero counters. A composite
 foreign key binds each chunk to the document, knowledge item and agent that owns it. Pruned

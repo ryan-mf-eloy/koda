@@ -332,6 +332,16 @@ tracked when **all** of these hold:
    applies), or it sits at depth ≤ 2 (at most two directories between the output folder and the
    file) when found by the CLI-runtime scan, the watcher or a rescan.
 
+**Registration and liveness (R292).** Store the canonical root, its physical identity,
+and a Core-authenticated binding to the artifact, agent, root, path and hash. A former
+output root requires that proof and a fresh path, identity, denylist and digest check.
+Existing rows gain no former-root access on upgrade. Save the bounded search text and
+pending version deadline across scans. A list page may report `liveUpdates` to distinguish
+an active watcher from fallback scans. Mirror rows record their host and mirror session,
+reserve a synthetic display path and keep the remote blob identifier separate from the
+local blob. They never authorize local file access. The DTO may set `onHost` for content
+that still needs fetching.
+
 **Mirrored host sessions** (R29, L24b §5.16): an artifact a host run creates is registered on the
 desktop from the mirrored session event that announces it (an `artifact` block), with origin the
 mirror session and `author = 'agent'`; its version blob is fetched lazily with `hostlink.blobs.read`
