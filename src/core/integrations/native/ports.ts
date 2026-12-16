@@ -1,0 +1,51 @@
+import type { ConnectorAccount } from '../../knowledge';
+import type { ToolClass } from '@koda/contracts/entities/tool';
+import type * as z from 'zod';
+import type { Clock } from '../../kernel';
+import type { ConnectionTransport } from '../../provider-net';
+import type { IntegrationCataloguePort, IntegrationIdentity } from '../ports';
+
+export interface NativeDeps {
+  clock: Clock;
+  transport: ConnectionTransport;
+  catalogue: Pick<IntegrationCataloguePort, 'get'>;
+  cliToken?: (binary: 'gh' | 'glab', host: string, signal: AbortSignal) => Promise<string>;
+}
+export interface NativeContext {
+  integrationId: string;
+  accountId: string;
+  methodIndex: number;
+  token?: string | undefined;
+  fields?: Readonly<Record<string, string>> | undefined;
+  region?: string | undefined;
+  configuredOrigin?: string | undefined;
+  signal?: AbortSignal | undefined;
+}
+export interface NativeIdentity extends IntegrationIdentity {
+  expiresAt?: number | undefined;
+}
+export interface NativeDefinition {
+  name: string;
+  scope: string;
+  classes: ToolClass[];
+  input: z.ZodType;
+}
+export interface NativeResult {
+  data: unknown;
+  vendorItemId?: string;
+}
+type Read = ConnectorAccount['fetchFile'];
+type Changes = NonNullable<ConnectorAccount['changes']>;
+type Browse = ConnectorAccount['browse'];
+export interface NativeConnectors {
+  browse(ctx: NativeContext, ...args: Parameters<Browse>): ReturnType<Browse>;
+  changes(ctx: NativeContext, ...args: Parameters<Changes>): ReturnType<Changes>;
+  readFile(ctx: NativeContext, ...args: Parameters<Read>): ReturnType<Read>;
+  definitions(integrationId: string): NativeDefinition[];
+  execute(ctx: NativeContext, name: string, args: unknown): Promise<NativeResult>;
+  identity(ctx: NativeContext): Promise<NativeIdentity>;
+  probeApi(ctx: NativeContext): Promise<NativeIdentity>;
+  test(ctx: NativeContext): Promise<void>;
+  revoke(ctx: NativeContext): Promise<'revoked' | 'manual' | 'cli'>;
+  close(): void;
+}

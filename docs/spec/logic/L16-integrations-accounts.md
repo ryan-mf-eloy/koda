@@ -667,10 +667,10 @@ can delete the other.
 - OAuth grants refresh per L15 §5.8. Device-flow GitLab tokens refresh at 80 % of lifetime.
 - Token and secret-URL accounts are probed (identity call, or MCP `ping` + `tools/list` when the
   identity is `ask`) at most every 6 h while idle and on any 401/403.
-- `gh`/`glab` accounts read the token on each client creation (cached in memory 10 min); a non-zero
+- `gh`/`glab` accounts read the token on each client creation without caching it (R890); a non-zero
   exit marks the account `expired` with `cli_logged_out`.
-- GitHub `X-GitHub-SSO: required` → `error` + `sso_required`, with the URL from the header shown as
-  the action; `checkAccount` clears it.
+- GitHub `X-GitHub-SSO: required` → `error` + `sso_required`, with a reviewed static sign-in
+  action. Never display the header URL (R896). `checkAccount` clears the state.
 - A run that calls a tool through an account that is `expired` (needs a sign-in) enters
   `waiting_input` with a sign-in request linked to the reconnect flow (R5); an account whose
   secrets cannot be read because the vault is locked holds the run with reason `credentials`
@@ -834,9 +834,40 @@ A native connector is the Core's own client for a vendor API, used where the ven
 server Koda can connect to. GitHub and GitLab (L20) were the first; §5.2's N and B rows add the
 rest. Every native connector has the same shape:
 
-- **Module.** `src/core/integrations/connectors/<connector>/` with `client.ts` (HTTP or wire
-  client), `tools.ts` (tool declarations and handlers), `identity.ts`, `revoke.ts` and, where it
-  has events, `events.ts` (the L18 intake adapter, §5.13). One instance per account (§5.4).
+- **Module (R890).** `src/core/integrations/native` binds one guarded client to
+  the account and method for each operation. Re-read CLI credentials on demand. Use
+  an explicitly reviewed HTTPS origin only for self-hosted GitHub and GitLab.
+  REST fallbacks on mixed entries use separate credentials from MCP. Never
+  infer permissions from the requested scopes. Return only validated identity
+  fields and reject responses echoing credential values. See ADR 0073.
+- **Native tool dispatch (R891).** Intersect implemented handlers with the account catalogue.
+  Preserve per-tool classes, validate strict arguments before resolving credentials and trim
+  results before returning them to the tool pipeline.
+- **Mixed connectors (R892).** Resolve Intercom strictly in its approved region and use separate
+  REST methods on Bitbucket and Vercel. Return only confirmed item IDs, never identifiers inferred
+  from a prior search.
+- **Native file snapshots (R893).** Bind cursors to the account and selection. On changes that may
+  affect membership, re-enumerate the selection before replacing the snapshot. Reject incomplete
+  listings. Unpack the single HTML document from Drive ZIP exports. See ADR 0074.
+- **Native vendor fixtures (R894).** Exercise both catalogue method slots with injected
+  registrations. Revoke Trello, Dropbox and Google tokens through only their documented endpoints.
+  The Google revocation request sends a form to its approved OAuth origin without an API
+  authorization header. Keep sibling-grant warnings and delivery gates in the account flow.
+- **Read-only producer probes (R895).** Keep documented future producer reads independently
+  testable without changing delivery gates. Validate Telegram bot IDs through a path-bound token
+  and keep API-key reads separate from user authorization.
+- **Account health hints (R896).** Distinguish CLI logout, rejected tokens and GitHub SSO by a
+  bounded reason code. Treat plain authorization denial as missing scope. Never forward vendor
+  error descriptions or header URLs.
+- **Graph drive references (R897).** Carry both drive and item IDs. Restrict pagination to the
+  same Graph operation and store only its opaque delta token. Reconcile after changes or a reset.
+  Refuse preauthenticated download redirects.
+- **Credential-specific checks (R898).** Verify the GitLab personal token belongs to the probed
+  user before reporting permissions. Resolve an Intercom reply author from the account. Never
+  substitute a user key for an unavailable project registration.
+- **Forge expiry (R899).** Report verified token expiry in UTC milliseconds. Accept a validated
+  GitHub expiration header or GitLab personal token date at UTC midnight. Leave the deadline
+  unknown when unavailable.
 - **Hosts.** The client calls only the hosts in the entry's `native.apiHosts` (plus the account's
   `base_url`/region host); any other URL, including a redirect to another host, fails with
   `integrations.host_not_allowed`. Calls use the Core's HTTP client with the proxy settings of L03
