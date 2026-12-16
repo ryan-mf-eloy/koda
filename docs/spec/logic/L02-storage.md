@@ -472,8 +472,13 @@ or boot recovery would treat it as its own and repeat side effects the source ne
 1. every non-terminal run (`queued`, `running`, `waiting_*`, `paused`, `held`, `interrupted`)
    becomes `cancelled` with `error_code = 'data.replaced'` (L06 §3.5), with a `run.state_changed`
    event appended to its session;
-2. every `pending` approval and agent input is `cancelled` (`resolution_reason = 'run_stopped'`,
-   L09 §2.2);
+2. every pending approval, agent input and secure form is cancelled at the sealing time
+   (approvals use `resolution_reason = 'run_stopped'`, L09 §2.2). The report lists each stopped
+   run and request. Imports already omit secure forms. Discard one-turn approval retries. Close
+   pending and approval-waiting tool calls and their steps as cancelled. An in-flight tool keeps
+   an unknown outcome with `data.replaced`, without opening a recovery approval on the destination.
+   End unfinished sandbox scans and clear their inventories locally in the staged database.
+   Retain instruction fingerprints in quarantine without carrying over approvals (L09 §5.10);
 3. every `jobs` row that is not portable (leased, running, or tied to a process, worktree or host
    of the source machine) is deleted;
 4. every trigger cursor is set to the sealing time, so nothing that fired before is caught up:

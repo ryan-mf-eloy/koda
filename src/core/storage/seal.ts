@@ -94,6 +94,14 @@ export function sealNext(
         ...options.sanitizers.flatMap((s) => [...s.sanitize(conn)]),
       ];
       if (options.source === 'import') found.push(...clearImported(conn, has));
+      // Record each cancellation with the permission resets in the same report.
+      sealLiveWork(conn, has, now, (kind, id) => {
+        found.push({
+          kind,
+          id: (id || '-').slice(0, 256),
+          labelKey: 'storage.import.work_cancelled',
+        });
+      });
       const disabled = found.slice(0, REPORT_MAX_ITEMS);
       const report: ImportReport = {
         source: options.source,
@@ -105,8 +113,6 @@ export function sealNext(
         devicesRevoked: options.devicesRevoked ?? 0,
       };
       meta.run('import.lastReport', JSON.stringify(report), now);
-      // Steps 1, 2 and 5 (M3): no live work survives into the replacement (L06 §6.3).
-      sealLiveWork(conn, has, now);
       // Step 3: jobs that belong to the source machine's process (an import kept none).
       if (has('jobs')) {
         conn.prepare("delete from jobs where portable = 0 or status = 'leased'").run();

@@ -268,6 +268,7 @@
       "job_removed": "Queued background job removed.",
       "table_emptied": "Data not carried over from the archive.",
       "file_skipped": "File skipped: its path points outside the agents folder.",
+      "work_cancelled": "Pending work from the previous database was cancelled.",
       "covered_reset": "A permission from the archive was reset to its default."
     },
     "integrity_failed": "Koda found a problem in its database. Restore a backup to fix it.",

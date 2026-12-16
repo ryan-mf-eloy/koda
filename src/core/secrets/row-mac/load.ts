@@ -63,7 +63,7 @@ function judge(
     const marked = [anchor, anchor.pending].some(
       (a) => a !== undefined && a.reset === dataEpoch && a.stateHash === hash,
     );
-    if (marked) return { status: 'reset_case' as const, pending: false };
+    if (marked) return { status: 'reset_case' as const, pending: false, priorReset: dataEpoch };
   }
   return { status: 'full_failure' as const, pending: false };
 }
@@ -175,6 +175,20 @@ export async function executePlan(
   }
 }
 
+function loadContext(deps: LoadDeps, state: StateRow, status: ReturnType<typeof judge>['status']) {
+  const snap = deps.trusted.get();
+  const prior = status === 'full_failure' && snap?.mode === 'versions' ? snap : undefined;
+  const judgement: Judgement =
+    status === 'verified'
+      ? { mode: 'verified', versions: state.row_versions }
+      : prior
+        ? { mode: 'full_failure', versions: prior.versions }
+        : { mode: status };
+  // Merge pending kill-switch narrowings only after recovering the previous switch state.
+  const keepSwitch = prior && (prior.state.kill_engaged === 1 || state.mac === MISSING_STATE);
+  return { prior, judgement, recovered: keepSwitch ? { ...state, ...prior.state } : state };
+}
+
 export async function runLoad(deps: LoadDeps): Promise<LoadStatus> {
   const store = await deps.anchor();
   const read = await store.read();
@@ -184,23 +198,14 @@ export async function runLoad(deps: LoadDeps): Promise<LoadStatus> {
 
   const dataEpoch = dataEpochOf(deps.db.conn);
   const verdict = judge(state, read.anchor, dataEpoch, deps.keyFor);
-  const snap = deps.trusted.get();
-  const prior = verdict.status === 'full_failure' && snap?.mode === 'versions' ? snap : undefined;
-  const judgement: Judgement =
-    verdict.status === 'verified'
-      ? { mode: 'verified', versions: state.row_versions }
-      : prior
-        ? { mode: 'full_failure', versions: prior.versions }
-        : { mode: verdict.status };
+  const { prior, judgement, recovered } = loadContext(deps, state, verdict.status);
   const findings = classify(deps.db.conn, deps.registry, judgement, overlay, deps.keyFor);
-  // Merge pending kill-switch narrowings after recovering the previous switch state.
-  const keepSwitch = prior && (prior.state.kill_engaged === 1 || state.mac === MISSING_STATE);
   const plan = buildPlan({
     registry: deps.registry,
     judgement,
     findings,
     overlay,
-    state: keepSwitch ? { ...state, ...prior.state } : state,
+    state: recovered,
     merge: true,
     known: deps.trusted.known,
     restore: (entry, key) => restorable(deps, entry, key),
@@ -217,7 +222,7 @@ export async function runLoad(deps: LoadDeps): Promise<LoadStatus> {
     // Judged on `state`: a covered write committed meanwhile makes the plan stale (db.conflict).
     await executePlan(deps, plan, undefined, true, {
       expectStateHash: stateHash(state),
-      ...(verdict.status === 'reset_case' && dataEpoch ? { priorReset: dataEpoch } : {}),
+      ...(verdict.status === 'reset_case' ? { priorReset: verdict.priorReset } : {}),
     });
     rememberVerified(deps, findings, state);
   } else {

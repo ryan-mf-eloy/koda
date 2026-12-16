@@ -8,7 +8,8 @@ import type Database from 'better-sqlite3';
  *
  * 1. every non-terminal run becomes `cancelled` with `error_code = 'data.replaced'`, with a
  *    `run.state_changed` event appended to its session (the payload L06 §3.4 defines);
- * 2. every `pending` approval and agent input is `cancelled` (`resolution_reason = 'run_stopped'`);
+ * 2. every open request is cancelled. An in-flight tool's outcome remains unknown.
+ *    Its command and retry records must never be resumed in the new database.
  * 5. open `processes` rows are closed, so boot reaps nothing that belongs to the source.
  *
  * The staged database may be at any head this binary knows: each statement runs only when its
@@ -28,6 +29,7 @@ export function sealLiveWork(
   conn: Database.Database,
   has: (table: string) => boolean,
   now: number,
+  report?: (kind: string, id: string) => void,
 ): { runs: number } {
   let runs = 0;
   if (has('runs') && has('sessions') && has('session_events')) {
@@ -49,6 +51,7 @@ export function sealLiveWork(
     );
     for (const run of live) {
       cancel.run(now, now, run.id);
+      report?.('runs', run.id);
       const seq = ((seqOf.get(run.session_id) as number | undefined) ?? 0) + 1;
       const payload = {
         runId: run.id,
@@ -61,19 +64,59 @@ export function sealLiveWork(
     }
     runs = live.length;
   }
-  if (has('approvals')) {
-    conn
-      .prepare(
-        `update approvals set state = 'cancelled', resolution_reason = 'run_stopped'
-          where state = 'pending'`,
-      )
-      .run();
-  }
-  if (has('agent_inputs')) {
-    conn.prepare("update agent_inputs set state = 'cancelled' where state = 'pending'").run();
-  }
+  cancelRequests(conn, has, now, report);
+  if (has('approval_retry_waits')) conn.prepare('delete from approval_retry_waits').run();
+  closeTools(conn, has, now);
   if (has('processes')) {
     conn.prepare('update processes set ended_at = ? where ended_at is null').run(now);
   }
   return { runs };
+}
+
+/** A source command cannot authorize a scan or a permission on the receiving machine. */
+function closeTools(conn: Database.Database, has: (table: string) => boolean, now: number) {
+  for (const table of ['steps', 'tool_calls']) {
+    if (!has(table)) continue;
+    const toolsOnly = table === 'steps' ? "and kind = 'tool'" : '';
+    conn
+      .prepare(
+        `
+      update ${table} set status = case when status='running' then 'unknown' else 'cancelled' end,
+        ended_at = ?, error_code = 'data.replaced'
+        where status in ('pending','running','awaiting_approval') ${toolsOnly}
+    `,
+      )
+      .run(now);
+  }
+  if (has('sandbox_commands')) {
+    // Keep fingerprints in quarantine. A new local review must authorize their use (L09 §5.10).
+    conn
+      .prepare(
+        `
+      update sandbox_commands set scan_complete = 1, finished_at = coalesce(finished_at, ?),
+        roots = '[]', git_before = '[]', instruction_before = '[]', approval_id = null
+        where scan_complete = 0 or approval_id is not null
+    `,
+      )
+      .run(now);
+  }
+}
+
+function cancelRequests(
+  conn: Database.Database,
+  has: (table: string) => boolean,
+  now: number,
+  report?: (kind: string, id: string) => void,
+) {
+  for (const table of ['approvals', 'agent_inputs', 'secure_forms']) {
+    if (!has(table)) continue;
+    const extra = table === 'approvals' ? ", resolution_reason = 'run_stopped'" : '';
+    const rows = conn
+      .prepare(
+        `update ${table} set state = 'cancelled', answered_at = ? ${extra} where state = 'pending' returning id`,
+      )
+      .pluck()
+      .all(now) as string[];
+    for (const id of rows) report?.(table, id);
+  }
 }
