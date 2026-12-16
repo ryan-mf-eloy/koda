@@ -241,7 +241,9 @@
     }
   },
   "artifact": {
-    "save": { "title": "Save a copy" },
+    "save": {
+      "title": "Save a copy"
+    },
     "confirm": {
       "page": {
         "title": "Open {{path}} in your browser?",
@@ -323,6 +325,15 @@
       "routine_ran": "Ran the routine {{routine}}: {{outcome}}",
       "routine_written": "Wrote the routine {{routine}}",
       "remembered": "Remembered “{{title}}”"
+    },
+    "import": {
+      "restricted": "Imported agents start with restricted permissions. Review access before using the agent.",
+      "modelUnavailable": "A model in this package is unavailable. Choose a connected model.",
+      "untrustedKnowledge": "Review the imported sources before trusting their contents.",
+      "redacted": "Sensitive information was removed from the import.",
+      "nameTaken": "An agent already uses this name. Choose another name.",
+      "pausedRoutines": "Imported routines stay paused until you enable them.",
+      "pendingMemory": "Imported memories are waiting for your review."
     }
   },
   "tool": {
@@ -387,7 +398,10 @@
     "materialize_failed": "The session started without this skill. Its files could not be prepared."
   },
   "approval": {
-    "skill": { "name": "Skill", "reason": "Reason" },
+    "skill": {
+      "name": "Skill",
+      "reason": "Reason"
+    },
     "memory": {
       "title": "Title",
       "content": "Content",
@@ -497,7 +511,9 @@
       "context_compaction_failed": "Summarising earlier messages failed",
       "context_window_exceeded": "The conversation no longer fits the model. Clear it to continue.",
       "runtime_full_access_capped": "Full access was capped on {{target}}",
-      "forked_from": "Forked from {{title}}"
+      "forked_from": "Forked from {{title}}",
+      "context_truncated": "The oldest messages were left out of the model’s context. You can still read them here.",
+      "context_pruned": "Earlier tool results were shortened to make room in the model’s context."
     }
   },
   "chat": {
@@ -507,7 +523,9 @@
       "fork": "Continue in a new conversation from here",
       "plan": "Plan only: the agent proposes, nothing is changed",
       "export": "Export this conversation as Markdown",
-      "help": "Show the commands you can use here"
+      "help": "Show the commands you can use here",
+      "compact": "Summarise earlier messages to make room in this conversation",
+      "remember": "Save a memory for this agent"
     }
   },
   "secure_form": {

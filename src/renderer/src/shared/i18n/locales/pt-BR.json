@@ -241,7 +241,9 @@
     }
   },
   "artifact": {
-    "save": { "title": "Salvar uma cópia" },
+    "save": {
+      "title": "Salvar uma cópia"
+    },
     "confirm": {
       "page": {
         "title": "Abrir {{path}} no navegador?",
@@ -323,6 +325,15 @@
       "routine_ran": "Executou a rotina {{routine}}: {{outcome}}",
       "routine_written": "Escreveu a rotina {{routine}}",
       "remembered": "Memorizou “{{title}}”"
+    },
+    "import": {
+      "restricted": "Agentes importados começam com permissões restritas. Revise os acessos antes de usar o agente.",
+      "modelUnavailable": "Um modelo deste pacote está indisponível. Escolha um modelo conectado.",
+      "untrustedKnowledge": "Revise as fontes importadas antes de confiar no conteúdo.",
+      "redacted": "Informações sensíveis foram removidas da importação.",
+      "nameTaken": "Já existe um agente com esse nome. Escolha outro.",
+      "pausedRoutines": "As rotinas importadas ficam pausadas até você ativá-las.",
+      "pendingMemory": "As memórias importadas aguardam sua revisão."
     }
   },
   "tool": {
@@ -387,7 +398,10 @@
     "materialize_failed": "A sessão começou sem esta skill. Não foi possível preparar os arquivos."
   },
   "approval": {
-    "skill": { "name": "Skill", "reason": "Motivo" },
+    "skill": {
+      "name": "Skill",
+      "reason": "Motivo"
+    },
     "memory": {
       "title": "Título",
       "content": "Conteúdo",
@@ -497,7 +511,9 @@
       "context_compaction_failed": "Não foi possível resumir as mensagens anteriores",
       "context_window_exceeded": "A conversa não cabe mais no modelo. Limpe-a para continuar.",
       "runtime_full_access_capped": "O acesso total foi limitado em {{target}}",
-      "forked_from": "Ramificado de {{title}}"
+      "forked_from": "Ramificado de {{title}}",
+      "context_truncated": "As mensagens mais antigas ficaram fora do contexto do modelo. Você ainda pode lê-las aqui.",
+      "context_pruned": "Os resultados anteriores das ferramentas foram reduzidos para liberar espaço no contexto do modelo."
     }
   },
   "chat": {
@@ -507,7 +523,9 @@
       "fork": "Continuar a partir daqui em uma nova conversa",
       "plan": "Só planejar: o agente propõe, nada é alterado",
       "export": "Exportar esta conversa em Markdown",
-      "help": "Mostrar os comandos que você pode usar aqui"
+      "help": "Mostrar os comandos que você pode usar aqui",
+      "compact": "Resumir mensagens anteriores para liberar espaço na conversa",
+      "remember": "Salvar uma memória para este agente"
     }
   },
   "secure_form": {
