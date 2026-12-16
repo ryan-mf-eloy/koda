@@ -4,7 +4,7 @@ import * as T from '../prompts/templates';
 import type {
   AssistantPromptMessage,
   PromptMessage,
-  TextPart,
+  UserPart,
   ToolPromptMessage,
   ToolResultPart,
 } from './prompt';
@@ -82,13 +82,17 @@ export function convertHistory(input: HistoryInput): HistoryOutput {
       continue;
     }
     if (entry.kind === 'user') {
-      const parts: TextPart[] = [];
+      const parts: UserPart[] = [];
       let text = entry.authorLabel ? `[${entry.authorLabel}]: ${entry.text}` : entry.text;
       if (entry.deliveredBy?.taint === 'tainted') {
         text = input.envelope.wrap(`run:${entry.deliveredBy.runId}`, text);
       }
       parts.push({ type: 'text', text });
       add('messages', input.count(text, entry.messageId));
+      for (const a of entry.attachments ?? []) {
+        parts.push(a.part);
+        add('files', a.tokens);
+      }
       const isCurrent =
         entry.triggeredRunId === input.currentRunId ||
         (input.currentInputMessageId !== null && entry.messageId === input.currentInputMessageId);

@@ -283,3 +283,107 @@ it('L07 AC 28, L07 AC 29: copies the effective boundary, keeps its own blob ref 
   expect(f.d.blobs.info(first.summary_blob)?.refs).toBe(1);
   expect(view()).toEqual(before);
 });
+it('L07 AC 20, L07 AC 21: runtime management hides unsupported compaction, records true usage and warns once across restarts', async () => {
+  const f = fixture();
+  f.h.db.conn.prepare("update runs set runtime='acp' where session_id=?").run(f.sessionId);
+  const info = { sessionId: f.sessionId, limit: 32000, systemTokens: 200, modelId: MODEL_A };
+  f.c.runtimeReport({ ...info, usage: null });
+  expect(f.c.snapshot(f.sessionId)).toMatchObject({
+    source: 'unknown',
+    categories: [],
+    usedTokens: null,
+    managedBy: 'acp',
+    canCompact: false,
+  });
+  await expect(async () => f.manual()).rejects.toMatchObject({
+    code: 'context.unsupported_by_runtime',
+  });
+  const usage = { inputTokens: 30000, cacheReadTokens: 600, cacheWriteTokens: 400 };
+  f.c.runtimeReport({ ...info, usage });
+  expect(f.c.snapshot(f.sessionId)).toMatchObject({
+    source: 'runtime',
+    usedTokens: 31000,
+    categories: [
+      { id: 'system', tokens: 200 },
+      { id: 'messages', tokens: 30800 },
+    ],
+  });
+  const restored = createCompactions(f.d);
+  restored.start();
+  restored.runtimeReport({ ...info, usage });
+  expect(
+    f.h.db.conn
+      .prepare("select count(*) from events where name='context.near_limit'")
+      .pluck()
+      .get(),
+  ).toBe(1);
+});
+it('L07 AC 27: holds the previous model on dual failure and commits the switch only after a successful summary', async () => {
+  const f = fixture();
+  f.d.profiles.profileOf = (id) => testProfile({ contextWindow: id === MODEL_A ? 100000 : 32000 });
+  f.h.db.conn
+    .prepare('update conversations set model_id=? where id=?')
+    .run(MODEL_A, f.conversationId);
+  const current = () =>
+    f.h.db.conn
+      .prepare('select model_id from conversations where id=?')
+      .pluck()
+      .get(f.conversationId);
+  f.c.runtimeReport({
+    sessionId: f.sessionId,
+    modelId: MODEL_A,
+    limit: 100000,
+    systemTokens: 500,
+    usage: { inputTokens: 70000, cacheReadTokens: 0, cacheWriteTokens: 0 },
+  });
+  const sessions = createSessionsService(f.h.core, (id) => f.h.conversations.get(id));
+  const change = () =>
+    sessions.switchModel(
+      { id: f.conversationId, modelId: MODEL_B, providerConnectionId: MODEL_B.split(':')[0]! },
+      'local-desktop',
+    );
+  f.oneShot.mockRejectedValueOnce(new Error()).mockRejectedValueOnce(new Error());
+  await expect(change()).rejects.toMatchObject({ code: 'handoff.failed' });
+  expect(current()).toBe(MODEL_A);
+  expect(f.oneShot.mock.calls.map(([input]) => input.modelId)).toEqual([MODEL_A, MODEL_B]);
+  const pending = change();
+  expect(current()).toBe(MODEL_A);
+  await pending;
+  expect(current()).toBe(MODEL_B);
+  expect(f.rows().at(-1)).toMatchObject({ strategy: 'summary', summariser_model_id: MODEL_A });
+});
+it('L07 AC 9, L07 AC 39: starts no compaction for an empty range or a disabled policy', async () => {
+  const f = fixture();
+  const entries = f.history(f.sessionId).map((e) => ({ ...e, text: 'short' }));
+  await f.c.beforeCall({ sessionId: f.sessionId, trigger: 'auto', targetTokens: 100, entries });
+  expect(f.rows()).toHaveLength(0);
+  f.h.db.conn
+    .prepare("update conversations set auto_compact='off' where id=?")
+    .run(f.conversationId);
+  await f.c.beforeCall({ sessionId: f.sessionId, trigger: 'auto', targetTokens: 100 });
+  expect(f.rows()).toHaveLength(0);
+});
+it('L07 AC 28: rewind chooses a parent boundary only when it precedes the selected point', async () => {
+  const f = fixture();
+  const initial = f.history(f.sessionId);
+  await f.manual();
+  await f.c.idle();
+  const fourth = f.add('fourth');
+  f.add('fifth');
+  await f.manual();
+  await f.c.idle();
+  for (const run of f.h.core.store.nonTerminal(f.conversationId))
+    f.h.core.commands.stop({ runId: run.id }, 'local-desktop');
+  const sessions = createSessionsService(f.h.core, (id) => f.h.conversations.get(id));
+  const rewind = async (toMessageId: string) =>
+    (
+      await sessions.rewind(
+        { conversationId: f.conversationId, toMessageId, files: 'keep' },
+        'local-desktop',
+      )
+    ).value.sessionId;
+  const earlier = await rewind(fourth);
+  expect(f.c.project(earlier, initial, MODEL_A).info?.through).toEqual(initial[1]?.messageId);
+  const earliest = await rewind(initial[0]!.messageId);
+  expect(f.c.project(earliest, [], MODEL_A).preamble).toBeNull();
+});

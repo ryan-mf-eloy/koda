@@ -1,3 +1,4 @@
+import { appendMessage, nextOrd } from '../messages/append';
 import { parseEventPayload, type EventName } from '@koda/contracts/events';
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError, type Clock, type IdGenerator, type Logger } from '../../kernel';
@@ -77,6 +78,13 @@ export type EngineDomainEvent = Extract<
 >;
 
 export interface EngineCtx extends EngineRunsDeps {
+  compactionNotice(
+    tx: WriteTx,
+    sessionId: string,
+    conversationId: string,
+    id: string,
+    strategy: string,
+  ): void;
   compactions?: {
     pause(sessionId: string): void;
     busy(sessionId: string): boolean;
@@ -116,6 +124,27 @@ export function createEngineCtx(
     ...deps,
     ...parts,
     maintenance: new Set<string>(),
+    compactionNotice(tx, sessionId, conversationId, id, strategy) {
+      const key =
+        strategy === 'truncate'
+          ? 'run.notice.context_truncated'
+          : strategy === 'prune'
+            ? 'run.notice.context_pruned'
+            : 'run.notice.context_compacted';
+      appendMessage(
+        parts.log,
+        tx,
+        sessionId,
+        {
+          messageId: deps.ids.next('msg'),
+          ord: nextOrd(tx, conversationId),
+          author: { kind: 'system' },
+          blocks: [],
+          notice: { kind: 'run', key, compactionId: id },
+        },
+        'system',
+      );
+    },
     inTx: (tx, fn) => (tx ? fn(tx) : deps.db.write(fn)),
     touch(tx, conversationId, agentId) {
       const entries: ChangeEntry[] = [

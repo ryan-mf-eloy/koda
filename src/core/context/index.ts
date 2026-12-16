@@ -17,6 +17,8 @@ import { stepEstimates, usageEstimator } from './tokens/step-estimates';
 export { createCompactions } from './compaction/service';
 export type { CompactionDeps } from './compaction/deps';
 export type * from './ports';
+export { runtimeRoot, catchUp, type RuntimeMessage } from './compaction/runtime';
+export type { ContextResources } from './assembly/resources';
 export type { TokenAccountingModule } from './tokens/accounting';
 export { KODA_PROMPT_VERSION } from './prompts/version';
 export { RESULT_PREVIEW_ONLY } from './prompts/templates';
@@ -52,6 +54,7 @@ export function createContext(deps: {
   db: Db;
   clock: Clock;
   conversations: ConversationsRead;
+  supportsCompact?(runtime: string): boolean;
 }): ContextModule {
   const { db, clock } = deps;
   const calibration = calibrationStore({ db, clock });
@@ -60,7 +63,7 @@ export function createContext(deps: {
   return {
     accounting: createTokenAccounting({ db, clock, calibration, steps }),
     estimator: usageEstimator({ steps, calibration }),
-    facade: createSlashCommands({ conversations: deps.conversations }),
+    facade: createSlashCommands(deps),
     sentResults: sentResults({ db, clock }),
     assembler: (ports) => createAssembler({ ...ports, db, clock, caches, calibration, steps }),
   };

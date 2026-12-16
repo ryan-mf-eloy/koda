@@ -41,6 +41,8 @@ function resolveZone(setting: string, machineZone: string): string {
 export interface TurnInput {
   run: ContextRun;
   now: number;
+  recall?: string;
+  snippets?: string;
   timeZone: string;
   /** The machine's zone (`Clock.zone()`), for the `auto` setting. */
   machineZone?: string;
@@ -54,6 +56,8 @@ export function buildTurnContext(input: TurnInput): string {
   const lines = [
     `Date and time: ${formatTurnTime(input.now, input.timeZone, input.machineZone ?? 'UTC')}`,
   ];
+  if (input.recall) lines.push('Recalled memory:\n' + input.recall);
+  if (input.snippets) lines.push('Knowledge:\n' + input.snippets);
   const replyTo = run.inputMessageId === null ? null : messages.replyToOf(run.inputMessageId);
   if (replyTo !== null) {
     const quoted = messages.text(replyTo);

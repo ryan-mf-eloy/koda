@@ -1,9 +1,5 @@
-import {
-  TurnContextRefSchema,
-  type ContextCategoryId,
-  type TurnContextRef,
-} from '@koda/contracts/entities/context';
-import { blobIdOf, runIdOf, turnCategories } from './refs';
+import { TurnContextRefSchema, type TurnContextRef } from '@koda/contracts/entities/context';
+import { blobIdOf, runIdOf } from './refs';
 import type { Clock } from '../../kernel';
 import { KodaError } from '../../kernel';
 import type {
@@ -11,6 +7,7 @@ import type {
   AssembledTurn,
   ContextAssembler,
   ContextRun,
+  Compactions,
   ContextTools,
   Envelope,
   EnvironmentRead,
@@ -23,18 +20,24 @@ import type {
 } from '../ports';
 import { KODA_PROMPT_VERSION } from '../prompts/version';
 import { familyOfBrand, type CalibrationStore } from '../tokens/calibration';
-import { calibrate, sumOf } from '../tokens/categories';
+import { project } from './project';
+import { withFiles } from './attachments';
+import { resourcesFor, type ContextResources } from './resources';
 import { sha256Hex, type EstimateCaches } from '../tokens/estimates';
 import type { StepEstimates } from '../tokens/step-estimates';
 import { resolveAutoCompact, writeSnapshot } from '../tokens/snapshot-row';
-import { bufferTokensFor, limitTokensOf, outputReserveOf } from '../tokens/thresholds';
+import {
+  bufferTokensFor,
+  compactionThreshold,
+  limitTokensOf,
+  outputReserveOf,
+} from '../tokens/thresholds';
 import type { Db } from '../../db';
 import { placeCache } from './cache';
 import { checkFits } from './checks';
 import { decodeFrozen, encodeFrozen, FROZEN_VERSION, type FrozenDoc } from './frozen';
-import { convertHistory } from './history';
-import type { PromptMessage } from './prompt';
-import { systemSections, toolSections, toolText } from './sections';
+
+import { systemSections, toolSections } from './sections';
 import { buildPreamble, buildTurnContext } from './turn-context';
 
 /**
@@ -45,6 +48,8 @@ import { buildPreamble, buildTurnContext } from './turn-context';
 
 export interface AssemblerDeps {
   db: Db;
+  resources?: ContextResources;
+  compactions?: Pick<Compactions, 'beforeCall' | 'project' | 'busy' | 'inspect'>;
   clock: Clock;
   runs: RunsRead;
   agents: AgentPrompts;
@@ -66,15 +71,45 @@ export interface AssemblerDeps {
 const FILE_TOOL_GROUP = 'files';
 
 export function createAssembler(deps: AssemblerDeps): ContextAssembler {
-  const freeze = async (run: ContextRun): Promise<FrozenDoc> => {
+  const freeze = async (run: ContextRun, signal?: AbortSignal): Promise<FrozenDoc> => {
     const agent = deps.agents.forAgent(run.agentId);
     if (!agent) throw new KodaError('agent.not_found', { detail: run.agentId });
-    const defs = deps.tools.definitionsFor(run.runId, deps.guardrails.visibleClasses(run.runId));
+    const profile = deps.profiles.profileOf(run.modelId)!;
+    const resource = await resourcesFor(
+      deps.resources,
+      run,
+      deps.messages,
+      profile.maxInput ?? profile.contextWindow,
+      deps.envelope,
+      signal,
+    );
+    const defs = deps.tools
+      .definitionsFor(run.runId, deps.guardrails.visibleClasses(run.runId))
+      .filter((d) => {
+        if (d.name === 'knowledge_search' && deps.resources) return resource.knowledge;
+        if (['remember', 'forget_memory', 'memory_search'].includes(d.name) && resource.memoryTools)
+          return resource.memoryTools.includes(d.name);
+        if (d.name === 'skill_search' && resource.skills) return resource.skills.search;
+        return true;
+      });
     const { tools, deferred } = toolSections(defs);
+    if (resource.deferred.count) deferred.push(resource.deferred);
     const fileTools = defs.some((d) => !d.deferred && d.group === FILE_TOOL_GROUP);
-    const env = deps.environment.forRun(run);
+    const env = { ...deps.environment.forRun(run) };
+    if (run.instructionSource !== 'external' && deps.resources?.projectInstructions)
+      env.projectInstructions = deps.resources.projectInstructions(run);
     const redact = (text: string) => deps.redactor.redact(text).text;
-    const system = systemSections({ run, agent, env, fileTools }).map((s) => ({
+    const system = [
+      ...systemSections({
+        run,
+        agent,
+        env,
+        fileTools,
+        skills: !!resource.skills?.skills.length,
+        knowledge: resource.knowledge,
+      }),
+      ...resource.extra,
+    ].map((s) => ({
       ...s,
       text: redact(s.text),
     }));
@@ -82,6 +117,8 @@ export function createAssembler(deps: AssemblerDeps): ContextAssembler {
     const turn = buildTurnContext({
       run,
       now: deps.clock.now(),
+      recall: resource.recall,
+      snippets: resource.snippets,
       timeZone: deps.timeZone(),
       machineZone: deps.clock.zone(),
       messages: deps.messages,
@@ -94,19 +131,25 @@ export function createAssembler(deps: AssemblerDeps): ContextAssembler {
       system,
       preamble: preamble === null ? null : redact(preamble),
       turn: redact(turn),
+      ...(resource.pins ? { pins: redact(resource.pins) } : {}),
+      ...(resource.recall ? { recallTokens: deps.caches.section(redact(resource.recall)) } : {}),
+      ...(resource.snippets
+        ? { knowledgeTokens: deps.caches.section(redact(resource.snippets)) }
+        : {}),
+      ...(resource.dropped?.count ? { dropped: resource.dropped } : {}),
       deferred,
     };
   };
 
   /** The run's document: the stored blob, else a new one written now (the first call). */
-  const frozenFor = async (run: ContextRun) => {
+  const frozenFor = async (run: ContextRun, signal?: AbortSignal) => {
     const ref = deps.turnContexts.forRun(run.runId);
     if (ref) {
       const bytes = deps.turnContexts.read(ref.blobId);
       const doc = bytes ? decodeFrozen(bytes) : undefined;
       if (doc) return { doc, blobId: ref.blobId, sha256: ref.sha256, fresh: false };
     }
-    const bytes = encodeFrozen(await freeze(run));
+    const bytes = encodeFrozen(await freeze(run, signal));
     const doc = decodeFrozen(bytes);
     if (!doc) throw new KodaError('core.internal', { detail: 'frozen turn context did not parse' });
     const put = await deps.turnContexts.put(run.runId, bytes);
@@ -121,119 +164,114 @@ export function createAssembler(deps: AssemblerDeps): ContextAssembler {
     return doc ? doc.turn : 'missing';
   };
 
-  return {
-    async assemble(runId, stepId): Promise<AssembledTurn> {
-      const run = deps.runs.run(runId);
-      if (!run) throw new KodaError('run.not_found', { detail: runId });
-      const profile = deps.profiles.profileOf(run.modelId);
-      if (!profile) throw new KodaError('model.unavailable', { detail: run.modelId });
-      const agent = deps.agents.forAgent(run.agentId);
-      const frozen = await frozenFor(run);
-      const { doc } = frozen;
+  async function assemble(
+    runId: string,
+    stepId: string,
+    signal?: AbortSignal,
+    overflow = false,
+  ): Promise<AssembledTurn> {
+    const run = deps.runs.run(runId);
+    if (!run) throw new KodaError('run.not_found', { detail: runId });
+    const profile = deps.profiles.profileOf(run.modelId);
+    if (!profile) throw new KodaError('model.unavailable', { detail: run.modelId });
+    const agent = deps.agents.forAgent(run.agentId);
+    const frozen = await frozenFor(run, signal);
+    const { doc } = frozen;
 
-      const raw: Partial<Record<ContextCategoryId, number>> = {};
-      const add = (id: ContextCategoryId, n: number) => {
-        raw[id] = (raw[id] ?? 0) + n;
-      };
-      for (const tool of doc.tools) add(tool.category, deps.caches.section(toolText(tool)));
-      const prefix: PromptMessage[] = doc.system.map((s) => {
-        add(s.category, deps.caches.section(s.text));
-        return { role: 'system', content: s.text };
-      });
-      const prefixRaw = sumOf(raw);
-      const prefixCategories = { ...raw };
-      const head: PromptMessage[] = [...prefix];
-      if (doc.preamble !== null) {
-        head.push({ role: 'user', content: [{ type: 'text', text: doc.preamble }] });
-        add('messages', deps.caches.section(doc.preamble));
-      }
-      const history = convertHistory({
-        entries: await deps.messages.history(run.sessionId),
-        currentRunId: run.runId,
-        currentInputMessageId: run.inputMessageId,
-        currentTurn: doc.turn,
-        turnOf,
-        providerBrand: run.providerBrand,
-        envelope: deps.envelope,
-        count: (text, messageId) =>
-          messageId === undefined
-            ? deps.caches.section(text)
-            : deps.caches.message(messageId, text),
-      });
-      for (const [id, n] of Object.entries(history.categories) as [ContextCategoryId, number][]) {
-        add(id, n);
-      }
-      const messages = [...head, ...history.messages];
-      const prefixHash = sha256Hex(JSON.stringify({ tools: doc.tools, system: doc.system }));
-
-      const family = familyOfBrand(run.providerBrand);
-      const ratio = deps.calibration.ratio(run.modelSlug, family);
-      const categories = calibrate(raw, ratio);
-      const rawTokens = sumOf(raw);
-      const estimateTokens = sumOf(categories);
-      const turnTokens = Math.round(deps.caches.section(doc.turn) * ratio);
-      const limit = { profile, agentMaxOutputTokens: agent?.maxOutputTokens ?? null };
-      const limitTokens = limitTokensOf(limit);
-      checkFits({
-        limitTokens,
-        prefixTokens: Math.round(prefixRaw * ratio),
-        prefixCategories: calibrate(prefixCategories, ratio),
-        totalTokens: estimateTokens,
-      });
-
-      const cached = placeCache({
-        messages,
-        placement: {
-          bp1: prefix.length - 1,
-          bp2: doc.preamble === null ? -1 : head.length - 1,
-          bp3: history.turnIndex > 0 ? head.length + history.turnIndex - 1 : -1,
-        },
-        profile,
-        providerBrand: run.providerBrand,
-        agentId: run.agentId,
-        prefixHash,
-      });
-
-      deps.steps.noteInput(stepId, estimateTokens);
-      // The ref is validated at the boundary (`blobId` is `BlobIdSchema`, blb_<sha256>).
-      const turnContext: TurnContextRef = TurnContextRefSchema.parse({
-        runId: runIdOf(run.runId),
-        blobId: blobIdOf(frozen.blobId),
-        sha256: frozen.sha256,
-        tokens: turnTokens,
-        categories: turnCategories(turnTokens),
-      });
-      writeSnapshot(deps, {
+    const prefixHash = sha256Hex(JSON.stringify({ tools: doc.tools, system: doc.system }));
+    const family = familyOfBrand(run.providerBrand);
+    const ratio = overflow
+      ? deps.calibration.scale(run.modelSlug, family, 1.25)
+      : deps.calibration.ratio(run.modelSlug, family);
+    const limit = { profile, agentMaxOutputTokens: agent?.maxOutputTokens ?? null };
+    const limitTokens = limitTokensOf(limit);
+    const autoCompact = resolveAutoCompact(run.autoCompact, agent?.compactPolicy ?? 'auto');
+    const bufferTokens = bufferTokensFor(limitTokens, outputReserveOf(limit));
+    const threshold = compactionThreshold(limitTokens, bufferTokens, autoCompact);
+    const entries = await withFiles(
+      deps.resources?.attachments,
+      await deps.messages.history(run.sessionId),
+      run,
+      profile,
+      signal,
+    );
+    const view = () => project(deps, doc, run, turnOf, entries, ratio);
+    let input = view();
+    checkFits({ ...input, limitTokens, totalTokens: 0 });
+    if (overflow && (!deps.compactions || threshold === null))
+      throw new KodaError('context.window_exceeded');
+    if (
+      deps.compactions &&
+      threshold !== null &&
+      (overflow || input.estimateTokens >= threshold || deps.compactions.busy(run.sessionId))
+    ) {
+      await deps.compactions.beforeCall({
         sessionId: run.sessionId,
-        modelId: run.modelId,
-        limitTokens,
-        autoCompact: resolveAutoCompact(run.autoCompact, agent?.compactPolicy ?? 'auto'),
-        bufferTokens: bufferTokensFor(limitTokens, outputReserveOf(limit)),
-        categories,
-        deferred: doc.deferred,
-        source: 'estimate',
-        asOfSeq: 0,
+        runId,
+        entries,
+        projected: input.estimateTokens,
+        prefixTokens: input.prefixTokens + (input.categories.memory ?? 0) + input.turnTokens,
+        trigger: overflow ? 'overflow' : 'auto',
+        targetTokens: overflow
+          ? Math.floor(0.6 * limitTokens)
+          : Math.max(0, threshold - Math.floor(limitTokens * 0.1)),
+        ...(signal ? { signal } : {}),
       });
+      input = view();
+    }
+    const { estimateTokens, rawTokens, categories, turnTokens, messages, placement } = input;
+    checkFits({ ...input, limitTokens, totalTokens: estimateTokens });
+    const cached = placeCache({
+      messages,
+      placement,
+      profile,
+      providerBrand: run.providerBrand,
+      agentId: run.agentId,
+      prefixHash,
+    });
 
-      return {
-        turnContextBlobId: frozen.blobId,
-        estimateTokens,
-        rawTokens,
-        categories,
-        fresh: frozen.fresh,
-        turnContext,
-        request: {
-          tools: doc.tools.map((t) => ({
-            name: t.name,
-            description: t.description,
-            inputSchema: t.inputSchema,
-          })),
-          messages: cached.messages,
-          providerOptions: cached.providerOptions,
-          breakpoints: cached.breakpoints,
-          prefixHash,
-        },
-      };
-    },
-  };
+    deps.steps.noteInput(stepId, estimateTokens);
+    // The ref is validated at the boundary (`blobId` is `BlobIdSchema`, blb_<sha256>).
+    const turnContext: TurnContextRef = TurnContextRefSchema.parse({
+      runId: runIdOf(run.runId),
+      blobId: blobIdOf(frozen.blobId),
+      sha256: frozen.sha256,
+      tokens: turnTokens,
+      categories: input.turnBreakdown,
+    });
+    writeSnapshot(deps, {
+      sessionId: run.sessionId,
+      modelId: run.modelId,
+      limitTokens,
+      autoCompact,
+      bufferTokens,
+      dropped: doc.dropped,
+      categories,
+      deferred: doc.deferred,
+      source: 'estimate',
+      asOfSeq: 0,
+    });
+
+    deps.compactions?.inspect(run.sessionId, input.sections);
+    return {
+      turnContextBlobId: frozen.blobId,
+      estimateTokens,
+      rawTokens,
+      categories,
+      fresh: frozen.fresh,
+      turnContext,
+      request: {
+        tools: doc.tools.map((t) => ({
+          name: t.name,
+          description: t.description,
+          inputSchema: t.inputSchema,
+        })),
+        messages: cached.messages,
+        providerOptions: { ...cached.providerOptions, ...input.native },
+        breakpoints: cached.breakpoints,
+        prefixHash,
+      },
+    };
+  }
+  return { assemble, overflow: (runId, stepId, signal) => assemble(runId, stepId, signal, true) };
 }

@@ -2,7 +2,7 @@ import { inherit } from './inherit';
 import type { WriteTx } from '../../db';
 import { idSchema } from '@koda/contracts/schemas/ids';
 import type { ContextService } from '@koda/contracts/rpc/context-service';
-import type { ContextSection } from '@koda/contracts/entities/compaction';
+import { inspection } from './usage';
 import { KodaError, isKodaError } from '../../kernel';
 import type { CompactionBoundary, HistoryEntry } from '../ports';
 import type { CompactionDeps } from './deps';
@@ -10,12 +10,14 @@ import { begin, fail, type Job } from './persist';
 import { active, hasTools, running, session, windowOf, type Session } from './session';
 import { effective, projection } from './project';
 import { list, summary, snapshot, empty } from './read';
+import { prunable, splitTail, turns } from './layout';
 import { execute, type Request } from './execute';
 export function createCompactions(d: CompactionDeps) {
   const jobs = new Map<string, Job>();
   const tasks = new Set<Promise<void>>();
   const scheduled = new Set<string>();
-  const sections = new Map<string, ContextSection[]>();
+  const sections = inspection(d);
+  d.accounting.onSnapshot?.((id) => sections.updated(id));
   function available(id: string) {
     if (d.killed()) throw new KodaError('guardrail.killed');
     if (jobs.has(id)) throw new KodaError('context.compaction_running');
@@ -124,6 +126,15 @@ export function createCompactions(d: CompactionDeps) {
       );
     const s = session(d, id, b.runId);
     if (s.setting === 'off' || s.runtime !== 'native' || !hasRange(s)) return;
+    if (b.entries) {
+      const current = projection(d, id, b.entries, s.model_id, b.trigger === 'overflow');
+      const prunes = prunable(current.entries);
+      if (
+        !prunes.length &&
+        !splitTail(turns(current.entries), windowOf(d, s).threshold).range.length
+      )
+        return;
+    }
     const trigger =
       b.trigger === 'auto' && s.seed === 'inherit' && !effective(d, id) ? 'inherited' : b.trigger;
     const { j } = reserve(s, trigger, b.runId, undefined, b.projected);
@@ -142,6 +153,7 @@ export function createCompactions(d: CompactionDeps) {
     if (!id) return;
     const s = session(d, id);
     if (s.origin === 'import') throw new KodaError('conversation.read_only');
+    if (jobs.has(id)) throw new KodaError('context.compaction_running');
     if (!s.model_id || nextId === s.model_id || s.runtime !== 'native') return;
     const next = windowOf(d, s, nextId),
       prev = windowOf(d, s);
@@ -195,11 +207,12 @@ export function createCompactions(d: CompactionDeps) {
       const id = active(d, conversationId);
       return id ? read(id) : empty;
     },
-    inspect: ({ conversationId }) => sections.get(active(d, conversationId) ?? '') ?? [],
+    inspect: ({ conversationId }) => sections.read(active(d, conversationId) ?? ''),
     compactions: ({ conversationId, cursor }) => list(d, conversationId, cursor),
     summary: ({ compactionId }) => summary(d, compactionId),
   };
   function purge(tx: WriteTx, conversationId: string) {
+    sections.purge(tx, conversationId);
     const refs = tx.conn
       .prepare(
         "select r.blob_id,r.owner_id from blob_refs r join compactions c on c.id=r.owner_id join sessions s on s.id=c.session_id where r.owner_kind='compaction_summary' and s.conversation_id=?",
@@ -235,6 +248,7 @@ export function createCompactions(d: CompactionDeps) {
     },
     snapshot: read,
 
-    inspect: (id: string, rows: ContextSection[]) => sections.set(id, rows),
+    inspect: sections.updated,
+    runtimeReport: sections.runtime,
   };
 }

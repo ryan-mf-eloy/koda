@@ -74,6 +74,7 @@ export interface ContextAssembler {
 }
 
 export interface TokenAccounting {
+  onSnapshot?(observer: (sessionId: string) => void): void;
   estimate(text: string): number;
   /** Feeds reported usage back into `token_calibration` (L07 AC 6). */
   calibrate(modelSlug: string, estimated: number, reported: number, family?: ProviderFamily): void;

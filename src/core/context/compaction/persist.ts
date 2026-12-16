@@ -141,6 +141,18 @@ export function record(d: CompactionDeps, tx: WriteTx, j: Job, result: Result, b
     ...payload,
     sessionId: idSchema('ses').parse(s.id),
   });
+  tx.conn
+    .prepare(
+      `update context_snapshots set categories=json_array(json_object('id','messages','tokens',?)),used_tokens=?,source=?,updated_at=? where session_id=?`,
+    )
+    .run(
+      result.after,
+      result.after,
+      strategy === 'runtime' ? 'runtime' : 'estimate',
+      d.clock.now(),
+      s.id,
+    );
+  d.engine.ctx.compactionNotice(tx, s.id, s.conversation_id, id, strategy);
   d.engine.ctx.touch(tx, s.conversation_id);
 }
 export async function apply(d: CompactionDeps, j: Job, result: Result) {

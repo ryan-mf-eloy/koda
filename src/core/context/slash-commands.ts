@@ -17,8 +17,10 @@ interface CommandRow {
   runtimes: 'all' | readonly RuntimeKind[];
 }
 
-const M3_COMMANDS: readonly CommandRow[] = [
+const COMMANDS: readonly CommandRow[] = [
   { id: 'clear', runtimes: 'all' },
+  { id: 'compact', runtimes: ['native'] },
+  { id: 'remember', runtimes: 'all' },
   { id: 'model', runtimes: 'all' },
   { id: 'fork', runtimes: 'all' },
   { id: 'plan', runtimes: 'all' },
@@ -26,18 +28,23 @@ const M3_COMMANDS: readonly CommandRow[] = [
   { id: 'help', runtimes: 'all' },
 ];
 
-export function slashCommandsFor(runtime: RuntimeKind): SlashCommandEntity[] {
-  return M3_COMMANDS.filter((c) => c.runtimes === 'all' || c.runtimes.includes(runtime)).map((c) =>
+export function slashCommandsFor(runtime: RuntimeKind, compact = false): SlashCommandEntity[] {
+  return COMMANDS.filter(
+    (c) => c.runtimes === 'all' || c.runtimes.includes(runtime) || (compact && c.id === 'compact'),
+  ).map((c) =>
     SlashCommandSchema.parse({ id: c.id, name: `/${c.id}`, description: `chat.slash.${c.id}` }),
   );
 }
 
-export function createSlashCommands(deps: { conversations: ConversationsRead }): ContextFacade {
+export function createSlashCommands(deps: {
+  conversations: ConversationsRead;
+  supportsCompact?: (runtime: RuntimeKind) => boolean;
+}): ContextFacade {
   return {
     slashCommands({ conversationId }) {
       const conversation = deps.conversations.get(conversationId);
       if (!conversation) throw new KodaError('conversation.not_found', { detail: conversationId });
-      return slashCommandsFor(conversation.runtime);
+      return slashCommandsFor(conversation.runtime, deps.supportsCompact?.(conversation.runtime));
     },
   };
 }

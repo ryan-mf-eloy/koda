@@ -47,6 +47,7 @@ export interface SnapshotWrite {
   categories: Readonly<Partial<Record<ContextCategoryId, number>>>;
   deferred: readonly z.infer<typeof DeferredContextSchema>[];
   source: SnapshotSource;
+  dropped?: { count: number; tokens: number } | undefined;
   asOfSeq: number;
 }
 
@@ -77,12 +78,13 @@ export function writeSnapshot(deps: { db: Db; clock: Clock }, row: SnapshotWrite
       .prepare(
         `insert into context_snapshots (session_id, model_id, limit_tokens, auto_compact,
            buffer_tokens, categories, deferred, dropped, used_tokens, source, as_of_seq, updated_at)
-         values (@sessionId, @modelId, @limit, @autoCompact, @buffer, @categories, @deferred, '[]',
+         values (@sessionId, @modelId, @limit, @autoCompact, @buffer, @categories, @deferred, @dropped,
            @used, @source, @asOfSeq, @now)
          on conflict (session_id) do update set
            model_id = excluded.model_id, limit_tokens = excluded.limit_tokens,
            auto_compact = excluded.auto_compact, buffer_tokens = excluded.buffer_tokens,
            categories = excluded.categories, deferred = excluded.deferred,
+ dropped=case when excluded.source='provider' then context_snapshots.dropped else excluded.dropped end,
            used_tokens = excluded.used_tokens, source = excluded.source,
            as_of_seq = excluded.as_of_seq, updated_at = excluded.updated_at`,
       )
@@ -94,7 +96,8 @@ export function writeSnapshot(deps: { db: Db; clock: Clock }, row: SnapshotWrite
         buffer: row.bufferTokens,
         categories: JSON.stringify(categories),
         deferred: JSON.stringify(row.deferred),
-        used,
+        dropped: JSON.stringify(row.dropped?.count ? [{ id: 'memory', ...row.dropped }] : []),
+        used: row.source === 'unknown' ? null : used,
         source: row.source,
         asOfSeq: row.asOfSeq,
         now: deps.clock.now(),

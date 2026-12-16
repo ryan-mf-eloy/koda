@@ -6,6 +6,7 @@
  */
 
 /** `providerOptions` / `providerMetadata`: per provider name, JSON values. */
+import type { AttachmentPart } from '../../uploads';
 export type ProviderOptions = Record<string, Record<string, JsonValue>>;
 export type JsonValue =
   string | number | boolean | null | readonly JsonValue[] | { readonly [key: string]: JsonValue };
@@ -44,9 +45,10 @@ export interface SystemPromptMessage {
   providerOptions?: ProviderOptions;
 }
 
+export type UserPart = TextPart | Exclude<AttachmentPart, { type: 'text' }>;
 export interface UserPromptMessage {
   role: 'user';
-  content: TextPart[];
+  content: UserPart[];
   providerOptions?: ProviderOptions;
 }
 

@@ -38,6 +38,10 @@ export const FrozenDocSchema = z.object({
   system: z.array(FrozenSystemSchema).max(16),
   /** Section 11, null when the session has no preamble. */
   preamble: Text.nullable(),
+  pins: Text.optional(),
+  recallTokens: z.int().nonnegative().optional(),
+  knowledgeTokens: z.int().nonnegative().optional(),
+  dropped: z.object({ count: z.int().nonnegative(), tokens: z.int().nonnegative() }).optional(),
   /** Section 13: appended to the triggering user message. */
   turn: Text,
   deferred: z.array(DeferredContextSchema).max(3),
