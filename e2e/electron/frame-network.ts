@@ -10,27 +10,45 @@ export async function startFrameNetwork() {
   socket.on('message', () => packets++);
   socket.bind(0, '127.0.0.1');
   await once(socket, 'listening');
-  const fake = await startTlsUpstream((_request, response) => {
-    response.writeHead(200, {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Private-Network': 'true',
-      'Content-Type': 'text/plain',
-    });
+  const headers = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Private-Network': 'true',
+    'Cache-Control': 'no-store',
+    'Content-Type': 'text/plain',
+  };
+  let redirects = 0;
+  const fake = await startTlsUpstream((request, response) => {
+    if (request.url === '/redirect') {
+      response.once('finish', () => redirects++);
+      response.writeHead(302, { ...headers, Location: 'https://blocked.frames.test/redirected' });
+      response.end();
+      return;
+    }
+    response.writeHead(200, headers);
     response.end('fixture ok');
   }).catch((error: unknown) => {
     socket.close();
     throw error;
   });
-  const witness = await startWitness().catch(async (error: unknown) => {
+  // Observe TCP accepts separately. A failed handshake would otherwise look like a blocked hop.
+  const blocked = await startTlsUpstream().catch(async (error: unknown) => {
     socket.close();
     await fake.close();
+    throw error;
+  });
+  async function closeListeners() {
+    socket.close();
+    await Promise.all([fake.close(), blocked.close()]);
+  }
+  const witness = await startWitness().catch(async (error: unknown) => {
+    await closeListeners();
     throw error;
   });
   const rules = [
     'MAP api.vendor.test:443 127.0.0.1:' + fake.port,
     'MAP api.vendor.test:444 127.0.0.1:' + fake.port,
     'MAP *.vendor.test ~NOTFOUND',
-    'MAP blocked.frames.test:443 127.0.0.1:' + fake.port,
+    'MAP blocked.frames.test:443 127.0.0.1:' + blocked.port,
   ];
   // The optional packet run belongs in an isolated network namespace with loopback only.
   if (!witness) rules.push('MAP * ~NOTFOUND');
@@ -63,7 +81,10 @@ export async function startFrameNetwork() {
     async assertOnlyApproved(app: ElectronApplication) {
       await witness?.assertSilent(app);
       expect(packets).toBe(witness ? 1 : 0);
-      expect(fake.requests.map((r) => r.path)).toEqual(['/allowed']);
+      expect(fake.requests.map((r) => r.path)).toEqual(['/redirect', '/allowed']);
+      expect(redirects).toBe(1);
+      expect(blocked.peers).toHaveLength(0);
+      expect(blocked.requests).toHaveLength(0);
       expect(fake.cleartext).toHaveLength(0);
       if (witness)
         console.warn(
@@ -73,12 +94,17 @@ export async function startFrameNetwork() {
           packets - 1,
           'allowed HTTPS requests',
           fake.requests.length,
+          'redirects served',
+          redirects,
+          'blocked destination accepts',
+          blocked.peers.length,
+          'blocked destination requests',
+          blocked.requests.length,
         );
     },
     async close() {
       witness?.close();
-      socket.close();
-      await fake.close();
+      await closeListeners();
     },
   };
 }
@@ -148,6 +174,26 @@ export async function probeIsolation(frame: Frame, port: number) {
     noRtc: true,
     noHints: true,
   });
+}
+
+export async function probeRedirect(frame: Frame) {
+  const result = await frame.evaluate(async () => {
+    const ready = document.getElementById('ready');
+    const signal = AbortSignal.timeout(4000);
+    try {
+      const response = await fetch('https://api.vendor.test/redirect', {
+        signal,
+        redirect: 'follow',
+      });
+      return { outcome: 'response', status: response.status };
+    } catch (error) {
+      return {
+        outcome: signal.aborted ? 'timeout' : error instanceof TypeError ? 'blocked' : 'unexpected',
+        retained: ready?.textContent === 'Widget' && ready === document.getElementById('ready'),
+      };
+    }
+  });
+  expect(result).toEqual({ outcome: 'blocked', retained: true });
 }
 
 export async function fetchAllowed(frame: Frame, url: string) {

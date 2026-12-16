@@ -4,7 +4,13 @@ import { expect, type ElectronApplication, type Page } from '@playwright/test';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { test, type DesktopScenario } from './desktop';
 import { mainWindow, rpc } from './launch';
-import { fetchAllowed, probeIsolation, proxyForApp, startFrameNetwork } from './frame-network';
+import {
+  fetchAllowed,
+  probeIsolation,
+  probeRedirect,
+  proxyForApp,
+  startFrameNetwork,
+} from './frame-network';
 
 interface TestSurface {
   kodaFrameTest: {
@@ -128,6 +134,7 @@ test('L03 AC 15, L03 AC 55, L14 AC 14, L14 AC 35: desktop page and MCP traffic s
     const widget = await loaded(page, 'widget', 'Widget');
     expect(await proxyForApp(app)).toBe('DIRECT');
     await assertFrameSession(app);
+    await probeRedirect(widget);
     expect(await fetchAllowed(widget, 'https://api.vendor.test/allowed')).toBe(true);
     const approvedConnections = network.connections();
     expect(approvedConnections).toBeGreaterThan(0);

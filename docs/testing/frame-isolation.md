@@ -41,6 +41,14 @@ A regular Electron run maps the hint names to `NOTFOUND`. Only the isolated run
 uses the recording resolver. These checks count traffic at the fixture endpoints.
 They do not capture other traffic or establish process-wide packet totals.
 
+## Redirect check (R476)
+
+The current scenario sends two requests to the allowed TLS endpoint. The first
+returns an HTTP 302 to a second listener for the unlisted destination. Require
+zero accepts and zero HTTP requests there, even if TLS would fail. Check that
+the widget still has its original DOM node and can complete the second request
+to the allowed endpoint. The earlier measurements below predate this check.
+
 ## Browser behavior on 2026-12-16
 
 [Electron 45.7.0](https://releases.electronjs.org/release/v45.7.0) runs Chromium

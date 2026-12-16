@@ -408,6 +408,12 @@ minted by another client cannot supply the document. Exercise a trusted drop on 
 same renderer and reject replay. Neither this narrow IPC test surface nor the synthetic
 widget may be available in a release build.
 
+The allowed HTTPS fixture must send a real 302 response to a widget request (R476).
+Map the unlisted destination to a separate loopback listener. Require one completed
+redirect response, zero TCP accepts and zero requests at that destination. Reject
+a timeout as evidence of a block. Keep the original widget document and verify that
+it can still fetch the allowed resource after following the redirect fails.
+
 For L03 AC 15 and 55 and L14 AC 14, repeat the desktop checks in a private Linux
 network namespace with loopback only (R433). Verify delivery to the stub resolver,
 the preconnect listener, the UDP listener and the allowed TLS endpoint with positive
