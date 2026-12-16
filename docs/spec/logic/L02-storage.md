@@ -1206,7 +1206,10 @@ usage. Owners await the initial measurement, reserve before I/O, apply the signe
 in their own transaction and release in `finally`, including on rollback. A missing measurement
 blocks growth with `db.busy` until refreshed. A folder change or a deletion larger than the
 projected bytes invalidates the measurement. L09 preflight can independently refuse a file tool
-with `guardrail.storage_full`. A quota refusal after preflight is a recoverable tool result.
+with `guardrail.storage_full`. The tool scope awaits the initial measurement. An unknown
+measurement for a limited agent blocks output growth while reads remain available. Preflight
+checks one byte against all four live categories and pending reservations, and treats the
+current output walk as a lower bound for the artifacts category (R418). A quota refusal after preflight is a recoverable tool result.
 
 Workspace quota: L26 setting `storage.workspaceLimitBytes` (default unlimited, range 1 GiB –
 10 TiB) caps the "workspace" category of §5.1 plus agent workspace files, measured by

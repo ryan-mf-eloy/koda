@@ -80,13 +80,16 @@ export function toolScopesOf(
   k: Kernel,
   deps: {
     m3: M3Area;
+    accounting: Storage['accounting'];
     /** S's preimage checkpoints and L02's blobs (absent: no checkpoints are recorded). */
     checkpoints?: { store: EngineRuns['checkpoints']; storage: Pick<Storage, 'blobs'> };
   },
 ): ToolScopes {
   let n = 0;
   return {
-    forRun(runId, sessionId, agentId) {
+    async forRun(runId, sessionId, agentId) {
+      // A missing projection denies output growth. A failed recount must still permit reads.
+      await deps.accounting.ensureMeasured(agentId).catch(() => undefined);
       const scope = deps.m3.guardrails.scope(runId, sessionId, agentId);
       if (!scope) throw new KodaError('db.conflict');
       const root = scope.cwd;

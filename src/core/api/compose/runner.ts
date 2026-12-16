@@ -413,6 +413,7 @@ export function buildRunner(
     killSwitch: m3.safety.killSwitch,
     scopes: toolScopesOf(k, {
       m3,
+      accounting: deps.storage.accounting,
       checkpoints: { store: engineRuns.checkpoints, storage: deps.storage },
     }),
     // Test builds read `KODA_FAULTS` (crash injection for recovery tests, package V).

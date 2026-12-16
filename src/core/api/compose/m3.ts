@@ -175,7 +175,7 @@ export function buildM3(
         };
       },
       integrityCapped: () => secrets.rowMac.reader.capAtAsk(),
-      storageFull: storageQuotaOf(k),
+      storageFull: storageQuotaOf(k, deps.storage.accounting),
     },
   });
   policyLate.set(guardrails.policy);
