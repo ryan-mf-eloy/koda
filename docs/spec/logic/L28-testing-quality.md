@@ -281,8 +281,11 @@ bridge request and Core behavior, leaving the actual OS trash to the platform ch
   The report contains paths, counts, file names and error codes only. The capabilities
   check expects every registered procedure at its advertised version on each test transport.
   The reporter checks all paths and breaks out the 90 context procedures plus
-  `storage.importAgents` and `storage.recount` (R344). In that group, `rpc.not_found`
-  never earns credit. The summary lists typed-only cases separately for each transport.
+  `storage.importAgents` and `storage.recount` (R344). For all procedures, exclude
+  `rpc.not_found` as standalone proof (R542). An existing handler can return that
+  error for a missing record. Keep the negative case. For `storage.restore`, also
+  supply an existing disposable backup and require `core.no_host` on each leg before
+  any replacement. The summary lists typed-only cases separately for each transport.
   Exercise native and CLI slash availability separately (R381). A CLI session
   delegates its context window to its runtime and cannot offer native compaction.
   Run the whole project for this check. A filtered run leaves other paths uncovered.
@@ -303,7 +306,10 @@ bridge request and Core behavior, leaving the actual OS trash to the platform ch
   validation, opening an existing direct conversation and upload cancellation (R516).
   After a partial append, cancelling twice must succeed without a feed entry. The next
   append must fail with `upload.not_found`. Keep the memory creation case as a separate
-  regression when it leaves the list. Creating the same note twice must leave one note
+  regression when it leaves the list. Also retain `secrets.cancelRequested` even
+  when it leaves the list (R544). Cancel a disposable form, check the result and
+  require `secure_form.answered` on the second request. Setup calls do not count.
+  Creating the same note twice must leave one note
   and no second change (R447). Native dialogs are
   tested per host. The headless transport must report its missing host, while the simulator
   uses its isolated filesystem. Neither may change the source record or settings (R425).

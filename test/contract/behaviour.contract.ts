@@ -326,8 +326,8 @@ for (const leg of LEGS) {
       expect(hello.coreEpoch).toBe(1);
     });
 
-    // Protect duplicate-write isolation even when a new renderer command takes tenth place.
-    for (const command of new Set([...list.commands, 'memory.create'])) {
+    // The ten busiest commands can change without removing either regression from the matrix.
+    for (const command of new Set([...list.commands, 'memory.create', 'secrets.cancelRequested'])) {
       it(`L30 AC 2: ${command}`, async () => {
         const scenario = SCENARIOS[command];
         if (!scenario) throw new Error(`no scenario for ${command}`);

@@ -30,6 +30,11 @@ export async function checkStorage(client: KodaClient): Promise<void> {
   ).rejects.toMatchObject({
     code: 'rpc.not_found',
   });
+  await expect(
+    client.storage.restore({ backupId: created.id, confirm: 'restore' }),
+  ).rejects.toMatchObject({
+    code: 'core.no_host',
+  });
   await expect(client.storage.deleteBackup({ id: created.id })).rejects.toMatchObject({
     code: 'core.no_host',
   });
