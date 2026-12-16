@@ -99,7 +99,8 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
    */
   const supersedeRequests = (runId: string) => {
     const status = statusOf(runId);
-    if (status !== 'running' && status !== 'waiting_approval' && status !== 'waiting_input') return;
+    // Row 16 also accepts a steer when the former wait has to hold for a free slot.
+    if (!['running', 'waiting_approval', 'waiting_input', 'held'].includes(status)) return;
     ctx.db.write((tx) => {
       if (ports.approvals.supersede(runId, tx).steerWaits) return;
       ports.approvals.cancelInputs(runId, tx);
@@ -144,7 +145,8 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     st.messageId = null;
     if (!id || !ctx.db.conn.open) return;
     try {
-      writer.complete(id, status);
+      // A held drive can exit before its next step boundary consumes the steer.
+      writer.complete(id, st.steered && status === 'complete' ? 'steered' : status);
     } catch (error) {
       if (!isKodaError(error) || error.code !== 'message.not_found') throw error;
     }

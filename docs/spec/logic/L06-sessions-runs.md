@@ -790,7 +790,10 @@ run can move, so an idle Core does no write every 5 s.
   returns the run to `running` (rows 16, 16a; §6.2). A steer (or `runs.promote`) from `device:*`
   joins the head only when the head's effective mode is at or below `auto-edit`; otherwise it is
   `queued_no_steer`: queued as its own device-initiated run, capped at `auto-edit` (L09 §5.1), and
-  the head's pending approvals are not superseded (row 16b).
+  the head's pending approvals are not superseded (row 16b). An accepted steer closes pending
+  requests immediately even when no slot is available and row 16 sends the run to `held`. Only
+  the next model call waits for the slot. The previous message still ends with the `steered`
+  event (§4.4).
 - **Stop** (Stop button, Esc): aborts the model call now, sends SIGTERM to the running tool's
   process group (SIGKILL after 3 s; Windows: terminate the Job Object), keeps partial text, sets the
   message `stopped`, the run `cancelled` with `error_code = 'run.user_stopped'` (row 24).
