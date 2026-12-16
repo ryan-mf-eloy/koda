@@ -6,6 +6,7 @@ import {
   type IntegrityFacade,
   type Secrets,
 } from '../../secrets';
+import { recoveryDir } from './agent-scope';
 import type { Kernel } from './types';
 
 /**
@@ -15,8 +16,7 @@ import type { Kernel } from './types';
  * for every unlock. Returns the `guardrails.reviewIntegrity` facade.
  */
 export function buildRowMac(k: Kernel, secrets: Secrets): IntegrityFacade {
-  // `agents` and `guardrails.*` settings join once their owners sign (AWAITING_OWNER_SIGNING).
-  for (const entry of liveCoveredEntries(k.ports.runtime.platform)) {
+  for (const entry of liveCoveredEntries(k.ports.runtime.platform, (id) => recoveryDir(k, id))) {
     secrets.coveredRows.register(entry);
   }
   void secrets.rowMac.start();

@@ -80,7 +80,13 @@ Indexes: `ux_agents_name_key` (partial), `ix_agents_state_sort (state, sort_key)
 `default`, key `id`; L03 §5.14 lifecycle). `perm_mac` covers `perm_mode` (`ask`),
 `perm_send`, `perm_spend`, `perm_delete`, `perm_publish` (0), `perm_audience` (`only-me`),
 `external_memory` (`off`), `external_knowledge` (0), `external_runtime_acks` (`[]`),
-`fallback_allow_crossing` (0), and the file scope the row grants (adv-m3 tools #13):
+`fallback_allow_crossing` (0) bound to `fallback_model_id`, and the file scope the row grants.
+The signed `output_dir` is an absolute path. Before vault setup, while locked, or after a failed
+signature the effective default is `<OS home>/Koda/agents/recovered-<SHA-256 of agent ID>`.
+It is independent of editable names and settings. The data directory itself is forbidden by §5.5.
+Files stay where they were and the user can select the original directory again after review.
+Choosing a different output folder requires an unlocked vault. The same rule applies to
+restoring a removed extra while a locked overlay is active. The other covered scope columns are
 `restrict_to_output_dir` (1; 1 is the narrower) and `extra_dirs` (`[]`), the agent's
 `agent_extra_dirs` rows as one derived value `[{ path, access }]` ordered by path (narrower: the
 folders in both, each with the lesser access). An extra folder added or an access raised, or the
@@ -89,7 +95,9 @@ goes to the overlay. A database signed before this rule changed the canonical by
 agents' MACs once (development databases only; L03 §5.14 legacy note). Rules (R74,
 core4#1, #2; L03 §5.14 owns the mechanism):
 
-- **Never signed as found.** At unlock, a row whose `perm_mac` is `unsigned`, or whose MAC fails,
+- **Never signed as found.** The insert transaction captures the covered bytes of a new agent.
+  The signer checks them again in its own transaction. Editing a covered field of an existing
+  agent requires that its previous signature still verifies when the write lock is held. At unlock, a row whose `perm_mac` is `unsigned`, or whose MAC fails,
   has every covered column set to the
   narrower of its found value and the default above, and is then signed at a new version; the reset
   is reported (`row_mac.invalid`, inbox `integrity_failed`, L25) and written to the audit log. A row

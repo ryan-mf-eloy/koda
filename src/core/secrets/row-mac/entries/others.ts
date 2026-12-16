@@ -102,6 +102,8 @@ export const trustedFoldersEntry: CoveredEntry = grantEntry({
 /** L10 §2 "Covered columns and their defaults". */
 export const AGENT_DEFAULTS: Row = {
   // adv-m3 tools #13: the file scope an agent row grants is covered too.
+  output_dir: '',
+  fallback_model_id: null,
   restrict_to_output_dir: 1,
   extra_dirs: '[]',
   perm_mode: 'ask',
@@ -116,35 +118,46 @@ export const AGENT_DEFAULTS: Row = {
   fallback_allow_crossing: 0,
 };
 
-export const agentsEntry: CoveredEntry = defaultEntry({
-  table: 'agents',
-  owner: 'L10 §2',
-  key: ['id'],
-  columns: Object.keys(AGENT_DEFAULTS),
-  macColumn: 'perm_mac',
-  defaults: AGENT_DEFAULTS,
-  // A deleted agent grants nothing (N9): reported by the load, never restored.
-  restoresDeleted: () => false,
-  derived: { extra_dirs: extraDirsColumn },
-  narrower(column, a, b) {
-    switch (column) {
-      case 'restrict_to_output_dir':
-        return byOrder([1, 0])(a, b);
-      case 'extra_dirs':
-        return narrowerDirs(a, b);
-      case 'perm_mode':
-        return byOrder(['plan', 'ask', 'auto-edit', 'full-access'])(a, b);
-      case 'perm_audience':
-        return byOrder(['only-me', 'workspace', 'anyone'])(a, b);
-      case 'external_memory':
-        return byOrder(['off', 'pinned', 'pinned-and-recall'])(a, b);
-      case 'external_runtime_acks':
-        return fewerEntries(a, b);
-      default:
-        return lowerFlag(a, b);
-    }
-  },
-});
+export function agentsEntry(defaultDir: (id: string) => string = () => ''): CoveredEntry {
+  return defaultEntry({
+    table: 'agents',
+    owner: 'L10 §2',
+    key: ['id'],
+    columns: Object.keys(AGENT_DEFAULTS),
+    macColumn: 'perm_mac',
+    defaultFor: (row) => ({ ...AGENT_DEFAULTS, output_dir: defaultDir(String(row.id ?? '')) }),
+    narrowerAt(key, column, a, b) {
+      if (column === 'output_dir') return a === b ? a : defaultDir(key);
+      return this.narrower(column, a, b);
+    },
+    // A deleted agent grants nothing (N9): reported by the load, never restored.
+    restoresDeleted: () => false,
+    derived: { extra_dirs: extraDirsColumn },
+    narrower(column, a, b) {
+      switch (column) {
+        case 'output_dir':
+          // Unrelated directories have no subset ordering. Only the isolated reset is safe.
+          return a === b ? a : '';
+        case 'fallback_model_id':
+          return a;
+        case 'restrict_to_output_dir':
+          return byOrder([1, 0])(a, b);
+        case 'extra_dirs':
+          return narrowerDirs(a, b);
+        case 'perm_mode':
+          return byOrder(['plan', 'ask', 'auto-edit', 'full-access'])(a, b);
+        case 'perm_audience':
+          return byOrder(['only-me', 'workspace', 'anyone'])(a, b);
+        case 'external_memory':
+          return byOrder(['off', 'pinned', 'pinned-and-recall'])(a, b);
+        case 'external_runtime_acks':
+          return fewerEntries(a, b);
+        default:
+          return lowerFlag(a, b);
+      }
+    },
+  });
+}
 
 function classList(value: CoveredValue): string[] | null {
   if (typeof value !== 'string') return null;

@@ -1192,7 +1192,10 @@ above:
   `createSecrets`. Every owner signs through one compose adapter (`compose/covered.ts`) that takes
   the canonical bytes from the registered entry, so no owner keeps a second column list (M3
   integration, R120). `agents` sign in the write that changes a covered column (update) or right
-  after the insert (create, duplicate, onboarding; an unsigned new row is capped until then);
+  after the insert (create, duplicate, onboarding). Until then the unsigned row is capped.
+  Signing verifies the original insert snapshot or the previous signature under the write lock.
+  This covers the output folder, the extra-folder list, its restriction and fallback destination
+  as well as the permission flags (L10 §2).
   `settings.set` signs workspace `guardrails.*` rows; the two consents are signed right after
   their write. With a vault that is locked, a narrowing goes to the overlay and a widening fails
   `vault.locked`; with no vault at all (`uninitialized`, `unavailable`, `unreadable`) rows are

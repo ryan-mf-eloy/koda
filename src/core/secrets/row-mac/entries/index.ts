@@ -23,14 +23,17 @@ export { AGENT_DEFAULTS, narrowerSetting, settingDefault } from './others';
  * step 2 before anything reads a covered row. `runtime_full_access_acks` (L05, M6) and
  * `integration_grants` (L16, M5) do not exist yet; their owners register them when they land.
  */
-export function m3CoveredEntries(platform: string): CoveredEntry[] {
+export function m3CoveredEntries(
+  platform: string,
+  defaultDir?: (id: string) => string,
+): CoveredEntry[] {
   return [
     guardrailStateEntry,
     guardrailRulesEntry,
     egressHostsEntry,
     budgetsEntry,
     unsandboxedTargetsEntry(platform),
-    agentsEntry,
+    agentsEntry(defaultDir),
     toolDefinitionsEntry,
     guardrailSettingsEntry,
     modelDefaultsEntry,
@@ -47,6 +50,9 @@ export function m3CoveredEntries(platform: string): CoveredEntry[] {
 export const AWAITING_OWNER_SIGNING: ReadonlySet<string> = new Set<string>();
 
 /** The entries compose registers today: every M3 entry whose writers sign. */
-export function liveCoveredEntries(platform: string): CoveredEntry[] {
-  return m3CoveredEntries(platform).filter((e) => !AWAITING_OWNER_SIGNING.has(e.table));
+export function liveCoveredEntries(
+  platform: string,
+  defaultDir?: (id: string) => string,
+): CoveredEntry[] {
+  return m3CoveredEntries(platform, defaultDir).filter((e) => !AWAITING_OWNER_SIGNING.has(e.table));
 }

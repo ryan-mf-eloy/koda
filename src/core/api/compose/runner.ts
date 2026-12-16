@@ -21,7 +21,6 @@ import { titlesOf } from './runner-title';
 import { createMedia, type Media } from '../../media';
 import type { ToolScope } from '../../tools';
 import { argsSealerOf, cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
-import { machineDenylist } from './guardrails';
 import { shellLineClasses } from './runner-classes';
 import { egressCollector } from './runner-egress';
 import { webTools } from './runner-web';
@@ -112,6 +111,7 @@ export function buildRunner(
   };
   const assembler = deps.context.assembler(
     assemblerPortsOf(k, {
+      outputDir: m3.guardrails.outputDir,
       secrets: deps.secrets,
       storage: deps.storage,
       providers: deps.providers,
@@ -356,7 +356,6 @@ export function buildRunner(
     killSwitch: m3.safety.killSwitch,
     scopes: toolScopesOf(k, {
       m3,
-      denylist: machineDenylist(k),
       checkpoints: { store: engineRuns.checkpoints, storage: deps.storage },
     }),
     // Test builds read `KODA_FAULTS` (crash injection for recovery tests, package V).

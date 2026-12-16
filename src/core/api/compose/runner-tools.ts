@@ -80,12 +80,10 @@ export function toolScopesOf(
   k: Kernel,
   deps: {
     m3: M3Area;
-    denylist: () => string[];
     /** S's preimage checkpoints and L02's blobs (absent: no checkpoints are recorded). */
     checkpoints?: { store: EngineRuns['checkpoints']; storage: Pick<Storage, 'blobs'> };
   },
 ): ToolScopes {
-  const outputDir = k.db.conn.prepare('select output_dir from agents where id = ?').pluck();
   // Step 17 (L09 §5.10): the call's own approved `persistent_instructions` approval, one call only.
   const approvedInstructions = k.db.conn
     .prepare(
@@ -96,21 +94,23 @@ export function toolScopesOf(
     .pluck();
   let n = 0;
   return {
-    forRun(runId, _sessionId, agentId) {
-      const root = (outputDir.get(agentId) as string | undefined) ?? join(k.config.dataDir, 'work');
+    forRun(runId, sessionId, agentId) {
+      const scope = deps.m3.guardrails.scope(runId, sessionId, agentId);
+      if (!scope) throw new KodaError('db.conflict');
+      const root = scope.cwd;
       const runsRoot = join(k.config.dataDir, 'tmp', 'runs');
       const tempDir = join(runsRoot, runId);
       mkdirSync(root, { recursive: true, mode: 0o700 });
       mkdirSync(tempDir, { recursive: true, mode: 0o700 });
-      const readRoots = [root, tempDir];
-      const writeRoots = [root, tempDir];
+      const readRoots = [...scope.read];
+      const writeRoots = [...scope.write];
       // P2 (L09 §5.10): sandboxed commands are confined to the same roots as the guard; the
       // overlay caches live under the run temp root, one per working root (no worktrees at M3).
       const spawner = deps.m3.procs.spawnerFor({
         runId,
         agentId,
-        readRoots: [root],
-        writeRoots: [root],
+        readRoots: readRoots.filter((dir) => dir !== tempDir),
+        writeRoots: writeRoots.filter((dir) => dir !== tempDir),
         runTempDir: tempDir,
         cacheDir: join(
           runsRoot,
@@ -121,7 +121,10 @@ export function toolScopesOf(
           stepId !== null && approvedInstructions.get(stepId) !== undefined,
       });
       const workspace = createLocalWorkspace({
-        guard: scopeGuard({ readRoots, writeRoots, denylist: deps.denylist() }, process.platform),
+        guard: scopeGuard(
+          { readRoots, writeRoots, denylist: [...scope.denylist] },
+          process.platform,
+        ),
         clock: k.clock,
         token: () => `${randomBytes(4).toString('hex')}${(n += 1).toString(16)}`,
         trashDir: join(k.config.dataDir, 'trash'),
@@ -137,7 +140,10 @@ export function toolScopesOf(
         workspace,
         async resolvePath(path) {
           const real = await workspace.realpath(isAbsolute(path) ? path : join(root, path));
-          return { real, inRoots: isWithin(real, root) || isWithin(real, tempDir) };
+          return {
+            real,
+            inRoots: readRoots.some((dir) => isWithin(real, dir, scope.caseInsensitive)),
+          };
         },
       });
     },

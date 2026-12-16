@@ -974,6 +974,11 @@ challenge, expiresAt }` (L24 §5.9; refreshed on expiry or use through the `appr
 
 ### 5.9 Directory scope, denylist and path checks
 
+The policy, file tools and sandbox use one realpathed scope built from the same verified run
+and agent facts. A revoked or unverified folder never becomes the working root. The L10 §2
+recovery directory is isolated per agent and extra read-only folders never enter the write
+set. The context assembler describes this same effective working directory.
+
 L09 owns the path-check algorithm and the denylist; L03 §5.7 and every file-touching module (L08,
 L13, L14) link here. All failures use the `guardrail.*` namespace.
 

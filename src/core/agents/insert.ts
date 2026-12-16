@@ -91,7 +91,8 @@ export function insertAgent(
     perm_publish: bit(agent.permissions.publish),
     perm_audience: agent.permissions.audience,
     browser_profile: 'own',
-    output_dir: agent.outputDir,
+    output_dir:
+      ctx.covered && !ctx.covered.unlocked() ? ctx.covered.defaultDir(id) : agent.outputDir,
     origin: agent.origin,
     origin_ref: agent.originRef,
     sort_key: ctx.store.nextSortKey(),
@@ -105,6 +106,7 @@ export function insertAgent(
     if (isUniqueViolation(error)) throw new KodaError('agent.name_taken');
     throw error;
   }
+  ctx.covered?.inserted(tx, id);
   firstInstructions(ctx, id, agent.instructions, agent.author);
   claimLeadIfNone(ctx, tx, id, principal);
   emit(ctx, tx, 'agent.created', principal, { agentId: id });

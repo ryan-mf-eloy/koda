@@ -82,12 +82,13 @@ export interface Agents {
 
 /** Builds the agents module (L10, M1 part). */
 export function createAgents(deps: AgentsDeps): Agents {
-  const store = createAgentStore(deps.db);
+  const store = createAgentStore(deps.db, deps.covered);
   const ctx: AgentsContext = {
     ...deps,
     store,
     views: {
       store,
+      covered: deps.covered,
       catalog: deps.catalog,
       skills: deps.skills,
       grants: deps.grants,

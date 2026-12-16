@@ -11,6 +11,7 @@ import {
 } from '@koda/contracts/entities/agent';
 import { KodaError, toIso } from '../kernel';
 import type {
+  AgentCoveredWrites,
   AgentLiveFactsPort,
   IntegrationGrants,
   ModelCatalog,
@@ -23,6 +24,7 @@ import type { AgentRow, AgentStore } from './store';
 
 export interface ViewDeps {
   store: AgentStore;
+  covered?: AgentCoveredWrites | undefined;
   catalog: ModelCatalog;
   skills: SkillsPort;
   grants: IntegrationGrants;
@@ -104,9 +106,11 @@ export function summaryOf(row: AgentRow, deps: ViewDeps): AgentSummary {
     permissions: permissionsOf(row),
     storage: {
       limitBytes: row.storage_limit_bytes,
-      outputDir: row.output_dir,
-      restrictToOutputDir: row.restrict_to_output_dir === 1,
-      extraDirs: deps.store.extraDirs(row.id),
+      ...(deps.covered?.storage(row.id) ?? {
+        outputDir: row.output_dir,
+        restrictToOutputDir: row.restrict_to_output_dir === 1,
+        extraDirs: deps.store.extraDirs(row.id),
+      }),
       // L02 `agent_storage_usage` is M4: unknown until then (AGENTS.md rule 12).
       usedBytes: null,
       status: null,

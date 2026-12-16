@@ -22,6 +22,7 @@ import type { CoreNetwork, CorePorts, EventLoopMonitor, OsUser } from '../api';
  * then the full name is unknown.
  */
 const osUser: OsUser = {
+  homeDir: homedir(),
   info: () =>
     Promise.resolve({ username: userInfo().username, fullName: null, homeDir: homedir() }),
 };

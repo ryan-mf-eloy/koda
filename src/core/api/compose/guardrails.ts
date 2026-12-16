@@ -6,6 +6,7 @@ import {
   createGuardrailsPolicy,
   expandDenyEntries,
   realpathAll,
+  scopeOf,
   type CoveredRows,
   type DenyEnv,
   type DenyPlatform,
@@ -17,6 +18,7 @@ import {
 } from '../../guardrails';
 import type { Secrets } from '../../secrets';
 import type { GuardrailsPolicyFacade } from '../routes/guardrails';
+import { agentStorage } from './agent-scope';
 import type { CoveredSigning } from './covered';
 import type { Kernel } from './types';
 
@@ -88,26 +90,6 @@ interface FactsRow {
   host_id: string | null;
 }
 
-/** `agents.extra_dirs` as M reads it (`[{ path, access }]`); anything malformed grants nothing. */
-function coveredDirs(
-  covered: Record<string, string | number | null> | null,
-): { path: string; access: 'read' | 'write' }[] {
-  const raw = covered?.extra_dirs;
-  if (typeof raw !== 'string') return [];
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.flatMap((d: unknown) => {
-      const { path, access } = (d ?? {}) as { path?: unknown; access?: unknown };
-      return typeof path === 'string' && (access === 'read' || access === 'write')
-        ? [{ path, access }]
-        : [];
-    });
-  } catch {
-    return [];
-  }
-}
-
 const AGENT_COLUMNS = `a.id AS agent_id, a.perm_mode, a.perm_send, a.perm_spend, a.perm_delete, a.perm_publish,
   a.output_dir, a.restrict_to_output_dir`;
 
@@ -138,7 +120,7 @@ export function runFactsOverDb(
     const valid = agentMacValid(row.agent_id);
     const covered = agentCovered?.(row.agent_id);
     const value = (column: keyof FactsRow) =>
-      covered === undefined ? row[column] : (covered?.[column] ?? null);
+      !agentCovered ? row[column] : (covered?.[column] ?? null);
     const flag = (column: keyof FactsRow) => valid && value(column) === 1;
     const agentMode = asMode(value('perm_mode'), 'ask');
     return {
@@ -172,10 +154,13 @@ export function runFactsOverDb(
         delete: flag('perm_delete'),
         publish: flag('perm_publish'),
       },
-      // The file scope is covered too (`restrict_to_output_dir`, `extra_dirs`; adv-m3 tools #13).
-      restrictToOutputDir: value('restrict_to_output_dir') === 1,
-      outputDir: row.output_dir,
-      extraDirs: covered === undefined ? extraDirs(row.agent_id) : coveredDirs(covered),
+      ...(agentCovered
+        ? agentStorage(k, row.agent_id, covered)
+        : {
+            restrictToOutputDir: row.restrict_to_output_dir !== 0,
+            outputDir: row.output_dir,
+            extraDirs: extraDirs(row.agent_id),
+          }),
       // No worktrees at M3 (L20); the run temp dir is the one the run scope creates and the
       // sandbox profile writes (`runner-tools.ts`), so G's roots equal the scope's (guardrails #15).
       worktree: null,
@@ -235,7 +220,7 @@ const platformOf = (): DenyPlatform =>
  */
 export function machineDenylist(k: Kernel): () => string[] {
   return denylistOf({
-    home: homedir(),
+    home: k.ports.osUser.homeDir ?? homedir(),
     platform: platformOf(),
     dataDir: k.config.dataDir,
     extra: () => stringList(k.settings.get('guardrails.denylistExtra')),
@@ -282,8 +267,16 @@ export interface GuardrailsDeps {
 }
 
 export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
-  const home = homedir();
+  const home = k.ports.osUser.homeDir ?? homedir();
   const platform = platformOf();
+  const machine = {
+    home,
+    caseInsensitive: platform !== 'linux',
+    denylist: deps.denylist,
+    vaultUnlocked: () => deps.secrets.vault.state() === 'unlocked',
+  };
+  const readAgent = (id: string) => deps.signing.effective('agents', id);
+  const runs = runFactsOverDb(k, (id) => deps.signing.verifyStored('agents', id), readAgent);
   const policy: GuardrailsPolicy = createGuardrailsPolicy({
     db: k.db,
     feed: k.feed,
@@ -291,18 +284,9 @@ export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
     clock: k.clock,
     ids: k.ids,
     covered: coveredRowsOf(deps.secrets.vault, deps.signing),
-    machine: {
-      home,
-      caseInsensitive: platform !== 'linux',
-      denylist: deps.denylist,
-      vaultUnlocked: () => deps.secrets.vault.state() === 'unlocked',
-    },
+    machine,
     env: deps.env,
-    runs: runFactsOverDb(
-      k,
-      (agentId) => deps.signing.verifyStored('agents', agentId),
-      (agentId) => deps.signing.effective('agents', agentId),
-    ),
+    runs,
     tools: deps.tools,
     shellTarget: platform === 'win32' ? 'win32' : 'posix',
     auditRetentionDays: () => {
@@ -312,7 +296,16 @@ export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
   });
   // The daily audit prune (§5.17) is background work: not in safe mode (L01 §5.3).
   if (!k.config.safeMode) policy.start();
-  return { policy, facade: guardrailsFacade(policy) };
+  return {
+    policy,
+    facade: guardrailsFacade(policy),
+    outputDir: (id: string) => agentStorage(k, id, readAgent(id)).outputDir,
+    scope(runId: string, sessionId: string, agentId: string) {
+      const facts = runs.forRun(runId);
+      if (!facts || facts.agentId !== agentId || facts.sessionId !== sessionId) return null;
+      return scopeOf(facts, machine);
+    },
+  };
 }
 
 export function guardrailsFacade(p: GuardrailsPolicy): GuardrailsPolicyFacade {

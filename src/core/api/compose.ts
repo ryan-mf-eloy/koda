@@ -285,7 +285,7 @@ function compose(
       activeRuns: (agentId) => engineRunsLate.get().runControl.activeRuns(agentId),
       cancelRuns: (agentId) => engineRunsLate.get().runControl.cancelRuns(agentId),
     },
-    covered: agentCovered(signing),
+    covered: agentCovered(k, signing),
     // L10 §5.6 (adv-m3 renderer #1): the views show `agents.live`'s own facts, never invented ones.
     live: {
       forAgent: (agent) => {

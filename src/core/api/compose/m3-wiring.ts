@@ -9,6 +9,7 @@ import type { CoveredValue } from '@koda/contracts/security/covered-rows';
 import { narrowerOf } from '../../secrets';
 import type { SettingsCoveredWrites } from '../../settings';
 import type { MessageLookup, SessionEventSink } from '../../tools';
+import { agentVerification } from './agent-scope';
 import { entryOf, type CoveredSigning } from './covered';
 import type { ModelPolicyFacade } from '../routes/model-policy';
 import type { ProvidersFacade } from '../routes/providers';
@@ -21,13 +22,14 @@ import type { Kernel } from './types';
  */
 
 /** L10 `agents` writers sign `perm_mac` through M (L03 §5.14). */
-export function agentCovered(signing: CoveredSigning): AgentCoveredWrites {
+export function agentCovered(k: Kernel, signing: CoveredSigning): AgentCoveredWrites {
   return {
     columns: entryOf(signing.registry, 'agents').columns,
     unlocked: () => signing.unlocked(),
     locked: () => signing.locked(),
     prepare: (ids) =>
       signing.prepare(ids.map((key) => ({ table: 'agents', key, op: 'update' as const }))),
+    ...agentVerification(k, signing),
     sign: (tx, id, ticket) => {
       signing.signStored(tx, 'agents', id, ticket);
     },

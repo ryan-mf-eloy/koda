@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
@@ -150,6 +151,26 @@ describe('agents, conversations, settings and search (L10, L06, L26, L25)', () =
     await client.agents.create({ form: form('Quixote', await model()) });
     const result = await client.search.query({ q: 'Quixote' });
     expect(JSON.stringify(result)).toContain('Quixote');
+  });
+
+  it('L10 AC 26: the folder issued before vault setup is the one created and preserved on first unlock', async () => {
+    const { t, client, model } = open();
+    const agent = (await client.agents.create({ form: form('Rune', await model()) })).value;
+    expect(existsSync(agent.storage.outputDir)).toBe(true);
+    await client.vault.setup({ method: 'passphrase', passphrase: 'new account test phrase' });
+    await expect
+      .poll(() =>
+        t.core.db.conn.prepare('select perm_mac from agents where id = ?').pluck().get(agent.id),
+      )
+      .toMatch(/^vk_/);
+    const reloaded = await client.agents.get({ id: agent.id });
+    expect(reloaded.storage.outputDir).toEqual(agent.storage.outputDir);
+    expect(
+      t.core.db.conn
+        .prepare("select count(*) from events where name='row_mac.invalid'")
+        .pluck()
+        .get(),
+    ).toBe(0);
   });
 
   it('a workspace folder inside an agent output folder is refused (L26 §5.8)', async () => {
