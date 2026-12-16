@@ -140,3 +140,4 @@ export interface EngineEvents {
 
 /** Ports of sessions and runs (package S, L06 §2–§6). */
 export type * from './runs/ports';
+export type * from './history-ports';

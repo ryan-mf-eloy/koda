@@ -349,6 +349,7 @@ separately in the M3 exit gate.
 | R264 | Local file processing         | Pin model, vector and parser packages in the Core. Keep model files and OCR language data separate from code, each behind explicit consent. Keep downloaded binaries out of the extension search path. Record package sizes independently of throughput.                  | L11 §5.9, L13 §5.2, L14 §5.8, ADRs 0005 and 0029 |
 | R265 | Desktop file and frame bridge | Bind drop grants to the client. Carry audio peaks in upload metadata. Stream artifact snapshots by offset without sending Core paths to the renderer. Build both frame policies and the early bootstrap from one dependency-free module.                                  | L01 §3.6, L03 §5.10, L14 §5.9                    |
 | R266 | Context event delivery        | Validate before transaction commit. Store agent-authored skill changes and route other authors through the bus only after commit. Use bounded identifiers, counters and error codes in context, knowledge and file events.                                                | L18 §2.6, L12 §3.5                               |
+| R267 | Transactional context ports   | Stage file work and space reservations outside SQLite. Bind references, counters and durable events to the same owner transaction. Invoke separately typed service ports with parsed inputs and the authenticated caller.                                                 | L00 §3, ADR 0030                                 |
 
 ## How to apply
 

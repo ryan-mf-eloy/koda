@@ -1,0 +1,30 @@
+import type { AgentStorage } from '@koda/contracts/entities/agent-import';
+import type { ContextService } from '@koda/contracts/rpc/context-service';
+import type { WriteTx } from '../db';
+
+export type UsageDelta = Partial<AgentStorage['breakdown']>;
+export interface SpaceReservation {
+  /** Release after the owner commits the actual delta, or on any aborted write. */
+  release(): void;
+}
+
+export interface AgentQuota {
+  assertQuota(agentId: string, bytes: number): void;
+  reserve(agentId: string, bytes: number): SpaceReservation;
+  reserveWorkspace(bytes: number, operation: 'upload' | 'artifact'): SpaceReservation;
+  applyDelta(tx: WriteTx, agentId: string, delta: UsageDelta): void;
+}
+
+export interface AgentAccounting extends AgentQuota {
+  storage: ContextService<'agents'>['storage'];
+  recount(agentId?: string): { jobId: string };
+  clearCache(agentId?: string): { freedBytes: number };
+  rebuild(): Promise<void>;
+  onLimitChanged(tx: WriteTx, agentId: string): void;
+}
+
+export interface ArchiveLimits {
+  maxFiles: number;
+  maxFileBytes: number;
+  maxTotalBytes: number;
+}
