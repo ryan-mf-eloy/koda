@@ -22,6 +22,7 @@ export function harness(
   run: { agentId: Id<'agt'>; runId: Id<'run'> },
   end: (() => Promise<void>)[],
   offline?: Pick<EmbeddingDeps, 'cacheDir' | 'local' | 'estimateTokens'>,
+  chargedOutput?: { path: string; cleanup(): void },
 ) {
   const shared = {
     ...t,
@@ -30,6 +31,12 @@ export function harness(
     domainBus: createDomainBus(),
     random: seededRandom(8),
   };
+  const outputDir = chargedOutput?.path ?? t.dir;
+  if (chargedOutput) end.push(async () => chargedOutput.cleanup());
+  let vectorBytes: (agentId: string) => { memory: number; knowledge: number } = () => ({
+    memory: 0,
+    knowledge: 0,
+  });
   const app = createStorage({
     ...shared,
     dataDir: t.dir,
@@ -49,17 +56,19 @@ export function harness(
       backupKeep: () => 1,
       workspaceLimitBytes: () => 2 ** 30,
     },
-    agentFolders: () => ({ outputDir: t.dir, extraDirs: [], restrictToOutputDir: true }),
+    agentFolders: () => ({ outputDir, extraDirs: [], restrictToOutputDir: true }),
     pathsHeldOpen: () => [],
-    vectorBytes: () => ({ memory: 0, knowledge: 0 }),
+    vectorBytes: (agentId) => vectorBytes(agentId),
   });
-  const quota = {
-    applyDelta: vi.fn(),
-    ensureMeasured: vi.fn(async () => {}),
-    assertQuota: vi.fn(),
-    reserve: () => ({ release: vi.fn() }),
-    reserveWorkspace: () => ({ release: vi.fn() }),
-  };
+  const quota = chargedOutput
+    ? app.accounting
+    : {
+        applyDelta: vi.fn(),
+        ensureMeasured: vi.fn(async () => {}),
+        assertQuota: vi.fn(),
+        reserve: () => ({ release: vi.fn() }),
+        reserveWorkspace: () => ({ release: vi.fn() }),
+      };
   const embed = vi.fn<EmbeddingProvider['embed']>(async ({ texts }) =>
     texts.map(() => new Float32Array(128).fill(1)),
   );
@@ -83,6 +92,7 @@ export function harness(
     },
     download,
   });
+  if (chargedOutput) vectorBytes = embeddings.vectorBytes;
   const media = createMediaWorker(t),
     worker = createIngestWorker(t.clock);
   end.push(async () => {

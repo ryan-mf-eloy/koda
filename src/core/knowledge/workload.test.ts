@@ -5,6 +5,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { KnowledgeIdSchema } from '@koda/contracts/entities/knowledge';
 import { migratedTestDb, seedToolRun } from '../db/testing';
+import { tempDir } from '../kernel/testing';
 import { findSpace, table } from '../memory';
 import { createKnowledge } from './index';
 import { harness, caller } from './test-harness';
@@ -18,7 +19,8 @@ import {
   seedVectors,
 } from './workload-inference';
 
-const offline = process.env['KODA_KNOWLEDGE_BENCH'] === 'local';
+const accounting = process.env['KODA_KNOWLEDGE_BENCH'] === 'accounted';
+const offline = accounting || process.env['KODA_KNOWLEDGE_BENCH'] === 'local';
 const full = offline || process.env['KODA_KNOWLEDGE_BENCH'] === '1';
 function report(values: object) {
   if (full) process.stdout.write('Knowledge ' + JSON.stringify({ ...machine(), ...values }) + '\n');
@@ -40,19 +42,29 @@ function test(local = offline) {
     run = seedToolRun(t),
     end: (() => Promise<void>)[] = [];
   const inference = cacheDir ? measuredInference(t.file, cacheDir) : undefined;
-  const h = harness(t, run, end, inference);
+  const h = harness(t, run, end, inference, accounting && local ? tempDir() : undefined);
   const writes: number[] = [];
   let observe: ReturnType<typeof observeWrites> | undefined;
   const write = t.db.write.bind(t.db);
   if (full)
     t.db.write = (fn) => {
       const started = performance.now();
+      let prepared = started,
+        committed = started;
       try {
-        return write(fn);
+        if (!accounting || !observe) return write(fn);
+        return write((tx) => {
+          tx.afterCommit(() => {
+            committed = performance.now();
+          });
+          const value = fn(tx);
+          prepared = performance.now();
+          return value;
+        });
       } finally {
         const elapsed = performance.now() - started;
         writes.push(elapsed);
-        observe?.record(elapsed);
+        observe?.record(elapsed, prepared - started, committed - prepared);
       }
     };
   const k = createKnowledge(h.d);
@@ -104,6 +116,7 @@ it(
     const metrics = h.inference?.measures;
     report({
       operation: 'ingest',
+      accounting,
       pages: 100,
       elapsedMs,
       pdfBytes: pages.length,
@@ -117,6 +130,13 @@ it(
       writes: summary(h.writes),
     });
     expect(vectors).toBe(chunks.length);
+    if (accounting) {
+      const textBytes = chunks.reduce((sum, text) => sum + Buffer.byteLength(text), 0);
+      const bytes = pages.length + textBytes + chunks.length * 384 * 4;
+      expect(h.app.accounting.summary(h.agentId).usedBytes).toBe(bytes);
+      const usage = await h.app.accounting.storage({ id: h.agentId, recount: true }, caller);
+      expect(usage.breakdown.knowledge).toBe(bytes);
+    }
     if (metrics) {
       expect(space).toMatchObject({ dimensions: 384, kind: 'local' });
       expect(pages.length).toBe(20_000_000);

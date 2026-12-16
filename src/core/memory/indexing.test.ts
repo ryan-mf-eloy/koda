@@ -75,6 +75,9 @@ it('rolls back the whole batch and cache when the second owner has insufficient 
   await expect(h.write(batch)).rejects.toThrow('quota exceeded');
   expect(firstOwnerWrites).toBe(32);
   expect(charged).toBe(32 * 512);
+  expect(h.deps.quota.assertQuota).toHaveBeenNthCalledWith(1, h.agentId, 32 * 512);
+  expect(h.deps.quota.assertQuota).toHaveBeenNthCalledWith(2, second, 32 * 512);
+  expect(h.applyDelta).toHaveBeenCalledTimes(1);
   expect(usage()).toBe(0);
   expect(h.e.vectorBytes(h.agentId).knowledge).toBe(0);
   expect(h.e.vectorBytes(second).knowledge).toBe(0);

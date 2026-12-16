@@ -647,6 +647,25 @@ p95 fell to 43.30 ms and 56.37 ms respectively. The Linux search still exceeded 
 Both platforms exceeded the 8 ms ingestion bound on a vector write. The separate
 5,000-file initial import also had one 9.36 ms maximum on Linux.
 
+For the real storage ledger set `KODA_KNOWLEDGE_BENCH=accounted` in the same command.
+This includes the initial usage scan of a separate temporary output folder, in-transaction
+charges and change notifications. Check that the measured knowledge bytes equal the PDF
+plus indexed UTF-8 text plus 384 float32 values per chunk. The upload claim is still a
+test adapter. The timer covers commit and all synchronous callbacks. The test also records
+time from the end of the writer body to the first after-commit callback.
+
+After switching the worker to the L02 reader settings (R414) and grouping consecutive
+knowledge charges in each writer transaction (R401), the measured values were
+
+| Platform |   PDF | Max write | First search | Warm p95 | Worker rank p95 | Re-sync |
+| -------- | ----: | --------: | -----------: | -------: | --------------: | ------: |
+| Darwin   |  7601 |      8.40 |       109.46 |    31.98 |           27.40 |     169 |
+| Linux    | 10184 |     16.93 |       109.58 |    44.99 |           39.04 |     387 |
+
+Both met the search, ingestion time and re-sync budgets. Each exceeded 8 ms while
+publishing the first eight cached vectors. The commit occupied 6.44 ms on Darwin and
+14.10 ms on Linux. The next 64 vectors took 1.18 and 1.08 ms including commit.
+
 ## 9. UI mapping
 
 | Screen / type                       | Fed by                                               | UI change required                                                                                                                                                                                                                                                            |

@@ -3,6 +3,7 @@ import { writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { migratedTestDb, seedToolRun } from '../db/testing';
 import { KodaError } from '../kernel';
+import { tempDir } from '../kernel/testing';
 import { KnowledgeIdSchema } from '@koda/contracts/entities/knowledge';
 import { knowledgeContract } from '@koda/contracts/rpc/knowledge';
 import { createKnowledge } from './index';
@@ -11,10 +12,10 @@ const end: (() => Promise<void>)[] = [];
 afterEach(async () => {
   for (const f of end.splice(0).reverse()) await f();
 });
-function setup() {
+function setup(accounting = false) {
   const t = migratedTestDb(),
     run = seedToolRun(t),
-    h = harness(t, run, end);
+    h = harness(t, run, end, undefined, accounting ? tempDir() : undefined);
   const k = createKnowledge(h.d);
   end.push(k.close);
   const s = k.service;
@@ -457,4 +458,58 @@ it('L13 AC 31, L10 AC 19: archive links use link admission, start untrusted and 
     h.conn.prepare('select origin,location,force_taint from knowledge_items where id=?').get(id),
   ).toEqual({ origin: 'url', location: 'https://example.test/imported', force_taint: 1 });
   expect(insert).toThrow(expect.objectContaining({ code: 'knowledge.duplicate' }));
+});
+it('L13 debits one knowledge batch at the exact storage limit and releases it on deletion', async () => {
+  const h = setup(true);
+  await h.model();
+  const parts = Array.from({ length: 8 }, (_, i) => '# Topic ' + i + '\npostal ' + i);
+  h.link.mockImplementation(async ({ url }) => ({
+    url,
+    status: 200,
+    mime: 'text/markdown',
+    bytes: Buffer.from(parts.join('\n')),
+  }));
+  const item = await h.linkId();
+  await h.drain();
+  const { agentId, conn, app, t } = h;
+  const chunks = conn
+    .prepare('SELECT id FROM knowledge_chunks ORDER BY id')
+    .pluck()
+    .all() as number[];
+  expect(chunks).toHaveLength(8);
+  const limit = 100 * 1024 * 1024;
+  const vectors = chunks.length * 512;
+  const storage = app.accounting;
+  const usage = () => storage.summary(agentId);
+  const before = usage().usedBytes!;
+  expect(before).toBeGreaterThan(vectors);
+  t.db.write((tx) => {
+    conn.prepare('UPDATE agents SET storage_limit_bytes=? WHERE id=?').run(limit, agentId);
+    h.d.embeddings.remove(tx, 'knowledge', chunks);
+    storage.applyDelta(tx, agentId, { artifacts: limit - before });
+  });
+  expect(usage()).toEqual({ usedBytes: limit - vectors, status: 'near' });
+  const restore = () => t.db.write((tx) => h.d.embeddings.changed(tx, 'knowledge', chunks));
+  const hold = storage.reserve(agentId, 1);
+  try {
+    expect(restore).toThrow(expect.objectContaining({ code: 'storage.quota_exceeded' }));
+    expect(usage()).toEqual({ usedBytes: limit - vectors, status: 'near' });
+    expect(h.d.embeddings.vectorBytes(agentId).knowledge).toBe(0);
+  } finally {
+    hold.release();
+  }
+  const apply = vi.spyOn(storage, 'applyDelta');
+  try {
+    restore();
+    expect(usage()).toEqual({ usedBytes: limit, status: 'full' });
+    expect(h.d.embeddings.vectorBytes(agentId).knowledge).toBe(vectors);
+    expect(apply).toHaveBeenCalledTimes(1);
+    expect(apply).toHaveBeenCalledWith(expect.anything(), agentId, { knowledge: vectors });
+  } finally {
+    apply.mockRestore();
+  }
+  await h.s.remove({ ids: [item] }, caller);
+  await h.drain();
+  expect(h.d.embeddings.vectorBytes(agentId).knowledge).toBe(0);
+  expect(usage().usedBytes).toBe(limit - before);
 });

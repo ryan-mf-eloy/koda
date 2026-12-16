@@ -472,6 +472,12 @@ text and heading to the input snapshot. Keep the original order and reuse prepar
 statements for vector and cache writes. A quota failure rolls back the entire batch.
 A stale row remains eligible for a later pass if it still needs a vector (R400).
 
+For each consecutive group of knowledge vectors with the same owner, check quota against
+the sum of the actual vector bytes before inserting any of them. Apply one usage delta
+for the group in the same transaction. A change of agent or a memory row ends the group.
+Existing reservations still reduce the available space. Cache reuse follows the same
+rule as backfill (R401).
+
 ### 5.10 Memory snapshot for automations installed on a host (R62)
 
 An automation installed on a host (L18 §5.13.2) carries a snapshot of its agent's memory so its

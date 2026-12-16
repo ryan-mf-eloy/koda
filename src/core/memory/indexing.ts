@@ -75,20 +75,42 @@ function vectorWriter(d: EmbeddingDeps, tx: WriteTx, s: Space, corpus: Corpus) {
   );
   const cache = corpus === 'knowledge' ? chunkWriter(tx, s) : undefined;
   return (r: Row, hash: string, vector: Float32Array) => {
-    const bytes = vector.byteLength;
-    if (r.owner !== 'ws' && corpus === 'knowledge') d.quota.assertQuota(r.owner, bytes);
     put.run(r.seq, r.owner, vector);
-    if (r.owner !== 'ws') d.quota.applyDelta(tx, r.owner, { [corpus]: bytes });
     cache?.(hash, vector, d.clock.now());
   };
 }
+interface ReadyVector {
+  row: Row;
+  vector: Float32Array;
+  hash: string;
+  put: ReturnType<typeof vectorWriter>;
+}
+function store(d: EmbeddingDeps, tx: WriteTx, entries: ReadyVector[]) {
+  for (let first = 0; first < entries.length;) {
+    const { owner, corpus } = entries[first]!.row;
+    let end = first + 1;
+    // Preserve interleaved memory charges and changes of ownership. The ledger
+    // sees a single contiguous group of knowledge vectors as one usage change.
+    if (corpus === 'knowledge') {
+      while (entries[end]?.row.owner === owner && entries[end]?.row.corpus === corpus) end++;
+    }
+    const group = entries.slice(first, end);
+    const bytes = group.reduce((total, entry) => total + entry.vector.byteLength, 0);
+    if (owner !== 'ws' && corpus === 'knowledge') d.quota.assertQuota(owner, bytes);
+    for (const { row, hash, vector, put } of group) put(row, hash, vector);
+    if (owner !== 'ws') d.quota.applyDelta(tx, owner, { [corpus]: bytes });
+    first = end;
+  }
+}
 export function reuse(d: EmbeddingDeps, tx: WriteTx, s: Space, seqs: readonly number[]) {
   const put = vectorWriter(d, tx, s, 'knowledge');
-  for (const r of rows(tx.conn, 'knowledge', seqs)) {
-    const hash = key(s, r);
+  const entries: ReadyVector[] = [];
+  for (const row of rows(tx.conn, 'knowledge', seqs)) {
+    const hash = key(s, row);
     const vector = cachedChunk(tx.conn, s, hash);
-    if (vector) put(r, hash, vector);
+    if (vector) entries.push({ row, hash, vector, put });
   }
+  store(d, tx, entries);
 }
 function unique(d: EmbeddingDeps, s: Space, batch: Row[]) {
   const vectors = new Map<string, Float32Array>();
@@ -126,12 +148,14 @@ function saveCurrent(d: EmbeddingDeps, s: Space, batch: Row[], vectors: Map<stri
       memory: currentRows(d, tx, s, batch, 'memory'),
       knowledge: currentRows(d, tx, s, batch, 'knowledge'),
     };
+    const entries: ReadyVector[] = [];
     for (const [i, r] of batch.entries()) {
       const target = targets[r.corpus];
       if (!target || !sameContent(target.current.get(r.seq), r)) continue;
       const hash = keys[i]!;
-      target.put(r, hash, vectors.get(hash)!);
+      entries.push({ row: r, hash, vector: vectors.get(hash)!, put: target.put });
     }
+    store(d, tx, entries);
     notify(d, tx);
   });
 }
