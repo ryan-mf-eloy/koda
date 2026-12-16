@@ -36,6 +36,19 @@ const noText: Translate = () => '';
 
 const ZERO_BREAKDOWN = { artifacts: 0, memory: 0, knowledge: 0, cache: 0 };
 
+function collections(row?: CoreAgent) {
+  return {
+    memory: row?.memory ?? [],
+    knowledge: row?.knowledge ?? [],
+    skills: (row?.skills ?? []).map((item) =>
+      item.agentId ? { ...item, agentId: legacyEntityId(item.agentId) } : item,
+    ),
+    artifacts: (row?.artifacts ?? []).map((item) => ({
+      ...item,
+      agentId: legacyEntityId(item.agentId),
+    })),
+  };
+}
 export function toAgentView(
   row: AgentSummary | CoreAgent,
   extras: AgentExtras,
@@ -69,21 +82,10 @@ export function toAgentView(
     effort: row.effort as Agent['effort'],
     instructions: detailed ? row.instructions : '',
     memoryEnabled: row.memoryEnabled,
-    memory: detailed ? (row.memory ?? []) : [],
-    knowledge: detailed ? (row.knowledge ?? []) : [],
+    ...collections(detailed ? row : undefined),
     tools: row.tools,
-    skills: detailed
-      ? (row.skills ?? []).map((item) =>
-          item.agentId ? { ...item, agentId: legacyEntityId(item.agentId) } : item,
-        )
-      : [],
     disabledSkills: row.disabledSkills,
     routines: extras.routines,
-    artifacts: detailed
-      ? (row.artifacts ?? []).map((item) =>
-          item.agentId ? { ...item, agentId: legacyEntityId(item.agentId) } : item,
-        )
-      : [],
     storage: {
       usedBytes: row.storage.usedBytes ?? 0,
       limitBytes: row.storage.limitBytes,
@@ -212,7 +214,15 @@ export function agentPatch(
   const patch: AgentPatch = {};
   const extras: Partial<AgentExtras> = {};
   const has = (key: string) => changed.includes(key);
-  for (const key of ['name', 'role', 'description', 'mascot', 'memoryEnabled'] as const) {
+  for (const key of [
+    'name',
+    'role',
+    'description',
+    'mascot',
+    'memoryEnabled',
+    'temperature',
+    'maxOutputTokens',
+  ] as const) {
     if (has(key)) Object.assign(patch, { [key]: draft[key] });
   }
   if (has('effort')) patch.effort = draft.effort as AgentPatch['effort'] & string;
@@ -237,8 +247,7 @@ export function agentPatch(
   if (has('fallbackModelId')) {
     patch.fallbackModelId = draft.fallbackModelId && coreModelId(draft.fallbackModelId);
   }
-  if (has('temperature')) patch.temperature = draft.temperature;
-  if (has('maxOutputTokens')) patch.maxOutputTokens = draft.maxOutputTokens;
+
   if (has('autoCompact')) patch.autoCompact = draft.autoCompact ? 'auto' : 'off';
   for (const key of EXTRA_KEYS) if (has(key)) Object.assign(extras, { [key]: draft[key] });
   return { patch, extras };

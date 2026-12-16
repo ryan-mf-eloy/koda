@@ -183,21 +183,7 @@ function SkillEdit({
           </>
         }
       >
-        {(error || skill?.version !== latest?.version) && (
-          <div role="alert" className="mb-4 text-sm text-danger">
-            {t(error || 'library.conflict')}
-            {skill && (
-              <Button
-                size="sm"
-                onClick={() =>
-                  void reload().then(() => useSkillsStore.getState().openSkill(skill.id))
-                }
-              >
-                {t('library.reload')}
-              </Button>
-            )}
-          </div>
-        )}
+        <SkillNotice skill={skill} latest={latest} error={error} reload={reload} />
         {skill && <SkillHistory id={skill.id} dirty={state.dirty} />}
         {builtIn && skill ? (
           <SkillReadView skill={skill} />
@@ -229,6 +215,40 @@ function SkillEdit({
           setDeleting(false);
         }}
       />
+    </>
+  );
+}
+
+function SkillNotice({
+  skill,
+  latest,
+  error,
+  reload,
+}: {
+  skill?: Skill;
+  latest?: Skill;
+  error: string;
+  reload: () => Promise<void>;
+}) {
+  const { t } = useTranslation('agents');
+  return (
+    <>
+      {' '}
+      {(error || skill?.version !== latest?.version) && (
+        <div role="alert" className="mb-4 text-sm text-danger">
+          {t(error || 'library.conflict')}
+          {skill && (
+            <Button
+              size="sm"
+              onClick={() =>
+                void reload().then(() => useSkillsStore.getState().openSkill(skill.id))
+              }
+            >
+              {t('library.reload')}
+            </Button>
+          )}
+        </div>
+      )}
     </>
   );
 }

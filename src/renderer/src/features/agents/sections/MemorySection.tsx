@@ -23,15 +23,8 @@ import { MemoryDialog } from './MemoryDialog';
 import { MemoryRow } from './MemoryRow';
 import { SectionFrame } from './SectionFrame';
 
-export function MemorySection() {
-  const { t } = useTranslation('agents');
-  const draft = useDraft((state) => state.draft);
-  const set = useDraft((state) => state.set);
-  const [filter, setFilter] = useState<MemoryFilter>({ query: '', kind: 'all' });
-  const [local, setEditing] = useState<MemoryEntry | 'new' | null>(null);
-  const agentId = draft.coreId;
-  const [scope, changeScope] = useState<'agent' | 'workspace' | 'pending'>('agent');
-  const [deleting, remove] = useState<MemoryEntry>();
+type Scope = 'agent' | 'workspace' | 'pending';
+function useSelectedEntry(agentId: string, local: MemoryEntry | 'new' | null) {
   const [params, setParams] = useSearchParams();
   const target = params.get('entry');
   const detail = useQuery('memory.get', { id: target ?? '' }, { enabled: !!target });
@@ -42,9 +35,10 @@ export function MemorySection() {
     (selected.agentId === agentId || selected.scope === 'workspace')
       ? selected
       : null);
-  const count = useQuery('memory.counts', { agentId });
-  const counts = count.data;
-  const page = usePage('memory.list', {
+  return { editing, params, setParams, target, detail };
+}
+function useMemoryPage(agentId: string, scope: Scope, filter: MemoryFilter) {
+  return usePage('memory.list', {
     scope: scope === 'workspace' ? 'workspace' : 'agent',
     ...(scope === 'workspace' ? {} : { agentId }),
     status: scope === 'pending' ? 'pending' : 'active',
@@ -52,6 +46,20 @@ export function MemorySection() {
     query: filter.query.trim().slice(0, 512),
     limit: 50,
   });
+}
+export function MemorySection() {
+  const { t } = useTranslation('agents');
+  const draft = useDraft((state) => state.draft);
+  const set = useDraft((state) => state.set);
+  const [filter, setFilter] = useState<MemoryFilter>({ query: '', kind: 'all' });
+  const [local, setEditing] = useState<MemoryEntry | 'new' | null>(null);
+  const agentId = draft.coreId;
+  const [scope, changeScope] = useState<Scope>('agent');
+  const [deleting, remove] = useState<MemoryEntry>();
+  const { editing, params, setParams, target, detail } = useSelectedEntry(agentId, local);
+  const count = useQuery('memory.counts', { agentId });
+  const counts = count.data;
+  const page = useMemoryPage(agentId, scope, filter);
   const entries = page.items;
   const review = (id: string, action: 'accept' | 'reject') =>
     void runCommand('memory.reviewImported', { ids: [id], action }).catch(() => undefined);
