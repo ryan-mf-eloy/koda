@@ -407,6 +407,15 @@ CIMD path requires the configured client. Preserve the manual token option.
 The setup records in [guides](../../research/integrations/guides/) describe unverified
 paths, with links to the observed evidence and the provider's instructions.
 
+**Local login tools (R1421).** Resolve the selected executable on absolute PATH
+entries. Use a supervised, shell-free invocation with the base environment and
+closed stdin. A new login probe targets the public forge. Reconnection looks
+up the selected account's exact host, including a non-default port. Reject
+noncanonical authorities and cross-forge public hosts. Discard stderr and
+accept only one nonempty printable ASCII credential, at most 16 KiB, within
+five seconds. Drop it after use. Cancellation and Core shutdown terminate
+outstanding helpers. Test boots disable discovery of user login tools.
+
 **URLs handed to the OS browser.** A device-flow `verification_uri` (and `verification_uri_complete`),
 an `oauth-pkce`/`byo-oauth`/`authorize-token` authorization URL, and every action link the drawer
 opens from vendor data (SSO URL of §5.6, revoke links) must pass the external-URL allow-list owned

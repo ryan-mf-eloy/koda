@@ -746,6 +746,7 @@ separately in the M3 exit gate.
 | #     | Topic        | Decision                                                                                                | Documents           |
 | ----- | ------------ | ------------------------------------------------------------------------------------------------------- | ------------------- |
 | R1420 | Peer egress  | Keep one sandbox proxy port with a separate host set and lifetime per MCP listener.                     | L09 §5.11, L15 §5.4 |
+| R1421 | Forge login  | Probe and read the exact host with a supervised helper, bounded output and no cached credential.        | L16 §5.1            |
 
 ## How to apply
 
