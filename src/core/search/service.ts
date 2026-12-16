@@ -1,3 +1,5 @@
+import type { Principal } from '@koda/contracts/principal';
+import type { SearchHitKind } from '@koda/contracts/entities/search';
 import type { Clock, Logger } from '../kernel';
 import { KodaError } from '../kernel';
 import type { ChangeFeed, Db, KernelMeta } from '../db';
@@ -12,6 +14,7 @@ export interface SearchDeps {
   meta: KernelMeta;
   clock: Clock;
   logger: Logger;
+  visible?(principal: Principal, kind: SearchHitKind, entityId: string): boolean;
   /** Subscribes to the kernel bus `feed.appended`; returns the unsubscribe. */
   onFeedAppended(handler: () => void): () => void;
 }
@@ -42,7 +45,15 @@ export function createSearch(deps: SearchDeps): SearchService {
       indexer.sync();
       unsubscribe = deps.onFeedAppended(() => indexer.sync());
     },
-    query: (input) => runQuery(deps.db, deps.clock.now(), input),
+    query: (input, principal) =>
+      runQuery(
+        deps.db,
+        deps.clock.now(),
+        input,
+        (kind, id) =>
+          deps.visible?.(principal, kind, id) ??
+          (principal === 'local-desktop' || principal === 'system'),
+      ),
     messageMatches: (conversationId, q, limit) => messageMatches(deps.db, conversationId, q, limit),
     rebuild() {
       indexer.rebuild();

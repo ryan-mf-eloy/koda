@@ -30,6 +30,18 @@ function fold(text: string): Folded {
   return { text: out, origin };
 }
 
+function excerpt(body: string, folded: Folded, first: { at: number; length: number } | undefined) {
+  const anchor = first ? (folded.origin[first.at] ?? 0) : 0;
+  const length = first?.length ?? 0;
+  const side = Math.max(0, Math.floor((SNIPPET_CHARS - length) / 2));
+  let end = Math.min(body.length, Math.max(0, anchor - side) + SNIPPET_CHARS);
+  let start = Math.max(0, end - SNIPPET_CHARS);
+  // UTF-16 offsets must leave both halves of any code point together.
+  if (/[\uDC00-\uDFFF]/.test(body.charAt(start))) start++;
+  if (/[\uD800-\uDBFF]/.test(body.charAt(end - 1))) end--;
+  return { start, end, snippet: body.slice(start, end) };
+}
+
 const isWordChar = (char: string | undefined) => char !== undefined && /[\p{L}\p{N}]/u.test(char);
 
 /** Starts of `token` in `folded` that begin a word (FTS prefix semantics). */
@@ -50,21 +62,13 @@ export function snippetOf(
   const matches = tokens
     .flatMap((token) => wordStarts(folded.text, token).map((at) => ({ at, length: token.length })))
     .sort((a, b) => a.at - b.at);
-  const first = matches[0];
-  const anchor = first ? (folded.origin[first.at] ?? 0) : 0;
-  const side = Math.floor((SNIPPET_CHARS - (first?.length ?? 0)) / 2);
-  let start = Math.max(0, anchor - side);
-  const end = Math.min(body.length, start + SNIPPET_CHARS);
-  start = Math.max(0, end - SNIPPET_CHARS);
-  const snippet = body.slice(start, end);
+  const { start, end, snippet } = excerpt(body, folded, matches[0]);
   const ranges: [number, number][] = [];
   for (const match of matches) {
     if (ranges.length >= MAX_RANGES) break;
     const from = folded.origin[match.at];
-    const lastChar = folded.origin[match.at + match.length - 1];
-    if (from === undefined || lastChar === undefined) continue;
-    const to = lastChar + ((body.codePointAt(lastChar) ?? 0) > 0xffff ? 2 : 1);
-    if (from < start || to > end) continue;
+    const to = folded.origin[match.at + match.length] ?? body.length;
+    if (from === undefined || from < start || to > end) continue;
     const range: [number, number] = [from - start, to - start];
     const previous = ranges.at(-1);
     if (previous && range[0] < previous[1]) continue;

@@ -373,6 +373,7 @@
     "unsupported_type": "This file type cannot be indexed."
   },
   "host": {
+    "offline": "This host is offline. Reconnect to access the file.",
     "home_unreachable": "Unable to reach the home computer. Try again after reconnecting."
   },
   "memory": {

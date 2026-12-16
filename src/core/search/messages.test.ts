@@ -210,3 +210,16 @@ describe('snippetOf', () => {
     expect(snippetOf('short text', 'missing')).toEqual({ snippet: 'short text', ranges: [] });
   });
 });
+
+it('L25 AC 3: keeps message snippet offsets separate from title offsets without splitting UTF-16', () => {
+  putConversation(cnv(1), 'Review');
+  putMessage(msg(1), cnv(1), '🚀'.repeat(75) + ' Cafe\u0301 ' + '🚀'.repeat(75));
+  const hit = q('cafe').groups[0]?.items[0];
+  expect(hit?.ranges).toEqual([]);
+  expect(hit?.snippet).toBeDefined();
+  expect(hit?.snippet).not.toMatch(/[\uD800-\uDFFF]/u);
+  expect(hit?.snippetRanges?.map(([from, to]) => hit.snippet?.slice(from, to))).toEqual([
+    'Cafe\u0301',
+  ]);
+  expect(hit?.subtitle).toEqual({ raw: hit?.snippet });
+});

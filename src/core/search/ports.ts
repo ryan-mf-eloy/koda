@@ -6,12 +6,12 @@ import type { CommandResult } from '../db';
 
 /**
  * Ports of the search module (L25 §2.1, §3, §5.1). M1 indexes agents and conversations, M3 adds
- * messages (L06 §5.19); the other kinds of `search_docs` register their sources at their
+ * messages (L06 §5.19), M4 adds artifacts. Other kinds of `search_docs` register their sources at their
  * milestones.
  */
 
 /** `search_docs.kind` values indexed so far (L25 §2.1). */
-export type SearchDocKind = 'agent' | 'conversation' | 'message';
+export type SearchDocKind = 'agent' | 'conversation' | 'message' | 'artifact';
 
 /** What an owner returns for one entity (L25 §2.1); times are UTC ms. */
 export interface SearchDocument {
@@ -36,7 +36,7 @@ export interface SearchSource {
   /**
    * The change-feed collection of the kind (`agents`, `conversations`; L01 §5.8), whose rows name
    * this kind's entities. `null` for a kind with no collection of its own (messages: the feed names
-   * their conversation), reached only through `dependents`.
+   * their conversation, artifacts: the feed names their agent).
    */
   topic: string | null;
   document(entityId: string): SearchDocument | null;

@@ -86,7 +86,9 @@ was over the 50 MB versioning cap, §5.6, so no copy exists), `size_bytes`, `con
 (`agent`\|`external`\|`user`), `run_id` NULL, `created_at`. PK (`artifact_id`, `version`).
 
 **Preview cache** — files under the data dir's `cache/agents/<agentId>/previews/<art>-<version>.json`
-(counted as agent cache, L10 §5.7); no table.
+(counted as agent cache, L10 §5.7). Thumbnails use the suffix `-thumbnail.json`. Cache reads
+verify the version digest, title, purpose and content shape. Only a matching private display
+URL can be reused for an image.
 
 ## 3. Contract
 
@@ -412,7 +414,7 @@ that still needs fetching.
 desktop from the mirrored session event that announces it (an `artifact` block), with origin the
 mirror session and `author = 'agent'`; its version blob is fetched lazily with `hostlink.blobs.read`
 the first time its content is read, and the row shows "on host" until then. While the host is
-offline the content query fails with `host.offline` (L24b). The artifact id in the event is accepted
+offline the content query fails with `host.offline` (L24b, reconnect before retrying, R302). The artifact id in the event is accepted
 only when it is new or already belongs to that mirror session (same `host_id`); a host that names a
 local artifact, or another host's, has the whole page rejected and the mirror detached by L24b
 §5.16's id rule (edge3#5), and no artifact row changes.
@@ -440,6 +442,15 @@ one skipped file explicitly (rules 1 and 2 still apply). Files in extra folders 
 **Cap.** At most 5 000 `present` artifacts per agent. Registering one more stops tracking the
 least recently updated artifact: its row and version blob refs are deleted, the file stays on disk
 as untracked bytes, and `artifact.deleted { reason: 'untracked' }` is emitted. `artifacts.track` follows the same rule.
+An unchanged file removed by the cap stays untracked across rescans and restarts. Save a SHA-256
+of the canonical path and a SHA-256 of the file key, size and modification time with the eviction
+in the same transaction. A successful scan clears obsolete markers when the file changes or
+leaves the tree. Explicit tracking and native writes bypass and remove the marker. The marker
+never grants access to the path.
+
+For native writes the writer reserves and accounts for the live bytes, then releases the
+reservation before registration. Registration of a new file first refreshes the measurement
+from disk. Registration only adds the retained versions to the measured live file.
 
 Registration (`create_artifact`, write tools, CLI-runtime scan after each run, watcher, rescan):
 
@@ -467,6 +478,15 @@ runId, hostId?)`, L09 §3.2) in the same pass, as Koda's file tools do for nativ
    copy is skipped, with `blob_id` NULL, when `storage.assertQuota` (L02 §5.12) refuses its bytes;
    the version row still records size and hash.
 
+Readers and writers use the same portable basename checks. A normal path must be relative to
+the effective run output and each opened file must be a regular single-link leaf. Recheck its
+identity, the physical path and instruction review before accepting the read. The former folder
+exception also requires a matching registration proof, the original directory identity and the
+registered file identity. The identity check also applies to temporary downloads, deletion and replacing a file
+on restore. On filesystems without a stable file key a move must match the file hash.
+A former folder requires a stable directory identity and any existing file must still
+have its registered file key.
+
 ### 5.7 Reconciliation outside Koda
 
 - **Watcher:** `fs.watch` recursive on each agent's output folder (Node 24 supports recursive
@@ -481,8 +501,13 @@ runId, hostId?)`, L09 §3.2) in the same pass, as Koda's file tools do for nativ
   stay, and their dropped blobs are deleted at once (§5.6 step 5). When the watcher cannot start or fails
   (for example the Linux inotify watch limit, `ENOSPC`), the folder falls back to scans every
   10 min and the Artifacts section says live updates are off.
+  The first observation retains its version number while a window is pending. Closing the
+  window replaces that copy only if the bytes changed. An unchanged final digest closes the
+  window without adding a version. Manual scans also close overdue windows after restart.
 - **Scans:** full scan at boot, every 6 h, on `artifacts.rescan`, and when the Artifacts section opens
   if the last scan is older than 10 min. Scans compare `size + mtime` first and hash only on change.
+  An unavailable mount hides only the current folder's rows. Retry the watch and scan every
+  10 min until the folder returns. Permission failures cannot establish that a file is missing.
 - **Moves:** a disappearance followed within 5 s by an appearance with the same `file_key` (or same
   hash when the filesystem has no stable id) is a move; inside the folder the row keeps its id and
   versions. A move out of the folder becomes `missing`.
@@ -495,22 +520,30 @@ runId, hostId?)`, L09 §3.2) in the same pass, as Koda's file tools do for nativ
 
 ### 5.8 Type, source and preview converters
 
-| `type`     | Extensions (sniffed MIME confirms)                                                                                                                                                       | `source`  | `kind` (coarse) | Converter → `ArtifactContent`                                                                                                                                                                                                                                      |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `sheet`    | xlsx, xlsm, xls → microsoft; csv, tsv, ods → plain; gsheet → google                                                                                                                      | as listed | `sheet`         | xlsx/xlsm via `exceljs`: ≤ 10 sheets, ≤ 1 000 rows × 50 cols each, numbers kept as numbers, `formats` from number formats (`%` → percent; currency symbol or `[$` → currency; `0`/`#,##0` → integer); csv/tsv via `papaparse`; xls and ods: `null` (Download only) |
-| `pdf`      | pdf                                                                                                                                                                                      | plain     | `document`      | `unpdf` text per page → `p` blocks (lines grouped into paragraphs), ≤ 200 pages                                                                                                                                                                                    |
-| `document` | docx → microsoft; odt, rtf → plain; gdoc → google                                                                                                                                        |           | `document`      | docx: `mammoth` → HTML → blocks (`h1`, `h2` for h2–h6, `p`, `list`, `table`), pages split at explicit page breaks or every 3 000 chars; odt via `officeparser` → `p` blocks; rtf: `null`                                                                           |
-| `markdown` | md, markdown, mdx                                                                                                                                                                        | plain     | `document`      | raw text ≤ 1 MB                                                                                                                                                                                                                                                    |
-| `slides`   | pptx → microsoft; odp → plain; gslides → google                                                                                                                                          |           | `slides`        | pptx: unzip + parse slide XML: title placeholder → `title`, body paragraphs → `bullets`, ≤ 200 slides; odp: `null`                                                                                                                                                 |
-| `code`     | ts, tsx, js, jsx, mjs, py, rb, go, rs, java, kt, swift, c, h, cpp, cs, php, sh, sql, json, yaml, yml, toml, xml, css, scss, txt, … (list in `src/contracts/artifacts/code-languages.ts`) | plain     | `code`          | `{ language, code }`, ≤ 512 KB / 10 000 lines (truncated, flag `truncated`)                                                                                                                                                                                        |
-| `page`     | html, htm                                                                                                                                                                                | plain     | `page`          | `{ url: <file name>, title: <title>, blocks }` from `defuddle` text (thumbnail and fallback) + live frame (§5.9)                                                                                                                                                   |
-| `image`    | png, jpg, jpeg, gif, webp, avif, svg, heic                                                                                                                                               | plain     | `image`         | `{ width, height, transparent, hue, src }`: `src` = `display-image` URL; `hue` = dominant hue 0–360 of the rendition (tint while loading); svg rasterised by `sharp` with external references disabled                                                             |
-| `chart`    | `*.chart.json` (Koda chart spec written by `create_artifact` type `chart`)                                                                                                               | plain     | `image`         | validated `{ title?, labels (≤ 200), series (≤ 12, values numbers) }` → `{ labels, series }`                                                                                                                                                                       |
+| `type`     | Extensions (sniffed MIME confirms)                                                                                                                                             | `source`  | `kind` (coarse) | Converter → `ArtifactContent`                                                                                                                                                                                                                                      |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sheet`    | xlsx, xlsm, xls → microsoft; csv, tsv, ods → plain; gsheet → google                                                                                                            | as listed | `sheet`         | xlsx/xlsm via `exceljs`: ≤ 10 sheets, ≤ 1 000 rows × 50 cols each, numbers kept as numbers, `formats` from number formats (`%` → percent; currency symbol or `[$` → currency; `0`/`#,##0` → integer); csv/tsv via `papaparse`; xls and ods: `null` (Download only) |
+| `pdf`      | pdf                                                                                                                                                                            | plain     | `document`      | `unpdf` text per page → `p` blocks (lines grouped into paragraphs), ≤ 200 pages                                                                                                                                                                                    |
+| `document` | docx → microsoft; odt, rtf → plain; gdoc → google                                                                                                                              |           | `document`      | docx: `mammoth` → HTML → blocks (`h1`, `h2` for h2–h6, `p`, `list`, `table`), pages split at explicit page breaks or every 3 000 chars; odt via `officeparser` → `p` blocks; rtf: `null`                                                                           |
+| `markdown` | md, markdown, mdx                                                                                                                                                              | plain     | `document`      | raw text ≤ 1 MB                                                                                                                                                                                                                                                    |
+| `slides`   | pptx → microsoft; odp → plain; gslides → google                                                                                                                                |           | `slides`        | pptx: unzip + parse slide XML: title placeholder → `title`, body paragraphs → `bullets`, ≤ 200 slides; odp: `null`                                                                                                                                                 |
+| `code`     | ts, tsx, js, jsx, mjs, py, rb, go, rs, java, kt, swift, c, h, cpp, cs, php, sh, sql, json, yaml, yml, toml, xml, css, scss, txt, … (list in `src/core/artifacts/languages.ts`) | plain     | `code`          | `{ language, code }`, ≤ 512 KB / 10 000 lines (truncated, flag `truncated`)                                                                                                                                                                                        |
+| `page`     | html, htm                                                                                                                                                                      | plain     | `page`          | `{ url: <file name>, title: <title>, blocks }` from `defuddle` text (thumbnail and fallback) + live frame (§5.9)                                                                                                                                                   |
+| `image`    | png, jpg, jpeg, gif, webp, avif, svg, heic                                                                                                                                     | plain     | `image`         | `{ width, height, transparent, hue, src }`: `src` = `display-image` URL; `hue` = dominant hue 0–360 of the rendition (tint while loading); svg rasterised by `sharp` with external references disabled                                                             |
+| `chart`    | `*.chart.json` (Koda chart spec written by `create_artifact` type `chart`)                                                                                                     | plain     | `image`         | validated `{ title?, labels (≤ 200), series (≤ 12, values numbers) }` → `{ labels, series }`                                                                                                                                                                       |
+
+For Office containers, validate the bounded ZIP and compare its internal document MIME with
+the extension. Before replacing a file, validate the staged bytes. Repeat package checks on
+registration, preview and Open. A generic ZIP header cannot authorize a workbook or document.
+Spreadsheet previews use stored values without running macros or evaluating formulas.
 
 Google shortcut files (`.gdoc`, `.gsheet`, `.gslides`) hold only a URL: their content is `null`
 and "Open" opens that URL in the browser.
-Converters run in the ingest worker with a 10 s timeout and a 50 MB input cap;
-over either, the result is `null` and the viewer shows its "can't preview" state with Download.
+Converters run in the isolated artifact preview worker with a 10 s timeout and a 50 MB input cap.
+The packaged Core and CLI resolve the same worker entry from the main output directory.
+It has a 256 MiB old-generation budget, no inherited environment and no forwarded document logs.
+The Core validates every preview against the content schema. With either limit exceeded,
+the result is `null` and the viewer shows its "can't preview" state with Download.
 Results are cached per `(artifact, version, purpose)`; `thumbnail` returns the trimmed variant (first
 page, first 30 rows × 12 columns, first slide, first 40 lines).
 
@@ -577,11 +610,14 @@ the result is cached as a derivative (`page-inline`, §2).
   shows the code. For Office Open XML the declared main part must exist. Reject contradictory
   declarations and a plain spreadsheet package that contains a VBA project. Preview XLSM files
   as static data. Before opening one in the external application, ask for native confirmation
-  and verify the file identity and digest again. The user can still reveal the file in its
-  folder (R310). The test reads the artifact row and the file's first bytes, not
+  and verify the file identity, package and digest again. The user can still reveal the file in its
+  folder or cancel (R310). The test reads the artifact row and the file's first bytes, not
   `message_attachments.flags`, which artifacts do not have. A **`page`** opens in the browser only
   after L03's link confirmation, with the line "This page runs outside Koda, with network access"
   (key `artifacts.open_page_outside`); inside Koda it stays in the frame of §5.9.
+- A download with no saved version bytes can use the verified current file only. The desktop
+  receives a save dialog. A remote download uses a temporary reference bound to the actor,
+  artifact, version and content hash. It grants no historical restore capability.
 - `rename`: new basename validated (1–255 bytes UTF-8, no path separators, no control chars, no
   trailing dot or space, not a Windows reserved name), renamed in place; `artifact.name_taken` if the
   target exists.
@@ -589,7 +625,16 @@ the result is cached as a derivative (`page-inline`, §2).
   is no OS trash, they are moved to the data dir's `trash/artifacts/<art_id>/` (L02 §5.1), kept 30
   days to match the restore window below, then removed by L02's daily retention job (L02 §5.7);
   "Delete everything" removes the directory (L02 §5.11);
-  rows become `deleted`; storage drops by their size; the response returns `freedBytes` for the
+  an agent deletion (L10 §5.4) may move a file only while the owner is deleting, with an
+  authenticated location and matching root, file identity and digest. Leave unrelated or
+  uncertain files in place and report a warning. The final transaction releases the version
+  references and publishes removals for search. On a headless Core a private receipt binds
+  the discard time, artifact, agent, directory, file identity and content digest. After the
+  agent row is gone, daily retention removes only a verified copy at least 30 days after its
+  recorded discard time. An invalid receipt or a replacement file prevents cleanup of that
+  copy. Warn and preserve it without blocking unrelated expiration or reporting failure after
+  a verified version has already been restored.
+  For an ordinary delete the rows become `deleted`, storage drops by their size and the response returns `freedBytes` for the
   confirmation toast.
 - `restore` (Undo, and any time within 30 days): writes the last version blob back to the original
   path; when that version has no blob (over the 50 MB cap) and the file is in the data dir's

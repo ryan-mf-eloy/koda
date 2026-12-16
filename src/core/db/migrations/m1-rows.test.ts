@@ -82,6 +82,7 @@ const ROWS: Record<string, string> = {
   uploads_pending: `insert into uploads_pending(id,principal,name,declared_size,created_at,expires_at) values ('upl_1','local-desktop','name',0,0,1)`,
   message_attachments: `insert into message_attachments(message_id,ord,blob_id,name,mime,size_bytes) values ('msg_1',0,'blb_1','file','image/png',0)`,
   artifacts: `insert into artifacts(id,agent_id,title,path,type,kind,source,extension,size_bytes,content_hash,mtime_ms,state_changed_at,created_at,updated_at) values ('art_1','agt_1','note','/note','code','code','plain','txt',0,hex(zeroblob(32)),0,0,0,0)`,
+  artifact_untracked: `insert into artifact_untracked(agent_id,path_hash,fingerprint) values('agt_1',hex(zeroblob(32)),hex(zeroblob(32)))`,
   artifact_versions: `insert into artifact_versions(artifact_id,version,size_bytes,content_hash,author,created_at) values ('art_1',1,0,hex(zeroblob(32)),'user',0)`,
   embedding_spaces: `insert into embedding_spaces(id,kind,model,model_revision,dimensions,recall_floor,vector_only_floor,state,created_at) values ('ems_1','local','e5','v1',384,0.35,0.5,'building',0)`,
   memories: `insert into memories(id,scope,kind,title,content,source,content_hash,created_at,updated_at) values ('mem_1','workspace','fact','k','v','user',hex(zeroblob(32)),0,0)`,
