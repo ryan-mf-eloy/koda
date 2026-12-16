@@ -310,3 +310,66 @@ it('L09 AC 74, L13 AC 26: Guardrails marks from an earlier write force send appr
   await k.retrieve(h.query);
   expect(taint.state(sessionId)).toBe('exposed');
 });
+
+it('L13 AC 24: a truncated replacement listing cannot mix new files with the old selection', async () => {
+  const h = setup();
+  h.acc.mode = 'native';
+  h.acc.brand = 'google-drive';
+  const id = await h.connect();
+  h.acc.changes = async () => ({
+    files: Array.from({ length: 2001 }, (_, n) => ({
+      externalId: String(n),
+      name: 'new',
+      mime: 'text/plain',
+    })),
+    cursor: 'bad',
+  });
+  await h.s.updateSelection({ id, selection: [{ externalId: 'other', name: 'Other' }] }, caller);
+  await h.drain();
+  expect(
+    h.t.db.conn.prepare('SELECT external_id FROM knowledge_docs WHERE item_id=?').pluck().all(id),
+  ).toEqual(['first']);
+  expect((await h.s.get({ id }, caller)).warnings).toContainEqual({ key: 'knowledge.sync_failed' });
+});
+
+it('L13 AC 19: selected private forge repositories use isolated authenticated Git reads and detach without anonymous retry', async () => {
+  const h = setup();
+  h.acc.mode = 'native';
+  h.acc.brand = 'github';
+  const accountId = idSchema('acc').parse(h.acc.id);
+  const read = vi.fn<KnowledgeDeps['git']['read']>(async () => ({
+    revision: 'a'.repeat(40),
+    files: (async function* () {
+      yield { name: 'notes.md', bytes: Buffer.from('Postal address book') };
+    })(),
+  }));
+  h.d.git.read = read;
+  const urls = ['https://github.com/owner/first.git', 'https://github.com/owner/second.git'];
+  const { value } = await h.s.connect(
+    {
+      agentId: h.agentId,
+      brand: 'github',
+      accountId,
+      selection: urls.map((externalId) => ({ name: 'Postal', externalId })),
+    },
+    caller,
+  );
+  const id = itemId.parse(value.id);
+  await h.drain();
+  expect(read.mock.calls.map(([input]) => input.source)).toEqual(
+    urls.map((url) => ({ url, accountId })),
+  );
+  expect((await h.s.get({ id }, caller)).docs.items).toHaveLength(2);
+  const { value: direct } = await h.s.addRepo(
+    { agentId: h.agentId, source: { url: urls[0]!, accountId } },
+    caller,
+  );
+  await h.drain();
+  expect(read).toHaveBeenCalledTimes(3);
+  h.change('removed');
+  for (const item of [id, itemId.parse(direct.id)])
+    await expect(h.s.syncNow({ id: item }, caller)).rejects.toMatchObject({
+      code: 'integrations.not_connected',
+    });
+  expect(read).toHaveBeenCalledTimes(3);
+});

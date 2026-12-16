@@ -21,7 +21,7 @@ import {
 import { enqueue } from './states';
 import { needsReading } from './media';
 import { supported } from './convert';
-import { connectors } from './connectors';
+import { connectors, isForge } from './connectors';
 import type { KnowledgeDeps, KnowledgeModule } from './ports';
 
 export function additions(d: KnowledgeDeps) {
@@ -47,13 +47,19 @@ export function additions(d: KnowledgeDeps) {
     const { source, ref } = input;
     const location =
       'grant' in source ? await folder(source.grant, caller) : address(d, source.url, true);
+    const account = 'accountId' in source ? source.accountId : undefined;
+    const brand = account
+      ? d.accounts().find((a) => a.id === account && isForge(a.brand))?.brand
+      : undefined;
+    if (account && !brand) throw new KodaError('integrations.account_expired');
     return {
       kind: 'repo',
       origin: 'git',
       location,
       name: basename(location) || location,
       selection: JSON.stringify({ ref: refOf(ref) }),
-      account: 'accountId' in source ? source.accountId : undefined,
+      account,
+      ...(brand ? { brand } : {}),
     };
   }
   function upload(file: UploadRef, media: ReturnType<typeof reading>): Source {
