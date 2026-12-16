@@ -1,0 +1,179 @@
+import type { Principal } from '@koda/contracts/principal';
+import type { KodaInputs } from '@koda/contracts/rpc';
+import type { Db, WriteTx, ChangeFeed, EventStore } from '../../db';
+import type { InboxService } from '../../inbox';
+import { KodaError, type Clock } from '../../kernel';
+import { canonicalJson, toolDigest } from '../../tools';
+import {
+  entries,
+  namespace,
+  list,
+  readServer,
+  save,
+  type ServerRow,
+  type PolicyClasses,
+  type Observed,
+} from './records';
+import { compare, revise, stale, type ReviewAction } from './plan';
+import { project, updateIndex, type IndexSigning, type IndexEntry } from './projection';
+
+export interface ReviewDeps {
+  db: Db;
+  clock: Clock;
+  signing: IndexSigning;
+  feed: ChangeFeed;
+  events: EventStore;
+  inbox: Pick<InboxService, 'resolve' | 'add'>;
+  policy: PolicyClasses;
+}
+type Edit = KodaInputs['mcp']['reviewTools'];
+type ReviewDelta = ReturnType<typeof compare>;
+const DAY = 86_400_000;
+function peers(deps: ReviewDeps, server: ServerRow) {
+  if (!server.integration_id) return [];
+  return deps.db.conn
+    .prepare<[string, string], { id: string }>(
+      `SELECT s.id FROM mcp_servers s
+ JOIN integration_accounts a ON a.id=s.integration_account_id WHERE a.integration_id=? AND
+ s.id<>? AND s.enabled=1 AND s.consented_hash=s.config_hash ORDER BY a.is_default DESC,a.connected_at,s.id`,
+    )
+    .all(server.integration_id, server.id)
+    .map(({ id }) => readServer(deps.db, id));
+}
+function state(deps: ReviewDeps, id: string) {
+  const server = readServer(deps.db, id);
+  const target = namespace(server, deps.policy);
+  const rows = entries(deps.db, id, target);
+  const alternatives: IndexEntry[] = [];
+  for (const other of peers(deps, server)) {
+    const items = entries(deps.db, other.id, namespace(other, deps.policy));
+    for (const row of items) alternatives.push({ row, timeout: other.call_timeout_ms });
+  }
+  const version = toolDigest(canonicalJson({ server, rows, alternatives }));
+  return { server, target, rows, alternatives, version };
+}
+function notification(
+  deps: ReviewDeps,
+  tx: WriteTx,
+  server: ServerRow,
+  delta: ReviewDelta,
+  more: IndexEntry[],
+  now: number,
+) {
+  const { added, changed, removed } = delta.counts;
+  const group = server.integration_id;
+  const key = 'mcp-review:' + (group ?? server.id);
+  const pending = (row: Observed) => row.state === 'pending' || row.state === 'changed';
+  if (!delta.next.some(pending) && !more.some(({ row }) => pending(row)))
+    deps.inbox.resolve({ needsYouKey: key }, 'closed', tx);
+  if (!(added || changed || removed)) return;
+  const { seq } = deps.events.append(tx, {
+    name: 'mcp.tools_changed',
+    principal: 'system',
+    entityKind: 'mcp',
+    entityId: server.id,
+    payload: { serverId: server.id, added, changed, removed },
+  });
+  if (!delta.pending) return;
+  const daily = group ? key + ':' + Math.floor(now / DAY) : undefined;
+  if (daily && tx.conn.prepare('SELECT 1 FROM inbox_items WHERE coalesce_key=?').get(daily)) return;
+  deps.inbox.add(
+    {
+      kind: 'review',
+      titleKey: 'mcp.review_tools',
+      titleParams: { name: group ?? server.name },
+      href: group
+        ? '/integrations?review=' + encodeURIComponent(group)
+        : '/integrations?mcp=' + encodeURIComponent(server.id),
+      needsYouKey: key,
+      coalesceKey: daily,
+      eventSeq: seq,
+    },
+    tx,
+  );
+}
+function valid(server: ServerRow, action: ReviewAction) {
+  const disabling = action.type === 'server' && !action.enabled;
+  if (!disabling && server.consented_hash !== server.config_hash)
+    throw new KodaError('mcp.consent_required');
+  if (action.type === 'observe' && !action.preview && !server.enabled)
+    throw new KodaError('mcp.not_running');
+}
+export function createReviews(deps: ReviewDeps) {
+  const { db, signing } = deps;
+  function read(id: string) {
+    const server = readServer(db, id);
+    return list(entries(db, id, namespace(server, deps.policy)), server);
+  }
+  async function edit(id: string, by: Principal, action: ReviewAction, guard: () => boolean) {
+    const { server, target, rows, alternatives, version } = state(deps, id);
+    valid(server, action);
+    if (!guard()) stale();
+    const now = deps.clock.now();
+    const delta: ReviewDelta =
+      action.type === 'observe'
+        ? compare(
+            rows,
+            action.tools,
+            target,
+            now,
+            !!server.auto_accept_tool_changes && !action.preview,
+          )
+        : {
+            next: revise(rows, action, target, server),
+            counts: { added: 0, removed: 0, changed: 0 },
+            pending: 0,
+            truncated: false,
+            purged: [],
+          };
+    const enabled = action.type === 'server' ? action.enabled : !!server.enabled;
+    const index = project(server, delta.next, enabled, alternatives);
+    return updateIndex(db, signing, server, index, now, by, (tx) => {
+      if (!guard() || state(deps, id).version !== version) stale();
+      if (action.type === 'server')
+        tx.conn
+          .prepare('UPDATE mcp_servers SET enabled=?,updated_at=? WHERE id=?')
+          .run(Number(enabled), now, id);
+      const prune = tx.conn.prepare(
+        "DELETE FROM mcp_tools WHERE server_id=? AND name=? AND state='removed'",
+      );
+      for (const name of delta.purged) prune.run(id, name);
+      save(tx, id, delta.next);
+      if (server.enabled) notification(deps, tx, server, delta, alternatives, now);
+      deps.feed.append(tx, [
+        { topic: 'mcp', entityId: id, op: 'invalidate' },
+        { topic: 'tools', entityId: null, op: 'invalidate' },
+      ]);
+      return list(delta.next, { ...server, enabled: enabled ? 1 : 0 }, delta.truncated);
+    });
+  }
+  return {
+    list: read,
+    observe: (
+      id: string,
+      configHash: string,
+      tools: readonly unknown[],
+      preview: boolean,
+      current: () => boolean = () => true,
+    ) =>
+      edit(
+        id,
+        'system',
+        { type: 'observe', tools, preview },
+        () => current() && readServer(db, id).config_hash === configHash,
+      ),
+    enable: (
+      id: string,
+      enabled: boolean,
+      hash: string | undefined,
+      by: Principal,
+      current: () => boolean = () => true,
+    ) => edit(id, by, { type: 'server', enabled, hash }, current),
+    async switchTool(id: string, name: string, enabled: boolean, by: Principal) {
+      const view = await edit(id, by, { type: 'tool', name, enabled }, () => true);
+      return view.tools.find((t) => t.name === name) ?? stale();
+    },
+    review: ({ serverId, toolsHash, approve, reject, raise }: Edit, by: Principal) =>
+      edit(serverId, by, { type: 'review', hash: toolsHash, approve, reject, raise }, () => true),
+  };
+}

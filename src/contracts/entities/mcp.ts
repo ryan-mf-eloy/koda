@@ -148,6 +148,7 @@ export const McpToolViewSchema = z.strictObject({
 });
 export const McpToolListSchema = z.strictObject({
   tools: z.array(McpToolViewSchema),
+  warning: MessageRefSchema.optional(),
   toolsHash: Sha256Schema,
 });
 export const McpImportCandidateSchema = z.strictObject({

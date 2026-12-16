@@ -638,6 +638,11 @@ keeps the vendor property intact on the default account only.
 
 ### 5.5 Scopes and grants
 
+Approval and dispatch derive MCP hints, immutable raises and transport
+defaults with the same class function as discovery. A catalogue read-only
+declaration removes only the inferred write. Explicit user or catalogue classes
+still apply (R749).
+
 - `Integration.scopes` = catalogue scopes; `granted` = the scope policy (catalogue
   `defaultEnabled` overridden by `integration_scope_policy`). A disabled scope removes its tools
   (glob match on tool names) for every agent at once.

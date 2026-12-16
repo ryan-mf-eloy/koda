@@ -1,5 +1,6 @@
 import * as z from 'zod';
-import { ToolClassSchema, type ToolClass } from '@koda/contracts/entities/tool';
+import { definitionRisk } from '../../mcp';
+import { ToolClassSchema } from '@koda/contracts/entities/tool';
 import type { IntegrationClassification, PolicyTool, RoutingDeps } from './ports';
 
 const annotations = z.object({
@@ -14,13 +15,10 @@ interface Definition {
   transport: 'stdio' | 'http';
 }
 function fromDefinition(row: Definition, readOnly: boolean) {
-  const extra: ToolClass[] = risks.parse(JSON.parse(row.risk_json));
+  const raised = risks.parse(JSON.parse(row.risk_json));
   const hints = annotations.parse(JSON.parse(row.annotations_json ?? '{}'));
-  if (!readOnly && !hints.readOnlyHint) extra.push('write');
-  if (hints.destructiveHint) extra.push('delete');
-  if (hints.openWorldHint) extra.push('send');
-  extra.push(row.transport === 'http' ? 'network' : 'execute');
-  return extra;
+  const risk = definitionRisk(row.transport, hints, raised, readOnly);
+  return [...risk.declared, ...risk.defaults];
 }
 export function reviewed(
   deps: RoutingDeps,

@@ -25,6 +25,7 @@ import {
   McpConsentSummarySchema,
 } from '../entities/mcp';
 import { SessionIdSchema } from '../entities/session';
+import { ToolClassSchema } from '../entities/tool';
 import { BlobIdSchema } from '../entities/storage';
 import { Sha256Schema } from '../entities/uploads';
 import { SecureFormIdSchema } from '../entities/vault';
@@ -125,7 +126,18 @@ export const mcpContract = {
     .input(commandInput({ draft: McpDraftSchema, confirmedHash: Sha256Schema.optional() }))
     .output(commandResult(testResult)),
   reviewTools: oc
-    .input(commandInput({ serverId, toolsHash, approve: z.array(name), reject: z.array(name) }))
+    .input(
+      commandInput({
+        serverId,
+        toolsHash,
+        approve: z.array(name),
+        reject: z.array(name),
+        raise: z
+          .array(z.strictObject({ name, classes: z.array(ToolClassSchema).min(1).max(9) }))
+          .max(200)
+          .optional(),
+      }),
+    )
     .output(commandResult(McpToolListSchema)),
   setToolEnabled: oc
     .input(commandInput({ serverId, name, enabled }))

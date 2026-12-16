@@ -13,8 +13,9 @@ Covers:
 
 - The MCP server manager: configuration, consent, lifecycle, supervision and logs of **stdio** and
   **Streamable HTTP** servers, using the official v2 TypeScript client
-  (`@modelcontextprotocol/client` + `@modelcontextprotocol/node` for the stdio transport, versions
-  to be verified and pinned at the M5 freeze, with transport and protocol evidence).
+  (`@modelcontextprotocol/client` 2.5.0, ADR 0056, S3). The client accepts a supervised
+  stdio pipe or a Streamable HTTP transport with a guarded request function. Neither
+  path inherits credentials from the Core's process environment.
 - OAuth 2.1 for HTTP servers: Protected Resource Metadata discovery, resource indicators, client
   registration (in the order of §5.8: pre-registered, CIMD, DCR, BYO), loopback redirect in the
   system browser,
@@ -107,7 +108,7 @@ Indexes: `UNIQUE(scope_kind, IFNULL(scope_id,''), name)`, `(integration_account_
 | `rejected_hash`                            | TEXT    | yes      | hash the user rejected (§4.3); null = never rejected                 |
 | `state`                                    | TEXT    | no       | `pending` \| `approved` \| `changed` \| `rejected` \| `removed`      |
 | `user_enabled`                             | INTEGER | no       | default 1; per-tool switch                                           |
-| `risk_json`                                | TEXT    | no       | risk classes derived per §5.7                                        |
+| `risk_json`                                | TEXT    | no       | manual raises, added to classes recomputed per §5.7                  |
 | `ui_resource_uri`                          | TEXT    | yes      | MCP Apps `ui://` resource linked to the tool                         |
 | `ui_json`                                  | TEXT    | yes      | Canonical UI metadata included in the definition hash                |
 | `token_estimate`                           | INTEGER | no       | Deferred definition estimate, refreshed on definition changes        |
@@ -235,7 +236,7 @@ Preflight does not spend a form needed at confirmation or put it in a preview or
 | `mcp.setEnabled`                         | `{ id, enabled, toolsHash? }` (`toolsHash` required when enabling)                                              | `McpServer`; enabling approves exactly the previewed tools                                                                                                                           | enabling: local-only; disabling: remote-allowed         | `mcp.consent_required`, `mcp.hash_stale` (tool list changed since the preview)              |
 | `mcp.start` / `mcp.stop` / `mcp.restart` | `{ id }`                                                                                                        | `McpServer`                                                                                                                                                                          | remote-allowed                                          | `mcp.consent_required`, `mcp.runtime_missing`, `mcp.spawn_failed`, `mcp.initialize_timeout` |
 | `mcp.testDraft`                          | `{ draft, confirmedHash? }`                                                                                     | `{ needsConsent: true, consentSummary, configHash } \| { ok: true, tools: {name, description}[], latencyMs, protocolVersion } \| { ok: false, error: KodaError, logTail: string[] }` | local-only                                              | — (failure is the result)                                                                   |
-| `mcp.reviewTools`                        | `{ serverId, toolsHash, approve: string[], reject: string[] }`                                                  | `{ tools: McpToolView[], toolsHash }`                                                                                                                                                | local-only                                              | `mcp.hash_stale`                                                                            |
+| `mcp.reviewTools`                        | `{ serverId, toolsHash, approve: string[], reject: string[], raise?: { name, classes }[] }`                     | `{ tools: McpToolView[], toolsHash }`                                                                                                                                                | local-only                                              | `mcp.hash_stale`                                                                            |
 | `mcp.setToolEnabled`                     | `{ serverId, name, enabled }`                                                                                   | `McpToolView`                                                                                                                                                                        | remote-allowed when disabling; local-only when enabling |                                                                                             |
 | `mcp.startAuth`                          | `{ serverId }` or `{ accountDraft }` (L16)                                                                      | `{ flowId }`                                                                                                                                                                         | local-only                                              | `mcp.oauth_*` (§6)                                                                          |
 | `mcp.confirmAuthIssuer`                  | `{ flowId }` (answers the `confirming-issuer` step, §4.4)                                                       | `{ ok }`                                                                                                                                                                             | local-only                                              | `mcp.oauth_flow_not_found`                                                                  |
@@ -298,6 +299,10 @@ so enabling is the first start. The enable dialog calls `mcp.previewTools`, show
 list (names, descriptions, derived risk classes) and enables with its `toolsHash`; those tools are
 approved in the same step. `setEnabled(true)` without a current preview fails with
 `mcp.hash_stale`. Integration servers (L16) are previewed by the connect flow the same way.
+Bind the preview to its desktop client and exact live peer for up to ten minutes. A change
+notification, stop, replacement or disconnect invalidates that lease. Do not list again
+when accepting a current preview. Refresh live tools directly from the server. A repeated
+cursor, an oversized response or a credential-bearing definition fails closed (R739).
 
 ### 4.2 Runtime (per server, per execution target, per account for integration servers)
 
@@ -339,6 +344,13 @@ terminate).
 | `rejected` | `def_hash` equals `rejected_hash`                                                                  | `rejected`                                   | no                |
 | `rejected` | `def_hash` differs from the rejected hash                                                          | `pending`                                    | no                |
 | `removed`  | reappears with the hash it was rejected at (`rejected_hash`)                                       | `rejected`                                   | no                |
+
+Resolve an exact rejection before consulting an earlier approval. A changed definition
+cannot become approved by repeating its new hash or by disappearing. An auto-accept
+comparison honors the bundled read-only declaration only for the annotation-derived
+`write` class. Explicit raises remain in force. It starts from an approved predecessor and compares the derived classes
+before any removable override. Hash the complete ordered list of original names
+and definition hashes. Fail the comparison on ambiguity after normalization (R735).
 
 A review rejection stores the rejected definition's `def_hash` in `rejected_hash`, so a server that
 flaps between definitions is never asked twice about the same one.
@@ -517,6 +529,14 @@ Keep the last approved definition for the review diff while a replacement awaits
 review. The review uses the hash of the complete displayed tool set. Recompute under
 the writer before applying any approval or rejection. A stale snapshot fails the whole
 request with `mcp.hash_stale`, even if every name still matches (R556).
+Bind the revision to the server consent, enabled state, manual raises, prior decisions
+and original names. Compare again inside the transaction after any vault round trip.
+An ambiguous approval or an unknown tool rejects the entire batch. A manual raise
+can add a class even if an annotation also declares it today. Keep the added class
+through later observations. Withdraw an unavailable row and its search entry in
+the same transaction as the review. Apply signed changes or the locked revocation
+overlay to the L08 index. A preview exceeding 200 tools returns the first 200 by name
+and the warning key `mcp.tool_limit` (R736).
 
 ### 5.7 Risk classes of MCP tools
 
@@ -676,7 +696,13 @@ The launcher owns the process and peer lifetime. The dialer negotiates one live 
 the supplied endpoint. Acquire a lease for preview or enabled use and release it in a
 finally block. Protocol code may not spawn a process. A stopped peer cannot retain a usable
 tool preview. Authorization attaches credentials only to the bound resource after review.
-The caller cannot supply transport policy over RPC.
+The caller cannot supply transport policy over RPC. On stdio, the SDK reads and writes
+the supervisor's existing pipes. It owns framing and version negotiation. The launcher
+owns signals and orphan cleanup. Malformed frames and disconnects produce a typed
+failure without forwarding remote diagnostics. Each HTTP request checks the configured
+endpoint before reading credentials, disables redirects and uses one guarded request
+per attempt. Only an explicit OAuth 401 permits a single refresh and retry. An
+insufficient-scope challenge signals the active call and never resends it (R734).
 
 - Effective servers of a session = enabled workspace servers ∪ the agent's servers ∪ the project's
   servers (coding sessions in a worktree of that project) ∪ integration servers of accounts the
@@ -700,13 +726,20 @@ The caller cannot supply transport policy over RPC.
 - **Roots**: one process per server per target is shared by all sessions (§8), so a stdio server's
   `roots` = the union of the worktrees or output dirs of the sessions currently using it (`file://`
   URIs); Koda sends `notifications/roots/list_changed` when the set changes. HTTP servers get none.
+  Only a live local call can hold a root. The Core obtains the absolute directory
+  from its run scope. Concurrent calls using the same directory share one entry
+  until the last lease finishes, including timeout and cancellation. A replacement
+  peer always starts with an empty set (R744).
   Roots are advisory; the sandbox (§5.4) is the control. **Sampling** is not advertised.
   **Resource subscriptions** are not used.
 - **Core-internal calls** (for L13 knowledge sync): `McpPort.callInternal({ serverId |
 integrationAccountId, tool, args, purpose })` runs outside any run with principal `system`. It is
   allowed only for tools in state `approved`, enabled, whose derived classes (§5.7) are a subset of
   `{ read, network }` (otherwise `mcp.internal_call_refused`). Rate limit: 60 calls per minute per
-  server or account (token bucket; excess waits, never drops). A call through an integration
+  server or account (token bucket; excess waits, never drops).
+  Use a burst of 60, then one new token each second. Direct and indirect access to
+  one integration share the account bucket. Waits use the injected clock, stop on
+  cancellation, and do not hold a server or a concurrency slot (R745). A call through an integration
   account writes an L16 activity row with `agent_id` null. Results are untrusted content and are returned to the caller as such; the
   caller (L13) owns their taint marking.
 

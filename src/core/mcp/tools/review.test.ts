@@ -1,0 +1,205 @@
+import { it, expect, describe, vi, afterEach, beforeEach } from 'vitest';
+import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { createEventStore } from '../../db';
+import { createInbox } from '../../inbox';
+import { createReviews } from './review';
+import type { IndexSigning } from './projection';
+import { KodaError } from '../../kernel';
+
+let t: MigratedTestDb;
+let id: string;
+let manager: ReturnType<typeof createReviews>;
+let mutations: (() => void) | undefined;
+const tool = {
+  name: 'find',
+  title: 'Lookup',
+  description: 'First',
+  inputSchema: { type: 'object', properties: { q: { type: 'string' } } },
+  annotations: { readOnlyHint: true },
+};
+const replacement = { ...tool, description: 'Second' };
+const toggle = (next: boolean) =>
+  t.db.conn.prepare('UPDATE mcp_servers SET auto_accept_tool_changes=?').run(Number(next));
+const config = 'a'.repeat(64);
+function observe(tools: unknown[], preview = false) {
+  return manager.observe(id, config, tools, preview);
+}
+async function start() {
+  const first = await observe([tool], true);
+  await manager.enable(id, true, first.toolsHash, 'local-desktop');
+}
+function count(from: string) {
+  return t.db.conn
+    .prepare('SELECT count(*) FROM ' + from)
+    .pluck()
+    .get();
+}
+function verifySigning(): IndexSigning {
+  return {
+    unlocked: () => true,
+    async write(changes, fn) {
+      mutations?.();
+      return t.db.write((tx) => fn(tx, changes));
+    },
+    signStored(tx, table, name) {
+      expect(table).toBe('tool_definitions');
+      tx.conn.prepare("UPDATE tool_definitions SET mac='signed' WHERE name=?").run(name);
+      return 'signed';
+    },
+    apply: vi.fn(),
+    async remove(keys, by, fn) {
+      return t.db.write(fn);
+    },
+  };
+}
+beforeEach(() => {
+  t = migratedTestDb();
+  id = t.ids.next('mcp');
+  t.db.conn
+    .prepare(
+      `INSERT INTO mcp_servers(id,name,transport,url,config_hash,consented_hash,created_at,updated_at)
+ VALUES(?,'demo','http','https://mcp.test',?,?,0,0)`,
+    )
+    .run(id, config, config);
+  mutations = undefined;
+  const inbox = createInbox({ ...t, bus: { emit: vi.fn() } });
+  manager = createReviews({
+    ...t,
+    events: createEventStore(t),
+    inbox,
+    signing: verifySigning(),
+    policy: () => null,
+  });
+});
+afterEach(() => t.close());
+describe('MCP definition reconciliation', () => {
+  it('reports the sorted exposure limit without warning for an exact match', async () => {
+    const over = Array.from({ length: 201 }, (_, index) => ({
+      ...tool,
+      name: 'op_' + String(200 - index).padStart(3, '0'),
+    }));
+    const preview = await observe(over, true);
+    expect(preview).toMatchObject({ warning: { key: 'mcp.tool_limit' } });
+    expect(preview.tools.map(({ name }) => name)).toEqual(
+      over
+        .slice(1)
+        .reverse()
+        .map(({ name }) => name),
+    );
+    expect(await observe(over.slice(1), true)).not.toHaveProperty('warning');
+  });
+  it('rolls back activation and approvals when another origin owns a projected name', async () => {
+    const preview = await observe([tool], true);
+    await manager.enable(id, true, preview.toolsHash, 'local-desktop');
+    t.db.conn.prepare("UPDATE tool_definitions SET origin_ref='elsewhere'").run();
+    t.db.conn.prepare('UPDATE mcp_servers SET enabled = 0').run();
+    const changed = await observe([replacement], true);
+    await expect(
+      manager.enable(id, true, changed.toolsHash, 'local-desktop'),
+    ).rejects.toMatchObject({ code: 'tool.name_conflict' });
+    expect(manager.list(id)).toEqual(changed);
+    expect(count('mcp_servers WHERE enabled=1')).toBe(0);
+    expect(count("tool_definitions WHERE origin_ref='elsewhere' AND description='First'")).toBe(1);
+  });
+  it('L15 AC 5: withdraws a changed definition from both indexes, keeps a diff and emits once', async () => {
+    await start();
+    expect(count("tool_definitions WHERE mac='signed' AND taints=1")).toBe(1);
+    expect(count("tool_definitions_fts WHERE tool_definitions_fts MATCH 'First'")).toBe(1);
+    const result = await observe([replacement]);
+    expect(result.tools[0]).toMatchObject({
+      state: 'changed',
+      changedFields: ['description'],
+      previous: { description: 'First' },
+    });
+    expect(count('tool_definitions')).toBe(0);
+    expect(count('tool_definitions_fts')).toBe(0);
+    await observe([replacement]);
+    expect(count("events WHERE name='mcp.tools_changed'")).toBe(1);
+    expect(count("inbox_items WHERE kind='review'")).toBe(1);
+    const approved = await manager.review(
+      { serverId: id, toolsHash: result.toolsHash, approve: ['find'], reject: [] },
+      'local-desktop',
+    );
+    expect(approved.tools[0]?.state).toBe('approved');
+    expect(count("tool_definitions_fts WHERE tool_definitions_fts MATCH 'Second'")).toBe(1);
+    expect(count('inbox_items WHERE read_at IS NULL')).toBe(0);
+  });
+  it('L15 AC 22: approves only the exact preview and refuses stale, mixed or conflicting reviews', async () => {
+    const preview = await observe([tool], true);
+    const changed = await observe([tool, { ...tool, name: 'extra' }], true);
+    await expect(
+      manager.enable(id, true, preview.toolsHash, 'local-desktop'),
+    ).rejects.toMatchObject({ code: 'mcp.hash_stale' });
+    expect(count('tool_definitions')).toBe(0);
+    await manager.enable(id, true, changed.toolsHash, 'local-desktop');
+    const latest = await observe([tool, { ...tool, name: 'third' }]);
+    expect(latest.tools.find((r) => r.name === 'third')?.state).toBe('pending');
+    for (const reject of [['third'], ['missing']]) {
+      await expect(
+        manager.review(
+          { serverId: id, toolsHash: latest.toolsHash, approve: ['third'], reject },
+          'local-desktop',
+        ),
+      ).rejects.toMatchObject({ code: 'mcp.hash_stale' });
+    }
+    expect(count('tool_definitions')).toBe(1);
+  });
+  it('L15 AC 23: logs unchanged-class upgrades, retains manual raises and never auto-accepts more power', async () => {
+    toggle(true);
+    await start();
+    const viewed = manager.list(id);
+    await manager.review(
+      {
+        serverId: id,
+        toolsHash: viewed.toolsHash,
+        approve: [],
+        reject: [],
+        raise: [{ name: 'find', classes: ['send'] }],
+      },
+      'local-desktop',
+    );
+    expect((await observe([replacement])).tools[0]).toMatchObject({
+      state: 'approved',
+      risk: ['network', 'send'],
+    });
+    expect(count("events WHERE name='mcp.tools_changed'")).toBe(1);
+    expect(count('inbox_items')).toBe(0);
+    const power = { ...replacement, annotations: { ...tool.annotations, destructiveHint: true } };
+    expect((await observe([power])).tools[0]?.state).toBe('changed');
+    expect(count("inbox_items WHERE kind='review'")).toBe(1);
+  });
+  it('L15 AC 39: retains rejection, display state and user switches over removals and approvals', async () => {
+    await start();
+    await manager.switchTool(id, 'find', false, 'local-desktop');
+    const changed = await observe([replacement]);
+    await manager.review(
+      { serverId: id, toolsHash: changed.toolsHash, approve: [], reject: ['find'] },
+      'local-desktop',
+    );
+    await observe([]);
+    const countBefore = count('inbox_items');
+    expect((await observe([replacement])).tools[0]).toMatchObject({
+      state: 'rejected',
+      enabled: false,
+    });
+    expect(count('inbox_items')).toBe(countBefore);
+    expect((await observe([tool])).tools[0]).toMatchObject({ state: 'approved', enabled: false });
+    expect(count('tool_definitions')).toBe(0);
+    await manager.switchTool(id, 'find', true, 'local-desktop');
+    expect(count('tool_definitions')).toBe(1);
+    await observe([]);
+    t.clock.advance(30 * 24 * 60 * 60_000);
+    await observe([]);
+    expect(count('mcp_tools')).toBe(0);
+  });
+  it('recomputes inside the writer and never accepts an edited candidate after the signing await', async () => {
+    const preview = await observe([tool], true);
+    mutations = () => t.db.conn.prepare("UPDATE mcp_tools SET description='replacement'").run();
+    await expect(
+      manager.enable(id, true, preview.toolsHash, 'local-desktop'),
+    ).rejects.toMatchObject({ code: 'mcp.hash_stale' });
+    expect(count('tool_definitions')).toBe(0);
+    expect(count('mcp_servers WHERE enabled=1')).toBe(0);
+    expect(() => manager.list(id)).toThrow(KodaError);
+  });
+});
