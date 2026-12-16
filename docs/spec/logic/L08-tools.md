@@ -848,6 +848,10 @@ URL in `run_urls` is redacted and stripped of userinfo; the key is the hash of t
 | `render_block`     | `{ block: RenderableBlock }` (§5.11)                                                                                        | `{ ok, block_index }`                                          | _read_ local, _network_ remote, else inert | the given block                                                        |
 | `react`            | `{ message_id, emoji, on: boolean }`                                                                                        | `{ ok }`                                                       | write                                      | none (`view_kind = none`); only messages of its own conversation (L06) |
 
+The `form` and `decision` message blocks may carry `expiresAt`, an ISO UTC timestamp
+from the request or null when there is no deadline. Older blocks may omit the field.
+The renderer checks this value before deferring an answer. The Core remains authoritative.
+
 `ask_user` refuses a form that asks for a credential with `tool.use_request_secret` (adv-m3
 tools #9): when the form has a field a value can be typed into (`text`, `textarea`, `number`,
 `date`), every text of it — title, description, and each field's id, label, placeholder, help and

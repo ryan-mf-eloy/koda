@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComposerSettings, MessageBlock } from '@/domain';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, fixtureId, type Harness } from '@/services/data/test-harness';
-import { answerDecision, canAnswer, requestKind } from './chat-answers';
+import { answerEntry, resetAnswers } from '@/shared/lib/deferred-answers';
+import { answerDecision, canAnswer, deferDecision, requestKind } from './chat-answers';
 import {
   clearConversation,
   continueQueue,
@@ -69,6 +70,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   stop();
+  resetAnswers();
   setDataLayerForTests(undefined);
   vi.useRealTimers();
 });
@@ -317,6 +319,14 @@ describe('messages and the conversation (L06 §3.1, §5.16)', () => {
 });
 
 describe('answering decisions and forms (L06 §5.11.1)', () => {
+  it('sends a keyboard decision immediately when its block is about to expire', async () => {
+    const id = fixtureId('dec', 'deadline');
+    deferDecision(id, 'yes', new Date(Date.now() + 2_500).toISOString());
+    expect(answerEntry(id)?.phase).toBe('sending');
+    await run(0);
+    expect(harness.callsTo('toolInputs.answer')).toHaveLength(1);
+  });
+
   it('picks the one command each id names', () => {
     expect(requestKind('apr_01')).toBe('approval');
     expect(requestKind('dec_01')).toBe('decision');

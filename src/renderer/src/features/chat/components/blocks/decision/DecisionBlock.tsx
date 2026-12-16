@@ -77,7 +77,9 @@ export function DecisionBlock({
   const choose = (optionId: string) => {
     if (onAnswer) {
       if (answer) return;
-      holdAnswer(block.id, { optionId }, () => onAnswer(optionId), { expiresAt: expiresAt?.() });
+      holdAnswer(block.id, { optionId }, () => onAnswer(optionId), {
+        expiresAt: expiresAt?.() ?? block.expiresAt,
+      });
       return;
     }
     update({ ...block, resolvedOptionId: optionId });

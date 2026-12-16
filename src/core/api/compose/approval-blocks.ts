@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { WriteTx } from '../../db';
+import { toIso } from '../../kernel';
 import type { Kernel } from './types';
 
 /**
@@ -28,6 +29,7 @@ const RowSchema = z.object({
   kind: z.string(),
   run_id: z.string().nullable(),
   session_id: z.string().nullable(),
+  expires_at: z.number().nullable(),
   details: z.string(),
   options: z.string(),
   state: z.string(),
@@ -63,6 +65,7 @@ export function blockOf(row: z.infer<typeof RowSchema>): DecisionBlock {
   return {
     type: 'decision',
     id: row.id,
+    expiresAt: row.expires_at === null ? null : toIso(row.expires_at),
     title: `pending.approval.${row.kind}`,
     ...(details.length > 0 ? { details } : {}),
     options,
@@ -84,7 +87,7 @@ export function resolvedOf(row: z.infer<typeof RowSchema>): string | undefined {
 export function createApprovalBlocks(k: Pick<Kernel, 'db' | 'logger'>) {
   let ui: ApprovalBlockUi | undefined;
   const select = k.db.conn.prepare(
-    `select id, kind, run_id, session_id, details, options, state, answer, resolution_reason
+    `select id, kind, run_id, session_id, expires_at, details, options, state, answer, resolution_reason
        from approvals where id = ?`,
   );
   const locate = k.db.conn.prepare(

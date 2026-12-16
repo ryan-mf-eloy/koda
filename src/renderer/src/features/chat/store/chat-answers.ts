@@ -69,10 +69,10 @@ export function answerDecision(id: string, optionId: string): Promise<boolean> {
 }
 
 /** The keyboard path of the pending card: the same held answer a click on the option makes. */
-export function deferDecision(id: string, optionId: string): void {
+export function deferDecision(id: string, optionId: string, expiresAt?: string | null): void {
   if (answerEntry(id)) return;
   holdAnswer(id, { optionId }, () => answerDecision(id, optionId), {
-    expiresAt: approvalFacts(id)?.expiresAt,
+    expiresAt: approvalFacts(id)?.expiresAt ?? expiresAt,
   });
 }
 

@@ -1032,20 +1032,28 @@ answer wins across clients; later answers get that command's single "already ans
 **Undo (client-side, R-c).** Because the first answer is final, the renderer holds the answer of a
 `decision`, an approval or a `form` for the undo window and sends it when the window closes, or at
 once when the person navigates away, sends another message or the window unloads. The window is
-5 seconds, **clamped to the time the request has left**: for an approval it is
-`min(5 s, expiresAt − now − 2 s)`, and when under 1 s would remain (the approval expires within about
+5 seconds, **clamped to the time the request has left**. For any request with a deadline it is
+`min(5 s, expiresAt − now − 2 s)`, and when under 1 s would remain (the request expires within about
 3 s, or already has) the answer is sent at once, with no Undo. So the window never outlives the
 request, and an answer given while the request is open reaches the Core while it is still open.
 Undo (and Edit on a just-sent form) inside the window cancels the send and restores the card. An
 answer is never dropped _silently_: if the Core resolves the request meanwhile anyway (another window
 answered, the run was stopped, the kill switch fired), the held answer is not sent (the Core would
 refuse it), the real state is shown and the person is told with a notice ("this request was closed
-before your answer went out"). If a held answer is sent and the Core refuses it (the approval
+before your answer went out"). A missing item on a page of `approvals.list` does not prove the
+request closed. The page can predate a live block or cover another session. The current choice
+and its Undo remain available until the block resolves or `approvals.get` confirms closure.
+If a held answer is sent and the Core refuses it (the approval
 expired between send and receipt), the command's own error shows, and so does the same notice (a send
 that is refused or throws never vanishes silently; an answer given again while the first is on its
 way owns the entry, the first result is ignored). The window clamp applies to every answerable block
 that has an expiry: `apr_` approvals and `ask_user` / `request_decision` inputs (`frm_` / `dec_`,
-L08 §2.5; attended 24 h, unattended 30 min). When the window unloads (`pagehide`, `beforeunload`) the
+L08 §2.5; attended 24 h, unattended 30 min). The Core includes the stored deadline on each
+block so that even a keyboard answer or a click before the list arrives observes this limit.
+Older blocks may omit it. An approval detail arriving after the click may shorten the window
+and trigger an immediate send. It never restarts the timer. The inbox offers Undo only while
+that approval answer is held and restores an unread request on refusal or cancellation of
+the current choice. When the window unloads (`pagehide`, `beforeunload`) the
 held answers are posted in that same task: the command skips the entity queue and has no awaited
 hop before the message leaves (`runCommand` option `immediate`). If the window is destroyed before
 the Core answers, nothing is lost silently: the Core either took the answer, or the request stays

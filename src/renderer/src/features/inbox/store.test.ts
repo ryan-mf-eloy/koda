@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InboxItem } from '@/domain';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, fixtureId } from '@/services/data/test-harness';
-import { resetAnswers, flushHeldAnswers, UNDO_WINDOW_MS } from '@/shared/lib/deferred-answers';
+import {
+  answerEntry,
+  dropHeldAnswer,
+  resetAnswers,
+  flushHeldAnswers,
+  UNDO_WINDOW_MS,
+} from '@/shared/lib/deferred-answers';
 import { rememberApprovals, resetApprovalFacts } from '@/shared/lib/approval-facts';
 import { answerFor, approvalOf, resetInboxStore, useInboxStore } from './store';
 
@@ -197,6 +203,50 @@ describe('inbox decisions use the approval’s expiry and options (adv-m3 #3, #2
   afterEach(() => {
     setDataLayerForTests(undefined);
     vi.useRealTimers();
+  });
+
+  it('shortens a held answer when the details arrive after the click', async () => {
+    const harness = createHarness({ target: 'web', params: 'live=off' });
+    setDataLayerForTests(harness.layer);
+    const id = fixtureId('apr', 'late');
+    store().seed([item(id, 'decision')]);
+    store().decide(id, 'approve');
+    expect(answerEntry(id)?.phase).toBe('held');
+    rememberApprovals([
+      {
+        id,
+        expiresAt: new Date(Date.now() + 2_500).toISOString(),
+        options: ['extend', 'stop'],
+      },
+    ]);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(harness.callsTo('approvals.answer').at(-1)?.input).toMatchObject({ answer: 'extend' });
+  });
+
+  it('keeps a new choice even when the previous send is refused', async () => {
+    const harness = createHarness({ target: 'web', params: 'live=off' });
+    setDataLayerForTests(harness.layer);
+    const id = fixtureId('apr', 'unknown');
+    rememberApprovals([{ id, expiresAt: null, options: ['allow-once', 'deny'] }]);
+    store().seed([item(id, 'decision')]);
+    store().decide(id, 'approve');
+    const first = flushHeldAnswers();
+    store().decide(id, 'deny');
+    await first;
+    expect(answerEntry(id)?.phase).toBe('held');
+    expect(store().decisions[id]).toBe('deny');
+    expect(store().items[0]?.read).toBe(true);
+    store().undoDecision(id);
+  });
+
+  it('restores the inbox entry when another screen reports closure', () => {
+    const id = fixtureId('apr', 'closed');
+    rememberApprovals([{ id, expiresAt: null, options: ['allow-once', 'deny'] }]);
+    store().seed([item(id, 'decision')]);
+    store().decide(id, 'approve');
+    expect(dropHeldAnswer(id)).toBe(true);
+    expect(store().decisions[id]).toBeUndefined();
+    expect(store().items[0]?.read).toBe(false);
   });
 
   it('sends Approve of a budget approval as extend, not allow-once', async () => {
