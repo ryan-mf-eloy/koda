@@ -467,6 +467,11 @@ digest differently, which only makes an approval or a loop-limit match less ofte
 | Preview for the UI          | first 2,000 chars, ANSI escapes stripped                                                                                                                                                       |
 | Images in results           | up to 5 per result, downscaled per L14; models without vision get `[image omitted: the model cannot see images]`                                                                               |
 
+When history has to reconstruct a model result (L07 §2), use the registered tool's budget
+or the 8,000-token default if the tool is gone. Read both ends of a large blob and count
+omitted bytes against its full stored size. A result that fits the current budget is returned
+whole even if it used to be truncated.
+
 ### 5.5 Untrusted output
 
 Results of tools with `taints` are wrapped; webhook and event payloads placed in a run's first

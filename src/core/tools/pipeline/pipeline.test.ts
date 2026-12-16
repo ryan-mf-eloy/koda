@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import * as z from 'zod';
 import { InjectedFault } from '../../kernel/faults';
-import { defineTool, type ToolResult } from '../registry/spec';
+import { DEFAULT_MAX_RESULT_TOKENS, defineTool, type ToolResult } from '../registry/spec';
 import { toolHarness } from '../testing/harness';
 import { testSpecs } from '../testing/specs';
+import { recoverModelResult } from './stored-result';
 
 let t: MigratedTestDb;
 beforeEach(() => {
@@ -242,5 +243,72 @@ describe('pipeline (L08 §5.3)', () => {
     expect(again.modelResult).toContain('source="fetch_page"');
     expect(again.modelResult.length).toBeLessThan(first.modelResult.length + 200);
     expect(again.modelResult).toMatch(/blb_/);
+  });
+});
+
+describe('L07 §2, L08 §5.4: recovering missing history from a result blob', () => {
+  it('uses the actual tail and omitted byte count of multi-byte output above 4 MiB without reading the whole file', async () => {
+    const { h, s } = setup();
+    const call = h.call('echo', { text: 'café 案内 ', repeat: 400_000 });
+    const first = await h.pipeline.run(call, signal());
+    const size = h.row(call.stepId)?.['result_bytes'];
+    expect(size).toBeGreaterThan(4 * 1024 * 1024);
+    const reads = vi.spyOn(h.blobs.blobs, 'read');
+    const recovered = await recoverModelResult(
+      { db: t.db, results: h.results, registry: h.registry },
+      call.stepId,
+      '0000000000000000',
+    );
+    expect(reads.mock.calls.reduce((total, [, , bytes]) => total + bytes, 0)).toBeLessThan(
+      Number(size),
+    );
+    expect(recovered).toBe(first.modelResult);
+    expect((await h.pipeline.run(call, signal())).modelResult).toBe(first.modelResult);
+    expect(s.spy.calls).toHaveLength(1);
+  });
+
+  it('applies the default result budget when the original tool is no longer registered', async () => {
+    const echo = { ...testSpecs().echo, maxResultTokens: DEFAULT_MAX_RESULT_TOKENS };
+    const h = toolHarness(t, { specs: [echo] });
+    const call = h.call('echo', { text: 'sample ', repeat: 5_000 });
+    const first = await h.pipeline.run(call, signal());
+    const registry = { ...h.registry, spec: () => undefined };
+    const recovered = await recoverModelResult(
+      { db: t.db, results: h.results, registry },
+      call.stepId,
+      '0000000000000000',
+    );
+    expect(recovered?.length).toEqual(first.modelResult.length);
+    expect(recovered).toBe(first.modelResult);
+  });
+
+  it('never duplicates part of a previously truncated result if it fits the current budget', async () => {
+    const { h } = setup();
+    const text = 'example '.repeat(700);
+    const call = h.call('echo', { text });
+    const first = await h.pipeline.run(call, signal());
+    expect(first.modelResult).toContain('bytes omitted');
+    const registry = { ...h.registry, spec: () => undefined };
+    const recovered = await recoverModelResult(
+      { db: t.db, results: h.results, registry },
+      call.stepId,
+      '0000000000000000',
+    );
+    expect(recovered?.length).toEqual(text.length);
+    expect(recovered).toBe(text);
+  });
+
+  it('leaves a missing blob for the explicit preview fallback', async () => {
+    const { h } = setup();
+    const call = h.call('echo', { text: 'missing ', repeat: 700 });
+    await h.pipeline.run(call, signal());
+    h.blobs.bytes.delete(String(h.row(call.stepId)?.['result_blob']));
+    await expect(
+      recoverModelResult(
+        { db: t.db, results: h.results, registry: h.registry },
+        call.stepId,
+        '0000000000000000',
+      ),
+    ).resolves.toBeUndefined();
   });
 });
