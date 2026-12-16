@@ -639,7 +639,7 @@ interface Workspace {
   forward(remotePort: number, remoteHost?: string): Promise<{ localPort: number; close(): void }>; // host targets; local returns the same port
 }
 interface WatchHandle extends Disposable {
-  readonly mode: 'native' | 'polling'; // per watcher: a native watch can fall back (ENOSPC, EMFILE)
+  readonly mode: 'native' | 'polling'; // falls back on native resource errors, including asynchronous ones
   readonly pollIntervalMs: number | null; // the current interval when polling (L24b §5.5: setting `hosts.watchPollSeconds`, slower for large roots), shown by the view
 }
 interface ExecOpts {
@@ -727,6 +727,12 @@ Rules every implementation follows:
   so `hosts.forget` removes it, L24b), kept setting `tools.trashRetentionDays` (7, range 1–30) for
   undo. The Core that owns the workspace (the desktop for local and agentless targets, the remote
   Core on its host) deletes trash entries older than the retention at boot and once a day.
+
+A directory change can race native watcher startup. Recheck the root modification time once
+at startup. If the root changed before a notification arrived, issue a single pathless change
+so subscribers refresh the directory. Stop both the startup check and polling on disposal.
+Native events are hints. A pathless event provides no authority to open a file, and content
+checks on writes and restores are independent of the watcher.
 
 ### 5.8 Deferred loading and `tool_search` (R6)
 

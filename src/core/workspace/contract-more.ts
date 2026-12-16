@@ -2,6 +2,7 @@ import { promises as fsp } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import type { WorkspaceFixture } from './contract';
+import { WATCH_STARTUP_MS } from './local/watch';
 import { purgeTrash } from './local/tree-ops';
 import type { SearchMatch, WatchEvent } from './ports';
 
@@ -148,9 +149,14 @@ export function moreWorkspaceCases(fixture: () => WorkspaceFixture) {
     const f = fixture();
     const events: WatchEvent[] = [];
     const handle = f.ws.watch(f.root, { recursive: true, ignore: [] }, (e) => events.push(e));
-    await fsp.writeFile(join(f.root, 'w.txt'), 'w');
-    await vi.waitFor(() => expect(events.length).toBeGreaterThan(0), { timeout: 2_000 });
-    handle[Symbol.dispose]();
+    try {
+      await fsp.writeFile(join(f.root, 'w.txt'), 'w');
+      f.clock.advance(WATCH_STARTUP_MS);
+      await vi.waitFor(() => expect(events.length).toBeGreaterThan(0), { timeout: 2_000 });
+      expect(events.some((event) => event.path === 'w.txt' || event.path === null)).toBe(true);
+    } finally {
+      handle[Symbol.dispose]();
+    }
   });
 
   it('listeningSockets maps listeners to a process and its descendants', async (ctx) => {

@@ -1,5 +1,5 @@
 import { open } from 'node:fs/promises';
-import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, symlinkSync, utimesSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../kernel';
@@ -9,6 +9,7 @@ import { changedFileDigests, fingerprintOf, sha256Hex } from './index';
 import { rootsGuard } from './guard';
 import { createLocalWorkspace } from './local/local-workspace';
 import { parseGitignore } from './local/gitignore';
+import { WATCH_STARTUP_MS, watchLocal } from './local/watch';
 import { listeningSockets, parseProcNet } from './local/listening';
 import { parseRgLine, rgArgs } from './local/search';
 import { fakeSpawner } from './testing';
@@ -244,6 +245,69 @@ describe('LocalWorkspace helpers', () => {
         expect(matches).toEqual(['visible.txt']);
       }
     } finally {
+      f.cleanup();
+    }
+  });
+
+  it('L08 AC 13: a dropped native startup event still invalidates the changed root', () => {
+    const f = localFixture();
+    const seen: (string | null)[] = [];
+    const handle = f.ws.watch(f.root, { recursive: true, ignore: [] }, (event) =>
+      seen.push(event.path),
+    );
+    try {
+      // Simulate the native stream starting after the write, before it can deliver callbacks.
+      writeFileSync(join(f.root, 'startup.txt'), 'first');
+      utimesSync(f.root, 10, 10);
+      f.clock.advance(WATCH_STARTUP_MS);
+      expect(seen).toEqual([null]);
+      f.clock.advance(WATCH_STARTUP_MS);
+      expect(seen).toHaveLength(1);
+    } finally {
+      handle[Symbol.dispose]();
+      f.cleanup();
+    }
+  });
+
+  it('L08 AC 13: closing the handle cancels startup reconciliation', () => {
+    const f = localFixture();
+    const seen: (string | null)[] = [];
+    const handle = f.ws.watch(f.root, { recursive: true, ignore: [] }, (event) =>
+      seen.push(event.path),
+    );
+    try {
+      handle[Symbol.dispose]();
+      utimesSync(f.root, 10, 10);
+      f.clock.advance(WATCH_STARTUP_MS);
+      expect(seen).toEqual([]);
+    } finally {
+      f.cleanup();
+    }
+  });
+
+  it('L08 AC 13: an asynchronous native watcher error falls back to polling', async () => {
+    const f = localFixture();
+    const notifications: (string | null)[] = [];
+    const handle = watchLocal(
+      f.clock,
+      f.root,
+      { recursive: true, ignore: [] },
+      (e) => notifications.push(e.path),
+      (root, opts, listener) => {
+        const watcher = watch(root, opts, listener);
+        queueMicrotask(() =>
+          watcher.emit('error', Object.assign(new Error('watch capacity'), { code: 'ENOSPC' })),
+        );
+        return watcher;
+      },
+    );
+    try {
+      await Promise.resolve();
+      expect(handle.mode).toBe('polling');
+      expect(handle.pollIntervalMs).toBe(2000);
+      expect(notifications).toEqual([null]);
+    } finally {
+      handle[Symbol.dispose]();
       f.cleanup();
     }
   });
