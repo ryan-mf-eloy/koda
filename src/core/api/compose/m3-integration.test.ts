@@ -565,6 +565,55 @@ describe('L10 §4.1: lifecycle with real DM runs', () => {
     expect(existsSync(join(h.agent.storage.outputDir, 'notes.md'))).toBe(true);
   });
 
+  it('L10 §5.4: reboot resumes the delete cascade after DM removal and preserves ledger identity', async () => {
+    const h = await chat();
+    await h.load(RUN_FIXTURES.textReply);
+    const id = await h.send();
+    await expect.poll(() => h.run(id)).toMatchObject({ status: 'completed' });
+    const ledger = () =>
+      t?.core.db.conn
+        .prepare(
+          'select id, agent_id, run_id, purpose, status, input_tokens, output_tokens from usage_events where run_id = ?',
+        )
+        .all(id);
+    const before = ledger();
+    expect(before).toMatchObject([
+      { agent_id: h.agent.id, run_id: id, purpose: 'chat', status: 'ok' },
+    ]);
+    const { conn } = h.core.db;
+    conn.exec(`create temp trigger fail_tombstone before insert on agent_tombstones
+      begin select raise(abort, 'interrupted delete'); end`);
+    await expect(
+      h.client.agents.delete({ id: h.agent.id, confirmName: h.agent.name }),
+    ).rejects.toThrow();
+    expect(conn.prepare('select state from agents where id = ?').pluck().get(h.agent.id)).toBe(
+      'deleting',
+    );
+    expect(
+      conn.prepare('select deleted_at from conversations where id = ?').pluck().get(h.dm.id),
+    ).toEqual(expect.any(Number));
+    expect(conn.prepare('select id from agent_tombstones').get()).toBeUndefined();
+    const tombstone = () =>
+      t?.core.db.conn
+        .prepare('select name, mascot from agent_tombstones where id = ?')
+        .get(h.agent.id);
+    for (let boot = 0; boot < 2; boot++) {
+      const reopened = await reload();
+      await expect
+        .poll(tombstone)
+        .toMatchObject({ name: h.agent.name, mascot: JSON.stringify(h.agent.mascot) });
+      expect(t?.core.db.conn.prepare('select id from agents').get()).toBeUndefined();
+      expect((await reopened.conversations.list({ limit: 10 })).items).toEqual([]);
+      expect(ledger()).toEqual(before);
+      expect(
+        t?.core.db.conn
+          .prepare("select count(*) from events where name = 'agent.deleted'")
+          .pluck()
+          .get(),
+      ).toBe(1);
+    }
+  });
+
   it('never dispatches held work when a paused agent is archived', async () => {
     const h = await chat();
     await h.load(RUN_FIXTURES.textReply);
