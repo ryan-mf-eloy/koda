@@ -2,6 +2,7 @@ import Database from 'better-sqlite3';
 import type { ImportReport } from '@koda/contracts/entities/storage';
 import { parseEventPayload, type EventName } from '@koda/contracts/events';
 import { KodaError, toIso, type Clock, type IdGenerator } from '../kernel';
+import { EXPORT_REMOVED_META_KEYS } from './export';
 import { clearImported } from './import-clear';
 import { sealLiveWork } from './seal-work';
 import type { StorageLayout } from './layout';
@@ -75,16 +76,17 @@ export function sealNext(
         `insert into kernel_meta (key, value, updated_at) values (?, ?, ?)
          on conflict (key) do update set value = excluded.value, updated_at = excluded.updated_at`,
       );
-      // Step 8 first: the covered-row sealing step (L03 §5.14) marks its anchor with the
-      // replacement's `data.epoch`. The seal marker goes, so the boot seal (R104) runs on a
-      // replacement whose sanitizers did not seal it (an archive older than the row MAC).
+      // An archive's metadata must be gone before the owners write replacements. Otherwise the
+      // cleanup would delete the fresh anchor while leaving its seal marker in place (L02 §4.4).
+      const remove = conn.prepare('delete from kernel_meta where key = ?');
+      remove.run('guardrail.legacySealDone');
+      const discarded =
+        options.source === 'import' ? EXPORT_REMOVED_META_KEYS : ['guardrail.anchor'];
+      for (const key of discarded) remove.run(key);
+      // Step 8 first: the covered-row sanitizer seals against this machine and the new epoch.
+      // On a pre-M3 schema, the missing marker lets the boot seal run after migrations (R104).
       meta.run('instance.id', JSON.stringify(options.instanceId), now);
       meta.run('data.epoch', JSON.stringify(deps.ids.ulid()), now);
-      conn
-        .prepare(
-          "delete from kernel_meta where key in ('guardrail.legacySealDone', 'guardrail.anchor')",
-        )
-        .run();
       const found = [
         ...(options.reported ?? []),
         ...options.sanitizers.flatMap((s) => [...s.sanitize(conn)]),

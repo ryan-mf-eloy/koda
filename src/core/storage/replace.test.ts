@@ -19,6 +19,8 @@ import { KodaError } from '../kernel';
 import { tempDir, testKernel } from '../kernel/testing';
 import { blobPath, storageLayout } from './layout';
 import type { FaultPoint } from './ports';
+import { stageNext } from './replace';
+import { sealNext } from './seal';
 
 /**
  * Each case boots one or more Cores on a real temp data dir and runs export/import jobs: tens of
@@ -79,11 +81,15 @@ async function finish(client: KodaClient, jobId: string) {
   return status;
 }
 
+function readMeta(conn: Database.Database, key: string): unknown {
+  const row = conn.prepare('select value from kernel_meta where key = ?').pluck().get(key);
+  return typeof row === 'string' ? JSON.parse(row) : row;
+}
+
 function meta(dir: string, key: string): unknown {
   const conn = new Database(join(dir, 'koda.db'), { readonly: true });
   try {
-    const row = conn.prepare('select value from kernel_meta where key = ?').pluck().get(key);
-    return typeof row === 'string' ? JSON.parse(row) : row;
+    return readMeta(conn, key);
   } finally {
     conn.close();
   }
@@ -336,6 +342,141 @@ describe('export → import (L02 §5.10)', SLOW, () => {
     expect(existsSync(storageLayout(data.path).next)).toBe(false);
     b.t.close();
   });
+});
+
+describe('sealing another data directory (L02 §4.4 steps 6 and 8)', SLOW, () => {
+  it('discards foreign metadata on an older head without the covered-row sanitizer', () => {
+    const old = migratedTestDb({ migrations: MIGRATIONS.slice(0, 1) });
+    const layout = storageLayout(data.path);
+    try {
+      old.db.conn.exec(`
+        insert or replace into kernel_meta (key, value, updated_at) values
+          ('guardrail.anchor', '{"clear":{"reset":"foreign"}}', 1),
+          ('guardrail.legacySealDone', 'true', 1),
+          ('vault.unlockAttempts', '[1]', 1),
+          ('import.lastReport', '{"source":"foreign"}', 1);
+      `);
+      old.db.close();
+      stageNext(layout, old.file);
+    } finally {
+      old.close();
+    }
+    sealNext(layout, kernel, { source: 'import', instanceId: kernel.ids.ulid(), sanitizers: [] });
+    const conn = new Database(layout.next, { readonly: true });
+    try {
+      for (const key of ['guardrail.anchor', 'guardrail.legacySealDone', 'vault.unlockAttempts']) {
+        expect(readMeta(conn, key)).toBeUndefined();
+      }
+      expect(readMeta(conn, 'import.lastReport')).toMatchObject({ source: 'import' });
+    } finally {
+      conn.close();
+    }
+  });
+
+  async function stageForeign(source: 'import' | 'restore', target: ReturnType<typeof boot>) {
+    const dir = join(out.path, 'foreign');
+    const from = boot(dir);
+    await expect.poll(() => meta(dir, 'guardrail.legacySealDone')).toBe(true);
+    expect(meta(dir, 'instance.id')).not.toBe(meta(data.path, 'instance.id'));
+    from.t.core.settings.set('theme', 'dark', 'system');
+    from.t.core.db.write((tx) => {
+      tx.conn.exec(`
+        update guardrail_state set kill_engaged = 1, engaged_at = 1, engaged_by = 'system',
+          epoch = 7, row_versions = '{"unsandboxed_targets":{"local":7}}' where id = 1;
+        insert into guardrail_narrowings (tbl, row_key, col, value, at, by)
+          values ('unsandboxed_targets','local','allow_unsandboxed','0',4,'system');
+        insert into media_allowlist (host, source, added_at) values ('untrusted.invalid', 'user', 1);
+        update kernel_meta set value = '41' where key = 'boot.count';
+        insert or replace into kernel_meta (key, value, updated_at)
+          values ('backup.lastAt', '"2020-01-01T00:00:00.000Z"', 1),
+                 ('recount.lastAt', '"2020-01-01T00:00:00.000Z"', 1);
+      `);
+    });
+    if (source === 'restore') {
+      from.t.close();
+      const manual = storageLayout(data.path).manual;
+      mkdirSync(manual, { recursive: true });
+      copyFileSync(storageLayout(dir).db, join(manual, 'manual-20250101T000000000Z.db'));
+      const { items } = await target.client.storage.listBackups({});
+      const backup = items.find((b) => b.kind === 'manual');
+      if (!backup) throw new Error('no foreign backup');
+      await target.client.storage.restore({ backupId: backup.id, confirm: 'restore' });
+      return 'done';
+    }
+    const archive = join(out.path, 'foreign.zip');
+    const exported = await from.client.storage.export({
+      destination: grant(archive),
+      includeWorkspaceFiles: false,
+    });
+    expect(await finish(from.client, exported.value.jobId)).toBe('done');
+    from.t.close();
+    const checked = await target.client.storage.inspectImport({ archive: grant(archive) });
+    const imported = await target.client.storage.import({
+      archiveId: checked.value.archiveId,
+      confirm: 'replace',
+    });
+    return finish(target.client, imported.value.jobId);
+  }
+
+  function verifyStaged() {
+    const conn = new Database(storageLayout(data.path).next, { readonly: true });
+    try {
+      const epoch = readMeta(conn, 'data.epoch');
+      expect(epoch).toEqual(expect.any(String));
+      expect(epoch).not.toBe(meta(data.path, 'data.epoch'));
+      expect(readMeta(conn, 'instance.id')).toBe(meta(data.path, 'instance.id'));
+      for (const key of ['boot.count', 'backup.lastAt', 'recount.lastAt']) {
+        expect(readMeta(conn, key)).toBeUndefined();
+      }
+      expect(conn.prepare('select * from guardrail_state where id = 1').get()).toMatchObject({
+        kill_engaged: 1,
+        engaged_at: 1,
+        engaged_by: 'system',
+        epoch: 0,
+        row_versions: '{}',
+        review_pending: 0,
+        mac: 'unsigned',
+      });
+      expect(conn.prepare('select count(*) from guardrail_narrowings').pluck().get()).toBe(0);
+      expect(
+        conn.prepare("select count(*) from media_allowlist where source = 'user'").pluck().get(),
+      ).toBe(0);
+      expect(
+        conn.prepare("select count(*) from media_allowlist where source = 'default'").pluck().get(),
+      ).toBeGreaterThan(0);
+      // The L03 §5.14 encoding of the known sealed row, computed independently of the sanitizer.
+      const stateHash = createHash('sha256').update('[1,1,"system",0,"{}",0]').digest('hex');
+      expect(readMeta(conn, 'guardrail.legacySealDone')).toBe(true);
+      expect(readMeta(conn, 'guardrail.anchor')).toEqual({
+        clear: { v: 1, epoch: 0, reset: epoch, stateHash },
+      });
+      return epoch;
+    } finally {
+      conn.close();
+    }
+  }
+
+  it.each(['import', 'restore'] as const)(
+    '%s seals the staged database without touching the current anchor',
+    async (source) => {
+      const target = boot(data.path);
+      await expect.poll(() => meta(data.path, 'guardrail.legacySealDone')).toBe(true);
+      const instance = meta(data.path, 'instance.id');
+      const before = meta(data.path, 'guardrail.anchor');
+      expect(before).toMatchObject({ clear: { reset: meta(data.path, 'data.epoch') } });
+      expect(await stageForeign(source, target)).toBe('done');
+      expect(target.restarts).toEqual([source]);
+      const epoch = verifyStaged();
+      expect(meta(data.path, 'guardrail.anchor')).toEqual(before);
+      target.t.close();
+      const restarted = boot(data.path);
+      expect(restarted.t.core.settings.get('theme')).toBe('dark');
+      expect(meta(data.path, 'instance.id')).toBe(instance);
+      expect(meta(data.path, 'data.epoch')).toBe(epoch);
+      expect(meta(data.path, 'boot.count')).toBe(1);
+      expect(meta(data.path, 'backup.lastAt')).toBeUndefined();
+    },
+  );
 });
 
 describe('one replacement at a time (L02 §4.4; review M1 #7)', SLOW, () => {
