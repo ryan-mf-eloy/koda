@@ -66,6 +66,7 @@ test.describe('Local settings in disposable workspaces', () => {
       await expect(page.getByRole('dialog')).toContainText(host);
       await page.keyboard.press('Escape');
       await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(row.getByRole('button')).toBeFocused();
     }
     await navigate(page, 'privacy');
     await expect(page.locator('[data-setting="dataFolder"]')).toBeVisible();

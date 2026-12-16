@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Checkbox, Dialog, Input } from '@/design-system/primitives';
 import { runCommand, useDataLayer, type DataLayer, type OutputOf } from '@/services';
+import { useDialogTrigger } from '../lib/use-dialog-trigger';
 import { readAllPages } from '../lib/read-all-pages';
 
 type Page = OutputOf<'agents.list'>;
@@ -237,20 +238,13 @@ function ResetDialog({ close }: { close: () => void }) {
 export function AgentMemoryClear() {
   const { t } = useTranslation('settings');
   const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const trigger = useDialogTrigger(open);
   return (
     <>
       <Button ref={trigger} variant="danger" onClick={() => setOpen(true)}>
         {t('actions.clearMemory')}
       </Button>
-      {open && (
-        <ResetDialog
-          close={() => {
-            setOpen(false);
-            trigger.current?.focus();
-          }}
-        />
-      )}
+      {open && <ResetDialog close={() => setOpen(false)} />}
     </>
   );
 }

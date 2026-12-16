@@ -92,3 +92,10 @@ it('rechecks the offered space immediately before resuming after a change in ano
   await screen.findByText(/provider or indexing job changed/i);
   expect(attempts).toHaveLength(0);
 });
+
+it('returns to the resume button without charging on Escape', async () => {
+  const { attempts } = await pausedSpace();
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+  await waitFor(() => expect(screen.getByRole('button', { name: resume })).toHaveFocus());
+  expect(attempts).toHaveLength(0);
+});

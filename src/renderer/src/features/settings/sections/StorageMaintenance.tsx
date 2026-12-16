@@ -5,6 +5,7 @@ import { useCommand, useQuery } from '@/services';
 import { formatBytes } from '@/shared/lib/format';
 import { QueryNotice } from '../components/QueryNotice';
 import { SettingRow } from '../components/SettingRow';
+import { useDialogTrigger } from '../lib/use-dialog-trigger';
 import { useStorageJob } from './BackupSettings';
 
 export function StorageMaintenance({ refresh }: { refresh: () => Promise<void> }) {
@@ -15,6 +16,7 @@ export function StorageMaintenance({ refresh }: { refresh: () => Promise<void> }
   const job = useStorageJob(t('maintenance.recounted'));
   const [failed, setFailed] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const trigger = useDialogTrigger(confirm);
   const [freed, setFreed] = useState<number>();
   const busy = job.busy || recount.state === 'pending' || clear.state === 'pending';
   const reload = () => Promise.all([refresh(), stats.refetch()]);
@@ -72,7 +74,7 @@ export function StorageMaintenance({ refresh }: { refresh: () => Promise<void> }
           </>
         }
       >
-        <Button disabled={busy} onClick={() => setConfirm(true)}>
+        <Button ref={trigger} disabled={busy} onClick={() => setConfirm(true)}>
           {t('maintenance.clear')}
         </Button>
         <ConfirmDialog

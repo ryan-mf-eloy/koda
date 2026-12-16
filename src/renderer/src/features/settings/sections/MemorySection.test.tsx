@@ -109,7 +109,13 @@ it('shows unknown prices and sends explicit confirmation only to the reviewed pr
       }),
   });
   h.show(<Memory />);
-  fireEvent.click(await screen.findByRole('combobox', { name: 'Provider search' }));
+  const picker = await screen.findByRole('combobox', { name: 'Provider search' });
+  fireEvent.click(picker);
+  fireEvent.click(await screen.findByRole('option', { name: /Text v1/ }));
+  fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
+  await waitFor(() => expect(picker).toHaveFocus());
+  expect(attempts).toHaveLength(0);
+  fireEvent.click(picker);
   fireEvent.click(await screen.findByRole('option', { name: /Text v1/ }));
   expect(attempts).toHaveLength(0);
   await choose('Use provider');

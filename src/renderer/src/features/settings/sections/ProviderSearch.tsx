@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { useDialogTrigger } from '../lib/use-dialog-trigger';
 import { useTranslation } from 'react-i18next';
 import { useModelSelectLabels } from '@/shared/models';
 import { Button, Dialog, ModelSelect } from '@/design-system/primitives';
@@ -198,6 +199,8 @@ function ChoiceList({
 }) {
   const { t } = useTranslation('settings');
   const labels = useModelSelectLabels();
+  const pickerId = useId();
+  const triggerRef = useDialogTrigger(!!review.current, pickerId);
   const build = status.building;
   const current = build ?? status.active;
   const match = (model: Models[number]) =>
@@ -219,16 +222,27 @@ function ChoiceList({
   return (
     <div className="flex flex-col items-start gap-2">
       <ModelSelect
+        id={pickerId}
         providers={grouped}
         value={selected}
-        onValueChange={choose}
+        onValueChange={(id) => {
+          triggerRef.current = null;
+          choose(id);
+        }}
         disabled={review.pending || !choices.length}
         labels={labels}
         aria-label={t('rows.providerSearch.label')}
       />
       {!choices.length && <p className="text-xs text-fg-muted">{t('memory.connect')}</p>}
       {paused && (
-        <Button size="sm" disabled={review.pending} onClick={() => choose(paused.id)}>
+        <Button
+          size="sm"
+          disabled={review.pending}
+          onClick={(event) => {
+            triggerRef.current = event.currentTarget;
+            choose(paused.id);
+          }}
+        >
           {t('memory.resume', { provider: paused.provider, model: paused.title })}
         </Button>
       )}

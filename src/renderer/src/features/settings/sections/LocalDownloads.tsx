@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, ConfirmDialog } from '@/design-system/primitives';
 import { useCommand, useQuery, type OutputOf } from '@/services';
 import { formatBytes } from '@/shared/lib/format';
+import { useDialogTrigger } from '../lib/use-dialog-trigger';
 import { QueryNotice } from '../components/QueryNotice';
 
 type Assets = NonNullable<OutputOf<'memory.embeddingStatus'>['assets']>;
@@ -35,10 +36,16 @@ function DownloadButton({ kind, file }: { kind: keyof Assets; file: Assets['e5']
     kind === 'e5' ? 'memory.acceptModelDownload' : 'knowledge.acceptOcrDownload',
   );
   const [open, setOpen] = useState(false);
+  const trigger = useDialogTrigger(open);
   const size = formatBytes(file.bytes);
   return (
     <>
-      <Button size="sm" disabled={command.state === 'pending'} onClick={() => setOpen(true)}>
+      <Button
+        ref={trigger}
+        size="sm"
+        disabled={command.state === 'pending'}
+        onClick={() => setOpen(true)}
+      >
         {t(`memory.${kind}.${file.error ? 'retry' : 'download'}`)}
       </Button>
       {command.state === 'error' && (

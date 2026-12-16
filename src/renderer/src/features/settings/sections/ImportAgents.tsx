@@ -1,4 +1,5 @@
-import type { ComponentType } from 'react';
+import { type ComponentType, useId } from 'react';
+import { useDialogTrigger } from '../lib/use-dialog-trigger';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
 import { SettingRow } from '../components/SettingRow';
@@ -15,6 +16,8 @@ function ImportPanel({ Review }: { Review: ComponentType<ReviewProps> | undefine
   const admission = useArchiveImport(!!Review);
   const { source, review, stage, failure } = admission;
   const busy = !!(stage || source || review);
+  const addId = useId();
+  const triggerRef = useDialogTrigger(busy, addId);
   return (
     <SettingRow
       id="addAgents"
@@ -51,11 +54,26 @@ function ImportPanel({ Review }: { Review: ComponentType<ReviewProps> | undefine
       }
     >
       {(admission.waiting || failure === 'reviews') && (
-        <Button size="sm" disabled={busy} onClick={() => void admission.resume()}>
+        <Button
+          size="sm"
+          disabled={busy}
+          onClick={(event) => {
+            triggerRef.current = event.currentTarget;
+            void admission.resume();
+          }}
+        >
           {t('archive.pending')}
         </Button>
       )}
-      <Button size="sm" disabled={busy || !Review} onClick={() => void admission.choose()}>
+      <Button
+        id={addId}
+        size="sm"
+        disabled={busy || !Review}
+        onClick={() => {
+          triggerRef.current = null;
+          void admission.choose();
+        }}
+      >
         {t('archive.add')}
       </Button>
     </SettingRow>

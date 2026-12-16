@@ -101,3 +101,14 @@ it('resumes only pending reviews for this window on returning to the page', asyn
     expect(screen.queryByRole('button', { name: /Review pending agents/ })).not.toBeInTheDocument(),
   );
 });
+
+it('restores focus to the file chooser after cancelling a staged selection', async () => {
+  const h = await archive();
+  h.show(panel);
+  const trigger = await screen.findByRole('button', { name: 'Add agents' });
+  trigger.focus();
+  fireEvent.click(trigger);
+  fireEvent.keyDown(await screen.findByRole('dialog'), { key: 'Escape' });
+  await waitFor(() => expect(trigger).toHaveFocus());
+  expect(h.callsTo('storage.importAgents')).toHaveLength(0);
+});
