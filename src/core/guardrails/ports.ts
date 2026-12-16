@@ -32,7 +32,7 @@ export interface DecisionInput {
   toolName: string;
   classes: readonly ToolClass[];
   argsDigest: string;
-  /** Canonical, redacted args the matchers read (command argv, paths, host, recipients). */
+  /** Transient input for matching. A Retry can carry verified plaintext. Never persist these fields. */
   args: Readonly<Record<string, unknown>>;
   /**
    * G (additive): what the pipeline already knows about the call beyond its args — resolved
@@ -49,10 +49,16 @@ export interface DecisionInput {
  */
 export type DecisionFacts = Partial<Omit<CallFacts, 'toolName' | 'classes' | 'command'>> & {
   command?: CallFacts['command'];
-  shell?: { cwd?: string; env?: readonly string[] };
+  /**
+   * The shell call's command line **as validated**, never redacted (adv-m3 round 2 N1): `decide`
+   * judges exactly what runs; only what is stored and shown is redacted.
+   */
+  shell?: { line?: string; cwd?: string; env?: readonly string[] };
 };
 
 export interface Decision {
+  /** Core-only facts from this evaluation. They never enter the approval details. */
+  audit?: { principal: string; unattended: boolean; classes: readonly ToolClass[] };
   decision: 'allow' | 'ask' | 'deny';
   reasonCodes: readonly ReasonCode[];
   effectiveMode: EffectiveMode;
@@ -125,6 +131,12 @@ export interface CoveredRows {
   apply(tx: WriteTx, ticket: unknown): void;
   /** A revocation recorded in the overlay while locked (M `revokeCovered`, §5.14 item 1). */
   revoke(tx: WriteTx, table: string, key: string, by: Principal): void;
+  /**
+   * Rows verified or signed earlier and deleted since (adv-m3 round 2 tools N9), at their last
+   * verified covered values plus the key: a deleted `ask` rule or budget keeps applying until the
+   * load restores it. Absent in unit tests.
+   */
+  missing?(table: string): Record<string, string | number | null>[];
 }
 
 export interface CoveredRowChange {
@@ -168,16 +180,23 @@ export interface RunFactsSource {
   agentRuntime(agentId: string): string | undefined;
 }
 
-/** The registry's classes of a tool (T, L08 §5.3 step 2); null for an unknown tool. */
+export interface ToolFacts {
+  /** The spec's persistence (L08 §2.1), for calls decided without T's facts (a retry). */
+  persistence?: 'memory' | 'skill' | 'routine' | 'instructions' | null;
+  /** A native file tool (`group: 'files'`): steps 4 and 17 apply. */
+  fileTool?: boolean;
+  /** Nested local and remote reads when the pipeline has no prepared facts. */
+  readTargets?(input: unknown): { paths: readonly string[]; urls: readonly string[] };
+}
+
+/** The registry's classes of a tool (T, L08 §5.3 step 2). */
 export interface ToolClassesSource {
-  lookup(toolName: string): {
-    classes: readonly ToolClass[];
-    dynamicClasses: boolean;
-    /** The spec's persistence (L08 §2.1), for calls decided without T's facts (a retry). */
-    persistence?: 'memory' | 'skill' | 'routine' | 'instructions' | null;
-    /** A native file tool (`group: 'files'`): steps 4 and 17 apply. */
-    fileTool?: boolean;
-  } | null;
+  lookup(toolName: string):
+    | (ToolFacts & {
+        classes: readonly ToolClass[];
+        dynamicClasses: boolean;
+      })
+    | null;
 }
 
 /** Facts of other packages `decide` reads every call (each defaults to the safe value). */

@@ -15,16 +15,17 @@ import type { EgressApprovals } from '../../egress-proxy';
 import type { Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
-import type { ToolsModule } from '../../tools';
+import { renderTargets, type ToolsModule } from '../../tools';
 import type { CoveredSigning } from './covered';
 import { createApprovalBlocks, type ApprovalBlocks } from './approval-blocks';
-import { buildGuardrails, machineDenylist, type guardrailsFacade } from './guardrails';
+import { buildGuardrails, machineDenylist } from './guardrails';
 import { storageQuotaOf } from './guardrails-storage';
 import { buildSafety, killSwitchKeys, type SafetyArea } from './guardrails-safety';
 import { interimCalls } from './safety-adapters';
 import { late, type Late } from './late';
 import { egressPolicyOf, messageLookupOf } from './m3-wiring';
 import { buildProcesses, sandboxFacade, type ProcessesArea } from './processes';
+import { trackFileChanges } from './taint-writes';
 import { shellTaintOf } from './sandboxed-spawner';
 import { streamingSpawnerOf } from './streaming-spawner';
 import { createTools } from './tools';
@@ -44,7 +45,7 @@ export interface M3Area {
   procs: ProcessesArea;
   tools: ToolsModule;
   toolInputs: ToolInputsModule;
-  guardrails: { policy: GuardrailsPolicy; facade: ReturnType<typeof guardrailsFacade> };
+  guardrails: ReturnType<typeof buildGuardrails>;
   safety: SafetyArea;
   sandbox: ReturnType<typeof sandboxFacade>;
   /** P's spawner as T's workspace consumes it (for the runner's scopes). */
@@ -101,9 +102,28 @@ export function buildM3(
   };
   // --- end step 9 hooks ---
   // 4. processes and sandbox (P): G's egress lists and denylist, A's egress approval (late).
-  const procs = buildProcesses(k, {
+  const procs: ProcessesArea = buildProcesses(k, {
+    review: (runId, count, tx) =>
+      safety.approvals.raise(
+        {
+          kind: 'instructions.write',
+          postCommand: true,
+          runId,
+          stepId: null,
+          details: {
+            rows: [{ labelKey: 'guardrails.detail.reviewFiles', value: String(count) }],
+            external: false,
+            global: false,
+          },
+          options: ['allow-once', 'deny'],
+          reasonCodes: ['persistent_instructions'],
+          toolName: 'shell',
+        },
+        tx,
+      ).approvalId,
     signing,
     effective: (row) => secrets.rowMac.reader.effective('unsandboxed_targets', row),
+    absent: (row) => secrets.rowMac.reader.absent('unsandboxed_targets', row),
     denylist,
     egressPolicy: egressPolicyOf(k, policyLate, killEngaged),
     // A's `egress` approval through the runner's step (N, step 9); refused until it is wired.
@@ -113,10 +133,11 @@ export function buildM3(
       },
     },
     shellTaint: shellTaintOf(k, policyLate),
+    changedFiles: (runId, paths) => trackFileChanges(k, guardrails, runId, paths),
   });
   // 5. tools (T) and U's agent inputs; S's session log is set on `toolInputs` at step 8.
   const tools = createTools(k, { secrets, storage: deps.storage, signing });
-  const toolInputs = buildToolInputs(k);
+  const toolInputs = buildToolInputs(k, secrets.agentForms);
   const toolClasses: ToolClassesSource = {
     lookup(name) {
       const spec = tools.registry.spec(name);
@@ -128,6 +149,7 @@ export function buildM3(
         // For calls decided without T's prepared facts (an approval retry; adv-m3 #4).
         persistence: spec.persistence ?? null,
         fileTool: spec.group === 'files',
+        ...(spec.name === 'render_block' ? { readTargets: renderTargets } : {}),
       };
     },
   };
@@ -235,7 +257,15 @@ export function messageFitsOf(
     if (!agent.modelId) throw new KodaError('agent.no_model', { params: { id: agent.id } });
     const directory = providers.get().directory;
     const model = directory.model(agent.modelId);
-    if (!model || !model.available || !directory.isConnected(model.connectionId))
+    const connection = model && directory.connection(model.connectionId);
+    // L04 AC 40: the scheduler holds the chat until a default is selected. A pin can still run.
+    const choosingDefault =
+      connection?.defaultCredentialId === null && directory.credentials(connection.id).length > 0;
+    if (
+      !model?.available ||
+      !connection?.enabled ||
+      (connection.status !== 'connected' && !choosingDefault)
+    )
       throw new KodaError('agent.no_model', { params: { id: agent.id } });
     const brand = directory.connection(model.connectionId)?.brand;
     context.accounting.assertMessageFits(

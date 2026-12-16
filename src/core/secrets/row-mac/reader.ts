@@ -2,9 +2,10 @@ import type { Buffer } from 'node:buffer';
 import type { VaultState } from '@koda/contracts/entities/vault';
 import type { Db } from '../../db';
 import type { CoveredRows } from '../covered-rows';
-import { canonicalRow, keyOf, macColumnOf, narrowerOf } from '../covered-rows';
+import { canonicalRow, keyOf, macColumnOf, narrowerOf, readCoveredRows } from '../covered-rows';
+import { narrowRow, resetRow } from './entries/helpers';
 import type { Integrity } from './integrity';
-import { applyOverlay, readOverlay } from './overlay';
+import { applyOverlay, isRevoked, readOverlay } from './overlay';
 import { stateMacValid, readState } from './state';
 import type { Trusted } from './trusted';
 import type { CoveredEntry, Row } from './types';
@@ -27,6 +28,13 @@ export interface CoveredReader {
    * `unsandboxed_targets` row): `row` holds the default; only the overlay can narrow it.
    */
   absent(table: string, row: Row): Row | null;
+  /**
+   * Rows this process verified or signed that are gone or no longer match their scope (round 2 tools
+   * N9): a covered row deleted after the load must not widen. Each is the last verified covered
+   * values plus its key, only for rows whose presence narrows (`restoresDeleted`); finding any
+   * signals unverified (cap at `ask`, re-run the load, which restores and reports them).
+   */
+  missing(table: string): Row[];
   /** True while every effective mode is capped at `ask` (L09 §5.1, §5.19). */
   capAtAsk(): boolean;
   /** True once grant rows may apply (unlocked and verified). */
@@ -60,6 +68,13 @@ export function createCoveredReader(deps: {
     return typeof mac === 'string' ? mac : undefined;
   }
 
+  /** True when this process verified or signed a row under `key` (it should exist). */
+  function recorded(entry: CoveredEntry, key: string): boolean {
+    if (!loaded() || entry.role === 'state') return false;
+    const snap = deps.trusted.get();
+    return snap?.mode === 'versions' && snap.versions[entry.table]?.[key] !== undefined;
+  }
+
   /** `guardrail_state`: the narrower of the stored row and what this process verified last. */
   function stateRow(entry: CoveredEntry, narrowed: Row): Row {
     const snap = deps.trusted.get();
@@ -76,19 +91,20 @@ export function createCoveredReader(deps: {
       : (entry.sanitize(narrowed).row ?? narrowed);
   }
 
-  /**
-   * A row that fails verification reads as its reset; a `default` row also keeps the narrower of
-   * that and the values last verified for its key, so a signed narrowing is never lost.
-   */
-  function unverified(entry: CoveredEntry, key: string, found: Row): Row | null {
-    const reset = entry.sanitize(found).row;
-    const known = deps.trusted.known(entry.table, key);
-    if (reset === null || entry.kind !== 'default' || known === undefined) return reset;
-    const out: Row = { ...reset };
-    for (const column of entry.columns) {
-      out[column] = narrowerOf(entry, key, column, reset[column] ?? null, known[column] ?? null);
-    }
-    return out;
+  /** A matcher, status or scope change can hide a restriction from the owner's SQL filter. */
+  function stillApplies(
+    entry: CoveredEntry,
+    key: string,
+    found: (Row & { __mac: string }) | undefined,
+    prior: Row | undefined,
+  ) {
+    if (!found) return false;
+    if (!prior) return true;
+    if (entry.scopeOf && entry.scopeOf(found) !== entry.scopeOf(prior)) return false;
+    return (
+      entry.kind !== 'grant' ||
+      deps.trusted.verify(entry.table, key, canonicalRow(entry, found), found.__mac, deps.keyFor)
+    );
   }
 
   return {
@@ -98,7 +114,8 @@ export function createCoveredReader(deps: {
       const key = keyOf(entry, row);
       const narrowed = applyOverlay(deps.registry, readOverlay(deps.db.conn), table, key, row);
       if (narrowed === null) return null;
-      if (!loaded()) return entry.sanitize(narrowed).row;
+      const reset = () => resetRow(entry, narrowed, deps.trusted.known(table, key)).row;
+      if (!loaded()) return reset();
       if (entry.role === 'state') return stateRow(entry, narrowed);
       const mac = storedMac(entry, key);
       // The caller's covered values must be exactly the ones signed at the recorded version.
@@ -107,12 +124,44 @@ export function createCoveredReader(deps: {
         return narrowed;
       }
       deps.onUnverified();
-      return unverified(entry, key, narrowed);
+      return reset();
     },
     absent(table, row) {
       const entry = deps.registry.get(table);
       if (!entry) return row;
-      return applyOverlay(deps.registry, readOverlay(deps.db.conn), table, keyOf(entry, row), row);
+      const key = keyOf(entry, row);
+      const overlay = readOverlay(deps.db.conn);
+      const narrowed = applyOverlay(deps.registry, overlay, table, key, row);
+      // A row this process verified or signed and that is gone now was deleted after the load
+      // (N9): read as the narrower of the default and its last verified values, and reload.
+      if (narrowed === null || !recorded(entry, key) || isRevoked(overlay, table, key)) {
+        return narrowed;
+      }
+      deps.onUnverified();
+      const known = deps.trusted.known(table, key);
+      if (known === undefined) return narrowed;
+      return narrowRow(entry, { ...narrowed, ...known }, narrowed);
+    },
+    missing(table) {
+      const entry = deps.registry.get(table);
+      const snap = deps.trusted.get();
+      if (!entry || !loaded() || snap?.mode !== 'versions') return [];
+      const keyColumn = entry.key[0] ?? 'id';
+      const overlay = readOverlay(deps.db.conn);
+      const out: Row[] = [];
+      const present = new Map(
+        readCoveredRows(deps.db.conn, entry).map((r) => [keyOf(entry, r), r]),
+      );
+      for (const key of Object.keys(snap.versions[table] ?? {})) {
+        if (isRevoked(overlay, table, key)) continue;
+        const known = deps.trusted.known(table, key);
+        const row: Row = { ...known, [keyColumn]: key };
+        const restrictive = known && (entry.restoresDeleted?.(row) ?? entry.kind === 'default');
+        if (stillApplies(entry, key, present.get(key), restrictive ? row : undefined)) continue;
+        deps.onUnverified();
+        if (restrictive) out.push(applyOverlay(deps.registry, overlay, table, key, row) ?? row);
+      }
+      return out;
     },
     capAtAsk: () => deps.integrity.capped() || deps.suspect(),
     grantsApply: loaded,

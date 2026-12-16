@@ -216,6 +216,17 @@ export const TRANSITIONS: readonly Row[] = [
     sample: { approvalKind: 'tool', snapshot: { runtime: 'external' } },
   },
   {
+    id: '13b',
+    from: NON_TERMINAL,
+    event: 'retry_lost',
+    guard: external,
+    to: (s, e) =>
+      s.state === 'paused' || e.killEngaged
+        ? { state: 'paused', resumeTo: 'held:approval-expired' }
+        : held('approval-expired'),
+    sample: { snapshot: { runtime: 'external' } },
+  },
+  {
     id: '14',
     from: ['held'],
     hold: 'approval-expired',

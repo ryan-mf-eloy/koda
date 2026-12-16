@@ -77,6 +77,11 @@ export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
       parseCommandLine(call.command.line, call.command.target),
       call.command.env ?? [],
     );
+    if (call.command.inexact) {
+      // Rebuilt from redacted args: not what runs, so nothing in it is read (round 2 N1).
+      line = { ...line, opaque: true };
+      delete line.exactArgv;
+    }
     paths.push(...shellPaths(line, judge));
     // A working directory outside the read roots is a read outside them (adv-m3 #3).
     if (call.command.cwd !== undefined && !inAny(cwd, ctx.scope.read, ctx.scope.caseInsensitive)) {

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as safety from './guardrails-safety';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { KodaClient } from '@koda/contracts/rpc';
@@ -9,6 +10,7 @@ import {
   defaultRoutes,
   startFakeProviderServer,
   type FakeProviderServer,
+  type FakeRoute,
 } from '../../../../test/fake-provider-http';
 import { tempDir } from '../../kernel/testing';
 import {
@@ -30,8 +32,12 @@ const PASS = 'runner adversarial pass phrase';
 const DAY = 24 * 60 * 60_000;
 
 let server: FakeProviderServer;
+/** While set, the provider's model list resets the connection (the `offline` probe fails). */
+let providerDown = false;
+const downRoute: FakeRoute = (r) =>
+  providerDown && r.method === 'GET' ? { reset: true } : undefined;
 beforeAll(async () => {
-  server = await startFakeProviderServer([...defaultRoutes]);
+  server = await startFakeProviderServer([downRoute, ...defaultRoutes]);
 });
 afterAll(() => server.close());
 
@@ -40,6 +46,7 @@ let shared:
   | {
       t: ReturnType<typeof openTestCore>;
       home: ReturnType<typeof tempDir>;
+      loop: safety.SafetyArea['limits']['loop'];
       client: KodaClient;
       model: { providerId: string; modelId: string };
     }
@@ -93,6 +100,7 @@ interface Harness {
 async function core() {
   if (shared) return shared;
   const home = tempDir('koda-runner-adv-home-');
+  const safetyBuilder = vi.spyOn(safety, 'buildSafety');
   const t = openTestCore({}, undefined, {
     ports: {
       hostBridge: fakeHostBridge({ 'vault.anchorRead': () => ({ unsupported: true }) }),
@@ -101,10 +109,13 @@ async function core() {
       network: { testProviderBase: server.url },
     },
   });
+  const loop = safetyBuilder.mock.results[0]?.value?.limits.loop;
+  safetyBuilder.mockRestore();
+  if (!loop) throw new Error('The production loop was not built');
   const client = createInProcessClient(t.core);
   await client.vault.setup({ method: 'passphrase', passphrase: PASS });
   const model = await connectFakeOllama(client, server.url);
-  shared = { t, home, client, model };
+  shared = { t, home, client, model, loop };
   return shared;
 }
 
@@ -213,6 +224,83 @@ const writeScript = (path: string, done: string): FakeScriptInput => ({
   ],
 });
 
+describe('L09 transactional checks on the composed runner', () => {
+  it.each([
+    ['full-access', 'allowed.md', 'allow'],
+    ['ask', 'ask.md', 'ask'],
+    ['full-access', '.git/blocked', 'deny'],
+  ] as const)('L09 AC 33: %s on %s records one %s decision', async (mode, path, decision) => {
+    const h = await open(writeScript(path, 'Done.'), mode);
+    const runId = await h.send('write this file');
+    await expect.poll(() => tick(h, runId), POLL).toMatch(/^(waiting_approval|completed)$/);
+    const { items } = await h.client.guardrails.audit({ runId });
+    const row = h.core.db.conn
+      .prepare('select step_id, args_digest, approval_id from tool_calls where run_id = ?')
+      .get(runId) as {
+      step_id: string;
+      args_digest: string;
+      approval_id: string | null;
+    };
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      agentId: h.agent.id,
+      runId,
+      stepId: row.step_id,
+      decision,
+      principal: 'local-desktop',
+      toolName: 'write_file',
+      approvalId: row.approval_id,
+      unattended: false,
+    });
+    expect(
+      h.core.db.conn
+        .prepare('select args_digest from guardrail_decisions where step_id = ?')
+        .pluck()
+        .get(row.step_id),
+    ).toBe(row.args_digest);
+    if (decision === 'ask') {
+      const approval = await firstPending(h, 'tool');
+      await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+      await expect.poll(() => tick(h, runId), POLL).toBe('completed');
+      expect((await h.client.guardrails.audit({ runId })).items).toEqual(items);
+    }
+  });
+
+  it('L09 AC 33: an audit insertion failure rolls back the call before it can run', async () => {
+    const h = await open(writeScript('atomic.md', 'Done.'), 'full-access');
+    const db = h.core.db.conn;
+    db.exec(`CREATE TEMP TRIGGER fail_audit BEFORE INSERT ON guardrail_decisions
+             BEGIN SELECT RAISE(ABORT, 'injected audit failure'); END`);
+    try {
+      const runId = await h.send('write this file');
+      await expect.poll(() => tick(h, runId), POLL).toMatch(/^(failed|completed)$/);
+      expect(existsSync(join(h.outputDir, 'atomic.md'))).toBe(false);
+      expect(callRows(h, runId, 'write_file')).toHaveLength(0);
+      expect(h.status(runId)).toBe('failed');
+    } finally {
+      db.exec('DROP TRIGGER fail_audit');
+    }
+  });
+
+  it('N16: losing the loop counters before a tool decision refuses the call', async () => {
+    const h = await open(writeScript('ungated.md', 'Done.'), 'full-access');
+    const { loop } = await core();
+    const before = loop.beforeToolCall;
+    const hook = vi
+      .spyOn(loop, 'beforeToolCall')
+      .mockImplementationOnce((_, input) => before('missing-run', input));
+    try {
+      const runId = await h.send('write this file');
+      await expect.poll(() => tick(h, runId), POLL).toMatch(/^(failed|completed)$/);
+      expect(hook).toHaveBeenCalledOnce();
+      expect(existsSync(join(h.outputDir, 'ungated.md'))).toBe(false);
+      expect(h.status(runId)).toBe('failed');
+    } finally {
+      hook.mockRestore();
+    }
+  });
+});
+
 describe(
   'adv-m3 engine #1: Retry and Continue without on a composed Core (L06 rows 13, 14)',
   {
@@ -301,6 +389,61 @@ describe(
       expect(asked).toBe(1);
     });
 
+    for (const cause of ['wall_time', 'consecutive_failures'] as const) {
+      it(`r2 N8: a fresh drive applies continue to ${cause} only`, async () => {
+        const turns =
+          cause === 'wall_time'
+            ? [turn([call('fixture_slow', { note: 'wait' })])]
+            : [
+                turn(Array.from({ length: 10 }, (_, i) => call('fixture_fail', { n: i }))),
+                turn([call('fixture_fail', { n: 11 })]),
+              ];
+        const h = await open(
+          { turns: [...turns, turn([{ text: 'Finished after the grant.' }])] },
+          'full-access',
+        );
+        h.core.db.conn
+          .prepare('update agents set max_run_minutes = 1 where id = ?')
+          .run(h.agent.id);
+        const runId = await h.send('try a tool');
+        if (cause === 'wall_time') {
+          await expect.poll(() => startedOrder(h, runId), POLL).toEqual(['fixture_slow']);
+          h.clock.advance(60_001);
+        }
+        const id = () =>
+          h.core.db.conn
+            .prepare(
+              "select id from approvals where kind = 'limit' and run_id = ? and state = 'pending'",
+            )
+            .pluck()
+            .get(runId) as string | undefined;
+        await expect.poll(id, POLL).toBeDefined();
+        const approvalId = id();
+        if (!approvalId) throw new Error('no limit approval');
+        await h.client.runs.pause({ runId });
+        await settle();
+        await h.client.approvals.answer({ approvalId, answer: 'continue' });
+        expect(h.status(runId)).toBe('paused');
+        const grant = vi.spyOn((await core()).loop, 'continued');
+        try {
+          await h.client.runs.resume({ runId });
+          await expect
+            .poll(() => {
+              tick(h, runId);
+              return grant.mock.calls.length;
+            }, POLL)
+            .toBe(1);
+          expect(grant).toHaveBeenCalledWith(runId, cause);
+          await expect.poll(() => tick(h, runId), POLL).toBe('completed');
+          expect(agentText(h, runId)).toContain('Finished after the grant.');
+          expect(id()).toBeUndefined();
+        } finally {
+          grant.mockRestore();
+          if (h.status(runId) !== 'completed') await h.client.runs.stop({ runId });
+        }
+      });
+    }
+
     it('#6: a steer during a limit approval is a deny: no `continue` grant, the limit asks again', async () => {
       const { h, runId, limit } = await atLimit();
       const callsBefore = (await h.calls()).length;
@@ -371,6 +514,52 @@ describe('adv-m3 engine #4: waiting_input (L06 rows 8, 9, 12b; §5.4)', { timeou
     expect(states).toEqual(['running', 'waiting_input', 'running', 'completed']);
   });
 
+  it('r2 N7: a steer closing an input restarts the running clock and enforces the remaining time', async () => {
+    const h = await open({
+      turns: [
+        ...askScript('ignored').turns.slice(0, 1),
+        turn([call('fixture_slow', { note: 'after steer' })]),
+        turn([{ text: 'Done after continue.' }]),
+      ],
+    });
+    h.core.db.conn.prepare('update agents set max_run_minutes = 1 where id = ?').run(h.agent.id);
+    const runId = await h.send('pick a colour');
+    const { loop } = await core();
+    try {
+      await expect.poll(() => h.status(runId), POLL).toBe('waiting_input');
+      h.clock.advance(120_000);
+      expect(loop.runningMs(runId)).toBe(0);
+      expect(await h.send('wait a minute', 'steer')).toBe(runId);
+      await expect.poll(() => startedOrder(h, runId), POLL).toContain('fixture_slow');
+      h.clock.advance(15_000);
+      expect(loop.runningMs(runId)).toBe(15_000);
+      h.clock.advance(45_001);
+      await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
+      const limit = await firstPending(h, 'limit');
+      expect(limit.runId).toBe(runId);
+      await h.client.approvals.answer({ approvalId: limit.id, answer: 'continue' });
+      await expect.poll(() => tick(h, runId), POLL).toBe('completed');
+    } finally {
+      if (h.status(runId) !== 'completed') await h.client.runs.stop({ runId });
+    }
+  });
+
+  it('r2 N7: stop cancels the pending input without restarting the clock', async () => {
+    const h = await open(askScript('unreachable'));
+    const runId = await h.send('pick a colour');
+    await expect.poll(() => h.status(runId), POLL).toBe('waiting_input');
+    const enter = vi.spyOn((await core()).loop, 'enterRunning');
+    try {
+      await h.client.runs.stop({ runId });
+      await settle();
+      expect(h.status(runId)).toBe('cancelled');
+      expect(pendingInput(h, runId)).toBeUndefined();
+      expect(enter).not.toHaveBeenCalledWith(runId);
+    } finally {
+      enter.mockRestore();
+    }
+  });
+
   it('row 12b: an expired input returns the run to running with `answered: false`', async () => {
     const h = await open(askScript('No answer, moving on.'), 'ask');
     const runId = await h.send('pick a colour');
@@ -419,9 +608,9 @@ describe(
       h.core.db.write((tx) => {
         tx.conn
           .prepare(
-            "update runs set status = 'held', hold_reason = 'budget', held_since = 0 where id = ?",
+            "update runs set status = 'held', hold_reason = 'budget', held_since = ? where id = ?",
           )
-          .run(second);
+          .run(h.clock.now(), second);
       });
       const requestId = h.core.db.conn
         .prepare("select id from agent_inputs where run_id = ? and state = 'pending'")
@@ -429,6 +618,13 @@ describe(
         .get(first) as string;
       await h.client.toolInputs.answer({ requestId, optionId: 'yes' });
       await expect.poll(() => h.status(first), POLL).toBe('completed');
+      expect(tick(h, second)).toBe('held');
+      // A run limit asks for approval. Editing it cannot release a period hold.
+      await h.client.guardrails.setBudget({
+        scope: 'run',
+        agentId: h.agent.id as never,
+        limitMicroUsd: 3_000_000,
+      });
       expect(tick(h, second)).toBe('held');
       await h.client.guardrails.setBudget({
         scope: 'agent-day',
@@ -447,6 +643,35 @@ describe(
     timeout: 30_000,
   },
   () => {
+    it('adv-m3 r2 N13: an unavailable ledger cannot turn a network failure into a terminal run', async () => {
+      const h = await open(
+        { turns: Array.from({ length: 3 }, () => ({ error: { kind: 'network' as const } })) },
+        'ask',
+      );
+      const db = h.core.db.conn;
+      db.exec(`create temp trigger ledger_unavailable before insert on usage_events
+        when new.purpose = 'chat' begin select raise(abort, 'ledger unavailable'); end`);
+      try {
+        const runId = await h.send('offline');
+        await expect
+          .poll(() => {
+            h.clock.advance(1_000);
+            return ['held', 'failed'].includes(h.status(runId) ?? '');
+          }, POLL)
+          .toBe(true);
+        expect(db.prepare('select status,hold_reason from runs where id=?').get(runId)).toEqual({
+          status: 'held',
+          hold_reason: 'offline',
+        });
+        expect(
+          db.prepare('select count(*) from usage_events where run_id=?').pluck().get(runId),
+        ).toBe(0);
+        await h.client.runs.stop({ runId });
+      } finally {
+        db.exec('drop trigger ledger_unavailable');
+      }
+    });
+
     it('row 31 → held(offline); the pass after 60 s runs it again', async () => {
       const h = await open(
         {
@@ -460,7 +685,7 @@ describe(
         'ask',
       );
       const runId = await h.send('hello');
-      // Three attempts, 1 s and 2 s apart on the Core clock (L04 §5.10).
+      // L06 row 31 parks an offline run before an ordinary retry could consume the reply.
       await expect
         .poll(() => {
           h.clock.advance(1_000);
@@ -470,6 +695,7 @@ describe(
       expect(
         h.core.db.conn.prepare('select hold_reason from runs where id = ?').pluck().get(runId),
       ).toBe('offline');
+      expect(rowsOf(h, runId).ledger).toBe(3);
       h.clock.advance(5_000);
       expect(h.status(runId)).toBe('held');
       h.clock.advance(60_000);
@@ -502,5 +728,239 @@ describe(
       expect(callRows(h, runId, 'write_file').map((c) => c.status)).toEqual(['done']);
       expect(agentText(h, runId)).toContain('Written after resume.');
     });
+  },
+);
+
+/** Tool calls of the run in the order they started (`tool.started` events). */
+function startedOrder(h: Harness, runId: string): string[] {
+  return h.core.db.conn
+    .prepare(
+      `select c.tool_name from session_events e join tool_calls c
+          on c.step_id = json_extract(e.payload, '$.stepId')
+        where e.run_id = ? and e.type = 'tool.started' order by e.seq`,
+    )
+    .pluck()
+    .all(runId) as string[];
+}
+
+/** Lets the in-process promise chains settle without moving the fake clock. */
+async function settle() {
+  for (let i = 0; i < 30; i += 1) await new Promise((r) => setImmediate(r));
+}
+
+/** Advances the fake clock in 1 s steps until the run reaches `want` (a sleeping call ends). */
+async function until(h: Harness, runId: string, want: string) {
+  await expect
+    .poll(() => {
+      h.clock.advance(1_000);
+      return h.status(runId);
+    }, POLL)
+    .toBe(want);
+}
+
+describe(
+  'adv-m3 r2 N1: an approved call is never skipped; later approvals stay answerable (rows 10, 23)',
+  { timeout: 30_000 },
+  () => {
+    const pairScript = (done: string): FakeScriptInput => ({
+      turns: [
+        turn([call('fixture_write', { note: 'a' }), call('fixture_slow', { note: 'b' })]),
+        turn([{ text: done }], { toolResultFor: 'fixture_slow' }),
+      ],
+    });
+
+    it('[approval call, slow call]: pause → allow → resume runs the approved call first, then the slow one', async () => {
+      const h = await open(pairScript('Both ran.'), 'ask');
+      const runId = await h.send('write then wait');
+      const approval = await firstPending(h, 'tool');
+      await h.client.runs.pause({ runId });
+      await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+      await settle();
+      h.clock.advance(0);
+      await settle();
+      // Nothing of the step runs while the run is paused.
+      expect(h.status(runId)).toBe('paused');
+      expect(startedOrder(h, runId)).toEqual([]);
+      await h.client.runs.resume({ runId });
+      await until(h, runId, 'completed');
+      expect(startedOrder(h, runId)).toEqual(['fixture_write', 'fixture_slow']);
+      expect(callRows(h, runId, 'fixture_write').map((c) => c.status)).toEqual(['done']);
+      expect(agentText(h, runId)).toContain('Both ran.');
+    });
+
+    it('row 10: an allow that finds no free slot holds the run; the call runs once a slot frees, before the slow one', async () => {
+      const h = await open(pairScript('Ran after the slot freed.'), 'ask');
+      h.core.db.conn.prepare('update agents set task_limit = 1 where id = ?').run(h.agent.id);
+      const runId = await h.send('write then wait');
+      const approval = await firstPending(h, 'tool');
+      // Another run of the agent takes its only slot while this one waits.
+      const conn = h.core.db.conn;
+      conn.exec('drop table if exists temp.busy_run');
+      conn.prepare('create temp table busy_run as select * from runs where id = ?').run(runId);
+      conn.exec(
+        "update temp.busy_run set id = 'run_busy_slot', status = 'running', queue_ord = queue_ord + 1000",
+      );
+      conn.exec('insert into runs select * from temp.busy_run');
+      await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+      expect(h.status(runId)).toBe('held');
+      await settle();
+      h.clock.advance(0);
+      await settle();
+      expect(h.status(runId)).toBe('held');
+      expect(startedOrder(h, runId)).toEqual([]);
+      conn.prepare("update runs set status = 'cancelled' where id = 'run_busy_slot'").run();
+      // The scheduler's next pass (every 5 s) finds the slot free (row 4).
+      await until(h, runId, 'completed');
+      expect(startedOrder(h, runId)).toEqual(['fixture_write', 'fixture_slow']);
+      expect(agentText(h, runId)).toContain('Ran after the slot freed.');
+    });
+
+    it('[two approval calls]: the second is raised only once the run runs again, and its answer is accepted', async () => {
+      const h = await open(
+        {
+          turns: [
+            turn([call('fixture_write', { note: 'one' }), call('fixture_write', { note: 'two' })]),
+            turn([{ text: 'Two writes.' }], { toolResultFor: 'fixture_write' }),
+          ],
+        },
+        'ask',
+      );
+      const runId = await h.send('write twice');
+      const first = await firstPending(h, 'tool');
+      await h.client.runs.pause({ runId });
+      await h.client.approvals.answer({ approvalId: first.id, answer: 'allow-once' });
+      await settle();
+      h.clock.advance(0);
+      await settle();
+      // The second call is not asked about while the run is paused.
+      expect((await h.pending()).filter((a) => a.kind === 'tool')).toHaveLength(0);
+      await h.client.runs.resume({ runId });
+      await expect.poll(() => tick(h, runId), POLL).toBe('waiting_approval');
+      const second = await firstPending(h, 'tool');
+      expect(second.id).not.toBe(first.id);
+      await h.client.approvals.answer({ approvalId: second.id, answer: 'allow-once' });
+      await expect.poll(() => tick(h, runId), POLL).toBe('completed');
+      expect(callRows(h, runId, 'fixture_write').map((c) => c.status)).toEqual(['done', 'done']);
+      expect(agentText(h, runId)).toContain('Two writes.');
+    });
+  },
+);
+
+/** Rows the run has written: its steps, agent messages, session events and ledger rows. */
+function rowsOf(h: Harness, runId: string) {
+  const n = (sql: string) => h.core.db.conn.prepare(sql).pluck().get(runId) as number;
+  return {
+    steps: n('select count(*) from steps where run_id = ?'),
+    messages: n("select count(*) from messages where run_id = ? and author_kind = 'agent'"),
+    events: n('select count(*) from session_events where run_id = ?'),
+    ledger: n('select count(*) from usage_events where run_id = ?'),
+    holds: n(
+      `select count(*) from session_events where run_id = ? and type = 'run.state_changed'
+          and json_extract(payload, '$.to') = 'held'`,
+    ),
+  };
+}
+
+/** Moves the fake clock `ms` in steps of `step`, letting real I/O (the probe) settle in between. */
+async function pass(h: Harness, ms: number, step = 60_000) {
+  for (let t = 0; t < ms; t += step) {
+    h.clock.advance(step);
+    for (let i = 0; i < 40; i += 1) await new Promise((r) => setImmediate(r));
+  }
+}
+
+const HOUR = 60 * 60_000;
+const network = { error: { kind: 'network' as const } };
+
+describe(
+  'adv-m3 r2 N4: condition holds neither spin nor grow the transcript (§4.2)',
+  { timeout: 60_000 },
+  () => {
+    it('offline for 8 hours: the provider is probed without dispatching the run; nothing is written', async () => {
+      const h = await open(
+        { turns: [network, network, network, turn([{ text: 'Back.' }])] },
+        'ask',
+      );
+      const runId = await h.send('hello');
+      await until(h, runId, 'held');
+      const before = rowsOf(h, runId);
+      const probes = () => server.requests.filter((r) => r.method === 'GET').length;
+      const probesBefore = probes();
+      providerDown = true;
+      try {
+        await pass(h, 8 * HOUR);
+      } finally {
+        providerDown = false;
+      }
+      expect(h.status(runId)).toBe('held');
+      expect(rowsOf(h, runId)).toEqual(before);
+      // 60 s, then doubling to 30 min: about twenty probes in 8 hours, not 480.
+      const asked = probes() - probesBefore;
+      expect(asked).toBeGreaterThan(0);
+      expect(asked).toBeLessThanOrEqual(24);
+      // Back online: the next probe answers and the run goes on.
+      await pass(h, 30 * 60_000);
+      await until(h, runId, 'completed');
+      expect(agentText(h, runId)).toContain('Back.');
+    });
+
+    it('a provider that answers its probe but keeps failing the call is tried a bounded number of times in 8 hours', async () => {
+      const h = await open({ turns: Array.from({ length: 600 }, () => network) }, 'ask');
+      // Neither loop limit stops the run first (the wall clock runs during each try).
+      h.core.db.conn
+        .prepare('update agents set max_run_minutes = 240, max_steps_per_run = 500 where id = ?')
+        .run(h.agent.id);
+      const runId = await h.send('hello');
+      await until(h, runId, 'held');
+      await pass(h, 8 * HOUR);
+      const rows = rowsOf(h, runId);
+      expect(h.status(runId)).toBe('held');
+      // Each try doubles the dwell (60 s up to 30 min): ~20 tries, not 480.
+      expect(rows.holds).toBeLessThanOrEqual(24);
+      expect(rows.steps).toBeLessThanOrEqual(24);
+      expect(rows.messages).toBeLessThanOrEqual(24);
+    });
+
+    for (const reason of ['storage', 'credentials'] as const) {
+      it(`a ${reason} hold the probe cannot see dwells before the run tries again (no loop)`, async () => {
+        const h = await open(
+          {
+            turns: [
+              turn([
+                call('request_decision', {
+                  title: 'Go on?',
+                  options: [
+                    { id: 'yes', label: 'Yes' },
+                    { id: 'no', label: 'No' },
+                  ],
+                }),
+              ]),
+              turn([{ text: 'First done.' }], { toolResultFor: 'request_decision' }),
+              turn([{ text: `After ${reason}.` }], { lastUserIncludes: 'second' }),
+            ],
+          },
+          'ask',
+        );
+        const first = await h.send('first');
+        await expect.poll(() => h.status(first), POLL).toBe('waiting_input');
+        const second = await h.send('second');
+        // Row 31 left the run held while the disk guard and the vault look fine.
+        h.core.db.conn
+          .prepare("update runs set status = 'held', hold_reason = ?, held_since = ? where id = ?")
+          .run(reason, h.clock.now(), second);
+        const requestId = h.core.db.conn
+          .prepare("select id from agent_inputs where run_id = ? and state = 'pending'")
+          .pluck()
+          .get(first) as string;
+        await h.client.toolInputs.answer({ requestId, optionId: 'yes' });
+        await expect.poll(() => h.status(first), POLL).toBe('completed');
+        await pass(h, 25_000, 1_000);
+        expect(h.status(second)).toBe('held');
+        expect(rowsOf(h, second).steps).toBe(0);
+        await pass(h, 10_000, 1_000);
+        await until(h, second, 'completed');
+        expect(agentText(h, second)).toContain(`After ${reason}.`);
+      });
+    }
   },
 );

@@ -62,20 +62,30 @@ async function runGroup(
   signal: AbortSignal,
 ) {
   const running = new Set<Promise<void>>();
+  // A rejection can arrive before admission or after another reader starts. Observe it once,
+  // stop admitting work and drain the already admitted group before failing the step.
+  let failure: { error: unknown } | undefined;
   for (const { call, index } of group) {
     while (running.size >= MAX_PARALLEL) await Promise.race(running);
+    if (failure) break;
     let admit: () => void = () => undefined;
     const admitted = new Promise<void>((resolve) => {
       admit = resolve;
     });
-    const task: Promise<void> = deps.runOne(call, signal, admit).then((outcome) => {
-      outcomes[index] = outcome;
-    });
+    const task = deps.runOne(call, signal, admit).then(
+      (outcome) => {
+        outcomes[index] = outcome;
+      },
+      (error: unknown) => {
+        failure ??= { error };
+      },
+    );
     const tracked = task.finally(() => running.delete(tracked));
     running.add(tracked);
-    await Promise.race([admitted, task]);
+    await Promise.race([admitted, tracked]);
   }
   await Promise.all(running);
+  if (failure) throw failure.error;
 }
 
 export async function runStep(

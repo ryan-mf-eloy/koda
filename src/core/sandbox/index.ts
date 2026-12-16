@@ -5,3 +5,5 @@ export { createSrtBackend } from './srt-adapter';
 export { createUnsandboxedTargets } from './unsandboxed-targets';
 export { buildFsConfig, cacheEnv, INSTRUCTION_PATHS, HOME_TOOLCHAIN } from './profile';
 export { gitDirsOf } from './git-dirs';
+export { createCommandFiles, type CommandFileDeps, type CommandFiles } from './command-files';
+export { observeWrites } from './scan';

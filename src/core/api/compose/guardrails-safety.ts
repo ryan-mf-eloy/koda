@@ -19,7 +19,7 @@ import {
   type KillSwitchService,
   type LimitsService,
 } from '../../guardrails';
-import type { Spend } from '../../usage';
+import { resolveZone, type Spend } from '../../usage';
 import type { SafetyFacade } from '../routes/approvals';
 import type { ApprovalBlocks } from './approval-blocks';
 import { approvalLogOf, approvalRulesOf, approvalRunsOf, safetyCovered } from './safety-adapters';
@@ -93,12 +93,11 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     cost: deps.cost,
     spend: deps.spend,
     verified: (id) => deps.signing.effective('budgets', id),
+    missing: () => deps.signing.missing('budgets'),
     zone: {
       zone: () => {
         const value = k.settings.get('timezone');
-        return typeof value === 'string' && value !== 'auto'
-          ? value
-          : Intl.DateTimeFormat().resolvedOptions().timeZone;
+        return resolveZone(typeof value === 'string' ? value : 'auto', k.clock.zone());
       },
     },
   });
@@ -158,10 +157,8 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     : undefined;
   // Budget levels move with recorded usage (§5.13); with no `Spend` they stay unknown.
   const offUsage = k.domainBus.on('usage.recorded', (event) => budgets.onUsageRecorded(event));
-  if (!k.config.safeMode) {
-    approvals.start();
-    budgets.start();
-  }
+  const offResume = k.bus.on('power.resumed', () => budgets.resume());
+  if (!k.config.safeMode) budgets.start();
   const facade: SafetyFacade = { approvals, budgets, limits, killSwitch: engaged };
   return {
     approvals,
@@ -172,6 +169,7 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     host,
     stop() {
       offUsage();
+      offResume();
       host?.stop();
       approvals.stop();
       budgets.stop();

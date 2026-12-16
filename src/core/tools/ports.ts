@@ -1,8 +1,15 @@
 import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
 import type { SessionEventType } from '@koda/contracts/entities/session-events';
 import type { ToolCallState, ToolClass, ToolDefinitionView } from '@koda/contracts/entities/tool';
+import type { Buffer } from 'node:buffer';
 import type { WriteTx } from '../db';
-import type { Approvals, Decision, DecisionInput, RaiseApprovalInput } from '../guardrails';
+import type {
+  Approvals,
+  Decision,
+  DecisionInput,
+  GuardrailsService,
+  RaiseApprovalInput,
+} from '../guardrails';
 import type { RuleFields } from '@koda/contracts/entities/guardrails';
 import type { Workspace } from '../workspace';
 
@@ -52,6 +59,27 @@ export interface ToolPipeline {
   run(call: ToolCallRequest, signal: AbortSignal): Promise<ToolCallOutcome>;
 }
 
+/**
+ * The exact arguments of a recorded call, for replay (`run_again`, Retry, a resumed approval;
+ * L08 §5.6 "Replay", adv-m3 round 2 tools N7): `args_json` is redacted (and `{truncated:true}`
+ * above 64 KB), so the pipeline keeps the exact validated args sealed under the vault, bound to
+ * the step. `unavailable`: the vault is locked (`vault.locked`) or the sealed args are gone
+ * (`vault.unreadable`); the call is never replayed with other arguments.
+ */
+export type ReplayArgs =
+  | { kind: 'ok'; args: Record<string, unknown> }
+  | { kind: 'unavailable'; code: 'vault.locked' | 'vault.unreadable' };
+
+/** M: sealing of a call's exact args (L03 §5.1 "Bound values"); faked in tests. */
+export interface ToolArgsSealer {
+  /** `null` when nothing can be sealed now (no vault, or locked). */
+  seal(stepId: string, exactJson: string): { keyId: string; sealed: Buffer } | null;
+  open(
+    stepId: string,
+    sealed: { keyId: string; sealed: Buffer },
+  ): { kind: 'ok'; json: string } | { kind: 'locked' } | { kind: 'gone' };
+}
+
 /** U: pending `ask_user` / `request_decision` requests (L08 §2.5). */
 export interface AgentInputs {
   cancelForRun(runId: string, tx: WriteTx): number;
@@ -65,6 +93,10 @@ export type AbortCause = 'stop' | 'kill' | 'quit' | 'drain';
 
 /** S: the session log and the step rows (L06 §2.3, §3.4). */
 export interface ToolSessionLog {
+  /** L07 §2. Commit the model-facing result with its terminal state, before later calls run. */
+  recordResult?(tx: WriteTx, stepId: string, text: string): void;
+  /** Preserve even the envelope ID on an idempotent return. */
+  recordedResult?(stepId: string): string | undefined;
   /** Creates the `steps` row (kind `tool`) in the transaction of `tool.requested`. */
   openToolStep(tx: WriteTx, step: { runId: string; sessionId: string; stepId: string }): void;
   /** `steps.status` is a copy of `tool_calls.status`, written in the same transaction. */
@@ -86,6 +118,7 @@ export interface ToolSessionLog {
 /** G: the decision (L09 §5.2) and the shell argv classes (L09 §5.7.3). */
 export interface ToolGuardrails {
   decide(input: DecisionInput): Decision;
+  recordDecision: GuardrailsService['recordDecision'];
   /** Classes of one shell line (`read` or `execute`, `network`, `write` for redirects). */
   shellClasses(command: string): readonly ToolClass[];
 }
@@ -104,6 +137,8 @@ export interface ToolTaint {
    * and drops a stale mark otherwise (adv-m3 guardrails #13). Optional for test ports.
    */
   fileWritten?(input: { sessionId: string; runId: string; realPath: string; sha256: string }): void;
+  /** Completed local rename. The destination may be a directory of marked files. */
+  pathMoved?(input: { runId: string; from: string; to: string }): Promise<void>;
 }
 
 /** A: raising approvals (frozen `Approvals`) and waiting for the answer (requested of A). */
@@ -128,6 +163,8 @@ export interface ToolApprovals extends Approvals {
 
 /** M: the covered-write protocol for `tool_definitions` (L03 §5.14). */
 export interface ToolCoveredWrites {
+  /** Signal the absence of a definition whose signed version still exists. */
+  checkMissing?(): void;
   vaultUnlocked(): boolean;
   prepare(change: {
     table: 'tool_definitions';

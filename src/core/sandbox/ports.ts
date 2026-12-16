@@ -23,8 +23,10 @@ export interface SandboxProfile {
   cacheDir?: string | null;
   /** P: the realpaths of the gitdirs inside the write roots (their internals stay protected). */
   gitDirs?: readonly string[];
-  /** P: this one call carried an approved `persistent_instructions` reason (§5.10, step 17). */
-  allowInstructionWrites?: boolean;
+  /** The durable post-command inventory and the command's network provenance (§5.10, §5.15). */
+  runId?: string;
+  stepId?: string | null;
+  onExit?: () => Promise<void>;
   /** P: `guardrails.sandboxReadExtra` and `guardrails.denylistExtra` (absolute paths). */
   readExtra?: readonly string[];
   denyExtra?: readonly string[];

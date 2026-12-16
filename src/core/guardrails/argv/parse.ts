@@ -1,7 +1,14 @@
 import { buildCommand, lineWords, type BuildState } from './command';
 import { lexPosix } from './posix-lexer';
 import { tokenizePwsh } from './pwsh';
-import type { CommandLine, Redirect, ShellTarget, SimpleCommand, Word } from './types';
+import {
+  expandedCommands,
+  type CommandLine,
+  type Redirect,
+  type ShellTarget,
+  type SimpleCommand,
+  type Word,
+} from './types';
 
 /**
  * Parses a shell line for a target (L09 §5.7.2). `win32` lines go through the PowerShell
@@ -73,6 +80,19 @@ function finish(
     commands,
     words: lineWords(line, target),
   };
+  // The words after quote removal too (`r\m`, `"r"m`), so the opaque-line lookups of ask rules
+  // and §5.7.4 see the program names bash sees.
+  const seen = new Set(out.words);
+  for (const command of expandedCommands(out)) {
+    for (const word of [command.program, ...command.args]) {
+      for (const w of word ? lineWords(word.text, target) : []) {
+        if (!seen.has(w)) {
+          seen.add(w);
+          out.words.push(w);
+        }
+      }
+    }
+  }
   const only = commands.length === 1 ? commands[0] : undefined;
   if (!state.opaque && state.commandString && only?.program) {
     const all = [only.program, ...only.args];

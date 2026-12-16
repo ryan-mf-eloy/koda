@@ -1,5 +1,5 @@
 import { lookup } from 'node:dns/promises';
-import { BlockList, connect, isIP, type Socket } from 'node:net';
+import { BlockList, connect, isIP, SocketAddress, type Socket } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import type { EgressDialer } from './ports';
 
@@ -77,7 +77,9 @@ export function isDeniedAddress(
   if (family === 0) return true;
   if (own.has(address.toLowerCase())) return true;
   if (family === 4) return DENIED_V4.check(address, 'ipv4');
-  const v4 = embeddedV4(address);
+  const canonical = new SocketAddress({ address, family: 'ipv6' }).address;
+  if (own.has(canonical)) return true;
+  const v4 = embeddedV4(canonical);
   if (v4 !== null) return isIP(v4) !== 4 || DENIED_V4.check(v4, 'ipv4') || own.has(v4);
   return DENIED_V6.check(address, 'ipv6');
 }

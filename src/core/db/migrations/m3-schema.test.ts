@@ -38,7 +38,7 @@ function sqlOf(name: string): string {
 }
 
 describe('M3 schema', () => {
-  it('registers the ten M3 migrations', () => {
+  it('registers the thirteen M3 migrations', () => {
     expect(M3_IDS).toEqual([
       '20261221000000_engine_sessions',
       '20261221000100_engine_processes',
@@ -50,7 +50,60 @@ describe('M3 schema', () => {
       '20261221000700_providers_row_mac',
       '20261221000800_engine_step_blocks',
       '20261221000900_context_sent_results',
+      '20261221001100_tools_sealed_args',
+      '20261221001200_guardrails_quarantine',
+      '20261221001300_guardrails_retries',
     ]);
+  });
+
+  it('L06 AC 64: the retry marker can only name a run and cascades on deletion', () => {
+    expect(columns('approval_retry_waits')).toEqual(['run_id']);
+    expect(sqlOf('approval_retry_waits')).toMatch(/STRICT$/);
+    expect(t.db.conn.pragma('foreign_key_list(approval_retry_waits)')).toMatchObject([
+      { from: 'run_id', table: 'runs', on_delete: 'CASCADE' },
+    ]);
+    expect(() =>
+      t.db.conn.prepare("insert into approval_retry_waits values ('missing')").run(),
+    ).toThrow(/FOREIGN KEY/);
+  });
+
+  it('L09 AC 45: a command and its observed files survive restart independently of a run', () => {
+    const { conn } = t.db;
+    for (const name of ['sandbox_commands', 'sandbox_instruction_files']) {
+      expect(sqlOf(name)).toMatch(/STRICT$/);
+    }
+    const insert = conn.prepare(
+      "insert into sandbox_commands(id,run_id,step_id,roots,started_at) values('q','run_a','stp_a',?,1)",
+    );
+    expect(() => insert.run('{}')).toThrow(/CHECK/);
+    insert.run('["/work"]');
+    expect(
+      conn
+        .prepare(
+          "select scan_complete, git_before, instruction_before from sandbox_commands where id = 'q'",
+        )
+        .get(),
+    ).toEqual({ scan_complete: 0, git_before: '[]', instruction_before: '[]' });
+    const file = conn.prepare(
+      'insert into sandbox_instruction_files(command_id,path,fingerprint) values(?,?,?)',
+    );
+    expect(() => file.run('missing', 'p', 'f')).toThrow(/FOREIGN KEY/);
+    file.run('q', 'p', 'f');
+    expect(() => file.run('q', 'p', 'g')).toThrow(/UNIQUE/);
+    expect(indexes('sandbox_instruction_files')).toEqual([
+      'sandbox_instruction_identity',
+      'sandbox_instruction_path',
+    ]);
+    expect(() => conn.prepare("delete from sandbox_commands where id = 'q'").run()).toThrow(
+      /FOREIGN KEY/,
+    );
+  });
+
+  it('adv-m3 round 2 tools N7: tool_call_sealed_args (STRICT, cascades with the call)', () => {
+    expect(sqlOf('tool_call_sealed_args')).toMatch(/STRICT$/);
+    expect(sqlOf('tool_call_sealed_args')).toMatch(
+      /REFERENCES tool_calls \(step_id\) ON DELETE CASCADE/,
+    );
   });
 
   it('adv-m3 renderer #5, #6: steps.blocks_end and context_sent_results (STRICT, cascades with the step)', () => {

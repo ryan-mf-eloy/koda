@@ -402,6 +402,16 @@ describe('status.watch', () => {
     await flush();
     expect(w.state().todayTokens).toBe(0);
     expect(days).toEqual([T0 + 12 * 3_600_000]);
+    // A suspended machine may wake before the duration timer has fired.
+    today = { ...emptyToday(), tokens: 23 };
+    const wake = midnight + 1_000;
+    midnight += 24 * 3_600_000;
+    t.clock.set(wake);
+    t.bus.emit('power.resumed', { at: new Date(wake).toISOString() });
+    t.bus.emit('power.resumed', { at: new Date(wake).toISOString() });
+    await flush();
+    expect(w.state().todayTokens).toBe(23);
+    expect(days).toEqual([T0 + 12 * 3_600_000, wake]);
     // Re-armed for the next midnight; gone with the last stream.
     expect(t.clock.pendingTimers()).toBeGreaterThan(0);
     await w.stop();

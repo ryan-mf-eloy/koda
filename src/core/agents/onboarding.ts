@@ -145,11 +145,14 @@ export async function createTeam(ctx: AgentsContext, input: Input, call: CallCon
     return { changeSeq: ctx.feed.head(), planned, existing };
   });
 
-  for (const p of planned) ensureOutputDir(ctx, p.outputDir);
   await signNewAgents(
     ctx,
     planned.flatMap((p) => existing.get(p.starterId) ?? []),
   );
+  for (const p of planned) {
+    const id = existing.get(p.starterId);
+    if (id) ensureOutputDir(ctx, ctx.covered?.storage(id).outputDir ?? p.outputDir);
+  }
   const agents = input.starters.map((s) => {
     const id = existing.get(s.id);
     if (!id) throw new KodaError('core.internal', { detail: `starter ${s.id} has no agent` });

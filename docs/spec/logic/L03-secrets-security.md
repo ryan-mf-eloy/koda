@@ -52,12 +52,12 @@ to their owning milestone (R98)". Tables defined here:
 
 **`media_allowlist`**
 
-| Column      | Type    | Null | Default | Notes                                                                                   |
-| ----------- | ------- | ---- | ------- | --------------------------------------------------------------------------------------- |
-| host        | TEXT    | no   | —       | PK, lowercase ASCII (punycode), exact host match                                        |
-| source      | TEXT    | no   | —       | `default \| user`                                                                       |
-| path_prefix | TEXT    | yes  | —       | `default` rows only: the URL path must start with it; NULL = the whole host (user rows) |
-| added_at    | INTEGER | no   | —       |                                                                                         |
+| Column      | Type    | Null | Default | Notes                                                                                                                                                  |
+| ----------- | ------- | ---- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| host        | TEXT    | no   | —       | PK, lowercase ASCII (punycode), exact host match                                                                                                       |
+| source      | TEXT    | no   | —       | `default \| user`                                                                                                                                      |
+| path_prefix | TEXT    | yes  | —       | `default` rows only: the URL path must match at a segment boundary before any cache read and on every redirect. NULL covers the whole host (user rows) |
+| added_at    | INTEGER | no   | —       |                                                                                                                                                        |
 
 Defaults, each limited to a path prefix (storage-secrets #8): `avatars.githubusercontent.com`
 (`/u/`), `secure.gravatar.com` (`/avatar/`), `gitlab.com` (`/uploads/-/system/user/avatar/`). For a
@@ -357,6 +357,13 @@ can be lost, so paired devices render the block with "Enter this on your compute
   key while the vault is `unlocked` (a damaged or moved ciphertext) is set to
   `status = 'unreadable'` at that read, emits `secret.updated`, and is shown like an orphaned row
   ("needs re-entry"); writing a new value returns it to `ok` (storage-secrets #19).
+- **Bound values** (adv-m3 round 2 tools N7): a value another module must keep exactly but never
+  store in the clear — the exact arguments of a tool call kept for `run_again`, Retry and a
+  resumed approval (L08 §5.6 "Replay") — is sealed with AES-256-GCM under the active data key,
+  `nonce ‖ ciphertext ‖ tag` with AAD `koda-bound-v1|<purpose>|<owner id>|<key id>` (purpose
+  `tool-call-args`, owner the step id), so it cannot be moved to another call. It is sealed and
+  opened only while the vault is `unlocked`; locked, the replay is refused `vault.locked`; a key no
+  longer held (vault reset, a finished re-key) or a damaged value is refused `vault.unreadable`.
 - **Row-MAC key**: `HKDF-SHA256(dataKey, salt = instance.id, info = "koda-row-mac-v1")`, derived at
   unlock, held in memory only (§5.14).
 - **No dependence on a code signature** (R31): the database, the wrapped key and the recovery wrap
@@ -546,8 +553,12 @@ Two kinds of form share the table, the block and `secrets.submitRequested`.
    adv-m3 tools #25). It is refused with `secret.request_tainted` when the run is
    tainted (L09). Otherwise it creates a `secure_forms` row with `run_id`, `agent_id` and
    `target_origins = [host]`, and a session event that renders a `form` block whose fields have
-   `kind: 'secret'` and whose id is the `sfm_` id (L06 §5.11, L08). The run waits (`waiting_input`,
-   L06).
+   `kind: 'secret'` and whose id is the `sfm_` id (L06 §5.11, L08). In the same transaction
+   the run enters `waiting_input`, releasing its slot and suspending the running clock.
+   A submission, dismissal or expiry settles the wait under L06 rows 9, 10 and 12b. A paused
+   run with an open form resumes the same wait. Steer, Stop and crash recovery cancel pending
+   agent forms alongside other requests of that run (L06 rows 16, 17 and 35). UI forms are
+   independent of run state.
 2. The form shows the requesting agent, the run, the target origin in plain text, and the agent's
    purpose labelled as the agent's words. L23 uses the same flow for `login` entries: the tool
    result is `{ credentialId, label, origins }` and never a value.
@@ -622,6 +633,10 @@ A static test (storage-secrets #18) collects every environment variable name tha
 
 ### 5.6 Redaction
 
+- Policy evaluates the validated command, paths and URLs in memory. Before limiting a display
+  field's length, the Core redacts the whole value. This applies to tool targets and approval
+  details on the first decision and each Retry. If a target or proposed rule contains protected
+  text, a card or explanation cannot offer to save the rule (L09 §5.8).
 - Log lines, `events.payload`, `KodaError.detail`, crash files and diagnostics pass through the
   redactor before writing. Tool outputs pass through it before they are persisted or sent to a
   model (L08 §5.3 step 7); derived labels shown in the UI (L22 port labels) too. Output that is
@@ -676,7 +691,7 @@ L13, L14). This document keeps the threats (T1, T13, T14) and two rules the chec
 | New windows                                             | `setWindowOpenHandler` → always `{ action: 'deny' }`; a URL that passes the external-URL allow-list of §5.12 for a user-clicked link (`https:`, `http:`, `mailto:`) goes to `shell.openExternal` after WHATWG parsing; other schemes dropped                                                                                                                                                                                                                                                                                                                                                                           |
 | Deep links                                              | `koda://<route>` from the OS (second-instance argv) and in rendered content are matched against an allow-list of route prefixes registered by owners (`chat/` L06, `knowledge/` L13, `session` L06); a match navigates the renderer, anything else is dropped; a deep link never runs a command                                                                                                                                                                                                                                                                                                                        |
 | Webviews                                                | `will-attach-webview` → `preventDefault`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Permissions                                             | `setPermissionRequestHandler`: allow `clipboard-sanitized-write`; allow `media` only for `mediaTypes = ['audio']` from the top frame of `app://koda` (voice input); deny everything else. `setPermissionCheckHandler` mirrors it. `setDevicePermissionHandler` → false. `setDisplayMediaRequestHandler` → deny (computer use captures in main, L23)                                                                                                                                                                                                                                                                    |
+| Permissions                                             | `setPermissionRequestHandler`: allow `clipboard-sanitized-write` for the main renderer frame (including the unpackaged dev server); allow `media` only for `mediaTypes = ['audio']` from the top frame of `app://koda` (voice input); deny everything else, including Chromium fullscreen (native window controls are separate). `setPermissionCheckHandler` mirrors it. `setDevicePermissionHandler` → false. `setDisplayMediaRequestHandler` → deny (computer use captures in main, L23)                                                                                                                             |
 | Renderer session                                        | every window uses the session partition `koda-ui`; the custom protocols of §5.9 and every handler in this table are registered on it. Main's own requests (updater, crash upload, L29) stay on `defaultSession` and keep the system proxy                                                                                                                                                                                                                                                                                                                                                                              |
 | Egress                                                  | `webRequest.onBeforeRequest` of the renderer session cancels every request whose scheme is not `app`, `koda-blob`, `koda-img`, `koda-frame`, `koda-artifact`, `data`, `blob`, `devtools` (plus the dev server when unpackaged), except an `https:` request, port 443, to a host name (no IP literal, no `localhost`) in the connect list registered for the `koda-frame:` frame that initiated it (§5.10, storage-secrets #15). Otherwise the renderer makes no network requests; the Core does                                                                                                                        |
 | Renderer proxy (storage-secrets #7)                     | `setProxy({ pacScript })` on the renderer session: the script returns `DIRECT` only for the host names in the connect lists of currently registered `koda-frame:` frames (and the dev server when unpackaged) and `PROXY 127.0.0.1:9` (a closed port, so nothing is reached) for everything else; main re-applies it when a frame with a connect list is registered or expires. Custom protocols are served in process and are unaffected. With every other name handed to a proxy the renderer resolves no host name itself, DNS-prefetch and preconnect hints included (verify at M4 with the packet spy of §10 #15) |
@@ -842,7 +857,11 @@ admits `/u/x`, never `/uploads-evil`) (adv-m3 tools #20). The match is on the **
 job must accept the address the socket connects to (`127.0.0.1` matches a `127.0.0.1`, `0.0.0.0`
 or dual-stack `::` listener; `::1` a `::1` or `::` one; `localhost` tries `127.0.0.1`, then
 `::1`), the socket connects to that literal, and no listener of any other process may accept the
-same address and port (a shared port is refused). The exception never applies to a hop reached by
+same address and port (a shared port is refused). Compare nonempty sets of socket inodes,
+not descriptor counts. An inherited socket counts once and any new or lost listener invalidates
+the exception. An image redirected off the allow-list returns its host separately to the placeholder.
+The error detail is fixed, so a remote host never supplies trusted error text. A one-time grant
+also covers redirects when the first host was already listed. The exception never applies to a hop reached by
 a redirect from a hop that was not itself a loopback target. Koda's own ports are the dev-attach
 default (7317) and every socket the Core and main hold themselves (read from the process table,
 without descendants). Listeners are read from `/proc` on Linux; macOS and Windows report none at
@@ -1122,11 +1141,21 @@ compiled default unless a person chose it through the owner's local-desktop comm
      vault state.
 2. **Unsigned or failing rows.** At unlock, and whenever verification fails later, each `unsigned`
    row and each row that fails (bad MAC, replayed, inserted) is **reset** with its registry action:
-   `default` rows take, column by column, the narrower of the found value and the compiled default
-   and are signed; `grant` rows are deleted (an `ask` rule is kept and signed). A deleted row of a
-   `default` table that holds its default as a seeded row is re-created at its default; a deleted
-   `grant` row stays deleted. `row_versions` then records the versions of the rows as signed by
-   the reset.
+   `default` rows take the narrowest of the found, compiled and last verified values per column.
+   The same restriction applies on the first read and when the reset is signed. The Core resolves
+   deletions and resets before applying pending narrowings. The signed result becomes the new
+   reference immediately. A changed or deleted `ask` rule keeps its verified
+   scope and matcher. Other failing grants are removed. While the reference is available, a missing
+   budget, covered setting or restrictive target is restored with any pending narrowing in one
+   signed insert. A missing target loses its acknowledgement and cannot turn unsandboxed execution
+   on. Without an in-process reference a deleted seeded row is restored at its default. Other
+   deleted rows remain absent. The reset records the resulting live versions in `row_versions`.
+   Integrity checks compare the signed key sets of every registered table with its live rows.
+   An unexpected absence immediately starts review even when the missing row granted access
+   and cannot be restored. Repeated failures schedule another load after the one-second limit.
+   Loss of `guardrail_state` itself is a full failure. Rebuild it after the latest anchored epoch,
+   keeping verified restrictions, reporting missing keys, and starting with the kill switch engaged
+   if the previous switch state is unknown.
 3. **Report.** Every reset writes `row_mac.invalid { table, id, cause, action, found }` (audit,
    inbox; L09's tables also `guardrails.integrity_failed`). `found` keeps the covered values as they
    were found, so the user can see them. A reset of an **inserted** row (its key absent from a
@@ -1181,11 +1210,17 @@ above:
   `createSecrets`. Every owner signs through one compose adapter (`compose/covered.ts`) that takes
   the canonical bytes from the registered entry, so no owner keeps a second column list (M3
   integration, R120). `agents` sign in the write that changes a covered column (update) or right
-  after the insert (create, duplicate, onboarding; an unsigned new row is capped until then);
+  after the insert (create, duplicate, onboarding). Until then the unsigned row is capped.
+  Signing verifies the original insert snapshot or the previous signature under the write lock.
+  This covers the output folder, the extra-folder list, its restriction and fallback destination
+  as well as the permission flags (L10 §2).
   `settings.set` signs workspace `guardrails.*` rows; the two consents are signed right after
   their write. With a vault that is locked, a narrowing goes to the overlay and a widening fails
   `vault.locked`; with no vault at all (`uninitialized`, `unavailable`, `unreadable`) rows are
-  written unsigned as before M3 and treated at the first load (reset case).
+  never trusted from disk. A narrowing can only restrict the compiled default. Before setup a
+  local selection of a fallback can hold consent in memory for that exact model until restart
+  or vault activation. A consent writer signs only when the values in the transaction still
+  match the authorized change. The first load handles unsigned rows as a reset.
 - _Report causes._ `row_mac.invalid.cause` names the case: a row with no recorded version is
   `inserted`, a key of `row_versions` with no row is `deleted`, a lower or unknown version is
   `replayed`, a recorded row whose MAC is `unsigned` or does not verify is `unsigned` /

@@ -2,8 +2,11 @@ import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { Decision, DecisionInput, RaiseApprovalInput } from '../../guardrails';
 import type { IdGenerator } from '../../kernel';
+import { Buffer } from 'node:buffer';
+import { createBoundSealer } from '../../secrets';
 import type {
   ToolApprovals,
+  ToolArgsSealer,
   ToolBlobs,
   ToolCoveredWrites,
   ToolGuardrails,
@@ -19,7 +22,11 @@ import type { TestDb } from './run';
 /** G: `decide` scripted per call (default allow); shell lines classed `execute`. */
 export function fakeGuardrails(decide?: (input: DecisionInput) => Partial<Decision>) {
   const inputs: DecisionInput[] = [];
+  const decisions: { stepId: string; decision: Decision['decision']; approvalId: string | null }[] =
+    [];
   const guardrails: ToolGuardrails = {
+    recordDecision: (_tx, input, decision, approvalId) =>
+      decisions.push({ stepId: input.stepId, decision: decision.decision, approvalId }),
     decide(input) {
       inputs.push(input);
       return {
@@ -35,7 +42,7 @@ export function fakeGuardrails(decide?: (input: DecisionInput) => Partial<Decisi
     shellClasses: (command): readonly ToolClass[] =>
       /^(ls|cat|echo|pwd|git status)\b/.test(command) ? ['read'] : ['execute'],
   };
-  return { guardrails, inputs };
+  return { guardrails, inputs, decisions };
 }
 
 /** A: approvals held in memory; the test answers them. */
@@ -118,4 +125,36 @@ export function fakeBlobs(t: TestDb) {
       Promise.resolve((bytes.get(id) ?? new Uint8Array()).slice(offset, offset + length)),
   };
   return { blobs, bytes };
+}
+
+/**
+ * M's sealing of replayable args over the real bound sealer with a test key: `locked` and `lost`
+ * (the key gone, as after a vault reset) are switched by the test.
+ */
+export function fakeSealer() {
+  const state = { locked: false, lost: false };
+  const key = Buffer.alloc(32, 7);
+  let n = 0;
+  const bound = createBoundSealer(
+    {
+      state: () => (state.locked ? 'locked' : 'unlocked'),
+      activeKey: () => ({ id: 'vk_test', key }),
+      keyFor: (id) => (id === 'vk_test' && !state.lost ? key : undefined),
+    },
+    (size) => Buffer.alloc(size, (n += 1)),
+  );
+  const sealer: ToolArgsSealer = {
+    seal(stepId, exactJson) {
+      const sealed = bound.seal('tool-call-args', stepId, exactJson);
+      return sealed === null ? null : { keyId: sealed.keyId, sealed: sealed.packed };
+    },
+    open(stepId, sealed) {
+      const opened = bound.open('tool-call-args', stepId, {
+        keyId: sealed.keyId,
+        packed: sealed.sealed,
+      });
+      return opened.kind === 'ok' ? { kind: 'ok', json: opened.value } : opened;
+    },
+  };
+  return { sealer, state };
 }

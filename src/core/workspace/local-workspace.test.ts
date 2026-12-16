@@ -1,13 +1,15 @@
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { open } from 'node:fs/promises';
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../kernel';
 import { tempDir } from '../kernel/testing';
 import { workspaceContract, type WorkspaceFixture } from './contract';
+import { changedFileDigests, fingerprintOf, sha256Hex } from './index';
 import { rootsGuard } from './guard';
 import { createLocalWorkspace } from './local/local-workspace';
 import { parseGitignore } from './local/gitignore';
-import { parseProcNet } from './local/listening';
+import { listeningSockets, parseProcNet } from './local/listening';
 import { parseRgLine, rgArgs } from './local/search';
 import { fakeSpawner } from './testing';
 
@@ -70,6 +72,35 @@ function localFixture(): WorkspaceFixture {
 
 workspaceContract('LocalWorkspace', localFixture);
 
+describe('L09 AC 23: verified file marks', () => {
+  it('walks hidden and ignored descendants, skipping links and denied paths', async () => {
+    const dir = tempDir();
+    try {
+      const root = realpathSync(dir.path);
+      const moved = join(root, 'moved');
+      const denied = join(moved, 'private');
+      const distant = join(root, 'outside');
+      mkdirSync(denied, { recursive: true });
+      mkdirSync(distant);
+      writeFileSync(join(distant, 'other.md'), 'outside');
+      writeFileSync(join(denied, 'document.md'), 'private');
+      writeFileSync(join(moved, '.gitignore'), '*.md');
+      writeFileSync(join(moved, '.notes.md'), 'notes');
+      symlinkSync(distant, join(moved, 'alias'), process.platform === 'win32' ? 'junction' : 'dir');
+      const guard = rootsGuard({ readRoots: [], writeRoots: [moved], denylist: [denied] });
+      const files = [];
+      for await (const file of changedFileDigests([moved], guard, true)) files.push(file);
+      expect(files).toHaveLength(2);
+      expect(files).toContainEqual({
+        path: join(moved, '.notes.md'),
+        sha256: sha256Hex(new TextEncoder().encode('notes')),
+      });
+    } finally {
+      dir.cleanup();
+    }
+  });
+});
+
 describe('rootsGuard (L09 §5.9 step 3)', () => {
   it('compares components, folds case where asked and denies the Win32 spelling of a name', () => {
     const guard = rootsGuard({
@@ -87,6 +118,22 @@ describe('rootsGuard (L09 §5.9 step 3)', () => {
 });
 
 describe('LocalWorkspace helpers', () => {
+  it.skipIf(process.platform === 'win32')(
+    'L08 AC 26: a socket inherited by a child counts once by inode',
+    async () => {
+      const dir = tempDir();
+      try {
+        const proc = fakeProc(dir.path);
+        symlinkSync('socket:[777]', join(proc, '100', 'fd', '4'));
+        symlinkSync('socket:[777]', join(proc, '101', 'fd', '5'));
+        const owned = await listeningSockets(proc, [100]);
+        expect(owned).toEqual([{ inode: '777', pid: 100, address: '127.0.0.1', port: 5173 }]);
+      } finally {
+        dir.cleanup();
+      }
+    },
+  );
+
   it('parses /proc/net/tcp listeners only', () => {
     const text =
       'sl local rem st\n 0: 0100007F:1F90 00000000:0000 0A 0:0 0:0 0 1 0 42 1\n 1: 00000000:0050 0:0 06 0:0 0:0 0 1 0 43\n';
@@ -157,6 +204,50 @@ describe('LocalWorkspace helpers', () => {
     f.cleanup();
   });
 
+  it('L09 AC 45: filters pending names and snippets before the ripgrep result limit', async () => {
+    const f = localFixture();
+    const names = ['AGENTS.md', 'visible.txt'];
+    for (const name of names) writeFileSync(join(f.root, name), 'hit');
+    const { spawner } = fakeSpawner((child) => {
+      for (const name of names) {
+        const path = join(f.root, name);
+        const match = {
+          type: 'match',
+          data: { path: { text: path }, line_number: 1, lines: { text: 'hit' } },
+        };
+        child.emit((child.request.args.includes('--files') ? path : JSON.stringify(match)) + '\n');
+      }
+      child.exit(0);
+    });
+    const ws = createLocalWorkspace({
+      guard: rootsGuard({ readRoots: [], writeRoots: [f.root], denylist: [] }),
+      clock: f.clock,
+      token: () => 'abc',
+      trashDir: f.trashDir,
+      sandbox: 'active',
+      spawner,
+      rgPath: '/opt/rg',
+      review: (path) => (path.endsWith('AGENTS.md') ? 'deny' : 'allow'),
+    });
+    try {
+      for (const mode of ['names', 'content'] as const) {
+        const matches = [];
+        for await (const match of ws.search({
+          root: f.root,
+          pattern: 'hit',
+          mode,
+          caseSensitive: true,
+          contextLines: 0,
+          maxResults: 1,
+        }))
+          matches.push(match.path);
+        expect(matches).toEqual(['visible.txt']);
+      }
+    } finally {
+      f.cleanup();
+    }
+  });
+
   it('the polling watcher reports itself and its interval', () => {
     const f = localFixture();
     const ws = createLocalWorkspace({
@@ -173,4 +264,23 @@ describe('LocalWorkspace helpers', () => {
     handle[Symbol.dispose]();
     f.cleanup();
   });
+});
+
+it('L09 AC 45: fingerprints the entire open file in blocks without moving the reader cursor', async () => {
+  const dir = tempDir();
+  const path = join(dir.path, 'versions');
+  const bytes = Buffer.alloc(180_010, 'k');
+  bytes[3] = 65;
+  writeFileSync(path, bytes);
+  const fh = await open(path, 'r');
+  try {
+    await fh.read(Buffer.alloc(3));
+    expect(await fingerprintOf(fh)).toBe(sha256Hex(bytes));
+    const next = Buffer.alloc(1);
+    expect((await fh.read(next)).bytesRead).toBe(1);
+    expect(next.toString()).toBe('A');
+  } finally {
+    await fh.close();
+    dir.cleanup();
+  }
 });

@@ -345,7 +345,8 @@ Components are never added.
 ### 5.6 Time and buckets
 
 - The workspace time zone is the setting `timezone` (L26; `auto` = the OS zone). `local_bucket`
-  and `local_weekday` are computed at insert with it.
+  and `local_weekday` are computed at insert with it. Agent-day and workspace-month budgets
+  use the same zone resolver and injected clock as the ledger and the Today view.
 - Changing the zone rewrites the two derived columns and rebuilds `usage_hourly` in a background job
   (batches of 10,000 rows) for buckets at or after the raw retention cut-off only; frozen rows
   (§5.7) keep the zone they were written in. Reports show `MascotLoader` until it finishes.
@@ -368,6 +369,12 @@ rows keep the zone they were written in (tasks-usage #12). Reports never need ra
 
 ### 5.8 Estimates
 
+When transport fails after generated content starts (text, reasoning or tool input), the stream
+was interrupted. Record `aborted` with the original error code. A provider's explicit `error`
+finish remains `error`, even after content. For each attempt use its own reported counts when
+available. A retry starts a new row, reusing the input count and counting only its own output.
+L04 §5.10 links every row to its step through `usage.recorded`.
+
 | Situation                                                                                               | Behaviour                                                                                                                                                                                                                            |
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Stream aborted by user, kill or error, provider returned usage                                          | use it; `status = aborted`, `estimated = 0`                                                                                                                                                                                          |
@@ -377,6 +384,12 @@ rows keep the zone they were written in (tasks-usage #12). Reports never need ra
 | Call failed (`error`) after the response began, no usage                                                | the estimate of row 2; `estimate_reason = no-usage`                                                                                                                                                                                  |
 | CLI reported only totals (no cache split)                                                               | all as input/output; `estimated = 1`, `partial`                                                                                                                                                                                      |
 | Cumulative counter went backwards (§5.2)                                                                | current totals taken as the delta; `estimated = 1`, `partial`                                                                                                                                                                        |
+
+If the usage write for a failed request throws, retry the same ledger event once with its original
+idempotency key. If storage is still unavailable, log the missing write without vendor details.
+The caller still receives the original provider error and reset hint. The stream emits a failed
+part with a null row ID. A malformed successful HTTP response can be billable, so a one-shot
+without reported counts records unknown usage rather than zero.
 
 The streamed step and the one-shot apply the same rule (`provider-net/failure-usage.ts`): reported
 usage wins (a cut after `finish-step` keeps it); an aborted one-shot has no step to estimate from, so
@@ -535,7 +548,9 @@ Local day `today`, from `usage_hourly`: the `Usage` fields (`inputTokens`, `outp
 `cachedTokens`, `tokens`, `requests`, `cliTurns`, `billedMicro`, `equivalentMicro` with the same
 null rule, `unpricedRequests`, `estimatedRequests`) and `topModels: { modelId, label, tokens,
 billedMicro, equivalentMicro, share }[≤ 3]`, ordered and shared by `tokens` (the one measure every
-source has).
+source has). The Core invalidates `usage` once at the workspace day boundary, including when
+it first observes the change after sleep. Budgets (L09 §5.13) and status subscribers (L22 §5.7)
+share that invalidation even on the first day of a new month.
 
 #### 5.9.10 `AgentStats` ledger fields (agent overview)
 

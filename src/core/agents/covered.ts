@@ -14,7 +14,7 @@ export async function signNewAgents(ctx: AgentsContext, ids: readonly string[]):
     const ticket = await covered.prepare(ids);
     ctx.db.write((tx) => {
       for (const id of ids) {
-        if (ctx.store.get(id)) covered.sign(tx, id, ticket);
+        if (ctx.store.get(id)) covered.signNew(tx, id, ticket);
       }
     });
   } catch (error) {

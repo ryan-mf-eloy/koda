@@ -1,11 +1,28 @@
 import type { WriteTx } from '../../db';
 import type { Decision } from '../../guardrails';
+import type { SecretRedactor } from '../../secrets';
 import type { ToolApprovals, ToolCallRequest, ToolSessionLog } from '../ports';
 import { endCall, event, insertCall, setStatus } from './calls';
 import { approvalKindFor } from './decision-facts';
 import type { PreparedCall } from './prepare';
 
 /** The rows and events written before a call can start (L08 §5.3 steps 1–5, §3.4). */
+
+export function denialText(reasons: readonly string[]): string {
+  return `Error guardrail.denied: ${reasons.join(', ') || 'denied'}`;
+}
+
+export function recordDenied(
+  log: ToolSessionLog,
+  tx: WriteTx,
+  call: ToolCallRequest,
+  reasonCodes: readonly string[],
+  now: number,
+) {
+  setStatus(log, tx, call.stepId, 'denied', now, { error_code: 'guardrail.denied' });
+  log.recordResult?.(tx, call.stepId, denialText(reasonCodes));
+  event(log, tx, call, 'tool.denied', { stepId: call.stepId, runId: call.runId, reasonCodes });
+}
 
 /** A call that never ran: unknown tool, invalid input, a stray `secret://`, or the 17th call. */
 export function recordFailed(
@@ -44,6 +61,7 @@ export function recordFailed(
     },
     f.now,
   );
+  log.recordResult?.(tx, call.stepId, f.text);
   event(log, tx, call, 'tool.failed', {
     stepId: call.stepId,
     runId: call.runId,
@@ -56,8 +74,22 @@ export function recordFailed(
  * (`always-allow` is not offered for `spend` or while the session is tainted, L09 §5.15), then
  * `tool.decided` and `tool.denied` or `awaiting_approval`. Returns the approval id, if any.
  */
+/**
+ * G decides on the exact input (adv-m3 round 2 N1), so its card rows and rule proposal may hold
+ * what the stored args redact: the rows are redacted here, and a proposal the redactor would
+ * change is not offered (a rule must match the exact line, and must not store a secret).
+ */
+function shown(redactor: SecretRedactor, decision: Decision) {
+  const details = decision.details ?? { rows: [], external: false, global: false };
+  const rows = details.rows.map((row) => ({ ...row, value: redactor.redact(row.value).text }));
+  const proposed = decision.proposedRule ?? null;
+  const json = proposed === null ? '' : JSON.stringify(proposed);
+  const clean = proposed === null || redactor.redact(json).text === json;
+  return { details: { ...details, rows }, proposedRule: clean ? proposed : null, clean };
+}
+
 export function recordDecision(
-  deps: { log: ToolSessionLog; approvals: ToolApprovals },
+  deps: { log: ToolSessionLog; approvals: ToolApprovals; redactor: SecretRedactor },
   tx: WriteTx,
   call: ToolCallRequest,
   prepared: PreparedCall,
@@ -83,14 +115,18 @@ export function recordDecision(
   if (decision.decision === 'ask') {
     // §5.8.1: the kind follows the reasons; only `tool` approvals ever offer "Always allow".
     const kind = approvalKindFor(reasonCodes);
+    const card = shown(deps.redactor, decision);
     const always =
-      kind === 'tool' && !prepared.classes.includes('spend') && decision.taint !== 'tainted';
+      kind === 'tool' &&
+      !prepared.classes.includes('spend') &&
+      decision.taint !== 'tainted' &&
+      card.clean;
     approvalId = deps.approvals.raise(
       {
         kind,
         runId: call.runId,
         stepId: call.stepId,
-        details: decision.details ?? { rows: [], external: false, global: false },
+        details: card.details,
         options: always ? ['allow-once', 'always-allow', 'deny'] : ['allow-once', 'deny'],
         reasonCodes,
         toolName: prepared.spec.name,
@@ -98,7 +134,7 @@ export function recordDecision(
         target: prepared.target,
         // G decides whether "Always allow" is offered and which rule it creates (§5.2, §5.8.2).
         alwaysOffered: always && (decision.alwaysOffered ?? false),
-        proposedRule: decision.proposedRule ?? null,
+        proposedRule: card.proposedRule,
       },
       tx,
     ).approvalId;
@@ -111,8 +147,7 @@ export function recordDecision(
     ...(approvalId ? { approvalId } : {}),
   });
   if (decision.decision === 'deny') {
-    setStatus(log, tx, call.stepId, 'denied', now, { error_code: 'guardrail.denied' });
-    event(log, tx, call, 'tool.denied', { stepId: call.stepId, runId: call.runId, reasonCodes });
+    recordDenied(log, tx, call, reasonCodes, now);
   } else if (approvalId) {
     setStatus(log, tx, call.stepId, 'awaiting_approval', now, { approval_id: approvalId });
   }

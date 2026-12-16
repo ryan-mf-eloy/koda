@@ -3,7 +3,7 @@ import { KodaError } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
 import type { RunTransitions } from '../runs/ports';
 import type { RunFacts } from './model-step';
-import type { LimitVerdict, RunnerPorts } from './ports';
+import type { LimitVerdict, RunLimit, RunnerPorts } from './ports';
 import type { RunWatch } from './watch';
 
 /**
@@ -31,6 +31,8 @@ export function createWaits(deps: {
   ports: RunnerPorts;
   watch: RunWatch;
   statusOf(runId: string): string;
+  /** The run's open agent message, opened now when there is none. */
+  messageFor(st: Driving, run: RunFacts): string;
 }) {
   const { ctx, transitions, ports, watch, statusOf } = deps;
   const approvalAnswer = ctx.db.conn.prepare('select state, answer from approvals where id = ?');
@@ -42,7 +44,7 @@ export function createWaits(deps: {
   };
   /** The run's last `limit` approval, if answered `continue` and not yet used by a model step. */
   const lastLimit = ctx.db.conn.prepare(
-    `select a.state, a.answer, e.seq from approvals a
+    `select a.state, a.answer, a.subject_ref, e.seq from approvals a
        join session_events e on e.run_id = a.run_id and e.type = 'approval.requested'
                             and json_extract(e.payload, '$.approvalId') = a.id
       where a.run_id = ? and a.kind = 'limit' order by e.seq desc limit 1`,
@@ -52,11 +54,16 @@ export function createWaits(deps: {
       "select 1 from session_events where run_id = ? and type = 'step.started' and seq > ? limit 1",
     )
     .pluck();
-  const unusedContinue = (runId: string) => {
+  const unusedContinue = (runId: string): RunLimit | null => {
     const last = lastLimit.get(runId) as
-      { state: string; answer: string | null; seq: number } | undefined;
-    if (last?.state !== 'answered' || last.answer !== 'continue') return false;
-    return stepAfter.get(runId, last.seq) === undefined;
+      { state: string; answer: string | null; subject_ref: string | null; seq: number } | undefined;
+    if (last?.state !== 'answered' || last.answer !== 'continue') return null;
+    if (stepAfter.get(runId, last.seq) !== undefined) return null;
+    // Approvals predating persisted causes only granted steps on a fresh drive.
+    const cause = last.subject_ref ?? 'steps';
+    return cause === 'wall_time' || cause === 'steps' || cause === 'consecutive_failures'
+      ? cause
+      : null;
   };
   /** A request of the run opened before its last steer and still open (rows 16, 16a). */
   const openBeforeSteerRow = ctx.db.conn
@@ -66,8 +73,13 @@ export function createWaits(deps: {
           and ((e.type = 'approval.requested' and exists (select 1 from approvals a
                   where a.id = json_extract(e.payload, '$.approvalId') and a.state = 'pending'
                     and a.blocking = 1))
-            or (e.type = 'input.requested' and exists (select 1 from agent_inputs i
-                  where i.id = json_extract(e.payload, '$.requestId') and i.state = 'pending')))
+            or (e.type = 'input.requested' and exists (
+                  select 1 from agent_inputs i
+                    where i.id = json_extract(e.payload, '$.requestId') and i.state = 'pending'
+                  union all
+                  select 1 from secure_forms f
+                    where f.id = json_extract(e.payload, '$.requestId') and f.run_id = e.run_id
+                      and f.origin = 'agent' and f.state = 'pending')))
         limit 1`,
     )
     .pluck();
@@ -80,12 +92,15 @@ export function createWaits(deps: {
   async function park(
     st: Driving,
     run: RunFacts,
-    kind: 'limit' | 'budget',
-    event: 'limit_reached' | 'budget_run',
+    subject: RunLimit | 'budget',
   ): Promise<'granted' | 'denied' | 'left'> {
+    const kind = subject === 'budget' ? 'budget' : 'limit';
+    const event = kind === 'budget' ? 'budget_run' : 'limit_reached';
+    const limit = subject === 'budget' ? null : subject;
+    const messageId = deps.messageFor(st, run);
     const approvalId = ctx.db.write((tx) => {
       const raised = ports.approvals.raise(
-        { kind, runId: run.runId, details: NO_DETAILS, messageId: st.messageId },
+        { kind, limit, runId: run.runId, details: NO_DETAILS, messageId },
         tx,
       );
       transitions.apply(run.runId, event, 'system', {}, tx);
@@ -103,19 +118,20 @@ export function createWaits(deps: {
    * refused; the run waits for the answers (allow lets the run reach the host from then on).
    */
   async function askEgress(st: Driving, run: RunFacts): Promise<boolean> {
-    const requests = ports.egress?.take(run.runId) ?? [];
-    if (requests.length === 0 || statusOf(run.runId) !== 'running') return true;
-    ctx.db.write((tx) => {
-      for (const request of requests) {
-        ports.approvals.raiseEgress({ runId: run.runId, request, messageId: st.messageId }, tx);
-      }
-      transitions.apply(run.runId, 'approval_requested', 'system', {}, tx);
-    });
-    ports.limits.leaveRunning(run.runId);
-    const state = await watch.settled(run.runId, st.ctl.signal);
-    if (state !== 'running') return false;
-    ports.limits.enterRunning(run.runId);
-    return true;
+    const { egress } = ports;
+    if (!egress) return true;
+    while (statusOf(run.runId) === 'running' && !st.ctl.signal.aborted) {
+      const request = egress.next(run.runId);
+      if (!request) return true;
+      const messageId = deps.messageFor(st, run);
+      ctx.db.write((tx) => {
+        ports.approvals.raiseEgress({ runId: run.runId, request, messageId }, tx);
+        transitions.apply(run.runId, 'approval_requested', 'system', {}, tx);
+        tx.afterCommit(() => egress.asked(run.runId, request.host));
+      });
+      if (!(await awaitAnswers(st, run))) return false;
+    }
+    return false;
   }
 
   /** The run left `running` during its calls (row 6a): wait for the answer; true to go on. */
@@ -143,7 +159,7 @@ export function createWaits(deps: {
     if (verdict.kind === 'loop_detected') {
       throw new KodaError('limit.reached', { params: { limit: 'loop_detected' } });
     }
-    const parked = await park(st, run, 'limit', 'limit_reached');
+    const parked = await park(st, run, verdict.limit);
     if (parked === 'granted') ports.limits.continued(run.runId, verdict.limit);
     return parked === 'granted' ? 'go' : parked === 'denied' ? 'again' : 'stop';
   }

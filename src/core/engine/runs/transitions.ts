@@ -149,6 +149,7 @@ export function writeTransition(
       now,
       row.id,
     );
+  if (target.state === 'cancelled') ctx.onCancelled?.(row.id, tx);
   ctx.log.append(tx, row.session_id, {
     type: 'run.state_changed',
     principal,

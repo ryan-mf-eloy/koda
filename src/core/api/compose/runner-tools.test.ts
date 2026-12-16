@@ -11,7 +11,7 @@ import {
   type FakeProviderServer,
 } from '../../../../test/fake-provider-http';
 import { RUN_FIXTURES } from '../../../../test/fixtures/runs';
-import { tempDir } from '../../kernel/testing';
+import { sandboxOrSkip, tempDir } from '../../kernel/testing';
 import {
   connectFakeOllama,
   createInProcessClient,
@@ -294,6 +294,44 @@ describe.skipIf(!SANDBOXED)(
   'sandboxed shell in a scripted run (P2 item, L09 §5.10)',
   { timeout: 30_000 },
   () => {
+    it('L09 AC 45: one review quarantines confined instructions and CI without replaying the shell', async (ctx) => {
+      const command = 'mkdir -p sub && echo keep > sub/AGENTS.md && echo ci > sub/.gitlab-ci.yml';
+      const h = await open({
+        turns: [
+          turn([call('shell', { command })]),
+          turn([call('read_file', { path: 'sub/AGENTS.md' })]),
+          turn([{ text: 'Finished.' }]),
+        ],
+      });
+      const state = await h.client.guardrails.state({});
+      sandboxOrSkip(
+        state.sandbox.some((target) => target.status === 'active'),
+        ctx,
+      );
+      const runId = await h.send('run the build');
+      await answerFirst(h, runId, 'allow-once');
+      await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('completed'));
+      expect(readFileSync(join(h.outputDir, 'sub', 'AGENTS.md'), 'utf8')).toBe('keep\n');
+      expect(readFileSync(join(h.outputDir, 'sub/.gitlab-ci.yml'), 'utf8')).toBe('ci\n');
+      expect(callRows(h, runId, 'read_file')[0]?.error_code).toBe('guardrail.denied');
+      const reviews = await h.pending();
+      expect(reviews).toEqual([{ id: expect.any(String), kind: 'instructions.write', runId }]);
+      const review = reviews[0];
+      if (!review) throw new Error('missing review');
+      await h.client.approvals.answer({ approvalId: review.id, answer: 'allow-once' });
+      expect(h.status(runId)).toBe('completed');
+      expect(callRows(h, runId, 'shell')).toHaveLength(1);
+      await h.client.test.fakeModel.load({
+        connectionId: h.model.providerId,
+        script: {
+          turns: [turn([call('read_file', { path: 'sub/AGENTS.md' })]), turn([{ text: 'Done.' }])],
+        },
+      });
+      const next = await h.send('read the reviewed version');
+      await explained(h, next, expect.poll(() => h.status(next), POLL).toBe('completed'));
+      expect(callRows(h, next, 'read_file')[0]?.status).toBe('done');
+    });
+
     it('a `shell` call of a run runs under the real sandbox with the run scope', async (ctx) => {
       const h = await open(RUN_FIXTURES.shellCall, 'ask');
       const runId = await h.send('say hi');
@@ -332,28 +370,32 @@ describe.skipIf(!SANDBOXED)(
   { timeout: 30_000 },
   () => {
     const blockedHost = 'blocked.koda.test';
-    const curlScript = {
-      turns: [
-        {
-          stream: [
-            {
-              toolCall: {
-                name: 'shell',
-                args: {
-                  command: `curl -s -m 10 -o /dev/null -w "%{http_code}" http://${blockedHost}/x; echo`,
+    const curlTo = (host: string) =>
+      `curl -s -m 10 -o /dev/null -w "%{http_code}" http://${host}/x; echo`;
+    const curlScriptFor = (hosts: string[]) =>
+      ({
+        turns: [
+          {
+            stream: [
+              {
+                toolCall: {
+                  name: 'shell',
+                  args: {
+                    command: hosts.map(curlTo).join('; '),
+                  },
                 },
               },
-            },
-          ],
-          usage: { input: 150, output: 12 },
-        },
-        {
-          when: { toolResultFor: 'shell' },
-          stream: [{ text: 'The host was blocked.' }],
-          usage: { input: 190, output: 10 },
-        },
-      ],
-    } satisfies FakeScriptInput;
+            ],
+            usage: { input: 150, output: 12 },
+          },
+          {
+            when: { toolResultFor: 'shell' },
+            stream: [{ text: 'The host was blocked.' }],
+            usage: { input: 190, output: 10 },
+          },
+        ],
+      }) satisfies FakeScriptInput;
+    const curlScript = curlScriptFor([blockedHost]);
 
     async function untilEgress(h: Harness, runId: string) {
       // The shell call itself asks first in `ask` mode.
@@ -383,6 +425,72 @@ describe.skipIf(!SANDBOXED)(
       }
       return egress;
     }
+
+    it('adv-m3 r2 N9: resume asks about the host blocked just before the driver parked', async (ctx) => {
+      const h = await open(curlScript, 'ask');
+      const runId = await h.send('try a blocked connection');
+      await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('waiting_approval'));
+      const [tool] = await h.pending();
+      if (!tool) throw new Error('missing shell approval');
+      // Force the row-19 interleaving at the end of the actual call, before the next driver tick.
+      const db = h.core.db.conn;
+      db.exec(`create temp trigger park_after_egress after update of status on tool_calls
+        when new.tool_name='shell' and new.status='done'
+        begin update runs set status='paused',resume_to='queued' where id=new.run_id; end`);
+      try {
+        await h.client.approvals.answer({ approvalId: tool.id, answer: 'allow-once' });
+        await expect
+          .poll(() => ['paused', 'completed', 'failed'].includes(h.status(runId) ?? ''), POLL)
+          .toBe(true);
+      } finally {
+        db.exec('drop trigger park_after_egress');
+      }
+      if (callRows(h, runId, 'shell')[0]?.error_code === 'guardrail.denied') {
+        ctx.skip('no working sandbox');
+        return;
+      }
+      expect(h.status(runId)).toBe('paused');
+      expect(await h.pending()).toEqual([]);
+      await h.client.runs.resume({ runId });
+      await expect
+        .poll(() => {
+          h.clock.advance(0);
+          return ['waiting_approval', 'completed', 'failed'].includes(h.status(runId) ?? '');
+        }, POLL)
+        .toBe(true);
+      const [card] = await h.pending();
+      expect(card).toMatchObject({ kind: 'egress', runId });
+      if (!card) throw new Error('missing egress approval');
+      await h.client.approvals.answer({ approvalId: card.id, answer: 'deny' });
+      await expect.poll(() => h.status(runId), POLL).toBe('completed');
+      expect(callRows(h, runId, 'shell')).toHaveLength(1);
+    });
+
+    it('adv-m3 r2 N9: a step waits for each distinct blocked host before the next model call', async (ctx) => {
+      const next = 'second.koda.test';
+      const h = await open(curlScriptFor([blockedHost, next, blockedHost]), 'ask');
+      const runId = await h.send('try both connections');
+      const first = await untilEgress(h, runId);
+      if (!first) {
+        ctx.skip('no working sandbox');
+        return;
+      }
+      await h.client.approvals.answer({ approvalId: first.id, answer: 'deny' });
+      await expect
+        .poll(async () => (await h.pending()).length > 0 || h.status(runId) === 'completed', POLL)
+        .toBe(true);
+      expect(h.status(runId)).toBe('waiting_approval');
+      const [second] = await h.pending();
+      if (!second) throw new Error('missing second approval');
+      await h.client.approvals.answer({ approvalId: second.id, answer: 'deny' });
+      await expect.poll(() => h.status(runId), POLL).toBe('completed');
+      expect(
+        h.core.db.conn
+          .prepare("select target from approvals where kind='egress' and run_id=? order by target")
+          .pluck()
+          .all(runId),
+      ).toEqual([blockedHost, next]);
+    });
 
     it('L09 AC 26: a blocked host raises an egress approval; allow-once lets this run reach it', async (ctx) => {
       const h = await open(curlScript, 'ask');
@@ -445,10 +553,16 @@ function approvalRow(h: Harness, id: string) {
 function callRows(h: Harness, runId: string, tool: string) {
   return h.core.db.conn
     .prepare(
-      `select c.step_id, c.status, c.error_code from tool_calls c join steps s on s.id = c.step_id
+      `select c.step_id, coalesce(c.provider_call_id, c.step_id) as tool_call_id, c.status,
+              c.error_code from tool_calls c join steps s on s.id = c.step_id
         where c.run_id = ? and c.tool_name = ? order by s.ord`,
     )
-    .all(runId, tool) as { step_id: string; status: string; error_code: string | null }[];
+    .all(runId, tool) as {
+    step_id: string;
+    tool_call_id: string;
+    status: string;
+    error_code: string | null;
+  }[];
 }
 
 async function answerFirst(
@@ -537,14 +651,12 @@ describe('approvals on the tool path (L09 §5.8 with L06 rows 9–16)', { timeou
 });
 
 describe('outcome unknown (L06 rows 6a, 12; AC 20, 50; L09 AC 47)', { timeout: 30_000 }, () => {
-  const unknownScript = {
-    turns: [
-      turn([call('fixture_send_slow', { to: 'someone@example.com' })]),
-      turn([{ text: 'The message went out.' }], { toolResultFor: 'fixture_send_slow' }),
-    ],
-  } satisfies FakeScriptInput;
+  const slowSend = turn([call('fixture_send_slow', { to: 'someone@example.com' })]);
+  const afterSend = (text: string) => ({
+    turns: [slowSend, turn([{ text }], { toolResultFor: 'fixture_send_slow' })],
+  });
 
-  async function untilUnknown(h: Harness, runId: string) {
+  async function untilSending(h: Harness, runId: string) {
     await answerFirst(h, runId, 'allow-once');
     await expect
       .poll(() => callRows(h, runId, 'fixture_send_slow')[0]?.status, POLL)
@@ -555,6 +667,10 @@ describe('outcome unknown (L06 rows 6a, 12; AC 20, 50; L09 AC 47)', { timeout: 3
       .pluck()
       .get(runId);
     expect(started).toBe(1);
+  }
+
+  async function untilUnknown(h: Harness, runId: string) {
+    await untilSending(h, runId);
     h.clock.advance(30_000);
     await expect
       .poll(() => callRows(h, runId, 'fixture_send_slow')[0]?.status, POLL)
@@ -565,8 +681,121 @@ describe('outcome unknown (L06 rows 6a, 12; AC 20, 50; L09 AC 47)', { timeout: 3
     return unknown;
   }
 
+  async function expectDispatched(h: Harness, runId: string) {
+    // A dispatch after Stop or Resume starts with a zero-delay scheduler pass on the Core clock.
+    await expect
+      .poll(() => {
+        h.clock.advance(0);
+        return h.status(runId);
+      }, POLL)
+      .toBe('completed');
+  }
+
+  async function expectSendHistory(h: Harness, runId: string, result: string) {
+    const [row] = callRows(h, runId, 'fixture_send_slow');
+    if (!row) throw new Error('missing send call');
+    const prompt = (await h.calls()).at(-1)?.['prompt'] as { role: string; content: unknown }[];
+    const pair = prompt.filter((m) => m.role === 'assistant' || m.role === 'tool');
+    const call = { toolName: 'fixture_send_slow', toolCallId: row.tool_call_id };
+    expect(pair.filter((m) => m.role === 'tool')).toHaveLength(1);
+    const resultIndex = pair.findIndex((m) => m.role === 'tool');
+    expect(pair[resultIndex - 1]).toMatchObject({
+      role: 'assistant',
+      content: expect.arrayContaining([expect.objectContaining({ type: 'tool-call', ...call })]),
+    });
+    expect(pair[resultIndex]).toMatchObject({
+      role: 'tool',
+      content: [{ type: 'tool-result', ...call, output: { type: 'text', value: result } }],
+    });
+  }
+
+  it('L06 AC 70: Stop leaves an unknown send paired in queued history and only permits happened or skip', async () => {
+    const h = await open({
+      turns: [
+        slowSend,
+        turn([{ text: 'Waiting for confirmation.' }], { lastUserIncludes: 'while uncertain' }),
+        turn([{ text: 'Skipping.' }], { lastUserIncludes: 'after confirmation' }),
+      ],
+    });
+    const runId = await h.send('send it');
+    await untilSending(h, runId);
+    const queued = await h.send('check while uncertain');
+    expect(h.status(queued)).toBe('queued');
+    await h.client.runs.stop({ runId });
+    await expect.poll(() => h.status(runId), POLL).toBe('cancelled');
+    await expectDispatched(h, queued);
+    expect(callRows(h, runId, 'fixture_send_slow')).toMatchObject([{ status: 'unknown' }]);
+    await expectSendHistory(
+      h,
+      runId,
+      'outcome unknown: the user has not confirmed whether this happened; do not repeat it',
+    );
+    const [unknown] = await h.pending();
+    if (!unknown) throw new Error('no pending outcome for the cancelled run');
+    const approvalId = unknown.id;
+    expect(await h.client.approvals.get({ approvalId })).toMatchObject({
+      kind: 'outcome_unknown',
+      runId,
+      options: ['happened', 'skip'],
+    });
+    await expect(
+      h.client.approvals.answer({ approvalId, answer: 'run_again' }),
+    ).rejects.toMatchObject({
+      code: 'approval.invalid_answer',
+    });
+    await h.client.approvals.answer({ approvalId, answer: 'skip' });
+    const after = await h.send('check after confirmation');
+    await expectDispatched(h, after);
+    await expectSendHistory(
+      h,
+      runId,
+      'the user confirmed this did not happen and chose to skip it; do not repeat it',
+    );
+    expect(h.status(runId)).toBe('cancelled');
+    expect(callRows(h, runId, 'fixture_send_slow')).toHaveLength(1);
+  });
+
+  it('L06 AC 64 row 19b: a paused send can be skipped while killed and resumes only on request', async () => {
+    const other = await open(RUN_FIXTURES.writeNeedsApproval);
+    const otherRun = await other.send('please write notes');
+    await expect.poll(() => other.status(otherRun), POLL).toBe('waiting_approval');
+    const [tool] = await other.pending();
+    if (!tool || tool.kind !== 'tool') throw new Error('no pending tool approval');
+
+    const h = await open(afterSend('Skipped.'));
+    const runId = await h.send('send it');
+    await untilSending(h, runId);
+    await h.client.guardrails.engageKillSwitch({});
+    try {
+      await expect.poll(() => h.status(runId), POLL).toBe('paused');
+      await expect
+        .poll(() => callRows(h, runId, 'fixture_send_slow')[0]?.status, POLL)
+        .toBe('unknown');
+      expect(approvalRow(other, tool.id)).toMatchObject({
+        state: 'cancelled',
+        resolution_reason: 'kill_switch',
+      });
+      const [unknown] = await h.pending();
+      if (!unknown) throw new Error('no pending outcome after the kill switch');
+      expect(unknown).toMatchObject({ kind: 'outcome_unknown', runId });
+      await h.client.approvals.answer({ approvalId: unknown.id, answer: 'skip' });
+      expect(h.status(runId)).toBe('paused');
+      await expect(h.client.runs.resume({ runId })).rejects.toMatchObject({
+        code: 'guardrail.killed',
+      });
+    } finally {
+      await h.client.guardrails.releaseKillSwitch({ confirm: true });
+      await other.client.runs.stop({ runId: otherRun });
+    }
+    expect(h.status(runId)).toBe('paused');
+    await h.client.runs.resume({ runId });
+    await expectDispatched(h, runId);
+    expect(agentText(h, runId)).toContain('Skipped.');
+    expect(callRows(h, runId, 'fixture_send_slow')).toHaveLength(1);
+  });
+
   it('L06 AC 50: a remote-effect call past its timeout asks; `happened` resumes with a synthetic success', async () => {
-    const h = await open(unknownScript, 'ask');
+    const h = await open(afterSend('The message went out.'), 'ask');
     const runId = await h.send('send it');
     const unknown = await untilUnknown(h, runId);
     await h.client.approvals.answer({ approvalId: unknown.id, answer: 'happened' });
@@ -575,7 +804,7 @@ describe('outcome unknown (L06 rows 6a, 12; AC 20, 50; L09 AC 47)', { timeout: 3
   });
 
   it('L09 AC 47 / L06 row 12: `run_again` runs the call exactly once more', async () => {
-    const h = await open(unknownScript, 'ask');
+    const h = await open(afterSend('The message went out.'), 'ask');
     const runId = await h.send('send it');
     const unknown = await untilUnknown(h, runId);
     const [row] = callRows(h, runId, 'fixture_send_slow');
@@ -1129,3 +1358,48 @@ describe(
     });
   },
 );
+
+describe('verified file scopes (N8)', () => {
+  it.each(['write', 'read'] as const)(
+    'L09 §5.9: enforce the extra folder with %s access through the real file tool',
+    async (access) => {
+      const { home } = await core();
+      const extra = join(home.path, 'Koda', 'extra-' + access);
+      mkdirSync(extra, { recursive: true });
+      const file = join(extra, 'notes.txt');
+      const h = await open(
+        {
+          turns: [
+            turn([call('write_file', { path: file, content: 'approved' })]),
+            turn([{ text: 'Finished.' }], { toolResultFor: 'write_file' }),
+          ],
+        },
+        'auto-edit',
+      );
+      const { id } = h.agent;
+      const agent = await h.client.agents.get({ id });
+      await h.client.agents.update({
+        id,
+        rev: agent.rev,
+        patch: { storage: { extraDirs: [{ path: extra, access }] } },
+      });
+      const runId = await h.send('write the file');
+      await expect.poll(() => h.status(runId), POLL).toBe('completed');
+      expect(existsSync(file)).toBe(access === 'write');
+      expect(callRows(h, runId, 'write_file')[0]?.status === 'done').toBe(access === 'write');
+    },
+  );
+
+  it('L10 AC 26 / N8: the approved tool never follows a replaced output_dir', async () => {
+    const { home } = await core();
+    const h = await open(RUN_FIXTURES.writeNeedsApproval, 'ask');
+    const foreign = join(home.path, 'foreign');
+    h.core.db.conn.prepare('update agents set output_dir=? where id=?').run(foreign, h.agent.id);
+    const runId = await h.send('write notes');
+    await answerFirst(h, runId, 'allow-once');
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+    expect(existsSync(join(foreign, 'notes.md'))).toBe(false);
+    const effective = (await h.client.agents.get({ id: h.agent.id })).storage.outputDir;
+    expect(readFileSync(join(effective, 'notes.md'), 'utf8')).toBe('# Notes\n');
+  });
+});

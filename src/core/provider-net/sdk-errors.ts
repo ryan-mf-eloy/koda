@@ -22,6 +22,16 @@ function causes(error: unknown): unknown[] {
   return out;
 }
 
+export function receivedSuccessfulResponse(error: unknown): boolean {
+  return causes(error).some(
+    (item) =>
+      APICallError.isInstance(item) &&
+      item.statusCode !== undefined &&
+      item.statusCode >= 200 &&
+      item.statusCode < 300,
+  );
+}
+
 function isAbort(error: unknown): boolean {
   return error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError');
 }

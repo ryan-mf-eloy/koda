@@ -9,9 +9,15 @@ import { createToolsFacade, type ToolsFacade } from './facade';
 import { createReadLedger, fileTools } from './files/catalogue';
 import { createJobManager, type JobManager } from './jobs/jobs';
 import { toolSearchTool } from './meta/tool-search';
-import { createToolPipeline, type Pipeline, type PipelineDeps } from './pipeline/pipeline';
+import {
+  createToolPipeline,
+  type Pipeline,
+  type PipelineDeps,
+  type RunGate,
+} from './pipeline/pipeline';
 import type {
   ToolApprovals,
+  ToolArgsSealer,
   ToolBlobs,
   ToolCoveredWrites,
   ToolGuardrails,
@@ -67,6 +73,10 @@ export interface PipelinePorts {
   random: RandomSource;
   /** A's identical-call rule (L09 §5.12, AC 29), asked before the decision. */
   limits?: PipelineLimits;
+  /** M: seals the exact args of replayable calls (L08 §5.6 "Replay"). */
+  sealer?: ToolArgsSealer;
+  /** S's run state: no call of a run that is not `running` starts (L06 rows 10, 23; r2 N1). */
+  runGate?: RunGate;
 }
 
 export interface ToolsModule {
@@ -88,7 +98,7 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
   const results = createResultStore(deps);
   const jobs = createJobManager({ ...deps, dir: join(deps.dataDir, 'jobs') });
   const ledger = createReadLedger();
-  const taintLate: { taint: Pick<ToolTaint, 'fileTainted' | 'fileWritten'> } = {
+  const taintLate: { taint: Pick<ToolTaint, 'fileTainted' | 'fileWritten' | 'pathMoved'> } = {
     taint: { fileTainted: () => false },
   };
   const logLate: { log: ToolSessionLog | null } = { log: null };
@@ -99,6 +109,7 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
       taint: {
         fileTainted: (p, s) => taintLate.taint.fileTainted(p, s),
         fileWritten: (input) => taintLate.taint.fileWritten?.(input),
+        pathMoved: (input) => taintLate.taint.pathMoved?.(input) ?? Promise.resolve(),
       },
     }),
     ...shellTools({

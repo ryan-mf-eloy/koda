@@ -1,83 +1,98 @@
-import { lstatSync, readdirSync, rmSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { createHash } from 'node:crypto';
+import type { BigIntStats, Stats } from 'node:fs';
+import { dirname } from 'node:path';
+import { lstat, realpath } from 'node:fs/promises';
+import { fingerprintOf } from '../workspace';
+import { gitInventory } from './git-inventory';
 import { INSTRUCTION_PATHS } from './profile';
+import { fileStamp, under, withVerified } from './scan';
 
-/**
- * Instruction files and CI config below the top level of a write root (`packages/x/CLAUDE.md`,
- * `sub/.claude/…`; adv-m3 guardrails #10). The profile denies writes to the ones that exist
- * (bubblewrap binds literal paths only); on Linux, where the library cannot refuse the creation
- * of a path it does not know, a confined command's new ones are removed when it ends, unless the
- * call carried an approved `persistent_instructions` reason. macOS refuses their creation by
- * pattern (Seatbelt).
- */
+const rules = [...INSTRUCTION_PATHS, 'SKILL.md', 'skills'].map(
+  (name) => '/' + name.toLowerCase() + '/',
+);
 
-/** Entries listed per scan; past it the rest of the tree is not looked at. */
-const SCAN_CAP = 10_000;
-const SKIP = new Set(['.git', 'node_modules']);
-
-const matchesInstruction = (rel: string): boolean => {
-  const parts = rel.split(sep).map((p) => p.toLowerCase());
-  return INSTRUCTION_PATHS.some((path) => {
-    const want = path.toLowerCase().split('/');
-    const tail = parts.slice(-want.length);
-    return parts.length > want.length && want.every((w, i) => w === tail[i]);
+export function isInstruction(path: string, roots: readonly string[]) {
+  return roots.some((root) => {
+    if (!under(path, [root])) return false;
+    const normalized = path.slice(root.length).toLowerCase() + '/';
+    return rules.some((rule) => normalized.includes(rule));
   });
-};
+}
 
-/** Existing instruction paths below `root` (not at its top level), by `lstat`, capped. */
-export function nestedInstructionPaths(root: string): string[] {
-  const out: string[] = [];
-  const stack = [root];
-  let seen = 0;
-  while (stack.length > 0) {
-    const dir = stack.pop() ?? '';
-    let names: string[];
-    try {
-      names = readdirSync(dir);
-    } catch {
-      continue;
+function digest(value: string) {
+  return createHash('sha256').update(value).digest('hex');
+}
+
+export function pathKey(path: string, platform: NodeJS.Platform) {
+  return digest(platform === 'darwin' ? path.normalize('NFC').toLowerCase() : path);
+}
+
+export function fileIdentity(stat: BigIntStats | Stats) {
+  // Node's regular Stats and BigIntStats expose different time precision.
+  return digest(
+    [Number(stat.dev), Number(stat.ino), Math.trunc(Number(stat.birthtimeMs))].join(':'),
+  );
+}
+
+export interface Instruction {
+  key: string;
+  identity: string;
+  fingerprint: string;
+}
+
+async function instruction(
+  key: string,
+  path: string,
+  roots: readonly string[],
+  linkedDirectories: Set<string>,
+): Promise<Instruction> {
+  const actual = await realpath(path).catch(() => null);
+  const target = actual && under(actual, roots) ? await lstat(actual) : null;
+  if (actual && target?.isDirectory()) linkedDirectories.add(actual);
+  if (actual && target?.isFile()) {
+    return withVerified(actual, false, async (fh) => ({
+      key,
+      identity: fileIdentity(await fh.stat()),
+      fingerprint: await fingerprintOf(fh),
+    }));
+  }
+  // Never open a device, a dangling link or an external target to fingerprint an instruction.
+  return { key, identity: fileIdentity(await lstat(path)), fingerprint: '' };
+}
+
+/** Share the complete Git walk with file provenance. Only instruction contents need hashing. */
+export async function inventory(
+  roots: readonly string[],
+  mode: 'before' | 'after',
+  platform: NodeJS.Platform,
+  cache?: string | null,
+) {
+  const stamps = new Map<string, string>();
+  const names = new Map<string, string>();
+  const instructions = new Map<string, Instruction>();
+  const linkedDirectories = new Set<string>();
+  const git = await gitInventory(roots, mode, async (path, entry, stat) => {
+    if (entry.isDirectory()) return;
+    const key = pathKey(path, platform);
+    if (stat?.isFile() && !(cache && under(path, [cache]))) {
+      stamps.set(key, fileStamp(stat));
+      names.set(key, path);
     }
-    for (const name of names) {
-      if (++seen > SCAN_CAP) return out;
-      const path = join(dir, name);
-      if (matchesInstruction(relative(root, path))) {
-        out.push(path);
-        continue;
-      }
-      try {
-        if (!SKIP.has(name) && lstatSync(path).isDirectory()) stack.push(path);
-      } catch {
-        // vanished
+    if (isInstruction(path, roots)) {
+      instructions.set(key, await instruction(key, path, roots, linkedDirectories));
+    }
+  });
+  // Directory links must not trigger a second traversal. Match the real children already
+  // discovered by the no-follow walk, never anything outside these roots.
+  if (linkedDirectories.size) {
+    for (const [key, path] of names) {
+      if (instructions.has(key)) continue;
+      for (let dir = dirname(path); dir !== dirname(dir); dir = dirname(dir)) {
+        if (!linkedDirectories.has(dir)) continue;
+        instructions.set(key, await instruction(key, path, roots, linkedDirectories));
+        break;
       }
     }
   }
-  return out;
-}
-
-export interface InstructionGuard {
-  /** Removes the instruction paths that appeared below the roots; returns them. */
-  stop(): string[];
-}
-
-export function guardNestedInstructions(
-  roots: readonly string[],
-  onRemoved: (path: string) => void,
-): InstructionGuard {
-  const before = new Set(roots.flatMap(nestedInstructionPaths));
-  return {
-    stop() {
-      const removed: string[] = [];
-      for (const path of roots.flatMap(nestedInstructionPaths)) {
-        if (before.has(path)) continue;
-        try {
-          rmSync(path, { recursive: true, force: true });
-          removed.push(path);
-          onRemoved(path);
-        } catch {
-          // Left in place; logged by the caller's absence of a removal.
-        }
-      }
-      return removed;
-    },
-  };
+  return { git, stamps, names, instructions };
 }

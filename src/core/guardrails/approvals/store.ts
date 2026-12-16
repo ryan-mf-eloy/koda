@@ -21,6 +21,7 @@ export interface InsertApproval {
   classes: string;
   reasonCodes: string;
   target: string | null;
+  subjectRef: string | null;
   details: string;
   options: string;
   alwaysOffered: boolean;
@@ -65,11 +66,11 @@ export function createApprovalStore(db: Db): ApprovalStore {
   const getStmt = c.prepare(`select ${APPROVAL_COLUMNS} from approvals where id = ?`);
   const insertStmt = c.prepare(
     `insert into approvals (id, kind, answerable_by, blocking, run_id, session_id,
-       conversation_id, message_id, step_id, agent_id, tool_name, classes, reason_codes, target,
+       conversation_id, message_id, step_id, agent_id, tool_name, classes, reason_codes, target, subject_ref,
        details, options, always_offered, proposed_rule, unattended, state, requested_at,
        expires_at)
      values (@id, @kind, @answerableBy, @blocking, @runId, @sessionId, @conversationId,
-       @messageId, @stepId, @agentId, @toolName, @classes, @reasonCodes, @target, @details,
+       @messageId, @stepId, @agentId, @toolName, @classes, @reasonCodes, @target, @subjectRef, @details,
        @options, @alwaysOffered, @proposedRule, @unattended, 'pending', @requestedAt, @expiresAt)`,
   );
   const countStmt = c

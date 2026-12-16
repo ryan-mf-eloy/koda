@@ -65,6 +65,7 @@ export function buildProviderNet(
   const scripted =
     __KODA_TEST_HOOKS__ && !k.ports.fakeModel ? createScriptedModels(k.clock) : undefined;
   const net = createProviderNet({
+    logger: k.logger,
     clock: k.clock,
     ids: k.ids,
     secrets: deps.secrets.store,

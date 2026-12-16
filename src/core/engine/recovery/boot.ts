@@ -2,7 +2,7 @@ import * as z from 'zod';
 import type { Logger } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
 import type { RunTransitions } from '../runs/ports';
-import { hasOrWillHaveUnknownStep, hasUnknownStep } from '../runs/rows';
+import { hasOpenAgentInput, hasOrWillHaveUnknownStep, hasUnknownStep } from '../runs/rows';
 import { closeModelWork } from './model-steps';
 import { autoResumes } from './policy';
 import type {
@@ -137,9 +137,16 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
     );
     const interrupted: string[] = [];
     for (const run of rows(
-      `select id, runtime, status from runs where status in ${WAITING} and runtime = 'native'`,
+      `select id, runtime, status from runs where runtime = 'native' and
+        (status in ${WAITING} or (status = 'paused' and resume_to = 'waiting_input'))`,
     )) {
-      if (!touched.has(run.id)) continue;
+      // A crash after the call's classification can leave an orphan even on a later boot.
+      const orphan = run.status !== 'waiting_approval' && hasOpenAgentInput(ctx.db, run.id);
+      if (!orphan && !touched.has(run.id)) continue;
+      if (run.status === 'paused') {
+        ctx.db.write((tx) => deps.requests.cancelInputs?.(run.id, tx));
+        continue;
+      }
       const autoResume = willResume(run.id, args, 0);
       const moved = ctx.db.write((tx) => {
         const to = transitions.apply(
@@ -241,6 +248,11 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
         return { reaped: [], skipped: [] };
       });
       const interrupted = interruptRuns(args);
+      ctx.db.write((tx) => {
+        for (const runId of deps.requests.takeLostRetries(tx)) {
+          transitions.apply(runId, 'retry_lost', 'system', {}, tx);
+        }
+      });
       const calls = classifyCalls(args);
       const model = ctx.db.write((tx) => closeModelWork(ctx, tx));
       const rehydrated = deps.rehydration.park();

@@ -52,6 +52,7 @@ export async function duplicate(
   const result = ctx.db.write((tx) => {
     // Under the write lock (the root was awaited): the source, the name, limits and folders.
     const source = requireAgent(ctx, input.id);
+    if (ctx.covered?.unlocked()) ctx.covered.assertVerified(input.id);
     const name = pickName();
     assertRoomForAgents(ctx);
     const outputDir = pickOutputDir(ctx.folders, root, name, otherAgentDirs(ctx));
@@ -108,7 +109,7 @@ export async function duplicate(
     ctx.skills.setDisabled(tx, id, ctx.skills.disabledSkills(source.id));
     return { id, outputDir, changeSeq: ctx.feed.head() };
   });
-  ensureOutputDir(ctx, result.outputDir);
   await signNewAgents(ctx, [result.id]);
+  ensureOutputDir(ctx, ctx.covered?.storage(result.id).outputDir ?? result.outputDir);
   return { value: agentOf(requireAgent(ctx, result.id), ctx.views), changeSeq: result.changeSeq };
 }

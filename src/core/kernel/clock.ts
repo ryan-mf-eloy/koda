@@ -35,6 +35,22 @@ export function toIso(ms: number): string {
   return new Date(ms).toISOString();
 }
 
+const DAY_SEARCH_MS = 26 * 3_600_000;
+
+/** First instant of the next local day, including days shortened or extended by DST. */
+export function nextDayBoundary(at: number, dayOf: (t: number) => string): number {
+  const today = dayOf(at);
+  let lo = at;
+  let hi = at + DAY_SEARCH_MS;
+  if (dayOf(hi) === today) return hi;
+  while (hi - lo > 1) {
+    const mid = lo + Math.floor((hi - lo) / 2);
+    if (dayOf(mid) === today) lo = mid;
+    else hi = mid;
+  }
+  return hi;
+}
+
 interface PendingTimer {
   at: number;
   order: number;

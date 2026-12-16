@@ -13,26 +13,42 @@ import { outcomeUnknownOptions, REMOTE_NOTICE, terminatedNotice } from './unknow
 export interface ConcludeDeps extends FinishDeps {
   approvals: Approvals;
   killSwitch: KillSwitch;
+  /** False when the call's exact args are not kept: `run_again` is not offered (N7). */
+  replayable?(stepId: string): boolean;
 }
 
 type Call = { runId: string; stepId: string; sessionId: string; agentId: string };
 
 const EMPTY_DETAILS = { rows: [], external: false, global: false };
 
-/** Marks a running call `unknown` and raises its one `outcome_unknown` approval. */
+/** The card row that says why an answered `run_again` did not run (L08 §5.6 "Replay"). */
+export const RUN_AGAIN_REFUSED_LABEL = 'approvals.outcomeUnknown.runAgainRefused';
+
+/**
+ * Marks a running call `unknown` and raises its `outcome_unknown` approval. `refused`: a
+ * `run_again` that could not run (its code is shown on the new card; adv-m3 round 2 tools N7).
+ * `run_again` is offered only while the call's exact args are kept.
+ */
 export function markUnknown(
   deps: ConcludeDeps,
   call: Omit<Call, 'agentId'>,
   executor: 'koda' | 'runtime',
+  refused?: string,
 ) {
+  const replayable = deps.replayable?.(call.stepId) ?? true;
+  const options = outcomeUnknownOptions(executor).filter((o) => o !== 'run_again' || replayable);
+  const details =
+    refused === undefined
+      ? EMPTY_DETAILS
+      : { ...EMPTY_DETAILS, rows: [{ labelKey: RUN_AGAIN_REFUSED_LABEL, value: refused }] };
   deps.db.writeDurable((tx) => {
     const { approvalId } = deps.approvals.raise(
       {
         kind: 'outcome_unknown',
         runId: call.runId,
         stepId: call.stepId,
-        details: EMPTY_DETAILS,
-        options: outcomeUnknownOptions(executor),
+        details,
+        options,
         reasonCodes: [],
       },
       tx,

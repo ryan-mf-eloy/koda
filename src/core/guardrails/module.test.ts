@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createRedactor } from '../secrets';
 import { createEventStore } from '../db';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { createGuardrailsPolicy, type GuardrailsPolicy } from './module';
@@ -40,6 +41,7 @@ describe('guardrails policy over the database (L09)', () => {
     env = new FakeEnvironment();
     runs = new FakeRunFacts().add(runFacts());
     g = createGuardrailsPolicy({
+      redactor: createRedactor(),
       db: t.db,
       feed: t.feed,
       events: createEventStore({ db: t.db, clock: t.clock, ids: t.ids }),
@@ -75,17 +77,23 @@ describe('guardrails policy over the database (L09)', () => {
     args,
   });
 
+  it('N1: fresh and retried decisions never expose userinfo in approval details or rule proposals', () => {
+    const marker = 'fixture-redaction-boundary';
+    const args = { command: `node --version https://${marker}@example.test` };
+    const result = g.guardrails.decide(input('shell', args));
+    expect(result.decision).toBe('ask');
+    expect(JSON.stringify(result.details).includes(marker)).toBe(false);
+    expect(result.proposedRule).toBeNull();
+    expect(result.alwaysOffered).toBe(false);
+    const explanation = g.guardrails.explain(S1, 'shell', args);
+    expect(JSON.stringify(explanation).includes(marker)).toBe(false);
+    expect(explanation.alwaysOffered).toBe(false);
+  });
+
   it('L09 AC 33: every executed call writes exactly one guardrail_decisions row in its transaction', () => {
     const call = input('run_tests');
     const decision = g.guardrails.decide(call);
-    t.db.write((tx) =>
-      g.guardrails.recordDecision(tx, call, decision, {
-        principal: 'local-desktop',
-        unattended: false,
-        classes: ['execute'],
-        approvalId: null,
-      }),
-    );
+    t.db.write((tx) => g.guardrails.recordDecision(tx, call, decision, null));
     const page = g.audit.list({ runId: 'run_01' });
     expect(page.items).toHaveLength(1);
     expect(page.items[0]).toMatchObject({
@@ -240,6 +248,53 @@ describe('guardrails policy over the database (L09)', () => {
     expect(g.taint.state(sessionId(4))).toBe('clean');
   });
 
+  it('L09 AC 23: copies retain source provenance only on the same host and for equal content', () => {
+    const sha256 = 'a'.repeat(64);
+    const original = { path: '/w/source', hostId: null, sha256, sessionId: S1, runId: 'run_01' };
+    t.db.write((tx) => {
+      g.taint.raise(S1, 'tainted', 'web_fetch', tx);
+      g.taint.markFile(original, tx);
+    });
+    t.db.write((tx) => g.taint.clear(S1, tx));
+    const copy = (hostId: string | null, digest = sha256, from?: string) =>
+      t.db.write((tx) =>
+        g.taint.filesChanged(
+          {
+            hostId,
+            runId: 'run_02',
+            sessionId: S1,
+            files: [{ path: '/w/dest', sha256: digest, ...(from === undefined ? {} : { from }) }],
+          },
+          tx,
+        ),
+      );
+    copy('other');
+    expect(g.taint.fileMarked('/w/dest', 'other', sha256)).toBe(false);
+    copy(null);
+    expect(g.taint.fileMarked('/w/dest', null, sha256)).toBe(true);
+    expect(g.taint.fileMarked('/w/source', null, sha256)).toBe(true);
+    copy(null, 'b'.repeat(64));
+    expect(g.taint.fileMarked('/w/dest', null, sha256)).toBe(false);
+    copy(null, sha256, '/w/clean');
+    expect(g.taint.fileMarked('/w/dest', null, sha256)).toBe(false);
+    copy(null, sha256, '/w/source');
+    expect(g.taint.fileMarked('/w/dest', null, sha256)).toBe(true);
+    expect(g.taint.fileMarked('/w/source', null, sha256)).toBe(false);
+  });
+
+  it('L09 AC 22: exact search URLs are matched by digest and only redacted display text is stored', () => {
+    const raw = 'https://fixture-user@docs.example.test/guide#top';
+    t.db.write((tx) => {
+      g.taint.recordUrl('run_01', raw, 'search', tx);
+      g.taint.recordUrl('run_01', 'ftp://docs.example.test/guide', 'search', tx);
+    });
+    const rows = t.db.conn.prepare('select url,source from run_urls').all();
+    expect(rows).toEqual([{ url: 'https://docs.example.test/guide', source: 'search' }]);
+    expect(g.taint.urlFree('run_01', raw)).toBe(true);
+    expect(g.taint.urlFree('run_01', 'https://docs.example.test/guide')).toBe(false);
+    expect(g.taint.urlFree('run_02', raw)).toBe(false);
+  });
+
   it('L09 AC 22: only the exact URL of a search result is free; proxy.golang.org is write-capable and not allowed while tainted', () => {
     t.db.write((tx) => {
       g.taint.raise(S1, 'tainted', 'web_fetch', tx);
@@ -368,14 +423,7 @@ describe('guardrails policy over the database (L09)', () => {
 
   it('§5.17: decisions older than the retention are pruned daily', () => {
     const call = input('run_tests');
-    t.db.write((tx) =>
-      g.guardrails.recordDecision(tx, call, g.guardrails.decide(call), {
-        principal: 'local-desktop',
-        unattended: false,
-        classes: ['execute'],
-        approvalId: null,
-      }),
-    );
+    t.db.write((tx) => g.guardrails.recordDecision(tx, call, g.guardrails.decide(call), null));
     g.start();
     t.clock.advance(91 * 86_400_000);
     expect(g.audit.list({}).items).toHaveLength(0);

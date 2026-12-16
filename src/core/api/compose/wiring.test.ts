@@ -1,6 +1,8 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
+import { createImageCache } from '../../media';
 import { tempDir } from '../../kernel/testing';
 import { runVaultCli } from '../compose';
 import {
@@ -73,6 +75,22 @@ async function codeOf(call: Promise<unknown>): Promise<string> {
     return toKodaError(error).code;
   }
 }
+
+it('L03 §5.11: a cached image cannot bypass a segment boundary of the media allow-list', async () => {
+  const { t } = open();
+  t.core.db.conn
+    .prepare(
+      "update media_allowlist set path_prefix='/u' where host='avatars.githubusercontent.com'",
+    )
+    .run();
+  const cache = createImageCache({ dir: join(t.dataDir, 'cache', 'img'), clock: t.clock });
+  for (const path of ['/u/avatar.png', '/uploads/avatar.png']) {
+    const url = 'https://avatars.githubusercontent.com' + path;
+    cache.put(url, 'image/png', new Uint8Array([137, 80, 78, 71]));
+    const response = await t.core.hostCall('media.fetchImage', { url });
+    expect(response).toMatchObject({ status: path.startsWith('/u/') ? 'ok' : 'blocked' });
+  }
+});
 
 describe('agents.create idempotency (L01 §5.10)', () => {
   it('L10 AC 3: a create replayed with the same idempotencyKey returns the same agent and inserts one row', async () => {
@@ -150,6 +168,26 @@ describe('agents, conversations, settings and search (L10, L06, L26, L25)', () =
     await client.agents.create({ form: form('Quixote', await model()) });
     const result = await client.search.query({ q: 'Quixote' });
     expect(JSON.stringify(result)).toContain('Quixote');
+  });
+
+  it('L10 AC 26: the folder issued before vault setup is the one created and preserved on first unlock', async () => {
+    const { t, client, model } = open();
+    const agent = (await client.agents.create({ form: form('Rune', await model()) })).value;
+    expect(existsSync(agent.storage.outputDir)).toBe(true);
+    await client.vault.setup({ method: 'passphrase', passphrase: 'new account test phrase' });
+    await expect
+      .poll(() =>
+        t.core.db.conn.prepare('select perm_mac from agents where id = ?').pluck().get(agent.id),
+      )
+      .toMatch(/^vk_/);
+    const reloaded = await client.agents.get({ id: agent.id });
+    expect(reloaded.storage.outputDir).toEqual(agent.storage.outputDir);
+    expect(
+      t.core.db.conn
+        .prepare("select count(*) from events where name='row_mac.invalid'")
+        .pluck()
+        .get(),
+    ).toBe(0);
   });
 
   it('a workspace folder inside an agent output folder is refused (L26 §5.8)', async () => {

@@ -1,20 +1,41 @@
-# M3 handoff: where the work stopped (2026-12-15)
-
-Four fixer agents of adversarial **round 2** stopped on a usage limit (resets 2026-12-16 06:00 UTC)
-before reporting. Their work was never reviewed, merged or fully verified. It is preserved here as
-patch series so it survives the container. Nothing from it is in the product code of this branch.
+# Logic phase handoff (2026-12-16)
 
 ## State of the working branch
 
-- Branch `claude/wizardly-archimedes-6qmdw3`. Everything merged so far is verified: `pnpm check`
-  green (about 4,040 tests) and **CI green on Linux, macOS, Windows and contract** at `84f19af`.
-- Closed milestones: M0, M1, M2 (3 of 12). **M3 is not closed**: round 2 left open items (below), and
-  the "M3 fechado" section in `docs/plan/logic-phase.pt-BR.md` was written too early and must be
-  corrected (the exit gate in `docs/plan/m3-work-breakdown.md` §5.2 is not met).
-- Adversarial rounds used for M3: 2 of the 3 allowed. After the round-2 fixes land, run round 3 on
-  the blockers only. If it still finds a blocker, stop and ask the owner (their rule).
+- `claude/wizardly-archimedes-6qmdw3` at baseline `0146a070`. M0–M2 closed (3/12).
+  The M3 gate in `m3-work-breakdown.md` §5.2 is open. The two CI runs on the baseline
+  gave different results. One passed all four jobs and the other did not complete macOS.
+  Local macOS baseline `pnpm check` had 4,039 passes, 10 skips and a budget time zone failure.
+- Contract 0.4.0 at baseline served 210/212 procedures on the real Core and 137/212 on the mock.
+  `storage.importAgents` and `storage.recount` belong to M4.
+- Four round-2 patch series were recovered from an interrupted review. The table below describes
+  the starting point before verification. Integrate the series in order, updating this status as
+  each passes its checks.
+- M3 has used two of three adversarial rounds. Round 3 covers blockers only. If a blocker remains,
+  keep the gate open, record options and a recommendation in `decisions-pending.md`, and continue
+  only work independent of that decision.
 - Round-1 and round-2 reports: `docs/plan/adversarial-m3-code-*.md`, `adversarial-m3-round2-*.md`.
   Round-1 fixer reports (with decisions in R-row form): `docs/plan/m3-fix-reports/`.
+
+## Verification log
+
+- The four CI jobs passed for `947db410`. The optional provider smoke did not run.
+- Series 1 of 4 (`tools`) through `d3dcea6b` passed `pnpm typecheck` and `pnpm check` on macOS
+  with 4,116 passes and 10 skips. Formatting passed on all 131 changed files. See
+  [the tools report](m3-fix-reports/round2-tools.md) and R130–R169. This includes N7–N9, N13–N15
+  and N18. The four CI jobs passed for `79a5b8d6`.
+- Series 2 of 4 (`guardrails`) through `9611af28` passed `pnpm typecheck` and `pnpm check`
+  with 4,365 passes and 11 skips and an active real sandbox on macOS. Formatting passed. The
+  real pipeline now audits allow, ask and deny before dispatch. See
+  [the guardrails report](m3-fix-reports/round2-guardrails.md), R170–R182 and ADRs 0007–0009.
+  Next apply `engine` and then `renderer`. The real and mock parity work is separate and awaits
+  integration and a fresh run of the contract suites.
+- The coverage regression check is part of `pnpm check`. There are 400 of 1,360 numbered criteria
+  with named tests, two additional manual entries and 958 missing. Strict `pnpm spec:coverage`
+  still fails and 100 verification references lack an entry. The renderer contains 54 literal
+  `useResource(` occurrences against a ceiling of 57. That count is independent of L30's 32 rows.
+- The title scan at the baseline found tests for 381 of 1,360 numbered acceptance criteria.
+  The eight extra numbered steps under L05 are manual instructions.
 
 ## The four patch series
 
@@ -29,10 +50,7 @@ pnpm typecheck && pnpm check
 
 The last patch of the `tools`, `guardrails` and `engine` series is a `wip` commit of uncommitted work:
 **unverified, possibly not compiling**. The `engine` and `renderer` series were cut on `dcad34b`, before
-the macOS/Windows path fix `477c1a3`: expect small conflicts, resolve keeping both sides. The same
-branches still exist in this container as `worktree-agent-<id>` under `.claude/worktrees/`
-(ids `a3fde5848c88b0e41` tools, `aaff4407b5213ee1f` guardrails, `af2d30cb353e4b455` engine,
-`a42debb77ff89d2f6` renderer) if the container is still alive.
+the macOS/Windows path fix `477c1a3`: expect small conflicts, resolve keeping both sides.
 
 Apply order: `tools` first, then `guardrails` (its decision-facts work reads the sealed exact args that
 `tools` adds), then `engine`, then `renderer`. Re-run `pnpm check` after each; merge one at a time.
@@ -46,15 +64,17 @@ Apply order: `tools` first, then `guardrails` (its decision-facts work reads the
 
 ## Other open work for M3
 
-1. Record every fixer decision as R-rows in `docs/spec/logic/RECONCILIATION.md` (R130 onward): they are
-   listed in `docs/plan/m3-fix-reports/*.md` and will be in each round-2 fixer's report.
-2. Correct the "M3 fechado" section and the exit-gate ticks; keep the open items honest: web e2e
+1. Continue the decision register with the engine and renderer reports after R182. The
+   engine must preserve the fixes for approvals, audit and command observation. L06 AC 70
+   now passes. AC 64 still has an external Retry recovery case after a crash. Check L04
+   fallback, retry and effort routing owed by M2 before the final review.
+2. Revalidate §14 and the exit gate with current evidence, including web e2e
    against a real Core, macOS/Windows real-machine checks, real-provider chat (needs keys via the
    secure form), L06 AC 32 CPU and B14 measured-not-met (owner M11), `web_search` and S14 (M4).
-3. Open residuals the audits named: Linux brief windows for git redirect files and nested instruction
-   files, a repository created inside a write root, the `web_fetch` loopback exception only on Linux,
-   Windows orphan process trees (M11), sandbox unavailable on Ubuntu with a restrictive AppArmor policy
-   (L29 must document the fix).
+3. The post-command review records instructions even in dependencies. External programs
+   can observe new Git metadata before reconciliation and see instructions pending review.
+   The `web_fetch` loopback exception remains Linux-only. Windows orphan process trees are
+   tracked in M11. L29 now documents restrictive Ubuntu AppArmor policies.
 4. Then M4 to M11 (`docs/plan/logic-phase.pt-BR.md` §5), one milestone at a time.
 
 ## Rules that keep applying

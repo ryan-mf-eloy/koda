@@ -1,6 +1,6 @@
 import { splitModelId, type ModelDefaults } from '@koda/contracts/entities/model';
 import type { UsageSource } from '@koda/contracts/entities/usage';
-import type { AgentModelRefs, Hop, PolicyDirectory } from './ports';
+import type { AgentModelRef, AgentModelRefs, Hop, PolicyDirectory } from './ports';
 
 /**
  * L04 §5.9 "Crossing a billing or provider boundary" and "Reachable models" (R57). A hop is
@@ -56,6 +56,12 @@ export function isCrossingHop(dir: PolicyDirectory | null, from: Hop, to: Hop): 
   return endpointsCross(dir, a, b);
 }
 
+/** The agent's pin applies to models on its own connection only. */
+export function pinnedCredential(agent: AgentModelRef | undefined, modelId: string): string | null {
+  const split = splitModelId(modelId);
+  return agent && split && split.connectionId === agent.providerId ? agent.credentialId : null;
+}
+
 /**
  * `isReachable` (L04 §3, §5.9): `toModelId` is reachable from a run of `agentId` on `fromModelId`
  * when the hop is not crossing, or it is the agent's fallback carrying `allowCrossing`, or, for
@@ -69,14 +75,10 @@ export function isReachable(
   agentId: string | null,
 ): boolean {
   const agent = agentId === null ? undefined : deps.agents.get(agentId);
-  const credentialFor = (modelId: string): string | null => {
-    const split = splitModelId(modelId);
-    return agent && split && split.connectionId === agent.providerId ? agent.credentialId : null;
-  };
   const crossing = isCrossingHop(
     deps.dir,
-    { modelId: fromModelId, credentialId: credentialFor(fromModelId) },
-    { modelId: toModelId, credentialId: credentialFor(toModelId) },
+    { modelId: fromModelId, credentialId: pinnedCredential(agent, fromModelId) },
+    { modelId: toModelId, credentialId: pinnedCredential(agent, toModelId) },
   );
   if (!crossing) return true;
   if (agent?.fallbackModelId) {

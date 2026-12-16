@@ -18,7 +18,7 @@ import type { GuardrailsPolicy } from '../../guardrails';
 import type { Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
-import { envelopeId, wrapUntrusted, type ToolsModule } from '../../tools';
+import { envelopeId, recoverModelResult, wrapUntrusted, type ToolsModule } from '../../tools';
 import type { Late } from './late';
 import type { Kernel } from './types';
 
@@ -27,7 +27,7 @@ import type { Kernel } from './types';
  * run driver (M3 breakdown §2.5 step 9): S's runs, messages and `turn.context` events, the agents
  * table, T's registry and envelope, G's visibility and taint, the providers directory, storage's
  * blobs and the secrets redactor. A tool call's result is replayed from `context_sent_results`
- * (exactly what the model was sent); a call from before that store has its preview and a marker.
+ * (exactly what the model was sent). Missing copies use the redacted blob or a marked preview.
  * An agent message is sent as one assistant/tool pair per model step (`steps.blocks_end`), so
  * the pairs of earlier steps are byte-stable across steps and restarts (L07 §5.1, §5.9).
  */
@@ -86,23 +86,15 @@ interface StepRow {
   resolution: string | null;
 }
 
-/** Blocks as the history reads them: text, and the titles of decisions and forms (`textOf`). */
-const BlocksSchema = z.array(
-  z.looseObject({
-    type: z.string(),
-    markdown: z.string().optional(),
-    title: z.string().optional(),
-  }),
-);
+// The search projection also includes UI titles, including internal approval keys.
+const BlocksSchema = z.array(z.object({ type: z.string(), markdown: z.string().optional() }));
 
 function textOfBlocks(blocks: z.infer<typeof BlocksSchema>): string {
-  const parts: string[] = [];
-  for (const block of blocks) {
-    if (block.type === 'text' && block.markdown !== undefined) parts.push(block.markdown);
-    else if ((block.type === 'decision' || block.type === 'form') && block.title !== undefined)
-      parts.push(block.title);
-  }
-  return parts.join('\n');
+  return blocks
+    .flatMap((block) =>
+      block.type === 'text' && block.markdown !== undefined ? [block.markdown] : [],
+    )
+    .join('\n');
 }
 
 /** One model step of an agent message: its text and the calls it made. */
@@ -113,21 +105,21 @@ interface StepGroup {
 
 /**
  * Splits an agent message into its model steps (L07 §5.1 section 12): step i owns the blocks from
- * the previous step's `blocks_end` to its own, and the tool steps that follow it. Blocks after the
- * last step's end (a UI tool's decision) join the last step. A message with no model step, or one
- * written before `blocks_end` existed, is one group as stored.
+ * the previous step's `blocks_end` to its own, and the tool steps that follow it. An interrupted
+ * tail in older data has no end. It takes the remaining blocks without flattening earlier pairs.
+ * With no known boundaries the message stays in one group.
  */
 export function stepGroups(
   text: string,
   blocksJson: string,
   steps: readonly StepRow[],
 ): StepGroup[] {
-  const model = steps.filter((s) => s.kind === 'model');
   const parsed = BlocksSchema.safeParse(parseJson(blocksJson));
-  if (model.length === 0 || model.some((s) => s.blocks_end === null) || !parsed.success) {
-    return [{ text, calls: steps.filter((s) => s.kind === 'tool') }];
+  const blocks = parsed.success ? parsed.data : [];
+  if (!steps.some((s) => s.kind === 'model' && s.blocks_end !== null)) {
+    const prose = parsed.success && !blocks.length ? text : textOfBlocks(blocks);
+    return [{ text: prose, calls: steps.filter((s) => s.kind === 'tool') }];
   }
-  const blocks = parsed.data;
   const groups: (StepGroup & { from: number; to: number })[] = [];
   let from = 0;
   for (const step of steps) {
@@ -157,6 +149,7 @@ const parseJson = (text: string): unknown => {
 export function assemblerPortsOf(
   k: Kernel,
   deps: {
+    outputDir(agentId: string): string;
     secrets: Secrets;
     storage: Storage;
     providers: Late<Providers>;
@@ -177,15 +170,26 @@ export function assemblerPortsOf(
        from runs r join conversations c on c.id = r.conversation_id where r.id = ?`,
   );
   const agentRow = db.conn.prepare(
-    `select a.name, a.role, a.max_output_tokens, a.output_dir, a.memory_enabled,
+    `select a.name, a.role, a.max_output_tokens, a.memory_enabled,
        a.compact_policy, a.instructions_version, v.text as instructions
        from agents a left join agent_instruction_versions v
          on v.agent_id = a.id and v.version = a.instructions_version
       where a.id = ?`,
   );
+  const visible = "m.branch = 'current' and m.status not in ('deleted', 'superseded')";
+  const missingResults = db.conn
+    .prepare(
+      `select c.step_id from tool_calls c
+       join steps s on s.id = c.step_id
+       join messages m on m.id = s.message_id and m.session_id = c.session_id
+      where c.session_id = ? and c.result_blob is not null and m.author_kind = 'agent'
+        and ${visible}
+        and not exists (select 1 from context_sent_results r where r.step_id = c.step_id)`,
+    )
+    .pluck();
   const messageRows = db.conn.prepare(
-    `select id, author_kind, run_id, text, blocks, status, branch from messages
-      where session_id = ? and author_kind <> 'system' order by ord`,
+    `select id, author_kind, run_id, text, blocks, status, branch from messages m
+      where session_id = ? and author_kind <> 'system' and ${visible} order by ord`,
   );
   const triggered = db.conn
     .prepare('select id from runs where input_message_id = ? order by queue_ord limit 1')
@@ -205,28 +209,48 @@ export function assemblerPortsOf(
   const directory = () => deps.providers.get().directory;
   const setting = (key: string): unknown => k.settings.get(key);
 
-  /**
-   * What the call's result sent (adv-m3 renderer #6): the stored text; for a call from before the
-   * store, its preview with a fixed marker, enveloped with an id derived from the step (stable).
-   */
-  const sentResult = (row: StepRow): string | null => {
-    const sent = deps.sent.get(row.id);
-    if (sent !== undefined) return sent;
+  // A legacy or recovered envelope must be stable even while writes are unavailable.
+  const recoveryId = (stepId: string) =>
+    createHash('sha256').update(stepId).digest('hex').slice(0, 16);
+  const preview = (row: StepRow): string | null => {
     if (row.result_preview === null) return null;
     const text = `${row.result_preview}\n${RESULT_PREVIEW_ONLY}`;
     if (row.untrusted !== 1) return text;
-    const id = createHash('sha256').update(row.id).digest('hex').slice(0, 16);
-    return wrapUntrusted(text, { id, source: row.tool_name ?? 'tool', origin: null });
+    return wrapUntrusted(text, {
+      id: recoveryId(row.id),
+      source: row.tool_name ?? 'tool',
+      origin: null,
+    });
   };
-  const toolCall = (row: StepRow): HistoryToolCall => ({
-    stepId: row.id,
-    providerCallId: row.provider_call_id,
-    toolName: row.tool_name ?? '',
-    args: parseJson(row.args_json ?? '{}'),
-    status: CALL_STATUS.parse(row.status),
-    modelResult: sentResult(row),
-    resolution: RESOLUTION.parse(row.resolution),
-  });
+  const recover = async (sessionId: string) => {
+    const results = new Map<string, string>();
+    for (const stepId of missingResults.all(sessionId) as string[]) {
+      const text = await recoverModelResult(
+        { db, registry: deps.tools.registry, results: deps.tools.results },
+        stepId,
+        recoveryId(stepId),
+      );
+      if (text !== undefined) results.set(stepId, text);
+    }
+    return results;
+  };
+  const toolCall = (row: StepRow, recovered: ReadonlyMap<string, string>): HistoryToolCall => {
+    const sent = deps.sent.get(row.id);
+    const restored = recovered.get(row.id);
+    if (sent === undefined && restored !== undefined) {
+      // A storage fault must not suppress a result already recovered from the blob.
+      db.whenIdle(() => deps.sent.record(row.id, restored));
+    }
+    return {
+      stepId: row.id,
+      providerCallId: row.provider_call_id,
+      toolName: row.tool_name ?? '',
+      args: parseJson(row.args_json ?? '{}'),
+      status: CALL_STATUS.parse(row.status),
+      modelResult: sent ?? restored ?? preview(row),
+      resolution: RESOLUTION.parse(row.resolution),
+    };
+  };
 
   return {
     runs: {
@@ -262,7 +286,6 @@ export function assemblerPortsOf(
               name: string;
               role: string;
               max_output_tokens: number | null;
-              output_dir: string;
               memory_enabled: number;
               compact_policy: string;
               instructions_version: number;
@@ -280,7 +303,7 @@ export function assemblerPortsOf(
           instructionsVersion: row.instructions_version,
           locale: typeof locale === 'string' ? locale : 'en',
           maxOutputTokens: row.max_output_tokens,
-          outputDir: row.output_dir,
+          outputDir: deps.outputDir(agentId),
           memoryEnabled: row.memory_enabled === 1,
           compactPolicy: row.compact_policy === 'off' ? 'off' : 'auto',
           userName: typeof userName === 'string' ? userName : '',
@@ -289,12 +312,11 @@ export function assemblerPortsOf(
     },
     environment: {
       forRun(run) {
-        const agent = agentRow.get(run.agentId) as { output_dir: string } | undefined;
         return {
           os: deps.machine.os,
           shell: deps.machine.os === 'win32' ? 'powershell' : 'bash',
           hostAlias: deps.machine.hostAlias,
-          workingDirectory: agent?.output_dir ?? null,
+          workingDirectory: deps.outputDir(run.agentId),
           branch: null,
           projectInstructions: null,
         };
@@ -320,8 +342,11 @@ export function assemblerPortsOf(
     guardrails: { visibleClasses: (runId) => deps.policy.guardrails.visibleClasses(runId) },
     profiles: { profileOf: (modelId) => directory().model(modelId)?.profile },
     messages: {
-      history(sessionId) {
+      async history(sessionId) {
         const out: HistoryEntry[] = [];
+        // A message may be deleted while its blob is read. Only the fresh visible rows below
+        // can publish a recovered result or restore its history copy.
+        const recovered = await recover(sessionId);
         for (const row of messageRows.all(sessionId) as MessageRow[]) {
           const status = STATUS.parse(row.status);
           const branch = BRANCH.parse(row.branch);
@@ -345,7 +370,7 @@ export function assemblerPortsOf(
                 runId: row.run_id,
                 text: group.text,
                 reasoning: null,
-                toolCalls: group.calls.map(toolCall),
+                toolCalls: group.calls.map((row) => toolCall(row, recovered)),
                 status,
                 branch,
               });

@@ -1,9 +1,11 @@
+import { posix } from 'node:path';
 import type { ReasonCode, RuleFields } from '@koda/contracts/entities/guardrails';
 import type { Id } from '@koda/contracts/ids';
 import { isWrapperProgram } from '../argv/wrappers';
 import type { Analysis } from '../decide/analyse';
 import type { CallFacts } from '../decide/types';
-import { components } from '../paths/scope';
+import { toSlashes } from './glob';
+import type { PathRule } from './matchers';
 
 /**
  * The narrowest rule "Always allow" proposes (L09 §5.7.1): a sensitive read → a `path` read rule
@@ -13,12 +15,12 @@ import { components } from '../paths/scope';
  * tool): then "Always allow" is not offered.
  */
 
-const dirOf = (path: string): string => {
-  const parts = components(path);
-  parts.pop();
-  const drive = /^[A-Za-z]:/.test(path);
-  return drive ? parts.join('/') : `/${parts.join('/')}`;
-};
+function pathRule(path: string, access: PathRule['access']): PathRule {
+  const name = toSlashes(path);
+  const scope = access === 'read' ? 'file' : 'directory';
+  if (/[?*\\]/.test(name)) return { kind: 'literal_path', path: name, access, scope };
+  return { kind: 'path', glob: scope === 'file' ? name : `${name}/**`, access };
+}
 
 function commandRule(a: Analysis, agentId: Id<'agt'> | null): RuleFields | null {
   const line = a.line;
@@ -33,17 +35,16 @@ function commandRule(a: Analysis, agentId: Id<'agt'> | null): RuleFields | null 
   if (!command.program.literal || command.args.some((w) => !w.literal)) return null;
   const program = command.program.text;
   const argv = command.args.map((w) => w.text);
-  const firstPositional = argv.findIndex((arg) => !arg.startsWith('-'));
-  // Wrappers, and a command with no positional argument (`python3 --version`), get exactly the
+  // A leading option may consume the apparent positional argument. Keep exactly the
   // approved argv: `{ program, args: [], rest: 'any' }` would allow the whole program (adv-m3 #14).
-  if (isWrapperProgram(command.base) || firstPositional < 0) {
+  if (isWrapperProgram(command.base) || !argv[0] || argv[0].startsWith('-')) {
     return {
       agentId,
       effect: 'allow',
       matcher: { kind: 'command', program, args: argv, rest: 'none' },
     };
   }
-  const args = argv.slice(0, firstPositional + 1);
+  const args = argv.slice(0, 1);
   return { agentId, effect: 'allow', matcher: { kind: 'command', program, args, rest: 'any' } };
 }
 
@@ -59,7 +60,7 @@ export function proposeRule(
   if (reasons.includes('sensitive_file')) {
     const [file] = uncoveredSensitive;
     return file && uncoveredSensitive.length === 1 && !a.scanFound
-      ? { agentId, effect: 'allow', matcher: { kind: 'path', glob: file, access: 'read' } }
+      ? { agentId, effect: 'allow', matcher: pathRule(file, 'read') }
       : null;
   }
   if (call.recipient && reasons.includes('new_recipient')) {
@@ -67,16 +68,17 @@ export function proposeRule(
   }
   if (a.line) return commandRule(a, agentId);
   const writes = a.paths.filter((p) => p.access !== 'read');
-  // No rule can allow a delete (a `write` path rule never does), so none is proposed for one.
-  if (writes.some((p) => p.access === 'delete')) return null;
-  if (call.fileTool && writes.length > 0) {
-    const dirs = new Set(writes.map((p) => dirOf(p.path)));
+  const access = writes[0]?.access;
+  if (call.fileTool && access) {
+    if (writes.some((p) => p.access !== access)) return null;
+    const dirs = new Set(writes.map((p) => posix.dirname(toSlashes(p.path))));
     if (dirs.size !== 1) return null;
-    const [dir] = [...dirs];
+    const [dir] = dirs;
+    if (!dir) return null;
     return {
       agentId,
       effect: 'allow',
-      matcher: { kind: 'path', glob: `${dir}/**`, access: 'write' },
+      matcher: pathRule(dir, access),
     };
   }
   if (call.toolName === 'shell' || dynamicClasses) return null;

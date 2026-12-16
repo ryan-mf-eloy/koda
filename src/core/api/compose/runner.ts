@@ -6,8 +6,9 @@ import { familyOfBrand, resolveAutoCompact } from '../../context';
 import type { CatalogueModule } from '../../catalogue';
 import type { EngineRuns } from '../../engine';
 import { createCallApprovals, createRunDriver, type RunnerPorts } from '../../engine';
+import { isKodaError } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
-import { createStepStream, type ProviderNet } from '../../provider-net';
+import { createRunRetry, createStepStream, type ProviderNet } from '../../provider-net';
 import type { Providers } from '../../providers';
 import { createNativeRuntime, createRuntimeRegistry, type RuntimeRegistry } from '../../runtimes';
 import type { Secrets } from '../../secrets';
@@ -20,16 +21,16 @@ import { assemblerPortsOf } from './runner-context';
 import { titlesOf } from './runner-title';
 import { createMedia, type Media } from '../../media';
 import type { ToolScope } from '../../tools';
-import { cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
-import { machineDenylist } from './guardrails';
+import { argsSealerOf, cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
 import { shellLineClasses } from './runner-classes';
 import { egressCollector } from './runner-egress';
 import { webTools } from './runner-web';
+import { agentFormRunsOf } from './runner-inputs';
+import { nativeRoutingOf, resumeOnTest } from './runner-routing';
 import { wireRunHolds } from './runner-holds';
+import { trackFileChanges } from './taint-writes';
 import { userUrlsOf } from './runner-urls';
 import { sessionLogSink } from './m3-wiring';
-import type { ToolCallOutcome } from '../../tools';
-import { isKodaError } from '../../kernel';
 import type { FakeModelHost, Kernel } from './types';
 import type { FakeModelFacade } from '../routes/recovery';
 import { coreFaults } from './recovery';
@@ -49,14 +50,18 @@ export interface RunnerArea {
   /** T's pipeline as built here, and the approval wait it uses (boot recovery, package V). */
   pipeline(): ReturnType<M3Area['tools']['pipeline']>;
   waits: ReturnType<typeof createCallApprovals>['tool'];
-  /** Keeps what a finished call sent the model, for history (L07 §5.1; boot recovery's calls). */
-  recordSent(stepId: string, outcome: ToolCallOutcome): void;
   /** Graceful quit (L06 row 32): cut in-flight calls, `running` → `interrupted`. */
   quit(): Promise<void>;
   close(): void;
 }
 
 const DEFAULT_LIMITS = { maxSteps: 60, maxRunMinutes: 30 };
+/** Failures that mean the provider was not reached (L04 §6): the `offline` probe failed. */
+const UNREACHABLE: ReadonlySet<string> = new Set([
+  'provider.unreachable',
+  'provider.local_unreachable',
+  'provider.timeout',
+]);
 
 export function buildRunner(
   k: Kernel,
@@ -76,9 +81,11 @@ export function buildRunner(
   const { m3, engineRuns } = deps;
   const policy = m3.guardrails.policy;
   const directory = () => deps.providers.get().directory;
+  const providers = deps.providers.get();
+  const routing = nativeRoutingOf(k, providers, deps.modelPolicy, deps.catalogue);
   const stepStream = createStepStream({
     languageModel: (target) => deps.net.languageModel(target),
-    targets: { target: (modelId) => deps.providers.get().targets.target(modelId) },
+    targets: routing,
     effort: effortMapperOf(deps.catalogue),
     usage: { record: (event) => deps.usage.record(event) },
     clock: k.clock,
@@ -103,15 +110,9 @@ export function buildRunner(
       },
     },
   });
-  /** L07 §5.1 (adv-m3 renderer #6): what a finished call sent the model, kept for history. */
-  const SENT: ReadonlySet<string> = new Set(['done', 'failed', 'denied', 'cancelled', 'skipped']);
-  const results = {
-    set(stepId: string, outcome: ToolCallOutcome) {
-      if (SENT.has(outcome.status)) deps.context.sentResults.record(stepId, outcome.modelResult);
-    },
-  };
   const assembler = deps.context.assembler(
     assemblerPortsOf(k, {
+      outputDir: m3.guardrails.outputDir,
       secrets: deps.secrets,
       storage: deps.storage,
       providers: deps.providers,
@@ -135,11 +136,8 @@ export function buildRunner(
     decide: (input) => policy.guardrails.decide(input),
     unknown: () => ({
       resolveUnknown: (stepId, answer) => pipeline().resolveUnknown(stepId, answer),
-      async runAgain(call, signal) {
-        const outcome = await pipeline().runAgain(call, signal);
-        results.set(call.stepId, outcome);
-        return outcome;
-      },
+      runAgain: (call, signal) => pipeline().runAgain(call, signal),
+      replayArgs: (stepId) => pipeline().replayArgs(stepId),
     }),
     logger: k.logger,
   });
@@ -153,29 +151,49 @@ export function buildRunner(
   );
   const agentOfRun = k.db.conn.prepare('select agent_id from runs where id = ?').pluck();
   const sessionOfRun = k.db.conn.prepare('select session_id from runs where id = ?').pluck();
-  const egressAsks = egressCollector();
+  const egressAsks = egressCollector(k.db);
   // L06 §4.2 hold conditions, row 29 and row 27's reset (adv-m3 engine #5).
+  const modelOfRun = k.db.conn.prepare('select model_id from runs where id = ?').pluck();
   const holds = wireRunHolds(k, {
+    activeCredential: routing.activeCredential,
     m3,
     engineRuns,
-    secrets: deps.secrets,
     storage: deps.storage,
     providers: deps.providers,
+    // §4.2 `offline` (adv-m3 r2 N4): the connection's model list answers. Only a failure to reach
+    // the provider counts as offline; any answer (an error status included) is reachable.
+    async reachable(runId) {
+      const modelId = modelOfRun.get(runId) as string | undefined;
+      if (modelId === undefined || !deps.providers.isSet()) return true;
+      try {
+        const target = await routing.target(modelId, undefined, runId);
+        await deps.net.listModels(target.connection, target.credential);
+        return true;
+      } catch (error) {
+        return !(isKodaError(error) && UNREACHABLE.has(error.code));
+      }
+    },
   });
+  const offTest = resumeOnTest(
+    k,
+    providers,
+    engineRuns,
+    routing.activeCredential,
+    holds.credentialTested,
+  );
   const ports: RunnerPorts = {
+    routing,
     usageReset: holds.usageReset,
     urls: userUrlsOf(k, policy.taint),
+    retryModel: createRunRetry({
+      clock: k.clock,
+      random: cryptoRandom,
+      maxRetries: () => k.settings.get('providers.maxRetries'),
+    }),
     runtime,
     assembler,
     tools: {
-      async runStep(calls, signal) {
-        const outcomes = await pipeline().runStep(calls, signal);
-        outcomes.forEach((o, i) => {
-          const call = calls[i];
-          if (call) results.set(call.stepId, o);
-        });
-        return outcomes;
-      },
+      runStep: (calls, signal) => pipeline().runStep(calls, signal),
     },
     limits: m3.safety.limits.loop,
     budgets: {
@@ -200,6 +218,7 @@ export function buildRunner(
         m3.safety.approvals.raise(
           {
             kind: input.kind,
+            subjectRef: input.limit,
             runId: input.runId,
             stepId: null,
             details: input.details,
@@ -260,6 +279,7 @@ export function buildRunner(
     context: {
       streamed: (stepId, text) => deps.context.accounting.noteStreamed(stepId, text),
       closed: (stepId) => deps.context.accounting.stepClosed(stepId),
+      retryStep: (stepId, inputTokens) => deps.context.accounting.retryStep(stepId, inputTokens),
       reported(input) {
         const model = directory().model(input.modelId);
         if (!model) return;
@@ -304,7 +324,7 @@ export function buildRunner(
       abortAll: (reason) => callApprovals.abortAll(reason),
       drained: () => callApprovals.drained(),
     },
-    egress: { take: (runId) => egressAsks.take(runId) },
+    egress: egressAsks,
   };
   const driver = createRunDriver({
     ctx,
@@ -314,22 +334,26 @@ export function buildRunner(
     logger: k.logger.child({ module: 'runner' }),
   });
   pipelineRef.current = m3.tools.pipeline({
-    log: driver.toolLog,
-    // L09 AC 29 (guardrails fixer's request): the identical-call limit, before the decision.
-    // A call of a run no drive has begun (none at M3: fresh calls come from a driven step) has no
-    // counters to compare with; the step limit already refuses such a run.
-    limits: {
-      beforeToolCall(runId, call) {
+    log: {
+      ...driver.toolLog,
+      recordedResult: deps.context.sentResults.get,
+      recordResult(tx, stepId, text) {
         try {
-          return m3.safety.limits.loop.beforeToolCall(runId, call);
+          deps.context.sentResults.record(stepId, text, tx);
         } catch (error) {
-          if (isKodaError(error) && error.code === 'core.internal') return { kind: 'ok' };
-          throw error;
+          k.logger.warn('Tool result history unavailable', { stepId });
+          if (!tx.conn.inTransaction) throw error;
+          // A failed statement can leave the call transaction live. Retry the copy after commit.
+          tx.afterCommit(() => k.db.whenIdle(() => deps.context.sentResults.record(stepId, text)));
         }
       },
     },
+    // L06 rows 10, 23 (adv-m3 r2 N1): a call of a paused or held run waits for `running`.
+    runGate: { untilRunning: (runId, signal) => driver.untilRunning(runId, signal) },
+    limits: m3.safety.limits.loop,
     guardrails: {
       decide: (input) => callApprovals.decide(input),
+      recordDecision: policy.guardrails.recordDecision,
       shellClasses: shellLineClasses,
     },
     approvals: callApprovals.tool,
@@ -337,6 +361,7 @@ export function buildRunner(
       recordUntrusted: (tx, input) =>
         policy.taint.raise(input.sessionId, 'tainted', input.source, tx),
       fileTainted: (realPath, sha256) => policy.taint.fileMarked(realPath, null, sha256),
+      pathMoved: (move) => trackFileChanges(k, m3.guardrails, move.runId, [move.to], move),
       // §5.15 effect 5: a tainted run's file-tool write is marked (adv-m3 guardrails #13).
       fileWritten: (input) =>
         k.db.write((tx) =>
@@ -355,19 +380,25 @@ export function buildRunner(
     killSwitch: m3.safety.killSwitch,
     scopes: toolScopesOf(k, {
       m3,
-      denylist: machineDenylist(k),
       checkpoints: { store: engineRuns.checkpoints, storage: deps.storage },
     }),
     // Test builds read `KODA_FAULTS` (crash injection for recovery tests, package V).
     faults: coreFaults(),
     random: cryptoRandom,
+    sealer: argsSealerOf(deps.secrets),
   });
   // The scope of each running UI-tool call, by step id (render_block's local sources, #19).
   const workspaces = new Map<string, ToolScope>();
+  const runs = { set: () => undefined, get: () => engineRuns, isSet: () => true };
   const web = webTools(k, {
-    secrets: deps.secrets,
+    secrets: {
+      agentForms: agentFormRunsOf(k, deps.secrets.agentForms, {
+        runs,
+        limits: m3.safety.limits.loop,
+      }),
+    },
     storage: deps.storage,
-    events: sessionLogSink({ set: () => undefined, get: () => engineRuns, isSet: () => true }),
+    events: sessionLogSink(runs),
     spawner: m3.streamingSpawner,
     sandbox: m3.procs.sandbox.status(),
     workspaces,
@@ -381,7 +412,7 @@ export function buildRunner(
     // yet, so `web_search` is never exposed (it never fails at call time either).
     webSearch: () => false,
     extra: (adapt) => web.specs(adapt),
-    engineRuns: { set: () => undefined, get: () => engineRuns, isSet: () => true },
+    engineRuns: runs,
     ui: {
       messageOf: (runId) => driver.messageOf(runId),
       openMessage: (runId, agentId) => driver.openMessage(runId, agentId),
@@ -418,9 +449,9 @@ export function buildRunner(
     driver,
     pipeline,
     waits: callApprovals.tool,
-    recordSent: (stepId, outcome) => results.set(stepId, outcome),
     quit: () => driver.quit(),
     close() {
+      offTest();
       holds.close();
       driver.close();
       web.guarded.close();

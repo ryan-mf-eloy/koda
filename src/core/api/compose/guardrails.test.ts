@@ -78,6 +78,13 @@ describe('guardrails wiring (M3 step 6, package G)', () => {
     const facts = runFactsOverDb(k, () => true, narrowed).forSession('ses_1');
     expect(facts?.agentMode).toBe('plan');
     expect(facts?.flags.send).toBe(false);
+    const revoked = runFactsOverDb(
+      k,
+      () => false,
+      () => null,
+    ).forSession('ses_1');
+    expect(revoked?.restrictToOutputDir).toBe(true);
+    expect(revoked?.outputDir).not.toBe('/out');
   });
 
   it('fails closed when the vault cannot verify or sign', async () => {

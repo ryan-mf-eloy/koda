@@ -1,4 +1,4 @@
-import type { Clock, IdGenerator } from '../kernel';
+import type { Clock, IdGenerator, Logger } from '../kernel';
 import type { SecretRedactor, SecretStore } from '../secrets';
 import { createEgress, systemResolver, type HostResolver } from './egress';
 import { createFunnel } from './funnel';
@@ -35,6 +35,7 @@ export interface ProviderNetDeps {
   redactor: Pick<SecretRedactor, 'redact'>;
   /** Package F (late-bound in compose). */
   usage: UsageRecorder;
+  logger?: Pick<Logger, 'error'> | undefined;
   /** Package A (late-bound in compose). */
   effort: EffortMapper;
   /** Package B (late-bound in compose). */
@@ -84,6 +85,7 @@ export function createProviderNet(deps: ProviderNetDeps): ProviderNet {
     targets: deps.targets,
     effort: deps.effort,
     usage: deps.usage,
+    logger: deps.logger,
     clock: deps.clock,
     ids: deps.ids,
     redactor: deps.redactor,
@@ -135,6 +137,8 @@ export { checkBaseUrl, type CheckedBaseUrl } from './url-policy';
 export {
   RETRY_LIMITS,
   backoffDelay,
+  createRunRetry,
+  type RunRetry,
   decideRetry,
   isRetryable,
   withRetry,

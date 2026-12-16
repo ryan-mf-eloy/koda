@@ -237,11 +237,65 @@ describe('package L on a composed Core', () => {
     });
   });
 
+  it('r2 N5: wake after midnight releases yesterday’s budget hold and updates idle usage readers once', async () => {
+    const client = await open();
+    const [agent] = (await client.agents.list({})).items;
+    if (!agent || !t) throw new Error('no Core');
+    const { core, clock } = t;
+    const now = clock.now();
+    const bucket = new Date(now).toISOString().slice(0, 13);
+    db()
+      .conn.prepare(
+        `insert into usage_hourly (local_bucket, agent_id, model_id, source, purpose, local_weekday,
+         rows, requests, tokens_total, billed_micro)
+       values (?, ?, 'prv_1:m', 'api', 'chat', 0, 1, 1, 123, 750000)`,
+      )
+      .run(bucket, agent.id);
+    insertRun(agent.id, 'running', 1);
+    const id = insertRun(agent.id, 'held', 2);
+    db()
+      .conn.prepare("update runs set hold_reason = 'budget', held_since = ? where id = ?")
+      .run(now, id);
+    const status = () => db().conn.prepare('select status from runs where id = ?').pluck().get(id);
+    const changes = () =>
+      db()
+        .conn.prepare("select count(*) from events where name = 'budget.changed'")
+        .pluck()
+        .get() as number;
+    const before = changes();
+    const controller = new AbortController();
+    const frames = await client.status.watch(
+      { clientId: 'laptop', visible: true, focused: true },
+      { signal: controller.signal },
+    );
+    try {
+      const iterator = frames[Symbol.asyncIterator]();
+      expect((await iterator.next()).value).toMatchObject({ full: { todayTokens: 123 } });
+      expect(status()).toBe('held');
+      clock.set(now + 24 * 3_600_000);
+      const at = new Date(clock.now()).toISOString();
+      core.bus.emit('power.resumed', { at });
+      core.bus.emit('power.resumed', { at });
+      expect(status()).toBe('queued');
+      expect(changes()).toBe(before + 1);
+      const feed = core.feed.read(0);
+      expect(feed.type === 'items' && feed.items.filter((r) => r.topic === 'usage')).toHaveLength(
+        1,
+      );
+      expect((await iterator.next()).value).toMatchObject({ patch: { todayTokens: 0 } });
+      expect((await client.usage.today({})).tokens).toBe(0);
+    } finally {
+      controller.abort();
+    }
+  });
+
   it('L21 AC 11 / L09 §5.13: A reads the spend of the day for an agent`s budget', async () => {
     const client = await open();
     const [agent] = (await client.agents.list({})).items;
     if (!agent) throw new Error('no agent');
-    const bucket = new Date(t?.clock.now() ?? 0).toISOString().slice(0, 13);
+    t?.clock.set(Date.UTC(2026, 0, 1, 1));
+    t?.clock.setZone('America/Sao_Paulo');
+    const bucket = '2025-12-31T22';
     db().write((tx) =>
       tx.conn
         .prepare(
@@ -251,19 +305,32 @@ describe('package L on a composed Core', () => {
         )
         .run(bucket, agent.id),
     );
-    const budgets = await client.guardrails.budgets({ agentId: agent.id });
-    const day = budgets.find((b) => b.scope === 'agent-day');
-    expect(day?.spentMicroUsd).toBe(750_000);
+    const spend = async () =>
+      (await client.guardrails.budgets({ agentId: agent.id })).find((b) => b.scope === 'agent-day')
+        ?.spentMicroUsd;
+    expect(await spend()).toBe(750_000);
+    expect((await client.usage.today({})).billedMicro).toBe(750_000);
+    t?.clock.setZone('UTC');
+    expect(await spend()).toBe(0);
+    expect((await client.usage.today({})).billedMicro).toBe(0);
+    await client.settings.set({ key: 'timezone', value: 'America/Sao_Paulo' });
+    expect(await spend()).toBe(750_000);
   });
 
-  it('the tray and system.activity follow the run table', async () => {
+  it('L01 AC 9: the tray and system.activity request wakefulness for running runs only', async () => {
     const client = await open();
     const [agent] = (await client.agents.list({})).items;
     if (!agent) throw new Error('no agent');
-    expect((await client.system.activity({})).runningRuns).toBe(0);
-    insertRun(agent.id, 'running', 1);
+    expect(await client.system.activity({})).toMatchObject({ runningRuns: 0, keepAwake: false });
     insertRun(agent.id, 'waiting_approval', 2);
     insertRun(agent.id, 'queued', 3);
+    expect(await client.system.activity({})).toMatchObject({
+      runningRuns: 0,
+      waitingRuns: 1,
+      queuedRuns: 1,
+      keepAwake: false,
+    });
+    insertRun(agent.id, 'running', 1);
     t?.clock.advance(250);
     await expect
       .poll(() => bridge.calls.filter((c) => c.method === 'tray.setState').length)

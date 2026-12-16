@@ -121,15 +121,22 @@ export function finishModelStep(
       ...(step.usageEventId === null ? {} : { usageEventId: step.usageEventId }),
     },
   });
-  if (step.usageEventId !== null) {
-    ctx.log.append(tx, step.sessionId, {
-      type: 'usage.recorded',
-      principal: 'system',
-      runId: step.runId,
-      stepId: step.stepId,
-      payload: { usageEventId: step.usageEventId },
-    });
-  }
+  linkUsage(ctx, tx, step);
+}
+
+export function linkUsage(
+  ctx: EngineCtx,
+  tx: WriteTx,
+  step: { runId: string; sessionId: string; stepId: string; usageEventId: string | null },
+) {
+  if (!isId('use', step.usageEventId)) return;
+  ctx.log.append(tx, step.sessionId, {
+    type: 'usage.recorded',
+    principal: 'system',
+    runId: step.runId,
+    stepId: step.stepId,
+    payload: { usageEventId: step.usageEventId },
+  });
 }
 
 /** S's side of L08's pipeline: step rows, their status copy and the session log. */

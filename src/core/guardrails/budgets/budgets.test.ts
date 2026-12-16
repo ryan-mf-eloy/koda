@@ -4,6 +4,8 @@ import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { isKodaError } from '../../kernel';
 import { AGENT, fakeVault, seedBase, seedRun, tid } from '../approvals/testing';
 import { fakeCovered } from '../kill-switch/testing';
+import { createNarrowings } from '../kill-switch/covered';
+import { createBudgetStore } from './store';
 import { CLAMP_FLOOR_TOKENS } from './evaluate';
 import { localDay } from './periods';
 import { createBudgets, type BudgetsService } from './service';
@@ -121,6 +123,55 @@ describe('seeded rows and the view', () => {
   });
 });
 
+describe('verified budget reads', () => {
+  it('compares a replacement row with a verified missing budget before evaluating a call', () => {
+    t.db.conn
+      .prepare("update budgets set id = 'bud_00000000000000000000000009' where id = ?")
+      .run(RUN_BUDGET);
+    const store = createBudgetStore(t.db, createNarrowings(t.db), undefined, () => [
+      {
+        id: RUN_BUDGET,
+        scope: 'run',
+        agent_id: null,
+        limit_micro_usd: 1_000_000,
+        limit_tokens: 2_000_000,
+        basis: 'equivalent',
+        warn_ratio: 0.8,
+        enabled: 1,
+      },
+    ]);
+    expect(store.effective('run', AGENT)).toMatchObject({
+      id: RUN_BUDGET,
+      limitMicroUsd: 1_000_000,
+    });
+  });
+
+  it.each([null, undefined, {}, { enabled: 2 }, { warn_ratio: 1 }, { limit_tokens: 1 }])(
+    'falls back to the stricter limits when verification returns %j',
+    (invalid) => {
+      t.db.conn
+        .prepare(
+          "update budgets set limit_micro_usd = 900000000, limit_tokens = 200000, basis = 'billable', warn_ratio = 0.9, enabled = 0 where id = ?",
+        )
+        .run(RUN_BUDGET);
+      const store = createBudgetStore(t.db, createNarrowings(t.db), (id) => {
+        if (!invalid || !Object.keys(invalid).length) return invalid;
+        return {
+          ...(t.db.conn.prepare('select * from budgets where id = ?').get(id) as object),
+          ...invalid,
+        };
+      });
+      expect(store.effective('run', AGENT)).toMatchObject({
+        limitMicroUsd: 5 * USD,
+        limitTokens: 200_000,
+        basis: 'equivalent',
+        enabled: true,
+        warnRatio: 0.8,
+      });
+    },
+  );
+});
+
 describe('pre-call evaluation', () => {
   it('L09 AC 44: with $1 spent the call is clamped to fit and raises no approval', () => {
     spend.set({ scope: 'run', rootRunId: ROOT }, { billedMicro: 1 * USD });
@@ -165,6 +216,55 @@ describe('pre-call evaluation', () => {
     );
     expect(changes).toEqual(['agent-day']);
     expect(budgets.evaluate(call(PRICED)).kind).toBe('ok');
+  });
+
+  it('row 29 compares spend directly, including at the exact limit, and uses current periods', async () => {
+    const priced = call(PRICED, 0, 0);
+    spend.set({ scope: 'agent-day', agentId: AGENT, day: today() }, { billedMicro: 25 * USD });
+    expect(budgets.overLimit(priced)).toBe(true);
+    cost.local.add('local:llama');
+    expect(budgets.overLimit(call('local:llama'))).toBe(false);
+    t.clock.advance(DAY);
+    expect(budgets.overLimit(priced)).toBe(false);
+    await budgets.set({ scope: 'workspace-month', limitMicroUsd: 60 * USD }, 'local-desktop');
+    spend.set({ scope: 'workspace-month', month: today().slice(0, 7) }, { billedMicro: 61 * USD });
+    expect(budgets.overLimit(priced)).toBe(true);
+    t.clock.advance(32 * DAY);
+    expect(budgets.overLimit(priced)).toBe(false);
+  });
+
+  it('agent budget changes affect only the effective row, including removal of an override', async () => {
+    const changes: boolean[] = [];
+    budgets.onChanged((c) => changes.push(c.affectsHold(AGENT)));
+    const override = await budgets.set(
+      { scope: 'agent-day', agentId: AGENT, limitMicroUsd: 2 * USD },
+      'local-desktop',
+    );
+    await budgets.set({ scope: 'agent-day', limitMicroUsd: 30 * USD }, 'local-desktop');
+    await budgets.remove(override.value.id, 'local-desktop');
+    await budgets.set({ scope: 'agent-day', limitMicroUsd: 40 * USD }, 'local-desktop');
+    expect(changes).toEqual([true, false, true, true]);
+  });
+
+  it('L06 AC 36: a timer started just before midnight rolls at the first millisecond of the day', () => {
+    const midnight = Date.UTC(2026, 6, 2);
+    t.clock.set(midnight - 1);
+    budgets.start();
+    t.clock.advance(1);
+    expect(events('budget.changed')).toHaveLength(1);
+  });
+
+  it('a month rollover invalidates usage once across the day and month budgets', async () => {
+    await budgets.set({ scope: 'workspace-month', limitMicroUsd: 60 * USD }, 'local-desktop');
+    const cursor = t.feed.head();
+    t.clock.set(Date.UTC(2026, 0, 31, 12));
+    budgets.start();
+    t.clock.advance(DAY);
+    const page = t.feed.read(cursor);
+    expect(
+      page.type === 'items' && page.items.filter((r) => r.topic === 'guardrails'),
+    ).toHaveLength(2);
+    expect(page.type === 'items' && page.items.filter((r) => r.topic === 'usage')).toHaveLength(1);
   });
 
   it('L06 AC 36: the rollover into the next day notifies the agent-day listeners', () => {

@@ -90,7 +90,7 @@ const EXTENSION = /\.(exe|cmd|bat|ps1)$/;
 /** Lower-cases, strips one trailing `.exe`/`.cmd`/`.bat`/`.ps1` and resolves a built-in alias. */
 export function normaliseWinProgram(text: string): string {
   const lower = text.toLowerCase().replace(EXTENSION, '');
-  return ALIASES[lower] ?? lower;
+  return Object.hasOwn(ALIASES, lower) ? (ALIASES[lower] ?? lower) : lower;
 }
 
 /**
@@ -100,7 +100,7 @@ export function normaliseWinProgram(text: string): string {
 export function normaliseWinParameter(program: string, token: string): string {
   const lower = token.toLowerCase();
   if (!lower.startsWith('-') || lower.length < 2) return lower;
-  const known = PARAMETERS[program];
+  const known = Object.hasOwn(PARAMETERS, program) ? PARAMETERS[program] : undefined;
   if (!known) return lower;
   const prefix = lower.slice(1);
   const matches = known.filter((p) => p.startsWith(prefix));

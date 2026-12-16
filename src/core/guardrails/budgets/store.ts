@@ -1,7 +1,6 @@
 import * as z from 'zod';
 import {
-  BudgetBasisSchema,
-  BudgetScopeSchema,
+  BudgetSchema,
   type BudgetBasis,
   type BudgetScope,
 } from '@koda/contracts/entities/guardrails';
@@ -32,16 +31,25 @@ export interface BudgetRow {
   enabled: boolean;
 }
 
-const RawRow = z.object({
-  id: z.string(),
-  scope: BudgetScopeSchema,
-  agent_id: z.string().nullable(),
-  limit_micro_usd: z.number().int(),
-  limit_tokens: z.number().int().nullable(),
-  basis: BudgetBasisSchema,
-  warn_ratio: z.number(),
-  enabled: z.number().int(),
-});
+export const TOKEN_RANGE = { min: 100_000, max: 100_000_000 } as const;
+const TokenLimit = z.number().int().min(TOKEN_RANGE.min).max(TOKEN_RANGE.max);
+
+const RawRow = z
+  .object({
+    id: BudgetSchema.shape.id,
+    scope: BudgetSchema.shape.scope,
+    agent_id: BudgetSchema.shape.agentId,
+    limit_micro_usd: BudgetSchema.shape.limitMicroUsd,
+    limit_tokens: TokenLimit.nullable(),
+    basis: BudgetSchema.shape.basis,
+    warn_ratio: BudgetSchema.shape.warnRatio,
+    enabled: z.union([z.literal(0), z.literal(1)]),
+  })
+  .refine(
+    (row) =>
+      (row.scope === 'run' || row.limit_tokens === null) &&
+      (row.scope !== 'workspace-month' || row.agent_id === null),
+  );
 
 const COLUMNS = 'id, scope, agent_id, limit_micro_usd, limit_tokens, basis, warn_ratio, enabled';
 
@@ -65,11 +73,11 @@ const lowerOrSet = (a: number | null, b: number | null) =>
 export function narrowBudget(row: BudgetRow, col: string, value: unknown): BudgetRow {
   switch (col) {
     case 'limit_micro_usd':
-      return typeof value === 'number'
+      return typeof value === 'number' && BudgetSchema.shape.limitMicroUsd.safeParse(value).success
         ? { ...row, limitMicroUsd: Math.min(row.limitMicroUsd, value) }
         : row;
     case 'limit_tokens':
-      return typeof value === 'number' || value === null
+      return row.scope === 'run' && typeof value === 'number' && TokenLimit.safeParse(value).success
         ? { ...row, limitTokens: lowerOrSet(row.limitTokens, value) }
         : row;
     case 'enabled':
@@ -77,7 +85,7 @@ export function narrowBudget(row: BudgetRow, col: string, value: unknown): Budge
     case 'basis':
       return value === 'equivalent' ? { ...row, basis: 'equivalent' } : row;
     case 'warn_ratio':
-      return typeof value === 'number'
+      return typeof value === 'number' && BudgetSchema.shape.warnRatio.safeParse(value).success
         ? { ...row, warnRatio: Math.min(row.warnRatio, value) }
         : row;
     default:
@@ -94,10 +102,41 @@ export interface BudgetStore {
   effective(scope: BudgetScope, agentId: string): BudgetRow | undefined;
 }
 
+/** The seeded limits of L09 §5.13 by scope: the strict side a malformed merged row falls to. */
+const SEEDED_LIMITS: Partial<Record<BudgetScope, { micro: number; tokens: number | null }>> = {
+  run: { micro: 5_000_000, tokens: 2_000_000 },
+  'agent-day': { micro: 25_000_000, tokens: null },
+};
+
+/**
+ * A stored row whose verified read does not parse (adv-m3 round 2 tools #2, N13): never the raw
+ * row, but the narrower of it and its scope's seeded row — enabled, the lower limits, the
+ * narrower basis and warn ratio.
+ */
+function strictOf(found: z.infer<typeof RawRow>): z.infer<typeof RawRow> {
+  const seeded = SEEDED_LIMITS[found.scope] ?? {
+    micro: found.limit_micro_usd,
+    tokens: found.limit_tokens,
+  };
+  return {
+    ...found,
+    limit_micro_usd: Math.min(found.limit_micro_usd, seeded.micro),
+    limit_tokens: lowerOrSet(found.limit_tokens, seeded.tokens),
+    basis: 'equivalent',
+    warn_ratio: Math.min(found.warn_ratio, 0.8),
+    enabled: 1,
+  };
+}
+
 export function createBudgetStore(
   db: Db,
   narrowings: Narrowings,
   verified?: (id: string) => Record<string, unknown> | null | undefined,
+  /**
+   * M's rows verified or signed earlier and deleted since (adv-m3 round 2 tools N9): a budget
+   * deleted after the load keeps limiting at its last verified values until the load restores it.
+   */
+  missing?: () => readonly Record<string, unknown>[],
 ): BudgetStore {
   const c = db.conn;
   const getStmt = c.prepare(`select ${COLUMNS} from budgets where id = ?`);
@@ -105,13 +144,7 @@ export function createBudgetStore(
   const ownStmt = c.prepare(
     `select ${COLUMNS} from budgets where scope = ? and ifnull(agent_id, '') = ?`,
   );
-  const read = (raw: unknown): BudgetRow | undefined => {
-    if (raw === undefined) return undefined;
-    const found = RawRow.parse(raw);
-    // A row changed in the database after the load is read as M's reset of it (adv-m3 tools #2).
-    const checked = verified?.(found.id);
-    const parsed = checked ? RawRow.safeParse({ ...found, ...checked }) : undefined;
-    const r = parsed?.success ? parsed.data : found;
+  const toRow = (r: z.infer<typeof RawRow>): BudgetRow => {
     let row: BudgetRow = {
       id: r.id,
       scope: r.scope,
@@ -125,15 +158,44 @@ export function createBudgetStore(
     for (const n of narrowings.of(BUDGETS_TABLE, row.id)) row = narrowBudget(row, n.col, n.value);
     return row;
   };
-  const own = (scope: BudgetScope, agentId: string | null) =>
-    read(ownStmt.get(scope, agentId ?? ''));
+  const read = (raw: unknown): BudgetRow | undefined => {
+    if (raw === undefined) return undefined;
+    const found = RawRow.parse(raw);
+    // A row changed in the database after the load is read as M's reset of it (adv-m3 tools #2).
+    if (!verified) return toRow(found);
+    // Only a complete row is evidence. Filling gaps from the raw row could restore an unchecked
+    // disabled flag, higher limit or weaker basis after a failed verification.
+    const parsed = RawRow.safeParse(verified(found.id));
+    return toRow(parsed.success && parsed.data.id === found.id ? parsed.data : strictOf(found));
+  };
+  const deleted = (): BudgetRow[] =>
+    (missing?.() ?? []).flatMap((m) => {
+      const parsed = RawRow.safeParse(m);
+      return parsed.success ? [toRow(parsed.data)] : [];
+    });
+  const own = (scope: BudgetScope, agentId: string | null) => {
+    // SQL scopes are also covered. A moved row or a new id in its slot cannot displace it.
+    const retained = deleted().find((row) => row.scope === scope && row.agentId === agentId);
+    if (retained) return retained;
+    const row = read(ownStmt.get(scope, agentId ?? ''));
+    return row?.scope === scope && row.agentId === agentId ? row : undefined;
+  };
   return {
-    get: (id) => read(getStmt.get(id)),
-    all: () =>
-      allStmt
+    get: (id) => read(getStmt.get(id)) ?? deleted().find((r) => r.id === id),
+    all: () => {
+      const rows = allStmt
         .all()
         .map((raw) => read(raw))
-        .filter((r): r is BudgetRow => r !== undefined),
+        .filter((r): r is BudgetRow => r !== undefined);
+      const retained = deleted();
+      const remaining = rows.filter(
+        (row) =>
+          !retained.some(
+            (r) => r.id === row.id || (r.scope === row.scope && r.agentId === row.agentId),
+          ),
+      );
+      return [...remaining, ...retained];
+    },
     own,
     effective: (scope, agentId) => own(scope, agentId) ?? own(scope, null),
   };

@@ -215,4 +215,44 @@ describe('sessions.send addressing (L06 §5.3)', () => {
     h.core.scheduler.poke();
     expect(h.clock.pendingTimers()).toBeGreaterThan(before);
   });
+
+  it('adv-m3 r2 N5 / row 29: a held(budget) run is re-evaluated on every pass; cleared, it returns to the queue, then runs', () => {
+    const { agentId, conversationId } = h.addAgent('Ada');
+    const run = h.send(conversationId, 'spend').runId;
+    h.core.transitions.apply(run, 'budget_hold', 'system');
+    expect(h.run(run)).toMatchObject({ status: 'held', hold_reason: 'budget' });
+    // The probe still holds it (spend over a limit, or the same day): the pass moves nothing.
+    h.hold(agentId, 'budget');
+    h.core.scheduler.pass();
+    expect(h.run(run)).toMatchObject({ status: 'held', hold_reason: 'budget' });
+    // The period rolled over: row 29 (`queued` in place), then the next pass dispatches it.
+    h.hold(agentId, null);
+    h.core.scheduler.pass();
+    expect(h.status(run)).toBe('running');
+    const states = h.db.conn
+      .prepare(
+        `select json_extract(payload, '$.to') from session_events
+          where run_id = ? and type = 'run.state_changed' order by seq`,
+      )
+      .pluck()
+      .all(run);
+    expect(states).toEqual(['running', 'held', 'queued', 'running']);
+  });
+
+  it('row 29 restores a non-head budget hold to queued in place without starting it', () => {
+    const { agentId, conversationId } = h.addAgent('Ada');
+    const first = h.send(conversationId, 'first').runId;
+    const second = h.send(conversationId, 'second').runId;
+    h.core.transitions.apply(second, 'budget_hold', 'system');
+    const order = h.run(second).queue_ord;
+    h.hold(agentId, 'budget');
+    h.core.scheduler.pass();
+    expect(h.run(second)).toMatchObject({ status: 'held', hold_reason: 'budget' });
+    h.hold(agentId, null);
+    expect(h.core.scheduler.pass()).toEqual([]);
+    expect(h.run(second)).toMatchObject({ status: 'queued', queue_ord: order });
+    expect(h.status(first)).toBe('running');
+    finish(first);
+    expect(h.core.scheduler.pass()).toEqual([second]);
+  });
 });

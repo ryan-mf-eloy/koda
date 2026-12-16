@@ -1,4 +1,5 @@
 import type { UsageCounts, UsageStatus } from '@koda/contracts/entities/usage';
+import type { Logger } from '../kernel';
 
 /**
  * The usage a failed or aborted call writes to the ledger (L21 §5.8, adv-m3 renderer #2). One rule
@@ -18,4 +19,23 @@ export function failureUsage(
   if (seen.usage !== null) return seen.usage;
   if (status === 'error' && !seen.responded) return {};
   return null;
+}
+
+/** A second ledger error cannot replace the model reply, the provider error or its reset time. */
+export function recordPreservingOutcome<T>(
+  write: () => T,
+  logger: Pick<Logger, 'error'> | undefined,
+  retry = write,
+): T | null {
+  try {
+    return write();
+  } catch {
+    logger?.error('usage write failed, retrying once');
+    try {
+      return retry();
+    } catch {
+      logger?.error('usage write failed twice');
+      return null;
+    }
+  }
 }

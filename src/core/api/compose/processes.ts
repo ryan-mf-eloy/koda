@@ -16,6 +16,9 @@ import {
 import { KodaError } from '../../kernel';
 import { createProcesses, type ProcessesModule } from '../../processes';
 import {
+  createCommandFiles,
+  type CommandFileDeps,
+  type CommandFiles,
   createSandbox,
   createSrtBackend,
   createUnsandboxedTargets,
@@ -40,6 +43,7 @@ import { streamingSpawnerOf } from './streaming-spawner';
 import type { Kernel } from './types';
 
 export interface ProcessesArea {
+  files: CommandFiles;
   processes: ProcessesModule;
   sandbox: LocalSandbox;
   egress: EgressProxy;
@@ -60,10 +64,11 @@ export interface ProcessesArea {
  * The consumed ports are the real ones: G's egress lists and denylist, A's `egress` approval and
  * M's covered write (`compose/covered.ts`), each read late where its owner is composed after P.
  */
-export interface ProcessesDeps {
+export interface ProcessesDeps extends Pick<CommandFileDeps, 'review' | 'changedFiles'> {
   signing: CoveredSigning;
   /** M's reader over `unsandboxed_targets` (overlay and locked-vault narrowing). */
   effective: (row: Record<string, string | number | null>) => Record<string, unknown> | null;
+  absent?: (row: Record<string, string | number | null>) => Record<string, unknown> | null;
   /** G's built-in denylist plus `guardrails.denylistExtra`, expanded (L09 §5.9, §5.10). */
   denylist: () => readonly string[];
   /** G's per-run host lists (L09 §5.11), late: G is composed after P. */
@@ -91,7 +96,17 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
     envPolicy: { isAllowedName: (name) => isListedEnvName(name) && !isNeverPassed(name) },
   });
   const backend = createSrtBackend();
+  const files = createCommandFiles({
+    db: k.db,
+    clock: k.clock,
+    ids: k.ids,
+    platform,
+    logger,
+    ...(deps.review ? { review: deps.review } : {}),
+    ...(deps.changedFiles ? { changedFiles: deps.changedFiles } : {}),
+  });
   const sandbox = createSandbox({
+    files,
     platform,
     probe: processes.probe,
     backend,
@@ -134,6 +149,7 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
     hosts: { status: () => null },
     covered: coveredWriter(k, deps.signing),
     feed: k.feed,
+    absent: (row) => (deps.absent ? asTarget(deps.absent({ ...row })) : null),
     effective: (row) => {
       const out = deps.effective({ ...row });
       return out === null
@@ -151,12 +167,14 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
   const spawnDeps = {
     egress,
     taint: deps.shellTaint,
+    ...(deps.changedFiles ? { changedFiles: deps.changedFiles } : {}),
     readExtra: () => readExtraOf(k.settings.get('guardrails.sandboxReadExtra'), home),
     gitDirs: gitDirsOf,
     logger: k.logger.child({ module: 'sandbox' }),
   };
   return {
     processes,
+    files,
     sandbox,
     egress,
     targets,
@@ -243,4 +261,15 @@ export function sandboxFacade(deps: {
       return { value: deps.state(), changeSeq: deps.feed.head() };
     },
   };
+}
+
+/** M's read of an `unsandboxed_targets` row as the switch's row shape. */
+function asTarget(out: Record<string, unknown> | null) {
+  return out === null
+    ? null
+    : {
+        allow_unsandboxed: Number(out.allow_unsandboxed ?? 0),
+        ack_at: typeof out.ack_at === 'number' ? out.ack_at : null,
+        ack_source: typeof out.ack_source === 'string' ? out.ack_source : null,
+      };
 }

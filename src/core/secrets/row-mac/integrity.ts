@@ -1,6 +1,6 @@
 import type { VaultState } from '@koda/contracts/entities/vault';
 import { KodaError } from '../../kernel';
-import { classify } from './classify';
+import { classify, unexpectedAbsence } from './classify';
 import { executePlan, runLoad, type LoadDeps, type LoadStatus } from './load';
 import { applyOverlay, readOverlay } from './overlay';
 import { buildPlan, type Plan } from './plan';
@@ -11,7 +11,7 @@ import {
   unconfirmedRows,
   writeMeta,
 } from './report';
-import { STATE_TABLE, readState, stateMacValid } from './state';
+import { STATE_TABLE, readState, stateHash, stateMacValid } from './state';
 import type { Row } from './types';
 
 /**
@@ -29,6 +29,7 @@ export interface IntegrityView {
 }
 
 export interface IntegrityDeps extends LoadDeps {
+  onUnverified(): void;
   vaultState(): VaultState;
   requireSigning(): void;
   /** Main's native confirm (`os.confirm`); true only on Yes. */
@@ -57,6 +58,15 @@ export function createIntegrity(deps: IntegrityDeps) {
       applyOverlay(deps.registry, readOverlay(deps.db.conn), STATE_TABLE, '1', row) ?? row;
     const snap = deps.trusted.get();
     if (snap?.mode !== 'versions') return narrowed;
+    if (
+      deps.vaultState() === 'unlocked' &&
+      (snap.hash !== stateHash(state) ||
+        !stateMacValid(state, deps.keyFor) ||
+        unexpectedAbsence(deps.db.conn, deps.registry, snap.versions))
+    ) {
+      deps.onUnverified();
+      return { ...narrowed, review_pending: 1 };
+    }
     const either = (a: unknown, b: number) => (a === 1 || b === 1 ? 1 : 0);
     return {
       kill_engaged: either(narrowed.kill_engaged, snap.state.kill_engaged),
@@ -80,6 +90,7 @@ export function createIntegrity(deps: IntegrityDeps) {
         status = await runLoad(deps);
       } catch (error) {
         deps.logger.warn('covered-row load deferred', { error });
+        return 'pending';
       }
       return status;
     });
@@ -133,6 +144,7 @@ export function createIntegrity(deps: IntegrityDeps) {
       overlay: [],
       state,
       merge: false,
+      known: deps.trusted.known,
     });
     // Rows that verify by MAC keep their recorded versions: carry them into the new anchor.
     await executePlan(

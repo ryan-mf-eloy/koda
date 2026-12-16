@@ -40,7 +40,10 @@ Native rows are upserted at boot from code; MCP rows are written by L15 (one per
 an enabled server, from `mcp_tools`) and integration rows by L16. The upsert never touches the
 covered columns `classes_override` and `enabled`; a new row is inserted at their defaults (NULL, 1)
 and, while the vault is locked, is `unsigned` until the next unlock signs it (L03 §5.14 item 1).
-Every write of a covered column goes through L03's covered-write protocol (`vault.prepareCovered`
+A native definition deleted outside the Core is unavailable immediately. When this process has
+verified a disabled switch or added class restrictions, recovery rebuilds the definition from the
+registered code with those restrictions before the next boot can apply fresh defaults. A dropped
+external tool remains absent. Every write of a covered column goes through L03's covered-write protocol (`vault.prepareCovered`
 awaited before the `db.write`, `vault.rowMac(…, tx, ticket)` inside it; L03 §3.1, §5.14).
 A row that a sync removes (an MCP server drops a tool, an integration is removed) while a signed
 delete is not possible (vault not `unlocked`, or the anchor call does not answer) takes L03
@@ -83,45 +86,54 @@ L06 creates the `steps` row (kind `tool`, `ord`, timestamps) in the same transac
 `tool.requested`, so the `tool_calls` row and its step exist together from `pending` on.
 `steps.status` is derived from `tool_calls.status` (§4.1) and is not written independently.
 
-| Column                   | Type    | Null | Default   | Notes                                                                      |
-| ------------------------ | ------- | ---- | --------- | -------------------------------------------------------------------------- |
-| `step_id`                | TEXT    | no   | —         | PK, FK `steps.id` (L06). Also the idempotency key                          |
-| `run_id`                 | TEXT    | no   | —         | FK `runs.id`. Index                                                        |
-| `session_id`             | TEXT    | no   | —         | FK `sessions.id`                                                           |
-| `agent_id`               | TEXT    | no   | —         | FK `agents.id`                                                             |
-| `host_id`                | TEXT    | yes  | NULL      | Execution target (L00 §4.8)                                                |
-| `executor`               | TEXT    | no   | `koda`    | `koda` (Koda runs it) \| `runtime` (an external runtime ran it, L05)       |
-| `tool_name`              | TEXT    | no   | —         | Not an FK: definitions can disappear (MCP server removed)                  |
-| `provider_call_id`       | TEXT    | yes  | NULL      | Id the provider or runtime gave the call                                   |
-| `args_json`              | TEXT    | no   | —         | Redacted canonical args (L03), ≤ 64 KB; larger args go to `args_blob`      |
-| `args_blob`              | TEXT    | yes  | NULL      | `blb_…`                                                                    |
-| `args_digest`            | TEXT    | no   | —         | sha256 of canonical args (loop detection, rules audit)                     |
-| `classes`                | TEXT    | no   | —         | Effective classes for this call (JSON)                                     |
-| `unknown_class`          | INTEGER | no   | 0         | 1 when the call is in the remote-effect, process or home-effect set (§4.1) |
-| `status`                 | TEXT    | no   | `pending` | §4.1                                                                       |
-| `decision`               | TEXT    | yes  | NULL      | `allow` \| `ask` \| `deny` (L09)                                           |
-| `decision_reason`        | TEXT    | yes  | NULL      | L09 reason code                                                            |
-| `approval_id`            | TEXT    | yes  | NULL      | FK `approvals.id`                                                          |
-| `resolution`             | TEXT    | yes  | NULL      | For calls that were `unknown`: `happened` \| `run_again` \| `skip`         |
-| `integration_account_id` | TEXT    | yes  | NULL      | `acc_…` the call acted through (integration, forge)                        |
-| `target`                 | TEXT    | yes  | NULL      | Path, command, URL or query shown in the row (redacted, ≤ 512 chars)       |
-| `view_kind`              | TEXT    | no   | —         | `ToolCall.kind`, `block` or `none` (§9.1)                                  |
-| `requested_at`           | INTEGER | no   | —         |                                                                            |
-| `started_at`             | INTEGER | yes  | NULL      | Set with `tool.started`                                                    |
-| `ended_at`               | INTEGER | yes  | NULL      |                                                                            |
-| `exit_code`              | INTEGER | yes  | NULL      | Shell only                                                                 |
-| `error_code`             | TEXT    | yes  | NULL      | `KodaError.code`                                                           |
-| `result_preview`         | TEXT    | yes  | NULL      | ≤ 2,000 chars, ANSI-stripped, redacted                                     |
-| `result_blob`            | TEXT    | yes  | NULL      | Full output when truncated                                                 |
-| `result_bytes`           | INTEGER | yes  | NULL      |                                                                            |
-| `truncated`              | INTEGER | no   | 0         |                                                                            |
-| `lost_bytes`             | INTEGER | yes  | NULL      | §5.4                                                                       |
-| `untrusted`              | INTEGER | no   | 0         | Result was wrapped as untrusted                                            |
-| `added`                  | INTEGER | yes  | NULL      | Lines added (edit/write)                                                   |
-| `removed`                | INTEGER | yes  | NULL      | Lines removed                                                              |
+| Column                   | Type    | Null | Default   | Notes                                                                                                |
+| ------------------------ | ------- | ---- | --------- | ---------------------------------------------------------------------------------------------------- |
+| `step_id`                | TEXT    | no   | —         | PK, FK `steps.id` (L06). Also the idempotency key                                                    |
+| `run_id`                 | TEXT    | no   | —         | FK `runs.id`. Index                                                                                  |
+| `session_id`             | TEXT    | no   | —         | FK `sessions.id`                                                                                     |
+| `agent_id`               | TEXT    | no   | —         | FK `agents.id`                                                                                       |
+| `host_id`                | TEXT    | yes  | NULL      | Execution target (L00 §4.8)                                                                          |
+| `executor`               | TEXT    | no   | `koda`    | `koda` (Koda runs it) \| `runtime` (an external runtime ran it, L05)                                 |
+| `tool_name`              | TEXT    | no   | —         | Not an FK: definitions can disappear (MCP server removed)                                            |
+| `provider_call_id`       | TEXT    | yes  | NULL      | Id the provider or runtime gave the call                                                             |
+| `args_json`              | TEXT    | no   | —         | Redacted canonical args (L03), ≤ 64 KB; larger: `{"truncated":true}`; never replayed (§5.6 "Replay") |
+| `args_blob`              | TEXT    | yes  | NULL      | `blb_…`                                                                                              |
+| `args_digest`            | TEXT    | no   | —         | sha256 of canonical args (loop detection, rules audit)                                               |
+| `classes`                | TEXT    | no   | —         | Effective classes for this call (JSON)                                                               |
+| `unknown_class`          | INTEGER | no   | 0         | 1 when the call is in the remote-effect, process or home-effect set (§4.1)                           |
+| `status`                 | TEXT    | no   | `pending` | §4.1                                                                                                 |
+| `decision`               | TEXT    | yes  | NULL      | `allow` \| `ask` \| `deny` (L09)                                                                     |
+| `decision_reason`        | TEXT    | yes  | NULL      | L09 reason code                                                                                      |
+| `approval_id`            | TEXT    | yes  | NULL      | FK `approvals.id`                                                                                    |
+| `resolution`             | TEXT    | yes  | NULL      | For calls that were `unknown`: `happened` \| `run_again` \| `skip`                                   |
+| `integration_account_id` | TEXT    | yes  | NULL      | `acc_…` the call acted through (integration, forge)                                                  |
+| `target`                 | TEXT    | yes  | NULL      | Path, command, URL or query shown in the row (redacted, ≤ 512 chars)                                 |
+| `view_kind`              | TEXT    | no   | —         | `ToolCall.kind`, `block` or `none` (§9.1)                                                            |
+| `requested_at`           | INTEGER | no   | —         |                                                                                                      |
+| `started_at`             | INTEGER | yes  | NULL      | Set with `tool.started`                                                                              |
+| `ended_at`               | INTEGER | yes  | NULL      |                                                                                                      |
+| `exit_code`              | INTEGER | yes  | NULL      | Shell only                                                                                           |
+| `error_code`             | TEXT    | yes  | NULL      | `KodaError.code`                                                                                     |
+| `result_preview`         | TEXT    | yes  | NULL      | ≤ 2,000 chars, ANSI-stripped, redacted                                                               |
+| `result_blob`            | TEXT    | yes  | NULL      | Full output when truncated                                                                           |
+| `result_bytes`           | INTEGER | yes  | NULL      |                                                                                                      |
+| `truncated`              | INTEGER | no   | 0         |                                                                                                      |
+| `lost_bytes`             | INTEGER | yes  | NULL      | §5.4                                                                                                 |
+| `untrusted`              | INTEGER | no   | 0         | Result was wrapped as untrusted                                                                      |
+| `added`                  | INTEGER | yes  | NULL      | Lines added (edit/write)                                                                             |
+| `removed`                | INTEGER | yes  | NULL      | Lines removed                                                                                        |
 
 Indexes: `(session_id, requested_at)`, `(run_id)`, `(tool_name, requested_at)`, partial index on
 `status` where `status IN ('pending','awaiting_approval','running','unknown')`.
+
+`tool_call_sealed_args` (adv-m3 round 2 tools N7): `step_id` (PK, FK `tool_calls.step_id` ON DELETE
+CASCADE), `key_id`, `sealed` (BLOB, L03 §5.1 "Bound values"), `created_at`. One row per call that
+may be replayed (decided `ask`, or in an unknown set of §4.1) whose `args_json` is not its exact
+canonical args (redacted, or truncated above 64 KB): the exact validated args, sealed under the
+vault and bound to the step. Deleted when the call concludes (`done`, `failed`, `cancelled`,
+`skipped`), when its run ends, and at boot for both. With no vault that can seal (none set up, or
+locked when the call was recorded) the exact args are kept in Core memory only and are lost on
+restart.
 
 ### 2.3 `shell_jobs` — background processes
 
@@ -418,7 +430,11 @@ For each call the model emits in a step (`executor = koda`):
 7. Post-process in order: secret redaction (L03), truncation to blob (§5.4), untrusted envelope
    (§5.5), session taint update (L09 §5.15), view projection (§9), integration activity, per-request
    fees to the ledger (L21).
-8. Persist `tool.finished` / `tool.failed` and the result the model sees.
+8. Commit the terminal status, event and the result the model sees per call (L07 §2). If
+   storing the history copy fails, keep the completed call and its redacted output. A rollback
+   caused by that copy retries only the terminal writes, then tries the copy again after commit.
+   Recovery never invokes the executor to rebuild a result
+   ([ADR 0012](../../adr/0012-tool-result-history.md)).
 
 Ordering inside a step (core6#8): calls run in emission order. Only a maximal run of adjacent
 **parallel-eligible** calls (tool `parallel`, effective classes only `read`/`network`) is executed
@@ -451,6 +467,11 @@ digest differently, which only makes an approval or a loop-limit match less ofte
 | Max stored result           | 64 MB per call; beyond, the tail is dropped and `lost_bytes` is recorded                                                                                                                       |
 | Preview for the UI          | first 2,000 chars, ANSI escapes stripped                                                                                                                                                       |
 | Images in results           | up to 5 per result, downscaled per L14; models without vision get `[image omitted: the model cannot see images]`                                                                               |
+
+When history has to reconstruct a model result (L07 §2), use the registered tool's budget
+or the 8,000-token default if the tool is gone. Read both ends of a large blob and count
+omitted bytes against its full stored size. A result that fits the current budget is returned
+whole even if it used to be truncated.
 
 ### 5.5 Untrusted output
 
@@ -514,8 +535,13 @@ member still alive after 3 s (L06 AC 9's grace), also when the leader has alread
 the call ends per §4.1 once its executor has observed the abort — the pipeline waits up to 5 s
 (longer than the 3 s SIGKILL grace) before concluding, so the model's retry never overlaps the
 call; an executor still running after that stays tracked, and `run_again` waits for it (bounded by
-the call's timeout; still running → the user is asked again) and refuses other arguments than the
-call's `args_digest` (adv-m3 tools #10): process set → `cancelled` with `tool.terminated` and the output so far;
+the call's timeout; still running → the user is asked again) and never runs other arguments than the
+call's `args_digest` (adv-m3 tools #10). It is also tracked by what it touches — each resolved path
+of a file tool and the tool's target (a shell's command line, a URL) — until it really settles: a
+later call of any step (the model's retry has a new step id) that would touch the same path or
+target waits for it before it starts, bounded by its own timeout, and if it is still running then
+fails `tool.timeout` with "an earlier call on the same target is still running" without running
+(adv-m3 round 2 tools #10). Process set → `cancelled` with `tool.terminated` and the output so far;
 remote-effect set → `unknown`; others → `failed` with `tool.timeout` and the output so far (plus the
 "may still be running remotely" notice for an `execute`-class call outside the process set).
 Background jobs: max 8 running per session and 32 per workspace (one more fails `tool.unavailable`
@@ -523,6 +549,29 @@ with `{ reason: 'job_limit' }`); output ring file 4 MB, written
 through the streaming redactor (§3.3); all jobs of a session
 are killed when it is archived, and all jobs when the Core quits (pids are tracked in the L06
 `processes` table and reaped at boot).
+
+**Replay** (adv-m3 round 2 tools N7). `run_again`, a Retry grant (L06 row 13) and a call resumed
+while awaiting its approval run the call **exactly as it was recorded**: the pipeline reads the exact
+args (`args_json` when it is exact, else `tool_call_sealed_args` or the in-memory copy), checks them
+against `args_digest`, and ignores any args the caller hands it — never the redacted or truncated
+`args_json`. When they cannot be read the replay is refused with a catalogued code: `vault.locked`
+(the vault is locked; unlocking makes it possible again) or `vault.unreadable` (the sealed args are
+gone, or were never kept). Answering `run_again`, or Retry of an expired call, is then refused with
+that code and the card stays as it was. After recovery, a stored JSON value whose digest
+differs is insufficient to offer `run_again` without a sealed copy of the exact arguments,
+and a `run_again` that fails after it was accepted (args unreadable, the first execution still
+running) is never only a log line: the call stays `unknown` and a new `outcome_unknown` approval is
+raised with a row `approvals.outcomeUnknown.runAgainRefused` = the code, so the run never waits on
+an answer that cannot come and the user can still answer "it happened" or "skip". A resumed call
+whose args cannot be read waits for its answer; allowed, it fails with the code and does not run.
+
+A grant answers a specific call. Before executing it, the pipeline checks the run, session, agent
+and tool against the recorded step, validates its verified arguments again, resolves the current
+scope and evaluates policy with those facts (L09 §5.3). This includes a live approval, an approval
+reattached after restart, a Retry and `run_again`. A fresh denial takes precedence. A denied
+`run_again` keeps the original outcome unknown and raises the refusal card described above.
+The transient facts include the validated shell command, working directory and environment names.
+Only redacted text reaches storage, card rows and previews.
 
 ### 5.7 The `Workspace` port (R24)
 
@@ -602,6 +651,19 @@ the per-socket form is `listeningSockets`.
 | `LocalWorkspace` | `hostId` null                   | `node:fs`, bundled ripgrep (`@vscode/ripgrep`), `node-pty`, process groups / Job Objects                                                                                  |
 | `SshWorkspace`   | host in agentless mode (L24b)   | SFTP for files, exec channels for processes, host's `rg` or a `grep -rn` fallback; a POSIX driver (`/bin/sh -s`) or the Windows driver in tier 1 or 2 (below, L24b §5.30) |
 | remote Core      | host in remote-Core mode (L24b) | the tool executes inside the remote Core's `LocalWorkspace`; this Core only relays                                                                                        |
+
+When file provenance or approval depends on the bytes (L09 §5.10, §5.15), compute SHA-256
+on the verified regular-file handle with bounded reads at explicit offsets. A concurrent change
+invalidates the observation. A page of a file never stands in for its full fingerprint.
+After `move_path` succeeds, the Core verifies regular files at the destination and maps their
+digests to the source names for L09 §5.15. A moved directory includes hidden and ignored files.
+The walk skips links, devices and denylisted paths. Failed moves leave the marks unchanged.
+
+The local Workspace enforces L09 §5.10 on every read of a command-generated instruction or
+workflow. Pending files and their aliases cannot supply bytes to tools, checkpoints or skill
+imports. Recheck the open handle after reading, including pages, before exposing bytes.
+Directory listings, glob and content search omit quarantined entries. File tools still
+use the normal pre-write policy and sandboxed processes retain access within their scope.
 
 **Member semantics and the Windows mechanisms (R60, R75; core4#17).** This section owns what every
 member guarantees; L24b §5.30 alone owns how a Windows host provides it, in two tiers chosen by the
@@ -719,6 +781,10 @@ refuses a file larger than `write_file`'s 10 MB before reading it.
 | `job_kill`   | `{ job_id }`                                                                  | `{ killed }`                                             | execute                                                            |                                                                                              |
 | `job_list`   | `{}`                                                                          | `{ jobs[{ job_id, command, running, started_at }] }`     | read                                                               |                                                                                              |
 
+The shell, process supervisor, file observer and sandbox probe use the same host platform.
+Integration tests that launch a real child must exercise that host's process rules and check the
+file contents as well as the exit status.
+
 Shell behaviour: POSIX runs `/bin/bash -c` (or `/bin/sh -c` when bash is absent), Windows runs
 `pwsh -NoProfile -NonInteractive -Command` (or `powershell.exe`). Default is pipes with merged
 stdout/stderr and stdin from `/dev/null` (so prompts fail instead of hanging); `tty: true` uses a
@@ -727,7 +793,15 @@ L09 §5.10 sandbox when available. The environment is the L03 §5.5 list for the
 (nothing inherited beyond it, no secret values, no `SSH_AUTH_SOCK`), plus `PAGER=cat`,
 `GIT_PAGER=cat`, `GIT_TERMINAL_PROMPT=0`, `TERM=xterm-256color` and `TMPDIR` = the run temp dir
 (L09 §5.9). A command that needs a credential uses a tool that accepts secret refs, not the shell.
-ANSI escapes are stripped from what the model sees.
+ANSI escapes are stripped from what the model sees. The foreground result or background job
+exit waits for the sandbox's filesystem checks (§5.10 of L09), including on nonzero exit and
+termination. A failed check cannot publish a successful exit.
+
+A shell running without confinement taints the session before file provenance is applied.
+The observer compares regular files in the declared write roots and run temp directory on
+all platforms. It skips links and includes nonzero exits. Unconfined commands can also write
+outside these roots, where Koda has no inventory. Helper processes without a shell step do
+not trigger the observer.
 
 **Web** (group `web`)
 
@@ -759,13 +833,13 @@ URL in `run_urls` is redacted and stripped of userinfo; the key is the hash of t
 
 **UI** (group `ui`)
 
-| Tool               | Input                                                                                                                       | Output                                                         | Classes                                     | Block                                                                  |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------- |
-| `ask_user`         | `{ title, description?, fields: FormField[] (1–12), submit_label? }`                                                        | `{ answered: true, values } \| { answered: false, reason }`    | inert                                       | `form` (id `frm_…`)                                                    |
-| `request_decision` | `{ title, description?, details?[{ label, value }] (≤8), options[{ id, label, description?, tone?, recommended? }] (2–6) }` | `{ answered: true, option_id } \| { answered: false, reason }` | inert                                       | `decision` (id `dec_…`)                                                |
-| `update_plan`      | `{ title, steps[{ label, status }] (1–20) }`                                                                                | `{ ok }`                                                       | inert                                       | `plan`; one plan block per run, replaced in place on every call        |
-| `render_block`     | `{ block: RenderableBlock }` (§5.11)                                                                                        | `{ ok, block_index }`                                          | inert; _network_ when it names a remote URL | the given block                                                        |
-| `react`            | `{ message_id, emoji, on: boolean }`                                                                                        | `{ ok }`                                                       | write                                       | none (`view_kind = none`); only messages of its own conversation (L06) |
+| Tool               | Input                                                                                                                       | Output                                                         | Classes                                    | Block                                                                  |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------------------------------- |
+| `ask_user`         | `{ title, description?, fields: FormField[] (1–12), submit_label? }`                                                        | `{ answered: true, values } \| { answered: false, reason }`    | inert                                      | `form` (id `frm_…`)                                                    |
+| `request_decision` | `{ title, description?, details?[{ label, value }] (≤8), options[{ id, label, description?, tone?, recommended? }] (2–6) }` | `{ answered: true, option_id } \| { answered: false, reason }` | inert                                      | `decision` (id `dec_…`)                                                |
+| `update_plan`      | `{ title, steps[{ label, status }] (1–20) }`                                                                                | `{ ok }`                                                       | inert                                      | `plan`; one plan block per run, replaced in place on every call        |
+| `render_block`     | `{ block: RenderableBlock }` (§5.11)                                                                                        | `{ ok, block_index }`                                          | _read_ local, _network_ remote, else inert | the given block                                                        |
+| `react`            | `{ message_id, emoji, on: boolean }`                                                                                        | `{ ok }`                                                       | write                                      | none (`view_kind = none`); only messages of its own conversation (L06) |
 
 `ask_user` refuses a form that asks for a credential with `tool.use_request_secret` (adv-m3
 tools #9): when the form has a field a value can be typed into (`text`, `textarea`, `number`,
@@ -960,6 +1034,11 @@ filling the fields marked _Core_:
 | `audio`   | title, source (path, `art_…`, `blb_…`), transcript?                                       | _Core_: `durationSeconds`, 64-bar `waveform`                                        | ≤ 100 MB                                       |
 | `sources` | sources[{ title, url }]                                                                   | _Core_: site, favicon, brand                                                        | ≤ 30                                           |
 | `file`    | source (path in scope or `art_…`)                                                         | _Core_: name, sizeBytes, mime                                                       | —                                              |
+
+A file source, image source or card image that names a local path is a read. Every such path is
+resolved against the working root for the L09 decision, including its denylist and sensitive-file
+rules. Retry and `guardrails.explain` use the same source selection. A blob or artifact identifier
+is not a path. Captions and descriptions do not initiate a fetch.
 
 Rules for remote resources (link previews, `og:image`, images, favicons), aligned with L03 §5.10:
 

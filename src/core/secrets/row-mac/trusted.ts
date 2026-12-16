@@ -1,7 +1,9 @@
 import type { Buffer } from 'node:buffer';
+import type { Db } from '../../db';
+import type { Finding } from './classify';
 import { copyVersions, stateHash } from './state';
 import { verifyRow } from './mac';
-import type { Row, RowVersions, StateRow } from './types';
+import type { CoveredEntry, Row, RowVersions, StateRow } from './types';
 
 /**
  * What this process last verified or signed (L03 §5.14 "Verification at load", "Freshness";
@@ -98,4 +100,48 @@ export function createTrusted(): Trusted {
       return snapshot.versions[table]?.[key] === ver;
     },
   };
+}
+
+/**
+ * A covered row deleted after this process verified or signed it, restored at its last verified
+ * values when its entry can rebuild the full row (adv-m3 round 2 tools N9): a deleted budget, an
+ * `ask` rule, a `guardrails.*` setting, an `unsandboxed_targets` row.
+ */
+export function restorable(
+  deps: { db: Db; trusted: Trusted },
+  entry: CoveredEntry,
+  key: string,
+): Row | undefined {
+  const known = deps.trusted.known(entry.table, key);
+  if (known === undefined || !entry.restoreRow) return undefined;
+  const keyColumn = entry.key[0] ?? 'id';
+  const withKey: Row = { ...known, [keyColumn]: key };
+  if (!(entry.restoresDeleted?.(withKey) ?? entry.kind === 'default')) return undefined;
+  // Missing targets must never revive an acknowledgement or turn unsandboxed execution on.
+  const safe = entry.absentIsDefault ? entry.sanitize(withKey).row : withKey;
+  return safe ? (entry.restoreRow(deps.db.conn, safe) ?? undefined) : undefined;
+}
+
+/** The covered values of every row the load found verified (adv-m3 tools #2). */
+export function rememberVerified(
+  deps: { trusted: Trusted },
+  findings: readonly Finding[],
+  before: StateRow,
+) {
+  const current = deps.trusted.get();
+  for (const f of findings) {
+    if (f.status !== 'ok' || f.row === null) continue;
+    // The protocol already remembered every row updated by the merge or a later owner write.
+    if (
+      current?.mode === 'versions' &&
+      current.versions[f.entry.table]?.[f.key] !== before.row_versions[f.entry.table]?.[f.key]
+    )
+      continue;
+    const row = f.row;
+    deps.trusted.remember(
+      f.entry.table,
+      f.key,
+      Object.fromEntries(f.entry.columns.map((c) => [c, row[c] ?? null])),
+    );
+  }
 }

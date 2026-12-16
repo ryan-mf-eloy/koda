@@ -29,7 +29,6 @@ const CallSchema = z.object({
   agent_id: z.string(),
   tool_name: z.string(),
   provider_call_id: z.string().nullable(),
-  args_json: z.string(),
   approval_id: z.string(),
 });
 type Parked = z.infer<typeof CallSchema> & { ctl: AbortController };
@@ -37,6 +36,11 @@ type Parked = z.infer<typeof CallSchema> & { ctl: AbortController };
 export interface Rehydration extends RunDriverPort {
   /** Step 6: parks every orphan waiting call; returns the runs they belong to. */
   park(): string[];
+  /**
+   * The kill switch (row 19) and quit: cuts every call being resumed here and every driven run
+   * (adv-m3 r2 N2). `abort(runId)` (stop) cuts one run's.
+   */
+  abortAll(reason: 'kill' | 'quit'): void;
   /**
    * L01 §5.5: from now on a dispatched run is interrupted instead of driven; calls being resumed
    * are cut (`quit`) and their runs interrupted (row 32). Settles when those calls have ended.
@@ -61,13 +65,24 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
   const taken = new Set<string>();
   const busy = new Map<string, Promise<void>>();
   const closing = new AbortController();
+  /**
+   * The controller each run's resumed calls run under (adv-m3 r2 N2): stop, the kill switch and
+   * quit abort it, as they abort the driver's own (the same guarantee `run_again` has).
+   */
+  const controllers = new Map<string, AbortController>();
+  const controllerOf = (runId: string) => {
+    const current = controllers.get(runId);
+    if (current && !current.signal.aborted) return current;
+    const next = new AbortController();
+    controllers.set(runId, next);
+    return next;
+  };
   let draining = false;
   const status = (runId: string) =>
     ctx.db.conn.prepare('select status from runs where id = ?').pluck().get(runId) as
       string | undefined;
 
   const request = (call: Parked): ToolCallRequest => {
-    const args = z.record(z.string(), z.unknown()).safeParse(JSON.parse(call.args_json));
     return {
       runId: call.run_id,
       stepId: call.step_id,
@@ -75,13 +90,16 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
       agentId: call.agent_id,
       toolName: call.tool_name,
       providerCallId: call.provider_call_id,
-      args: args.success ? args.data : {},
+      // Only the step identity crosses recovery. The pipeline verifies and unseals its input.
+      args: {},
     };
   };
 
   /** Takes the run's parked calls through the pipeline, oldest first. */
   async function settleCalls(runId: string): Promise<void> {
     const calls = [...parked.values()].filter((c) => c.run_id === runId);
+    const ctl = controllerOf(runId);
+    const signal = AbortSignal.any([closing.signal, ctl.signal]);
     for (const call of calls) {
       call.ctl.abort('handover');
       parked.delete(call.step_id);
@@ -94,8 +112,8 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
       if (state === 'pending' && status(runId) === 'running') {
         transitions.apply(runId, 'approval_requested', 'system');
       }
-      await deps.calls.run(request(call), closing.signal);
-      if (closing.signal.aborted) return;
+      await deps.calls.run(request(call), signal);
+      if (signal.aborted) return;
     }
   }
 
@@ -113,7 +131,7 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
    */
   const answeredCalls = ctx.db.conn.prepare(
     `select c.step_id, c.run_id, c.session_id, c.agent_id, c.tool_name, c.provider_call_id,
-            c.args_json, c.approval_id
+            c.approval_id
        from tool_calls c join steps s on s.id = c.step_id join approvals a on a.id = c.approval_id
       where c.run_id = ? and c.status = 'awaiting_approval' and a.state <> 'pending'
       order by s.ord`,
@@ -140,7 +158,10 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
     driver.catchUp?.(runId);
     const work = settleCalls(runId)
       .catch((error: unknown) => deps.logger?.warn('waiting calls not resumed', { runId, error }))
-      .finally(() => busy.delete(runId));
+      .finally(() => {
+        busy.delete(runId);
+        controllers.delete(runId);
+      });
     busy.set(runId, work);
     return work.then(() => {
       if (!closing.signal.aborted && status(runId) === 'running') return start(runId);
@@ -161,7 +182,7 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
         ctx.db.conn
           .prepare(
             `select c.step_id, c.run_id, c.session_id, c.agent_id, c.tool_name, c.provider_call_id,
-                    c.args_json, c.approval_id
+                    c.approval_id
                from tool_calls c join runs r on r.id = c.run_id join steps s on s.id = c.step_id
               where c.status = 'awaiting_approval' and c.approval_id is not null
                 and r.runtime = 'native'
@@ -184,7 +205,12 @@ export function createRehydration(deps: RehydrationDeps): Rehydration {
     },
     start,
     abort(runId, reason) {
+      controllers.get(runId)?.abort(reason);
       driver.abort(runId, reason);
+    },
+    abortAll(reason) {
+      for (const ctl of controllers.values()) ctl.abort(reason);
+      driver.abortAll?.(reason);
     },
     async drain() {
       draining = true;

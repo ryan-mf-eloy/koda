@@ -16,7 +16,7 @@ import type {
 } from '@koda/contracts/entities/usage';
 import { KodaError, type Clock, type Logger } from '../kernel';
 import type { SecretRedactor } from '../secrets';
-import { failureUsage } from './failure-usage';
+import { failureUsage, recordPreservingOutcome } from './failure-usage';
 import { providerOptionsFor } from './one-shot';
 import type { EffortMapper, ModelTarget, ModelTargets, UsageRecorder } from './ports';
 import { sdkFailure } from './sdk-errors';
@@ -44,6 +44,7 @@ export type StepProviderOptions = Readonly<Record<string, Readonly<Record<string
 export interface StepStreamInput {
   /** `<prv_id>:<slug>`, resolved through `ModelTargets`. */
   modelId: string;
+  credentialId?: string | undefined;
   purpose: UsagePurpose;
   /** L21 §5.2 key: `<run id>:<step id>:<attempt>:<slug>:0`. */
   idempotencyKey: string;
@@ -158,7 +159,11 @@ function baseEvent(
 
 export function createStepStream(deps: StepStreamDeps) {
   return async function* streamStep(input: StepStreamInput): AsyncGenerator<StepStreamPart> {
-    const target = await deps.targets.target(input.modelId);
+    const target = await deps.targets.target(
+      input.modelId,
+      input.credentialId,
+      input.attribution?.runId,
+    );
     const startedAt = deps.clock.now();
     const base = baseEvent(input, target, startedAt);
     let firstAt: number | undefined;
@@ -184,30 +189,19 @@ export function createStepStream(deps: StepStreamDeps) {
       usage: null,
       responded: false,
     };
-    const recordOnce = (row: Parameters<typeof record>[0]) => {
-      recorded = true;
-      return record(row);
-    };
-    /**
-     * The row of a call that succeeded (adv-m3 renderer #16): a ledger failure never loses the
-     * reply. One retry without the reported usage (the ledger estimates it), else no row id.
-     */
     const recordSuccess = (row: Parameters<typeof record>[0]): string | null => {
       recorded = true;
-      try {
-        return record(row);
-      } catch (error) {
-        deps.logger?.error('usage row not written; retrying without usage', { error });
-        try {
-          return record({ ...row, usage: null, estimateReason: 'no-usage' });
-        } catch (again) {
-          deps.logger?.error('usage row not written', { error: again });
-          return null;
-        }
-      }
+      return recordPreservingOutcome(
+        () => record(row),
+        deps.logger,
+        () => record({ ...row, usage: null, estimateReason: 'no-usage' }),
+      );
     };
-    const recordFailure = (status: 'error' | 'aborted', errorCode: string) =>
-      recordOnce({ status, usage: failureUsage(status, seen), errorCode });
+    const recordFailure = (status: 'error' | 'aborted', errorCode: string) => {
+      recorded = true;
+      const row = { status, usage: failureUsage(status, seen), errorCode };
+      return recordPreservingOutcome(() => record(row), deps.logger);
+    };
     try {
       const result = streamText({
         model: deps.languageModel(target),
@@ -218,6 +212,9 @@ export function createStepStream(deps: StepStreamDeps) {
         ...(Object.keys(providerOptions).length > 0
           ? { providerOptions: OptionsSchema.parse(providerOptions) as SdkProviderOptions }
           : {}),
+        // The SDK prints the raw vendor error, including request fields, by default. The
+        // fullStream error part below reaches sdkFailure and the Core redactor instead.
+        onError: () => undefined,
         maxRetries: 0,
         abortSignal: input.signal,
         experimental_download: refuseDownloads,
@@ -262,7 +259,7 @@ export function createStepStream(deps: StepStreamDeps) {
       const failure = sdkFailure(error, deps.redactor, deps.clock.now(), input.signal);
       const mapped = failure.error;
       const status: Extract<UsageStatus, 'error' | 'aborted'> =
-        mapped.code === 'rpc.cancelled' ? 'aborted' : 'error';
+        mapped.code === 'rpc.cancelled' || firstAt !== undefined ? 'aborted' : 'error';
       const usageEventId = recordFailure(status, mapped.code);
       yield { type: 'failed', usageEventId, retryAfterMs: failure.retryAfterMs ?? null };
       throw mapped;

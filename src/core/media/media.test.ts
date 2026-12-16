@@ -8,12 +8,18 @@ import { ALLOW_ONCE_TTL_MS, createMedia, normaliseHost } from './index';
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
 /** A guarded fetch stand-in: records each fetch and its options; answers a PNG. */
-function fakeGuarded(answer?: (url: string) => never | undefined) {
+function fakeGuarded(
+  answer?: (url: string, onBlocked?: (host: string) => void) => never | undefined,
+) {
   const calls: { consumer: string; url: string; allowedOnce: boolean }[] = [];
   const guarded = {
-    fetch(consumer: string, url: string, options?: { allowedOnce?: boolean }) {
+    fetch(
+      consumer: string,
+      url: string,
+      options?: { allowedOnce?: boolean; onBlockedMediaHost?: (host: string) => void },
+    ) {
       calls.push({ consumer, url, allowedOnce: options?.allowedOnce === true });
-      answer?.(url);
+      answer?.(url, options?.onBlockedMediaHost);
       return Promise.resolve({
         url,
         status: 200,
@@ -40,7 +46,7 @@ afterEach(() => {
   dir.cleanup();
 });
 
-function media(answer?: (url: string) => never | undefined) {
+function media(answer?: (url: string, onBlocked?: (host: string) => void) => never | undefined) {
   const g = fakeGuarded(answer);
   let n = 0;
   const m = createMedia({
@@ -139,11 +145,21 @@ describe('remote images (L03 §3, §5.10)', () => {
     expect(normaliseHost('bücher.example')).toBe('xn--bcher-kva.example');
   });
 
+  it('L03 §5.10: a click also covers redirects from an already listed host', async () => {
+    const { m, calls } = media();
+    m.addHost({ host: 'img.example' }, feed);
+    const url = 'https://img.example/redirects.png';
+    const { token } = m.allowOnce({ url });
+    expect(await m.fetchImage({ url, token })).toMatchObject({ status: 'ok' });
+    expect(calls[0]?.allowedOnce).toBe(true);
+  });
+
   it('a redirect off the allow-list ends as the placeholder naming the new host; SSRF refusals stay failures', async () => {
-    const { m } = media((url) => {
+    const { m } = media((url, onBlocked) => {
       if (url.includes('redirects')) {
+        onBlocked?.('tracker.example');
         throw new KodaError('net.ssrf_blocked', {
-          detail: 'not on the media allow-list: tracker.example',
+          detail: 'not on the media allow-list',
         });
       }
       throw new KodaError('net.ssrf_blocked', { detail: 'private address' });

@@ -375,9 +375,11 @@ kinds with state and last success, and "{n} failing" when `failing > 0`.
   (`status.too_many_subscribers` beyond that; adv-m3 #12); a stream idle without a heartbeat for
   60 s is dropped (L01 transport heartbeat). A client's window state is forgotten with its last
   stream.
-- While a stream is open, a timer at the next local midnight (workspace zone, L21 §5.6) recomputes
-  the today fields and appends a `usage` feed row, so "today" rolls over on an idle Core
-  (adv-m3 #10).
+- While a stream is open the Core tracks the next local midnight (workspace zone, L21 §5.6).
+  The timer, each dispatch, and `power.resumed` check that boundary. When it passes, the Core
+  recomputes the today fields and appends a single `usage` feed row, including after a suspended
+  machine misses one or more midnights. A wake also schedules the next midnight from the current
+  clock (adv-m3 #10, r2 N5).
 
 ### 5.8 Hosts that run on their own (R62)
 
@@ -496,7 +498,7 @@ Errors (catalogue entries, R17): `status.too_many_subscribers` (retryable), `sta
    over 60 s (spy).
 8. Sampler rates (fake clock): one sample per 15 s while visible with no Memory popover open; one
    per 2 s while a local client has `detail = 'memory'`; back to 15 s when it closes; a `device:`
-   client setting `detail` changes nothing.
+   client changing `detail` has no effect.
 9. Linux: with a fixture `/proc` tree containing the Core, a CLI child (`processes.owner =
 runtime`) and a PTY grandchild (`owner = terminal`), `memoryBytes` = Σ RSS of Electron metrics +
    the descendants, and categories are `agents` and `terminals` respectively.

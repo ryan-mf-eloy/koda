@@ -48,7 +48,7 @@ export function createReadLedger(): ReadLedger {
 export interface FileToolDeps {
   ledger: ReadLedger;
   results: ResultStore;
-  taint: Pick<ToolTaint, 'fileTainted' | 'fileWritten'>;
+  taint: Pick<ToolTaint, 'fileTainted' | 'fileWritten' | 'pathMoved'>;
 }
 
 /** Tells G a file tool wrote `realPath` with `bytes` (L09 §5.15 effect 5). */

@@ -680,9 +680,13 @@ smoke, esforço nas automações, pernas de macOS/Windows e e2e web com Core rea
 `pnpm build`, `pnpm test:contract` (52 passaram, 54 só no real), `pnpm test:contract:real` (103
 passaram, 3 pulados), `pnpm e2e` (145 passaram), `pnpm e2e:electron` (5 passaram, duas vezes).
 
-## 14. M3 fechado (2026-12-12)
+## 14. M3 em revisão (2026-12-15)
 
-**O que o M3 entregou.** O primeiro trabalho de verdade dentro de um run: sessões, mensagens e runs
+**Portão aberto.** Foram usadas duas das três rodadas adversariais. A validação de 12 de dezembro
+é histórica. Faltam integrar e verificar as quatro séries de correções, rever os bloqueantes e
+registrar a evidência atual de cada item do portão (§5.2 de `m3-work-breakdown.md`).
+
+**Já implementado.** O primeiro trabalho de verdade dentro de um run: sessões, mensagens e runs
 com a máquina de estados do L06 (fila, agendador com limites por agente, conexão e global, pausa,
 steer, stop, retomada, recuperação no boot em oito passos, fork, rewind com checkpoints `preimage`,
 export); o runtime nativo e o _driver_ de runs sobre o `streamText` do AI SDK, com o montador de
@@ -710,9 +714,10 @@ pós-commit que escrevia drenava os _hooks_ ociosos da transação externa antes
 pós-commit, e quem lia "commitado" via falso (o passo 3 da âncora era pulado). Corrigido em
 `db/sqlite.ts` com teste de regressão.
 
-**Números.** O Core real anuncia 210 dos 212 procedimentos do contrato 0.4.0 (faltam
-`storage.importAgents` e `storage.recount`, do M4); o mock Core implementa 136. Auditoria de AC do
-§3: só quatro sem teste com o número (abaixo).
+**Medição de partida em `0146a070`.** O Core real anuncia 210 dos 212 procedimentos do contrato
+0.4.0 (faltam `storage.importAgents` e `storage.recount`, do M4). O mock anuncia 137. O
+`pnpm check` local no macOS teve 4.039 testes aprovados, 10 ignorados e uma falha na virada do
+dia do orçamento. A cobertura dos critérios precisa de nova contagem.
 
 **O que fica aberto e onde entra.** S14 sem cabeça (orçamento estourado num run real) precisa de uma
 conexão de nuvem com preço sobre o servidor falso, M4; `web_search` nativo do provedor (ferramenta
@@ -721,12 +726,12 @@ oculto até lá (R109); L06 AC 64 e AC 70, M4; L08 AC 13 na metade `SshWorkspace
 addon `koda-keychain`, M11/L29; Job Objects e árvores órfãs no Windows, M11 (R124); a metade de CPU
 do L06 AC 32 e o B14 no Core, medidos-não-atingidos, na revisão de performance do M11; workers de
 leitura (L02 AC 2) e backup fora da thread do Core, ainda não construídos, M11; a conversa manual
-com provedor real (M17 do checklist), antes do release; pernas de CI em macOS e Windows e
-`spec:coverage`, sem marco fixo. No renderer (R-c): traduzir os blocos de decisão `apr_` vindos do
+com provedor real (M17 do checklist), antes do release; validação dos quatro jobs do CI e
+`spec:coverage` na revisão do M3. No renderer (R-c): traduzir os blocos de decisão `apr_` vindos do
 Core (hoje mostram as chaves), ligar os dois botões do marcador de imagem remota a `media.*` e
 `koda-img`, renderizar `tool.output`. O portão de saída (`docs/plan/m3-work-breakdown.md` §5.2) tem
 seis itens marcados e seis abertos por esses motivos.
 
-**Verificado** em 2026-12-12: `pnpm check` (461 arquivos, 3 571 testes, três vezes seguidas),
+**Registro histórico de 2026-12-12.** `pnpm check` (461 arquivos, 3 571 testes, três vezes seguidas),
 `pnpm format:check`, `pnpm build`, `pnpm test:contract:real` (188 passaram, 29 pulados),
 `pnpm e2e` (149 passaram), `pnpm e2e:electron` (8 passaram).

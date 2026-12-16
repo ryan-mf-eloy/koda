@@ -371,6 +371,9 @@
     "rule_not_saved_vault_locked": "Rule not saved: the vault is locked. This time only.",
     "detail": {
       "target": "Target"
+    },
+    "outcomeUnknown": {
+      "runAgainRefused": "Run again did not run"
     }
   },
   "guardrails": {
@@ -435,12 +438,15 @@
       "preview": {
         "command": "Run {{program}} {{args}}",
         "path": "{{access}} {{glob}}",
+        "file": "{{access}} the file {{path}}",
+        "directory": "{{access}} in the directory {{path}}",
         "host": "Connect to {{host}}",
         "recipient": "Send to {{target}}",
         "tool": "Use {{toolName}}"
       }
     },
     "detail": {
+      "reviewFiles": "The command finished. Allow Koda to read these versions of the changed instruction and CI files? File count",
       "tool": "Tool",
       "target": "Target",
       "command": "Command",
@@ -451,6 +457,7 @@
   "run": {
     "notice": {
       "model_switched": "Switched from {{from}} to {{to}}",
+      "model_retry": "The response was interrupted. Trying again.",
       "model_fallback": "{{from}} was unavailable; continued with {{to}}",
       "model_effort_adjusted": "{{model}} does not support {{from}} effort; used {{to}}",
       "model_fallback_blocked": "Not switched to {{to}}: it is on another provider",

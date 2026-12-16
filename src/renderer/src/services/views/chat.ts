@@ -177,6 +177,18 @@ function applyEvent(state: Transcript, item: Extract<SessionStreamItem, { kind: 
       if (state.messages.some((row) => row.id === message.id)) return state;
       return { ...state, messages: [...state.messages, message] };
     }
+    case 'message.blocks_discarded': {
+      const fromIndex = Number(p.fromIndex);
+      const next = patchMessage(state, messageId, (m) => ({
+        ...m,
+        blocks: m.blocks.slice(0, fromIndex),
+      }));
+      const prefix = messageId + ':';
+      const streaming = next.streaming.filter(
+        (row) => !row.startsWith(prefix) || Number(row.slice(prefix.length)) < fromIndex,
+      );
+      return { ...next, streaming };
+    }
     case 'message.block_snapshot':
     case 'message.block_updated':
     case 'message.block_closed': {

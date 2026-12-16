@@ -253,6 +253,9 @@ renames or drops a table updates this index in the same change (static test, §1
 | channel_requests, workers                                                                                                                                                                                                                                          | L19                                                       | channel routing and worker runs                                                                          | `id` / `run_id`                                                                                                        |
 | compactions, context_prunes, context_snapshots, context_sent_results, message_token_estimates, section_token_cache, token_calibration                                                                                                                              | L07                                                       | compaction records and token caches                                                                      | `id` `cmp_` / `session_id` / …                                                                                         |
 | tool_definitions, tool_definitions_fts, tool_calls, shell_jobs, session_tools, agent_inputs                                                                                                                                                                        | L08                                                       | tools, calls, background shell jobs                                                                      | `name` / FTS5 copy of `name`, `description` / `step_id` / `id` `shj_` / `session_id`+`tool_name`                       |
+| tool_call_sealed_args                                                                                                                                                                                                                                              | L08                                                       | sealed original arguments for exact replay of redacted calls                                             | `step_id` (FK to `tool_calls`, cascade on delete)                                                                      |
+| approval_retry_waits                                                                                                                                                                                                                                               | L09                                                       | one-turn retry waits lost on restart                                                                     | `run_id`                                                                                                               |
+| sandbox_commands, sandbox_instruction_files                                                                                                                                                                                                                        | L09                                                       | pending command scans and quarantined instruction versions                                               | `id` / `command_id` + `path`                                                                                           |
 | guardrail_rules, approvals, guardrail_decisions, session_taint, run_urls, tainted_files, guardrail_first_use, guardrail_recipients, egress_hosts, budgets, budget_state, run_budget_extensions, guardrail_state, unsandboxed_targets                               | L09 (R3: the only budget table)                           | rules, approvals, taint, egress, budgets, kill switch                                                    | `id` `rul_` / `id` `apr_`, `kind`, `run_id` (nullable), `answerable_by` / … / `id` `bud_`                              |
 | agents, agent_instruction_versions, agent_extra_dirs, agent_storage_usage, agent_activity, agent_templates, agent_template_skills, agent_drafts, agent_imports, agent_tombstones, onboarding_created_agents                                                        | L10 (`agent_storage_usage`, `agent_activity` projections) | agents                                                                                                   | `id` `agt_`, `storage_limit_bytes` / …                                                                                 |
 | memories, memory_revisions, memories_fts, embedding_spaces, vec_memory_&lt;ems&gt;, vec_chunks_&lt;ems&gt;                                                                                                                                                         | L11 (R9: embedding spaces)                                | memory; embedding spaces and their vector tables                                                         | `seq` INTEGER PK, `id` `mem_` / … / `id` `ems_` / `rowid` = `memories.seq` / `rowid` = chunk id                        |
@@ -342,7 +345,13 @@ Domain events: `storage.migrated { from, to, ms }`, `storage.backup_created { ki
 { id, kind }` (audit), `storage.wiped { results }` (audit, written into the new
 database; at most 256 rows, truncated to fit the 16 KiB event payload limit of §2.2: failed rows
 are kept first, and when rows are left out the last row is `{ step: 'truncated', target: '<number
-of rows left out>', ok: true }`). `storage.quota_warning`, `storage.quota_exceeded`, `storage.dir_unavailable` are L10's.
+of rows left out>', ok: true }`).
+
+L10 §3.4 owns the domain events `agent.storage_status_changed` and `agent.output_dir_unavailable`
+(L18 §2.6, R27). A quota warning is an inbox projection of an upward storage status change.
+A refused write carries the corresponding error code (§3.1). The M3 agent store persists the
+limit and output directory. Enforcement on writes is due with M4 storage and ingestion, and
+delivery of the two events to the inbox is due with M7.
 
 Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdown changes).
 
@@ -363,6 +372,8 @@ Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdow
 | `storage.invalid_destination` | no        | export destination inside the data dir or not writable                                                             |
 | `storage.blob_missing`        | no        | blob file absent                                                                                                   |
 | `storage.blob_corrupt`        | no        | blob hash mismatch                                                                                                 |
+| `storage.quota_exceeded`      | no        | a write would exceed this agent's storage limit (§5.12, M4)                                                        |
+| `storage.dir_unavailable`     | no        | the output folder is unavailable for a write (L10 §6, M4)                                                          |
 | `storage.busy`                | no        | another restore, import or wipe runs, or a committed swap waits for the restart (§4.4)                             |
 | `export.invalid_archive`      | no        | archive failed a §5.10 check (first problems in `params`)                                                          |
 | `import.newer_than_app`       | no        | archive schema head unknown to this binary                                                                         |
@@ -370,8 +381,9 @@ Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdow
 | `search.vector_unavailable`   | yes       | `sqlite-vec` not loaded; callers fall back to FTS                                                                  |
 | `data.replaced`               | no        | a run was cancelled because the database was restored or imported (§4.4 sealing); reason code on `runs.error_code` |
 
-`storage.quota_exceeded` is thrown by `storage.assertQuota`; its params and inbox item are L10's
-(§5.7 there).
+At M4, `storage.assertQuota` must throw `storage.quota_exceeded` with
+`{ agentId, usedBytes, limitBytes }` (L10 §5.7). L25 §5.2 maps the corresponding status transition
+to the inbox.
 
 ## 4. State machines
 
@@ -966,8 +978,11 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   export step above empties (a crafted archive can carry `vault_keys`, `secrets`,
   `idempotency_keys`, `device_settings`, `vault.unlockAttempts`, …), and deletes **every** `jobs`
   row (M1 has no portable job kind; the first one brings an allow-list of kinds whose payloads are
-  re-validated). Each table is touched only where it exists. Each cleared trusted folder
-  (`kind = 'trusted_folder'`, key `storage.import.trust_cleared`), media host (`media_host`,
+  re-validated). The import removes these `kernel_meta` keys and the legacy seal marker before
+  the owners run their sanitizers. This preserves the new anchor written by step 6. An older
+  database without the covered tables carries neither the archive's anchor nor its seal marker
+  into the boot migration (R104). Each table is touched only where it exists. Each cleared
+  trusted folder (`kind = 'trusted_folder'`, key `storage.import.trust_cleared`), media host (`media_host`,
   `storage.import.media_removed`), job (`job`, `storage.import.job_removed`) and each emptied
   table that held rows (`table`, `storage.import.table_emptied`) is a row of the report (at most
   10 000; `storage.imported.disabledCount` carries the full count). Independently, a

@@ -136,6 +136,10 @@ export function setStatus(
     .prepare(`update tool_calls set ${sets.join(', ')} where step_id = @stepId`)
     .run({ ...extra, status, now, stepId });
   log.setStepStatus(tx, stepId, status, terminal ? now : null);
+  // A concluded call is never replayed: its sealed exact args go with it (L08 §5.6 "Replay").
+  if (status === 'done' || status === 'failed' || status === 'cancelled' || status === 'skipped') {
+    tx.conn.prepare('delete from tool_call_sealed_args where step_id = ?').run(stepId);
+  }
 }
 
 export function endCall(

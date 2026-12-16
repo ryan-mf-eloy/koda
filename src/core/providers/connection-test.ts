@@ -116,6 +116,18 @@ export async function testCredential(
   return { value: result, changeSeq: changeSeq ?? ctx.feed.head() };
 }
 
+/** A chat's 401 invalidates only the credential actually sent (L04 §4.1, §5.9). */
+export function recordAuthFailure(ctx: ProvidersContext, credentialId: string): void {
+  record(
+    ctx,
+    credentialId,
+    'auth',
+    failure(new KodaError('provider.auth_failed')),
+    'system',
+    'call',
+  );
+}
+
 /** Writes the §4.1 transition; `null` when the credential was removed meanwhile. */
 function record(
   ctx: ProvidersContext,
@@ -123,11 +135,12 @@ function record(
   outcome: TestOutcome,
   result: TestResult,
   principal: Principal,
+  origin: 'test' | 'call' = 'test',
 ): number | null {
   const cred = ctx.store.credential(credentialId);
   if (!cred) return null;
   const local = cred.kind === 'local';
-  if (local) ctx.boot.localAnswered.set(cred.connection_id, result.ok);
+  if (local && origin === 'test') ctx.boot.localAnswered.set(cred.connection_id, result.ok);
   const status = watchStatus(ctx, cred.connection_id);
   const next = afterTest(cred.status, outcome);
   const now = ctx.clock.now();
@@ -140,7 +153,7 @@ function record(
       .run(
         next,
         result.ok ? null : result.error.code,
-        now,
+        origin === 'test' ? now : cred.last_tested_at,
         result.ok ? result.latencyMs : null,
         now,
         cred.id,
@@ -162,6 +175,9 @@ function record(
       );
     }
     tx.afterCommit(() => status.settle());
+    if (result.ok && principal !== 'system') {
+      tx.afterCommit(() => ctx.userTestPassed?.(cred.id));
+    }
     return ctx.feed.append(tx, [providersChange(cred.connection_id)]);
   });
 }

@@ -31,6 +31,7 @@ import type { SecretRow } from './secret-rows';
 import { createSecretStore } from './secret-store';
 import { createSecureForms } from './secure-forms';
 import { createVault, type Vault } from './vault';
+import { createBoundSealer, type BoundSealer } from './bound-seal';
 import { createCoveredRows, type CoveredRows } from './covered-rows';
 import { createRowMac, type RowMac } from './row-mac/engine';
 import { trustedFoldersEntry } from './row-mac/entries/others';
@@ -85,6 +86,8 @@ export interface Secrets {
   rowMac: RowMac;
   /** Agent-origin Secure Forms (L03 §5.4), consumed by L08 `request_secret`. */
   agentForms: AgentForms;
+  /** Values kept exactly but never in the clear (L03 §5.1 "Bound values"; tool call args). */
+  bound: BoundSealer;
   close(): void;
 }
 
@@ -149,6 +152,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     ids,
     emit,
     onFormChanged: forms.onFormChanged,
+    changed: forms.changed,
   });
   const reveal = createSecretReveal({
     db,
@@ -227,6 +231,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     coveredRows,
     rowMac,
     agentForms,
+    bound: createBoundSealer(vault, random),
     close() {
       cancelSweep?.();
       rowMac.close();

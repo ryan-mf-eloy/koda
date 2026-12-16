@@ -30,6 +30,8 @@ export interface BudgetsDeps {
    * the narrower of found, default and the last verified value. Absent in tests without a row MAC.
    */
   verified?: (id: string) => Record<string, unknown> | null | undefined;
+  /** M's budgets deleted after the load, at their last verified values (round 2 N9). */
+  missing?: () => readonly Record<string, unknown>[];
 }
 
 type BudgetEvent = 'budget.warned' | 'budget.exceeded' | 'budget.changed';
@@ -43,7 +45,7 @@ export interface BudgetsContext extends BudgetsDeps {
     principal: Principal,
     payload: Record<string, unknown>,
   ): void;
-  touch(tx: WriteTx, budgetId: string): number;
+  touch(tx: WriteTx, budgetId: string | readonly string[]): number;
   /** What a budget row counts for a run or agent now (`null` when `Spend` is absent). */
   totals(row: BudgetRow, subject: { rootRunId?: string; agentId?: string }): SpendTotals | null;
   extension(rootRunId: string): { extraMicroUsd: number; extraTokens: number };
@@ -73,7 +75,7 @@ export function createBudgetsContext(deps: BudgetsDeps): BudgetsContext {
   };
   return {
     ...deps,
-    store: createBudgetStore(deps.db, narrowings, deps.verified),
+    store: createBudgetStore(deps.db, narrowings, deps.verified, deps.missing),
     narrowings,
     emit(tx, name, principal, payload) {
       const parsed = parseEventPayload(name, payload);
@@ -89,8 +91,9 @@ export function createBudgetsContext(deps: BudgetsDeps): BudgetsContext {
       });
     },
     touch(tx, budgetId) {
+      const ids = typeof budgetId === 'string' ? [budgetId] : budgetId;
       return deps.feed.append(tx, [
-        { topic: 'guardrails', entityId: budgetId, op: 'upsert' },
+        ...ids.map((entityId) => ({ topic: 'guardrails', entityId, op: 'upsert' as const })),
         { topic: 'usage', entityId: null, op: 'invalidate' },
       ]);
     },

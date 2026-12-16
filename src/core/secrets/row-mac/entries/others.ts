@@ -102,6 +102,8 @@ export const trustedFoldersEntry: CoveredEntry = grantEntry({
 /** L10 §2 "Covered columns and their defaults". */
 export const AGENT_DEFAULTS: Row = {
   // adv-m3 tools #13: the file scope an agent row grants is covered too.
+  output_dir: '',
+  fallback_model_id: null,
   restrict_to_output_dir: 1,
   extra_dirs: '[]',
   perm_mode: 'ask',
@@ -116,33 +118,46 @@ export const AGENT_DEFAULTS: Row = {
   fallback_allow_crossing: 0,
 };
 
-export const agentsEntry: CoveredEntry = defaultEntry({
-  table: 'agents',
-  owner: 'L10 §2',
-  key: ['id'],
-  columns: Object.keys(AGENT_DEFAULTS),
-  macColumn: 'perm_mac',
-  defaults: AGENT_DEFAULTS,
-  derived: { extra_dirs: extraDirsColumn },
-  narrower(column, a, b) {
-    switch (column) {
-      case 'restrict_to_output_dir':
-        return byOrder([1, 0])(a, b);
-      case 'extra_dirs':
-        return narrowerDirs(a, b);
-      case 'perm_mode':
-        return byOrder(['plan', 'ask', 'auto-edit', 'full-access'])(a, b);
-      case 'perm_audience':
-        return byOrder(['only-me', 'workspace', 'anyone'])(a, b);
-      case 'external_memory':
-        return byOrder(['off', 'pinned', 'pinned-and-recall'])(a, b);
-      case 'external_runtime_acks':
-        return fewerEntries(a, b);
-      default:
-        return lowerFlag(a, b);
-    }
-  },
-});
+export function agentsEntry(defaultDir: (id: string) => string = () => ''): CoveredEntry {
+  return defaultEntry({
+    table: 'agents',
+    owner: 'L10 §2',
+    key: ['id'],
+    columns: Object.keys(AGENT_DEFAULTS),
+    macColumn: 'perm_mac',
+    defaultFor: (row) => ({ ...AGENT_DEFAULTS, output_dir: defaultDir(String(row.id ?? '')) }),
+    narrowerAt(key, column, a, b) {
+      if (column === 'output_dir') return a === b ? a : defaultDir(key);
+      return this.narrower(column, a, b);
+    },
+    // A deleted agent grants nothing (N9): reported by the load, never restored.
+    restoresDeleted: () => false,
+    derived: { extra_dirs: extraDirsColumn },
+    narrower(column, a, b) {
+      switch (column) {
+        case 'output_dir':
+          // Unrelated directories have no subset ordering. Only the isolated reset is safe.
+          return a === b ? a : '';
+        case 'fallback_model_id':
+          return a;
+        case 'restrict_to_output_dir':
+          return byOrder([1, 0])(a, b);
+        case 'extra_dirs':
+          return narrowerDirs(a, b);
+        case 'perm_mode':
+          return byOrder(['plan', 'ask', 'auto-edit', 'full-access'])(a, b);
+        case 'perm_audience':
+          return byOrder(['only-me', 'workspace', 'anyone'])(a, b);
+        case 'external_memory':
+          return byOrder(['off', 'pinned', 'pinned-and-recall'])(a, b);
+        case 'external_runtime_acks':
+          return fewerEntries(a, b);
+        default:
+          return lowerFlag(a, b);
+      }
+    },
+  });
+}
 
 function classList(value: CoveredValue): string[] | null {
   if (typeof value !== 'string') return null;
@@ -166,6 +181,8 @@ const toolsBase = defaultEntry({
   columns: ['classes_override', 'enabled'],
   context: ['classes', 'origin'],
   defaults: { classes_override: null, enabled: 1 },
+  // A deleted definition is not exposed (the registry reads no row as disabled; N9).
+  restoresDeleted: () => false,
   narrower(column, a, b) {
     if (column === 'enabled') return lowerFlag(a, b);
     // More effective classes allow less: compared as sets, the union narrows (adv-m3 tools #1,
@@ -219,6 +236,8 @@ export const guardrailSettingsEntry: CoveredEntry = defaultEntry({
   narrower: (_column, a) => a,
   narrowerAt: (key, _column, a, b) => narrowerSetting(key, a, b),
   defaultFor: (row) => ({ key: row.key ?? null, value: settingDefault(String(row.key ?? '')) }),
+  // A `guardrails.*` row deleted after the load reads and is restored as its last value (N9).
+  restoreRow: (_conn, known) => ({ ...known, updated_at: 0, updated_by: 'system' }),
 });
 
 /**
@@ -229,9 +248,13 @@ export const modelDefaultsEntry: CoveredEntry = defaultEntry({
   table: 'model_defaults',
   owner: 'L04 §2.5, R102',
   key: ['id'],
-  columns: ['fallback_allow_crossing'],
+  columns: ['fallback_allow_crossing', 'fallback_model_id'],
   defaults: { fallback_allow_crossing: 0 },
-  narrower: (_column, a, b) => lowerFlag(a, b),
+  seeded: () => [{ id: 1, fallback_model_id: null, fallback_allow_crossing: 0 }],
+  // A deleted row reads as consent withheld (N9).
+  restoresDeleted: () => false,
+  // An overlay cannot replace the model. The reset revokes only the permission to cross.
+  narrower: (column, a, b) => (column === 'fallback_model_id' ? a : lowerFlag(a, b)),
 });
 
 export const providerCredentialsEntry: CoveredEntry = defaultEntry({
@@ -240,5 +263,7 @@ export const providerCredentialsEntry: CoveredEntry = defaultEntry({
   key: ['id'],
   columns: ['rotate_on_limit'],
   defaults: { rotate_on_limit: 0 },
+  // A deleted row reads as consent withheld (N9).
+  restoresDeleted: () => false,
   narrower: (_column, a, b) => lowerFlag(a, b),
 });

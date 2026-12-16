@@ -46,7 +46,7 @@ function raiseCopy(
   row: ApprovalRow,
   tx: WriteTx,
 ): { approvalId: string; changeSeq: number } {
-  const approval = toApproval(row);
+  const approval = toApproval(ctx, row);
   return raiseApproval(
     ctx,
     {
@@ -59,6 +59,7 @@ function raiseCopy(
       toolName: approval.toolName,
       classes: z.array(ToolClassSchema).parse(approval.classes),
       target: approval.target,
+      subjectRef: row.subject_ref,
       alwaysOffered: approval.alwaysOffered,
       proposedRule: approval.proposedRule,
       messageId: approval.messageId,
@@ -70,7 +71,7 @@ function raiseCopy(
 function view(ctx: ApprovalsContext, id: string): Approval {
   const row = ctx.store.get(id);
   if (!row) throw new KodaError('approval.not_found', { params: { id } });
-  return toApproval(row);
+  return toApproval(ctx, row);
 }
 
 /** Retry of an expired `outcome_unknown` approval: a new approval, whatever the run's state. */
@@ -83,7 +84,7 @@ function retryUnknown(ctx: ApprovalsContext, row: ApprovalRow, p: Principal) {
     throw new KodaError('approval.not_expired', { params: { id: row.id } });
   }
   const pending = ctx.store.pendingOfStep(step);
-  if (pending) return { value: toApproval(pending), changeSeq: ctx.feed.head() };
+  if (pending) return { value: toApproval(ctx, pending), changeSeq: ctx.feed.head() };
   return ctx.db.write((tx) => {
     const raised = raiseCopy(ctx, row, tx);
     return { value: view(ctx, raised.approvalId) as RetryValue, changeSeq: raised.changeSeq };
@@ -105,7 +106,7 @@ function retryNative(ctx: ApprovalsContext, row: ApprovalRow, facts: RunFacts, t
         kind,
         runId: facts.id,
         stepId: step,
-        details: decision.details ?? toApproval(row).details,
+        details: decision.details ?? toApproval(ctx, row).details,
         options: KIND_SPECS[kind].options,
         reasonCodes: decision.reasonCodes,
         toolName: row.tool_name,
@@ -141,7 +142,7 @@ export function retryApproval(
   }
   if (kind === 'outcome_unknown') return retryUnknown(ctx, row, principal);
   if (ctx.kill.isEngaged()) throw new KodaError('guardrail.killed');
-  if (!KIND_SPECS[kind].blocking) {
+  if (row.blocking !== 1 || !KIND_SPECS[kind].blocking) {
     throw new KodaError('approval.not_continuable', { params: { id: row.id } });
   }
   const pending = row.step_id
@@ -149,7 +150,7 @@ export function retryApproval(
     : row.run_id
       ? ctx.store.pendingOfRun(row.run_id, kind)
       : undefined;
-  if (pending) return { value: toApproval(pending), changeSeq: ctx.feed.head() };
+  if (pending) return { value: toApproval(ctx, pending), changeSeq: ctx.feed.head() };
   const facts = requireHeldRun(ctx, row);
   return ctx.db.write((tx) => {
     let value: RetryValue = { ok: true };
@@ -159,21 +160,26 @@ export function retryApproval(
         ctx.runs.retried(facts.id, { kind: 'waiting_approval', approvalId: id }, tx);
         value = view(ctx, id);
       } else {
-        grants.markReraise(facts.id, row.id);
+        grants.markReraise(facts.id, row.id, tx);
         ctx.runs.retried(facts.id, { kind: 'queued' }, tx);
       }
     } else if (kind === 'egress') {
       ctx.runs.retried(facts.id, { kind: 'queued' }, tx);
     } else if (facts.runtime === 'external') {
       const info = row.step_id ? ctx.calls.info(row.step_id) : undefined;
-      if (info && row.tool_name) {
-        grants.grant(facts.id, {
+      if (!info || !row.tool_name) {
+        throw new KodaError('approval.not_expired', { params: { id: row.id } });
+      }
+      grants.grant(
+        facts.id,
+        {
           toolName: row.tool_name,
           inputHash: info.argsDigest,
           reasons: reasonsOf(row),
           approvalId: row.id,
-        });
-      }
+        },
+        tx,
+      );
       ctx.runs.retried(facts.id, { kind: 'queued' }, tx);
     } else {
       value = retryNative(ctx, row, facts, tx);
@@ -189,7 +195,7 @@ export function reraiseBeforeTurn(
   runId: string,
   tx: WriteTx,
 ): string | undefined {
-  const approvalId = grants.takeReraise(runId);
+  const approvalId = grants.takeReraise(runId, tx);
   const row = approvalId === undefined ? undefined : ctx.store.get(approvalId);
   return row ? raiseCopy(ctx, row, tx).approvalId : undefined;
 }
@@ -199,7 +205,7 @@ export function continueWithout(
   approvalId: string,
 ): { value: { ok: true }; changeSeq: number } {
   const row = requireExpired(ctx, approvalId);
-  if (!KIND_SPECS[kindOf(row)].continuable) {
+  if (row.blocking !== 1 || !KIND_SPECS[kindOf(row)].continuable) {
     throw new KodaError('approval.not_continuable', { params: { id: row.id } });
   }
   if (ctx.kill.isEngaged()) throw new KodaError('guardrail.killed');

@@ -6,6 +6,7 @@ import {
   type RuntimeKind,
 } from '@koda/contracts/entities/runtime';
 import type { Id } from '@koda/contracts/ids';
+import type { SecretRedactor } from '../../secrets';
 import type { CallFacts, Evaluation } from '../decide/types';
 
 /**
@@ -20,14 +21,37 @@ const MAX_VALUE = 2_000;
 export const detailKey = (row: 'tool' | 'target' | 'command' | 'url' | 'recipient'): string =>
   `guardrails.detail.${row}`;
 
-const cut = (text: string) => (text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE - 1)}…` : text);
+/** Rules must match the exact target. A redacted proposal would grant something else. */
+export function displayEvaluation(
+  call: CallFacts,
+  e: Evaluation,
+  redactor: SecretRedactor,
+): Evaluation {
+  if (!e.alwaysOffered && !e.proposedRule) return e;
+  const sources = [call.command?.line, call.recipient?.target, ...call.urls, ...e.targets];
+  const hidden = sources.some((value) => value !== undefined && redactor.containsSecret(value));
+  if (
+    hidden ||
+    JSON.stringify(redactor.redactValue(e.proposedRule)) !== JSON.stringify(e.proposedRule)
+  )
+    return { ...e, alwaysOffered: false, proposedRule: null };
+  return e;
+}
 
 export function approvalDetails(
   call: CallFacts,
   e: Evaluation,
   external: boolean,
+  redactor: SecretRedactor,
 ): ApprovalDetails {
-  const rows: ApprovalDetails['rows'] = [{ labelKey: detailKey('tool'), value: call.toolName }];
+  // Clipping first can split a pattern and expose its prefix, including on a Retry card.
+  const cut = (value: string) => {
+    const { text } = redactor.redact(value);
+    return text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE - 1)}…` : text;
+  };
+  const rows: ApprovalDetails['rows'] = [
+    { labelKey: detailKey('tool'), value: cut(call.toolName) },
+  ];
   if (call.command) rows.push({ labelKey: detailKey('command'), value: cut(call.command.line) });
   for (const url of call.urls) rows.push({ labelKey: detailKey('url'), value: cut(url) });
   if (call.recipient)

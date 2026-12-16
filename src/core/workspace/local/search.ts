@@ -72,6 +72,7 @@ export async function* rgSearch(
   rgPath: string,
   env: Readonly<Record<string, string>>,
   opts: SearchOpts,
+  visible?: (name: string) => Promise<boolean>,
 ): AsyncIterable<SearchMatch> {
   const proc = await spawner.spawn({
     owner: 'tool',
@@ -96,14 +97,14 @@ export async function* rgSearch(
       pending = lines.pop() ?? '';
       for (const line of lines) {
         const match = parseRgLine(opts, line);
-        if (!match) continue;
+        if (!match || (visible && !(await visible(match.path)))) continue;
         yield match;
         count += 1;
         if (count >= opts.maxResults) return;
       }
     }
     const last = parseRgLine(opts, pending);
-    if (last && count < opts.maxResults) yield last;
+    if (last && count < opts.maxResults && (!visible || (await visible(last.path)))) yield last;
   } finally {
     opts.signal?.removeEventListener('abort', onAbort);
     proc.kill('SIGKILL');
@@ -126,7 +127,14 @@ function globMatch(path: string, glob: string, caseSensitive: boolean): boolean 
 }
 
 /** The walker used when ripgrep is not available. `base` addresses the verified root. */
-export async function* fallbackSearch(base: string, opts: SearchOpts): AsyncIterable<SearchMatch> {
+export async function* fallbackSearch(
+  base: string,
+  opts: SearchOpts,
+  reviewed?: {
+    visible(name: string): Promise<boolean>;
+    read(name: string): Promise<Buffer>;
+  },
+): AsyncIterable<SearchMatch> {
   const regex = opts.mode === 'content' ? compile(opts) : null;
   const ignore = await loadIgnore(base);
   const { entries } = await walk(base, { depth: 64, hidden: true, ignore, cap: FALLBACK_WALK_CAP });
@@ -137,12 +145,15 @@ export async function* fallbackSearch(base: string, opts: SearchOpts): AsyncIter
     if (opts.glob && !globMatch(entry.name, opts.glob, true)) continue;
     if (!regex) {
       if (!globMatch(entry.name, opts.pattern, opts.caseSensitive)) continue;
+      if (reviewed && !(await reviewed.visible(entry.name))) continue;
       yield { path: entry.name };
       if ((count += 1) >= opts.maxResults) return;
       continue;
     }
     if (entry.size > FALLBACK_FILE_MAX) continue;
-    const bytes = await fsp.readFile(join(base, entry.name)).catch(() => null);
+    const bytes = await (
+      reviewed ? reviewed.read(entry.name) : fsp.readFile(join(base, entry.name))
+    ).catch(() => null);
     if (!bytes || bytes.subarray(0, 8000).includes(0)) continue;
     const lines = bytes.toString('utf8').split(/\r?\n/);
     const emitted = new Set<number>();

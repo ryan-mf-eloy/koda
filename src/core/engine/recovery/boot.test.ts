@@ -90,6 +90,41 @@ describe('boot recovery (L06 §6.1)', () => {
     expect(report.rehydrated).toEqual([untouched]);
   });
 
+  it('step 5: a retry boundary prevents an older snapshot from reappearing after a crash', () => {
+    const runId = r.runIn(dm, 'running');
+    const session = (h.run(runId) as { session_id: string }).session_id;
+    const messageId = h.core.writer.startAgentMessage(runId, agentId);
+    h.db.write((tx) => {
+      const base = { principal: 'system' as const, runId, messageId };
+      for (const [index, markdown] of ['preserved', 'failed', 'discarded'].entries()) {
+        h.ctx.log.append(tx, session, {
+          ...base,
+          type: 'message.block_snapshot',
+          payload: { messageId, index, block: { type: 'text', markdown } },
+        });
+      }
+      h.ctx.log.append(tx, session, {
+        ...base,
+        type: 'message.blocks_discarded',
+        payload: { messageId, fromIndex: 1, reason: 'retry' },
+      });
+      h.ctx.log.append(tx, session, {
+        ...base,
+        type: 'message.block_snapshot',
+        payload: { messageId, index: 1, block: { type: 'text', markdown: 'new' } },
+      });
+    });
+    r.setAutoResume('off');
+    r.boot.recover(BOOT);
+    const stored = h.db.conn
+      .prepare('select blocks from messages where id = ?')
+      .pluck()
+      .get(messageId);
+    expect(stored).toEqual(
+      JSON.stringify(['preserved', 'new'].map((markdown) => ({ type: 'text', markdown }))),
+    );
+  });
+
   it('step 5: a running model step fails; its streaming message keeps the partial text, stopped', () => {
     const runId = r.runIn(dm, 'running');
     const run = h.run(runId) as { session_id: string; conversation_id: string };
@@ -115,8 +150,10 @@ describe('boot recovery (L06 §6.1)', () => {
     expect(report.modelSteps).toEqual([stepId]);
     expect(report.stoppedMessages).toEqual([messageId]);
     expect(
-      h.db.conn.prepare('select status, error_code from steps where id = ?').get(stepId),
-    ).toEqual({ status: 'failed', error_code: 'run.interrupted' });
+      h.db.conn
+        .prepare('select status, error_code, blocks_end from steps where id = ?')
+        .get(stepId),
+    ).toEqual({ status: 'failed', error_code: 'run.interrupted', blocks_end: 1 });
     const message = h.db.conn
       .prepare('select status, blocks, text from messages where id = ?')
       .get(messageId) as { status: string; blocks: string; text: string };

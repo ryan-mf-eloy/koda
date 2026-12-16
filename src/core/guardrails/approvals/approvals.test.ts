@@ -377,6 +377,19 @@ describe('retry and continue without it', () => {
     await expect(code(() => approvals.continueWithout(id))).resolves.toBe('guardrail.killed');
   });
 
+  it('r2 N8: retry preserves the private limit cause without displaying a target', () => {
+    addRun(RUN1, []);
+    approvals.start();
+    const id = raise('limit', RUN1, null, { subjectRef: 'wall_time' });
+    t.clock.advance(TEST_LIMITS.attendedMinutes * MIN);
+    const retry = approvals.retry(id, 'local-desktop').value;
+    if (!('kind' in retry)) throw new Error('missing retry');
+    expect(retry.target).toBeNull();
+    expect(retry).not.toHaveProperty('subjectRef');
+    const subject = t.db.conn.prepare('select subject_ref from approvals where id = ?').pluck();
+    expect(subject.get(retry.id)).toBe('wall_time');
+  });
+
   it('L09 AC 78 / L06 AC 68: continueWithout on an expired limit or budget approval is not_continuable', async () => {
     addRun(RUN1, []);
     addRun(RUN2, []);
@@ -396,6 +409,33 @@ describe('retry and continue without it', () => {
     expect(runs.get(RUN2)?.status).toBe('waiting_approval');
   });
 
+  const waits = () => t.db.conn.prepare('select * from approval_retry_waits').all();
+
+  it('L09 AC 47: a rolled-back Retry leaves no live grant', async () => {
+    const id = await expiredTool(RUN1, STP1, { runtime: 'external' });
+    const retried = runs.retried;
+    runs.retried = () => {
+      throw new Error('transaction failed');
+    };
+    expect(() => approvals.retry(id, 'local-desktop')).toThrow('transaction failed');
+    runs.retried = retried;
+    expect(
+      approvals.consumeRetryGrant(
+        RUN1,
+        { toolName: 'send_email', inputHash: 'a'.repeat(64) },
+        {
+          decision: 'ask',
+          reasonCodes: ['mode_ask'],
+          effectiveMode: 'ask',
+          taint: 'clean',
+          ruleId: null,
+          details: null,
+        },
+      ),
+    ).toBe(false);
+    expect(waits()).toEqual([]);
+  });
+
   it('L09 AC 47: an external tool retry queues the run with a one-turn grant for the identical repeat', async () => {
     const id = await expiredTool(RUN1, STP1, { runtime: 'external' });
     expect(approvals.retry(id, 'local-desktop').value).toEqual({ ok: true });
@@ -409,6 +449,7 @@ describe('retry and continue without it', () => {
       details: null,
     };
     const digest = 'a'.repeat(64);
+    expect(waits()).toEqual([{ run_id: RUN1 }]);
     // A changed input asks.
     expect(
       approvals.consumeRetryGrant(RUN1, { toolName: 'send_email', inputHash: 'b'.repeat(64) }, ask),
@@ -416,6 +457,7 @@ describe('retry and continue without it', () => {
     expect(
       approvals.consumeRetryGrant(RUN1, { toolName: 'send_email', inputHash: digest }, ask),
     ).toBe(true);
+    expect(waits()).toEqual([]);
     // Allowed once only.
     expect(
       approvals.consumeRetryGrant(RUN1, { toolName: 'send_email', inputHash: digest }, ask),
@@ -446,6 +488,7 @@ describe('retry and continue without it', () => {
     const id = await expiredTool(RUN1, STP1, { runtime: 'external' });
     approvals.retry(id, 'local-desktop');
     approvals.endTurn(RUN1);
+    expect(waits()).toEqual([]);
     const ask = {
       decision: 'ask' as const,
       reasonCodes: ['mode_ask' as const],
@@ -466,7 +509,16 @@ describe('retry and continue without it', () => {
     t.clock.advance(TEST_LIMITS.attendedMinutes * MIN);
     expect(approvals.retry(id, 'local-desktop').value).toEqual({ ok: true });
     expect(runs.get(RUN1)?.status).toBe('queued');
+    expect(waits()).toEqual([{ run_id: RUN1 }]);
+    expect(() =>
+      t.db.write((tx) => {
+        approvals.reraiseBeforeTurn(RUN1, tx);
+        throw new Error('turn rejected');
+      }),
+    ).toThrow('turn rejected');
+    expect(waits()).toEqual([{ run_id: RUN1 }]);
     const again = t.db.write((tx) => approvals.reraiseBeforeTurn(RUN1, tx));
+    expect(waits()).toEqual([]);
     expect(again && approvals.get(again)).toMatchObject({ kind: 'budget', state: 'pending' });
   });
 });
@@ -511,6 +563,72 @@ describe('cancel passes', () => {
     expect(approvals.get(unknown).state).toBe('pending');
   });
 
+  it.each(['cancelled', 'completed', 'failed'])(
+    'L06 §6.2: a pending replay loses run_again when its run becomes %s',
+    async (status) => {
+      addRun(RUN1, [STP1]);
+      calls.setInfo(STP1, { status: 'unknown' });
+      const approvalId = raise('outcome_unknown', RUN1, STP1);
+      expect(approvals.get(approvalId).options).toContain('run_again');
+      runs.add(RUN1, { status });
+      const replay = { approvalId, answer: 'run_again' as const };
+      await expect(code(approvals.answer(replay, 'local-desktop'))).resolves.toBe(
+        'approval.invalid_answer',
+      );
+      expect(calls.log).toEqual([]);
+      expect(approvals.get(approvalId)).toMatchObject({
+        state: 'pending',
+        options: ['happened', 'skip'],
+      });
+      expect(approvals.list({ state: 'pending' }).items[0]?.options).toEqual(['happened', 'skip']);
+      await approvals.answer({ approvalId, answer: 'skip' }, 'local-desktop');
+      expect(calls.log).toEqual([{ stepId: STP1, kind: 'resolve', resolution: 'skip' }]);
+      expect(runs.log).toEqual([]);
+      expect(runs.get(RUN1)?.status).toBe(status);
+    },
+  );
+
+  it('L06 §5.5: expiry and Retry of an unknown outcome leave a cancelled run final', () => {
+    addRun(RUN1, [STP1], { unattended: true });
+    calls.setInfo(STP1, { status: 'unknown' });
+    approvals.start();
+    const id = raise('outcome_unknown', RUN1, STP1);
+    runs.add(RUN1, { status: 'cancelled', unattended: true });
+    t.clock.advance(TEST_LIMITS.unattendedMinutes * MIN);
+    expect(approvals.get(id).state).toBe('expired');
+    const retried = approvals.retry(id, 'local-desktop').value;
+    expect(retried).toMatchObject({ state: 'pending', options: ['happened', 'skip'] });
+    expect(runs.get(RUN1)?.status).toBe('cancelled');
+    expect(runs.log).toEqual([]);
+    expect(calls.log).toEqual([]);
+  });
+
+  it.each(['paused', 'interrupted', 'held'])(
+    'L06 row 19b: a Koda call can still be replayed on a %s run',
+    async (status) => {
+      addRun(RUN1, [STP1], { status });
+      calls.setInfo(STP1, { status: 'unknown' });
+      const approvalId = raise('outcome_unknown', RUN1, STP1);
+      expect(approvals.get(approvalId).options).toEqual(['happened', 'run_again', 'skip']);
+      await approvals.answer({ approvalId, answer: 'run_again' }, 'local-desktop');
+      expect(calls.log).toEqual([{ stepId: STP1, kind: 'resolve', resolution: 'run_again' }]);
+    },
+  );
+
+  it('L06 §6.2: even an explicit replay request cannot widen a runtime-executed call', async () => {
+    addRun(RUN1, [STP1], { runtime: 'external' });
+    calls.setInfo(STP1, { status: 'unknown', executor: 'runtime' });
+    const approvalId = raise('outcome_unknown', RUN1, STP1, {
+      runAgain: true,
+      options: ['happened', 'run_again', 'skip'],
+    });
+    expect(approvals.get(approvalId).options).toEqual(['happened', 'skip']);
+    await expect(
+      code(approvals.answer({ approvalId, answer: 'run_again' }, 'local-desktop')),
+    ).resolves.toBe('approval.invalid_answer');
+    expect(calls.log).toEqual([]);
+  });
+
   it('L09 AC 32: an outcome_unknown approval is answerable at the desktop while killed; run_again fails', async () => {
     addRun(RUN1, [STP1]);
     calls.setInfo(STP1, { status: 'unknown' });
@@ -538,5 +656,55 @@ describe('list', () => {
     );
     expect(approvals.accessRow(a)).toEqual({ answerableBy: 'any' });
     expect(approvals.accessRow(tid('apr', 999))).toBeUndefined();
+  });
+});
+
+describe('L09 AC 45: post-command instruction review', () => {
+  function review() {
+    return raise('instructions.write', RUN1, null, {
+      postCommand: true,
+      reasonCodes: ['persistent_instructions'],
+    });
+  }
+
+  it('does not re-run a finished command or resume its run', async () => {
+    addRun(RUN1, [STP1], { status: 'completed' });
+    const id = review();
+    expect(approvals.get(id)).toMatchObject({
+      blocking: false,
+      stepId: null,
+      options: ['allow-once', 'deny'],
+    });
+    await approvals.answer({ approvalId: id, answer: 'allow-once' }, 'local-desktop');
+    expect(calls.log).toEqual([]);
+    expect(runs.log).toEqual([]);
+    const normal = raise('instructions.write', RUN1, STP1);
+    expect(approvals.get(normal).blocking).toBe(true);
+  });
+
+  it('keeps a completed command review when restart cancels its interrupted run calls', async () => {
+    addRun(RUN1, [STP1]);
+    const normal = raise('instructions.write', RUN1, STP1);
+    const id = review();
+    const cancelled = t.db.write((tx) => approvals.cancel({ runId: RUN1 }, 'core_restart', tx));
+    expect(cancelled).toEqual([normal]);
+    expect(approvals.get(id).state).toBe('pending');
+    await approvals.answer({ approvalId: id, answer: 'allow-once' }, 'local-desktop');
+  });
+
+  it('neither consumes a blocking slot nor releases another call on expiry', async () => {
+    const steps = Array.from({ length: MAX_PENDING_PER_RUN }, (_, i) => tid('stp', i + 1));
+    addRun(RUN1, steps);
+    for (const step of steps) raise('tool', RUN1, step);
+    const id = review();
+    t.clock.advance(TEST_LIMITS.attendedMinutes * MIN);
+    expect(approvals.get(id).state).toBe('expired');
+    await expect(code(() => approvals.continueWithout(id))).resolves.toBe(
+      'approval.not_continuable',
+    );
+    await expect(code(() => approvals.retry(id, 'local-desktop'))).resolves.toBe(
+      'approval.not_continuable',
+    );
+    expect(runs.log.some((event) => event.approvalId === id)).toBe(false);
   });
 });

@@ -47,6 +47,7 @@ export interface AgentFormsDeps {
   emit: Emitter;
   /** Subscribes to form changes the store commits (submit, cancel, expiry, sweep). */
   onFormChanged(listener: (formId: string) => void): () => void;
+  changed(tx: WriteTx, formId: string): void;
 }
 
 export function createAgentForms(deps: AgentFormsDeps): AgentForms {
@@ -54,25 +55,24 @@ export function createAgentForms(deps: AgentFormsDeps): AgentForms {
   const byId = db.conn.prepare("select * from secure_forms where id = ? and origin = 'agent'");
   const get = (id: string) => byId.get(id) as Row | undefined;
 
-  function close(id: Id<'sfm'>, to: 'expired' | 'cancelled'): void {
-    db.write((tx) => {
-      const changed = tx.conn
-        .prepare(
-          `update secure_forms set state = ?, answered_at = ? where id = ? and state = 'pending'`,
-        )
-        .run(to, clock.now(), id).changes;
-      if (changed === 0) return;
-      if (to === 'cancelled') {
-        deps.emit.emit(
-          tx,
-          'secure_form.cancelled',
-          'system',
-          { formId: id, origin: 'agent', purposeKey: AGENT_FORM_PURPOSE },
-          { kind: 'secure_form', id },
-        );
-      }
-      deps.feed.append(tx, [vaultTopic()]);
-    });
+  function close(tx: WriteTx, id: Id<'sfm'>, to: 'expired' | 'cancelled'): void {
+    const changed = tx.conn
+      .prepare(
+        `update secure_forms set state = ?, answered_at = ? where id = ? and origin = 'agent' and state = 'pending'`,
+      )
+      .run(to, clock.now(), id).changes;
+    if (changed === 0) return;
+    if (to === 'cancelled') {
+      deps.emit.emit(
+        tx,
+        'secure_form.cancelled',
+        'system',
+        { formId: id, origin: 'agent', purposeKey: AGENT_FORM_PURPOSE },
+        { kind: 'secure_form', id },
+      );
+    }
+    deps.feed.append(tx, [vaultTopic()]);
+    deps.changed(tx, id);
   }
 
   /** The outcome of a form that is no longer pending (read-only). */
@@ -129,6 +129,17 @@ export function createAgentForms(deps: AgentFormsDeps): AgentForms {
       return { id, field };
     },
 
+    cancelForRun(runId, tx) {
+      const pending = tx.conn
+        .prepare(
+          "select id from secure_forms where origin = 'agent' and run_id = ? and state = 'pending'",
+        )
+        .pluck()
+        .all(runId) as Id<'sfm'>[];
+      for (const id of pending) close(tx, id, 'cancelled');
+      return pending.length;
+    },
+
     wait(id: Id<'sfm'>, signal: AbortSignal): Promise<AgentFormOutcome> {
       return new Promise((resolve, reject) => {
         let done = false;
@@ -155,7 +166,7 @@ export function createAgentForms(deps: AgentFormsDeps): AgentForms {
           }
         };
         const onAbort = () => {
-          close(id, 'cancelled');
+          db.write((tx) => close(tx, id, 'cancelled'));
           check();
         };
         const row = get(id);
@@ -167,7 +178,7 @@ export function createAgentForms(deps: AgentFormsDeps): AgentForms {
           if (formId === id) check();
         });
         cancelTimer = clock.setTimer(Math.max(0, row.expires_at - clock.now()), () => {
-          close(id, 'expired');
+          db.write((tx) => close(tx, id, 'expired'));
           check();
         });
         if (signal.aborted) onAbort();

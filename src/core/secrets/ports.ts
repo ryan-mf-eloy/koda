@@ -122,6 +122,11 @@ export interface VaultInfo {
     table: string,
     row: Readonly<Record<string, CoveredValue>>,
   ): Record<string, CoveredValue> | null;
+  /**
+   * Rows of `table` this process verified or signed that are gone now (adv-m3 round 2 tools N9),
+   * at their last verified values; finding any caps at `ask` and re-runs the load.
+   */
+  missingCovered(table: string): Record<string, CoveredValue>[];
   /** For a change set with no signed row (deletes only, `guardrail_state` only). */
   applyCovered(tx: WriteTx, ticket: unknown): void;
   /** §5.14 item 1: a narrowing of a covered column in the overlay, in the caller's transaction. */
@@ -301,4 +306,6 @@ export interface AgentForms {
   open(tx: WriteTx, request: AgentFormRequest): { id: Id<'sfm'>; field: SecureFormField };
   /** Resolves once the person submits, the form expires, or `signal` stops the run. */
   wait(id: Id<'sfm'>, signal: AbortSignal): Promise<AgentFormOutcome>;
+  /** L06 rows 16, 17 and 35, in the same transaction as other pending requests. */
+  cancelForRun(runId: string, tx: WriteTx): number;
 }

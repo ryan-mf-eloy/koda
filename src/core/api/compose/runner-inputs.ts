@@ -1,62 +1,93 @@
+import type { WriteTx } from '../../db';
+import type { AgentForms } from '../../secrets';
 import type { EngineRuns } from '../../engine';
 import { isKodaError } from '../../kernel';
 import type { AgentInputsService } from '../../tools';
 import type { Late } from './late';
 import type { Kernel } from './types';
 
+type InputKernel = Pick<Kernel, 'db' | 'logger'>;
+interface InputDeps {
+  runs: Late<EngineRuns>;
+  limits: { enterRunning(runId: string): void; leaveRunning(runId: string): void };
+}
+
+const FROM = {
+  answered: new Set(['waiting_input', 'paused', 'interrupted']),
+  input_expired: new Set(['waiting_input']),
+} as const;
+
 /**
- * U's agent inputs as `ask_user` and `request_decision` use them, moving the run through L06's
- * `waiting_input` (adv-m3 engine #4): opening a request is row 8 in the request's own transaction
- * (the run leaves `running` and its slot, §5.4); the answer is row 9 or 10 (row 23 while paused,
- * 23a while interrupted) and the expiry row 12b, applied when the call's wait ends. A request
- * closed by a steer or a stop moves nothing here: those commands move the run themselves. The run's
- * wall clock (L09 §5.12) stops while it waits on the person.
+ * Row 8 belongs in the request's transaction: both kinds of input release the slot and stop
+ * the clock together. Answers and expiry settle after commit (rows 9, 10, 12b, 23 and 23a).
+ * Steer and Stop own their transitions; a steer may already have returned the run to running.
  */
-export function inputRunsOf(
-  k: Pick<Kernel, 'db' | 'logger'>,
-  service: AgentInputsService,
-  deps: {
-    runs: Late<EngineRuns>;
-    limits: { enterRunning(runId: string): void; leaveRunning(runId: string): void };
-  },
-): AgentInputsService {
-  const runOf = k.db.conn.prepare('select run_id from agent_inputs where id = ?').pluck();
+function inputLifecycle(k: InputKernel, deps: InputDeps, table: 'agent_inputs' | 'secure_forms') {
+  const runOf = k.db.conn.prepare(`select run_id from ${table} where id = ?`).pluck();
   const status = k.db.conn.prepare('select status from runs where id = ?').pluck();
-  /** States an answer (or an expiry) of the run's input can move it from. */
-  const FROM = {
-    answered: new Set(['waiting_input', 'paused', 'interrupted']),
-    input_expired: new Set(['waiting_input']),
-  } as const;
+  return {
+    requested(tx: WriteTx, runId: string) {
+      deps.runs.get().transitions.apply(runId, 'input_requested', 'system', {}, tx);
+      tx.afterCommit(() => deps.limits.leaveRunning(runId));
+    },
+    settled(id: string, event: keyof typeof FROM | null) {
+      if (!k.db.conn.open) return;
+      const runId = runOf.get(id) as string | null | undefined;
+      if (!runId) return;
+      const now = status.get(runId) as string | undefined;
+      if (event && now && FROM[event].has(now)) {
+        try {
+          deps.runs.get().transitions.apply(runId, event, 'system');
+        } catch (error) {
+          if (!isKodaError(error)) throw error;
+          k.logger.warn('input outcome did not move the run', { runId, code: error.code });
+        }
+      }
+      if (status.get(runId) === 'running') deps.limits.enterRunning(runId);
+    },
+  };
+}
+
+export function inputRunsOf(
+  k: InputKernel,
+  service: AgentInputsService,
+  deps: InputDeps,
+): AgentInputsService {
+  const run = inputLifecycle(k, deps, 'agent_inputs');
   return {
     ...service,
     open(tx, request) {
       const opened = service.open(tx, request);
-      deps.runs.get().transitions.apply(request.runId, 'input_requested', 'system', {}, tx);
-      tx.afterCommit(() => deps.limits.leaveRunning(request.runId));
+      run.requested(tx, request.runId);
       return opened;
     },
     async wait(id, signal) {
       const outcome = await service.wait(id, signal);
-      const runId = runOf.get(id) as string | undefined;
-      const event = outcome.answered
-        ? 'answered'
-        : outcome.reason === 'expired'
-          ? 'input_expired'
-          : null;
-      if (runId === undefined || event === null || !k.db.conn.open) return outcome;
-      try {
-        k.db.write((tx) => {
-          const now = status.get(runId) as string | undefined;
-          if (now !== undefined && FROM[event].has(now)) {
-            deps.runs.get().transitions.apply(runId, event, 'system', {}, tx);
-          }
-        });
-      } catch (error) {
-        // The call still returns its outcome; the run stays where it is (logged, not thrown).
-        if (!isKodaError(error)) throw error;
-        k.logger.warn('input outcome did not move the run', { runId, code: error.code });
-      }
-      if (status.get(runId) === 'running') deps.limits.enterRunning(runId);
+      run.settled(
+        id,
+        outcome.answered ? 'answered' : outcome.reason === 'expired' ? 'input_expired' : null,
+      );
+      return outcome;
+    },
+  };
+}
+
+export function agentFormRunsOf(k: InputKernel, forms: AgentForms, deps: InputDeps): AgentForms {
+  const run = inputLifecycle(k, deps, 'secure_forms');
+  return {
+    ...forms,
+    open(tx, request) {
+      const opened = forms.open(tx, request);
+      run.requested(tx, request.runId);
+      return opened;
+    },
+    async wait(id, signal) {
+      const outcome = await forms.wait(id, signal);
+      // A dismissal via secrets.cancelRequested is a response. An abort belongs to the driver.
+      run.settled(
+        id,
+        signal.aborted ? null : outcome.state === 'expired' ? 'input_expired' : 'answered',
+      );
       return outcome;
     },
   };
