@@ -316,6 +316,20 @@ the database.
 
 ### 5.6 Electron end-to-end
 
+**M3 desktop isolation and I2.** Each scenario owns a temporary tree for the Core, Electron
+profile, home, workspace and temporary files. Preserve the platform's directory layout inside
+that tree. In particular, `XDG_CONFIG_HOME` points to `HOME/.config` and `APPDATA` points to
+`HOME/AppData/Roaming`. Pointing either at `HOME` would make the L09 application-profile
+denylist include the agent workspace at `HOME/Koda`, blocking writes before an approval
+could be requested. A second launch shares the scenario's profile and display authorization.
+
+The launch environment contains only test settings, the synthetic parent marker and the
+operating-system variables needed to start the desktop. After shutdown and before removal,
+the fixture applies §7.2 to the whole tree, test-port RPC replies and every recorded fake
+provider request. Provider setup also checks the isolated renderer's DOM, controls, history
+and web storage after the credential form closes. The positive controls plant a provider
+key in a synthetic request body and a passphrase in a UTF-16LE file under the temporary home.
+
 **As it exists (M0).** One smoke test, `e2e/electron/core.electron.ts`, run by `pnpm e2e:electron`
 (`electron-vite build`, then Playwright with `playwright.electron.config.ts`: `_electron`, one
 worker, 60 s timeout, one retry on CI). It launches the built app (`out/`) with

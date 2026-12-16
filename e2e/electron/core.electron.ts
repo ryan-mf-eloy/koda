@@ -1,10 +1,9 @@
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, type ElectronApplication, type Page } from '@playwright/test';
+import { test } from './desktop';
 import { observeLinks } from './deep-links';
-import { launch, mainWindow, supervisor as supervisorOf, type SupervisorView } from './launch';
+import { mainWindow, supervisor as supervisorOf, type SupervisorView } from './launch';
 
 /**
  * M0 walking skeleton, end to end: the app boots, the renderer gets a port to the Core and shows
@@ -13,7 +12,6 @@ import { launch, mainWindow, supervisor as supervisorOf, type SupervisorView } f
  */
 let app: ElectronApplication;
 let page: Page;
-let dataDir: string;
 
 const supervisor = (): Promise<SupervisorView> => supervisorOf(app);
 
@@ -28,16 +26,9 @@ async function openAbout(): Promise<void> {
   });
 }
 
-test.beforeAll(async () => {
-  dataDir = mkdtempSync(join(tmpdir(), 'koda-e2e-'));
-  app = await launch(dataDir);
-  // The renderer's window, once it has navigated (not merely the first window to open).
+test.beforeEach(async ({ desktop }) => {
+  app = await desktop.launch();
   page = await mainWindow(app);
-});
-
-test.afterAll(async () => {
-  await app?.close();
-  rmSync(dataDir, { recursive: true, force: true });
 });
 
 test('the renderer reaches the Core, survives a reload and a Core restart', async () => {

@@ -1,14 +1,11 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, type ElectronApplication, type Page } from '@playwright/test';
+import { expectProviderAuth, test } from './desktop';
 import {
   defaultRoutes,
-  startFakeProviderServer,
   type FakeProviderServer,
   type FakeRoute,
 } from '../../test/fake-provider-http';
-import { launch, mainWindow, rpc } from './launch';
+import { mainWindow, rpc } from './launch';
 
 /**
  * M2 exit gate "BYOK works on its own" through onboarding (ADR 0003 rule 4; L26 §5.9; L04 §5.4,
@@ -18,8 +15,6 @@ import { launch, mainWindow, rpc } from './launch';
  * created on that model with `modelStatus: 'ok'`. No CLI or subscription path is touched. Main's
  * test-build RPC port only sets up the vault (no keychain on the CI display) and reads state back.
  */
-
-const KEY = 'sk-proj-E2EONBOARDCANARY-0123456789ABCDEF';
 
 /** Two current OpenAI models of the bundled catalogue, so the first sync enables them (§5.4). */
 const KNOWN_OPENAI: FakeRoute = (r) =>
@@ -47,36 +42,21 @@ interface Agent {
 let app: ElectronApplication;
 let page: Page;
 let server: FakeProviderServer;
-let dataDir: string;
-
-function filesUnder(dir: string): string[] {
-  return readdirSync(dir).flatMap((name) => {
-    const path = join(dir, name);
-    const stat = statSync(path);
-    if (stat.isDirectory()) return filesUnder(path);
-    return stat.isFile() ? [path] : [];
-  });
-}
-
-test.beforeAll(async () => {
-  server = await startFakeProviderServer([KNOWN_OPENAI, ...defaultRoutes]);
-  dataDir = mkdtempSync(join(tmpdir(), 'koda-e2e-onboard-'));
-  app = await launch(dataDir, { KODA_TEST_PROVIDER_BASE: server.url });
+test.beforeEach(async ({ desktop }) => {
+  server = await desktop.provider([KNOWN_OPENAI, ...defaultRoutes]);
+  app = await desktop.launch({ provider: server });
   page = await mainWindow(app);
 });
 
-test.afterAll(async () => {
-  await app?.close();
-  await server?.close();
-  rmSync(dataDir, { recursive: true, force: true });
-});
-
-test('L26 AC 10 and BYOK through onboarding: refusals, then key, sync, chat default, starter team on that model', async () => {
+test('L26 AC 10 and BYOK through onboarding: refusals, then key, sync, chat default, starter team on that model', async ({
+  desktop,
+}) => {
   test.setTimeout(120_000);
+  const key = desktop.providerKey('sk-proj-');
   // Harness only: with no keychain on the test display, the passphrase card would come first.
   const vault = await rpc<{ state: string }>(app, 'vault.status');
   if (vault.state !== 'unlocked') {
-    await rpc(app, 'vault.setup', { method: 'passphrase', passphrase: 'correct horse battery' });
+    await rpc(app, 'vault.setup', { method: 'passphrase', passphrase: desktop.passphrase });
   }
   await expect.poll(() => page.url(), { timeout: 15_000 }).toMatch(/#\/welcome/);
   await page.getByRole('button', { name: 'Get started' }).click();
@@ -90,14 +70,16 @@ test('L26 AC 10 and BYOK through onboarding: refusals, then key, sync, chat defa
     json: { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } },
   });
   await page.getByRole('button', { name: 'Anthropic' }).click();
-  await page.getByLabel('Anthropic API key').fill('sk-ant-refused-0123456789');
+  const refusedKey = desktop.providerKey('sk-ant-');
+  await page.getByLabel('Anthropic API key').fill(refusedKey);
   await page.getByRole('button', { name: 'Test', exact: true }).click();
   await expect(page.getByText("That key doesn't look right. Check it and try again.")).toBeVisible({
     timeout: 20_000,
   });
   server.script('GET', '/v1beta/models', { hang: true });
   await page.getByRole('button', { name: 'Google' }).click();
-  await page.getByLabel('Google API key').fill('AIza-unanswered-0123456789');
+  const timedOutKey = desktop.providerKey('AIza');
+  await page.getByLabel('Google API key').fill(timedOutKey);
   await page.getByRole('button', { name: 'Test', exact: true }).click();
   await expect(
     page.getByText("Couldn't reach Google. Check your connection and try again."),
@@ -110,7 +92,7 @@ test('L26 AC 10 and BYOK through onboarding: refusals, then key, sync, chat defa
 
   // Step 2: OpenAI, the key, Test (Secure Form → draft test → addCredential on the seeded row).
   await page.getByRole('button', { name: 'OpenAI' }).click();
-  await page.getByLabel('OpenAI API key').fill(KEY);
+  await page.getByLabel('OpenAI API key').fill(key);
   await page.getByRole('button', { name: 'Test', exact: true }).click();
   await expect(page.getByText('Connected · 2 models')).toBeVisible({ timeout: 20_000 });
 
@@ -145,12 +127,10 @@ test('L26 AC 10 and BYOK through onboarding: refusals, then key, sync, chat defa
   // No CLI or subscription credential exists, and the key never sits in clear in the data dir.
   const rows = await rpc<{ credentials: { kind: string }[] }[]>(app, 'providers.list');
   expect(rows.flatMap((p) => p.credentials.map((c) => c.kind))).toEqual(['api-key']);
-  for (const request of server.requests) {
-    const { authorization, ...rest } = request.headers;
-    expect(JSON.stringify([request.path, request.body, rest])).not.toContain(KEY);
-    if (authorization !== undefined) expect(authorization).toBe(`Bearer ${KEY}`);
-  }
-  for (const file of filesUnder(dataDir)) {
-    expect(readFileSync(file).includes(Buffer.from(KEY)), file).toBe(false);
-  }
+  expectProviderAuth(server, {
+    authorization: [key],
+    'x-api-key': [refusedKey],
+    'x-goog-api-key': [timedOutKey],
+  });
+  await desktop.captureRenderer(page);
 });

@@ -1,11 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import {
-  _electron as electron,
-  expect,
-  type ElectronApplication,
-  type Page,
-} from '@playwright/test';
+import { type Electron, expect, type ElectronApplication, type Page } from '@playwright/test';
 
 /** Helpers of the Electron smoke tests: launch on a temp data dir, find the main window, RPC. */
 
@@ -18,35 +13,24 @@ export interface SupervisorView {
 const APP_URL = /^app:\/\/koda\//;
 
 /** The desktop takes Electron's profile lock before it resolves KODA_DATA_DIR. */
-export function desktopArgs(profile?: string): string[] {
+function desktopArgs(profile: string): string[] {
   return [
     ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
-    ...(profile ? [`--user-data-dir=${profile}`] : []),
+    `--user-data-dir=${profile}`,
     '.',
   ];
-}
-
-export function desktopHome(dataDir: string) {
-  return { HOME: dataDir, USERPROFILE: dataDir, XDG_CONFIG_HOME: dataDir, APPDATA: dataDir };
 }
 
 /** A real second executable sharing the first desktop's profile lock. */
 export async function launchAgain(
   app: ElectronApplication,
-  dataDir: string,
+  env: Record<string, string>,
   profile: string,
   args: string[] = [],
 ) {
   const start = performance.now();
   const second = spawn(app.process().spawnfile, [...desktopArgs(profile), ...args], {
-    env: {
-      ...desktopHome(dataDir),
-      KODA_DATA_DIR: dataDir,
-      DISPLAY: process.env['DISPLAY'],
-      XAUTHORITY: process.env['XAUTHORITY'],
-      PATH: process.env['PATH'],
-      SystemRoot: process.env['SystemRoot'],
-    },
+    env,
     stdio: 'ignore',
     timeout: 1_000,
     killSignal: 'SIGKILL',
@@ -57,21 +41,19 @@ export async function launchAgain(
   expect(elapsed).toBeLessThanOrEqual(1_000);
 }
 
-/** Launches the built app (`out/`) on `dataDir`, with `env` added to the parent's environment. */
-export function launch(
-  dataDir: string,
-  env: Record<string, string> = {},
-  profile?: string,
+const repliesByApp = new WeakMap<ElectronApplication, unknown[]>();
+
+/** No parent environment merge. Only the isolated scenario may construct this environment. */
+export async function launch(
+  electron: Electron,
+  env: Record<string, string>,
+  profile: string,
+  replies: unknown[],
   args: string[] = [],
 ): Promise<ElectronApplication> {
-  const full: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined && key !== 'NODE_OPTIONS') full[key] = value;
-  }
-  return electron.launch({
-    args: [...desktopArgs(profile), ...args],
-    env: { ...full, ...env, KODA_DATA_DIR: dataDir },
-  });
+  const app = await electron.launch({ args: [...desktopArgs(profile), ...args], env });
+  repliesByApp.set(app, replies);
+  return app;
 }
 
 /**
@@ -118,6 +100,7 @@ export async function rpc<T = unknown>(
     },
     [path, input] as const,
   );
+  repliesByApp.get(app)?.push(outcome);
   if (!outcome.ok) throw new Error(`${path} failed: ${outcome.code}`);
   return outcome.value as T;
 }
