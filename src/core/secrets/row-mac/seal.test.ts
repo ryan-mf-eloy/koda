@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { SETTINGS_REGISTRY } from '@koda/contracts/settings';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { testKeyWrapper } from '../../api/testing';
 import { fakeAnchor, settleOnClock } from '../../kernel/testing';
@@ -148,6 +149,38 @@ describe('sealing step (L03 §5.14)', () => {
       resets: [],
       anchorUnconfirmed: null,
     });
+  });
+
+  it('L26 AC 24: import keeps the narrower value for every guardrails registry key', async () => {
+    s = await boot(t);
+    await setUp(s);
+    const cases = [
+      ['guardrails.limits.unattendedWallMinutes', 120, 30],
+      ['guardrails.limits.identicalCalls', 9, 3],
+      ['guardrails.limits.repeatedCallResults', 1, 1],
+      ['guardrails.limits.consecutiveFailures', 20, 10],
+      ['guardrails.approvalExpiry.attendedMinutes', 600, 600],
+      ['guardrails.approvalExpiry.unattendedMinutes', 90, 30],
+      ['guardrails.approvalExpiry.remoteCallMinutes', 20, 10],
+      ['guardrails.denylistExtra', ['~/private'], ['~/private']],
+      ['guardrails.sandboxReadExtra', ['/fixture'], []],
+      ['guardrails.tasks.maxChainDepth', 1, 1],
+      ['guardrails.tasks.maxSystemStartsPerRootRun', 15, 5],
+      ['guardrails.auditRetentionDays', 10, 90],
+    ] as const;
+    const keys = Object.keys(SETTINGS_REGISTRY).filter((key) => key.startsWith('guardrails.'));
+    expect(cases.map(([key]) => key).sort()).toEqual(keys.sort());
+    const insert = t.db.conn.prepare(
+      "insert into settings (key, value, updated_at, updated_by) values (?, ?, 0, 'local-desktop')",
+    );
+    for (const [key, value] of cases) {
+      expect(SETTINGS_REGISTRY[key].schema.safeParse(value).success, key).toBe(true);
+      insert.run(key, JSON.stringify(value));
+    }
+    importInto(s);
+    const read = t.db.conn.prepare('select value from settings where key=?').pluck();
+    for (const [key, , expected] of cases)
+      expect(read.get(key), key).toBe(JSON.stringify(expected));
   });
 
   it('L09 AC 71 / L03 AC 44: a fresh win32 database has no unsandboxed_targets row, defaults local to allowed, and its first unlock reports nothing', async () => {
