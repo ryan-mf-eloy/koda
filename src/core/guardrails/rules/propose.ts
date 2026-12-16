@@ -33,17 +33,16 @@ function commandRule(a: Analysis, agentId: Id<'agt'> | null): RuleFields | null 
   if (!command.program.literal || command.args.some((w) => !w.literal)) return null;
   const program = command.program.text;
   const argv = command.args.map((w) => w.text);
-  const firstPositional = argv.findIndex((arg) => !arg.startsWith('-'));
-  // Wrappers, and a command with no positional argument (`python3 --version`), get exactly the
+  // A leading option may consume the apparent positional argument. Keep exactly the
   // approved argv: `{ program, args: [], rest: 'any' }` would allow the whole program (adv-m3 #14).
-  if (isWrapperProgram(command.base) || firstPositional < 0) {
+  if (isWrapperProgram(command.base) || !argv[0] || argv[0].startsWith('-')) {
     return {
       agentId,
       effect: 'allow',
       matcher: { kind: 'command', program, args: argv, rest: 'none' },
     };
   }
-  const args = argv.slice(0, firstPositional + 1);
+  const args = argv.slice(0, 1);
   return { agentId, effect: 'allow', matcher: { kind: 'command', program, args, rest: 'any' } };
 }
 

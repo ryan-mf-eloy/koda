@@ -1,6 +1,6 @@
 import { normaliseWinProgram } from './pwsh-aliases';
 import type { CommandLine, Redirect, ShellTarget, SimpleCommand, Word } from './types';
-import { commandVerdict } from './grammar';
+import { commandVerdict, exactRunner } from './grammar';
 import { isCommandString, unwrap } from './wrappers';
 
 /**
@@ -106,7 +106,11 @@ export function buildCommand(
   const verdict =
     target === 'posix'
       ? commandVerdict(command)
-      : isCommandString(name, args, target)
+      : isCommandString(name, args, target) ||
+          exactRunner(
+            name,
+            args.map((arg) => arg.text),
+          )
         ? 'exact'
         : 'ok';
   if (verdict === 'opaque') state.opaque = true;

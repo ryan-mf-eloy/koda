@@ -66,6 +66,65 @@ describe('command rules (L09 §5.7.2)', () => {
     }
   });
 
+  it('N11: package runner options also ask on Windows', () => {
+    for (const line of [
+      'npm.cmd --prefix app test',
+      'cargo.exe run --bin util',
+      'go.exe run main.go',
+    ]) {
+      const out = evaluate(shell(line, 'win32'), win32Ctx([], 'full-access'), opts);
+      expect(out.decision, line).toBe('ask');
+      expect(out.proposedRule?.matcher, line).toMatchObject({ kind: 'command', rest: 'none' });
+    }
+  });
+
+  it('N6: names inherited by JavaScript objects are ordinary program names', () => {
+    for (const line of ['constructor build', '__proto__ -x', 'toString hello']) {
+      expect(evaluate(shell(line), policyContext(), opts).decision).toBe('ask');
+    }
+  });
+
+  it.each([
+    'npm --prefix ./app test',
+    'npm exec prettier',
+    'npm run lint',
+    'go run ./server',
+    'cargo run --bin demo',
+    'pip install ./project',
+    'yarn run lint',
+    'python3 -c "print(1)"',
+  ])('N11: an executable target or a leading option stays exact in %s', (line) => {
+    const out = evaluate(shell(line), policyContext({ mode: 'full-access' }), opts);
+    expect(out.decision).toBe('ask');
+    const matcher = out.proposedRule?.matcher;
+    expect(matcher).toMatchObject({ kind: 'command', rest: 'none' });
+    if (!matcher) throw new Error('missing approval rule');
+    const ctx = policyContext({ rules: [rule('rul_1', 'allow', matcher)] });
+    expect(evaluate(shell(line), ctx, opts).reasons).toEqual(['rule_allow']);
+    expect(evaluate(shell(line + ' other'), ctx, opts).reasons).not.toContain('rule_allow');
+  });
+
+  it('N11: an explicitly pinned script can take literal arguments without admitting another script', () => {
+    const ctx = policyContext({
+      rules: [rule('rul_2', 'allow', command('python3', ['manage.py'], 'any'))],
+    });
+    expect(evaluate(shell('python3 manage.py test'), ctx, opts).reasons).toEqual(['rule_allow']);
+    for (const line of [
+      'python3 -c "print(1)"',
+      'python3 other.py',
+      'python3 manage.py $x',
+      'python3 manage.py test; echo other',
+    ]) {
+      expect(evaluate(shell(line), ctx, opts).reasons, line).not.toContain('rule_allow');
+    }
+    const ruleWithFlag = evaluate(
+      shell('custom-tool -n hello'),
+      policyContext(),
+      opts,
+    ).proposedRule;
+    expect(ruleWithFlag?.matcher).toEqual(command('custom-tool', ['-n', 'hello'], 'none'));
+  });
+
   it('L09 AC 72: wrappers are unwrapped for ask rules and the dangerous table, and never widen an allow rule', () => {
     const gitPush = rule('rul_push', 'ask', command('git', ['push'], 'any'));
     const asked = evaluate(

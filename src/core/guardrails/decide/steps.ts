@@ -198,6 +198,15 @@ export function evaluate(
   if (marked) return result('allow', ['preauthorised_send'], a); // 10a → 27
   const allowRule = matchingAllowRule(call, a, ctx);
   if (allowRule) return result('allow', ['rule_allow'], a, { ruleId: allowRule.id }); // 25
+  if (a.line?.opaque) {
+    const reasons: ReasonCode[] = [`mode_${ctx.mode}`];
+    return result(
+      'ask',
+      reasons,
+      a,
+      offer(call, a, ctx, reasons, options.agentId, options.dynamicClasses),
+    );
+  }
   if (FIRST_USE.some((cls) => has(a.classes, cls) && !ctx.firstUseRecorded(call.toolName, cls))) {
     return result(
       'ask',

@@ -1,5 +1,6 @@
 import { RuleMatcherSchema, type RuleMatcher } from '@koda/contracts/entities/guardrails';
 import { KodaError } from '../../kernel';
+import { exactRunner } from '../argv/grammar';
 import { programBase } from '../argv/command';
 import { normaliseWinParameter, normaliseWinProgram } from '../argv/pwsh-aliases';
 import type { ShellTarget, SimpleCommand } from '../argv/types';
@@ -56,6 +57,17 @@ export function pathTooBroad(glob: string, env: MatchEnv): boolean {
   return isAncestorOrSelf(base, toSlashes(env.home), env.caseInsensitive);
 }
 
+/** A literal script is the first operand. Later words are script data, never interpreter options. */
+function tooBroadTail(base: string, args: readonly string[]): boolean {
+  if (exactRunner(base, args)) return true;
+  const script = args[0];
+  if (script && !script.startsWith('-') && !/[?*$]/.test(script)) {
+    if (/^(?:python|pypy)[0-9.]*$/.test(base) && /\.pyw?$/.test(script)) return false;
+    if (/^node(?:js)?$/.test(base) && /\.[cm]?js$/.test(script)) return false;
+  }
+  return isWrapperProgram(base);
+}
+
 /** Validates a rule's fields; throws `rule.invalid_matcher` or `rule.too_broad`. */
 export function validateRule(rule: RuleShape, env: MatchEnv, tools: ToolNameCheck): RuleMatcher {
   const parsed = RuleMatcherSchema.safeParse(rule.matcher);
@@ -75,7 +87,7 @@ export function validateRule(rule: RuleShape, env: MatchEnv, tools: ToolNameChec
     // The basename decides (`/usr/bin/env` is `env`; adv-m3 #7), on both spellings.
     const posix = programBase(m.program, 'posix');
     const win = programBase(m.program, 'win32');
-    if (m.rest === 'any' && (isWrapperProgram(posix) || isWrapperProgram(win)))
+    if (m.rest === 'any' && (tooBroadTail(posix, m.args) || tooBroadTail(win, m.args)))
       throw tooBroad('wrapper with rest any');
   }
   if (m.kind === 'path' && pathTooBroad(m.glob, env)) throw tooBroad('path glob');

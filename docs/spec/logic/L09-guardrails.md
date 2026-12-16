@@ -697,8 +697,11 @@ covering `/`, `~`, or a drive root, and `command` rules with `rest: 'any'` for a
 `WRAPPERS` (§5.7.2).
 
 "Always allow" proposes the narrowest rule: `command` → program + first positional argument with
-`rest: 'any'` (`npm test …`; wrappers, and a command with no positional argument such as `python3
---version`, get the full argv with `rest: 'none'`); file write → `path` glob of the target's
+`rest: 'any'` (`npm test …`). A wrapper, a code runner or a leading option such as
+`--prefix` gets the complete argv with `rest: 'none'`. For a manually edited grant a literal
+Python or Node script in the first argument (`python3 manage.py`, `node src/check.js`) may pin
+the program and let literal script arguments vary. An interpreter by itself, an option or code
+string never grants that latitude; file write → `path` glob of the target's
 directory (`dir/**`), with `access: 'write'`; a delete → the same directory scope with
 `access: 'delete'`. A grant applies only to its exact access. A pre-existing request to ask
 on writes also asks on deletes, and an explicit delete request asks only on deletes. If different
@@ -740,7 +743,10 @@ exec|x|create|init`, `pnpm`/`yarn` `exec|dlx|create`, `bun x|exec|create`, `deno
 run`, `uv run|tool`, `poetry run`, `bundle exec`, `make --eval`, `git -c`/`--config-env`/
 `--exec-path`, `sudo -s`/`-i`, an interpreter with a code option (`-c -e -E -p -r -x -i --eval
 --print --require --import --loader --command`) or reading its program from stdin, and `awk`
-without `-f`. **Opaque means ask, never deny**: an opaque line matches no allow rule (one exception
+without `-f`. Both OS parsers treat package runners (including `npm`, `yarn`, `cargo`,
+`go`, `pip`) as exact commands when they select code. A test invocation such as `npm test`
+may still accept a tail of literal arguments, except for options that redirect the script or
+the package root. **Opaque means ask, never deny**: an opaque line matches no allow rule (one exception
 below), is never read-only, is never exempt from step 22, and counts as matching the §5.7.4 table
 in every mode, so it asks in `full-access` too; the user can still allow it once, so no command
 becomes impossible. A property test runs generated lines of the grammar through real bash and
@@ -802,7 +808,7 @@ matches no allow rule (`ask` rules, step 20 and §5.7.4 still match it): no name
 full-argv proposal of §5.7.1 can match): a line that is opaque **only** because it is a single
 top-level command that runs code it is handed, with every word literal (`cmd /c dir`, `sh -c 'make
 lint'`, `npx prettier --check .`, `python3 -c 'print(1)'`), with no assignment or redirection, is
-matched by an allow rule with `rest: 'none'` whose program and `args` equal its argv exactly; ask
+asked about even in full-access, unless matched by a rule with `rest: 'none'` whose program and `args` equal its argv exactly; ask
 rules and step 22 treat it as opaque as before, and step 21 judges it by its parsed `sh -c` string,
 its unwrapped inner commands, or else the words of its arguments (so the exact rule can be offered
 and match).

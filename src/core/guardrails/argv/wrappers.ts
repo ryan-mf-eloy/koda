@@ -245,7 +245,7 @@ export function unwrap(
   if (name === 'forfiles') {
     return { inner: [], opaque: args.some((a) => /^[/-]c$/i.test(a.text)) };
   }
-  const table = UNWRAPPING[name];
+  const table = Object.hasOwn(UNWRAPPING, name) ? UNWRAPPING[name] : undefined;
   if (!table) return undefined;
   if (name === 'busybox') return { inner: args.length > 0 ? [[...args]] : [], opaque: false };
   if (args.some((a) => !a.literal && isOption(a.text, target))) return { inner: [], opaque: true };

@@ -85,18 +85,38 @@ export const SHELL_FAMILY = new Set([
 /** Arguments that make a shell read commands from its stdin or interactively. */
 const SHELL_STDIN = /^(-|-[A-Za-z]*[si][A-Za-z]*|--login|--interactive)$/;
 
-/** Package runners: subcommands that run a program or code they are given. */
-const RUNNER_EXEC: Readonly<Record<string, ReadonlySet<string>>> = {
-  npm: new Set(['exec', 'x', 'create', 'init', 'innit']),
-  pnpm: new Set(['exec', 'dlx', 'create']),
-  yarn: new Set(['exec', 'dlx', 'create']),
-  bun: new Set(['x', 'exec', 'create']),
-  deno: new Set(['eval', 'repl']),
-  pipx: new Set(['run']),
-  uv: new Set(['run', 'tool']),
-  poetry: new Set(['run']),
-  bundle: new Set(['exec']),
-};
+/** A package manager can dispatch arbitrary code. A script name or an option value is not
+ * a stable command prefix. Keep only the documented, literal test invocation extensible. */
+const RUNNERS = new Set([
+  'npm',
+  'pnpm',
+  'yarn',
+  'bun',
+  'deno',
+  'pipx',
+  'uv',
+  'poetry',
+  'bundle',
+  'go',
+  'cargo',
+  'pip',
+  'pip3',
+]);
+const TEST_RUNNER = new Set(['npm', 'yarn', 'pnpm']);
+const CHANGES_TARGET =
+  /^(?:-C|-w|--(?:prefix|cwd|dir|workspace|global|script-shell|node-options|config|userconfig|package))(?:=|$)/i;
+
+export function exactRunner(base: string, args: readonly string[]): boolean {
+  if (!RUNNERS.has(base)) return false;
+  // Preserve the dedicated publish class, including an assignment before the program.
+  if ((base === 'npm' || base === 'cargo') && args[0] === 'publish') return false;
+  if (!TEST_RUNNER.has(base) || args[0] !== 'test') return true;
+  for (const value of args) {
+    if (value === '--') break;
+    if (CHANGES_TARGET.test(value)) return true;
+  }
+  return false;
+}
 
 /** Programs whose arguments are always a program to run. */
 const ALWAYS_EXEC = new Set(['npx', 'bunx', 'pnpx', 'dlx', 'uvx', 'xargs', 'watch']);
@@ -174,11 +194,13 @@ export function commandVerdict(command: SimpleCommand): Verdict {
     return 'opaque';
   if (base === 'git') return gitVerdict(args);
   if (base === 'make' && args.some((a) => /^(-E|--eval)/.test(a.text))) return 'exact';
-  const runner = RUNNER_EXEC[base];
-  if (runner) {
-    const sub = positional(args);
-    if (sub && runner.has(sub.text)) return 'exact';
-  }
+  if (
+    exactRunner(
+      base,
+      args.map((arg) => arg.text),
+    )
+  )
+    return 'exact';
   if (isInterpreter(base)) return interpreterVerdict(base, args);
   return 'ok';
 }
