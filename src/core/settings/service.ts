@@ -2,7 +2,7 @@ import type { LegacyImportResult, SettingEntry } from '@koda/contracts/entities/
 import type { Landing, OnboardingStatus, User } from '@koda/contracts/entities/profile';
 import { parseBridgeResult } from '@koda/contracts/host-bridge';
 import type { Principal } from '@koda/contracts/principal';
-import type { KodaOutputs } from '@koda/contracts/rpc';
+import type { KodaInputs, KodaOutputs } from '@koda/contracts/rpc';
 import type { SettingsAll, Shortcut } from '@koda/contracts/rpc/settings';
 import type { SettingKey, SettingValue } from '@koda/contracts/settings';
 import { KodaError, type Clock, type Logger } from '../kernel';
@@ -84,9 +84,7 @@ export interface SettingsService {
   clearAvatar(): Promise<CommandResult<User>>;
   completeOnboarding(input: { skipped: boolean }): Promise<CommandResult<{ landing: Landing }>>;
   about(principal: Principal): About;
-  revealPath(input: {
-    which: 'data' | 'logs' | 'crashes' | 'workspace';
-  }): Promise<CommandResult<{ ok: true }>>;
+  revealPath(input: KodaInputs['app']['revealPath']): Promise<CommandResult<{ ok: true }>>;
   chooseFolder(input: {
     purpose: 'workspace' | 'worktrees' | 'projects';
   }): Promise<CommandResult<{ path: string } | { cancelled: true }>>;

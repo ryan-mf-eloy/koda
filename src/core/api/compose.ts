@@ -236,6 +236,7 @@ function compose(
     runs: engineRunsLate,
   });
   const settings = buildSettings(k, agentsLate, engineLate, {
+    signing,
     covered: settingsCovered(signing, k.settings),
     activeRuns: activeRunsOf(k),
   });

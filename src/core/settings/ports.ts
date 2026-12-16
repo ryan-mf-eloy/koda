@@ -89,6 +89,7 @@ export interface AppFolders {
 
 /** L10: who the workspace lead is and where agents write. */
 export interface AgentDirectory {
+  outputFolder?(id: string): string;
   /** The workspace lead (setting `workspace.leadAgentId`, else the starter lead), or `null`. */
   workspaceLead(): Promise<string | null>;
   /** The first agent created, or `null` with no agents. */

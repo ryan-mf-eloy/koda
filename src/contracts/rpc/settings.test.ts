@@ -103,6 +103,11 @@ describe('settings contract (L26 §3)', () => {
     );
     expect(ok(RevealPathInputSchema, { which: 'logs' })).toBe(true);
     expect(ok(RevealPathInputSchema, { which: '/etc' })).toBe(false);
+    const agentId = 'agt_01JF0000000000000000000000';
+    expect(ok(RevealPathInputSchema, { which: 'agentOutput', agentId })).toBe(true);
+    expect(ok(RevealPathInputSchema, { which: 'agentOutput' })).toBe(false);
+    expect(ok(RevealPathInputSchema, { which: 'agentOutput', agentId, path: '/etc' })).toBe(false);
+    expect(ok(RevealPathInputSchema, { which: 'logs', agentId })).toBe(false);
   });
 
   it('types settings.all per scope from the registry', () => {

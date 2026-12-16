@@ -1,5 +1,6 @@
 import { oc } from '@orpc/contract';
 import * as z from 'zod';
+import { idSchema } from '../schemas/ids';
 import { LandingSchema, OnboardingStatusSchema, UserSchema } from '../entities/profile';
 import {
   LegacyImportResultSchema,
@@ -179,10 +180,14 @@ export const onboardingComplete = oc
 /** §3, §5.10. Devices get `AppAboutDeviceSchema` only. Errors: none. */
 export const appAbout = oc.input(NoInput).output(AppAboutSchema);
 
-/** §3. Main opens the OS file manager. Errors: none. */
-export const RevealPathInputSchema = commandInput({
-  which: z.enum(['data', 'logs', 'crashes', 'workspace']),
-});
+/**
+ * §3. Main opens the OS file manager. Agent outputs require local authority.
+ * Errors include `agent.not_found`, `storage.invalid_dir` and `core.no_host`.
+ */
+export const RevealPathInputSchema = z.discriminatedUnion('which', [
+  commandInput({ which: z.enum(['data', 'logs', 'crashes', 'workspace']) }),
+  commandInput({ which: z.literal('agentOutput'), agentId: idSchema('agt') }),
+]);
 export const appRevealPath = oc.input(RevealPathInputSchema).output(commandResult(OkSchema));
 
 /** §3. Main shows the OS folder dialog. Errors: none. */
