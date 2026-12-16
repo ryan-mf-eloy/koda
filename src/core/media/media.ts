@@ -1,4 +1,5 @@
 import { domainToASCII } from 'node:url';
+import { withinMediaPrefix } from '../provider-net';
 import type { WriteTx } from '../db';
 import { KodaError, isKodaError } from '../kernel';
 import { createImageCache } from './image-cache';
@@ -39,7 +40,9 @@ export function createMedia(deps: MediaDeps) {
     const row = rowOf.get(url.hostname.toLowerCase()) as
       { source: string; path_prefix: string | null } | undefined;
     if (!row) return null;
-    return row.path_prefix === null || url.pathname.startsWith(row.path_prefix) ? row : null;
+    return row.path_prefix === null || withinMediaPrefix(url.pathname, row.path_prefix)
+      ? row
+      : null;
   }
 
   async function fetchImage(input: {

@@ -52,12 +52,12 @@ to their owning milestone (R98)". Tables defined here:
 
 **`media_allowlist`**
 
-| Column      | Type    | Null | Default | Notes                                                                                   |
-| ----------- | ------- | ---- | ------- | --------------------------------------------------------------------------------------- |
-| host        | TEXT    | no   | —       | PK, lowercase ASCII (punycode), exact host match                                        |
-| source      | TEXT    | no   | —       | `default \| user`                                                                       |
-| path_prefix | TEXT    | yes  | —       | `default` rows only: the URL path must start with it; NULL = the whole host (user rows) |
-| added_at    | INTEGER | no   | —       |                                                                                         |
+| Column      | Type    | Null | Default | Notes                                                                                                                                                  |
+| ----------- | ------- | ---- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| host        | TEXT    | no   | —       | PK, lowercase ASCII (punycode), exact host match                                                                                                       |
+| source      | TEXT    | no   | —       | `default \| user`                                                                                                                                      |
+| path_prefix | TEXT    | yes  | —       | `default` rows only: the URL path must match at a segment boundary before any cache read and on every redirect. NULL covers the whole host (user rows) |
+| added_at    | INTEGER | no   | —       |                                                                                                                                                        |
 
 Defaults, each limited to a path prefix (storage-secrets #8): `avatars.githubusercontent.com`
 (`/u/`), `secure.gravatar.com` (`/avatar/`), `gitlab.com` (`/uploads/-/system/user/avatar/`). For a
