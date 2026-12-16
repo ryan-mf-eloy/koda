@@ -43,6 +43,16 @@ async function setup() {
   }
   return { t, agent, art, render, path, conversationId };
 }
+it('L14 AC 31: open and reveal resolve the same verified file through distinct desktop calls', async () => {
+  const { t, art } = await setup();
+  await t.client.artifacts.open({ id: art.id });
+  await t.client.artifacts.reveal({ id: art.id });
+  const methods = new Set(['os.openPath', 'os.showItemInFolder']);
+  expect(t.hostBridge.calls.filter((call) => methods.has(call.method))).toEqual([
+    { method: 'os.openPath', params: { path: art.path } },
+    { method: 'os.showItemInFolder', params: { path: art.path } },
+  ]);
+});
 it('L08 §5.11: current artifact yields verified file metadata and a marked image owned by its message', async () => {
   const { t, art, render, path } = await setup();
   const file = await render({ type: 'file', source: art.id });

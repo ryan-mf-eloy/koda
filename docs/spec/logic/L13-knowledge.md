@@ -256,6 +256,14 @@ the item, never through a model. Browsing uses the operations behind the connect
 `fetchFile(fileId)`, which stores the bytes (or the Google export) as a blob for §5.2. Exact vendor
 operation and field names are fixed by L16's M0 spike per connector (L16 §5.12, `m5-verify`).
 
+A cursor is valid for one account and one selection. A successful complete
+read without a cursor reconciles the whole selected set, even if the adapter
+also returns an empty list of removals. This applies to the first sync, a new
+selection and an account replacement. An incomplete listing cannot establish
+that an omitted document disappeared. For a continuation, an explicit list
+of removals describes a delta. An empty list preserves unchanged documents
+(R548). A failed read leaves the previously published index available.
+
 Connector access is read-only; a knowledge item never writes to the source.
 
 ### 5.2 Pipeline

@@ -801,6 +801,11 @@ all URLs a program could construct. The sandbox blocks runtime network access.
 
 ### 5.10 Open, reveal, rename, delete
 
+Exercise both commands through the desktop router on one tracked PNG. Check
+the verified path delivered to each distinct host method. Headless contract
+tests cover the refusals separately. The OS launching an external application
+remains a real-device check (R547).
+
 - `open` / `reveal`: the Core verifies the path is still inside the agent's output folder, an
   extra folder, or the folder the artifact was registered in when that folder's realpath is
   unchanged and not denylisted (an output folder the agent used before, §5.7), and that the file's

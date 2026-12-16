@@ -60,8 +60,10 @@ it('L13 AC 24: Drive changes export only eligible picked documents and preserve 
     }),
   };
   const first = await readConnector(drive, selection, undefined, signal, async () => {});
+  expect(first.removed).toBeUndefined();
   expect(fetchFile).toHaveBeenCalledWith('g', 'text/html', signal);
   const next = await readConnector(drive, selection, first.cursor, signal, async () => {});
+  expect(next.removed).toEqual([]);
   expect(next.docs).toHaveLength(0);
   expect(fetchFile).toHaveBeenCalledTimes(1);
 });

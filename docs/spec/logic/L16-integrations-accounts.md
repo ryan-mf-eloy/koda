@@ -746,6 +746,10 @@ rest. Every native connector has the same shape:
   `fetchFile(accountId, fileId) → { blobId, contentType, exportedAs? }` (export for Google Docs,
   Sheets and Slides; download otherwise; ≤ 25 MiB). Both call only the hosts of `native.apiHosts`,
   use the account's grant and fail with the account's error codes (§6).
+  When L13 has no cursor, enumerate the scoped files afresh before issuing
+  a continuation. Report incomplete listings explicitly. After a selection
+  change the old cursor and its deletion list cannot describe the new scope
+  ([L13 §5.1](L13-knowledge.md#51-sources-and-connectors), R548).
 
 - **Postgres specifics (edge4#15).** The read-only guarantee does not rest on the transaction alone:
   - **One statement per call.** Both tools send the SQL with the extended query protocol (Parse /
