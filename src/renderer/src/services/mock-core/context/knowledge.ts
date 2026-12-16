@@ -122,7 +122,7 @@ function refresh(
 ) {
   const row = state.knowledge.get(id);
   if (action === 'retry' && row.item.status !== 'failed') fail('knowledge.not_failed');
-  if (action === 'resume' && (!row.item.paused || row.item.paused.estimateId !== estimateId))
+  if (action === 'resume' && (!estimateId || row.item.paused?.estimateId !== estimateId))
     fail('knowledge.not_paused');
   if (action === 'sync' && row.item.status !== 'indexed') fail('knowledge.busy');
   if (row.item.needs) fail('integrations.not_connected');

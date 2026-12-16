@@ -35,8 +35,9 @@ describe('L13 §6: paid media recovery', { timeout: 60_000 }, () => {
     const { agent } = await t.chat();
     const { id } = await addScan(t, agent.id, 2);
     const first = [{ agent_id: agent.id, status: 'ok' }];
-    const resume = (idempotencyKey?: string) =>
-      t.client.knowledge.resume({ id, confirmEstimate: true, idempotencyKey });
+    let firstAction: string | undefined;
+    const resume = (estimateId?: string, idempotencyKey?: string) =>
+      t.client.knowledge.resume({ id, confirmEstimate: true, estimateId, idempotencyKey });
     const oldDecision = '01JM0CK00000000000000000C2';
     for (const expected of [2, 3]) {
       await expect
@@ -65,14 +66,18 @@ describe('L13 §6: paid media recovery', { timeout: 60_000 }, () => {
       expect(chunks(t, id)).toEqual([]);
       if (expected === 2) {
         interrupt = 3;
-        await resume(oldDecision);
+        firstAction = item.paused?.estimateId;
+        await resume(firstAction, oldDecision);
       } else {
-        await resume(oldDecision);
+        // A replay acknowledges the original command without accepting the new pause.
+        await resume(firstAction, oldDecision);
         await awaitStatus(t, id, 'confirm');
         expect(calls).toBe(expected);
-        await resume();
+        await resume(item.paused?.estimateId);
       }
-      await expect(resume()).rejects.toMatchObject({ code: 'knowledge.not_paused' });
+      await expect(resume(item.paused?.estimateId)).rejects.toMatchObject({
+        code: 'knowledge.not_paused',
+      });
     }
     await awaitStatus(t, id, 'indexed');
     expect(calls).toBe(4);
@@ -135,12 +140,24 @@ describe('L13 §6: paid media recovery', { timeout: 60_000 }, () => {
     ]);
     expect(requests()).toBe(1);
     expect(chunks(t, id)).toEqual([]);
+    // A detached or older profile has no local identifier for this interruption.
+    const previous = (await t.client.knowledge.get({ id })).paused?.estimateId;
+    t.db.prepare('delete from kernel_meta where key glob ?').run('knowledge-consent:' + id + ':*');
     await t.restart(true);
     t.clock.advance(120_000);
     await awaitStatus(t, id, 'confirm');
     expect(charges()).toEqual(committed);
     expect(requests()).toBe(1);
-    await t.client.knowledge.resume({ id, confirmEstimate: true });
+    const current = await t.client.knowledge.get({ id });
+    await expect(
+      t.other.knowledge.resume({ id, confirmEstimate: true, estimateId: previous }),
+    ).rejects.toMatchObject({ code: 'knowledge.not_paused' });
+    expect(current.paused?.estimateId).toMatch(/^[0-9a-f]{64}$/);
+    await t.client.knowledge.resume({
+      id,
+      confirmEstimate: true,
+      estimateId: current.paused?.estimateId,
+    });
     await awaitStatus(t, id, 'indexed');
     expect(requests()).toBe(2);
     expect(charges()).toEqual([
@@ -150,12 +167,12 @@ describe('L13 §6: paid media recovery', { timeout: 60_000 }, () => {
     expect(charges()[0]).not.toEqual(charges()[1]);
   });
 
-  it('a lost transcription response records unknown cost and waits across reboot', async () => {
+  it('two lost transcriptions reject the other window’s stale retry across a reboot', async () => {
     let calls = 0;
     const t = await desktopFixture(() =>
       startVisionProvider(listed, (req) => {
         if (req.path === '/v1/audio/transcriptions')
-          return ++calls === 1
+          return ++calls <= 2
             ? { reset: true }
             : { status: 200, json: { text: 'Silver cloud', language: 'english', duration: 1 } };
         return undefined;
@@ -177,14 +194,31 @@ describe('L13 §6: paid media recovery', { timeout: 60_000 }, () => {
       .toBe(1);
     expect(usage()).toEqual([{ status: 'error', cost_micro: null }]);
     await awaitStatus(t, id, 'confirm');
-    await t.restart();
+    const first = (await t.client.knowledge.get({ id })).paused?.estimateId;
+    const stale = (await t.other.knowledge.get({ id })).paused?.estimateId;
+    expect(stale).toBe(first);
+    await t.client.knowledge.resume({ id, confirmEstimate: true, estimateId: first });
+    await awaitStatus(t, id, 'confirm');
+    const second = (await t.client.knowledge.get({ id })).paused?.estimateId;
+    await t.restart('restore');
     t.clock.advance(5 * 60_000);
     await awaitStatus(t, id, 'confirm');
-    expect(calls).toBe(1);
-    await t.client.knowledge.resume({ id, confirmEstimate: true });
-    await awaitStatus(t, id, 'indexed');
     expect(calls).toBe(2);
+    for (const estimateId of [stale, undefined]) {
+      await expect(
+        t.other.knowledge.resume({ id, confirmEstimate: true, estimateId }),
+      ).rejects.toMatchObject({ code: 'knowledge.not_paused' });
+    }
+    expect(second).toMatch(/^[0-9a-f]{64}$/);
+    expect(second).not.toBe(first);
+    expect((await t.other.knowledge.get({ id })).paused?.estimateId).toBe(second);
+    t.clock.advance(5 * 60_000);
+    expect(calls).toBe(2);
+    await t.client.knowledge.resume({ id, confirmEstimate: true, estimateId: second });
+    await awaitStatus(t, id, 'indexed');
+    expect(calls).toBe(3);
     expect(usage()).toEqual([
+      { status: 'error', cost_micro: null },
       { status: 'error', cost_micro: null },
       { status: 'ok', cost_micro: null },
     ]);

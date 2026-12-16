@@ -29,7 +29,8 @@ it.each([
     const { item } = h.core.state.knowledge.get(source.id);
     delete item.error;
     item.status = 'indexing';
-    item.paused = { reason: 'confirm', tokens: 0, costMicro: null };
+    const estimateId = 'a'.repeat(64);
+    item.paused = { reason: 'confirm', tokens: 0, costMicro: null, estimateId };
     item.warnings = [
       { key: interrupted ? 'agents.indexing.mediaInterrupted' : 'knowledge.budget_paused' },
     ];
@@ -47,6 +48,7 @@ it.each([
     expect(h.callsTo('knowledge.resume')[0]!.input).toMatchObject({
       id: item.id,
       confirmEstimate: true,
+      estimateId,
     });
   },
 );

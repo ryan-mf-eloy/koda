@@ -41,7 +41,15 @@ describe('L13 recovery', { timeout: 60_000 }, () => {
       modelId: t.model.modelId,
       estimateId: expect.any(String),
     });
-    await knowledge.resume({ id, confirmEstimate: true, estimateId: paused?.estimateId });
+    await knowledge.setMediaReading({ id, readImages: 'model', ocrModelId: t.model.modelId });
+    await awaitStatus(t, id, 'confirm');
+    const replacement = (await knowledge.get({ id })).paused;
+    expect(replacement?.pages).toBe(201);
+    expect(replacement?.estimateId).not.toBe(paused?.estimateId);
+    await expect(
+      knowledge.resume({ id, confirmEstimate: true, estimateId: paused?.estimateId }),
+    ).rejects.toMatchObject({ code: 'knowledge.not_paused' });
+    await knowledge.resume({ id, confirmEstimate: true, estimateId: replacement?.estimateId });
   });
 
   it('duplicates an interrupted scan without charging again until fresh local consent', async () => {
@@ -74,7 +82,12 @@ describe('L13 recovery', { timeout: 60_000 }, () => {
       .not.toBeNull();
     expect(calls).toBe(2);
     await awaitStatus(t, duplicate, 'confirm');
-    await t.client.knowledge.resume({ id: duplicate, confirmEstimate: true });
+    const { paused } = await t.client.knowledge.get({ id: duplicate });
+    await t.client.knowledge.resume({
+      id: duplicate,
+      confirmEstimate: true,
+      estimateId: paused?.estimateId,
+    });
     await awaitStatus(t, duplicate, 'indexed');
     expect(calls).toBe(3);
     await awaitStatus(t, id, 'confirm');

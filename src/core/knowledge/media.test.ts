@@ -116,6 +116,7 @@ it('L13 AC 2: a paid OCR budget pause reuses the first page after resume', async
   const permit = vi
     .fn(async () => true)
     .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(false)
     .mockResolvedValueOnce(false);
   const k = createKnowledge({ ...h.d, permit });
   clean.push(k.close);
@@ -130,7 +131,17 @@ it('L13 AC 2: a paid OCR budget pause reuses the first page after resume', async
     pages: 1,
   });
   expect(h.d.recognise).toHaveBeenCalledTimes(1);
-  await k.service.resume({ id, confirmEstimate: true }, caller);
+  const first = (await k.service.get({ id }, caller)).paused?.estimateId;
+  await k.service.resume({ id, confirmEstimate: true, estimateId: first }, caller);
+  await h.drain();
+  const second = (await k.service.get({ id }, caller)).paused?.estimateId;
+  await expect(
+    k.service.resume({ id, confirmEstimate: true, estimateId: first }, caller),
+  ).rejects.toMatchObject({ code: 'knowledge.not_paused' });
+  expect(second).toMatch(/^[0-9a-f]{64}$/);
+  expect(second).not.toBe(first);
+  expect(h.d.recognise).toHaveBeenCalledTimes(1);
+  await k.service.resume({ id, confirmEstimate: true, estimateId: second }, caller);
   await h.drain();
   expect((await k.service.get({ id }, caller)).status).toBe('indexed');
   expect(h.d.recognise).toHaveBeenCalledTimes(2);

@@ -403,7 +403,12 @@ duration of the actual segment). Persist known quantities in the offer so a rest
 shows the same units. Interrupted requests with unknown delivery must not invent
 a remaining amount or cost (R511).
 The client echoes the estimate identifier in `knowledge.resume` with `confirmEstimate: true` to approve the displayed work.
-A stale or omitted identifier for a bound estimate returns `knowledge.not_paused`.
+Every pause receives a fresh identifier, even for another budget hold, identical work or
+an uncertain delivery (R531). Store it separately from the private work fingerprint.
+Keep the identifier across restarts. Issue a local one at boot for a legacy or detached
+pause without one. A stale or omitted identifier returns `knowledge.not_paused`.
+Consume the matching identifier in the same transaction as the new job. Replaying an
+acknowledged command can return its prior receipt without accepting any later decision.
 After refusal, refresh the request and wait for another decision. Show the operation and
 model with the applicable units (pages, seconds or tokens) when known. Mark unknown cost
 explicitly and never round a positive estimate to a free operation. Each estimate identifier

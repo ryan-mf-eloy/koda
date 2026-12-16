@@ -87,6 +87,10 @@ it('L13: rejects missing and superseded estimates and keeps the current request 
   } = await k.addLink({ agentId, url: 'https://example.test/scan.pdf' });
   const item = core.state.knowledge.get(id).item;
   item.status = 'indexing';
+  item.paused = { reason: 'budget', tokens: 0, costMicro: null };
+  await expect(k.resume({ id, confirmEstimate: true })).rejects.toMatchObject({
+    code: 'knowledge.not_paused',
+  });
   const estimateId = 'a'.repeat(64);
   item.paused = { purpose: 'ocr', reason: 'confirm', tokens: 0, costMicro: 10000, estimateId };
   await expect(k.resume({ id, confirmEstimate: true })).rejects.toMatchObject({

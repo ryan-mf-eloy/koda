@@ -157,6 +157,7 @@ it('L13: reports transcription time and unknown cost and lets the owner check th
   const { h, item, show } = await setup();
   item.paused = {
     reason: 'budget',
+    estimateId: 'e'.repeat(64),
     purpose: 'transcription',
     modelId: 'voice-e2e',
     durationMs: 32_525,
@@ -178,6 +179,7 @@ it('L13: reports transcription time and unknown cost and lets the owner check th
     id: item.id,
     confirmEstimate: true,
     idempotencyKey: expect.any(String),
+    estimateId: 'e'.repeat(64),
   });
 });
 

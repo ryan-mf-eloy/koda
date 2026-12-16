@@ -1,5 +1,5 @@
 import { isAbsolute, join, relative } from 'node:path';
-import { createHash } from 'node:crypto';
+import { digest } from './digest';
 import * as z from 'zod';
 import { httpsRepository, validateRef } from '../code';
 import { KodaError } from '../kernel';
@@ -27,9 +27,7 @@ export interface Fetch {
   lastModified?: string | undefined;
   truncated?: boolean;
 }
-export function digest(value: string | Uint8Array) {
-  return createHash('sha256').update(value).digest('hex');
-}
+export { digest };
 export function address(d: KnowledgeDeps, raw: string, repo = false) {
   if (d.redactor.containsSecret(raw))
     throw new KodaError(repo ? 'knowledge.repo_scheme' : 'knowledge.invalid_url');

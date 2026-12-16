@@ -6,7 +6,7 @@ import { clearCheckpoints, Pause, type Runtime, interrupted, requireSettledMedia
 import { plan } from './plan';
 import { write, clean, removeBatch, copyVectors } from './write';
 import { enqueue, progress, payload, detach, success, fail } from './states';
-import { approvedEmbedding, clearConsent } from './consent';
+import { approvedEmbedding, clearConsent, recoverDecisions } from './consent';
 import { fetcher, digest } from './fetch';
 
 export function jobs(d: Runtime) {
@@ -233,6 +233,7 @@ export function jobs(d: Runtime) {
     start() {
       if (stop) return;
       recoverJobs();
+      recoverDecisions(d);
       off = d.accountChange?.(account);
       stop = d.clock.setTimer(120000, tick);
     },

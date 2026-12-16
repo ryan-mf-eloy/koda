@@ -14,6 +14,12 @@ quote, then recompute the fingerprint before spending. Limit budget continuation
 approved remainder. Keep retry of a lost response separate from approval of a quote.
 Clear approvals on success, removal and detached transfers.
 
+Each pause also owns a fresh, durable public decision identifier (R531). Store it
+separately from the work fingerprint, even when the quote is identical. Allocate a
+new local identifier for legacy and detached pauses missing one. Consume the identifier
+when enqueuing the resumed job. Matching an interruption releases only that attempt.
+A budget retry never creates approval for a new operation.
+
 For unfinished initial copies, carry redacted part checkpoints and a pending interruption
 when paid work may already have started. Never transfer an approval. Reconcile active
 items without live leases or queued work at boot after queue recovery, giving unresolved
