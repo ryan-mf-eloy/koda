@@ -499,6 +499,13 @@ appears only when the runtime's feature flag is on (L05 §5.10).
 
 ### 5.3 Catalogue
 
+For embedding models use the default vector width verified for the API model id. Never
+infer the width from an output-token limit. The six bundled embedding overrides specify
+the dimension plus explicit recall and vector-only floors. Their initial thresholds, 0.35
+and 0.50, follow the local search policy. They are Koda configuration and can be tuned
+per model. A model with no embedding profile remains unavailable for indexing until the
+profile is supplied. See [verification evidence](../../testing/verify-log.md#embedding-dimensions) (R328).
+
 - **Bundled snapshot (R100):** a committed file. `pnpm catalogue:update` (`scripts/catalogue.ts`)
   downloads `https://models.dev/api.json`, keeps the providers in the brand map below plus their
   models, validates the result with the Core's own `parseModelsDev` (writing nothing when it fails)
