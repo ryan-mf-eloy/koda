@@ -205,6 +205,19 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
     expect(mine).toEqual({ code: 0, out: 'mine' });
   }, 60_000);
 
+  it('L09 AC 26: a confined command can use tools but cannot list unrelated system data', async (ctx) => {
+    sandboxOrSkip(active, ctx, skipNote || undefined);
+    const outside = platform === 'darwin' ? '/private/var/log' : '/var/lib';
+    expect(readdirSync(outside).length).toBeGreaterThan(0);
+    for (const path of [outside, '/var/log']) {
+      const proof = await run(
+        `ls /usr/bin >/dev/null && test -z "$(ls -A ${path} 2>/dev/null)"`,
+        null,
+      );
+      expect(proof.code, path).toBe(0);
+    }
+  }, 60_000);
+
   it('L09 AC 26: a command reaching a non-listed host has it in blocked_hosts and raises an egress approval', async (ctx) => {
     sandboxOrSkip(active, ctx, skipNote || undefined);
     const listener = await proxy.open({

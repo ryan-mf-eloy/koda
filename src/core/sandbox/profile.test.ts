@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildFsConfig, cacheEnv, HOME_TOOLCHAIN, INSTRUCTION_PATHS } from './profile';
+import {
+  buildFsConfig,
+  cacheEnv,
+  HOME_TOOLCHAIN,
+  SYSTEM_TOOLCHAIN,
+  INSTRUCTION_PATHS,
+} from './profile';
 import type { SandboxProfile } from './ports';
 
 const HOME = '/home/u';
@@ -34,10 +40,21 @@ describe('sandbox profile (L09 §5.10)', () => {
     expect(config.allowRead).toEqual(
       expect.arrayContaining(['/home/u/src', WT, '/home/u/.npm', '/home/u/.gitconfig']),
     );
-    expect(config.allowRead).toHaveLength(HOME_TOOLCHAIN.length + 4);
+    expect(config.allowRead).toHaveLength(HOME_TOOLCHAIN.length + SYSTEM_TOOLCHAIN.length + 4);
     // Nothing under the denylist is read back; git credentials stay denied inside ~/.config/git.
     expect(config.allowRead.some((p) => p.startsWith('/home/u/.ssh'))).toBe(false);
     expect(config.denyRead).toContain('/home/u/.config/git/credentials');
+  });
+
+  it('L09 AC 26: an unknown mount is unreadable unless a root was explicitly granted', () => {
+    const config = buildFsConfig({ ...profile, readExtra: ['/data/project'] }, ctx);
+    expect(config.denyRead).toContain('/');
+    expect(config.allowRead).toEqual(
+      expect.arrayContaining(['/usr', '/etc', '/bin', '/opt/homebrew', '/data/project']),
+    );
+    for (const path of ['/', '/data', '/big-data', '/var', '/var/lib', '/opt', '/Users', '/home']) {
+      expect(config.allowRead).not.toContain(path);
+    }
   });
 
   it('L09 AC 45: writes only to the write roots, the run temp dir and the overlay cache', () => {

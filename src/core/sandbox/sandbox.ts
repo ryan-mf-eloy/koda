@@ -1,5 +1,4 @@
 import { existsSync, lstatSync, mkdirSync, readlinkSync, symlinkSync, unlinkSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SandboxStatus } from '@koda/contracts/entities/guardrails';
 import { KodaError, type Logger } from '../kernel';
@@ -121,12 +120,7 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
           listDir: () => [],
           kind: lstatKind,
           denyAbsent: deps.platform === 'darwin',
-          libraryPaths: [
-            ...libraryDirs(),
-            ...(deps.platform === 'linux'
-              ? [join(tmpdir(), 'claude-http-*.sock'), join(tmpdir(), 'claude-socks-*.sock')]
-              : []),
-          ],
+          libraryPaths: libraryDirs(),
         },
       );
       config.denyWrite.push(...before.pointers, ...before.aliases);

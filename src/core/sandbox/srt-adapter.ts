@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import type * as Srt from '@anthropic-ai/sandbox-runtime';
@@ -46,7 +47,12 @@ const manager = (): Promise<Manager> => {
 /** The subset of `SandboxManager` the adapter calls (a fake in tests). */
 export type SrtManager = Pick<
   Manager,
-  'initialize' | 'reset' | 'wrapWithSandbox' | 'cleanupAfterCommand'
+  | 'initialize'
+  | 'reset'
+  | 'wrapWithSandbox'
+  | 'cleanupAfterCommand'
+  | 'getLinuxHttpSocketPath'
+  | 'getLinuxSocksSocketPath'
 >;
 
 /**
@@ -146,9 +152,12 @@ export function createSrtBackend(
       // the home directory (denied as a whole, §5.10) would hide it and fail every command. Its
       // directory holds only the helper, read-only.
       const seccomp = await seccompHelper();
-      const filesystem = toFilesystem(
-        seccomp ? { ...config, allowRead: [...config.allowRead, dirname(seccomp)] } : config,
-      );
+      const allowRead = new Set(config.allowRead);
+      if (seccomp) allowRead.add(dirname(seccomp));
+      for (const path of [lib.getLinuxHttpSocketPath(), lib.getLinuxSocksSocketPath()]) {
+        if (path) allowRead.add(path);
+      }
+      const filesystem = toFilesystem({ ...config, allowRead: [...allowRead] });
       const custom: Partial<SandboxRuntimeConfig> = { filesystem };
       // The library resolves relative entries against `process.cwd()`; every entry here is
       // absolute, the child is spawned in its `cwd` and the command line changes into it first.
@@ -177,10 +186,17 @@ export function createSrtBackend(
 }
 
 function toFilesystem(config: SandboxFsConfig): SandboxRuntimeConfig['filesystem'] {
+  const literal = (path: string) => ({ path, literal: true as const });
+  // xcode-select must read the /var symlink itself. A literal rule would resolve it
+  // to /private/var and reopen that entire tree. Match just the OS alias by spelling.
+  const allowVarLink =
+    process.platform === 'darwin' &&
+    config.denyRead.includes('/') &&
+    realpathSync.native('/var') === '/private/var';
   return {
-    denyRead: [...config.denyRead],
-    allowRead: [...config.allowRead],
-    allowWrite: config.allowWrite.map((path) => ({ path, literal: true as const })),
-    denyWrite: config.denyWrite.map((path) => ({ path, literal: true as const })),
+    denyRead: config.denyRead.map(literal),
+    allowRead: [...config.allowRead.map(literal), ...(allowVarLink ? ['/va[r]'] : [])],
+    allowWrite: config.allowWrite.map(literal),
+    denyWrite: config.denyWrite.map(literal),
   };
 }

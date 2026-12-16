@@ -6,6 +6,8 @@ function fakeLibrary() {
   const calls: string[] = [];
   let port: number | null = null;
   const lib = {
+    getLinuxHttpSocketPath: () => undefined,
+    getLinuxSocksSocketPath: () => undefined,
     initialize(config: { network: { httpProxyPort?: number } }) {
       if (port !== null) return Promise.reject(new Error('already initialized'));
       port = config.network.httpProxyPort ?? null;
@@ -72,6 +74,8 @@ describe('sandbox library adapter (N2: the library is a process singleton)', () 
     const f = fakeLibrary();
     const lib = {
       ...f.lib,
+      getLinuxHttpSocketPath: () => '/tmp/bridge-1.sock',
+      getLinuxSocksSocketPath: () => '/tmp/bridge-1.sock',
       wrapWithSandbox(line: string, _shell: string, custom: unknown) {
         seen.push(custom);
         return Promise.resolve(line);
@@ -88,8 +92,12 @@ describe('sandbox library adapter (N2: the library is a process singleton)', () 
     expect(seen).toEqual([
       {
         filesystem: {
-          denyRead: ['/home/u'],
-          allowRead: ['/home/u/.npm', '/home/u/repo/node_modules/srt/vendor/seccomp/x64'],
+          denyRead: [{ path: '/home/u', literal: true }],
+          allowRead: [
+            '/home/u/.npm',
+            '/home/u/repo/node_modules/srt/vendor/seccomp/x64',
+            '/tmp/bridge-1.sock',
+          ].map((path) => ({ path, literal: true })),
           allowWrite: [],
           denyWrite: [],
         },
@@ -119,10 +127,17 @@ it('L09 AC 35: treats metadata paths with glob characters as literal filesystem 
   await backend.wrap({
     commandLine: 'true',
     cwd: '/',
-    config: { ...fs, denyWrite: [path], allowWrite: ['/work/repo[1]'] },
+    config: {
+      denyRead: ['/data/a?'],
+      allowRead: ['/data/docs*'],
+      denyWrite: [path],
+      allowWrite: ['/work/repo[1]'],
+    },
   });
   expect(received).toMatchObject({
     filesystem: {
+      denyRead: [{ path: '/data/a?', literal: true }],
+      allowRead: [{ path: '/data/docs*', literal: true }],
       denyWrite: [{ path, literal: true }],
       allowWrite: [{ path: '/work/repo[1]', literal: true }],
     },

@@ -9,12 +9,29 @@ const { join } = posix;
 
 /**
  * The filesystem scope of a sandboxed process (L09 §5.10), as the four lists the library takes.
- * Reads are allowed by default outside the denies, which keeps the toolchain's system directories
- * (`/usr`, `/bin`, `/etc`, `/opt`, `/System`, `/nix/store`, Homebrew prefixes …) readable; the
- * home directory is denied as a whole and only the user toolchain paths, the git configuration,
- * the package caches and the profile's roots are read back, read-only unless a write root. The
- * denylist is denied for read and write in every one of them.
+ * A root deny also covers new mounts and hosts whose data directories differ from the defaults.
+ * The runtime supplies its own kernel mounts on Linux. Toolchain paths are read-only.
  */
+export const SYSTEM_TOOLCHAIN = [
+  '/usr',
+  '/bin',
+  '/sbin',
+  '/lib',
+  '/lib32',
+  '/lib64',
+  '/libx32',
+  '/dev',
+  '/etc',
+  '/System',
+  '/private/etc',
+  '/private/var/select',
+  '/Library',
+  '/Applications',
+  '/nix/store',
+  '/opt/homebrew',
+  '/opt/local',
+  '/opt/hostedtoolcache',
+] as const;
 
 /** User toolchain installs and package caches under `~`, read-only (§5.10, core3#13). */
 export const HOME_TOOLCHAIN = [
@@ -127,6 +144,7 @@ export function buildFsConfig(profile: SandboxProfile, ctx: ProfileContext): San
   ]);
   const allowWrite = unique([...profile.writeRoots, ...runTemp, ...cache]);
   const allowRead = unique([
+    ...SYSTEM_TOOLCHAIN,
     ...HOME_TOOLCHAIN.map((p) => join(ctx.home, p)),
     ...profile.readRoots,
     ...(profile.readExtra ?? []),
@@ -141,7 +159,7 @@ export function buildFsConfig(profile: SandboxProfile, ctx: ProfileContext): San
   ]);
   const systemDenied = SYSTEM_DENIED_READ.filter((path) => kind(path) !== null);
   return {
-    denyRead: unique([ctx.home, ...systemDenied, ...denied]),
+    denyRead: unique(['/', ctx.home, ...systemDenied, ...denied]),
     // The library's own per-command files in the temp root (Linux: the network bridge sockets)
     // stay reachable under the denied temp root.
     allowRead: unique([...allowRead, ...(ctx.libraryPaths ?? [])]),
