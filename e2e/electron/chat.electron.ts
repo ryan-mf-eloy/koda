@@ -254,7 +254,7 @@ test('reload the window during a run: same Core, the transcript resumes from the
   await expect.poll(runningRuns, { timeout: 10_000 }).toBe(0);
 });
 
-test('L06 AC 21, 22 and 24: rewind protects an external edit, then clear keeps history readable', async () => {
+test('L06 AC 21, 22, 24, 28 and 46: rewind protects an external edit, then clear keeps history searchable', async () => {
   test.setTimeout(100_000);
   await openChat();
   expect(realpathSync(outputDir).startsWith(realpathSync(homeDir) + sep)).toBe(true);
@@ -276,7 +276,13 @@ test('L06 AC 21, 22 and 24: rewind protects an external edit, then clear keeps h
   await expect.poll(runningRuns).toBe(0);
   expect(readFileSync(file, 'utf8')).toBe('created here');
   writeFileSync(file, 'first external edit');
+  const first = await rpc<{ asOf: { sessionId: string } }>(app, 'messages.list', {
+    conversationId,
+    limit: 50,
+  });
   const sent = log.getByRole('article').filter({ hasText: 'write a draft' });
+  const messageId = await sent.getAttribute('data-message-id');
+  if (!messageId) throw new Error('missing message id');
   await sent.hover();
   await sent.getByRole('button', { name: 'More' }).click();
   await page.getByRole('menuitem', { name: 'Rewind to here' }).click();
@@ -310,6 +316,32 @@ test('L06 AC 21, 22 and 24: rewind protects an external edit, then clear keeps h
   await expect(composer()).toBeVisible({ timeout: 20_000 });
   await log.getByRole('button', { name: /^Previous session/ }).click();
   await expect(log.getByText('The draft is ready.')).toBeVisible();
+
+  const follow = async (query: string) => {
+    await page.evaluate((path) => {
+      window.location.hash = path;
+    }, `#/chat/${conversationId}?${query}`);
+  };
+  const back = page.getByRole('button', { name: 'Back to conversation' });
+  await follow(`session=${first.asOf.sessionId}`);
+  await expect(back).toBeVisible();
+  await expect(composer()).toHaveCount(0);
+  await expect(log.getByText('The draft is ready.')).toBeVisible();
+  await expect(log.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  await back.click();
+  await expect(composer()).toBeVisible();
+  await follow(`message=${messageId}`);
+  await expect(back).toBeVisible();
+  await expect(log.getByText('write a draft')).toBeInViewport();
+  await expect(log.getByText('The draft is ready.')).toBeVisible();
+  await back.click();
+  await expect(composer()).toBeVisible();
+  await expect(log.getByText('The draft is ready.')).toBeHidden();
+  await page.getByRole('button', { name: 'Search in conversation' }).click();
+  await page.getByPlaceholder(/Search this conversation|Find/i).fill('draft');
+  await page.getByRole('button').filter({ hasText: 'The draft is ready.' }).click();
+  await expect(log.getByText('The draft is ready.')).toBeInViewport();
+  await expect(back).toBeVisible();
 });
 
 /** Query the disposable fixture even after Electron and its Core have exited. */
