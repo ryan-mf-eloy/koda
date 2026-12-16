@@ -186,7 +186,7 @@ reference count is a query (`SELECT count(*) FROM blob_refs WHERE blob_id = ?`).
 PK `(blob_id, owner_kind, owner_id)`; index `(owner_kind, owner_id)`. Owners insert and delete refs
 in the same transaction as the owning row; the `blobs.reconcile` job (L14, §5.6) repairs drift.
 Registered `owner_kind` values: `upload`, `attachment`, `derivative`, `artifact_version`, `artifact_download`,
-`knowledge_item`, `template_skill`, `audio_block` (L14); `skill_file` (L12); `tool_result` (L08); `link_preview` (L03);
+`knowledge_item`, `template_skill`, `audio_block`, `image_block` (L14); `skill_file` (L12); `tool_result` (L08); `link_preview` (L03);
 `file_preimage`, `session_event` (L06); `compaction_summary`, `turn_context` (L07); `avatar` (L16,
 L26); `terminal_scrollback` (L20); `automation_payload` (L18); `export` (§5.10). A document adding
 a value adds it here in the same change.
@@ -932,7 +932,14 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   `secure_forms`, `device_settings`, `event_cursors`, and `jobs` except `queued` rows with
   `portable = 1`, and delete the `kernel_meta` keys `guardrail.anchor`, `vault.unlockAttempts` and
   `import.lastReport` (storage-secrets #14); then `VACUUM` the copy again so no freed page keeps old
-  content. `secret://` references stay in place and resolve to "missing" after import, so providers,
+  content. An export, import or restore copy also drops temporary agent and skill reviews,
+  their file holds, pending uploads and per-upload transcription choices. Only inactive
+  routine definitions survive in committed agent imports. Old schema heads skip missing
+  owners. The ZIP includes healthy blobs with a surviving reference, including internal
+  versions and future owner kinds. Derivatives without a live source are excluded. An
+  inline page requires the exact artifact version that owns the source, even when another
+  page shares the same HTML digest (R317, R326). None of this changes the live database.
+  `secret://` references stay in place and resolve to "missing" after import, so providers,
   accounts, MCP env and hosts show "needs reconnect".
 - Before writing, the UI states that transcripts, memory and tool outputs may contain secrets the
   user pasted (key `settings.privacy.export_warning`); the export is not encrypted.
@@ -953,7 +960,13 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   (core4#13): stored `source = 'import'`, `tainted = 1`, `pinned = 0`; recalling one before it is
   reviewed (`reviewed_at` set by the review or by `memory.reviewImported`) taints the session, and
   an entry that asked to be pinned is shown in the review with its full text and a Pin switch
-  (local-desktop). `storage.inspectImport` validates
+  (local-desktop). Only the issuing client may select distinct agent ids listed by inspection.
+  Add agents runs once, using an in-memory selection bound to that job. It checks the archive
+  again against the inspected manifest before reading a fresh, read-only copy. A referenced
+  digest must be present in that archive and match the streamed bytes even when the receiving
+  workspace already holds that digest. All selected reviews open together (R277).
+
+  `storage.inspectImport` validates
   first, for both modes,
   writing nothing:
   - entry names: relative, no `..`, no absolute or drive paths, no backslashes, NFC, ≤ 512 bytes;
@@ -971,6 +984,7 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
     pattern is excluded, since a crafted file can hold an object under any name, a reserved
     `sqlite_` one included. Every connection that opens an archive's database or `koda.db.next`
     sets `trusted_schema = OFF`.
+
 - `storage.import` then runs the replacement of §4.4 with the archive's database as the source;
   in the `sanitizing` step it runs **`import.sanitize`** in `koda.db.next` before the imported data
   ever boots (core#18), because an archive is untrusted input that could otherwise start code:

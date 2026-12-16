@@ -83,6 +83,7 @@ export function archive(ctx: ConversationsContext, input: StatusInput, principal
 }
 
 export function reopen(ctx: ConversationsContext, input: StatusInput, principal: Principal) {
+  if (ctx.require(input.id).origin === 'import') throw new KodaError('conversation.read_only');
   return transition(ctx, input, principal, (r) => r.status !== 'active', 'active');
 }
 

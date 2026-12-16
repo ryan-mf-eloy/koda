@@ -179,6 +179,20 @@ deselected (§5.10).
 **`agent_imports`** — `id` `imp_<ulid>`, `client_id` TEXT, `job_id` TEXT NULL, `staging_dir` TEXT, `manifest` TEXT JSON, `review` TEXT JSON,
 `state` (`staged`\|`committed`\|`discarded`\|`expired`), `created_at`, `expires_at` (+1 h).
 
+The one-hour deadline applies to open reviews. Until M7 provides the routine tables, a
+committed row retains only `{agentId, routines}` in its manifest, with each routine
+`enabled: false` and `pausedReason: 'import'`. The client binding, job, path and review text
+are cleared. Only portable trigger fields survive. No scheduler reads these rows. Duplicating
+an agent copies these definitions disabled. Deletion removes them in the final transaction.
+M7 must adopt them into L18 with fresh ids and require local review before activation (R277).
+
+The Core keeps a private copy of each review and the prepared writes for its verified skills.
+List reviews in ascending creation time and id, for the same local client only. The optional
+job id limits an archive import to its own reviews. Opening a review cannot change the
+staged values. A different client, an expired deadline, a modified review row or a second
+commit fails with `import.expired`. The hourly sweep and boot expire abandoned reviews.
+The importer's prepared references and its workspace reservation end with the review.
+
 **`agent_tombstones`** — `id` (former `agt_`), `name`, `mascot` JSON, `deleted_at`. Kept forever so
 channel messages, ledger rows and events can still name a deleted agent.
 
@@ -403,11 +417,9 @@ a folder owned by another agent (its `output_dir` or an extra folder of it; name
 slugs are not: "Data Bot" and "Data-Bot"), or exists and is non-empty, `-2`, `-3`… is appended until neither holds (picked inside the write transaction, with the name, so concurrent creates, duplicates and `createTeam` calls never share a name or folder). The draft is removed. An `idempotencyKey` replay
 returns the first result.
 
-**Knowledge items at M1.** Until L13 lands (M4) there is nothing that can ingest a knowledge item,
-so the desktop build does not offer the knowledge step of the creation flow (it shows the "available
-with the knowledge base" empty state, AGENTS.md rule 12) and `agents.create` ignores a form's
-`knowledge` list: no row is written and the draft is removed as usual. The step and the ingestion
-arrive together at M4; nothing the user entered is dropped silently, because nothing can be entered.
+Knowledge items are validated before the write. The owner binds the prepared items, consumes
+uploads and queues ingestion in the creation transaction. A failed bind leaves the draft and
+uploads available. The Core releases preparation resources after either outcome.
 
 Defaults for fields the form does not carry: mode from the Settings `permissionMode` (L26, default
 `ask`), every `can*` flag false and audience `only-me` (L09 §5.5); `browserProfile` `own`; limits as
@@ -611,8 +623,10 @@ built (`core/agents/live/activity.ts`): its cursor is the `events.seq` it last p
 `kernel_meta` (`consumer.activity.cursor`) and advanced in the transaction that inserts the rows;
 it runs at boot and after every change-feed append (a stored event and its feed row commit
 together). M3 writes the run rows (`run.completed` with an assistant message, `run.failed`, the
-send/publish/spend/delete tool rows of ended runs); the task, routine, memory and skill rows arrive
-with their producers.
+send/publish/spend/delete tool rows of ended runs). M4 adds active agent memory and agent-authored
+skills. An activity row stores the memory ID only. The title is resolved at read time and the
+entry disappears when the note is hidden or removed. A skill entry names the writing tool.
+Tasks and routines join with their producers.
 
 | Event                                                                                                                                                                                                             | `kind`    | key                                              |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------ |
@@ -626,6 +640,11 @@ with their producers.
 | `skill.created`, `skill.revised` with `author = agent`                                                                                                                                                            | `tool`    | `agent.feed.tool` `{ tool }`                     |
 
 ### 5.7 Storage accounting
+
+Agent summaries use the accounting projection. The byte total and status remain unknown until
+measured. A folder change invalidates that measurement in the same write. A limit change
+recomputes the status. Counts include active agent memory, knowledge items outside deletion and
+artifacts present on disk.
 
 | Category    | What is counted                                                                                                                                                                                                                            |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -681,7 +700,10 @@ It returns `freedBytes`. The UI then refetches `agents.storage`.
 Max 200 templates; names 1–48, unique case-insensitive; a taken name on save gets ` 2`, ` 3`…
 (as `uniqueTemplateName`). `saveTemplate` from an agent stores identity, brain, instructions, tool
 grants, the names of enabled library skills that are not built-in and a snapshot of the agent's own
-skills. Applying a template is client-side (`applyTemplate`) and the resulting form goes through
+skills. Saving a template alongside creation captures that new agent's resolved files and
+provenance in the same transaction. A non-desktop principal cannot confer script trust by
+duplicating, saving or applying a template. Restoring a template reuses the same file references.
+They are released in the transaction that purges the template. Applying a template is client-side (`applyTemplate`) and the resulting form goes through
 `agents.create` with `origin = 'template'`. Delete sets `deleted_at`; `restoreTemplate` clears it
 within 24 h (`template.limit_reached` when 200 live templates already exist); a daily job purges older tombstones and releases blob refs.
 
@@ -698,6 +720,14 @@ skills/<name>/SKILL.md (+ files)     the agent's own skills, Agent Skills format
 knowledge/<file>                     only when include.knowledgeFiles
 ```
 
+`identity` contains the name, role and description. `brain` carries model and fallback slugs,
+effort, sampling temperature, output cap, compaction policy, memory use and knowledge injection.
+The model slug excludes the connection prefix and can contain further colons. The review also lists
+any request to cross a connection boundary. No connection identifier, credential or runtime
+acknowledgement grants authority to an imported agent. Read the portable fields through an
+allowlist both when emitting the document and after decoding a package. Sanitize decoded
+strings so JSON escapes cannot hide a secret (R277).
+
 `location` is written only for links (the URL), remote `git` clone URLs and connectors (the tool's
 home URL); for origins `upload`, `local-folder` and a `git` item whose location is a local path it
 is omitted (name only), so no local path leaves the machine (criterion 20).
@@ -705,6 +735,11 @@ is omitted (name only), so no local path leaves the machine (criterion 20).
 Never exported: secrets, account ids, output folder path, extra folders, conversations (except in
 a package built from an archive, below), artifacts, activity, stats, workspace-scope memory. `include.memory` exports agent-scope entries only; the UI
 warns that memory and instructions may contain pasted secrets.
+
+A local export uses main's save dialog and creates the selected folder exclusively. Append
+`.koda-agent` if absent. Refuse an existing destination and any path in the data directory.
+Verify file digests and sanitize the portable package before writing it. A cancelled dialog
+returns `export.cancelled`. A failed export removes only its own checked directory (R277).
 
 **Import** is two-phase. `importStage` copies the source into a fresh staging dir
 `tmp/imports/<imp>/` in the data dir (L02 §5.1; `tmp/` is emptied at boot, which also expires
@@ -735,6 +770,13 @@ full text and whether the file asked to pin it** (work4#18, core4#13), and warni
 `trustScripts` box of a skill is enabled only after that skill's files were listed this way (L12
 §5.7); the skill's instructions are shown as source text, never rendered.
 
+Show sanitized skill text, mark redacted scripts ineligible for trust and verify the
+reviewed hashes again at commit. An explicit skill approval applies only to the named,
+accepted skills. A changed staged file invalidates the review. The original folder is never
+reopened. Recheck the connected model choice at commit. A name conflict or a failed
+participant rolls back every new owner and leaves the verified review available for retry.
+A new name needs a new explicit commit on that review.
+
 **From an archive** (`fromArchive`; L02 §5.10 "Add agents"). L02's `storage.importAgents` calls
 `importStage` inside the Core once per chosen agent, after `storage.inspectImport` has validated the
 archive. The Core opens the archive's database read-only from the staging copy and writes that
@@ -744,13 +786,29 @@ its sessions and messages with blob refs, no `session_events`, no approvals, no 
 package then goes through every check of a folder import (paths, counts, Zod schemas, L12 §5.7);
 only the 200 MB total and 50 MB per-file caps are replaced by the archive's own caps (L02 §5.10),
 because the bytes come from an archive already within them. `ImportReview` adds the conversation
-count and their total size. The package stays untrusted input: the clamps below apply unchanged.
+count and their total size (`conversationBytes`, zero for empty archive history). A knowledge
+entry may identify its `origin`. A routine may show the portable fields of its `trigger`,
+without credentials, account binding or `payloadIsRequest`. None of those fields enables a
+routine (R307). The package remains untrusted and subject to the clamps below. Publish all chosen agents'
+reviews in one transaction after every selected package has passed validation. On failure,
+release all temporary owners and directories created for this batch. At M4 the archive's
+`lead_agent_id` identifies membership. When L19 adds channel membership, include those
+additional memberships in the selection.
 On `importCommit`, in the commit transaction, each conversation is inserted through L06's
 `Conversations.importHistory` (L06 §3.2): new `cnv_`/`ses_`/`msg_` IDs, remapped references,
 `origin = 'import'`, archived, **read-only history** (no run, approval or agent input is created or
 resumed; sending in it fails `conversation.read_only`, forking it works). Before the call L10 copies
 the referenced blobs into the content-addressed blob store (`blb_<sha256>`, L02 §5.6), so a blob the
 workspace already holds is not duplicated and the message blocks keep valid refs.
+During review, a temporary `export` reference with owner `agent-import:<import id>:<ordinal>`
+prevents collection of the copied bytes. This hold never permits a read on desktop, through
+the local media scheme, or from another device. Any independent visible owner of the same
+digest continues to authorize its own use (R277).
+
+Each archived message file and structured media reference must match a source owner.
+A digest anywhere else in the archive is insufficient. Copied attachments and generated
+media use the L14 owner kinds. Only inbound bridge attachment ordinals count toward
+the agent's attachment quota. A displayed image does not incur a second charge (R331).
 
 `importCommit` applies these clamps regardless of the file: permission mode `ask`, every `can*`
 flag false, audience `only-me`, `external_memory` `off`, `external_knowledge` 0,

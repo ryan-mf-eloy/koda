@@ -2,6 +2,7 @@ import { parseEventPayload, type EventName } from '@koda/contracts/events';
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError, type Clock, type IdGenerator, type Logger } from '../../kernel';
 import type { ChangeEntry, ChangeFeed, Db, EventStore, JsonValue, WriteTx } from '../../db';
+import type { Attachments } from '../../uploads';
 import type { EngineEvents, ModelCheck } from '../ports';
 import type { EngineLog } from '../log/log';
 import type { LiveHub } from '../streams/hub';
@@ -47,6 +48,8 @@ export interface EngineRunsDeps {
   /** L25's index for `messages.search` (S2); absent = the scan. */
   messageIndex?: MessageIndex;
   uploads?: UploadBlocks;
+  attachments?: Pick<Attachments, 'copy' | 'import'> &
+    Partial<Pick<Attachments, 'release' | 'renderImages' | 'discardImages'>>;
   /**
    * X (L07 §6, AC 26): `sessions.send` refuses a text estimated above half the window of an
    * addressed agent's model (`context.message_too_large`). Absent in unit tests.

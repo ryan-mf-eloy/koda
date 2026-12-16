@@ -123,7 +123,10 @@ export function createAttachments(
   return {
     parts,
     read,
+    renderImages: store.renderImages,
+    discardImages: store.discardImages,
     copy: store.copy,
+    import: store.import,
     list: store.list,
     audio: store.audio,
     endTurn: transcripts.endTurn,

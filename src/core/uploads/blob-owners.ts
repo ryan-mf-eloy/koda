@@ -92,6 +92,8 @@ export function createOwners(
     if (owner_kind === 'skill_file' && reviewText(owner_id))
       return principal === 'local-desktop' && created_at > clock.now() - REVIEW_TTL;
     if (owner_kind === 'artifact_download') return downloads.allowed(principal, owner_id, id);
+    // Staging preserves the bytes while the import is under review. It never grants a read.
+    if (owner_kind === 'export' && owner_id.startsWith('agent-import:')) return false;
     const entry = lookups.get(owner_kind);
     if (!entry) return principal === 'local-desktop';
     const row = scope.safeParse(entry.lookup.get(id, owner_id));

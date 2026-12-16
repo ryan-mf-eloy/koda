@@ -15,3 +15,5 @@ export { nodeAgentFs } from './node-fs';
 export { STARTERS } from './seeds/starters';
 export type * from './ports';
 export * from './live';
+export { clearAgentReviews } from './import-routines';
+export type { AgentTransfer, AgentTransferDeps, AgentTransferService } from './transfer-ports';

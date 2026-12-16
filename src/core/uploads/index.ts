@@ -13,3 +13,4 @@ export type { Adaptation } from './attachments';
 export { demuxAudio } from './demux';
 export { officeMime, isOffice } from './office';
 export { officeType } from './sniff';
+export { sessionImage } from './block-images';

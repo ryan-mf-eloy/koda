@@ -278,3 +278,31 @@ it('L14 AC 26: an identical entry does not share inlined siblings or omissions a
     code: 'blob.forbidden',
   });
 });
+
+it('does not give desktop, HostBridge or a device access to a pending archive by digest alone', async () => {
+  visible = true;
+  const owner = { kind: 'export' as const, id: 'agent-import:' + t.ids.next('imp') + ':0' };
+  const { id: blobId } = await u.deps.blobs.put(Buffer.from('preview only after commit'), owner);
+  for (const caller of [desktop, device]) {
+    await expect(service.blobs.url({ blobId }, caller)).rejects.toMatchObject({
+      code: 'blob.forbidden',
+    });
+    await expect(
+      service.blobs.read({ blobId, offset: 0, length: 5 }, caller),
+    ).rejects.toMatchObject({ code: 'blob.forbidden' });
+  }
+  await expect(service.resolve({ id: blobId })).resolves.toBeNull();
+  const { id } = message();
+  t.db.write((tx) => {
+    tx.conn
+      .prepare(
+        "insert into message_attachments(message_id,ord,blob_id,name,mime,size_bytes) values(?,0,?,'a','text/plain',25)",
+      )
+      .run(id, blobId);
+    u.deps.blobs.addRef(tx, blobId, { kind: 'attachment', id: id + ':0' });
+  });
+  await expect(service.resolve({ id: blobId })).resolves.toMatchObject({ size: 25 });
+  await expect(service.blobs.url({ blobId }, device)).resolves.toEqual({
+    url: 'koda-blob://' + blobId,
+  });
+});

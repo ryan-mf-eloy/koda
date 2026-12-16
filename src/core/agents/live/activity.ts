@@ -1,4 +1,4 @@
-import { parseEventPayload } from '@koda/contracts/events';
+import { parseEventPayload, type EventPayload } from '@koda/contracts/events';
 import type { Db, KernelMeta } from '../../db';
 import type { Clock, EventBus, KernelEvents, Logger } from '../../kernel';
 import type { ConversationTitles, FinishedTools } from './ports';
@@ -10,8 +10,7 @@ import type { ConversationTitles, FinishedTools } from './ports';
  * `<evt>:<step>` for tool rows) and is inserted `OR IGNORE`, so a replay writes nothing twice.
  *
  * M3 covers the run events (`run.completed` with an assistant message, `run.failed`, and the
- * send/publish/spend/delete tool calls of ended runs); task, routine, memory and skill rows arrive
- * with their producers.
+ * send/publish/spend/delete tool calls of ended runs). M4 adds memory and agent-authored skills.
  */
 
 export const ACTIVITY_CURSOR_KEY = 'consumer.activity.cursor';
@@ -19,7 +18,14 @@ export const ACTIVITY_CURSOR_KEY = 'consumer.activity.cursor';
 export const ACTIVITY_KEEP_ROWS = 500;
 export const ACTIVITY_KEEP_MS = 90 * 86_400_000;
 
-const NAMES = ['run.completed', 'run.failed', 'run.cancelled'] as const;
+const NAMES = [
+  'run.completed',
+  'run.failed',
+  'run.cancelled',
+  'memory.written',
+  'skill.created',
+  'skill.revised',
+] as const;
 const NOTABLE = new Set(['send', 'publish', 'spend', 'delete']);
 const PAGE = 500;
 
@@ -74,10 +80,44 @@ export function createActivityConsumer(deps: ActivityDeps): ActivityConsumer {
        select id from agent_activity where agent_id = @agent order by at desc, id desc limit @keep))`,
   );
 
+  function content(event: EventRow, payload: EventPayload<EventRow['name']>, touched: Set<string>) {
+    if (!('agentId' in payload) || !payload.agentId || !agentExists.get(payload.agentId)) return 0;
+    const { agentId } = payload;
+    if ('memoryId' in payload && payload.status === 'active' && payload.scope === 'agent') {
+      touched.add(agentId);
+      return insert.run(
+        event.id,
+        agentId,
+        event.at,
+        'memory',
+        'agent.feed.remembered',
+        '{}',
+        'memory',
+        payload.memoryId,
+      ).changes;
+    }
+    if ('skillId' in payload && payload.author === 'agent') {
+      touched.add(agentId);
+      const tool = event.name === 'skill.created' ? 'create_skill' : 'revise_skill';
+      return insert.run(
+        event.id,
+        agentId,
+        event.at,
+        'tool',
+        'agent.feed.tool',
+        JSON.stringify({ tool }),
+        'skill',
+        payload.skillId,
+      ).changes;
+    }
+    return 0;
+  }
+
   function rows(event: EventRow, touched: Set<string>): number {
     const parsed = parseEventPayload(event.name, JSON.parse(event.payload) as unknown);
     if (!parsed.success) return 0;
-    const payload = parsed.data as { runId: string; error?: string };
+    if (!('runId' in parsed.data)) return content(event, parsed.data, touched);
+    const payload = parsed.data;
     const run = runOf.get(payload.runId) as RunRow | undefined;
     if (!run || agentExists.get(run.agent_id) === undefined) return 0;
     const conversation = deps.titles.title(run.conversation_id);
@@ -102,7 +142,7 @@ export function createActivityConsumer(deps: ActivityDeps): ActivityConsumer {
     if (event.name === 'run.failed') {
       add(event.id, event.at, 'error', 'agent.feed.run_failed', {
         conversation,
-        code: payload.error ?? 'run.failed',
+        code: 'error' in payload ? (payload.error ?? 'run.failed') : 'run.failed',
       });
     }
     for (const call of deps.tools.toolFinished(payload.runId)) {

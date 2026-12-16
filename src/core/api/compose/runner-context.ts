@@ -64,6 +64,7 @@ interface RunRow {
 }
 
 interface MessageRow {
+  imported: number | null;
   id: string;
   author_kind: string;
   run_id: string | null;
@@ -188,7 +189,10 @@ export function assemblerPortsOf(
     )
     .pluck();
   const messageRows = db.conn.prepare(
-    `select id, author_kind, run_id, text, blocks, status, branch from messages m
+    `select id, author_kind, run_id, text, blocks, status, branch,
+      (select json_extract(e.payload,'$.imported') from session_events e
+        where e.session_id=m.session_id and e.seq=m.first_seq and e.type='message.created') imported
+      from messages m
       where session_id = ? and author_kind <> 'system' and ${visible} order by ord`,
   );
   const triggered = db.conn
@@ -212,6 +216,11 @@ export function assemblerPortsOf(
   // A legacy or recovered envelope must be stable even while writes are unavailable.
   const recoveryId = (stepId: string) =>
     createHash('sha256').update(stepId).digest('hex').slice(0, 16);
+  // Each copy gets a fresh local id. Reuse its envelope across steps to keep the prefix stable.
+  const historyText = (row: MessageRow, text: string) =>
+    row.imported === 1 && text.length
+      ? wrapUntrusted(text, { id: recoveryId(row.id), source: 'import:' + row.id, origin: null })
+      : text;
   const preview = (row: StepRow): string | null => {
     if (row.result_preview === null) return null;
     const text = `${row.result_preview}\n${RESULT_PREVIEW_ONLY}`;
@@ -355,7 +364,7 @@ export function assemblerPortsOf(
               kind: 'user',
               messageId: row.id,
               triggeredRunId: (triggered.get(row.id) as string | undefined) ?? null,
-              text: row.text,
+              text: historyText(row, row.text),
               authorLabel: null,
               deliveredBy: null,
               status,
@@ -368,7 +377,7 @@ export function assemblerPortsOf(
                 kind: 'assistant',
                 messageId: row.id,
                 runId: row.run_id,
-                text: group.text,
+                text: historyText(row, group.text),
                 reasoning: null,
                 toolCalls: group.calls.map((row) => toolCall(row, recovered)),
                 status,

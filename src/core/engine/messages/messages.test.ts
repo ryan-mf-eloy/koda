@@ -310,6 +310,34 @@ describe('projection (L06 §5.9)', () => {
     expect(page.items).toHaveLength(3);
   });
 
+  it('releases message media in the same transaction as the tombstone and restores both on failure', () => {
+    const { messageId } = reply('before deletion');
+    h.db.conn.exec('create temp table release_probe(id text)');
+    let fail = true;
+    h.ctx.attachments = {
+      import() {
+        throw new Error('unexpected import');
+      },
+      copy() {
+        throw new Error('unexpected fork');
+      },
+      release(tx, id) {
+        tx.conn.prepare('insert into release_probe values(?)').run(id);
+        if (fail) throw new Error('release failed');
+      },
+    };
+    const remove = () => service.messagesDelete(messageId, 'local-desktop');
+    expect(remove).toThrow('release failed');
+    expect(events('message.deleted')).toEqual([]);
+    expect(events().some((e) => e.payload.includes('before deletion'))).toBe(true);
+    const released = () => h.db.conn.prepare('select id from release_probe').pluck().all();
+    expect(released()).toEqual([]);
+    fail = false;
+    remove();
+    expect(released()).toEqual([messageId]);
+    expect(events('message.deleted')).toHaveLength(1);
+  });
+
   it('L06 AC 43: delete scrubs the text from every payload and appends message.deleted', () => {
     const secret = 'my private sentence';
     const { messageId } = reply(`intro ${secret} outro`, 50, 100);

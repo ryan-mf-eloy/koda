@@ -1,3 +1,5 @@
+import { createTransfer } from './transfer';
+import type { AgentTransfer, AgentTransferDeps } from './transfer-ports';
 import type { ChangeFeed, Db, EventStore } from '../db';
 import type { Clock, IdGenerator, Logger } from '../kernel';
 import type { AgentsContext } from './context';
@@ -16,6 +18,7 @@ import {
 import { createTeam } from './onboarding';
 import type {
   AgentBudgets,
+  AgentContent,
   AgentConversations,
   AgentCoveredWrites,
   AgentDirectory,
@@ -48,7 +51,7 @@ import { agentOf } from './view';
 import { requireAgent } from './context';
 import { noLiveFacts } from './defaults';
 
-export interface AgentsDeps {
+export interface AgentsDeps extends AgentContent {
   db: Db;
   feed: ChangeFeed;
   events: EventStore;
@@ -73,6 +76,7 @@ export interface AgentsDeps {
 }
 
 export interface Agents {
+  attachTransfer(deps: AgentTransferDeps): AgentTransfer;
   service: AgentsService;
   directory: AgentDirectory;
   search: AgentSearchSource;
@@ -92,6 +96,7 @@ export function createAgents(deps: AgentsDeps): Agents {
       store,
       covered: deps.covered,
       catalog: deps.catalog,
+      accounting: deps.accounting,
       skills: deps.skills,
       grants: deps.grants,
       live: deps.live ?? noLiveFacts,
@@ -120,13 +125,14 @@ export function createAgents(deps: AgentsDeps): Agents {
     unarchive: ({ id }, call) => transition(ctx, id, 'unarchive', call),
     delete: (input, call) => remove(ctx, input, call),
     reorder: ({ ids }) => reorder(ctx, ids),
-    saveTemplate: (input) =>
+    saveTemplate: (input, call) =>
       saveTemplate(
         ctx,
         input.name,
         'agentId' in input.source
           ? valuesFromAgent(ctx, input.source.agentId)
           : valuesFromForm(input.source.form),
+        call.principal,
       ),
     renameTemplate: ({ id, name }) => renameTemplate(ctx, id, name),
     deleteTemplate: ({ id }) => deleteTemplate(ctx, id),
@@ -136,6 +142,9 @@ export function createAgents(deps: AgentsDeps): Agents {
   };
 
   return {
+    attachTransfer(options) {
+      return createTransfer({ ...options, agents: ctx, dataDir: deps.dataDir });
+    },
     service,
     directory: createDirectory(ctx),
     search: createSearchSource(ctx),

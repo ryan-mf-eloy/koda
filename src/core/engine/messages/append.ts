@@ -52,6 +52,7 @@ export interface WholeMessage {
   notice?: Record<string, unknown>;
   runId?: string;
   copiedFromId?: string;
+  imported?: true;
 }
 
 export function nextOrd(tx: WriteTx, conversationId: string): number {
@@ -78,6 +79,7 @@ export function appendMessage(
     ...(message.replyToId ? { replyToId: message.replyToId } : {}),
     ...(message.notice ? { notice: message.notice } : {}),
     ...(message.runId ? { runId: message.runId } : {}),
+    ...(message.imported ? { imported: true } : {}),
     ...(message.copiedFromId ? { copiedFromId: message.copiedFromId } : {}),
   };
   const first: MessageBlockEntity[] = [];

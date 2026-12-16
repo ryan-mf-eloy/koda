@@ -113,6 +113,7 @@ export const BLOB_OWNER_KINDS = [
   'knowledge_item',
   'template_skill',
   'audio_block',
+  'image_block',
   'skill_file',
   'tool_result',
   'link_preview',

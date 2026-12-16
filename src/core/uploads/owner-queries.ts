@@ -1,3 +1,4 @@
+import { imageQuery } from './image-query.ts';
 import type { Principal } from '@koda/contracts/principal';
 import type { BlobOwnerKind } from '../storage';
 export interface BlobVisibility {
@@ -41,6 +42,11 @@ export const resolvers: Resolver[] = [
     kind: 'attachment',
     gate: 'conversation',
     query: `SELECT a.message_id||':'||a.ord AS owner_id,a.blob_id,m.conversation_id AS scope,m.status!='deleted' AS visible FROM message_attachments a JOIN messages m ON m.id=a.message_id`,
+  },
+  {
+    kind: 'image_block',
+    gate: 'conversation',
+    query: imageQuery(),
   },
   {
     kind: 'audio_block',

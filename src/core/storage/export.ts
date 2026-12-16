@@ -15,7 +15,7 @@ import type { Db } from '../db';
 import { KodaError, toIso, type Clock, type IdGenerator } from '../kernel';
 import { fsyncDir } from './blob-files';
 import { blobHex, blobPath, type StorageLayout } from './layout';
-import type { JobContext } from './ports';
+import type { JobContext, ImportSanitizer } from './ports';
 import { writeZip, type ZipSource } from './zip-write';
 
 /** L02 §5.10: tables emptied in the exported copy (storage-secrets #6). */
@@ -72,7 +72,12 @@ export function checkDestination(dataDir: string, dest: string): void {
  * Builds the exported database in `dir` (L02 §5.10, core#36): `VACUUM INTO`, empty the excluded
  * tables with `secure_delete`, then `VACUUM` again so no freed page keeps old content.
  */
-export function buildExportDb(db: Db, dir: string, extraTables: readonly string[]): string {
+export function buildExportDb(
+  db: Db,
+  dir: string,
+  extraTables: readonly string[],
+  temporary?: ImportSanitizer,
+): string {
   const file = join(dir, 'koda.db');
   db.conn.prepare('VACUUM INTO ?').run(file);
   const conn = new Database(file);
@@ -82,6 +87,7 @@ export function buildExportDb(db: Db, dir: string, extraTables: readonly string[
     conn.pragma('secure_delete = ON');
     const present = new Set(tablesOf(conn));
     conn.transaction(() => {
+      temporary?.sanitize(conn);
       for (const table of new Set([...EXPORT_EMPTIED_TABLES, ...extraTables])) {
         if (present.has(table)) conn.prepare(`delete from "${table}"`).run();
       }
@@ -114,6 +120,7 @@ export interface ExportDeps {
   appVersion: string;
   schemaHead: () => string;
   extraExcludedTables: () => readonly string[];
+  temporary?: ImportSanitizer;
   workspaceFolder: () => Promise<string>;
 }
 
@@ -130,7 +137,7 @@ export async function runExport(
   const part = `${args.dest}.part`;
   try {
     ctx.setProgress({ done: 0, total: null, phase: 'database' });
-    const dbFile = buildExportDb(deps.db, dir, deps.extraExcludedTables());
+    const dbFile = buildExportDb(deps.db, dir, deps.extraExcludedTables(), deps.temporary);
     const conn = new Database(dbFile, { readonly: true });
     let counts: Record<string, number>;
     let blobIds: string[];
@@ -141,7 +148,12 @@ export async function runExport(
           conn.prepare(`select count(*) from "${t}"`).pluck().get() as number,
         ]),
       );
-      blobIds = conn.prepare("select id from blobs where status = 'ok'").pluck().all() as string[];
+      blobIds = conn
+        .prepare(
+          "select id from blobs b where status='ok' and exists(select 1 from blob_refs r where r.blob_id=b.id)",
+        )
+        .pluck()
+        .all() as string[];
     } finally {
       conn.close();
     }

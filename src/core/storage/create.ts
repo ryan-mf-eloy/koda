@@ -12,6 +12,7 @@ import { createBackups } from './backups';
 import { createDiskGuard, createDiskMonitor } from './disk';
 import { emitEvent } from './emit';
 import { createArchiveRegistry, type ImportDeps } from './imports';
+import { installAgentImport, type ImportAgents, type AgentImportTarget } from './import-agents';
 import { createJobs } from './jobs';
 import { createKeyedMutex } from './keyed-mutex';
 import { storageLayout } from './layout';
@@ -61,6 +62,8 @@ export interface StorageDeps extends AccountingPorts {
   settings: StorageSettings;
   participants?: WipeParticipants;
   sanitizers?: readonly ImportSanitizer[];
+  /** Temporary owners cleared on detached copies only, including exports. */
+  temporary?: ImportSanitizer;
   prepareSeal?: PrepareSeal;
   projections?: ProjectionRebuilders;
   restart: CoreRestart;
@@ -71,6 +74,7 @@ export interface StorageDeps extends AccountingPorts {
 
 export interface Storage {
   service: StorageService;
+  installAgentImport(target: AgentImportTarget): ImportAgents;
   accounting: AgentAccounting;
   jobs: Jobs;
   runner: JobRunner;
@@ -179,7 +183,7 @@ export function createStorage(deps: StorageDeps): Storage {
     disk,
     backups,
     blobs,
-    sanitizers: () => deps.sanitizers ?? [],
+    sanitizers: () => [...(deps.temporary ? [deps.temporary] : []), ...(deps.sanitizers ?? [])],
     ...opt('prepareSeal', deps.prepareSeal),
     instanceId,
     workspaceFolder,
@@ -206,6 +210,7 @@ export function createStorage(deps: StorageDeps): Storage {
     projections: { ...deps.projections, 'agent-storage': accounting.rebuild },
     exportGrants,
     exportDeps: {
+      ...opt('temporary', deps.temporary),
       db,
       clock,
       ids,
@@ -255,6 +260,8 @@ export function createStorage(deps: StorageDeps): Storage {
 
   return {
     service,
+    installAgentImport: (target) =>
+      installAgentImport({ registry, ids, disk, layout, schemas, jobs, runner }, target),
     accounting,
     jobs,
     runner,
