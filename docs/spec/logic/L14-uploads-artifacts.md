@@ -797,6 +797,13 @@ settings and credentials at the call boundary, never in message metadata.
 
 `Artifact` keeps its fields; the view adds `currentVersion` and `versions` count.
 
+The desktop composer keeps a draft and its selected files when a local command cannot run
+with attachments. Removing a chip releases only that file's temporary receipt. After sending
+an attachment without text, the live transcript and the reloaded conversation open the same
+file through its message owner. The Electron tests exercise both locales, a model change and
+the ownership transition with a disposable profile. The checks read only receipt and reference
+counts from that profile.
+
 ## 10. Acceptance criteria
 
 All criteria run in the `node` Vitest project on `linux-ci` unless tagged otherwise (core#42).

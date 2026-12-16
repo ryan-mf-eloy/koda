@@ -27,7 +27,9 @@ export async function createNativeChat(
   });
   await rpc(app, 'providers.test', { credentialId: credential.value.id });
   await rpc(app, 'providers.syncModels', { connectionId: connection.value.id });
-  const models = await rpc<{ id: string; enabled: boolean }[]>(app, 'providers.models', {
+  const models = await rpc<
+    { id: string; enabled: boolean; available: boolean; name: string; slug: string }[]
+  >(app, 'providers.models', {
     connectionId: connection.value.id,
   });
   const model = models.find((m) => m.enabled);
@@ -67,16 +69,22 @@ export async function createNativeChat(
   });
   return {
     conversationId: dm.value.id,
+    modelId: model.id,
+    models: models.filter(({ enabled, available }) => enabled && available),
     agentId: agent.value.id,
     outputDir: agent.value.storage.outputDir,
   };
 }
 
-export async function navigateToChat(page: Page, conversationId: string) {
+export async function navigateToChat(
+  page: Page,
+  conversationId: string,
+  placeholder = /^Message Rhea/,
+) {
   await page.evaluate((id) => {
     window.location.hash = `#/chat/${id}`;
   }, conversationId);
-  const composer = page.getByPlaceholder(/^Message Rhea/);
+  const composer = page.getByPlaceholder(placeholder);
   await expect(composer).toBeVisible({ timeout: 20000 });
   return composer;
 }
