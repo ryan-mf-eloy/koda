@@ -10,7 +10,7 @@ import {
   SESSION_EVENT_TYPES,
   SessionStreamItemSchema,
 } from './session-events';
-import { ContextUsageSchema } from './context';
+import { ContextUsageSchema, SlashCommandSchema } from './context';
 import { NEEDS_YOU_REASONS } from './inbox';
 
 const MSG = 'msg_01JM0CK0000000000000000001';
@@ -32,6 +32,13 @@ describe('M3 entities (m3-work-breakdown §2.1)', () => {
     expect(images('data:image/png;base64,AAAA')).toBe(true);
     expect(images('koda-blob://blb_01JM0CK0000000000000000004')).toBe(true);
     expect(images('https://example.com/x.png')).toBe(false);
+  });
+
+  it('L07 AC 20: supports the complete skill slug length in slash commands', () => {
+    const command = { id: 'skill', description: 'An available skill', name: '/' + '9'.repeat(48) };
+    expect(SlashCommandSchema.parse(command)).toEqual(command);
+    for (const name of [command.name + 'a', '/a/b', '/ 9', '/-cmd', '/9-', '/9--cmd'])
+      expect(SlashCommandSchema.safeParse({ ...command, name }).success).toBe(false);
   });
 
   it('accepts a secret form field (L08 §9.3)', () => {

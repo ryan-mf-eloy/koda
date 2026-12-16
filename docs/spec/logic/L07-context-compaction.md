@@ -493,7 +493,10 @@ Cache read and write tokens are recorded by L21; the cache hit rate is reported 
 
 `chat.slashCommands({ conversationId })` returns the commands below that the conversation's runtime
 supports, then the agent's user-invocable skills as `/<skill-name>` (L12), then commands the CLI
-runtime advertises (L05).
+runtime advertises (L05). Keep native and runtime spellings already accepted. Additionally
+support the complete L12 skill slug, including a leading digit and up to 48 characters.
+The response permits 1,000 entries to cover the 500 global skills, 100 agent skills,
+packaged skills and runtime commands (R397).
 
 | Command                                | Effect                              | Context effect                                                  | Runtimes                           |
 | -------------------------------------- | ----------------------------------- | --------------------------------------------------------------- | ---------------------------------- |
