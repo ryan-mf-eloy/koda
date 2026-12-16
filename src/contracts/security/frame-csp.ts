@@ -19,6 +19,7 @@ export function frameCsp(connectDomains: readonly string[]): string {
   );
 }
 
+export const FRAME_SNAPSHOT_LIFETIME_MS = 10 * 60_000;
 export const ARTIFACT_CSP =
   "default-src 'none'; script-src 'unsafe-inline' koda-artifact:; " +
   "style-src 'unsafe-inline' koda-artifact:; img-src koda-artifact: data: blob:; " +

@@ -2,9 +2,9 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useDataLayer } from '@/services';
 import { SandboxFrame, SrcdocFrame, type FrameReader } from '@/components/frames';
-import { Skeleton } from '@/design-system/primitives';
+import { IconButton, Skeleton } from '@/design-system/primitives';
 import { Retry } from '../../common/Retry';
-import { Lock } from 'lucide-react';
+import { Lock, RefreshCw } from 'lucide-react';
 import type { ArtifactDocBlock } from '@/domain';
 import { DocBlocks } from './DocBlocks';
 
@@ -47,6 +47,16 @@ export function WebPageView({ id, version, url, blocks, blobId, omitted }: WebPa
             <Lock strokeWidth={1.75} className="size-3 shrink-0" aria-hidden />
             <span className="truncate">{url}</span>
           </span>
+          {desktop && frame.data && (
+            <IconButton
+              label={t('common:actions.refresh')}
+              size="sm"
+              disabled={frame.refetching}
+              onClick={() => void frame.refetch()}
+            >
+              <RefreshCw className="size-3.5" />
+            </IconButton>
+          )}
         </div>
         {desktop ? (
           frame.data ? (

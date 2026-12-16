@@ -52,6 +52,7 @@ export interface CacheEntry {
   error: KodaError | undefined;
   stale: boolean;
   fetchedAt: number;
+  expiresAt?: number;
   subscribers: number;
   releasedAt: number | null;
   pages: Page[];

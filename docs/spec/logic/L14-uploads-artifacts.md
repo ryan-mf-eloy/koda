@@ -661,7 +661,10 @@ share one private descriptor per snapshot. Create it exclusively in
 `cache/artifact-frames/`, unlink before writing, reserve the disk bytes and release them at
 expiry or shutdown. A failure to unlink fails the mint before writing. Service requires the
 issuing window client and a still-readable artifact. Only the selected entry may be the
-initial document (R278, ADR 0039). Main asks the Core for base64 chunks of at most
+initial document (R278, ADR 0039). A versioned URL stays mounted across changes
+to other gallery items. Selecting a new page or version changes the query key. Refresh
+requests another snapshot. Before remounting, discard any URL requested at least ten
+minutes ago, even if the view was closed just now (R473, R474). Main asks the Core for base64 chunks of at most
 256 KiB at a nonnegative byte offset, starting at zero. Each reply includes the MIME type and total
 byte size. An unknown or expired token returns null. Only `blobs.resolve` can return a private blob
 path to main. Its public URL uses `?d=` for display derivatives and readers also accept the

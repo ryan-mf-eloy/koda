@@ -181,6 +181,15 @@ async function desktop(server: LoopbackServer, seed?: number) {
     get client() {
       return current.client;
     },
+    frame(url: string) {
+      const { hostname: token, pathname } = new URL(url);
+      return current.core.hostCall('artifacts.resolveFrame', {
+        token,
+        entry: true,
+        path: decodeURIComponent(pathname.slice(1)),
+        clientId: 'in-process',
+      });
+    },
     get other() {
       return createInProcessClient(current.core, 'local-desktop', 'another-window');
     },

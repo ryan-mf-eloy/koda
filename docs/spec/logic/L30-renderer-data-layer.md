@@ -934,7 +934,9 @@ otherwise (core#42).
 5. Closing the current port rejects in-flight calls with `core.unavailable`, and a call issued
    while no port is open resolves after a new port arrives (DynamicLink).
 6. Two components calling `useQuery('agents.get', { id })` produce one request; unmounting both and
-   remounting within 5 min shows cached data and refetches if stale.
+   remounting within 5 min shows cached data and refetches if stale. A frame URL
+   remains bound to its version while mounted and must be renewed after its own
+   ten-minute lifetime on remount (L14 §5.9).
 7. A feed item `{ topic: 'agents', entityId: 'agt_1', op: 'upsert' }` refetches mounted
    `agents.list` and `agents.get({ id: 'agt_1' })` once within 100 ms, and not `agents.get` of
    another id.
