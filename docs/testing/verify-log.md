@@ -100,6 +100,103 @@ and 916.96 MB. Both include the test runner, native allocations and JS heaps. Th
 measurements exceed the 250 MB worker allowance as a proxy. Reproduce with the command
 above, isolate worker allocations, and remeasure before certifying the memory budget.
 
+### M4 memory and knowledge measurements, 2026-12-16
+
+The reference revisions below identify the benchmark sources. The inference and R455 runs
+preceded their commits. The logs do not attest a clean commit or the final integration tree.
+
+**Memory (L11 §8, R493).** Measured the `6b1dc57d` runtime with the two test files
+from `85a2c563`. The workload source SHA-256 is
+`c74ebee121dfed8ad8171cb00637351f405460cb4d689f77043df826cf9e15e1`.
+Run `pnpm build`, point `KODA_INFERENCE_CACHE` at the verified offline cache, set
+`KODA_MEMORY_BENCH=local` and `CI=1` locally, then run
+`pnpm exec vitest run --project node src/core/memory/workload.test.ts --reporter verbose`
+three times in separate processes. The fixture refuses an absent cache or fallback to
+a download, provider or lexical-only recall. The medians below supersede the earlier
+single-platform synthetic timings at `29a5e29d`.
+
+Both ARM64 environments used one Apple M4 Pro host. Darwin 27.2.0 used 14 CPUs,
+48 GiB and Node 24.22.1. Linux 6.8.0-117-generic ran offline in Colima with affinity
+0–3 (four CPUs verified), 11.7 GiB and Node 24.24.0. Timings are milliseconds.
+A temporary SQLite database held 2,000 agent and 500 workspace notes. Backfill covers
+asset checks, cold model startup, inference, vector persistence and space activation.
+Each run committed all 2,500 local E5 vectors (384 floats each, 3,840,000 payload bytes)
+in 39 batches of 64 plus four. Quota accounting used a test adapter.
+
+| Platform | Backfill ms | Texts/s | First batch | First recall / warm p95 | Query encode p95 | Hybrid rank p95 | Worker KNN p95 | List 50 p95 | Remember p95 |
+| -------- | ----------: | ------: | ----------: | ----------------------: | ---------------: | --------------: | -------------: | ----------: | -----------: |
+| Darwin   |    3,745.08 |  667.54 |      775.12 |           103.82 / 7.74 |             2.55 |            4.30 |           2.50 |        1.97 |         1.36 |
+| Linux    |    4,438.76 |  563.22 |      878.74 |            77.07 / 9.80 |             3.41 |            5.29 |           3.29 |        2.08 |         1.59 |
+
+The first recall started with E5 loaded and a cold ranking reader. Ranking alone took
+99.73 / 73.31 ms on that call. All 51 distinct queries reached the worker and returned
+five entries with vector matches. Three Darwin and four Linux queries per run retained
+lexical matches in the top five. Replay without FTS measured worker KNN. P95 excludes
+the first sample and covers 50 reads or 19 pre-embedding writes. The separate synthetic
+SQLite KNN p95 was 2.14 / 2.31 ms. All six runs met the warm recall (≤40 ms), KNN
+(<5 ms), list (≤20 ms), remember (≤30 ms) and throughput (≥200 texts/s) targets.
+
+Median process RSS in decimal MB before startup / after backfill / after recall was
+292.60 / 997.56 / 970.57 on Darwin and 265.19 / 904.01 / 946.21 on Linux.
+Median paired growth was **704.95 / 638.57 MB**, above the L27 allowance of 250 MB
+as a proxy. This includes native allocations, the database, the runner and JS heaps.
+The worker's own RSS remains unverified.
+
+**Inference fixture identity (`e5958b45`).** See [Local inference](#local-inference)
+for the offline command, sampling, throughput, OCR latency and RSS. The 64-passage
+batch SHA-256 was `15e6dcd159a5004118a02c6d2ae12927c07416bccfd5d0e38c5f700fff246eba`.
+The same bilingual SVG produced different 150 dpi PNG hashes on Darwin
+(`754fd014e65c5e252822dc1d8eff14d4b552ec7a1f38b2b4ced3a7781386dc6a`) and Linux
+(`36cc04a310875356acbeb88e1f3f36da6943376c28317e7718401ce235ea6e36`).
+Both recognized both languages. [ADR 0005](../adr/0005-ocr-engine.md) records Apache-2.0
+for the engine, WASM core and data, and separates archive sizes from downloaded bytes.
+Four-CPU model throughput cleared 200 texts/s with and without OCR. The persisted workload above also includes startup and writes.
+
+**Knowledge (L13 §8, R455, `a3804221`).** Run `pnpm build`, point
+`KODA_INFERENCE_CACHE` at the verified offline cache, set `KODA_KNOWLEDGE_BENCH=accounted`
+and run `pnpm exec vitest run --project node --silent=false --reporter=verbose src/core/knowledge/workload.test.ts`.
+One process per ARM64 environment from [Local inference](#local-inference), Linux guest
+pinned to CPUs 0–3. The illustrated 100-page PDF was 20,000,000 bytes, SHA-256
+`93999a82c1fca2ab2e7cd09f12d0758044cc71c7fe041faff00cf41c4c910477`.
+Cold ingestion included E5 startup, accounting and drain, excluding upload. Both indexed
+103 chunks and 103 vectors of width 384, with at most 103 chunk inserts per batch and
+64 passages per embedding request. Hybrid search used 100,000 chunks for one agent,
+1,000 distinct encoded passages, one first query and 32 warm queries. Folder timing
+used 5,000 unchanged Markdown files in text-only mode with test quota. All times in ms.
+
+| Platform      |       PDF | Search first / median warm / p95 warm | Re-sync | PDF write max (16) | Initial folder write p95 / max (10,009) | Re-sync write max (9) |
+| ------------- | --------: | ------------------------------------: | ------: | -----------------: | --------------------------------------: | --------------------: |
+| Darwin 27.2.0 |  8,389.06 |                123.78 / 40.49 / 42.34 |  194.43 |               8.19 |                             0.12 / 8.98 |                  1.16 |
+| Linux 6.8.0   | 10,593.49 |                133.54 / 54.84 / 57.41 |  247.94 |               8.77 |                             0.08 / 9.12 |                  1.19 |
+
+PDF (≤30 s), warm search p95 (≤60 ms) and re-sync (≤3 s) met the numeric targets.
+**Both runs missed the 8 ms per-write limit** on the PDF and initial folder import.
+The slowest PDF writes were Darwin's chunk append and Linux's first eight-vector batch
+(6.47 ms in commit). The R415 PDF maxima of 7.56 / 6.83 ms and initial folder maxima
+of 4.39 / 13.61 ms in L13 §8 are earlier observations. Functional passes do not enforce
+the timing budgets.
+
+**After bounding chunk writes (R494, `044f7a0e`).** Repeated the same accounted
+command, offline assets and fixture once per platform. Each ingestion added 103
+chunks across four transactions (32, 32, 32 and 7). The slowest was the third on
+both platforms. All times in the table are milliseconds.
+
+| Platform      |       PDF | Max PDF write (19) | Prepare / commit in slowest append | First search / warm median / warm p95 | Re-sync | Initial folder write p95 / max (10,009) | Re-sync max (9) |
+| ------------- | --------: | -----------------: | ---------------------------------: | ------------------------------------: | ------: | --------------------------------------: | --------------: |
+| Darwin 27.2.0 |  8,558.80 |               6.27 |                        1.62 / 4.60 |                136.68 / 39.44 / 40.45 |  184.80 |                             0.11 / 4.96 |            1.10 |
+| Linux 6.8.0   | 10,711.84 |               8.04 |                        1.77 / 6.22 |                118.91 / 54.09 / 59.24 |  406.81 |                             0.08 / 8.12 |            1.09 |
+
+On Linux, the slowest append took 8.038 ms including setup. Its commit alone took
+6.217 ms. Linux exceeded 8 ms on both the PDF and the initial folder import.
+Each of 33 searches on each platform included lexical and vector matches. The p95
+column excludes the first query. Sample sizes and the virtual CPU allocation limit
+generalization to the reference machine.
+
+**M11 follow-up.** Recheck transaction stalls and isolate worker memory on the
+integrated build. Repeat the throughput and OCR runs on a physical four-core
+machine and Windows. M8/M11 should reuse the same PDF during streaming and a report
+query for L27 B14 (event-loop p99 ≤20 ms, maximum ≤50 ms).
+
 ## M3
 
 Items of `docs/plan/m3-work-breakdown.md` §5.4, checked 2026-12-12 on the pinned packages.

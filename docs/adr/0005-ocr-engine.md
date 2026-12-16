@@ -1,7 +1,6 @@
 # ADR 0005 — On-device text recognition for knowledge ingestion
 
-Date: 2026-12-11 · Status: accepted · Review: at the start of M4, when the package is chosen and
-measured
+Date: 2026-12-11 · Status: accepted · Reviewed: 2026-12-16 (M4)
 
 Context: `docs/spec/logic/L13-knowledge.md` §5.2.1. A knowledge item can opt in to reading text
 in images and in PDF pages without a text layer (`read_images`). R58 forbids closing this by
@@ -40,15 +39,18 @@ plus one that uses a model the user already pays for.
 - **Size.** The registry archives are 616,435 and 16,935,308 bytes respectively. The fallback
   non-SIMD engine file is 3,449,168 bytes. The English trained data file is 4,113,088 bytes
   and the Portuguese file is 1,982,756 bytes. The application fetches the data separately.
-- **Performance budget:** time per page on the reference 4-core laptop, peak memory of the embedder
-  worker while recognising, and the effect on embedding throughput when both run: to measure at M4.
-  L13 §8 gets the measured budget in the same change.
+- **Measured concurrency (R505).** The generated 150 dpi English and Portuguese
+  fixture passed on ARM64 Darwin and Linux. Median warm OCR p95 was 49.45 ms/page
+  and 54.89 ms/page. With recognition, embedding throughput changed from 660.57
+  to 657.28 passages/s on Darwin and from 554.03 to 539.75 on the four-CPU
+  Linux guest. The whole-process peak included native and test allocations.
+  See [the measurements and limits](../testing/verify-log.md#local-inference).
+  M11 still owns worker-specific memory, Windows and reference laptop checks.
 
 ## Consequences
 
-- The dependency is pinned in `package.json` and the lockfile. The worker reads language data
-  entries to the model manifest (L13 §11, Contracts).
-- The embedder worker now serves two kinds of work; whether a long recognition job delays query
-  embeddings for recall is part of the M4 measurement above.
-- Tests use a fake recognition engine in the worker (L13 §10 criterion 2); the real engine is
-  exercised by a manual check on each platform at M4.
+- The dependency is pinned in `package.json` and the lockfile. The embedder worker
+  passes verified language data to the Tesseract worker. Data stays on the device.
+- The default tests use a fake recognition engine. The opt-in smoke uses the real
+  engine. Keep the 60-second per-page deadline and verify the packaged build on
+  each platform before release.

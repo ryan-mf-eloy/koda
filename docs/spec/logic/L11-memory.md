@@ -613,6 +613,11 @@ The fixture measures text-only writes near the agent limit and reads with 2,000 
 500 workspace notes and 384-dimensional synthetic vectors. The fused time excludes inference
 and worker transport. Validate the warm model target separately with the pinned assets.
 
+With 2,500 persisted local vectors (R493, R505), the median warm recall p95
+was 7.74 ms on ARM64 Darwin and 9.80 ms on the four-CPU Linux guest. The first
+recall with a cold ranking reader took 103.82 and 77.07 ms. Process RSS grew by
+704.95 and 638.57 MB. See the [workload and remaining memory check](../../testing/verify-log.md#m4-memory-and-knowledge-measurements-2026-12-16).
+
 ## 9. UI mapping
 
 The editor shows workspace, active and pending items separately. The reset count includes pending entries and excludes shared entries. Restoring a revision refreshes the list and closes the editor (R361).

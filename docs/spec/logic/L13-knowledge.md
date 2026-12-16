@@ -748,6 +748,20 @@ The initial folder import recorded a maximum write of 4.39 ms on Darwin and
 13.61 ms on Linux. The Linux maximum exceeds 8 ms, so the measurements do not
 establish that bound across all ingestion workloads.
 
+### Bounded chunk writes and OCR (R494, R505)
+
+The 32-row append limit reduced the slowest measured PDF write from 8.19 to 6.27 ms
+on Darwin and from 8.77 to 8.04 ms on Linux. The four-CPU Linux guest also had
+an 8.12 ms write on initial folder import. Keep the 8 ms requirement open for M11.
+The 100-page PDF took 8.56 / 10.71 seconds, warm hybrid search p95 took 40.45 /
+59.24 ms and unchanged-folder re-sync took 185 / 407 ms.
+
+With a generated 150 dpi bilingual page, first recognition took 285.95 / 316.08 ms
+and warm OCR p95 took 49.45 / 54.89 ms. Keep the 60 s per-page limit. The four-CPU
+guest processed 539.75 passages/s with OCR and 554.03 without it. Peak sampled
+whole-process RSS was 959.41 / 916.96 MB including recognition. Isolate the worker
+before assessing its memory allowance. See [sampling and input hashes](../../testing/verify-log.md#m4-memory-and-knowledge-measurements-2026-12-16).
+
 ## 9. UI mapping
 
 The wizard stages files and links. Connect a source after creating its agent, once the account is available. The editor shows real ingestion and skipped-file status, supports retry and resolves citations by item and chunk with explicit recovery for missing sources (R362).
