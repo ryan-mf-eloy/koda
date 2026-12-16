@@ -764,7 +764,10 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
 3. Enter while a run is active queues (`delivery: 'queue'`); ⌘↵ steers (`delivery: 'steer'`). Only a
    steer supersedes the head's pending approvals and inputs (row 16), and never an
    `outcome_unknown` approval: while one is pending the steer is persisted and waits (row 16a). A
-   queued message supersedes nothing. A steer or `runs.promote` from `device:*` joins the head
+   queued message supersedes nothing. Keep pending inputs out of earlier turns until their run
+   starts. A person's `/plan <text>` queues a separate run even on steer or promotion (R392).
+   Narrow that run's mode to `plan` on enqueue and retry. The conversation and agent retain
+   their previous settings. A steer or `runs.promote` from `device:*` joins the head
    only when the head's effective mode is at or below `auto-edit`; otherwise it is queued as its
    own run (row 16b; L09 §5.1).
 4. After a run with `unattended = 0` ends `failed`, the conversation's `queue_state` becomes

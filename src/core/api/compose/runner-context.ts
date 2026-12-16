@@ -199,7 +199,10 @@ export function assemblerPortsOf(
       (select json_extract(e.payload,'$.imported') from session_events e
         where e.session_id=m.session_id and e.seq=m.first_seq and e.type='message.created') imported
       from messages m
-      where session_id = ? and author_kind <> 'system' and ${visible} order by ord`,
+      where session_id = ? and author_kind <> 'system' and ${visible}
+        and not exists (select 1 from runs q where q.session_id=m.session_id and q.input_message_id=m.id
+          and q.started_at is null and q.status in ('queued','held','paused'))
+        order by ord`,
   );
   const triggered = db.conn
     .prepare('select id from runs where input_message_id = ? order by queue_ord limit 1')

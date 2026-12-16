@@ -7,6 +7,7 @@ import type { WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';
 import type { RunAgent } from '../runs/ports';
 import { NON_TERMINAL_SQL } from '../runs/rows';
+import { inputDirective } from './directive';
 import { decide } from '../runs/table';
 
 /**
@@ -44,6 +45,18 @@ interface ConversationModel {
   provider_connection_id: string | null;
   effort: string | null;
   permission_mode: string | null;
+}
+
+function runMode(
+  tx: WriteTx,
+  input: EnqueueInput,
+  conv: ConversationModel | undefined,
+): PermissionMode {
+  const stored = (conv?.permission_mode ?? input.agent.permissionMode) as PermissionMode;
+  return input.inputMessageId &&
+    inputDirective(tx, input.sessionId, input.inputMessageId)?.kind === 'plan'
+    ? 'plan'
+    : capForPrincipal(MODES.includes(stored) ? stored : 'ask', input.principal);
 }
 
 export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id<'run'> {
@@ -84,8 +97,7 @@ export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id
   if (!modelId || !connectionId) {
     throw new KodaError('agent.no_model', { params: { agentId: input.agent.id } });
   }
-  const stored = (conv?.permission_mode ?? input.agent.permissionMode) as PermissionMode;
-  const mode = capForPrincipal(MODES.includes(stored) ? stored : 'ask', input.principal);
+  const mode = runMode(tx, input, conv);
   const ord = tx.conn
     .prepare('select coalesce(max(queue_ord), -1) + 1 from runs where session_id = ?')
     .pluck()

@@ -108,6 +108,22 @@ describe('run commands (L06 §3.2, §5.5)', () => {
     );
   });
 
+  it('L06 §5.3: a plan steer or promotion cannot join a wider run', () => {
+    const head = h.send(conversationId, 'first').runId;
+    const next = h.send(conversationId, '/plan only read', 'local-desktop', { delivery: 'steer' });
+    expect(next.disposition).toBe('queued_no_steer');
+    expect(next.runId).not.toBe(head);
+    expect(h.core.commands.promote(next.runId, 'local-desktop').value).toMatchObject({
+      id: next.runId,
+      permissionMode: 'plan',
+      state: 'queued',
+    });
+    expect(h.status(head)).toBe('running');
+    expect(
+      h.send(conversationId, '/planet', 'local-desktop', { delivery: 'steer' }).disposition,
+    ).toBe('steered');
+  });
+
   it('adv-m3 engine #14 / §5.3 rule 7: promote into a running head steers it; the queued run ends', () => {
     const head = h.send(conversationId, 'head').runId;
     const queued = h.send(conversationId, 'also do this');

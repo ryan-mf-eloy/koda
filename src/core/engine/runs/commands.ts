@@ -4,6 +4,7 @@ import { principalKind } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import type { WriteTx } from '../../db';
 import type { PermissionMode } from '@koda/contracts/entities/common';
+import { inputDirective } from '../queue/directive';
 import { capForPrincipal, headRun } from '../queue/enqueue';
 import { activeSession } from '../sessions/sessions';
 import type { EngineCtx } from './context';
@@ -82,6 +83,7 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
     if (!head || head.id === row.id || !STEERABLE.has(head.status) || !row.input_message_id) {
       return null;
     }
+    if (inputDirective(tx, row.session_id, row.input_message_id)) return null;
     const runtime = requireRun(tx, head.id).runtime;
     const mode = head.permission_mode as PermissionMode;
     if (runtime !== 'native' || capForPrincipal(mode, principal) !== mode) return null;
