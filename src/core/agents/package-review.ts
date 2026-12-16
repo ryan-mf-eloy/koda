@@ -134,7 +134,18 @@ export function models(t: TransferContext, agent: PortableAgent) {
   return { primary: resolve(modelId), fallback: resolve(fallbackModelId) };
 }
 
-function warnings(t: TransferContext, d: Draft, unavailable: boolean) {
+export function optOuts(t: TransferContext, agent: PortableAgent) {
+  const requested = new Set(agent.disabledSkills);
+  const library = t.agents.skills.librarySkills().filter(({ name }) => requested.has(name));
+  return new Map(library.map(({ name, id }) => [name, id]));
+}
+
+function warnings(
+  t: TransferContext,
+  d: Draft,
+  unavailable: boolean,
+  matched: ReadonlyMap<string, string>,
+) {
   const keys = ['restricted'];
   if (unavailable) keys.push('modelUnavailable');
   if (d.entries.length) keys.push('untrustedKnowledge');
@@ -145,7 +156,11 @@ function warnings(t: TransferContext, d: Draft, unavailable: boolean) {
     keys.push('nameTaken');
   if (d.agent.routines.length) keys.push('pausedRoutines');
   if (d.agent.memory?.length) keys.push('pendingMemory');
-  return keys.map((key) => ({ key: 'agent.import.' + key }));
+  const missing = [...new Set(d.agent.disabledSkills)].filter((name) => !matched.has(name));
+  return [
+    ...keys.map((key) => ({ key: 'agent.import.' + key })),
+    ...missing.map((name) => ({ key: 'agent.import.missingDisabledSkill', params: { name } })),
+  ];
 }
 
 export function review(
@@ -154,6 +169,7 @@ export function review(
   id: string,
   expires: number,
   skills: ImportReview['skills'],
+  matched: ReadonlyMap<string, string>,
 ) {
   const { agent, history, archive } = d;
   const { primary, fallback } = models(t, agent);
@@ -175,7 +191,7 @@ export function review(
     memory: agent.memory ?? [],
     conversationCount: history.entries.length,
     ...(archive ? { jobId: archive.jobId, conversationBytes: history.bytes } : {}),
-    warnings: warnings(t, d, unavailable),
+    warnings: warnings(t, d, unavailable, matched),
   });
   if (!parsed.success) invalid();
   return parsed.data;

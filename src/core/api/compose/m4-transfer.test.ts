@@ -7,6 +7,7 @@ import {
   defaultRoutes,
   startFakeProviderServer,
 } from '../../../../test/fake-provider-http';
+import { portableLibrary } from '../../../../test/fixtures/portable-library';
 import { desktopFixture, type Desktop } from './m4-fixture';
 
 const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]));
@@ -41,6 +42,35 @@ async function folder(t: Desktop, a: Agent) {
 }
 
 describe('L10 §5.9 desktop review and commit', { timeout: 45_000 }, () => {
+  it('L10 AC 20: review resolves portable library opt-outs and rejects a changed destination', async () => {
+    const t = await desktop();
+    const { agent } = await t.chat();
+    const { agents, skills } = t.client;
+    const { local, external } = await portableLibrary(t.client, agent.id);
+    const { path } = await folder(t, agent);
+    const stage = async () =>
+      (await agents.importStage({ grant: await t.grant(path, 'directory') })).value;
+    const prior = await stage();
+    await skills.delete({ id: external.id });
+    await expect
+      .soft(agents.importCommit(choice(prior.importId)))
+      .rejects.toMatchObject({ code: 'import.invalid' });
+    const next = await stage();
+    expect
+      .soft(next.warnings)
+      .toContainEqual({
+        key: 'agent.import.missingDisabledSkill',
+        params: { name: external.name },
+      });
+    const { value: copy } = await agents.importCommit(choice(next.importId));
+    expect(copy.disabledSkills).toEqual([local.name]);
+    await expect(
+      agents.update({ id: copy.id, rev: copy.rev, patch: { disabledSkills: [external.name] } }),
+    ).rejects.toMatchObject({ code: 'skill.not_library' });
+    await t.restart();
+    expect((await t.client.agents.get({ id: copy.id })).disabledSkills).toEqual([local.name]);
+  });
+
   it.each(['modelId', 'fallbackModelId'] as const)(
     'L10 AC 32: long qualified %s survives review, commit and reboot',
     async (field) => {

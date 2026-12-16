@@ -4,7 +4,7 @@ import type { AgentArchiveSource, ArchiveFile } from '../storage';
 import { invalid } from './package-format';
 import { type CheckedFile, importTree, type PackageFile } from './package-disk';
 import { historyChunks } from './package-history';
-import { models, review, type Draft } from './package-review';
+import { models, optOuts, review, type Draft } from './package-review';
 import { REVIEW_TTL } from './import-routines';
 import type { TransferContext } from './transfer-ports';
 
@@ -126,12 +126,14 @@ export async function stage(t: TransferContext, client: string, d: Draft) {
     await tree.verify(checks);
     const created = ctx.clock.now(),
       expires = created + REVIEW_TTL;
+    const disabled = optOuts(t, d.agent);
     const shown = review(
       t,
       d,
       id,
       expires,
       refs.plans.map((p) => p.review),
+      disabled,
     );
     return {
       id,
@@ -143,6 +145,7 @@ export async function stage(t: TransferContext, client: string, d: Draft) {
       histories,
       created,
       expires,
+      disabled,
       agent: d.agent,
       models: models(t, d.agent),
       manifest: JSON.stringify({ files: checks }),

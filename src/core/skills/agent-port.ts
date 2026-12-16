@@ -5,7 +5,7 @@ import type { FormSkill } from '../agents';
 import type { WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import { copy } from './changes';
-import { disabledSkills, setDisabled } from './enabled';
+import { disabledSkills, librarySkills, setDisabled } from './enabled';
 import { claimedFile, fileSchema, type StoredFile } from './files';
 import { read, snapshot, type Context, type Draft } from './records';
 import { create, purge, refs } from './versions';
@@ -145,6 +145,7 @@ export function agentPort(ctx: Context): SkillAgents {
       }
     },
     count: (id) => originals(ctx, id).length,
+    librarySkills: () => librarySkills(ctx),
     disabledSkills: (id) => disabledSkills(ctx, id),
     setDisabled: (tx, id, names) => setDisabled(ctx, tx, id, names),
     enabledLibrarySkills(id) {

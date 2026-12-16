@@ -52,6 +52,7 @@ export const noSkills: SkillsPort = {
   releaseTemplate: () => undefined,
   copy: () => undefined,
   disabledSkills: () => [],
+  librarySkills: () => [],
   setDisabled: () => undefined,
   count: () => 0,
   enabledLibrarySkills: () => [],

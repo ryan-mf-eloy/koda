@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { createMockCore, fixtureId, type MockCore } from '.';
+import { portableLibrary } from '../../../../../test/fixtures/portable-library';
 import { fileUpload, installCrypto } from './context/test-files';
 installCrypto();
 const id = fixtureId('agt', 'nova');
@@ -21,6 +22,28 @@ const options = (importId: string) => ({
   acceptMemory: 'all' as const,
   pinMemory: ['0'],
 });
+it('L10 AC 20: importing a package with a missing library entry preserves other opt-outs', async () => {
+  const core = fixture(),
+    c = core.client;
+  try {
+    const { local, external } = await portableLibrary(c, id);
+    await c.agents.export({ id, include: { memory: false, knowledgeFiles: false } });
+    await c.skills.delete({ id: external.id });
+    const review = (await c.agents.importStage({ grant: await pick(core) })).value;
+    expect
+      .soft(review.warnings)
+      .toContainEqual({
+        key: 'agent.import.missingDisabledSkill',
+        params: { name: external.name },
+      });
+    const { value } = await c.agents.importCommit({ ...options(review.importId), pinMemory: [] });
+    expect(value.disabledSkills).toContain(local.name);
+    expect(value.disabledSkills).not.toContain(external.name);
+  } finally {
+    core.dispose();
+  }
+});
+
 it('L10 binds review to one window, validates the entire selection and copies only selected local data', async () => {
   const core = fixture(),
     c = core.client,

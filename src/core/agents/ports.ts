@@ -295,6 +295,7 @@ export interface SkillsPort {
     principal: Principal,
   ): void;
   releaseTemplate(tx: WriteTx, templateId: string): void;
+  librarySkills(): readonly { id: string; name: string }[];
   disabledSkills(agentId: string): string[];
   setDisabled(tx: WriteTx, agentId: string, names: readonly string[]): void;
   count(agentId: string): number;

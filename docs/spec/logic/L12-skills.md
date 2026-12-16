@@ -473,6 +473,10 @@ history. Moving a library skill to one agent removes it from others (`skills.mov
 `agent_disabled_skills` rows for it are deleted. Copying a skill to an agent (`copySkill`) also adds
 the library original to that agent's `disabledSkills` in the same transaction.
 
+For a portable agent, map disabled names to the active global and built-in skill IDs
+at review time (L10 §5.9, R520). Report a missing match and leave it out of the
+imported set. A direct edit with any nonexistent library name fails atomically.
+
 ## 6. Failure and recovery
 
 | Failure                                                                              | Behaviour                                                                                          | User sees                                                    |

@@ -117,14 +117,29 @@ export function resolveModels(state: MockState, { agent }: Package) {
     fallbackModelId: secondary,
   };
 }
-function warnings(state: MockState, pkg: Package, unavailable: boolean) {
+export function optOuts(state: MockState, pkg: Package) {
+  const library = new Map(state.skills.library().map(({ skill }) => [skill.name, skill.id]));
+  return [...new Set(pkg.agent.disabledSkills)].map((name) => ({ name, id: library.get(name) }));
+}
+
+function warnings(
+  state: MockState,
+  pkg: Package,
+  unavailable: boolean,
+  disabled: Stage['disabled'],
+) {
   const keys = ['restricted'];
   if (unavailable) keys.push('modelUnavailable');
   if (pkg.knowledge.length) keys.push('untrustedKnowledge');
   if (state.agents.some((a) => a.name.toLowerCase() === pkg.agent.name.toLowerCase()))
     keys.push('nameTaken');
   if (pkg.memory.length) keys.push('pendingMemory');
-  return keys.map((k) => ({ key: 'agent.import.' + k }));
+  return [
+    ...keys.map((k) => ({ key: 'agent.import.' + k })),
+    ...disabled
+      .filter((row) => !row.id)
+      .map(({ name }) => ({ key: 'agent.import.missingDisabledSkill', params: { name } })),
+  ];
 }
 function historyBytes(rows: ArchiveConversation[]) {
   const blobs = new Map<string, number>();
@@ -146,6 +161,7 @@ function historyBytes(rows: ArchiveConversation[]) {
 export interface Stage {
   snapshot: Package;
   models: ReturnType<typeof resolveModels>;
+  disabled: ReturnType<typeof optOuts>;
   review: ImportReview;
 }
 export class MockTransfers {
@@ -160,6 +176,7 @@ export function prepare(ctx: MockContext, pkg: Package, jobId?: ImportReview['jo
     fail('import.too_large');
   const { state, kernel } = ctx;
   const models = resolveModels(state, pkg);
+  const disabled = optOuts(state, pkg);
   const {
     name,
     role,
@@ -192,9 +209,9 @@ export function prepare(ctx: MockContext, pkg: Package, jobId?: ImportReview['jo
     memory: pkg.memory,
     conversationCount: pkg.histories.length,
     ...(jobId ? { jobId, conversationBytes: historyBytes(pkg.histories) } : {}),
-    warnings: warnings(state, pkg, modelUnavailable),
+    warnings: warnings(state, pkg, modelUnavailable, disabled),
   };
-  return { snapshot: pkg, review, models };
+  return { snapshot: pkg, review, models, disabled };
 }
 export function publish(ctx: MockContext, items: Stage[]) {
   const { reviews } = ctx.state.transfers;
