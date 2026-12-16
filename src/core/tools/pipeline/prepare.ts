@@ -2,7 +2,8 @@ import { availability } from '../registry/availability';
 import { createHash } from 'node:crypto';
 import type { ToolClass, UnknownSet } from '@koda/contracts/entities/tool';
 import type { SecretRedactor } from '../../secrets';
-import type { ToolCallRequest } from '../ports';
+import { prepareDynamic } from './dynamic';
+import type { DynamicToolSource, ToolCallRequest } from '../ports';
 import type { Registry } from '../registry/registry';
 import type { AnyToolSpec, ToolCtx, ViewKind } from '../registry/spec';
 import type { Db, WriteTx } from '../../db';
@@ -20,6 +21,7 @@ export const MAX_ARGS_JSON = 65_536;
 
 export interface PreparedCall {
   kind: 'ok';
+  dynamic?: { binding: string | null; accountId: string | null };
   spec: AnyToolSpec;
   proposing?: true;
   onFinish?: (tx: WriteTx) => void;
@@ -124,10 +126,7 @@ function unavailable(
   known: boolean,
   cols: ReturnType<typeof argsColumns>,
 ): RejectedCall {
-  const names = registry
-    .specs()
-    .filter((tool) => tool.available(ctx) && registry.enabled(tool.name))
-    .map((tool) => tool.name);
+  const names = registry.discover(ctx).map((tool) => tool.name);
   const near = closestNames(call.toolName, names);
   return {
     kind: 'rejected',
@@ -138,13 +137,17 @@ function unavailable(
 }
 
 export async function prepareCall(
-  deps: { db: Db; registry: Registry; redactor: SecretRedactor },
+  deps: { db: Db; registry: Registry; redactor: SecretRedactor; dynamic?: DynamicToolSource },
   call: ToolCallRequest,
   ctx: ToolCtx,
 ): Promise<PreparedCall | RejectedCall> {
   const cols = argsColumns(deps.redactor, call.args);
   const spec = deps.registry.spec(call.toolName);
   const visibility = availability(deps.db, call);
+  if (!spec) {
+    const live = deps.registry.dynamic(call.toolName, visibility);
+    if (live) return prepareDynamic(deps, call, live, cols, secretRefPaths(call.args));
+  }
   if (!spec || !deps.registry.enabled(call.toolName) || !spec.available(visibility))
     return unavailable(deps.registry, call, visibility, !!spec, cols);
   const parsed = spec.input.safeParse(call.args);

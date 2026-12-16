@@ -729,6 +729,7 @@ separately in the M3 exit gate.
 | #     | Topic                 | Decision                                                                                                                                                                   | Spec                         |
 | ----- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | R1230 | Live tool discovery   | Join indexed names to approved sources for each context, including account selectors, visibility and locked overrides. Reject stale search hits.                           | L08 §5.2, L15 §5.7, L16 §5.4 |
+| R1231 | Dynamic tool dispatch | Bind approval and replay to the selected server, account, risk and definition. Keep app frames separate from untrusted text and preserve shared process timeout semantics. | L08 §5.3, L15 §5.7, L16 §5.4 |
 
 ## How to apply
 

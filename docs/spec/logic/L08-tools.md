@@ -414,6 +414,18 @@ line or earlier skill load never confers access after a grant withdrawal.
 
 ### 5.3 Execution pipeline
 
+**Dynamic admission (R1231).** Parse a JSON object and check the approved
+schema without substituting vendor defaults. Resolve the actual account from
+the original arguments, never the redacted view. Re-evaluate policy after a
+wait. For an approval or unknown outcome keep a fingerprint of the definition,
+configuration, account and effective risk beside the exact arguments in the
+step-bound replay store. Never dispatch on a changed or missing binding.
+The shared server is outside the process set. Use its configured timeout
+(L15 §6) and the L08 outcome rules. Persist the account with the call.
+Wrap returned text, including error results, as untrusted source `mcp` after
+redaction and truncation. Return only validated app blocks for the producing
+server and step, separately from model content.
+
 For each call the model emits in a step (`executor = koda`):
 
 1. Resolve the name. Unknown → result `tool.not_found` with up to 5 closest exposed names.

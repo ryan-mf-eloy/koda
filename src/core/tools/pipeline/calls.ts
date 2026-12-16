@@ -9,6 +9,7 @@ import type { ToolCallRequest, ToolSessionLog } from '../ports';
 
 export interface NewCall {
   request: ToolCallRequest;
+  accountId?: string | null;
   argsJson: string;
   argsDigest: string;
   classes: readonly string[];
@@ -38,6 +39,7 @@ export const CallRowSchema = z.object({
   run_id: z.string(),
   session_id: z.string(),
   agent_id: z.string(),
+  integration_account_id: z.string().nullable(),
   executor: z.enum(['koda', 'runtime']),
   tool_name: z.string(),
   args_json: z.string(),
@@ -93,8 +95,8 @@ export function insertCall(log: ToolSessionLog, tx: WriteTx, c: NewCall) {
   tx.conn
     .prepare(
       `insert into tool_calls (step_id, run_id, session_id, agent_id, tool_name, provider_call_id,
-         args_json, args_digest, classes, unknown_class, status, target, view_kind, requested_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+         args_json, args_digest, classes, unknown_class, status, target, view_kind, requested_at,integration_account_id)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?,?)`,
     )
     .run(
       r.stepId,
@@ -110,6 +112,7 @@ export function insertCall(log: ToolSessionLog, tx: WriteTx, c: NewCall) {
       c.target,
       c.viewKind,
       c.now,
+      c.accountId ?? null,
     );
   log.setStepStatus(tx, r.stepId, 'pending', null);
   event(log, tx, r, 'tool.requested', {

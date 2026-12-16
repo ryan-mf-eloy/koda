@@ -1,0 +1,248 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { fakeSealer } from '../testing/ports';
+import { KodaError } from '../../kernel';
+import { toolHarness, type ToolHarness } from '../testing/harness';
+import type { DynamicToolDefinition, DynamicToolSource, DynamicToolTarget } from '../ports';
+
+let t: MigratedTestDb;
+let h: ToolHarness;
+let live: DynamicToolDefinition | undefined;
+let target: DynamicToolTarget;
+let ask: boolean;
+const name = 'gmail__send';
+const execute = vi.fn<DynamicToolSource['execute']>();
+const source: DynamicToolSource = {
+  list: () => (live ? [live] : []),
+  lookup: (key) => (key === live?.name ? live : undefined),
+  target: (_def, call) => {
+    if (Object.hasOwn(call.args as object, 'koda_account')) throw new KodaError('guardrail.denied');
+    return { ...target };
+  },
+  execute,
+};
+const input = { message: 'hi' };
+const signal = () => new AbortController().signal;
+beforeEach(() => {
+  t = migratedTestDb();
+  ask = false;
+  execute.mockReset().mockResolvedValue({ text: 'sent' });
+  live = {
+    name,
+    origin: 'integration',
+    originRef: 'gmail',
+    description: 'Send email',
+    hash: 'a'.repeat(64),
+    declared: ['send'],
+    defaults: ['network'],
+    timeoutMs: 60000,
+    tokenEstimate: 200,
+    inputSchema: {
+      type: 'object',
+      properties: { message: { type: 'string' } },
+      required: ['message'],
+      additionalProperties: false,
+    },
+  };
+  target = { accountId: t.ids.next('acc'), serverId: null, configHash: 'v1' };
+  h = toolHarness(t, {
+    sealer: fakeSealer().sealer,
+    dynamic: source,
+    decide: () => (ask ? { decision: 'ask', reasonCodes: ['rule_ask'] } : {}),
+  });
+  t.db.conn
+    .prepare(
+      `insert into tool_definitions
+ (name,origin,origin_ref,group_key,description,input_schema,classes,classes_override,timeout_ms,timeout_max_ms,definition_hash,token_estimate,updated_at)
+ values (?,?,?,?,'stale','{}','["read"]','["read","network"]',5000,5000,?,1,0)`,
+    )
+    .run(name, live.origin, live.originRef, live.origin, live.hash);
+});
+afterEach(() => t.close());
+
+it('L08 AC 18 and L16 AC 6 guard and record the routed account with declared risk despite a stale index', async () => {
+  const call = h.call(name, input);
+  const result = await h.pipeline.run(call, signal());
+  expect(result.status).toBe('done');
+  expect(h.guard.inputs[0]?.classes).toContain('send');
+  expect(h.row(call.stepId)).toMatchObject({
+    integration_account_id: target.accountId,
+    unknown_class: 1,
+  });
+  expect(h.session.events(h.sessionId).at(-1)?.payload).toMatchObject({
+    integrationAccountId: target.accountId,
+  });
+  expect(execute).toHaveBeenCalledTimes(1);
+  expect(execute).toHaveBeenCalledWith(
+    expect.objectContaining({ hash: live?.hash }),
+    target,
+    call,
+    expect.any(AbortSignal),
+  );
+});
+it('L08 AC 2 and L16 AC 7 reject invalid arguments, secret references and unauthorized account selectors', async () => {
+  for (const [args, code] of [
+    [{}, 'tool.invalid_input'],
+    [{ message: 1 }, 'tool.invalid_input'],
+    [{ ...input, extra: true }, 'tool.invalid_input'],
+    [{ message: 'secret://ref' }, 'tool.secret_ref_not_accepted'],
+    [{ ...input, koda_account: 'acc_other' }, 'guardrail.denied'],
+  ] as const) {
+    const result = await h.pipeline.run(h.call(name, args), signal());
+    expect(result.errorCode).toBe(code);
+    if (code === 'guardrail.denied') {
+      expect(result.status).toBe('denied');
+      expect(h.guard.decisions.at(-1)?.decision).toBe('deny');
+      expect(h.types().at(-1)).toBe('tool.denied');
+    }
+  }
+  expect(execute).not.toHaveBeenCalled();
+});
+it.each(['hash', 'account', 'config', 'revoked', 'disabled', 'raised'])(
+  'L15 AC 5 and L16 AC 9 reject a changed %s after approval',
+  async (change) => {
+    ask = true;
+    const call = h.call(name, input);
+    const pending = h.pipeline.run(call, signal());
+    await vi.waitFor(() => expect(h.approvals.raised).toHaveLength(1));
+    if (change === 'hash' && live) live = { ...live, hash: 'b'.repeat(64) };
+    if (change === 'raised' && live) live = { ...live, declared: ['delete', 'send'] };
+    if (change === 'account') target.accountId = t.ids.next('acc');
+    if (change === 'config') target.configHash = 'v2';
+    if (change === 'revoked') live = undefined;
+    if (change === 'disabled') t.db.conn.prepare('update tool_definitions set enabled=0').run();
+    h.approvals.answer(h.approvals.raised[0]?.approvalId ?? '', 'allow-once');
+    expect((await pending).status).toBe('failed');
+    expect(h.types()).not.toContain('tool.started');
+    expect(execute).not.toHaveBeenCalled();
+  },
+);
+it('L08 AC 5 and L15 AC 17 keep frame blocks outside the wrapped, truncated and redacted text', async () => {
+  const call = h.call(name, input);
+  const serverId = t.ids.next('mcp');
+  target.serverId = serverId;
+  const blocks = [
+    {
+      type: 'mcp-app' as const,
+      toolCallId: call.stepId,
+      serverId,
+      resourceUri: 'ui://sample',
+      frameBlobId: 'blb_' + 'a'.repeat(64),
+    },
+  ];
+  h.redactor.addSecret('sec_1', 'api', 'password', 'synthetic-value');
+  execute.mockResolvedValueOnce({ text: 'synthetic-value' + 'x'.repeat(50000), blocks });
+  const result = await h.pipeline.run(call, signal());
+  expect(result.blocks).toEqual(blocks);
+  expect(result.modelResult).toContain('source="mcp"');
+  expect(result.modelResult).not.toContain('synthetic-value');
+  expect(result.modelResult).not.toContain('ui://sample');
+  expect(h.row(call.stepId)).toMatchObject({ untrusted: 1, truncated: 1 });
+  expect(h.taint.untrusted[0]?.source).toBe('mcp');
+  expect((await h.pipeline.run(call, signal())).modelResult).toContain('source="mcp"');
+  expect(execute).toHaveBeenCalledTimes(1);
+});
+it('L08 AC 5 wraps remote error content and marks the call failed', async () => {
+  execute.mockResolvedValueOnce({ text: 'vendor error', isError: true });
+  const result = await h.pipeline.run(h.call(name, input), signal());
+  expect(result.status).toBe('failed');
+  expect(result.modelResult).toContain('vendor error');
+  expect(result.modelResult).toContain('source="mcp"');
+  expect(h.types().at(-1)).toBe('tool.failed');
+});
+it.each([true, false])(
+  'L08 AC 43 times out a persistent server without terminating its process, remote effect %s',
+  async (effect) => {
+    if (!live) throw new Error('missing fixture');
+    live = {
+      ...live,
+      origin: 'mcp',
+      originRef: 'mcp_repo',
+      declared: effect ? ['send'] : [],
+      defaults: ['execute'],
+      timeoutMs: 120000,
+    };
+    target = { serverId: 'mcp_repo', accountId: null, configHash: 'v1' };
+    t.db.conn
+      .prepare(
+        "update tool_definitions set origin='mcp',origin_ref='mcp_repo',classes_override=null",
+      )
+      .run();
+    execute.mockImplementationOnce(
+      (_d, _t, _c, s) =>
+        new Promise((_, reject) => s.addEventListener('abort', () => reject(s.reason))),
+    );
+    const pending = h.pipeline.run(h.call(name, input), signal());
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    t.clock.advance(119999);
+    expect(execute.mock.calls[0]?.[3].aborted).toBe(false);
+    t.clock.advance(1);
+    const result = await pending;
+    expect(result.status).toBe(effect ? 'unknown' : 'failed');
+    if (effect) expect(h.approvals.raised.map((a) => a.kind)).toEqual(['outcome_unknown']);
+    else {
+      expect(result.errorCode).toBe('tool.timeout');
+      expect(result.modelResult).toContain('may still be running remotely');
+    }
+  },
+);
+
+it('L09 AC 7 evaluates the original arguments, rechecks the decision and stores only redacted values', async () => {
+  const value = 'synthetic-content';
+  h.redactor.addSecret('sec_1', 'api', 'password', value);
+  const call = h.call(name, { message: value });
+  const result = await h.pipeline.run(call, signal());
+  expect(result.status).toBe('done');
+  expect(h.guard.inputs).toHaveLength(2);
+  for (const d of h.guard.inputs) expect(d.args).toEqual({ message: value });
+  expect(h.row(call.stepId)?.args_json).not.toContain(value);
+  expect(execute.mock.calls[0]?.[2].args).toEqual({ message: value });
+});
+
+it('L08 AC 18 approves the same account once and refuses a later policy denial', async () => {
+  ask = true;
+  const call = h.call(name, input);
+  const wait = h.pipeline.run(call, signal());
+  await vi.waitFor(() => expect(h.approvals.raised).toHaveLength(1));
+  h.approvals.answer(h.approvals.raised[0]?.approvalId ?? '', 'allow-once');
+  expect((await wait).status).toEqual('done');
+  expect(execute).toHaveBeenCalledTimes(1);
+  const decide = h.guard.guardrails.decide;
+  let checking = false;
+  h.guard.guardrails.decide = (inbound) => {
+    const decision = decide(inbound);
+    if (checking) return { ...decision, decision: 'deny', reasonCodes: ['not_exposed'] };
+    checking = true;
+    return { ...decision, decision: 'allow' };
+  };
+  expect((await h.pipeline.run(h.call(name, input), signal())).status).toBe('denied');
+  expect(execute).toHaveBeenCalledTimes(1);
+});
+
+it('L15 AC 18 delivers the opt-in notice without accepting unrelated app or text blocks', async () => {
+  const notice = { type: 'text' as const, markdown: 'mcp.app_available_off' };
+  execute.mockResolvedValueOnce({
+    text: 'ok',
+    blocks: [notice, { type: 'text', markdown: 'not a notice' }],
+  });
+  const result = await h.pipeline.run(h.call(name, input), signal());
+  expect(result.blocks).toEqual([notice]);
+  expect(result.modelResult).not.toContain('mcp.app_available_off');
+});
+
+it('L08 AC 22 refuses a resumed approval whose binding was lost even with plain arguments', async () => {
+  ask = true;
+  const call = h.call(name, input);
+  const ac = new AbortController();
+  const first = h.pipeline.run(call, ac.signal);
+  await vi.waitFor(() => expect(h.approvals.raised).toHaveLength(1));
+  ac.abort('quit');
+  expect((await first).status).toBe('awaiting_approval');
+  expect(
+    t.db.conn.prepare('delete from tool_call_sealed_args where step_id=?').run(call.stepId).changes,
+  ).toBe(1);
+  const resumed = h.pipeline.run(call, signal());
+  h.approvals.answer(h.approvals.raised[0]?.approvalId ?? '', 'allow-once');
+  expect((await resumed).errorCode).toBe('mcp.tool_changed');
+  expect(execute).not.toHaveBeenCalled();
+});

@@ -113,7 +113,7 @@ export interface ToolPipeline {
  * (`vault.unreadable`); the call is never replayed with other arguments.
  */
 export type ReplayArgs =
-  | { kind: 'ok'; args: Record<string, unknown> }
+  | { kind: 'ok'; args: Record<string, unknown>; binding?: string }
   | { kind: 'unavailable'; code: 'vault.locked' | 'vault.unreadable' };
 
 /** M: sealing of a call's exact args (L03 §5.1 "Bound values"); faked in tests. */

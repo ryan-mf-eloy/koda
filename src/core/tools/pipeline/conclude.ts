@@ -1,6 +1,6 @@
 import type { Approvals, KillSwitch } from '../../guardrails';
 import type { ToolCallOutcome, ToolScope } from '../ports';
-import type { ToolCtx, UntrustedMark } from '../registry/spec';
+import type { ToolCtx, ToolResult, UntrustedMark } from '../registry/spec';
 import { stripAnsi } from '../truncate/truncate';
 import { event, setStatus } from './calls';
 import type { ExecOutcome } from './execute';
@@ -75,6 +75,30 @@ function partialMark(
   return reported;
 }
 
+async function finishDynamic(
+  deps: ConcludeDeps,
+  call: Call,
+  prepared: PreparedCall,
+  result: ToolResult,
+  text: string,
+) {
+  const errorCode = result.isError ? 'tool.unavailable' : null;
+  const accountId = prepared.dynamic?.accountId;
+  const final = await finishCall(deps, {
+    call,
+    maxTokens: prepared.spec.maxResultTokens,
+    selfLimited: false,
+    status: errorCode ? 'failed' : 'done',
+    errorCode,
+    text,
+    untrusted: { source: 'mcp', origin: prepared.spec.name },
+    event: errorCode
+      ? { type: 'tool.failed', payload: { errorCode } }
+      : { type: 'tool.finished', payload: accountId ? { integrationAccountId: accountId } : {} },
+  });
+  return result.blocks?.length ? { ...final, blocks: result.blocks } : final;
+}
+
 export async function conclude(
   deps: ConcludeDeps,
   call: Call,
@@ -93,6 +117,7 @@ export async function conclude(
     const text =
       result.text ??
       (typeof result.output === 'string' ? result.output : JSON.stringify(result.output));
+    if (prepared.dynamic) return finishDynamic(deps, call, prepared, result, text);
     const ctx: ToolCtx = {
       ...call,
       signal: new AbortController().signal,

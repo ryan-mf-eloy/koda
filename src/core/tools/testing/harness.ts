@@ -65,6 +65,7 @@ export function toolHarness(t: TestDb, options: HarnessOptions = {}) {
     random: seededRandom(7),
     faults,
     registry,
+    ...(options.dynamic ? { dynamic: options.dynamic } : {}),
     log: session.log,
     guardrails: guard.guardrails,
     approvals: approvals.approvals,

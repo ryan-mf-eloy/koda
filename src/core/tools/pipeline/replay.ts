@@ -29,7 +29,7 @@ const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 
 export interface ReplayStore {
   /** In the call's recording transaction: keeps its exact args when `args_json` is not them. */
-  keep(tx: WriteTx, stepId: string, args: unknown, argsJson: string): void;
+  keep(tx: WriteTx, stepId: string, args: unknown, argsJson: string, binding?: string): void;
   /** The exact args of a recorded call, verified against its `args_digest`. */
   read(stepId: string): ReplayArgs;
   /** True when a replay source exists (exact `args_json`, a sealed row, or memory). */
@@ -48,6 +48,22 @@ function exactFrom(json: string, digest: string): Record<string, unknown> | null
   const args = ArgsSchema.safeParse(parsed);
   if (!args.success || sha256(canonicalJson(args.data)) !== digest) return null;
   return args.data;
+}
+
+function fromKept(json: string, digest: string): ReplayArgs {
+  const unavailable = { kind: 'unavailable' as const, code: 'vault.unreadable' as const };
+  if (!json.startsWith('[')) {
+    const args = exactFrom(json, digest);
+    return args ? { kind: 'ok', args } : unavailable;
+  }
+  try {
+    const [binding, args] = z
+      .tuple([z.string().regex(/^[a-f0-9]{64}$/), ArgsSchema])
+      .parse(JSON.parse(json));
+    return sha256(canonicalJson(args)) === digest ? { kind: 'ok', args, binding } : unavailable;
+  } catch {
+    return unavailable;
+  }
 }
 
 export function createReplayStore(deps: {
@@ -77,8 +93,9 @@ export function createReplayStore(deps: {
   };
 
   return {
-    keep(tx, stepId, args, argsJson) {
-      const exact = canonicalJson(args);
+    keep(tx, stepId, args, argsJson, binding) {
+      // A tuple is distinct from every legal argument object, including legacy sealed rows.
+      const exact = canonicalJson(binding ? [binding, args] : args);
       if (exact === argsJson) return;
       const sealed = deps.sealer?.seal(stepId, exact) ?? null;
       if (sealed === null) {
@@ -97,17 +114,18 @@ export function createReplayStore(deps: {
       const row = PURPOSE_ROW.safeParse(callRow.get(stepId));
       if (!row.success) return { kind: 'unavailable', code: 'vault.unreadable' };
       const digest = row.data.args_digest;
-      const direct = exactFrom(row.data.args_json, digest);
-      if (direct) return { kind: 'ok', args: direct };
       const kept = memory.get(stepId);
-      const fromMemory = kept === undefined ? null : exactFrom(kept, digest);
-      if (fromMemory) return { kind: 'ok', args: fromMemory };
+      if (kept !== undefined) return fromKept(kept, digest);
       const sealed = sealedOf(stepId);
-      if (!sealed || !deps.sealer) return { kind: 'unavailable', code: 'vault.unreadable' };
-      const opened = deps.sealer.open(stepId, sealed);
-      if (opened.kind === 'locked') return { kind: 'unavailable', code: 'vault.locked' };
-      const args = opened.kind === 'ok' ? exactFrom(opened.json, digest) : null;
-      return args ? { kind: 'ok', args } : { kind: 'unavailable', code: 'vault.unreadable' };
+      if (sealed && deps.sealer) {
+        const opened = deps.sealer.open(stepId, sealed);
+        if (opened.kind === 'locked') return { kind: 'unavailable', code: 'vault.locked' };
+        if (opened.kind === 'ok') return fromKept(opened.json, digest);
+      }
+      const direct = exactFrom(row.data.args_json, digest);
+      return direct
+        ? { kind: 'ok', args: direct }
+        : { kind: 'unavailable', code: 'vault.unreadable' };
     },
     available(stepId) {
       const row = PURPOSE_ROW.safeParse(callRow.get(stepId));

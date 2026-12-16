@@ -1,11 +1,12 @@
 import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
 import type { ReasonCode } from '@koda/contracts/entities/guardrails';
 import type { Db } from '../../db';
-import type { KillSwitch } from '../../guardrails';
+import type { Decision, KillSwitch } from '../../guardrails';
 import type { FaultPoints } from '../../kernel/faults';
 import type { Clock, RandomSource, IdGenerator } from '../../kernel';
 import type { SecretRedactor } from '../../secrets';
 import type {
+  DynamicToolSource,
   ReplayArgs,
   ToolApprovals,
   ToolArgsSealer,
@@ -38,6 +39,7 @@ import { storedModelResult } from './stored-result';
 /** The call pipeline of L08 §5.3 (steps 1–8) and the call state machine of §4.1. */
 
 export interface PipelineDeps {
+  dynamic?: DynamicToolSource;
   ids?: IdGenerator;
   db: Db;
   clock: Clock;
@@ -111,6 +113,15 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
 
   const runStatus = deps.db.conn.prepare('select status from runs where id = ?').pluck();
 
+  function beforeDispatch(call: ToolCallRequest, prepared: PreparedCall) {
+    if (!prepared.dynamic) return null;
+    const current = deps.guardrails.decide(decisionInput(call, prepared));
+    if (current.decision === 'deny') return current.reasonCodes;
+    if (current.decision === 'ask' && !readCall(deps.db, call.stepId)?.approval_id)
+      return current.reasonCodes;
+    return null;
+  }
+
   async function start(
     call: ToolCallRequest,
     prepared: PreparedCall,
@@ -134,6 +145,8 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       admitted();
       return failBusy(call, prepared);
     }
+    const refusal = beforeDispatch(call, prepared);
+    if (refusal) return denyAnswered(call, 'deny', signal, admitted, refusal);
     const write = prepared.unknownSet
       ? deps.db.writeDurable.bind(deps.db)
       : deps.db.write.bind(deps.db);
@@ -269,6 +282,17 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     };
   }
 
+  function admitRoute(prepared: PreparedCall, current: Decision): Decision {
+    if (prepared.dynamic?.binding !== null || current.decision === 'deny') return current;
+    return {
+      ...current,
+      decision: 'deny',
+      reasonCodes: ['not_exposed'],
+      ruleId: null,
+      details: null,
+    };
+  }
+
   async function runOne(
     call: ToolCallRequest,
     signal: AbortSignal,
@@ -301,7 +325,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       return fail(errorCode, text);
     }
     const input = decisionInput(call, prepared);
-    const decision = deps.guardrails.decide(input);
+    const decision = admitRoute(prepared, deps.guardrails.decide(input));
     // A provider result cannot be deferred to an approval or retried as a local action.
     if (search && decision.decision === 'ask') throw new KodaError('guardrail.denied');
     const dispatch = search ? attachSearch(prepared, search) : proposalCall(prepared, decision);
@@ -311,7 +335,13 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       // A call that may be replayed keeps its exact args sealed (L08 §5.6 "Replay", N7).
       if (decision.decision !== 'deny' && (id !== null || prepared.unknownSet !== null)) {
         replay.sweep(tx);
-        replay.keep(tx, call.stepId, call.args, prepared.argsJson);
+        replay.keep(
+          tx,
+          call.stepId,
+          call.args,
+          prepared.argsJson,
+          prepared.dynamic?.binding ?? undefined,
+        );
       }
       return id;
     });

@@ -3,7 +3,7 @@ import type { ToolCallKind } from '@koda/contracts/entities/message-blocks';
 import type { ToolClass, ToolGroup, ToolOrigin } from '@koda/contracts/entities/tool';
 import type { DecisionFacts } from '../../guardrails';
 import type { Clock } from '../../kernel';
-import type { ToolScope } from '../ports';
+import type { ToolCallOutcome, ToolScope } from '../ports';
 
 /** The `ToolSpec` of L08 §5.1 and what an executor receives and returns. */
 
@@ -42,6 +42,8 @@ export interface UntrustedMark {
 
 export interface ToolResult<O = unknown> {
   output: O;
+  isError?: boolean;
+  blocks?: ToolCallOutcome['blocks'];
   /** Model-facing text; defaults to the JSON of `output`. */
   text?: string;
   /**

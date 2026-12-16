@@ -70,6 +70,7 @@ export function createReplayRuns(r: ReplayRunDeps) {
     if (prepared.kind !== 'ok') throw new KodaError(prepared.errorCode);
     const row = readCall(deps.db, again.stepId);
     assertReplayIdentity(row, again);
+    if (exact.binding !== prepared.dynamic?.binding) throw new KodaError('mcp.tool_changed');
     if (row.args_digest !== prepared.argsDigest) {
       throw new KodaError('run.invalid_transition', { detail: 'replay with other arguments' });
     }
