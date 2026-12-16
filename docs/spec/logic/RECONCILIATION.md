@@ -381,6 +381,7 @@ separately in the M3 exit gate.
 | R326 | Transient data in copies         | Sanitize detached export, import and restore copies before use. Keep committed inert definitions. Remove temporary reviews, upload grants, transcription choices and unowned derivatives. A shared HTML digest cannot authorize another artifact version.                 | L02 §5.10, L10 §5.9, L12 §3.1, L14 §5.9          |
 | R331 | Images in imported history       | Match image digests to the exact source message and block or attachment, then bind each digest to the new message as `image_block`. Verify live slots and conversation visibility on reads. Release message media with the tombstone or purge.                            | L02, L06, L10, L14                               |
 | R337 | Rendered image ownership         | Transfer temporary `render_block` image holds to the projected message during the block transaction. A later tool must resolve a current same-session image, or hold separate authority for a tool result.                                                                | L06, L08, L14                                    |
+| R277 | Portable agent review            | Stage only checked packages for the requesting local client. Publish selected reviews together, verify the original decision and hashes at commit, then replay new ids with fresh permissions. Keep routines disabled for M7 adoption.                                    | L02 §5.10, L06 §3.2, L10 §5.9, L12 §5.7          |
 
 ## How to apply
 

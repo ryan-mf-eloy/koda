@@ -186,6 +186,13 @@ are cleared. Only portable trigger fields survive. No scheduler reads these rows
 an agent copies these definitions disabled. Deletion removes them in the final transaction.
 M7 must adopt them into L18 with fresh ids and require local review before activation (R277).
 
+The Core keeps a private copy of each review and the prepared writes for its verified skills.
+List reviews in ascending creation time and id, for the same local client only. The optional
+job id limits an archive import to its own reviews. Opening a review cannot change the
+staged values. A different client, an expired deadline, a modified review row or a second
+commit fails with `import.expired`. The hourly sweep and boot expire abandoned reviews.
+The importer's prepared references and its workspace reservation end with the review.
+
 **`agent_tombstones`** — `id` (former `agt_`), `name`, `mascot` JSON, `deleted_at`. Kept forever so
 channel messages, ledger rows and events can still name a deleted agent.
 
@@ -715,7 +722,7 @@ knowledge/<file>                     only when include.knowledgeFiles
 
 `identity` contains the name, role and description. `brain` carries model and fallback slugs,
 effort, sampling temperature, output cap, compaction policy, memory use and knowledge injection.
-The slug excludes the connection prefix and can contain further colons. The review also lists
+The model slug excludes the connection prefix and can contain further colons. The review also lists
 any request to cross a connection boundary. No connection identifier, credential or runtime
 acknowledgement grants authority to an imported agent. Read the portable fields through an
 allowlist both when emitting the document and after decoding a package. Sanitize decoded
@@ -728,6 +735,11 @@ is omitted (name only), so no local path leaves the machine (criterion 20).
 Never exported: secrets, account ids, output folder path, extra folders, conversations (except in
 a package built from an archive, below), artifacts, activity, stats, workspace-scope memory. `include.memory` exports agent-scope entries only; the UI
 warns that memory and instructions may contain pasted secrets.
+
+A local export uses main's save dialog and creates the selected folder exclusively. Append
+`.koda-agent` if absent. Refuse an existing destination and any path in the data directory.
+Verify file digests and sanitize the portable package before writing it. A cancelled dialog
+returns `export.cancelled`. A failed export removes only its own checked directory (R277).
 
 **Import** is two-phase. `importStage` copies the source into a fresh staging dir
 `tmp/imports/<imp>/` in the data dir (L02 §5.1; `tmp/` is emptied at boot, which also expires
@@ -758,6 +770,13 @@ full text and whether the file asked to pin it** (work4#18, core4#13), and warni
 `trustScripts` box of a skill is enabled only after that skill's files were listed this way (L12
 §5.7); the skill's instructions are shown as source text, never rendered.
 
+Show sanitized skill text, mark redacted scripts ineligible for trust and verify the
+reviewed hashes again at commit. An explicit skill approval applies only to the named,
+accepted skills. A changed staged file invalidates the review. The original folder is never
+reopened. Recheck the connected model choice at commit. A name conflict or a failed
+participant rolls back every new owner and leaves the verified review available for retry.
+A new name needs a new explicit commit on that review.
+
 **From an archive** (`fromArchive`; L02 §5.10 "Add agents"). L02's `storage.importAgents` calls
 `importStage` inside the Core once per chosen agent, after `storage.inspectImport` has validated the
 archive. The Core opens the archive's database read-only from the staging copy and writes that
@@ -770,7 +789,11 @@ because the bytes come from an archive already within them. `ImportReview` adds 
 count and their total size (`conversationBytes`, zero for empty archive history). A knowledge
 entry may identify its `origin`. A routine may show the portable fields of its `trigger`,
 without credentials, account binding or `payloadIsRequest`. None of those fields enables a
-routine (R307). The package stays untrusted input: the clamps below apply unchanged.
+routine (R307). The package remains untrusted and subject to the clamps below. Publish all chosen agents'
+reviews in one transaction after every selected package has passed validation. On failure,
+release all temporary owners and directories created for this batch. At M4 the archive's
+`lead_agent_id` identifies membership. When L19 adds channel membership, include those
+additional memberships in the selection.
 On `importCommit`, in the commit transaction, each conversation is inserted through L06's
 `Conversations.importHistory` (L06 §3.2): new `cnv_`/`ses_`/`msg_` IDs, remapped references,
 `origin = 'import'`, archived, **read-only history** (no run, approval or agent input is created or

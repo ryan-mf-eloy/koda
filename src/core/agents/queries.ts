@@ -9,7 +9,7 @@ import { summaryOf } from './view';
 /** Read procedures: `agents.list`, `agents.activity`, `agents.instructionVersions` (L10 §3.1). */
 
 /** Cursor `<number>:<id>` of a keyset page. */
-function readCursor(cursor: string | undefined): { n: number; id: string } | null {
+export function readCursor(cursor: string | undefined): { n: number; id: string } | null {
   if (cursor === undefined) return null;
   const cut = cursor.indexOf(':');
   const n = Number(cursor.slice(0, cut));
