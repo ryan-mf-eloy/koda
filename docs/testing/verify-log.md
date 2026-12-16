@@ -190,9 +190,13 @@ CAP_SYS_ADMIN): Permission denied`. The library runs each command through its he
   (`tools.webSearch_20250305`, `webSearch_20260209`, `webSearch_20260318`), `@ai-sdk/openai`
   4.0.133 (`tools.webSearch`, `webSearchPreview`), `@ai-sdk/google` 4.0.138 (`tools.googleSearch`),
   `@ai-sdk/xai` 5.0.61 (`tools.webSearch`), `@ai-sdk/mistral` 4.0.98 (`tools.webSearch`,
-  `webSearchPremium`) and `@ai-sdk/deepseek` 3.0.97 (`tools.webSearch`). `@openrouter/ai-sdk-provider`
-  exposes search as a request plugin, not a tool; `@ai-sdk/openai-compatible` and Ollama have none.
-  The per-request fee has no source in the catalogue: models.dev `cost` carries token prices only.
+  `webSearchPremium`) and `@ai-sdk/deepseek` 3.0.97 (`tools.webSearch`).
+  `@ai-sdk/openai-compatible` and Ollama expose no search tool. The catalogue has no per-request fee.
+- **OpenRouter recheck on 2026-12-16.** In [version 3.1.0](../../package.json#L51),
+  `dist/index.d.ts` lines 1000–1009 declare `tools.webSearch` and `dist/index.js` lines 5974–5977
+  and 6309–6311 register the factory. An offline call to `provider.tools.webSearch({})`
+  returned a tool of type `provider` with ID `openrouter.web_search` and made zero fetches.
+  The [model profile](../../src/core/catalogue/merge.ts#L76) still defaults to `webSearch: false`.
 - **Result:** brands with a tool are as listed; which models of a brand accept it stays a profile
   flag (`webSearch`, L04) and is open for the smoke run. `web_search` is exposed only where the
   profile has it (`web-tools.test.ts`); the fee is unknown (L00 §1.6) until a price source exists,
@@ -227,18 +231,23 @@ Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
   Responses, Google, Mistral and DeepSeek chat converters leave writes undefined.
   [Koda](../../src/core/provider-net/usage-map.ts#L27-L57) reads `inputTokenDetails.cacheReadTokens`,
   `cacheWriteTokens` and `outputTokenDetails.reasoningTokens`. Missing details default to zero.
-  [Anthropic metadata](../../src/core/provider-net/one-shot.test.ts#L104-L133) splits writes by
+  [Anthropic metadata](../../src/core/provider-net/one-shot.test.ts#L105-L134) splits writes by
   TTL, with unknown TTL counted as 5m. These are package mappings. Live field availability is open.
 
-- **[2. Image URLs](../plan/m3-work-breakdown.md#L1328-L1329) — verified for streaming.**
-  The [runner](../../src/core/provider-net/stream-step.ts#L205-L224) supplies `experimental_download`.
+- **[2. Image URLs](../plan/m3-work-breakdown.md#L1328-L1329) — verified locally.**
+  [Streaming](../../src/core/provider-net/stream-step.ts#L198-L213) and
+  [one-shot calls](../../src/core/provider-net/one-shot.ts#L107-L119) share the
+  [`experimental_download` hook](../../src/core/provider-net/sdk-errors.ts#L13-L32).
   In `ai` 7.1.4, `src/prompt/convert-to-language-model-prompt.ts` lines 435–506 pass every planned
   URL to the hook, including URLs supported by the model. The [image regression](../../src/core/provider-net/stream-step.test.ts#L323-L336)
   fails before model dispatch. With a rejecting hook and a counting stub for global `fetch`,
   six SDK probes observed zero fetches for supported and unsupported images, a multi-file prompt,
   a tool result, a generated file and a generated reasoning file. The separate `generateText`
   control reached the stub once per generated URL with the default downloader and zero times
-  with the rejecting hook. This checks SDK behaviour with synthetic replies.
+  with the rejecting hook. The [composed title test](../../src/core/api/compose/routing-stream.test.ts#L119-L164)
+  checks that a refused URL leaves the completed conversation with its fallback title and one
+  estimated title usage row. [Inline bytes](../../src/core/provider-net/one-shot.test.ts#L267-L278)
+  remain usable. All replies were synthetic.
 
 - **[6. Opened paths](../plan/m3-work-breakdown.md#L1336-L1338) — macOS fallback verified.**
   [LocalWorkspace](../../src/core/workspace/local/verified.ts#L83-L151) uses `/proc/self/fd` on
