@@ -18,7 +18,8 @@
     "automations": "Automações",
     "projects": "Projetos",
     "commands": "Comandos",
-    "settings": "Configurações"
+    "settings": "Configurações",
+    "artifacts": "Artefatos"
   },
   "groups": {
     "agents": "Agentes",
@@ -30,7 +31,8 @@
     "settings": "Configurações",
     "needsYou": "Precisa de você",
     "recent": "Recentes",
-    "suggested": "Ações sugeridas"
+    "suggested": "Ações sugeridas",
+    "artifacts": "Artefatos"
   },
   "footer": {
     "navigate": "navegar",
@@ -85,5 +87,6 @@
     "connected": "Provedor de modelos · Conectado",
     "disconnected": "Provedor de modelos · Não conectado",
     "error": "Provedor de modelos · Requer atenção"
-  }
+  },
+  "unavailable": "Não foi possível pesquisar no espaço de trabalho."
 }

@@ -68,3 +68,15 @@ describe('attachments', () => {
     expect(pastedFiles({ files: [], types: ['text/plain'] })).toEqual([]);
   });
 });
+
+it('L14 §5.4: only accepts raster previews from the local blob service, never arbitrary URLs', () => {
+  const file = {
+    name: 'diagram.svg',
+    mime: 'image/svg+xml',
+    sizeBytes: 123,
+    url: 'https://outside.invalid/page.svg',
+  };
+  expect(splitAttachments([file]).images).toEqual([]);
+  const blobId = 'blb_' + 'a'.repeat(64);
+  expect(splitAttachments([{ ...file, url: undefined, blobId }]).images).toHaveLength(1);
+});

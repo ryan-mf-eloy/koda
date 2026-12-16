@@ -1,4 +1,4 @@
-import type { ID, Message, MessageBlock, Reaction, SlashCommand, ToolCall } from '@/domain';
+import type { ID, Message, MessageBlock, Reaction, ToolCall } from '@/domain';
 import { cardCover, favicon, ogImage, screenshot } from './chat-media';
 import { showcaseMessages } from './chat-showcase';
 import { ago, DAY, HOUR } from './time';
@@ -871,16 +871,3 @@ export const messagesByConversation: Record<string, Message[]> = {
   'dm-sage': dmSage,
   // 's-handoff' intentionally has no messages: it shows the empty conversation state.
 };
-
-export const slashCommands: SlashCommand[] = [
-  { id: 'plan', name: 'plan', description: 'Make a plan before doing anything' },
-  { id: 'review', name: 'review', description: 'Review the current changes' },
-  { id: 'remember', name: 'remember', description: 'Save something to memory' },
-  { id: 'task', name: 'task', description: 'Turn this into a task' },
-  { id: 'fork', name: 'fork', description: 'Continue in a new conversation' },
-  { id: 'compact', name: 'compact', description: 'Summarize the conversation to free up context' },
-  { id: 'clear', name: 'clear', description: 'Start over with an empty context' },
-  { id: 'model', name: 'model', description: 'Switch the model for this conversation' },
-  { id: 'export', name: 'export', description: 'Export the transcript as Markdown' },
-  { id: 'help', name: 'help', description: 'Show what this agent can do' },
-];

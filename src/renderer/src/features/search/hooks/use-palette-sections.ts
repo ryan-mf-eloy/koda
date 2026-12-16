@@ -40,7 +40,7 @@ export function usePaletteSections(
   data: SearchData | undefined,
   query: string,
   scope: Scope | null,
-): PaletteSection[] {
+) {
   const { t, i18n } = useTranslation('search');
   const registered = useSearchStore((state) => state.commands);
   const recents = useSearchStore((state) => state.recents);
@@ -58,9 +58,9 @@ export function usePaletteSections(
   );
 
   const agents = useSearchAgents();
-  const core = useCoreSearch(query, scope, index, agents);
+  const { groups: core, ...state } = useCoreSearch(query, scope, index, agents);
 
-  return useMemo(() => {
+  const sections = useMemo<PaletteSection[]>(() => {
     if (!data) return [];
     const trimmed = query.trim();
     if (!trimmed && !scope) {
@@ -110,4 +110,5 @@ export function usePaletteSections(
       more: group.total > group.items.length ? group.total : undefined,
     }));
   }, [data, index, query, scope, recents, t, core]);
+  return { sections, ...state };
 }

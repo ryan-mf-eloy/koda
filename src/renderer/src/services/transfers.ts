@@ -29,6 +29,11 @@ export interface PendingUpload {
 function run<P extends CommandPath>(layer: DataLayer, path: P, input: InputOf<P>) {
   return layer.runCommand(path, input) as Promise<CommandValue<P>>;
 }
+// The preload checks the active native drop synchronously. Never defer this through a query.
+export function grantDroppedFiles(files: readonly File[]): Promise<string[]> {
+  if (!window.koda?.grantDroppedFiles) return Promise.reject(new KodaError('upload.grant_invalid'));
+  return window.koda.grantDroppedFiles(files);
+}
 export async function pickGrants(layer: DataLayer, input: InputOf<'app.pickGrants'>) {
   return (await run(layer, 'app.pickGrants', input)).grants;
 }

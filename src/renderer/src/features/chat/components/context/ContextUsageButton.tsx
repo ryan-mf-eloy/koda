@@ -1,22 +1,32 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Popover } from '@/design-system/primitives';
+import { RefreshCw } from 'lucide-react';
+import { IconButton, Popover, Skeleton } from '@/design-system/primitives';
 import { formatTokenCount, summarizeContext } from '../../lib/context-usage';
 import { ClearConversationDialog } from './ClearConversationDialog';
 import { ContextTrigger } from './ContextTrigger';
 import { ConversationContextPanel } from './ConversationContextPanel';
-import { useConversationContext } from './use-conversation-context';
+import { hasUsage, useConversationContext } from './use-conversation-context';
 
 /** Composer control: a small ring with the share used; click opens the full breakdown. */
 export function ContextUsageButton() {
   const { t, i18n } = useTranslation('chat');
-  const usage = useConversationContext();
-  const summary = useMemo(() => (usage ? summarizeContext(usage) : undefined), [usage]);
+  const query = useConversationContext();
+  const usage = query.data;
+  const summary = useMemo(
+    () => (usage && hasUsage(usage) ? summarizeContext(usage) : undefined),
+    [usage],
+  );
   const [open, setOpen] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
-  if (!summary) return null;
-
-  const values = {
+  if (!usage && query.status === 'loading') return <Skeleton className="h-4 w-12" />;
+  if (!usage && query.status === 'error')
+    return (
+      <IconButton label={t('context.retry')} onClick={() => void query.refetch()}>
+        <RefreshCw />
+      </IconButton>
+    );
+  const values = summary && {
     percent: `${summary.usedPercent}%`,
     used: formatTokenCount(summary.used, i18n.language),
     total: formatTokenCount(summary.limit, i18n.language),
@@ -33,11 +43,11 @@ export function ContextUsageButton() {
         className="max-h-(--radix-popover-content-available-height) w-92 overflow-y-auto overscroll-contain p-4"
         trigger={
           <ContextTrigger
-            ratio={summary.ratio}
-            percent={summary.usedPercent}
+            ratio={summary?.ratio}
+            percent={summary?.usedPercent}
             open={open}
-            aria-label={t('composer.context', values)}
-            tooltip={t('composer.contextTooltip', values)}
+            aria-label={values ? t('composer.context', values) : t('context.unavailable')}
+            tooltip={values ? t('composer.contextTooltip', values) : t('context.unavailable')}
           />
         }
       >

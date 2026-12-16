@@ -22,7 +22,10 @@ export interface ApprovalRequest {
  */
 export class MockApprovals {
   private readonly rows = new Map<string, Approval>();
-  private readonly deadlines = new Map<string, { timer: unknown; expire: () => void }>();
+  private readonly deadlines = new Map<
+    string,
+    { timer: unknown; expire: () => void; settle: (approval: Approval) => void }
+  >();
 
   constructor(
     private readonly kernel: MockKernel,
@@ -46,7 +49,9 @@ export class MockApprovals {
   }
 
   pendingFor(runId: string): Approval | undefined {
-    return this.list().find((row) => row.runId === runId && row.state === 'pending');
+    return this.list().find(
+      (row) => row.runId === runId && row.blocking && row.state === 'pending',
+    );
   }
 
   private disarm(id: string) {
@@ -71,42 +76,108 @@ export class MockApprovals {
     const latest = new Map<string, Approval>();
     for (const row of this.rows.values()) {
       if (row.state === 'pending') pending.push(row);
-      if (row.state === 'expired' && row.runId && held.has(row.runId)) latest.set(row.runId, row);
+      if (row.blocking && row.state === 'expired' && row.runId && held.has(row.runId))
+        latest.set(row.runId, row);
     }
     return [...pending, ...latest.values()];
   }
 
   create(request: ApprovalRequest, onExpiry: (expired: Approval) => void): Approval {
-    const { run } = request;
     const { classes } = request;
-    const lifetime = this.policy.limits.attendedMinutes * 60_000;
     const always = request.decision.alwaysOffered && !classes.includes('spend');
+    return this.raise(
+      request.run,
+      request.messageId,
+      {
+        kind: 'tool',
+        blocking: true,
+        stepId: request.stepId,
+        toolName: request.toolName,
+        classes,
+        reasonCodes: request.decision.reasons,
+        target: request.target,
+        details: {
+          rows: request.target
+            ? [{ labelKey: 'approvals.detail.target', value: request.target }]
+            : [],
+          external: false,
+          global: false,
+        },
+        options: always ? ['allow-once', 'always-allow', 'deny'] : ['allow-once', 'deny'],
+        alwaysOffered: always,
+        proposedRule: request.decision.proposedRule ?? null,
+      },
+      (row) => {
+        if (row.state === 'expired') onExpiry(row);
+      },
+    );
+  }
+
+  createMemory(
+    run: RunView,
+    messageId: Approval['messageId'],
+    rows: Approval['details']['rows'],
+    reasonCodes: Approval['reasonCodes'],
+    settle: (row: Approval) => void,
+  ): Approval {
+    return this.raise(
+      run,
+      messageId,
+      {
+        kind: 'memory.write',
+        blocking: false,
+        stepId: null,
+        toolName: 'remember',
+        classes: ['write'],
+        reasonCodes,
+        target: null,
+        details: { rows, external: false, global: false },
+        options: ['allow-once', 'deny'],
+        alwaysOffered: false,
+        proposedRule: null,
+      },
+      settle,
+    );
+  }
+
+  supersede(id: string): void {
+    const row = this.get(id);
+    if (row.state !== 'pending' || row.kind !== 'memory.write') return;
+    this.disarm(id);
+    this.rows.set(id, { ...row, state: 'cancelled', resolutionReason: 'superseded' });
+    this.changed();
+  }
+
+  private raise(
+    run: RunView,
+    messageId: Approval['messageId'],
+    fields: Pick<
+      Approval,
+      | 'kind'
+      | 'blocking'
+      | 'stepId'
+      | 'toolName'
+      | 'classes'
+      | 'reasonCodes'
+      | 'target'
+      | 'details'
+      | 'options'
+      | 'alwaysOffered'
+      | 'proposedRule'
+    >,
+    settle: (row: Approval) => void,
+  ): Approval {
+    const lifetime = this.policy.limits.attendedMinutes * 60_000;
     const approval: Approval = {
+      ...fields,
       id: this.kernel.newId('apr'),
-      kind: 'tool',
       state: 'pending',
       answerableBy: 'any',
-      blocking: true,
       runId: run.id,
       sessionId: run.sessionId,
       conversationId: run.conversationId,
-      messageId: request.messageId,
-      stepId: request.stepId,
+      messageId,
       agentId: run.agentId,
-      toolName: request.toolName,
-      classes,
-      reasonCodes: request.decision.reasons,
-      target: request.target,
-      details: {
-        rows: request.target
-          ? [{ labelKey: 'approvals.detail.target', value: request.target }]
-          : [],
-        external: false,
-        global: false,
-      },
-      options: always ? ['allow-once', 'always-allow', 'deny'] : ['allow-once', 'deny'],
-      alwaysOffered: always,
-      proposedRule: request.decision.proposedRule ?? null,
       unattended: false,
       requestedAt: this.kernel.iso(),
       expiresAt: new Date(this.kernel.now() + lifetime).toISOString(),
@@ -122,12 +193,13 @@ export class MockApprovals {
       this.disarm(approval.id);
       const expired: Approval = { ...approval, state: 'expired', resolutionReason: 'expired' };
       this.rows.set(approval.id, expired);
-      onExpiry(expired);
+      settle(expired);
       this.changed();
     };
     this.deadlines.set(approval.id, {
       timer: this.kernel.timers.setTimeout(expire, lifetime),
       expire,
+      settle,
     });
     this.changed();
     return approval;
@@ -165,6 +237,7 @@ export class MockApprovals {
       answeredBy: 'local-desktop' as Approval['answeredBy'],
       resolutionReason: 'answered',
     };
+    this.deadlines.get(id)?.settle(next);
     this.disarm(id);
     this.rows.set(id, next);
     this.changed();
@@ -176,8 +249,10 @@ export class MockApprovals {
     let changed = false;
     for (const row of this.rows.values()) {
       if (row.runId !== runId || row.state !== 'pending') continue;
+      const next: Approval = { ...row, state: 'cancelled', resolutionReason: 'run_stopped' };
+      this.deadlines.get(row.id)?.settle(next);
       this.disarm(row.id);
-      this.rows.set(row.id, { ...row, state: 'cancelled', resolutionReason: 'run_stopped' });
+      this.rows.set(row.id, next);
       changed = true;
     }
     if (changed) this.changed();

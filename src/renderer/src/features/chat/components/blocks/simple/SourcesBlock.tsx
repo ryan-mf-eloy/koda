@@ -1,6 +1,8 @@
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { Collapse } from '@/design-system/motion';
+import { KnowledgeCitation } from '@/features/agents';
+import { isId } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import { LinkFavicon } from '../links/LinkFavicon';
 import type { BlockOf } from '../types';
@@ -33,13 +35,13 @@ export function SourcesBlock({ block }: SourcesBlockProps) {
         <span aria-hidden className="flex items-center">
           {block.sources.slice(0, STACK).map((source, index) => (
             <span
-              key={source.url}
+              key={source.url + ':' + index}
               className={cn(
                 'flex size-5 items-center justify-center rounded-full bg-raised ring-2 ring-canvas',
                 index > 0 && '-ml-1.5',
               )}
             >
-              <LinkFavicon link={source} size={12} />
+              <LinkFavicon link={{ brand: source.brand, site: source.site }} size={12} />
             </span>
           ))}
         </span>
@@ -56,24 +58,57 @@ export function SourcesBlock({ block }: SourcesBlockProps) {
       <Collapse open={open}>
         <ol className="mt-1 flex max-w-xl flex-col">
           {block.sources.map((source, index) => (
-            <li key={source.url}>
-              <a
-                href={source.url}
-                target="_blank"
-                rel="noreferrer"
-                className="flex h-8 min-w-0 items-center gap-2.5 rounded-md px-1.5 text-sm transition-colors duration-(--duration-fast) outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-line-strong"
-              >
-                <span className="w-3 shrink-0 text-right text-xs text-fg-muted tabular">
-                  {index + 1}
-                </span>
-                <LinkFavicon link={source} size={14} />
-                <span className="min-w-0 truncate text-fg">{source.title}</span>
-                <span className="shrink-0 text-xs text-fg-muted">{source.site}</span>
-              </a>
-            </li>
+            <SourceRow key={source.url + ':' + index} source={source} index={index} />
           ))}
         </ol>
       </Collapse>
     </div>
+  );
+}
+
+type Source = BlockOf<'sources'>['sources'][number] & { ref?: string };
+
+function destination(raw: string) {
+  const local = /^koda:\/\/knowledge\/([^/?#]+)\?doc=([1-9]\d*)&chunk=(0|[1-9]\d*)$/.exec(raw);
+  if (
+    local &&
+    isId('kno', local[1]) &&
+    Number.isSafeInteger(Number(local[2])) &&
+    Number.isSafeInteger(Number(local[3]))
+  ) {
+    return { itemId: local[1], chunk: Number(local[3]) };
+  }
+  if (!/^https?:\/\//i.test(raw) || !URL.canParse(raw)) return;
+  const url = new URL(raw);
+  if (!url.username && !url.password && url.hostname) return { href: url.href };
+}
+
+function SourceRow({ source, index }: { source: Source; index: number }) {
+  const { t } = useBlocksT();
+  const target = destination(source.url);
+  const marker = source.ref && /^k[0-9]+$/.test(source.ref) ? '[' + source.ref + ']' : index + 1;
+  return (
+    <li className="flex min-h-8 min-w-0 items-center gap-2.5 rounded-md px-1.5 text-sm hover:bg-hover">
+      <span className="shrink-0 text-xs text-fg-muted tabular">{marker}</span>
+      <LinkFavicon link={{ site: source.site, brand: source.brand }} size={14} />
+      {target?.itemId ? (
+        <KnowledgeCitation itemId={target.itemId} chunk={target.chunk} label={source.title} />
+      ) : target?.href ? (
+        <a
+          className="min-w-0 flex-1 truncate rounded-sm text-fg focus-visible:ring-2 focus-visible:ring-line-strong"
+          href={target.href}
+          target="_blank"
+          rel="noreferrer"
+        >
+          {source.title}
+        </a>
+      ) : (
+        <>
+          <span className="min-w-0 truncate text-fg-muted">{source.title}</span>
+          <span className="shrink-0 text-xs text-fg-muted">{t('sources.unavailable')}</span>
+        </>
+      )}
+      <span className="ml-auto shrink-0 text-xs text-fg-muted">{source.site}</span>
+    </li>
   );
 }

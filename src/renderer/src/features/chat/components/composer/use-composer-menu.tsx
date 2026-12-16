@@ -18,7 +18,7 @@ export interface ComposerMenuEntry {
 }
 
 const iconClass = 'size-4 text-fg-muted';
-const MAX_ENTRIES = 8;
+const MAX_MENTIONS = 8;
 
 /** Builds and drives the @ mention and / command menus for the composer text. */
 export function useComposerMenu(text: string, caret: number) {
@@ -92,10 +92,11 @@ export function useComposerMenu(text: string, caret: number) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- rebuild only when the trigger kind changes
   }, [trigger?.kind, commands, members, agents, files, conversation.kind, t]);
 
-  const entries = useMemo(
-    () => (trigger ? filterEntries(all, trigger.query).slice(0, MAX_ENTRIES) : []),
-    [all, trigger],
-  );
+  const entries = useMemo(() => {
+    if (!trigger) return [];
+    const matched = filterEntries(all, trigger.query);
+    return trigger.kind === 'mention' ? matched.slice(0, MAX_MENTIONS) : matched;
+  }, [all, trigger]);
   const index =
     active.key === `${triggerKey}:${trigger?.query}`
       ? Math.min(active.index, entries.length - 1)
@@ -114,7 +115,13 @@ export function useComposerMenu(text: string, caret: number) {
     event: KeyboardEvent<HTMLTextAreaElement>,
     apply: (next: { text: string; caret: number }) => void,
   ): boolean => {
-    if (!open || entries.length === 0) return false;
+    if (!open || entries.length === 0 || event.nativeEvent.isComposing) return false;
+    if (
+      event.key === 'Enter' &&
+      trigger?.kind === 'command' &&
+      trigger.query === entries[index]?.value
+    )
+      return false;
     const key = `${triggerKey}:${trigger?.query}`;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();

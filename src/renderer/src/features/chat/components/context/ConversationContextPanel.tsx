@@ -1,16 +1,15 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toast } from '@/design-system/primitives';
+import { Button, Skeleton } from '@/design-system/primitives';
 import type { AutoCompactSetting } from '@/domain';
-import { COMPACT_KEEPS, formatTokenCount } from '../../lib/context-usage';
-import { updateAutoCompact } from '../../store/chat-commands';
-import { useChatStore } from '../../store/chat-store';
+import { compactConversation, updateAutoCompact } from '../../store/chat-commands';
 import { useChat } from '../chat-context';
 import { cn } from '@/shared/lib/cn';
 import { ClearConversationDialog } from './ClearConversationDialog';
+import { LastSummary } from './SummaryLink';
 import { ContextModelLine } from './ContextModelLine';
 import { ContextUsagePanel } from './ContextUsagePanel';
-import { useConversationContext } from './use-conversation-context';
+import { hasUsage, useConversationContext } from './use-conversation-context';
 
 export interface ConversationContextPanelProps {
   heading?: boolean;
@@ -28,44 +27,76 @@ export function ConversationContextPanel({
   className,
   onRequestClear,
 }: ConversationContextPanelProps) {
-  const { t, i18n } = useTranslation('chat');
-  const { conversation } = useChat();
-  const id = conversation.id;
-  const usage = useConversationContext();
-  const compactContext = useChatStore((state) => state.compactContext);
+  const { t } = useTranslation('chat');
+  const { conversation, readOnly } = useChat();
+  const { data: usage, status, refetch } = useConversationContext();
   const [confirmClear, setConfirmClear] = useState(false);
-  if (!usage) return null;
-
-  const compact = () => {
-    const messages = usage.categories.find((c) => c.id === 'messages')?.tokens ?? 0;
-    const kept = Math.round(messages * COMPACT_KEEPS);
-    compactContext(id, kept);
-    toast({
-      title: t('context.compacted'),
-      description: t('context.compactedDetail', {
-        tokens: formatTokenCount(messages - kept, i18n.language),
-      }),
-      tone: 'success',
-    });
+  const [sending, setSending] = useState(false);
+  if (!usage) {
+    if (status === 'loading') return <Skeleton className="h-4 w-16" />;
+    if (status === 'error')
+      return (
+        <Button variant="ghost" size="sm" onClick={() => void refetch()}>
+          {t('context.retry')}
+        </Button>
+      );
+    return <p className="text-xs text-fg-muted">{t('context.unavailable')}</p>;
+  }
+  const compact = async () => {
+    if (sending) return;
+    setSending(true);
+    try {
+      if (await compactConversation(conversation.id)) await refetch();
+    } finally {
+      setSending(false);
+    }
   };
-
+  const dropped = usage.dropped?.reduce((n, row) => n + row.count, 0) ?? 0;
+  const managed = !!usage.managedBy || usage.source === 'runtime';
+  const actions = variant === 'full' && !readOnly;
+  const clear = onRequestClear ?? (() => setConfirmClear(true));
   return (
     <>
       <div className={cn('flex flex-col gap-3', className)}>
         {heading === false ? <ContextModelLine /> : null}
-        <ContextUsagePanel
-          usage={usage}
-          heading={heading}
-          variant={variant}
-          {...(variant === 'full'
-            ? {
-                onAutoCompactChange: (value: AutoCompactSetting) =>
-                  void updateAutoCompact(id, value),
-                onCompact: compact,
-                onClear: onRequestClear ?? (() => setConfirmClear(true)),
-              }
-            : {})}
-        />
+        <div className="flex flex-col gap-1 text-xs text-fg-muted" role="status">
+          <span>{t(`context.sources.${usage.source}`)}</span>
+          {usage.managedBy ? (
+            <span>{t('context.managed', { runtime: usage.managedBy })}</span>
+          ) : null}
+          {dropped > 0 ? (
+            <span className="text-warning">{t('context.dropped', { count: dropped })}</span>
+          ) : null}
+          {usage.compacting || sending ? <span>{t('context.compacting')}</span> : null}
+        </div>
+        {hasUsage(usage) ? (
+          <ContextUsagePanel
+            usage={usage}
+            heading={heading}
+            variant={variant}
+            pendingCompaction={usage.pendingCompaction && !usage.compacting}
+            canCompact={
+              usage.canCompact && !sending && !usage.compacting && !usage.pendingCompaction
+            }
+            onAutoCompactChange={
+              actions && !managed
+                ? (value: AutoCompactSetting) =>
+                    void updateAutoCompact(conversation.id, value).then(
+                      (saved) => saved && refetch(),
+                    )
+                : undefined
+            }
+            onCompact={actions && (!managed || usage.canCompact) ? () => void compact() : undefined}
+            onClear={actions ? clear : undefined}
+          />
+        ) : actions ? (
+          <Button size="sm" variant="ghost" onClick={clear}>
+            {t('context.clear')}
+          </Button>
+        ) : null}
+        {usage.lastCompaction && variant === 'full' ? (
+          <LastSummary conversationId={conversation.id} compactionId={usage.lastCompaction.id} />
+        ) : null}
         {heading === false ? null : <ContextModelLine className="border-t border-line pt-3" />}
       </div>
       {onRequestClear ? null : (

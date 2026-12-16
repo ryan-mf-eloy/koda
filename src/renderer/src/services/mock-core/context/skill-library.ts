@@ -8,7 +8,7 @@ import { MockPackages, MockStages } from './packages';
 
 type History = SkillDetail['versions'][number];
 type Asset = MockFile & { mime: string; blobId: string; script: boolean; executable: boolean };
-export type Guide = { skill: Skill; assets: Asset[] };
+export type Guide = { skill: Skill; assets: Asset[]; userInvocable?: boolean };
 export type Edition = Guide & { history: History };
 export type SkillRecord = { latest: Edition; versions: Edition[]; deleted?: number };
 const resources = import.meta.glob<string>('../../../../../../resources/skills/*/SKILL.md', {
@@ -17,6 +17,8 @@ const resources = import.meta.glob<string>('../../../../../../resources/skills/*
   eager: true,
 });
 function bundled(file: string, now: string): Edition {
+  const header = file.split('\n---\n')[0] ?? '';
+  const invocable = /^user-invocable:[ \t]*(.*)$/m.exec(header)?.[1]?.trim();
   const name = /^name: (.+)$/m.exec(file)?.[1];
   const description = /^description: (.+)$/m.exec(file)?.[1];
   const title = /^ {2}koda-title: (.+)$/m.exec(file)?.[1];
@@ -40,6 +42,7 @@ function bundled(file: string, now: string): Edition {
   return {
     skill,
     assets: [],
+    userInvocable: invocable === undefined || invocable === 'true',
     history: { version: 1, author: 'built-in', createdAt: now, note: null },
   };
 }

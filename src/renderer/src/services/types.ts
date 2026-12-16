@@ -2,7 +2,6 @@ import type {
   Artifact,
   ArtifactContent,
   Automation,
-  ContextUsage,
   Host,
   ID,
   InboxItem,
@@ -16,7 +15,6 @@ import type {
   Repo,
   ReportRange,
   Skill,
-  SlashCommand,
   SourceControlState,
   StatusSnapshot,
   Task,
@@ -46,10 +44,6 @@ export interface KodaServices {
   };
   chat: {
     messages(conversationId: ID): Promise<Message[]>;
-    /** With a conversation, the Core's list for it (`chat.slashCommands`, L07 §3). */
-    slashCommands(conversationId?: ID): Promise<SlashCommand[]>;
-    /** Context-window breakdown of the conversation's lead agent. */
-    contextUsage(conversationId: ID): Promise<ContextUsage | undefined>;
   };
   tasks: {
     list(): Promise<Task[]>;

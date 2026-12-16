@@ -1,19 +1,19 @@
 import { create } from 'zustand';
-import type { AutoCompactSetting, ComposerSettings } from '@/domain';
+import type { ComposerSettings } from '@/domain';
 import {
   applySessionItem,
   legacyEntityId,
+  readQuery,
   type MessageEntity,
   type SessionStreamItem,
 } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { deriveChat } from './chat-derive';
 import { createChatBatcher } from './chat-stream';
-import type { Attachment, ChatSeed, ConversationChat } from './chat-types';
+import type { ChatSeed, ConversationChat } from './chat-types';
 import { forgetRunAgents, runAgents, trackRunAgents } from './run-agents';
 
 export type {
-  Attachment,
   ChatLoad,
   ChatPhase,
   ChatRun,
@@ -27,8 +27,7 @@ export type {
  * The chat screens' state (L30 §5.9 row 13, L06 §9). The messages, the phase, the queue and the
  * head run are the Core's: the transcript is read with `messages.list` and followed with
  * `sessions.events`, and `chat-commands.ts` sends every change as a command. Only what belongs to
- * the screen stays here: the draft, the message being replied to, the composer's choices and
- * the context meter's local adjustments (the meter is the Core's from M4, L07).
+ * the screen stays here: the draft, the message being replied to, the composer's choices.
  */
 interface ChatState {
   chats: Record<string, ConversationChat>;
@@ -42,15 +41,9 @@ interface ChatState {
   setLoadingOlder: (conversationId: string, loading: boolean) => void;
   /** Re-derives the views (a run's agent became known). */
   redrive: (conversationId: string) => void;
-  rememberAttachments: (conversationId: string, messageId: string, files: Attachment[]) => void;
   setDraft: (conversationId: string, draft: string) => void;
   setReplyTo: (conversationId: string, messageId: string | undefined) => void;
   setComposer: (conversationId: string, patch: Partial<ComposerSettings>) => void;
-  setAutoCompact: (conversationId: string, value: AutoCompactSetting) => void;
-  /** Summarises the thread: message tokens drop to `messageTokens` (web build only until M4). */
-  compactContext: (conversationId: string, messageTokens: number) => void;
-  /** `/clear`: the context meter starts again from the messages that follow. */
-  restartContext: (conversationId: string) => void;
 }
 
 function sameSession(previous: ConversationChat | undefined, seed: ChatSeed) {
@@ -58,7 +51,7 @@ function sameSession(previous: ConversationChat | undefined, seed: ChatSeed) {
 }
 
 const derive = (chat: ConversationChat, transcript = chat.transcript) =>
-  deriveChat(transcript, runAgents, chat.attachments, translateMessage);
+  deriveChat(transcript, runAgents, translateMessage);
 
 export const useChatStore = create<ChatState>()((set, get) => {
   const patchChat = (id: string, patch: (chat: ConversationChat) => Partial<ConversationChat>) =>
@@ -68,6 +61,38 @@ export const useChatStore = create<ChatState>()((set, get) => {
       return { chats: { ...state.chats, [id]: { ...chat, ...patch(chat) } } };
     });
 
+  // The event log never carries upload handles. A receipt belongs to the committed message.
+  async function loadFiles(id: string, sessionId: string, messageId: MessageEntity['id']) {
+    const initial = get().chats[id];
+    if (!initial || initial.transcript.cursor?.sessionId !== sessionId) return;
+    const conversationId = initial.coreId as MessageEntity['conversationId'];
+    const page = await readQuery('messages.around', {
+      conversationId,
+      messageId,
+      before: 0,
+      after: 0,
+    }).catch(() => undefined);
+    const row = page?.items.find((m) => m.id === messageId && m.conversationId === conversationId);
+    if (!row?.attachments?.length || row.status === 'deleted' || row.author.kind !== 'user') return;
+    patchChat(id, (chat) => {
+      if (chat.coreId !== conversationId || chat.transcript.cursor?.sessionId !== sessionId)
+        return {};
+      const target = chat.transcript.messages.find((m) => m.id === messageId);
+      if (
+        !target ||
+        target.status === 'deleted' ||
+        target.status === 'superseded' ||
+        target.author.kind !== 'user'
+      )
+        return {};
+      const messages = chat.transcript.messages.map((m) =>
+        m === target ? { ...m, attachments: row.attachments } : m,
+      );
+      const transcript = { ...chat.transcript, messages };
+      return { transcript, ...derive(chat, transcript) };
+    });
+  }
+
   return {
     chats: {},
 
@@ -75,11 +100,9 @@ export const useChatStore = create<ChatState>()((set, get) => {
       set((state) => {
         const previous = state.chats[id];
         const current = sameSession(previous, seed);
-        const attachments = previous?.attachments ?? {};
-        const derived = deriveChat(seed.transcript, runAgents, attachments, translateMessage);
+        const derived = deriveChat(seed.transcript, runAgents, translateMessage);
         const chat: ConversationChat = {
           ...derived,
-          attachments,
           transcript: seed.transcript,
           load: 'ready',
           coreId: seed.coreId,
@@ -89,11 +112,6 @@ export const useChatStore = create<ChatState>()((set, get) => {
           draft: previous?.draft ?? '',
           replyToId: current?.replyToId,
           composer: seed.composer,
-          context: {
-            ...(seed.autoCompact !== undefined ? { autoCompactAt: seed.autoCompact } : {}),
-            ...current?.context,
-            baseCount: derived.messages.length,
-          },
           joined: previous?.joined ?? [],
           queuePaused: seed.queuePaused || derived.queuePaused,
         };
@@ -107,14 +125,22 @@ export const useChatStore = create<ChatState>()((set, get) => {
       if (!chat) return;
       let transcript = chat.transcript;
       let joined = chat.joined;
+      const created = new Map<MessageEntity['id'], string>();
       for (const item of items) {
+        const previous = transcript;
         transcript = applySessionItem(transcript, item);
+        if (item.kind === 'event' && item.type === 'message.created' && transcript !== previous) {
+          const messageId = item.payload.messageId;
+          const row = transcript.messages.findLast((m) => m.id === messageId);
+          if (row?.author.kind === 'user') created.set(row.id, item.sessionId);
+        }
         if (item.kind === 'event' && item.type === 'member.joined') {
           const agent = legacyEntityId(String(item.payload.agentId));
           if (!joined.includes(agent)) joined = [...joined, agent];
         }
       }
       patchChat(id, (current) => ({ transcript, joined, ...derive(current, transcript) }));
+      for (const [messageId, session] of created) void loadFiles(id, session, messageId);
       trackRunAgents(transcript.runs, () => get().redrive(id));
     },
 
@@ -131,8 +157,6 @@ export const useChatStore = create<ChatState>()((set, get) => {
           ...derived,
           nextCursor,
           loadingOlder: false,
-          // Older messages are part of the snapshot the meter started from.
-          context: { ...chat.context, baseCount: chat.context.baseCount + items.length },
         };
       }),
 
@@ -140,30 +164,10 @@ export const useChatStore = create<ChatState>()((set, get) => {
 
     redrive: (id) => patchChat(id, (chat) => derive(chat)),
 
-    rememberAttachments: (id, messageId, files) =>
-      patchChat(id, (chat) => {
-        const attachments = { ...chat.attachments, [messageId]: files };
-        return {
-          attachments,
-          ...deriveChat(chat.transcript, runAgents, attachments, translateMessage),
-        };
-      }),
-
     setDraft: (id, draft) => patchChat(id, () => ({ draft })),
     setReplyTo: (id, replyToId) => patchChat(id, () => ({ replyToId })),
     setComposer: (id, patch) =>
       patchChat(id, (chat) => ({ composer: { ...chat.composer, ...patch } })),
-    setAutoCompact: (id, autoCompactAt) =>
-      patchChat(id, (chat) => ({ context: { ...chat.context, autoCompactAt } })),
-    compactContext: (id, messageTokens) =>
-      patchChat(id, (chat) => ({
-        context: { ...chat.context, messageTokens, baseCount: chat.messages.length },
-      })),
-    restartContext: (id) =>
-      patchChat(id, (chat) => ({
-        replyToId: undefined,
-        context: { ...chat.context, messageTokens: 0, baseCount: chat.messages.length },
-      })),
   };
 });
 

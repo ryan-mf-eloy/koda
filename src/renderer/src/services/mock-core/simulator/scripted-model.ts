@@ -35,7 +35,12 @@ export class MockScripts {
     return this.connections.get(connectionId)?.calls ?? [];
   }
 
-  actions(state: MockState, log: ConversationLog, run: RunView): PlaybackAction[] | undefined {
+  actions(
+    state: MockState,
+    log: ConversationLog,
+    run: RunView,
+    initialTool?: string,
+  ): PlaybackAction[] | undefined {
     const conversation = state.conversation(log.conversationId);
     const agent = state.agent(run.agentId);
     const id = conversation.providerConnectionId ?? agent.providerId;
@@ -84,6 +89,6 @@ export class MockScripts {
       },
     });
     // Consume a turn only when the player reaches it. A declined approval may end the run early.
-    return [{ kind: 'think', ms: 0 }, next([])];
+    return initialTool ? [next([initialTool])] : [{ kind: 'think', ms: 0 }, next([])];
   }
 }

@@ -17,6 +17,7 @@ import {
   sendMessage,
   stopRun,
   updateComposer,
+  switchChatModel,
 } from './chat-commands';
 import { loadOlder, loadTranscript } from './chat-load';
 import { feedChat, flushChat, resetChatStore, useChatStore } from './chat-store';
@@ -301,7 +302,7 @@ describe('messages and the conversation (L06 §3.1, §5.16)', () => {
     flushChat(SCREEN);
     expect(chat().messages.length).toBeGreaterThan(before);
     expect(chat().replyToId).toBeUndefined();
-    expect(chat().context.messageTokens).toBe(0);
+    expect(harness.callsTo('sessions.clear').at(-1)?.input).toMatchObject({ conversationId: core });
     expect(chat().transcript.cursor?.seq).toBeGreaterThan(0);
   });
 
@@ -312,8 +313,12 @@ describe('messages and the conversation (L06 §3.1, §5.16)', () => {
       id: core,
       permissionMode: 'plan',
     });
-    await updateComposer(SCREEN, { modelId: 'no-such-model' });
-    expect(chat().composer.modelId).toBeDefined();
+    const before = chat().composer;
+    const providerId = fixtureId('prv', 'openai');
+    expect(
+      await switchChatModel(SCREEN, { id: providerId + ':no-such-model', providerId }, 'low'),
+    ).toBe(false);
+    expect(chat().composer).toEqual(before);
   });
 
   it('only the screen keeps the draft: it is not a Core value', () => {

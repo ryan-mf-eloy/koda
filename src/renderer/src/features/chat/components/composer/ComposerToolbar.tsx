@@ -1,9 +1,10 @@
-import { Mic, Square } from 'lucide-react';
+import { Link } from 'react-router';
+import { Mic, Square, Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '@/design-system/primitives';
-import { ON_MOCK_CORE } from '@/services';
+import type { Dictation } from './use-dictation';
 import { cn } from '@/shared/lib/cn';
-import { stopRun, updateComposer, useChatStore, type Attachment } from '../model';
+import { stopRun, updateComposer, useChatStore } from '../model';
 import { useChat } from '../chat-context';
 import { ContextUsageButton } from '../context/ContextUsageButton';
 import { AddMenu } from './AddMenu';
@@ -12,12 +13,15 @@ import { PermissionMenu } from './PermissionMenu';
 import { SendButton } from './SendButton';
 
 export interface ComposerToolbarProps {
-  recording: boolean;
-  onToggleRecording: () => void;
-  onAttach: (attachments: Attachment[]) => void;
+  voice: Dictation;
+  onAttach: (files: readonly File[]) => void;
+  onPick: () => void;
+  onReference: (item: string) => void;
   onAddLink: () => void;
   sendMode: 'send' | 'queue' | 'stop';
   canSend: boolean;
+  switching: boolean;
+  onModelChange: (modelId: string) => void;
   onSend: () => void;
   sendKbd: string[];
 }
@@ -28,11 +32,19 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
   const { conversation } = useChat();
   const id = conversation.id;
   const settings = useChatStore((state) => state.chats[id]?.composer);
+  const { voice } = props;
+  const recording = !!voice.recording;
   if (!settings) return null;
 
   return (
     <div className="@container flex min-w-0 items-center gap-1 px-1.5 pb-1.5">
-      <AddMenu onAttach={props.onAttach} onAddLink={props.onAddLink} />
+      <AddMenu
+        disabled={props.switching}
+        onReference={props.onReference}
+        onPick={props.onPick}
+        onAttach={props.onAttach}
+        onAddLink={props.onAddLink}
+      />
       <PermissionMenu
         value={settings.permissionMode}
         onChange={(permissionMode) => void updateComposer(id, { permissionMode })}
@@ -41,29 +53,40 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
       <ModelPicker
         modelId={settings.modelId}
         effort={settings.effort}
-        onModelChange={(modelId) => void updateComposer(id, { modelId })}
+        onModelChange={props.onModelChange}
+        disabled={props.switching}
         onEffortChange={(effort) => void updateComposer(id, { effort })}
       />
       <ContextUsageButton />
       <IconButton
         label={
-          !ON_MOCK_CORE
-            ? t('composer.voiceSoon')
-            : props.recording
-              ? t('composer.stopRecording')
-              : t('composer.voice')
+          recording
+            ? t('composer.stopRecording')
+            : voice.available && voice.supported
+              ? t('composer.voice')
+              : t(voice.available ? 'dictation.unsupported' : 'dictation.off')
         }
-        disabled={!ON_MOCK_CORE}
-        onClick={props.onToggleRecording}
-        active={props.recording}
-        className={cn(props.recording && 'text-danger hover:text-danger')}
+        disabled={!recording && (props.switching || !voice.available || !voice.supported)}
+        onClick={voice.toggle}
+        active={recording}
+        className={cn(recording && 'text-danger hover:text-danger')}
       >
-        {props.recording ? (
+        {recording ? (
           <Square strokeWidth={0} className="size-3 fill-current" />
         ) : (
           <Mic strokeWidth={1.75} />
         )}
       </IconButton>
+      {!voice.available ? (
+        <Link
+          to="/settings/providers"
+          className="rounded-sm p-1 text-fg-muted hover:text-fg"
+          title={t('dictation.connect')}
+          aria-label={t('dictation.connect')}
+        >
+          <Settings2 className="size-4" />
+        </Link>
+      ) : null}
       <SendButton
         mode={props.sendMode}
         disabled={!props.canSend}

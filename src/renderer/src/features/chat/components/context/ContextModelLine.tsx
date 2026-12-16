@@ -12,7 +12,7 @@ export function ContextModelLine({ className }: { className?: string }) {
   const { conversation, providers } = useChat();
   const settings = useChatStore((state) => state.chats[conversation.id]?.composer);
   const efforts = useEffortLabels();
-  if (!settings) return null;
+  if (!settings?.modelId) return null;
   const provider = providers.find((p) => p.models.some((m) => m.id === settings.modelId));
   const model = provider?.models.find((m) => m.id === settings.modelId);
 

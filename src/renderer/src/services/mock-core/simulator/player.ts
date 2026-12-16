@@ -2,9 +2,10 @@ import type { Approval } from '@koda/contracts/entities/approval';
 import { KodaError } from '@koda/contracts/errors';
 import type { RunView, StepView } from '@koda/contracts/entities/session';
 import type { KeyText } from '@koda/contracts/text';
+import { applyDirective, checkSkill, type Directive } from './directives';
 import { MessageDraft } from './draft';
 import type { MockAgentLive } from './live';
-import { SETTLE_MS, compile, type PlaybackAction } from './playback';
+import { SETTLE_MS, compile, compileDirective, type PlaybackAction } from './playback';
 import { ToolPlayback, type Advance } from './player-tools';
 import type { Question } from './questions';
 import type { SimReply } from './replies';
@@ -27,6 +28,7 @@ export class RunPlayer {
   private modelStep: StepView | undefined;
   private tool: ToolPlayback | undefined;
   private readonly title: string;
+  private directive: Directive | undefined;
 
   constructor(
     private readonly deps: RunSimDeps,
@@ -35,9 +37,15 @@ export class RunPlayer {
     readonly runId: RunView['id'],
     private readonly reply: SimReply,
   ) {
-    this.actions =
-      deps.state.scripts?.actions(deps.state, log, deps.sessions.run(runId).run) ??
-      compile(reply.script, reply.after);
+    this.directive = reply.directive;
+    const first = reply.directive?.kind === 'skill' ? 'load_skill' : reply.directive?.kind;
+    const scripted = deps.state.scripts?.actions(
+      deps.state,
+      log,
+      deps.sessions.run(runId).run,
+      first,
+    );
+    this.actions = first ? compileDirective(first, scripted) : (scripted ?? compile(reply.script));
     this.title = deps.state.conversation(log.conversationId).title || 'chat';
     this.draft = new MessageDraft(deps.sessions, log, (type, payload) => this.event(type, payload));
   }
@@ -96,6 +104,10 @@ export class RunPlayer {
 
   private advance(next: Advance): void {
     if (next === 'wait') return;
+    if (next === 'skip-finish' && this.directive) {
+      this.play({ kind: 'failure', code: 'guardrail.denied', ms: 0 });
+      return;
+    }
     this.cursor += next === 'skip-finish' ? 2 : 1;
     this.schedule();
   }
@@ -123,6 +135,7 @@ export class RunPlayer {
         this.runs.credentials.hold(this.runId, action.credentialId, action.rejected);
         return 'wait';
       case 'failure':
+        this.draft.markWorkDone();
         this.closeModel('failed');
         this.draft.complete('failed');
         this.runs.transition(this.log, this.deps.sessions.run(this.runId).run, 'failed', {
@@ -136,8 +149,7 @@ export class RunPlayer {
         this.live('idle', null, 0);
         return 'wait';
       case 'think':
-        this.draft.open(this.deps.sessions.run(this.runId).run);
-        return 'next';
+        return this.open();
       case 'turn':
         this.closeModel('done');
         this.modelStep = this.openStep('model', null);
@@ -154,6 +166,7 @@ export class RunPlayer {
             log: this.log,
             runId: this.runId,
             draft: this.draft,
+            memoryDirective: this.directive?.kind === 'remember',
             event: (type, payload) => this.event(type, payload),
             live: (mood, activity) => this.live(mood, activity),
             replay: () => this.play(action, true),
@@ -163,9 +176,7 @@ export class RunPlayer {
         );
         return this.tool.request(granted);
       case 'tool-done':
-        this.tool?.finish();
-        this.tool = undefined;
-        return 'next';
+        return this.finishTool();
       case 'text-open':
         this.draft.openText();
         this.live('speaking', {
@@ -179,13 +190,47 @@ export class RunPlayer {
       case 'text-close':
         this.draft.closeText();
         return 'next';
-      case 'after':
-        for (const block of action.blocks) this.draft.addBlock(block);
-        return 'next';
       case 'finish':
         this.finish();
         return 'next';
     }
+  }
+
+  private open(): Advance {
+    const run = this.deps.sessions.run(this.runId).run;
+    this.draft.open(run);
+    try {
+      if (this.directive) checkSkill(this.deps.state, this.log, run, this.directive);
+    } catch (error) {
+      if (!(error instanceof KodaError)) throw error;
+      return this.play({ kind: 'failure', code: error.code, ms: 0 });
+    }
+    return 'next';
+  }
+
+  private finishTool(): Advance {
+    if (this.directive) {
+      const run = this.deps.sessions.run(this.runId).run;
+      try {
+        const block = applyDirective(
+          this.deps,
+          this.log,
+          run,
+          this.draft.id,
+          this.directive,
+          this.tool?.memoryReasons,
+        );
+        this.directive = undefined;
+        if (block) this.draft.addBlock(block);
+      } catch (error) {
+        if (!(error instanceof KodaError)) throw error;
+        this.tool?.fail(error.code);
+        return this.play({ kind: 'failure', code: error.code, ms: 0 });
+      }
+    }
+    this.tool?.finish();
+    this.tool = undefined;
+    return 'next';
   }
 
   private finish(): void {

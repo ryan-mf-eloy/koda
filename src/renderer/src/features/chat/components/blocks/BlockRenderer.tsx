@@ -103,7 +103,7 @@ export function BlockRenderer({ block, context, onChange }: BlockRendererProps) 
     case 'sources':
       return <SourcesBlock block={block} />;
     case 'memory':
-      return <MemoryBlock block={block} />;
+      return <MemoryBlock block={block} messageId={context.messageId} />;
     case 'error':
       return <ErrorBlock block={block} />;
     case 'work':

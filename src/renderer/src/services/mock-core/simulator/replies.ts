@@ -1,6 +1,6 @@
 import type { Agent } from '@koda/contracts/entities/agent';
 import type { Conversation } from '@koda/contracts/entities/conversation';
-import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
+import type { Directive } from './directives';
 import { MOCK_RUN_SCRIPTS, isScriptName, type RunScript } from './scripts';
 
 /**
@@ -12,8 +12,8 @@ import { MOCK_RUN_SCRIPTS, isScriptName, type RunScript } from './scripts';
 export interface SimReply {
   agentId: Agent['id'];
   script: RunScript;
-  /** Blocks appended once the text has finished streaming. */
-  after?: MessageBlockEntity[];
+  plan?: boolean;
+  directive?: Directive;
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -98,7 +98,7 @@ function sessionScript(reply: string): RunScript {
   };
 }
 
-/** The script a message starts (L30 §5.2): a named fixture, `/remember`, or a canned answer. */
+/** The script a message starts (L30 §5.2): a named fixture or a canned answer. */
 export function replyFor(
   conversation: Conversation,
   agents: readonly Agent[],
@@ -109,16 +109,13 @@ export function replyFor(
   const trimmed = message.trim();
   const fixture = /^fixture:(\w+)$/.exec(trimmed)?.[1];
   if (fixture && isScriptName(fixture)) return { agentId, script: MOCK_RUN_SCRIPTS[fixture] };
-  if (trimmed.startsWith('/remember')) {
-    const fact = trimmed.replace('/remember', '').trim() || 'Your preference';
-    return {
-      agentId,
-      script: text("Saved. I'll use this from now on in every conversation.", 14),
-      after: [{ type: 'memory', text: fact }],
-    };
-  }
+  const plan = /^\/plan\s+\S/u.test(trimmed);
   const pick = hash(message);
   if (conversation.kind === 'session')
-    return { agentId, script: sessionScript(sessionReplies[pick % sessionReplies.length] ?? '') };
-  return { agentId, script: text(chatReplies[pick % chatReplies.length] ?? '', 48) };
+    return {
+      agentId,
+      plan,
+      script: sessionScript(sessionReplies[pick % sessionReplies.length] ?? ''),
+    };
+  return { agentId, plan, script: text(chatReplies[pick % chatReplies.length] ?? '', 48) };
 }

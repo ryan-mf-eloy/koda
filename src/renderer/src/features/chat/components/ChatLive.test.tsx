@@ -1,18 +1,16 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TooltipProvider, useToasts } from '@/design-system/primitives';
-import { DataLayerProvider } from '@/services';
+import { useToasts } from '@/design-system/primitives';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, fixtureId, wrapClient, type Harness } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
 import { resetAnswers } from '@/shared/lib/deferred-answers';
-import { RightPanelProvider } from '@/shared/layout';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
 import { resetChatStore, useChatStore } from '../store/chat-store';
-import { ChatPage } from './ChatPage';
+import { selectNativeChat } from '../store/chat-fixtures';
+import { renderChatPage } from './chat-page-fixture';
 
 initI18n({ chat: { en, 'pt-BR': ptBR } }, 'en');
 
@@ -34,20 +32,7 @@ afterEach(() => {
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 async function show(path: string) {
-  render(
-    <TooltipProvider>
-      <DataLayerProvider layer={harness.layer}>
-        <RightPanelProvider>
-          <MemoryRouter initialEntries={[path]}>
-            <Routes>
-              <Route path="/chat/:conversationId" element={<ChatPage />} />
-              <Route path="/home" element={<p>Workspace home</p>} />
-            </Routes>
-          </MemoryRouter>
-        </RightPanelProvider>
-      </DataLayerProvider>
-    </TooltipProvider>,
-  );
+  renderChatPage(harness.layer, path);
   await advance(100);
 }
 
@@ -585,18 +570,193 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, ()
   }, 20_000);
 
   it('a conversation the Core does not know is "not found"', async () => {
-    render(
-      <TooltipProvider>
-        <DataLayerProvider layer={harness.layer}>
-          <MemoryRouter initialEntries={['/chat/nope']}>
-            <Routes>
-              <Route path="/chat/:conversationId" element={<ChatPage />} />
-            </Routes>
-          </MemoryRouter>
-        </DataLayerProvider>
-      </TooltipProvider>,
-    );
+    renderChatPage(harness.layer, '/chat/nope');
     await advance(200);
     expect(await screen.findByText('Conversation not found')).toBeInTheDocument();
+  });
+});
+
+describe('L07 §9: action routing from the chat', () => {
+  it('uses a focused compaction and a fresh summary without posting a message', async () => {
+    await selectNativeChat(harness, fixtureId('cnv', 'dm-nova'));
+    const box = await open();
+    expect(harness.callsTo('chat.slashCommands')[0]?.input).toEqual({
+      conversationId: fixtureId('cnv', 'dm-nova'),
+    });
+    for (let i = 0; i < 2; i++) {
+      await type(box, 'fixture:textReply');
+      await advance(20000);
+    }
+    const before = harness.callsTo('sessions.send').length;
+    expect(before).toBe(2);
+    fireEvent.change(box, { target: { value: '/compact sprint goals' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await advance(750);
+    expect(harness.callsTo('context.compact').at(-1)?.input).toMatchObject({
+      focus: 'sprint goals',
+    });
+    expect(harness.callsTo('sessions.send')).toHaveLength(before);
+    expect(box).toHaveValue('');
+    expect(useToasts.getState().toasts.at(-1)?.description).toMatch(/Freed/);
+    fireEvent.click(await screen.findByRole('button', { name: /of context used/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'View summary' }));
+    const summary = await screen.findByRole('dialog', { name: 'Conversation summary' });
+    await waitFor(() => expect(summary).toHaveTextContent(/sprint goals/));
+    expect(harness.callsTo('context.summary')).toHaveLength(1);
+  });
+  it('keeps rejected focus, uses local help, and confirms /clear before sending', async () => {
+    await selectNativeChat(harness, fixtureId('cnv', 'dm-nova'));
+    const box = await open();
+    const oversized = '/compact ' + 'x'.repeat(501);
+    const enter = (s: string) => {
+      fireEvent.change(box, { target: { value: s } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+    };
+    enter(oversized);
+    await advance(25);
+    expect(box).toHaveValue(oversized);
+    expect(harness.callsTo('context.compact')).toHaveLength(0);
+    enter('/help');
+    const help = await screen.findByRole('dialog', { name: 'Commands' });
+    expect(within(help).getByText('/compact')).toBeVisible();
+    fireEvent.keyDown(help, { key: 'Escape' });
+    await advance(450);
+    enter('/clear');
+    expect(await screen.findByText('Clear this conversation?')).toBeVisible();
+    expect(harness.callsTo('sessions.clear')).toHaveLength(0);
+    expect(harness.callsTo('sessions.send')).toHaveLength(0);
+  });
+  it('L07 AC 20: a CLI connection does not submit a typed compact command as a chat message', async () => {
+    const box = await open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Context usage unavailable' }));
+    expect(await screen.findByText('Managed by claude-cli')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Compact now' })).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await advance(300);
+    fireEvent.change(box, { target: { value: '/compact' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await advance(300);
+    expect(box).toHaveValue('/compact');
+    expect(harness.callsTo('sessions.send')).toHaveLength(0);
+    expect(harness.callsTo('context.compact')).toHaveLength(0);
+  });
+  it('arms plan for one message, lets the person cancel and keeps the stored permission setting', async () => {
+    const box = await open();
+    const plan = async () => {
+      fireEvent.change(box, { target: { value: '/plan' } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      await advance(80);
+      expect(box).toHaveValue('');
+      return screen.getByRole('button', { name: 'Cancel plan mode' });
+    };
+    fireEvent.click(await plan());
+    expect(screen.queryByRole('button', { name: 'Cancel plan mode' })).toBeNull();
+    await plan();
+    await type(box, 'inspect backlog');
+    await advance(20000);
+    expect(harness.callsTo('sessions.send').at(-1)?.input).toMatchObject({
+      text: '/plan inspect backlog',
+    });
+    expect(harness.callsTo('conversations.update')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Cancel plan mode' })).toBeNull();
+  });
+  it('switches to the selected connection and sends a single change with effective effort', async () => {
+    const box = await open();
+    const candidate = (await harness.client.providers.models({ kind: 'chat' })).find(
+      (m) => m.enabled && m.available,
+    );
+    if (!candidate) throw new Error('No eligible model in web fixture');
+    fireEvent.change(box, { target: { value: '/model ' + candidate.id } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await advance(500);
+    expect(harness.callsTo('conversations.switchModel').at(-1)?.input).toMatchObject({
+      modelId: candidate.id,
+      providerConnectionId: candidate.providerId,
+      effort: expect.any(String),
+    });
+    expect(harness.callsTo('conversations.update')).toHaveLength(0);
+    expect(harness.callsTo('sessions.send')).toHaveLength(0);
+    expect(box).toHaveValue('');
+  });
+  it('uses the same export command in the header and the slash menu', async () => {
+    const box = await open();
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+    await user.click(screen.getAllByRole('button', { name: 'More' })[0]!);
+    await user.click(await screen.findByRole('menuitem', { name: 'Export transcript' }));
+    await advance(300);
+    expect(harness.callsTo('conversations.export')).toHaveLength(1);
+    fireEvent.change(box, { target: { value: '/export' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await advance(500);
+    expect(harness.callsTo('conversations.export')).toHaveLength(2);
+    expect(box).toHaveValue('');
+  });
+  it('keeps a concurrent draft and locks sends during a smaller-window handoff', async () => {
+    let release!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    harness = createHarness({
+      target: 'web',
+      params: 'live=off',
+      client: (core) =>
+        wrapClient(core.client, (path, call) =>
+          path !== 'conversations.switchModel'
+            ? call
+            : async (input, options) => {
+                await waiting;
+                return call(input, options);
+              },
+        ),
+    });
+    setDataLayerForTests(harness.layer);
+    const box = await open();
+    fireEvent.change(box, { target: { value: '/model gpt-6-mini' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await advance(500);
+    expect(screen.getByText('Summarising before switching…')).toBeVisible();
+    fireEvent.change(box, { target: { value: 'keep this draft' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(harness.callsTo('sessions.send')).toHaveLength(0);
+    release();
+    await advance(1000);
+    expect(screen.queryByText('Summarising before switching…')).toBeNull();
+    expect(box).toHaveValue('keep this draft');
+    expect(await screen.findByRole('button', { name: /of context used/ })).toBeVisible();
+  });
+  it('prefills an empty draft from agent navigation without sending anything', async () => {
+    renderChatPage(harness.layer, '/chat/dm-nova', { kodaPrefill: 'Create a release note' });
+    await advance(300);
+    expect(await screen.findByRole('textbox', { name: /Message Nova/ })).toHaveValue(
+      'Create a release note',
+    );
+    expect(harness.callsTo('sessions.send')).toHaveLength(0);
+  });
+});
+
+it('L07 §5.10: exposes invocable skills beyond the built-in rows and inserts only the command name', async () => {
+  await selectNativeChat(harness, fixtureId('cnv', 'dm-nova'));
+  const box = await open();
+  const form = {
+    name: '1-local-report',
+    scope: 'global' as const,
+    title: 'My notes',
+    description: 'Check the report in detail.',
+    instructions: 'Private body, do not put in draft',
+    tools: [],
+    files: [],
+  };
+  await harness.client.skills.create({ form });
+  await advance(1000);
+  fireEvent.change(box, { target: { value: '/' } });
+  const option = await screen.findByRole('option', { name: /1-local-report/ });
+  fireEvent.mouseDown(option);
+  expect(box).toHaveValue('/1-local-report ');
+  expect(harness.callsTo('sessions.send')).toHaveLength(0);
+  fireEvent.change(box, { target: { value: '/1-local-report monday' } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  await advance(600);
+  expect(harness.callsTo('sessions.send').at(-1)?.input).toMatchObject({
+    text: '/1-local-report monday',
   });
 });

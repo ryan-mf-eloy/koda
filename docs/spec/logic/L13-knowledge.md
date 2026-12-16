@@ -721,6 +721,11 @@ establish that bound across all ingestion workloads.
 
 The wizard stages files and links. Connect a source after creating its agent, once the account is available. The editor shows real ingestion and skipped-file status, supports retry and resolves citations by item and chunk with explicit recovery for missing sources (R362).
 
+The chat composer offers indexed items of its lead agent in the attachment menu. Selecting
+one inserts an editable `[<knowledge id>]` reference. It sends nothing on selection. The title
+is an untrusted display label, so neither the title nor a document excerpt becomes part of
+the user's instructions (R385).
+
 | Screen / type                       | Fed by                                               | UI change required                                                                                                                                                                                                                                                            |
 | ----------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `KnowledgeBlock` add file / link    | `knowledge.addFiles`, `addLink` (uploads via L14)    | `lib/knowledge.ts` mock helpers (`fileItem`, `linkItem`, `sourceItem`, `advanceIndexing`, `isFresh`) replaced by Core items and change-feed progress                                                                                                                          |
@@ -734,6 +739,11 @@ The wizard stages files and links. Connect a source after creating its agent, on
 | Chat `sources` block                | §5.7                                                 | handle `koda://knowledge/…` URLs; entries gain `ref`                                                                                                                                                                                                                          |
 | `ContextUsage.knowledge`            | L07 from §5.6 and tool results                       | —                                                                                                                                                                                                                                                                             |
 | Storage meter                       | L10 §5.7                                             | —                                                                                                                                                                                                                                                                             |
+
+Chat keeps the source marker alongside the title. A local citation opens the referenced
+`knowledge.chunk` on demand. Document ids and chunk numbers belong to different sequences.
+A missing, malformed or ambiguous chunk reference stays visible as an unavailable source.
+Only HTTP(S) links without embedded credentials can leave the app from this list.
 
 `KnowledgeItem` gains `warnings?: MessageRef[]`, `skippedCount?`, `lastSyncedAt?`, `syncing?`,
 `untrusted: boolean`, `paused?: { reason, tokens, costMicro | null }`, `readImages`,

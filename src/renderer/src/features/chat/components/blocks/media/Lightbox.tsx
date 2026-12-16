@@ -5,6 +5,7 @@ import { scaleIn, fade, useVariants } from '@/design-system/motion';
 import { IconButton } from '@/design-system/primitives';
 import type { MediaItem } from '@/domain';
 import { useBlocksT } from '../use-blocks-t';
+import { useBlobUrl } from '@/services';
 import { VideoPlayer } from './VideoPlayer';
 
 type Image = MediaItem;
@@ -23,6 +24,9 @@ export function Lightbox({ images, index, onIndexChange }: LightboxProps) {
   const panel = useVariants(scaleIn);
   const open = index !== null;
   const image = index !== null ? images[index] : undefined;
+  const local = image?.src.startsWith('koda-blob://');
+  const resolved = useBlobUrl(local ? image?.src : undefined);
+  const src = local ? resolved.url : image?.src;
   const many = images.length > 1;
 
   const step = (delta: number) => {
@@ -65,7 +69,7 @@ export function Lightbox({ images, index, onIndexChange }: LightboxProps) {
                   className="flex max-h-full min-h-0 w-full max-w-4xl items-center justify-center"
                 >
                   <VideoPlayer
-                    poster={image.src}
+                    poster={src ?? ''}
                     title={image.alt}
                     durationSeconds={image.video.durationSeconds}
                     autoPlay
@@ -75,7 +79,7 @@ export function Lightbox({ images, index, onIndexChange }: LightboxProps) {
               ) : (
                 <motion.img
                   key={image.id}
-                  src={image.src}
+                  src={src}
                   alt={image.alt}
                   variants={panel}
                   initial="hidden"

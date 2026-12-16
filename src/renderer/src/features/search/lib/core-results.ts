@@ -1,14 +1,21 @@
+import { FileText } from 'lucide-react';
 import type { SearchGroup, SearchHit } from '@/domain';
 import type { AvatarAgent } from '@/design-system/mascots';
 import type { ResultGroup, SearchItem } from './results';
 import type { GroupId, Scope } from './scope';
 
-/** The groups `search.query` answers at M1 (L25 §3.1); the rest stay local. */
-export const CORE_GROUPS: readonly GroupId[] = ['agents', 'conversations'];
+/** The indexed groups of L25 §3.1. Commands and settings are always local. */
+export const CORE_GROUPS: readonly GroupId[] = ['agents', 'conversations', 'artifacts'];
 
 /** Whether a palette scope draws on `search.query` at all. */
 export function scopeUsesCore(scope: Scope | null): boolean {
-  return scope === null || scope === 'agents' || scope === 'conversations' || scope === 'channels';
+  return (
+    scope === null ||
+    scope === 'agents' ||
+    scope === 'conversations' ||
+    scope === 'channels' ||
+    scope === 'artifacts'
+  );
 }
 
 export interface CoreHitContext {
@@ -24,7 +31,26 @@ export interface CoreHitContext {
 
 function hitItem(hit: SearchHit, context: CoreHitContext): SearchItem {
   const id = context.entityId(hit.entityId);
-  const kind = hit.kind === 'agent' ? 'agent' : 'conversation';
+  const snippet = hit.snippet
+    ? {
+        subtitle: hit.snippet,
+        subtitleRanges:
+          hit.snippetRanges?.map(([start, end]) => [start, end] as [number, number]) ?? [],
+      }
+    : {};
+  if (hit.kind === 'artifact') {
+    const route = context.route(hit.href).split('?')[0];
+    return {
+      id: 'artifact:' + id,
+      group: 'artifacts',
+      title: hit.title,
+      ...snippet,
+      leading: { kind: 'icon', icon: FileText },
+      ...(hit.at ? { meta: { kind: 'time', at: hit.at } } : {}),
+      href: route + '?section=artifacts&artifact=' + encodeURIComponent(hit.entityId),
+    };
+  }
+  const kind = hit.kind;
   const local = context.local.get(`${kind}:${id}`);
   const agent = hit.kind === 'agent' ? context.agents.get(hit.entityId) : undefined;
   const channel = hit.kind === 'conversation' && hit.title.startsWith('#');
@@ -36,7 +62,7 @@ function hitItem(hit: SearchHit, context: CoreHitContext): SearchItem {
     ...(hit.at ? { meta: { kind: 'time' as const, at: hit.at } } : {}),
     ...(channel ? { channel } : {}),
   };
-  return { ...base, title: hit.title, href: context.route(hit.href) };
+  return { ...base, ...snippet, title: hit.title, href: context.route(hit.href) };
 }
 
 /** `search.query` groups as palette result groups, in the Core's order and with its ranges. */
@@ -55,7 +81,7 @@ export function coreResultGroups(groups: SearchGroup[], context: CoreHitContext)
 }
 
 /**
- * Local groups with the agents and conversations groups replaced by the Core's answer (L30 §5.9
+ * Local groups with indexed groups replaced by the Core's answer (L30 §5.9
  * row 20). Groups keep the palette order of `scope.ts`.
  */
 export function mergeCoreGroups(

@@ -14,7 +14,8 @@ function answer(input: Record<string, unknown>, ctx: MockContext) {
         ? saveRule(ctx, rule, undefined, 'approval').value.id
         : null,
   );
-  if (changed && approval.runId) ctx.sim.runs.player(approval.runId)?.answered(approval);
+  if (changed && approval.blocking && approval.runId)
+    ctx.sim.runs.player(approval.runId)?.answered(approval);
   return result({ ...approval, ruleCreated: approval.ruleId !== null }, ctx.kernel.head);
 }
 

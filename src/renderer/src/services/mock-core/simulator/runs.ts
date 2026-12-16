@@ -5,6 +5,7 @@ import type { MockApprovals } from './approvals';
 import type { MockLive } from './live';
 import { CredentialHolds } from './credential-holds';
 import { settleCompact } from '../context/usage';
+import { restrictedMode } from './directives';
 import { RunPlayer } from './player';
 import type { SimReply } from './replies';
 import type { ConversationLog, MockSessions } from './sessions';
@@ -87,7 +88,11 @@ export class MockRuns {
       runtime: 'native',
       modelId: conversation.modelId ?? agent.modelId ?? 'unknown',
       effort: conversation.effort,
-      permissionMode: 'ask',
+      permissionMode: reply.plan
+        ? 'plan'
+        : reply.directive
+          ? restrictedMode(conversation.permissionMode, agent.permissions.mode)
+          : (conversation.permissionMode ?? agent.permissions.mode),
       retryOfRunId: options.retryOf ?? null,
       parentRunId: null,
       rootRunId: id,
@@ -110,6 +115,7 @@ export class MockRuns {
         runId: id,
         trigger: run.trigger,
         queueOrd: run.queueOrd,
+        ...(reply.directive ? { directive: reply.directive } : {}),
         ...(run.inputMessageId ? { inputMessageId: run.inputMessageId } : {}),
       },
       id,

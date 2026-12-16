@@ -1,55 +1,94 @@
 import { AudioLines, ChevronDown, Pause, Play } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useBlobUrl } from '@/services';
+import { useMemo, useRef, useState } from 'react';
 import { Collapse } from '@/design-system/motion';
 import { cn } from '@/shared/lib/cn';
 import { BlockCard } from '../BlockCard';
 import type { BlockOf } from '../types';
 import { useBlocksT } from '../use-blocks-t';
-import { formatAudioTime, nextSpeed, type Speed } from './audio';
+import { audioCaptions, formatAudioTime, nextSpeed, type Speed } from './audio';
 import { Waveform } from './Waveform';
-
-const TICK_MS = 100;
 
 export interface AudioBlockProps {
   block: BlockOf<'audio'>;
 }
 
-/** Voice note player (simulated with a timer): play/pause, waveform, time, speed, transcript. */
 export function AudioBlock({ block }: AudioBlockProps) {
+  const ref = block.blobId ? 'koda-blob://' + block.blobId : block.src;
+  return <AudioPlayer key={ref} block={block} reference={ref} />;
+}
+
+function AudioPlayer({ block, reference }: { block: BlockOf<'audio'>; reference?: string }) {
   const { t } = useBlocksT();
-  const duration = block.durationSeconds;
-  const [playing, setPlaying] = useState(false);
+  const { status, url } = useBlobUrl(reference);
+  const audio = useRef<HTMLAudioElement>(null);
+  const [duration, setDuration] = useState(block.durationSeconds);
   const [position, setPosition] = useState(0);
+  const [active, setActive] = useState(false);
+  const [failed, setFailed] = useState(false);
   const [speed, setSpeed] = useState<Speed>(1);
   const [showTranscript, setShowTranscript] = useState(false);
-  const ended = position >= duration;
-  const active = playing && !ended;
-
-  useEffect(() => {
-    if (!active) return;
-    const id = window.setInterval(() => {
-      setPosition((value) => Math.min(duration, value + (TICK_MS / 1000) * speed));
-    }, TICK_MS);
-    return () => window.clearInterval(id);
-  }, [active, duration, speed]);
-
+  const captions = useMemo(
+    () => audioCaptions(block.transcript, duration),
+    [block.transcript, duration],
+  );
+  const available = !!url && !failed;
   const toggle = () => {
-    if (ended) {
-      setPosition(0);
-      setPlaying(true);
+    const player = audio.current;
+    if (!player || !available) return;
+    if (active) {
+      player.pause();
       return;
     }
-    setPlaying(!active);
+    if (player.ended) player.currentTime = 0;
+    void player.play().catch(() => setFailed(true));
   };
-
+  const seek = (seconds: number) => {
+    if (!audio.current || !available) return;
+    audio.current.currentTime = seconds;
+    setPosition(seconds);
+  };
+  const faster = () => {
+    if (!audio.current || !available) return;
+    const next = nextSpeed(speed);
+    audio.current.playbackRate = next;
+    setSpeed(next);
+  };
   const time = `${formatAudioTime(position)} / ${formatAudioTime(duration)}`;
 
   return (
     <BlockCard narrow className="p-3">
+      {url ? (
+        <audio
+          ref={audio}
+          src={url}
+          preload="metadata"
+          onPlay={() => setActive(true)}
+          onPause={() => setActive(false)}
+          onEnded={() => setActive(false)}
+          onTimeUpdate={(e) => setPosition(e.currentTarget.currentTime)}
+          onDurationChange={(e) => {
+            const n = e.currentTarget.duration;
+            if (Number.isFinite(n) && n > 0) setDuration(n);
+          }}
+          onError={() => {
+            setActive(false);
+            setFailed(true);
+          }}
+        >
+          <track kind="captions" src={captions} />
+        </audio>
+      ) : null}
+      {!reference || failed || status === 'error' ? (
+        <p role="alert" className="text-xs text-fg-muted">
+          {t('audio.unavailable')}
+        </p>
+      ) : null}
       <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={toggle}
+          disabled={!available}
           aria-label={active ? t('audio.pause') : t('audio.play')}
           aria-pressed={active}
           className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg shadow-sm transition-[background-color,transform] duration-(--duration-fast) hover:bg-accent-hover active:scale-[0.94]"
@@ -70,14 +109,16 @@ export function AudioBlock({ block }: AudioBlockProps) {
             bars={block.waveform}
             position={position}
             duration={duration}
-            onSeek={setPosition}
+            onSeek={seek}
+            disabled={!available || duration <= 0}
             label={t('audio.seek')}
             valueText={time}
           />
         </div>
         <button
           type="button"
-          onClick={() => setSpeed(nextSpeed(speed))}
+          onClick={faster}
+          disabled={!available}
           aria-label={t('audio.speed', { speed })}
           className="h-control-sm w-10 shrink-0 rounded-sm border border-line text-xs font-medium text-fg-secondary tabular transition-colors duration-(--duration-fast) hover:bg-hover hover:text-fg"
         >

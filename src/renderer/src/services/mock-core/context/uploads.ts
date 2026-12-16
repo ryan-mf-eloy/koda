@@ -1,4 +1,5 @@
 import type { UploadRef } from '@koda/contracts/entities/uploads';
+import { audioWave } from '../../audio-wave';
 import { encodeBase64, decodeBase64, sha256 } from '../../binary';
 import { fail, result } from '../kernel';
 import type { MockContext } from '../handlers/types';
@@ -133,6 +134,13 @@ async function finish(files: MockFiles, id: string, expected?: string) {
   };
   if (ref.mime === 'audio/wav') ref.durationMs = waveDuration(bytes);
   pngSize(files, id, ref, bytes);
+  if (ref.mime.startsWith('audio/')) {
+    const recorded = files.recordingDurations.get(ref.blobId);
+    const decoded = recorded ? undefined : await audioWave(bytes);
+    if (decoded) row.waveform ??= decoded.waveform;
+    const durationMs = recorded ?? decoded?.durationMs;
+    if (durationMs) ref.durationMs = durationMs;
+  }
   return files.complete(id, ref, bytes);
 }
 function pngSize(files: MockFiles, id: string, ref: UploadRef, bytes: Uint8Array) {

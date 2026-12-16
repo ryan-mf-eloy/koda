@@ -1,6 +1,5 @@
 import { artifactContent } from '@/mocks/artifact-content';
-import { messagesByConversation, slashCommands } from '@/mocks/chat';
-import { contextUsageFor } from '@/mocks/context';
+import { messagesByConversation } from '@/mocks/chat';
 import {
   issues,
   pipelines,
@@ -34,8 +33,6 @@ export const mockServices: KodaServices = {
   },
   chat: {
     messages: (conversationId) => ok(messagesByConversation[conversationId] ?? []),
-    slashCommands: () => ok(slashCommands),
-    contextUsage: (conversationId) => ok(contextUsageFor(conversationId)),
   },
   tasks: {
     list: () => ok(tasks),

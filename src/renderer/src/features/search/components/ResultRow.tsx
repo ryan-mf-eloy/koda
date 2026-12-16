@@ -32,7 +32,13 @@ export function ResultRow({ value, item, ranges = [], onPick }: ResultRowProps) 
           <HighlightedText text={item.title} ranges={ranges} />
         </span>
         {item.subtitle ? (
-          <span className="min-w-0 truncate text-xs text-fg-muted">{item.subtitle}</span>
+          <span className="min-w-0 truncate text-xs text-fg-muted">
+            {item.subtitleRanges?.length ? (
+              <HighlightedText text={item.subtitle} ranges={item.subtitleRanges} />
+            ) : (
+              item.subtitle
+            )}
+          </span>
         ) : null}
       </span>
       {meta?.kind === 'shortcut' ? (

@@ -1,4 +1,5 @@
 import type { Message } from '@/domain';
+import { attachmentImageRef } from '../model';
 
 export interface SharedFile {
   id: string;
@@ -9,6 +10,7 @@ export interface SharedFile {
   at: string;
   messageId: string;
   mime?: string;
+  attachment?: NonNullable<Message['attachments']>[number];
   /** Image pixels (object URL or data URI) for the thumbnail and lightbox. */
   url?: string;
   width?: number;
@@ -25,12 +27,13 @@ export function sharedFiles(messages: Message[]): SharedFile[] {
       result.push({
         id: `${message.id}-a${i}`,
         name: file.name,
-        kind: file.mime.startsWith('image/') && file.url ? 'image' : 'file',
+        kind: attachmentImageRef(file) ? 'image' : 'file',
         sizeBytes: file.sizeBytes,
         at: message.createdAt,
         messageId: message.id,
         mime: file.mime,
-        url: file.url,
+        url: attachmentImageRef(file),
+        attachment: file,
         width: file.width,
         height: file.height,
         attachmentIndex: i,

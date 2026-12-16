@@ -2,13 +2,13 @@ import { ConversationTaint } from './ConversationTaint';
 import { useMemo } from 'react';
 import type {
   Agent,
-  ContextUsage,
   Conversation,
   Provider,
   Repo,
   SlashCommand,
   SourceControlState,
 } from '@/domain';
+import { coreEntityId, toSlashCommandView, useQuery } from '@/services';
 import { agentHref } from '../lib/agent-links';
 import { linkMentions, mentionId } from '../lib/mentions';
 import { MentionsContext, type MentionsValue } from './blocks';
@@ -22,22 +22,14 @@ import { Mention } from './transcript/Mention';
 import { LinkedHistory } from './transcript/LinkedHistory';
 import { Transcript } from './transcript/Transcript';
 
-const commonFiles = [
-  'package.json',
-  'README.md',
-  'src/checkout/promo.ts',
-  'src/checkout/total.ts',
-  'src/tax/rules.ts',
-];
+const noCommands: SlashCommand[] = [];
 
 export interface ChatViewProps {
   conversation: Conversation;
   agents: Agent[];
-  commands: SlashCommand[];
   providers: Provider[];
   repos: Repo[];
   sourceControl?: SourceControlState;
-  contextUsage?: ContextUsage;
   /** Every conversation in the workspace (to find an agent's direct chat). */
   conversations: Conversation[];
 }
@@ -48,14 +40,17 @@ const NO_JOINED: string[] = [];
 export function ChatView({
   conversation,
   agents,
-  commands,
   providers,
   repos,
   sourceControl,
-  contextUsage,
   conversations,
 }: ChatViewProps) {
   const joined = useChatStore((state) => state.chats[conversation.id]?.joined ?? NO_JOINED);
+  const { data: commands = noCommands } = useQuery(
+    'chat.slashCommands',
+    { conversationId: coreEntityId('cnv', conversation.id) as `cnv_${string}` },
+    { select: (rows) => rows.map(toSlashCommandView) },
+  );
   const value = useMemo<ChatContextValue>(() => {
     const byId = new Map(agents.map((agent) => [agent.id, agent]));
     const memberIds = [...new Set([...conversation.agentIds, ...joined])];
@@ -64,9 +59,7 @@ export function ChatView({
       .flatMap((repo) => repo.worktrees)
       .find((w) => w.id === conversation.worktreeId);
     const repo = repos.find((r) => r.id === worktree?.repoId);
-    const files = [
-      ...new Set([...(sourceControl?.changes.map((change) => change.path) ?? []), ...commonFiles]),
-    ];
+    const files = [...new Set(sourceControl?.changes.map((change) => change.path) ?? [])];
     return {
       conversation,
       agents,
@@ -78,21 +71,10 @@ export function ChatView({
       repo,
       worktree,
       sourceControl,
-      contextUsage,
       files: conversation.kind === 'session' ? files : [],
       agentHref: (id) => agentHref(id, conversation, conversations),
     };
-  }, [
-    conversation,
-    agents,
-    commands,
-    providers,
-    repos,
-    sourceControl,
-    contextUsage,
-    conversations,
-    joined,
-  ]);
+  }, [conversation, agents, commands, providers, repos, sourceControl, conversations, joined]);
 
   const mentions = useMemo<MentionsValue>(
     () => ({

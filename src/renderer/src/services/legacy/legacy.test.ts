@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KodaError } from '@koda/contracts/errors';
 import { fixtureId } from '../mock-core';
+import { toSlashCommandView } from '../views/chat';
 import { createHarness } from '../data/test-harness';
 import { isLegacyUnavailable, legacyServices } from './adapters';
 import { LEGACY_KEYS, importLegacySettings } from './local-storage';
@@ -137,14 +138,19 @@ describe('legacy adapters (L30 §5.3)', () => {
 });
 
 describe('legacy routing to the M3 procedures (L30 §5.3)', () => {
-  it('chat.messages and chat.slashCommands read messages.list and chat.slashCommands', async () => {
+  it('the gallery routes messages and chat reads commands directly', async () => {
     const h = createHarness({ target: 'web' });
     await vi.advanceTimersByTimeAsync(0);
     const routed = legacyServices('web', h.core.client, (ref) => ref.key);
     const messages = await routed.chat.messages('dm-nova');
     expect(messages.length).toBeGreaterThan(0);
     expect(messages[0]?.conversationId).toBe('dm-nova');
-    const commands = await routed.chat.slashCommands('dm-nova');
+    expect(Object.keys(routed.chat)).toEqual(['messages']);
+    const commands = (
+      await h.core.client.chat.slashCommands({
+        conversationId: fixtureId('cnv', 'dm-nova') as `cnv_${string}`,
+      })
+    ).map(toSlashCommandView);
     expect(commands.some((command) => command.name === 'clear')).toBe(true);
     expect(commands.some((command) => command.name.startsWith('/'))).toBe(false);
     expect(h.callsTo('messages.list')).toHaveLength(1);

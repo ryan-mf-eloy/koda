@@ -700,7 +700,7 @@ loop. Keep a ledger row for each actual call and never log the vendor error body
 | UI piece                                           | Change                                                                                                                                                                                                                                                                     |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `services.chat.contextUsage`                       | becomes `context.usage`; refetched on `conversation:<id>` changes                                                                                                                                                                                                          |
-| `use-conversation-context.ts`                      | returns the server snapshot; `liveContext`, `baselineContext` and `TOKENS_PER_MESSAGE` leave the desktop path (kept for the mock Core)                                                                                                                                     |
+| `use-conversation-context.ts`                      | uses the same Core snapshot on all targets. The mock Core computes its own estimates (R364)                                                                                                                                                                                |
 | `ContextUsagePanel`, `ContextBar`, `ContextLegend` | unchanged rendering; add `dropped` row ("N pinned memories left out") and the `source` hint ("estimated", "reported by {runtime}")                                                                                                                                         |
 | `ContextControls`                                  | `onAutoCompactChange` → `conversations.update({ autoCompact })`; `onCompact` → `context.compact` with a toast on `context.compacted` ("Freed {n} tokens"); `canCompact` from the snapshot; read-only "Managed by {runtime}" for CLI runtimes; `onClear` → `sessions.clear` |
 | Notice line                                        | "will be summarised before the next reply" from `pendingCompaction`                                                                                                                                                                                                        |
@@ -709,6 +709,23 @@ loop. Keep a ledger row for each actual call and never log the vendor error body
 | Model picker                                       | a switch to a smaller window shows "Summarising before switching…" while the `window_change` compaction runs                                                                                                                                                               |
 | Session panel summary variant                      | unchanged                                                                                                                                                                                                                                                                  |
 | `Agent.contextUsage`                               | L10 reads `usedTokens / limitTokens` from `context_snapshots`                                                                                                                                                                                                              |
+
+The conversation shares one cached snapshot between the composer and the side panel. Disclose
+the count source, excluded pins and pending compaction. A runtime may report a total without
+a breakdown. Show the actual total in that case and omit the segmented bar. An unknown count
+or limit leaves the control available with an explicit unavailable state. Changing a threshold
+patches the shared snapshot and rolls back on failure. A transcript reload or loading an older
+page never adds a local estimate. Only a committed `context.compacted` reports token savings.
+Offer a summary link only for a summary record. Read its text when the person opens that link.
+
+The slash menu follows the active conversation, including changes in runtime, skill availability
+and tool grants. On a native conversation it offers eligible skills of the lead after built-ins.
+It scrolls the selected command into view and inserts only the command name. A typed built-in
+that is unavailable leaves the draft in place. `/clear` asks for confirmation, `/help` lists
+available commands, and `/plan` without text arms the next message in that composer until sent
+or cancelled. The renderer passes plan, memory and skill invocations as text for Core handling.
+The model picker and `/model` send one switch with the connection and resolved effort. Keep the
+previous settings and draft until acknowledgement and refresh the runtime controls on success.
 
 View changes (R18): `ContextUsage` gains `usedTokens`, `source: 'provider' | 'estimate' | 'runtime' |
 'unknown'`, `managedBy?: string` (runtime name), `canCompact: boolean`, `pendingCompaction: boolean`, `compacting?: boolean`,

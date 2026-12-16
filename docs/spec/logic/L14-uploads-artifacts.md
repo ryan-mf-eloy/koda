@@ -343,6 +343,14 @@ At context assembly (L07 asks, this module answers), each attachment becomes one
 | Text, code, CSV, JSON     | any                                       | inline text ≤ 100 000 chars, then truncated with a `read_attachment` note                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Video, archives, binaries | any                                       | placeholder with name, type and size                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
+The composer binds each pending file to its upload receipt. A native drop requests grants
+synchronously inside the trusted gesture. Refusal never falls back to a path or to reading
+bytes. Clipboard and browser transfers resume only on explicit retry. Removing a chip
+releases an unclaimed receipt. A failed send keeps the draft and files for retry. On success
+each window reads attachment metadata from the committed row, including attachment-only
+messages. Discard stale reads after a session switch or a deletion. The stored message
+carries no upload handle (R365).
+
 The composer's transcription chip sends a `sessions.send.transcriptions` choice for that upload
 only. Each entry refers to an attached upload once and includes the qualified connection and
 model id. Save the choice on the message attachment, never the shared blob. A later model
@@ -412,6 +420,10 @@ the kill switch and applicable period budgets, and cancel in-flight calls on eng
   Cost goes to the ledger with `purpose = 'transcription'`. Recording stops at 10 min.
   A successful dictation consumes the recording receipt. A failed attempt keeps its existing
   expiry for retry. The server rechecks duration, media type and size from the committed receipt.
+  Capture requires an explicit user gesture and permission. Cancellation, failure and leaving
+  the composer release the microphone, including a request that resolves after leaving. A retry
+  reuses the existing upload when its transcription target is still selected. The composer
+  preserves typed text and waits for an explicit send.
 - **No transcription path yet:** the composer's voice button stays, disabled, with the tooltip
   "Connect a model that can transcribe speech" and a link to Settings → Providers
   (`voice.capabilities.dictation = false`, `needs: 'transcription-model'`). The renderer never
@@ -424,13 +436,19 @@ durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call �
   append stale audio. Audio ownership and the conversation feed change commit alongside the new
   block. With no speech model connected, "Read aloud" stays in the menu, disabled,
   with the same connect link (`needs: 'speech-model'`).
+  Playback uses the local blob and the media element's position and duration. The transcript
+  remains available as text. A missing or unreadable source disables playback and seeking.
 - Commit a speech block with its blob ownership. A transcription updates the existing audio
   block at its assigned index only after checking the original blob id.
 - **Uploaded audio files** in messages render as `audio` blocks with the waveform computed in the
-  renderer from decoded audio (Web Audio) and sent with the upload as `meta.waveform`. For grants,
-  `sessions.send.waveforms` pairs each decoded 64-peak array with its attached upload id once.
-  The Core verifies ownership and audio type. Its worker can measure PCM WAV directly. Explicit
-  receipt metadata takes precedence, and missing samples are never invented (R409). The transcript
+  renderer from decoded audio (Web Audio) and sent with the upload as `meta.waveform`. Each of
+  64 equal time windows uses the largest absolute sample across channels, capped at one. An
+  undecodable track stays attached as a file with no invented duration or waveform. For desktop
+  grants of at most 25 MB the composer reads the pending audio as its original principal, checks
+  its size against the receipt, and supplies measured peaks by upload id in `sessions.send`.
+  Removing the file abandons that read. A failed preview never implies transcription consent.
+  The Core verifies ownership and audio type. Its worker can measure PCM WAV directly.
+  Explicit receipt metadata takes precedence (R409). The transcript
   is filled lazily when transcription is available. The first successful transcription updates
   the corresponding message and ordinal in the transaction that records its derivative.
   Cached reads do not append duplicate log entries. Recording blocks appear in attachment order

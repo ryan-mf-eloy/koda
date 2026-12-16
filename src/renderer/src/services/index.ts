@@ -36,6 +36,8 @@ export type { QueryStatus } from './data/entry';
 export { DATA_LAYER_KEYS, setCommandFeedback, type CommandFeedback } from './data/feedback';
 export { getDataLayer } from './data/runtime';
 export type { DataLayer } from './data/data-layer';
+export { isId } from '@koda/contracts/ids';
+export { audioWave } from './audio-wave';
 export { useBlobUrl } from './use-blob-url';
 export {
   uploadBytes,
@@ -45,6 +47,7 @@ export {
   resolveBlobUrl,
   dropBlobUrls,
   pickGrants,
+  grantDroppedFiles,
   uploadGrants,
   type ObjectUrl,
   type BlobReference,

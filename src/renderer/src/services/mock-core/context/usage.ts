@@ -41,7 +41,16 @@ export function conversationModel(state: MockState, conversationId: string) {
   const autoCompactAt =
     c.autoCompact === 'inherit' ? (agent?.autoCompact ?? 'auto') : c.autoCompact;
   const bufferTokens = bufferFor(limitTokens, agent?.maxOutputTokens, model?.profile.maxOutput);
-  return { native, limitTokens, autoCompactAt, bufferTokens, agent, id, c };
+  return {
+    native,
+    limitTokens,
+    autoCompactAt,
+    bufferTokens,
+    agent,
+    id,
+    c,
+    runtime: model?.profile.runtime,
+  };
 }
 function bufferFor(limit: number, agent?: number | null, model?: number | null) {
   return Math.min(limit, agent ?? model ?? 0);
@@ -92,6 +101,7 @@ function content(state: MockState, log: ConversationLog) {
     bufferTokens,
     categories,
     usedTokens: managed ? count : null,
+    ...(!native && profile.runtime ? { managedBy: profile.runtime } : {}),
     source: managed ? 'estimate' : 'unknown',
     canCompact: managed,
     pendingCompaction,

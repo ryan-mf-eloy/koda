@@ -93,7 +93,7 @@
     "uploadFile": "Enviar arquivo",
     "addImage": "Adicionar imagem",
     "addLink": "Adicionar link",
-    "fromKnowledge": "Da base de conhecimento",
+    "fromKnowledge": "Inserir referência ao conhecimento",
     "noKnowledge": "Nenhum conhecimento ainda",
     "removeAttachment": "Remover {{name}}",
     "dropFiles": "Solte os arquivos para anexar",
@@ -122,7 +122,17 @@
     "cancelReply": "Cancelar resposta",
     "contextTooltip": "{{percent}} do contexto em uso · {{used}} de {{total}} tokens — clique para ver os detalhes",
     "queuedNoSteer": "Este modelo não aceita redirecionamento durante a resposta, então sua mensagem entrou na fila.",
-    "voiceSoon": "Ditado · em breve"
+    "voiceSoon": "Ditado · em breve",
+    "unknownModel": "Escolha um modelo disponível na lista.",
+    "switching": "Trocando de modelo…",
+    "summarising": "Resumindo antes de trocar…",
+    "focusTooLong": "Use até {{max}} caracteres para o foco do resumo.",
+    "emptyFork": "Conclua uma mensagem antes de criar uma ramificação.",
+    "missingArgument": "Digite o que você quer que o agente lembre.",
+    "commandUnavailable": "Este comando não está disponível nesta conversa.",
+    "commandOnly": "Execute este comando separadamente.",
+    "planOnce": "Planejar só a próxima mensagem",
+    "cancelPlan": "Cancelar modo de planejamento"
   },
   "pending": {
     "decision": "{{name}} precisa de uma decisão sua",
@@ -288,10 +298,29 @@
     "compactNow": "Compactar agora",
     "clear": "Limpar conversa",
     "compacted": "Conversa compactada",
-    "compactedDetail": "{{tokens}} tokens liberados. Um resumo substitui as mensagens antigas.",
+    "compactedDetail": "{{tokens}} tokens liberados.",
     "clearTitle": "Limpar esta conversa?",
-    "clearDescription": "Todas as mensagens desta conversa saem da transcrição e do contexto do agente. Memória e conhecimento continuam.",
-    "cleared": "Conversa limpa"
+    "clearDescription": "Uma nova sessão começa com o histórico vazio. As mensagens anteriores, as memórias e o conhecimento continuam disponíveis.",
+    "cleared": "Conversa limpa",
+    "retry": "Tentar carregar o uso de contexto novamente",
+    "unavailable": "Uso de contexto indisponível",
+    "managed": "Gerenciado por {{runtime}}",
+    "dropped_one": "{{count}} memória fixada ficou de fora",
+    "dropped_other": "{{count}} memórias fixadas ficaram de fora",
+    "compacting": "Resumindo mensagens anteriores…",
+    "sources": {
+      "estimate": "Uso estimado",
+      "provider": "Uso informado pelo provedor",
+      "runtime": "Uso informado pelo ambiente de execução",
+      "unknown": "Uso de contexto indisponível"
+    },
+    "viewSummary": "Ver resumo",
+    "summaryTitle": "Resumo da conversa",
+    "summaryRange": "Eventos {{from}}–{{to}}",
+    "noSummary": "Este resumo não está disponível.",
+    "truncated": "Mensagens anteriores ficaram de fora do contexto.",
+    "pruned": "Resultados anteriores de ferramentas foram abreviados.",
+    "failed": "Não foi possível resumir as mensagens anteriores."
   },
   "agent": {
     "openChat": "Abrir conversa com {{name}}",
@@ -331,5 +360,34 @@
       "home": "Em espera: a casa do agente não está acessível",
       "other": "Em espera"
     }
+  },
+  "uploads": {
+    "retry": "Tentar enviar {{name}} de novo",
+    "picking": "Preparando arquivos…",
+    "grant": "Não foi possível anexar os arquivos. Selecione-os novamente.",
+    "count": "Anexe até 10 arquivos por mensagem.",
+    "fileSize": "Escolha um arquivo de até 100 MB.",
+    "batchSize": "Anexe até 200 MB por mensagem.",
+    "mismatch": "O tipo do arquivo não corresponde à extensão.",
+    "executable": "Este arquivo é executável.",
+    "image": "Este modelo recebe só o nome e as dimensões da imagem.",
+    "pdf": "O modelo vai receber o texto extraído do PDF.",
+    "audio": "Este modelo não consegue ouvir a gravação. Sem transcrição, ele recebe só os dados do arquivo.",
+    "unknown": "Não foi possível confirmar o que o modelo consegue ler.",
+    "transcribe": "Transcrever com {{provider}}",
+    "previewFailed": "Não foi possível abrir este arquivo."
+  },
+  "dictation": {
+    "read": "Ler em voz alta",
+    "connectSpeech": "Conectar um modelo para leitura em voz alta",
+    "connect": "Conectar um modelo para transcrição de voz",
+    "unsupported": "Ditado indisponível neste dispositivo",
+    "off": "Ditado · Conecte um modelo para transcrição de voz",
+    "request": "Aguardando acesso ao microfone…",
+    "transcribe": "Transcrevendo a gravação…",
+    "retry": "Tentar transcrever de novo",
+    "microphone": "Não foi possível gravar o áudio. Confira o acesso ao microfone.",
+    "tooLong": "A gravação excede 25 MB. Tente uma gravação mais curta.",
+    "failed": "Não foi possível transcrever a gravação."
   }
 }

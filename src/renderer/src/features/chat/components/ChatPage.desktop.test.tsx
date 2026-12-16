@@ -1,32 +1,26 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KodaError } from '@koda/contracts/errors';
-import { TooltipProvider } from '@/design-system/primitives';
-import { DataLayerProvider } from '@/services';
 import type * as TargetModule from '@/services/target';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import {
   createHarness,
+  offerFile,
+  installCrypto,
   fixtureId,
   wrapClient,
   type Harness,
   type HarnessOptions,
 } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
-import { RightPanelProvider } from '@/shared/layout';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
 import { resetChatStore } from '../store/chat-store';
-import { ChatPage } from './ChatPage';
+import { selectNativeChat } from '../store/chat-fixtures';
+import { renderChatPage } from './chat-page-fixture';
 
-/**
- * The chat on a real Core (the desktop build): nothing the Core does not serve is made up. The
- * legacy fixtures are gone (`isLegacyUnavailable`), the context meter waits for M4, attach and
- * dictation say "Coming soon", and a Core without `messages.list` shows "Coming soon", not "lost".
- */
-
+/** Desktop coverage uses only commands supplied by the Core. */
 vi.mock('@/services/target', async (original) => ({
   ...(await original<typeof TargetModule>()),
   KODA_TARGET: 'desktop',
@@ -35,6 +29,7 @@ vi.mock('@/services/demo', () => ({ ON_MOCK_CORE: false }));
 
 initI18n({ chat: { en, 'pt-BR': ptBR } }, 'en');
 
+installCrypto();
 let harness: Harness;
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const id = fixtureId('cnv', 'dm-nova');
@@ -44,26 +39,29 @@ beforeEach(() => {
   resetChatStore();
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
+  delete window.koda;
   setDataLayerForTests(undefined);
   vi.useRealTimers();
 });
 
-async function open(client?: HarnessOptions['client']) {
+const offerAudio = async () => {
+  const box = await screen.findByRole('textbox', { name: /Message/ });
+  offerFile(harness, { name: 'memo.mp3', bytes: new Uint8Array([73, 68, 51, 1]) });
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Add files and more' }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(await screen.findByRole('menuitem', { name: /Upload file/ }));
+  await advance(600);
+  return box;
+};
+
+async function open(client?: HarnessOptions['client'], native = false) {
   harness = createHarness({ target: 'desktop', params: 'live=off', ...(client ? { client } : {}) });
+  if (native) await selectNativeChat(harness, id);
   setDataLayerForTests(harness.layer);
-  render(
-    <TooltipProvider>
-      <DataLayerProvider layer={harness.layer}>
-        <RightPanelProvider>
-          <MemoryRouter initialEntries={[`/chat/${id}`]}>
-            <Routes>
-              <Route path="/chat/:conversationId" element={<ChatPage />} />
-            </Routes>
-          </MemoryRouter>
-        </RightPanelProvider>
-      </DataLayerProvider>
-    </TooltipProvider>,
-  );
+  renderChatPage(harness.layer, '/chat/' + id);
   await advance(300);
 }
 
@@ -74,13 +72,23 @@ describe('the chat on the desktop build (AGENTS.md rule 12)', () => {
     expect(screen.queryByText('Conversation not found')).toBeNull();
   });
 
-  it('shows no context meter until the Core serves one (M4)', async () => {
-    await open();
+  it('L07 §9: shows the Core meter on desktop', async () => {
+    await open(undefined, true);
+    expect(await screen.findByRole('button', { name: /of context used/ })).toBeVisible();
+    expect(harness.callsTo('context.usage')[0]?.input).toEqual({ conversationId: id });
+  });
+
+  it('shows no invented context meter on an older Core', async () => {
+    await open((core) =>
+      wrapClient(core.client, (path, call) =>
+        path === 'context.usage' ? () => Promise.reject(new KodaError('rpc.not_found')) : call,
+      ),
+    );
     await screen.findByRole('textbox', { name: /Message/ });
     expect(screen.queryByRole('button', { name: /of context used/ })).toBeNull();
   });
 
-  it('attach and dictation say "Coming soon"', async () => {
+  it('L14 §9: attaches through one-shot native grants without reading a renderer path', async () => {
     await open();
     await screen.findByRole('textbox', { name: /Message/ });
     expect(screen.getByRole('button', { name: /Dictation/ })).toBeDisabled();
@@ -89,8 +97,109 @@ describe('the chat on the desktop build (AGENTS.md rule 12)', () => {
       ctrlKey: false,
     });
     const upload = await screen.findByRole('menuitem', { name: /Upload file/ });
-    expect(upload).toHaveAttribute('aria-disabled', 'true');
-    expect(upload).toHaveTextContent('Coming soon');
+    expect(upload).not.toHaveAttribute('aria-disabled', 'true');
+    offerFile(harness, { name: 'desktop.txt', bytes: new TextEncoder().encode('from picker') });
+    fireEvent.click(upload);
+    await advance(500);
+    expect(await screen.findByRole('button', { name: 'Remove desktop.txt' })).toBeVisible();
+    expect(harness.callsTo('app.pickGrants').at(-1)?.input).toMatchObject({
+      kind: 'file',
+      multiple: true,
+    });
+    expect(harness.callsTo('uploads.fromPaths').at(-1)?.input).toMatchObject({
+      grants: [expect.stringMatching(/^[A-Za-z0-9_-]{22}$/)],
+    });
+    expect(harness.callsTo('uploads.begin')).toHaveLength(0);
+  });
+  it.each(['decoded', 'unsupported'] as const)(
+    'L14 §5.5: checks a desktop audio grant (%s) locally and only sends measured data',
+    async (support) => {
+      vi.stubGlobal(
+        'OfflineAudioContext',
+        class {
+          async decodeAudioData() {
+            if (support === 'unsupported') throw new Error('codec');
+            return {
+              duration: 2,
+              numberOfChannels: 1,
+              length: 64,
+              getChannelData: () => new Float32Array(64).fill(-0.5),
+            };
+          }
+        },
+      );
+      await open();
+      const box = await offerAudio();
+      expect(harness.callsTo('blobs.read')).toHaveLength(1);
+      expect(harness.callsTo('uploads.begin')).toHaveLength(0);
+      fireEvent.keyDown(box, { key: 'Enter' });
+      await advance(600);
+      const sent = harness.callsTo('sessions.send')[0]?.input;
+      expect(sent).toMatchObject({ uploadIds: [expect.stringMatching(/^upl_/)] });
+      if (support === 'decoded') {
+        const { uploadIds } = sent as { uploadIds: string[] };
+        expect(sent).toMatchObject({
+          waveforms: [{ uploadId: uploadIds[0], waveform: Array<number>(64).fill(0.5) }],
+        });
+      } else expect(sent).not.toHaveProperty('waveforms');
+      expect(harness.callsTo('voice.transcribe')).toHaveLength(0);
+    },
+  );
+
+  it('L14 §5.5: discards an audio grant while the blob read is still pending', async () => {
+    let unblock!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      unblock = resolve;
+    });
+    await open((core) =>
+      wrapClient(core.client, (path, call) =>
+        path !== 'blobs.read'
+          ? call
+          : async (input, opts) => {
+              const response = await call(input, opts);
+              await barrier;
+              return response;
+            },
+      ),
+    );
+    const box = await offerAudio();
+    expect(harness.callsTo('blobs.read')).toHaveLength(1);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove memo.mp3' }));
+    unblock();
+    await advance(400);
+    expect(harness.callsTo('uploads.cancel')).toHaveLength(1);
+    fireEvent.change(box, { target: { value: 'Only this' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await advance(400);
+    expect(harness.callsTo('sessions.send')[0]?.input).toMatchObject({ uploadIds: [] });
+    expect(harness.callsTo('sessions.send')[0]?.input).not.toHaveProperty('waveforms');
+  });
+  it('L14 §9: requests drop grants synchronously, releases a cancelled file and never falls back to bytes', async () => {
+    await open();
+    const box = await screen.findByRole('textbox', { name: /Message/ });
+    const file = new File(['native'], 'dropped.txt');
+    offerFile(harness, { name: file.name, bytes: new TextEncoder().encode('native') });
+    const {
+      value: { grants },
+    } = await harness.client.app.pickGrants({ kind: 'file' });
+    const drop = vi
+      .fn()
+      .mockResolvedValueOnce(grants)
+      .mockRejectedValueOnce(new Error('untrusted'));
+    vi.stubGlobal('koda', { grantDroppedFiles: drop });
+    const event = { dataTransfer: { files: [file], types: ['Files'] } };
+    fireEvent.drop(box, event);
+    expect(drop).toHaveBeenCalledWith([file]);
+    await advance(500);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove dropped.txt' }));
+    await advance(300);
+    expect(harness.callsTo('uploads.cancel')).toHaveLength(1);
+    fireEvent.drop(box, event);
+    await advance(500);
+    expect(drop).toHaveBeenCalledTimes(2);
+    expect(harness.callsTo('uploads.fromPaths')).toHaveLength(1);
+    expect(harness.callsTo('uploads.begin')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Remove dropped.txt' })).toBeNull();
   });
 
   it('a Core that serves no messages.list shows "Coming soon"', async () => {

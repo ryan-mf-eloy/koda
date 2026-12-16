@@ -4,7 +4,7 @@ import { mockServices } from '../mock';
 import type { KodaTarget } from '../target';
 import type { KodaServices } from '../types';
 import type { Translate } from '../views/agents';
-import { toMessageView, toSlashCommandView } from '../views/chat';
+import { toMessageView } from '../views/chat';
 import { toLegacyStatus } from '../views/status';
 import { coreEntityId } from './fixture-ids';
 
@@ -51,7 +51,7 @@ function routed<T>(call: Promise<T>): Promise<T> {
 }
 
 /**
- * M3 (L30 §5.3): `chat.messages`, `chat.slashCommands` and `session.status` read the new
+ * M3 (L30 §5.3): `chat.messages` and `session.status` read the new
  * procedures through the active transport (the mock Core on the web, the Core elsewhere) and map
  * them to the legacy views (the activity simulator lives in the mock Core). Every other method keeps its per-target behaviour.
  */
@@ -78,14 +78,6 @@ function routedServices(
         const page = await routed(client.messages.list({ conversationId: id, limit: 100 }));
         return page.items.map((item) => toMessageView(item, translate));
       },
-      slashCommands: (conversationId) =>
-        conversationId === undefined
-          ? base.chat.slashCommands()
-          : routed(
-              client.chat.slashCommands({
-                conversationId: coreEntityId('cnv', conversationId) as `cnv_${string}`,
-              }),
-            ).then((commands) => commands.map(toSlashCommandView)),
     },
   };
 }

@@ -74,7 +74,6 @@ export async function loadTranscript(
     },
     nextCursor: page.nextCursor,
     queuePaused: row.queueState === 'paused_after_failure',
-    ...(row.autoCompact !== 'inherit' ? { autoCompact: row.autoCompact } : {}),
   });
 }
 

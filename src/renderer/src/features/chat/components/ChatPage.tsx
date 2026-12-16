@@ -26,7 +26,7 @@ function defaultComposer(conversation: Conversation, agents: Agent[]): ComposerS
     (agent) => agent.id === (conversation.leadAgentId ?? conversation.agentIds[0]),
   );
   return {
-    modelId: conversation.modelId ?? lead?.modelId ?? 'claude-opus-5-5',
+    modelId: conversation.modelId ?? lead?.modelId ?? '',
     effort: lead?.effort ?? 'medium',
     permissionMode: conversation.kind === 'session' ? 'auto-edit' : 'ask',
   };
@@ -47,11 +47,9 @@ async function loadChat(conversationId: string) {
   ]);
   if (!conversation) return undefined;
   await loadTranscript(conversationId, defaultComposer(conversation, agents));
-  const [commands, providers, repos, contextUsage, conversations] = await Promise.all([
-    optional(services.chat.slashCommands(conversationId), []),
+  const [providers, repos, conversations] = await Promise.all([
     loadProviderViews().catch(() => []),
     optional(services.code.repos(), []),
-    optional(services.chat.contextUsage(conversationId), undefined),
     loadConversationViews(),
   ]);
   const sourceControl = conversation?.worktreeId
@@ -60,11 +58,9 @@ async function loadChat(conversationId: string) {
   return {
     conversation,
     agents,
-    commands,
     providers,
     repos,
     sourceControl,
-    contextUsage,
     conversations,
   };
 }

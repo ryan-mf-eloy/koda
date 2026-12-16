@@ -1,3 +1,4 @@
+import { AttachmentImage } from '../attachments/AttachmentImage';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatBytes, formatRelative } from '@/shared/lib/format';
@@ -34,7 +35,7 @@ export function SharedFileRow({ file, onOpen, hint }: SharedFileRowProps) {
     >
       {file.kind === 'image' && file.url ? (
         <span className="size-9 shrink-0 overflow-hidden rounded-md bg-inset ring-1 ring-line">
-          <img src={file.url} alt="" className="size-full object-cover" />
+          <AttachmentImage src={file.url} alt="" className="size-full object-cover" />
         </span>
       ) : (
         <FileMark

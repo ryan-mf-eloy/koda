@@ -48,14 +48,27 @@ function counts(rows: Iterable<MemoryEntry>, agentId?: string) {
   return out;
 }
 
+export function duplicateMemory(rows: Iterable<MemoryEntry>, row: MemoryEntry, now?: number) {
+  const hash = fingerprint(row);
+  let rejected: MemoryEntry | undefined;
+  for (const other of rows) {
+    if (other.agentId !== row.agentId || other.id === row.id || fingerprint(other) !== hash)
+      continue;
+    if (other.status !== 'rejected') return other;
+    if (now !== undefined && Date.parse(other.updatedAt) > now - 7 * DAY) rejected = other;
+  }
+  return rejected;
+}
+
 export function validateMemory(rows: ReadonlyMap<string, MemoryEntry>, row: MemoryEntry) {
   validateText(row);
   const others = Array.from(rows.values()).filter(
     (x) => x.id !== row.id && x.agentId === row.agentId && x.status !== 'rejected',
   );
-  const hash = fingerprint(row);
-  if (others.some((other) => fingerprint(other) === hash)) fail('memory.duplicate');
+  if (duplicateMemory(others, row)) fail('memory.duplicate');
   const n = counts(others, row.agentId);
+  if (row.status === 'pending' && row.source === 'agent' && n.pending >= 50)
+    fail('memory.limit_reached');
   if (row.status !== 'active') return;
   if (n.all >= (row.agentId ? 2000 : 500)) fail('memory.limit_reached');
   if (row.pinned && n.pinned >= 20) fail('memory.pin_limit');
@@ -64,7 +77,7 @@ export function validateMemory(rows: ReadonlyMap<string, MemoryEntry>, row: Memo
 export function notifyMemory(state: MockState, agentId?: string) {
   return state.kernel.change('memory', agentId ? 'agent:' + agentId : 'workspace', 'invalidate');
 }
-function save(state: MockState, row: MemoryEntry) {
+export function saveMemory(state: MockState, row: MemoryEntry) {
   state.memories.set(row.id, row);
   return result(row, notifyMemory(state, row.agentId));
 }
@@ -93,10 +106,12 @@ function edit(state: MockState, row: MemoryEntry, patch: InputOf<'memory.update'
       next.tainted = false;
     }
   }
-  return save(state, next);
+  state.memoryProposals.get(row.id)?.(next);
+  return saveMemory(state, next);
 }
 function erase(state: MockState, rows: MemoryEntry[]) {
   for (const row of rows) {
+    state.memoryProposals.get(row.id)?.();
     state.memories.delete(row.id);
     state.memoryHistory.delete(row.id);
   }
@@ -127,7 +142,7 @@ function review(state: MockState, { ids, action, pin }: InputOf<'memory.reviewIm
     if (accept) validateMemory(next, replacement);
     next.set(id, replacement);
   }
-  for (const id of keys) save(state, next.get(id)!);
+  for (const id of keys) saveMemory(state, next.get(id)!);
   return result(
     accept ? { accepted: keys.size, rejected: 0 } : { accepted: 0, rejected: keys.size },
     state.kernel.head,
@@ -176,7 +191,7 @@ export const memoryHandlers = {
       updatedAt: kernel.iso(),
     };
     validateMemory(state.memories, row);
-    return save(state, row);
+    return saveMemory(state, row);
   },
   'memory.update': ({ id, patch }, { state }) => edit(state, requireMemory(state, id), patch),
   'memory.restoreRevision': ({ id, rev }, { state }) => {

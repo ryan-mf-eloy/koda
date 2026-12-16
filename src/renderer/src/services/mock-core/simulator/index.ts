@@ -94,6 +94,7 @@ export class MockSimulator {
   dispose(): void {
     this.engine?.stop();
     this.approvals.dispose();
+    this.options.state.memoryProposals.clear();
     this.runs.dispose();
     this.live.dispose();
   }

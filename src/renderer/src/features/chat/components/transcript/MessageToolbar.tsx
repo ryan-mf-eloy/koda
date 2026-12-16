@@ -6,6 +6,8 @@ import {
   History,
   Link2,
   RotateCcw,
+  Volume2,
+  Settings2,
   Trash2,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -20,7 +22,7 @@ import {
   toast,
 } from '@/design-system/primitives';
 import type { Message } from '@/domain';
-import { coreEntityId } from '@/services';
+import { runCommand, coreEntityId } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import {
   deleteMessage,
@@ -30,6 +32,7 @@ import {
   retryMessage,
   useChatStore,
 } from '../model';
+import { useVoiceCapabilities } from '../composer/use-chat-uploads';
 import { useChat } from '../chat-context';
 import { RewindDialog } from './RewindDialog';
 import { ReactionPicker } from './ReactionPicker';
@@ -50,6 +53,26 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
   );
   const [confirm, setConfirm] = useState<'retry' | 'rewind' | null>(null);
   const store = useChatStore.getState;
+  const { data: capabilities } = useVoiceCapabilities();
+  const [speaking, setSpeaking] = useState(false);
+  const spoken = message.blocks
+    .flatMap((b) => (b.type === 'text' ? [b.markdown] : b.type === 'code' ? [b.code] : []))
+    .join('\n')
+    .trim();
+  const canSpeak =
+    !!capabilities?.speech &&
+    !speaking &&
+    message.blocks.length < 200 &&
+    !!spoken &&
+    spoken.length <= 4000 &&
+    !message.streaming;
+  const speak = () => {
+    if (!canSpeak) return;
+    setSpeaking(true);
+    void runCommand('voice.speak', { messageId: message.id as `msg_${string}` })
+      .catch(() => undefined)
+      .finally(() => setSpeaking(false));
+  };
   const isAgent = message.author.kind === 'agent';
   const id = conversation.id;
 
@@ -127,6 +150,17 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
         <MenuItem icon={<Link2 strokeWidth={1.75} />} onSelect={copyLink}>
           {t('toolbar.copyLink')}
         </MenuItem>
+        <MenuItem icon={<Volume2 strokeWidth={1.75} />} disabled={!canSpeak} onSelect={speak}>
+          {t('dictation.read')}
+        </MenuItem>
+        {!capabilities?.speech ? (
+          <MenuItem
+            icon={<Settings2 strokeWidth={1.75} />}
+            onSelect={() => void navigate('/settings/providers')}
+          >
+            {t('dictation.connectSpeech')}
+          </MenuItem>
+        ) : null}
         {/* Fork and rewind are the Core's (L06 §5.6); the web demo's mock Core serves both. */}
         <MenuItem
           icon={<GitFork strokeWidth={1.75} />}

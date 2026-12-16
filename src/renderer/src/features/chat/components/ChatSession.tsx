@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react';
 import { coreEntityId, useStream, type SessionStreamItem, type StreamFrame } from '@/services';
+import { useCompactionNotices } from './context/use-compaction-notices';
 import { refreshTranscript } from '../store/chat-load';
 import { feedChat, flushChat, useChatStore } from '../store/chat-store';
 
@@ -19,12 +20,14 @@ export function ChatSession({ conversationId }: { conversationId: string }) {
     [conversationId, asOf],
   );
 
+  const notify = useCompactionNotices();
   const onFrame = useCallback(
     (frame: StreamFrame) => {
       if (frame.type === 'items') {
         const items = frame.items as SessionStreamItem[];
         const switched = items.findLast((item) => item.kind === 'session.switched');
         if (switched) return refreshTranscript(conversationId, switched.toSessionId);
+        notify(items);
         feedChat(conversationId, items);
         return;
       }
@@ -32,7 +35,7 @@ export function ChatSession({ conversationId }: { conversationId: string }) {
       // The stream restarts from the Core's head: what was missed is read again.
       return refreshTranscript(conversationId);
     },
-    [conversationId],
+    [conversationId, notify],
   );
 
   useStream('sessions.events', input, onFrame);

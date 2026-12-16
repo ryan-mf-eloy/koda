@@ -1,41 +1,32 @@
 import { Upload } from 'lucide-react';
-import {
-  useEffect,
-  useRef,
-  useState,
-  type ClipboardEvent,
-  type DragEvent,
-  type KeyboardEvent,
-} from 'react';
+import { useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Presence } from '@/design-system/motion';
 import { Textarea, toast } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { platform } from '@/shared/lib/platform';
 import { usePreferences } from '@/shared/preferences';
-import { ON_MOCK_CORE } from '@/services';
 import {
   canonicalMentions,
   mentionedAgents,
   splitMentions,
   pastedFiles,
-  revokeAttachmentUrls,
   sendMessage,
   stopRun,
   useChatStore,
-  voiceTranscript,
-  type Attachment,
   type Delivery,
 } from '../model';
 import { useChat } from '../chat-context';
-import { attachFiles } from './AddMenu';
+import { useChatUploads } from './use-chat-uploads';
 import { ComposerAttachments } from './ComposerAttachments';
 import { ComposerMenu } from './ComposerMenu';
 import { ComposerToolbar } from './ComposerToolbar';
 import { MentionMirror } from './MentionMirror';
-import { RecordingBar } from './RecordingBar';
+import { useDictation } from './use-dictation';
+import { DictationStatus, RecordingBar } from './RecordingBar';
 import { ReplyingTo } from './ReplyingTo';
 import { useAtomicMentions } from './use-atomic-mentions';
+import { useChatCommands } from './use-chat-commands';
 import { useComposerMenu } from './use-composer-menu';
 
 export const composerInputId = (conversationId: string) => `composer-${conversationId}`;
@@ -55,11 +46,11 @@ export function Composer({ onFocusPending }: ComposerProps) {
   const replyToId = useChatStore((state) => state.chats[id]?.replyToId);
   const sendWith = usePreferences((state) => state.sendWith);
   const [caret, setCaret] = useState(0);
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
-  const [recording, setRecording] = useState(false);
+  const uploads = useChatUploads();
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const menu = useComposerMenu(draft, caret);
+  const commands = useChatCommands();
   const store = useChatStore.getState;
 
   const setText = (text: string, nextCaret?: number) => {
@@ -68,47 +59,50 @@ export function Composer({ onFocusPending }: ComposerProps) {
     setCaret(nextCaret);
     requestAnimationFrame(() => input.current?.setSelectionRange(nextCaret, nextCaret));
   };
-  const attach = (more: Attachment[]) => setAttachments((current) => [...current, ...more]);
-  const remove = (index: number) =>
-    setAttachments((current) => {
-      revokeAttachmentUrls(current.slice(index, index + 1), URL.revokeObjectURL);
-      return current.filter((_, i) => i !== index);
-    });
   const mentions = useAtomicMentions(input, draft, agents, setText);
-  const canSend = draft.trim() !== '' || attachments.length > 0;
+  const voice = useDictation((text) => {
+    const current = store().chats[id]?.draft;
+    if (current === undefined) return;
+    const next = current ? current + ' ' + text : text;
+    setText(next, next.length);
+    requestAnimationFrame(() => input.current?.focus());
+  });
+  const canSend =
+    !voice.busy &&
+    !commands.pending &&
+    uploads.ready &&
+    (draft.trim() !== '' || (uploads.rows.length > 0 && !commands.plan));
   const segments = splitMentions(draft, agents);
   const hasMentions = segments.some((segment) => segment.kind === 'mention');
 
-  // Unsent previews are released with the composer; sent ones now belong to their message.
-  const unsent = useRef(attachments);
-  useEffect(() => {
-    unsent.current = attachments;
-  }, [attachments]);
-  useEffect(() => () => revokeAttachmentUrls(unsent.current, URL.revokeObjectURL), []);
-
   /** Enter queues behind a running reply; ⌘↵ steers it (L06 §5.3 rule 3). */
   const submit = (delivery: Delivery = 'queue') => {
-    if (!canSend) return;
+    if (!canSend || commands.intercept(draft, uploads.rows.length > 0)) return;
     const memberIds = new Set(members.map((agent) => agent.id));
     const bringIn = mentionedAgents(draft, agents)
       .filter((agent) => !memberIds.has(agent.id))
       .map((agent) => agent.id);
-    const sent = { text: draft, attachments, replyToId, bringIn };
-    // The box empties at once; a refusal (the Core says why in a toast) brings the text back.
-    setText('', 0);
-    setAttachments([]);
-    store().setReplyTo(id, undefined);
-    void sendMessage(id, sent, delivery).then((result) => {
-      if (result) {
-        if (result.disposition === 'queued_no_steer')
-          toast({ title: t('composer.queuedNoSteer'), duration: 3000 });
-        return;
-      }
-      if (store().chats[id]?.draft === '') {
-        setText(sent.text, sent.text.length);
-        setAttachments(sent.attachments);
-        store().setReplyTo(id, sent.replyToId);
-      }
+    void uploads.queue.current?.submit(async (uploadIds, waveforms) => {
+      const result = await sendMessage(
+        id,
+        {
+          text: commands.plan ? '/plan ' + draft : draft,
+          uploadIds,
+          waveforms,
+          transcriptions: uploads.transcriptions,
+          replyToId,
+          bringIn,
+        },
+        delivery,
+      );
+      if (!result) return false;
+      if (commands.plan) commands.close();
+      const current = store().chats[id];
+      if (current?.draft === draft) setText('', 0);
+      if (current?.replyToId === replyToId) store().setReplyTo(id, undefined);
+      if (result.disposition === 'queued_no_steer')
+        toast({ title: t('composer.queuedNoSteer'), duration: 3000 });
+      return true;
     });
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -131,32 +125,22 @@ export function Composer({ onFocusPending }: ComposerProps) {
     } else if (event.key === 'ArrowUp' && draft === '' && onFocusPending?.()) {
       event.preventDefault();
     } else if (event.key === 'Escape') {
-      if (replyToId) store().setReplyTo(id, undefined);
+      if (commands.plan) commands.close();
+      else if (replyToId) store().setReplyTo(id, undefined);
       else if (busy) void stopRun(id);
     }
   };
 
   const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const files = ON_MOCK_CORE ? pastedFiles(event.clipboardData) : [];
+    const files = pastedFiles(event.clipboardData);
     if (files.length === 0) return;
     event.preventDefault();
-    attach(attachFiles(files));
+    uploads.attach(files);
   };
   const onDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragging(false);
-    if (ON_MOCK_CORE && event.dataTransfer.files.length)
-      attach(attachFiles(event.dataTransfer.files));
-  };
-
-  const toggleRecording = () => {
-    if (recording)
-      setText(
-        draft ? `${draft} ${voiceTranscript}` : voiceTranscript,
-        (draft ? draft.length + 1 : 0) + voiceTranscript.length,
-      );
-    setRecording(!recording);
-    requestAnimationFrame(() => input.current?.focus());
+    if (event.dataTransfer.files.length) uploads.drop(Array.from(event.dataTransfer.files));
   };
 
   const placeholder =
@@ -171,7 +155,7 @@ export function Composer({ onFocusPending }: ComposerProps) {
   return (
     <div
       onDragOver={(event) => {
-        if (!ON_MOCK_CORE || !event.dataTransfer.types.includes('Files')) return;
+        if (uploads.sending || !event.dataTransfer.types.includes('Files')) return;
         event.preventDefault();
         setDragging(true);
       }}
@@ -200,13 +184,13 @@ export function Composer({ onFocusPending }: ComposerProps) {
           />
         ) : null}
       </Presence>
+      {commands.controls}
+      <DictationStatus voice={voice} />
       <ReplyingTo />
-      {attachments.length ? (
-        <ComposerAttachments attachments={attachments} onRemove={remove} />
-      ) : null}
+      <ComposerAttachments uploads={uploads} />
       <div className="relative px-3.5 pt-3 pb-1">
-        {recording ? (
-          <RecordingBar onCancel={() => setRecording(false)} />
+        {voice.recording ? (
+          <RecordingBar recording={voice.recording} onCancel={voice.cancel} />
         ) : (
           <div className="relative">
             {hasMentions ? (
@@ -245,9 +229,16 @@ export function Composer({ onFocusPending }: ComposerProps) {
         )}
       </div>
       <ComposerToolbar
-        recording={recording}
-        onToggleRecording={toggleRecording}
-        onAttach={attach}
+        switching={commands.pending || uploads.sending || voice.busy}
+        onModelChange={(modelId) => void commands.switchTo(modelId)}
+        voice={voice}
+        onAttach={uploads.attach}
+        onPick={uploads.pick}
+        onReference={(item) => {
+          const text = (draft ? draft + ' ' : '') + '[' + item + '] ';
+          setText(text, text.length);
+          input.current?.focus();
+        }}
         onAddLink={() =>
           setText(draft ? `${draft} https://` : 'https://', (draft ? draft.length + 1 : 0) + 8)
         }

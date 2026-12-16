@@ -35,7 +35,8 @@
     "seek": "Playback position",
     "speed": "Playback speed {{speed}}×",
     "showTranscript": "Show transcript",
-    "hideTranscript": "Hide transcript"
+    "hideTranscript": "Hide transcript",
+    "unavailable": "This recording is unavailable."
   },
   "file": {
     "open": "Open",
@@ -57,12 +58,28 @@
   },
   "sources": {
     "count_one": "{{count}} source",
-    "count_other": "{{count}} sources"
+    "count_other": "{{count}} sources",
+    "unavailable": "Source unavailable"
   },
   "memory": {
     "saved": "Saved to memory",
     "removed": "Removed from memory",
-    "saveAgain": "Save again"
+    "saveAgain": "Save again",
+    "updated": "Memory updated",
+    "pending": "Approval required",
+    "rejected": "Memory rejected",
+    "pinLimit": "Not pinned because all 20 slots are in use.",
+    "loading": "Checking memory…",
+    "unavailable": "Memory unavailable",
+    "review": "Review approval",
+    "open": "View memory",
+    "redo": "Redo",
+    "restoreTitle": "Undo the last change to “{{title}}”?",
+    "forgetTitle": "Forget “{{title}}”?",
+    "previous": "Restore “{{title}}” with this text?\n{{content}}",
+    "restore": "Restore previous version",
+    "forget": "Forget memory",
+    "redoTitle": "Redo the change to “{{title}}”?"
   },
   "error": {
     "recovered": "Resolved on retry: {{title}}"

@@ -302,3 +302,20 @@ describe('tool and approval view mappers (L08 §9, L09 §5.8)', () => {
     });
   });
 });
+
+it('L14 §9: a deletion removes every attachment and its blob reference from the row', () => {
+  const created = applySessionItem(
+    emptyTranscript(cnv),
+    event('message.created', { messageId: msg, author: { kind: 'user' } }),
+  );
+  const before = {
+    ...created,
+    messages: created.messages.map((row) => ({
+      ...row,
+      attachments: [{ name: 'gone.txt', mime: 'text/plain', sizeBytes: 2 }],
+    })),
+  };
+  const after = applySessionItem(before, event('message.deleted', { messageId: msg }));
+  expect(after.messages[0]?.status).toBe('deleted');
+  expect(after.messages[0]?.attachments).toBeUndefined();
+});
