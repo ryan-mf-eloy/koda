@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type Database from 'better-sqlite3';
 import { openDb, runMigrations, type Migration } from '../db';
 import { createLogger, type Clock } from '../kernel';
+import { matchesVectors } from './vector-schema';
 
 /**
  * The normalised `sqlite_schema` hash of L02 §5.4 (`KNOWN_MIGRATIONS[head].schemaHash`). The
@@ -22,19 +23,28 @@ const SQLITE_INTERNAL_TABLES = [
   'sqlite_stat4',
 ];
 
-export function schemaHashOf(conn: Database.Database): string {
-  const rows = conn
+export interface SchemaObject {
+  type: string;
+  name: string;
+  tbl_name: string;
+  sql: string | null;
+}
+
+function catalog(conn: Database.Database) {
+  return conn
     .prepare(
       `select type, name, tbl_name, sql from sqlite_schema
        where not (type = 'table' and name in (${SQLITE_INTERNAL_TABLES.map(() => '?').join(', ')}))
        order by type, name`,
     )
-    .all(...SQLITE_INTERNAL_TABLES) as {
-    type: string;
-    name: string;
-    tbl_name: string;
-    sql: string | null;
-  }[];
+    .all(...SQLITE_INTERNAL_TABLES) as SchemaObject[];
+}
+
+export function schemaHashOf(conn: Database.Database): string {
+  return fingerprint(catalog(conn));
+}
+
+function fingerprint(rows: readonly SchemaObject[]) {
   const normal = rows.map((r) => [
     r.type,
     r.name,
@@ -49,36 +59,52 @@ export interface KnownSchemas {
   heads(): readonly string[];
   isKnown(head: string): boolean;
   hashAt(head: string): string;
+  matches(conn: Database.Database, head: string): boolean;
   current(): string;
 }
 
 export function createKnownSchemas(migrations: readonly Migration[], clock: Clock): KnownSchemas {
   const ids = migrations.map((m) => m.id).sort();
-  const cache = new Map<string, string>();
+  const cache = new Map<string, { hash: string; names: Set<string> }>();
   const logger = createLogger({ clock, sinks: [], level: 'error' });
+  function schema(head: string) {
+    const hit = cache.get(head);
+    if (hit) return hit;
+    const db = openDb(':memory:', { clock, logger });
+    try {
+      runMigrations(db, {
+        migrations: migrations.filter((m) => m.id <= head),
+        appVersion: 'schema-hash',
+        clock,
+        logger,
+        backupDir: '',
+        dbFile: ':memory:',
+      });
+      const rows = catalog(db.conn);
+      const known = { hash: fingerprint(rows), names: new Set(rows.map((row) => row.name)) };
+      cache.set(head, known);
+      return known;
+    } finally {
+      db.close();
+    }
+  }
   return {
     heads: () => ids,
     isKnown: (head) => ids.includes(head),
     current: () => ids.at(-1) ?? '',
-    hashAt(head) {
-      const hit = cache.get(head);
-      if (hit) return hit;
-      const db = openDb(':memory:', { clock, logger });
-      try {
-        runMigrations(db, {
-          migrations: migrations.filter((m) => m.id <= head),
-          appVersion: 'schema-hash',
-          clock,
-          logger,
-          backupDir: '',
-          dbFile: ':memory:',
-        });
-        const hash = schemaHashOf(db.conn);
-        cache.set(head, hash);
-        return hash;
-      } finally {
-        db.close();
+    hashAt: (head) => schema(head).hash,
+    matches(conn, head) {
+      if (!ids.includes(head)) return false;
+      const known = schema(head);
+      const base: SchemaObject[] = [];
+      const extras: SchemaObject[] = [];
+      for (const row of catalog(conn)) {
+        (known.names.has(row.name) ? base : extras).push(row);
       }
+      if (fingerprint(base) !== known.hash) return false;
+      return known.names.has('embedding_spaces')
+        ? matchesVectors(conn, extras)
+        : extras.length === 0;
     },
   };
 }

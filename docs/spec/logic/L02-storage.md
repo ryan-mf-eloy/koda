@@ -773,6 +773,11 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
   Never accept an extension name or path from settings, a workspace or SQL.
 - If `sqlite-vec` fails to load, the Core starts with capability `vector=false`; KNN queries fail
   with `search.vector_unavailable` and callers fall back to FTS (L11, L13).
+- A workspace export carries the actual pair of indexes for each embedding space,
+  including building and retired spaces. Read logical vector counts from the corresponding
+  rowid maps so an export also works on a reader without native vector support. Accept
+  the original and bounded knowledge block layouts. Do not load an extension or run SQL
+  from the archive to discover the layout (R435, [ADR 0042](../../adr/0042-vector-archives.md)).
 - Budget: KNN over 100 000 vectors of 1 536 dims ≤ 150 ms p95 on a reader worker.
 
 ### 5.6 Blob store
@@ -982,11 +987,13 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
     with compression ratio > 100:1 is rejected;
   - every entry's SHA-256 matches the manifest; `db/koda.db` passes `integrity_check`;
   - `schemaHead` known by this binary (older is fine and migrates), else `import.newer_than_app`;
-  - the archive's normalised `sqlite_schema` hashes to `KNOWN_MIGRATIONS[schemaHead].schemaHash`,
-    else `import.schema_mismatch` (an archive cannot carry extra triggers, views or tables). Every
-    row is hashed except SQLite's own `sqlite_sequence` and `sqlite_stat1`–`4` tables: no name
-    pattern is excluded, since a crafted file can hold an object under any name, a reserved
-    `sqlite_` one included. Every connection that opens an archive's database or `koda.db.next`
+  - the normalised migration objects in `sqlite_schema` hash to the expected
+    `KNOWN_MIGRATIONS[schemaHead].schemaHash`. Only then read the declared embedding space
+    identifiers and dimensions. Match every remaining object against the exact vec0 declarations,
+    shadow tables and autoindexes of those spaces (§5.5). Reject missing, extra or modified
+    objects with `import.schema_mismatch`, even under reserved or index-like names.
+    Only SQLite's own `sqlite_sequence` and `sqlite_stat1`–`4` tables are excluded (R435).
+    Every connection that opens an archive's database or `koda.db.next`
     sets `trusted_schema = OFF`.
 
 - `storage.import` then runs the replacement of §4.4 with the archive's database as the source;
