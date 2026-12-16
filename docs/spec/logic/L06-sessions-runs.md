@@ -889,7 +889,10 @@ When an expired tool approval is retried, the policy reads the original argument
 pipeline's verified replay store (L08 §5.6). A locked or unreadable replay fails before granting
 anything. A grant can answer one matching request and cannot override a fresh denial. A parked
 approval passes its step identity back to the pipeline. Recovery never turns the display copy
-of the arguments into an executable request.
+of the arguments into an executable request. Expiry preserves the denied tool step. A Retry
+that asks again links its pending approval to that step. If it is granted, the next dispatch
+records the single execution under a fresh step id. Continue without keeps only the denial.
+The same distinction applies when the approval expired while the Core was offline.
 
 Retry on the session's last agent message starts a run with `trigger = 'retry'` and the same input;
 the old message becomes `superseded`, the new one has `version_of` set, and the message shows a
