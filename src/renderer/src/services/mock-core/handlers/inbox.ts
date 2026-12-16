@@ -37,15 +37,19 @@ function mark(path: string) {
 export const inboxHandlers: MockHandlers = {
   'inbox.list': (input, ctx) =>
     paginate(
-      input.filter === 'all' || input.filter === 'needs-you' ? inboxItems(ctx) : [],
+      inboxItems(ctx).filter(
+        (row) =>
+          input.filter === 'all' || input.filter === 'needs-you' || input.filter === row.kind,
+      ),
       input,
       50,
       100,
     ),
   'inbox.counts': (_input, ctx) => {
     const projection = needsYou(ctx);
-    const all = inboxItems(ctx, projection).length;
-    return { all, needsYou: projection.length, mentions: 0, finished: 0, failed: 0 };
+    const items = inboxItems(ctx, projection);
+    const failed = items.filter((row) => row.kind === 'failed').length;
+    return { all: items.length, needsYou: projection.length, mentions: 0, finished: 0, failed };
   },
   'inbox.markRead': mark('inbox.markRead'),
   'inbox.markAllRead': mark('inbox.markAllRead'),

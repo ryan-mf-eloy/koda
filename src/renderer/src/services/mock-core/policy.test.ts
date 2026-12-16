@@ -21,6 +21,130 @@ describe('mock policy writes', () => {
     expect(await guardrails.reviewIntegrity(params)).toEqual(initial);
   });
 
+  async function pendingWrite() {
+    const { sessions, approvals, guardrails } = mock.client;
+    await guardrails.setLimits({ attendedMinutes: 60 });
+    const {
+      value: { runId },
+    } = await sessions.send({
+      conversationId: fixtureId('cnv', 'dm-nova'),
+      text: 'fixture:writeNeedsApproval',
+      uploadIds: [],
+      delivery: 'queue',
+    });
+    await vi.advanceTimersByTimeAsync(10_000);
+    const [approval] = (await approvals.list({ state: 'pending' })).items;
+    if (!approval?.expiresAt) throw new Error('missing pending approval');
+    const duration = Date.parse(approval.expiresAt) - Date.parse(approval.requestedAt);
+    expect(duration).toBe(60 * 60_000);
+    return { runId, approvalId: approval.id, expire: () => vi.advanceTimersByTimeAsync(duration) };
+  }
+
+  it('L06 row 12: expiry during a pause parks the original call until explicit resume', async () => {
+    const { approvals, runs, guardrails, inbox } = mock.client;
+    const { runId, approvalId, expire } = await pendingWrite();
+    const read = () => runs.get({ id: runId });
+    await runs.pause({ runId });
+    await expire();
+    expect(await read()).toMatchObject({
+      state: 'paused',
+      resumeTo: 'held',
+      holdReason: 'approval-expired',
+    });
+    await expect(approvals.retry({ approvalId })).rejects.toMatchObject({
+      code: 'approval.not_expired',
+    });
+    expect((await runs.resume({ runId })).value).toMatchObject({
+      state: 'held',
+      holdReason: 'approval-expired',
+    });
+    expect((await inbox.list({ filter: 'failed' })).items).toMatchObject([
+      { variant: 'approval-expired', kind: 'failed' },
+    ]);
+    expect(await inbox.counts({})).toMatchObject({ failed: 1 });
+    await guardrails.engageKillSwitch({});
+    for (const op of ['retry', 'continueWithout'] as const)
+      await expect(approvals[op]({ approvalId })).rejects.toMatchObject({
+        code: 'guardrail.killed',
+      });
+    await guardrails.releaseKillSwitch({ confirm: true });
+    await runs.resume({ runId });
+    await approvals.continueWithout({ approvalId });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect((await read()).state).toBe('completed');
+    expect(await inbox.counts({})).toMatchObject({ failed: 0 });
+  });
+
+  it.each(['allow', 'deny', 'denyAfterRetry'] as const)(
+    'L09 AC 16: Retry rechecks the current rule (%s)',
+    async (change) => {
+      const { approvals, runs, guardrails, tools } = mock.client;
+      const { runId, approvalId, expire } = await pendingWrite();
+      await expire();
+      if (change === 'allow')
+        await guardrails.createRule({
+          rule: { effect: 'allow', matcher: { kind: 'path', glob: 'notes.md', access: 'write' } },
+        });
+      if (change === 'deny') await tools.setOverride({ name: 'write_file', enabled: false });
+      const { value } = await approvals.retry({ approvalId });
+      if (change === 'denyAfterRetry') {
+        if (!('id' in value)) throw new Error('missing second approval');
+        await tools.setOverride({ name: 'write_file', enabled: false });
+        await approvals.answer({ approvalId: value.id, answer: 'allow-once' });
+      } else expect(value).toEqual({ ok: true });
+      await vi.advanceTimersByTimeAsync(15_000);
+      const run = await runs.get({ id: runId });
+      expect(run.state).toBe('completed');
+      const steps = run.steps.filter((step) => step.kind === 'tool');
+      expect(steps[0]?.status).toBe('denied');
+      expect(steps.filter((step) => step.status === 'done')).toHaveLength(
+        change === 'allow' ? 1 : 0,
+      );
+      expect((await approvals.list({ state: 'pending' })).items).toHaveLength(0);
+    },
+  );
+
+  it('L09 AC 16: a delayed timer cannot admit a click at the deadline', async () => {
+    mock.dispose();
+    mock = createMockCore({ params: new URLSearchParams('live=on') });
+    const { runId, approvalId } = await pendingWrite();
+    const { approvals, runs } = mock.client;
+    const row = await approvals.get({ approvalId });
+    if (!row.expiresAt) throw new Error('missing approval deadline');
+    vi.setSystemTime(Date.parse(row.expiresAt));
+    await expect(approvals.answer({ approvalId, answer: 'allow-once' })).rejects.toMatchObject({
+      code: 'approval.expired',
+    });
+    expect(await runs.get({ id: runId })).toMatchObject({
+      state: 'held',
+      holdReason: 'approval-expired',
+    });
+  });
+
+  it('L09 AC 16: successive expirations leave one notice and one possible call', async () => {
+    const { runId, approvalId, expire } = await pendingWrite();
+    const { approvals, inbox, runs, needsYou } = mock.client;
+    await expire();
+    const { value } = await approvals.retry({ approvalId });
+    if (!('id' in value)) throw new Error('missing second approval');
+    await expire();
+    expect((await approvals.list({ state: 'expired' })).items).toHaveLength(2);
+    expect((await needsYou.list({})).items.filter((row) => row.runId === runId)).toHaveLength(1);
+    expect((await inbox.list({ filter: 'failed' })).items).toHaveLength(1);
+    await approvals.continueWithout({ approvalId: value.id });
+    await vi.advanceTimersByTimeAsync(15_000);
+    const run = await runs.get({ id: runId });
+    expect(run.steps.filter((step) => step.kind === 'tool')).toMatchObject([{ status: 'denied' }]);
+  });
+
+  it('L09 AC 16: stopping a pending call cancels its timer', async () => {
+    const { runId, approvalId, expire } = await pendingWrite();
+    await mock.client.runs.stop({ runId });
+    await expire();
+    expect((await mock.client.approvals.get({ approvalId })).state).toBe('cancelled');
+    expect((await mock.client.runs.get({ id: runId })).state).toBe('cancelled');
+  });
+
   it('L09 §5.8: a refused rule write leaves the original request answerable', async () => {
     const { guardrails, approvals, sessions, runs } = mock.client;
     for (let i = 0; i < 500; i++)
