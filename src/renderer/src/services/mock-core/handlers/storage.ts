@@ -1,3 +1,5 @@
+import { archiveHandlers } from '../context/workspace';
+import { measureAgent } from '../context/accounting';
 import type { StorageStats } from '@koda/contracts/entities/storage';
 import { fail, optionalKey, result, str } from '../kernel';
 import { MOCK_SYSTEM_INFO } from './system';
@@ -10,6 +12,15 @@ function stats({ state, sim }: MockContext): StorageStats {
     [...state.conversations.values()],
     [...state.settings],
     state.templates,
+    [...state.memories.values()],
+    [...state.memoryHistory],
+    Array.from(state.knowledge.rows.values(), (row) => [
+      row.item,
+      row.docs,
+      Array.from(row.chunks),
+    ]),
+    Array.from(state.skills.rows.values(), (row) => row.latest.skill),
+    Array.from(state.artifacts.values(), (row) => row.item),
     [...state.secrets.values()],
     [...state.trustedFolders.values()],
     state.auditLog,
@@ -19,8 +30,7 @@ function stats({ state, sim }: MockContext): StorageStats {
     dataDir: MOCK_SYSTEM_INFO.dataDir,
     dbBytes: new TextEncoder().encode(JSON.stringify(rows)).byteLength,
     walBytes: 0,
-    blobsBytes: 0,
-    blobCount: 0,
+    ...state.files.measure(),
     backupsBytes: state.backups.reduce((sum, row) => sum + row.bytes, 0),
     logsBytes: 0,
     cacheBytes: 0,
@@ -38,8 +48,13 @@ function stats({ state, sim }: MockContext): StorageStats {
 function maintenance(path: string) {
   return (input: Record<string, unknown>, ctx: MockContext) =>
     ctx.kernel.once(optionalKey(input), path, () => {
-      if (path === 'storage.recount' && input['agentId'] !== undefined)
-        ctx.state.agent(str(input, 'agentId'));
+      if (path === 'storage.recount') {
+        const items =
+          input['agentId'] === undefined
+            ? ctx.state.agents
+            : [ctx.state.agent(str(input, 'agentId'))];
+        for (const item of items) measureAgent(ctx, item.id, true);
+      }
       const jobId = ctx.kernel.newId('job');
       if (path === 'storage.backup') {
         const { dbBytes } = stats(ctx);
@@ -62,10 +77,6 @@ function confirmBackup(ctx: MockContext, id: string) {
   fail('core.no_host');
 }
 
-function noGrant() {
-  fail('path.grant_invalid');
-}
-
 export const storageHandlers: MockHandlers = {
   'storage.stats': (_input, ctx) => stats(ctx),
   'app.storageStats': (_input, ctx) => {
@@ -84,10 +95,7 @@ export const storageHandlers: MockHandlers = {
   'storage.restore': (input, ctx) => confirmBackup(ctx, str(input, 'backupId')),
   'storage.deleteBackup': (input, ctx) => confirmBackup(ctx, str(input, 'id')),
   'storage.wipe': () => fail('core.no_host'),
-  'storage.export': (input) =>
-    typeof input['destination'] === 'string' ? noGrant() : fail('core.no_host'),
-  'storage.import': noGrant,
-  'storage.inspectImport': noGrant,
+  ...archiveHandlers,
   'storage.checkIntegrity': maintenance('storage.checkIntegrity'),
   'storage.rebuildProjections': maintenance('storage.rebuildProjections'),
   'storage.recount': maintenance('storage.recount'),

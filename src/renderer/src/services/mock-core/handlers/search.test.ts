@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMockCore, fixtureId } from '..';
+import { installCrypto } from '../context/test-files';
+installCrypto();
 
 const core = () => createMockCore({ params: new URLSearchParams('live=off') });
 
@@ -12,6 +14,53 @@ afterEach(() => {
 });
 
 describe('mock search.query (L25 §3.1)', () => {
+  it('L25 AC 3: folds messages into visible conversations with bounded UTF-16 snippet ranges', async () => {
+    const c = core(),
+      conversationId = fixtureId('cnv', 'dm-nova');
+    const log = c.sim.sessions.log(conversationId);
+    const text = ' middle'.repeat(100) + ' 𝄞 Árvore🔑 ' + ' pear'.repeat(300);
+    const hit = c.sim.sessions.addMessage(log, { kind: 'user' }, [
+      { type: 'text', markdown: text },
+    ]);
+    const query = () => c.client.search.query({ scope: 'messages', q: 'arvore' });
+    const groups = (await query()).groups;
+    const item = groups.flatMap((g) => g.items).find((item) => item.entityId === conversationId);
+    expect(item).toMatchObject({
+      href: '/chat/' + conversationId + '?message=' + hit.id,
+      ranges: [],
+    });
+    const { snippet, snippetRanges } = item as unknown as {
+      snippet: string;
+      snippetRanges: [number, number][];
+    };
+    expect(snippet.length).toBeLessThanOrEqual(120);
+    expect(snippetRanges.map(([left, right]) => snippet.slice(left, right))).toEqual(['Árvore']);
+    c.state.conversation(conversationId).hidden = true;
+    expect((await query()).groups).toEqual([]);
+    c.dispose();
+  });
+  it('L14 searches current artifact names and content and drops deleted records', async () => {
+    const c = core(),
+      agentId = fixtureId('agt', 'nova');
+    const path = c.state.agent(agentId).storage.outputDir + '/Orchardbrief.md';
+    c.state.files.output(agentId, path, new TextEncoder().encode('golden berry harvest'));
+    const {
+      value: { id },
+    } = await c.client.artifacts.track({ agentId, path });
+    const query = async (q: string) =>
+      (await c.client.search.query({ q, scope: 'artifacts' })).groups.flatMap((g) => g.items);
+    expect(await query('Orchardbrief')).toMatchObject([
+      { entityId: id, href: '/agents/' + agentId + '?artifact=' + id },
+    ]);
+    expect(await query('berry')).toMatchObject([
+      { entityId: id, snippet: 'golden berry harvest', snippetRanges: [[7, 12]] },
+    ]);
+    await c.client.artifacts.delete({ ids: [id] });
+    expect(await query('Orchardbrief')).toEqual([]);
+    await c.client.artifacts.restore({ ids: [id] });
+    expect(await query('Orchardbrief')).toHaveLength(1);
+    c.dispose();
+  });
   it('finds an agent by title with highlight ranges', async () => {
     const out = await core().client.search.query({ q: 'nov' });
     const agents = out.groups.find((group) => group.id === 'agents');

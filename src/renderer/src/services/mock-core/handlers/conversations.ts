@@ -76,16 +76,20 @@ function requireIdle(ctx: MockContext, id: string, force: boolean) {
   return log;
 }
 
+function finishable({ kind, origin }: Conversation) {
+  return kind === 'session' || origin === 'fork' || origin === 'worker';
+}
+function validateMove(conversation: Conversation, to: Status) {
+  if (to === 'active' && conversation.origin === 'import') fail('conversation.read_only');
+  if (to === 'finished' && !finishable(conversation))
+    fail('conversation.kind_unsupported', conversation.kind);
+}
+
 function move(path: string, from: readonly Status[], to: Status) {
   return (input: Record<string, unknown>, ctx: MockContext) =>
     ctx.kernel.once(optionalKey(input), path, () => {
       const conversation = ctx.state.conversation(str(input, 'id'));
-      const finishable =
-        conversation.kind === 'session' ||
-        conversation.origin === 'fork' ||
-        conversation.origin === 'worker';
-      if (to === 'finished' && !finishable)
-        fail('conversation.kind_unsupported', conversation.kind);
+      validateMove(conversation, to);
       if (!from.includes(conversation.status)) return result(conversation, ctx.kernel.head);
       const log =
         to === 'active' ? undefined : requireIdle(ctx, conversation.id, input.force === true);
@@ -134,6 +138,10 @@ export const conversationHandlers: MockHandlers = {
     ctx.kernel.once(optionalKey(input), 'conversations.delete', () => {
       const conversation = ctx.state.conversation(str(input, 'id'));
       requireIdle(ctx, conversation.id, false);
+      const log = ctx.sim.sessions.log(conversation.id);
+      for (const row of log.messages) ctx.state.files.release(row.message.id);
+      for (const [id, row] of ctx.state.compactions)
+        if (row.conversationId === conversation.id) ctx.state.compactions.delete(id);
       ctx.state.conversations.delete(conversation.id);
       return result({ ok: true }, ctx.kernel.change('conversations', conversation.id, 'delete'));
     }),

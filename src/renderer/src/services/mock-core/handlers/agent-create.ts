@@ -29,7 +29,7 @@ function slugOf(name: string): string {
 }
 
 /** `<workspace>/agents/<slug>`, numbered past the folders other agents own (L10 §5.2). */
-function outputDir(ctx: MockContext, name: string): string {
+export function outputDir(ctx: MockContext, name: string): string {
   const root = String(ctx.state.setting('workspaceFolder'));
   const base = `${root}/agents/${slugOf(name)}`;
   const owned = new Set(ctx.state.agents.map((agent) => agent.storage.outputDir));
@@ -38,7 +38,7 @@ function outputDir(ctx: MockContext, name: string): string {
   return candidate;
 }
 
-function assertRoom(ctx: MockContext): void {
+export function assertRoom(ctx: MockContext): void {
   const active = ctx.state.agents.filter((agent) => agent.state !== 'archived').length;
   if (active >= WORKSPACE_ACTIVE_MAX) fail('agent.limit_reached');
 }

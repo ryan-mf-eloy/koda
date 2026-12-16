@@ -1,3 +1,4 @@
+import { contextVersions } from './context';
 import type { ProcedurePath } from '../procedures';
 
 /**
@@ -8,6 +9,7 @@ import type { ProcedurePath } from '../procedures';
  * (L28 §5.4).
  */
 export const MOCK_IMPLEMENTED = {
+  ...contextVersions,
   'system.ping': '0.1',
   'system.hello': '0.2',
   'system.boot': '0.1',
@@ -206,6 +208,7 @@ export const MOCK_IMPLEMENTED = {
   'storage.deleteBackup': '0.2',
   'storage.export': '0.2',
   'storage.import': '0.2',
+  'storage.importAgents': '0.2',
   'storage.inspectImport': '0.2',
   'storage.lastImportReport': '0.2',
   'storage.listBackups': '0.2',

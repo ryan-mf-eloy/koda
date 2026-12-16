@@ -128,7 +128,7 @@ export function recordDecision(
     toolName,
     classes: state.tools.classes(toolName),
     effectiveMode: run.permissionMode,
-    taintState: 'clean',
+    taintState: run.sessionTaint ?? 'clean',
     unattended: run.unattended,
     decision: decision.decision,
     reasonCodes: decision.reasons,

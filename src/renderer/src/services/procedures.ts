@@ -368,9 +368,28 @@ export function topicsOf(path: ProcedurePath, input: unknown): readonly string[]
 /** The `topicEntity` a command changes (per-entity serialisation, L30 §5.4 rule 6). */
 export function commandEntity(path: ProcedurePath, input: unknown): string {
   const entity = rendererMeta(path).entity;
-  return entity ? entity(asRecord(input)) : `procedure/${path}`;
+  const data = asRecord(input);
+  if (entity) return entity(data);
+  if (Object.hasOwn(contextDataMeta, path)) return contextEntity(path, data);
+  return 'procedure/' + path;
 }
 
+function contextEntity(path: string, data: Record<string, unknown>) {
+  const group = path.split('.')[0];
+  // The queue key is distinct from the scoped feed key. A command result only
+  // contains the changed row, never the entire list or the complete detail.
+  const ids = data['ids'];
+  const id =
+    data['id'] ??
+    data['uploadId'] ??
+    data['importId'] ??
+    data['skillId'] ??
+    data['messageId'] ??
+    data['conversationId'] ??
+    (Array.isArray(ids) ? ids[0] : undefined) ??
+    data['agentId'];
+  return group + '/' + (str(id) || '+' + path);
+}
 export function asRecord(input: unknown): Record<string, unknown> {
   return typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : {};
 }

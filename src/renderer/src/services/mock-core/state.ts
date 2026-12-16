@@ -9,6 +9,15 @@ import type { Conversation } from '@koda/contracts/entities/conversation';
 import type { AuditRow, SecretMeta, TrustedFolder } from '@koda/contracts/entities/vault';
 import type { Backup, JobSnapshot } from '@koda/contracts/entities/storage';
 import type { User } from '@koda/contracts/entities/profile';
+import type { MemoryEntry, MemoryRevision } from '@koda/contracts/entities/memory';
+import { emptyEmbeddings } from './context/embeddings';
+import { MockKnowledge } from './context/library';
+import { MockSkills } from './context/skill-library';
+import type { CompactRow } from './context/usage';
+import { MockVoice } from './context/voice';
+import type { ArtifactRow } from './context/artifact-library';
+import { MockTransfers } from './context/agent-package';
+import { MockFiles } from './context/files';
 import { fail, type MockKernel } from './kernel';
 import { modelStatusOf } from './providers-ops';
 import { MockScripts } from './simulator/scripted-model';
@@ -27,6 +36,17 @@ export class MockState {
   agents: Agent[];
   readonly conversations = new Map<string, Conversation>();
   readonly tools: MockTools;
+  readonly files: MockFiles;
+  readonly transfers = new MockTransfers();
+  readonly measurements = new Map<string, string>();
+  readonly artifacts = new Map<string, ArtifactRow>();
+  readonly voice = new MockVoice();
+  readonly compactions = new Map<string, CompactRow>();
+  readonly skills: MockSkills;
+  readonly knowledge = new MockKnowledge();
+  readonly embeddings = emptyEmbeddings();
+  readonly memories = new Map<string, MemoryEntry>();
+  readonly memoryHistory = new Map<string, MemoryRevision[]>();
   readonly scripts = __KODA_TEST_HOOKS__ ? new MockScripts() : null;
   crashed = false;
   readonly policy = new MockPolicy();
@@ -80,6 +100,8 @@ export class MockState {
     seed: MockSeed,
   ) {
     this.tools = new MockTools(kernel);
+    this.files = new MockFiles(kernel);
+    this.skills = new MockSkills(kernel);
     this.agents = seed.agents;
     this.templates = seed.templates.map((template) => ({ ...template, deletedAt: null }));
     for (const conversation of seed.conversations)

@@ -9,6 +9,7 @@ import {
   useQuery,
   useReconnectingBanner,
 } from './hooks';
+import { useBlobUrl } from '../use-blob-url';
 import { createHarness, type Harness } from './test-harness';
 
 const nova = fixtureId('agt', 'nova');
@@ -30,6 +31,35 @@ afterEach(() => {
 });
 
 describe('hooks (L30 §3)', () => {
+  it('L30 AC 27: reads 600 KiB with one object URL, hides a revoked URL on lock and fetches afresh on unlock', async () => {
+    const h = createHarness({ target: 'pwa' });
+    const blobId = 'blb_' + 'a'.repeat(64);
+    h.core.state.files.store(
+      { name: 'photo.jpg', mime: 'image/jpeg', blobId, bytes: new Uint8Array(600 * 1024) },
+      'preview',
+    );
+    let count = 0;
+    const create = vi.fn(() => 'blob:photo-' + ++count),
+      revoke = vi.fn();
+    Object.defineProperties(URL, {
+      createObjectURL: { configurable: true, value: create },
+      revokeObjectURL: { configurable: true, value: revoke },
+    });
+    await flush();
+    const hook = renderHook(() => useBlobUrl('koda-blob://' + blobId), { wrapper: wrapperFor(h) });
+    await flush();
+    expect(hook.result.current.url).toBe('blob:photo-1');
+    expect(h.callsTo('blobs.read')).toHaveLength(3);
+    act(() => h.layer.connection.setState('locked'));
+    expect(revoke).toHaveBeenCalledWith('blob:photo-1');
+    expect(hook.result.current.url).toBeUndefined();
+    act(() => h.layer.connection.setState('ready'));
+    await flush();
+    expect(hook.result.current.url).toBe('blob:photo-2');
+    hook.unmount();
+    h.layer.dispose();
+    h.core.dispose();
+  });
   it('L30 AC 6: two components with useQuery(agents.get) produce one request', async () => {
     const h = createHarness();
     await flush();

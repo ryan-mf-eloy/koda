@@ -22,7 +22,7 @@ const SCALARS = [
   'disabledSkills',
 ] as const;
 
-function checkName(ctx: MockContext, id: string, name: unknown): void {
+export function checkName(ctx: MockContext, id: string, name: unknown): void {
   if (typeof name !== 'string' || name.trim().length < 1 || name.length > 32)
     fail('agent.invalid', 'name');
   const taken = ctx.state.agents.some(

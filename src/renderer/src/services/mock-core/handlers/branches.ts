@@ -63,6 +63,7 @@ function copyInto(
   // The log was opened as a new session; a fork's first session says it copies (L06 §5.6).
   log.events = [];
   log.reason = 'fork';
+  if (source.tainted.has(point.sessionId)) log.tainted.add(log.sessionId);
   sessions.append(
     log,
     'session.opened',
@@ -96,10 +97,17 @@ function copyInto(
       },
     );
     remap.set(row.message.id, added.id);
+    preserveFiles(ctx, added);
   }
   sessions.addMessage(log, { kind: 'system' }, [], {
     notice: { kind: 'run', key: 'run.notice.forked_from', params: { title: sourceTitle } },
   });
+}
+
+function preserveFiles(ctx: MockContext, message: MessageEntity) {
+  for (const file of message.attachments ?? []) {
+    if (file.blobId) ctx.state.files.blobs.get(file.blobId)?.owners.add(message.id);
+  }
 }
 
 function isOpenRequest(block: MessageEntity['blocks'][number]): boolean {
@@ -108,10 +116,10 @@ function isOpenRequest(block: MessageEntity['blocks'][number]): boolean {
   return false;
 }
 
-/** `sessions.rewind` (L06 §5.6): messages from the target on fold away; its text comes back. */
-export function rewind(input: Record<string, unknown>, ctx: MockContext) {
+function rewindTarget(input: Record<string, unknown>, ctx: MockContext) {
   const conversationId = str(input, 'conversationId');
   const { log, stored } = ctx.sim.sessions.find(str(input, 'toMessageId'));
+  if (log.reason === 'import') fail('conversation.read_only');
   const target = stored.message;
   const parents = ancestry(log);
   if (
@@ -125,6 +133,12 @@ export function rewind(input: Record<string, unknown>, ctx: MockContext) {
   if (log.runs.some((run) => !isTerminal(run))) fail('conversation.busy', conversationId);
   // The demo keeps no file checkpoints: restoring files is not offered (L06 §5.13).
   if (input.files === 'restore') fail('rewind.no_checkpoint', target.id);
+  return { log, stored, target, parents, conversationId };
+}
+
+/** `sessions.rewind` (L06 §5.6): messages from the target on fold away; its text comes back. */
+export function rewind(input: Record<string, unknown>, ctx: MockContext) {
+  const { log, stored, target, parents, conversationId } = rewindTarget(input, ctx);
   const sessions = ctx.sim.sessions;
   const folded = log.messages.filter(
     (row) =>

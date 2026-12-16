@@ -132,14 +132,21 @@ export class Connection {
   }
 
   /** Resolves once `ready` (no deadline). */
-  whenReady(): Promise<void> {
+  whenReady(signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return Promise.reject(signal.reason);
     if (this.isReady()) return Promise.resolve();
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
+      const abort = () => {
+        stop();
+        reject(signal?.reason);
+      };
       const stop = this.onChange((view) => {
         if (view.state !== 'ready') return;
+        signal?.removeEventListener('abort', abort);
         stop();
         resolve();
       });
+      signal?.addEventListener('abort', abort, { once: true });
     });
   }
 }

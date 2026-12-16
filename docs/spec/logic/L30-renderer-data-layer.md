@@ -139,6 +139,16 @@ sent when the socket closed is `unconfirmed` (§4.2) and is resent once after re
 desktop; only new commands are rejected at once (settings#1). The desktop targets keep the 5 s
 optimistic window of §4.2 for commands that were never sent.
 
+The shared transfer adapters take a data layer and typed arguments. `pickGrants` and
+`uploadGrants` pass opaque grants, including grants issued by the desktop drop handler.
+`uploadBytes` hashes an immutable byte snapshot and releases an interrupted transfer.
+For a retryable chip use `createUpload`. Its `run()` reports acknowledged bytes and total
+bytes to `onProgress`. Another explicit `run()` resumes from the last acknowledgement.
+A mismatched or expired cursor on Retry starts a new transfer once. An ambiguous
+sensitive append never replays on reconnect. `cancel()` or an abort signal discards
+partial data. Removing a committed chip invalidates its pending receipt, so another `run()`
+requires a fresh upload. The Core's expiry handles an unreachable cancel.
+
 ### 4.2 Command lifecycle (per `runCommand` call)
 
 | State                       | Event                                                      | Next          | Effect                                                                                                                                                                 |
@@ -217,8 +227,9 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   `mock-core/implemented.ts`, including paths outside the web e2e, a11y and screenshot routes.
   The contract suite (L28 §5.4) exercises the same contract on the mock and the headless Core.
   A missing handler fails the case on either backend. The test builds advertise every M0–M3
-  procedure at its declared version. Both implement `storage.recount`. The M4 contract matrix
-  tracks remaining intake and context procedures.
+  procedure at its declared version. The browser simulator must also implement all 90 paths in
+  `contextDataMeta` for M4, plus `storage.importAgents` and `storage.recount`. The contract matrix
+  compares the two implementations using isolated inputs.
   Unshipped procedures are absent from `hello.capabilities` and answer `rpc.not_found`, so the
   data layer shows "Coming soon". Browser system information identifies an in-memory workspace
   and native file-manager requests answer `core.no_host`. The frozen v1 run controls operate on
@@ -229,6 +240,52 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   of L10 §5.10 (runs per `idempotencyKey`, ` 2` on a name clash, deselected starters archived, one
   DM per agent, the lead set when none is) and L10 §5.11 (archive or delete of the lead refused
   only while another non-archived agent exists).
+- **Files and clients (R341).** Each browser Core owns a virtual picker, transfers and
+  content-addressed byte arrays. Windows on that Core have distinct client ids. Grants
+  expire after ten minutes and can be redeemed only by their issuing window. The upload
+  protocol checks decoded byte offsets, SHA-256, size and current blob ownership. An
+  unsuccessful batch leaves no receipts. The browser reads through `blobs.read` and
+  turns approved media into local object URLs. It never opens a host path or starts
+  a native decoder. Its MIME checks cover common signatures and text fixtures.
+- **Notes and embedding consent.** Memory changes invalidate the agent or workspace
+  collection. The browser keeps twenty revisions for thirty days. Review validates the
+  whole batch before publishing any change. Accepting a local download simulates a
+  ready asset. No model is fetched, no vector is computed, consolidation returns zero
+  changes without a clustering model, and unknown provider costs remain unknown.
+- **Knowledge.** Text is indexed synchronously in the browser. Every chunk belongs to one item.
+  A single invalid receipt aborts a batch, except for duplicate content, which is reported as
+  skipped. URLs and account ids can only resolve to simulator data. No network request,
+  OCR or paid transcription is performed. An unreadable source stays visible as a failed item.
+- **Skills.** The shipped Markdown files seed the read-only library. Versions own their
+  file bytes, including files removed by a later update. A virtual archive resolves only
+  in its originating browser Core. The import review is bound to one window for one
+  hour. Reimport requires another trust decision. The browser never executes scripts.
+- **Context.** The simulator reports estimates from visible content and the configured
+  model window. Section inspection returns only hashes and counts. A manual compact
+  keeps the latest turn, records an extract of earlier text, and leaves the transcript
+  readable. A running turn releases the scheduled request on completion or pause.
+- **Chat attachments and voice.** A send validates all receipts before claiming their
+  bytes. Message ownership lasts until conversation deletion. Spoken output and transcripts
+  require a selected simulated route and a corresponding local sample. Missing routes yield
+  the typed, disabled state. Dictation measures canonical PCM WAV bytes from the file header.
+  Compressed audio requires the Core media worker. No audio is sent to a provider.
+- **Artifacts.** Scanning reads only the virtual agent output tree. Versions own their
+  blobs. Renames and restores check current file identity and refuse conflicting writes.
+  Opening or revealing validates a virtual file. Frame references are inert in a browser.
+  HTML bytes remain available through the content blob for the isolated viewer.
+- **Search results.** The browser folds matches from visible messages into the
+  conversation row and opens the matching message. Prefix matches in indexed Markdown
+  and code or in a message produce a 120-character excerpt with UTF-16 offsets relative
+  to that excerpt. Trashed artifacts leave search immediately and reappear on undo.
+- **Portable agent data.** Each grant selects a snapshot in the current simulator. An
+  inspected workspace belongs to the caller for thirty minutes. Agent reviews last one hour.
+  Commit validates the complete selection before copying notes, skills and eligible files.
+  Imported notes start tainted, selected notes become active and only explicit pins carry over.
+  Local output paths and permissions are assigned afresh. History receives new identifiers,
+  archived conversations and inert text, code, diffs and available attachments. Active controls,
+  external previews and unavailable files stay out of replay. Sessions open and close with
+  reason `import`. Clear, rewind, retry and reopen refuse edits to imported history. A fork
+  retains its own attachment references and carries the source session's taint.
 - **Vault.** The browser starts unlocked unless onboarding selects another state. A submitted
   secret leaves metadata and at most a masked hint. A provider reveal reconstructs a fixture
   from its hint. The mock keeps only a transient verifier for comparing passphrases on re-key.
@@ -268,7 +325,9 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
 - **Storage.** The browser measures the serialized workspace rows. A manual backup records
   its size and identity for the lifetime of the page. Maintenance runs on in-memory projections
   and `jobs.watch` yields a terminal snapshot and an end frame. Without a native host there is
-  no confirmation for deletion, wipe or restore and no path grant for export or import.
+  no confirmation for deletion, wipe, full replacement or restore. An explicit grant selects a virtual
+  archive destination. Recounts read the current output, retained versions, inbound bridge attachments,
+  memory revisions, uploaded knowledge and indexed chunks in bytes. No renderer files back the cache.
 - **Streams.** `feed.changes`, `sessions.events`, `agents.live`, `status.watch` and terminal output
   emit the L01 §3.4 frames with the same coalescing windows (16 / 50 / 1 000 ms); `streams.ack` is
   accepted and the L01 §5.7 credit rule applied, so the stalled-window case of §10 runs on it.
@@ -428,6 +487,10 @@ and disappears on `ready`. Budget: Core crash → window ready with fresh data �
   stale entries with subscribers refetch after a 50 ms debounce (one refetch per key per window);
   without subscribers they refetch on next mount. `op: 'delete'` on an entity topic sets the
   entity's `get` entries to `ready` with `data: undefined` (the screen shows its not-found state).
+- Context usage, knowledge indexing and embedding progress coalesce feed-triggered reads
+  for 500 ms per key. An invalidation during a request supersedes the older response.
+  Summary rows returned by a save cannot replace the richer detail responses of memory,
+  skills, knowledge or artifacts. Commands targeting the same record share a queue.
 - Paged queries keep loaded pages; on invalidation, if ≤ 10 pages are loaded, all are refetched in
   order; otherwise the entry resets to page 1 and keeps the scroll anchor's id (L27).
 - High-frequency data (token deltas, terminal bytes, live mood, status samples) never goes through
@@ -701,7 +764,14 @@ ESLint (`eslint.config.js`):
 `koda-blob://`, `koda-artifact://` and `koda-frame://` do not exist in a browser (L24 §5.12,
 edge#23). Components never put a `koda-blob://` ref in `src` directly; they call `useBlobUrl(ref)`.
 
-- Desktop and web-mock: returns the ref unchanged (the protocol handler, or the mock's data URL).
+- Desktop uses the validated protocol URL. The web mock uses the same bounded reader as
+  the PWA for uploaded bytes, since the browser cannot resolve a private protocol (R342).
+  The shared services expose `readBlob` for downloads and `resolveBlobUrl` for media.
+  Chunk replies bypass the query cache. A zero-length reply before the end, a change of
+  MIME or total size, and a range larger than requested abort the read. The URL cache
+  belongs to the data layer and is cleared on sign-out, replacement or disposal. Locking
+  the device also cancels pending reads and discards responses already in flight. A mounted
+  `useBlobUrl` hides the old reference while locked and reacquires bytes after unlock.
 - PWA: parses `koda-blob://<blb_id>[?d=<derivative>]`, reads the bytes with L14's `blobs.read { blobId,
 derivative?, offset, length }` (R43) in chunks of at most 256 KiB, at most 2 blob reads in flight,
   builds a `Blob` with the row's content type and returns `URL.createObjectURL(blob)`.

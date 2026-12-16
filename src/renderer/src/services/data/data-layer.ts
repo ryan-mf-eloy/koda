@@ -1,7 +1,15 @@
 import { KodaError, toKodaError } from '@koda/contracts/errors';
 import type { Boot, Hello } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
-import type { CommandPath, ProcedurePath, QueryPath, StreamPath } from '../procedures';
+import { BlobAccess } from '../transfer-urls';
+import type {
+  InputOf,
+  OutputOf,
+  CommandPath,
+  ProcedurePath,
+  QueryPath,
+  StreamPath,
+} from '../procedures';
 import type { KodaTarget } from '../target';
 import { realTimers, type LinkEvent, type Timers, type Transport } from '../transport/types';
 import { procedureCall } from './call';
@@ -75,6 +83,9 @@ export class DataLayer {
     this.transport = options.transport;
     this.timers = options.timers ?? realTimers;
     this.connection = new Connection(this.timers);
+    this.stopBlobAccess = this.connection.onChange(({ state }) => {
+      if (state === 'locked' || state === 'unpaired') this.blobAccess.clear();
+    });
     this.cache = new QueryCache({
       timers: this.timers,
       isAvailable: (path) => this.connection.serves(path),
@@ -104,6 +115,29 @@ export class DataLayer {
     });
   }
 
+  readonly blobAccess = new BlobAccess();
+  private readonly stopBlobAccess: () => void;
+  get target() {
+    return this.options.target;
+  }
+  /** Sensitive payloads must never enter the shared query cache. */
+  async blobChunk(
+    input: InputOf<'blobs.read'>,
+    signal?: AbortSignal,
+  ): Promise<OutputOf<'blobs.read'>> {
+    const { state } = this.connection.current;
+    if (state === 'locked' || state === 'unpaired') throw new KodaError('blob.forbidden');
+    await this.connection.whenReady(signal);
+    if (!this.connection.serves('blobs.read')) throw new KodaError('rpc.not_found');
+    signal?.throwIfAborted();
+    const output = await procedureCall(this.transport.client, 'blobs.read')(
+      input,
+      signal ? { signal } : undefined,
+    );
+    signal?.throwIfAborted();
+    this.connection.seen();
+    return output as OutputOf<'blobs.read'>;
+  }
   /** The last change-feed position applied. */
   get feedPosition(): number {
     return this.lastSeq;
@@ -121,6 +155,8 @@ export class DataLayer {
   }
 
   dispose(): void {
+    this.stopBlobAccess();
+    this.blobAccess.clear();
     this.stopLink?.();
     this.stopFeed?.();
     this.streams.dropAll();
@@ -206,6 +242,7 @@ export class DataLayer {
     const before = this.connection.current;
     if (hello.instanceId !== before.instanceId || hello.dataEpoch !== before.dataEpoch) {
       // A different data set (wipe, restore, import): drop everything and reload (§5.5 step 1).
+      this.blobAccess.clear();
       this.cache.clear();
       this.appliedSeq.clear();
       this.connection.announceHello('changed');

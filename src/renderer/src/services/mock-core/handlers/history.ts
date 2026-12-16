@@ -28,12 +28,12 @@ export function sessionView(log: ConversationLog): SessionView {
     id: log.sessionId,
     conversationId: log.conversationId as SessionView['conversationId'],
     reason: log.reason,
-    seed: log.reason === 'rewind' ? 'inherit' : log.reason === 'fork' ? 'copy' : 'empty',
+    seed: parentSessionId ? 'inherit' : log.reason === 'fork' ? 'copy' : 'empty',
     ...(parentSessionId ? { parentSessionId } : {}),
     ...(predecessorSessionId ? { predecessorSessionId } : {}),
-    status: 'active',
+    status: log.reason === 'import' ? 'closed' : 'active',
     createdAt: log.createdAt,
-    closedAt: null,
+    closedAt: log.reason === 'import' ? log.createdAt : null,
     messageCount: log.messages.filter((row) => row.sessionId === log.sessionId).length,
     syncState: null,
     notEnforced: [],
@@ -47,8 +47,10 @@ export function switchSession(ctx: MockContext, log: ConversationLog, target?: S
   const reason = target ? 'rewind' : 'clear';
   const at = ctx.kernel.iso();
   log.closed.push({ ...sessionView(log), status: 'closed', closedAt: at });
-  if (target) log.parents.set(next, target.sessionId);
-  else sessions.append(log, 'context.cleared', { newSessionId: next }, null);
+  if (target) {
+    log.parents.set(next, target.sessionId);
+    if (log.tainted.has(target.sessionId)) log.tainted.add(next);
+  } else sessions.append(log, 'context.cleared', { newSessionId: next }, null);
   sessions.append(log, 'session.closed', { reason }, null);
   log.archived.set(from, log.events);
   log.sessionId = next;

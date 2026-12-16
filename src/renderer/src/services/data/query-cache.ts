@@ -29,6 +29,19 @@ export const CACHE_LIMITS = {
  * subscriber, invalidated by change-feed topics, patched by optimistic commands.
  */
 export class QueryCache {
+  private readonly detailed = new Set([
+    'memory.get',
+    'knowledge.get',
+    'artifacts.get',
+    'skills.get',
+  ]);
+  private readonly progress = new Set([
+    'context.usage',
+    'knowledge.list',
+    'knowledge.docs',
+    'knowledge.get',
+    'memory.embeddingStatus',
+  ]);
   private readonly entries = new Map<string, CacheEntry>();
   private patchIds = 0;
 
@@ -254,11 +267,18 @@ export class QueryCache {
   /** Marks one entry stale and schedules its refetch when it has subscribers. */
   invalidate(entry: CacheEntry): void {
     entry.stale = true;
+    if (entry.inflight && this.progress.has(entry.path)) {
+      entry.requestSeq++;
+      entry.inflight = false;
+    }
     if (entry.subscribers === 0 || entry.refetchTimer !== undefined) return;
-    entry.refetchTimer = this.host.timers.setTimeout(() => {
-      entry.refetchTimer = undefined;
-      if (entry.subscribers > 0) this.ensureFresh(entry);
-    }, CACHE_LIMITS.refetchDebounceMs);
+    entry.refetchTimer = this.host.timers.setTimeout(
+      () => {
+        entry.refetchTimer = undefined;
+        if (entry.subscribers > 0) this.ensureFresh(entry);
+      },
+      this.progress.has(entry.path) ? 500 : CACHE_LIMITS.refetchDebounceMs,
+    );
   }
 
   /** Entries whose topics include the collection topic `collection` (command confirm, §5.4). */
@@ -309,6 +329,10 @@ export class QueryCache {
     const id = idOf(value);
     if (id === undefined) return;
     for (const entry of this.entries.values()) {
+      if (this.detailed.has(entry.path) && idOf(entry.data) === id) {
+        this.invalidate(entry);
+        continue;
+      }
       const next = replaceIn(entry.data, id, value);
       if (next === entry.data) continue;
       entry.data = next;
