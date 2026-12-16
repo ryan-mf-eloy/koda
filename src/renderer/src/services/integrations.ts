@@ -36,7 +36,11 @@ export function useGitIntegrations() {
     () =>
       query.data?.map((item) => ({
         ...item,
-        accounts: item.accounts.map((account) => ({ ...account, id: legacyEntityId(account.id) })),
+        accounts: item.accounts.map((account) => ({
+          ...account,
+          id: legacyEntityId(account.id),
+          avatarUrl: account.avatarBlobId ? 'koda-blob://' + account.avatarBlobId : undefined,
+        })),
       })),
     [query.data],
   );
@@ -92,3 +96,16 @@ export function useMcpServers() {
   const data = useMemo(() => items.map(serverView), [items]);
   return { status: error ? ('error' as const) : status, data, error, refetch, hasMore };
 }
+
+export type {
+  IntegrationGrantView,
+  IntegrationHostGrant,
+  IntegrationActivityView,
+  ConnectMethod,
+  ConnectMode,
+  ConnectionOptions,
+  IntegrationAccountView,
+} from '@koda/contracts/entities/integrations';
+export type { IntegrationConnectEvent } from '@koda/contracts/entities/connection-flows';
+export type { McpServerView } from '@koda/contracts/entities/mcp';
+export { KodaError, toKodaError, type MessageRef } from '@koda/contracts/errors';

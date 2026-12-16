@@ -1,6 +1,9 @@
 import { Ellipsis, RefreshCw, Star, Unplug, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { Agent, Integration, IntegrationAccount } from '@/domain';
+import type { Agent, Integration } from '@/domain';
+import type { AccountView as IntegrationAccount } from '@/services/integrations';
+import { useBlobUrl } from '@/services/use-blob-url';
+import { useIntegrations } from '../store';
 import { AgentStack } from '@/design-system/mascots';
 import {
   Avatar,
@@ -39,6 +42,14 @@ export function AccountRow({
   onDisconnect,
 }: AccountRowProps) {
   const { t } = useTranslation('integrations');
+  const avatar = useBlobUrl(
+    account.avatarBlobId ? 'koda-blob://' + account.avatarBlobId : undefined,
+  );
+  const changed = account.statusReason?.key === 'integrations.vendor_auth_changed';
+  const retry = changed
+    ? () => useIntegrations.getState().setMcpDialogOpen(true, integration.id)
+    : onReconnect;
+  const retryLabel = t(changed ? 'noResults.addMcp' : 'attention.reconnect');
   const users = agents.filter((agent) => account.agentIds.includes(agent.id));
   const broken = account.status !== 'connected';
 
@@ -52,7 +63,7 @@ export function AccountRow({
         highlighted && '-mx-2 rounded-md px-2 ring-1 ring-info-line',
       )}
     >
-      <Avatar name={account.name} src={account.avatarUrl} size="lg" />
+      <Avatar name={account.name} src={avatar.url} size="lg" />
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">
           {account.name}
@@ -75,8 +86,8 @@ export function AccountRow({
         </span>
       </div>
       {broken ? (
-        <Button size="sm" variant="secondary" icon={<RefreshCw {...icon} />} onClick={onReconnect}>
-          {t('attention.reconnect')}
+        <Button size="sm" variant="secondary" icon={<RefreshCw {...icon} />} onClick={retry}>
+          {retryLabel}
         </Button>
       ) : users.length ? (
         <button
@@ -120,8 +131,8 @@ export function AccountRow({
         <MenuItem icon={<Users {...icon} />} onSelect={onChooseAgents}>
           {t('accounts.chooseAgents')}
         </MenuItem>
-        <MenuItem icon={<RefreshCw {...icon} />} onSelect={onReconnect}>
-          {t('attention.reconnect')}
+        <MenuItem icon={<RefreshCw {...icon} />} onSelect={retry}>
+          {retryLabel}
         </MenuItem>
         <MenuSeparator />
         <MenuItem tone="danger" icon={<Unplug {...icon} />} onSelect={onDisconnect}>

@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { BrandIcon, brandLabel } from '@/design-system/brands';
 import {
   Button,
+  ComingSoon,
+  Skeleton,
   Menu,
   MenuCheckboxItem,
   MenuLabel,
@@ -67,25 +69,31 @@ export function SkillToolsField({ value, onChange }: SkillToolsFieldProps) {
             </button>
           </span>
         ))}
-        <Menu
-          align="start"
-          trigger={
-            <Button
-              size="sm"
-              variant="ghost"
-              icon={<Plus strokeWidth={1.75} />}
-              className={value.length === 0 ? '-ml-2.5' : undefined}
-            >
-              {t('skills.editor.addTool')}
-            </Button>
-          }
-        >
-          {connected.length > 0 ? <MenuLabel>{t('skills.editor.connected')}</MenuLabel> : null}
-          {connected.map(item)}
-          {connected.length > 0 && others.length > 0 ? <MenuSeparator /> : null}
-          {others.length > 0 ? <MenuLabel>{t('skills.editor.otherApps')}</MenuLabel> : null}
-          {others.map(item)}
-        </Menu>
+        {integrations.status === 'loading' ? (
+          <Skeleton lines={1} />
+        ) : integrations.status !== 'ready' || !all.length ? (
+          <ComingSoon errorKey={integrations.error?.code} onRetry={integrations.refetch} />
+        ) : (
+          <Menu
+            align="start"
+            trigger={
+              <Button
+                size="sm"
+                variant="ghost"
+                icon={<Plus strokeWidth={1.75} />}
+                className={value.length === 0 ? '-ml-2.5' : undefined}
+              >
+                {t('skills.editor.addTool')}
+              </Button>
+            }
+          >
+            {connected.length > 0 ? <MenuLabel>{t('skills.editor.connected')}</MenuLabel> : null}
+            {connected.map(item)}
+            {connected.length > 0 && others.length > 0 ? <MenuSeparator /> : null}
+            {others.length > 0 ? <MenuLabel>{t('skills.editor.otherApps')}</MenuLabel> : null}
+            {others.map(item)}
+          </Menu>
+        )}
       </div>
       <p className="text-xs text-fg-muted">{t('skills.editor.toolsHint')}</p>
     </div>

@@ -679,9 +679,10 @@ separately in the M3 exit gate.
 
 ### M5 renderer integrations
 
-| # | Topic | Decision | Documents |
-| --- | --- | --- | --- |
-| R1140 | Integration consumers | Use one catalogue query and exhaust MCP cursors in the shared renderer adapter. Preserve web Git profile joins without changing command identities. | L16 §9, L30 §5.6 |
+| #     | Topic                        | Decision                                                                                                                                            | Documents        |
+| ----- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| R1140 | Integration consumers        | Use one catalogue query and exhaust MCP cursors in the shared renderer adapter. Preserve web Git profile joins without changing command identities. | L16 §9, L30 §5.6 |
+| R1141 | Account commands and sign-in | Use the Core account, grants, activity and connection stream. Submit credentials to the bound form and cancel stale flows.                          | L16 §9, L30 §5.9 |
 
 ## How to apply
 

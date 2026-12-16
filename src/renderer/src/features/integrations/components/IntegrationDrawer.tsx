@@ -1,3 +1,10 @@
+import { useIntegrationViews, toCatalogueItem, type CatalogueItem } from '@/services/integrations';
+import { useAgentViews } from '@/services/agents';
+import { useQuery } from '@/services/data/hooks';
+import { changeIntegration } from '../lib/commands';
+import { HostGrants, type OwedGrant } from './HostGrants';
+import { GithubNotice } from './GithubNotice';
+import { ComingSoon, Skeleton } from '@/design-system/primitives';
 import { Unplug, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -20,20 +27,19 @@ import { PermissionsSection } from './PermissionsSection';
 export function IntegrationDrawer() {
   const { t } = useTranslation('integrations');
   const drawerId = useIntegrations((state) => state.drawerId);
-  const integration = useIntegrations((state) =>
-    state.integrations.find((item) => item.id === state.drawerId),
-  );
-  const agents = useIntegrations((state) => state.agents);
+  const summary = useIntegrationViews().data?.find((row) => row.id === drawerId);
+  const details = useQuery('integrations.get', { id: drawerId ?? '' }, { enabled: !!drawerId });
+  const integration = details.data ? toCatalogueItem(details.data) : summary;
   const openDrawer = useIntegrations((state) => state.openDrawer);
   const focusAccountId = useIntegrations((state) => state.focusAccountId);
-  const disconnect = useIntegrations((state) => state.disconnect);
-  const [confirming, setConfirming] = useState(false);
-  const open = drawerId !== null && integration !== undefined && integration.status !== 'available';
 
-  const onDisconnect = () => {
+  const [confirming, setConfirming] = useState(false);
+  const open = drawerId !== null && integration !== undefined;
+
+  const onDisconnect = async () => {
     if (!integration) return;
-    disconnect(integration.id);
-    openDrawer(null);
+    if (!(await changeIntegration('integrations.disconnectAll', { id: integration.id }))) return;
+    await details.refetch();
     toast({ title: t('toast.disconnected', { name: integration.name }) });
   };
 
@@ -87,7 +93,7 @@ export function IntegrationDrawer() {
           ) : undefined
         }
         footer={
-          integration ? (
+          integration?.accounts.length ? (
             <Button
               size="sm"
               variant="ghost"
@@ -103,28 +109,74 @@ export function IntegrationDrawer() {
         }
       >
         {integration ? (
-          <>
-            <AccountsSection
-              integration={integration}
-              agents={agents}
-              highlightedId={focusAccountId}
-            />
-            <AgentAccessSection integration={integration} agents={agents} />
-            <PermissionsSection integration={integration} />
-            <ActivitySection integration={integration} agents={agents} />
-          </>
+          <IntegrationSections integration={integration} focusAccountId={focusAccountId} />
         ) : null}
       </Drawer>
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
         title={t('disconnectConfirm.title', { name: integration?.name })}
-        description={t('disconnectConfirm.description')}
+        description={
+          <>
+            {t('disconnectConfirm.description')}{' '}
+            {integration?.id === 'github' ? <GithubNotice /> : null}
+          </>
+        }
         confirmLabel={t('common:actions.disconnect')}
         cancelLabel={t('common:actions.cancel')}
         tone="danger"
         onConfirm={onDisconnect}
       />
+    </>
+  );
+}
+
+function IntegrationSections({
+  integration,
+  focusAccountId,
+}: {
+  integration: CatalogueItem;
+  focusAccountId: string | null;
+}) {
+  const { t } = useTranslation('integrations');
+  const agents = useAgentViews();
+  const details = useQuery('integrations.get', { id: integration.id });
+  const owed = (details.data as { owedHostGrants?: OwedGrant[] } | undefined)?.owedHostGrants;
+  return (
+    <>
+      <HostGrants id={integration.id} owed={owed} />
+      {integration.accounts.length === 0 ? (
+        <Button onClick={() => useIntegrations.getState().openConnect(integration.id)}>
+          {t('common:actions.connect')}
+        </Button>
+      ) : (
+        <AccountsSection
+          integration={integration}
+          agents={agents.data ?? []}
+          highlightedId={focusAccountId}
+        />
+      )}
+      {integration.accounts.length === 0 ? null : agents.status === 'ready' ? (
+        <>
+          {details.data ? (
+            <AgentAccessSection
+              integration={integration}
+              agents={agents.data}
+              grants={details.data.grants}
+            />
+          ) : details.status === 'loading' ? (
+            <Skeleton lines={2} />
+          ) : (
+            <ComingSoon errorKey={details.error?.code} onRetry={details.refetch} />
+          )}
+        </>
+      ) : agents.status === 'loading' ? (
+        <Skeleton lines={2} />
+      ) : (
+        <ComingSoon />
+      )}
+      <PermissionsSection integration={integration} />
+      <ActivitySection integration={integration} agents={agents.data ?? []} />
     </>
   );
 }

@@ -631,6 +631,11 @@ The M4 agent integration delivers row 9 through the Core and keeps the artifact
 viewer in row 3 UI-only. This accounts for 23 of 32 rows without double counting
 device and UI stores (R389).
 
+M5 row 17 reads catalogue, server inventory, grants, activity and account details through
+queries. The store holds only drawer, account focus, connection mode, log and dialog state.
+This accounts for 24 of 32 rows (R1141). Command failures leave the last confirmed grant
+in place. Sign-in completion refreshes the account list before offering an agent picker.
+
 Until a row's milestone, its store keeps reading through the legacy adapter: on the web target it
 gets mock data as today; on the desktop it gets `unavailable` and the screen shows "Coming soon".
 A store's Core-backed part migrates in one change together with its feature's tests.

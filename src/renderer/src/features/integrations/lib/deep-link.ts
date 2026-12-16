@@ -1,3 +1,4 @@
+import { legacyEntityId } from '@/services/legacy/fixture-ids';
 import type { ID, Integration } from '@/domain';
 
 /** Query parameters of a link into `/integrations`, e.g. `?integration=github&account=gh-acme`. */
@@ -28,7 +29,9 @@ export function deepLinkTarget(
   if (!integration) return null;
   if (integration.accounts.length === 0) return { kind: 'connect', integrationId: integration.id };
   const account = accountId
-    ? integration.accounts.find((item) => item.id === accountId)
+    ? integration.accounts.find(
+        (item) => item.id === accountId || legacyEntityId(item.id) === accountId,
+      )
     : undefined;
   return { kind: 'drawer', integrationId: integration.id, accountId: account?.id };
 }

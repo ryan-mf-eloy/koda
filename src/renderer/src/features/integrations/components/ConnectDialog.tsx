@@ -1,158 +1,196 @@
-import { ExternalLink, RefreshCw } from 'lucide-react';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ID, Integration, IntegrationAccount } from '@/domain';
-import { Button, Dialog, toast } from '@/design-system/primitives';
+import { toKodaError } from '@/services/integrations';
+import type { ConnectMethod, ConnectMode } from '@/services/integrations';
+import { Button, Dialog, Skeleton, ComingSoon } from '@/design-system/primitives';
+import { useIntegrationViews, type CatalogueItem } from '@/services/integrations';
+import { runCommand, useDataLayer } from '@/services/data/hooks';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { useIntegrations } from '../store';
-import { ConnectingStep } from './ConnectingStep';
-import { ConnectScopesStep } from './ConnectScopesStep';
+import { openConnection } from '../lib/connection';
+import { receiveFlow, terminal, type FlowEvent } from '../lib/flow';
+import { refreshIntegrations, setMembers } from '../lib/commands';
+import { ConnectionProgress } from './ConnectionProgress';
+import { MethodForm } from './MethodForm';
 import { ConnectSuccessStep } from './ConnectSuccessStep';
 
-type Step = 'scopes' | 'connecting' | 'success';
+function cancel(flowId: string) {
+  void runCommand('integrations.cancelConnect', { flowId }).catch(() => {});
+}
 
-/** How long the simulated OAuth / key check takes. */
-const CONNECT_MS = 1600;
-
-/**
- * Connect, add another account, or sign an expired account in again:
- * scopes → waiting for the provider → success with an agent picker for that account.
- */
 export function ConnectDialog() {
-  const { t } = useTranslation('integrations');
-  const connectId = useIntegrations((state) => state.connectId);
-  const current = useIntegrations((state) =>
-    state.integrations.find((item) => item.id === state.connectId),
+  const { connectId, connectMode, openConnect, hostFlowId } = useIntegrations();
+  const integration = useIntegrationViews().data?.find((item) => item.id === connectId);
+  if (!integration) return null;
+  return (
+    <ConnectionDialog
+      key={JSON.stringify([connectId, connectMode, hostFlowId])}
+      integration={integration}
+      mode={connectMode}
+      hostFlowId={hostFlowId}
+      close={() => openConnect(null)}
+    />
   );
-  const mode = useIntegrations((state) => state.connectMode);
-  const openConnect = useIntegrations((state) => state.openConnect);
-  const connect = useIntegrations((state) => state.connect);
-  const grantAgents = useIntegrations((state) => state.grantAgents);
+}
 
-  const [shown, setShown] = useState<Integration | undefined>(current);
-  const [openedFor, setOpenedFor] = useState<ID | null>(null);
-  const [step, setStep] = useState<Step>('scopes');
-  const [apiKey, setApiKey] = useState('');
-  const [picked, setPicked] = useState<ID[]>([]);
-  const [account, setAccount] = useState<IntegrationAccount | undefined>();
-
-  // Reset the flow each time the dialog opens for an integration (adjusting state during render).
-  if (connectId !== openedFor) {
-    setOpenedFor(connectId);
-    if (connectId !== null && current) {
-      setStep('scopes');
-      setApiKey('');
-      setAccount(undefined);
-      const target =
-        mode.kind === 'reconnect'
-          ? current.accounts.find((item) => item.id === mode.accountId)
-          : undefined;
-      setPicked(target ? target.agentIds : mode.kind === 'new' ? ['nova'] : []);
-    }
-  }
-  if (current && current !== shown) setShown(current);
-  const reconnect = mode.kind === 'reconnect';
-  const target =
-    mode.kind === 'reconnect'
-      ? shown?.accounts.find((item) => item.id === mode.accountId)
-      : undefined;
-
-  const finishConnecting = useEffectEvent(() => {
-    if (!shown) return;
-    const added = connect(shown.id, mode);
-    setAccount(added);
-    setStep('success');
-    toast({
-      tone: 'success',
-      title: t(
-        `toast.${mode.kind === 'add' ? 'accountAdded' : reconnect ? 'reconnected' : 'connected'}`,
-        {
-          name: shown.name,
-          account: added?.handle,
-        },
-      ),
-    });
-  });
-
+interface Props {
+  integration: CatalogueItem;
+  mode: ConnectMode;
+  hostFlowId?: string;
+  close: () => void;
+}
+function ConnectionDialog({ integration, mode, hostFlowId, close }: Props) {
+  const { t } = useTranslation('integrations');
+  const layer = useDataLayer();
+  const active = useRef<AbortController | undefined>(undefined);
+  const live = useRef<string | undefined>(hostFlowId);
+  const [refreshing, setRefreshing] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [flowId, setFlowId] = useState<string | undefined>(hostFlowId);
+  const [event, setEvent] = useState<FlowEvent>();
+  const [failure, setFailure] = useState<string>();
+  const [picked, setPicked] = useState<string[]>();
+  const { refetch, status, error } = useIntegrationViews();
   useEffect(() => {
-    if (step !== 'connecting') return;
-    const timer = window.setTimeout(finishConnecting, CONNECT_MS);
-    return () => window.clearTimeout(timer);
-  }, [step]);
-
-  const close = () => openConnect(null);
-  const finish = () => {
-    if (shown && account) grantAgents(shown.id, picked, account.id);
+    active.current = new AbortController();
+    return () => {
+      active.current?.abort();
+      const pending = live.current;
+      // A strict-mode effect replay retains the same dialog and must not cancel its host flow.
+      if (pending)
+        queueMicrotask(() => {
+          if (active.current?.signal.aborted) cancel(pending);
+        });
+    };
+  }, []);
+  useEffect(() => {
+    if (!flowId) return;
+    return layer.subscribeStream(
+      'integrations.connectFlow',
+      { flowId },
+      receiveFlow((next) => {
+        if (active.current?.signal.aborted || live.current !== flowId) return;
+        setEvent(next);
+        if (!terminal(next)) return;
+        live.current = undefined;
+        if (next.state === 'completed') {
+          setFlowId(undefined);
+          setRefreshing(true);
+          refreshIntegrations(integration.id);
+          void refetch().finally(() => setRefreshing(false));
+          return;
+        }
+        if (next.state === 'interrupted') cancel(flowId);
+        setFailure(
+          next.state === 'failed'
+            ? translateMessage(next.error.message)
+            : t(next.state === 'cancelled' ? 'core.cancelled' : 'core.failedFlow'),
+        );
+        setFlowId(undefined);
+      }),
+    );
+  }, [flowId, layer, t, refetch, integration.id]);
+  const start = async (method: ConnectMethod, form: HTMLFormElement) => {
+    setPending(true);
+    setFailure(undefined);
+    setEvent(undefined);
+    try {
+      const signal = active.current?.signal;
+      const result = await openConnection(integration.id, mode, method, form, signal);
+      if (signal?.aborted) {
+        cancel(result.flowId);
+        return;
+      }
+      live.current = result.flowId;
+      setFlowId(result.flowId);
+    } catch (caught) {
+      setFailure(translateMessage(toKodaError(caught).messageRef));
+    } finally {
+      setPending(false);
+    }
+  };
+  const done = event?.state === 'completed' ? event : undefined;
+  const account = refreshing
+    ? undefined
+    : integration.accounts.find((row) => row.id === done?.accountId);
+  const finish = async () => {
+    if (!account) return;
+    if (picked) {
+      setPending(true);
+      const saved = await setMembers(integration.id, account.id, picked);
+      setPending(false);
+      if (!saved) return;
+    }
     close();
   };
-
-  const name = shown?.name ?? '';
-  const apiKeyAuth = shown?.auth === 'api-key';
-  const title =
-    step === 'success'
-      ? t(mode.kind === 'add' ? 'connect.accountAddedTitle' : 'connect.successTitle', { name })
-      : t(`connect.titles.${mode.kind}`, { name });
-
-  const footer =
-    step === 'scopes' ? (
-      <>
-        <Button variant="ghost" onClick={close}>
-          {t('common:actions.cancel')}
-        </Button>
-        {apiKeyAuth ? (
-          <Button
-            variant="primary"
-            disabled={apiKey.trim().length < 8}
-            onClick={() => setStep('connecting')}
-          >
-            {t('common:actions.connect')}
-          </Button>
-        ) : (
-          <Button
-            variant="primary"
-            iconRight={
-              reconnect ? <RefreshCw strokeWidth={1.75} /> : <ExternalLink strokeWidth={1.75} />
-            }
-            onClick={() => setStep('connecting')}
-          >
-            {t(reconnect ? 'attention.reconnect' : 'connect.continueWith', { name })}
-          </Button>
-        )}
-      </>
-    ) : step === 'connecting' ? (
-      <Button variant="ghost" onClick={() => setStep('scopes')}>
-        {t('common:actions.cancel')}
-      </Button>
-    ) : (
-      <Button variant="primary" onClick={finish}>
-        {t('common:actions.done')}
-      </Button>
-    );
-
+  const { name } = integration;
   return (
     <Dialog
-      open={connectId !== null && current !== undefined}
-      onOpenChange={(open) => !open && close()}
-      title={title}
+      open
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+      title={
+        done ? t('connect.successTitle', { name }) : t(`connect.titles.${mode.kind}`, { name })
+      }
       size="md"
       closeLabel={t('common:actions.close')}
-      footer={shown ? footer : undefined}
+      footer={
+        done ? (
+          <Button variant="primary" loading={pending} disabled={!account} onClick={finish}>
+            {t('common:actions.done')}
+          </Button>
+        ) : (
+          <Button variant="ghost" onClick={close}>
+            {t('common:actions.cancel')}
+          </Button>
+        )
+      }
     >
-      {shown && step === 'scopes' ? (
-        <ConnectScopesStep
-          integration={shown}
-          reconnect={reconnect}
-          accountHandle={target?.handle}
-          apiKey={apiKey}
-          onApiKeyChange={setApiKey}
-          onSubmit={() => apiKey.trim().length >= 8 && setStep('connecting')}
-        />
+      {failure ? (
+        <p role="alert" className="text-sm text-danger">
+          {failure}
+        </p>
       ) : null}
-      {shown && step === 'connecting' ? (
-        <ConnectingStep name={name} brand={shown.brand} apiKey={apiKeyAuth} />
-      ) : null}
-      {shown && step === 'success' ? (
-        <ConnectSuccessStep account={account} picked={picked} onPickedChange={setPicked} />
-      ) : null}
+      {done ? (
+        <div className="flex flex-col gap-3">
+          <CompletionNotice done={done} />
+          {account ? (
+            <ConnectSuccessStep
+              account={account}
+              picked={picked ?? account.agentIds}
+              onPickedChange={setPicked}
+            />
+          ) : refreshing || status === 'loading' ? (
+            <Skeleton lines={2} />
+          ) : (
+            <ComingSoon errorKey={error?.code ?? 'core.unavailable'} onRetry={refetch} />
+          )}
+        </div>
+      ) : flowId ? (
+        <ConnectionProgress flowId={flowId} event={event} brand={integration.brand} name={name} />
+      ) : hostFlowId ? null : (
+        <MethodForm integration={integration} mode={mode} start={start} pending={pending} />
+      )}
     </Dialog>
+  );
+}
+
+function CompletionNotice({ done }: { done: Extract<FlowEvent, { state: 'completed' }> }) {
+  const { t } = useTranslation('integrations');
+  return (
+    <>
+      {' '}
+      {done.notice ? <p role="status">{translateMessage(done.notice)}</p> : null}
+      {done.tools?.length ? (
+        <p>
+          {t('core.tools')} ·{' '}
+          {done.tools
+            .filter((tool) => tool.state === 'approved')
+            .map((tool) => tool.name)
+            .join(', ')}
+        </p>
+      ) : null}
+    </>
   );
 }

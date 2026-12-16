@@ -1,6 +1,8 @@
 {
   "core": {
+    "identity": "Verificando a identidade da conta…",
     "starting": "Iniciando…",
+    "webhooks": "Nova automação",
     "method": "Método de conexão",
     "guide": "Abrir guia de configuração",
     "manifest": "Copiar manifesto do Slack",

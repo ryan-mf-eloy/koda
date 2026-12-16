@@ -1011,6 +1011,21 @@ The catalogue and agent editor share the same cached catalogue and paged server 
 A missing capability is distinct from an empty result. Git profile joins retain fixture
 account aliases only on the web target. Commands always address the original Core account.
 
+The renderer submits named secret fields from uncontrolled password inputs to the bound
+Secure Form. It clears the inputs immediately and sends only the form ID to the next
+command. Method names and public options come from Core descriptors. An unsupported
+required field blocks the method. Device and guide links must use HTTPS without URL credentials.
+A completion event identifies the actual account, including a duplicate identity. Closing
+the dialog cancels an incomplete flow, including a late start response.
+
+The renderer keeps account IDs for knowledge browsing, shows the matching account name
+when known, and links to a supported catalogue entry for sign-in. A missing source or a
+later delivery keeps the unavailable state. The webhooks action opens the existing new
+automation editor. Webhook counts and trigger selection await L18's M7 implementation.
+Postgres TLS controls await the M6 connector. Unavailable entries offer the MCP route.
+The Hosts action also reaches outstanding manual revocations when the last account has
+been removed. An acknowledgement requires an explicit user action.
+
 UI changes required:
 
 1. `Integration.auth` becomes `'oauth' | 'api-key' | 'local' | 'byo'`; the connect step shows a

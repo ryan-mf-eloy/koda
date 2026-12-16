@@ -1,68 +1,98 @@
 import { Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { Integration } from '@/domain';
+import { useNavigate } from 'react-router';
+import { automationsFeature } from '@/features/automations';
+import type { CatalogueItem } from '@/services/integrations';
 import { Button } from '@/design-system/primitives';
-import { rowAction } from '../lib/accounts';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { useCatalogText } from '../lib/use-catalog-text';
 import { pillAction } from '../lib/pill';
 import { useIntegrations } from '../store';
 import { BrandTile } from './BrandTile';
 import { CatalogRow } from './CatalogRow';
 
-export interface IntegrationRowProps {
-  integration: Integration;
-}
-
-/** Catalog row: Connect, Reconnect, or a quiet "✓ Connected" / "✓ 2 accounts". */
-export function IntegrationRow({ integration }: IntegrationRowProps) {
+function useRowAction(integration: CatalogueItem) {
   const { t } = useTranslation('integrations');
+  const navigate = useNavigate();
   const text = useCatalogText();
-  const openDrawer = useIntegrations((state) => state.openDrawer);
-  const openConnect = useIntegrations((state) => state.openConnect);
-  const action = rowAction(integration);
-  const broken = integration.accounts.find((account) => account.status !== 'connected');
 
+  const { openConnect, setMcpDialogOpen } = useIntegrations();
+
+  const { id, name, kind, accounts, available } = integration;
+  const broken = accounts.find((row) => row.status !== 'connected');
+  const alternative =
+    !available || broken?.statusReason?.key === 'integrations.vendor_auth_changed';
+  const link = kind === 'link';
+  const act = () => {
+    if (link) {
+      automationsFeature.commands
+        ?.find((action) => action.id === 'automations.new')
+        ?.run({ navigate });
+      return;
+    }
+    if (alternative) {
+      setMcpDialogOpen(true, id);
+      return;
+    }
+    openConnect(id, broken ? { kind: 'reconnect', accountId: broken.id } : { kind: 'new' });
+  };
+  const label = link
+    ? t('core.webhooks')
+    : alternative
+      ? t('noResults.addMcp')
+      : broken
+        ? t('attention.reconnect')
+        : t('common:actions.connect');
+  const description = broken?.statusReason
+    ? translateMessage(broken.statusReason)
+    : broken
+      ? t('core.attention', { name, account: broken.handle })
+      : !available
+        ? t(id === 'postgres' ? 'core.tls' : 'core.later')
+        : text.description(integration);
+  return { act, label, description, broken, alternative, link };
+}
+export function IntegrationRow({ integration }: { integration: CatalogueItem }) {
+  const { t } = useTranslation('integrations');
+  const { openDrawer } = useIntegrations();
+  const { id, name, accounts, available, kind } = integration;
+  const { act, label, description, broken, alternative, link } = useRowAction(integration);
   return (
     <CatalogRow
       tile={<BrandTile brand={integration.brand} size="lg" />}
-      name={integration.name}
-      description={
-        broken ? t('row.expired', { account: broken.handle }) : text.description(integration)
-      }
+      name={name}
+      description={description}
       tone={broken ? 'warning' : undefined}
-      onOpen={() =>
-        action.kind === 'connect' ? openConnect(integration.id) : openDrawer(integration.id)
+      onOpen={accounts.length ? () => openDrawer(id) : act}
+      extra={
+        !accounts.length && available && kind !== 'link' ? (
+          <Button size="sm" variant="ghost" onClick={() => openDrawer(id)}>
+            {t('core.hosts')}
+          </Button>
+        ) : undefined
       }
       action={
-        action.kind === 'connect' ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            className={pillAction}
-            onClick={() => openConnect(integration.id, { kind: 'new' })}
-            aria-label={t('row.connectLabel', { name: integration.name })}
-          >
-            {t('common:actions.connect')}
-          </Button>
-        ) : action.kind === 'reconnect' ? (
-          <Button
-            size="sm"
-            variant="secondary"
-            className={pillAction}
-            onClick={() =>
-              openConnect(integration.id, { kind: 'reconnect', accountId: action.accountId })
-            }
-            aria-label={t('row.reconnectLabel', { name: integration.name })}
-          >
-            {t('attention.reconnect')}
-          </Button>
-        ) : (
+        accounts.length && !broken ? (
           <span className="pointer-events-none flex items-center gap-1.5 px-2 text-sm text-fg-muted">
             <Check strokeWidth={2} className="size-3.5" aria-hidden />
-            {action.accounts > 1
-              ? t('row.accounts', { count: action.accounts })
+            {accounts.length > 1
+              ? t('row.accounts', { count: accounts.length })
               : t('status.connected')}
           </span>
+        ) : (
+          <Button
+            size="sm"
+            variant="secondary"
+            className={pillAction}
+            onClick={act}
+            aria-label={
+              alternative || link
+                ? `${label} · ${name}`
+                : t(broken ? 'row.reconnectLabel' : 'row.connectLabel', { name })
+            }
+          >
+            {label}
+          </Button>
         )
       }
     />
