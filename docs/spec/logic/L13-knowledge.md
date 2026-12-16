@@ -484,6 +484,13 @@ filtering, cosine floor, RRF with k = 60) over the agent's chunks in partition `
 `limit`, at most 2 chunks per document, adjacent chunks of the same document merged. Text-only mode when no
 space is active. Each result gets a run-local `ref` (`k1`, `k2`, …) stable within the run.
 
+After restoring a backup and reopening the profile, a search without an item filter
+must still exclude other agents’ chunks, including when sqlite-vec is unavailable.
+Reopening an indexed scan must preserve its chunks without repeating OCR. When
+restore resets provider credentials, keep retrieval text-only if no local model is
+available. Reconnecting and selecting a provider model authorizes a new backfill
+under the usual L11 confirmation rules (R497).
+
 If no indexed chunk is eligible for this agent and item selection, return an empty result
 before submitting query text for embedding or launching the ranking worker (R445).
 

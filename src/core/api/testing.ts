@@ -7,7 +7,14 @@ import type { BridgeParams, BridgeResult, CoreToMainMethod } from '@koda/contrac
 import { KodaError, type CoreConfig } from '../kernel';
 import { tempDir, testKernel } from '../kernel/testing';
 import type { KodaClient } from '@koda/contracts/rpc';
-import { abandonCore, openCore, type Core, type CoreOverrides, type CorePorts } from './compose';
+import {
+  abandonCore,
+  openCore,
+  openCoreWithRestore,
+  type Core,
+  type CoreOverrides,
+  type CorePorts,
+} from './compose';
 import type { GitConfig, HostBridge, KeyWrapper, OsUser, OsUserInfo } from './ports';
 
 /** Test-only helpers (reached only from `*.test.ts`, eslint boundaries). */
@@ -34,6 +41,32 @@ export function openTestCore(
   dataDir?: string,
   options: TestCoreOptions = {},
 ) {
+  const { config, ports, opened, failed } = prepareTestCore(overrides, dataDir, options);
+  try {
+    return opened(openCore(config, ports, options));
+  } catch (error) {
+    return failed(error);
+  }
+}
+
+export async function openTestCoreWithRestore(
+  overrides: Partial<CoreConfig>,
+  dataDir: string,
+  options: TestCoreOptions,
+) {
+  const { config, ports, opened, failed } = prepareTestCore(overrides, dataDir, options);
+  try {
+    return opened(await openCoreWithRestore(config, ports, options));
+  } catch (error) {
+    return failed(error);
+  }
+}
+
+function prepareTestCore(
+  overrides: Partial<CoreConfig>,
+  dataDir: string | undefined,
+  options: TestCoreOptions,
+) {
   const dir = dataDir ? undefined : tempDir();
   const kernel = testKernel(options.clockStart);
   const config: CoreConfig = {
@@ -57,43 +90,43 @@ export function openTestCore(
     ...options.ports,
   };
   const scenario = inProcessScenario(config.dataDir, kernel.sink.records);
-  let core: Core;
-  try {
-    core = openCore(config, ports, options);
-  } catch (error) {
+  function failed(error: unknown): never {
     scenario.release();
     dir?.cleanup();
     throw error;
   }
-  const close = core.close;
-  core.close = () => {
-    try {
-      close();
-    } finally {
-      scenario.finish();
-    }
-  };
-  return {
-    ...kernel,
-    passphrase: scenario.passphrase,
-    core,
-    dataDir: config.dataDir,
-    close() {
+  return { config, ports, opened, failed };
+  function opened(core: Core) {
+    const close = core.close;
+    core.close = () => {
       try {
-        core.close();
-      } finally {
-        dir?.cleanup();
-      }
-    },
-    /** Dies like a killed process: no clean-shutdown mark, lock released, temp dir kept. */
-    crash() {
-      try {
-        abandonCore(core);
+        close();
       } finally {
         scenario.finish();
       }
-    },
-  };
+    };
+    return {
+      ...kernel,
+      passphrase: scenario.passphrase,
+      core,
+      dataDir: config.dataDir,
+      close() {
+        try {
+          core.close();
+        } finally {
+          dir?.cleanup();
+        }
+      },
+      /** Dies like a killed process: no clean-shutdown mark, lock released, temp dir kept. */
+      crash() {
+        try {
+          abandonCore(core);
+        } finally {
+          scenario.finish();
+        }
+      },
+    };
+  }
 }
 
 type BridgeHandlers = {

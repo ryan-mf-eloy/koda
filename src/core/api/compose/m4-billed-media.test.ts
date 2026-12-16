@@ -2,52 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { vectorTable } from '../../db';
 import { pcm } from '../../../../test/fixtures/pcm';
 import { desktopFixture, POLL, upload, type Desktop } from './m4-fixture';
-import { addScan, awaitStatus, chunks, ocrLedger } from './m4-knowledge-fixture';
+import {
+  addScan,
+  awaitStatus,
+  chunks,
+  connectCloud,
+  embeddingDesktop,
+  listed,
+  ocrLedger,
+} from './m4-knowledge-fixture';
 import { startVisionProvider } from '../../../../test/fixtures/knowledge-provider';
-
-const catalogueSlug = 'gpt-5.4-mini';
-
-const listed = (req: { path: string }) =>
-  req.path === '/v1/models'
-    ? {
-        status: 200,
-        json: {
-          object: 'list',
-          data: [{ id: catalogueSlug, object: 'model', created: 0, owned_by: 'fake' }],
-        },
-      }
-    : undefined;
-
-async function connectCloud(t: Desktop, kind: 'ocr' | 'transcription' | 'embedding') {
-  const { providers } = t.client;
-  const cloud = (await providers.list({})).find((row) => row.brand === 'openai')!;
-  // Use a known catalogue key so the public override can expose the specialist route.
-  const catalogueKey = 'openai/' + catalogueSlug;
-  if (kind === 'embedding') {
-    await providers.setModelOverride({
-      catalogueKey,
-      patch: { kind, embedding: { dimensions: 128, recallFloor: 0.35, vectorOnlyFloor: 0.5 } },
-    });
-  } else if (kind === 'transcription') {
-    await providers.setModelOverride({ catalogueKey, patch: { kind, input: ['audio'] } });
-  } else {
-    await providers.setPriceOverride({
-      catalogueKey,
-      rule: { currency: 'USD', base: { input: 1_000_000, output: 2_000_000 } },
-    });
-  }
-  const { value: credential } = await providers.addCredential({
-    connectionId: cloud.id,
-    kind: 'api-key',
-    label: 'Loopback',
-    secretFormId: await t.providerForm(),
-  });
-  expect((await providers.test({ credentialId: credential.id })).value.ok).toBe(true);
-  await providers.syncModels({ connectionId: cloud.id });
-  const modelId = cloud.id + ':' + catalogueSlug;
-  await providers.setModelEnabled({ modelId, enabled: true });
-  return modelId;
-}
 
 async function addRecording(t: Desktop, agentId: string) {
   await connectCloud(t, 'transcription');
@@ -233,25 +197,9 @@ describe('L13 §6: paid media recovery', { timeout: 60_000 }, () => {
 
 it('L13 AC 6: a duplicate reuses the active vector after cache eviction without another provider call', async () => {
   let calls = 0;
-  const t = await desktopFixture(() =>
-    startVisionProvider(listed, (req) => {
-      if (req.path !== '/v1/embeddings') return undefined;
-      calls++;
-      return {
-        status: 200,
-        json: {
-          data: [{ embedding: Array(128).fill(1), index: 0 }],
-          usage: { prompt_tokens: 2, total_tokens: 2 },
-        },
-      };
-    }),
-  )();
+  const { t } = await embeddingDesktop(() => calls++);
   const { agent } = await t.chat();
-  const model = await connectCloud(t, 'embedding');
-  const { providers, memory, knowledge, agents } = t.client;
-  const providerId = (await providers.list({})).find((row) => row.brand === 'openai')!.id;
-  await memory.setEmbeddingModel({ kind: 'provider', providerId, model });
-  await expect.poll(async () => (await memory.embeddingStatus({})).active?.model, POLL).toBe(model);
+  const { memory, knowledge, agents } = t.client;
   const space = (await memory.embeddingStatus({})).active!;
   const vectors = vectorTable('knowledge', space.id);
   const count = (id: string) =>
