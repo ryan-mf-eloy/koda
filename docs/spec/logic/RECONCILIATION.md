@@ -382,6 +382,7 @@ separately in the M3 exit gate.
 | R301 | Cooperative recount shutdown     | Stopping a run signals the read worker, drains its exit and rejects the result. Interrupting native SQLite initialization with Worker.terminate can abort the entire process.                                                                                             | L02 §5.12                                        |
 | R304 | Review file reachability         | Leave temporary skill owners to their lifecycle. Reconciliation repairs only durable version files. Local desktop may read unexpired text from a review after a fresh hash check.                                                                                         | L12 §5.7, L14 §5.1                               |
 | R305 | Temporary artifact downloads     | Pin a checked current file without creating a version copy. Authorize only the requesting principal, for ten minutes and no longer than the life of the current Core. Recheck visibility and content identity for each read.                                              | L14 §3.1, L02 §2.2                               |
+| R313 | Skill checkout fixture           | Run the real Git index check as an isolated repository fixture. A tool startup probe can terminate a valid Git process and flatten its signal into a generic exit status. Keep that diagnostic policy out of checkout verification.                                       | L12 §5.6                                         |
 
 ## How to apply
 

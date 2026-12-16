@@ -339,7 +339,9 @@ output folder), so materialisations belong to the root, not to a session (work#1
 - The `koda-` prefix avoids clobbering the user's own skills; a folder that exists without a
   `skill_materializations` row is never touched.
 - In a git worktree, `.claude/skills/koda-*` and `.agents/skills/koda-*` are appended to
-  `.git/info/exclude` (never to `.gitignore`), so nothing is committed.
+  `.git/info/exclude` (never to `.gitignore`), so nothing is committed. Exercise this with real Git in a temporary
+  repository with isolated configuration. Repository initialization and status are fixture operations
+  supervised by the test runner, outside the sandbox availability probe (R313).
 - `SKILL.md` is written with `name: koda-<name>` so it matches its folder; other files are copied
   from blobs only when the skill is trusted (§4.2); an untrusted skill gets `SKILL.md` alone.
 - Writes are atomic (temp dir + rename) and serialised per (`root`, `skill_id`) by an in-process
