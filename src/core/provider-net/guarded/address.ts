@@ -1,6 +1,6 @@
 import { KodaError } from '../../kernel';
 import type { HostResolver } from '../egress';
-import { METADATA_HOSTNAMES, bareHost, classifyAddress } from '../ip';
+import { METADATA_HOSTNAMES, bareHost, classifyAddress } from '@koda/contracts/security/ip';
 import type { ConsumerPolicy, GuardedConsumer } from './consumers';
 
 /**

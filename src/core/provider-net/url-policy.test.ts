@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { KodaError } from '../kernel';
-import { classifyAddress, embeddedIPv4, parseIPv6 } from './ip';
+import { classifyAddress, embeddedIPv4, parseIPv6 } from '@koda/contracts/security/ip';
 import { addressAllowed, checkBaseUrl, cleartextKeyAllowed } from './url-policy';
 
 function codeOf(fn: () => unknown): string | undefined {

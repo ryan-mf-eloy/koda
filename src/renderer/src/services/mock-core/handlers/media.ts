@@ -1,3 +1,4 @@
+import { bareHost, classifyAddress, METADATA_HOSTNAMES } from '@koda/contracts/security/ip';
 import { normaliseHost } from '@koda/contracts/security/media-host';
 import { fail, optionalKey, result, str } from '../kernel';
 import type { MockHandlers } from './types';
@@ -8,7 +9,10 @@ import type { MockHandlers } from './types';
  */
 let issued = 0;
 
-function remote(raw: string): URL {
+function remote(
+  raw: string,
+  credentialsError: 'net.blocked_scheme' | 'net.ssrf_blocked' = 'net.blocked_scheme',
+): URL {
   let url: URL;
   try {
     url = new URL(raw);
@@ -16,7 +20,7 @@ function remote(raw: string): URL {
     fail('net.blocked_scheme', 'unparsable url');
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') fail('net.blocked_scheme');
-  if (url.username !== '' || url.password !== '') fail('net.blocked_scheme');
+  if (url.username !== '' || url.password !== '') fail(credentialsError);
   return url;
 }
 
@@ -25,6 +29,24 @@ function host(raw: string): string {
 }
 
 export const mediaHandlers: MockHandlers = {
+  'links.preview': (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), 'links.preview', () => {
+      const raw = str(input, 'url');
+      const url = remote(raw, 'net.ssrf_blocked');
+      const name = bareHost(url.hostname).replace(/\.$/, '');
+      const kind = classifyAddress(name);
+      if (
+        (kind && kind !== 'global') ||
+        METADATA_HOSTNAMES.has(name) ||
+        name === 'localhost' ||
+        (url.port && url.port !== '80' && url.port !== '443')
+      )
+        fail('net.ssrf_blocked');
+      return result(
+        { url: raw, site: url.hostname.slice(0, 200), title: raw.slice(0, 500) },
+        ctx.kernel.head,
+      );
+    }),
   'media.allowOnce': (input, ctx) => {
     remote(str(input, 'url'));
     issued += 1;

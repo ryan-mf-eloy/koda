@@ -16,6 +16,7 @@ import {
   webFetchTool,
   webSearchTool,
   type AnyToolSpec,
+  type LinkPreviews,
   type NativeToolSpec,
   type SessionEventSink,
   type ToolScope,
@@ -57,6 +58,7 @@ export function webTools(
 ): {
   guarded: GuardedFetch & { close(): void };
   sessionPorts: SessionPorts;
+  previews: LinkPreviews;
   specs(adapt: <I, O>(spec: NativeToolSpec<I, O>) => AnyToolSpec): AnyToolSpec[];
 } {
   const jobPids = k.db.conn
@@ -115,6 +117,7 @@ export function webTools(
     clock: k.clock,
     proxy: network.proxy,
     resolver: network.resolver,
+    testCa: network.testPreviewCa,
     sessionPorts,
     kodaPorts,
     mediaAllowlist: allowlist,
@@ -133,6 +136,7 @@ export function webTools(
   return {
     guarded,
     sessionPorts,
+    previews,
     specs: (adapt) => [
       adapt(webFetchTool({ guarded, clock: k.clock })),
       adapt(webSearchTool()),

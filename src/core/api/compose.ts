@@ -430,6 +430,12 @@ function compose(
       recovery: f?.recovery ?? recovery.facade,
       // R125: the host's fake model, else the Core's own scripted player (test builds only).
       fakeModel: f?.fakeModel ?? (fakeHost ? fakeModelFacade(k.feed, fakeHost) : undefined),
+      links: f?.links ?? {
+        async preview(input, signal) {
+          const page = await runner.previews.requested(input, signal);
+          return { value: redactor.redactValue(page), changeSeq: k.feed.head() };
+        },
+      },
       media: f?.media ?? mediaFacade(k, runner.media, redactor),
     },
     activity: runActivity,

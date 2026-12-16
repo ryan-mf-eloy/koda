@@ -112,6 +112,8 @@ export interface CoreNetwork {
    * at this loopback fake server. Honoured only when `__KODA_TEST_HOOKS__` is true.
    */
   testProviderBase?: string;
+  /** Certificate of the local preview fixture, accepted only by test builds. */
+  testPreviewCa?: string;
   /** Test builds only: the `fake` brand's model (`FakeLanguageModel`, L28 §5.2). */
   testModels?: TestModelFactory;
 }

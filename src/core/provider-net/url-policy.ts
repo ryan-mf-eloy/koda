@@ -6,7 +6,7 @@ import {
   bareHost,
   classifyAddress,
   type AddressClass,
-} from './ip';
+} from '@koda/contracts/security/ip';
 
 /**
  * The base-URL policy for user-configured endpoints (custom and LAN `local` connections; L04 §7,

@@ -9,6 +9,7 @@ import {
   type SandboxFacade,
 } from './routes/guardrails';
 import type { SafetyFacade } from './routes/approvals';
+import { linksRoutes, type LinksFacade } from './routes/links';
 import { mediaRoutes, type MediaFacade } from './routes/media';
 import { liveRoutes, needsYouRoutes, type LiveFacade, type NeedsYouFacade } from './routes/live';
 import { modelPolicyRoutes, type ModelPolicyFacade } from './routes/model-policy';
@@ -60,6 +61,7 @@ export interface ModuleFacades {
   /** M3 (V): `system.v1.listRuns` / `stopRuns`, and `test.crash` in test builds. */
   recovery?: RecoveryFacade | undefined;
   /** M3 closing (L03 §3): `media.*`. */
+  links?: LinksFacade | undefined;
   media?: MediaFacade | undefined;
 }
 
@@ -117,6 +119,7 @@ export function createRouter(deps: RouterDeps) {
     usage: live.usage,
     status: live.status,
     needsYou: needsYouRoutes(os, deps.needsYou),
+    ...linksRoutes(os, deps.links),
     ...mediaRoutes(os, deps.media),
     test: recovery.test,
   });

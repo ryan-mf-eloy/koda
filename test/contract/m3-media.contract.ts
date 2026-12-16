@@ -34,6 +34,23 @@ for (const leg of LEGS) {
       backend = undefined;
     });
 
+    it('L03 AC 16: links.preview rejects unsupported schemes and non-public addresses', async () => {
+      const preview = (url: string) => codeOf(client().links.preview({ url }));
+      expect(await preview('file:///tmp/page')).toBe('net.blocked_scheme');
+      for (const host of [
+        '127.0.0.1',
+        '169.254.169.254',
+        '[::1]',
+        '[64:ff9b::a00:5]',
+        '[2002:a00:5::]',
+        '192.0.0.8',
+        '198.18.0.1',
+        '240.0.0.1',
+      ]) {
+        expect(await preview('http://' + host + '/'), host).toBe('net.ssrf_blocked');
+      }
+    });
+
     it('media.allowOnce gives a token for an http(s) URL and refuses other schemes', async () => {
       const result = await client().media.allowOnce({ url: 'https://img.example/cat.png' });
       // A command result like every command's (renderer fixer's request).

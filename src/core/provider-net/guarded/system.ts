@@ -11,10 +11,14 @@ export function createSystemGuardedFetch(
   deps: Omit<GuardedFetchDeps, 'transport' | 'resolver'> & {
     proxy?: ProxyConfig | undefined;
     resolver?: HostResolver | undefined;
+    testCa?: string | undefined;
   },
 ): GuardedFetch & { close(): void } {
   // `http:` hops are tunnelled through a configured proxy as well (adv-m3 tools #20).
-  const transport = createTransport(deps.proxy ?? {}, { tunnelHttp: true });
+  const transport = createTransport(deps.proxy ?? {}, {
+    tunnelHttp: true,
+    ca: __KODA_TEST_HOOKS__ ? deps.testCa : undefined,
+  });
   const guarded = createGuardedFetch({
     ...deps,
     transport,

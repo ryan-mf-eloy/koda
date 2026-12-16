@@ -20,7 +20,7 @@ import { effortMapperOf } from './provider-net';
 import { assemblerPortsOf } from './runner-context';
 import { titlesOf } from './runner-title';
 import { createMedia, type Media } from '../../media';
-import type { ToolScope } from '../../tools';
+import type { LinkPreviews, ToolScope } from '../../tools';
 import { argsSealerOf, cryptoRandom, registerUiTools, toolScopesOf } from './runner-tools';
 import { shellLineClasses } from './runner-classes';
 import { egressCollector } from './runner-egress';
@@ -45,6 +45,7 @@ import { coreFaults } from './recovery';
 export interface RunnerArea {
   /** L03 §3: click-to-load remote images (`media.*`, `koda-img`). */
   media: Media;
+  previews: LinkPreviews;
   runtimes: RuntimeRegistry;
   driver: ReturnType<typeof createRunDriver>;
   /** T's pipeline as built here, and the approval wait it uses (boot recovery, package V). */
@@ -445,6 +446,7 @@ export function buildRunner(
   });
   return {
     media,
+    previews: web.previews,
     runtimes: createRuntimeRegistry(runtime),
     driver,
     pipeline,

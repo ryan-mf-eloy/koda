@@ -4,7 +4,7 @@ import type { Socket } from 'node:net';
 import tls from 'node:tls';
 import { KodaError } from '../kernel';
 import type { PinnedTarget } from './egress';
-import { isIpLiteral } from './ip';
+import { isIpLiteral } from '@koda/contracts/security/ip';
 
 /**
  * One HTTP exchange on a socket opened to the **checked address literal** (DNS pinning, L03 §5.11).

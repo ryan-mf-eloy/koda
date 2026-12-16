@@ -1070,7 +1070,10 @@ Rules for remote resources (link previews, `og:image`, images, favicons), aligne
   rendered from `koda-blob://`.
 - Otherwise the Core stores the URL only, and the renderer shows L03's placeholder ("Load image from
   `<host>`", "Show preview"); no Core request is made until the person clicks.
-- The renderer never loads a remote URL (L03).
+- The renderer never loads a remote URL (L03). A requested page uses `links.preview`, separate
+  from automatic `block-resolve` requests. Both resolve image and icon references against the
+  final document URL. A refused Open Graph image retains a `remoteImage` placeholder. An icon
+  is optional and is never fetched outside image policy.
 
 Local sources (adv-m3 tools #19): a block that names a local path (an image, a card image, a file)
 gets class `read`, so the decision applies the path rules and the sensitive-name check as for
