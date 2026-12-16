@@ -299,8 +299,12 @@ bridge request and Core behavior, leaving the actual OS trash to the platform ch
   order, the entity's fields that the owning document says change, the follow-up query results,
   the feed topics) on both backends. Values that are data (names, timestamps, IDs) may differ;
   states, transitions and counts may not.
-  M4 covers memory creation and edits, confirmed clearing, skill export, repository
-  validation and opening an existing direct conversation in this list. Creating the same note twice must leave one note and no second change (R447). Native dialogs are
+  The M4 list includes memory edits, confirmed clearing, skill export, repository
+  validation, opening an existing direct conversation and upload cancellation (R516).
+  After a partial append, cancelling twice must succeed without a feed entry. The next
+  append must fail with `upload.not_found`. Keep the memory creation case as a separate
+  regression when it leaves the list. Creating the same note twice must leave one note
+  and no second change (R447). Native dialogs are
   tested per host. The headless transport must report its missing host, while the simulator
   uses its isolated filesystem. Neither may change the source record or settings (R425).
 - **Cloud usage** (L21 §5.3, §5.8). Start each leg with an empty workspace and submit synthetic

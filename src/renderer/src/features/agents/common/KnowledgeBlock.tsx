@@ -3,9 +3,9 @@ import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { KnowledgeItem } from '@/domain';
 import { runCommand, pickGrants, useDataLayer } from '@/services';
-import { useIndexing } from './use-indexing';
+import { KnowledgeFiles } from './KnowledgeFiles';
 import { KnowledgeDetails } from './KnowledgeDetails';
-import { Button, FileDrop, Input, toast } from '@/design-system/primitives';
+import { Button, Input, toast } from '@/design-system/primitives';
 import {
   connectedSources,
   linkItem,
@@ -20,6 +20,7 @@ import { SourceTiles } from './SourceTiles';
 export interface KnowledgeBlockProps {
   items: KnowledgeItem[];
   agentId?: string;
+  wizardModelId?: string;
   onChange?: (items: KnowledgeItem[]) => void;
   /** Shown instead of the list when there is nothing yet. */
   empty?: ReactNode;
@@ -36,6 +37,7 @@ export interface KnowledgeBlockProps {
 export function KnowledgeBlock({
   items,
   agentId,
+  wizardModelId,
   onChange,
   empty,
   size = 'md',
@@ -50,7 +52,6 @@ export function KnowledgeBlock({
   const [change, setChange] = useState<string>();
   const now = () => new Date().toISOString();
   const add = (next: KnowledgeItem[]) => onChange?.([...next, ...items]);
-  const upload = useIndexing(agentId, add);
   async function pick(repo: boolean) {
     if (!agentId) return;
     try {
@@ -84,22 +85,13 @@ export function KnowledgeBlock({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2">
-        <FileDrop
+        <KnowledgeFiles
+          key={agentId}
+          agentId={agentId}
+          wizardModelId={wizardModelId}
           size={size}
-          multiple
-          title={t('knowledge.dropTitle')}
-          hint={t('knowledge.dropHint')}
-          disabled={upload.progress !== undefined}
-          onFiles={upload.stage}
+          add={add}
         />
-        {upload.progress !== undefined && (
-          <div role="status">
-            {t('indexing.upload', { percent: upload.progress })}
-            <Button size="sm" onClick={upload.cancel}>
-              {t('indexing.cancel')}
-            </Button>
-          </div>
-        )}
         {!agentId && <p className="text-xs text-fg-muted">{t('indexing.stagedHint')}</p>}
         <div className="flex gap-2">
           <Input

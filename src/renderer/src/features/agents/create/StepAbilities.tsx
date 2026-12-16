@@ -98,6 +98,7 @@ export function StepAbilities({ form, onChange }: StepAbilitiesProps) {
           <KnowledgeBlock
             size="sm"
             items={form.knowledge}
+            wizardModelId={form.modelId}
             onChange={(knowledge) => onChange({ knowledge })}
           />
         </Group>

@@ -69,6 +69,7 @@
     "progress": "Downloading {{received}} of {{total}}",
     "integrity": "Integrity check failed. The file was rejected.",
     "failed": "Download failed. Check your connection and try again.",
+    "exactSize": "{{size}} ({{bytes}} bytes)",
     "disclosure": "Download {{size}} from {{host}} to this computer? Koda verifies the files before using them offline.",
     "download": "Download",
     "cancel": "Cancel",

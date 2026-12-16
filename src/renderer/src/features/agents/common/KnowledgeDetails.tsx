@@ -1,18 +1,12 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { KnowledgeItem, KnowledgeSourceBrand } from '@/domain';
-import { useQuery, useCommand, runCommand, type OutputOf } from '@/services';
-import {
-  Button,
-  Checkbox,
-  Dialog,
-  Field,
-  Input,
-  Skeleton,
-  Select,
-} from '@/design-system/primitives';
+import { useCommand, useQuery, runCommand, type OutputOf } from '@/services';
+import { Button, Checkbox, Dialog, Skeleton } from '@/design-system/primitives';
+import { KnowledgeReading } from './KnowledgeReading';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { usePage } from './use-page';
+import { KnowledgeResume } from './KnowledgeResume';
 import { Retry } from './Retry';
 type Item = OutputOf<'knowledge.get'>;
 type Change = (brand: KnowledgeSourceBrand) => void;
@@ -34,6 +28,7 @@ export function KnowledgeDetails({ item, change }: { item: KnowledgeItem; change
         {data ? (
           <Details
             item={data}
+            refresh={refetch}
             change={(brand) => {
               set(false);
               change(brand);
@@ -48,8 +43,20 @@ export function KnowledgeDetails({ item, change }: { item: KnowledgeItem; change
     </>
   );
 }
-function Details({ item, change }: { item: Item; change: Change }) {
-  const { t } = useTranslation('agents');
+function Details({
+  item,
+  change,
+  refresh,
+}: {
+  item: Item;
+  change: Change;
+  refresh: () => Promise<void>;
+}) {
+  const { t, i18n } = useTranslation('agents');
+  const reason = (key: string) =>
+    /^(?:knowledge|upload)\.[a-z_]+$/.test(key) && i18n.exists(key, { ns: 'errors' })
+      ? translateMessage({ key })
+      : t('indexing.reasonUnavailable');
   const { id, paused, source } = item;
   const docs = usePage('knowledge.docs', { id, limit: 100 });
   return (
@@ -89,8 +96,18 @@ function Details({ item, change }: { item: Item; change: Change }) {
           )
         }
       />
-      {paused && <Resume item={item} estimate={paused} />}
-      <Media item={item} />
+      {paused && (
+        <KnowledgeResume
+          key={JSON.stringify(paused)}
+          item={item}
+          estimate={paused}
+          refresh={refresh}
+        />
+      )}
+      <Media
+        key={JSON.stringify([id, item.readImages, item.ocrModelId, item.transcribeMedia])}
+        item={item}
+      />
       {docs.failed ? (
         <Retry retry={docs.refetch} />
       ) : docs.status === 'loading' ? (
@@ -99,7 +116,8 @@ function Details({ item, change }: { item: Item; change: Change }) {
         <ul>
           {docs.items.map((row) => (
             <li key={row.externalId} className="break-words">
-              {row.title} · {row.status} {row.skipReason}
+              {row.title} · {t(`knowledge.status.${row.status}`)}{' '}
+              {row.skipReason && reason(row.skipReason)}
             </li>
           ))}
         </ul>
@@ -108,74 +126,17 @@ function Details({ item, change }: { item: Item; change: Change }) {
     </div>
   );
 }
-function Resume({ item, estimate }: { item: Item; estimate: NonNullable<Item['paused']> }) {
-  const { t } = useTranslation('agents');
-  const resume = useCommand('knowledge.resume');
-  const interrupted = item.warnings.some((w) => w.key === 'agents.indexing.mediaInterrupted');
-  return (
-    <Button
-      disabled={resume.state === 'pending' || resume.state === 'saved'}
-      onClick={() => void resume.run({ id: item.id, confirmEstimate: true })}
-    >
-      {interrupted
-        ? t('indexing.retryMedia')
-        : t('indexing.estimate', {
-            tokens: estimate.tokens,
-            cost: estimate.costMicro === null ? '—' : '$' + estimate.costMicro / 1000000,
-          })}
-    </Button>
-  );
-}
 function Media({ item }: { item: Item }) {
-  const { t } = useTranslation('agents');
-  const [readImages, setImages] = useState(item.readImages);
-  const [model, setModel] = useState(item.ocrModelId ?? '');
-  const [transcribeMedia, transcribe] = useState(item.transcribeMedia);
+  const save = useCommand('knowledge.setMediaReading');
   return (
     <>
-      <Field label={t('indexing.images')}>
-        <Select
-          value={readImages}
-          onValueChange={setImages}
-          options={[
-            { value: 'off', label: t('indexing.off') },
-            { value: 'local', label: t('indexing.device') },
-            { value: 'model', label: t('indexing.remote') },
-          ]}
-        />
-      </Field>
-      {readImages === 'local' && (
-        <Button
-          size="sm"
-          onClick={() => void runCommand('knowledge.acceptOcrDownload', {}).catch(() => undefined)}
-        >
-          {t('indexing.consent')}
-        </Button>
-      )}
-      {readImages === 'model' && (
-        <Field label={t('indexing.model')}>
-          <Input value={model} onChange={(e) => setModel(e.target.value)} />
-        </Field>
-      )}
-      <Checkbox
-        label={t('indexing.transcribe')}
-        checked={transcribeMedia}
-        onCheckedChange={(v) => transcribe(v === true)}
+      <KnowledgeReading
+        item={item}
+        agentId={item.agentId}
+        busy={save.state === 'pending'}
+        submit={(options) => void save.run({ id: item.id, ...options })}
       />
-      {(transcribeMedia || readImages === 'model') && <p>{t('indexing.charge')}</p>}
-      <Button
-        disabled={readImages === 'model' && !model.trim()}
-        onClick={() =>
-          void runCommand('knowledge.setMediaReading', {
-            id: item.id,
-            readImages,
-            transcribeMedia,
-            ...(readImages === 'model' ? { ocrModelId: model.trim() } : {}),
-          }).catch(() => undefined)
-        }
-      >
-        {t('common:actions.save')}
-      </Button>
+      {save.error && <p role="alert">{translateMessage(save.error.messageRef)}</p>}
     </>
   );
 }

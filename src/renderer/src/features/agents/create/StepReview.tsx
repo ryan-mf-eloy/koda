@@ -11,6 +11,7 @@ import { estimateTokens } from '../lib/tokens';
 import { AgentEffortPill } from '../common/AgentEffortPill';
 import { AgentModelIcon } from '../common/AgentModelIcon';
 import { useSkillLibrary } from '../skills/use-skill-library';
+import { ReadingSummary } from '../common/ReadingSummary';
 import { StepHeading } from './StepHeading';
 
 export interface StepReviewProps {
@@ -140,6 +141,12 @@ export function StepReview({
             <span className="text-xs text-fg-muted">
               {t('create.review.knowledge', { count: form.knowledge.length })}
             </span>
+            {form.knowledge.map((item) => (
+              <ReadingSummary key={item.id} item={item} name />
+            ))}
+            {form.knowledge.some((item) => item.readImages === 'model' || item.transcribeMedia) && (
+              <p className="text-xs text-fg-secondary">{t('indexing.charge')}</p>
+            )}
           </div>
         </Block>
       </div>

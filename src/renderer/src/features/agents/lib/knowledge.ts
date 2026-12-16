@@ -16,6 +16,17 @@ export const knowledgeSources = [
   'bitbucket',
 ] as const satisfies readonly (KnowledgeSourceBrand & IntegrationBrand)[];
 
+export function missingReading(
+  types: string[],
+  options: Pick<KnowledgeItem, 'readImages' | 'transcribeMedia'>,
+) {
+  if (options.readImages === 'off' && types.some((type) => type.startsWith('image/')))
+    return 'indexing.chooseImages';
+  if (!options.transcribeMedia && types.some((type) => /^(audio|video)\//.test(type)))
+    return 'indexing.chooseAudio';
+  return null;
+}
+
 export function normalizeUrl(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;

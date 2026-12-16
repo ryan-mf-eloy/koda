@@ -191,7 +191,16 @@ export function toCoreForm(form: FormLike): CoreForm {
       kind: item.kind,
       name: item.name,
       location: item.location,
-      ...(item.uploadId ? { uploadId: item.uploadId as `upl_${string}` } : {}),
+      ...(item.uploadId
+        ? {
+            uploadId: item.uploadId as `upl_${string}`,
+            readImages: item.readImages,
+            ...(item.readImages === 'model' && item.ocrModelId
+              ? { ocrModelId: item.ocrModelId }
+              : {}),
+            transcribeMedia: item.transcribeMedia,
+          }
+        : {}),
       ...(item.grant ? { grant: item.grant } : {}),
       ...(item.sizeBytes === undefined ? {} : { sizeBytes: item.sizeBytes }),
       ...(item.source ? { source: { ...item.source } } : {}),

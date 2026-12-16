@@ -51,9 +51,17 @@ describe('agents contract metadata (L01 §3.2, L10 §3)', () => {
     expect(agentsMeta['agents.update'].access).toBe('remote-allowed');
     expect(agentsMeta['agents.update'].accessFor).toBeTypeOf('function');
     const withAccessFor = Object.entries(allMeta).filter(([, m]) => m.accessFor);
-    expect(withAccessFor.map(([p]) => p)).toEqual(['agents.update']);
+    expect(withAccessFor.map(([p]) => p)).toEqual(['agents.create', 'agents.update']);
   });
 
+  it('L13 §5.4: wizard media consent cannot be delegated to a device', () => {
+    const access = resolveMeta(agentsMeta['agents.create']).accessFor;
+    const tag = (item: object) =>
+      access?.({ form: { knowledge: [item] } }, undefined, 'device:dev_1');
+    expect(tag({ readImages: 'local' })).toBe('remote-with-approval');
+    for (const item of [{ readImages: 'model' }, { ocrModelId: 'o' }, { transcribeMedia: true }])
+      expect(tag(item)).toBe('local-only');
+  });
   it('marks no agents procedure sensitive (no secret travels through them)', () => {
     for (const m of Object.values(allMeta)) expect(resolveMeta(m).sensitive).toBe(false);
   });

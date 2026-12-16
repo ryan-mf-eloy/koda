@@ -19,6 +19,22 @@ async function withNote(client: KodaClient) {
 
 type Case = (client: KodaClient, model: ContractModel, leg: 'mock' | 'real') => Promise<void>;
 export const contextScenarios = {
+  'uploads.cancel': async (client) => {
+    const before = await head(client);
+    const { uploads } = client;
+    const {
+      value: { uploadId },
+    } = await uploads.begin({ name: 'draft.txt', size: 2 });
+    const part = { uploadId, offset: 0, bytes: 'YQ==' };
+    expect((await uploads.append(part)).value.received).toBe(1);
+    for (let i = 0; i < 2; i++) {
+      expect((await uploads.cancel({ uploadId })).value).toEqual({ ok: true });
+    }
+    await expect(uploads.append({ ...part, offset: 1 })).rejects.toMatchObject({
+      code: 'upload.not_found',
+    });
+    expect(await feedSince(client, before)).toEqual([]);
+  },
   'memory.create': async (client) => {
     const { agent, note, form, before } = await withNote(client);
     expect(await client.memory.get({ id: note.id })).toMatchObject(form);

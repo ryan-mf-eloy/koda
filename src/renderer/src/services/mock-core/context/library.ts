@@ -7,6 +7,7 @@ import type {
 import { KodaError } from '@koda/contracts/errors';
 import type { InputOf, OutputOf } from '../../procedures';
 import type { MockFile } from './files';
+import { transcriptionRoute } from './voice';
 import type { MockState } from '../state';
 import { fail, result } from '../kernel';
 type Chunk = OutputOf<'knowledge.chunk'>;
@@ -81,14 +82,23 @@ export class MockKnowledge {
   }
 }
 
-export function mediaReading(state: MockState, input: Partial<Reading>, prior?: Reading): Reading {
+export function mediaReading(
+  state: MockState,
+  agentId: string,
+  input: Partial<Reading>,
+  prior?: Reading,
+): Reading {
   const readImages = input.readImages ?? prior?.readImages ?? 'off';
   const ocrModelId = readImages === 'model' ? (input.ocrModelId ?? prior?.ocrModelId) : undefined;
   const transcribeMedia = input.transcribeMedia ?? prior?.transcribeMedia ?? false;
-  verifyReading(state, { readImages, transcribeMedia, ocrModelId });
+  verifyReading(state, agentId, { readImages, transcribeMedia, ocrModelId });
   return { readImages, transcribeMedia, ocrModelId };
 }
-function verifyReading(state: MockState, { readImages, ocrModelId, transcribeMedia }: Reading) {
+function verifyReading(
+  state: MockState,
+  agentId: string,
+  { readImages, ocrModelId, transcribeMedia }: Reading,
+) {
   if (
     readImages === 'model' &&
     !state.providers.models.some(
@@ -96,13 +106,7 @@ function verifyReading(state: MockState, { readImages, ocrModelId, transcribeMed
     )
   )
     fail('knowledge.ocr_model_invalid');
-  if (
-    transcribeMedia &&
-    !state.providers.models.some(
-      (m) => m.profile.kind === 'transcription' && m.enabled && m.available,
-    )
-  )
-    fail('voice.unavailable');
+  if (transcribeMedia && !transcriptionRoute(state, agentId)) fail('voice.unavailable');
 }
 
 export function makeItem(
@@ -110,7 +114,7 @@ export function makeItem(
   agentId: string,
   source: Origin,
   files: MockFile[],
-  media: Reading = mediaReading(state, {}),
+  media: Reading = mediaReading(state, agentId, {}),
 ): KnowledgeRow {
   const agent = state.agent(agentId);
   const external = ['url', 'git', 'connector'].includes(source.origin);

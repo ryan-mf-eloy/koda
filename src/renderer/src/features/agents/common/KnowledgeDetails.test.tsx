@@ -36,9 +36,7 @@ it.each([
     render(<KnowledgeDetails item={item} change={vi.fn()} />);
     const { indexing } = locale === 'en' ? en : ptBR;
     fireEvent.click(screen.getByRole('button', { name: indexing.docs }));
-    const label = interrupted
-      ? indexing.retryMedia
-      : indexing.estimate.replace('{{tokens}}', '0').replace('{{cost}}', '—');
+    const label = interrupted ? indexing.retryMedia : indexing.confirmEstimate;
     const action = await screen.findByRole('button', { name: label });
     if (interrupted) expect(screen.getByText(indexing.mediaInterrupted)).toBeVisible();
     else expect(screen.queryByText(indexing.mediaInterrupted)).toBeNull();
@@ -50,5 +48,67 @@ it.each([
       id: item.id,
       confirmEstimate: true,
     });
+  },
+);
+
+it.each(['en', 'pt-BR'] as const)(
+  'shows localized document outcomes and a safe reason for unknown codes in %s',
+  async (locale) => {
+    initI18n({ agents: { en, 'pt-BR': ptBR } }, locale);
+    const h = createHarness({ target: 'desktop' });
+    setDataLayerForTests(h.layer);
+    const agent = await loadAgentView('nova');
+    if (!agent) throw new Error('Missing fixture');
+    const source = await runCommand('knowledge.addLink', {
+      agentId: agent.coreId,
+      url: 'https://example.test/folder',
+    });
+    const row = h.core.state.knowledge.get(source.id);
+    row.item.status = 'indexed';
+    delete row.item.error;
+    const base = { sizeBytes: 5, tainted: true };
+    row.docs = [
+      { ...base, title: 'Chapter 1', externalId: 'a', status: 'indexed', skipReason: null },
+      {
+        ...base,
+        title: 'Chapter 2',
+        externalId: 'b',
+        status: 'skipped',
+        skipReason: 'knowledge.unsupported_type',
+      },
+      {
+        ...base,
+        title: 'Chapter 3',
+        externalId: 'c',
+        status: 'failed',
+        skipReason: 'knowledge.empty',
+      },
+      {
+        ...base,
+        title: 'Chapter 4',
+        externalId: 'd',
+        status: 'failed',
+        skipReason: 'unexpected.reason',
+      },
+    ];
+    render(<KnowledgeDetails item={row.item} change={vi.fn()} />);
+    const labels = locale === 'en' ? en : ptBR;
+    fireEvent.click(screen.getByRole('button', { name: labels.indexing.docs }));
+    const docs = await screen.findAllByRole('listitem');
+    expect(docs[0]).toHaveTextContent(labels.knowledge.status.indexed);
+    expect(docs[1]).toHaveTextContent(locale === 'en' ? 'Skipped' : 'Ignorado');
+    expect(docs[1]).toHaveTextContent(
+      locale === 'en'
+        ? 'This file type cannot be indexed.'
+        : 'Não é possível indexar este tipo de arquivo.',
+    );
+    expect(docs[2]).toHaveTextContent(labels.knowledge.status.failed);
+    expect(docs[2]).toHaveTextContent(locale === 'en' ? 'No readable text' : 'texto legível');
+    expect(docs[3]).toHaveTextContent(
+      locale === 'en' ? 'Reason unavailable' : 'Motivo indisponível',
+    );
+    expect(screen.getByRole('dialog')).not.toHaveTextContent(
+      /unexpected\.reason|knowledge\.(empty|unsupported_type)/,
+    );
   },
 );

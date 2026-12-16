@@ -1,3 +1,5 @@
+import { tableForm } from '../../../../test/fixtures/agent-validation-table';
+import { pdf } from '../../../../test/fixtures/scanned-pdf';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { desktopFixture, POLL, turn, upload, type Desktop } from './m4-fixture';
@@ -7,6 +9,33 @@ import { startVisionProvider } from '../../../../test/fixtures/knowledge-provide
 const desktop = desktopFixture(startVisionProvider);
 
 describe('L13 §5.4 real upload, PDF worker, admission and usage', { timeout: 60_000 }, () => {
+  it('L13 §5.4: the wizard claims a scan with its selected reader in the agent transaction', async () => {
+    const t = await desktop();
+    const { uploadId } = await upload(t.client, 'scan.pdf', pdf(1, 1));
+    const create = (ocrModelId: string) =>
+      t.client.agents.create({
+        form: tableForm(t.model.providerId, {
+          modelId: t.model.modelId,
+          knowledge: [
+            {
+              kind: 'file',
+              name: 'scan.pdf',
+              location: 'scan.pdf',
+              uploadId,
+              readImages: 'model',
+              ocrModelId,
+            },
+          ],
+        }),
+      });
+    await expect(create('missing-vision-model')).rejects.toMatchObject({
+      code: 'knowledge.ocr_model_invalid',
+    });
+    const { value: agent } = await create(t.model.modelId);
+    expect(await t.client.knowledge.list({ agentId: agent.id })).toMatchObject([
+      { readImages: 'model', ocrModelId: t.model.modelId, transcribeMedia: false },
+    ]);
+  });
   it('keeps a 201-page scan paused across reboot without invoking the model or charging a page', async () => {
     const t = await desktop();
     const { agent } = await t.chat();

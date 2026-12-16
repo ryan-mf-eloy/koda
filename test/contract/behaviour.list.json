@@ -6,10 +6,10 @@
     "approvals.answer",
     "memory.update",
     "skills.export",
+    "uploads.cancel",
     "app.chooseFolder",
     "conversations.create",
     "knowledge.addRepo",
-    "memory.clear",
-    "memory.create"
+    "memory.clear"
   ]
 }

@@ -78,3 +78,27 @@ it('L13 AC 16: shows disconnected sources and refuses invalid addresses without 
   ).rejects.toMatchObject({ code: 'integrations.not_connected' });
   core.dispose();
 });
+
+it('L13: rejects missing and superseded estimates and keeps the current request available', async () => {
+  const core = fixture(),
+    k = core.client.knowledge;
+  const {
+    value: { id },
+  } = await k.addLink({ agentId, url: 'https://example.test/scan.pdf' });
+  const item = core.state.knowledge.get(id).item;
+  item.status = 'indexing';
+  const estimateId = 'a'.repeat(64);
+  item.paused = { purpose: 'ocr', reason: 'confirm', tokens: 0, costMicro: 10000, estimateId };
+  await expect(k.resume({ id, confirmEstimate: true })).rejects.toMatchObject({
+    code: 'knowledge.not_paused',
+  });
+  await expect(
+    k.resume({ id, confirmEstimate: true, estimateId: 'b'.repeat(64) }),
+  ).rejects.toMatchObject({ code: 'knowledge.not_paused' });
+  expect((await k.get({ id })).paused?.estimateId).toBe(estimateId);
+  await k.resume({ id, confirmEstimate: true, estimateId });
+  expect((await k.get({ id })).paused).toBeUndefined();
+  await expect(k.resume({ id, confirmEstimate: true, estimateId })).rejects.toMatchObject({
+    code: 'knowledge.not_paused',
+  });
+});

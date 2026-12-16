@@ -51,16 +51,17 @@ const manage = {
   since: '0.5',
   sensitive: false,
 } as const;
+interface MediaReading {
+  readImages?: string | undefined;
+  ocrModelId?: string | undefined;
+  transcribeMedia?: boolean | undefined;
+}
+export const requiresLocalReading = (v: MediaReading) =>
+  v.readImages === 'model' || v.ocrModelId !== undefined || v.transcribeMedia === true;
 const mediaReading = {
   ...manage,
-  accessFor: defineAccessFor<{
-    readImages?: string;
-    ocrModelId?: string;
-    transcribeMedia?: boolean;
-  }>((v) =>
-    v.readImages === 'model' || v.ocrModelId !== undefined || v.transcribeMedia
-      ? 'local-only'
-      : 'remote-allowed',
+  accessFor: defineAccessFor<MediaReading>((v) =>
+    requiresLocalReading(v) ? 'local-only' : 'remote-allowed',
   ),
 } as const;
 const chat = { ...manage, scope: 'chat' } as const;

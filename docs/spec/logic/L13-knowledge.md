@@ -121,7 +121,7 @@ by grant remains local-only even for a device with management permission.
 | `knowledge.syncNow`           | `{ id }`                                                                                                                                                                                                                  | `KnowledgeItem`                                                          | remote-allowed                                                                                              | `knowledge.busy`                                                                                                                                                                                                        |
 | `knowledge.remove`            | `{ ids: ID[] }`                                                                                                                                                                                                           | ok                                                                       | remote-allowed                                                                                              | —                                                                                                                                                                                                                       |
 | `knowledge.setUntrusted`      | `{ id, untrusted: boolean }`                                                                                                                                                                                              | `KnowledgeItem`                                                          | `accessFor` (L01 §3.2): remote-allowed to turn on; local-only to turn off                                   | `knowledge.not_found`                                                                                                                                                                                                   |
-| `knowledge.resume`            | `{ id, confirmEstimate: true }`                                                                                                                                                                                           | `KnowledgeItem`                                                          | local-only                                                                                                  | `knowledge.not_paused`                                                                                                                                                                                                  |
+| `knowledge.resume`            | `{ id, confirmEstimate: true, estimateId? }`                                                                                                                                                                              | `KnowledgeItem`                                                          | local-only                                                                                                  | `knowledge.not_paused`                                                                                                                                                                                                  |
 | `knowledge.setMediaReading`   | `{ id, readImages?, ocrModelId?, transcribeMedia? }` (re-ingests the affected documents)                                                                                                                                  | `KnowledgeItem`                                                          | `accessFor`: local-only when it turns on `model` OCR or transcription (provider calls), else remote-allowed | `knowledge.ocr_model_invalid`, `voice.unavailable`                                                                                                                                                                      |
 | `knowledge.acceptOcrDownload` | `{}`: consent to download the local OCR language data (§5.2.1)                                                                                                                                                            | ok                                                                       | local-only                                                                                                  | —                                                                                                                                                                                                                       |
 | `knowledge.setHostCopy`       | `{ id, enabled }`                                                                                                                                                                                                         | `KnowledgeItem`                                                          | local-only                                                                                                  | —                                                                                                                                                                                                                       |
@@ -363,7 +363,11 @@ the other (R271).
     consent exactly like the embedding model (pinned host, revision and sha256 in the app's model
     manifest, checked before use; `knowledge.acceptOcrDownload`). Free, offline, 60 s per page
     timeout. Until consent the item shows "Download text recognition" with the download size read
-    from the manifest; size and speed budgets are measured at M4 (ADR 0005).
+    from the manifest. The shared Settings control shows the pinned host and exact manifest
+    byte count before confirmation. Cancelling the request starts no transfer. A changed size
+    or a failed integrity check requires fresh confirmation. Show byte progress and offline
+    readiness separately for OCR and local search (R486). Size and speed budgets are measured
+    at M4 (ADR 0005).
   - `model`: the page image (rendered at 150 dpi, EXIF stripped, L14 §7) is sent to
     `ocr_model_id`, a connected model that accepts image input, with the instruction "transcribe the
     text as Markdown". The §5.2 cost guard applies (estimate from the page count and L04's price,
@@ -385,7 +389,17 @@ the other (R271).
 before embedding an item the job estimates its embedding tokens from the chunk `tokens` it has
 produced (cache hits excluded) and the cost from L04's price rule. Above 1 000 000 tokens the item
 goes `paused` (reason `confirm`) and `knowledge.budget_paused` raises an inbox notice with the
-estimate; `knowledge.resume { confirmEstimate: true }` continues. Each embedding batch on a
+estimate. A quoted operation can also include `purpose` (OCR, transcription or embedding),
+`modelId` and `estimateId` (64 lowercase hexadecimal characters). When known, the quote
+reports `pages` for OCR (one page for a standalone image) or `durationMs` for transcription.
+These are optional nonnegative integers, independent of the embedding token count (R491).
+The client echoes the estimate identifier in `knowledge.resume` with `confirmEstimate: true` to approve the displayed work.
+A stale or omitted identifier for a bound estimate returns `knowledge.not_paused`.
+After refusal, refresh the request and wait for another decision. Show the operation and
+model with the applicable units (pages, seconds or tokens) when known. Mark unknown cost
+explicitly and never round a positive estimate to a free operation. Each estimate identifier
+starts a fresh confirmation, even when it arrives during acknowledgement of a prior stage.
+A budget retry or an interrupted-delivery decision grants no subsequent estimate (R488). Each embedding batch on a
 provider space first checks the workspace-month budget (L09 §5.13); a batch that would exceed it
 pauses the item with reason `budget`. Local spaces cost nothing and skip both checks. Embedding
 calls are recorded with `purpose = 'embedding'` (L21).
@@ -764,7 +778,23 @@ before assessing its memory allowance. See [sampling and input hashes](../../tes
 
 ## 9. UI mapping
 
-The wizard stages files and links. Connect a source after creating its agent, once the account is available. The editor shows real ingestion and skipped-file status, supports retry and resolves citations by item and chunk with explicit recovery for missing sources (R362).
+The wizard stages files and links. Each uploaded file may carry the same reading options as
+`knowledge.addFiles`. Omitted options keep reading off. The wizard validates the choices at
+creation and claims the upload in the same transaction (L10 §5.2, R490). Connect a source after creating its agent, once the account is available. The editor shows real ingestion and skipped-file status, supports retry and resolves citations by item and chunk with explicit recovery for missing sources (R362).
+
+The editor and the creation wizard start each selection with image reading and
+transcription off (R481). Show the files and sizes before submission. An image needs
+local OCR or a connected, enabled image model. An audio or video file needs a working
+transcription route. Show the predicted transcription destination only when available
+and explain that changes to the agent or provider may change it. Warn about provider
+processing and potential charges before adding the files and again at creation review.
+A local OCR selection waits for the verified files to be available offline. Cancelling
+the selection does not authorize a download, indexing or a later file selection.
+The Core verifies each upload and validates model access again on submission.
+
+In the documents dialog, display the translated state beside each title. Use the
+corresponding error translation for a known knowledge or upload reason and a neutral
+“Reason unavailable” for an unknown reason. Keep the document visible in either case (R487).
 
 The chat composer offers indexed items of its lead agent in the attachment menu. Selecting
 one inserts an editable `[<knowledge id>]` reference. It sends nothing on selection. The title
@@ -791,7 +821,7 @@ A missing, malformed or ambiguous chunk reference stays visible as an unavailabl
 Only HTTP(S) links without embedded credentials can leave the app from this list.
 
 `KnowledgeItem` gains `warnings?: MessageRef[]`, `skippedCount?`, `lastSyncedAt?`, `syncing?`,
-`untrusted: boolean`, `paused?: { reason, tokens, costMicro | null }`, `readImages`,
+`untrusted: boolean`, `paused?: { reason, tokens, costMicro | null, purpose?, modelId?, estimateId?, pages?, durationMs? }`, `readImages`,
 `transcribeMedia`, `hostCopy`, `taintedFiles: number` (documents with a `tainted_files` mark, §7),
 `needs?: 'connect'` (account removed, §6). `KnowledgeSourceBrand` gains `gitlab` and `bitbucket`.
 
@@ -840,7 +870,7 @@ unless tagged otherwise (core#42).
     `--upload-pack=x` returns `git.invalid_ref`; a local-path repo whose `.git/config` sets
     `core.fsmonitor` to a marker script is indexed without the marker running.
 20. With a fake provider space, adding a folder estimated at 1.2M embedding tokens pauses the item
-    with reason `confirm` and makes no embedding call; `resume { confirmEstimate: true }` embeds;
+    with reason `confirm` and makes no embedding call; `resume` with confirmation of the displayed estimate embeds;
     with the workspace-month budget nearly spent, the next batch pauses the item with reason
     `budget`.
 21. An ingest job registers `sync_jobs` row `knowledge:<itemId>` and moves it through running,
