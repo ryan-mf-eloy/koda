@@ -116,7 +116,7 @@ export function mirrors(deps: ArtifactDeps, db: Catalog) {
   async function fetch(row: Row, version: Version, check: () => void) {
     if (!row.host_id || version.blob_id) return version;
     const remote = version.remote_blob_id;
-    if (!remote || !row.mirror_session_id || !deps.hosts) throw new KodaError('core.no_host');
+    if (!remote || !row.mirror_session_id || !deps.hosts) throw new KodaError('host.offline');
     const lease = deps.accounting.reserveWorkspace(version.size_bytes, 'artifact');
     try {
       const stream = await deps.hosts.read(row.host_id, row.mirror_session_id, remote);

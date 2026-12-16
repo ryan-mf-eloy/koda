@@ -348,7 +348,7 @@ that still needs fetching.
 desktop from the mirrored session event that announces it (an `artifact` block), with origin the
 mirror session and `author = 'agent'`; its version blob is fetched lazily with `hostlink.blobs.read`
 the first time its content is read, and the row shows "on host" until then. While the host is
-offline the content query fails with `host.offline` (L24b). The artifact id in the event is accepted
+offline the content query fails with `host.offline` (L24b, reconnect before retrying, R302). The artifact id in the event is accepted
 only when it is new or already belongs to that mirror session (same `host_id`); a host that names a
 local artifact, or another host's, has the whole page rejected and the mirror detached by L24b
 §5.16's id rule (edge3#5), and no artifact row changes.

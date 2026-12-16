@@ -920,7 +920,12 @@ it('L14 AC 25: rejects an entire colliding mirror page, detaches it and lazily v
   t.artifacts.mirror(page);
   expect((await t.get(file.id)).onHost).toBe(true);
   expect(read).not.toHaveBeenCalled();
-  read.mockRejectedValueOnce(Object.assign(new Error(), { code: 'host.offline' }));
+  delete t.deps.hosts;
+  await expect(t.service.content({ id: file.id, purpose: 'viewer' }, local)).rejects.toMatchObject({
+    code: 'host.offline',
+  });
+  t.deps.hosts = { read, detach };
+  read.mockRejectedValueOnce(new KodaError('host.offline'));
   await expect(t.service.content({ id: file.id, purpose: 'viewer' }, local)).rejects.toMatchObject({
     code: 'host.offline',
   });
