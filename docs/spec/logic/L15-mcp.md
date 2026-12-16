@@ -556,6 +556,12 @@ Use the same absolute ten-minute deadline for discovery, user decisions and exch
   sense and is exempt like the server origin, for that server only. Never offered and never exempt:
   a non-`https` scheme, link-local addresses (`169.254.0.0/16`, `fe80::/10`) and the cloud-metadata
   addresses of L03 §5.11; they fail with `net.ssrf_blocked`. Catalogue integrations (L16) never take this path; their issuers are fixed.
+- Discovery and registration (R642) use a fresh guarded request for every physical hop.
+  Reject malformed endpoints before prompting or opening the browser. Match the resource
+  on a segment boundary, including any resource query. An explicit catalogue issuer is
+  authoritative. Never infer a pre-registered client from an arbitrary discovered issuer.
+  A catalogue row without an issuer may use DCR or BYO. Compare sites including private
+  suffixes. Ignore unknown metadata extensions and validate each consumed field.
 - OAuth discovery: on 401, read `resource_metadata` from `WWW-Authenticate`; else try
   `/.well-known/oauth-protected-resource<path>` then `/.well-known/oauth-protected-resource`
   (RFC 9728). The PRM `resource` must equal the server URL or be a path prefix of it on the same
