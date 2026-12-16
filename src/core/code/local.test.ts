@@ -12,6 +12,10 @@ async function setup(algorithm: 'sha1' | 'sha256' = 'sha1') {
   try {
     const t = await gitFixture(kernel, process.env);
     const { git, d, input, root } = t;
+    if (algorithm === 'sha256') {
+      d.cacheRoot = join(root, 'long-'.repeat(10), 'cache');
+      await mkdir(d.cacheRoot, { recursive: true });
+    }
     await git.init(algorithm, async () => {});
     const blob = await putBlob(git, 'committed');
     const revision = await commit(git, [

@@ -130,6 +130,7 @@ describe('L13 AC 19: repository transport and revision inputs', () => {
       }
       expect(hardened(dir.path)).toEqual(
         expect.arrayContaining([
+          'core.longpaths=true',
           'credential.helper=',
           'core.fsmonitor=false',
           'protocol.ext.allow=never',

@@ -136,6 +136,7 @@ const FIXED = [
   'core.pager=cat',
   'core.editor=:',
   'sequence.editor=:',
+  'core.longpaths=true',
   'core.alternateRefsCommand=',
   'core.askPass=',
   'credential.helper=',
