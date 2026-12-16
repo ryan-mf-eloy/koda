@@ -93,7 +93,6 @@ function scope(): SandboxScope {
     writeRoots: ['/w/src/app'],
     runTempDir: '/t/run_1',
     cacheDir: '/t/cache/wtr_1',
-    instructionWrites: (stepId) => stepId === STEP,
   };
 }
 
@@ -124,7 +123,9 @@ describe('sandboxedSpawnerOf (M3 P2)', () => {
       runTempDir: '/t/run_1',
       cacheDir: '/t/cache/wtr_1',
       gitDirs: ['/w/src/app/.git'],
-      allowInstructionWrites: true,
+      runId: RUN,
+      stepId: STEP,
+      onExit: expect.any(Function),
       readExtra: ['/opt/extra'],
     });
     expect(sent?.env).toMatchObject({
@@ -138,10 +139,10 @@ describe('sandboxedSpawnerOf (M3 P2)', () => {
     expect(h.closed).toEqual(['l1']);
   });
 
-  it('only the approved step may write instruction files', async () => {
+  it('passes the command identity for a separate post-exit review', async () => {
     const h = harness();
     await h.spawner.spawn(request({ stepId: 'stp_01JM0CK000000000000000000Z' }));
-    expect(h.requests[0]?.profile?.allowInstructionWrites).toBe(false);
+    expect(h.requests[0]?.profile?.stepId).toBe('stp_01JM0CK000000000000000000Z');
   });
 
   it('L08 AC 24: a command whose group connected taints its run when it exits, not before', async () => {
@@ -150,6 +151,18 @@ describe('sandboxedSpawnerOf (M3 P2)', () => {
     expect(h.tainted).toEqual([]);
     h.exit(0);
     await proc.exited;
+    expect(h.tainted).toEqual([RUN]);
+  });
+
+  it('L08 AC 24: publishes network taint before classifying files from the same command', async () => {
+    const h = harness({ connect: true });
+    const proc = await h.spawner.spawn(request());
+    expect(h.tainted).toEqual([]);
+    await h.requests[0]?.profile?.onExit?.();
+    expect(h.tainted).toEqual([RUN]);
+    h.exit(0);
+    await proc.exited;
+    expect(h.closed).toEqual(['l1']);
     expect(h.tainted).toEqual([RUN]);
   });
 

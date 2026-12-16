@@ -650,6 +650,11 @@ After `move_path` succeeds, the Core verifies regular files at the destination a
 digests to the source names for L09 §5.15. A moved directory includes hidden and ignored files.
 The walk skips links, devices and denylisted paths. Failed moves leave the marks unchanged.
 
+The local Workspace enforces L09 §5.10 on every read of a command-generated instruction or
+workflow. Pending files and their aliases cannot supply bytes to tools, checkpoints or skill
+imports. Directory listings, glob and content search omit quarantined entries. File tools still
+use the normal pre-write policy and sandboxed processes retain access within their scope.
+
 **Member semantics and the Windows mechanisms (R60, R75; core4#17).** This section owns what every
 member guarantees; L24b §5.30 alone owns how a Windows host provides it, in two tiers chosen by the
 probe (`capabilities.windows.driver`: tier 1 `winsup`, the uploaded native helper `koda-winsup`;

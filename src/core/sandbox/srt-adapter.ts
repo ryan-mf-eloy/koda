@@ -181,8 +181,6 @@ function toFilesystem(config: SandboxFsConfig): SandboxRuntimeConfig['filesystem
     denyRead: [...config.denyRead],
     allowRead: [...config.allowRead],
     allowWrite: config.allowWrite.map((path) => ({ path, literal: true as const })),
-    denyWrite: config.denyWrite.map((path) =>
-      path.includes('/**/') ? path : { path, literal: true as const },
-    ),
+    denyWrite: config.denyWrite.map((path) => ({ path, literal: true as const })),
   };
 }

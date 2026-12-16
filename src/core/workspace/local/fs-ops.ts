@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { constants, promises as fsp } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { KodaError } from '../../kernel';
+import { checkVersion, requireReadable } from './review';
 import { assertInScope } from '../guard';
 import type { WorkspaceFile, WorkspaceStat } from '../ports';
 import {
@@ -57,6 +58,7 @@ export async function readFileVerified(
         detail: basename(path),
       });
     }
+    requireReadable(env.review, v);
     if (!range) {
       if (v.stat.size > MAX_WHOLE_READ_BYTES) {
         throw new KodaError('tool.invalid_input', {
@@ -72,11 +74,13 @@ export async function readFileVerified(
         if (bytesRead === 0) break;
         at += bytesRead;
       }
+      await checkVersion(env.review, v);
       return { bytes: new Uint8Array(buffer.subarray(0, at)), stat: toStat(v.stat) };
     }
     const length = Math.max(0, Math.min(range.length, v.stat.size - range.offset));
     const buffer = Buffer.alloc(length);
     const { bytesRead } = await v.fh.read(buffer, 0, length, range.offset);
+    await checkVersion(env.review, v);
     return { bytes: new Uint8Array(buffer.subarray(0, bytesRead)), stat: toStat(v.stat) };
   } finally {
     await v.fh.close();

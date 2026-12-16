@@ -15,14 +15,12 @@ export interface SandboxScope {
   agentId: string;
   /** Realpaths readable by the run (§5.9 table). */
   readRoots: readonly string[];
-  /** Realpaths writable by the run (their gitdirs and instruction files stay unwritable). */
+  /** Realpaths writable by the run (protected Git metadata stays read-only). */
   writeRoots: readonly string[];
   /** The run temp dir (L02 §5.1): the child `TMPDIR`, readable and writable. */
   runTempDir: string;
   /** `<run temp root>/cache/<wtr>`: the per-worktree overlay caches; `null` = none. */
   cacheDir: string | null;
-  /** Step 17: the call carried an approved `persistent_instructions` reason (one call only). */
-  instructionWrites?: (stepId: string | null) => boolean;
 }
 
 /**
@@ -80,31 +78,11 @@ export function sandboxedSpawnerOf(
         agentId: scope.agentId,
         ...(request.stepId === null ? {} : { stepId: request.stepId }),
       });
-      const profile: SandboxProfile = {
-        readRoots: scope.readRoots,
-        writeRoots: scope.writeRoots,
-        proxyPort: listener.port,
-        proxyUrl: listener.proxyUrl,
-        runTempDir: scope.runTempDir,
-        cacheDir: scope.cacheDir,
-        gitDirs: deps.gitDirs(scope.writeRoots),
-        allowInstructionWrites: scope.instructionWrites?.(request.stepId) ?? false,
-        readExtra: deps.readExtra(),
-      };
-      const env = { ...request.env, ...(scope.cacheDir ? cacheEnv(scope.cacheDir) : {}) };
-      let proc: StreamingProcess;
-      try {
-        proc = await base.spawn({ ...request, env, profile });
-      } catch (error) {
-        await listener.close();
-        throw error;
-      }
-      const exited = proc.exited
-        .finally(() => listener.close())
-        .then((result) => {
-          // L09 §5.15: the result is the taint source, so the session is tainted when the command
-          // ends and before its result is read; the command is never restricted by its own
-          // connections (a tainted run gets only fetch-only hosts, §5.11).
+      // File provenance must observe this command's own network activity. The spawner
+      // also closes on a failed spawn or a backend without a post-command callback.
+      let closing: Promise<void> | undefined;
+      const onExit = () =>
+        (closing ??= listener.close().then(() => {
           if (listener.connected()) {
             try {
               deps.taint.connected(scope.runId);
@@ -115,13 +93,36 @@ export function sandboxedSpawnerOf(
               throw error;
             }
           }
-          deps.logger.debug('sandbox.command_exited', {
-            processId: proc.processId,
-            connected: listener.connected(),
-            blocked: listener.blockedHosts().length,
-          });
-          return result;
+        }));
+      const profile: SandboxProfile = {
+        readRoots: scope.readRoots,
+        writeRoots: scope.writeRoots,
+        proxyPort: listener.port,
+        proxyUrl: listener.proxyUrl,
+        runTempDir: scope.runTempDir,
+        cacheDir: scope.cacheDir,
+        gitDirs: deps.gitDirs(scope.writeRoots),
+        runId: scope.runId,
+        stepId: request.stepId,
+        onExit,
+        readExtra: deps.readExtra(),
+      };
+      const env = { ...request.env, ...(scope.cacheDir ? cacheEnv(scope.cacheDir) : {}) };
+      let proc: StreamingProcess;
+      try {
+        proc = await base.spawn({ ...request, env, profile });
+      } catch (error) {
+        await onExit();
+        throw error;
+      }
+      const exited = proc.exited.finally(onExit).then((result) => {
+        deps.logger.debug('sandbox.command_exited', {
+          processId: proc.processId,
+          connected: listener.connected(),
+          blocked: listener.blockedHosts().length,
         });
+        return result;
+      });
       return {
         ...proc,
         exited,

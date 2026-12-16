@@ -204,6 +204,50 @@ describe('LocalWorkspace helpers', () => {
     f.cleanup();
   });
 
+  it('L09 AC 45: filters pending names and snippets before the ripgrep result limit', async () => {
+    const f = localFixture();
+    const names = ['AGENTS.md', 'visible.txt'];
+    for (const name of names) writeFileSync(join(f.root, name), 'hit');
+    const { spawner } = fakeSpawner((child) => {
+      for (const name of names) {
+        const path = join(f.root, name);
+        const match = {
+          type: 'match',
+          data: { path: { text: path }, line_number: 1, lines: { text: 'hit' } },
+        };
+        child.emit((child.request.args.includes('--files') ? path : JSON.stringify(match)) + '\n');
+      }
+      child.exit(0);
+    });
+    const ws = createLocalWorkspace({
+      guard: rootsGuard({ readRoots: [], writeRoots: [f.root], denylist: [] }),
+      clock: f.clock,
+      token: () => 'abc',
+      trashDir: f.trashDir,
+      sandbox: 'active',
+      spawner,
+      rgPath: '/opt/rg',
+      review: (path) => (path.endsWith('AGENTS.md') ? 'deny' : 'allow'),
+    });
+    try {
+      for (const mode of ['names', 'content'] as const) {
+        const matches = [];
+        for await (const match of ws.search({
+          root: f.root,
+          pattern: 'hit',
+          mode,
+          caseSensitive: true,
+          contextLines: 0,
+          maxResults: 1,
+        }))
+          matches.push(match.path);
+        expect(matches).toEqual(['visible.txt']);
+      }
+    } finally {
+      f.cleanup();
+    }
+  });
+
   it('the polling watcher reports itself and its interval', () => {
     const f = localFixture();
     const ws = createLocalWorkspace({

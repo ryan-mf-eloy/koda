@@ -1,7 +1,8 @@
-import { promises as fsp } from 'node:fs';
+import { promises as fsp, type Stats } from 'node:fs';
 import { join } from 'node:path';
 import type { DirEntry, DirPage } from '../ports';
 import { NO_IGNORE, parseGitignore, type IgnoreMatcher } from './gitignore';
+import { visible } from './review';
 import { toStat, withDir, type FsEnv } from './verified';
 
 /** `listDir` (L08 §5.7, L09 §5.9 step 6): `lstat` only, never follows a link. */
@@ -23,7 +24,13 @@ export async function loadIgnore(dir: string): Promise<IgnoreMatcher> {
 /** Walks `base` (an already verified directory reference) breadth-first up to `depth`. */
 export async function walk(
   base: string,
-  opts: { depth: number; hidden: boolean; ignore: IgnoreMatcher; cap: number },
+  opts: {
+    depth: number;
+    hidden: boolean;
+    ignore: IgnoreMatcher;
+    cap: number;
+    visible?: (name: string, stat: Stats) => Promise<boolean>;
+  },
 ): Promise<{ entries: DirEntry[]; capped: boolean }> {
   const entries: DirEntry[] = [];
   let level: string[] = [''];
@@ -38,6 +45,7 @@ export async function walk(
         if (!st) continue;
         const stat = toStat(st);
         if (opts.ignore.ignored(path, stat.kind === 'dir')) continue;
+        if (opts.visible && !(await opts.visible(path, st))) continue;
         entries.push({ name: path, kind: stat.kind, size: stat.size, mtimeMs: stat.mtimeMs });
         if (entries.length >= opts.cap) return { entries, capped: true };
         if (stat.kind === 'dir' && name !== '.git') next.push(path);
@@ -57,6 +65,9 @@ export async function listDirVerified(env: FsEnv, path: string, opts: ListOpts):
       hidden: opts.hidden,
       ignore,
       cap: WALK_CAP,
+      ...(env.review
+        ? { visible: (name: string, stat: Stats) => visible(env, join(dir.real, name), stat) }
+        : {}),
     });
     const offset = opts.cursor ? Math.max(0, Number.parseInt(opts.cursor, 10) || 0) : 0;
     const items = entries.slice(offset, offset + opts.limit);

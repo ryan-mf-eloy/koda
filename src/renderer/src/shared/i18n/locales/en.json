@@ -446,6 +446,7 @@
       }
     },
     "detail": {
+      "reviewFiles": "The command finished. Allow Koda to read these versions of the changed instruction and CI files? File count",
       "tool": "Tool",
       "target": "Target",
       "command": "Command",
