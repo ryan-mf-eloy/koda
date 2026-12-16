@@ -8,8 +8,12 @@ import { expect, test } from '@playwright/test';
 import { startFakeProviderServer } from '../../test/fake-provider-http';
 import { launch } from './launch';
 
-async function devServer() {
-  const server = createServer((_request, response) => {
+async function devServer(other: string) {
+  const server = createServer((request, response) => {
+    if (request.url === '/redirect') {
+      response.writeHead(302, { location: other + '/target' }).end();
+      return;
+    }
     response.writeHead(200, { 'content-type': 'text/html' });
     response.end('<!doctype html><title>Local renderer</title>');
   });
@@ -34,8 +38,8 @@ async function devServer() {
 
 test('L03 §5.8: the dev session can load the configured origin and rejects a second loopback server', async () => {
   const dataDir = mkdtempSync(join(tmpdir(), 'koda-dev-origin-'));
-  const dev = await devServer();
   const other = await startFakeProviderServer([() => ({ status: 200 })]);
+  const dev = await devServer(other.url);
   try {
     const app = await launch(dataDir, { ELECTRON_RENDERER_URL: dev.url });
     try {
@@ -74,6 +78,25 @@ test('L03 §5.8: the dev session can load the configured origin and rejects a se
       expect(result.policy).toContain("default-src 'self'");
       expect(result.next).toBe('net::ERR_BLOCKED_BY_CLIENT');
       expect(other.requests).toHaveLength(0);
+      const redirects = await app.evaluateHandle(({ BrowserWindow }, origin) => {
+        const contents = BrowserWindow.getAllWindows().find(
+          (w) => w.webContents.getURL() === origin + '/',
+        )?.webContents;
+        if (!contents) throw new Error('missing dev session');
+        const blocked: string[] = [];
+        contents.once('will-redirect', (event) => {
+          if (event.defaultPrevented) blocked.push(event.url);
+          event.preventDefault();
+        });
+        return blocked;
+      }, dev.url);
+      await page.evaluate(() => location.assign('/redirect'));
+      await expect
+        .poll(() => redirects.evaluate((urls) => urls.slice()))
+        .toEqual([other.url + '/target']);
+      await redirects.dispose();
+      expect(other.requests).toHaveLength(0);
+      expect(page.url()).toBe(dev.url + '/');
     } finally {
       await app.close();
     }

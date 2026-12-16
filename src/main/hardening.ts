@@ -1,4 +1,4 @@
-import { app, session } from 'electron';
+import { app, session, type WebContents } from 'electron';
 import { APP_ORIGIN, APP_SCHEME, IMAGE_SCHEME } from './protocol';
 
 const UI_SCHEMES = new Set([
@@ -40,6 +40,20 @@ interface PermissionSource {
 // Electron supplies canonical URLs. Node's URL.origin is "null" for the custom app: scheme.
 function belongsTo(url: string | undefined, origin: string) {
   return url === origin || url?.startsWith(origin + '/') === true;
+}
+
+/** L03 §5.8. Subframes need a live registration from L14 before their first navigation. */
+export function hardenNavigation(contents: WebContents, devServerUrl?: string): void {
+  const origin = devServerUrl ? new URL(devServerUrl).origin : APP_ORIGIN;
+  const guard = (event: Electron.Event<Electron.WebContentsWillNavigateEventParams>) => {
+    if (!event.isMainFrame || !belongsTo(event.url, origin)) event.preventDefault();
+  };
+  // Electron sends will-frame-navigate before will-navigate for the top-level document.
+  contents.on('will-frame-navigate', (event) => {
+    if (!event.isMainFrame) event.preventDefault();
+  });
+  contents.on('will-navigate', guard);
+  contents.on('will-redirect', guard);
 }
 
 function allowed(

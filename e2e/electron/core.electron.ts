@@ -137,3 +137,59 @@ test('L03 AC 13: the renderer and its session reject a direct remote image and l
     await probe.dispose();
   }
 });
+
+test('L03 AC 18: a new link reaches the OS opener once and cannot navigate or open an Electron window', async () => {
+  const before = page.url().split('#')[0];
+  const probe = await app.evaluateHandle(({ BrowserWindow, shell }) => {
+    const main = BrowserWindow.getAllWindows().find((w) =>
+      w.webContents.getURL().startsWith('app://koda/'),
+    );
+    if (!main) throw new Error('missing main window');
+    const saved = shell.openExternal;
+    const opened: string[] = [];
+    let prevented: string | null = null;
+    shell.openExternal = async (url) => {
+      opened.push(url);
+    };
+    // Observe the installed handler first. Keep the test offline even if it loses the guard.
+    const observe = (event: Electron.Event<Electron.WebContentsWillNavigateEventParams>) => {
+      if (event.defaultPrevented) prevented = event.url;
+      event.preventDefault();
+    };
+    main.webContents.on('will-navigate', observe);
+    return {
+      result: () => ({ opened, prevented, windows: BrowserWindow.getAllWindows().length }),
+      restore() {
+        main.webContents.off('will-navigate', observe);
+        shell.openExternal = saved;
+      },
+    };
+  });
+  try {
+    expect(await page.evaluate(() => window.open('https://x') === null)).toBe(true);
+    await page.evaluate(() => window.location.assign('https://x'));
+    await expect
+      .poll(() => probe.evaluate((p) => p.result()))
+      .toEqual({
+        opened: ['https://x/'],
+        prevented: 'https://x/',
+        windows: 1,
+      });
+    expect(page.url().split('#')[0]).toBe(before);
+  } finally {
+    await probe.evaluate((p) => p.restore());
+    await probe.dispose();
+  }
+});
+
+test('L03 §5.8: a renderer reload keeps its origin, Core process and session data', async () => {
+  await expect.poll(async () => (await supervisor()).state).toBe('running');
+  const before = await supervisor();
+  await page.evaluate(() => sessionStorage.setItem('reloadFixture', 'retained'));
+  await Promise.all([
+    page.waitForEvent('domcontentloaded', { timeout: 5_000 }),
+    page.evaluate(() => location.reload()),
+  ]);
+  expect(await page.evaluate(() => sessionStorage.getItem('reloadFixture'))).toBe('retained');
+  expect(await supervisor()).toEqual(before);
+});
