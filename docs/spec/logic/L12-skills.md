@@ -287,6 +287,11 @@ Effective skills of an agent = library skills not in `disabledSkills` + its own 
 other than `off` for the agent (`integration_grants`, L16) and the agent is on a connected account (L16 §5); unavailable
 skills stay listed in the UI with "Needs <tool>" and are left out of the prompt index.
 
+R1270. Evaluate each requirement at discovery and load, even when the skill
+definition is cached. Report the effective grant and the agent's membership
+of a connected, unexpired account separately. A locked vault withholds the
+grant. Unknown integrations and an absent agent satisfy neither condition.
+
 The native slash menu (R393) follows the conversation lead's effective, available skills,
 including entries deferred by the prompt budget. Respect the imported `user-invocable: false`
 opt-out without hiding the skill from progressive disclosure. Built-in chat commands reserve

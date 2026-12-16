@@ -633,6 +633,13 @@ a stored value can bound an overlay reduction but cannot authorize a call.
 A missing grant represents off. Retire its version on account removal through
 the covered deletion protocol. See [ADR 0067](../../adr/0067-integration-permissions.md).
 
+R1270. Agent deletion and its recovery publish affected integration views
+and refresh tools in the transaction that removes grants and memberships.
+Skill requirements consult the effective grant and the same per-agent
+account query as tool routing. This avoids building the entire integration
+catalogue for every skill and excludes expired or unrelated accounts.
+Tool dispatch still checks the chosen account, scopes and definition.
+
 R793. Scope patterns match the whole original tool name. Intersect matching
 permissions and union risk classes. For an MCP tool, every eligible account
 must have an enabled and approved definition of the expected hash. The model

@@ -25,6 +25,19 @@ interface Account {
   auth_method: string;
   granted_scopes: string;
 }
+export function connectedAccounts(deps: RoutingDeps, id: string, agentId: string) {
+  return deps.db.conn
+    .prepare<[string, string, number], Account>(
+      `select a.id,a.name,a.handle,a.is_default,a.auth_method,a.granted_scopes
+ from integration_accounts a join integration_account_agents l on a.id=l.account_id
+ join agents g on g.id=l.agent_id where a.integration_id=? and l.agent_id=? and a.status='connected'
+ and (a.expires_at is null or a.expires_at>?) and g.state not in ('deleting','archived')
+ order by a.is_default desc,a.connected_at,a.id`,
+    )
+    .all(id, agentId, deps.clock.now())
+    .filter((account) => AccountIdSchema.safeParse(account.id).success);
+}
+
 export function eligible(deps: RoutingDeps, tool: PolicyTool, collision: boolean) {
   const { agentId, id, name } = tool;
   const grant = deps.grant(id, agentId);
@@ -35,17 +48,7 @@ export function eligible(deps: RoutingDeps, tool: PolicyTool, collision: boolean
   const required = entry.scopes
     .filter((s) => policy.scopeIds.includes(s.id))
     .flatMap((s) => s.oauthScopes ?? []);
-  const rows = deps.db.conn
-    .prepare<[string, string, number], Account>(
-      `select a.id,a.name,a.handle,a.is_default,a.auth_method,a.granted_scopes
- from integration_accounts a join integration_account_agents l on a.id=l.account_id
- join agents g on g.id=l.agent_id where a.integration_id=? and l.agent_id=? and a.status='connected'
- and (a.expires_at is null or a.expires_at>?) and g.state not in ('deleting','archived')
- order by a.is_default desc,a.connected_at,a.id`,
-    )
-    .all(id, agentId, deps.clock.now());
-  return rows.flatMap((account) => {
-    if (!AccountIdSchema.safeParse(account.id).success) return [];
+  return connectedAccounts(deps, id, agentId).flatMap((account) => {
     if (collision && !account.is_default) return [];
     if (tool.deliveringAccountId !== undefined && tool.deliveringAccountId !== account.id)
       return [];

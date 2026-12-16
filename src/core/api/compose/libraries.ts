@@ -20,6 +20,7 @@ import type { Storage } from '../../storage';
 import type { buildContent } from './content';
 import { buildKnowledge } from './knowledge';
 import type { Late } from './late';
+import { requiredIntegrations } from './m5-grants';
 import type { M3Area } from './m3';
 import type { mediaPolicy } from './media-policy';
 import { cryptoRandom } from './runner-tools';
@@ -35,6 +36,7 @@ interface Deps {
   secrets: Secrets;
   guarded(): GuardedFetch;
   runs: Late<EngineRuns>;
+  required?: SkillsDeps['required'];
 }
 
 function memoryWriter(runs: Late<EngineRuns>): MemoryDeps['appendBlock'] {
@@ -129,7 +131,6 @@ export function buildLibraries(k: Kernel, d: Deps) {
     verifySource: d.content.files.verifySource,
     redact: (text: string) => d.secrets.redactor.redact(text).text,
   };
-  const required: SkillsDeps['required'] = () => ({ granted: false, connected: false });
   const skills = createSkills({
     ...files,
     db,
@@ -139,7 +140,7 @@ export function buildLibraries(k: Kernel, d: Deps) {
     events,
     domainBus,
     logger,
-    required,
+    required: d.required ?? requiredIntegrations(),
     reviseDisabledSkills: disabledSkillRevisions(k),
     archives,
     dataDir: d.content.resources.dataDir,
