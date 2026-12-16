@@ -236,10 +236,10 @@ Provider search is capability-gated (R249). The bundled direct Anthropic
 [web search documentation](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool).
 For other direct catalogue chat profiles with tools, a boolean
 `capabilities.server_tools.web_search.supported` in the
-[Models API](https://platform.claude.com/docs/en/models/overview) can establish support at sync.
+[Models API](https://platform.claude.com/docs/en/api/models/retrieve) can establish support at sync.
 A reported false revokes the capability. A user can turn it off. A user patch alone cannot
 introduce support, and a positive listing cannot replace a user's override. Local servers,
-custom bases and other adapters remain ineligible. Verified on 2026-12-16.
+custom bases and other adapters remain ineligible. See the [M4 verification record](../../testing/verify-log.md#direct-provider-search) (R384).
 
 Use the basic `web_search_20250305` server tool after L09 admission (R280, ADR 0040).
 Preserve current-answer citations for exact validated results whose URLs pass redaction.

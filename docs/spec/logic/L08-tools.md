@@ -896,7 +896,9 @@ private or loopback address stays blocked by the SSRF guard. Such fetches do not
 
 After the network guard releases the response, `web_fetch` uses the isolated L14 worker to
 extract PDF text with unpdf or the main article with Defuddle. Conversion receives bytes only
-and cannot fetch linked resources. The final URL supplies the origin for the untrusted envelope.
+and cannot fetch linked resources. Both desktop and headless runners use the same converter as
+uploads (R383). The runner keeps session caching and network access outside that worker. The
+final URL supplies the origin for the untrusted envelope.
 Abort the conversion on cancellation and cache only a completed result. Unsupported or unreadable
 documents fail with `tool.unsupported_content`.
 
@@ -906,6 +908,11 @@ after an unclosed element. Text and title extraction are linear scans. Turndown 
 1 s hard limit in `node:vm` and falls back to plain text on timeout. Before article extraction,
 the scanner, plain text and Markdown stages measured ≤0.4 s, ≤0.12 s and ≤1.2 s respectively
 on 10 MiB hostile inputs. These figures exclude worker time.
+
+The runner resolves the current model of the exact run for the registry (R382). It withholds
+search without a run id, including during a session-only lookup. A fallback can change the model
+within a session. The stream therefore checks its own resolved target as well as the registry and
+the policy of the active step before declaring the server tool.
 
 The provider runs `web_search` inside the model call and controls its own network access.
 Before consuming the following text, the Core pairs each server action with its result by

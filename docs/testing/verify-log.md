@@ -15,7 +15,7 @@ corresponding live vendor behaviour open where stated. Each unavailable check na
 | Marker    | Location | Evidence                                                        | Result                                                                                                                    |
 | --------- | -------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | m3-verify | L03:1368 | [Anchor handoff](../plan/m3-integration-owed.md)                | Not verifiable here. The same-machine branch needs the macOS Keychain addon scheduled for M11.                            |
-| m3-verify | L08:1344 | [Platform tests](../../src/core/processes/platforms.test.ts)    | Not verifiable here. The Windows fallback can stop a running tree, but Job Objects require a native addon. See M3 item 7. |
+| m3-verify | L08:1351 | [Platform tests](../../src/core/processes/platforms.test.ts)    | Not verifiable here. The Windows fallback can stop a running tree, but Job Objects require a native addon. See M3 item 7. |
 | m2-verify | L04:538  | [Catalogue snapshot](../../src/core/catalogue/snapshot.test.ts) | Verified against the models.dev snapshot in M2 item 1.                                                                    |
 | m2-verify | L04:619  | [Provider listing](../../src/core/provider-net/listing.test.ts) | Verified against the fake server. A live probe needs vendor accounts.                                                     |
 | m2-verify | L04:636  | [Provider options](../../src/core/provider-net/sdk.test.ts)     | Verified in pinned SDK payloads. A live request needs vendor accounts.                                                    |
@@ -277,6 +277,23 @@ CAP_SYS_ADMIN): Permission denied`. The library runs each command through its he
   flag (`webSearch`, L04) and is open for the smoke run. `web_search` is exposed only where the
   profile has it (`web-tools.test.ts`); the fee is unknown (L00 §1.6) until a price source exists,
   so U records none and the ledger row of purpose `tool` (Q9) is not written at M3.
+
+### Direct provider search
+
+On 2026-12-16 the [Models API response](https://platform.claude.com/docs/en/api/models/retrieve)
+included `capabilities.server_tools.web_search.supported`. The
+[search tool protocol and pricing](https://platform.claude.com/docs/en/agents-and-tools/tool-use/web-search-tool)
+document the basic `web_search_20250305` request, the separate
+`usage.server_tool_use.web_search_requests` count, and USD 10 per 1,000 searches in
+addition to token costs. One search costs 10,000 microdollars. This resolves the
+M3 price gap for direct supported profiles (R384). Other adapters need their own evidence.
+
+The [composed runner cases](../../src/core/api/compose/runner-search.test.ts)
+reproduce the request on loopback, test capability and authorization, and check
+that a search plus fixture tokens totals 10,308 microdollars exactly once.
+Encrypted continuation fields do not enter the next request. The fallback case
+changes the target after an HTTP error. These are protocol and ledger checks.
+Provider availability on a live account remains manual (M17).
 
 ### Not a numbered item: HTML to Markdown for `web_fetch` (breakdown §2.6)
 
