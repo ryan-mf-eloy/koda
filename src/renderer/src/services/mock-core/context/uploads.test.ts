@@ -1,3 +1,5 @@
+import { addVoiceFixture, createHarness } from '../../data/test-harness';
+import { uploadBytes } from '../../transfers';
 import { expect, it } from 'vitest';
 import { createMockCore, mockUlid } from '..';
 import { fileUpload, installCrypto } from './test-files';
@@ -104,4 +106,31 @@ it('discards a mismatched hash and preserves both uploads and the profile on fai
   expect((await profile.get({})).avatarUrl).toBeUndefined();
   expect((await core.client.storage.stats({})).blobCount).toBe(1);
   core.dispose();
+});
+
+it('L14 §5.5: keeps unknown duration missing and measures only the offered recording', async () => {
+  const h = createHarness({ target: 'web' });
+  await h.layer.connection.whenReady();
+  const bytes = new Uint8Array([26, 69, 223, 163, 1]);
+  await addVoiceFixture(h, {
+    bytes,
+    durationMs: 1150,
+    transcript: 'Sample words',
+    spoken: 'Local only',
+  });
+  const file = await uploadBytes(h.layer, { name: 'memo.webm', bytes });
+  expect(file.durationMs).toBe(1150);
+  const other = await uploadBytes(h.layer, {
+    name: 'memo.webm',
+    bytes: new Uint8Array([...bytes, 3]),
+  });
+  expect(other.durationMs).toBeUndefined();
+  await expect(h.client.voice.transcribe({ upload: other })).rejects.toMatchObject({
+    code: 'voice.unavailable',
+  });
+  await expect(h.client.voice.transcribe({ upload: file })).resolves.toMatchObject({
+    value: { text: 'Sample words' },
+  });
+  h.layer.dispose();
+  h.core.dispose();
 });

@@ -1,3 +1,4 @@
+import { sha256 } from '../binary';
 import type { KodaClient } from '@koda/contracts/rpc';
 import type { KodaTarget } from '../target';
 import { createMockCore, mockUlid, type MockCore } from '../mock-core';
@@ -129,4 +130,32 @@ export { installCrypto } from '../mock-core/context/test-files';
 /** A selection for the next native file dialog, consumed by the normal grant path. */
 export function offerFile(harness: Harness, file: { name: string; bytes: Uint8Array }) {
   harness.core.state.files.offer(file);
+}
+
+/** Synthetic media are still admitted and claimed by the normal transfer and voice handlers. */
+export async function addVoiceFixture(
+  harness: Harness,
+  fixture: { bytes: Uint8Array; durationMs: number; transcript: string; spoken: string },
+) {
+  const state = harness.core.state;
+  const template = state.providers.models.find(
+    (m) => m.enabled && m.available && m.profile.runtime === 'native',
+  );
+  if (!template) throw new Error('No active connection');
+  for (const kind of ['transcription', 'speech'] as const) {
+    const slug = 'fixture-' + kind;
+    state.providers.models.push({
+      ...template,
+      id: `${template.connectionId}:${slug}`,
+      profile: { ...template.profile, kind, slug },
+    });
+  }
+  const blobId = 'blb_' + (await sha256(fixture.bytes));
+  state.files.recordingDurations.set(blobId, fixture.durationMs);
+  state.voice.transcripts.set(blobId, fixture.transcript);
+  state.voice.readings.set(fixture.spoken, {
+    bytes: fixture.bytes,
+    durationMs: fixture.durationMs,
+    waveform: Array<number>(64).fill(0.5),
+  });
 }

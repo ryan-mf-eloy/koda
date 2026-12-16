@@ -35,7 +35,8 @@
     "seek": "Posição da reprodução",
     "speed": "Velocidade {{speed}}×",
     "showTranscript": "Ver transcrição",
-    "hideTranscript": "Ocultar transcrição"
+    "hideTranscript": "Ocultar transcrição",
+    "unavailable": "Esta gravação não está disponível."
   },
   "file": {
     "open": "Abrir",

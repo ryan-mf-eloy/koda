@@ -1,5 +1,6 @@
 import type { MessageAttachment } from '@/domain';
 import {
+  audioWave,
   createUpload,
   errorCode,
   grantDroppedFiles,
@@ -92,9 +93,14 @@ export function chatUploads(layer: DataLayer, onChange: (state: Uploads) => void
       if (!entry.upload) {
         const bytes = new Uint8Array(await file.arrayBuffer());
         if (!staged.has(entry.id)) return;
+        const audio =
+          file.type.startsWith('audio/') ||
+          /\.(?:wav|webm|mp3|ogg|opus|m4a|flac|aac)$/i.test(file.name);
+        const wave = audio ? await audioWave(bytes) : undefined;
+        if (!staged.has(entry.id)) return;
         entry.upload = createUpload(
           layer,
-          { name: entry.file.name, bytes },
+          { name: entry.file.name, bytes, waveform: wave?.waveform },
           {
             onProgress: (received, total) => {
               entry.progress = total ? Math.floor((100 * received) / total) : 0;

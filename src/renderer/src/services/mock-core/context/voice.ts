@@ -80,7 +80,7 @@ async function speak({ state, sim }: MockContext, messageId: string, index?: num
   const blobId = 'blb_' + (await sha256(bytes));
   if (!state.conversations.has(log.conversationId) || text !== speakText(message, index))
     fail('db.conflict');
-  const block = audio(text, blobId, durationMs, waveform);
+  const block = { ...audio(text, blobId, durationMs, waveform), transcript: text };
   state.files.store({ name: 'speech.wav', mime: 'audio/wav', bytes, blobId }, messageId);
   message.blocks.push(block);
   sim.sessions.append(
@@ -106,8 +106,9 @@ export function sendBody(state: MockState, refs: UploadRef[], text: string, repl
   const blocks: MessageEntity['blocks'] = text ? [{ type: 'text', markdown: text }] : [];
   for (const file of refs) {
     if (!file.mime.startsWith('audio/')) continue;
-    const waveform = state.files.transfer(file.uploadId).waveform ?? [];
-    blocks.push(audio(file.name, file.blobId, file.durationMs ?? 0, waveform));
+    const waveform = state.files.transfer(file.uploadId).waveform;
+    if (waveform && file.durationMs)
+      blocks.push(audio(file.name, file.blobId, file.durationMs, waveform));
   }
   const extra: Partial<MessageEntity> = {
     ...(refs.length ? { attachments: refs.map(attachment) } : {}),

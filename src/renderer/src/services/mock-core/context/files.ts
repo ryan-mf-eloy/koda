@@ -24,6 +24,7 @@ interface Transfer {
 }
 
 export class MockFiles {
+  readonly recordingDurations = new Map<string, number>();
   private readonly offered: Selection[] = [];
   private readonly grants = new Map<
     string,

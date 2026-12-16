@@ -47,6 +47,7 @@ afterEach(() => {
   setDataLayerForTests(undefined);
   h.layer.dispose();
   h.core.dispose();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -100,6 +101,59 @@ describe('L14 §9: uploads via the chat', () => {
       }
     },
   );
+  it('L14 §5.5: uploads peaks measured from both channels, then renders the audio from its receipt', async () => {
+    const channels = [new Float32Array(128), new Float32Array(128)];
+    channels[0]![0] = -0.625;
+    channels[1]![65] = 0.75;
+    channels[1]![127] = -1.5;
+    vi.stubGlobal(
+      'OfflineAudioContext',
+      class {
+        async decodeAudioData() {
+          return {
+            duration: 2,
+            numberOfChannels: channels.length,
+            length: 128,
+            getChannelData: (n: number) => channels[n],
+          };
+        }
+      },
+    );
+    const box = await open();
+    paste(box, fileOf('spoken.wav', 'RIFF1234WAVE', 'audio/wav'));
+    await waitFor(() => expect(h.callsTo('uploads.commit')).toHaveLength(1));
+    const waveform = Array<number>(64).fill(0);
+    waveform[0] = 0.625;
+    waveform[32] = 0.75;
+    waveform[63] = 1;
+    expect(h.callsTo('uploads.begin')[0]?.input).toMatchObject({ meta: { waveform } });
+    await advance(300);
+    enter(box);
+    await advance(1000);
+    expect(chat()?.messages.findLast((m) => m.author.kind === 'user')?.blocks).toContainEqual(
+      expect.objectContaining({ type: 'audio', title: 'spoken.wav', durationSeconds: 2, waveform }),
+    );
+  });
+  it('L14 §5.5: keeps undecodable audio as an attachment without inventing playback metadata', async () => {
+    vi.stubGlobal(
+      'OfflineAudioContext',
+      class {
+        async decodeAudioData() {
+          throw new Error('invalid audio');
+        }
+      },
+    );
+    const box = await open();
+    paste(box, fileOf('empty.wav', 'RIFF1234WAVE', 'audio/wav'));
+    await waitFor(() => expect(h.callsTo('uploads.commit')).toHaveLength(1));
+    await advance(300);
+    expect(h.callsTo('uploads.begin')[0]?.input).not.toHaveProperty('meta');
+    enter(box);
+    await advance(1000);
+    const message = chat()?.messages.findLast((m) => m.author.kind === 'user');
+    expect(message?.attachments).toMatchObject([{ name: 'empty.wav' }]);
+    expect(message?.blocks.some((b) => b.type === 'audio')).toBe(false);
+  });
   it('requires an explicit retry, retaining the acknowledged part and disabling send while blocked', async () => {
     const offsets: number[] = [];
     let fail = true;

@@ -35,7 +35,8 @@
     "seek": "Playback position",
     "speed": "Playback speed {{speed}}×",
     "showTranscript": "Show transcript",
-    "hideTranscript": "Hide transcript"
+    "hideTranscript": "Hide transcript",
+    "unavailable": "This recording is unavailable."
   },
   "file": {
     "open": "Open",

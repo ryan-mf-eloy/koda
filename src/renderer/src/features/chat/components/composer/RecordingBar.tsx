@@ -1,46 +1,42 @@
 import { X } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { IconButton } from '@/design-system/primitives';
-import { useReducedMotion } from '@/shared/preferences';
+import { Button, IconButton } from '@/design-system/primitives';
+import type { Dictation } from './use-dictation';
 
-const BARS = 48;
-
-function nextLevels(previous: number[], t: number): number[] {
-  // A plausible voice envelope: a slow swell plus jitter, scrolling right to left.
-  const swell = 0.45 + 0.35 * Math.sin(t / 3) * Math.sin(t / 7);
-  const level = Math.max(0.08, Math.min(1, swell + (Math.random() - 0.5) * 0.6));
-  return [...previous.slice(1), level];
+export function DictationStatus({ voice }: { voice: Dictation }) {
+  const { t } = useTranslation('chat');
+  if (!voice.status) return null;
+  return (
+    <div
+      role={voice.status === 'request' || voice.status === 'transcribe' ? 'status' : 'alert'}
+      className="flex items-center justify-between gap-2 px-3 pt-2 text-xs text-fg-secondary"
+    >
+      {t('dictation.' + voice.status)}
+      {voice.retryable ? (
+        <Button variant="ghost" size="sm" onClick={voice.retry}>
+          {t('dictation.retry')}
+        </Button>
+      ) : null}
+      <IconButton label={t('composer.cancelRecording')} size="sm" onClick={voice.cancel}>
+        <X />
+      </IconButton>
+    </div>
+  );
 }
 
 function clock(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-export interface RecordingBarProps {
+export function RecordingBar({
+  recording,
+  onCancel,
+}: {
+  recording: NonNullable<Dictation['recording']>;
   onCancel: () => void;
-}
-
-/** Live waveform and timer shown in place of the text while dictating. */
-export function RecordingBar({ onCancel }: RecordingBarProps) {
+}) {
   const { t } = useTranslation('chat');
-  const reduced = useReducedMotion();
-  const [levels, setLevels] = useState(() => Array.from({ length: BARS }, () => 0.08));
-  const [ticks, setTicks] = useState(0);
-
-  useEffect(() => {
-    const timer = setInterval(
-      () => {
-        setTicks((n) => n + 1);
-        setLevels((previous) => nextLevels(previous, Date.now() / 100));
-      },
-      reduced ? 1000 : 90,
-    );
-    return () => clearInterval(timer);
-  }, [reduced]);
-
-  const seconds = Math.floor((ticks * (reduced ? 1000 : 90)) / 1000);
-
+  const { levels, seconds } = recording;
   return (
     <div
       className="flex h-11 items-center gap-3"

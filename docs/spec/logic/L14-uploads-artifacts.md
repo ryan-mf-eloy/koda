@@ -375,6 +375,10 @@ reconciliation worker returns candidate corrections to the writer for revalidati
   Cost goes to the ledger with `purpose = 'transcription'`. Recording stops at 10 min.
   A successful dictation consumes the recording receipt. A failed attempt keeps its existing
   expiry for retry. The server rechecks duration, media type and size from the committed receipt.
+  Capture requires an explicit user gesture and permission. Cancellation, failure and leaving
+  the composer release the microphone, including a request that resolves after leaving. A retry
+  reuses the existing upload when its transcription target is still selected. The composer
+  preserves typed text and waits for an explicit send.
 - **No transcription path yet:** the composer's voice button stays, disabled, with the tooltip
   "Connect a model that can transcribe speech" and a link to Settings â†’ Providers
   (`voice.capabilities.dictation = false`, `needs: 'transcription-model'`). The renderer never
@@ -387,10 +391,14 @@ durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call â
   append stale audio. Audio ownership and the conversation feed change commit alongside the new
   block. With no speech model connected, "Read aloud" stays in the menu, disabled,
   with the same connect link (`needs: 'speech-model'`).
+  Playback uses the local blob and the media element's position and duration. The transcript
+  remains available as text. A missing or unreadable source disables playback and seeking.
 - Commit a speech block with its blob ownership. A transcription updates the existing audio
   block at its assigned index only after checking the original blob id.
 - **Uploaded audio files** in messages render as `audio` blocks with the waveform computed in the
-  renderer from decoded audio (Web Audio) and sent with the upload as `meta.waveform`; the transcript
+  renderer from decoded audio (Web Audio) and sent with the upload as `meta.waveform`. Each of
+  64 equal time windows uses the largest absolute sample across channels, capped at one. An
+  undecodable track stays attached as a file with no invented duration or waveform. The transcript
   is filled lazily when transcription is available. The first successful transcription updates
   the corresponding message and ordinal in the transaction that records its derivative.
   Cached reads do not append duplicate log entries. Recording blocks appear in attachment order

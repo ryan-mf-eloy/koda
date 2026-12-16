@@ -14,7 +14,6 @@ import {
   sendMessage,
   stopRun,
   useChatStore,
-  voiceTranscript,
   type Delivery,
 } from '../model';
 import { useChat } from '../chat-context';
@@ -23,7 +22,8 @@ import { ComposerAttachments } from './ComposerAttachments';
 import { ComposerMenu } from './ComposerMenu';
 import { ComposerToolbar } from './ComposerToolbar';
 import { MentionMirror } from './MentionMirror';
-import { RecordingBar } from './RecordingBar';
+import { useDictation } from './use-dictation';
+import { DictationStatus, RecordingBar } from './RecordingBar';
 import { ReplyingTo } from './ReplyingTo';
 import { useAtomicMentions } from './use-atomic-mentions';
 import { useChatCommands } from './use-chat-commands';
@@ -47,7 +47,6 @@ export function Composer({ onFocusPending }: ComposerProps) {
   const sendWith = usePreferences((state) => state.sendWith);
   const [caret, setCaret] = useState(0);
   const uploads = useChatUploads();
-  const [recording, setRecording] = useState(false);
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const menu = useComposerMenu(draft, caret);
@@ -61,7 +60,15 @@ export function Composer({ onFocusPending }: ComposerProps) {
     requestAnimationFrame(() => input.current?.setSelectionRange(nextCaret, nextCaret));
   };
   const mentions = useAtomicMentions(input, draft, agents, setText);
+  const voice = useDictation((text) => {
+    const current = store().chats[id]?.draft;
+    if (current === undefined) return;
+    const next = current ? current + ' ' + text : text;
+    setText(next, next.length);
+    requestAnimationFrame(() => input.current?.focus());
+  });
   const canSend =
+    !voice.busy &&
     !commands.pending &&
     uploads.ready &&
     (draft.trim() !== '' || (uploads.rows.length > 0 && !commands.plan));
@@ -135,16 +142,6 @@ export function Composer({ onFocusPending }: ComposerProps) {
     if (event.dataTransfer.files.length) uploads.drop(Array.from(event.dataTransfer.files));
   };
 
-  const toggleRecording = () => {
-    if (recording)
-      setText(
-        draft ? `${draft} ${voiceTranscript}` : voiceTranscript,
-        (draft ? draft.length + 1 : 0) + voiceTranscript.length,
-      );
-    setRecording(!recording);
-    requestAnimationFrame(() => input.current?.focus());
-  };
-
   const placeholder =
     conversation.kind === 'channel'
       ? t('composer.placeholderChannel', { name: conversation.title })
@@ -187,11 +184,12 @@ export function Composer({ onFocusPending }: ComposerProps) {
         ) : null}
       </Presence>
       {commands.controls}
+      <DictationStatus voice={voice} />
       <ReplyingTo />
       <ComposerAttachments uploads={uploads} />
       <div className="relative px-3.5 pt-3 pb-1">
-        {recording ? (
-          <RecordingBar onCancel={() => setRecording(false)} />
+        {voice.recording ? (
+          <RecordingBar recording={voice.recording} onCancel={voice.cancel} />
         ) : (
           <div className="relative">
             {hasMentions ? (
@@ -230,10 +228,9 @@ export function Composer({ onFocusPending }: ComposerProps) {
         )}
       </div>
       <ComposerToolbar
-        switching={commands.pending || uploads.sending}
+        switching={commands.pending || uploads.sending || voice.busy}
         onModelChange={(modelId) => void commands.switchTo(modelId)}
-        recording={recording}
-        onToggleRecording={toggleRecording}
+        voice={voice}
         onAttach={uploads.attach}
         onPick={uploads.pick}
         onReference={(item) => {

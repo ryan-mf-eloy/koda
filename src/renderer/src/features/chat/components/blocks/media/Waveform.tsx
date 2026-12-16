@@ -5,13 +5,22 @@ export interface WaveformProps {
   bars: number[];
   position: number;
   duration: number;
+  disabled?: boolean;
   onSeek: (seconds: number) => void;
   label: string;
   valueText: string;
 }
 
 /** Bars that fill as playback advances; an invisible range input on top makes it seekable. */
-export function Waveform({ bars, position, duration, onSeek, label, valueText }: WaveformProps) {
+export function Waveform({
+  bars,
+  position,
+  duration,
+  onSeek,
+  label,
+  valueText,
+  disabled,
+}: WaveformProps) {
   const played = playedBars(bars.length, position, duration);
   return (
     <div className="relative flex h-8 w-full min-w-0 items-center justify-between gap-px">
@@ -28,6 +37,7 @@ export function Waveform({ bars, position, duration, onSeek, label, valueText }:
       ))}
       <input
         type="range"
+        disabled={disabled}
         min={0}
         max={duration}
         step={0.1}

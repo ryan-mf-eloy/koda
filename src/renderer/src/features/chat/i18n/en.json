@@ -376,5 +376,18 @@
     "unknown": "Could not confirm which parts this model can read.",
     "transcribe": "Transcribe with {{provider}}",
     "previewFailed": "Could not open this file."
+  },
+  "dictation": {
+    "read": "Read aloud",
+    "connectSpeech": "Connect a model that can read aloud",
+    "connect": "Connect a model that can transcribe speech",
+    "unsupported": "Dictation is unavailable on this device",
+    "off": "Dictation · Connect a model that can transcribe speech",
+    "request": "Waiting for microphone access…",
+    "transcribe": "Transcribing recording…",
+    "retry": "Retry transcription",
+    "microphone": "Could not record audio. Check microphone access.",
+    "tooLong": "Recording exceeds 25 MB. Try a shorter recording.",
+    "failed": "Could not transcribe the recording."
   }
 }
