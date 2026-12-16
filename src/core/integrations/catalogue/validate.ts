@@ -34,11 +34,19 @@ function validOrder(row: IntegrationEntry) {
 function validCoverage(row: IntegrationEntry) {
   const policy = new Map(row.toolPolicy?.map((p) => [p.match, p]));
   if (policy.size !== row.toolPolicy?.length) return false;
-  const scopes = new Map(row.scopes.map((s) => [s.id, s]));
   if (!validScopeCoverage(row, policy)) return false;
   if (!row.native) return !row.connector;
+  return !!row.connector && validNative(row.native.tools, row.scopes, policy);
+}
+
+function validNative(
+  tools: NonNullable<IntegrationEntry['native']>['tools'],
+  scopeList: IntegrationEntry['scopes'],
+  policy: ReadonlyMap<string, IntegrationToolPolicy>,
+) {
+  const scopes = new Map(scopeList.map((s) => [s.id, s]));
   const native = new Set<string>();
-  for (const tool of row.native.tools) {
+  for (const tool of tools) {
     const scope = scopes.get(tool.scope);
     if (!scope?.tools.includes(tool.name) || native.has(tool.name)) return false;
     native.add(tool.name);
@@ -47,7 +55,13 @@ function validCoverage(row: IntegrationEntry) {
     if (scope.access === 'read' && tool.classes.some((c) => c !== 'read' && c !== 'network'))
       return false;
   }
-  return native.size > 0 && !!row.connector;
+  return native.size > 0;
+}
+
+function validRule(s: IntegrationEntry['scopes'][number], rule: IntegrationToolPolicy | undefined) {
+  if (!rule?.classes?.includes(s.access)) return false;
+  if (s.access === 'write') return !rule.readOnly && !s.defaultEnabled;
+  return rule.classes.every((c) => c === 'read' || c === 'network');
 }
 
 function validScopeCoverage(
@@ -59,11 +73,7 @@ function validScopeCoverage(
     if (!s.tools.length || !s.riskClasses?.includes(s.access)) return false;
     for (const name of s.tools) {
       if (sets.has(name) || name === '*') return false;
-      const rule = policy.get(name);
-      if (!rule?.classes?.includes(s.access)) return false;
-      if (s.access === 'write' && (rule.readOnly || s.defaultEnabled)) return false;
-      if (s.access === 'read' && rule.classes.some((c) => c !== 'read' && c !== 'network'))
-        return false;
+      if (!validRule(s, policy.get(name))) return false;
       sets.add(name);
     }
   }

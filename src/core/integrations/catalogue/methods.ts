@@ -24,18 +24,21 @@ function fields(id: string, auth: IntegrationAuthMethod) {
       return [field('connectionString')];
     case 'secret-url':
       return [field('url')];
-    case 'token': {
-      const result = [field('token')];
-      if (id === 'whatsapp') result.push(field('phoneNumberId', false), field('appSecret'));
-      if (id === 'shopify') result.push(field('apiSecret'));
-      if (id === 'bitbucket') result.push(field('email', false));
-      for (const name of Object.values('extraHeaders' in auth ? (auth.extraHeaders ?? {}) : {}))
-        result.push(field(name));
-      return result;
-    }
+    case 'token':
+      return tokenFields(id, auth);
     default:
       return [];
   }
+}
+
+function tokenFields(id: string, auth: Extract<IntegrationAuthMethod, { type: 'token' }>) {
+  const result = [field('token')];
+  if (id === 'whatsapp') result.push(field('phoneNumberId', false), field('appSecret'));
+  if (id === 'shopify') result.push(field('apiSecret'));
+  if (id === 'bitbucket') result.push(field('email', false));
+  for (const name of Object.values('extraHeaders' in auth ? (auth.extraHeaders ?? {}) : {}))
+    result.push(field(name));
+  return result;
 }
 
 export function pathDelivery(row: IntegrationEntry, method: IntegrationAuthMethod) {
@@ -52,29 +55,40 @@ async function unavailable(
 ) {
   if (pathDelivery(row, auth) > (deps.delivery ?? 'm5')) return 'integrations.delivery_pending';
   if (mode.kind === 'add' && !row.multiAccount) return 'integrations.method_unavailable';
-  if (auth.type === 'cli') {
-    if (caller.principal === 'local-desktop' && !caller.signal?.aborted) {
-      try {
-        if (await deps.cliAvailable?.(auth.binary, mode, caller)) return;
-      } catch {
-        /* A broken local login must leave the PAT path available. */
-      }
-    }
-    return 'integrations.cli_missing';
-  }
-  if (auth.type === 'oauth-mcp') {
-    if (row.id === 'pagerduty' && !KODA_CIMD_URL && !auth.clientId)
-      return 'integrations.registration_missing';
-    if (row.id === 'supabase' && !auth.clientId) return 'integrations.registration_missing';
-  }
-  if (
-    (auth.type === 'device' ||
-      auth.type === 'oauth-pkce' ||
-      (auth.type === 'authorize-token' && auth.keyOwner === 'koda')) &&
-    !auth.clientId
-  )
-    return 'integrations.registration_missing';
+  if (auth.type === 'cli') return cliReason(auth.binary, deps, mode, caller);
+  if (missingClient(row.id, auth)) return 'integrations.registration_missing';
   return;
+}
+
+function missingClient(id: string, auth: IntegrationAuthMethod) {
+  if ('clientId' in auth && auth.clientId) return false;
+  switch (auth.type) {
+    case 'oauth-mcp':
+      return id === 'supabase' || (id === 'pagerduty' && !KODA_CIMD_URL);
+    case 'device':
+    case 'oauth-pkce':
+      return true;
+    case 'authorize-token':
+      return auth.keyOwner === 'koda';
+    default:
+      return false;
+  }
+}
+
+async function cliReason(
+  binary: 'gh' | 'glab',
+  deps: IntegrationCatalogueDeps,
+  mode: ConnectMode,
+  caller: ConnectionCaller,
+) {
+  if (caller.principal === 'local-desktop' && !caller.signal?.aborted) {
+    try {
+      if (await deps.cliAvailable?.(binary, mode, caller)) return;
+    } catch {
+      /* Failed login probes must leave the PAT path available. */
+    }
+  }
+  return 'integrations.cli_missing';
 }
 
 export function methodsFor(

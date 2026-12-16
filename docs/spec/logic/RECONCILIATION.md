@@ -676,6 +676,7 @@ separately in the M3 exit gate.
 | ID   | Topic           | Decision                                                                                                                                                                         | Affected               |
 | ---- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | R690 | Bundled paths   | Bind account projections and method availability to the signed release catalogue. Preserve native and MCP alternatives on mixed rows and expose unmet registration requirements. | L16 §§5.1–5.3, AC 1, 2 |
+| R691 | Discovery drift | Compare approved public probes and grant capabilities separately. Report issue text and release selection without changing endpoints, credentials or registration.               | L16 §5.2, AC 14, 17    |
 
 ## How to apply
 

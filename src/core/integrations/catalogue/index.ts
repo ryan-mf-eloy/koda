@@ -62,3 +62,4 @@ export function integrationViews(
   if (!result.success) throw new KodaError('core.invalid_config');
   return result.data;
 }
+export { reviewRegistration } from './registration';
