@@ -85,6 +85,11 @@ export const SESSION_EVENT_PAYLOADS = {
     block: MessageBlockSchema,
     by: z.string().min(1).max(128),
   }),
+  'message.blocks_discarded': z.object({
+    messageId: MessageIdSchema,
+    fromIndex: Count,
+    reason: z.literal('retry'),
+  }),
   'message.completed': z.object({
     messageId: MessageIdSchema,
     status: z.enum(['complete', 'stopped', 'failed', 'steered']),
