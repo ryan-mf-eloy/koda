@@ -2,6 +2,7 @@ import { isContractProcedure } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
 import { resolveMeta, type ProcedureMeta } from '../procedure-meta';
 import { isValidTopic } from '../topics';
+import { IntegrationDetailsSchema } from '../entities/integrations';
 import { contract } from './index';
 import { meta } from './meta';
 
@@ -114,4 +115,25 @@ describe('contract', () => {
     expect(m3).toHaveLength(81);
     for (const [path, m] of m3) expect(m.sensitive ?? false, path).toBe(false);
   });
+});
+
+it('L16 AC 31: exposes only unresolved public host grant details without credentials', () => {
+  const views = IntegrationDetailsSchema.shape.owedHostGrants;
+  const grant = {
+    id: 'ihg_01JBN45KXW5M3S6HFQKZ4E2J5W',
+    hostId: 'hst_01JBN45KXW5M3S6HFQKZ4E2J5W',
+    kind: 'copy',
+    status: 'revoke_owed',
+    revocation: 'none',
+    integrationId: 'github',
+    accountLabel: 'Work',
+  };
+  expect(views.parse(undefined)).toBeUndefined();
+  expect(views.parse([grant])).toEqual([grant]);
+  for (const change of [
+    { status: 'active' },
+    { ref: 'local-only' },
+    { revokeUrl: 'file:///local' },
+  ])
+    expect(views.safeParse([{ ...grant, ...change }]).success).toBe(false);
 });

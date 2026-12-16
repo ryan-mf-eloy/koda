@@ -731,6 +731,13 @@ reports it as an event, so an automation never retriggers itself through the ven
 
 ### 5.11 Host runs (remote-core mode, R29, R50, R62)
 
+A local desktop `integrations.get` can return `owedHostGrants` after an
+account is disconnected. Include only unresolved revocations for the requested
+integration that no longer appear under a live account. A row retains the account
+label and integration id along with the public host grant. Do not include a vault
+reference, token or revocation endpoint credential. The field is absent for paired
+readers. Successful confirmation removes that row from the next projection (R751).
+
 **Confirmation (R565).** Enabling host access without confirmation returns the
 `integrations.host_token_risk` message and a single-use challenge bound to the local
 client, account and current credential. Only a second local request with that challenge

@@ -151,6 +151,16 @@ export const IntegrationGrantsViewSchema = IntegrationViewSchema.extend({
 });
 export const IntegrationDetailsSchema = IntegrationGrantsViewSchema.extend({
   methods: z.array(ConnectMethodSchema),
+  owedHostGrants: z
+    .array(
+      IntegrationHostGrantSchema.extend({
+        status: z.literal('revoke_owed'),
+        integrationId: IntegrationIdSchema,
+        accountLabel: label,
+        revokeUrl: z.url({ protocol: /^https$/ }).optional(),
+      }),
+    )
+    .optional(),
 });
 export type IntegrationView = z.infer<typeof IntegrationViewSchema>;
 export type IntegrationAccountView = z.infer<typeof IntegrationAccountViewSchema>;
