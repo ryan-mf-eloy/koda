@@ -79,7 +79,8 @@ The writer and the isolated retrieval worker use the same bundled extension load
 probe (L02). The worker opens the workspace database read-only with the query-only reader
 settings in L02 §5.2 (R414). Its 16 MiB page cache and optional mapping of up to 256 MiB
 serve the same queries when SQLite disables mapping. The worker sees the latest committed
-snapshot on each new search.
+snapshot on each new search. The worker closes the reader before sending a result or an
+error. An idle worker holds no file handle across workspace shutdown or replacement (R444).
 
 **`vec_memory_<ems>`** — `sqlite-vec` `vec0` table per space: `rowid` = `memories.seq`,
 `embedding float[<dimensions>]`, partition key `agent_key TEXT` (`agent_id` or `'ws'`).

@@ -1,3 +1,5 @@
+import { renameSync } from 'node:fs';
+import { createLocalInference } from './local-inference';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, expect, it } from 'vitest';
@@ -279,4 +281,27 @@ it('bounds the first E5 allocation and preserves legacy partitions, bytes and ti
   }
   expect(prior).toBeGreaterThan(1024 * 1024);
   expect(allocation).toBeLessThanOrEqual(384 * 1024);
+});
+
+it('L11 AC 8: a warm worker releases the database between searches and observes its replacement', async () => {
+  const { t, conn, input, add } = fixture();
+  const dbFile = join(t.dir, 'live.db');
+  const copy = join(t.dir, 'copy.db');
+  conn.prepare('VACUUM INTO ?').run(dbFile);
+  const seq = add(input.query, 1);
+  conn.prepare('VACUUM INTO ?').run(copy);
+  const local = createLocalInference({
+    clock: t.clock,
+    cacheDir: t.dir,
+    dbFile,
+    workerUrl: new URL('../../../out/test-readers/embedder-worker.mjs', import.meta.url),
+  });
+  const { signal } = new AbortController();
+  try {
+    expect(await local.rank?.(input, signal)).toEqual([]);
+    renameSync(copy, dbFile);
+    expect(await local.rank?.(input, signal)).toMatchObject([{ seq }]);
+  } finally {
+    await local.close();
+  }
 });

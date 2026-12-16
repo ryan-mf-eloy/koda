@@ -35,21 +35,23 @@ async function extractor() {
   });
 }
 
-async function reader() {
+async function search(work: Extract<Work, { op: 'rank' }>) {
   if (!options.dbFile) throw new Error('missing database');
-  return openRankReader(options.dbFile);
+  const db = await openRankReader(options.dbFile);
+  try {
+    if (work.input.vector && !vectorAvailable(db)) delete work.input.vector;
+    return db.transaction(() => rank(db, work.input))();
+  } finally {
+    db.close();
+  }
 }
 let model: ReturnType<typeof extractor> | undefined;
 let ocr: ReturnType<typeof recognizer> | undefined;
-let connection: ReturnType<typeof reader> | undefined;
 
 async function handle(work: Work) {
   switch (work.op) {
-    case 'rank': {
-      const db = await (connection ??= reader());
-      if (work.input.vector && !vectorAvailable(db)) delete work.input.vector;
-      return db.transaction(() => rank(db, work.input))();
-    }
+    case 'rank':
+      return search(work);
     case 'embed': {
       const run = await (model ??= extractor());
       const output = await run(
