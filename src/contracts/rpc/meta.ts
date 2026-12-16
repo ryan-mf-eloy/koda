@@ -94,7 +94,7 @@ export const l01Meta = {
  * Metadata of every procedure of `contract` (`rpc/index.ts`), keyed by path (L01 §3.2). The
  * contract test keeps the two equal; each module declares its entries next to its procedures.
  */
-export const meta = {
+const applicationMeta = {
   ...l01Meta,
   ...vaultMeta,
   ...agentsMeta,
@@ -110,19 +110,28 @@ export const meta = {
   ...guardrailsMeta,
   ...liveMeta,
   ...mediaMeta,
-  ...testHooksMeta,
 } as const satisfies Record<string, ProcedureMeta>;
+
+function fullMetadata() {
+  return { ...applicationMeta, ...testHooksMeta };
+}
+
+/** Static inventory used by the type checker and the contract suite. */
+export const meta = /* @__PURE__ */ fullMetadata();
+const active: Readonly<Record<string, ProcedureMeta>> = __KODA_TEST_HOOKS__
+  ? meta
+  : applicationMeta;
 
 export type ProcedurePath = keyof typeof meta;
 
 export function procedureMeta(path: string): ProcedureMeta | undefined {
-  return Object.hasOwn(meta, path) ? meta[path as ProcedurePath] : undefined;
+  return Object.hasOwn(active, path) ? active[path] : undefined;
 }
 
 /**
  * `<path>@<since>` for every procedure of the contract. A Core advertises only the ones it serves
- * (`core/api/routes/shared.ts`); the mock Core, which serves all of them, uses this list.
+ * (`core/api/routes/shared.ts`); the mock Core filters this list against its own handlers.
  */
 export function capabilities(): string[] {
-  return Object.entries(meta).map(([path, m]) => `${path}@${m.since}`);
+  return Object.entries(active).map(([path, m]) => `${path}@${m.since}`);
 }

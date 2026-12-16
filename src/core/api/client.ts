@@ -18,8 +18,11 @@ export function createInProcessClient(
     guards: core.guards,
     lifecycle: core.lifecycle,
   });
-  return createRouterClient(core.router, {
+  const client = createRouterClient(core.router, {
     context: { principal, clientId },
     interceptors: [interceptor],
-  });
+  }) satisfies Omit<KodaClient, 'test'> & Partial<Pick<KodaClient, 'test'>>;
+  // Match the wire clients' static inventory. As on the wire, test methods exist only in
+  // the test build. The router, rather than an in-process fallback, owns their presence.
+  return client as KodaClient;
 }

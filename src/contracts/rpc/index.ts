@@ -33,7 +33,7 @@ import { vaultContract } from './vault';
  * `conversations` (M1 + the M3 `fork`, `switchModel`, `export`). `rpc/meta.ts` holds the metadata of
  * exactly these paths (`rpc/contract.test.ts`).
  */
-export const contract = {
+export const applicationContract = {
   system: {
     ping: system.ping,
     info: system.info,
@@ -66,10 +66,14 @@ export const contract = {
   approvals: approvalsContract,
   ...liveContract,
   ...mediaContract,
-  ...testHooksContract,
 };
 
-export type KodaContract = typeof contract;
+export function contractWithTestHooks() {
+  return { ...applicationContract, ...testHooksContract };
+}
+
+export const contract = __KODA_TEST_HOOKS__ ? contractWithTestHooks() : applicationContract;
+export type KodaContract = ReturnType<typeof contractWithTestHooks>;
 
 /** The typed client every transport produces. */
 export type KodaClient = ContractRouterClient<KodaContract>;

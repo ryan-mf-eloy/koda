@@ -1,3 +1,4 @@
+import { KodaError } from '@koda/contracts/errors';
 import type { KodaClient, meta } from '@koda/contracts/rpc';
 
 /**
@@ -104,7 +105,9 @@ const settingCmd = {
   entity: (input: Record<string, unknown>) => `settings/${str(input['key'])}`,
 };
 
-export const PROCEDURES: Table = {
+type TestPath = Extract<ProcedurePath, `test.${string}`>;
+type RuntimeTable = Omit<Table, TestPath> & Partial<Pick<Table, TestPath>>;
+export const PROCEDURES: RuntimeTable = {
   'system.ping': q,
   'system.info': q,
   'system.hello': q,
@@ -333,9 +336,13 @@ export const PROCEDURES: Table = {
   'needsYou.count': { ...q, topics: fixed('inbox') },
   'system.v1.listRuns': q,
   'system.v1.stopRuns': c,
-  'test.fakeModel.load': c,
-  'test.fakeModel.calls': q,
-  'test.crash': c,
+  ...(__KODA_TEST_HOOKS__
+    ? ({
+        'test.fakeModel.load': c,
+        'test.fakeModel.calls': q,
+        'test.crash': c,
+      } satisfies Pick<Table, TestPath>)
+    : {}),
 };
 
 export const PROCEDURE_PATHS = Object.keys(PROCEDURES) as ProcedurePath[];
@@ -345,18 +352,20 @@ export function isProcedurePath(path: string): path is ProcedurePath {
 }
 
 export function rendererMeta(path: ProcedurePath): RendererMeta {
-  return PROCEDURES[path];
+  const entry = PROCEDURES[path];
+  if (!entry) throw new KodaError('rpc.not_found');
+  return entry;
 }
 
 /** The feed topics a query entry depends on. */
 export function topicsOf(path: ProcedurePath, input: unknown): readonly string[] {
-  const topics = PROCEDURES[path].topics;
+  const topics = rendererMeta(path).topics;
   return topics ? topics(asRecord(input)) : [];
 }
 
 /** The `topicEntity` a command changes (per-entity serialisation, L30 §5.4 rule 6). */
 export function commandEntity(path: ProcedurePath, input: unknown): string {
-  const entity = PROCEDURES[path].entity;
+  const entity = rendererMeta(path).entity;
   return entity ? entity(asRecord(input)) : `procedure/${path}`;
 }
 
