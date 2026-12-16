@@ -161,6 +161,12 @@ to an integration uses the account's grant. Standalone servers own their own.
 A host obligation can outlive its account only while revocation is owed.
 The host port checks identity until the hosts table exists in M10.
 
+`integration_connection_details(account_id TEXT PRIMARY KEY FK ON DELETE CASCADE,
+method_index INTEGER, fields_json TEXT)` stores the selected method position and a unique
+map of field names to vault references. Keep the mapping until disconnect, independent
+of form retention, and replace it on reconnect. Check method compatibility and ownership
+before resolving a reference (R737, ADR 0083).
+
 `integration_account_agents(account_id TEXT FK ON DELETE CASCADE, agent_id TEXT FK agents ON DELETE
 CASCADE, PRIMARY KEY(account_id, agent_id))` — agents allowed to act through one account. A
 `bridge` entry's account has exactly one agent (the agent the chat bridge talks to, L18 §5.14);
@@ -345,6 +351,8 @@ permission loaders use the current stored row and the permission overlay (R576).
 | any                     | disconnect                                                               | removed (revocation §5.7)                          | local-desktop / device after desktop confirmation |
 
 ### 4.2 Connect flow
+
+A superseded flow loses publication rights immediately, including while its probe is pending. Keep the final stream state for late subscribers for ten minutes. Bind regional identities to their selected endpoint (R841).
 
 | State              | Event                                                                | Next                                                                                                                                                                                                                                                                                        |
 | ------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -664,6 +672,10 @@ can delete the other.
 
 ### 5.6 Refresh, expiry and health
 
+On first use of a native OAuth grant generation, including after restart, require a matching identity before returning credentials. A transient failure allows retry without exposing the unchecked credential (R844).
+
+Discard probe results if the connection or credential changed during the request. Coalesce concurrent checks and publish a notice only on a reason transition (R842).
+
 - OAuth grants refresh per L15 §5.8. Device-flow GitLab tokens refresh at 80 % of lifetime.
 - Token and secret-URL accounts are probed (identity call, or MCP `ping` + `tools/list` when the
   identity is `ask`) at most every 6 h while idle and on any 401/403.
@@ -677,6 +689,8 @@ can delete the other.
   (L00 §5.1) until `vault.unlocked`.
 
 ### 5.7 Disconnect
+
+Finish the account revocation attempt before host calls. After a failed remote attempt, detach only the original grant in the local removal transaction (R845).
 
 Per account, in order:
 
@@ -708,12 +722,16 @@ the wipe itself.
 
 ### 5.8 Identity
 
+Fetch a forge avatar through the media allow-list after adoption. Remove query parameters and fragments and store at most 256 KiB as a raster image. A failed download leaves a usable account without a picture (R843).
+
 `native`: GitHub `GET /user` (+ `/user/emails` primary when `email` is null), GitLab `GET /user`.
 `tool`: the catalogue names an MCP tool (e.g. a "whoami" tool) and a field map; the call uses the new
 grant only. `ask`: the success step asks for a name and handle (prefilled with the integration name
 and the host). Avatars are fetched once by the Core, size ≤ 256 KiB, stored as a blob.
 
 ### 5.9 Activity log
+
+A call records routing identifiers only. The cursor continues below the last timestamp and activity id even if newer activity arrives (R840).
 
 Every tool call routed through an account writes one row at start (`pending`) and updates it at the
 end (`success`/`failure`). `action_key` is `integration.activity.tool_call` with params `{ title }`

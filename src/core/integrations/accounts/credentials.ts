@@ -1,0 +1,215 @@
+import * as z from 'zod';
+import { SecretRefSchema } from '@koda/contracts/entities/vault';
+import {
+  ConnectionOptionsSchema,
+  ConnectModeSchema,
+  type ConnectMethod,
+  type ConnectionOptions,
+} from '@koda/contracts/entities/integrations';
+import { forge, originOf, destination, configureDevice } from './destination';
+import type { WriteTx } from '../../db';
+import { KodaError } from '../../kernel';
+import type { IntegrationAccountDeps as Deps, AccountContext } from './ports';
+import { load, type Account } from './views';
+import { bearer } from './oauth';
+import { invalid, unavailable, type Start, type Connection } from './flow';
+
+const fieldsSchema = z.record(z.string(), SecretRefSchema);
+type Fields = z.infer<typeof fieldsSchema>;
+function peek(d: Deps, id: string | undefined, byo: boolean): Fields {
+  if (!id) return {};
+  const purpose = d.db.conn
+    .prepare("SELECT purpose_key FROM secure_forms WHERE id=? AND origin='ui'")
+    .pluck()
+    .get(id);
+  if (purpose !== (byo ? 'integrations.client' : 'integrations.connect')) throw invalid();
+  const fields = fieldsSchema.parse(d.secrets.store.peekForm(id));
+  const free = d.db.conn.prepare(
+    "SELECT 1 FROM secrets WHERE 'secret://'||id=? AND owner_kind IS NULL AND owner_id IS NULL AND requested_by_agent IS NULL",
+  );
+  if (!Object.values(fields).every((ref) => free.get(ref))) throw invalid();
+  if (byo && (!fields.clientSecret || Object.keys(fields).length !== 1)) throw invalid();
+  return fields;
+}
+function fits(method: ConnectMethod, fields: Fields) {
+  const expected = method.fields?.filter((f) => f.secret) ?? [];
+  if (method.type === 'byo-oauth' && !Object.keys(fields).length) return true;
+  return expected.length === Object.keys(fields).length && expected.every((f) => !!fields[f.name]);
+}
+function resolve(d: Deps, refs: Fields, origin: string | undefined, accountId?: string) {
+  const matches = d.db.conn.prepare(
+    "SELECT 1 FROM secrets WHERE 'secret://'||id=? AND owner_kind='account' AND owner_id=?",
+  );
+  return Object.fromEntries(
+    Object.entries(refs).map(([name, ref]) => {
+      if (accountId && !matches.get(ref, accountId)) throw new KodaError('secret.not_found');
+      return [name, d.secrets.store.resolve(ref, origin ? { targetOrigin: origin } : {})];
+    }),
+  );
+}
+function validateSecretUrl(value: string | undefined, origin: string | undefined) {
+  if (value === undefined) return;
+  const url = URL.parse(value);
+  if (
+    !url ||
+    url.protocol !== 'https:' ||
+    url.origin !== origin ||
+    url.username ||
+    url.password ||
+    url.hash
+  )
+    throw new KodaError('integrations.host_not_allowed');
+}
+function options(d: Deps, start: Start) {
+  const input = ConnectionOptionsSchema.parse(start.input ?? {});
+  if (start.mode.kind !== 'reconnect') return input;
+  const old = load(d.db, start.mode.accountId, start.id);
+  if (input.region && old.region !== input.region)
+    throw new KodaError('integrations.account_mismatch');
+  if (input.baseUrl && originOf(input.baseUrl) !== old.base_url)
+    throw new KodaError('integrations.account_mismatch');
+  if (old.region && !input.region) input.region = old.region;
+  if (old.base_url && forge(start.id) && !input.baseUrl) input.baseUrl = old.base_url;
+  return input;
+}
+function selected(
+  m: ConnectMethod,
+  method: Start['method'],
+  input: ConnectionOptions,
+  refs: Fields,
+) {
+  const supplied =
+    m.type === 'device' && input.clientId && m.reason?.key === 'integrations.registration_missing';
+  return m.type === method && (m.available || supplied) && fits(m, refs);
+}
+export async function prepare(d: Deps, start: Start, flow: Connection) {
+  const { id, mode } = start;
+  const entry = d.catalogue.get(id);
+  const input = options(d, start);
+  const byo = start.method === 'byo-oauth';
+  const refs = peek(d, input.secretFormId, byo);
+  const methods = await d.catalogue.methods(id, ConnectModeSchema.parse(mode), {
+    ...flow.caller,
+    signal: flow.signal,
+  });
+  flow.signal.throwIfAborted();
+  const methodIndex = methods.findIndex((m) => selected(m, start.method, input, refs));
+  const method = entry.auth[methodIndex];
+  if (!method || method.type !== start.method) throw unavailable();
+  if (input.clientId && !['device', 'byo-oauth'].includes(method.type)) throw invalid();
+  if (byo && input.secretFormId && !input.clientId) throw invalid();
+  configureDevice(entry, method, input);
+  const target = destination(entry, method, input);
+  const accountId = mode.kind === 'reconnect' ? mode.accountId : d.ids.next('acc');
+  const fields: Record<string, string> = byo ? {} : resolve(d, refs, target.origin);
+  validateSecretUrl(fields.url, target.origin);
+  const ctx: AccountContext = {
+    integrationId: id,
+    accountId,
+    methodIndex,
+    region: input.region,
+    configuredOrigin: target.configuredOrigin,
+    fields,
+    token: fields.token,
+    signal: flow.signal,
+  };
+  return { entry, method, ctx, input, target, refs, mode };
+}
+export type Draft = Awaited<ReturnType<typeof prepare>>;
+export function claim(d: Deps, tx: WriteTx, draft: Draft, accountId: string) {
+  const { input, method, target, refs } = draft;
+  if (
+    input.secretFormId &&
+    method.type !== 'byo-oauth' &&
+    JSON.stringify(peek(d, input.secretFormId, false)) !== JSON.stringify(refs)
+  )
+    throw invalid();
+  d.secrets.store.deleteOwned(tx, 'account', accountId, 'local-desktop');
+  if (!input.secretFormId || method.type === 'byo-oauth') return {};
+  const bound = d.secrets.store.claimForm(
+    tx,
+    input.secretFormId,
+    { ownerKind: 'account', ownerId: accountId },
+    target.origin ? { allowedOrigins: [target.origin] } : {},
+  );
+  if (JSON.stringify(bound) !== JSON.stringify(refs)) throw invalid();
+  return bound;
+}
+const details = z.object({ method_index: z.int(), fields_json: z.string() });
+export function stored(d: Deps, row: Account) {
+  const entry = d.catalogue.get(row.integration_id);
+  const found = details.parse(
+    d.db.conn
+      .prepare('SELECT * FROM integration_connection_details WHERE account_id=?')
+      .get(row.id),
+  );
+  const method = entry.auth[found.method_index];
+  if (!method || method.type !== row.auth_method) throw unavailable();
+  const refs = fieldsSchema.parse(JSON.parse(found.fields_json));
+  if (method.type === 'token') {
+    const names = [
+      'token',
+      ...Object.values('extraHeaders' in method ? (method.extraHeaders ?? {}) : {}),
+    ];
+    if (names.length !== Object.keys(refs).length || names.some((key) => !refs[key]))
+      throw unavailable();
+  }
+  if ((refs.token ?? Object.values(refs)[0] ?? null) !== row.secret_ref)
+    throw new KodaError('secret.not_found');
+  const target = destination(entry, method, {
+    region: row.region ?? undefined,
+    baseUrl: forge(entry.id) ? (row.base_url ?? undefined) : undefined,
+  });
+  return { target, refs, methodIndex: found.method_index, entry, method };
+}
+export async function context(
+  d: Deps,
+  row: Account,
+  signal?: AbortSignal,
+): Promise<AccountContext> {
+  signal?.throwIfAborted();
+  const { refs, target, entry, methodIndex } = stored(d, row);
+  const fields = resolve(d, refs, target.origin, row.id);
+  validateSecretUrl(fields.url, target.origin);
+  const token = row.grant_id
+    ? bearer(
+        await d.auth.headers(
+          { resource: target.resource, owner: { accountId: row.id }, entry },
+          signal,
+        ),
+      )
+    : fields.token;
+  signal?.throwIfAborted();
+  load(d.db, row.id, entry.id);
+  return {
+    accountId: row.id,
+    integrationId: entry.id,
+    methodIndex,
+    configuredOrigin: target.configuredOrigin,
+    region: row.region ?? undefined,
+    fields,
+    token,
+    signal,
+  };
+}
+export function connected(d: Deps, id: string) {
+  const row = load(d.db, id);
+  if (row.status !== 'connected') throw new KodaError('integrations.account_expired');
+  return row;
+}
+export async function forgeCredential(
+  d: Deps,
+  { accountId, host, protocol }: { accountId: string; host: string; protocol: string },
+  signal: AbortSignal,
+) {
+  const row = connected(d, accountId);
+  if (!forge(row.integration_id) || protocol !== 'https') return null;
+  const expected = row.base_url ? new URL(row.base_url).host : row.integration_id + '.com';
+  if (host !== expected) return null;
+  const ctx = await context(d, row, signal);
+  if (row.auth_method !== 'cli') return ctx.token ?? null;
+  const value = await d.cliToken(row.integration_id === 'github' ? 'gh' : 'glab', host, signal);
+  signal.throwIfAborted();
+  connected(d, accountId);
+  return value;
+}
