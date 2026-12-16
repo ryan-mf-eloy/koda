@@ -668,6 +668,7 @@ separately in the M3 exit gate.
 | R585 | Managed runtime compatibility | Select the Node 22 LTS fallback by the target product version on macOS 13.0–13.4. Require the Node 26 pin from 13.5 and separate Linux libc pins. Release provenance and execution checks remain explicit.                                                                         | L15 §5.17, L29 §5.10          |
 | R586 | Connection module seams       | Separate supervised launches from the negotiated SDK session and isolate authorization from tool use. Share the guarded transport across connector consumers. Partition account, grant and host transitions within one service.                                                    | L15 §5.9, L16 §3.5            |
 | R590 | Launch review | Normalize npx and uvx exactly once before reviewing. Pin absolute binary and script paths as well as their contents. Resolve the reviewed Windows shim before execution and pass batch values only by delayed variable expansion. Reject ambiguous package selectors. | L15 5.1 |
+| R591 | Runtime verification | Stage authenticated archive bytes in a private directory. Validate the complete listing before writing payloads, skip internal npm shims and invoke npm-cli directly. Hold an installation lease for every consumer until exit. Retry interrupted transfers but retain failed digests across restarts. | L15 5.17 |
 
 ## How to apply
 

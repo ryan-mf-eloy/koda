@@ -825,6 +825,8 @@ binary (§5.1). Nothing depends on Electron's `RunAsNode` fuse.
 
 ### 5.17 Managed runtime (R66)
 
+Stage authenticated archive bytes in a private directory. Validate the complete listing before writing payloads, skip internal npm shims and invoke npm-cli directly. Hold an installation lease for every consumer until exit. Retry interrupted transfers but retain failed digests across restarts. (R591).
+
 Resolve the target OS, architecture, Linux libc and macOS product version at the execution
 site. Node 26 and 24 currently require macOS 13.5. For macOS 13.0–13.4 the signed build
 publishes a Node 22 compatibility pin. Do not assume the Darwin kernel version is a product
