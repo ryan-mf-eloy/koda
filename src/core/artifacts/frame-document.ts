@@ -43,14 +43,41 @@ async function attribute(node: NodeView, key: string, files: Assets) {
   else node.removeAttribute(key);
 }
 
+function descriptorEnd(value: string, start: number) {
+  let inParens = false;
+  for (let i = start; i < value.length; i++) {
+    if (value[i] === '(') inParens = true;
+    else if (value[i] === ')') inParens = false;
+    else if (!inParens && value[i] === ',') return i;
+  }
+  return value.length;
+}
+
+// HTML §4.8.4.3.10 permits commas inside a URL. Only trailing commas terminate a
+// candidate with no descriptor. Leave density and width selection to the browser.
+function* imageCandidates(value: string) {
+  const token = /[^,\t\n\f\r ][^\t\n\f\r ]*/g;
+  for (let match = token.exec(value); match; match = token.exec(value)) {
+    const url = match[0];
+    let end = url.length;
+    while (url[end - 1] === ',') end--;
+    if (end !== url.length) {
+      yield { ref: url.slice(0, end), descriptors: '' };
+      continue;
+    }
+    const start = token.lastIndex;
+    token.lastIndex = descriptorEnd(value, start);
+    yield { ref: url, descriptors: value.slice(start, token.lastIndex) };
+  }
+}
+
 async function candidates(node: NodeView, files: Assets) {
   const set = node.getAttribute('srcset');
-  if (!set || /^data:/i.test(set)) return;
+  if (!set) return;
   const local: string[] = [];
-  for (const item of set.split(',')) {
-    const [ref = '', descriptor] = item.trim().split(/\s+/, 2);
+  for (const { ref, descriptors } of imageCandidates(set)) {
     const url = await files.media(ref);
-    if (url) local.push(descriptor ? url + ' ' + descriptor : url);
+    if (url) local.push(url + descriptors);
   }
   if (local.length) node.setAttribute('srcset', local.join(', '));
   else node.removeAttribute('srcset');

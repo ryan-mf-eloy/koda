@@ -1,3 +1,4 @@
+import { MessageChannel } from 'node:worker_threads';
 import { join } from 'node:path';
 import { readFile } from 'node:fs/promises';
 import ExcelJS from 'exceljs';
@@ -25,6 +26,31 @@ afterAll(async () => {
 });
 const src = 'koda-blob://blb_' + 'a'.repeat(64) + '?derivative=display-image';
 
+it('L14 §5.9 only requests eligible srcset siblings when commas are part of URLs', async () => {
+  const { port1, port2 } = new MessageChannel();
+  const reads: string[] = [];
+  port1.on('message', (path: string) => {
+    reads.push(path);
+    port1.postMessage(path === 'small,blue.png' ? Uint8Array.of(137, 80, 78, 71) : null);
+  });
+  const embedded = 'data:image/svg+xml,%3Csvg%20viewBox=%220,0,1,1%22/%3E';
+  try {
+    const result = await worker.inline({
+      type: 'page-inline',
+      port: port2,
+      limit: 4096,
+      bytes: Buffer.from(
+        `<img srcset="  ${embedded}, small,blue.png 2x, ../private.png 3x, https://outside.invalid/a.jpg 4x">`,
+      ),
+    });
+    expect(reads).toEqual(['small,blue.png']);
+    expect(result?.html).toContain(`srcset="${embedded}, data:image/png;base64,iVBORw== 2x"`);
+    expect(result?.omitted).toEqual(['../private.png', '[unavailable]']);
+  } finally {
+    port1.close();
+    port2.close();
+  }
+});
 async function preview(
   type: ArtifactType,
   title: string,

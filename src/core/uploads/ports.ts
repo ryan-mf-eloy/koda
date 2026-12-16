@@ -30,7 +30,12 @@ export interface AttachmentRead {
 
 export interface AdaptOptions {
   modelId?: string;
+  /** Original sender for single-use choices and automatic transcription. */
   principal?: Principal;
+  /** The current run must independently have access to the attachment. */
+  reader?: Principal;
+  /** Keep each zero-based position for compaction stubs without adapting the excluded file. */
+  skipOrdinals?: ReadonlySet<number>;
   imageSlots?: number;
   runId?: string;
 }

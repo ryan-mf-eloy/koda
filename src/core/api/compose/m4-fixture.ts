@@ -46,12 +46,13 @@ interface LoopbackServer {
   close(): Promise<void>;
 }
 
-export function desktopFixture(start: () => Promise<LoopbackServer>) {
-  return async (seed?: number) => desktop(await start(), seed);
+type Device = `device:${string}`;
+export function desktopFixture(start: () => Promise<LoopbackServer>, paired?: Device) {
+  return async (seed?: number) => desktop(await start(), seed, paired);
 }
 
 /** Only OS dialogs, credential storage, time and the loopback model cross the test boundary. */
-async function desktop(server: LoopbackServer, seed?: number) {
+async function desktop(server: LoopbackServer, seed?: number, paired?: Device) {
   onTestFinished(() => server.close());
   const home = tempDir('koda-m4-home-');
   onTestFinished(home.cleanup);
@@ -73,6 +74,13 @@ async function desktop(server: LoopbackServer, seed?: number) {
   function boot(clockStart?: number) {
     const test = openTestCore({ flavour: 'desktop' }, data.path, {
       ...(clockStart === undefined ? {} : { clockStart }),
+      ...(paired
+        ? {
+            guards: {
+              scopes: { scopesOf: (principal) => (principal === paired ? ['read', 'chat'] : []) },
+            },
+          }
+        : {}),
       ports: {
         hostBridge,
         gitConfig: fakeGitConfig(),
@@ -193,6 +201,7 @@ async function desktop(server: LoopbackServer, seed?: number) {
         clientId: 'in-process',
       });
     },
+    device: (principal: Device) => createInProcessClient(current.core, principal, 'paired-window'),
     get other() {
       return createInProcessClient(current.core, 'local-desktop', 'another-window');
     },

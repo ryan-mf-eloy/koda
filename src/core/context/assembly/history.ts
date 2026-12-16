@@ -69,6 +69,16 @@ export function resultTextOf(call: HistoryToolCall): { text: string; error: bool
   return { text: T.NO_RESULT[call.status], error: true };
 }
 
+// Buffer.toJSON would expand the media before inspection can hash it.
+function mediaView(bytes: Uint8Array) {
+  return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+}
+function modelPart(part: UserPart): UserPart {
+  if (part.type === 'file') return { ...part, data: mediaView(part.data) };
+  if (part.type === 'image') return { ...part, image: mediaView(part.image) };
+  return part;
+}
+
 export function convertHistory(input: HistoryInput): HistoryOutput {
   const messages: PromptMessage[] = [];
   const categories: Partial<Record<ContextCategoryId, number>> = {};
@@ -90,7 +100,7 @@ export function convertHistory(input: HistoryInput): HistoryOutput {
       parts.push({ type: 'text', text });
       add('messages', input.count(text, entry.messageId));
       for (const a of entry.attachments ?? []) {
-        parts.push(a.part);
+        parts.push(modelPart(a.part));
         add('files', a.tokens);
       }
       const isCurrent =
@@ -146,7 +156,7 @@ export function convertHistory(input: HistoryInput): HistoryOutput {
                 {
                   type: 'file',
                   mediaType: call.image.mediaType,
-                  data: { type: 'data', data: call.image.bytes },
+                  data: { type: 'data', data: mediaView(call.image.bytes) },
                 },
               ],
             }

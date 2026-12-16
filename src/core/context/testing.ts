@@ -214,6 +214,7 @@ export function fakeRun(
     conversationId: seed.conversationId,
     conversationKind: 'dm',
     agentId: seed.agentId,
+    initiatingPrincipal: 'local-desktop',
     trigger: 'user',
     instructionSource: 'owner',
     unattended: false,

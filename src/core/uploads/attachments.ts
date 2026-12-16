@@ -18,6 +18,11 @@ export interface Adaptation {
   appendTranscript: AppendTranscript;
 }
 
+function audioPlaceholder(file: FileRow) {
+  const duration = file.durationMs === null ? 'unknown' : Math.round(file.durationMs / 1000) + 's';
+  return `[audio ${file.name}, ${duration}]`;
+}
+
 export function createAttachments(
   deps: UploadResources,
   claims: UploadClaims,
@@ -40,20 +45,24 @@ export function createAttachments(
     options: AdaptOptions,
     signal?: AbortSignal,
   ) {
+    const sender = options.principal ?? 'local-desktop';
+    const readers =
+      options.reader && options.reader !== sender ? [options.reader, sender] : [sender];
     return () => {
       if (signal?.aborted) throw new KodaError('rpc.cancelled');
-      const principal = options.principal ?? 'local-desktop';
       if (
         messageLocation(deps, messageId).conversationId !== conversationId ||
         !store.files(messageId).some((row) => row.ord === file.ord && row.blobId === file.blobId)
       )
         throw new KodaError('blob.forbidden');
-      if (
-        principal !== 'local-desktop' &&
-        !adapt.visibility.conversation(principal, conversationId)
-      )
-        throw new KodaError('blob.forbidden');
-      access.authorize(principal, file.blobId);
+      for (const principal of readers) {
+        if (
+          principal !== 'local-desktop' &&
+          !adapt.visibility.conversation(principal, conversationId)
+        )
+          throw new KodaError('blob.forbidden');
+        access.authorize(principal, file.blobId);
+      }
     };
   }
   async function image(
@@ -77,6 +86,10 @@ export function createAttachments(
     let slots = Math.max(0, Math.min(20, options.imageSlots ?? 20));
     const result: AttachmentPart[] = [];
     for (const file of files) {
+      if (options.skipOrdinals?.has(file.ord)) {
+        result.push(textPart(''));
+        continue;
+      }
       const check = guard(messageId, location.conversationId, file, options, signal);
       check();
       if (file.mime.startsWith('image/')) {
@@ -93,9 +106,7 @@ export function createAttachments(
           signal,
           check,
         });
-        const duration =
-          file.durationMs === null ? 'unknown' : Math.round(file.durationMs / 1000) + 's';
-        result.push(textPart(text ?? `[audio ${file.name}, ${duration}]`));
+        result.push(textPart(text ?? audioPlaceholder(file)));
       } else {
         result.push(textPart(await docs.text(file, check, true, signal)));
       }

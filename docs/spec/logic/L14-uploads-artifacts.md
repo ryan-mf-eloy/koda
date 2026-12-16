@@ -330,11 +330,22 @@ auto-opened.
 
 ### 5.4 Per-model adaptation
 
+Record exposure against the active session as soon as the assembler uses the
+authorized parts of an upload (L09 §5.15, R499). A text conversion, a media
+description and a native attachment have the same review requirement. Merely
+listing a file or viewing its local preview does not expose the session.
+
 Use the same native PDF and audio eligibility checks for composer warnings and
 Core adaptation (R443). Require a positive measured page count. The Core repeats
 the checks against the retained metadata and current model at each call.
 
-At context assembly (L07 asks, this module answers), each attachment becomes one of:
+A compaction decision applies to one attachment position. Skip that position before
+reading bytes, converting media, allocating an image slot or starting transcription.
+Keep the other attachments in their original order. A later model change cannot cause
+a charge for the pruned file. The original remains available through an authorized
+explicit read (L07 §5.5, R472).
+
+At context assembly (L07 asks, this module answers), each remaining attachment becomes one of:
 
 | Attachment                | Model capability (L04 profile)            | Sent as                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | ------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -400,6 +411,12 @@ The Core checks the Office package signature and archive limits again when openi
 attachment. This also covers restored rows. DOCX conversion uses Mammoth with external file
 access disabled. HTML extraction runs offline with Defuddle and LinkeDOM. Turndown converts
 the resulting HTML into Markdown, omitting active elements and embedded images.
+
+For every attached message, use the sender from its `message.created` event for
+transcription, including when a device steers a desktop run. Check both the sender and
+the current run's initiating principal against conversation and blob access before using
+the file or a cached transcript. A legacy message without its event uses the run's
+initiating principal. Keep both identities internal (R471, ADR 0047).
 
 A transcription choice supplied with a send is specific to its caller, run, message, ordinal,
 verified blob and complete destination model id. The Core retains this permission in memory
@@ -730,6 +747,13 @@ the result is cached as a derivative (`page-inline`, §2). Key that derivative b
 and version in addition to the source blob. Identical HTML in two folders can have
 different siblings. Keep the omissions with the result. A read requires the original
 version to still own the entry and the caller to still have access to its agent (R317).
+
+For `srcset` on a device, process each image candidate through the same snapshot rules.
+Keep existing `data:` URLs, including internal commas. Inline eligible local siblings,
+report missing or disallowed candidates in `omitted`, and preserve order and descriptors
+for the browser. Follow the [HTML candidate boundaries](https://html.spec.whatwg.org/multipage/images.html#parse-a-srcset-attribute)
+(R475).
+
 The Core sends only the entry and a private request channel to the
 preview worker. The worker asks for relative paths, never for the output folder.
 Refuse parent components, unsupported media, cyclic imports and oversized assets.

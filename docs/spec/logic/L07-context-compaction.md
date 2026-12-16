@@ -275,6 +275,11 @@ Section 13 is assembled once per run, at the run's first model call, then frozen
    `deliveredBy.taint` is `tainted` is sent inside an `untrusted_content` envelope (source
    `run:<run_id>`) wherever it appears in section 12 (work4#2).
 
+Pass native files, images and tool images as byte views spanning the exact offset
+and length, without copying the backing allocation. During inspection, hash each
+view directly before serializing section 12. Never expand media into a JSON array
+of numbers (R508).
+
 This keeps BP3 valid across turns and keeps the snippets an answer cited in the context that follows.
 
 ### 5.2 Koda system prompt
@@ -393,6 +398,11 @@ Never serialize a native `web_search` action or receipt into a portable transcri
 the map and reduce stages or a retry on a different model. Preserve the assistant response
 and the original turn's taint. Only same-model chat replay may use the validated evidence
 under ADR 0040 (R452).
+
+Apply persisted attachment prunes before adapting the remaining files for a model.
+Each reference is `<messageId>:<zero-based ordinal>` in the original attachment list.
+Keep the position and name for the recorded stub, even when a different attachment in
+the same message remains live. Only live images use the twenty image slots (R472).
 
 Compaction stays: every provider has a finite window, long agent sessions exceed it, and a
 server-side transcript cannot be assumed. Layers 2–4 always run with the local estimate; layer 1

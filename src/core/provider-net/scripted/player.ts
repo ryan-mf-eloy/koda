@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { LanguageModel } from 'ai';
 import type { Clock } from '../../kernel';
 import { droppedStream, scriptedError, unscripted } from './errors';
@@ -181,11 +182,13 @@ function contentOf(turn: ScriptedTurn): Content[] {
   return out;
 }
 
-/** A call as `test.fakeModel.calls` returns it: prompt, tools and options, bytes as their size. */
+/** A call as `test.fakeModel.calls` returns it: prompt, tools and options, media as size and digest. */
 function recordOf(options: CallOptions): Record<string, unknown> {
   const { abortSignal: _signal, headers: _headers, ...rest } = options;
   const text = JSON.stringify(rest, (_key, value: unknown) =>
-    value instanceof Uint8Array ? { bytes: value.byteLength } : value,
+    value instanceof Uint8Array
+      ? { bytes: value.byteLength, sha256: createHash('sha256').update(value).digest('hex') }
+      : value,
   );
   return JSON.parse(text) as Record<string, unknown>;
 }

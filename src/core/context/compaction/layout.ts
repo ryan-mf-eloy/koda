@@ -8,6 +8,7 @@ export interface Prune {
   ref: string;
   tokens: number;
 }
+export const attachmentRef = (messageId: string, ordinal: number) => messageId + ':' + ordinal;
 const run = (e: HistoryEntry) => (e.kind === 'user' ? e.triggeredRunId : e.runId);
 function target(call: HistoryToolCall) {
   const args = call.args;
@@ -15,6 +16,27 @@ function target(call: HistoryToolCall) {
     ? ' ' + args.path.slice(0, 256)
     : '';
 }
+
+const PRUNE_TOKEN_THRESHOLD = 1000;
+function collectLargeParts(entry: HistoryEntry, prunes: Prune[]) {
+  if (entry.kind === 'user') {
+    for (const [ord, file] of (entry.attachments ?? []).entries()) {
+      if (file.tokens > PRUNE_TOKEN_THRESHOLD)
+        prunes.push({
+          kind: 'attachment',
+          ref: attachmentRef(entry.messageId, ord),
+          tokens: file.tokens,
+        });
+    }
+    return;
+  }
+  for (const call of entry.toolCalls) {
+    const tokens = count(resultTextOf(call).text) + (call.image?.tokens ?? 0);
+    if (tokens > PRUNE_TOKEN_THRESHOLD && call.status !== 'unknown')
+      prunes.push({ kind: 'tool_result', ref: call.stepId, tokens });
+  }
+}
+
 export function prunable(entries: readonly HistoryEntry[]) {
   const seen = new Set<string>(),
     prunes: Prune[] = [];
@@ -23,17 +45,7 @@ export function prunable(entries: readonly HistoryEntry[]) {
     if (id) seen.add(id);
     if (entry.kind === 'assistant' && seen.size > 1 && entry.reasoning)
       prunes.push({ kind: 'reasoning', ref: entry.messageId, tokens: count(entry.reasoning.text) });
-    if (seen.size <= 3) continue;
-    if (entry.kind === 'user') {
-      for (const [ord, a] of (entry.attachments ?? []).entries())
-        if (a.tokens > 1000)
-          prunes.push({ kind: 'attachment', ref: entry.messageId + ':' + ord, tokens: a.tokens });
-    } else
-      for (const call of entry.toolCalls) {
-        const tokens = count(resultTextOf(call).text) + (call.image?.tokens ?? 0);
-        if (tokens > 1000 && call.status !== 'unknown')
-          prunes.push({ kind: 'tool_result', ref: call.stepId, tokens });
-      }
+    if (seen.size > 3) collectLargeParts(entry, prunes);
   }
   return prunes.reverse();
 }
@@ -48,8 +60,8 @@ export function replacePruned(
       return {
         ...e,
         attachments: e.attachments.map((a, n) => {
-          const tokens = refs.get('attachment:' + e.messageId + ':' + n);
-          if (!tokens) return a;
+          const tokens = refs.get('attachment:' + attachmentRef(e.messageId, n));
+          if (tokens === undefined) return a;
           const text =
             '[pruned: ' + a.name + ', ' + tokens + ' tokens — read it again with the file tools]';
           return { name: a.name, tokens: count(text), part: { type: 'text' as const, text } };

@@ -54,6 +54,35 @@ it('L07 AC 10, L07 AC 14, L07 AC 40: exact 1000-token and three-run cutoffs pres
   );
   expect(JSON.stringify(all)).toBe(before);
 });
+
+it('L07 AC 40 preserves zero-based attachment positions with a live file between two prunes', () => {
+  const all = history();
+  const first = all[0];
+  if (first?.kind !== 'user') throw new Error('Missing first user');
+  const files = ['earlier.md', 'keep.md', 'later.md'].map((name, i) => ({
+    name,
+    tokens: i === 1 ? 1000 : 1001,
+    part: { type: 'text' as const, text: name },
+  }));
+  first.attachments = files;
+  const prunes = prunable(all).filter(
+    (entry) => entry.kind === 'attachment' && entry.ref.startsWith(first.messageId + ':'),
+  );
+  expect(prunes.map((entry) => entry.ref).sort()).toEqual(['u0:0', 'u0:2']);
+  expect(replacePruned(all, prunes)[0]).toMatchObject({
+    attachments: [
+      { part: { text: expect.stringContaining('[pruned: earlier.md,') } },
+      files[1],
+      { part: { text: expect.stringContaining('[pruned: later.md,') } },
+    ],
+  });
+  // A persisted zero estimate is still a decision to omit the file.
+  const zero = replacePruned(all, [{ kind: 'attachment', ref: 'u0:0', tokens: 0 }])[0];
+  expect(zero?.kind === 'user' && zero.attachments?.[0]?.part).toMatchObject({
+    text: expect.stringContaining('[pruned: earlier.md, 0 tokens'),
+  });
+});
+
 it('L07 AC 13, L07 AC 39: shortens whole turns after dropping lower priorities and refuses to cut the last turn', () => {
   const list = turns(history());
   const { tail, range } = splitTail(list, 20000);
