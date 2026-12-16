@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
@@ -58,6 +58,8 @@ async function core() {
   const home = tempDir('koda-guardrails-pipeline-home-');
   const t = openTestCore({}, undefined, {
     ports: {
+      // The shell runs on this machine. The test kernel otherwise spawns and tracks it as Linux.
+      runtime: { platform: process.platform, node: process.versions.node },
       hostBridge: fakeHostBridge({ 'vault.anchorRead': () => ({ unsupported: true }) }),
       keyWrapper: testKeyWrapper(),
       osUser: fakeOsUser({ homeDir: home.path }),
@@ -547,14 +549,20 @@ async function approvedCopy(options: { revoke?: boolean; background?: boolean } 
 }
 
 describe('L09 §5.10: shell execution uses the verified target', { timeout: 90_000 }, () => {
+  it('L09 AC 23: shell admission and file tracking use the same platform as the child', async () => {
+    const { client } = await core();
+    expect((await client.system.info({})).platform).toBe(process.platform);
+  });
+
   it('L09 AC 28: an acknowledged local shell can copy a fixture even if confinement is unavailable', async () => {
-    const { call, target } = await approvedCopy();
+    const { call, target, out } = await approvedCopy();
     expect(target?.allowUnsandboxed).toBe(true);
     expect(call, JSON.stringify(target)).toMatchObject({
       status: 'done',
       error_code: null,
       exit_code: 0,
     });
+    expect(readFileSync(join(out.outputDir, 'copied.md'), 'utf8')).toBe(COPY_TEXT);
   });
 
   it.each([false, true])(
