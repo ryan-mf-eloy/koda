@@ -636,6 +636,10 @@ can select only an account eligible for this exact definition. Repeat the
 lookup before dispatch and withhold the tool if none qualify. A name collision
 keeps the vendor property intact on the default account only.
 
+The run's projected schema reaches context assembly together with its classes.
+Reading the unscoped settings detail again would discard account selection or
+expose options from another agent (R1230).
+
 ### 5.5 Scopes and grants
 
 Approval and dispatch derive MCP hints, immutable raises and transport

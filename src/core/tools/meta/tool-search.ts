@@ -1,8 +1,10 @@
+import { toolDescription } from '../registry/dynamic';
 import * as z from 'zod';
 import type { Db, WriteTx } from '../../db';
 import type { Clock } from '../../kernel';
 import type { ToolSessionLog } from '../ports';
 import { MAX_LOADED_DEFERRED, TOOL_SEARCH, type Registry } from '../registry/registry';
+import { availability } from '../registry/availability';
 import { GROUP_TIMEOUTS, defineTool, type ToolCtx } from '../registry/spec';
 
 /**
@@ -70,7 +72,7 @@ function publish(deps: LoadDeps, ctx: ToolCtx, names: string[]) {
 export function loadToolNames(deps: LoadDeps, ctx: ToolCtx, requested: readonly string[]) {
   const wanted = new Set(requested);
   const names = deps.registry
-    .list()
+    .discover(availability(deps.db, ctx))
     .filter(
       (tool) =>
         tool.enabled &&
@@ -121,24 +123,24 @@ export function toolSearchTool(deps: ToolSearchDeps) {
       const rows =
         match === null
           ? []
-          : z.array(z.object({ name: z.string(), description: z.string() })).parse(
+          : z.array(z.object({ name: z.string() })).parse(
               deps.db.conn
                 .prepare(
-                  `select name, description from tool_definitions_fts where tool_definitions_fts match ?
-                   order by bm25(tool_definitions_fts), name limit 50`,
+                  `select name from tool_definitions_fts where tool_definitions_fts match ?
+                   order by bm25(tool_definitions_fts), name`,
                 )
                 .all(match),
             );
+      const available = new Map(
+        deps.registry.discover(availability(deps.db, ctx)).map((v) => [v.name, v]),
+      );
       const tools = rows
-        .filter(
-          (r) => r.name !== TOOL_SEARCH && !loaded.has(r.name) && deps.registry.enabled(r.name),
-        )
-        .filter((r) => deps.registry.view(r.name).deferred)
-        .slice(0, input.limit)
-        .map((r) => ({
-          name: r.name,
-          description: r.description.split('\n')[0]?.slice(0, 200) ?? '',
-        }));
+        .flatMap(({ name }) => {
+          const view = available.get(name);
+          if (!view?.deferred || loaded.has(name) || name === TOOL_SEARCH) return [];
+          return [{ name, description: toolDescription(view.description, true) }];
+        })
+        .slice(0, input.limit);
       publish(
         deps,
         ctx,

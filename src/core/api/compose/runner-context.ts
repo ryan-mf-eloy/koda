@@ -381,13 +381,13 @@ export function assemblerPortsOf(
       },
     },
     tools: {
-      definitionsFor(runId, visible) {
-        return deps.tools.registry.definitionsFor(runId, visible).map((view) => {
-          const detail = deps.tools.registry.detail(view.name);
+      definitionsFor(runId, visible, contextWindow) {
+        return deps.tools.registry.contextFor(runId, visible, contextWindow).map((view) => {
           return {
             name: view.name,
-            description: detail.description,
-            inputSchema: detail.inputSchema,
+            description: view.description,
+            inputSchema: view.inputSchema,
+            ...(view.onDemand ? { onDemand: true } : {}),
             group: view.group,
             origin: view.origin,
             originRef: view.originRef,

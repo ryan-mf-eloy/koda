@@ -5,7 +5,8 @@ import type { NativeSearch, SearchRequest, SearchReceipt } from '../../provider-
 import type { ToolCallRequest, ToolCallOutcome } from '../ports';
 import { createRunUrls, recordSearch, searchResults, type SearchResult } from '../web';
 import { WebSearchInputSchema } from '../web/web-search';
-import { argsColumns, availability, type PreparedCall } from './prepare';
+import { availability } from '../registry/availability';
+import { argsColumns, type PreparedCall } from './prepare';
 import type { PipelineDeps } from './pipeline';
 import { remainingCalls } from './step';
 

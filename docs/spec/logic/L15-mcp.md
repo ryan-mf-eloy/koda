@@ -550,6 +550,10 @@ L08 §5.3 step 3 recomputes an `mcp` row's declared classes from `mcp_tools` (th
 above plus the annotations and the user's raises), and `taints` is true for every MCP tool by
 origin. "Default-derived" means exactly the transport default (`network` or `execute`).
 
+L08 obtains both the declared classes and transport defaults from the current
+approved definition on each read. Only a verified override may drop a transport
+default. A retained search hit grants no permission (R1230).
+
 ### 5.8 Streamable HTTP and OAuth 2.1
 
 One Core listener belongs to one flow (R641). Bind before registering redirects.

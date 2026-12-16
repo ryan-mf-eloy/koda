@@ -402,6 +402,16 @@ classes come from the L16 catalogue; L08 stores the result in `tool_definitions.
 integration results always `taint` (they carry third-party content). The user corrects classes
 with `tools.setOverride` (§3.2).
 
+**Live discovery (R1230).** For a model step, skill load or search, join indexed
+MCP and integration names to the approved source for this agent and session.
+Recompute risk, timeout, token count, description and schema from the source.
+Use the index only for lookup, ranking and user preferences. A missing source,
+origin mismatch or revoked grant withdraws the entry even if it is still loaded.
+Settings use the same projection without the run-specific account selector.
+Search and context assembly never acquire a server lease. Preserve both
+untrusted delimiters when shortening a description to one line. A skill index
+line or earlier skill load never confers access after a grant withdrawal.
+
 ### 5.3 Execution pipeline
 
 For each call the model emits in a step (`executor = koda`):

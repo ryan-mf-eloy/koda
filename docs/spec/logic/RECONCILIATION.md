@@ -724,6 +724,12 @@ separately in the M3 exit gate.
 | R953 | MCP App bridge                       | Use a public routing token and private gesture evidence. Route elicitation replies through the sensitive MCP command. Expose the Labs opt-in in Integrations.                                                                                                                                                                                      | L15 §5.11, §5.13, L30 §5.12          |
 | R954 | Frame evidence                       | Separate the browser sandbox, native window and read-only device guard checks from the production composition gate.                                                                                                                                                                                                                                | L15 AC 17–18                         |
 
+### M5 live tool registry
+
+| #     | Topic                 | Decision                                                                                                                                                                   | Spec                         |
+| ----- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| R1230 | Live tool discovery   | Join indexed names to approved sources for each context, including account selectors, visibility and locked overrides. Reject stale search hits.                           | L08 §5.2, L15 §5.7, L16 §5.4 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

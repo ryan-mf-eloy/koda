@@ -1,3 +1,4 @@
+import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { BlockSource } from '../artifacts';
 import type { ApprovalAnswer } from '@koda/contracts/entities/approval';
 import type { SessionEventType } from '@koda/contracts/entities/session-events';
@@ -8,6 +9,7 @@ import type {
   Approvals,
   Decision,
   DecisionInput,
+  ToolFacts,
   GuardrailsService,
   RaiseApprovalInput,
 } from '../guardrails';
@@ -34,7 +36,50 @@ export interface ToolCallRequest {
   args: unknown;
 }
 
+/** No context is the local settings inventory. A session may have no active run. */
+export interface DynamicToolContext {
+  agentId: string;
+  sessionId?: string;
+  runId?: string;
+}
+
+/** Derived from approved metadata, including catalogue and user raises. */
+export interface DynamicToolDefinition {
+  name: string;
+  origin: 'mcp' | 'integration';
+  originRef: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+  hash: string;
+  declared: readonly ToolClass[];
+  defaults: readonly ToolClass[];
+  timeoutMs: number;
+  tokenEstimate: number;
+  integration?: ToolFacts['integration'];
+}
+
+export interface DynamicToolTarget {
+  serverId: string | null;
+  configHash: string;
+  accountId: string | null;
+}
+
+/** Discovery and routing are synchronous and acquire no leases. Only execute may start a server. */
+export interface DynamicToolSource {
+  list(ctx?: DynamicToolContext): readonly DynamicToolDefinition[];
+  lookup(name: string, ctx?: DynamicToolContext): DynamicToolDefinition | undefined;
+  visible?(ctx: DynamicToolContext): readonly ToolClass[];
+  target(def: DynamicToolDefinition, call: ToolCallRequest): DynamicToolTarget;
+  execute(
+    def: DynamicToolDefinition,
+    target: DynamicToolTarget,
+    call: ToolCallRequest,
+    signal: AbortSignal,
+  ): Promise<{ text: string; isError?: boolean; blocks?: MessageBlockEntity[] }>;
+}
+
 export interface ToolCallOutcome {
+  blocks?: MessageBlockEntity[];
   status: ToolCallState;
   /** What goes back to the model (enveloped, truncated, redacted). */
   modelResult: string;

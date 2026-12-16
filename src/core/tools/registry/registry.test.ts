@@ -1,3 +1,4 @@
+import { discoveryFixture } from '../testing/dynamic';
 import * as z from 'zod';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
@@ -8,14 +9,16 @@ import { setOverride } from './overrides';
 import { defineTool } from './spec';
 
 let t: MigratedTestDb;
+let discovery: ReturnType<typeof discoveryFixture>;
 beforeEach(() => {
   t = migratedTestDb();
+  discovery = discoveryFixture(t);
 });
 afterEach(() => t.close());
 
 function setup() {
   const s = testSpecs();
-  const h = toolHarness(t, { specs: [s.echo, s.write, s.send] });
+  const h = toolHarness(t, { dynamic: discovery.source, specs: [s.echo, s.write, s.send] });
   const deps = {
     db: t.db,
     feed: t.feed,
@@ -24,19 +27,6 @@ function setup() {
     registry: h.registry,
   };
   return { s, h, deps };
-}
-
-/** A non-native row, as L15/L16 will write it. */
-function insertForeign(name: string, classes: string[], description = 'remote tool') {
-  t.db.write(({ conn }) =>
-    conn
-      .prepare(
-        `insert into tool_definitions (name, origin, group_key, description, input_schema,
-           classes, timeout_ms, timeout_max_ms, definition_hash, token_estimate, updated_at)
-         values (?, 'mcp', 'mcp', ?, '{"type":"object"}', ?, 30000, 60000, ?, 9000, 0)`,
-      )
-      .run(name, description, JSON.stringify(classes), 'a'.repeat(64)),
-  );
 }
 
 describe('registry (L08 §5.1)', () => {
@@ -95,7 +85,7 @@ describe('registry (L08 §5.1)', () => {
 
   it('L08 AC 46: setOverride while locked fails vault.locked for a widening, overlays a narrowing', async () => {
     const { h, deps } = setup();
-    insertForeign('mcp_deploy', ['execute', 'network']);
+    discovery.add('mcp_deploy', { declared: ['execute'] });
     await setOverride(deps, { name: 'note', enabled: false });
     h.covered.state.unlocked = false;
     // Re-enabling (fewer asks) is a widening; adding a class is a narrowing.
@@ -131,7 +121,7 @@ describe('registry (L08 §5.1)', () => {
 
   it('defers deferrable tools over tools.deferThresholdTokens (L08 §5.8)', () => {
     const { h } = setup();
-    insertForeign('mcp_a', ['read']);
+    discovery.add('mcp_a');
     const ctx = {
       runId: h.runId,
       sessionId: h.sessionId,
@@ -141,7 +131,7 @@ describe('registry (L08 §5.1)', () => {
       contextWindow: null,
     };
     expect(h.registry.exposed(ctx)).toMatchObject({ deferredActive: false });
-    insertForeign('mcp_b', ['read']);
+    discovery.add('mcp_b');
     const exposed = h.registry.exposed(ctx);
     expect(exposed.deferredActive).toBe(true);
     expect(exposed.names).not.toContain('mcp_a');

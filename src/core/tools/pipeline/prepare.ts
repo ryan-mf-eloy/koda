@@ -1,3 +1,4 @@
+import { availability } from '../registry/availability';
 import { createHash } from 'node:crypto';
 import type { ToolClass, UnknownSet } from '@koda/contracts/entities/tool';
 import type { SecretRedactor } from '../../secrets';
@@ -114,22 +115,6 @@ export function argsColumns(redactor: SecretRedactor, args: unknown) {
   const argsJson =
     redacted.length <= MAX_ARGS_JSON ? redacted : JSON.stringify({ truncated: true });
   return { argsJson, argsDigest: sha256(canonical) };
-}
-
-export function availability(
-  db: Db,
-  call: Pick<ToolCallRequest, 'agentId' | 'sessionId' | 'runId'>,
-) {
-  return {
-    agentId: call.agentId,
-    sessionId: call.sessionId,
-    runId: call.runId,
-    tainted:
-      db.conn
-        .prepare('select state from session_taint where session_id=?')
-        .pluck()
-        .get(call.sessionId) === 'tainted',
-  };
 }
 
 function unavailable(

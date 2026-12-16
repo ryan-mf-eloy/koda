@@ -63,12 +63,12 @@ export function coveredValues(row: DefinitionRow, covered: ToolCoveredWrites) {
   return { enabled: enabled && row.enabled === 1, override };
 }
 
-/** Declared classes: from code for native rows; the stored cache for others until L15/L16. */
+/** Native declarations come from code. Dynamic definitions use the approved source. */
 export function declaredOf(row: DefinitionRow, spec: AnyToolSpec | undefined): ToolClass[] {
   if (spec && row.origin === 'native') {
     return typeof spec.classes === 'function' ? [...(spec.listedClasses ?? [])] : [...spec.classes];
   }
-  return parseClassList(row.classes) ?? [];
+  return [];
 }
 
 export function isDeferrableRow(row: DefinitionRow, alwaysLoaded: ReadonlySet<string>): boolean {

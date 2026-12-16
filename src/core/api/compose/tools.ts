@@ -8,6 +8,7 @@ import {
   createToolsModule,
   nativeDefinitionRow,
   specFromFixture,
+  type DynamicToolSource,
   type ToolBlobs,
   type ToolCoveredWrites,
   type ToolsModule,
@@ -24,9 +25,15 @@ import type { Kernel } from './types';
  */
 export function createTools(
   k: Kernel,
-  deps: { secrets: Secrets; storage: Storage; signing: CoveredSigning },
+  deps: {
+    secrets: Secrets;
+    storage: Storage;
+    signing: CoveredSigning;
+    dynamic?: DynamicToolSource;
+  },
 ): ToolsModule {
   const tools = createToolsModule({
+    ...(deps.dynamic ? { dynamic: deps.dynamic } : {}),
     db: k.db,
     feed: k.feed,
     events: k.events,

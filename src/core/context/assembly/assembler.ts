@@ -37,7 +37,7 @@ import { placeCache } from './cache';
 import { checkFits } from './checks';
 import { decodeFrozen, encodeFrozen, FROZEN_VERSION, type FrozenDoc } from './frozen';
 
-import { systemSections, toolSections } from './sections';
+import { refreshTools, systemSections, toolSections } from './sections';
 import { buildPreamble, buildTurnContext } from './turn-context';
 
 /**
@@ -86,7 +86,7 @@ export function createAssembler(
       signal,
     );
     const defs = deps.tools
-      .definitionsFor(run.runId, deps.guardrails.visibleClasses(run.runId))
+      .definitionsFor(run.runId, deps.guardrails.visibleClasses(run.runId), profile.contextWindow)
       .filter((d) => {
         if (d.name === 'knowledge_search' && deps.resources) return resource.knowledge;
         if (['remember', 'forget_memory', 'memory_search'].includes(d.name) && resource.memoryTools)
@@ -179,7 +179,16 @@ export function createAssembler(
     if (!profile) throw new KodaError('model.unavailable', { detail: run.modelId });
     const agent = deps.agents.forAgent(run.agentId);
     const frozen = await frozenFor(run, signal);
-    const { doc } = frozen;
+    const doc = frozen.fresh
+      ? frozen.doc
+      : refreshTools(
+          frozen.doc,
+          deps.tools.definitionsFor(
+            runId,
+            deps.guardrails.visibleClasses(runId),
+            profile.contextWindow,
+          ),
+        );
 
     const prefixHash = sha256Hex(JSON.stringify({ tools: doc.tools, system: doc.system }));
     const family = familyOfBrand(run.providerBrand);

@@ -186,8 +186,12 @@ run ended first) holds the session queue head until it ends (L06 §4.1 row 2 gua
 ### 5.1 Assembly order
 
 The order is fixed so that everything above a cache breakpoint is byte-identical between calls.
-Changes to sections 1–9 take effect at the next **run** boundary, never mid-run (deferred tools
-loaded mid-run are appended, L08 §5.8).
+Changes to sections 3–9 and newly registered always-loaded built-ins take effect
+at the next **run** boundary. At each model step refresh the visible integration,
+MCP and on-demand tools, including any loaded since the previous step. Withdraw
+revoked tools immediately. Recompute deferred counts, cost and the provider
+prefix hash for the resulting definitions while retaining the original frozen
+system, turn, skill counts and blob reference (R1230, L08 §5.8).
 
 | #   | Section                                                                                                                                                                                                | Category                                                    | Segment                                   |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- | ----------------------------------------- |
