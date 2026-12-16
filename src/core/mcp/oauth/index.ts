@@ -158,6 +158,7 @@ export function createMcpAuthorization(deps: McpAuthorizationDeps): OAuthManager
         },
       );
     },
+    checkChallenge: access.checkChallenge,
     headers: (target, signal) => access.get(target, undefined, signal),
     refresh: (target, rejected, signal) => access.get(target, rejected, signal),
     pendingHeaders(id, resource, caller) {

@@ -36,6 +36,7 @@ it('L15 AC 37 confines the private endpoint and OAuth headers to the dialer and 
   expect(JSON.stringify(s)).not.toContain('CANARY');
   const id = s.id;
   await h.m.consent({ id, configHash: s.configHash }, desktop);
+  expect((await h.m.getServer({ id }, desktop)).attention).toBe('auth');
   const hash = await h.m.confirmOAuthOrigin(id, s.configHash, 'https://auth.example.test');
   expect(hash).not.toEqual(s.configHash);
   expect(await h.m.oauthServer(id)).toEqual({

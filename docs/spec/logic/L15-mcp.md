@@ -378,7 +378,12 @@ flaps between definitions is never asked twice about the same one.
 | `exchanging`        | invalid response                                                                                                                       | `failed` (terminal, error code)                                                                             |
 
 Grant status: `valid` → (`expires_at` − 5 min or a 401) → `refreshing` → `valid` | `expired`;
-`revoked` on removal. `expired` raises `mcp.auth_required` (inbox "needs you"). A grant found
+`revoked` on removal. `expired` raises `mcp.auth_required` (inbox "needs you"). The Core binds each issued request header object to the grant generation in memory.
+A terminal 401 expires that generation only while it still owns the resource.
+A valid insufficient-scope challenge leaves the existing grant usable at its
+current scope. The server row asks for authorization when a consented OAuth
+endpoint has no usable grant, even if the physical session is running (R774).
+A grant found
 `refreshing` at boot (the Core stopped mid-refresh) returns to `valid` and is refreshed on its next
 use (§6).
 

@@ -55,6 +55,14 @@ export function summary(s: Server): McpConsentSummary {
   };
 }
 export type State = Pick<McpServerView, 'status' | 'attention' | 'error'>;
+function needsAuth(d: Pick<Store, 'db'>, s: Server) {
+  if (s.config.authKind !== 'oauth') return false;
+  return !d.db.conn
+    .prepare(
+      `SELECT 1 FROM mcp_oauth_grants WHERE (server_id=? OR integration_account_id=?) AND status IN ('valid','refreshing')`,
+    )
+    .get(s.id, s.accountId ?? null);
+}
 export function serverView(
   d: Pick<Store, 'db'>,
   s: Server,
@@ -70,8 +78,10 @@ export function serverView(
   const attention =
     s.accepted !== s.hash
       ? 'consent'
-      : (state.attention ??
-        (rows.some((r) => r.state === 'changed') ? 'tools-changed' : undefined));
+      : needsAuth(d, s)
+        ? 'auth'
+        : (state.attention ??
+          (rows.some((r) => r.state === 'changed') ? 'tools-changed' : undefined));
   return {
     id: s.id,
     name: c.name,
