@@ -33,6 +33,8 @@ export function electronHost(): HostApi {
   return {
     readLegacySettings: () => readLegacySettings(app.getPath('userData'), realMainClock),
     openExternal: (url) => shell.openExternal(url),
+    openPath: (path) => shell.openPath(path),
+    trashItem: (path) => shell.trashItem(path),
     showItemInFolder: (path) => shell.showItemInFolder(path),
     vault: {
       backend() {

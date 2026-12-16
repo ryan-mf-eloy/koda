@@ -240,6 +240,19 @@
       "stopConfirm": "Stop koda-core (pid {{pid}})? Its clients will be disconnected."
     }
   },
+  "artifact": {
+    "save": { "title": "Save a copy" },
+    "confirm": {
+      "page": {
+        "title": "Open {{path}} in your browser?",
+        "detail": "This page runs outside Koda, with network access."
+      },
+      "workbook": {
+        "title": "Open this workbook in another app?",
+        "detail": "This file can contain macros. Only open it if you trust the source."
+      }
+    }
+  },
   "storage": {
     "confirm": {
       "restore": {

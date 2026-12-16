@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Activity } from '@koda/contracts/host-bridge';
 import { createBridgeHandlers, type HostApi } from './bridge-handlers';
 import { FakeMainClock } from './fake-core.test-support';
@@ -15,6 +15,8 @@ function fakeHost() {
       return Promise.resolve();
     },
     showItemInFolder: () => undefined,
+    openPath: () => Promise.resolve(''),
+    trashItem: () => Promise.resolve(),
     vault: {
       backend: () => 'gnome_libsecret',
       asyncAvailable: () => Promise.resolve(true),
@@ -84,6 +86,43 @@ describe('main bridge handlers', () => {
       await expect(call('os.openExternal', { url, source })).resolves.toEqual({ ok: true });
     }
     expect(opened).toEqual(allowed.map(([url]) => url));
+  });
+
+  it('L14 AC 16: delegates approved files to native open and trash and reports failures without paths', async () => {
+    const { call, host } = fakeHost();
+    const path = '/private/temporary/report.html';
+    const open = vi.spyOn(host, 'openPath');
+    const trash = vi.spyOn(host, 'trashItem');
+    await expect(call('os.openPath', { path })).resolves.toEqual({ ok: true });
+    await expect(call('os.trashItem', { path })).resolves.toEqual({ ok: true });
+    expect(open).toHaveBeenCalledExactlyOnceWith(path);
+    expect(trash).toHaveBeenCalledExactlyOnceWith(path);
+    open.mockResolvedValue('Unable to open ' + path);
+    trash.mockRejectedValue(new Error(path));
+    for (const method of ['os.openPath', 'os.trashItem'] as const) {
+      const error = await call(method, { path }).catch((err: unknown) => err);
+      expect(error).toMatchObject({ code: 'artifact.path_forbidden' });
+      expect(JSON.stringify(error)).not.toContain(path);
+    }
+  });
+
+  it('asks before a page can use the network and offers the localized save dialog', async () => {
+    const { call, host } = fakeHost();
+    const confirm = vi.spyOn(host, 'confirm').mockResolvedValue(false);
+    const save = vi.spyOn(host, 'pickSave');
+    const input = {
+      titleKey: 'artifact.confirm.page.title',
+      detailKey: 'artifact.confirm.page.detail',
+      params: { path: 'demo.html' },
+    };
+    await expect(call('os.confirm', input)).resolves.toEqual({ confirmed: false });
+    expect(confirm).toHaveBeenCalledWith({
+      title: expect.stringContaining('demo.html'),
+      detail: expect.stringContaining('network access'),
+    });
+    expect(mainStrings('pt-BR').t(input.detailKey)).toContain('acesso à rede');
+    await call('os.pickSave', { titleKey: 'artifact.save.title', defaultName: 'demo.html' });
+    expect(save).toHaveBeenCalledWith({ title: 'Save a copy', defaultName: 'demo.html' });
   });
 
   it('wraps and unwraps the vault key through safeStorage; a foreign wrap is vault.unreadable', async () => {

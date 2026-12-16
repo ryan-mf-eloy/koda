@@ -29,6 +29,9 @@ export const MAIN_STRINGS_EN = {
   'shell.blocked.quit': 'Quit',
   'shell.blocked.stopConfirm': 'Stop koda-core (pid {pid})? Its clients will be disconnected.',
   // Native confirmations the Core asks for through `os.confirm` (L02 §3, L03 §3)
+  'artifact.confirm.workbook.title': 'Open this workbook in another app?',
+  'artifact.confirm.workbook.detail':
+    'This file can contain macros. Only open it if you trust the source.',
   'storage.confirm.restore.title': 'Restore this backup?',
   'storage.confirm.restore.detail':
     'Koda restarts and replaces your current data with the backup. You lose changes made since the backup. You will need to grant permissions again for trusted folders, always-allow rules and security acknowledgements.',
@@ -51,6 +54,9 @@ export const MAIN_STRINGS_EN = {
   'vault.reset.confirm_title': 'Reset the vault?',
   'vault.reset.confirm_detail':
     "Every saved secret becomes unusable and must be entered again. This can't be undone.",
+  'artifact.confirm.page.title': 'Open {path} in your browser?',
+  'artifact.confirm.page.detail': 'This page runs outside Koda, with network access.',
+  'artifact.save.title': 'Save a copy',
   'secrets.reveal.confirm_title': 'Show this secret?',
   'secrets.reveal.confirm_detail': 'The value appears on screen. Make sure nobody is looking.',
   'secrets.copy.confirm_title': 'Copy this secret?',
@@ -92,6 +98,9 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'shell.blocked.stopConfirm':
     'Parar o koda-core (pid {pid})? Os clientes dele serão desconectados.',
   // Native confirmations the Core asks for through `os.confirm` (L02 §3, L03 §3)
+  'artifact.confirm.workbook.title': 'Abrir esta planilha em outro aplicativo?',
+  'artifact.confirm.workbook.detail':
+    'Este arquivo pode conter macros. Abra apenas se você confia na origem.',
   'storage.confirm.restore.title': 'Restaurar este backup?',
   'storage.confirm.restore.detail':
     'O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Será preciso conceder as permissões novamente para pastas confiáveis, regras de permissão permanente e confirmações de segurança.',
@@ -114,6 +123,9 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'vault.reset.confirm_title': 'Redefinir o cofre?',
   'vault.reset.confirm_detail':
     'Todos os segredos salvos ficam inutilizáveis e precisam ser informados de novo. Não é possível desfazer.',
+  'artifact.confirm.page.title': 'Abrir {path} no navegador?',
+  'artifact.confirm.page.detail': 'Esta página será executada fora do Koda, com acesso à rede.',
+  'artifact.save.title': 'Salvar uma cópia',
   'secrets.reveal.confirm_title': 'Mostrar este segredo?',
   'secrets.reveal.confirm_detail': 'O valor aparece na tela. Confira se ninguém está olhando.',
   'secrets.copy.confirm_title': 'Copiar este segredo?',

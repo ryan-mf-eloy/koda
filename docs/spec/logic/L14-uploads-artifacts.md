@@ -547,9 +547,12 @@ the result is cached as a derivative (`page-inline`, §2).
   The test reads the artifact row and the file's first bytes, not
   `message_attachments.flags`, which artifacts do not have. A **`page`** opens in the browser only
   after L03's link confirmation, with the line "This page runs outside Koda, with network access"
-  (key `artifacts.open_page_outside`); inside Koda it stays in the frame of §5.9.
+  (native keys `artifact.confirm.page.title` and `artifact.confirm.page.detail`). Inside
+  Koda it stays in the frame of §5.9. Native open and trash operations acknowledge success
+  only after the OS accepts the request. Rejected promises and a nonempty native open error
+  produce `artifact.path_forbidden` without exposing a path or a system error message.
 - A download with no saved version bytes can use the verified current file only. The desktop
-  receives a save dialog. A remote download uses a temporary reference bound to the actor,
+  receives a save dialog with `artifact.save.title`. A remote download uses a temporary reference bound to the actor,
   artifact, version and content hash. It grants no historical restore capability.
 - `rename`: new basename validated (1–255 bytes UTF-8, no path separators, no control chars, no
   trailing dot or space, not a Windows reserved name), renamed in place; `artifact.name_taken` if the
