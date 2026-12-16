@@ -50,14 +50,15 @@ afterEach(async () => {
 });
 
 it('L12 AC 10: materializes a Claude skill outside the Git index and removes it at exit', async () => {
-  await fixtureGit(root, 'init', '-q');
+  const git = await fixtureGit(root);
+  await git('init', '-q');
   await save('report');
   const lease = await start();
   expect(readFileSync(spec(), 'utf8')).toContain('name: koda-report');
   const exclude = readFileSync(join(root, '.git', 'info', 'exclude'), 'utf8');
   expect(exclude).toContain('.claude/skills/koda-*');
   expect(exclude).toContain('.agents/skills/koda-*');
-  expect(await fixtureGit(root, 'status', '--porcelain')).toBe('');
+  expect(await git('status', '--porcelain')).toBe('');
   expect(existsSync(join(root, '.gitignore'))).toBe(false);
   await lease.release();
   expect(existsSync(skill)).toBe(false);
