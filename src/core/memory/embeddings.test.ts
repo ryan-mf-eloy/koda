@@ -222,3 +222,26 @@ it('checks chunk eligibility and cost before staging and consumes only exact cac
   expect(h.e.vectorBytes(h.agentId).knowledge).toBe(0);
   expect(h.applyDelta).toHaveBeenCalledWith(expect.anything(), h.agentId, { knowledge: -512 });
 });
+it('invalidates stale vectors on recovery from extension loss and honors none across the outage', async () => {
+  const h = harness();
+  const seq = h.memory();
+  await h.e.start();
+  await h.set();
+  await h.e.idle();
+  h.deps.vectorEnabled = false;
+  await h.restart();
+  h.t.db.write((tx) => {
+    tx.conn.prepare("UPDATE memories SET content='changed' WHERE seq=?").run(seq);
+    h.e.changed(tx, 'memory', [seq]);
+  });
+  h.deps.vectorEnabled = true;
+  await h.restart();
+  expect(h.embed.mock.calls.at(-1)?.[0].texts).toEqual(['title\nchanged']);
+  await h.set('new');
+  h.deps.vectorEnabled = false;
+  await h.restart();
+  await h.none();
+  h.deps.vectorEnabled = true;
+  await h.restart();
+  expect((await h.status()).mode).toBe('text-only');
+});

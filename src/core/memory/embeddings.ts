@@ -19,7 +19,7 @@ import {
 } from './spaces';
 import { retrieval } from './inference';
 import { backfill } from './backfill';
-import { vectorAvailable } from './vector-tables';
+import { corpora, vectorAvailable } from './vector-tables';
 import { prepareChunks } from './chunk-cache';
 import { downloads, ocrConsent } from './downloads';
 import { progress, reuse } from './indexing';
@@ -82,6 +82,24 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
     });
   }
   function restore() {
+    for (const corpus of corpora) {
+      const key = 'embedding.invalidated.' + corpus;
+      const stale = meta.get(key);
+      if (!Array.isArray(stale) || !stale.length) continue;
+      db.write((tx) => {
+        remove(
+          tx,
+          corpus,
+          stale.filter((n): n is number => typeof n === 'number' && Number.isSafeInteger(n)),
+        );
+        meta.set(tx, key, []);
+      });
+    }
+    if (meta.get('embedding.disabled') === true) {
+      const b = findSpace(db.conn, 'building');
+      if (b) db.write((tx) => drop(d, tx, b));
+      return;
+    }
     for (const s of spaces(db.conn)) {
       if (s.state === 'retired' || !s.providerId) continue;
       if (!d.provider.profile(s.providerId, s.model)) disconnect(s.providerId);
@@ -90,7 +108,7 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
     if (desired?.providerId) {
       const { providerId, model } = desired;
       db.write((tx) => build(d, tx, { kind: 'provider', providerId, model }, 'automatic'));
-    } else if (assets.allowed('e5') && meta.get('embedding.disabled') !== true) {
+    } else if (assets.allowed('e5')) {
       db.write((tx) => build(d, tx, { kind: 'local' }, 'automatic'));
     }
     if (spaces(db.conn).some((s) => s.kind === 'local' && s.state !== 'retired'))
@@ -106,7 +124,16 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
     });
   }
   const remove: Embeddings['remove'] = (tx, corpus, seqs) => {
-    if (!enabled || !seqs.length) return;
+    if (!seqs.length) return;
+    if (!enabled) {
+      // A missing vec0 module cannot even DELETE. Persist invalidations alongside edits
+      // so the restored extension never serves a stale row with the same primary key.
+      if (!spaces(tx.conn).length) return;
+      const key = 'embedding.invalidated.' + corpus;
+      const stale = meta.get(key);
+      meta.set(tx, key, [...new Set([...(Array.isArray(stale) ? stale : []), ...seqs])]);
+      return;
+    }
     for (const s of spaces(tx.conn)) removeRows(d, tx, s, corpus, seqs);
   };
   const combined = (signal?: AbortSignal) =>
@@ -163,8 +190,8 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
     prepareChunks: (chunks, confirm, signal) =>
       prepareChunks(d, active(), chunks, confirm, combined(signal)),
     changed(tx, corpus, seqs) {
-      if (!enabled || !seqs.length) return;
       remove(tx, corpus, seqs);
+      if (!enabled || !seqs.length) return;
       const a = active();
       if (corpus === 'knowledge' && a) reuse(d, tx, a, seqs);
       tx.afterCommit(queue.wake);
