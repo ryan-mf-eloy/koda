@@ -370,7 +370,11 @@
       "usage-limit": "{{agent}} está em espera: o limite de uso do provedor foi atingido"
     }
   },
+  "skills": {
+    "materialize_failed": "A sessão começou sem esta skill. Não foi possível preparar os arquivos."
+  },
   "approval": {
+    "skill": { "name": "Skill", "reason": "Motivo" },
     "memory": {
       "title": "Título",
       "content": "Conteúdo",

@@ -937,6 +937,9 @@ approval slot, changes a run's state or accepts Retry or Continue without.
 
 #### 5.8.2 Lifecycle
 
+The memory owner can supersede an individual pending, non-blocking memory proposal when
+its reviewed contents change. This internal operation cannot cancel a different kind of call.
+
 Memory and skill owners resolve their staged change in the transaction that closes the
 approval. Resolve it once, including on cancellation or expiry. An error rolls back both
 writes. The reserved detail row `approval.flag.pinLimit` is generated only by the owner
@@ -1017,6 +1020,10 @@ and the pin could not be applied (L11 §5.2).
    commit. Clear the row on consumption, lapse, successful re-raise or Stop. At boot, consume
    remaining rows with the corresponding run transitions (L06 row 13b, ADR 0011). A lost marker
    never grants a permission.
+
+**Memory proposals (R273).** Only the approval that still identifies the reviewed version
+may apply its action. Replaying an answer cannot repeat the memory write, pin or deletion
+(L11 §5.2).
 
 #### 5.8.3 Who may answer
 

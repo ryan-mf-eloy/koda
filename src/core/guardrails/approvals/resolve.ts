@@ -61,6 +61,13 @@ export function expireDue(ctx: ApprovalsContext): string[] {
   return expired;
 }
 
+export function supersedeProposal(ctx: ApprovalsContext, tx: WriteTx, approvalId: string) {
+  const row = ctx.store.get(approvalId);
+  if (!row || row.blocking || (row.kind !== 'memory.write' && row.kind !== 'memory.delete'))
+    return false;
+  return cancelRow(ctx, row, 'superseded', tx);
+}
+
 /** Cancels one pending row with `reason`, denying its waiting call. */
 function cancelRow(
   ctx: ApprovalsContext,

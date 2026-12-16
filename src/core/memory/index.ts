@@ -12,3 +12,7 @@ export type * from './runtime-ports';
 export { createLocalInference, type InferenceOptions } from './local-inference';
 export { createEmbeddings } from './embeddings';
 export type { ChunkInput, Prepared } from './chunk-cache';
+export { createMemory } from './memory';
+export { hostMemory } from './host';
+export type { Snapshot, LocalQuery } from './snapshot';
+export type { Call as MemoryWriteCall } from './run';

@@ -821,6 +821,8 @@ run can move, so an idle Core does no write every 5 s.
 - **Stop** (Stop button, Esc): aborts the model call now, sends SIGTERM to the running tool's
   process group (SIGKILL after 3 s; Windows: terminate the Job Object), keeps partial text, sets the
   message `stopped`, the run `cancelled` with `error_code = 'run.user_stopped'` (row 24).
+  The escalation test keeps the group leader blocked after reaping its child. Otherwise
+  a shell can finish its last wait with status zero while the OS signals the rest of the group.
 - **Pause**: lets the current step finish (bounded by the tool's timeout, L08), then parks the run.
   Stop during `pause_requested` escalates to stop.
 - **Aborted calls** (any reason: stop, kill switch, graceful quit, OS shutdown, timeout; never a

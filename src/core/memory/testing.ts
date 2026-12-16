@@ -2,7 +2,13 @@ import { join } from 'node:path';
 import { vi } from 'vitest';
 import type { FakeClock } from '../kernel';
 import { createSettingsRepository, createKernelMeta, createEventStore } from '../db';
-import { createDomainBus } from '../kernel';
+import { createDomainBus, seededRandom, type Logger } from '../kernel';
+import type { Id } from '@koda/contracts/ids';
+import type { MemoryDeps } from './ports';
+import { importNotes, createLibrary } from './library';
+import { createApprovals } from '../guardrails';
+import { resolveApproval } from './proposals';
+import { agentWrites } from './writes';
 import {
   createEmbeddings,
   type EmbeddingDeps,
@@ -134,5 +140,126 @@ export function embeddingFixture(
       await service.start();
       await service.idle();
     },
+  };
+}
+
+export const note = { kind: 'fact', title: 'Postal', content: 'pessoal' } as const;
+export function memoryFixture(
+  t: Parameters<typeof embeddingFixture>[0],
+  run: { agentId: Id<'agt'>; runId: Id<'run'>; sessionId: Id<'ses'> },
+  clean: (() => Promise<void>)[],
+) {
+  const h = embeddingFixture(t, run.agentId, clean, true);
+  const appendBlock = vi.fn();
+  const d: MemoryDeps = {
+    ...h.deps,
+    logger: { warn: vi.fn() },
+    embeddings: h.e,
+    random: seededRandom(41),
+    dayOf: (at) => new Date(at).toISOString().slice(0, 10),
+    taint: { state: () => 'clean', raise: vi.fn() },
+    redactor: { containsSecret: () => false },
+    appendBlock,
+    approvals: { raise: vi.fn(), supersedeProposal: vi.fn() },
+    policy: { resolveRole: () => null },
+    net: { oneShot: vi.fn() },
+    permit: async () => true,
+  };
+  return {
+    d,
+    appendBlock,
+    query: h.input,
+    draft: importNotes.bind(null, d),
+    balance: () =>
+      h.applyDelta.mock.calls.reduce((sum, args) => sum + Number(args[2].memory ?? 0), 0),
+  };
+}
+
+export function proposalFixture(
+  t: Parameters<typeof memoryFixture>[0] & { logger: Logger },
+  run: Parameters<typeof memoryFixture>[1],
+  end: Parameters<typeof memoryFixture>[2],
+) {
+  const f = memoryFixture(t, run, end);
+  const { d } = f;
+  const approvals = createApprovals({
+    ...d,
+    logger: t.logger,
+    runs: {
+      facts: (id) => {
+        const row = t.db.conn
+          .prepare('SELECT conversation_id,unattended FROM runs WHERE id=?')
+          .get(id) as { conversation_id: string; unattended: number };
+        return {
+          ...run,
+          id,
+          rootRunId: id,
+          conversationId: row.conversation_id,
+          unattended: !!row.unattended,
+          runtime: 'native',
+          status: 'running',
+          holdReason: null,
+        };
+      },
+      expired: vi.fn(),
+      answered: vi.fn(),
+      retried: vi.fn(),
+      continuedWithout: vi.fn(),
+    },
+    calls: { info: vi.fn(), settle: vi.fn(), resolveUnknown: vi.fn(), decideAgain: vi.fn() },
+    rules: { prepare: vi.fn() },
+    vault: { unlocked: () => false },
+    kill: { isEngaged: () => false },
+    budgets: { extendRun: vi.fn() },
+    log: { append: vi.fn() },
+    onResolved: (tx, id) => resolveApproval(d, tx, id),
+    limits: () => ({
+      attendedMinutes: 1440,
+      unattendedMinutes: 30,
+      remoteCallMinutes: 5,
+      unattendedWallMinutes: 15,
+      identicalCalls: 3,
+      repeatedCallResults: 2,
+      consecutiveFailures: 5,
+    }),
+  });
+  end.push(async () => approvals.stop());
+  d.approvals = approvals;
+  const writes = agentWrites(d),
+    library = createLibrary(d);
+  const messageId = t.ids.next('msg');
+  const context = () => ({ runId: run.runId, messageId, callId: t.ids.ulid() });
+  const remember = (
+    patch: Partial<{
+      kind: 'fact' | 'project';
+      title: string;
+      content: string;
+      pin: boolean;
+      scope: 'agent' | 'workspace';
+    }> = {},
+  ) => writes.remember({ ...note, ...patch }, context());
+  const last = () =>
+    approvals.get(
+      String(
+        t.db.conn.prepare('SELECT id FROM approvals ORDER BY rowid DESC LIMIT 1').pluck().get(),
+      ),
+    );
+  const answer = async (answer: 'allow-once' | 'deny' | 'always-allow' = 'allow-once') => {
+    return (await approvals.answer({ approvalId: last().id, answer }, caller.principal)).warning;
+  };
+  const get = async (id: string) => library.get({ id: id as `mem_${string}` }, caller);
+  return {
+    ...f,
+    t,
+    run,
+    writes,
+    library,
+    messageId,
+    context,
+    remember,
+    last,
+    answer,
+    get,
+    approvals,
   };
 }

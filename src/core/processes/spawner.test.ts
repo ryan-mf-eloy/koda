@@ -162,7 +162,8 @@ describe.skipIf(!posix)('ProcessSpawner (L06 §2.6, L08 §5.10)', () => {
 
   it('L06 AC 9: a group that ignores SIGTERM is SIGKILLed within 3 s', async () => {
     const child = await mod.spawner.spawn(
-      base(SH, ['-c', 'trap "" TERM; sleep 30 & echo $!; wait']),
+      // A shell whose last command is wait can exit normally as the child dies (R298).
+      base(SH, ['-c', 'trap "" TERM; sleep 30 & echo $!; wait; read -r hold']),
     );
     const grandchild = Number(await firstLine(child.stdout));
     const started = realClock.now();

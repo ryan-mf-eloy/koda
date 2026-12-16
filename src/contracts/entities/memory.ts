@@ -28,6 +28,7 @@ export const MemoryEntrySchema = MemoryTextSchema.extend({
   tainted: z.boolean(),
   reviewedAt: z.iso.datetime().nullable(),
   provenance: ProvenanceSchema.optional(),
+  stale: z.boolean().optional(),
 });
 export const MemoryRevisionSchema = MemoryTextSchema.extend({
   rev: z.int().positive(),
