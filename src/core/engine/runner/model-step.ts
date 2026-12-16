@@ -1,8 +1,7 @@
 import type { EffortLevel } from '@koda/contracts/entities/common';
-import { isId } from '@koda/contracts/ids';
-import type { UsageCounts } from '@koda/contracts/entities/usage';
+import { stream, type Progress } from './model-call';
+import { modelNotice } from './model-notice';
 import { KodaError, isKodaError } from '../../kernel';
-import type { AssembledTurn } from '../../context';
 import type { ToolCallRequest } from '../../tools';
 import type { EngineCtx } from '../runs/context';
 import type { MessageWriter } from '../runs/ports';
@@ -61,11 +60,6 @@ export interface StepDeps {
   ports: RunnerPorts;
 }
 
-function slugOf(modelId: string): string {
-  const i = modelId.indexOf(':');
-  return i < 0 ? modelId : modelId.slice(i + 1);
-}
-
 function sleep(ctx: EngineCtx, ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     const cancel = ctx.clock.setTimer(ms, done);
@@ -78,108 +72,34 @@ function sleep(ctx: EngineCtx, ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-interface Progress {
-  streamed: boolean;
-  /** The ledger row of the call, also when it failed or was cut (L21 AC 8). */
-  usageEventId: string | null;
-  resetAt: number | null;
-}
-
-/** How a finished call ended other than normally (L05 §5.2 stop reasons; adv-m3 engine #8). */
-function abnormalEnd(stopReason: string | null, calls: number): KodaError | undefined {
-  if (stopReason === 'error') {
-    return new KodaError('provider.bad_response', {
-      detail: 'the model stream ended with an error',
-    });
-  }
-  if (stopReason === 'refusal') return new KodaError('provider.content_filtered');
-  // `length` (output cap) with no complete tool call: the answer is cut, never a silent success.
-  if (stopReason === 'max-steps' && calls === 0) {
-    return new KodaError('limit.reached', { params: { limit: 'max_output_tokens' } });
-  }
-  return undefined;
-}
-
-async function stream(
-  d: StepDeps,
+/** Each attempt must fit the current budget. A clamp can only lower the previous cap. */
+async function gateCall(
+  control: StepControl,
   run: RunFacts,
-  input: { stepId: string; messageId: string; assembled: AssembledTurn; attempt: number },
-  signal: AbortSignal,
+  inputTokens: number,
+): Promise<RunFacts | null> {
+  if (control.signal.aborted) return null;
+  const maxOutputTokens = run.maxOutputTokens ?? DEFAULT_MAX_OUTPUT;
+  const decision = await control.gate({ inputTokens, maxOutputTokens });
+  if (decision === false || control.signal.aborted) return null;
+  return typeof decision === 'number' && decision < maxOutputTokens
+    ? { ...run, maxOutputTokens: decision }
+    : run;
+}
+
+async function retryAfterFailure(
+  d: StepDeps,
   progress: Progress,
-) {
-  const calls: ToolCallRequest[] = [];
-  let usageEventId: string | null = null;
-  let usage: UsageCounts | null = null;
-  let streamed = false;
-  let interrupted = false;
-  let stopReason: string | null = null;
-  const slug = slugOf(run.modelId);
-  for await (const event of d.ports.runtime.step({
-    runId: run.runId,
-    stepId: input.stepId,
-    signal,
-    model: {
-      modelId: run.modelId,
-      slug,
-      effort: run.effort,
-      maxOutputTokens: run.maxOutputTokens,
-    },
-    request: input.assembled.request,
-    attribution: {
-      ...(isId('agt', run.agentId) ? { agentId: run.agentId } : {}),
-      conversationId: run.conversationId,
-      sessionId: run.sessionId,
-      runId: run.runId,
-      stepId: input.stepId,
-      rootRunId: run.rootRunId,
-      ...(run.parentRunId === null ? {} : { parentRunId: run.parentRunId }),
-    },
-    idempotencyKey: `${run.runId}:${input.stepId}:${input.attempt}:${slug}:0`,
-    purpose: 'chat',
-  })) {
-    switch (event.type) {
-      case 'text.delta':
-        streamed = true;
-        progress.streamed = true;
-        d.writer.delta(input.messageId, 'text', event.text);
-        d.ports.context.streamed?.(input.stepId, event.text);
-        break;
-      case 'reasoning.delta':
-        d.writer.delta(input.messageId, 'reasoning', event.text);
-        d.ports.context.streamed?.(input.stepId, event.text);
-        break;
-      case 'tool.requested':
-        calls.push({
-          runId: run.runId,
-          stepId: d.ctx.ids.next('stp'),
-          sessionId: run.sessionId,
-          agentId: run.agentId,
-          toolName: event.tool,
-          providerCallId: event.callId,
-          args: event.input,
-        });
-        break;
-      case 'usage.recorded':
-        usageEventId = event.usageEventId;
-        progress.usageEventId = event.usageEventId;
-        usage = event.usage;
-        break;
-      case 'call.failed':
-        usageEventId = event.usageEventId;
-        progress.usageEventId = event.usageEventId;
-        progress.resetAt = event.resetAt;
-        break;
-      case 'turn.completed':
-        interrupted = event.stopReason === 'interrupted';
-        stopReason = event.stopReason;
-        break;
-      default:
-        break;
-    }
-  }
-  const abnormal = interrupted ? undefined : abnormalEnd(stopReason, calls.length);
-  if (abnormal) throw abnormal;
-  return { calls, usageEventId, usage, streamed, interrupted };
+  failure: KodaError,
+  attempt: number,
+  signal: AbortSignal,
+): Promise<boolean> {
+  // Terminal finish reasons are not broken streams (L06 §6.3).
+  if (signal.aborted || progress.finished) return false;
+  const decision = d.ports.retryModel(failure, progress.resetAt, attempt);
+  if (decision.kind !== 'retry') return false;
+  await sleep(d.ctx, decision.delayMs, signal);
+  return !signal.aborted;
 }
 
 /** Runs one model step; a provider failure closes the step `failed` and returns `failed`. */
@@ -193,12 +113,10 @@ export async function modelStep(
   const { signal } = control;
   const stepId = ctx.ids.next('stp');
   const assembled = await d.ports.assembler.assemble(run.runId, stepId);
-  const wanted = run.maxOutputTokens ?? DEFAULT_MAX_OUTPUT;
-  const go = await control.gate({ inputTokens: assembled.estimateTokens, maxOutputTokens: wanted });
-  if (go === false || signal.aborted) return { kind: 'gated' };
-  // L09 AC 44: the clamp only ever lowers the cap; otherwise the agent's own (or none) stands.
-  if (typeof go === 'number' && go < wanted) run = { ...run, maxOutputTokens: go };
-  ctx.db.write((tx) => {
+  const allowed = await gateCall(control, run, assembled.estimateTokens);
+  if (!allowed) return { kind: 'gated' };
+  run = allowed;
+  const fromIndex = ctx.db.write((tx) => {
     openModelStep(ctx, tx, {
       runId: run.runId,
       sessionId: run.sessionId,
@@ -215,6 +133,7 @@ export async function modelStep(
         payload: { ...assembled.turnContext },
       });
     }
+    return d.writer.endStep(tx, messageId) ?? 0;
   });
   const close = (status: 'done' | 'failed' | 'cancelled', id: string | null, code?: string) => {
     d.ports.context.closed?.(stepId);
@@ -234,24 +153,34 @@ export async function modelStep(
   };
   for (let attempt = 0; ; attempt += 1) {
     let result: Awaited<ReturnType<typeof stream>>;
-    const progress: Progress = { streamed: false, usageEventId: null, resetAt: null };
+    const progress: Progress = {
+      finished: false,
+      streamed: false,
+      usageEventId: null,
+      resetAt: null,
+    };
     try {
       result = await stream(d, run, { stepId, messageId, assembled, attempt }, signal, progress);
     } catch (error) {
       const failure = isKodaError(error)
         ? error
         : new KodaError('core.internal', { detail: 'model step failed' });
-      if (!signal.aborted && !progress.streamed) {
-        const decision = d.ports.retryModel(failure, progress.resetAt, attempt);
-        if (decision.kind === 'retry') {
-          await sleep(ctx, decision.delayMs, signal);
-          if (!signal.aborted) {
-            ctx.db.write((tx) =>
-              linkUsage(ctx, tx, { ...run, stepId, usageEventId: progress.usageEventId }),
-            );
-            continue;
-          }
+      if (await retryAfterFailure(d, progress, failure, attempt, signal)) {
+        const retry = await gateCall(control, run, assembled.estimateTokens);
+        if (!retry) {
+          close('cancelled', progress.usageEventId);
+          return { kind: 'gated' };
         }
+        run = retry;
+        ctx.db.write((tx) => {
+          linkUsage(ctx, tx, { ...run, stepId, usageEventId: progress.usageEventId });
+          if (progress.streamed) {
+            d.writer.discardAttempt(tx, messageId, fromIndex);
+            modelNotice(ctx, tx, run, 'run.notice.model_retry');
+          }
+        });
+        d.ports.context.retryStep?.(stepId, assembled.estimateTokens);
+        continue;
       }
       if (signal.aborted) {
         close('cancelled', progress.usageEventId);

@@ -67,6 +67,31 @@ describe('streaming persistence (L06 §5.1)', () => {
     );
   });
 
+  it('L04 AC 42: discards only this attempt, cancels its timer and reuses the boundary after replay', () => {
+    const { runId } = h.send(conversationId, 'q');
+    const messageId = h.core.writer.startAgentMessage(runId, agentId);
+    const writer = h.core.writer;
+    writer.appendBlock(messageId, { type: 'text', markdown: 'keep' });
+    writer.delta(messageId, 'text', 'p'.repeat(24_000));
+    writer.delta(messageId, 'text', 'trailing');
+    expect(events('message.block_snapshot')).toHaveLength(1);
+    h.db.write((tx) => writer.discardAttempt(tx, messageId, 1));
+    h.clock.advance(SNAPSHOT_MS);
+    expect(events('message.block_snapshot')).toEqual([]);
+    writer.delta(messageId, 'text', 'answer');
+    writer.complete(messageId, 'complete');
+    const before = projection();
+    const blocks = [
+      { type: 'text', markdown: 'keep' },
+      { type: 'text', markdown: 'answer' },
+    ];
+    expect(before).toContainEqual(
+      expect.objectContaining({ id: messageId, blocks: JSON.stringify(blocks) }),
+    );
+    service.rebuildProjection(undefined);
+    expect(projection()).toEqual(before);
+  });
+
   it('L06 AC 12: snapshots every 500 ms while streaming; one block_closed per block and no snapshot after completion', () => {
     const { runId } = h.send(conversationId, 'q');
     const messageId = h.core.writer.startAgentMessage(runId, agentId);

@@ -142,6 +142,7 @@ export interface RunnerContextReport {
   streamed?(stepId: string, text: string): void;
   /** The model step closed (its ledger rows are written): X frees what it noted for it. */
   closed?(stepId: string): void;
+  retryStep?(stepId: string, inputTokens: number): void;
   reported(input: {
     runId: string;
     sessionId: string;

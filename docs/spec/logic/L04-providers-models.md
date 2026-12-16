@@ -868,6 +868,10 @@ usage limit or `retry-after` whose reset time is known: the primary is skipped u
 - Mid-stream failure: the model call is retried from the start (tools run only after a call
   completes, L06, so there is no side effect to repeat); the partial output is discarded from the
   live view with a notice, and the aborted call is written to the ledger with `estimated = 1` (L21).
+  Before resending, check the budget again and apply any lower output cap. Publish
+  `message.blocks_discarded` and a `run.notice.model_retry` message in the same transaction as
+  the failed attempt's usage link. Keep the original input estimate and count streamed text and
+  reasoning anew. A final stop reason of error, refusal or length follows L06 §6.3.
 - The concurrency limit per connection (`max_in_flight`, default 4 in-flight calls, range 1–32)
   queues calls; a 429 halves it for 60 s (AIMD; further 429s inside those 60 s do not cut again), then it grows by 1 per successful minute.
 - Separately, `max_concurrent_runs` (default 4, or 2 when the default credential is `cli`; range

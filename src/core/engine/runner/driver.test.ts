@@ -508,6 +508,28 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
     expect(s.script.seen.map((t) => t.idempotencyKey.split(':')[2])).toEqual(['0', '1']);
   });
 
+  it('L04 AC 42, L09 AC 44: the retry respects a new hold and a clamp cannot widen the cap', async () => {
+    let checks = 0;
+    const s = setup(
+      [
+        { error: new KodaError('provider.overloaded') },
+        { error: new KodaError('provider.overloaded') },
+        { text: ['unreachable'] },
+      ],
+      { budget: () => (++checks === 3 ? 'hold' : 'ok'), clamp: 64_000 },
+    );
+    const sent = s.h.send(s.conversationId, 'go');
+    const done = s.driver.start(sent.runId);
+    for (const expected of [1, 2]) {
+      await until(() => s.script.count() === expected, 'retry');
+      await tick();
+      s.h.clock.advance(2_000);
+    }
+    await done;
+    expect(s.h.run(sent.runId)).toMatchObject({ status: 'held', hold_reason: 'budget' });
+    expect(s.script.seen.map((t) => t.model.maxOutputTokens)).toEqual([null, null]);
+  });
+
   it('L04 AC 11: a chat gets four jittered retries and a distinct ledger key per attempt', async () => {
     const transient = { error: new KodaError('provider.overloaded') };
     const s = setup([transient, transient, transient, transient, { text: ['ready'] }]);

@@ -1,102 +1,23 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, onTestFinished, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setImmediate as tick } from 'node:timers/promises';
-import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import {
   defaultRoutes,
   startFakeProviderServer,
   type FakeProviderServer,
 } from '../../../../test/fake-provider-http';
-import { tempDir } from '../../kernel/testing';
-import {
-  connectFakeOllama,
-  createInProcessClient,
-  fakeHostBridge,
-  fakeOsUser,
-  openTestCore,
-  testKeyWrapper,
-} from '../testing';
+import { openChatTest } from '../testing';
 
-/** A chat through the real scheduler, native runtime, SDK and ledger. No vendor connection. */
 let server: FakeProviderServer;
 beforeAll(async () => {
   server = await startFakeProviderServer([...defaultRoutes]);
 });
 afterAll(() => server.close());
 
-let cleanup: (() => void) | undefined;
-afterEach(() => cleanup?.());
+const open = (turns: object[]) => openChatTest(server.url, turns, onTestFinished);
 
 const response = { stream: [{ text: 'complete' }], usage: { input: 20, output: 3 } };
 const limit = (retryAfterS: number) => ({ error: { kind: 'rate_limit', retryAfterS } });
 const timeout = { error: { kind: 'timeout' } };
-
-async function open(turns: object[]) {
-  const home = tempDir('koda-routing-home-');
-  const t = openTestCore({}, undefined, {
-    ports: {
-      hostBridge: fakeHostBridge({ 'vault.anchorRead': () => ({ unsupported: true }) }),
-      keyWrapper: testKeyWrapper(),
-      osUser: fakeOsUser({ homeDir: home.path }),
-      network: { testProviderBase: server.url },
-    },
-  });
-  cleanup = () => {
-    t.close();
-    home.cleanup();
-  };
-  const client = createInProcessClient(t.core);
-  await client.vault.setup({ method: 'passphrase', passphrase: 'routing integration fixture' });
-  const primary = await connectFakeOllama(client, server.url);
-  await client.test.fakeModel.load({ connectionId: primary.providerId, script: { turns } });
-  const form = tableForm(primary.providerId, { modelId: primary.modelId });
-  const agent = (await client.agents.create({ form })).value;
-  const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
-  const db = t.core.db.conn;
-  const clock = t.clock;
-  const ledger = (runId: string) =>
-    db
-      .prepare("select * from usage_events where run_id = ? and purpose = 'chat' order by rowid")
-      .all(runId);
-  const row = (runId: string) => db.prepare('select * from runs where id = ?').get(runId);
-  const send = async () => {
-    const sent = await client.sessions.send({
-      conversationId: dm.id,
-      text: 'hello',
-      uploadIds: [],
-      delivery: 'queue',
-    });
-    clock.advance(0);
-    await tick();
-    return sent.value.runId;
-  };
-  const primaryRow = (await client.providers.list({})).find((p) => p.id === primary.providerId);
-  const credential = primaryRow?.credentials.find((c) => c.isDefault);
-  if (!credential) throw new Error('Missing local credential');
-  const second = async () => {
-    const other = (
-      await client.providers.addCredential({
-        connectionId: primary.providerId,
-        kind: 'local',
-        label: 'Extra',
-      })
-    ).value;
-    expect((await client.providers.test({ credentialId: other.id })).value.ok).toBe(true);
-    return other;
-  };
-  return {
-    client,
-    agent,
-    primary,
-    db,
-    clock,
-    ledger,
-    row,
-    send,
-    credential,
-    second,
-    write: t.core.db.write,
-  };
-}
 
 describe('native chat retries on a composed Core', () => {
   it('L04 §7: a rejected request fails once without sending the vendor error to stderr', async () => {

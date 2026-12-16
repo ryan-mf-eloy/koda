@@ -258,6 +258,29 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter & {
       });
     },
 
+    discardAttempt(tx, messageId, fromIndex) {
+      const state = must(messageId);
+      const { live } = state;
+      ctx.log.deleteSnapshots(tx, messageId);
+      tx.afterCommit(() => {
+        state.timer?.();
+        state.timer = undefined;
+        state.snapshotted = 0;
+        state.textOpen = false;
+        state.nextIndex = fromIndex;
+        state.offsets.clear();
+        live.blockIndex = fromIndex;
+        live.text = '';
+      });
+      ctx.log.append(tx, live.sessionId, {
+        type: 'message.blocks_discarded',
+        principal: 'system',
+        runId: live.runId,
+        messageId,
+        payload: { messageId, fromIndex, reason: 'retry' },
+      });
+    },
+
     endStep(tx, messageId) {
       const state = open.get(messageId);
       if (!state) return null;
