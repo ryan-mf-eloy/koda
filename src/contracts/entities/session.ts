@@ -32,6 +32,8 @@ export const SessionViewSchema = z.object({
   conversationId: idSchema('cnv'),
   reason: SessionReasonSchema,
   seed: SessionSeedSchema,
+  parentSessionId: SessionIdSchema.optional(),
+  predecessorSessionId: SessionIdSchema.optional(),
   status: z.enum(['active', 'closed']),
   createdAt: IsoTime,
   closedAt: IsoTime.nullable(),
