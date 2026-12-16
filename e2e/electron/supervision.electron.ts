@@ -1,10 +1,10 @@
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './desktop';
 import type { BrowserWindow } from 'electron';
-import { desktopHome, launch, launchAgain, mainWindow, supervisor } from './launch';
+import { mainWindow, supervisor } from './launch';
 
 /**
  * L01 §4.1 and §5.5 against the real app: five Core crashes within 120 s restart it in safe mode,
@@ -23,17 +23,10 @@ function lastShutdown(dataDir: string): string | undefined {
   }
 }
 
-let dataDir: string;
-test.beforeEach(() => {
-  dataDir = mkdtempSync(join(tmpdir(), 'koda-e2e-'));
-});
-test.afterEach(() => {
-  rmSync(dataDir, { recursive: true, force: true });
-});
-
-test('L01 AC 1: launching a second desktop focuses the first window and exits within one second', async () => {
-  const profile = join(dataDir, 'desktop-profile');
-  const app = await launch(dataDir, desktopHome(dataDir), profile);
+test('L01 AC 1: launching a second desktop focuses the first window and exits within one second', async ({
+  desktop,
+}) => {
+  const app = await desktop.launch();
   try {
     const window = await app.browserWindow(await mainWindow(app));
     await expect.poll(async () => (await supervisor(app)).state).toBe('running');
@@ -47,7 +40,7 @@ test('L01 AC 1: launching a second desktop focuses the first window and exits wi
     await window.evaluate((w: BrowserWindow) => w.hide());
     await expect.poll(state).toEqual({ visible: false, focused: false });
 
-    await launchAgain(app, dataDir, profile);
+    await desktop.launchAgain(app);
     await expect.poll(state).toEqual({ visible: true, focused: true });
     expect(await supervisor(app)).toEqual(before);
     expect(app.windows()).toHaveLength(1);
@@ -56,9 +49,9 @@ test('L01 AC 1: launching a second desktop focuses the first window and exits wi
   }
 });
 
-test('L01 AC 5: five Core crashes within 120 s restart it in safe mode', async () => {
+test('L01 AC 5: five Core crashes within 120 s restart it in safe mode', async ({ desktop }) => {
   test.setTimeout(120_000);
-  const app = await launch(dataDir);
+  const app = await desktop.launch();
   try {
     await app.firstWindow();
     for (let crash = 1; crash <= 5; crash++) {
@@ -79,8 +72,11 @@ test('L01 AC 5: five Core crashes within 120 s restart it in safe mode', async (
   }
 });
 
-test('quitting drains the Core: a clean shutdown is recorded and the lock released', async () => {
-  const app = await launch(dataDir);
+test('quitting drains the Core: a clean shutdown is recorded and the lock released', async ({
+  desktop,
+}) => {
+  const app = await desktop.launch();
+  const { dataDir } = desktop;
   await app.firstWindow();
   await expect.poll(async () => (await supervisor(app)).state, { timeout: 30_000 }).toBe('running');
   expect(existsSync(join(dataDir, 'koda.lock.json'))).toBe(true);

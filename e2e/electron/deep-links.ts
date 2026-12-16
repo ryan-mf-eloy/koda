@@ -1,5 +1,6 @@
 import { expect, type ElectronApplication, type Page } from '@playwright/test';
-import { launchAgain, rpc, supervisor } from './launch';
+import type { DesktopScenario } from './desktop';
+import { rpc, supervisor } from './launch';
 
 export function observeLinks(app: ElectronApplication) {
   return app.evaluateHandle(({ BrowserWindow, shell }) => {
@@ -62,8 +63,7 @@ function openUrl(app: ElectronApplication, url: string) {
 export async function verifyDeepLinks(
   app: ElectronApplication,
   page: Page,
-  dataDir: string,
-  profile: string,
+  desktop: DesktopScenario,
   links: Awaited<ReturnType<typeof chatTargets>>,
 ) {
   const hash = () => new URL(page.url()).hash;
@@ -75,7 +75,7 @@ export async function verifyDeepLinks(
   await page.evaluate(() => {
     document.documentElement.dataset.initialDocument = 'yes';
   });
-  await launchAgain(app, dataDir, profile, ['koda:/' + links.session]);
+  await desktop.launchAgain(app, ['koda:/' + links.session]);
   await expect
     .poll(hash, { message: 'The second process selects the session' })
     .toBe('#' + links.session);
@@ -89,10 +89,7 @@ export async function verifyDeepLinks(
 
   await expect(page.getByPlaceholder(/^Message Rhea/)).toBeVisible();
   await openUrl(app, 'koda:/' + links.session + '&action=delete');
-  await launchAgain(app, dataDir, profile, [
-    'koda://run/delete',
-    'koda:/' + links.message + '#/settings',
-  ]);
+  await desktop.launchAgain(app, ['koda://run/delete', 'koda:/' + links.message + '#/settings']);
   await expect(page.locator('html')).toHaveAttribute('data-initial-document', 'yes');
   expect(hash()).toBe('#' + links.route);
   expect(await supervisor(app)).toEqual(before);

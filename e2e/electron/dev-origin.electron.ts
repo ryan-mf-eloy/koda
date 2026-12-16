@@ -1,12 +1,8 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { WebSocketServer } from 'ws';
-import { expect, test } from '@playwright/test';
-import { startFakeProviderServer } from '../../test/fake-provider-http';
-import { launch } from './launch';
+import { expect } from '@playwright/test';
+import { test } from './desktop';
 
 async function devServer(other: string) {
   const server = createServer((request, response) => {
@@ -36,12 +32,13 @@ async function devServer(other: string) {
   };
 }
 
-test('L03 §5.8: the dev session can load the configured origin and rejects a second loopback server', async () => {
-  const dataDir = mkdtempSync(join(tmpdir(), 'koda-dev-origin-'));
-  const other = await startFakeProviderServer([() => ({ status: 200 })]);
+test('L03 §5.8: the dev session can load the configured origin and rejects a second loopback server', async ({
+  desktop,
+}) => {
+  const other = await desktop.provider([() => ({ status: 200 })]);
   const dev = await devServer(other.url);
   try {
-    const app = await launch(dataDir, { ELECTRON_RENDERER_URL: dev.url });
+    const app = await desktop.launch({ renderer: dev.url });
     try {
       await app.firstWindow();
       await expect
@@ -101,7 +98,6 @@ test('L03 §5.8: the dev session can load the configured origin and rejects a se
       await app.close();
     }
   } finally {
-    await Promise.all([dev.close(), other.close()]);
-    rmSync(dataDir, { recursive: true, force: true });
+    await dev.close();
   }
 });

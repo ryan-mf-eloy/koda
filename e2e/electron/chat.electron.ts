@@ -1,18 +1,10 @@
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import Database from 'better-sqlite3';
-import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
+import { expect, type ElectronApplication, type Page } from '@playwright/test';
+import { test, type DesktopScenario } from './desktop';
 import {
   defaultRoutes,
-  startFakeProviderServer,
   type FakeProviderServer,
   type FakeReply,
   type FakeRoute,
@@ -20,7 +12,7 @@ import {
 import { keepInBackground, quitAfterResetHold } from './background-quit';
 import { chatTargets, verifyDeepLinks, verifyRenderedLinks } from './deep-links';
 import { observeImages, prepareImage, seedTaintedSession } from './image-fixture';
-import { desktopHome, launch, mainWindow, rpc, supervisor } from './launch';
+import { mainWindow, rpc, supervisor } from './launch';
 
 /**
  * M3 exit gate, the chat through the real UI on the real Core (L06 §5, L09 §5.8, L28 §5.6):
@@ -30,7 +22,6 @@ import { desktopHome, launch, mainWindow, rpc, supervisor } from './launch';
  * model is the fake provider server (OpenAI-compatible chat completions), scripted per test.
  */
 
-const PASS = 'chat e2e pass phrase';
 const replies: FakeReply[] = [];
 // Run steps declare tools; other model calls (titles) get the server's default answer.
 const scripted: FakeRoute = (r) =>
@@ -100,13 +91,8 @@ function toolCall(name: string, args: Record<string, unknown>): FakeReply {
   };
 }
 
-async function launchChat(profile?: string, args?: string[]) {
-  app = await launch(
-    dataDir,
-    { ...desktopHome(homeDir), KODA_TEST_PROVIDER_BASE: server.url },
-    profile,
-    args,
-  );
+async function launchChat(desktop: DesktopScenario, args?: string[]) {
+  app = await desktop.launch({ provider: server, ...(args ? { args } : {}) });
   closed = false;
   app.once('close', () => {
     closed = true;
@@ -114,13 +100,13 @@ async function launchChat(profile?: string, args?: string[]) {
   page = await mainWindow(app);
 }
 
-test.beforeEach(async () => {
+test.beforeEach(async ({ desktop }) => {
   replies.length = 0;
-  server = await startFakeProviderServer([scripted, ...defaultRoutes]);
-  dataDir = mkdtempSync(join(tmpdir(), 'koda-e2e-chat-'));
-  homeDir = mkdtempSync(join(tmpdir(), 'koda-chat-home-'));
-  await launchChat();
-  await rpc(app, 'vault.setup', { method: 'passphrase', passphrase: PASS });
+  server = await desktop.provider([scripted, ...defaultRoutes]);
+  dataDir = desktop.dataDir;
+  homeDir = desktop.homeDir;
+  await launchChat(desktop);
+  await rpc(app, 'vault.setup', { method: 'passphrase', passphrase: desktop.passphrase });
   // A reload re-reads the onboarding state: mark it done so the window stays on the chat.
   await rpc(app, 'onboarding.complete', {
     skipped: true,
@@ -179,13 +165,6 @@ test.beforeEach(async () => {
   });
   conversationId = dm.value.id;
   outputDir = agent.value.storage.outputDir;
-});
-
-test.afterEach(async () => {
-  if (!closed) await app?.close();
-  await server?.close();
-  rmSync(dataDir, { recursive: true, force: true });
-  rmSync(homeDir, { recursive: true, force: true });
 });
 
 /** What main's quit gate knows of the Core's runs (pushed by the Core, debounced 250 ms). */
@@ -491,7 +470,9 @@ async function sendRun(text: string) {
   return sent.value.runId;
 }
 
-test('L03 AC 14: a tainted session still asks before loading an allowed markdown image', async () => {
+test('L03 AC 14: a tainted session still asks before loading an allowed markdown image', async ({
+  desktop,
+}) => {
   await openChat();
   const { host, remote, width } = await prepareImage(page, dataDir);
   const cleanRequests = await observeImages(app);
@@ -515,9 +496,9 @@ test('L03 AC 14: a tainted session still asks before loading an allowed markdown
   await app.close();
   expect(closed).toBe(true);
   seedTaintedSession(dataDir, sessionId);
-  await launchChat();
+  await launchChat(desktop);
   const taintedRequests = await observeImages(app);
-  await rpc(app, 'vault.unlock', { passphrase: PASS });
+  await rpc(app, 'vault.unlock', { passphrase: desktop.passphrase });
   await openChat();
   await expect.poll(run).toMatchObject({ sessionId, sessionTaint: 'tainted' });
   const grants = await rpc<{ items: { host: string }[] }>(app, 'media.listHosts');
@@ -560,7 +541,9 @@ test('L01 §5.5: closing the last window retains a run with a usage reset, then 
   await quitAfterResetHold(app, page, id);
 });
 
-test('L03 §5.8: deep links reach one live chat from CLI startup, a second process and open-url', async () => {
+test('L03 §5.8: deep links reach one live chat from CLI startup, a second process and open-url', async ({
+  desktop,
+}) => {
   await openChat();
   replies.push(
     text([
@@ -574,9 +557,8 @@ test('L03 §5.8: deep links reach one live chat from CLI startup, a second proce
   await app.close();
   expect(closed).toBe(true);
 
-  const profile = join(dataDir, 'handoff-profile');
-  await launchChat(profile, ['koda:/' + links.message]);
-  await rpc(app, 'vault.unlock', { passphrase: PASS });
-  await verifyDeepLinks(app, page, dataDir, profile, links);
+  await launchChat(desktop, ['koda:/' + links.message]);
+  await rpc(app, 'vault.unlock', { passphrase: desktop.passphrase });
+  await verifyDeepLinks(app, page, desktop, links);
   await verifyRenderedLinks(app, page, links);
 });
