@@ -144,6 +144,51 @@ for (const leg of LEGS) {
       });
     });
 
+    it.each(['finish', 'archive'] as const)(
+      'L06 §4.3: %s on a fork is idempotent and a new message reopens it',
+      async (command) => {
+        const { client, conversationId, send } = await open(leg.factory, 'first', 'second');
+        const source = await send('start');
+        await expect(client.conversations.finish({ id: conversationId })).rejects.toMatchObject({
+          code: 'conversation.kind_unsupported',
+        });
+        const { value: fork } = await client.conversations.fork({
+          fromMessageId: source.answer.id,
+        });
+        const key = { id: fork.id };
+        const { value: finished } = await client.conversations.finish(key);
+        expect(finished).toMatchObject({
+          status: 'finished',
+          finishedAt: expect.any(String),
+          archivedAt: null,
+        });
+        expect((await client.conversations.finish(key)).value).toEqual(finished);
+        const { value: archived } = await client.conversations.archive(key);
+        expect(archived).toMatchObject({
+          status: 'archived',
+          finishedAt: finished.finishedAt,
+          archivedAt: expect.any(String),
+        });
+        expect((await client.conversations.archive(key)).value).toEqual(archived);
+        expect((await client.conversations.finish(key)).value).toEqual(archived);
+        const active = { status: 'active', finishedAt: null, archivedAt: null };
+        const { value: reopened } = await client.conversations.reopen(key);
+        expect(reopened).toMatchObject(active);
+        expect((await client.conversations.reopen(key)).value).toEqual(reopened);
+        await client.conversations[command](key);
+        const { value: sent } = await client.sessions.send({
+          conversationId: fork.id,
+          text: 'continue',
+          uploadIds: [],
+          delivery: 'queue',
+        });
+        await expect
+          .poll(async () => (await client.runs.get({ id: sent.runId })).state, { timeout: 15_000 })
+          .toBe('completed');
+        expect((await client.conversations.get(key)).conversation).toMatchObject(active);
+      },
+    );
+
     it('L06 AC 23, 24, 71: a fork survives source rewind and clear, and the old transcript stays readable', async () => {
       const { client, conversationId, send, list } = await open(leg.factory, 'reply 1', 'reply 2');
       const first = await send('question 1');

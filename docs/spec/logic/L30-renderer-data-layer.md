@@ -240,7 +240,9 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
 - **Transcripts.** Switching to an available model writes a notice and changes the next run.
   Session projections live with their log, so a rebuild refreshes subscribers for the selected
   sessions. Markdown exports stay in the in-memory workspace and omit tool output, superseded
-  messages and rewound branches.
+  messages and rewound branches. The simulator follows the conversation transitions in L06
+  §4.3, including finishing a fork, stopping pending input and queued runs on force-archive,
+  and reopening a finished or archived conversation on send.
 - **Test hooks.** The test build serves `test.fakeModel.load`, `test.fakeModel.calls` and
   `test.crash`. Each loaded script belongs to one provider connection. The simulator consumes
   matching turns as they start, records result names without user prompts, counts rejected calls

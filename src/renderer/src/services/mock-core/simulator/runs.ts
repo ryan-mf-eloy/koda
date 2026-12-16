@@ -188,11 +188,20 @@ export class MockRuns {
   stop(runId: string): void {
     const { log, run } = this.deps.sessions.run(runId);
     if (isTerminal(run)) return;
-    const player = this.players.get(runId);
+    this.cancel(log, run);
+    this.dispatch(log);
+  }
+
+  /** Forced archive or finish must not dispatch the queue as the head stops. */
+  stopAll(log: ConversationLog): void {
+    for (const run of log.runs) if (!isTerminal(run)) this.cancel(log, run);
+  }
+
+  private cancel(log: ConversationLog, run: RunView): void {
+    const player = this.players.get(run.id);
     if (player) player.stop();
     else this.transition(log, run, 'cancelled', { endedAt: this.deps.kernel.iso() });
-    this.deps.approvals.cancelFor(runId);
-    this.dispatch(log);
+    this.deps.approvals.cancelFor(run.id);
   }
 
   pause(runId: string): RunView {

@@ -47,7 +47,7 @@ function bringIn(ctx: MockContext, log: ConversationLog, ids: unknown): void {
 
 export function send(input: Record<string, unknown>, ctx: MockContext, rewindTo?: string) {
   const conversation = ctx.state.conversation(str(input, 'conversationId'));
-  if (conversation.status === 'archived') fail('conversation.read_only', conversation.id);
+  if (conversation.origin === 'import') fail('conversation.read_only', conversation.id);
   const text = str(input, 'text');
   const uploads = Array.isArray(input.uploadIds) ? input.uploadIds : [];
   if (uploads.length > 0) fail('upload.not_found', String(uploads[0]));
@@ -76,6 +76,9 @@ export function send(input: Record<string, unknown>, ctx: MockContext, rewindTo?
   // A new message also continues a queue paused after a failure (L06 §5.3 rule 4).
   ctx.state.putConversation({
     ...ctx.state.conversation(conversation.id),
+    status: 'active',
+    archivedAt: null,
+    finishedAt: null,
     queueState: 'open',
     preview: text.slice(0, 140),
     lastMessageId: message.id,
