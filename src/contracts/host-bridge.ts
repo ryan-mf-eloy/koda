@@ -91,6 +91,14 @@ const NoParams = z.strictObject({});
 const Ok = z.object({ ok: z.literal(true) });
 const LoginItemResult = z.object({ ok: z.boolean(), method: z.string().max(64) });
 
+const DropIdentitySchema = z.strictObject({
+  dev: z.number().int(),
+  ino: z.number().int().nonnegative(),
+  size: z.int().nonnegative(),
+  mtimeMs: z.number(),
+});
+export type DropIdentity = z.infer<typeof DropIdentitySchema>;
+
 const FrameToken = z.string().regex(/^[0-9a-f]{32}$/);
 const Mime = z
   .string()
@@ -102,10 +110,13 @@ const FrameData = z.base64().max(14 * 1024 * 1024);
 /** main → Core calls. */
 export const MAIN_TO_CORE_CALLS = {
   'paths.grant': {
-    params: z.strictObject({
-      clientId: ClientId,
-      paths: z.array(AbsolutePathSchema).min(1).max(200),
-    }),
+    params: z
+      .strictObject({
+        clientId: ClientId,
+        paths: z.array(AbsolutePathSchema).min(1).max(200),
+        identities: z.array(DropIdentitySchema).min(1).max(200).optional(),
+      })
+      .refine(({ paths, identities }) => !identities || identities.length === paths.length),
     result: z.strictObject({ tokens: z.array(PathGrantSchema).max(200) }),
     timeoutMs: BRIDGE_TIMEOUT_MS,
   },
@@ -120,10 +131,15 @@ export const MAIN_TO_CORE_CALLS = {
     timeoutMs: BRIDGE_TIMEOUT_MS,
   },
   'frames.resolve': {
-    params: z.strictObject({ id: FrameToken }),
+    params: z.strictObject({
+      id: FrameToken,
+      clientId: ClientId.optional(),
+      action: z.enum(['mount', 'touch', 'unmount']).optional(),
+    }),
     result: z
       .strictObject({
         data: FrameData,
+        kind: z.enum(['artifact', 'mcp-app']).optional(),
         connectDomains: z.array(z.string().min(1).max(2048)).max(64),
       })
       .nullable(),
@@ -132,6 +148,8 @@ export const MAIN_TO_CORE_CALLS = {
   'artifacts.resolveFrame': {
     params: z.strictObject({
       token: FrameToken,
+      clientId: ClientId.optional(),
+      entry: z.boolean().optional(),
       path: z.string().min(1).max(4096),
       offset: z.int().nonnegative().optional(),
     }),

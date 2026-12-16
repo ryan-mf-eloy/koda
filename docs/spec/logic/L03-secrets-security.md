@@ -746,7 +746,7 @@ L13, L14). This document keeps the threats (T1, T13, T14) and two rules the chec
 | Renderer proxy (storage-secrets #7)                     | `setProxy({ pacScript })` on the renderer session: the script returns `DIRECT` only for the host names in the connect lists of currently registered `koda-frame:` frames (and the dev server when unpackaged) and `PROXY 127.0.0.1:9` (a closed port, so nothing is reached) for everything else; main re-applies it when a frame with a connect list is registered or expires. Custom protocols are served in process and are unaffected. With every other name handed to a proxy the renderer resolves no host name itself, DNS-prefetch and preconnect hints included (verify at M4 with the packet spy of §10 #15) |
 | WebRTC                                                  | `webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')` on every window, so a peer connection in any frame has no UDP path; the frame bootstrap of §5.10 also removes the constructors                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Main IPC                                                | no `ipcMain.handle` channels. Renderer→main traffic is the port handshake (L01 §3.1) and one channel, `koda:grant-dropped-files`, carrying only paths the preload obtained with `webUtils.getPathForFile` from `File` objects of a drop event                                                                                                                                                                                                                                                                                                                                                                          |
-| Preload                                                 | exposes `window.koda = { platform, versions, grantDroppedFiles(files) }`; forwards the Core port; nothing else                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Preload                                                 | exposes `platform`, `grantDroppedFiles(files)`, `requestPort`, `quit` and `onAnswerFlush` on `window.koda` and forwards the Core port                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Fuses (`@electron/fuses`, applied at package time, L29) | `RunAsNode=false`, `EnableCookieEncryption=true`, `EnableNodeOptionsEnvironmentVariable=false`, `EnableNodeCliInspectArguments=false`, `EnableEmbeddedAsarIntegrityValidation=true`, `OnlyLoadAppFromAsar=true`, `LoadBrowserProcessSpecificV8Snapshot=false`, `GrantFileProtocolExtraPrivileges=false`                                                                                                                                                                                                                                                                                                                |
 
 **Desktop deep links (R213).** The registered M3 routes are exactly L06 §5.18. The `session`
@@ -775,6 +775,20 @@ symlink leads outside it. A grant is a 128-bit random token bound to the client
 that asked, valid 10 min, redeemable once; anything else fails `path.grant_invalid`. A compromised
 renderer cannot fabricate a disk-backed `File`, so it cannot obtain a grant for a path the user did
 not pick or drop.
+
+The preload captures only trusted drops in the isolated world. During the same gesture
+`grantDroppedFiles` may claim a subset of those disk-backed files once. It returns only
+tokens over a private reply port. Main accepts only the current top document, resolves the
+live client from the window's port and checks it again before and after the private call.
+Main refuses symbolic links, multiply linked files and noncanonical paths. A port
+replacement discards pending replies.
+
+Main sends the Core a matching device, inode, size and modification time for each dropped path.
+The Core verifies these identities at issuance and retains the original snapshot on the
+single-use grant. A missing or mismatched snapshot cannot authorize a drop. Frame reads include
+the attached window client, with an explicit entry flag on page navigation. Main distinguishes
+the artifact and MCP app policies using the private frame kind. These fields are additive on
+the private bridge. Missing client context cannot authorize a frame (R316).
 
 **CSP** (production, sent as a response header by the `app://` handler, so `frame-ancestors` works):
 
@@ -877,6 +891,13 @@ blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 
   blocks every frame navigation after the first load and denies media permissions to `koda-frame:`. Frame ids are registered by
   `frames.register` and expire 10 min after the iframe unmounts. The parent accepts `postMessage` only from that iframe's
   `contentWindow` and validates each message with the MCP Apps bridge schema (L15).
+- The private `frames.resolve` request uses `mount` to retrieve the document. A `touch`
+  revalidates the live client and its access without returning the document a second time.
+  An `unmount` starts the expiry period. A lost client stops renewing, so a crashed window
+  cannot retain live access indefinitely (R325). Only an authorized server resource
+  can supply connect domains. A `frames.register` request for an artifact version instead
+  uses the bounded, self-contained page with the artifact policy and no bridge. A device
+  cannot call either registration route. See ADR 0039.
 - **One frame CSP.** The policy text above is exported once, as `frameCsp(connectDomains:
 string[]): string` in `src/contracts/security/frame-csp.ts` (pure, no imports; an empty list
   yields `connect-src 'none'`, otherwise the listed `https:` origins). The `koda-frame:` handler

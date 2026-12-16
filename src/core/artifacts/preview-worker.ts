@@ -1,6 +1,7 @@
 import { parentPort } from 'node:worker_threads';
 import { extname } from 'node:path';
-import type { PreviewTask } from './preview-task.ts';
+import type { PreviewTask, InlineTask } from './preview-task.ts';
+import { inlineDocument } from './frame-document.ts';
 import { languages } from './languages.ts';
 import { sheet, slides } from './spreadsheets.ts';
 import { page, documentPreview, pdf } from './pages.ts';
@@ -56,10 +57,14 @@ async function preview(input: PreviewTask) {
   }
 }
 
-parentPort?.on('message', async (input: PreviewTask) => {
+parentPort?.on('message', async (input: PreviewTask | InlineTask) => {
   try {
-    parentPort?.postMessage(await preview(input));
+    parentPort?.postMessage(
+      input.type === 'page-inline' ? await inlineDocument(input) : await preview(input),
+    );
   } catch {
     parentPort?.postMessage(null);
+  } finally {
+    if (input.type === 'page-inline') input.port.close();
   }
 });

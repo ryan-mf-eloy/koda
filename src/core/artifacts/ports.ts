@@ -4,7 +4,7 @@ import type { Readable } from 'node:stream';
 import type { Artifact, ArtifactType } from '@koda/contracts/entities/artifacts';
 import type { MainCallParams, MainCallResult } from '@koda/contracts/host-bridge';
 import type { Principal } from '@koda/contracts/principal';
-import type { ContextService } from '@koda/contracts/rpc/context-service';
+import type { ContextCaller, ContextService } from '@koda/contracts/rpc/context-service';
 import type { ChangeFeed, Db, EventPublisher, WriteTx } from '../db';
 import type { Clock, IdGenerator, Logger } from '../kernel';
 import type { SearchSource } from '../search';
@@ -91,14 +91,46 @@ export interface ArtifactMirror {
   label: string;
   files: readonly MirrorArtifact[];
 }
+export interface FrameFile {
+  name: string;
+  size: number;
+  read(limit: number): Promise<Buffer>;
+  copy(append: (data: Uint8Array) => Promise<void>): Promise<void>;
+}
 export interface ArtifactSnapshot {
   artifact: Artifact;
   version: number;
   blobId: string;
-  files(): AsyncIterable<{ name: string; size: number; read: (limit: number) => Promise<Buffer> }>;
+  check(): void;
+  files(): AsyncIterable<FrameFile>;
 }
+export interface InlinePage {
+  source: string;
+  artifactId: string;
+  version: number;
+  check(): void;
+  make(): Promise<{ data: Uint8Array; omitted: string[] }>;
+}
+export interface FrameDeps extends Pick<
+  ArtifactDeps,
+  'clock' | 'readBlob' | 'dataDir' | 'files' | 'accounting' | 'workerPath' | 'feed'
+> {
+  random(size: number): Uint8Array;
+  inlinePage(input: InlinePage): Promise<{ blobId: string; omitted: string[] }>;
+  mcpResource?(
+    uri: string,
+    caller: ContextCaller,
+  ): Promise<{ html: string; connectDomains: string[]; check(): void } | null>;
+}
+export type FrameRegistration = Parameters<ContextService<'frames'>['register']>[0];
 export interface ArtifactFrames {
-  url(input: ArtifactSnapshot): Promise<string>;
+  url(input: ArtifactSnapshot, clientId: string): Promise<string>;
+  register?(
+    input: FrameRegistration,
+    caller: ContextCaller,
+    source?: ArtifactSnapshot,
+  ): ReturnType<ContextService<'frames'>['register']>;
+  stop?(): Promise<void>;
   inline(input: ArtifactSnapshot): Promise<{ blobId: string; omitted: string[] }>;
   resolve(
     input: MainCallParams<'artifacts.resolveFrame'>,
@@ -167,6 +199,7 @@ export interface ArtifactDeps extends EventPublisher {
 
 export interface ArtifactsModule {
   service: ContextService<'artifacts'>;
+  frames: ContextService<'frames'>;
   search: SearchSource;
   register(input: ArtifactWrite): Promise<Artifact | null>;
   create(input: ArtifactCreate): Promise<Artifact>;

@@ -11,6 +11,8 @@ export interface HostApi {
   readLegacySettings?(): Promise<BridgeResult<'legacy.readUiSettings'>>;
   openExternal(url: string): Promise<void>;
   showItemInFolder(path: string): void;
+  openPath(path: string): Promise<string>;
+  trashItem(path: string): Promise<void>;
   vault: {
     backend(): string;
     asyncAvailable(): Promise<boolean>;
@@ -109,6 +111,15 @@ export function createBridgeHandlers(deps: {
       host.showItemInFolder(path);
       return Promise.resolve(OK);
     },
+    async 'os.openPath'({ path }) {
+      const error = await host.openPath(path).catch(nativeFailure);
+      if (error) nativeFailure();
+      return OK;
+    },
+    async 'os.trashItem'({ path }) {
+      await host.trashItem(path).catch(nativeFailure);
+      return OK;
+    },
     async 'os.confirm'(params) {
       const confirmed = await host.confirm({
         title: strings.t(params.titleKey, params.params),
@@ -142,8 +153,6 @@ export function createBridgeHandlers(deps: {
     ...createVaultAnchorHandlers(deps.anchorKeychain),
     // M3 freeze: declared in the contract, built by their packages (L: app metrics; A: tray and
     // the kill-switch shortcut). Until then they refuse honestly.
-    'os.openPath': () => notYet('os.openPath'),
-    'os.trashItem': () => notYet('os.trashItem'),
     'os.appMetrics': () => notYet('os.appMetrics'),
     'os.globalShortcut.register': () => notYet('os.globalShortcut.register'),
     'os.globalShortcut.unregister': () => notYet('os.globalShortcut.unregister'),
@@ -154,6 +163,11 @@ export function createBridgeHandlers(deps: {
     const handler = handlers[method] as (params: unknown) => Promise<unknown>;
     return handler(params);
   };
+}
+
+// Electron includes local paths in both rejected promises and openPath's error string.
+function nativeFailure(): never {
+  throw new KodaError('artifact.path_forbidden');
 }
 
 function notYet(method: CoreToMainMethod): Promise<never> {

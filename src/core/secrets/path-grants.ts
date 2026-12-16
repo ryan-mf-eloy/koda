@@ -36,7 +36,14 @@ export function createPathGrants(deps: { clock: Clock; random: RandomBytes }): P
       const expiresAt = deps.clock.now() + PATH_GRANT_TTL_MS;
       return targets.map((target) => {
         const token = deps.random(TOKEN_BYTES).toString('base64url');
-        grants.set(token, { path: target.path, kind: target.kind, clientId, expiresAt });
+        const { path, kind, identity } = target;
+        grants.set(token, {
+          path,
+          kind,
+          clientId,
+          expiresAt,
+          ...(identity ? { identity: { ...identity } } : {}),
+        });
         return token;
       });
     },
@@ -47,7 +54,8 @@ export function createPathGrants(deps: { clock: Clock; random: RandomBytes }): P
       if (!grant || grant.clientId !== clientId) throw invalid();
       grants.delete(token);
       if (grant.expiresAt <= deps.clock.now()) throw invalid();
-      return { path: grant.path, kind: grant.kind };
+      const { path, kind, identity } = grant;
+      return { path, kind, ...(identity ? { identity } : {}) };
     },
   };
 }

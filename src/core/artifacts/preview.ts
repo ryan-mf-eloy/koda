@@ -2,7 +2,13 @@ import { Worker } from 'node:worker_threads';
 import { ArtifactContentSchema, type ArtifactContent } from '@koda/contracts/entities/artifacts';
 import type { Clock } from '../kernel';
 import { VERSION_LIMIT } from './file-types';
-import type { PreviewTask } from './preview-task';
+import { MAX_INLINE_DOCUMENT, type InlineTask, type PreviewTask } from './preview-task';
+import * as z from 'zod';
+
+const inlineSchema = z.strictObject({
+  html: z.string().max(MAX_INLINE_DOCUMENT),
+  omitted: z.array(z.string().max(4096)).max(2001),
+});
 
 // The Core and CLI can share a chunk, but the preview worker is always a main entry.
 export function previewEntry(module: string) {
@@ -46,10 +52,10 @@ export function createPreviewWorker({
     active.unref();
     return active;
   }
-  function convert(task: PreviewTask, signal?: AbortSignal) {
+  function convert<T>(task: PreviewTask | InlineTask, schema: z.ZodType<T>, signal?: AbortSignal) {
     if (closed || signal?.aborted) return null;
     const active = (worker ??= spawn());
-    return new Promise<ArtifactContent | null>((resolve) => {
+    return new Promise<T | null>((resolve) => {
       const cancel = clock.setTimer(TIMEOUT, fail);
       function cleanup() {
         cancel();
@@ -68,7 +74,7 @@ export function createPreviewWorker({
       }
       function accept(result: unknown) {
         cleanup();
-        const parsed = ArtifactContentSchema.safeParse(result);
+        const parsed = schema.safeParse(result);
         resolve(parsed.success ? parsed.data : null);
       }
       signal?.addEventListener('abort', fail, { once: true });
@@ -76,22 +82,27 @@ export function createPreviewWorker({
       active.once('error', fail);
       active.once('exit', fail);
       try {
-        active.postMessage(task);
+        active.postMessage(task, task.type === 'page-inline' ? [task.port] : []);
       } catch {
         fail();
       }
     });
   }
+  function schedule<T>(start: () => Promise<T | null> | null) {
+    const next = tail ? tail.then(start) : Promise.resolve(start());
+    tail = next.then(
+      () => {},
+      () => {},
+    );
+    return next;
+  }
   return {
-    async run(task: PreviewTask, signal?: AbortSignal) {
+    async run(task: PreviewTask, signal?: AbortSignal): Promise<ArtifactContent | null> {
       if (task.bytes.byteLength > VERSION_LIMIT) return null;
-      const start = () => convert(task, signal);
-      const next = tail ? tail.then(start) : Promise.resolve(start());
-      tail = next.then(
-        () => {},
-        () => {},
-      );
-      return next;
+      return schedule(() => convert(task, ArtifactContentSchema, signal));
+    },
+    async inline(task: InlineTask) {
+      return schedule(() => convert(task, inlineSchema));
     },
     async close() {
       closed = true;

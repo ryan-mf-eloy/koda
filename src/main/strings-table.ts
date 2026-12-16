@@ -54,6 +54,9 @@ export const MAIN_STRINGS_EN = {
   'vault.reset.confirm_title': 'Reset the vault?',
   'vault.reset.confirm_detail':
     "Every saved secret becomes unusable and must be entered again. This can't be undone.",
+  'artifact.confirm.page.title': 'Open {path} in your browser?',
+  'artifact.confirm.page.detail': 'This page runs outside Koda, with network access.',
+  'artifact.save.title': 'Save a copy',
   'secrets.reveal.confirm_title': 'Show this secret?',
   'secrets.reveal.confirm_detail': 'The value appears on screen. Make sure nobody is looking.',
   'secrets.copy.confirm_title': 'Copy this secret?',
@@ -120,6 +123,9 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'vault.reset.confirm_title': 'Redefinir o cofre?',
   'vault.reset.confirm_detail':
     'Todos os segredos salvos ficam inutilizáveis e precisam ser informados de novo. Não é possível desfazer.',
+  'artifact.confirm.page.title': 'Abrir {path} no navegador?',
+  'artifact.confirm.page.detail': 'Esta página será executada fora do Koda, com acesso à rede.',
+  'artifact.save.title': 'Salvar uma cópia',
   'secrets.reveal.confirm_title': 'Mostrar este segredo?',
   'secrets.reveal.confirm_detail': 'O valor aparece na tela. Confira se ninguém está olhando.',
   'secrets.copy.confirm_title': 'Copiar este segredo?',

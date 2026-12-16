@@ -2,6 +2,7 @@
  * Channel names between main and the preload (Electron IPC), and the window message the preload
  * posts to the page with the Core port (L01 §3.1). Zod-free constants.
  */
+export const GRANT_DROPPED_FILES_CHANNEL = 'koda:grant-dropped-files';
 export const CORE_PORT_CHANNEL = 'koda:core-port';
 export const CORE_PORT_REQUEST_CHANNEL = 'koda:core-port-request';
 /** "Quit Koda" from the renderer (the preload's `quit()`), answered by main's quit gate (L01 §5.5). */

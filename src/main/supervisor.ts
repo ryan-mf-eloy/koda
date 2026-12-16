@@ -124,6 +124,10 @@ export class Supervisor<P> {
     this.broker.request(target, this.serving ? this.child : undefined, this.coreEpoch);
   }
 
+  clientForWindow(id: number): string | undefined {
+    return this.serving ? this.broker.clientForWindow(id) : undefined;
+  }
+
   forget(id: number): void {
     this.broker.forget(id, this.child);
   }
