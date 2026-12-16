@@ -112,6 +112,17 @@ the earlier pricing gap without consuming another review round.
   allowed the test to prove the data directory remained locked at 1,999 ms and was
   released on timeout. The product deadline did not change. See R240.
 
+- Linux CI on `d4f66229` passed 149 browser tests but timed out in the image and
+  deep-link desktop cases. Each closes a desktop as soon as a run ends. Three
+  single-CPU runs reproduced the image timeout. A separate diagnostic run confirmed
+  a native quit prompt with one reported active run after the completed response.
+  The 250 ms activity broadcast was stale. Five tests failed before the private
+  activity read was added. After the change 49 focused tests passed. Four rounds
+  on one CPU passed all 16 desktop cases without retries, including Cancel, Keep
+  running, a held run and the two original failures. See R241 and
+  [ADR 0026](../adr/0026-quit-activity.md). The earlier `f75e240c` navigation timeout
+  was not reproduced in eight paired runs. It is distinct from the observed prompt.
+
 The review did not exercise an actual vendor account, an OS keychain or a signed installer.
 The automated checks use simulated providers, temporary data and simulated operating-system
 bridges where noted. The machine-dependent release work remains in the manual checklist.

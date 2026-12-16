@@ -1,4 +1,31 @@
-import { isActive, type Activity } from '@koda/contracts/host-bridge';
+import {
+  isActive,
+  MAIN_TO_CORE_CALLS,
+  parseBridgeResult,
+  type Activity,
+} from '@koda/contracts/host-bridge';
+
+interface QuitActivitySource {
+  readonly activity: Activity | undefined;
+  callCore(
+    method: 'activity.read',
+    params: Record<string, never>,
+    timeoutMs: number,
+  ): Promise<unknown>;
+}
+
+/** A run can start or finish inside the tray notification's debounce period. */
+export async function readQuitActivity(source: QuitActivitySource): Promise<Activity | undefined> {
+  const method = 'activity.read';
+  try {
+    const raw = await source.callCore(method, {}, MAIN_TO_CORE_CALLS[method].timeoutMs);
+    const result = parseBridgeResult('main-to-core', method, raw);
+    if (result.success) return result.data;
+  } catch {
+    // The Core may have exited while main was waiting for its response.
+  }
+  return source.activity;
+}
 
 /** L01 §5.5 default drain deadlines. */
 export const QUIT_DEADLINE_MS = 15_000;
@@ -23,6 +50,17 @@ export type QuitDecision =
 export function staysAlive(activity: Activity | undefined): boolean {
   if (!activity) return false;
   return isActive(activity) || activity.queuedRuns + activity.heldRuns + activity.waitingRuns > 0;
+}
+
+export async function requestQuitDecision(
+  trigger: QuitTrigger,
+  platform: NodeJS.Platform,
+  source: QuitActivitySource,
+  readConfirmation: () => Promise<boolean>,
+): Promise<QuitDecision> {
+  const confirmClose = trigger === 'quit' ? await readConfirmation() : true;
+  const activity = trigger === 'os-shutdown' ? undefined : await readQuitActivity(source);
+  return decideQuit({ trigger, activity, confirmClose, platform });
 }
 
 /** The quit gate of L01 §5.5. `confirmClose` defaults to true when it cannot be read. */

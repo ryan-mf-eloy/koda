@@ -62,10 +62,14 @@ export class Supervisor<P> {
   }
 
   /**
-   * A main → Core call answered by a module (`media.fetchImage` for `koda-img`, L03 §5.8). Fails
+   * A bounded call on the private control channel. Fails
    * `core.unavailable` while no Core serves, `core.host_timeout` after the call's limit.
    */
-  callCore(method: 'media.fetchImage', params: unknown, timeoutMs: number): Promise<unknown> {
+  callCore(
+    method: 'media.fetchImage' | 'activity.read',
+    params: unknown,
+    timeoutMs: number,
+  ): Promise<unknown> {
     const child = this.child;
     if (!child || !this.serving) {
       return Promise.reject(new Error('core.unavailable'));
