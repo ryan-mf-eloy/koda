@@ -10,6 +10,7 @@ import {
   type FakeReply,
   type FakeRoute,
 } from '../../test/fake-provider-http';
+import { keepInBackground, quitAfterResetHold } from './background-quit';
 import { observeImages, prepareImage, seedTaintedSession } from './image-fixture';
 import { launch, mainWindow, rpc, supervisor } from './launch';
 
@@ -368,20 +369,25 @@ test('an answer won by another client is never replaced and shows a warning', as
   await expect.poll(runningRuns).toBe(0);
 });
 
+async function sendRun(text: string) {
+  const sent = await rpc<{ value: { runId: string } }>(app, 'sessions.send', {
+    conversationId,
+    text,
+    uploadIds: [],
+    delivery: 'queue',
+  });
+  return sent.value.runId;
+}
+
 test('L03 AC 14: a tainted session still asks before loading an allowed markdown image', async () => {
   await openChat();
   const { host, remote, width } = await prepareImage(page, dataDir);
   const cleanRequests = await observeImages(app);
   replies.push(text([`![A chart](${remote})`]));
-  const sent = await rpc<{ value: { runId: string } }>(app, 'sessions.send', {
-    conversationId,
-    text: 'show a chart',
-    uploadIds: [],
-    delivery: 'queue',
-  });
+  const id = await sendRun('show a chart');
   const run = () =>
     rpc<{ sessionId: string; sessionTaint: string; state: string }>(app, 'runs.get', {
-      id: sent.value.runId,
+      id,
     });
   const placeholder = () => transcript().getByText('Load image from ' + host);
   const image = () => transcript().getByRole('img', { name: 'A chart' });
@@ -410,4 +416,34 @@ test('L03 AC 14: a tainted session still asks before loading an allowed markdown
   await transcript().getByRole('button', { name: 'Load once' }).click();
   await expect(image()).toHaveJSProperty('naturalWidth', width);
   await expect.poll(taintedRequests).toBe(1);
+});
+
+test('L01 §5.5: Cancel keeps the chat, Keep running closes all windows and the same run finishes', async () => {
+  await openChat();
+  let resume: () => void = () => undefined;
+  const until = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  replies.push(text(['Working, ', 'finished.'], { chunks: 1, until }));
+  const id = await sendRun('continue in the background');
+  try {
+    await expect(transcript().getByText('Working,')).toBeVisible();
+    await expect.poll(runningRuns).toBe(1);
+    await keepInBackground(app, page, id);
+  } finally {
+    resume();
+  }
+  await expect.poll(() => rpc(app, 'runs.get', { id })).toMatchObject({ state: 'completed' });
+  await expect.poll(runningRuns).toBe(0);
+});
+
+test('L01 §5.5: closing the last window retains a run with a usage reset, then honors idle shutdown', async () => {
+  await openChat();
+  replies.push({
+    status: 429,
+    headers: { 'retry-after': '120' },
+    json: { error: { type: 'rate_limit_error', message: 'Try again later.' } },
+  });
+  const id = await sendRun('hit a usage limit');
+  await quitAfterResetHold(app, page, id);
 });
