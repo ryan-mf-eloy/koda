@@ -232,7 +232,10 @@ can still be run with `sh helper.txt` (work#16).
 **Copies.** A copy (`skills.copy`, `skills.duplicate`, an agent duplicate's own skills (L10 §5.3), a
 template's skill snapshot (L10 §5.8) and an agent created from it) carries the source version's
 `scripts_trusted`, `author` and `tainted`; a copy made by a principal other than `local-desktop`
-is `untrusted`. `skills.move` keeps the skill and its trust. So copying an imported, untrusted
+is `untrusted`. A change of placement by `skills.move` preserves identity, contents and trust and advances
+the revision once. A stale editor cannot revert it through `skills.update` (R483).
+Library opt-outs follow the skill ID through renames. Moving to an agent clears these
+associations, even if the skill later returns to the library (R485). So copying an imported, untrusted
 skill at the desktop does not make it "created by the user": nobody trusted files they did not see. The flag only decides what is materialised
 (§5.6); whether a command may run at all is L09's shell guardrail and sandbox, not this flag.
 

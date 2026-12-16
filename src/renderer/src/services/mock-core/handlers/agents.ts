@@ -42,6 +42,8 @@ function applyPatch(ctx: MockContext, agent: Agent, patch: Record<string, unknow
   const target = next as unknown as Record<string, unknown>;
   for (const key of SCALARS)
     if (patch[key] !== undefined) target[key] = structuredClone(patch[key]);
+  if (patch.disabledSkills !== undefined)
+    ctx.state.skills.setDisabled(agent.id, next.disabledSkills);
   if (typeof patch.instructions === 'string' && patch.instructions !== agent.instructions) {
     next.instructions = patch.instructions.trim();
     next.instructionsVersion = ctx.state.writeVersion(agent, next.instructions, 'user');

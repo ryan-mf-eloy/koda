@@ -246,3 +246,21 @@ it('L12 AC 18: review a pending revision after restart without publishing the dr
   });
   expect((await t.client.skills.get({ id })).instructions).toBe(guide.instructions);
 });
+
+it('L12 §4: narrowing a library skill protects it from another open editor', async () => {
+  const t = await desktop();
+  const { agent } = await t.chat();
+  const form = { ...guide, scope: 'global' as const, tools: [], files: [] };
+  const {
+    value: { id, version },
+  } = await t.client.skills.create({ form });
+  await t.other.skills.move({ id, placement: { scope: 'agent', agentId: agent.id } });
+  await expect(
+    t.client.skills.update({ id, baseVersion: version, form: { ...form, title: 'Old edit' } }),
+  ).rejects.toMatchObject({ code: 'db.conflict' });
+  expect(await t.other.skills.get({ id })).toMatchObject({
+    scope: 'agent',
+    agentId: agent.id,
+    title: guide.title,
+  });
+});

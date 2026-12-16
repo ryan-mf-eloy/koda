@@ -10,7 +10,12 @@ type History = SkillDetail['versions'][number];
 type Asset = MockFile & { mime: string; blobId: string; script: boolean; executable: boolean };
 export type Guide = { skill: Skill; assets: Asset[]; userInvocable?: boolean };
 export type Edition = Guide & { history: History };
-export type SkillRecord = { latest: Edition; versions: Edition[]; deleted?: number };
+export type SkillRecord = {
+  latest: Edition;
+  versions: Edition[];
+  disabledBy: Set<string>;
+  deleted?: number;
+};
 const resources = import.meta.glob<string>('../../../../../../resources/skills/*/SKILL.md', {
   query: '?raw',
   import: 'default',
@@ -56,13 +61,30 @@ export class MockSkills {
   constructor(kernel: MockKernel) {
     for (const file of Object.values(resources)) {
       const guide = bundled(file, kernel.iso());
-      this.rows.set(guide.skill.id, { latest: guide, versions: [guide] });
+      this.rows.set(guide.skill.id, { latest: guide, versions: [guide], disabledBy: new Set() });
     }
   }
   active() {
     return Array.from(this.rows.values())
       .filter((x) => x.deleted === undefined)
       .map((x) => x.latest);
+  }
+  disabledNames(agentId: string) {
+    return Array.from(this.rows.values())
+      .filter((r) => r.deleted === undefined && r.disabledBy.has(agentId))
+      .map((r) => r.latest.skill.name)
+      .sort();
+  }
+  setDisabled(agentId: string, names: readonly string[]) {
+    const library = this.active().filter((g) => !g.skill.agentId);
+    const selected = new Set(names);
+    if (names.some((name) => !library.some((g) => g.skill.name === name)))
+      fail('skill.not_library');
+    for (const { skill } of library) {
+      const disabled = this.record(skill.id).disabledBy;
+      if (selected.has(skill.name)) disabled.add(agentId);
+      else disabled.delete(agentId);
+    }
   }
   record(id: string) {
     const row = this.rows.get(id);
@@ -233,7 +255,13 @@ export function storeSkill(state: MockState, guide: Guide, author: History['auth
     const [old] = versions.splice(99, 1);
     if (old) state.files.release(id + ':' + old.skill.version);
   }
-  state.skills.rows.set(id, { latest, versions });
+  const previous = state.skills.rows.get(id);
+  const disabledBy = previous?.disabledBy ?? new Set<string>();
+  if (skill.agentId || previous?.latest.skill.name !== skill.name) {
+    for (const agent of disabledBy) state.kernel.change('agents', agent, 'invalidate');
+    if (skill.agentId) disabledBy.clear();
+  }
+  state.skills.rows.set(id, { latest, versions, disabledBy });
   notifySkills(state, skill);
   return skill;
 }
