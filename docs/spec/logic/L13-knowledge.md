@@ -321,6 +321,11 @@ the other (R271).
   transcribed through L14's transcription path (`voice.capabilities.dictation` must be true; L14
   §5.5), in 10-minute segments, ≤ 4 h per file; each segment is a section with its time range as the
   heading. Cost guard and ledger `purpose = 'transcription'` as above.
+  A dedicated worker reads bytes in memory. Repackage only the first usable audio track,
+  preserving its encoding. Segment at packet boundaries, start each clip at timestamp zero
+  and send its actual audio MIME type. Check the four-hour limit before any paid operation.
+  Do not copy pictures, source metadata, subtitles or video. The original time range stays
+  local for attribution (R300).
 
 **Cost guard on provider spaces (work#34).** When the active space is a provider space (L11 §5.9),
 before embedding an item the job estimates its embedding tokens from the chunk `tokens` it has

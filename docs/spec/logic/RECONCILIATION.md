@@ -365,6 +365,7 @@ separately in the M3 exit gate.
 | R287 | Proposal resolution              | Resolve memory and skill proposals in the approval transaction. Keep pin-limit warnings on the stored decision and return them on idempotent replay. Preserve card status and use a retryable error for a missing home link.                                              | L06 §5.11, L09 §5.8, L11 §5.2                    |
 | R288 | Skill history                    | Preserve template provenance and write receipts separately from retained versions. Scope materializations by physical runtime directory and retain review candidates without deleting external changes.                                                                   | L02 §2, L10 §2, L12 §2, ADR 0031                 |
 | R297 | Media consent on intake          | Keep the existing upload defaults. Allow local media options on the first read of a standalone file and enforce the same device restrictions as subsequent edits.                                                                                                         | L13 §3.2, §5.2.1                                 |
+| R300 | Audio extraction                 | Demultiplex one audio track in a disposable worker using a byte-only source. Rebase each bounded segment to zero and preserve its content type. Never pass video, container metadata or a local file name to the transcription provider.                                  | L13 §5.2.1, ADR 0034                             |
 
 ## How to apply
 

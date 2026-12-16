@@ -283,7 +283,7 @@ Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
 - **[8. Packaged ripgrep](../plan/m3-work-breakdown.md#L1387) — partial.**
   The [resolver tests](../../src/core/api/compose/sandbox-without-rg.test.ts#L85-L103) passed.
   A temporary archive made with `@electron/asar` 3.4.1 and the
-  [unpack glob](../../package.json#L184-L187) placed the `@vscode/ripgrep-darwin-arm64` 1.18.0
+  [unpack glob](../../package.json#L185-L188) placed the `@vscode/ripgrep-darwin-arm64` 1.18.0
   executable in `app.asar.unpacked`. Running it through the [path mapper](../../src/core/api/compose/ripgrep.ts#L19-L22)
   returned `ripgrep 15.0.0`. M11 still needs a packaged Electron launch and macOS signature
   verification. No signed release artifact was available.
