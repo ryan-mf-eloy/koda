@@ -3,6 +3,7 @@ import type { SkillPlacement, SkillForm } from '@koda/contracts/entities/skills'
 import type { ContextService } from '@koda/contracts/rpc/context-service';
 import type { WriteTx } from '../db';
 import { KodaError } from '../kernel';
+import { readVerified } from './files';
 import { fromUploads, sameFiles } from './attachments';
 import {
   checkName,
@@ -238,11 +239,15 @@ export function changes(ctx: Context): Changes {
         return { ok: true as const };
       });
     },
-    trustScripts({ id, version }, { principal }) {
+    async trustScripts({ id, version }, { principal }) {
       if (principal !== 'local-desktop') throw new KodaError('rpc.forbidden');
+      const reviewed = current(id);
+      if (reviewed.version !== version) throw new KodaError('db.conflict');
+      for (const file of reviewed.files) await readVerified(ctx.blobs, file);
       return command(ctx, (tx) => {
         const row = current(id);
-        if (row.version !== version) throw new KodaError('db.conflict');
+        if (row.version !== version || !sameFiles(row.files, reviewed.files))
+          throw new KodaError('db.conflict');
         tx.conn
           .prepare('update skills set scripts_trusted=1,updated_at=? where id=?')
           .run(ctx.clock.now(), id);

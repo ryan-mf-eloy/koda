@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import {
+  symlinkSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
@@ -204,4 +212,55 @@ it('updates a shared checkout under an active lease and retires a disabled libra
   await lib.service.setEnabled({ agentId: a.agentId, skillId: id, enabled: true }, local);
   await cli.settle();
   expect(existsSync(skill)).toBe(true);
+});
+
+it('leaves no stale checkout or partial replacement after a stored attachment becomes unreadable', async () => {
+  const ref = await f.upload('example.txt', 'Known bytes');
+  const input = {
+    ...form('report', a.agentId),
+    files: [{ name: ref.name, sizeBytes: ref.sizeBytes }],
+  };
+  const { id } = (await lib.service.create({ form: input, files: [ref] }, local)).value;
+  await start();
+  expect(existsSync(spec())).toBe(true);
+  const item = f.deps.blobs.resolve(ref.blobId);
+  if (!item) throw new Error('Missing uploaded file');
+  writeFileSync(item.path, 'Other bytes');
+  await lib.service.update({ id, baseVersion: 1, form: { ...input, instructions: 'New.' } }, local);
+  await cli.settle();
+  expect(f.warnings).toContain(a.sessionId);
+  expect(existsSync(skill)).toBe(false);
+  expect(active()).toBeUndefined();
+  expect(readdirSync(join(root, '.koda', 'skill-edits', '.claude'))).toEqual([]);
+});
+
+it('rejects a symlinked runtime directory and never follows a forged .git file', async () => {
+  await save('report');
+  const external = join(f.out.path, 'not-a-worktree');
+  mkdirSync(external);
+  symlinkSync(external, join(root, '.claude'), 'junction');
+  const one = await start();
+  expect(f.warnings).toContain(a.sessionId);
+  await one.release();
+  expect(readdirSync(external)).toEqual([]);
+  writeFileSync(join(root, '.git'), 'gitdir: ' + external + '\n');
+  f.sessions.set(b.sessionId, { root, runtime: 'codex' });
+  await start(b);
+  expect(f.warnings).toContain(b.sessionId);
+  expect(readdirSync(external)).toEqual([]);
+});
+
+it('checks authorization again on every turn and refuses changes after the edit was quarantined', async () => {
+  const { id } = await save('report');
+  const one = await start();
+  writeFileSync(spec(), readFileSync(spec(), 'utf8') + 'Edit.');
+  await one.beforeTurn();
+  const dirName = t.db.conn.prepare('select dir from skill_external_edits').pluck().get();
+  writeFileSync(join(String(dirName), 'SKILL.md'), 'replacement');
+  await expect(
+    cli.resolveExternalEdit({ skillId: id, root: dir, accept: true }, local),
+  ).rejects.toMatchObject({ code: 'db.conflict' });
+  expect(lib.load(a.agentId, 'report')).toMatchObject({ instructions: 'Plan it.', version: 1 });
+  f.sessions.delete(a.sessionId);
+  await expect(one.beforeTurn()).rejects.toMatchObject({ code: 'guardrail.denied' });
 });

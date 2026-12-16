@@ -96,7 +96,17 @@ async function reconcile(
       return;
     }
   }
-  await install(ctx, item, demand, prior, readers);
+  try {
+    await install(ctx, item, demand, prior, readers);
+  } catch (error) {
+    // Never leave stale files in the discovery tree after an untrusted or unreadable revision.
+    if (
+      prior &&
+      checkouts(ctx, root).some((s) => s.skillId === row.id && s.version === prior.version)
+    )
+      await remove(ctx, prior, readers);
+    throw error;
+  }
 }
 
 async function parallel<T>(items: T[], body: (item: T) => Promise<void>) {

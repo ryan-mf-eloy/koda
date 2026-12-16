@@ -469,8 +469,8 @@ the library original to that agent's `disabledSkills` in the same transaction.
 | ---------------------- | ------------------- | -------------------------------------------------------------------- |
 | Index assembly per run | 5 ms for 600 skills | current-version rows cached in memory, invalidated by `skills` topic |
 | `skills.list` (all)    | 25 ms               | one query, no instructions bodies (loaded by `skills.get`)           |
-| Materialise 50 skills  | 150 ms              | verify blobs and copy independent bytes, parallel 8    |
-| Import stage of 20 MB  | 1 s                 | bounded archive reader with per-entry limits                      |
+| Materialise 50 skills  | 150 ms              | verify blobs and copy independent bytes, parallel 8                  |
+| Import stage of 20 MB  | 1 s                 | bounded archive reader with per-entry limits                         |
 
 ## 9. UI mapping
 

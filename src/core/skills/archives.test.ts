@@ -6,8 +6,9 @@ import { SkillImportReviewSchema } from '@koda/contracts/entities/skills';
 import { migratedTestDb, seedToolRun } from '../db/testing';
 import { createLibrary, type Library } from './library';
 import { hash } from './files';
+import { clearSkillReviews } from './reviews';
 import { createArchives } from './archives';
-import { fixture, local, device } from './testing';
+import { form, fixture, local, device } from './testing';
 
 let t: ReturnType<typeof migratedTestDb>,
   f: ReturnType<typeof fixture>,
@@ -249,4 +250,46 @@ it('reopens a sanitized stage after restart and refuses swapped content before t
       .pluck()
       .get(),
   ).toBe(0);
+});
+
+it('keeps the plan private, gives a large text its own review handle and strips staging from detached copies', async () => {
+  const input = join(f.out.path, 'large.zip');
+  const text = 'text '.repeat(8000);
+  await f.deps.archives.writeZip(input, [
+    ...contents(),
+    { name: 'example/large.txt', bytes: Buffer.from(text) },
+  ]);
+  const { importId, skills } = (await stage(input)).value;
+  const item = skills[0]?.files.find((f) => f.name === 'large.txt');
+  expect(item?.text).toBeUndefined();
+  expect(item?.textBlobId).toBe('blb_' + hash(text));
+  const entries = t.db.conn
+    .prepare("select owner_id owner,blob_id blob from blob_refs where owner_id glob 'review:*'")
+    .all() as { owner: string; blob: string }[];
+  const manifest = entries.find((e) => e.owner.includes(':manifest:'));
+  expect(manifest).toBeDefined();
+  expect(JSON.stringify(skills)).not.toContain(String(manifest?.blob));
+  expect(entries.find((e) => e.blob === item?.textBlobId)?.owner).toContain(':text:');
+  expect(entries.find((e) => e.blob === 'blb_' + hash(png))?.owner).toContain(':file:');
+  const standalone = (await lib.service.create({ form: form('keep') }, local)).value;
+  t.db.write((tx) => clearSkillReviews(tx.conn));
+  expect(await lib.service.get({ id: standalone.id }, local)).toMatchObject({ name: 'keep' });
+  await expect(pack.service.importCommit({ importId, picks: [pick] }, local)).rejects.toMatchObject(
+    { code: 'import.expired' },
+  );
+});
+
+it('refuses a trusted import or an explicit later trust decision when the reviewed bytes have changed', async () => {
+  const path = join(f.out.path, 'picked.zip');
+  await f.deps.archives.writeZip(path, contents());
+  const { importId } = (await stage(path)).value;
+  const saved = (await pack.service.importCommit({ importId, picks: [pick] }, local)).value[0];
+  const id = String(saved?.id);
+  const blob = f.deps.blobs.resolve('blb_' + hash(body));
+  if (!blob) throw new Error('Imported attachment not found');
+  writeFileSync(blob.path, 'B helper for counting.');
+  await expect(
+    Promise.resolve().then(() => lib.service.trustScripts({ id, version: 1 }, local)),
+  ).rejects.toMatchObject({ code: 'skill.file_not_found' });
+  expect((await lib.service.get({ id }, local)).scriptsTrusted).toBe(false);
 });
