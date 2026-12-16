@@ -11,7 +11,8 @@ import type { PreviewTask } from './preview-task';
 import type { Row, Version } from './rows';
 
 const INDEX_BYTES = 32_768;
-export const digest = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+export const digest = (bytes: Uint8Array | string) =>
+  createHash('sha256').update(bytes).digest('hex');
 const utf8 = (data: Uint8Array) => new TextDecoder().decode(data, { stream: true });
 
 function extract(preview: ArtifactContent) {

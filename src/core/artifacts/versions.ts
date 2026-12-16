@@ -56,6 +56,7 @@ export function purge(
 ) {
   let bytes = 0;
   for (const entry of db.versions(row.id)) bytes += release(deps, tx, row, entry);
+  if (reason === 'untracked') db.exclusions.remember(row);
   tx.conn.prepare('delete from artifacts where id=?').run(row.id);
   if (bytes) deps.accounting.applyDelta(tx, row.agent_id, { artifacts: -bytes });
   changed(deps, tx, { ...row, state: 'deleted' }, { reason });

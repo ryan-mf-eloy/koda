@@ -6,6 +6,7 @@ import { KodaError, toIso } from '../kernel';
 import type { SearchSource } from '../search';
 import type { ArtifactDeps } from './ports';
 import type { FileType } from './file-types';
+import { untracked } from './untracked';
 
 export interface Row extends FileType {
   id: Artifact['id'];
@@ -81,6 +82,7 @@ function dto(row: Row, onHost: boolean): Artifact {
 
 export function database(deps: ArtifactDeps) {
   const { conn } = deps.db;
+  const exclusions = untracked(deps.db);
   const one = conn.prepare('select * from artifacts where id=?');
   const lookup = conn.prepare('select * from artifact_versions where artifact_id=? and version=?');
   const optional = (id: string) => one.get(id) as Row | undefined;
@@ -182,7 +184,11 @@ export function database(deps: ArtifactDeps) {
     detail,
     list,
     search,
-    save: (row: Row) => save.run(row),
+    exclusions,
+    save(row: Row) {
+      save.run(row);
+      exclusions.forget(row);
+    },
   };
 }
 export type Catalog = ReturnType<typeof database>;

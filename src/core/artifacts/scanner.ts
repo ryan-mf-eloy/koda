@@ -101,6 +101,7 @@ export function scanner(deps: ArtifactDeps, db: Catalog, registry: Registry) {
     const prior = new Map(known.map((row) => [row.path, row]));
     const current = await tree(deps, root.path).observed([...prior.keys()]);
     if (deps.agents.output(agentId) !== root.path) forbidden();
+    const forgotten = db.exclusions.filter(agentId, current);
     const result = { added: 0, changed: 0, missing: 0 };
     const lost = known.filter((row) => !current.has(row.path));
     for (const row of lost) {
@@ -108,7 +109,7 @@ export function scanner(deps: ArtifactDeps, db: Catalog, registry: Registry) {
       result.missing++;
     }
     const arrivals = [...current.keys()].some((path) => !prior.has(path));
-    const measured = Boolean(lost.length || arrivals);
+    const measured = Boolean(lost.length || arrivals || forgotten);
     if (measured) deps.db.write((tx) => deps.accounting.invalidate(tx, agentId));
     await deps.accounting.ensureMeasured(agentId);
     for (const [path, file] of current) {

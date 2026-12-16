@@ -488,6 +488,66 @@ it('L14 AC 20: untracks the oldest row at 5001 without deleting the correspondin
   ).toBe('untracked');
 });
 
+it('L14 AC 20: rescans retain a full catalog until the untracked file actually changes', async () => {
+  const first = await t.create('first.md', 'original');
+  t.clock.advance(100);
+  seedListing(4999);
+  t.db.write(({ conn }) =>
+    conn
+      .prepare('update artifacts set registered_root=? where id!=?')
+      .run(join(t.outside.path, 'former'), first.id),
+  );
+  await t.create('current.md', 'new');
+  expect(await t.artifacts.scan(t.agentId)).toEqual({ added: 0, changed: 0, missing: 0 });
+  expect(t.db.conn.prepare('select 1 from artifacts where path=?').get(first.path)).toBeUndefined();
+  const restarted = createArtifacts(t.deps);
+  try {
+    expect(await restarted.scan(t.agentId)).toMatchObject({ added: 0 });
+    expect(
+      t.db.conn
+        .prepare('select count(*) from artifact_untracked where agent_id=?')
+        .pluck()
+        .get(t.agentId),
+    ).toBe(1);
+  } finally {
+    await restarted.stop();
+  }
+  await writeFile(first.path, 'owner changed bytes');
+  expect(await t.artifacts.scan(t.agentId)).toMatchObject({ added: 1 });
+  expect(
+    t.db.conn.prepare("select count(*) from artifacts where state='present'").pluck().get(),
+  ).toBe(5000);
+  expect(await t.artifacts.scan(t.agentId)).toEqual({ added: 0, changed: 0, missing: 0 });
+});
+
+it('L14 AC 20: restores explicit tracking even for unchanged files and forgets missing markers', async () => {
+  const first = await t.create('one.txt', 'one');
+  t.clock.advance(100);
+  const second = await t.create('two.txt', 'two');
+  t.clock.advance(100);
+  seedListing(4998);
+  t.db.write(({ conn }) =>
+    conn
+      .prepare('update artifacts set registered_root=? where registered_root is null')
+      .run(join(t.outside.path, 'former')),
+  );
+  const newest = await t.create('latest.txt', 'latest');
+  const markers = () =>
+    t.db.conn
+      .prepare('select path_hash,fingerprint from artifact_untracked where agent_id=?')
+      .all(t.agentId);
+  const hash = (path: string) => createHash('sha256').update(path).digest('hex');
+  expect(markers()).toEqual([
+    { path_hash: hash(first.path), fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/) },
+  ]);
+  await t.service.track({ agentId: t.agentId, path: first.path }, local);
+  expect(markers()).toEqual([expect.objectContaining({ path_hash: hash(second.path) })]);
+  await unlink(second.path);
+  expect(await t.artifacts.scan(t.agentId)).toEqual({ added: 0, changed: 0, missing: 0 });
+  expect(markers()).toEqual([]);
+  expect(await readFile(newest.path, 'utf8')).toBe('latest');
+});
+
 it('L02 AC 37: drops only the last pruned version ref immediately and keeps v1', async () => {
   const first = await t.create('out.txt', 'base');
   await t.create('out.txt', 'prior');

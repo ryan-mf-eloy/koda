@@ -376,6 +376,11 @@ one skipped file explicitly (rules 1 and 2 still apply). Files in extra folders 
 **Cap.** At most 5 000 `present` artifacts per agent. Registering one more stops tracking the
 least recently updated artifact: its row and version blob refs are deleted, the file stays on disk
 as untracked bytes, and `artifact.deleted { reason: 'untracked' }` is emitted. `artifacts.track` follows the same rule.
+An unchanged file removed by the cap stays untracked across rescans and restarts. Save a SHA-256
+of the canonical path and a SHA-256 of the file key, size and modification time with the eviction
+in the same transaction. A successful scan clears obsolete markers when the file changes or
+leaves the tree. Explicit tracking and native writes bypass and remove the marker. The marker
+never grants access to the path.
 
 For native writes the writer reserves and accounts for the live bytes, then releases the
 reservation before registration. Registration of a new file first refreshes the measurement
