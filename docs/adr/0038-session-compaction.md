@@ -20,9 +20,15 @@ smaller destination the old model gets the first attempt. A bounded reduction on
 destination can take over. An opaque item requires both a verified adapter and resolved model
 capability, and is bound to its model. A switch uses local history to create a portable summary.
 
+The fitted suffix determines which turns need summarising. A shorter suffix invalidates the
+candidate. Rebuild from the previous durable summary with a strictly larger range. A second
+shortening fixes the final attempt at one retained turn. A fresh usage key identifies each
+provider request across attempts. Small windows reserve the bounded output of a summary
+instead of requiring space for the largest possible output before retrying.
+
 ## Consequences
 
-The provider may bill more than one call during a reduction. The compaction links its final
+The provider may bill more than one call during a reduction or refit. The compaction links its final
 successful report. Inspection exposes ordered hashes, counts and categories. A separate local
 summary read verifies the blob digest. Deleting the source leaves the fork's blob readable.
 Final purge releases references inside the transaction that removes the owner.
@@ -32,3 +38,6 @@ Final purge releases references inside the transaction that removes the owner.
 Editing the transcript in place would invalidate replay and rewind. A provider-only summary
 cannot be assumed portable. A detached job with no scheduler coordination could race a model
 step or apply an obsolete result after pause.
+
+Advancing the boundary without summarising displaced turns silently loses context.
+Always reserving the largest summary rules out a second request on small models.

@@ -1,6 +1,7 @@
 import { EFFORT_LEVELS, type EffortLevel } from '@koda/contracts/entities/model';
 import { KodaError, type Clock } from '../../kernel';
 import type { OneShotInput, ProviderNet } from '../../provider-net';
+import { SUMMARY_RESERVE } from '../tokens/thresholds';
 import { o200kCount } from '../tokens/tokenizer';
 import { encode, decode } from 'gpt-tokenizer/encoding/o200k_base';
 
@@ -18,8 +19,9 @@ export function validSummary(text: string, focus: boolean) {
   const expected = required(focus);
   return actual.length === expected.length && expected.every((title, i) => title === actual[i]);
 }
+const MIN_SUMMARY_TOKENS = 1000;
 export function summaryLimit(tokens: number) {
-  return Math.min(8000, Math.max(1000, Math.floor(tokens * 0.08)));
+  return Math.min(SUMMARY_RESERVE, Math.max(MIN_SUMMARY_TOKENS, Math.floor(tokens * 0.08)));
 }
 export interface SummaryModel {
   id: string;
@@ -120,10 +122,14 @@ async function attempt(
   const instructions = system(input.focus);
   const overhead = summaryInputTokens(instructions, '');
   const capacity = model.limit - model.buffer - overhead;
-  const maxOutput = summaryLimit(tokens);
-  const send = (value: string, limit = maxOutput) => call(input, model, value, instructions, limit);
-  if (!split && tokens <= capacity) return send(text);
-  const size = capacity - 8000;
+  const maxOutput = Math.min(summaryLimit(tokens), model.buffer);
+  if (maxOutput < 1) throw new KodaError('context.compaction_failed');
+  const send = (value: string, limit = maxOutput) =>
+    call(input, model, value, instructions, Math.min(limit, maxOutput));
+  const small = capacity - SUMMARY_RESERVE < MIN_SUMMARY_TOKENS;
+  if ((!split || small) && tokens <= capacity) return send(text);
+  const reserve = small ? Math.min(maxOutput, Math.floor(capacity / 2)) : SUMMARY_RESERVE;
+  const size = capacity - reserve;
   if (size < 1) throw new KodaError('context.compaction_failed');
   let parts = divide(text, split ? Math.min(size, Math.ceil(tokens / 2)) : size);
   // Bound each reduction and reject a non-shrinking response instead of looping.

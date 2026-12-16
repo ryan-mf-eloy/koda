@@ -3,7 +3,7 @@ import { KodaError } from '../../kernel';
 import { testKernel } from '../../kernel/testing';
 import type { OneShotInput } from '../../provider-net';
 import { o200kCount } from '../tokens/tokenizer';
-import { summarise, summaryLimit, validSummary, headings } from './summary';
+import { summarise, summaryLimit, validSummary, headings, summaryInputTokens } from './summary';
 
 const valid = (focus = false) =>
   [...headings, ...(focus ? ['Focus'] : [])].map((h) => '## ' + h + '\nComplete.').join('\n');
@@ -94,4 +94,19 @@ it('L07 AC 24: a budget refusal after the first map stops reduction and retry', 
     }),
   ).rejects.toBe(refusal);
   expect(oneShot).toHaveBeenCalledTimes(2);
+});
+
+it('L07 AC 27: small windows still map and reduce an oversized transcript within the usable budget', async () => {
+  const { args, oneShot } = setup();
+  const model = { ...args.model, limit: 8192, buffer: 2048 };
+  const result = await summarise({ ...args, model, range: ' apple'.repeat(18000) + ' final-fact' });
+  expect(result.text).toBe(valid());
+  const calls = oneShot.mock.calls.map(([call]) => call);
+  expect(calls.length).toBeGreaterThan(3);
+  expect(calls.some((c) => c.prompt.includes('final-fact'))).toBe(true);
+  for (const c of calls) {
+    const tokens = summaryInputTokens(c.system ?? '', c.prompt);
+    expect(tokens).toBeLessThanOrEqual(model.limit - model.buffer);
+    expect(tokens + (c.maxOutputTokens ?? 0)).toBeLessThanOrEqual(model.limit);
+  }
 });
