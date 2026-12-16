@@ -1007,6 +1007,10 @@ m5-verify record must hold.
 | Side panel "needs attention"                                          | accounts with status ≠ `connected`                                                                                                                                   |
 | Settings → Git account picker                                         | accounts of `github`/`gitlab` (L20)                                                                                                                                  |
 
+The catalogue and agent editor share the same cached catalogue and paged server inventory.
+A missing capability is distinct from an empty result. Git profile joins retain fixture
+account aliases only on the web target. Commands always address the original Core account.
+
 UI changes required:
 
 1. `Integration.auth` becomes `'oauth' | 'api-key' | 'local' | 'byo'`; the connect step shows a

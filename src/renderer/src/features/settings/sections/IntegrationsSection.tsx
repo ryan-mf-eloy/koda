@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { BrandIcon } from '@/design-system/brands';
-import { isUnavailable, services, useResource } from '@/services';
+import { useGitIntegrations } from '@/services/integrations';
 import { useGitProfiles } from '@/shared/git-profiles';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
@@ -9,7 +9,7 @@ import { profilesUsingAccount } from '../lib/git-profile-view';
 
 export function IntegrationsSection() {
   const { t } = useTranslation('settings');
-  const integrations = useResource(() => services.integrations.list(), []);
+  const integrations = useGitIntegrations();
   const { profiles } = useGitProfiles();
   const items = integrations.data
     ?.filter((i) => i.status !== 'available')
@@ -38,7 +38,7 @@ export function IntegrationsSection() {
         below={
           <SummaryList
             items={items}
-            unavailable={isUnavailable(integrations)}
+            unavailable={integrations.status === 'unavailable' || integrations.status === 'error'}
             linkTo="/integrations"
             linkLabel={t('summary.manageIntegrations')}
           />

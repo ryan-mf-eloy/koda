@@ -1,0 +1,94 @@
+import { useEffect, useMemo } from 'react';
+import type { IntegrationView } from '@koda/contracts/entities/integrations';
+import type { McpServerView } from '@koda/contracts/entities/mcp';
+import type { McpServer } from '@/domain';
+import { useQuery, usePagedQuery } from './data/hooks';
+import { legacyEntityId } from './legacy/fixture-ids';
+
+export type CatalogueItem = Omit<IntegrationView, 'agentIds' | 'accounts'> & {
+  agentIds: string[];
+  accounts: AccountView[];
+};
+export type AccountView = Omit<IntegrationView['accounts'][number], 'agentIds'> & {
+  agentIds: string[];
+};
+
+export function toCatalogueItem(row: IntegrationView): CatalogueItem {
+  return {
+    ...row,
+    agentIds: row.agentIds.map(legacyEntityId),
+    accounts: row.accounts.map((account) => ({
+      ...account,
+      agentIds: account.agentIds.map(legacyEntityId),
+    })),
+  };
+}
+const catalogue = (rows: IntegrationView[]) => rows.map(toCatalogueItem);
+
+export function useIntegrationViews() {
+  return useQuery('integrations.list', {}, { select: catalogue });
+}
+
+/** Only the older Git profile screens still join web fixtures by account slug. */
+export function useGitIntegrations() {
+  const query = useIntegrationViews();
+  const data = useMemo(
+    () =>
+      query.data?.map((item) => ({
+        ...item,
+        accounts: item.accounts.map((account) => ({ ...account, id: legacyEntityId(account.id) })),
+      })),
+    [query.data],
+  );
+  return { ...query, data };
+}
+
+function serverView(server: McpServerView) {
+  const {
+    id,
+    name,
+    endpoint,
+    transport,
+    tools,
+    toolCount,
+    enabled,
+    attention,
+    scope,
+    origin,
+    sandboxed,
+    status,
+    error,
+  } = server;
+  return {
+    id,
+    name,
+    endpoint,
+    transport,
+    tools,
+    toolCount,
+    enabled,
+    attention,
+    scope,
+    origin,
+    sandboxed,
+    starting: status === 'starting',
+    status: status === 'starting' ? ('stopped' as const) : status,
+    errorRef: error,
+  } satisfies McpServer &
+    Partial<Pick<McpServerView, 'enabled' | 'attention' | 'scope' | 'origin' | 'sandboxed'>> & {
+      starting: boolean;
+      errorRef?: McpServerView['error'];
+    };
+}
+
+export function useMcpServers() {
+  const { items, status, error, hasMore, refetching, fetchNext, refetch } = usePagedQuery(
+    'mcp.listServers',
+    { limit: 100 },
+  );
+  useEffect(() => {
+    if (status === 'ready' && hasMore && !refetching && !error) void fetchNext();
+  }, [status, hasMore, refetching, error, fetchNext, items]);
+  const data = useMemo(() => items.map(serverView), [items]);
+  return { status: error ? ('error' as const) : status, data, error, refetch, hasMore };
+}

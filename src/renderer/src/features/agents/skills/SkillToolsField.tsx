@@ -8,7 +8,7 @@ import {
   MenuLabel,
   MenuSeparator,
 } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { useIntegrationViews } from '@/services/integrations';
 
 export interface SkillToolsFieldProps {
   value: string[];
@@ -18,7 +18,7 @@ export interface SkillToolsFieldProps {
 /** Apps the skill needs, as small logo chips; "Add tool" lists connected apps first. */
 export function SkillToolsField({ value, onChange }: SkillToolsFieldProps) {
   const { t } = useTranslation('agents');
-  const integrations = useResource(() => services.integrations.list(), []);
+  const integrations = useIntegrationViews();
   const all = integrations.data ?? [];
   const connected = all.filter((item) => item.status !== 'available');
   const others = all.filter((item) => item.status === 'available');

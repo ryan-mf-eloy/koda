@@ -1,10 +1,11 @@
+import { useCommand, useDataLayer } from '@/services/data/hooks';
 import { ArrowUpRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { AgentToolGrant } from '@/domain';
 import { BrandIcon, brandLabel } from '@/design-system/brands';
 import { Button, ComingSoon, Skeleton, Switch } from '@/design-system/primitives';
-import { isUnavailable, services, useResource } from '@/services';
+import { useIntegrationViews, useMcpServers } from '@/services/integrations';
 import { useDraft } from '../store/draft-context';
 import { ToolGrantRow } from '../common/ToolGrantRow';
 import { SectionFrame } from './SectionFrame';
@@ -13,8 +14,10 @@ export function ToolsSection() {
   const { t } = useTranslation('agents');
   const tools = useDraft((state) => state.draft.tools);
   const set = useDraft((state) => state.set);
-  const integrations = useResource(() => services.integrations.list(), []);
-  const servers = useResource(() => services.integrations.mcpServers(), []);
+  const integrations = useIntegrationViews();
+  const servers = useMcpServers();
+  const toggle = useCommand('mcp.setEnabled');
+  const layer = useDataLayer();
   const list = integrations.data ?? [];
   const byId = new Map(list.map((integration) => [integration.id, integration]));
   const connected = list.filter((integration) => integration.status !== 'available');
@@ -44,8 +47,8 @@ export function ToolsSection() {
 
   return (
     <SectionFrame section="tools">
-      {isUnavailable(integrations) ? (
-        <ComingSoon />
+      {integrations.status === 'unavailable' || integrations.status === 'error' ? (
+        <ComingSoon errorKey={integrations.error?.code} onRetry={integrations.refetch} />
       ) : integrations.status !== 'ready' ? (
         <Skeleton lines={4} />
       ) : (
@@ -96,7 +99,11 @@ export function ToolsSection() {
 
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">{t('tools.mcp')}</h3>
-        {servers.status === 'ready' && servers.data.length === 0 ? (
+        {servers.status === 'error' || servers.status === 'unavailable' ? (
+          <ComingSoon errorKey={servers.error?.code} onRetry={servers.refetch} />
+        ) : servers.status === 'loading' ? (
+          <Skeleton lines={2} />
+        ) : servers.data.length === 0 ? (
           <p className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-sm text-fg-muted">
             {t('tools.noMcp')}
           </p>
@@ -116,14 +123,20 @@ export function ToolsSection() {
                         : 'truncate text-xs text-fg-muted'
                     }
                   >
-                    {t(`tools.server.${server.status}`)} ·{' '}
-                    {t('tools.toolCount', { count: server.toolCount })}
+                    {server.starting
+                      ? t('integrations:core.starting')
+                      : t(`tools.server.${server.status}`)}{' '}
+                    · {t('tools.toolCount', { count: server.toolCount })}
                   </span>
                 </div>
                 <Switch
                   size="sm"
-                  defaultChecked={server.status === 'running'}
-                  disabled={server.status === 'error'}
+                  checked={server.enabled}
+                  disabled={server.starting || toggle.state === 'pending'}
+                  onCheckedChange={async (enabled) => {
+                    if (await toggle.run({ id: server.id, enabled }))
+                      layer.cache.invalidateCollection('mcp');
+                  }}
                   aria-label={server.name}
                 />
               </div>

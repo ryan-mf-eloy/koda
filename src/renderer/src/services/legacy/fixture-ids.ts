@@ -1,3 +1,4 @@
+import { integrations } from '../../mocks/integrations';
 import { agents as legacyAgents } from '../../mocks/agents';
 import { providers as legacyProviders } from '../../mocks/providers';
 import { conversations as legacyConversations } from '../../mocks/workspace';
@@ -17,6 +18,9 @@ let models: Map<string, string> | undefined;
 function aliases(): Map<string, string> {
   if (table) return table;
   table = new Map();
+  for (const row of integrations) {
+    for (const account of row.accounts) table.set(fixtureId('acc', account.id), account.id);
+  }
   for (const agent of legacyAgents) table.set(fixtureId('agt', agent.id), agent.id);
   for (const row of legacyConversations) table.set(fixtureId('cnv', row.id), row.id);
   for (const row of legacyProviders) table.set(fixtureId('prv', row.id), row.id);

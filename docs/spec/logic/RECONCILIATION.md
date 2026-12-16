@@ -677,6 +677,12 @@ separately in the M3 exit gate.
 | R739 | Discovery lifetime                   | Keep a single preview lease for ten minutes and bind it to the requesting client. A peer change, notification, disconnect or stop cancels it. Refresh live listings from the wire with bounded pagination and refuse sensitive descriptors.                                        | L15 §4.1, §5.6                    |
 | R744 | MCP session roots                    | Pin each local root to a call lease on the exact stdio client. Reference counts preserve concurrent sessions sharing a directory. HTTP, drafts, idle servers and system calls add no paths.                                                                                        | L15 §5.9                          |
 
+### M5 renderer integrations
+
+| # | Topic | Decision | Documents |
+| --- | --- | --- | --- |
+| R1140 | Integration consumers | Use one catalogue query and exhaust MCP cursors in the shared renderer adapter. Preserve web Git profile joins without changing command identities. | L16 §9, L30 §5.6 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
