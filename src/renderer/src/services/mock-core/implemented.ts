@@ -208,6 +208,7 @@ export const MOCK_IMPLEMENTED = {
   'storage.deleteBackup': '0.2',
   'storage.export': '0.2',
   'storage.import': '0.2',
+  'storage.importAgents': '0.2',
   'storage.inspectImport': '0.2',
   'storage.lastImportReport': '0.2',
   'storage.listBackups': '0.2',

@@ -11,6 +11,7 @@ import { skillImportHandlers } from './skill-import';
 import { contextUsageHandlers } from './usage';
 import { voiceHandlers } from './voice';
 import { artifactHandlers } from './artifacts';
+import { agentTransferHandlers } from './agent-transfer';
 import { uploadHandlers } from './uploads';
 import type { ContextHandlers } from './types';
 
@@ -23,8 +24,9 @@ const handlers = {
   ...contextUsageHandlers,
   ...voiceHandlers,
   ...artifactHandlers,
+  ...agentTransferHandlers,
   ...uploadHandlers,
-} satisfies ContextHandlers;
+} satisfies Required<ContextHandlers>;
 type Served = keyof typeof handlers;
 const paths = Object.keys(handlers) as Served[];
 
@@ -38,7 +40,11 @@ export const contextHandlers: MockHandlers = Object.fromEntries(
     const run: MockHandler = (input, ctx) => {
       const key = optionalKey(input);
       if (!key || sensitive || kind !== 'command') return handle(input, ctx);
-      return ctx.kernel.writeOnce(key, queryKey(path, input), () => handle(input, ctx));
+      return ctx.kernel.writeOnce(
+        path.includes('.import') ? ctx.clientId + '\0' + key : key,
+        queryKey(path, input),
+        () => handle(input, ctx),
+      );
     };
     return [path, run];
   }),

@@ -140,7 +140,7 @@ function decode(file: MockFile) {
 function addDoc(state: MockState, row: KnowledgeRow, file: MockFile) {
   const text = decode(file),
     title = file.name.slice(0, 4096);
-  const tainted = ['url', 'git', 'connector'].includes(row.item.origin);
+  const tainted = row.item.untrusted;
   const doc: KnowledgeDocument = {
     externalId: title,
     title,

@@ -270,6 +270,13 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   blobs. Renames and restores check current file identity and refuse conflicting writes.
   Opening or revealing validates a virtual file. Frame references are inert in a browser.
   HTML bytes remain available through the content blob for the isolated viewer.
+- **Portable agent data.** Each grant selects a snapshot in the current simulator. An
+  inspected workspace belongs to the caller for thirty minutes. Agent reviews last one hour.
+  Commit validates the complete selection before copying notes, skills and eligible files.
+  Imported notes start tainted, selected notes become active and only explicit pins carry over.
+  Local output paths and permissions are assigned afresh. History receives new identifiers,
+  archived conversations and inert text, code, diffs and available attachments. Active controls,
+  external previews and unavailable files stay out of replay.
 - **Vault.** The browser starts unlocked unless onboarding selects another state. A submitted
   secret leaves metadata and at most a masked hint. A provider reveal reconstructs a fixture
   from its hint. The mock keeps only a transient verifier for comparing passphrases on re-key.
@@ -309,7 +316,9 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
 - **Storage.** The browser measures the serialized workspace rows. A manual backup records
   its size and identity for the lifetime of the page. Maintenance runs on in-memory projections
   and `jobs.watch` yields a terminal snapshot and an end frame. Without a native host there is
-  no confirmation for deletion, wipe or restore and no path grant for export or import.
+  no confirmation for deletion, wipe, full replacement or restore. An explicit grant selects a virtual
+  archive destination. Recounts read the current output, retained versions, inbound bridge attachments,
+  memory revisions, uploaded knowledge and indexed chunks in bytes. No renderer files back the cache.
 - **Streams.** `feed.changes`, `sessions.events`, `agents.live`, `status.watch` and terminal output
   emit the L01 §3.4 frames with the same coalescing windows (16 / 50 / 1 000 ms); `streams.ack` is
   accepted and the L01 §5.7 credit rule applied, so the stalled-window case of §10 runs on it.
