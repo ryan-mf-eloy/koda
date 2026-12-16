@@ -1001,6 +1001,14 @@ UI changes required:
 
 **MCP draft review (R1100).** Bind each masked input to its own secure form. Clear the field on submission, retaining only its form id through preflight, confirmation and save. Changing the draft discards the test result and confirmation hash. A project uses its repository id until the project picker is served.
 
+**MCP server actions (R1101).** Open a read-only review from the inbox link. Require separate gestures for config consent, tool preview and enabling. Show previous and current definitions, send decisions with the displayed hash and reload on stale responses. Render the last 500 streamed log rows by sequence.
+
+**MCP sign-in (R1102).** Subscribe to the active flow until a terminal state or dismissal. Require confirmation of the two displayed origins, including the private issuer warning, before continuing. Bind optional client secrets to the exact flow. Closing a pending dialog requests cancellation even if start has yet to return.
+
+**MCP discovery and import (R1103).** Search the registry on explicit submission, page by cursor and show the reported cache age. Selecting an entry fills an editable draft without running it. Start a fresh, uncached import scan only on request and submit selected candidate ids with independent secret and version decisions. Show disabled results.
+
+**Managed runtime controls (R1104).** Show the selected source and pin, require source URL, size and directory for install consent, and request confirmation before removal. Subscribe to the returned job and refresh the runtime list on completion. Read the managed-runtime preference from workspace settings.
+
 ## 10. Acceptance criteria
 
 Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci` or `manual`.

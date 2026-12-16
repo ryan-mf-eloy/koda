@@ -1,0 +1,31 @@
+import { expect, test } from './fixtures';
+
+test.use({ transport: 'mock', reducedMotion: 'reduce' });
+
+test('L15 AC 22, 43: test once, consent to a saved server and approve its preview', async ({
+  page,
+}) => {
+  await page.goto('/?lang=en#/integrations');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Add MCP server').press('Enter');
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name', { exact: true }).fill('fixture-review');
+  await dialog.getByLabel('Command', { exact: true }).fill('fixture-server');
+  await button('Test connection').click();
+  await button('Allow one test').click();
+  await expect(dialog.getByText(/Connected ·/)).toBeVisible();
+  await button('Add server').click();
+  await expect(dialog).toBeHidden();
+  await page.getByLabel('Search apps and MCP servers').fill('fixture-review');
+  await button('Review').click();
+  await button('Allow this configuration').click();
+  await button('Preview tools').click();
+  await expect(dialog.getByText('read_document', { exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Enable', exact: true }).click();
+  await expect(dialog.getByText('Approved', { exact: true }).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await button('fixture-review log').click();
+  await expect(page.getByRole('dialog', { name: /Log · fixture-review/ })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});
