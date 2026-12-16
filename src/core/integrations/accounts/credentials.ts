@@ -82,7 +82,7 @@ function selected(
     m.type === 'device' && input.clientId && m.reason?.key === 'integrations.registration_missing';
   return m.type === method && (m.available || supplied) && fits(m, refs);
 }
-export async function prepare(d: Deps, start: Start, flow: Connection) {
+export async function prepare(d: Deps, start: Start, flow: Pick<Connection, 'caller' | 'signal'>) {
   const { id, mode } = start;
   const entry = d.catalogue.get(id);
   const input = options(d, start);

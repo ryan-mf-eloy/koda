@@ -11,7 +11,7 @@ import { KodaError, type Clock } from '../../kernel';
 import type { IntegrationAccountDeps as Deps, Preview } from './ports';
 import { load } from './views';
 import { type Connection, limit, type Start, unavailable } from './flow';
-import { authorize } from './oauth';
+import { authorize, authorizationTarget } from './oauth';
 import { activity } from './activity';
 import { prepare, claim, type Draft } from './credentials';
 
@@ -130,7 +130,7 @@ export async function bounded<T>(
   }
 }
 async function oauth(d: Deps, draft: Draft, flow: Connection) {
-  const { method, ctx, entry, input, target } = draft;
+  const { method, ctx, input } = draft;
 
   if (
     method.type === 'device' ||
@@ -138,16 +138,7 @@ async function oauth(d: Deps, draft: Draft, flow: Connection) {
     method.type === 'oauth-mcp' ||
     method.type === 'byo-oauth'
   ) {
-    const scopes = Array.from(
-      new Set([...(method.scopes ?? []), ...d.policy.requestedScopes(entry.id)]),
-    );
-    const result = await authorize(
-      d,
-      { resource: target.resource, entry, owner: { accountId: ctx.accountId }, scopes },
-      method,
-      flow,
-      input,
-    );
+    const result = await authorize(d, authorizationTarget(d, draft, method), method, flow, input);
     ctx.token = result.token;
     return result.flowId;
   }

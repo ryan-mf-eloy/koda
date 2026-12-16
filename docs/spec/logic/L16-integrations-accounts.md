@@ -397,6 +397,12 @@ method. A failed or cancelled candidate cannot replace the existing peer.
 Account removal invalidates the live peer and drops the package lock.
 A duplicate identity adopts the surviving account ID (R756).
 
+An MCP OAuth draft accepts only a catalogue integration and an optional
+existing account of that integration. Resolve the method, region, scopes,
+owner and resource through the same preparation as the connect dialog.
+A draft authorizes a staged grant only. Account publication still requires
+a successful identity and tool check in the connect flow (R772).
+
 ### 5.1 Connect method selection
 
 `connectMethods` returns the entry's `auth` list in order, each marked `available`:

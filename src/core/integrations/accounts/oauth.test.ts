@@ -12,6 +12,23 @@ function configure(d: IntegrationAccountDeps, method: IntegrationAuthMethod) {
   d.catalogue = createIntegrationCatalogue({ source: { version: 1, entries: [original] } });
   redirectFixture(issuer);
 }
+it('L16 AC 3: bind a local OAuth draft without creating an account or accepting a token-only method', async () => {
+  const { accounts, deps } = fixture();
+  const entry = deps.catalogue.get('linear');
+  const target = await accounts.accountDraft({ integrationId: entry.id }, caller);
+  expect(target).toMatchObject({
+    owner: { accountId: expect.stringMatching(/^acc_/) },
+    resource: entry.mcp?.url,
+    entry,
+  });
+  expect(accounts.view(entry.id).accounts).toEqual([]);
+  await expect(accounts.accountDraft({ integrationId: 'github' }, caller)).rejects.toMatchObject({
+    code: 'integrations.method_unavailable',
+  });
+  await expect(
+    accounts.accountDraft({ integrationId: entry.id }, { ...caller, clientId: '' }),
+  ).rejects.toMatchObject({ code: 'rpc.forbidden' });
+});
 it.each(['oauth-pkce', 'byo-oauth'] as const)(
   'L16 AC 3 and L16 AC 12: %s adopts a replacement without remote revocation and revokes on disconnect',
   async (method) => {
@@ -59,6 +76,15 @@ it('L16 AC 17: a real DCR account loses registration support after its MCP previ
   expect(result?.state).toBe('completed');
   if (result?.state !== 'completed') return;
   expect(stage.mock.calls[0]?.[0].token).toBeTruthy();
+  const reconnect = await accounts.accountDraft(
+    { integrationId: id, accountId: result.accountId },
+    caller,
+  );
+  expect(reconnect.owner).toEqual({ accountId: result.accountId });
+  expect(reconnect.resource).toBe(entry.mcp?.url);
+  await expect(
+    accounts.accountDraft({ integrationId: 'notion', accountId: result.accountId }, caller),
+  ).rejects.toMatchObject({ code: 'integrations.account_not_found' });
   accounts.review(result.accountId, {
     issuer: method.issuer,
     code_challenge_methods_supported: ['S256'],

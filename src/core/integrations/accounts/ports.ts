@@ -9,7 +9,7 @@ import type { Principal } from '@koda/contracts/principal';
 import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import type { ChangeFeed, Db, EventPublisher, WriteTx } from '../../db';
 import type { Clock, IdGenerator } from '../../kernel';
-import type { OAuthManager, AuthOwner } from '../../mcp';
+import type { OAuthManager, AuthOwner, McpAuthTarget } from '../../mcp';
 import type { OAuthTransport } from '../../provider-net';
 import type { Secrets } from '../../secrets';
 import type { Media } from '../../media';
@@ -100,6 +100,10 @@ export interface IntegrationAccountDeps extends EventPublisher {
   notify(tx: WriteTx, input: { integrationId: string; accountId: string; reason: string }): void;
 }
 export interface AccountManager extends IntegrationAccountService {
+  accountDraft(
+    input: { integrationId: string; accountId?: string | undefined },
+    caller: ConnectionCaller,
+  ): Promise<McpAuthTarget>;
   view(id: string): IntegrationView;
   account(id: string, accountId: string): IntegrationAccountView;
   nativeContext(accountId: string, signal?: AbortSignal): Promise<AccountContext>;

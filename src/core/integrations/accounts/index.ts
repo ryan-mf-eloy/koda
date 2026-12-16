@@ -2,8 +2,9 @@ import { AccountLifetime } from './lifetime';
 import { ConnectModeSchema } from '@koda/contracts/entities/integrations';
 import { activity } from './activity';
 import { connect } from './adoption';
-import { context, forgeCredential } from './credentials';
-import { connections, local } from './flow';
+import { context, forgeCredential, prepare } from './credentials';
+import { authorizationTarget } from './oauth';
+import { connections, local, unavailable } from './flow';
 import { health } from './health';
 import { removals, setDefault } from './remove';
 import { load, projections } from './views';
@@ -24,6 +25,20 @@ export function createIntegrationAccounts(d: IntegrationAccountDeps): AccountMan
     view,
     account,
     listActivity: history.list,
+    async accountDraft({ integrationId: id, accountId }, caller) {
+      local(caller);
+      const draft = await prepare(
+        d,
+        {
+          id,
+          method: 'oauth-mcp',
+          mode: accountId ? { kind: 'reconnect', accountId } : { kind: 'new' },
+        },
+        { caller, signal: caller.signal ?? new AbortController().signal },
+      );
+      if (draft.method.type !== 'oauth-mcp') throw unavailable();
+      return authorizationTarget(d, draft, draft.method);
+    },
     async get({ id }, caller) {
       const methods = await d.catalogue.methods(id, { kind: 'new' }, caller);
       const result = { ...view(id), methods, grants: d.policy.grants(id) };
