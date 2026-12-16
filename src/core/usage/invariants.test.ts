@@ -6,6 +6,7 @@ import {
   type UsageEventInput,
 } from '@koda/contracts/entities/usage';
 import type { PriceRule } from '@koda/contracts/entities/price';
+import { USAGE_TOPIC_INTERVAL_MS } from './topic';
 import { seededRandom } from '../kernel';
 import { usageEvent, usageHarness, type UsageHarness } from './testing';
 
@@ -150,6 +151,11 @@ function recordAll(batch: readonly UsageEventInput[]): void {
     h.db.write((tx) => {
       for (const event of batch.slice(from, from + 500)) h.ledger.record(event, tx);
     });
+  // Exercise the durable projection and leave no bulk WAL merge for the Windows close hook.
+  h.clock.advance(USAGE_TOPIC_INTERVAL_MS);
+  expect(h.db.conn.pragma('wal_checkpoint(TRUNCATE)')).toEqual([
+    { busy: 0, log: 0, checkpointed: 0 },
+  ]);
 }
 
 /** `usage_hourly` rebuilt from scratch out of `usage_events` (L21 §2.3 definitions). */
