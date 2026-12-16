@@ -28,8 +28,7 @@ function identity(ctx: Context, agentId: string, sessionId: string): Live {
 }
 
 function plan(lib: Library, live: Live[]) {
-  const names = new Map<string, string>(),
-    requests = new Map<string, Demand>();
+  const requests = new Map<string, Demand>();
   for (const reader of live) {
     try {
       const { agentId, sessionId } = reader;
@@ -37,12 +36,6 @@ function plan(lib: Library, live: Live[]) {
         throw new KodaError('guardrail.denied');
       for (const row of lib.enabled(agentId, reader)) {
         if (!view(lib.ctx, row, agentId).available) continue;
-        const id = names.get(row.name);
-        if (id && id !== row.id) {
-          warn(lib.ctx, [reader]);
-          continue;
-        }
-        names.set(row.name, row.id);
         const wanted = requests.get(row.id) ?? { row, readers: [] };
         wanted.readers.push(reader);
         requests.set(row.id, wanted);

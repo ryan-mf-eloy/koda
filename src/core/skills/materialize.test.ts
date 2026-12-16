@@ -264,3 +264,20 @@ it('checks authorization again on every turn and refuses changes after the edit 
   f.sessions.delete(a.sessionId);
   await expect(one.beforeTurn()).rejects.toMatchObject({ code: 'guardrail.denied' });
 });
+
+it('L12 AC 24: keeps the active holder when an earlier CLI session later acquires the same name', async () => {
+  await start(a);
+  const original = await save('report', b);
+  await cli.settle();
+  const holder = await start(b);
+  const inode = statSync(spec()).ino;
+  const added = await save('report', a);
+  await cli.settle();
+  const owner = () =>
+    t.db.conn.prepare('select skill_id from skill_materializations where dir=?').pluck().get(skill);
+  expect(owner()).toBe(original.id);
+  expect(statSync(spec()).ino).toBe(inode);
+  expect(f.warnings).toContain(a.sessionId);
+  await holder.release();
+  expect(owner()).toBe(added.id);
+});

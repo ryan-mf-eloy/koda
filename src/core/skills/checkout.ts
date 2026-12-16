@@ -121,6 +121,23 @@ async function parallel<T>(items: T[], body: (item: T) => Promise<void>) {
   await Promise.all(Array.from({ length: workers }, work));
 }
 
+function holders(ctx: Context, root: string, prior: Checkout[], requests: Map<string, Demand>) {
+  // The first session to start may have acquired this name after another session claimed it.
+  const owners = new Map<string, string>();
+  for (const entry of prior) {
+    const row = requests.get(entry.skillId)?.row;
+    if (row && entry.dir === join(root, 'koda-' + row.name)) owners.set(row.name, row.id);
+  }
+  for (const [id, demand] of requests) {
+    const name = demand.row.name;
+    const held = owners.get(name);
+    if (held && held !== id) {
+      warn(ctx, demand.readers);
+      requests.delete(id);
+    } else owners.set(name, id);
+  }
+}
+
 /** One mutex per physical family protects both sharing by ID and collisions by folder name. */
 export async function syncRoot(
   ctx: Context,
@@ -129,7 +146,9 @@ export async function syncRoot(
   readers: Reader[],
 ) {
   const keep = new Map<string, Checkout>();
-  await parallel(checkouts(ctx, root), async (old) => {
+  const prior = checkouts(ctx, root);
+  holders(ctx, root, prior, demands);
+  await parallel(prior, async (old) => {
     const demand = demands.get(old.skillId);
     if (demand && old.dir === join(root, 'koda-' + demand.row.name)) {
       keep.set(old.skillId, old);
