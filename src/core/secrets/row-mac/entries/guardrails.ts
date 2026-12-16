@@ -122,6 +122,7 @@ export const SEEDED_BUDGETS: readonly Row[] = [
 
 export const budgetsEntry: CoveredEntry = defaultEntry({
   table: 'budgets',
+  scopeOf: (row) => JSON.stringify([row.scope, row.agent_id]),
   owner: 'L09 §2.3',
   key: ['id'],
   columns: [
@@ -180,14 +181,11 @@ export const budgetsEntry: CoveredEntry = defaultEntry({
   seeded: () => SEEDED_BUDGETS,
 });
 // A budget deleted after the load is restored at its last verified values (N9), unless its
-// agent is gone (a cascade) or another row now holds its scope.
+// agent is gone (a cascade). The repair retires an unverified replacement occupying its scope.
 budgetsEntry.restoreRow = (conn, known) => {
   const agentId = known.agent_id ?? null;
   if (!agentExists(conn, agentId)) return null;
-  const taken = conn
-    .prepare("select 1 from budgets where scope = ? and ifnull(agent_id, '') = ?")
-    .get(known.scope ?? null, agentId ?? '');
-  return taken === undefined ? { ...known, created_at: 0, updated_at: 0 } : null;
+  return { ...known, created_at: 0, updated_at: 0 };
 };
 
 /** A row naming an agent can only be restored while the agent exists (its FK). */

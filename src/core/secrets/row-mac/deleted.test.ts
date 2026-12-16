@@ -191,6 +191,23 @@ describe('a covered row deleted after unlock does not widen (round 2 tools N9)',
       .poll(() => resetsOf(s))
       .toContainEqual({ table: 'guardrail_state', id: '1', cause: 'unsigned' });
   });
+  it('moving a row to a different scope cannot hide the signed budget from the original scope', async () => {
+    const { t, s } = await start();
+    const key = 'bud_00000000000000000000000001';
+    await ownerWrite(s, t, 'budgets', key, { limit_micro_usd: 1_000_000 });
+    t.db.conn
+      .prepare("update budgets set scope = 'workspace-month', limit_tokens = null where id = ?")
+      .run(key);
+    expect(s.rowMac.reader.missing('budgets')).toEqual([
+      expect.objectContaining({ id: key, scope: 'run', limit_micro_usd: 1_000_000 }),
+    ]);
+    await s.rowMac.load();
+    expect(stored(s, t, 'budgets', key)).toMatchObject({
+      scope: 'run',
+      limit_micro_usd: 1_000_000,
+    });
+  });
+
   it('settings: a guardrails.* value deleted reads as its last value, then is restored', async () => {
     const { t, s } = await start();
     const key = 'guardrails.denylistExtra';

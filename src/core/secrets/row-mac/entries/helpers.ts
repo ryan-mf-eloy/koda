@@ -88,7 +88,9 @@ function sameCovered(entry: CoveredEntry, a: Row, b: Row): boolean {
  */
 export function resetRow(entry: CoveredEntry, found: Row, known?: Row) {
   if (!known || entry.kind !== 'default') return entry.sanitize(found);
-  const safe = narrowRow(entry, { ...found, ...known }, found);
+  const original = { ...found, ...known };
+  const changedScope = entry.scopeOf && entry.scopeOf(found) !== entry.scopeOf(original);
+  const safe = changedScope ? original : narrowRow(entry, original, found);
   const reset = entry.sanitize(safe);
   if (reset.row === null || sameCovered(entry, found, reset.row)) return reset;
   return { action: 'reset_to_default' as const, row: reset.row };

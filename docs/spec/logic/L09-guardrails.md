@@ -1554,7 +1554,9 @@ L09 registers and how decisions treat the result (core4#1–3, R74).
   partial or malformed verification result keeps the budget enabled with the lower of its stored
   and seeded limits, the equivalent basis and a warning ratio of at most 0.8. Ignore overlay values
   outside §2.3's column domain both at read and when merging, including token limits outside the
-  run scope.
+  run scope. A changed scope or agent cannot move a verified budget, and a different ID in
+  its slot cannot displace it. Reads retain the verified assignment. Repair removes a replacement
+  before restoring the original row so the unique scope constraint still holds.
 - **Cap until review.** Every reset except that of an inserted row whose found values are not
   wider than the default (a row inserted at its defaults while locked, or the rows of L03's reset
   case after a seed, an import, a foreign restore or a vault reset; L03 §5.14 item 3), and every

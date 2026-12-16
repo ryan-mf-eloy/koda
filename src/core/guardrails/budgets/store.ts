@@ -173,9 +173,13 @@ export function createBudgetStore(
       const parsed = RawRow.safeParse(m);
       return parsed.success ? [toRow(parsed.data)] : [];
     });
-  const own = (scope: BudgetScope, agentId: string | null) =>
-    read(ownStmt.get(scope, agentId ?? '')) ??
-    deleted().find((r) => r.scope === scope && r.agentId === agentId);
+  const own = (scope: BudgetScope, agentId: string | null) => {
+    // SQL scopes are also covered. A moved row or a new id in its slot cannot displace it.
+    const retained = deleted().find((row) => row.scope === scope && row.agentId === agentId);
+    if (retained) return retained;
+    const row = read(ownStmt.get(scope, agentId ?? ''));
+    return row?.scope === scope && row.agentId === agentId ? row : undefined;
+  };
   return {
     get: (id) => read(getStmt.get(id)) ?? deleted().find((r) => r.id === id),
     all: () => {
@@ -183,8 +187,14 @@ export function createBudgetStore(
         .all()
         .map((raw) => read(raw))
         .filter((r): r is BudgetRow => r !== undefined);
-      const ids = new Set(rows.map((r) => r.id));
-      return [...rows, ...deleted().filter((r) => !ids.has(r.id))];
+      const retained = deleted();
+      const remaining = rows.filter(
+        (row) =>
+          !retained.some(
+            (r) => r.id === row.id || (r.scope === row.scope && r.agentId === row.agentId),
+          ),
+      );
+      return [...remaining, ...retained];
     },
     own,
     effective: (scope, agentId) => own(scope, agentId) ?? own(scope, null),

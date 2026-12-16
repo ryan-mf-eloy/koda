@@ -197,6 +197,22 @@ describe('covered deletions after unlock over a composed Core', () => {
     expect(await budget()).toMatchObject({ limitMicroUsd: 1_000_000 });
   });
 
+  it('a replacement row cannot occupy the scope of a deleted budget', async () => {
+    const client = await open();
+    const id = (await client.guardrails.setBudget({ scope: 'run', limitMicroUsd: 1_000_000 })).value
+      .id;
+    foreign(
+      "update budgets set id = 'bud_00000000000000000000000009', limit_micro_usd = 900000000, enabled = 0 where id = ?",
+      id,
+    );
+    const runs = async () =>
+      (await client.guardrails.budgets({})).filter((row) => row.scope === 'run');
+    const expected = [expect.objectContaining({ id, limitMicroUsd: 1_000_000, enabled: true })];
+    expect(await runs()).toEqual(expected);
+    await deletionReported(client, 'budgets', id);
+    expect(await runs()).toEqual(expected);
+  });
+
   it('settings: the signed deny list is preserved while the row is missing and after repair', async () => {
     const client = await open();
     const key = 'guardrails.denylistExtra';

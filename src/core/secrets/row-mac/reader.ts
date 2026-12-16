@@ -143,8 +143,11 @@ export function createCoveredReader(deps: {
         const restrictive = known && (entry.restoresDeleted?.(row) ?? entry.kind === 'default');
         const found = present.get(key);
         // An ask can disappear from the SQL result by changes to scope, status or matcher.
+        const moved =
+          found && restrictive && entry.scopeOf && entry.scopeOf(found) !== entry.scopeOf(row);
         if (
           found &&
+          !moved &&
           (!restrictive ||
             entry.kind !== 'grant' ||
             deps.trusted.verify(table, key, canonicalRow(entry, found), found.__mac, deps.keyFor))

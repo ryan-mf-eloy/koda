@@ -124,6 +124,28 @@ describe('seeded rows and the view', () => {
 });
 
 describe('verified budget reads', () => {
+  it('compares a replacement row with a verified missing budget before evaluating a call', () => {
+    t.db.conn
+      .prepare("update budgets set id = 'bud_00000000000000000000000009' where id = ?")
+      .run(RUN_BUDGET);
+    const store = createBudgetStore(t.db, createNarrowings(t.db), undefined, () => [
+      {
+        id: RUN_BUDGET,
+        scope: 'run',
+        agent_id: null,
+        limit_micro_usd: 1_000_000,
+        limit_tokens: 2_000_000,
+        basis: 'equivalent',
+        warn_ratio: 0.8,
+        enabled: 1,
+      },
+    ]);
+    expect(store.effective('run', AGENT)).toMatchObject({
+      id: RUN_BUDGET,
+      limitMicroUsd: 1_000_000,
+    });
+  });
+
   it.each([null, undefined, {}, { enabled: 2 }, { warn_ratio: 1 }, { limit_tokens: 1 }])(
     'falls back to the stricter limits when verification returns %j',
     (invalid) => {

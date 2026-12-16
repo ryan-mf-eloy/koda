@@ -48,6 +48,24 @@ function absentDefault(entry: CoveredEntry, o: OverlayRow): Row | undefined {
   return { ...covered(entry, dflt), [keyColumn]: o.row_key };
 }
 
+/**
+ * A different primary key occupying a verified scope is an insertion, not the owner's budget.
+ * Reserve each original scope before scheduling the writes so a replacement cannot block repair.
+ */
+function reservedScopes(
+  findings: readonly Finding[],
+  known?: (table: string, key: string) => Row | undefined,
+) {
+  const reserved = new Map<string, string>();
+  for (const { entry, key, expectedDelete } of findings) {
+    if (!entry.scopeOf || expectedDelete) continue;
+    const reference =
+      known?.(entry.table, key) ?? entry.seeded?.().find((s) => keyOf(entry, s) === key);
+    if (reference) reserved.set(entry.scopeOf(reference), key);
+  }
+  return reserved;
+}
+
 export function buildPlan(input: {
   registry: CoveredRows;
   judgement: Judgement;
@@ -65,6 +83,7 @@ export function buildPlan(input: {
 }): Plan {
   const { registry, judgement, findings } = input;
   const signAll = judgement.mode === 'reset_case' || judgement.mode === 'full_failure';
+  const reserved = reservedScopes(findings, input.known);
   const ops = new Map<string, Op>();
   const resets: ResetRecord[] = [];
   const live = new Map<string, Row>();
@@ -101,10 +120,15 @@ export function buildPlan(input: {
       if (signAll) ops.set(k, { kind: 'update', entry: f.entry, key: f.key, row: f.row });
       continue;
     }
+    const original = input.known?.(f.entry.table, f.key);
+    const owner = f.entry.scopeOf && reserved.get(f.entry.scopeOf(f.row));
     const retained = f.entry.kind === 'grant' && input.restore?.(f.entry, f.key);
-    const reset = retained
-      ? { row: retained, action: 'kept_narrower' as const }
-      : resetRow(f.entry, f.row, input.known?.(f.entry.table, f.key));
+    const reset =
+      owner && owner !== f.key && !original
+        ? { row: null, action: 'removed' as const }
+        : retained
+          ? { row: retained, action: 'kept_narrower' as const }
+          : resetRow(f.entry, f.row, original);
     resets.push({
       table: f.entry.table,
       key: f.key,
@@ -176,7 +200,11 @@ export function buildPlan(input: {
 
   if (resets.some((r) => r.caps)) state = { ...state, review_pending: 1 };
   if (state.kill_engaged === 1 && state.engaged_at === null) state = { ...state, engaged_at: 0 };
-  return { ops: [...ops.values()], resets, overlayIds, state, replaceVersions: signAll };
+  // Release occupied unique scopes before restoring their verified owners.
+  const ordered = [...ops.values()].sort(
+    (a, b) => Number(b.kind === 'delete') - Number(a.kind === 'delete'),
+  );
+  return { ops: ordered, resets, overlayIds, state, replaceVersions: signAll };
 }
 
 /** True when the plan changes nothing (a verified load with nothing to merge). */
