@@ -1,5 +1,7 @@
 import { getEventIteratorSchemaDetails } from '@orpc/contract';
 import type * as z from 'zod';
+import { observe } from './observations';
+import type { Leg, Observation } from './matrix';
 import { KodaError, toKodaError } from '@koda/contracts/errors';
 import { contract, meta, type KodaClient } from '@koda/contracts/rpc';
 
@@ -60,14 +62,26 @@ async function* validatedFrames(
   path: string,
   frames: AsyncIterator<unknown>,
   schema: Schema,
+  observation: Observation,
 ): AsyncGenerator<unknown, void, undefined> {
   try {
     for (;;) {
       const next = await frames.next();
-      if (next.done) return;
+      if (next.done) {
+        if (observation.result === 'open') observation.result = 'empty';
+        return;
+      }
       check(path, 'frame', schema, next.value);
+      observation.result = 'frame';
       yield next.value;
     }
+  } catch (error) {
+    // A stream can reject on the first read instead of at creation.
+    if (observation.result === 'open' && !(error instanceof ContractViolation)) {
+      observation.result = 'error';
+      observation.code = toKodaError(error).code;
+    }
+    throw error;
   } finally {
     await frames.return?.();
   }
@@ -79,7 +93,10 @@ async function* validatedFrames(
  * its shapes are checked. Inputs are validated, then passed on unparsed, as a Core receives them.
  * Every call is recorded in `calls`.
  */
-export function validatingClient(inner: KodaClient): { client: KodaClient; calls: ObservedCall[] } {
+export function validatingClient(
+  inner: KodaClient,
+  leg: Leg,
+): { client: KodaClient; calls: ObservedCall[] } {
   const calls: ObservedCall[] = [];
   const root: Record<string, unknown> = {};
   for (const path of Object.keys(meta)) {
@@ -97,20 +114,28 @@ export function validatingClient(inner: KodaClient): { client: KodaClient; calls
       check(path, 'input', schemas.input, input);
       const call: ObservedCall = { path, input };
       calls.push(call);
-      if (!target) throw new KodaError('rpc.not_found', { detail: path });
+      const observation = observe(leg, path);
+      if (!target) {
+        observation.result = 'missing';
+        throw new KodaError('rpc.not_found', { detail: path });
+      }
       let output: unknown;
       try {
         output = await target(input, options);
       } catch (error) {
         // The real leg's errors arrive as oRPC errors carrying KodaErrorData.
         call.error = toKodaError(error);
+        observation.result = 'error';
+        observation.code = call.error.code;
         throw call.error;
       }
       if (schemas.frame) {
         const frames = (output as AsyncIterable<unknown>)[Symbol.asyncIterator]();
-        return validatedFrames(path, frames, schemas.frame);
+        observation.result = 'open';
+        return validatedFrames(path, frames, schemas.frame, observation);
       }
       check(path, 'output', schemas.output, output);
+      observation.result = 'output';
       call.output = output;
       return output;
     };

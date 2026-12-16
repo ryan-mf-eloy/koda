@@ -95,7 +95,7 @@ async function attach(port: number, token: string, deadline: number) {
     const raw = createORPCClient(link) as KodaClient;
     // Confirm authentication before recording the suite's calls.
     await raw.system.ping({}, { signal: AbortSignal.timeout(remaining()) });
-    return { ...validatingClient(raw), close: () => socket.close() };
+    return { ...validatingClient(raw, 'real'), close: () => socket.close() };
   } catch (error) {
     socket.terminate();
     throw error;

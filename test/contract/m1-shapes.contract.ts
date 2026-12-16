@@ -3,6 +3,7 @@ import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { meta } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
+import { validatingClient } from './validating-client';
 import { checkStorage } from './m1-storage';
 import { checkSupport } from './m1-support';
 import { checkVault } from './m1-vault';
@@ -377,7 +378,8 @@ describe('mock coverage (L30 §5.2)', () => {
   it('L30 AC 2: capabilities list exactly the implemented procedures, with the contract since', async () => {
     const mock = await loadMockCore();
     const core = mock.createMockCore({ params: new URLSearchParams('live=off') });
-    const hello = await core.client.system.hello({
+    const { client } = validatingClient(core.client, 'mock');
+    const hello = await client.system.hello({
       contractVersion: CONTRACT_VERSION,
       client: { kind: 'dev', version: '1' },
     });
