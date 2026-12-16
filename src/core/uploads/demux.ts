@@ -1,5 +1,5 @@
 import { Worker } from 'node:worker_threads';
-import { KodaError, type Clock } from '../kernel';
+import { workerEntry, KodaError, type Clock } from '../kernel';
 import { Recording, Reply, type Clip } from './demux-schema';
 import { FILE_BYTES } from './media-schema';
 
@@ -10,7 +10,7 @@ interface AudioInput {
 }
 const TIMEOUT = 60_000;
 const source = import.meta.url.endsWith('.ts');
-const path = source ? 'audio-demux.ts' : 'audio-demux.js';
+const entry = workerEntry(import.meta.url, 'audio-demux.ts', 'audio-demux.js');
 
 function pull(worker: Worker, clock: Clock, signal: AbortSignal, data: unknown) {
   return new Promise<Reply>((resolve, reject) => {
@@ -44,7 +44,7 @@ function pull(worker: Worker, clock: Clock, signal: AbortSignal, data: unknown) 
 export async function* demuxAudio(
   clock: Clock,
   { bytes, signal }: AudioInput,
-  workerPath: URL | string = new URL('./' + path, import.meta.url),
+  workerPath: URL | string = entry,
 ): AsyncGenerator<Clip> {
   if (signal.aborted) throw new KodaError('rpc.cancelled');
   if (bytes.byteLength > FILE_BYTES) throw new KodaError('knowledge.too_large');

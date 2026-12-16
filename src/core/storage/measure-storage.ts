@@ -1,9 +1,7 @@
-import { basename, dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import * as z from 'zod';
 import { AgentStorageSchema } from '@koda/contracts/entities/agent-import';
-import { KodaError } from '../kernel';
+import { workerEntry, KodaError } from '../kernel';
 
 interface Measurement {
   agentId: string;
@@ -11,18 +9,7 @@ interface Measurement {
 }
 const reply = z.array(AgentStorageSchema.shape.breakdown.nullable());
 
-/** The Core and CLI share a chunk in out/main/chunks, while the worker is a main entry. */
-function workerEntry() {
-  const file = fileURLToPath(import.meta.url);
-  const dir = dirname(file);
-  if (file.endsWith('.ts')) {
-    return { path: join(dir, 'storage-recount.ts'), execArgv: ['--experimental-strip-types'] };
-  }
-  return {
-    path: join(basename(dir) === 'chunks' ? dirname(dir) : dir, 'storage-recount.js'),
-    execArgv: [],
-  };
-}
+const entry = workerEntry(import.meta.url, 'storage-recount.ts', 'storage-recount.js');
 
 export async function measureStorage(
   dbFile: string,
@@ -30,11 +17,10 @@ export async function measureStorage(
   signal?: AbortSignal,
 ): Promise<z.infer<typeof reply>> {
   if (signal?.aborted) throw new KodaError('rpc.cancelled');
-  const entry = workerEntry();
   try {
-    const worker = new Worker(entry.path, {
+    const worker = new Worker(entry, {
       workerData: { dbFile, agents },
-      execArgv: entry.execArgv,
+      execArgv: entry.pathname.endsWith('.ts') ? ['--experimental-strip-types'] : [],
       env: {},
       resourceLimits: { maxOldGenerationSizeMb: 96 },
     });

@@ -858,6 +858,11 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
 - Test-only procedures (`test.*`) are compiled in only with `KODA_TEST_HOOKS=1` (L28 §3); a
   production build has none (checked by the packaged smoke test, L29).
 
+**Worker entries (R417).** Both the desktop and CLI may execute shared modules in the
+`chunks` subdirectory. Media, demux, reconciliation, ingestion, preview, recount and local
+inference use explicit main-build entries resolved from the entry directory. Test sources
+use the local TypeScript modules or the compiled reader fixture. Paths never come from a caller.
+
 ## 6. Failure and recovery
 
 | Failure                           | Detection                    | User sees                                                  | Recovery                                                            |

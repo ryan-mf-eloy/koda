@@ -1,18 +1,18 @@
 import { Worker } from 'node:worker_threads';
 import * as z from 'zod';
-import { KodaError } from '../kernel';
+import { workerEntry, KodaError } from '../kernel';
 import { resolvers } from './owner-queries';
 import type { BlobOwnerKind } from '../storage';
 import type { UploadStore } from './resources';
 
-const name = import.meta.url.endsWith('.ts') ? 'reconcile-worker.ts' : 'upload-reconcile.js';
+const entry = workerEntry(import.meta.url, 'reconcile-worker.ts', 'upload-reconcile.js');
 const batch = z.strictObject({ kind: z.string(), rows: z.array(z.unknown()).min(1).max(500) });
 type Apply = (kind: BlobOwnerKind, rows: unknown[]) => Promise<void>;
 
 // The read-only worker cannot write refs. It waits for the single writer after each batch,
 // bounding both the message queue and memory even when a large import must be repaired.
 export async function scanRefs(deps: UploadStore, apply: Apply) {
-  const worker = new Worker(deps.reconcileWorkerPath ?? new URL('./' + name, import.meta.url), {
+  const worker = new Worker(deps.reconcileWorkerPath ?? entry, {
     workerData: deps.db.conn.name,
     env: {},
     execArgv: [],

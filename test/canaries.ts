@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { basename, join } from 'node:path';
 import Database from 'better-sqlite3';
+import { enableVectors } from '../src/core/db/vectors';
 import type { RecordedRequest } from './fake-provider-http';
 
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -81,6 +82,7 @@ function checkDatabase(path: string, check: Check) {
   // A value may straddle separate overflow pages in the raw database or WAL.
   const db = new Database(path, { readonly: true, fileMustExist: true });
   try {
+    enableVectors(db);
     const tables = db
       .prepare("select name from sqlite_schema where type='table' and name not like 'sqlite_%'")
       .pluck();

@@ -5,7 +5,7 @@ import { createSkills, type SkillsDeps } from '../../skills';
 import { resolveZone } from '../../usage';
 import { o200kCount } from '../../context';
 import type { EngineRuns } from '../../engine';
-import { KodaError } from '../../kernel';
+import { workerEntry, KodaError } from '../../kernel';
 import {
   createEmbeddings,
   createLocalInference,
@@ -83,11 +83,10 @@ export function buildLibraries(k: Kernel, d: Deps) {
       clock,
       dbFile: k.opened.layout.db,
       cacheDir,
-      workerUrl: new URL(
-        import.meta.url.endsWith('.ts')
-          ? '../../../../out/test-readers/embedder-worker.mjs'
-          : './embedder-worker.js',
+      workerUrl: workerEntry(
         import.meta.url,
+        '../../../../out/test-readers/embedder-worker.mjs',
+        'embedder-worker.js',
       ),
     }),
     async download(url, bytes, signal) {

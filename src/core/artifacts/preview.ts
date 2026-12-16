@@ -1,6 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import { ArtifactContentSchema, type ArtifactContent } from '@koda/contracts/entities/artifacts';
-import type { Clock } from '../kernel';
+import { workerEntry, type Clock } from '../kernel';
 import { VERSION_LIMIT } from './file-types';
 import { MAX_INLINE_DOCUMENT, type InlineTask, type PreviewTask } from './preview-task';
 import * as z from 'zod';
@@ -10,14 +10,8 @@ const inlineSchema = z.strictObject({
   omitted: z.array(z.string().max(4096)).max(2001),
 });
 
-// The Core and CLI can share a chunk, but the preview worker is always a main entry.
 export function previewEntry(module: string) {
-  const base = new URL('.', module);
-  if (new URL(module).pathname.endsWith('.ts')) return new URL('preview-worker.ts', base);
-  return new URL(
-    base.pathname.endsWith('/chunks/') ? '../artifact-preview.js' : 'artifact-preview.js',
-    base,
-  );
+  return workerEntry(module, 'preview-worker.ts', 'artifact-preview.js');
 }
 const TIMEOUT = 10_000;
 export type PreviewWorker = ReturnType<typeof createPreviewWorker>;

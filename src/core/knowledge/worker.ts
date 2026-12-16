@@ -1,10 +1,10 @@
 import { Worker } from 'node:worker_threads';
 import type * as z from 'zod';
-import { KodaError, type Clock } from '../kernel';
+import { workerEntry, KodaError, type Clock } from '../kernel';
 import { Chunks, Clips, Tar, Rendered, type Request } from './worker-schema';
 import type { Format } from './chunks';
 
-const entry = import.meta.url.endsWith('.ts') ? 'ingest-worker.ts' : 'ingest-worker.js';
+const entry = workerEntry(import.meta.url, 'ingest-worker.ts', 'ingest-worker.js');
 export function createIngestWorker(clock: Clock, path?: URL | string) {
   let active: Worker | undefined;
   let stopped = false;
@@ -15,7 +15,7 @@ export function createIngestWorker(clock: Clock, path?: URL | string) {
     await last?.terminate();
   }
   function spawn() {
-    const w = new Worker(path ?? new URL('./' + entry, import.meta.url), {
+    const w = new Worker(path ?? entry, {
       env: {},
       execArgv: [],
       stdout: true,

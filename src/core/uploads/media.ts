@@ -1,6 +1,6 @@
 import { Worker } from 'node:worker_threads';
 import type * as z from 'zod';
-import { KodaError, type Clock } from '../kernel';
+import { workerEntry, KodaError, type Clock } from '../kernel';
 import {
   DocumentText,
   type DocumentFormat,
@@ -23,7 +23,7 @@ export interface MediaWorker {
 }
 
 const TIMEOUT_MS = 10_000;
-const workerName = import.meta.url.endsWith('.ts') ? 'worker.ts' : 'upload-worker.js';
+const entry = workerEntry(import.meta.url, 'worker.ts', 'upload-worker.js');
 
 function spawn(path: URL | string) {
   const worker = new Worker(path, {
@@ -56,7 +56,7 @@ export function createMediaWorker({
   };
   function obtain() {
     if (!current) {
-      const worker = spawn(workerPath ?? new URL('./' + workerName, import.meta.url));
+      const worker = spawn(workerPath ?? entry);
       const clear = () => {
         if (worker === current) current = undefined;
       };

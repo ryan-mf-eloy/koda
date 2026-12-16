@@ -66,4 +66,5 @@ export {
   type ServeOptions,
 } from './config';
 export { CORE_VERSION } from './version';
+export { workerEntry } from './worker-entry';
 export { Waker, type WakeReason } from './waker';
