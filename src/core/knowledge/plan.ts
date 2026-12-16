@@ -1,0 +1,157 @@
+import { KodaError } from '../kernel';
+import type { ChunkInput } from '../memory';
+import { convert } from './convert';
+import { digest, type Fetch, type InputFile } from './fetch';
+import { Pause, type Task } from './media';
+import { unpack } from './archive';
+
+interface Previous {
+  id: number;
+  external_id: string;
+  mtime: number | null;
+  size_bytes: number;
+  content_hash: string;
+  tainted: number;
+  status: string;
+  count: number;
+}
+export interface Document {
+  externalId: string;
+  title: string;
+  mime: string;
+  size: number;
+  mtime: number | null;
+  hash: string;
+  tainted: boolean;
+  url: string | null;
+  chunks: ChunkInput[];
+  failure: string | null;
+  prior: number | null;
+}
+function available(task: Task) {
+  const { d, i } = task;
+  const { total, own } = d.db.conn
+    .prepare('SELECT count(*) total,coalesce(sum(agent_id=?),0) own FROM knowledge_chunks')
+    .get(i.agent_id) as { total: number; own: number };
+  return Math.min(100000 - own, 500000 - total);
+}
+export async function plan(task: Task, source: Fetch, force: boolean) {
+  const { d, i, signal, warnings } = task;
+  const rows = d.db.conn
+    .prepare(
+      'SELECT d.*, (SELECT count(*) FROM knowledge_chunks c WHERE c.doc_id=d.id) count FROM knowledge_docs d WHERE item_id=?',
+    )
+    .all(i.id) as Previous[];
+  const old = new Map(rows.map((r) => [r.external_id, r]));
+  const changed: Document[] = [],
+    marks = new Map<number, boolean>();
+  let total = 0,
+    remaining = available(task),
+    seen = 0,
+    truncated = !!source.truncated;
+  const limit = i.origin === 'connector' ? 2000 : 5000;
+  const max = i.origin === 'git' ? 1000000 : i.origin === 'local-folder' ? 20000000 : 100000000;
+  async function visit(file: InputFile, depth = 0, mark = false): Promise<void> {
+    signal.throwIfAborted();
+    const { externalId, size, mtime, path } = file;
+    if (!externalId || externalId.length > 4096 || externalId.startsWith('\x01'))
+      throw new KodaError('knowledge.unsupported_type');
+    const prior = old.get(externalId);
+    old.delete(externalId);
+    const tainted = (hash: string) => mark || !!(path && d.taint.fileMarked(path, null, hash));
+    function keep(row: Previous) {
+      const value = tainted(row.content_hash);
+      if (!!row.tainted !== value) marks.set(row.id, value);
+    }
+    if (
+      !force &&
+      prior?.status === 'indexed' &&
+      mtime !== undefined &&
+      mtime === prior.mtime &&
+      size === prior.size_bytes
+    )
+      return keep(prior);
+    const doc: Document = {
+      externalId,
+      title: d.redactor.redact(file.title).text.slice(0, 4096),
+      size,
+      mtime: mtime ?? null,
+      url: file.url ?? null,
+      prior: prior?.id ?? null,
+      hash: '',
+      mime: 'application/octet-stream',
+      tainted: mark,
+      chunks: [],
+      failure: null,
+    };
+    try {
+      if (size > max) throw new KodaError('knowledge.too_large');
+      const bytes = await file.read();
+      doc.hash = digest(bytes);
+      if (!force && prior?.status === 'indexed' && doc.hash === prior.content_hash)
+        return keep(prior);
+      doc.tainted = tainted(doc.hash);
+      const probe = await d.media.probe(bytes, doc.title.slice(0, 512), signal);
+      doc.mime =
+        probe.mime === 'text/plain' && file.mime?.startsWith('text/') ? file.mime : probe.mime;
+      if (doc.mime === 'application/zip' || doc.mime === 'application/x-tar') {
+        const result = await unpack(d.worker, bytes, doc.mime, signal);
+        if (!result.office) {
+          if (depth >= 2) throw new KodaError('knowledge.unsupported_type');
+          for (const entry of result.files) {
+            if (++seen > limit) {
+              truncated = true;
+              break;
+            }
+            await visit(
+              {
+                externalId: externalId + '/' + entry.name,
+                title: entry.name,
+                size: entry.bytes.length,
+                read: async () => entry.bytes,
+              },
+              depth + 1,
+              doc.tainted,
+            );
+          }
+          return;
+        }
+        doc.mime = result.office;
+      }
+      Object.assign(doc, await convert(task, doc.title, doc.mime, bytes));
+    } catch (e) {
+      signal.throwIfAborted();
+      if (
+        e instanceof Pause ||
+        (e instanceof KodaError &&
+          (e.retryable || (!e.code.startsWith('knowledge.') && !e.code.startsWith('upload.'))))
+      )
+        throw e;
+      if (!depth && (i.origin === 'upload' || i.origin === 'url'))
+        throw e instanceof KodaError ? e : new KodaError('knowledge.unsupported_type');
+      doc.failure = e instanceof KodaError ? e.code : 'knowledge.unsupported_type';
+    }
+    remaining += prior?.count ?? 0;
+    if (doc.chunks.length > remaining) {
+      truncated = true;
+      doc.chunks.length = Math.max(0, remaining);
+      if (!doc.chunks.length) doc.failure = 'knowledge.truncated';
+    }
+    remaining -= doc.chunks.length;
+    changed.push(doc);
+  }
+  for await (const file of source.files) {
+    if (++seen > limit || (file.size <= max && (total += file.size) > 2_000_000_000)) {
+      truncated = true;
+      break;
+    }
+    await visit(file);
+  }
+  if (truncated) warnings.add('knowledge.truncated');
+  const removed = source.removed ? new Set(source.removed) : null;
+  const expired = [...old.values()]
+    .filter((row) => (removed ? removed.has(row.external_id) : !truncated))
+    .map((r) => r.id);
+  return { changed, marks, expired, added: changed.filter((c) => !c.prior).length };
+}
+export type Plan = Awaited<ReturnType<typeof plan>>;

@@ -112,7 +112,7 @@ export function isOffice(mime: string) {
   return packages.some((ext) => officeType(ext) === mime);
 }
 
-function officeMime(files: readonly { name: string; bytes: Buffer }[]) {
+export function officeMime(files: readonly { name: string; bytes: Buffer }[]) {
   const header = (name: string) =>
     files
       .find((entry) => entry.name === name)

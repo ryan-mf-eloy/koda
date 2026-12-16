@@ -47,6 +47,7 @@ export interface KnowledgeGit {
   remove(agentId: string, itemId: string): Promise<void>;
 }
 export interface Clip {
+  mime?: string;
   startMs: number;
   endMs: number;
   audio: Uint8Array;
