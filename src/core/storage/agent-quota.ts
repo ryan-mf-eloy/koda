@@ -148,6 +148,10 @@ export function createAgentQuota(deps: QuotaDeps) {
     const current = read(agentId);
     if (bytes(n) === 0) return;
     if (current.recountedAt === null || !measuredHere(agentId)) throw new KodaError('db.busy');
+    checkLimit(agentId, current, n);
+  }
+
+  function checkLimit(agentId: string, current: Usage, n: number) {
     const { limitBytes } = current;
     const usedBytes = total(current);
     if (limitBytes !== null && n > limitBytes - usedBytes - (held.get(agentId) ?? 0))
@@ -176,6 +180,10 @@ export function createAgentQuota(deps: QuotaDeps) {
 
   return {
     ...quota,
+    assertImportQuota(agentId: string) {
+      // The newly allocated output directory is empty. Its full initial charge is in this transaction.
+      checkLimit(agentId, read(agentId), 0);
+    },
     read,
     revision,
     measuredHere,

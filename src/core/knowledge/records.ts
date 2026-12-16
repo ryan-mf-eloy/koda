@@ -56,6 +56,25 @@ export function agent(d: KnowledgeDeps, id: string) {
   if (!d.db.conn.prepare('SELECT id FROM agents WHERE id=?').get(id))
     throw new KodaError('agent.not_found');
 }
+// Pending deletion still owns the bytes. Prefer a live item when both are present.
+export function uploadOwner(tx: WriteTx, agentId: string, blobId: string) {
+  return tx.conn
+    .prepare<[string, string], Pick<Item, 'id' | 'status'>>(
+      "SELECT id,status FROM knowledge_items WHERE agent_id=? AND origin='upload' AND blob_id=? ORDER BY status='deleting' LIMIT 1",
+    )
+    .get(agentId, blobId);
+}
+// Call before insertion or after deletion to count other references in the same write.
+export function accountUpload(
+  d: KnowledgeDeps,
+  tx: WriteTx,
+  agentId: string,
+  blobId: string | null | undefined,
+  delta: number | null | undefined,
+) {
+  if (blobId && delta && !uploadOwner(tx, agentId, blobId))
+    d.quota.applyDelta(tx, agentId, { knowledge: delta });
+}
 export function lookup(d: KnowledgeDeps, id: string) {
   return d.db.conn.prepare('SELECT * FROM knowledge_items WHERE id=?').get(id) as Item | undefined;
 }

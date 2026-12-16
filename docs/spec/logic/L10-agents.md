@@ -832,6 +832,12 @@ agent name. Once staged, a valid commit needs no access to the original archive.
 On restart the copied messages and untrusted knowledge must remain searchable with
 their new IDs, and the measured storage must agree with a full recount.
 
+Check the new agent’s allocation after binding the reviewed content and before
+committing. The target folder is new and empty. Include every category already
+charged in this transaction and reject excess with `storage.quota_exceeded`.
+A quota or duplicate rejection leaves the unchanged review available for retry or
+discard, without committing any new agent, item, job or owner (R512).
+
 On `importCommit`, in the commit transaction, each conversation is inserted through L06's
 `Conversations.importHistory` (L06 §3.2): new `cnv_`/`ses_`/`msg_` IDs, remapped references,
 `origin = 'import'`, archived, **read-only history** (no run, approval or agent input is created or

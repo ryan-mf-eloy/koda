@@ -1,7 +1,7 @@
 import { publishEvent, type WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import type { JobHandler } from '../storage';
-import { lookup, invalidate, type Item } from './records';
+import { lookup, invalidate, accountUpload, type Item } from './records';
 import { clearCheckpoints, Pause, type Runtime, interrupted, requireSettledMedia } from './media';
 import { plan } from './plan';
 import { write, clean, removeBatch, copyVectors } from './write';
@@ -76,12 +76,12 @@ export function jobs(d: Runtime) {
   d.runner.register('knowledge.ingest', handle);
   d.runner.register('knowledge.sync', handle);
   function forget(tx: WriteTx, i: Item) {
-    if (i.blob_id) {
-      d.blobs.removeRef(tx, i.blob_id, { kind: 'knowledge_item', id: i.id });
-      d.quota.applyDelta(tx, i.agent_id, { knowledge: -(i.size_bytes ?? 0) });
-    }
     clearCheckpoints(d, i.id);
     tx.conn.prepare('DELETE FROM knowledge_items WHERE id=?').run(i.id);
+    if (i.blob_id) {
+      d.blobs.removeRef(tx, i.blob_id, { kind: 'knowledge_item', id: i.id });
+      accountUpload(d, tx, i.agent_id, i.blob_id, -(i.size_bytes ?? 0));
+    }
     invalidate(d, tx, i.agent_id);
     publishEvent(d, tx, 'knowledge.removed', 'system', payload(i));
   }

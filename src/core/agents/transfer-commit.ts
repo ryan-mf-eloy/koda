@@ -150,6 +150,7 @@ export async function commit(t: TransferContext, reviews: Reviews, input: Commit
       if (staged() !== s) invalid();
       const result = insert(t, tx, s, name.data, root);
       bind(t, tx, s, result.id, choice);
+      t.accounting.assertImportQuota(result.id);
       const value = agentOf(requireAgent(ctx, result.id), ctx.views);
       reviews.finish(tx, s, result.id);
       return { ...result, value };
