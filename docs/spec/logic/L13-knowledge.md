@@ -753,6 +753,10 @@ The wizard stages files and links. Each uploaded file may carry the same reading
 `knowledge.addFiles`. Omitted options keep reading off. The wizard validates the choices at
 creation and claims the upload in the same transaction (L10 §5.2, R490). Connect a source after creating its agent, once the account is available. The editor shows real ingestion and skipped-file status, supports retry and resolves citations by item and chunk with explicit recovery for missing sources (R362).
 
+In the documents dialog, display the translated state beside each title. Use the
+corresponding error translation for a known knowledge or upload reason and a neutral
+“Reason unavailable” for an unknown reason. Keep the document visible in either case (R487).
+
 The chat composer offers indexed items of its lead agent in the attachment menu. Selecting
 one inserts an editable `[<knowledge id>]` reference. It sends nothing on selection. The title
 is an untrusted display label, so neither the title nor a document excerpt becomes part of

@@ -42,6 +42,7 @@
     "confirm": "Type {{name}} to clear its memory"
   },
   "indexing": {
+    "reasonUnavailable": "Reason unavailable",
     "recount": "Recount storage",
     "folder": "Add folder",
     "repo": "Add repository",
@@ -475,6 +476,7 @@
     "linkLabel": "Link to a page or doc",
     "addLink": "Add link",
     "status": {
+      "skipped": "Skipped",
       "indexed": "Ready",
       "failed": "Failed",
       "indexingNamed": "Indexing {{name}}"

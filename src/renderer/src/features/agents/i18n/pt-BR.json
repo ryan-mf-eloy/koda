@@ -42,6 +42,7 @@
     "confirm": "Digite {{name}} para limpar a memória"
   },
   "indexing": {
+    "reasonUnavailable": "Motivo indisponível",
     "recount": "Recalcular uso",
     "folder": "Adicionar pasta",
     "repo": "Adicionar repositório",
@@ -475,6 +476,7 @@
     "linkLabel": "Link para uma página ou documento",
     "addLink": "Adicionar link",
     "status": {
+      "skipped": "Ignorado",
       "indexed": "Pronto",
       "failed": "Falhou",
       "indexingNamed": "Indexando {{name}}"

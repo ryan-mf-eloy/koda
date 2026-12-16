@@ -49,7 +49,11 @@ export function KnowledgeDetails({ item, change }: { item: KnowledgeItem; change
   );
 }
 function Details({ item, change }: { item: Item; change: Change }) {
-  const { t } = useTranslation('agents');
+  const { t, i18n } = useTranslation('agents');
+  const reason = (key: string) =>
+    /^(?:knowledge|upload)\.[a-z_]+$/.test(key) && i18n.exists(key, { ns: 'errors' })
+      ? translateMessage({ key })
+      : t('indexing.reasonUnavailable');
   const { id, paused, source } = item;
   const docs = usePage('knowledge.docs', { id, limit: 100 });
   return (
@@ -99,7 +103,8 @@ function Details({ item, change }: { item: Item; change: Change }) {
         <ul>
           {docs.items.map((row) => (
             <li key={row.externalId} className="break-words">
-              {row.title} · {row.status} {row.skipReason}
+              {row.title} · {t(`knowledge.status.${row.status}`)}{' '}
+              {row.skipReason && reason(row.skipReason)}
             </li>
           ))}
         </ul>
