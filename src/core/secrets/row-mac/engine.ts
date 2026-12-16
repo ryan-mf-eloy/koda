@@ -152,6 +152,10 @@ export function createRowMac(deps: RowMacDeps) {
       (error: unknown) => logger.error('covered-row seal failed', { error }),
     );
   const loadNow = () => ready.then(() => integrity.load());
+  let unlockLoad = Promise.resolve();
+  function verifyUnlock() {
+    unlockLoad = loadNow().then(() => undefined);
+  }
 
   let retry: CancelTimer | undefined;
 
@@ -161,14 +165,15 @@ export function createRowMac(deps: RowMacDeps) {
     start(): Promise<void> {
       if (!isStarted) {
         isStarted = true;
-        keys.onUnlocked(() => void loadNow());
-        if (keys.state() === 'unlocked') void loadNow();
+        keys.onUnlocked(verifyUnlock);
+        if (keys.state() === 'unlocked') verifyUnlock();
         begin();
       }
       return ready;
     },
     /** Resolves once the one-time seal has run (after `start`). */
     ready: () => ready,
+    unlockLoad: () => unlockLoad,
     integrity,
     reader: createCoveredReader({
       db,

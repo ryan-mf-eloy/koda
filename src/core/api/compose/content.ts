@@ -57,6 +57,10 @@ function artifactAgents(
     signing.effective('agents', id)?.output_dir ? m3.guardrails.outputDir(id) : undefined;
   return {
     ids: () => directory().activeIds(),
+    watchable(id) {
+      const agent = directory().get(id);
+      return !!agent && agent.state !== 'archived';
+    },
     name: (id) => directory().get(id)?.name ?? '',
     configuredOutput,
     output(id) {
@@ -192,7 +196,18 @@ export function buildContent(k: Kernel, deps: Deps) {
     resolveMcp: frames.resolveMcp,
   });
   let closing: Promise<void> | undefined;
+  let offUnlock: (() => void) | undefined;
+  function resumeWatches() {
+    const load = secrets.rowMac.unlockLoad();
+    void load
+      .then(() => {
+        if (closing || load !== secrets.rowMac.unlockLoad() || !deps.signing.unlocked()) return;
+        for (const id of agents.ids()) artifacts.outputChanged(id);
+      })
+      .catch(() => logger.warn('artifact watch recovery failed', {}));
+  }
   const close = () => {
+    offUnlock?.();
     host.clear();
     return (closing ??= Promise.allSettled([artifacts.stop(), uploads.close()]).then((results) => {
       if (results.some((result) => result.status === 'rejected'))
@@ -220,7 +235,10 @@ export function buildContent(k: Kernel, deps: Deps) {
     untrusted,
     async recover() {
       await uploads.recover();
-      if (!k.config.safeMode) await artifacts.start();
+      if (k.config.safeMode) return;
+      offUnlock = secrets.vault.onUnlocked(resumeWatches);
+      await secrets.rowMac.unlockLoad();
+      await artifacts.start();
     },
     close,
   };

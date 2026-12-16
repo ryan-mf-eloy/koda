@@ -72,6 +72,11 @@ async function growth(ctx: ToolCtx, target: Target, change: Change) {
 async function complete(owner: OutputOwner, ctx: ToolCtx, target: Target, change: Change) {
   // First-time registration can recount the entire output. No reservation may outlive settlement.
   const folder = change.from?.stat?.kind === 'dir';
+  if (target.from && target.to && change.to && !folder) {
+    // The scanner must see the source disappear before trying to associate the destination.
+    await owner.artifacts.scan(ctx.agentId, { ...target.run, movedTo: change.to.path });
+    return;
+  }
   if (target.to && change.to && !folder) {
     await owner.artifacts.register({
       ...target.run,

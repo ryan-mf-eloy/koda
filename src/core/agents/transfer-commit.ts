@@ -162,6 +162,6 @@ export async function commit(t: TransferContext, reviews: Reviews, input: Commit
     if (s.histories) await verify(s, reviews);
     throw error;
   }
-  ensureOutputDir(ctx, ctx.covered?.storage(result.id).outputDir ?? result.outputDir);
+  ensureOutputDir(ctx, ctx.covered?.storage(result.id).outputDir ?? result.outputDir, result.id);
   return { value: result.value, changeSeq: ctx.feed.head() };
 }

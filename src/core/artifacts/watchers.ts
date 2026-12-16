@@ -1,11 +1,12 @@
 import { watch } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { ArtifactCatalog } from './catalog';
-import { watchedRoot, skipName } from './paths';
+import { scanLocation, watchedRoot, skipName } from './paths';
 import type { ArtifactDeps, ArtifactRun, ArtifactWatch } from './ports';
 import { tree } from './tree';
 
 const DEBOUNCE = 500;
+const RECOVER = 60_000;
 const DEGRADED = 10 * 60_000;
 const PERIODIC = 6 * 3_600_000;
 const native: ArtifactWatch = (root, changed, error) => {
@@ -26,7 +27,16 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
   const recent = new Map<string, number>();
   const timers = new Map<string, () => void>();
   const inflight = new Set<Promise<void>>();
+  let started = false;
   let stopped = false;
+  const watching = (id: string) =>
+    started &&
+    !stopped &&
+    (deps.agents.watchable?.(id) ?? Array.from(deps.agents.ids()).includes(id));
+  function outputChanged(id: string) {
+    if (watching(id)) background(id, true);
+    else forget(id);
+  }
   function pending(id: string) {
     timers.get(id)?.();
     timers.delete(id);
@@ -63,12 +73,12 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
       .finally(() => inflight.delete(work));
     inflight.add(work);
   }
-  function schedule(id: string, item: Entry) {
+  function schedule(id: string, item: Entry, recovering = false) {
     item.cancel?.();
-    const delay = item.close ? PERIODIC : DEGRADED;
+    const delay = recovering ? RECOVER : item.close ? PERIODIC : DEGRADED;
     item.cancel = deps.clock.setTimer(delay, () => {
       if (active.get(id) !== item) return;
-      if (!item.close || deps.agents.output(id) !== item.path) {
+      if (!recovering && (!item.close || deps.agents.output(id) !== item.path)) {
         background(id, true);
         return;
       }
@@ -76,11 +86,11 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
       schedule(id, item);
     });
   }
-  function degraded(id: string, item: Entry) {
-    if (active.get(id) !== item) return;
+  function degraded(id: string, item: Entry, runtimeError = false) {
+    if (active.get(id) !== item || (runtimeError && !item.close)) return;
     item.close?.();
     delete item.close;
-    schedule(id, item);
+    schedule(id, item, runtimeError);
   }
   function debounce(id: string, item: Entry, path: string) {
     if (active.get(id) !== item) return;
@@ -122,18 +132,19 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
   }
   async function refresh(id: string) {
     forget(id);
-    const path = deps.agents.output(id);
+    const path = scanLocation(deps, id);
     if (stopped || !path) return;
     const root = await watchedRoot(deps, path);
-    if (stopped || active.has(id) || deps.agents.output(id) !== path) return;
+    if (stopped || active.has(id) || scanLocation(deps, id) !== path || (started && !watching(id)))
+      return;
     const item: Entry = { path, debounce: new Map() };
     active.set(id, item);
     try {
-      if (root)
+      if (root && deps.agents.output(id) === path)
         item.close = (deps.watch ?? native)(
           root.path,
-          (path) => void changed(id, item, path).catch(() => degraded(id, item)),
-          () => degraded(id, item),
+          (path) => void changed(id, item, path).catch(() => degraded(id, item, true)),
+          () => degraded(id, item, true),
         );
     } catch {
       degraded(id, item);
@@ -144,11 +155,12 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
   async function onList(id: string) {
     const last = recent.get(id);
     const current = active.get(id);
-    if (current && current.path !== deps.agents.output(id)) await refresh(id);
+    if (watching(id) && current?.path !== scanLocation(deps, id)) await refresh(id);
     else if (last === undefined || last + DEGRADED < deps.clock.now()) await scan(id);
     return Boolean(active.get(id)?.close);
   }
   async function start() {
+    started = true;
     for (const id of deps.agents.ids())
       await refresh(id).catch(() =>
         deps.logger.warn('artifact watch unavailable', { agentId: id }),
@@ -161,5 +173,5 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
     timers.clear();
     await Promise.allSettled(inflight);
   }
-  return { start, stop, refresh, scan, onList, forget, pending };
+  return { start, stop, refresh, outputChanged, scan, onList, forget, pending };
 }

@@ -166,6 +166,7 @@ export function createArtifacts(deps: ArtifactDeps): ArtifactsModule {
     mirror: mirror.mirror,
     start: watches.start,
     refresh: watches.refresh,
+    outputChanged: watches.outputChanged,
     retain: recycle.retain,
     async stop() {
       await watches.stop();

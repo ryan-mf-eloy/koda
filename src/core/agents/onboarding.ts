@@ -153,7 +153,7 @@ export async function createTeam(ctx: AgentsContext, input: Input, call: CallCon
   );
   for (const p of planned) {
     const id = existing.get(p.starterId);
-    if (id) ensureOutputDir(ctx, ctx.covered?.storage(id).outputDir ?? p.outputDir);
+    if (id) ensureOutputDir(ctx, ctx.covered?.storage(id).outputDir ?? p.outputDir, id);
   }
   const agents = input.starters.map((s) => {
     const id = existing.get(s.id);

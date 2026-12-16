@@ -589,6 +589,21 @@ have its registered file key.
 
 ### 5.7 Reconciliation outside Koda
 
+- **Lifecycle (R467):** After creating the output directory for a committed agent, start
+  watching its effective signed location. Switch watches after a committed output change.
+  Recover a missing watch when listing an active agent. Safe mode starts no watches.
+- **Missing mount (R468):** A missing signed directory can identify rows for reconciliation
+  only. Keep former roots visible, retry the current folder after ten minutes and reattach
+  matching files when it returns. A failed permission check is not evidence of absence.
+  The retry deadline starts discovery. Observe reattachment at the committed catalog change
+  after the output accounting worker has finished, preserving the artifact ID and version (R515).
+  After unlocking, wait for the existing L03 §5.14 verification pass before refreshing
+  the active roots. Ignore obsolete unlock completions and stop callbacks at shutdown.
+- **Native moves (R469):** Reconcile a moved file and its destination together, including
+  explicit destinations below the discovery depth. A matching source keeps its identity,
+  origin and versions. Replacing an existing tracked target keeps the target's history.
+- **Runtime errors (R470):** Close a failed watcher and reconcile within one minute.
+  Continue on the ten-minute degraded schedule until a watch can be installed.
 - **Watcher:** `fs.watch` recursive on each agent's output folder (Node 24 supports recursive
   watching on macOS, Windows and Linux), events debounced 500 ms per path; events under ignored
   paths (§5.6 rule 2) are dropped before any stat or hash.

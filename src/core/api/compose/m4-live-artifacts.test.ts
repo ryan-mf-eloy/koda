@@ -1,0 +1,169 @@
+import type * as NativeFs from 'node:fs';
+import { mkdirSync, realpathSync, renameSync, writeFileSync, type FSWatcher } from 'node:fs';
+import { join } from 'node:path';
+import { expect, it, onTestFinished, vi } from 'vitest';
+import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
+import { tableForm } from '../../../../test/fixtures/agent-validation-table';
+import { tempDir } from '../../kernel/testing';
+import { committed } from './testing-run';
+import { openCoreWithRestore } from '../compose';
+import {
+  connectFakeOllama,
+  createInProcessClient,
+  fakeHostBridge,
+  fakeOsUser,
+  openTestCore,
+  testKeyWrapper,
+} from '../testing';
+
+// Keep native delivery, but allow a real open handle to report a runtime error.
+const handles = vi.hoisted(() => new Map<string, FSWatcher>());
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof NativeFs>();
+  return {
+    ...fs,
+    watch(...args: Parameters<typeof fs.watch>) {
+      const handle = fs.watch(...args);
+      const path = String(args[0]);
+      handles.set(path, handle);
+      handle.once('close', () => {
+        if (handles.get(path) === handle) handles.delete(path);
+      });
+      return handle;
+    },
+  };
+});
+
+async function live() {
+  const server = await startFakeProviderServer([...defaultRoutes]);
+  onTestFinished(() => server.close());
+  const home = tempDir();
+  onTestFinished(home.cleanup);
+  const t = openTestCore({ flavour: 'desktop' }, undefined, {
+    ports: {
+      osUser: fakeOsUser({ homeDir: home.path }),
+      keyWrapper: testKeyWrapper(),
+      hostBridge: fakeHostBridge({ 'vault.anchorRead': () => ({ unsupported: true }) }),
+      network: { testProviderBase: server.url },
+    },
+  });
+  onTestFinished(() => t.close());
+  const { config, ports } = t.core;
+  await t.core.drain('quit', 15000);
+  const boot = async (safeMode = false) => {
+    const core = await openCoreWithRestore({ ...config, safeMode }, ports);
+    core.markReady();
+    return core;
+  };
+  let core = await boot();
+  onTestFinished(async () => {
+    await core.drain('quit', 15000);
+  });
+  const client = createInProcessClient(core);
+  const { passphrase, clock } = t;
+  await client.vault.setup({ method: 'passphrase', passphrase });
+  const model = await connectFakeOllama(client, server.url);
+  const form = tableForm(model.providerId, { modelId: model.modelId });
+  const { value: agent } = await client.agents.create({ form });
+  const root = realpathSync.native(agent.storage.outputDir);
+  const next = join(home.path, 'Koda', 'mount', 'moved');
+  async function change() {
+    mkdirSync(next, { recursive: true });
+    await client.agents.update({
+      id: agent.id,
+      rev: agent.rev,
+      patch: { storage: { outputDir: next } },
+    });
+    return realpathSync.native(next);
+  }
+  async function restart(safeMode = false) {
+    await core.drain('quit', 15000);
+    core = await boot(safeMode);
+    const other = createInProcessClient(core);
+    await other.vault.unlock({ passphrase });
+    return other;
+  }
+  const state = (path: string) =>
+    core.db.conn.prepare('select state from artifacts where path=?').pluck().get(path);
+  function published(path: string, target: 'missing' | 'present', signal: AbortSignal) {
+    return committed(core, signal, () => (state(path) === target ? target : undefined));
+  }
+  return { root, change, clock, state, client, agentId: agent.id, restart, published };
+}
+
+it('L14 AC 11: creation and signed output changes switch live discovery without opening the gallery', async () => {
+  const t = await live();
+  const observe = async (root: string) => {
+    await expect.poll(() => handles.has(root)).toBe(true);
+    const path = join(root, 'notice.md');
+    writeFileSync(path, 'first');
+    await expect
+      .poll(
+        () => {
+          t.clock.advance(500);
+          return t.state(path);
+        },
+        { timeout: 2000 },
+      )
+      .toBe('present');
+  };
+  await observe(t.root);
+  const next = await t.change();
+  await observe(next);
+  await expect.poll(() => handles.has(t.root)).toBe(false);
+  expect(t.state(join(t.root, 'notice.md'))).toBe('present');
+});
+
+it('L14 §6: an absent signed mount at restart hides only its own rows and retries automatically', async ({
+  signal,
+}) => {
+  const t = await live();
+  const track = async (root: string, text: string) => {
+    const path = join(root, text + '.md');
+    writeFileSync(path, text);
+    return (await t.client.artifacts.track({ agentId: t.agentId, path })).value;
+  };
+  const former = await track(t.root, 'former');
+  const next = await t.change();
+  const current = await track(next, 'current');
+  const drive = join(next, '..');
+  renameSync(drive, drive + '-away');
+  // Restore the same physical tree well before the 30-day purge.
+  const client = await t.restart();
+  await t.published(current.path, 'missing', signal);
+  const page = await client.artifacts.list({ agentId: t.agentId, limit: 10 });
+  expect(page.liveUpdates).toBe(false);
+  expect(page.items.map((a) => a.id)).toEqual([former.id]);
+  renameSync(drive + '-away', drive);
+  t.clock.advance(600000);
+  await t.published(current.path, 'present', signal);
+  expect(handles.has(next)).toBe(true);
+  expect((await client.artifacts.get({ id: current.id })).versions).toHaveLength(1);
+});
+
+it('L14 §5.7: unlocking and listing in safe mode start no live watches', async () => {
+  const t = await live();
+  await expect.poll(() => handles.has(t.root)).toBe(true);
+  const client = await t.restart(true);
+  const page = await client.artifacts.list({ agentId: t.agentId, limit: 10 });
+  expect(page.liveUpdates).toBe(false);
+  await expect.poll(() => handles.has(t.root)).toBe(false);
+});
+
+it('L14 §6: a running watcher error reconciles within one minute before ten-minute fallback', async ({
+  signal,
+}) => {
+  const t = await live();
+  const client = await t.restart();
+  await client.artifacts.list({ agentId: t.agentId, limit: 10 });
+  await expect.poll(() => handles.has(t.root)).toBe(true);
+  await client.artifacts.rescan({ agentId: t.agentId });
+  handles.get(t.root)?.emit('error', new Error('overflow'));
+  const path = join(t.root, 'lost.md');
+  writeFileSync(path, 'lost');
+  t.clock.advance(60000);
+  await t.published(path, 'present', signal);
+  expect(handles.has(t.root)).toBe(false);
+  t.clock.advance(600000);
+  await expect.poll(() => handles.has(t.root)).toBe(true);
+});

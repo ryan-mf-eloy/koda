@@ -3,16 +3,29 @@ import type { Core } from './types';
 
 const terminal = new Set<RunState>(RUN_TERMINAL_STATES);
 
-export function terminalRun(core: Core, id: string, signal: AbortSignal): Promise<RunState> {
-  signal.throwIfAborted();
+export async function terminalRun(core: Core, id: string, signal: AbortSignal): Promise<RunState> {
   const status = core.db.conn.prepare('select status from runs where id=?').pluck();
+  const state = await committed(core, signal, () => {
+    const current = status.get(id) as RunState | undefined;
+    if (!current) return null;
+    return terminal.has(current) ? current : undefined;
+  });
+  if (!state) throw new Error('Run disappeared before completion.');
+  return state;
+}
+
+export function committed<T>(
+  core: Core,
+  signal: AbortSignal,
+  read: () => T | undefined,
+): Promise<T> {
+  signal.throwIfAborted();
   return new Promise((resolve, reject) => {
     const check = () => {
-      const state = status.get(id) as RunState | undefined;
-      if (state && !terminal.has(state)) return;
+      const result = read();
+      if (result === undefined) return;
       close();
-      if (state) resolve(state);
-      else reject(new Error('Run disappeared before completion.'));
+      resolve(result);
     };
     const off = core.bus.on('feed.appended', check);
     function abort() {
@@ -24,7 +37,7 @@ export function terminalRun(core: Core, id: string, signal: AbortSignal): Promis
       signal.removeEventListener('abort', abort);
     }
     signal.addEventListener('abort', abort, { once: true });
-    // A fast run can already be terminal when sessions.send returns.
+    // A fast producer can commit before its caller subscribes.
     check();
   });
 }

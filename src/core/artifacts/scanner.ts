@@ -1,6 +1,6 @@
 import type { Stats } from 'node:fs';
 import { isWithin } from '../workspace';
-import { fileKey, forbidden, watchedRoot, runRoot, type Root } from './paths';
+import { fileKey, forbidden, scanLocation, watchedRoot, runRoot, type Root } from './paths';
 import type { ArtifactDeps, ArtifactRun, ArtifactScan, ArtifactWrite } from './ports';
 import type { Registry } from './registry';
 import { changed, type Catalog, type Row } from './rows';
@@ -79,16 +79,17 @@ export function scanner(deps: ArtifactDeps, db: Catalog, registry: Registry) {
       : { path, agentId, author: 'external' };
   }
   async function scan(agentId: string, run: ArtifactRun = {}) {
-    const directory = deps.agents.output(agentId);
+    const directory = scanLocation(deps, agentId);
     if (!directory) forbidden();
     const root = await watchedRoot(deps, directory);
-    if (deps.agents.output(agentId) !== directory) forbidden();
+    if (scanLocation(deps, agentId) !== directory) forbidden();
     const known = rows.all(agentId, directory) as Row[];
     if (!root) {
       for (const row of known) missing(row);
       if (known.length) deps.db.write((tx) => deps.accounting.invalidate(tx, agentId));
       return { mounted: false, result: { added: 0, changed: 0, missing: known.length } };
     }
+    if (deps.agents.output(agentId) !== directory) forbidden();
     return { mounted: true, result: await reconcileRoot(agentId, root, known, run) };
   }
   async function reconcileRoot(
@@ -99,7 +100,8 @@ export function scanner(deps: ArtifactDeps, db: Catalog, registry: Registry) {
   ): Promise<ArtifactScan> {
     const scope = runRoot(root.path, run);
     const prior = new Map(known.map((row) => [row.path, row]));
-    const current = await tree(deps, root.path).observed([...prior.keys()]);
+    const moved = run.movedTo && isWithin(run.movedTo, scope) ? run.movedTo : undefined;
+    const current = await tree(deps, root.path).observed([...prior.keys()], moved);
     if (deps.agents.output(agentId) !== root.path) forbidden();
     const forgotten = db.exclusions.filter(agentId, current);
     const result = { added: 0, changed: 0, missing: 0 };
