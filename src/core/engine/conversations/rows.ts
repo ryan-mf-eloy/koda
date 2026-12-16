@@ -50,8 +50,10 @@ export function autoCompactToColumn(value: AutoCompact): string {
   return typeof value === 'number' ? value.toFixed(2) : value;
 }
 
-function autoCompactFromColumn(text: string): unknown {
-  return /^0\.\d\d$/.test(text) ? Number(text) : text;
+export function autoCompactFromColumn(text: string): AutoCompact {
+  const setting = AutoCompactSchema.safeParse(/^0\.\d\d$/.test(text) ? Number(text) : text);
+  if (!setting.success) throw new KodaError('core.internal');
+  return setting.data;
 }
 
 const iso = (ms: number | null): string | null => (ms === null ? null : toIso(ms));
@@ -77,7 +79,7 @@ export function toConversation(row: ConversationRow): Conversation {
     providerConnectionId: row.provider_connection_id,
     effort: row.effort,
     permissionMode: row.permission_mode,
-    autoCompact: AutoCompactSchema.safeParse(autoCompactFromColumn(row.auto_compact)).data,
+    autoCompact: autoCompactFromColumn(row.auto_compact),
     status: row.status,
     finishedAt: iso(row.finished_at),
     archivedAt: iso(row.archived_at),

@@ -343,7 +343,8 @@ available but not loaded. `dropped[]` lists pinned memory left out by L11's budg
 ### 5.4 Thresholds
 
 `autoCompactAt` comes from the conversation (`auto_compact`, L06) or, when `inherit`, from the agent's
-`compact_policy` (L10: `auto` or `off`).
+`compact_policy` (L10: `auto` or `off`). Dispatch and the final usage estimate both
+decode the stored two-decimal threshold before checking the policy (R466).
 
 | Setting                   | Compaction threshold         | Notes                            |
 | ------------------------- | ---------------------------- | -------------------------------- |

@@ -5,7 +5,12 @@ import type { ContextModule } from '../../context';
 import { createCompactions, familyOfBrand, resolveAutoCompact } from '../../context';
 import type { CatalogueModule } from '../../catalogue';
 import type { EngineRuns } from '../../engine';
-import { createCallApprovals, createRunDriver, type RunnerPorts } from '../../engine';
+import {
+  autoCompactFromColumn,
+  createCallApprovals,
+  createRunDriver,
+  type RunnerPorts,
+} from '../../engine';
 import { isKodaError } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
 import type { buildContent } from './content';
@@ -333,7 +338,7 @@ export function buildRunner(
               agentMaxOutputTokens: row?.max_output_tokens ?? null,
             },
             autoCompact: resolveAutoCompact(
-              (row?.auto_compact ?? 'inherit') as Parameters<typeof resolveAutoCompact>[0],
+              autoCompactFromColumn(row?.auto_compact ?? 'inherit'),
               row?.compact_policy === 'off' ? 'off' : 'auto',
             ),
             reported: input.usage,

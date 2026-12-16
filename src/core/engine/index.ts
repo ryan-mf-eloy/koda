@@ -3,6 +3,7 @@
  * the log and its projection, the queue and scheduler, streams and checkpoints
  * (`engine/runs/create.ts`). Recovery (V) and the run driver (N) arrive in their packages.
  */
+export { autoCompactFromColumn } from './conversations/rows';
 export { createConversations, type ConversationsModule } from './conversations/service';
 export type { ConversationsDeps } from './conversations/context';
 export { PURGE_AFTER_MS, PURGE_JOB_KIND } from './conversations/status';

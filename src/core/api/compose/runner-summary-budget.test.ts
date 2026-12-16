@@ -17,7 +17,7 @@ async function history() {
   await h.send(true, ' apricot'.repeat(1800));
   await h.send(false, ' pear'.repeat(4000));
   await h.client.conversations.update({ id: conversationId, autoCompact: 0.5 });
-  h.window(h.modelId, 12288);
+  h.window(h.modelId, 16384);
   await daily(10_000);
   const start = h.server.requests.length;
   const paid = () => h.server.requests.slice(start).filter((r) => r.path === '/v1/messages').length;

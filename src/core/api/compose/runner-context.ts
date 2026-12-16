@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import * as z from 'zod';
-import { AutoCompactSchema, ConversationKindSchema } from '@koda/contracts/entities/conversation';
+import { autoCompactFromColumn } from '../../engine';
+import { ConversationKindSchema } from '@koda/contracts/entities/conversation';
 import { PermissionModeSchema } from '@koda/contracts/entities/common';
 import { InstructionSourceSchema, RunTriggerSchema } from '@koda/contracts/entities/session';
 import { TurnContextRefSchema } from '@koda/contracts/entities/context';
@@ -327,7 +328,7 @@ export function assemblerPortsOf(
           modelId: row.model_id,
           modelSlug: model?.slug ?? row.model_id.slice(row.model_id.indexOf(':') + 1),
           providerBrand: brand,
-          autoCompact: AutoCompactSchema.catch('inherit').parse(row.auto_compact),
+          autoCompact: autoCompactFromColumn(row.auto_compact),
           sessionTainted: deps.policy.taint.state(row.session_id) === 'tainted',
         };
       },
