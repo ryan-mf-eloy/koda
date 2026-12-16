@@ -773,6 +773,8 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
   `status = 'ok'`; then insert the `blobs` row (or no-op) and the `blob_refs` row in one
   transaction. M4 allows the upload owner to bind the verified blob in that same transaction.
   Check the caller's byte limit while streaming and any expected blob ID before the rename.
+  Complete a short write using its unwritten suffix. If a nonempty write makes no progress,
+  stop before publishing the file, owner or byte count.
   If binding fails, roll back the reference and owner writes together. A rowless file left after
   the rename follows the reconciliation rule below. Max blob size 4 GiB (lower for L14 uploads).
 - Reference counting is derived, not stored: a blob is referenced while at least one `blob_refs`

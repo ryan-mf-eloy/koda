@@ -7,6 +7,7 @@ import {
   writeFileSync,
   mkdirSync,
 } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WriteTx } from '../db';
@@ -57,6 +58,41 @@ beforeEach(() => {
 afterEach(() => t.close());
 
 describe('blob store (L02 §5.6)', () => {
+  it.each([1, 0])(
+    'never publishes a truncated blob when the first write returns %i',
+    async (first) => {
+      const { blobs, layout } = setup();
+      const probe = await open(join(t.dir, 'probe'), 'wx');
+      const handles = Object.getPrototypeOf(probe) as {
+        write(chunk: Uint8Array): Promise<{ bytesWritten: number; buffer: Uint8Array }>;
+      };
+      await probe.close();
+      const original = handles.write;
+      const partial = vi.spyOn(handles, 'write').mockImplementationOnce(function (
+        this: typeof handles,
+        chunk,
+      ) {
+        return original.call(this, chunk.subarray(0, first));
+      });
+      try {
+        const text = 'a complete chunk';
+        const id = idOf(text);
+        const result = blobs.put(bytes(text), owner('upl_partial'), { expectedId: id });
+        if (first === 0) {
+          await expect(result).rejects.toMatchObject({ code: 'storage.dir_unavailable' });
+          expect(rows()).toBe(0);
+          expect(existsSync(blobs.pathOf(id))).toBe(false);
+        } else {
+          await expect(result).resolves.toMatchObject({ id, sizeBytes: bytes(text).length });
+          expect(readFileSync(blobs.pathOf(id), 'utf8')).toBe(text);
+        }
+        expect(readdirSync(layout.blobsTmp)).toEqual([]);
+      } finally {
+        partial.mockRestore();
+      }
+    },
+  );
+
   it('rejects streamed upload size and hash mismatches before publishing bytes or an owner', async () => {
     const { blobs, layout } = setup();
     const source = bytes('test');

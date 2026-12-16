@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, openSync, closeSync, fsyncSync } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { open, type FileHandle } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { Readable } from 'node:stream';
 import { KodaError } from '../kernel';
@@ -10,6 +10,16 @@ export const MAX_BLOB_BYTES = 4 * 1024 * 1024 * 1024;
 
 export function toReadable(source: Readable | Uint8Array): Readable {
   return source instanceof Uint8Array ? Readable.from([source]) : source;
+}
+
+/** A successful write can store only a prefix. A zero-byte result cannot make progress. */
+async function writeChunk(file: FileHandle, chunk: Uint8Array) {
+  let offset = 0;
+  while (offset < chunk.length) {
+    const { bytesWritten } = await file.write(chunk.subarray(offset));
+    if (bytesWritten === 0) throw new KodaError('storage.dir_unavailable');
+    offset += bytesWritten;
+  }
 }
 
 /** Streams `source` into `path` while hashing it, then fsyncs. Returns the hex digest and size. */
@@ -29,7 +39,7 @@ export async function writeHashed(
       size += bytes.byteLength;
       if (size > maxBytes || size > MAX_BLOB_BYTES) throw new KodaError('upload.too_large');
       hash.update(bytes);
-      await file.write(bytes);
+      await writeChunk(file, bytes);
     }
     await file.sync();
   } finally {
