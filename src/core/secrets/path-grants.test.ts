@@ -21,6 +21,14 @@ function codeOf(fn: () => unknown): string {
 describe('path grants (L03 §5.8)', () => {
   const target = { path: '/home/ada/notes.md', kind: 'file' as const };
 
+  it('revokes only the detached window before the same id can connect again', () => {
+    const grants = createPathGrants({ clock: new FakeClock(), random: randomBytes });
+    const [a = ''] = grants.grant([target], 'one');
+    const [b = ''] = grants.grant([target], 'two');
+    grants.revokeClient?.('one');
+    expect(codeOf(() => grants.redeem(a, 'one'))).toBe('path.grant_invalid');
+    expect(grants.redeem(b, 'two')).toEqual(target);
+  });
   it('L03 AC 27: consumes a mismatched drop before an import can use the replacement', ({
     onTestFinished,
   }) => {

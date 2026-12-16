@@ -3,6 +3,7 @@ import { lstatSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { tempDir } from '../../kernel/testing';
+import { fakeHostBridge } from '../testing';
 import { fileHost } from './file-host';
 
 const client = { clientId: 'sender', kind: 'desktop', principal: 'local-desktop' } as const;
@@ -73,4 +74,64 @@ it('only an active desktop port may resolve a frame and an obsolete reader gets 
   host.clear();
   await expect(reading).resolves.toBeNull();
   expect(frame).toHaveBeenCalledOnce();
+});
+
+it('L26 §3: the picker returns only grants, respects cancellation and verifies the selected kind', async ({
+  onTestFinished,
+}) => {
+  const dir = tempDir();
+  onTestFinished(dir.cleanup);
+  const path = join(dir.path, 'memo.txt');
+  writeFileSync(path, 'memo');
+  const { deps, picker, recordClient } = setup();
+  const select = vi.fn(() => ({ paths: [path] }));
+  const host = fakeHostBridge({
+    'os.pickFiles': select,
+    'os.pickFolder': () => ({ path: dir.path }),
+  });
+  const app = picker(host, () => 42);
+  const pick = () => app.pickGrants({ kind: 'file', multiple: true }, client);
+  await expect(
+    picker(undefined, () => 42).pickGrants({ kind: 'directory' }, client),
+  ).rejects.toMatchObject({ code: 'core.no_host' });
+  await expect(pick()).rejects.toMatchObject({ code: 'path.grant_invalid' });
+  expect(select).not.toHaveBeenCalled();
+  recordClient('connected', client);
+  expect(await pick()).toEqual({ value: { grants: ['a'.repeat(22)] }, changeSeq: 42 });
+  expect(select).toHaveBeenCalledWith({ multiple: true });
+  expect(deps.paths.grant).toHaveBeenCalledWith(
+    [{ path, kind: 'file', identity: exactDropIdentity(lstatSync(path, { bigint: true })) }],
+    client.clientId,
+  );
+  await app.pickGrants({ kind: 'directory' }, client);
+  expect(deps.paths.grant).toHaveBeenLastCalledWith(
+    [expect.objectContaining({ path: dir.path, kind: 'directory' })],
+    client.clientId,
+  );
+  select.mockReturnValueOnce({ paths: [] });
+  expect(await pick()).toEqual({ value: { grants: [] }, changeSeq: 42 });
+  select.mockReturnValueOnce({ paths: [path, dir.path] });
+  await expect(pick()).rejects.toMatchObject({ code: 'path.grant_invalid' });
+  deps.allowed.mockReturnValueOnce(false);
+  await expect(pick()).rejects.toMatchObject({ code: 'path.grant_invalid' });
+  expect(deps.paths.grant).toHaveBeenCalledTimes(2);
+});
+it('L03 §5.8: replacing the port during a native dialog never grants to the next client', async ({
+  onTestFinished,
+}) => {
+  const dir = tempDir();
+  onTestFinished(dir.cleanup);
+  const { deps, picker, recordClient } = setup();
+  const host = fakeHostBridge({
+    'os.pickFolder': () => {
+      recordClient('disconnected', client);
+      recordClient('connected', client);
+      return { path: dir.path };
+    },
+  });
+  recordClient('connected', client);
+  await expect(
+    picker(host, () => 0).pickGrants({ kind: 'directory' }, client),
+  ).rejects.toMatchObject({ code: 'path.grant_invalid' });
+  expect(deps.paths.grant).not.toHaveBeenCalled();
 });

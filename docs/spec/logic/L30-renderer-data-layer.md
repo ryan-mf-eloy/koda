@@ -328,7 +328,10 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   message keys into strings with the active i18n `t` (`labelKey` → `ToolCall.label` (L08),
   `AgentActivity.summary` and `Agent.activity` message refs (L10), inbox titles (L25)), and are
   memoised per `(data identity, locale)`. Mappers never fetch. A locale change re-runs mappers
-  without refetching.
+  without refetching. Both built-in languages include the import warnings under `agent.import`,
+  the `context_pruned` and `context_truncated` notices under `run.notice`, and the `compact` and
+  `remember` descriptions under `chat.slash`. Use the existing `agent.feed.remembered` and
+  `agent.feed.tool` keys with their original parameters (R355).
 
 | Legacy method                                   | Procedure                                                          | Owner     | Migrates               |
 | ----------------------------------------------- | ------------------------------------------------------------------ | --------- | ---------------------- |

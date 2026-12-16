@@ -31,7 +31,21 @@ import {
 } from '../../workspace';
 import { DEFAULT_LISTEN, KodaError } from '../../kernel';
 import type { TaintStore } from '../../guardrails';
+import { sessionImage } from '../../uploads';
 import type { Kernel } from './types';
+
+export function sessionBlobs(db: Kernel['db']) {
+  // A blob a call of the session stored (its tool results and render_block images).
+  const blobOfSession = db.conn
+    .prepare(
+      `select 1 from blob_refs r join tool_calls c on c.step_id = r.owner_id
+        where r.blob_id = ? and r.owner_kind = 'tool_result' and c.session_id = ? limit 1`,
+    )
+    .pluck();
+
+  return (blobId: string, sessionId: string) =>
+    blobOfSession.get(blobId, sessionId) !== undefined || sessionImage(db.conn, sessionId, blobId);
+}
 
 /**
  * U's web and secret tools in T's registry (M3 breakdown §2.5 step 9, package N2): `web_fetch`
@@ -106,13 +120,6 @@ export function webTools(
     if (!scope) throw new KodaError('core.internal', { detail: 'no scope for the call' });
     return scope;
   };
-  // A blob a call of the session stored (its tool results and render_block images).
-  const blobOfSession = k.db.conn
-    .prepare(
-      `select 1 from blob_refs r join tool_calls c on c.step_id = r.owner_id
-        where r.blob_id = ? and r.owner_kind = 'tool_result' and c.session_id = ? limit 1`,
-    )
-    .pluck();
   const network = k.ports.network ?? {};
   const allowlist = createMediaAllowlist(k.db);
   const guarded = createSystemGuardedFetch({
@@ -131,7 +138,7 @@ export function webTools(
     workspace: (ctx) => scopeOf(ctx.stepId).workspace,
     // Local sources resolve like `read_file` (working root, G's path step; adv-m3 tools #19).
     resolve: async (source, ctx) => (await scopeOf(ctx.stepId).resolvePath(source, 'read')).real,
-    blobOfSession: (blobId, sessionId) => blobOfSession.get(blobId, sessionId) !== undefined,
+    blobOfSession: sessionBlobs(k.db),
   });
   const messageSession = k.db.conn.prepare('select session_id from messages where id = ?').pluck();
   const previews = createLinkPreviews({

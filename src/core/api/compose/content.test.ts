@@ -19,6 +19,9 @@ it('L14 §3: an upload crosses the real router, worker, blob reader and host pro
   onTestFinished(() => t.close());
   t.core.markReady();
   const client = createInProcessClient(t.core);
+  await expect(client.app.pickGrants({ kind: 'file' })).rejects.toMatchObject({
+    code: 'core.no_host',
+  });
   const body = Buffer.from('Production upload\n');
   const sha256 = sha256Hex(body);
   const { uploadId } = (
@@ -51,7 +54,10 @@ it('L03 §5.8: a live window can grant a drop and loses access on disconnect', a
   const t = openTestCore({ flavour: 'desktop' }, undefined, {
     ports: {
       osUser: fakeOsUser({ homeDir: root.path }),
-      hostBridge: fakeHostBridge(),
+      hostBridge: fakeHostBridge({
+        'os.pickFiles': () => ({ paths: [file] }),
+        'os.pickFolder': () => ({ path: root.path }),
+      }),
       keyWrapper: testKeyWrapper(),
     },
   });
@@ -71,6 +77,12 @@ it('L03 §5.8: a live window can grant a drop and loses access on disconnect', a
   expect(saved).toEqual({ tokens: [expect.any(String)] });
   const { tokens } = MAIN_TO_CORE_CALLS['paths.grant'].result.parse(saved);
   const client = createInProcessClient(t.core, desktop.principal, desktop.clientId);
+  const selected = (await client.app.pickGrants({ kind: 'file' })).value;
+  expect(selected.grants).toHaveLength(1);
+  const files = await client.uploads.fromPaths(selected);
+  expect(files.value).toMatchObject([{ name: 'hello.txt', sizeBytes: 5 }]);
+  const folder = await client.app.pickGrants({ kind: 'directory' });
+  expect(folder.value.grants).toHaveLength(1);
   const imported = await client.uploads.fromPaths({ grants: tokens });
   expect(imported.value).toMatchObject([
     { name: 'hello.txt', sizeBytes: 5, blobId: 'blb_' + sha256Hex(Buffer.from('Hello')) },

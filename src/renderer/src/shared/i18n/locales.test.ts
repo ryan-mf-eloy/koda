@@ -20,3 +20,28 @@ it('registers the errors namespace, keyed by error code, in every locale', () =>
   expect(i18n.t('rpc.not_found', { ns: 'errors' })).toBe(errorsPtBR.rpc.not_found);
   expect(i18n.t('rpc.not_found', { ns: 'errors', lng: 'en' })).toBe(errorsEn.rpc.not_found);
 });
+
+it('localizes import review, compaction and memory actions in both languages', () => {
+  const keys = [
+    'agent.import.restricted',
+    'agent.import.modelUnavailable',
+    'agent.import.untrustedKnowledge',
+    'agent.import.redacted',
+    'agent.import.nameTaken',
+    'agent.import.pausedRoutines',
+    'agent.import.pendingMemory',
+    'run.notice.context_truncated',
+    'run.notice.context_pruned',
+    'chat.slash.compact',
+    'chat.slash.remember',
+  ];
+  initI18n({}, 'pt-BR');
+  for (const lng of ['en', 'pt-BR']) {
+    for (const key of keys) {
+      expect(keysOf(lng === 'en' ? en : ptBR)).toContain(key);
+      expect(i18n.t(key, { lng })).not.toBe(key);
+    }
+    expect(i18n.t('agent.feed.remembered', { lng, title: 'Sample' })).toContain('Sample');
+    expect(i18n.t('agent.feed.tool', { lng, tool: 'create_skill' })).toContain('create_skill');
+  }
+});

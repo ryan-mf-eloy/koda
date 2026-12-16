@@ -189,6 +189,7 @@ export function buildContent(k: Kernel, deps: Deps) {
     resolveMcp: frames.resolveMcp,
   });
   const services = {
+    app: host.picker(k.ports.hostBridge, () => k.feed.head()),
     uploads: uploads.uploads,
     blobs: uploads.blobs,
     voice: uploads.voice,
