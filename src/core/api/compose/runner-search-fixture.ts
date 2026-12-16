@@ -15,6 +15,7 @@ import {
   openTestCore,
   testKeyWrapper,
 } from '../testing';
+import { BOOT_STABLE_AFTER_MS } from './types';
 
 const { slug, reply } = searchFrames;
 export const fallback = 'claude-sonnet-4-6';
@@ -31,21 +32,27 @@ export async function searchFixture(
 ) {
   const server = await searchServer(fallback, supported, route);
   const home = tempDir('search-home-');
-  const t = openTestCore({}, undefined, {
-    ports: {
-      network: { testProviderBase: server.url },
-      osUser: fakeOsUser({ homeDir: home.path }),
-      hostBridge: fakeHostBridge({ 'vault.anchorRead': () => ({ unsupported: true }) }),
-      keyWrapper: testKeyWrapper(),
-    },
-  });
+  const data = tempDir('search-data-');
+  const boot = (clockStart?: number) =>
+    openTestCore({}, data.path, {
+      ...(clockStart === undefined ? {} : { clockStart }),
+      ports: {
+        network: { testProviderBase: server.url },
+        osUser: fakeOsUser({ homeDir: home.path }),
+        hostBridge: fakeHostBridge({ 'vault.anchorRead': () => ({ unsupported: true }) }),
+        keyWrapper: testKeyWrapper(),
+      },
+    });
+  let t = boot();
+  const { passphrase } = t;
   onTestFinished(async () => {
     t.close();
+    data.cleanup();
     home.cleanup();
     await server.close();
   });
-  const client = createInProcessClient(t.core);
-  await client.vault.setup({ method: 'passphrase', passphrase: t.passphrase });
+  let client = createInProcessClient(t.core);
+  await client.vault.setup({ method: 'passphrase', passphrase });
   const conn = (await client.providers.list({})).find((p) => p.brand === 'anthropic');
   if (!conn) throw new Error('missing catalogue connection');
   const request = (
@@ -73,7 +80,17 @@ export async function searchFixture(
   const fallbackModelId = conn.id + ':' + fallback;
   const agent = (await client.agents.create({ form: tableForm(conn.id, { modelId }) })).value;
   const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
-  const db = t.core.db.conn;
+  let db = t.core.db.conn;
+  async function restart() {
+    t.clock.advance(BOOT_STABLE_AFTER_MS + 1_000);
+    const next = t.clock.now() + 1_000;
+    await t.core.drain('quit', 15_000);
+    t.close();
+    t = boot(next);
+    client = createInProcessClient(t.core);
+    db = t.core.db.conn;
+    await client.vault.unlock({ passphrase });
+  }
   async function send(search = false, text = 'Find a paper') {
     const before = server.requests.length;
     if (!route)
@@ -118,16 +135,23 @@ export async function searchFixture(
     });
   }
   return {
-    db,
+    get db() {
+      return db;
+    },
     send,
-    client,
+    restart,
+    get client() {
+      return client;
+    },
     agent,
     useFallback,
     server,
     dm,
     fallbackModelId,
     modelId,
-    clock: t.clock,
+    get clock() {
+      return t.clock;
+    },
     providerConnectionId: conn.id,
     window,
   };

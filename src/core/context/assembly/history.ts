@@ -1,5 +1,5 @@
 import type { ContextCategoryId } from '@koda/contracts/entities/context';
-import type { Envelope, HistoryEntry, HistoryToolCall } from '../ports';
+import type { ContextRun, Envelope, HistoryEntry, HistoryToolCall } from '../ports';
 import * as T from '../prompts/templates';
 import type {
   AssistantPromptMessage,
@@ -18,9 +18,25 @@ import type {
  * its triggering message (§5.1.1 item 3); a missing blob leaves a one-line marker (§6).
  */
 
+function replayId(call: HistoryToolCall) {
+  return call.toolName === 'web_search' ? call.stepId : (call.providerCallId ?? call.stepId);
+}
+
 export type TurnOf = (runId: string) => string | 'missing' | null;
 
+function visible(call: HistoryToolCall, scope: HistoryInput['scope']) {
+  const origin = call.searchOrigin;
+  return (
+    origin === undefined ||
+    (origin !== null &&
+      origin.sessionId === scope.sessionId &&
+      origin.agentId === scope.agentId &&
+      origin.modelId === scope.modelId)
+  );
+}
+
 export interface HistoryInput {
+  scope: Pick<ContextRun, 'sessionId' | 'agentId' | 'modelId'>;
   entries: readonly HistoryEntry[];
   /** The run being assembled: its triggering message gets `currentTurn`. */
   currentRunId: string;
@@ -133,8 +149,8 @@ export function convertHistory(input: HistoryInput): HistoryOutput {
       add('messages', input.count(entry.text));
     }
     const results: ToolResultPart[] = [];
-    for (const call of entry.toolCalls) {
-      const id = call.providerCallId ?? call.stepId;
+    for (const call of entry.toolCalls.filter((c) => visible(c, input.scope))) {
+      const id = replayId(call);
       const argsText = JSON.stringify(call.args ?? {});
       content.push({
         type: 'tool-call',

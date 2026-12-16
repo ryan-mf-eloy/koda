@@ -263,6 +263,8 @@ export function assemblerPortsOf(
     }
     return {
       stepId: row.id,
+      searchOrigin:
+        row.tool_name === 'read_tool_output' ? deps.tools.results.searchOrigin(row.id) : undefined,
       providerCallId: row.provider_call_id,
       toolName: row.tool_name ?? '',
       args: parseJson(row.args_json ?? '{}'),

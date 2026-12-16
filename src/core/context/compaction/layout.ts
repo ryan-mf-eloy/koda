@@ -109,7 +109,7 @@ function render(e: HistoryEntry) {
     'Assistant: ' + e.text,
     // A summary can cross models even when the first attempt uses the same provider.
     ...e.toolCalls
-      .filter((c) => c.toolName !== 'web_search')
+      .filter((c) => c.toolName !== 'web_search' && c.searchOrigin === undefined)
       .map((c) => c.toolName + target(c) + ' [' + c.stepId + ']: ' + resultTextOf(c).text),
   ].join('\n');
 }

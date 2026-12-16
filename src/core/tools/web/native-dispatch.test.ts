@@ -161,7 +161,10 @@ it('L08 §5.10: history grants require completed steps from the same session, ag
   const s = h.pipeline.search;
   expect(s.enabled(receipt)).toBe(true);
   await s.completed(receipt);
-  expect(s.allowHistory(receipt, receipt.callId)).toBe(false);
+  const local = String(
+    t.db.conn.prepare("select step_id from tool_calls where tool_name='web_search'").pluck().get(),
+  );
+  expect(s.allowHistory(receipt, local)).toBe(false);
   const event = t.ids.next('use');
   t.db.conn
     .prepare(
@@ -180,10 +183,11 @@ it('L08 §5.10: history grants require completed steps from the same session, ag
     )
     .run(stepId, h.runId, h.sessionId);
   const next = { ...receipt, stepId };
-  expect(s.allowHistory(next, receipt.callId)).toBe(true);
-  expect(s.allowHistory({ ...next, modelId: 'provider:alternate' }, receipt.callId)).toBe(false);
-  expect(s.allowHistory({ ...next, agentId: t.ids.next('agt') }, receipt.callId)).toBe(false);
-  expect(s.allowHistory({ ...next, sessionId: t.ids.next('ses') }, receipt.callId)).toBe(false);
+  expect(s.allowHistory(next, receipt.callId)).toBe(false);
+  expect(s.allowHistory(next, local)).toBe(true);
+  expect(s.allowHistory({ ...next, modelId: 'provider:alternate' }, local)).toBe(false);
+  expect(s.allowHistory({ ...next, agentId: t.ids.next('agt') }, local)).toBe(false);
+  expect(s.allowHistory({ ...next, sessionId: t.ids.next('ses') }, local)).toBe(false);
   expect(s.remaining(next)).toBe(16);
 });
 it('L08 §5.10: exact retries compare the complete redacted blob after the preview', async () => {

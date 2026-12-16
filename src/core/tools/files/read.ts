@@ -182,6 +182,7 @@ export function readToolOutputTool(deps: FileToolDeps) {
         ctx.sessionId,
         input.offset,
         input.limit_bytes,
+        ctx.stepId,
       );
       const output = {
         text: page.text,

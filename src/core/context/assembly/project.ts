@@ -111,6 +111,7 @@ export function historyOf(
   currentTurn: string,
 ) {
   return convertHistory({
+    scope: run,
     entries,
     currentRunId: run.runId,
     currentInputMessageId: run.inputMessageId,
