@@ -7,7 +7,7 @@ import { createEgressStore } from './egress/store';
 import type { PolicyEnvironment, RunFactsSource, ToolClassesSource } from './ports';
 import { createRuleStore } from './rules/store';
 import { createGuardrailsService } from './service/guardrails';
-import type { MachineFacts } from './service/policy-context';
+import { matchEnvOf, type MachineFacts } from './service/policy-context';
 import type { StoreContext } from './store/context';
 import { createTaintStore } from './taint/store';
 
@@ -33,7 +33,7 @@ export interface GuardrailsPolicyDeps extends StoreContext {
 export function createGuardrailsPolicy(deps: GuardrailsPolicyDeps) {
   const rules = createRuleStore({
     ...deps,
-    matchEnv: () => ({ home: deps.machine.home, caseInsensitive: deps.machine.caseInsensitive }),
+    matchEnv: () => matchEnvOf(deps.machine),
     tools: {
       dynamicClasses: (name) =>
         name === 'shell' || (deps.tools.lookup(name)?.dynamicClasses ?? false),
