@@ -8,7 +8,7 @@ import type {
   ToolDefinitionView,
   ToolOrigin,
 } from '@koda/contracts/entities/tool';
-import type { ChangeFeed, CommandResult, Db, EventStore } from '../db';
+import type { ChangeFeed, CommandResult, Db, EventStore, SettingsRepository } from '../db';
 import { KodaError, toIso } from '../kernel';
 import type { JobManager } from './jobs/jobs';
 import { jobView, readJobRows } from './jobs/rows';
@@ -49,6 +49,7 @@ export interface ToolsFacade {
 }
 
 export interface FacadeDeps {
+  settings: SettingsRepository;
   db: Db;
   feed: ChangeFeed;
   events: EventStore;

@@ -77,8 +77,8 @@ once, and the merge at unlock performs the signed delete (storage6#13).
 | `updated_at`        | INTEGER | no   | —        | UTC ms                                                                                                                                                                                 |
 | `mac`               | TEXT    | no   | —        | Row MAC over `classes_override` and `enabled` (L03 §5.14, kind `default`: NULL / 1; narrower = more effective classes, disabled; core5#2)                                              |
 
-Indexes: `(origin, origin_ref)`. FTS5 table `tool_definitions_fts(name, description)` for tool
-search, kept in sync by triggers.
+Indexes: `(origin, origin_ref)`. Triggers maintain the global FTS5 table
+`tool_definitions_fts(name, description)`. Model search uses its own scoped index (§5.8).
 
 ### 2.2 `tool_calls` — one row per tool call
 
@@ -799,18 +799,22 @@ checks on writes and restores are independent of the watcher.
   0–50,000) and ≤ 10 % of the model's context window, they load up front; otherwise all of them are
   deferred and `tool_search` is exposed. This is the only threshold; L15 does not define another.
 - `tool_search` is the single search surface over native, integration and MCP tools (there is no
-  `mcp_tool_search`). It runs FTS5 BM25 over `tool_definitions_fts` (which L15 and L16 keep filled,
-  §2.1). If an authorized dynamic tool is present, rank the scoped projection in a
-  temporary, in-memory FTS5 index with the same tokenizer (R780). A global index
-  could otherwise select a tool by matching words in an inaccessible account's
-  description. Search returns names and one-line descriptions (top `limit`) and loads the matches into
+  `mcp_tool_search`). It runs FTS5 BM25 over an in-memory projection of the current
+  caller’s authorized names and descriptions
+  (R780, R1960). Even when only native tools are visible, a stale or hidden
+  document must not affect either a match or its BM25 rank. Use the same
+  tokenizer as §2.1 and omit the untrusted wrapper from indexed text.
+  Reuse a contentless index only after rechecking authorization and matching the
+  complete ordered text ([ADR 0116](../../adr/0116-scoped-tool-ranking.md)).
+  Search returns names and one-line descriptions (top `limit`) and loads the matches into
   `session_tools` from the next step; it emits `tools.loaded`. Loading a skill (`load_skill`) loads
   the tools its `tools` list names.
 - A tool's deferral is `deferred_override` when set, else `deferred_default` (§2.1).
 - Loaded tools are appended after the always-loaded set, so the cached prompt prefix stays valid
   (L07). Max 64 loaded deferred tools per session; beyond that the least recently used is evicted.
 - `ContextUsage.deferred` reports, per category (`tools`, `integrations`), the count and token sum of
-  deferred definitions not yet loaded.
+  deferred definitions not yet loaded. Use one authorized inventory and the same
+  session load order and threshold for the loaded list and both category totals.
 
 ### 5.9 Agent inputs
 

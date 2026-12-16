@@ -54,7 +54,7 @@ export function dynamicView(
     titleKey: 'tool.label.used',
     description: toolDescription(def.description),
     classes,
-    effectiveClasses: effectiveClasses({ ...def, override }),
+    effectiveClasses: override === null ? [...classes] : effectiveClasses({ ...def, override }),
     dynamicClasses: false,
     taints: true,
     deferred: isDeferrableRow({ ...row, group_key: def.origin }, alwaysLoaded),

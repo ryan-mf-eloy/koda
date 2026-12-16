@@ -1,5 +1,8 @@
+import type { Buffer } from 'node:buffer';
 import Database from 'better-sqlite3';
 import type { ToolDefinitionView } from '@koda/contracts/entities/tool';
+import { sha256 } from '../registry/definition';
+import { loadedNames } from '../registry/layout';
 import { toolDescription } from '../registry/dynamic';
 import * as z from 'zod';
 import type { Db, WriteTx } from '../../db';
@@ -89,42 +92,75 @@ export function loadToolNames(deps: LoadDeps, ctx: ToolCtx, requested: readonly 
   );
 }
 
-const rankedRows = z.array(z.object({ name: z.string() }));
-function ranked(conn: Db['conn'], query: string) {
-  return rankedRows.parse(
-    conn
-      .prepare(
-        'select name from tool_definitions_fts where tool_definitions_fts match ? order by bm25(tool_definitions_fts),name',
-      )
-      .all(query),
-  );
+const MAX_INDEX_BYTES = 8 * 1024 * 1024;
+function body(description: string) {
+  if (!description.startsWith('<untrusted_content ')) return description;
+  return description.split('\n').slice(1, -1).join('\n');
 }
 
-function matches(db: Db, views: ToolDefinitionView[], query: string | null) {
-  if (query === null) return [];
-  if (views.every((v) => v.origin === 'native')) return ranked(db.conn, query);
-  // The global index may contain a different account's description for the same exposed name.
-  const index = new Database(':memory:');
-  try {
-    index.exec(`CREATE VIRTUAL TABLE tool_definitions_fts USING fts5(
-     name, description, tokenize='unicode61 remove_diacritics 2')`);
-    const insert = index.prepare('insert into tool_definitions_fts(name,description) values (?,?)');
-    index.transaction(() => {
-      for (const { name, description } of views) {
-        const lines = description.split('\n');
-        const body = description.startsWith('<untrusted_content ')
-          ? lines.slice(1, -1).join('\n')
-          : description;
-        insert.run(name, body);
-      }
-    })();
-    return ranked(index, query);
-  } finally {
-    index.close();
+function ranked(
+  index: Database.Database,
+  query: string,
+  views: ToolDefinitionView[],
+  loaded: ReadonlySet<string>,
+  limit: number,
+) {
+  const rows = index
+    .prepare<[string], number>(
+      'select rowid from tool_definitions_fts where tool_definitions_fts match ? order by bm25(tool_definitions_fts),rowid',
+    )
+    .pluck();
+  const tools = [];
+  for (const id of rows.iterate(query)) {
+    const view = views[id - 1];
+    if (!view?.deferred || loaded.has(view.name) || view.name === TOOL_SEARCH) continue;
+    tools.push({ name: view.name, description: toolDescription(view.description, true) });
+    if (tools.length === limit) break;
   }
+  return tools;
+}
+
+// Keep at most one contentless image. Its row ids are positions in the freshly
+// authorized name order, never permission, session state or a dispatch target.
+function scopedSearch() {
+  let previous: { digest: string; image: Buffer } | undefined;
+  return (
+    views: ToolDefinitionView[],
+    query: string | null,
+    loaded: Set<string>,
+    limit: number,
+  ) => {
+    if (query === null) {
+      previous = undefined;
+      return [];
+    }
+    const docs = views.map((v) => [v.name, body(v.description)] as const);
+    const digest = sha256(JSON.stringify(docs));
+    const reusable = previous?.digest === digest ? previous.image : undefined;
+    previous = undefined;
+    const index = new Database(reusable ?? ':memory:');
+    try {
+      if (!reusable) {
+        index.exec(`CREATE VIRTUAL TABLE tool_definitions_fts USING fts5(
+        name, description, content='', tokenize='unicode61 remove_diacritics 2')`);
+        const insert = index.prepare(
+          'insert into tool_definitions_fts(name,description) values (?,?)',
+        );
+        index.transaction(() => {
+          for (const [name, text] of docs) insert.run(name, text);
+        })();
+      }
+      const image = reusable ?? index.serialize();
+      if (image.length <= MAX_INDEX_BYTES) previous = { digest, image };
+      return ranked(index, query, views, loaded, limit);
+    } finally {
+      index.close();
+    }
+  };
 }
 
 export function toolSearchTool(deps: ToolSearchDeps) {
+  const matches = scopedSearch();
   return defineTool<z.infer<typeof Input>, { tools: { name: string; description: string }[] }>({
     name: TOOL_SEARCH,
     group: 'meta',
@@ -147,26 +183,9 @@ export function toolSearchTool(deps: ToolSearchDeps) {
     available: () => true,
     execute(input, ctx) {
       const match = ftsQuery(input.query);
-      const loaded = new Set(
-        z
-          .array(z.object({ tool_name: z.string() }))
-          .parse(
-            deps.db.conn
-              .prepare('select tool_name from session_tools where session_id = ?')
-              .all(ctx.sessionId),
-          )
-          .map((r) => r.tool_name),
-      );
+      const loaded = new Set(loadedNames(deps.db, ctx.sessionId));
       const views = deps.registry.discover(availability(deps.db, ctx));
-      const rows = matches(deps.db, views, match);
-      const available = new Map(views.map((v) => [v.name, v]));
-      const tools = rows
-        .flatMap(({ name }) => {
-          const view = available.get(name);
-          if (!view?.deferred || loaded.has(name) || name === TOOL_SEARCH) return [];
-          return [{ name, description: toolDescription(view.description, true) }];
-        })
-        .slice(0, input.limit);
+      const tools = matches(views, match, loaded, input.limit);
       publish(
         deps,
         ctx,
