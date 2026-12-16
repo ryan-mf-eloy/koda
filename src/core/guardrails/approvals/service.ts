@@ -10,6 +10,7 @@ import { listApprovals, type ListApprovalsInput } from './list';
 import type { ApprovalRequest, CancelReason } from './ports';
 import { raiseApproval } from './raise';
 import {
+  cancelApp,
   cancelPending,
   createExpiryTimer,
   expireDue,
@@ -33,6 +34,7 @@ export interface ApprovalsService {
   answer(input: AnswerInput, principal: Principal): Promise<AnswerOutcome>;
   retry(approvalId: string, principal: Principal): { value: RetryValue; changeSeq: number };
   continueWithout(approvalId: string): { value: { ok: true }; changeSeq: number };
+  cancelApp(tx: WriteTx, approvalId: string): boolean;
   supersedeProposal(tx: WriteTx, approvalId: string): boolean;
   /** S on a steer (L06 rows 16, 16a): supersede the run's blocking approvals. */
   supersede(runId: string, tx: WriteTx): { superseded: string[]; steerWaits: boolean };
@@ -87,6 +89,7 @@ export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
       return result;
     },
     continueWithout: (approvalId) => continueWithout(ctx, approvalId),
+    cancelApp: (tx, id) => cancelApp(ctx, tx, id),
     supersedeProposal: (tx, id) => supersedeProposal(ctx, tx, id),
     supersede: (runId, tx) => supersede(ctx, runId, tx),
     cancel(scope, reason, tx) {

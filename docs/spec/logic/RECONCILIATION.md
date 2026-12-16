@@ -731,6 +731,12 @@ separately in the M3 exit gate.
 | R1230 | Live tool discovery   | Join indexed names to approved sources for each context, including account selectors, visibility and locked overrides. Reject stale search hits.                           | L08 §5.2, L15 §5.7, L16 §5.4 |
 | R1231 | Dynamic tool dispatch | Bind approval and replay to the selected server, account, risk and definition. Keep app frames separate from untrusted text and preserve shared process timeout semantics. | L08 §5.3, L15 §5.7, L16 §5.4 |
 
+### M5 engine bridge
+
+| #     | Topic               | Decision                                                                                                                             | Spec       |
+| ----- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
+| R1381 | Frame authorization | Apply tainted-input policy as the agent. The user approval blocks only the frame action, including after the original run completed. | L09 §5.6.5 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
