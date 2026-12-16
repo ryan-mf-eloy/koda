@@ -1,3 +1,4 @@
+import { sample } from '../../../test/fixtures/timing';
 import { cpus, platform, arch, totalmem } from 'node:os';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -6,25 +7,6 @@ import { migratedTestDb, seedToolRun } from '../db/testing';
 import { fixture, form, local } from './testing';
 import { createSkills } from './index';
 import { hash, MB } from './files';
-
-async function sample(count: number, operation: () => Promise<void>, after?: () => Promise<void>) {
-  const elapsed: number[] = [];
-  for (let i = 0; i <= count; i++) {
-    const start = performance.now();
-    await operation();
-    elapsed.push(performance.now() - start);
-    await after?.();
-  }
-  const cold = elapsed.shift();
-  elapsed.sort((a, b) => a - b);
-  return {
-    cold,
-    n: count,
-    median: elapsed[Math.ceil(count * 0.5) - 1],
-    p95: elapsed[Math.ceil(count * 0.95) - 1],
-    max: elapsed.at(-1),
-  };
-}
 
 async function library() {
   const t = migratedTestDb();

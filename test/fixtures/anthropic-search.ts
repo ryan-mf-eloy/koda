@@ -41,7 +41,13 @@ const citation = delta(2, {
     encrypted_index: 'opaque-index',
   },
 });
-function reply(parts: string[], count: number | null = 1, cite = false): FakeReply {
+function reply(
+  parts: string[],
+  count: number | null = 1,
+  cite = false,
+  usage: Record<string, number> = { input_tokens: 37 },
+  stop = 'end_turn',
+): FakeReply {
   return {
     status: 200,
     headers: { 'content-type': 'text/event-stream' },
@@ -55,7 +61,7 @@ function reply(parts: string[], count: number | null = 1, cite = false): FakeRep
           content: [],
           stop_reason: null,
           stop_sequence: null,
-          usage: { input_tokens: 37, output_tokens: 1 },
+          usage: { ...usage, output_tokens: 1 },
         },
       }),
       ...parts,
@@ -64,7 +70,7 @@ function reply(parts: string[], count: number | null = 1, cite = false): FakeRep
       ...(cite ? [citation] : []),
       end(2),
       events('message_delta', {
-        delta: { stop_reason: 'end_turn', stop_sequence: null },
+        delta: { stop_reason: stop, stop_sequence: null },
         usage: {
           output_tokens: 8,
           ...(count === null ? {} : { server_tool_use: { web_search_requests: count } }),

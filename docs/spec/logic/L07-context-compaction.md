@@ -489,6 +489,14 @@ the same machine and model, so the longer TTL is reused across conversations; Go
 context caches are not created because they bill storage per hour while a conversation idles.
 Cache read and write tokens are recorded by L21; the cache hit rate is reported there.
 
+The cache reuse fixture (R441) processes the actual Messages wire payload. For each
+stream it counts tools, system and conversation blocks in order using the test provider's
+o200k token accounting. Only prefixes ending at a previous explicit cache marker qualify
+for reuse. It returns the measured read, write and uncached counts over SSE. The test
+checks that the ledger agrees and measures read share on the second and third calls.
+This estimates repeatability under the fixture. A live provider may use different
+tokenization, admission and eviction rules.
+
 ### 5.10 Slash commands that affect context
 
 `chat.slashCommands({ conversationId })` returns the commands below that the conversation's runtime
