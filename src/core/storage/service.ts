@@ -53,6 +53,21 @@ function redeem(paths: PathGrants | undefined, token: string, clientId: string) 
   return paths.redeem(token, clientId);
 }
 
+async function pickExportDestination(
+  { paths, bridge }: ServiceDeps,
+  clientId: string,
+): Promise<string> {
+  if (!paths?.grant) throw new KodaError('core.no_host');
+  const { path } = await bridge.call('os.pickSave', {
+    defaultName: 'koda-export.zip',
+    extensions: ['zip'],
+  });
+  if (path === null) throw new KodaError('rpc.cancelled');
+  const [grant] = paths.grant([{ path, kind: 'file' }], clientId);
+  if (!grant) throw new KodaError('path.grant_invalid');
+  return grant;
+}
+
 /** The `storage.*` / `jobs.watch` / `app.storageStats` facade (L02 §3). */
 export function createStorageService(deps: ServiceDeps): StorageService {
   const { layout, jobs, disk, backups, registry, bridge } = deps;
@@ -110,7 +125,9 @@ export function createStorageService(deps: ServiceDeps): StorageService {
       return { ok: true, ...backups.remove(id) };
     },
     async exportData({ destination, includeWorkspaceFiles, clientId }) {
-      const grant = redeem(deps.paths, destination, clientId);
+      const token =
+        typeof destination === 'string' ? destination : await pickExportDestination(deps, clientId);
+      const grant = redeem(deps.paths, token, clientId);
       if (grant.kind !== 'file') throw new KodaError('storage.invalid_destination');
       checkDestination(layout.root, grant.path);
       await confirm(bridge, 'export');

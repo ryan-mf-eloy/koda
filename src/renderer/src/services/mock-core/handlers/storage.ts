@@ -82,7 +82,8 @@ export const storageHandlers: MockHandlers = {
   'storage.restore': (input, ctx) => confirmBackup(ctx, str(input, 'backupId')),
   'storage.deleteBackup': (input, ctx) => confirmBackup(ctx, str(input, 'id')),
   'storage.wipe': () => fail('core.no_host'),
-  'storage.export': noGrant,
+  'storage.export': (input) =>
+    typeof input['destination'] === 'string' ? noGrant() : fail('core.no_host'),
   'storage.import': noGrant,
   'storage.inspectImport': noGrant,
   'storage.checkIntegrity': maintenance('storage.checkIntegrity'),

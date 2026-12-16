@@ -38,6 +38,9 @@ export async function checkStorage(client: KodaClient): Promise<void> {
   ).rejects.toMatchObject({
     code: 'core.no_host',
   });
+  await expect(
+    client.storage.export({ destination: { pick: true }, includeWorkspaceFiles: false }),
+  ).rejects.toMatchObject({ code: 'core.no_host' });
   const grant = 'AbCdEfGhIjKlMnOpQrSt_-';
   await expect(
     client.storage.export({ destination: grant, includeWorkspaceFiles: false }),

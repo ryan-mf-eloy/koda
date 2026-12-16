@@ -9,7 +9,13 @@ import {
   startFakeProviderServer,
   type FakeProviderServer,
 } from '../../../../test/fake-provider-http';
-import { connectFakeOllama, createInProcessClient, fakeOsUser, openTestCore } from '../testing';
+import {
+  connectFakeOllama,
+  createInProcessClient,
+  fakeHostBridge,
+  fakeOsUser,
+  openTestCore,
+} from '../testing';
 import { accessLoaders, idOf } from './access';
 import { coreRestart } from './storage';
 
@@ -75,6 +81,42 @@ async function codeOf(call: Promise<unknown>): Promise<string> {
     return toKodaError(error).code;
   }
 }
+
+it('L02 AC 42: exporting through the native picker grants only the selected file and waits for confirmation', async () => {
+  const out = tempDir('koda-picker-');
+  const chosen = join(out.path, 'chosen.zip');
+  let path: string | null = null;
+  let confirmed = false;
+  const host = fakeHostBridge({
+    'os.pickSave': () => ({ path }),
+    'os.confirm': () => ({ confirmed }),
+  });
+  const t = openTestCore({}, undefined, {
+    ports: { hostBridge: host, osUser: fakeOsUser({ homeDir: out.path }) },
+  });
+  cleanups.push(out.cleanup, t.close);
+  const client = createInProcessClient(t.core);
+  const start = () => client.storage.export({ destination: { pick: true } });
+  expect(await codeOf(start())).toBe('rpc.cancelled');
+  expect(host.calls.some((call) => call.method === 'os.confirm')).toBe(false);
+  path = chosen;
+  expect(await codeOf(start())).toBe('rpc.cancelled');
+  expect(existsSync(chosen)).toBe(false);
+  confirmed = true;
+  path = join(t.dataDir, 'conflict.zip');
+  expect(await codeOf(start())).toBe('storage.invalid_destination');
+  path = chosen;
+  const { value } = await start();
+  expect(Object.keys(value)).toEqual(['jobId']);
+  t.clock.advance(0);
+  let status = '';
+  for await (const frame of await client.jobs.watch({ jobId: value.jobId })) {
+    if (frame.type === 'snapshot') status = frame.value.status;
+  }
+  expect(status).toBe('done');
+  expect(existsSync(chosen)).toBe(true);
+  expect(host.calls.filter((call) => call.method === 'os.pickSave')).toHaveLength(4);
+});
 
 it('L03 §3: a second client sees media grants and revocations on the vault topic', async () => {
   const { t, client } = open();

@@ -173,7 +173,7 @@ export interface DiskMonitor {
 
 /** The HostBridge calls this module makes (L01 §3.6). */
 export interface StorageBridge {
-  call<M extends 'os.confirm' | 'loginItem.remove' | 'power.cancelAllWakes'>(
+  call<M extends 'os.confirm' | 'os.pickSave' | 'loginItem.remove' | 'power.cancelAllWakes'>(
     method: M,
     params: BridgeParams<M>,
   ): Promise<BridgeResult<M>>;
@@ -181,6 +181,7 @@ export interface StorageBridge {
 
 /** L03 §5.8 path grants (P2). `redeem` fails `path.grant_invalid` on an unknown/reused token. */
 export interface PathGrants {
+  grant?(targets: readonly { path: string; kind: 'file' }[], clientId: string): string[];
   redeem(token: string, clientId: string): { path: string; kind: 'file' | 'directory' };
 }
 
@@ -270,7 +271,7 @@ export interface StorageService {
   restore(backupId: string): Promise<{ ok: true }>;
   deleteBackup(id: string): Promise<{ ok: true; freedBytes: number }>;
   exportData(args: {
-    destination: string;
+    destination: string | { pick: true };
     includeWorkspaceFiles: boolean;
     clientId: string;
   }): Promise<{ jobId: string }>;

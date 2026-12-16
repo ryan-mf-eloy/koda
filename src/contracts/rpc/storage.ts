@@ -89,7 +89,7 @@ export const deleteBackup = oc
 export const exportData = oc
   .input(
     commandInput({
-      destination: PathGrantSchema,
+      destination: z.union([PathGrantSchema, z.strictObject({ pick: z.literal(true) })]),
       includeWorkspaceFiles: z.boolean().default(false),
     }),
   )

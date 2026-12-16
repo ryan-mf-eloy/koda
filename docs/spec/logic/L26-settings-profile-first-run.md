@@ -386,6 +386,9 @@ space up down left right [ ] , . / \ ; ' \` - = @`. `mod` = Cmd on macOS, Ctrl e
   `app.exportDiagnostics`), which writes a zip the user can attach to a bug report; its dialog lists
   the files and warns that crash dumps can contain fragments of conversations (crash dumps
   unchecked by default).
+- The desktop requests `destination: { pick: true }` for interactive exports (R205). The
+  selected path remains between main and the Core. Cancellation queues nothing. The UI
+  waits for a `done` snapshot from `jobs.watch` before reporting a successful export.
 - Export all data → L02 `storage.export` with a destination path grant minted by the Core from the
   save dialog (`os.pickSave`, L02 §9, L03 §5.8 path grants; `app.chooseFolder` is not used); the dialog
   warns that transcripts may contain secrets the user pasted. Clear memory for all agents → L11.
