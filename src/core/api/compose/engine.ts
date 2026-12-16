@@ -8,6 +8,7 @@ import {
 import { createInbox } from '../../inbox';
 import { createSearch, type SearchSource } from '../../search';
 import type { Storage } from '../../storage';
+import { contentVisibility } from './content-access';
 import type { Kernel } from './types';
 
 /** The engine's narrow `Jobs` port over the durable L02 queue and its runner. */
@@ -56,9 +57,25 @@ export function buildConversations(
  */
 export function buildSearch(
   k: Kernel,
-  deps: { agents: Agents; engine: ConversationsModule; messages?: SearchSource },
+  deps: {
+    agents: Agents;
+    engine: ConversationsModule;
+    messages?: SearchSource;
+    artifacts: SearchSource;
+  },
 ) {
+  const visibility = contentVisibility(k.db);
+  const owner = k.db.conn
+    .prepare("select agent_id from artifacts where id=? and state='present'")
+    .pluck();
   const search = createSearch({
+    visible(principal, kind, id) {
+      if (kind === 'agent') return visibility.agent(principal, id);
+      if (kind === 'conversation') return visibility.conversation(principal, id);
+      if (kind !== 'artifact') return false;
+      const agent = owner.get(id);
+      return typeof agent === 'string' && visibility.agent(principal, agent);
+    },
     db: k.db,
     feed: k.feed,
     meta: k.meta,
@@ -79,6 +96,7 @@ export function buildSearch(
   search.register(deps.engine.searchSource);
   // M3 (S2): L06 §5.19 message documents, reached through their conversation's feed rows.
   if (deps.messages) search.register(deps.messages);
+  search.register(deps.artifacts);
   search.start();
   // L01 §5.3: search indexing runs in safe mode; the inbox wake timer is not armed.
   const inbox = createInbox({

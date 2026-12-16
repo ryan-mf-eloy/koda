@@ -194,7 +194,7 @@ export const PROCEDURES: RuntimeTable = {
   'app.about': q,
   'app.revealPath': c,
   'app.chooseFolder': c,
-  'search.query': { ...q, topics: fixed('agents', 'conversations') },
+  'search.query': { ...q, topics: fixed('agents', 'conversations', 'artifacts') },
   'search.rebuild': c,
   'inbox.list': { ...q, topics: fixed('inbox') },
   'inbox.counts': { ...q, topics: fixed('inbox') },

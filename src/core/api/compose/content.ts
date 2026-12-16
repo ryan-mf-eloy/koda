@@ -188,6 +188,14 @@ export function buildContent(k: Kernel, deps: Deps) {
     resolveFrame: artifacts.resolveFrame,
     resolveMcp: frames.resolveMcp,
   });
+  let closing: Promise<void> | undefined;
+  const close = () => {
+    host.clear();
+    return (closing ??= Promise.allSettled([artifacts.stop(), uploads.close()]).then((results) => {
+      if (results.some((result) => result.status === 'rejected'))
+        logger.warn('content worker shutdown failed', {});
+    }));
+  };
   const services = {
     app: host.picker(k.ports.hostBridge, () => k.feed.head()),
     uploads: uploads.uploads,
@@ -206,12 +214,10 @@ export function buildContent(k: Kernel, deps: Deps) {
     agents,
     resources,
     untrusted,
-    close() {
-      host.clear();
-      void Promise.allSettled([artifacts.stop(), uploads.close()]).then((results) => {
-        if (results.some((result) => result.status === 'rejected'))
-          logger.warn('content worker shutdown failed', {});
-      });
+    async recover() {
+      await uploads.recover();
+      if (!k.config.safeMode) await artifacts.start();
     },
+    close,
   };
 }

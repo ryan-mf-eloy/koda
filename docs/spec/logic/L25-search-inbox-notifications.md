@@ -276,6 +276,11 @@ The needs-you consumer marks the item of a removed row read in the transaction t
 
 ### 5.1 Search ranking
 
+Register all shipped document kinds before the index catches up at startup (R373).
+Artifact hits require a present file record and a visible owner at query time, including
+the interval before an outstanding index deletion is consumed. Artifact feed changes
+invalidate cached search queries along with agent and conversation changes.
+
 1. Normalise the query (NFD, strip marks, lowercase) and read a scope prefix (`@ # > /`) as the UI
    does; `>` and `/` are answered by the renderer only.
 2. Exact key hits first: `KODA-\d+` and `#\d+` resolve to the task or PR directly (score 1,000).

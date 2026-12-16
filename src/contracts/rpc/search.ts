@@ -136,7 +136,7 @@ export const searchMeta = {
     scope: 'read',
     since: '0.2',
     heavy: true,
-    topics: defineTopics<unknown>(() => ['agents', 'conversations']),
+    topics: defineTopics<unknown>(() => ['agents', 'conversations', 'artifacts']),
     maxInputBytes: SMALL_INPUT,
   },
   'search.rebuild': {

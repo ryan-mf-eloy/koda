@@ -79,6 +79,11 @@ describe('searchMeta (L01 §3.2, L25 §3)', () => {
       expect(topics.length, path).toBeGreaterThan(0);
       for (const topic of topics) expect(isValidTopic(topic), `${path}: ${topic}`).toBe(true);
     }
+    expect(resolveMeta(searchMeta['search.query']).topics({})).toEqual([
+      'agents',
+      'conversations',
+      'artifacts',
+    ]);
     expect(resolveMeta(searchMeta['inbox.list']).topics({ filter: 'all' })).toEqual(['inbox']);
   });
 

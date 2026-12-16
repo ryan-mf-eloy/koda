@@ -1,5 +1,6 @@
 import { realpathSync } from 'node:fs';
 import { join, sep } from 'node:path';
+import type { buildContent } from './content';
 import type { EngineRuns } from '../../engine';
 import { vectorBytes } from '../../memory';
 import { agentStorage } from './agent-scope';
@@ -66,6 +67,7 @@ export function buildStorage(
     providers: Late<Providers>;
     signing: CoveredSigning;
     runs: Late<EngineRuns>;
+    content: Late<ReturnType<typeof buildContent>>;
   },
 ): Storage {
   const { ports, overrides, opened } = k;
@@ -77,6 +79,14 @@ export function buildStorage(
       ? join(canonicalHome, folder.slice(home.length + 1))
       : folder;
   return createStorage({
+    content: {
+      async retain() {
+        const { uploads, artifacts } = deps.content.get();
+        await uploads.expire();
+        await artifacts.retain();
+      },
+      reconcile: () => deps.content.get().uploads.reconcile(),
+    },
     db: k.db,
     feed: k.feed,
     meta: k.meta,
@@ -126,13 +136,12 @@ export function buildStorage(
   });
 }
 
-/** Boot steps of storage, then the runner (after every job handler is registered). */
+/** Leave the runner idle until the content owners have recovered. */
 export function bootStorage(k: Kernel, storage: Storage): void {
   storage.boot({
     wiped: k.opened.wiped,
     uncleanShutdown: k.facts.previousShutdown === 'running',
     safeMode: k.config.safeMode,
   });
-  storage.start({ safeMode: k.config.safeMode });
-  k.bus.on('core.stopping', () => storage.stop());
+  k.bus.on('core.stopping', () => void storage.stop());
 }

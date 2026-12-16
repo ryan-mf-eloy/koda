@@ -448,6 +448,12 @@ race. `koda.lock.json` is informational only. The lock is on `koda.lock`, not on
 
 ### 5.2 Boot sequence (Core)
 
+For the desktop and headless servers, finish storage boot and recover pending uploads
+before scheduling runs or accepting clients (R374). Establish output watches outside safe
+mode. The synchronous CLI information and vault commands do not open those watchers.
+On drain stop scheduling, settle active run and job work, then close content workers
+before the database. The crash harness abandons work without marking a clean exit.
+
 | #   | Step                                                                                                                                                                                                                                                                                                                                                                                                                                     | Budget (p95, 500 MB DB)                                                     | On failure                        |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------- |
 | 1   | parse argv/env (including `--core-epoch`), resolve paths (L02 §5.1)                                                                                                                                                                                                                                                                                                                                                                      | 5 ms                                                                        | exit 2                            |

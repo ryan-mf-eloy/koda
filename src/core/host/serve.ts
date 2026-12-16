@@ -4,7 +4,7 @@
  * without it there is no listener before L24 adds remote access. SIGINT/SIGTERM run the drain of
  * §5.5 with a 15 s deadline.
  */
-import { createWsServer, openCore, type Core, type CorePorts } from '../api';
+import { createWsServer, openCoreWithRestore, type Core, type CorePorts } from '../api';
 import {
   EXIT_CODES,
   KodaError,
@@ -39,7 +39,7 @@ export async function startServe(
     }
     if (check.warning) ports.logger.warn('dev attach on a data dir without the dev marker');
   }
-  const core = openCore(config, ports);
+  const core = await openCoreWithRestore(config, ports);
   let devAttach: DevAttachServer | undefined;
   try {
     if (serve.devAttach) {
