@@ -1,2 +1,8 @@
 export type * from './ports';
 export * from './catalogue';
+export {
+  createIntegrationPolicy,
+  type IntegrationPolicyDeps,
+  type IntegrationClassification,
+  type PolicyTool,
+} from './policy';

@@ -255,3 +255,27 @@ describe('agents.validate (L10 §5.1)', () => {
     expect(PROVIDER).toMatch(/^prv_/);
   });
 });
+
+it('L16 AC 8 reserves the actual agent id and rolls creation back when the prepared grant fails', async () => {
+  let reserved = '';
+  const grants = memoryGrants();
+  grants.plan = (id, tools) => {
+    reserved = id;
+    expect(tools[0]?.access).toBe('read');
+    return {
+      changes: [],
+      prepare: async () => null,
+      apply(tx) {
+        expect(tx.conn.prepare('select id from agents where id=?').pluck().get(id)).toBe(id);
+        throw new KodaError('db.conflict');
+      },
+    };
+  };
+  h = agentsHarness({ grants });
+  const form = validForm({
+    tools: [{ integrationId: 'linear', access: 'read', requiresApproval: true }],
+  });
+  await expect(h.service.create({ form }, LOCAL)).rejects.toMatchObject({ code: 'db.conflict' });
+  expect(reserved).toMatch(/^agt_/);
+  expect(h.db.conn.prepare('select 1 from agents where id=?').get(reserved)).toBeUndefined();
+});

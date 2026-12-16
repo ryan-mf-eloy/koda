@@ -608,6 +608,26 @@ the configured deployment.
   before the call reaches the server.
 - Search matches account `name` and `handle` (served in `Integration.accounts`).
 
+When the agent itself is deleted, retire the signed version of every affected grant key
+with the agent, budgets and guardrail rules. Include the grant keys in the revocation
+overlay when the vault is locked and reconcile on unlock (R589).
+
+R790. Removing an agent from its last account resets access to off. Subsequent
+membership starts at read with approval required and without a reply exception.
+An explicit off resets both switches. A device cannot restore a missing link.
+Recheck membership, the grant and its version in the transaction that commits
+a change. Only the effective signed grant may authorize a call. While locked,
+a stored value can bound an overlay reduction but cannot authorize a call.
+A missing grant represents off. Retire its version on account removal through
+the covered deletion protocol. See [ADR 0067](../../adr/0067-integration-permissions.md).
+
+R793. Scope patterns match the whole original tool name. Intersect matching
+permissions and union risk classes. For an MCP tool, every eligible account
+must have an enabled and approved definition of the expected hash. The model
+can select only an account eligible for this exact definition. Repeat the
+lookup before dispatch and withhold the tool if none qualify. A name collision
+keeps the vendor property intact on the default account only.
+
 ### 5.5 Scopes and grants
 
 - `Integration.scopes` = catalogue scopes; `granted` = the scope policy (catalogue
@@ -632,6 +652,15 @@ the configured deployment.
   vendor description edits that do not add risk classes are accepted and logged. New tools and
   class-raising changes wait for review, with at most one batched inbox item per integration per
   day covering all its accounts; until reviewed those tools are hidden.
+
+R791. Compare the complete space-delimited scope tokens. Enabling a permission
+requires every listed OAuth scope on each OAuth account. Mark only the affected
+accounts for reconsent. For API credentials, claim the probed secure form in a
+transaction bound to the account identity and site. Accept only an unclaimed
+UI form for `integrations.apiCredential` with one `token` field. Recheck the
+purpose and ownership before committing. Use the separate account
+owner suffix `:api` for replacement, removal and disconnect so neither credential
+can delete the other.
 
 ### 5.6 Refresh, expiry and health
 

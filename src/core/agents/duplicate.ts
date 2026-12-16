@@ -52,7 +52,9 @@ export async function duplicate(
   pickName(duplicateSource(ctx, input.id).name);
   assertRoomForAgents(ctx);
   const root = await agentsRoot(ctx.folders);
-  const copyBudget = await ctx.budgets.copyAgentDay(input.id);
+  const reserved = ctx.ids.next('agt');
+  const batch = ctx.grants.plan(reserved, ctx.grants.list(input.id), call.principal, input.id);
+  const copyBudget = await ctx.budgets.copyAgentDay(input.id, batch);
 
   const result = ctx.db.write((tx) => {
     // The folder lookup and signature reservation can yield to another edit or a vault lock.
@@ -108,10 +110,10 @@ export async function duplicate(
         },
       },
       call.principal,
+      reserved,
     );
     copyBudget(id, tx);
     copyRoutines(ctx, tx, source.id, id);
-    ctx.grants.copy(tx, source.id, id);
     ctx.skills.copy(tx, source.id, id, call.principal);
     ctx.knowledge?.copyItems(tx, source.id, id);
     ctx.skills.setDisabled(tx, id, ctx.skills.disabledSkills(source.id));

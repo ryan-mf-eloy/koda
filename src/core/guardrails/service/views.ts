@@ -60,7 +60,9 @@ export function approvalDetails(
   return {
     rows: rows.slice(0, MAX_ROWS),
     external,
-    global: e.proposedRule !== null && (e.proposedRule.agentId ?? null) === null,
+    global:
+      call.protectedRecord?.global === true ||
+      (e.proposedRule !== null && (e.proposedRule.agentId ?? null) === null),
   };
 }
 

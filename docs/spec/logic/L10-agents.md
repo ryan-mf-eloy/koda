@@ -141,6 +141,13 @@ per (integration, agent) and is the source of `Agent.tools` (`requiresApproval` 
 L10 writes it through L16's port inside its own transactions (create, update, duplicate, import,
 starter team). What a grant allows is L09's.
 
+R792. Reserve the new agent id before preparing integration changes. Use one
+anchor reservation for all changes in the writer, including a permission patch
+or a duplicated agent-day budget. Recheck the source grant and its specific
+account links before duplicating. The copy cannot inherit access to an unrelated
+default account or replace the agent of a single-agent bridge. Missing rows are
+off, including grants requested in an imported package.
+
 **`agent_extra_dirs`** — `agent_id` FK CASCADE, `path` TEXT (absolute, realpath at save), `access`
 (`read`\|`write`), `added_at`. PK (`agent_id`,`path`). Max 20 per agent.
 

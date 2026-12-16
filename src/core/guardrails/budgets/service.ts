@@ -1,3 +1,4 @@
+import type { CompanionWrite } from './ports';
 import { BudgetSchema, type Budget, type BudgetState } from '@koda/contracts/entities/guardrails';
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
@@ -40,7 +41,7 @@ export interface BudgetsService {
   dayOf(at: number): string;
   onUsageRecorded(event: UsageRecorded): void;
   /** Prepare the daily limit before opening the agent insertion transaction. */
-  copyAgentDay(fromAgentId: string): ReturnType<typeof copyAgentDay>;
+  copyAgentDay(fromAgentId: string, companion?: CompanionWrite): ReturnType<typeof copyAgentDay>;
   extendRun(run: { rootRunId: string; agentId: string }, tx: WriteTx): void;
   /** Called after each committed `budget.changed`; returns the unsubscribe function. */
   onChanged(listener: (change: BudgetChange) => void): () => void;
@@ -176,7 +177,7 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
     },
     dayOf: (at) => localDay(at, deps.zone.zone()),
     onUsageRecorded: (event) => onUsageRecorded(ctx, event),
-    copyAgentDay: (from) => copyAgentDay(ctx, from),
+    copyAgentDay: (from, companion) => copyAgentDay(ctx, from, companion),
     extendRun: (run, tx) => extendRun(ctx, run, tx),
     onChanged(listener) {
       listeners.add(listener);

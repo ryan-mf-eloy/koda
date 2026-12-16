@@ -95,11 +95,9 @@ function bind(
 ) {
   const { agents: ctx } = t;
   if (!isId('agt', id)) invalid();
-  ctx.grants.set(
-    tx,
-    id,
-    s.agent.tools.map((g) => ({ ...g, access: 'off' as const })),
-  );
+  // Imported requests are inert. The absent row means off and needs no reservation.
+  const tools = s.agent.tools.map((g) => ({ ...g, access: 'off' as const }));
+  ctx.grants.plan(id, tools, 'local-desktop').apply(tx, null);
   for (const plan of s.refs.plans) {
     const name = plan.review.name;
     if (choice.skills.has(name))

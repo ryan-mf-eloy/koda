@@ -39,12 +39,13 @@ export function agentCovered(k: Kernel, signing: CoveredSigning): AgentCoveredWr
         (conn) => [
           { table: 'agents', key: id },
           ...conn
-            .prepare<[string, string], { table: string; key: string }>(
+            .prepare<[string, string, string], { table: string; key: string }>(
               `select 'budgets' as "table", id as "key" from budgets where agent_id = ?
          union all select 'guardrail_rules', id from guardrail_rules where agent_id = ?
+         union all select 'integration_grants', grant_key from integration_grants where agent_id = ?
          order by 1, 2`,
             )
-            .all(id, id),
+            .all(id, id, id),
         ],
         by,
         commit,

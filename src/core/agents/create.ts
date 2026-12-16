@@ -88,8 +88,12 @@ export async function create(
 
   if (form.knowledge.length && !ctx.knowledge) throw new KodaError('rpc.invalid_input');
   const prepared = await ctx.knowledge?.prepare(form.knowledge, call);
-  const insert = () =>
-    ctx.db.write((tx) => {
+  const reserved = ctx.ids.next('agt');
+  const tools = local ? form.tools : form.tools.map((g) => ({ ...g, access: 'off' as const }));
+  const insert = async () => {
+    const batch = ctx.grants.plan(reserved, tools, call.principal);
+    await batch.prepare(false);
+    return ctx.db.write((tx) => {
       // Under the write lock (the root was awaited): limits, the name index and other folders.
       assertRoomForAgents(ctx);
       refuseWiderWhileLocked(ctx, permissions);
@@ -114,10 +118,9 @@ export async function create(
           permissions,
         },
         call.principal,
+        reserved,
       );
-      // A remote create stores every grant `off` (§5.2).
-      const tools = local ? form.tools : form.tools.map((g) => ({ ...g, access: 'off' as const }));
-      ctx.grants.set(tx, id, tools);
+      batch.apply(tx, null);
       ctx.skills.createMany(tx, id, form.skills, {
         principal: call.principal,
         templateId: form.templateId,
@@ -139,9 +142,10 @@ export async function create(
       }
       return { id, outputDir, changeSeq: ctx.feed.head() };
     });
+  };
   let result;
   try {
-    result = insert();
+    result = await insert();
   } finally {
     if (prepared) await prepared.dispose();
   }

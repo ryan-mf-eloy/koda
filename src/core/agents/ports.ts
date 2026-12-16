@@ -21,6 +21,7 @@ import type {
   UpdateInputSchema,
   ValidateInputSchema,
 } from '@koda/contracts/rpc/agents';
+import type { CompanionWrite } from '../guardrails';
 import type { WriteTx } from '../db';
 import type { MemoryModule } from '../memory';
 import type { AgentAccounting } from '../storage';
@@ -170,7 +171,10 @@ export interface RunControl {
 
 /** L09 prepares its own signature and writes inside the duplicate's transaction. */
 export interface AgentBudgets {
-  copyAgentDay(fromAgentId: string): Promise<(toAgentId: string, tx: WriteTx) => string | null>;
+  copyAgentDay(
+    fromAgentId: string,
+    companion?: CompanionWrite,
+  ): Promise<(toAgentId: string, tx: WriteTx) => string | null>;
 }
 
 /**
@@ -307,12 +311,19 @@ export interface SkillsPort {
 
 export type ToolGrant = z.infer<typeof AgentToolGrantSchema>;
 
-/** L16 `integration_grants` (M5). M1: stores nothing; no catalogue to check against. */
+/** Reservation for one transaction. Agent updates also announce the permission row. */
+export interface AgentGrantBatch extends CompanionWrite {
+  prepare(withAgent: boolean): Promise<unknown>;
+}
+
 export interface IntegrationGrants {
+  plan(
+    agentId: string,
+    tools: readonly ToolGrant[],
+    actor: Principal,
+    copyFrom?: string,
+  ): AgentGrantBatch;
   list(agentId: string): ToolGrant[];
-  /** Sets the listed rows; integrations not listed keep their grant. */
-  set(tx: WriteTx, agentId: string, grants: readonly ToolGrant[]): void;
-  copy(tx: WriteTx, fromAgentId: string, toAgentId: string): void;
   /** Absent = no catalogue yet (the `toolUnknown` catalogue check is skipped). */
   isKnownIntegration?: (integrationId: string) => boolean;
 }

@@ -2,6 +2,7 @@ import type { BudgetBasis, BudgetScope } from '@koda/contracts/entities/guardrai
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
 import { KodaError, isKodaError } from '../../kernel';
+import type { CompanionWrite } from './ports';
 import type { CoveredTicket } from '../kill-switch/covered';
 import type { BudgetsContext } from './context';
 import { BUDGETS_TABLE, TOKEN_RANGE, coveredValues, narrowBudget, type BudgetRow } from './store';
@@ -185,16 +186,16 @@ export async function removeBudget(
  * transaction. Re-read the effective limits inside that transaction. With a locked vault
  * M returns only the narrower of stored and default, including any pending narrowing.
  */
-export async function copyAgentDay(ctx: BudgetsContext, from: string) {
+export async function copyAgentDay(ctx: BudgetsContext, from: string, companion?: CompanionWrite) {
   const sourceId = ctx.store.own('agent-day', from)?.id;
   const id = sourceId ? ctx.ids.next('bud') : null;
-  const ticket =
-    id && ctx.vault.unlocked()
-      ? await ctx.covered.prepare([{ table: BUDGETS_TABLE, key: id, op: 'insert' }])
-      : null;
+  const rows = [...(companion?.changes ?? [])];
+  if (id) rows.push({ table: BUDGETS_TABLE, key: id, op: 'insert' });
+  const ticket = rows.length && ctx.vault.unlocked() ? await ctx.covered.prepare(rows) : null;
   return (to: string, tx: WriteTx): string | null => {
     const source = ctx.store.own('agent-day', from);
     if (source?.id !== sourceId) throw new KodaError('db.conflict');
+    companion?.apply(tx, ticket);
     if (!source || !id) return null;
     if (ctx.vault.unlocked() !== Boolean(ticket) || ctx.store.get(id))
       throw new KodaError('db.conflict');

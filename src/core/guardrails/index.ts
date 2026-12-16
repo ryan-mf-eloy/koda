@@ -37,3 +37,11 @@ export * from './approvals';
 export * from './budgets';
 export * from './kill-switch';
 export * from './limits';
+export {
+  bridgeKey,
+  deliverMessage,
+  externalAccess,
+  replyInPlace,
+  type ExternalRequest,
+  type ReplyFacts,
+} from './external';

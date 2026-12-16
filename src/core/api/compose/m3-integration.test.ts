@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as secrets from './secrets';
+import * as covered from './covered';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import {
   defaultRoutes,
@@ -684,7 +685,12 @@ describe('covered owner deletions', () => {
   it.each([false, true])(
     'L10 AC 30: revokes an agent and removes signed versions of its cascade (locked = %s)',
     async (locked) => {
+      const signer = vi.spyOn(covered, 'createCoveredSigning');
       let client = await open();
+      const result = signer.mock.results[0];
+      const signing = result?.type === 'return' ? result.value : undefined;
+      signer.mockRestore();
+      if (!signing) throw new Error('Missing composed signer');
       const model = await connectFakeOllama(client, server.url);
       const agent = (await client.agents.create({ form: form(model) })).value;
       const budget = (
@@ -705,8 +711,21 @@ describe('covered owner deletions', () => {
           },
         })
       ).value;
+      const grant = JSON.stringify(['github', agent.id]);
+      await signing.write(
+        [{ table: 'integration_grants', key: grant, op: 'insert' }],
+        (tx, ticket) => {
+          tx.conn
+            .prepare(
+              "insert into integration_grants(integration_id,agent_id,access,updated_at) values ('github',?,'read',0)",
+            )
+            .run(agent.id);
+          signing.signStored(tx, 'integration_grants', grant, ticket);
+        },
+      );
       client = await reload();
       await expect.poll(() => signed('agents', agent.id)).toBe(true);
+      expect(signed('integration_grants', grant)).toBe(true);
       expect(signed('budgets', budget.id)).toBe(true);
       expect(signed('guardrail_rules', rule.id)).toBe(true);
       if (locked) {
@@ -740,6 +759,7 @@ describe('covered owner deletions', () => {
       await expect.poll(() => signed('agents', agent.id)).toBe(false);
       expect(signed('budgets', budget.id)).toBe(false);
       expect(signed('guardrail_rules', rule.id)).toBe(false);
+      expect(signed('integration_grants', grant)).toBe(false);
       expect((await client.guardrails.state({})).integrity.resets).toEqual([]);
       expect((await client.guardrails.state({})).integrity.reviewPending).toBe(false);
     },
