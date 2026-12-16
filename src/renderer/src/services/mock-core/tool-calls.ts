@@ -12,6 +12,7 @@ import { toolTarget } from './simulator/playback';
 import { StreamQueue } from './simulator/stream-queue';
 
 const encoder = new TextEncoder();
+const JOB_LIFETIME_MS = 8 * 60 * 60_000;
 
 export function outputPage(text: string, offset: number, limit: number) {
   const bytes = encoder.encode(text);
@@ -28,6 +29,7 @@ interface Shell {
   view: ShellJobView;
   output: string;
   finished: Set<() => void>;
+  expiryTimer: unknown;
 }
 
 export class MockTools {
@@ -92,6 +94,7 @@ export class MockTools {
     const call = this.calls.get(step.id);
     if (!call) return;
     call.status = step.status;
+    call.errorCode = step.errorCode;
     call.timings.endedAt = step.endedAt;
     if (step.status === 'running') call.timings.startedAt = this.kernel.iso();
     if (step.status === 'done') {
@@ -123,6 +126,7 @@ export class MockTools {
       return output;
     }
     const id = this.kernel.newId('shj');
+    const started = this.kernel.now();
     const view: ShellJobView = {
       id,
       sessionId: call.sessionId,
@@ -131,12 +135,13 @@ export class MockTools {
       cwd: '/home/you/Koda',
       status: 'running',
       exitCode: null,
-      startedAt: this.kernel.iso(),
+      startedAt: new Date(started).toISOString(),
       endedAt: null,
-      expiresAt: new Date(this.kernel.now() + 24 * 60 * 60_000).toISOString(),
+      expiresAt: new Date(started + JOB_LIFETIME_MS).toISOString(),
       outputBytes: encoder.encode(output).byteLength,
     };
-    this.jobs.set(id, { view, output, finished: new Set() });
+    const expiryTimer = this.kernel.timers.setTimeout(() => this.kill(id), JOB_LIFETIME_MS);
+    this.jobs.set(id, { view, output, finished: new Set(), expiryTimer });
     this.outputs.set(stepId, `Started background job ${id}.`);
     this.kernel.change('tools', id);
     return output;
@@ -148,9 +153,16 @@ export class MockTools {
     return job;
   }
 
+  killJobs(sessions: ReadonlySet<string> | 'all') {
+    for (const { view } of this.jobs.values()) {
+      if (sessions === 'all' || sessions.has(view.sessionId)) this.kill(view.id);
+    }
+  }
+
   kill(id: string) {
-    const { view, finished } = this.job(id);
+    const { view, finished, expiryTimer } = this.job(id);
     if (view.status === 'running') {
+      this.kernel.timers.clearTimeout(expiryTimer);
       view.status = 'killed';
       view.endedAt = this.kernel.iso();
       for (const wake of finished) wake();

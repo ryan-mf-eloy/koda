@@ -221,7 +221,7 @@ export class MockSessions {
       log,
       'message.block_updated',
       { messageId: stored.message.id, index, block, by },
-      null,
+      stored.runId ?? null,
     );
     this.touch(log);
   }

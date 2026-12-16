@@ -241,6 +241,7 @@ export class MockRuns {
   engageKillSwitch(): void {
     this.killSwitch = true;
     this.killSwitchAt = this.deps.kernel.iso();
+    this.deps.state.tools.killJobs('all');
     for (const log of this.deps.sessions.all()) {
       for (const run of log.runs) {
         if (isTerminal(run) || run.state === 'paused') continue;
@@ -265,5 +266,6 @@ export class MockRuns {
 
   dispose(): void {
     for (const player of this.players.values()) player.halt();
+    this.deps.state.tools.killJobs('all');
   }
 }

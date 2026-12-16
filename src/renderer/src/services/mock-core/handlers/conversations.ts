@@ -82,6 +82,10 @@ function move(path: string, from: readonly Status[], to: Status) {
         finishedAt: to === 'finished' ? at : to === 'active' ? null : conversation.finishedAt,
         archivedAt: to === 'archived' ? at : to === 'active' ? null : conversation.archivedAt,
       });
+      if (to === 'archived') {
+        const log = ctx.sim.sessions.all().find((row) => row.conversationId === conversation.id);
+        if (log) ctx.state.tools.killJobs(new Set([log.sessionId, ...log.archived.keys()]));
+      }
       return result(ctx.state.conversation(conversation.id), seq);
     });
 }

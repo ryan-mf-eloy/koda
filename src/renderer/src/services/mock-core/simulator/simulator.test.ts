@@ -237,6 +237,23 @@ describe('mock Core simulator: sessions.send (L30 §5.2)', () => {
 });
 
 describe('mock Core simulator: approvals and the kill switch (L09)', () => {
+  it('L08 §3.2: fixture forms validate choices and keep the first submission', async () => {
+    const { client } = core();
+    const conversationId = fixtureId('cnv', 'dm-juno');
+    const requestId = fixtureId('frm', 'dm-juno:juno-fallback');
+    const list = async () =>
+      (await client.messages.list({ conversationId })).items.flatMap((row) => row.blocks);
+    expect(await list()).toContainEqual(expect.objectContaining({ type: 'form', id: requestId }));
+    const submit = (behavior: string) =>
+      client.toolInputs.answer({ requestId, values: { behavior } });
+    await expect(submit('other')).rejects.toMatchObject({ code: 'tool.input_invalid' });
+    expect((await submit('cached')).value).toEqual({ ok: true });
+    await expect(submit('static')).rejects.toMatchObject({ code: 'tool.input_already_answered' });
+    expect(await list()).toContainEqual(
+      expect.objectContaining({ id: requestId, submitted: true }),
+    );
+  });
+
   it('the approval fixture waits for an answer, then completes on allow', async () => {
     const mock = core();
     const sent = await send(mock, 'fixture:writeNeedsApproval');

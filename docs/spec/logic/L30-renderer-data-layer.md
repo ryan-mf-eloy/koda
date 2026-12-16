@@ -255,6 +255,13 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   that catalogue only in test builds. Overrides affect the workspace and its scripted decisions.
   Tool calls expose the displayed target, lifecycle, and paged fixture output. A simulated
   background shell job streams the echoed command until cancellation. No process is launched.
+  It survives run completion and expires after eight hours (L08 §4.2, §5.6). Archiving a
+  conversation stops its jobs across all sessions. The kill switch stops all jobs.
+  Scripted `ask_user` and `request_decision` calls open answerable chat cards and wait in
+  `waiting_input` (L08 AC 15). The simulator uses the Core's form safety and answer checks.
+  Later snapshots preserve the resolved card without storing submitted field values in the mock.
+  A tool runs only after its approval. An answer received during a pause takes effect on resume.
+  A denied or failed call skips its completion event and leaves subsequent calls in order.
 - **Storage.** The browser measures the serialized workspace rows. A manual backup records
   its size and identity for the lifetime of the page. Maintenance runs on in-memory projections
   and `jobs.watch` yields a terminal snapshot and an end frame. Without a native host there is
