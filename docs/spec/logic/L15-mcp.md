@@ -692,6 +692,14 @@ cache is shown with its age.
 
 ### 5.11 Elicitation
 
+R951. Bind the pending response to a live server, run and session. Keep the server message,
+raw schema, URL and answers out of the audit row. Only the validated field descriptors or URL
+origin enter the wait block. Reject unknown answer keys, invalid types, option values and
+missing required fields before releasing the wait. Expiry, shutdown, disconnection and
+revocation consume the wait once. An orphaned pending record expires at startup.
+A date field with `dateTime: true` collects a local date and time, converted to an ISO
+timestamp with an explicit offset at submission. A plain date remains a calendar day.
+
 - `form` mode → a `form` block in the session (`MessageBlock` type `form`), mapping JSON Schema
   primitives: `string` → `text` (`textarea` if `maxLength > 200`), `string` + `enum`/`oneOf` →
   `select` (`radio` when ≤ 4 options), `boolean` → `toggle`, `number`/`integer` → `number`,

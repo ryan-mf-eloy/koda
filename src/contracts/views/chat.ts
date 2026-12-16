@@ -52,6 +52,7 @@ export interface FormField {
   kind:
     'text' | 'textarea' | 'select' | 'radio' | 'checkbox' | 'number' | 'date' | 'toggle' | 'secret';
   label: string;
+  dateTime?: boolean | undefined;
   placeholder?: string;
   help?: string;
   required?: boolean;

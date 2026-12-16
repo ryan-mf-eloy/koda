@@ -176,6 +176,7 @@ export const FormFieldKindSchema = z.enum([
 const FormField = z.object({
   id: Id,
   kind: FormFieldKindSchema,
+  dateTime: z.boolean().optional(),
   label: Label,
   placeholder: Short.optional(),
   help: Short.optional(),
