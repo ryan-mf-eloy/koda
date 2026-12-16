@@ -742,6 +742,10 @@ font-src 'self' data:; connect-src 'self'; frame-src koda-frame: koda-artifact:;
 object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 ```
 
+The HTML `<meta>` policy also lists `koda-img:` in `img-src`. Chromium enforces both policies
+on the desktop, so the response header alone cannot enable the Core image proxy. Neither
+policy permits direct HTTP or HTTPS images.
+
 `style-src 'unsafe-inline'` is kept because Radix and motion inject style elements; with scripts
 restricted to `'self'` and no remote `img-src`/`font-src`, CSS cannot exfiltrate. Shiki uses its
 JavaScript regex engine, so no `'wasm-unsafe-eval'`. The web build keeps the CSP `<meta>` in
