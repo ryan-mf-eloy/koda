@@ -1,6 +1,7 @@
 import type { Agent } from '@koda/contracts/entities/agent';
 import type { SessionCursor } from '@koda/contracts/entities/message';
-import { slashCommands } from '../../../mocks/chat';
+import { inspectAttachments, sendBody } from '../context/voice';
+import { conversationModel } from '../context/usage';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import { sessionEvents } from '../simulator/events-stream';
 import { replyFor } from '../simulator/replies';
@@ -10,23 +11,7 @@ import { rewind } from './branches';
 import { sessionView, switchSession } from './history';
 import type { MockContext, MockHandlers } from './types';
 
-/**
- * The composer's commands (L07 §3): the web fixtures with the contract's `/name` form. At M3
- * `/compact` is absent (context compaction is M4).
- */
-const M3_COMMANDS = new Set(['clear', 'model', 'fork', 'plan', 'export', 'help']);
-/**
- * As the Core answers at M3 (L07 §5.10): the six commands every runtime supports, with the
- * message key `chat.slash.<id>` as description (the composer translates by id).
- */
-const SLASH_COMMANDS = slashCommands
-  .filter((command) => M3_COMMANDS.has(command.id))
-  .map((command) => ({
-    ...command,
-    name: `/${command.name}`,
-    description: `chat.slash.${command.id}`,
-  }));
-
+const COMMANDS = ['clear', 'compact', 'remember', 'model', 'fork', 'plan', 'export', 'help'];
 /** Agents named in `bringIn` join the conversation with a notice line (L06 §3.2). */
 function bringIn(ctx: MockContext, log: ConversationLog, ids: unknown): void {
   if (!Array.isArray(ids)) return;
@@ -45,13 +30,13 @@ function bringIn(ctx: MockContext, log: ConversationLog, ids: unknown): void {
     ctx.state.putConversation({ ...conversation, agentIds: [...conversation.agentIds, ...joined] });
 }
 
-export function send(input: Record<string, unknown>, ctx: MockContext, rewindTo?: string) {
+function prepareSend(input: Record<string, unknown>, ctx: MockContext) {
   const conversation = ctx.state.conversation(str(input, 'conversationId'));
   if (conversation.origin === 'import') fail('conversation.read_only', conversation.id);
   const text = str(input, 'text');
   const uploads = Array.isArray(input.uploadIds) ? input.uploadIds : [];
-  if (uploads.length > 0) fail('upload.not_found', String(uploads[0]));
-  if (text.trim() === '') fail('message.empty');
+  const refs = inspectAttachments(ctx.state, uploads);
+  if (!refs.length && text.trim() === '') fail('message.empty');
   if (ctx.sim.runs.killSwitch) fail('guardrail.killed');
   const log = ctx.sim.sessions.log(conversation.id);
   bringIn(ctx, log, input.bringIn);
@@ -64,15 +49,16 @@ export function send(input: Record<string, unknown>, ctx: MockContext, rewindTo?
   if (log.runs.filter((run) => run.state === 'queued').length >= QUEUE_MAX) fail('queue.full');
   const replyToId = typeof input.replyToId === 'string' ? input.replyToId : undefined;
   if (replyToId) ctx.sim.sessions.find(replyToId);
+  return { log, text, refs, conversation, reply, replyToId };
+}
+export function send(input: Record<string, unknown>, ctx: MockContext, rewindTo?: string) {
+  const { log, text, refs, conversation, reply, replyToId } = prepareSend(input, ctx);
   // An earlier retry must pass all send checks before changing the visible branch.
   if (rewindTo)
     rewind({ conversationId: conversation.id, toMessageId: rewindTo, files: 'keep' }, ctx);
-  const message = ctx.sim.sessions.addMessage(
-    log,
-    { kind: 'user' },
-    [{ type: 'text', markdown: text }],
-    replyToId ? { replyToId: replyToId as `msg_${string}` } : {},
-  );
+  const { blocks, extra } = sendBody(ctx.state, refs, text, replyToId);
+  const message = ctx.sim.sessions.addMessage(log, { kind: 'user' }, blocks, extra);
+  for (const file of refs) ctx.state.files.claim(file.uploadId, message.id);
   // A new message also continues a queue paused after a failure (L06 §5.3 rule 4).
   ctx.state.putConversation({
     ...ctx.state.conversation(conversation.id),
@@ -132,7 +118,11 @@ export const sessionHandlers: MockHandlers = {
     );
   },
   'chat.slashCommands': (input, ctx) => {
-    ctx.state.conversation(str(input, 'conversationId'));
-    return SLASH_COMMANDS;
+    const { native } = conversationModel(ctx.state, str(input, 'conversationId'));
+    return COMMANDS.filter((id) => native || id !== 'compact').map((id) => ({
+      id,
+      name: '/' + id,
+      description: 'chat.slash.' + id,
+    }));
   },
 };

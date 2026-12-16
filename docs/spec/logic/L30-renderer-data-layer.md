@@ -249,6 +249,14 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   file bytes, including files removed by a later update. A virtual archive resolves only
   in its originating browser Core. The import review is bound to one window for one
   hour. Reimport requires another trust decision. The browser never executes scripts.
+- **Context.** The simulator reports estimates from visible content and the configured
+  model window. Section inspection returns only hashes and counts. A manual compact
+  keeps the latest turn, records an extract of earlier text, and leaves the transcript
+  readable. A running turn releases the scheduled request on completion or pause.
+- **Chat attachments and voice.** A send validates all receipts before claiming their
+  bytes. Message ownership lasts until conversation deletion. Spoken output and transcripts
+  require a selected simulated route and a corresponding local sample. Missing routes yield
+  the typed, disabled state. No audio is sent to a provider.
 - **Vault.** The browser starts unlocked unless onboarding selects another state. A submitted
   secret leaves metadata and at most a masked hint. A provider reveal reconstructs a fixture
   from its hint. The mock keeps only a transient verifier for comparing passphrases on re-key.

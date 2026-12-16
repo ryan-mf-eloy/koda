@@ -8,6 +8,8 @@ import { embeddingHandlers } from './embeddings';
 import { knowledgeHandlers } from './knowledge';
 import { skillHandlers } from './skills';
 import { skillImportHandlers } from './skill-import';
+import { contextUsageHandlers } from './usage';
+import { voiceHandlers } from './voice';
 import { uploadHandlers } from './uploads';
 import type { ContextHandlers } from './types';
 
@@ -17,6 +19,8 @@ const handlers = {
   ...knowledgeHandlers,
   ...skillHandlers,
   ...skillImportHandlers,
+  ...contextUsageHandlers,
+  ...voiceHandlers,
   ...uploadHandlers,
 } satisfies ContextHandlers;
 type Served = keyof typeof handlers;

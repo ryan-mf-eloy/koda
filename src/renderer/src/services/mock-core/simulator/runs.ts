@@ -4,6 +4,7 @@ import type { MockState } from '../state';
 import type { MockApprovals } from './approvals';
 import type { MockLive } from './live';
 import { CredentialHolds } from './credential-holds';
+import { settleCompact } from '../context/usage';
 import { RunPlayer } from './player';
 import type { SimReply } from './replies';
 import type { ConversationLog, MockSessions } from './sessions';
@@ -157,6 +158,8 @@ export class MockRuns {
       },
       run.id,
     );
+    if (TERMINAL.has(to) || to === 'paused')
+      settleCompact(this.deps.state, this.deps.sessions, log, to !== 'completed');
     this.deps.sessions.touch(log);
     this.deps.kernel.change('status', null);
     if (TERMINAL.has(to)) {
