@@ -35,6 +35,23 @@ export type { ConnectionState, ConnectionView } from './data/connection';
 export type { QueryStatus } from './data/entry';
 export { DATA_LAYER_KEYS, setCommandFeedback, type CommandFeedback } from './data/feedback';
 export { getDataLayer } from './data/runtime';
+export type { DataLayer } from './data/data-layer';
+export { useBlobUrl } from './use-blob-url';
+export {
+  uploadBytes,
+  createUpload,
+  readBlob,
+  parseBlobRef,
+  resolveBlobUrl,
+  dropBlobUrls,
+  pickGrants,
+  uploadGrants,
+  type ObjectUrl,
+  type BlobReference,
+  type UploadInput,
+  type PendingUpload,
+  type TransferOptions,
+} from './transfers';
 export { itemFrame, type FrameHandler, type StreamFrame } from './data/streams';
 export type { CommandPath, InputOf, OutputOf, QueryPath, StreamPath } from './procedures';
 export { KODA_TARGET, type KodaTarget } from './target';

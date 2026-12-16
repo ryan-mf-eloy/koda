@@ -139,6 +139,15 @@ sent when the socket closed is `unconfirmed` (§4.2) and is resent once after re
 desktop; only new commands are rejected at once (settings#1). The desktop targets keep the 5 s
 optimistic window of §4.2 for commands that were never sent.
 
+The shared transfer adapters take a data layer and typed arguments. `pickGrants` and
+`uploadGrants` pass opaque grants, including grants issued by the desktop drop handler.
+`uploadBytes` hashes an immutable byte snapshot and releases an interrupted transfer.
+For a retryable chip use `createUpload`. Its `run()` reports acknowledged bytes and total
+bytes to `onProgress`. Another explicit `run()` resumes from the last acknowledgement.
+A mismatched or expired cursor on Retry starts a new transfer once. An ambiguous
+sensitive append never replays on reconnect. `cancel()` or an abort signal discards
+partial data. The Core's expiry handles an unreachable cancel.
+
 ### 4.2 Command lifecycle (per `runCommand` call)
 
 | State                       | Event                                                      | Next          | Effect                                                                                                                                                                 |
@@ -726,7 +735,12 @@ ESLint (`eslint.config.js`):
 `koda-blob://`, `koda-artifact://` and `koda-frame://` do not exist in a browser (L24 §5.12,
 edge#23). Components never put a `koda-blob://` ref in `src` directly; they call `useBlobUrl(ref)`.
 
-- Desktop and web-mock: returns the ref unchanged (the protocol handler, or the mock's data URL).
+- Desktop uses the validated protocol URL. The web mock uses the same bounded reader as
+  the PWA for uploaded bytes, since the browser cannot resolve a private protocol (R342).
+  The shared services expose `readBlob` for downloads and `resolveBlobUrl` for media.
+  Chunk replies bypass the query cache. A zero-length reply before the end, a change of
+  MIME or total size, and a range larger than requested abort the read. The URL cache
+  belongs to the data layer and is cleared on sign-out, replacement or disposal.
 - PWA: parses `koda-blob://<blb_id>[?d=<derivative>]`, reads the bytes with L14's `blobs.read { blobId,
 derivative?, offset, length }` (R43) in chunks of at most 256 KiB, at most 2 blob reads in flight,
   builds a `Blob` with the row's content type and returns `URL.createObjectURL(blob)`.
