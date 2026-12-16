@@ -386,6 +386,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   m3.toolInputs.sessionLog.set(sessionLogSink(engineRunsLate));
   // --- M3 step 9 (N): the native runtime and the run driver over S, X, T, U, G and A. ---
   const runner = buildRunner(k, {
+    mediaWorker: content.resources.media,
     resources: { attachments: content.uploads.attachments },
     secrets,
     storage,

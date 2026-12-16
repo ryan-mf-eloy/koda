@@ -9,6 +9,7 @@ import type { EngineRuns } from '../../engine';
 import { createCallApprovals, createRunDriver, type RunnerPorts } from '../../engine';
 import { isKodaError } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
+import type { UploadResources } from '../../uploads';
 import { createRunRetry, createStepStream, type ProviderNet } from '../../provider-net';
 import type { Providers } from '../../providers';
 import { createNativeRuntime, createRuntimeRegistry, type RuntimeRegistry } from '../../runtimes';
@@ -76,6 +77,7 @@ export function buildRunner(
     net: ProviderNet;
     usage: UsageLedger;
     context: ContextModule;
+    mediaWorker: UploadResources['media'];
     resources: NonNullable<AssemblerPorts['resources']>;
     modelPolicy: ModelPolicyModule;
     m3: M3Area;
@@ -412,6 +414,7 @@ export function buildRunner(
   const workspaces = new Map<string, ToolScope>();
   const runs = { set: () => undefined, get: () => engineRuns, isSet: () => true };
   const web = webTools(k, {
+    mediaWorker: deps.mediaWorker,
     taint: policy.taint,
     secrets: {
       agentForms: agentFormRunsOf(k, deps.secrets.agentForms, {

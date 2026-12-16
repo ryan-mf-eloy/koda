@@ -896,7 +896,9 @@ private or loopback address stays blocked by the SSRF guard. Such fetches do not
 
 After the network guard releases the response, `web_fetch` uses the isolated L14 worker to
 extract PDF text with unpdf or the main article with Defuddle. Conversion receives bytes only
-and cannot fetch linked resources. The final URL supplies the origin for the untrusted envelope.
+and cannot fetch linked resources. Both desktop and headless runners use the same converter as
+uploads (R383). The runner keeps session caching and network access outside that worker. The
+final URL supplies the origin for the untrusted envelope.
 Abort the conversion on cancellation and cache only a completed result. Unsupported or unreadable
 documents fail with `tool.unsupported_content`.
 

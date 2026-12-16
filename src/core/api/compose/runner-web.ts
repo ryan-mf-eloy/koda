@@ -31,7 +31,7 @@ import {
 } from '../../workspace';
 import { DEFAULT_LISTEN, KodaError } from '../../kernel';
 import type { TaintStore } from '../../guardrails';
-import { sessionImage } from '../../uploads';
+import { sessionImage, type UploadResources } from '../../uploads';
 import type { Kernel } from './types';
 
 export function sessionBlobs(db: Kernel['db']) {
@@ -62,6 +62,7 @@ export function sessionBlobs(db: Kernel['db']) {
 export function webTools(
   k: Kernel,
   deps: {
+    mediaWorker: UploadResources['media'];
     taint: Pick<TaintStore, 'state'>;
     secrets: Pick<Secrets, 'agentForms'>;
     storage: Pick<Storage, 'blobs'>;
@@ -156,7 +157,7 @@ export function webTools(
     sessionPorts,
     previews,
     specs: (adapt) => [
-      adapt(webFetchTool({ guarded, clock: k.clock })),
+      adapt(webFetchTool({ guarded, clock: k.clock, media: deps.mediaWorker })),
       adapt(webSearchTool()),
       adapt(
         renderBlockTool({
