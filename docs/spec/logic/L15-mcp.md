@@ -119,6 +119,10 @@ A missing secret is represented by an unset field at its original position,
 never an empty credential. The server's secret URL is stored by origin only.
 An imported URL awaiting a value cannot be enabled or have a secret reference yet.
 The lock file is an internal blob with owner `mcp_lock` and the exact server id.
+Review stages the bytes under the ordinary zero-reference grace period. Only the
+server write transaction binds them. Failure leaves no provisional owner, even when
+the same package was reviewed twice. Replay checks ownership, the 16 MiB limit
+and the content digest before returning bytes (R1310).
 Reconciliation checks both ids and never grants RPC read access through this owner.
 Refresh and revocation endpoints must be checked against their original grant binding
 after restart. Never redirect credentials using an unverified database value (R731).
