@@ -12,7 +12,7 @@ export const MOCK_SYSTEM_INFO = {
   coreVersion: MOCK_CORE_VERSION,
   contractVersion: CONTRACT_VERSION,
   dataDir: 'memory://koda',
-  schemaHead: null,
+  schemaHead: '00000000000000_mock_memory',
   platform: 'web',
   node: 'unavailable',
   safeMode: false,

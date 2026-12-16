@@ -235,6 +235,10 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   same topics as the real Core (checked by the contract test on the implemented subset), honour
   `idempotencyKey` and `expectedRev` (`db.conflict`), and return `CommandResult`; like the Core, it
   stores no key for a `sensitive` procedure (L01 §5.10).
+- **Storage.** The browser measures the serialized workspace rows. A manual backup records
+  its size and identity for the lifetime of the page. Maintenance runs on in-memory projections
+  and `jobs.watch` yields a terminal snapshot and an end frame. Without a native host there is
+  no confirmation for deletion, wipe or restore and no path grant for export or import.
 - **Streams.** `feed.changes`, `sessions.events`, `agents.live`, `status.watch` and terminal output
   emit the L01 §3.4 frames with the same coalescing windows (16 / 50 / 1 000 ms); `streams.ack` is
   accepted and the L01 §5.7 credit rule applied, so the stalled-window case of §10 runs on it.

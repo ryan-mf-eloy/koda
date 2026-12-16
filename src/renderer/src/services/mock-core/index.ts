@@ -12,6 +12,7 @@ import { agentCreateHandlers } from './handlers/agent-create';
 import { agentHistoryHandlers } from './handlers/agent-history';
 import { agentTemplateHandlers } from './handlers/agent-templates';
 import { agentHandlers } from './handlers/agents';
+import { storageHandlers } from './handlers/storage';
 import { appHandlers } from './handlers/app';
 import { conversationHandlers } from './handlers/conversations';
 import { searchHandlers } from './handlers/search';
@@ -128,6 +129,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...agentHistoryHandlers,
     ...agentTemplateHandlers,
     ...appHandlers,
+    ...storageHandlers,
     ...onboardingTeamHandlers,
     ...conversationHandlers,
     ...secretHandlers,

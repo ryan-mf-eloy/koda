@@ -3,6 +3,7 @@ import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { meta } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
+import { checkStorage } from './m1-storage';
 import { checkSupport } from './m1-support';
 import { checkVault } from './m1-vault';
 import type { ContractModel } from './seed';
@@ -315,6 +316,7 @@ for (const leg of LEGS) {
       results.set(leg.name, result);
       await checkSupport(ready().client);
       await checkVault(ready());
+      await checkStorage(ready().client);
       const called = new Set(ready().calls.map((call) => call.path));
       {
         const mock = await loadMockCore();

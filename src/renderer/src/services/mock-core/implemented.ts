@@ -46,6 +46,7 @@ export const MOCK_IMPLEMENTED = {
   'app.chooseFolder': '0.2',
   'app.about': '0.2',
   'app.revealPath': '0.2',
+  'app.storageStats': '0.2',
   'agents.list': '0.2',
   'agents.get': '0.2',
   'agents.update': '0.2',
@@ -173,6 +174,20 @@ export const MOCK_IMPLEMENTED = {
   'folders.trust': '0.2',
   'folders.untrust': '0.2',
   'audit.list': '0.2',
+  'storage.backup': '0.2',
+  'storage.checkIntegrity': '0.2',
+  'storage.clearCache': '0.2',
+  'storage.deleteBackup': '0.2',
+  'storage.export': '0.2',
+  'storage.import': '0.2',
+  'storage.inspectImport': '0.2',
+  'storage.lastImportReport': '0.2',
+  'storage.listBackups': '0.2',
+  'storage.rebuildProjections': '0.2',
+  'storage.restore': '0.2',
+  'storage.stats': '0.2',
+  'storage.wipe': '0.2',
+  'jobs.watch': '0.2',
 } as const satisfies Partial<Record<ProcedurePath, string>>;
 
 export type MockPath = keyof typeof MOCK_IMPLEMENTED;
