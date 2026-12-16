@@ -333,6 +333,13 @@ pixel limit. File size caps stated in MB use decimal bytes. The original blob is
 request this raster derivative for images, including SVG. The download action can still
 request the original by blob id.
 
+The L08 `read_file` tool reuses these workers for bounded Workspace snapshots. A read
+does not import the source as an attachment. Only a metadata-stripped model rendition is
+stored for a readable image, with a `tool_result` reference to its step (R322). The next
+model request checks conversation history, the image modality and the owner before loading it.
+Guarded `web_fetch` can also request the offline article HTML as an intermediate value for
+its bounded plain text and Markdown renderers.
+
 A requested PDF page range can exceed the native model's 100-page cap. The reader validates
 the range against the stored page count, combines overlapping selections and returns the
 requested text in page order within the worker's output limit of eight million characters.

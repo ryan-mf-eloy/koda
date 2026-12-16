@@ -9,7 +9,7 @@ import { KodaError } from '../../kernel';
 import { isWithin, type WorkspaceStat } from '../../workspace';
 import { artifactRun } from '../context/run';
 import type { ToolCtx } from '../registry/spec';
-import type { FileToolDeps } from './common';
+import { assertEntry, type FileToolDeps } from './common';
 
 export interface OutputOwner {
   db: Db;
@@ -36,17 +36,6 @@ async function measure(ctx: ToolCtx, entry: Entry | undefined) {
   if (!entry?.stat) return 0;
   if (entry.stat.kind === 'dir') return ctx.scope.workspace.measureTree(entry.path, ctx.signal);
   return entry.stat.kind === 'file' ? entry.stat.size : 0;
-}
-
-async function assertEntry(ctx: ToolCtx, entry: Entry) {
-  const stat = await ctx.scope.workspace.lstat(entry.path);
-  if (
-    stat?.dev !== entry.stat?.dev ||
-    stat?.ino !== entry.stat?.ino ||
-    stat?.size !== entry.stat?.size ||
-    stat?.mtimeMs !== entry.stat?.mtimeMs
-  )
-    throw new KodaError('tool.stale_file');
 }
 
 function reserve(owner: OutputOwner, agentId: string, growth: number) {

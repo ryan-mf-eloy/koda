@@ -1,4 +1,9 @@
 import { createHash } from 'node:crypto';
+import ExcelJS from 'exceljs';
+import sharp from 'sharp';
+import { pdf } from '../../../../test/fixtures/pdf';
+import { createMediaWorker } from '../../uploads';
+import { imageForStep, type FileMedia } from './media';
 import {
   constants,
   existsSync,
@@ -13,7 +18,7 @@ import { createArtifacts, type ArtifactRootProof, type ArtifactsModule } from '.
 import { openVerified, recheckDir, rootsGuard, withDir } from '../../workspace';
 import { createKernelMeta, createEventStore } from '../../db';
 import { migratedTestDb, MIGRATIONS, type MigratedTestDb } from '../../db/testing';
-import { createDomainBus, KodaError, seededRandom } from '../../kernel';
+import { createDomainBus, KodaError, seededRandom, realClock } from '../../kernel';
 import { tempDir } from '../../kernel/testing';
 import { createKeyedMutex, createStorage, type Storage } from '../../storage';
 import { toolHarness, type ToolHarness } from '../testing/harness';
@@ -27,6 +32,8 @@ let catalog: ArtifactsModule;
 const register = vi.fn<ArtifactsModule['register']>();
 const scan = vi.fn<ArtifactsModule['scan']>();
 let workspaceLimit = 2 ** 30;
+let media: FileMedia;
+const worker = createMediaWorker({ clock: realClock });
 function makeCatalog() {
   const proof = (value: ArtifactRootProof) =>
     createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -120,7 +127,19 @@ beforeEach(() => {
     artifacts: { register, scan },
     outputDir: () => output,
   };
+  media = {
+    db: t.db,
+    media: worker,
+    blobs: disk.blobs,
+    readBlob: async (id, limit) => {
+      const info = disk.blobs.resolve(id);
+      if (!info || info.size > limit || (await disk.blobs.verify(id)) !== 'ok')
+        throw new KodaError('blob.not_found');
+      return readFileSync(info.path);
+    },
+  };
   const files = {
+    media: () => media,
     ledger: createReadLedger(),
     results: h.results,
     taint: h.taint.taint,
@@ -130,6 +149,7 @@ beforeEach(() => {
   h.registry.sync();
 });
 afterEach(async () => {
+  await worker.close();
   await catalog.stop();
   disk.stop();
   await disk.runner.stop();
@@ -264,4 +284,101 @@ it('L08 AC 27: external instructions use only their own conversation directory',
     expect.objectContaining({ external: true, path: join(h.scopes.root, path) }),
   );
   expect(used()).toBe(1);
+});
+it('L08 §5.10: pages converted PDF lines with the original byte hash and source provenance', async () => {
+  const bytes = pdf(2);
+  const path = join(workspace.path, 'manual.pdf');
+  writeFileSync(path, bytes);
+  const one = await call('read_file', { path, limit_lines: 1 });
+  expect(one.status).toBe('done');
+  expect(one.modelResult).toContain('Example page 1');
+  expect(one.modelResult).not.toContain('Example page 2');
+  expect(one.modelResult).toContain('"next_offset":2');
+  expect(one.modelResult).toContain(createHash('sha256').update(bytes).digest('hex'));
+  expect(one.modelResult).toContain('application/pdf');
+  expect(one.modelResult).toContain('<untrusted_content');
+  const rest = await call('read_file', { path, offset_line: 2 });
+  expect(rest.modelResult).toContain('Example page 2');
+  expect(rest.modelResult).not.toContain('next_offset');
+});
+it('L08 §5.10: opens a verified workbook and rejects unrelated archives and binaries', async () => {
+  const book = new ExcelJS.Workbook();
+  book.addWorksheet('Inventory').addRow(['Apricot', 5]);
+  const path = 'list.xlsx';
+  const file = join(h.scopes.root, path);
+  writeFileSync(file, new Uint8Array(await book.xlsx.writeBuffer()));
+  const value = await call('read_file', { path });
+  expect(value.status).toBe('done');
+  expect(value.modelResult).toContain('Apricot');
+  expect(value.modelResult).toContain('spreadsheetml.sheet');
+  for (const bad of [Buffer.from([80, 75, 3, 4, 0]), Buffer.from([0, 1, 255])]) {
+    writeFileSync(file, bad);
+    expect((await call('read_file', { path })).errorCode).toBe('tool.binary_file');
+  }
+});
+it('L08 §5.10: image results use one stripped, session-owned model derivative and revoke with the step', async () => {
+  const path = 'photo.jpg';
+  const bytes = await sharp({
+    create: { width: 2400, height: 1200, channels: 3, background: 'red' },
+  })
+    .withMetadata()
+    .jpeg()
+    .toBuffer();
+  writeFileSync(join(h.scopes.root, path), bytes);
+  const req = h.call('read_file', { path });
+  const result = await h.pipeline.run(req, new AbortController().signal);
+  expect(result.status).toBe('done');
+  expect(result.modelResult).toContain('image/jpeg');
+  expect(result.modelResult).not.toContain('blb_');
+  expect(result.modelResult.length).toBeLessThan(512);
+  const lookup = { ...req, modelId: 'vision' };
+  const picture = await imageForStep(media, lookup);
+  expect(picture).toMatchObject({ width: 2048, height: 1024, mediaType: 'image/jpeg' });
+  expect((await sharp(picture!.image).metadata()).exif).toBeUndefined();
+  const priorRead = media.readBlob;
+  const read = vi.spyOn(media, 'readBlob');
+  for (const bad of [
+    { sessionId: t.ids.next('ses') },
+    { runId: t.ids.next('run') },
+    { stepId: t.ids.next('stp') },
+  ]) {
+    expect(await imageForStep(media, { ...lookup, ...bad })).toBeUndefined();
+  }
+  await expect(
+    imageForStep(media, { ...lookup, signal: AbortSignal.abort() }),
+  ).rejects.toMatchObject({ code: 'rpc.cancelled' });
+  expect(read).not.toHaveBeenCalled();
+  t.db.conn.prepare("update tool_calls set status='failed' where step_id=?").run(req.stepId);
+  expect(await imageForStep(media, lookup)).toBeUndefined();
+  t.db.conn.prepare("update tool_calls set status='done' where step_id=?").run(req.stepId);
+  read.mockImplementationOnce(async (id, n) => {
+    const content = await priorRead(id, n);
+    t.db.conn
+      .prepare("update tool_calls set tool_name='write_file' where step_id=?")
+      .run(req.stepId);
+    return content;
+  });
+  expect(await imageForStep(media, lookup)).toBeUndefined();
+});
+it('L08 §5.10: replacement during conversion yields a stale read and never binds a derivative', async () => {
+  const path = join(h.scopes.root, 'photo.png');
+  writeFileSync(
+    path,
+    await sharp({ create: { width: 32, height: 32, channels: 4, background: 'blue' } })
+      .png()
+      .toBuffer(),
+  );
+  const image = worker.image;
+  const spy = vi.spyOn(worker, 'image').mockImplementationOnce(async (...input) => {
+    const result = await image(...input);
+    writeFileSync(path, 'state changed');
+    return result;
+  });
+  const put = vi.spyOn(media.blobs, 'put');
+  try {
+    expect((await call('read_file', { path })).errorCode).toBe('tool.stale_file');
+    expect(put).not.toHaveBeenCalled();
+  } finally {
+    spy.mockRestore();
+  }
 });

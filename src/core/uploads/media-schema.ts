@@ -2,6 +2,11 @@ import * as z from 'zod';
 
 export const MB = 1_000_000;
 export const FILE_BYTES = 100 * MB;
+export const OFFICE_ARCHIVE_LIMITS = {
+  maxFiles: 2000,
+  maxFileBytes: FILE_BYTES,
+  maxTotalBytes: FILE_BYTES,
+} as const;
 export const MESSAGE_BYTES = 2 * FILE_BYTES;
 export const MAX_AUDIO_BYTES = 25 * MB;
 export const MAX_AUDIO_MS = 10 * 60_000;
