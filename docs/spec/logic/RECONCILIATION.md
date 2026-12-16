@@ -670,6 +670,7 @@ separately in the M3 exit gate.
 | R730 | Bundled connectors and account order | Keep token header slots and companion preview flags declarative. Identify the system Docker binary separately from pinned packages. Derive both account summaries from the same chronological selection and show localized availability and consent warnings.                      | L16 §2.1, §5.4 and L15 §5.2   |
 | R731 | Connection review state              | Distinguish an unset secret URL from an active endpoint. Keep approved grant endpoints in the vault, private installation locks in blob accounting and complete UI metadata in the tool digest.                                                                                    | L02 §2.2 and L15 §2           |
 | R732 | Telegram credential placement        | Give the Telegram bridge a distinct path credential form without synthetic headers. Reject that choice on any other connector.                                                                                                                                                     | L16 §2.1                      |
+| R733 | Contract freeze checks               | Keep the exact shipped set on both transports. Check the 54 pending procedures and their stub behavior independently until the facades land.                                                                                                                                       | L28 §5.4                      |
 
 ## How to apply
 
