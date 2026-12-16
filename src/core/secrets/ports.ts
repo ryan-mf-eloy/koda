@@ -4,6 +4,7 @@ import type {
   SecretOwnerKind,
   SecretRef,
   SecureFormField,
+  SecureFormTarget,
   TrustedFolder,
   VaultState,
   VaultStatus,
@@ -50,8 +51,16 @@ export interface VaultKeyWrapper {
 type In<N extends keyof KodaInputs, P extends keyof KodaInputs[N]> = KodaInputs[N][P];
 type Out<N extends keyof KodaOutputs, P extends keyof KodaOutputs[N]> = KodaOutputs[N][P];
 
+export interface FormAccess {
+  authorizeForm(
+    formId: string,
+    clientId: string,
+    target: SecureFormTarget & { probe?: boolean },
+  ): string | undefined;
+}
+
 /** What `core/api/routes/secrets.ts` calls. Every member awaits the vault's boot step first. */
-export interface SecretsApi {
+export interface SecretsApi extends FormAccess {
   vaultStatus(): Promise<Out<'vault', 'status'>>;
   vaultSetup(input: In<'vault', 'setup'>, p: Principal): Promise<Out<'vault', 'setup'>>;
   vaultUnlock(input: In<'vault', 'unlock'>, p: Principal): Promise<Out<'vault', 'unlock'>>;
@@ -69,14 +78,17 @@ export interface SecretsApi {
   createForm(
     input: In<'secrets', 'createForm'>,
     p: Principal,
+    clientId?: string,
   ): Promise<Out<'secrets', 'createForm'>>;
   submitForm(
     input: In<'secrets', 'submitRequested'>,
     p: Principal,
+    clientId?: string,
   ): Promise<Out<'secrets', 'submitRequested'>>;
   cancelForm(
     input: In<'secrets', 'cancelRequested'>,
     p: Principal,
+    clientId?: string,
   ): Promise<Out<'secrets', 'cancelRequested'>>;
   trustFolder(input: In<'folders', 'trust'>, p: Principal): Promise<Out<'folders', 'trust'>>;
   untrustFolder(input: In<'folders', 'untrust'>, p: Principal): Promise<Out<'folders', 'untrust'>>;
@@ -171,7 +183,7 @@ export interface ResolveOptions {
 }
 
 /** Secret use by other modules (L03 §3.1). Values are decrypted at the point of use only. */
-export interface SecretStore {
+export interface SecretStore extends FormAccess {
   /** Decrypts `ref` for use now; enforces the §5.4 binding; primes the redactor with the value. */
   resolve(ref: SecretRef, options?: ResolveOptions): string;
   /** As `resolve`, keyed by env name; the values are also primed into the child's scope. */

@@ -53,6 +53,58 @@ async function keyForm(client: KodaClient, value: string): Promise<string> {
 }
 
 describe('provider key origin binding over the composed Core (L04 §7)', () => {
+  it('L03 AC 8: isolates the UI form from other clients, targets and connection probes', async () => {
+    t = openTestCore({ safeMode: false }, undefined, {
+      ports: { keyWrapper: testKeyWrapper(), network: { testProviderBase: vendor.url } },
+    });
+    const first = createInProcessClient(t.core, 'local-desktop', 'first');
+    const second = createInProcessClient(t.core, 'local-desktop', 'second');
+    await first.vault.setup({ method: 'passphrase', passphrase: 'form test pass phrase' });
+    const create = async (kind: 'integration-connect' | 'provider-credential', id: string) => {
+      const form = await first.secrets.createForm({
+        purposeKey: 'providers.add_key',
+        target: { kind, id },
+        fields: [
+          { name: 'key', label: 'Key', kind: 'secret', required: true, secretKind: 'api-key' },
+        ],
+      });
+      return form.value.requestId;
+    };
+    const rows = await first.providers.list({});
+    const openai = rows.find((r) => r.brand === 'openai');
+    const other = rows.find((r) => r.brand !== 'openai');
+    if (!openai || !other) throw new Error('Missing seeded connections');
+    const requestId = await create('provider-credential', openai.id);
+    for (const action of [
+      () => second.secrets.cancelRequested({ requestId }),
+      () => second.secrets.submitRequested({ requestId, value: KEY }),
+    ]) {
+      expect((await failure(action())).code).toBe('secure_form.not_found');
+    }
+    await first.secrets.submitRequested({ requestId, value: KEY });
+    const add = (c: KodaClient, connectionId: string, secretFormId: string) =>
+      c.providers.addCredential({ connectionId, secretFormId, kind: 'api-key', label: 'Isolated' });
+    expect((await failure(add(second, openai.id, requestId))).code).toBe('secure_form.not_found');
+    expect((await failure(add(first, other.id, requestId))).code).toBe('secure_form.not_found');
+    const wrong = await create('integration-connect', 'dropbox');
+    await first.secrets.submitRequested({ requestId: wrong, value: KEY });
+    expect((await failure(add(first, openai.id, wrong))).code).toBe('secure_form.not_found');
+    const probe = await first.providers.test({
+      draft: {
+        brand: 'openai',
+        kind: 'api-key',
+        baseUrl: 'https://elsewhere.test/v1',
+        secretFormId: requestId,
+      },
+    });
+    expect(probe.value).toMatchObject({ ok: false, error: { code: 'secure_form.not_found' } });
+    const correct = await first.providers.test({
+      draft: { brand: 'openai', kind: 'api-key', secretFormId: requestId },
+    });
+    expect(correct.value.ok).toBe(true);
+    await add(first, openai.id, requestId);
+  });
+
   it('binds at claim; device and desktop cannot move the key; the vault refuses a moved URL', async () => {
     t = openTestCore({ safeMode: false }, undefined, {
       ports: {

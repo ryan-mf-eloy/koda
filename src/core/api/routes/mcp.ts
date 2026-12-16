@@ -1,7 +1,9 @@
+import type { FormAccess } from '../../secrets';
+import { authorizeDraft, authorizeReference } from './connection-forms';
 import type { McpService } from '../../mcp';
 import { type Implementer, notImplemented } from './shared';
 
-export function mcpRoutes(os: Implementer, service?: McpService) {
+export function mcpRoutes(os: Implementer, service?: McpService, forms?: FormAccess) {
   return {
     listServers: os.mcp.listServers.handler(
       service
@@ -53,14 +55,24 @@ export function mcpRoutes(os: Implementer, service?: McpService) {
     ),
     createServer: os.mcp.createServer.handler(
       service
-        ? ({ input, context, signal }) =>
-            service.createServer(input, { ...context, signal: context.stream?.signal ?? signal })
+        ? ({ input, context, signal }) => {
+            authorizeDraft(forms, context.clientId, input);
+            return service.createServer(input, {
+              ...context,
+              signal: context.stream?.signal ?? signal,
+            });
+          }
         : notImplemented('mcp.createServer'),
     ),
     updateServer: os.mcp.updateServer.handler(
       service
-        ? ({ input, context, signal }) =>
-            service.updateServer(input, { ...context, signal: context.stream?.signal ?? signal })
+        ? ({ input, context, signal }) => {
+            authorizeDraft(forms, context.clientId, input.patch, input.id);
+            return service.updateServer(input, {
+              ...context,
+              signal: context.stream?.signal ?? signal,
+            });
+          }
         : notImplemented('mcp.updateServer'),
     ),
     removeServer: os.mcp.removeServer.handler(
@@ -107,8 +119,13 @@ export function mcpRoutes(os: Implementer, service?: McpService) {
     ),
     testDraft: os.mcp.testDraft.handler(
       service
-        ? ({ input, context, signal }) =>
-            service.testDraft(input, { ...context, signal: context.stream?.signal ?? signal })
+        ? ({ input, context, signal }) => {
+            authorizeDraft(forms, context.clientId, input.draft);
+            return service.testDraft(input, {
+              ...context,
+              signal: context.stream?.signal ?? signal,
+            });
+          }
         : notImplemented('mcp.testDraft'),
     ),
     reviewTools: os.mcp.reviewTools.handler(
@@ -140,11 +157,16 @@ export function mcpRoutes(os: Implementer, service?: McpService) {
     ),
     provideAuthClient: os.mcp.provideAuthClient.handler(
       service
-        ? ({ input, context, signal }) =>
-            service.provideAuthClient(input, {
+        ? ({ input, context, signal }) => {
+            authorizeReference(forms, context.clientId, input.secretFormId, {
+              kind: 'mcp',
+              id: input.flowId,
+            });
+            return service.provideAuthClient(input, {
               ...context,
               signal: context.stream?.signal ?? signal,
-            })
+            });
+          }
         : notImplemented('mcp.provideAuthClient'),
     ),
     cancelAuth: os.mcp.cancelAuth.handler(

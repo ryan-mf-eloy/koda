@@ -606,6 +606,10 @@ per MTok: ≥ $10 `flagship`, ≥ $2 `balanced`, below `fast`; unknown price →
 
 ### 5.5 Connection test
 
+A credential form naming an existing connection can only probe that connection’s
+brand and effective origin. The same client must submit, test and claim the form
+for the selected connection (R741).
+
 | Kind                              | Probe                                                                                                                                  | Cost                                                |
 | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
 | `api-key`                         | `GET /models` (or brand equivalent: Anthropic `GET /v1/models`, Google `GET /v1beta/models`) with the key                              | free                                                |

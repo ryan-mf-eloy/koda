@@ -34,13 +34,13 @@ export function secretsRoutes(os: Implementer, secrets: SecretsFacade | undefine
       ),
       copy: os.secrets.copy.handler(({ input, context }) => s.copySecret(input, context.principal)),
       createForm: os.secrets.createForm.handler(({ input, context }) =>
-        s.createForm(input, context.principal),
+        s.createForm(input, context.principal, context.clientId),
       ),
       submitRequested: os.secrets.submitRequested.handler(({ input, context }) =>
-        s.submitForm(input, context.principal),
+        s.submitForm(input, context.principal, context.clientId),
       ),
       cancelRequested: os.secrets.cancelRequested.handler(({ input, context }) =>
-        s.cancelForm(input, context.principal),
+        s.cancelForm(input, context.principal, context.clientId),
       ),
     },
     folders: {

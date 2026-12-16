@@ -187,6 +187,10 @@ schema_json, state TEXT, created_at, answered_at)` — `session_id` and `run_id`
 
 ## 3. Contract
 
+Bind setup forms to the requesting desktop and the MCP target. For an update, bind
+to the server id. For confidential client setup, use the active flow id. Check every
+environment, header, URL and positional reference before resolving values (R741).
+
 The 0.6.0 boundary uses the common L01 command envelope, paged queries and sequenced stream
 frames. Each new or replaced private argument, environment entry or header takes a Secure Form
 handle, as does a private URL. An omitted handle on an existing private slot keeps it bound to

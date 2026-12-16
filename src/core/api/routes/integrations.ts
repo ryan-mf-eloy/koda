@@ -1,7 +1,13 @@
+import type { FormAccess } from '../../secrets';
+import { authorizeReference } from './connection-forms';
 import type { IntegrationsService } from '../../integrations';
 import { type Implementer, notImplemented } from './shared';
 
-export function integrationsRoutes(os: Implementer, service?: IntegrationsService) {
+export function integrationsRoutes(
+  os: Implementer,
+  service?: IntegrationsService,
+  forms?: FormAccess,
+) {
   return {
     list: os.integrations.list.handler(
       service
@@ -29,8 +35,16 @@ export function integrationsRoutes(os: Implementer, service?: IntegrationsServic
     ),
     startConnect: os.integrations.startConnect.handler(
       service
-        ? ({ input, context, signal }) =>
-            service.startConnect(input, { ...context, signal: context.stream?.signal ?? signal })
+        ? ({ input, context, signal }) => {
+            authorizeReference(forms, context.clientId, input.input?.secretFormId, {
+              kind: 'integration-connect',
+              id: input.id,
+            });
+            return service.startConnect(input, {
+              ...context,
+              signal: context.stream?.signal ?? signal,
+            });
+          }
         : notImplemented('integrations.startConnect'),
     ),
     cancelConnect: os.integrations.cancelConnect.handler(
@@ -98,11 +112,16 @@ export function integrationsRoutes(os: Implementer, service?: IntegrationsServic
     ),
     setApiCredential: os.integrations.setApiCredential.handler(
       service
-        ? ({ input, context, signal }) =>
-            service.setApiCredential(input, {
+        ? ({ input, context, signal }) => {
+            authorizeReference(forms, context.clientId, input.secretFormId, {
+              kind: 'integration-connect',
+              id: input.accountId,
+            });
+            return service.setApiCredential(input, {
               ...context,
               signal: context.stream?.signal ?? signal,
-            })
+            });
+          }
         : notImplemented('integrations.setApiCredential'),
     ),
     authorizeHost: os.integrations.authorizeHost.handler(

@@ -47,7 +47,7 @@ const server = `
 describe('M4 to M5 account and MCP ownership', () => {
   it('preserves an existing session, replays without changes and backs up only once', () => {
     const { sessionId } = seedSession(t.db, t.ids);
-    expect(additions).toHaveLength(6);
+    expect(additions).toHaveLength(7);
     expect(upgrade()).toMatchObject({
       applied: additions.map((m) => m.id),
       backupPath: expect.any(String),

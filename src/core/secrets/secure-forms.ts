@@ -9,9 +9,9 @@ import type { KodaInputs, KodaOutputs } from '@koda/contracts/rpc';
 import { KodaError } from '../kernel';
 import { hintFor } from './crypto';
 import { distinctEntries, ownerTopic, vaultTopic } from './emit';
+import { formAccess, checkFormClient } from './form-access';
 import { createFormClaims } from './form-claims';
-import { expireInTx, fieldsOf, formPayload, isDue, type FormRow } from './form-rows';
-import { checkValueSize } from './secret-cipher';
+import { expireInTx, fieldsOf, formPayload, isDue, valuesFor, type FormRow } from './form-rows';
 import { REVEALABLE_KINDS, refOf } from './secret-rows';
 import type { StoreDeps } from './secret-store';
 
@@ -57,16 +57,26 @@ export function createSecureForms(deps: StoreDeps) {
   function create(
     input: KodaInputs['secrets']['createForm'],
     principal: Principal,
+    clientId = 'in-process',
   ): KodaOutputs['secrets']['createForm'] {
     const id = deps.ids.next('sfm');
     const now = clock.now();
     db.write((tx) => {
       tx.conn
         .prepare(
-          `insert into secure_forms (id, origin, purpose_key, fields, expires_at, created_at)
-           values (?, 'ui', ?, ?, ?, ?)`,
+          `insert into secure_forms (id,origin,purpose_key,fields,expires_at,created_at,ui_client_id,ui_target_kind,ui_target_id)
+           values (?, 'ui', ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(id, input.purposeKey, JSON.stringify(input.fields), now + SECURE_FORM_TTL_MS, now);
+        .run(
+          id,
+          input.purposeKey,
+          JSON.stringify(input.fields),
+          now + SECURE_FORM_TTL_MS,
+          now,
+          clientId,
+          input.target.kind,
+          input.target.id ?? null,
+        );
       emit.emit(tx, 'secure_form.requested', principal, {
         formId: id,
         origin: 'ui',
@@ -76,43 +86,16 @@ export function createSecureForms(deps: StoreDeps) {
     return { value: { requestId: id }, changeSeq: feed.head() };
   }
 
-  /** The typed values by field name; `value` is the one-field shorthand. */
-  function valuesFor(
-    fields: SecureFormField[],
-    input: KodaInputs['secrets']['submitRequested'],
-  ): Map<SecureFormField, string> {
-    let values: Record<string, string>;
-    if ('value' in input) {
-      const only = fields.length === 1 ? fields[0] : undefined;
-      if (!only) throw new KodaError('rpc.invalid_input', { detail: 'invalid: value' });
-      values = { [only.name]: input.value };
-    } else {
-      values = input.values;
-    }
-    const byName = new Map(fields.map((f) => [f.name, f]));
-    const out = new Map<SecureFormField, string>();
-    for (const [name, value] of Object.entries(values)) {
-      const field = byName.get(name);
-      if (!field) throw new KodaError('rpc.invalid_input', { detail: `invalid: values.${name}` });
-      checkValueSize(value);
-      if (value.length > 0) out.set(field, value);
-    }
-    for (const field of fields) {
-      if (field.required && !out.has(field)) {
-        throw new KodaError('rpc.invalid_input', { detail: `invalid: values.${field.name}` });
-      }
-    }
-    return out;
-  }
-
   function submit(
     input: KodaInputs['secrets']['submitRequested'],
     principal: Principal,
+    clientId = 'in-process',
   ): KodaOutputs['secrets']['submitRequested'] {
     if (principal !== 'local-desktop') {
       throw new KodaError('rpc.forbidden', { params: { reason: 'principal' } });
     }
     const form = load(input.requestId);
+    checkFormClient(form, clientId);
     if (form.state === 'expired') throw new KodaError('secure_form.expired');
     if (form.state !== 'pending') throw new KodaError('secure_form.answered');
     const values = valuesFor(fieldsOf(form), input);
@@ -190,10 +173,12 @@ export function createSecureForms(deps: StoreDeps) {
   function cancel(
     input: KodaInputs['secrets']['cancelRequested'],
     principal: Principal,
+    clientId = 'in-process',
   ): KodaOutputs['secrets']['cancelRequested'] {
     let form: FormRow;
     try {
       form = load(input.requestId);
+      checkFormClient(form, clientId);
     } catch (error) {
       if (error instanceof KodaError && error.code === 'secure_form.expired') {
         throw new KodaError('secure_form.answered');
@@ -236,6 +221,7 @@ export function createSecureForms(deps: StoreDeps) {
     create,
     submit,
     cancel,
+    authorizeForm: formAccess(get),
     claim: claims.claim,
     bindUnbound: claims.bindUnbound,
     peek: claims.peek,

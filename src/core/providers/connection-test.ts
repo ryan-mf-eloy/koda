@@ -5,7 +5,7 @@ import type { CredentialKind, ProviderBrand } from '@koda/contracts/entities/pro
 import type { Principal } from '@koda/contracts/principal';
 import type { CommandResult } from '../db';
 import { KodaError, isKodaError } from '../kernel';
-import { requireConnection } from './connections';
+import { effectiveBaseUrl, requireConnection } from './connections';
 import { emitStored, providersChange, type ProvidersContext } from './context';
 import type { NetTarget, ProbeResult } from './ports';
 import { afterTest, outcomeOf, statusOf, watchStatus, type TestOutcome } from './status';
@@ -49,16 +49,36 @@ export interface DraftInput {
   secretFormId?: string | undefined;
 }
 
-export async function testDraft(ctx: ProvidersContext, draft: DraftInput): Promise<TestResult> {
+function draftKeys(ctx: ProvidersContext, draft: DraftInput, clientId: string, baseUrl: string) {
+  if (!draft.secretFormId) return [];
+  const id = ctx.secrets.authorizeForm(draft.secretFormId, clientId, {
+    kind: 'provider-credential',
+    probe: true,
+  });
+  if (id) {
+    const connection = requireConnection(ctx, id);
+    const target = effectiveBaseUrl(connection);
+    if (
+      connection.brand !== draft.brand ||
+      !target ||
+      new URL(baseUrl).origin !== new URL(target).origin
+    )
+      throw new KodaError('secure_form.not_found');
+  }
+  return Object.values(ctx.secrets.peekForm(draft.secretFormId));
+}
+
+export async function testDraft(
+  ctx: ProvidersContext,
+  draft: DraftInput,
+  clientId = 'in-process',
+): Promise<TestResult> {
   try {
     if (draft.kind === 'cli') throw new KodaError('provider.subscription_unsupported');
     const raw = draft.baseUrl ?? brandInfo(draft.brand).defaultBaseUrl;
     if (raw === null) throw new KodaError('provider.invalid_url', { detail: 'missing' });
     const baseUrl = checkBaseUrl(ctx, raw).url;
-    const refs =
-      draft.secretFormId === undefined
-        ? []
-        : Object.values(ctx.secrets.peekForm(draft.secretFormId));
+    const refs = draftKeys(ctx, draft, clientId, baseUrl);
     const target: NetTarget = {
       connectionId: null,
       credentialId: null,

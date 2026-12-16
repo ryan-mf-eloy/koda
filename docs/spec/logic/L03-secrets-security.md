@@ -171,6 +171,10 @@ content, application calls, challenges and authorization events. The additional 
 `mcp.respondElicitation`, `mcp.appToolCall`, `mcp.authFlow`,
 `integrations.startConnect`, `integrations.setApiCredential`, `integrations.setAllowOnHosts`,
 `integrations.connectFlow`.
+A UI form stores its originating client, target kind and optional target id alongside its
+purpose. Check these before submit, cancel, probe or claim. A different client or an
+unrelated owner sees `secure_form.not_found`. Legacy UI requests without provenance
+expire without reuse. Agent forms retain their run and origin checks (R741, ADR 0084).
 A form can be claimed once for its target. An unfinished flow belongs to one client. Retry starts
 a new attempt and cannot reuse another flow's authority.
 

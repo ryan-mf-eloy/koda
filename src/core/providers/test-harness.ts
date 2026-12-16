@@ -67,6 +67,7 @@ export function fakeVault() {
       }
       return count;
     },
+    authorizeForm: () => undefined,
     peekForm(formId) {
       if (!forms.has(formId)) throw new KodaError('secure_form.not_found');
       return { key: refOf(`sec_draft_${formId}`) };

@@ -151,6 +151,7 @@ const M1_TABLES: Record<string, readonly string[]> = {
   '20261223000300_mcp_grants': ['mcp_oauth_grants'],
   '20261223000400_integration_grant_key': [],
   '20261223000500_mcp_review_fields': [],
+  '20261223000700_ui_form_bindings': [],
 };
 
 const M3_FIRST = '20261221000000_engine_sessions';
@@ -186,8 +187,8 @@ describe('M1 schema', () => {
   it('registers the migrations through M5 and applies them in id order', () => {
     const ids = MIGRATIONS.map((m) => m.id).sort();
     expect(ids).toEqual(Object.keys(M1_TABLES).sort());
-    expect(ids).toHaveLength(42);
-    expect(SCHEMA_HEAD).toBe('20261223000500_mcp_review_fields');
+    expect(ids).toHaveLength(43);
+    expect(SCHEMA_HEAD).toBe('20261223000700_ui_form_bindings');
     expect(t.db.conn.prepare('select id from schema_migrations order by id').pluck().all()).toEqual(
       ids,
     );
