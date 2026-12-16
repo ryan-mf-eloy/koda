@@ -46,7 +46,7 @@ function raiseCopy(
   row: ApprovalRow,
   tx: WriteTx,
 ): { approvalId: string; changeSeq: number } {
-  const approval = toApproval(row);
+  const approval = toApproval(ctx, row);
   return raiseApproval(
     ctx,
     {
@@ -70,7 +70,7 @@ function raiseCopy(
 function view(ctx: ApprovalsContext, id: string): Approval {
   const row = ctx.store.get(id);
   if (!row) throw new KodaError('approval.not_found', { params: { id } });
-  return toApproval(row);
+  return toApproval(ctx, row);
 }
 
 /** Retry of an expired `outcome_unknown` approval: a new approval, whatever the run's state. */
@@ -83,7 +83,7 @@ function retryUnknown(ctx: ApprovalsContext, row: ApprovalRow, p: Principal) {
     throw new KodaError('approval.not_expired', { params: { id: row.id } });
   }
   const pending = ctx.store.pendingOfStep(step);
-  if (pending) return { value: toApproval(pending), changeSeq: ctx.feed.head() };
+  if (pending) return { value: toApproval(ctx, pending), changeSeq: ctx.feed.head() };
   return ctx.db.write((tx) => {
     const raised = raiseCopy(ctx, row, tx);
     return { value: view(ctx, raised.approvalId) as RetryValue, changeSeq: raised.changeSeq };
@@ -105,7 +105,7 @@ function retryNative(ctx: ApprovalsContext, row: ApprovalRow, facts: RunFacts, t
         kind,
         runId: facts.id,
         stepId: step,
-        details: decision.details ?? toApproval(row).details,
+        details: decision.details ?? toApproval(ctx, row).details,
         options: KIND_SPECS[kind].options,
         reasonCodes: decision.reasonCodes,
         toolName: row.tool_name,
@@ -149,7 +149,7 @@ export function retryApproval(
     : row.run_id
       ? ctx.store.pendingOfRun(row.run_id, kind)
       : undefined;
-  if (pending) return { value: toApproval(pending), changeSeq: ctx.feed.head() };
+  if (pending) return { value: toApproval(ctx, pending), changeSeq: ctx.feed.head() };
   const facts = requireHeldRun(ctx, row);
   return ctx.db.write((tx) => {
     let value: RetryValue = { ok: true };
