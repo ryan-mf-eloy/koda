@@ -1,5 +1,7 @@
 import type { ChangeFeed, Db, EventStore } from '../db';
 import type { Clock, DomainBus, IdGenerator, Logger } from '../kernel';
+import { createCooldowns } from './cooldowns';
+import { recordAuthFailure } from './connection-test';
 import { startBackground } from './background';
 import type { BootState, ProvidersContext } from './context';
 import { createDirectory, createSelection } from './directory';
@@ -55,6 +57,9 @@ export interface Providers {
   selection: CredentialSelection;
   /** provider-net's `ModelTargets`: a model id → its row, connection and selected credential. */
   targets: ModelTargets;
+  cooldowns: ReturnType<typeof createCooldowns>;
+  recordAuthFailure(credentialId: string): void;
+  onUserTestPassed(listener: (credentialId: string) => void): () => void;
   /** Hosts of user-configured base URLs, for provider-net's egress allow-list (§4.1 rule 4). */
   userBaseUrls(): string[];
   importSanitizer: typeof providersImportSanitizer;
@@ -74,6 +79,7 @@ export interface Providers {
 
 /** Builds `core/providers` (L04, package B of M2). */
 export function createProviders(deps: ProvidersDeps): Providers {
+  const tested = new Set<(id: string) => void>();
   const running = new Set<Promise<unknown>>();
   const boot: BootState = { okThisBoot: new Set(), okForms: new Set(), localAnswered: new Map() };
   const ctx: ProvidersContext = {
@@ -81,6 +87,9 @@ export function createProviders(deps: ProvidersDeps): Providers {
     logger: deps.logger.child({ module: 'providers' }),
     store: createStore(deps.db),
     boot,
+    userTestPassed(id) {
+      for (const listener of tested) listener(id);
+    },
     background(task) {
       const p = Promise.resolve()
         .then(task)
@@ -97,6 +106,12 @@ export function createProviders(deps: ProvidersDeps): Providers {
     directory: createDirectory(ctx),
     selection,
     targets: createModelTargets(ctx, selection),
+    cooldowns: createCooldowns(ctx),
+    recordAuthFailure: (id) => recordAuthFailure(ctx, id),
+    onUserTestPassed(listener) {
+      tested.add(listener);
+      return () => tested.delete(listener);
+    },
     userBaseUrls: () =>
       ctx.store.connections().flatMap((c) => (c.base_url === null ? [] : [c.base_url])),
     importSanitizer: providersImportSanitizer,

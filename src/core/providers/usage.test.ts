@@ -138,6 +138,35 @@ describe('OpenRouter credits window (L04 §5.11)', () => {
     expect(h.providers.selection.limitResetAt(cred.id)).toBeNull();
   });
 
+  it('L04 AC 13: cooldowns survive a fresh providers instance without fabricating history or a usage fraction', async () => {
+    const { conn, cred } = await connectedOpenRouter();
+    const modelId = conn.id + ':primary';
+    const at = START + 2 * MIN;
+    h.providers.cooldowns.note(modelId, cred.id, at, true);
+    expect(h.providers.cooldowns.until(modelId, cred.id)).toBe(at);
+    expect(h.providers.cooldowns.until(conn.id + ':another', cred.id)).toBeNull();
+    expect(
+      db.db.conn
+        .prepare("select count(*) from events where name='usage.limit_reached'")
+        .pluck()
+        .get(),
+    ).toBe(1);
+    expect(windows()).toEqual([
+      expect.objectContaining({ used: null, source: 'none', resets_at: at }),
+    ]);
+    expect(openrouter().usage).toEqual([]);
+    const restored = providersHarness(db);
+    try {
+      expect(restored.providers.cooldowns.until(modelId, cred.id)).toBe(at);
+      db.clock.advance(2 * MIN);
+      expect(restored.providers.cooldowns.until(modelId, cred.id)).toBeNull();
+      expect(db.db.conn.prepare('select count(*) from usage_window_history').pluck().get()).toBe(0);
+    } finally {
+      restored.providers.stop();
+      await restored.providers.settled();
+    }
+  });
+
   it('nextReset uses UTC day, Monday and month boundaries', () => {
     expect(nextReset('daily', START)).toBe(Date.UTC(2026, 11, 11));
     expect(nextReset('weekly', START)).toBe(Date.UTC(2026, 11, 14));

@@ -8,7 +8,7 @@ import type { EngineRuns } from '../../engine';
 import { createCallApprovals, createRunDriver, type RunnerPorts } from '../../engine';
 import { isKodaError } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
-import { createStepStream, type ProviderNet } from '../../provider-net';
+import { createRunRetry, createStepStream, type ProviderNet } from '../../provider-net';
 import type { Providers } from '../../providers';
 import { createNativeRuntime, createRuntimeRegistry, type RuntimeRegistry } from '../../runtimes';
 import type { Secrets } from '../../secrets';
@@ -26,6 +26,7 @@ import { shellLineClasses } from './runner-classes';
 import { egressCollector } from './runner-egress';
 import { webTools } from './runner-web';
 import { agentFormRunsOf } from './runner-inputs';
+import { nativeRoutingOf, resumeOnTest } from './runner-routing';
 import { wireRunHolds } from './runner-holds';
 import { trackFileChanges } from './taint-writes';
 import { userUrlsOf } from './runner-urls';
@@ -80,9 +81,12 @@ export function buildRunner(
   const { m3, engineRuns } = deps;
   const policy = m3.guardrails.policy;
   const directory = () => deps.providers.get().directory;
+  const providers = deps.providers.get();
+  const routing = nativeRoutingOf(k, providers, deps.modelPolicy, deps.catalogue);
+  const offTest = resumeOnTest(k, providers, engineRuns, routing.activeCredential);
   const stepStream = createStepStream({
     languageModel: (target) => deps.net.languageModel(target),
-    targets: { target: (modelId) => deps.providers.get().targets.target(modelId) },
+    targets: routing,
     effort: effortMapperOf(deps.catalogue),
     usage: { record: (event) => deps.usage.record(event) },
     clock: k.clock,
@@ -152,9 +156,9 @@ export function buildRunner(
   // L06 §4.2 hold conditions, row 29 and row 27's reset (adv-m3 engine #5).
   const modelOfRun = k.db.conn.prepare('select model_id from runs where id = ?').pluck();
   const holds = wireRunHolds(k, {
+    credentialReady: routing.credentialReady,
     m3,
     engineRuns,
-    secrets: deps.secrets,
     storage: deps.storage,
     providers: deps.providers,
     // §4.2 `offline` (adv-m3 r2 N4): the connection's model list answers. Only a failure to reach
@@ -163,7 +167,7 @@ export function buildRunner(
       const modelId = modelOfRun.get(runId) as string | undefined;
       if (modelId === undefined || !deps.providers.isSet()) return true;
       try {
-        const target = await deps.providers.get().targets.target(modelId);
+        const target = await routing.target(modelId, undefined, runId);
         await deps.net.listModels(target.connection, target.credential);
         return true;
       } catch (error) {
@@ -172,8 +176,14 @@ export function buildRunner(
     },
   });
   const ports: RunnerPorts = {
+    routing,
     usageReset: holds.usageReset,
     urls: userUrlsOf(k, policy.taint),
+    retryModel: createRunRetry({
+      clock: k.clock,
+      random: cryptoRandom,
+      maxRetries: () => k.settings.get('providers.maxRetries'),
+    }),
     runtime,
     assembler,
     tools: {
@@ -263,6 +273,7 @@ export function buildRunner(
     context: {
       streamed: (stepId, text) => deps.context.accounting.noteStreamed(stepId, text),
       closed: (stepId) => deps.context.accounting.stepClosed(stepId),
+      retryStep: (stepId, inputTokens) => deps.context.accounting.retryStep(stepId, inputTokens),
       reported(input) {
         const model = directory().model(input.modelId);
         if (!model) return;
@@ -434,6 +445,7 @@ export function buildRunner(
     waits: callApprovals.tool,
     quit: () => driver.quit(),
     close() {
+      offTest();
       holds.close();
       driver.close();
       web.guarded.close();

@@ -10,6 +10,7 @@ import type { EngineCtx } from '../runs/context';
  * `streaming` message is one the dead Core left open.
  */
 
+const DiscardSchema = z.object({ fromIndex: z.number().int().min(0) });
 const SnapshotSchema = z.object({
   index: z.number().int().min(0),
   block: z.record(z.string(), z.unknown()),
@@ -56,13 +57,20 @@ function openBlocks(tx: WriteTx, messageId: string): z.infer<typeof SnapshotSche
   const rows = tx.conn
     .prepare(
       `select type, payload from session_events
-        where message_id = ? and type in ('message.block_snapshot', 'message.block_closed')
+        where message_id = ? and type in ('message.block_snapshot', 'message.block_closed', 'message.blocks_discarded')
         order by seq`,
     )
     .all(messageId) as { type: string; payload: string }[];
   const open = new Map<number, z.infer<typeof SnapshotSchema>>();
   for (const row of rows) {
-    const parsed = SnapshotSchema.safeParse(JSON.parse(row.payload));
+    const payload: unknown = JSON.parse(row.payload);
+    if (row.type === 'message.blocks_discarded') {
+      const discard = DiscardSchema.safeParse(payload);
+      if (!discard.success) continue;
+      for (const index of open.keys()) if (index >= discard.data.fromIndex) open.delete(index);
+      continue;
+    }
+    const parsed = SnapshotSchema.safeParse(payload);
     if (!parsed.success) continue;
     if (row.type === 'message.block_closed') open.delete(parsed.data.index);
     else open.set(parsed.data.index, parsed.data);

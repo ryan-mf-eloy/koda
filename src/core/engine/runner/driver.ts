@@ -2,7 +2,8 @@ import { EffortLevelSchema } from '@koda/contracts/entities/common';
 import { KodaError, isKodaError, type Logger } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
 import type { MessageWriter, RunTransitions } from '../runs/ports';
-import { modelStep, type RunFacts } from './model-step';
+import { createRoutedStep } from './model-routing';
+import type { RunFacts } from './model-step';
 import type { LimitVerdict, RunDriver, RunnerPorts } from './ports';
 import { toolSessionLog } from './step-rows';
 import { createFailures } from './failure';
@@ -163,6 +164,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
   }
 
   async function loop(st: Driving, run: RunFacts) {
+    const step = createRoutedStep({ ctx, writer, ports, transitions });
     // The run's agent message opens with its first model step (or a card of the run's own), never
     // for a drive that ends before one: a held run tried again writes no empty message (r2 N4).
     // Row 13: a Retry that allowed an expired call runs it now, then the model sees its result.
@@ -195,8 +197,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       const stepCtl = new AbortController();
       st.stepCtl = stepCtl;
       const messageId = st.messageId ?? newMessage(st, run);
-      st.messageId = messageId;
-      const outcome = await modelStep({ ctx, writer, ports }, run, messageId, {
+      const outcome = await step(run, messageId, {
         signal: AbortSignal.any([st.ctl.signal, stepCtl.signal]),
         gate: async (estimate) => {
           const verdict = ports.budgets.check({ ...run, ...estimate });
@@ -210,6 +211,10 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         },
       });
       st.stepCtl = null;
+      if (outcome.kind === 'switch') {
+        run = { ...run, modelId: outcome.modelId };
+        continue;
+      }
       if (outcome.kind === 'failed') {
         fail(st, run.runId, outcome.error, outcome.resetAt);
         return;

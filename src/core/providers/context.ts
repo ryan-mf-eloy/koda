@@ -56,6 +56,7 @@ export interface ProvidersContext {
   rotationConsent?: ((credentialId: string) => boolean) | undefined;
   /** Mark the credential rows removed in this transaction as a system delete (L03 §5.14). */
   removeConsents?(tx: WriteTx, ids: readonly string[], by: Principal): void;
+  userTestPassed?(credentialId: string): void;
   boot: BootState;
   /** Work started after a command commits (the system test after a key save, a first sync). */
   background(task: () => Promise<unknown>): void;

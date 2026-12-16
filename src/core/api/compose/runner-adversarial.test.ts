@@ -685,7 +685,7 @@ describe(
         'ask',
       );
       const runId = await h.send('hello');
-      // Three attempts, 1 s and 2 s apart on the Core clock (L04 §5.10).
+      // L06 row 31 parks an offline run before an ordinary retry could consume the reply.
       await expect
         .poll(() => {
           h.clock.advance(1_000);
@@ -695,6 +695,7 @@ describe(
       expect(
         h.core.db.conn.prepare('select hold_reason from runs where id = ?').pluck().get(runId),
       ).toBe('offline');
+      expect(rowsOf(h, runId).ledger).toBe(3);
       h.clock.advance(5_000);
       expect(h.status(runId)).toBe('held');
       h.clock.advance(60_000);

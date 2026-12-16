@@ -44,6 +44,7 @@ export type StepProviderOptions = Readonly<Record<string, Readonly<Record<string
 export interface StepStreamInput {
   /** `<prv_id>:<slug>`, resolved through `ModelTargets`. */
   modelId: string;
+  credentialId?: string | undefined;
   purpose: UsagePurpose;
   /** L21 §5.2 key: `<run id>:<step id>:<attempt>:<slug>:0`. */
   idempotencyKey: string;
@@ -158,7 +159,11 @@ function baseEvent(
 
 export function createStepStream(deps: StepStreamDeps) {
   return async function* streamStep(input: StepStreamInput): AsyncGenerator<StepStreamPart> {
-    const target = await deps.targets.target(input.modelId);
+    const target = await deps.targets.target(
+      input.modelId,
+      input.credentialId,
+      input.attribution?.runId,
+    );
     const startedAt = deps.clock.now();
     const base = baseEvent(input, target, startedAt);
     let firstAt: number | undefined;
@@ -207,6 +212,9 @@ export function createStepStream(deps: StepStreamDeps) {
         ...(Object.keys(providerOptions).length > 0
           ? { providerOptions: OptionsSchema.parse(providerOptions) as SdkProviderOptions }
           : {}),
+        // The SDK prints the raw vendor error, including request fields, by default. The
+        // fullStream error part below reaches sdkFailure and the Core redactor instead.
+        onError: () => undefined,
         maxRetries: 0,
         abortSignal: input.signal,
         experimental_download: refuseDownloads,
@@ -251,7 +259,7 @@ export function createStepStream(deps: StepStreamDeps) {
       const failure = sdkFailure(error, deps.redactor, deps.clock.now(), input.signal);
       const mapped = failure.error;
       const status: Extract<UsageStatus, 'error' | 'aborted'> =
-        mapped.code === 'rpc.cancelled' ? 'aborted' : 'error';
+        mapped.code === 'rpc.cancelled' || firstAt !== undefined ? 'aborted' : 'error';
       const usageEventId = recordFailure(status, mapped.code);
       yield { type: 'failed', usageEventId, retryAfterMs: failure.retryAfterMs ?? null };
       throw mapped;

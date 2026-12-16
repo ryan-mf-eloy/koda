@@ -236,7 +236,7 @@ describe('streamStep (native runtime step)', () => {
     const h = harness({ turns: [{ error: { kind: 'auth' } }] });
     const failure = await collect(h.stream(input())).catch((e: unknown) => e);
     expect(failure).toBeInstanceOf(KodaError);
-    expect(h.recorded[0]).toMatchObject({ status: 'error' });
+    expect(h.recorded[0]).toMatchObject({ status: 'error', usage: {} });
   });
 });
 
@@ -247,7 +247,7 @@ describe('failed and aborted calls in the ledger (L21 §5.8; adv-m3 renderer #2)
     expect(h.recorded).toEqual([expect.objectContaining({ status: 'error', usage: {} })]);
   });
 
-  it('an error after the response began is estimated (usage null)', async () => {
+  it('a transport interruption after text aborts the stream and estimates missing usage', async () => {
     const h = harness({ turns: [{ stream: [{ text: 'half' }], usage: { input: 3, output: 1 } }] });
     const original = h.model.doStream.bind(h.model);
     h.model.doStream = async (call) => {
@@ -265,7 +265,7 @@ describe('failed and aborted calls in the ledger (L21 §5.8; adv-m3 renderer #2)
       };
     };
     await collect(h.stream(input())).catch(() => undefined);
-    expect(h.recorded).toEqual([expect.objectContaining({ status: 'error', usage: null })]);
+    expect(h.recorded).toEqual([expect.objectContaining({ status: 'aborted', usage: null })]);
   });
 
   it('a stream aborted after the first part, before the finish, is estimated (usage null)', async () => {

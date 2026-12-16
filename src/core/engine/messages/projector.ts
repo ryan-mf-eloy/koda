@@ -90,10 +90,14 @@ function setBlock(tx: WriteTx, event: StoredEvent): void {
     BlocksRow | undefined;
   if (!row) return;
   const blocks = parseBlocks(row.blocks);
-  const index = num(event.payload['index']);
-  const block = event.payload['block'] as MessageBlockEntity;
-  if (index >= blocks.length) blocks.push(block);
-  else blocks[index] = block;
+  if (event.type === 'message.blocks_discarded') {
+    blocks.splice(num(event.payload['fromIndex']));
+  } else {
+    const index = num(event.payload['index']);
+    const block = event.payload['block'] as MessageBlockEntity;
+    if (index >= blocks.length) blocks.push(block);
+    else blocks[index] = block;
+  }
   const text = event.type === 'message.block_snapshot' ? null : textOf(blocks);
   tx.conn
     .prepare(
@@ -115,6 +119,7 @@ export function projectEvent(tx: WriteTx, event: StoredEvent, conversationId: st
   switch (event.type) {
     case 'message.created':
       return created(tx, event, conversationId);
+    case 'message.blocks_discarded':
     case 'message.block_snapshot':
     case 'message.block_closed':
     case 'message.block_updated':

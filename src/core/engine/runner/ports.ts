@@ -1,7 +1,9 @@
 import type { ApprovalDetails } from '@koda/contracts/entities/approval';
+import type { EffortLevel } from '@koda/contracts/entities/common';
 import type { UsageCounts } from '@koda/contracts/entities/usage';
 import type { WriteTx } from '../../db';
 import type { AssembledTurn } from '../../context';
+import type { RunRetry } from '../../provider-net';
 import type { NativeRuntime } from '../../runtimes';
 import type { ToolCallOutcome, ToolCallRequest } from '../../tools';
 
@@ -144,6 +146,7 @@ export interface RunnerContextReport {
   streamed?(stepId: string, text: string): void;
   /** The model step closed (its ledger rows are written): X frees what it noted for it. */
   closed?(stepId: string): void;
+  retryStep?(stepId: string, inputTokens: number): void;
   reported(input: {
     runId: string;
     sessionId: string;
@@ -167,8 +170,31 @@ export interface RunnerCommits {
   onCommit(listener: () => void): () => void;
 }
 
+export interface RoutedModel {
+  modelId: string;
+  credentialId: string;
+  cooldownUntil: number | null;
+  connectionId: string;
+  effort: EffortLevel | null;
+}
+
+/** L04 selection and consent stay with providers and model-policy. S owns the run and events. */
+export interface RunnerRouting {
+  select(
+    run: { agentId: string; modelId: string; effort: EffortLevel },
+    unavailable?: ReadonlySet<string>,
+  ): RoutedModel | null;
+  fallbacks(agentId: string): readonly { modelId: string; allowCrossing: boolean }[];
+  crosses(from: RoutedModel, to: RoutedModel): boolean;
+  permitted(runId: string, agentId: string, model: RoutedModel): boolean;
+  rejectCredential(id: string): void;
+  limit(model: RoutedModel, code: string, hint: number | null): number | null;
+}
+
 export interface RunnerPorts {
+  routing?: RunnerRouting;
   runtime: NativeRuntime;
+  retryModel: RunRetry;
   assembler: RunnerAssembler;
   tools: RunnerTools;
   limits: RunnerLimits;

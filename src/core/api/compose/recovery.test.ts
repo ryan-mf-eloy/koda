@@ -285,7 +285,11 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     ).toEqual({ n: 1 });
     // Nothing of the session log was lost: the user message and the stopped reply are there.
     const page = await second.client.messages.list({ conversationId: conversationId as never });
-    expect(page.items.map((m) => m.author.kind)).toEqual(['user', 'agent']);
+    expect(page.items.map((m) => m.author.kind)).toEqual(['user', 'agent', 'system']);
+    expect(page.items[2]?.notice).toMatchObject({
+      kind: 'run',
+      key: 'run.notice.model_effort_adjusted',
+    });
 
     await second.client.runs.resume({ runId: runId as never });
     second.t.clock.advance(1); // the scheduler's poke (L06 §5.4)

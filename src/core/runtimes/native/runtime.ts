@@ -79,6 +79,7 @@ export function createNativeRuntime(deps: {
       });
       const parts = deps.steps.stream({
         modelId: input.model.modelId,
+        credentialId: input.model.credentialId,
         purpose: input.purpose,
         idempotencyKey: input.idempotencyKey,
         messages: input.request.messages,

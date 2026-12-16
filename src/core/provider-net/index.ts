@@ -137,6 +137,8 @@ export { checkBaseUrl, type CheckedBaseUrl } from './url-policy';
 export {
   RETRY_LIMITS,
   backoffDelay,
+  createRunRetry,
+  type RunRetry,
   decideRetry,
   isRetryable,
   withRetry,

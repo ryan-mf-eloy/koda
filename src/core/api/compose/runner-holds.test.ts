@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EngineRuns, HoldProbe } from '../../engine';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import type { Providers } from '../../providers';
-import type { Secrets } from '../../secrets';
 import { late } from './late';
 import type { M3Area } from './m3';
 import { wireRunHolds, type RunHolds } from './runner-holds';
@@ -42,6 +41,7 @@ function setup(reachable = () => Promise.resolve(true)) {
   const poke = vi.fn();
   const cleared: string[] = [];
   let probe: HoldProbe | undefined;
+  const condition = { critical: false, ready: true };
   holds = wireRunHolds(db, {
     m3: {
       safety: {
@@ -62,8 +62,8 @@ function setup(reachable = () => Promise.resolve(true)) {
       transitions: { apply: (runId: string, event: string) => cleared.push(`${runId}:${event}`) },
       scheduler: { poke },
     } as unknown as EngineRuns,
-    secrets: { vault: { state: () => 'unlocked' } } as unknown as Secrets,
-    storage: { diskGuard: { state: () => 'ok' } },
+    credentialReady: () => condition.ready,
+    storage: { diskGuard: { state: () => (condition.critical ? 'critical' : 'ok') } },
     providers: late<Providers>('providers'),
     reachable,
   });
@@ -74,7 +74,7 @@ function setup(reachable = () => Promise.resolve(true)) {
       listener({ budgetId: 'bud_1', scope: 'agent-day', affectsHold: () => true });
     }
   };
-  return { db: db.db, clock: db.clock, budget, blocking, changed, cleared, poke };
+  return { db: db.db, clock: db.clock, condition, budget, blocking, changed, cleared, poke };
 }
 
 describe('held(budget) re-evaluation (L06 row 29, adv-m3 r2 N5)', () => {
@@ -104,6 +104,23 @@ describe('held(budget) re-evaluation (L06 row 29, adv-m3 r2 N5)', () => {
     expect(s.cleared).toEqual([`${RUN}:budget_clear`]);
   });
 });
+
+it.each(['credentials', 'storage'])(
+  'L06 §4.2: a visible %s block clears on recovery, an invisible one dwells',
+  (reason) => {
+    const s = setup();
+    s.db.conn.prepare('update runs set hold_reason = ? where id = ?').run(reason, RUN);
+    s.condition.ready = reason !== 'credentials';
+    s.condition.critical = reason === 'storage';
+    expect(s.blocking()).toBe(reason);
+    s.condition.ready = true;
+    s.condition.critical = false;
+    s.clock.advance(1);
+    expect(s.blocking()).toBeNull();
+    s.db.conn.prepare('update runs set held_since = ? where id = ?').run(s.clock.now(), RUN);
+    expect(s.blocking()).toBe(reason);
+  },
+);
 
 describe('offline probes (L06 §4.2, adv-m3 r2 N4)', () => {
   it('a rejected probe doubles the dwell and never dispatches before a successful reply', async () => {

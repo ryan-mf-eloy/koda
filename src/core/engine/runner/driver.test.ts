@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { RuntimeTurn, NativeRuntime, NativeStepEvent } from '../../runtimes';
 import type { AssembledTurn } from '../../context';
 import type { ToolCallOutcome, ToolCallRequest } from '../../tools';
-import { KodaError } from '../../kernel';
+import { KodaError, seededRandom } from '../../kernel';
+import { createRunRetry } from '../../provider-net';
 import { migratedTestDb } from '../../db/testing';
 import { engineHarness, type EngineHarness } from '../runs/testing';
 import { createRunDriver } from './driver';
@@ -22,7 +23,11 @@ type Turn =
       stop?: 'end' | 'max-steps' | 'refusal' | 'error';
     }
   | { hold: true; text?: string[]; cutRow?: string }
-  | { error: KodaError; failed?: { usageEventId: string | null; resetAt: number | null } };
+  | {
+      error: KodaError;
+      partial?: string;
+      failed?: { usageEventId: string | null; resetAt: number | null };
+    };
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 async function until(cond: () => boolean, label = 'condition') {
@@ -54,6 +59,7 @@ function scriptedRuntime(turns: Turn[]) {
     n += 1;
     yield { type: 'turn.started', turnId: input.stepId, model: input.model.slug, effort: null };
     if ('error' in turn) {
+      if (turn.partial) yield { type: 'text.delta', blockId: 'b', text: turn.partial };
       if (turn.failed) yield { type: 'call.failed', ...turn.failed };
       throw turn.error;
     }
@@ -166,6 +172,7 @@ function setup(
     agentsThrow?: boolean;
     /** A's `run_again` executions in flight for the run (adv-m3 r2 N3). */
     againSettled?: () => Promise<void>;
+    routing?: NonNullable<RunnerPorts['routing']>;
   } = {},
 ) {
   const t = migratedTestDb();
@@ -183,7 +190,9 @@ function setup(
   let budgetAsked = false;
   const ports: RunnerPorts = {
     egress: options.egress,
+    ...(options.routing ? { routing: options.routing } : {}),
     runtime: script.runtime,
+    retryModel: createRunRetry({ clock: t.clock, random: seededRandom(42), maxRetries: () => 4 }),
     assembler: { assemble: (runId) => Promise.resolve(assembled(runId)) },
     tools: {
       async runStep(calls, signal) {
@@ -520,18 +529,98 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
   });
 
   it('a non-retryable provider failure fails the run with its code (row 26)', async () => {
-    const s = setup([{ error: new KodaError('provider.auth_failed') }]);
+    const s = setup([{ error: new KodaError('provider.context_overflow') }]);
     const sent = s.h.send(s.conversationId, 'hello');
     await s.driver.start(sent.runId);
     expect(s.h.run(sent.runId)).toMatchObject({
       status: 'failed',
-      error_code: 'provider.auth_failed',
+      error_code: 'provider.context_overflow',
     });
     expect(s.messages(sent.runId)[0]?.status).toBe('failed');
     expect(
       s.h.db.conn.prepare("select status, error_code from steps where kind = 'model'").get(),
-    ).toEqual({ status: 'failed', error_code: 'provider.auth_failed' });
+    ).toEqual({ status: 'failed', error_code: 'provider.context_overflow' });
   });
+
+  it.each(['provider.usage_limit', 'provider.model_unavailable'] as const)(
+    'L04 AC 12: %s can move to another model on the same connection',
+    async (code) => {
+      const routing: NonNullable<RunnerPorts['routing']> = {
+        select: ({ modelId, effort }, unavailable) =>
+          unavailable?.has('account')
+            ? null
+            : {
+                modelId,
+                credentialId: 'account',
+                cooldownUntil: null,
+                connectionId: 'local',
+                effort,
+              },
+        fallbacks: () => [{ modelId: 'local:fallback', allowCrossing: false }],
+        crosses: () => false,
+        permitted: () => true,
+        limit: (_model, _code, hint) => hint,
+        rejectCredential: () => {
+          throw new Error('unexpected auth failure');
+        },
+      };
+      const s = setup([{ error: new KodaError(code) }, { text: ['done'] }], { routing });
+      const sent = s.h.send(s.conversationId, 'hi');
+      await s.driver.start(sent.runId);
+      expect(s.h.run(sent.runId)).toMatchObject({
+        status: 'completed',
+        model_id: 'local:fallback',
+      });
+      expect(s.script.seen).toHaveLength(2);
+      expect(s.script.seen[1]?.model.modelId).toBe('local:fallback');
+    },
+  );
+
+  it.each(['credential', 'model'])(
+    'L04 AC 42: discard a broken answer before %s fallback',
+    async (fallback) => {
+      const routing: NonNullable<RunnerPorts['routing']> = {
+        select: ({ modelId, effort }, unavailable) => {
+          const first = unavailable?.has('one') ?? false;
+          if (first && fallback === 'model') return null;
+          return {
+            modelId,
+            credentialId: first ? 'two' : 'one',
+            connectionId: 'local',
+            effort,
+            cooldownUntil: null,
+          };
+        },
+        fallbacks: () => [{ modelId: 'local:fallback', allowCrossing: false }],
+        crosses: () => false,
+        permitted: () => true,
+        limit: (_model, _code, hint) => hint,
+        rejectCredential: () => {
+          throw new Error('unexpected auth failure');
+        },
+      };
+      const s = setup(
+        [
+          {
+            error: new KodaError('provider.timeout', { retryable: false }),
+            partial: 'partial'.repeat(3_000),
+          },
+          { text: ['done'] },
+        ],
+        { routing },
+      );
+      const sent = s.h.send(s.conversationId, 'hi');
+      await s.driver.start(sent.runId);
+      expect(s.h.run(sent.runId)).toMatchObject({ status: 'completed' });
+      expect(s.messages(sent.runId)).toMatchObject([{ text: 'done' }]);
+      expect(
+        s.h.db.conn
+          .prepare("select blocks_end from steps where run_id=? and kind='model' order by ord")
+          .pluck()
+          .all(sent.runId),
+      ).toEqual([0, 1]);
+    },
+  );
 
   it('a transient failure before any text is retried with a new attempt key (L04 §5.10)', async () => {
     const s = setup([{ error: new KodaError('provider.overloaded') }, { text: ['fine'] }]);
@@ -543,6 +632,65 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
     await done;
     expect(s.h.status(sent.runId)).toBe('completed');
     expect(s.script.seen.map((t) => t.idempotencyKey.split(':')[2])).toEqual(['0', '1']);
+  });
+
+  it('L04 AC 42, L09 AC 44: the retry respects a new hold and a clamp cannot widen the cap', async () => {
+    let checks = 0;
+    const s = setup(
+      [
+        { error: new KodaError('provider.overloaded') },
+        { error: new KodaError('provider.overloaded') },
+        { text: ['unreachable'] },
+      ],
+      { budget: () => (++checks === 3 ? 'hold' : 'ok'), clamp: 64_000 },
+    );
+    const sent = s.h.send(s.conversationId, 'go');
+    const done = s.driver.start(sent.runId);
+    for (const expected of [1, 2]) {
+      await until(() => s.script.count() === expected, 'retry');
+      await tick();
+      s.h.clock.advance(2_000);
+    }
+    await done;
+    expect(s.h.run(sent.runId)).toMatchObject({ status: 'held', hold_reason: 'budget' });
+    expect(s.script.seen.map((t) => t.model.maxOutputTokens)).toEqual([null, null]);
+  });
+
+  it('L04 AC 11: a chat gets four jittered retries and a distinct ledger key per attempt', async () => {
+    const transient = { error: new KodaError('provider.overloaded') };
+    const s = setup([transient, transient, transient, transient, { text: ['ready'] }]);
+    const sent = s.h.send(s.conversationId, 'go');
+    const done = s.driver.start(sent.runId);
+    const random = seededRandom(42);
+    for (let retry = 1; retry <= 4; retry++) {
+      await until(() => s.script.count() === retry);
+      await tick();
+      const delay = Math.floor(random() * (1_000 * 2 ** (retry - 1) + 1));
+      s.h.clock.advance(delay - 1);
+      await tick();
+      expect(s.script.count()).toBe(retry);
+      s.h.clock.advance(1);
+      await tick();
+      expect(s.script.count()).toBe(retry + 1);
+    }
+    await done;
+    expect(s.h.status(sent.runId)).toBe('completed');
+    expect(new Set(s.script.seen.map((t) => t.idempotencyKey)).size).toBe(5);
+  });
+
+  it('L04 §5.10: stopping in backoff cancels the open step without another request', async () => {
+    const s = setup([{ error: new KodaError('provider.overloaded') }, { text: ['unreachable'] }]);
+    const sent = s.h.send(s.conversationId, 'go');
+    const done = s.driver.start(sent.runId);
+    await until(() => s.script.count() === 1);
+    await tick();
+    s.h.core.commands.stop({ runId: sent.runId }, 'local-desktop');
+    await done;
+    s.h.clock.advance(60_000);
+    expect(s.script.count()).toBe(1);
+    expect(
+      s.h.db.conn.prepare('select status from steps where run_id = ?').get(sent.runId),
+    ).toMatchObject({ status: 'cancelled' });
   });
 
   it('the kill switch (A) cuts the call in flight; the run is `paused` and its message stopped', async () => {

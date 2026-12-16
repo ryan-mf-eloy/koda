@@ -1,7 +1,6 @@
 import type { HoldReason } from '@koda/contracts/entities/session';
 import type { EngineRuns } from '../../engine';
 import type { Providers } from '../../providers';
-import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import type { M3Area } from './m3';
 import type { Late } from './late';
@@ -11,9 +10,8 @@ import type { Kernel } from './types';
  * The hold conditions of L06 §4.2 that other modules own, wired onto S (adv-m3 engine #5, r2 N4):
  *
  * - the `HoldProbe` the scheduler reads at dispatch and on every pass: L02's disk state
- *   `critical` → `storage`; a vault that is not unlocked while the run's connection's default
- *   credential is a vault secret → `credentials` (clears on unlock; a local server's credential
- *   has no secret and needs no vault);
+ *   `critical` → `storage`; a missing, rejected or locked credential without an authorised
+ *   replacement → `credentials` (a local server's credential has no secret and needs no vault);
  * - a condition hold (`offline`, `storage`, `credentials`) whose condition the probe above cannot
  *   see keeps its run held for a dwell that doubles with each hold of the same reason since the
  *   run's last completed model step (`holdDwell`), so a condition that persists never loops.
@@ -24,7 +22,7 @@ import type { Kernel } from './types';
  *   rollover), each `held(budget)` run whose agent-day and workspace-month budgets no longer hold
  *   it returns to `queued` in place;
  * - row 27's `hold_until` when the provider sent no reset hint: L04 `limitResetAt` of the run's
- *   connection's default credential.
+ *   last chat credential, or its connection's default before the first call.
  */
 
 /** §4.2: the first dwell of a condition hold, by reason; each repeat doubles it. */
@@ -64,27 +62,25 @@ export function wireRunHolds(
   deps: {
     m3: M3Area;
     engineRuns: EngineRuns;
-    secrets: Secrets;
     storage: Pick<Storage, 'diskGuard'>;
     providers: Late<Providers>;
     /** The run's provider answers (reachable); never dispatches the run, writes nothing. */
     reachable(runId: string): Promise<boolean>;
+    credentialReady(runId: string): boolean;
   },
 ): RunHolds {
   const held = k.db.conn.prepare('select status, hold_reason, held_since from runs where id = ?');
+  const charged = k.db.conn
+    .prepare(
+      "select credential_id from usage_events where run_id = ? and purpose = 'chat' order by rowid desc limit 1",
+    )
+    .pluck();
   const connectionOf = k.db.conn
     .prepare('select provider_connection_id from runs where id = ?')
     .pluck();
   const credentialOf = (connectionId: string): string | null => {
     if (!deps.providers.isSet()) return null;
     return deps.providers.get().directory.connection(connectionId)?.defaultCredentialId ?? null;
-  };
-
-  /** The connection's default credential is a vault secret (a `local` one has none). */
-  const needsSecret = (connectionId: string): boolean => {
-    const credential = credentialOf(connectionId);
-    if (credential === null) return false;
-    return (deps.providers.get().directory.credential(credential)?.secret ?? null) !== null;
   };
 
   /** A run's condition-hold backoff: the attempt number and the next probe or attempt time. */
@@ -147,15 +143,22 @@ export function wireRunHolds(
     return 'offline';
   };
 
+  function visibleCondition(runId: string): HoldReason | null {
+    if (deps.storage.diskGuard.state() === 'critical') return 'storage';
+    return deps.credentialReady(runId) ? null : 'credentials';
+  }
+
   deps.engineRuns.attachHolds({
     blocking(run): HoldReason | null {
       const row = held.get(run.id) as
         { status: string; hold_reason: string | null; held_since: number | null } | undefined;
       const reason = row?.hold_reason ?? '';
       if (row?.status === 'held' && reason === 'budget') return budgetHolds(run.id, row.held_since);
-      if (deps.storage.diskGuard.state() === 'critical') return 'storage';
-      if (deps.secrets.vault.state() !== 'unlocked' && needsSecret(run.providerConnectionId)) {
-        return 'credentials';
+      const observed = visibleCondition(run.id);
+      if (observed) {
+        // A positive probe gives us a real recovery signal. Dwell is for unobservable failures.
+        track(run.id, observed, row?.held_since ?? k.clock.now()).nextAt = 0;
+        return observed;
       }
       if (row?.status !== 'held' || row.held_since === null || !(reason in HOLD_DWELL_MS)) {
         return null;
@@ -214,7 +217,9 @@ export function wireRunHolds(
     usageReset: {
       resetAt(runId) {
         const connectionId = connectionOf.get(runId) as string | undefined;
-        const credential = connectionId === undefined ? null : credentialOf(connectionId);
+        const billed = charged.get(runId) as string | null | undefined;
+        const credential =
+          billed ?? (connectionId === undefined ? null : credentialOf(connectionId));
         if (credential === null || !deps.providers.isSet()) return null;
         return deps.providers.get().selection.limitResetAt(credential);
       },

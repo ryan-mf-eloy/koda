@@ -168,6 +168,8 @@ export interface MessageWriter {
    * message has (`steps.blocks_end`), including after a stop. Only a missing message returns null.
    */
   endStep(tx: WriteTx, messageId: string): number | null;
+  /** Restart just the current attempt at its original block and offset zero (L04 AC 42). */
+  discardAttempt(tx: WriteTx, messageId: string, fromIndex: number): void;
   /** Closes the open block, deletes the message's snapshots and appends `message.completed`. */
   complete(messageId: string, status: 'complete' | 'stopped' | 'failed' | 'steered'): void;
 }
