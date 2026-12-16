@@ -597,6 +597,9 @@ have its registered file key.
   matching files when it returns. A failed permission check is not evidence of absence.
   The retry deadline starts discovery. Observe reattachment at the committed catalog change
   after the output accounting worker has finished, preserving the artifact ID and version (R515).
+  For a drive absent at startup, disconnect the test drive between a complete shutdown and
+  the next boot. Wait for the native watcher to close before moving a directory on Windows.
+  Reconnect while the Core is live and verify the same automatic recovery (R530).
   After unlocking, wait for the existing L03 §5.14 verification pass before refreshing
   the active roots. Ignore obsolete unlock completions and stop callbacks at shutdown.
 - **Native moves (R469):** Reconcile a moved file and its destination together, including

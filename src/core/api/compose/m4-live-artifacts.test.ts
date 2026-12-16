@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import type * as NativeFs from 'node:fs';
 import { mkdirSync, realpathSync, renameSync, writeFileSync, type FSWatcher } from 'node:fs';
 import { join } from 'node:path';
@@ -76,8 +77,9 @@ async function live() {
     });
     return realpathSync.native(next);
   }
-  async function restart(safeMode = false) {
+  async function restart(safeMode = false, offline?: () => Promise<void>) {
     await core.drain('quit', 15000);
+    await offline?.();
     core = await boot(safeMode);
     const other = createInProcessClient(core);
     await other.vault.unlock({ passphrase });
@@ -127,9 +129,14 @@ it('L14 §6: an absent signed mount at restart hides only its own rows and retri
   const next = await t.change();
   const current = await track(next, 'current');
   const drive = join(next, '..');
-  renameSync(drive, drive + '-away');
-  // Restore the same physical tree well before the 30-day purge.
-  const client = await t.restart();
+  await expect.poll(() => handles.has(next)).toBe(true);
+  const closed = once(handles.get(next)!, 'close');
+  const client = await t.restart(false, async () => {
+    // Windows can deny a parent rename while the directory watcher is open.
+    await closed;
+    expect(handles.has(next)).toBe(false);
+    renameSync(drive, drive + '-away');
+  });
   await t.published(current.path, 'missing', signal);
   const page = await client.artifacts.list({ agentId: t.agentId, limit: 10 });
   expect(page.liveUpdates).toBe(false);
