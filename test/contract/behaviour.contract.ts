@@ -326,7 +326,8 @@ for (const leg of LEGS) {
       expect(hello.coreEpoch).toBe(1);
     });
 
-    for (const command of list.commands) {
+    // Protect duplicate-write isolation even when a new renderer command takes tenth place.
+    for (const command of new Set([...list.commands, 'memory.create'])) {
       it(`L30 AC 2: ${command}`, async () => {
         const scenario = SCENARIOS[command];
         if (!scenario) throw new Error(`no scenario for ${command}`);

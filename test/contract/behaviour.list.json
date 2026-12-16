@@ -5,11 +5,11 @@
     "settings.set",
     "memory.update",
     "skills.export",
+    "uploads.cancel",
     "app.chooseFolder",
     "approvals.answer",
     "conversations.create",
     "knowledge.addRepo",
-    "memory.clear",
-    "memory.create"
+    "memory.clear"
   ]
 }
