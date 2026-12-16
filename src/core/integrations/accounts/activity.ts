@@ -15,6 +15,16 @@ export interface ActivityInput extends Routing {
 }
 type SystemAction = 'connected' | 'refresh_failed' | 'revoked';
 type Outcome = 'success' | 'failure';
+type ToolAction = 'tool_call' | 'pr_opened' | 'pushed' | 'review_submitted' | 'job_rerun';
+const actions = new Map<string, ToolAction>([
+  ['github.create_pull_request', 'pr_opened'],
+  ['gitlab.create_merge_request', 'pr_opened'],
+  ['gitlab.push_branch', 'pushed'],
+  ['github.review_pull_request', 'review_submitted'],
+  ['gitlab.review_merge_request', 'review_submitted'],
+  ['github.rerun_workflow', 'job_rerun'],
+  ['gitlab.rerun_pipeline', 'job_rerun'],
+]);
 const maximum = 500;
 const cursorSchema = z.tuple([
   z.coerce.number().int().nonnegative(),
@@ -64,7 +74,7 @@ export function activity({
   function record(
     tx: WriteTx,
     input: Routing,
-    key: SystemAction | 'tool_call',
+    key: SystemAction | ToolAction,
     result: Outcome | 'pending',
     tool?: string,
   ) {
@@ -124,7 +134,8 @@ export function activity({
     };
   }
   async function withActivity<T>(input: ActivityInput, run: () => Promise<T>) {
-    const id = db.write((tx) => record(tx, input, 'tool_call', 'pending', input.tool));
+    const action = actions.get(input.integrationId + '.' + input.tool) ?? 'tool_call';
+    const id = db.write((tx) => record(tx, input, action, 'pending', input.tool));
     let result: Outcome = 'failure';
     try {
       const value = await run();

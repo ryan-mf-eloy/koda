@@ -1,0 +1,75 @@
+import { AccountLifetime } from './lifetime';
+import { ConnectModeSchema } from '@koda/contracts/entities/integrations';
+import { activity } from './activity';
+import { connect } from './adoption';
+import { context, forgeCredential } from './credentials';
+import { connections, local } from './flow';
+import { health } from './health';
+import { removals, setDefault } from './remove';
+import { load, projections } from './views';
+import type { IntegrationAccountDeps, AccountManager } from './ports';
+export type * from './ports';
+export type { ActivityInput } from './activity';
+
+export function createIntegrationAccounts(d: IntegrationAccountDeps): AccountManager {
+  const lifetime = new AccountLifetime();
+  const { list, view, account } = projections(d);
+  const history = activity(d);
+  const flows = connections(d, (input, flow) => connect(d, input, flow, lifetime));
+  const checks = health(d, account, lifetime);
+  const { remove, revokeAll } = removals(d, lifetime, flows.cancelIntegration);
+  const result = <T>(value: T) => ({ value, changeSeq: d.feed.head() });
+  return {
+    list,
+    view,
+    account,
+    listActivity: history.list,
+    async get({ id }, caller) {
+      const methods = await d.catalogue.methods(id, { kind: 'new' }, caller);
+      return { ...view(id), methods, grants: d.policy.grants(id) };
+    },
+    async connectMethods({ id, mode }, caller) {
+      local(caller);
+      if (mode.kind === 'reconnect') load(d.db, mode.accountId, id);
+      return d.catalogue.methods(id, ConnectModeSchema.parse(mode), caller);
+    },
+    startConnect: flows.startConnect,
+    cancelConnect: flows.cancelConnect,
+    nameAccount: flows.nameAccount,
+    connectFlow: flows.connectFlow,
+    cancelClient: flows.cancelClient,
+    setDefaultAccount({ id, accountId }, caller) {
+      d.db.write((tx) => setDefault(d, tx, id, accountId, caller.principal));
+      return result(view(id));
+    },
+    async disconnectAccount({ id, accountId }, caller) {
+      await remove(id, accountId, caller);
+      return result(view(id));
+    },
+    async disconnectAll({ id }, caller) {
+      flows.cancelIntegration(id);
+      for (const row of view(id).accounts) await remove(id, row.id, caller);
+      return result(view(id));
+    },
+    async checkAccount({ id, accountId }, caller) {
+      await checks.once(load(d.db, accountId, id), caller.principal, caller.signal);
+      return result(account(id, accountId));
+    },
+    async nativeContext(id, signal) {
+      return checks.credential(id, (row, active) => context(d, row, active), signal);
+    },
+    async getForgeCredential(input) {
+      return checks.credential(input.accountId, (_row, active) =>
+        forgeCredential(d, input, active),
+      );
+    },
+    checkIdle: checks.checkIdle,
+    review: checks.review,
+    withActivity: checks.withActivity,
+    revokeAll,
+    async close() {
+      lifetime.close();
+      await Promise.all([flows.close(), checks.close()]);
+    },
+  };
+}

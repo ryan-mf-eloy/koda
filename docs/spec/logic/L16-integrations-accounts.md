@@ -352,6 +352,8 @@ permission loaders use the current stored row and the permission overlay (R576).
 
 ### 4.2 Connect flow
 
+A superseded flow loses publication rights immediately, including while its probe is pending. Keep the final stream state for late subscribers for ten minutes. Bind regional identities to their selected endpoint (R841).
+
 | State              | Event                                                                | Next                                                                                                                                                                                                                                                                                        |
 | ------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `starting`         | method `oauth-mcp` / `oauth-pkce` / `byo-oauth`                      | `opening-browser` → `awaiting-user`                                                                                                                                                                                                                                                         |
@@ -641,6 +643,8 @@ the configured deployment.
 
 ### 5.6 Refresh, expiry and health
 
+Discard probe results if the connection or credential changed during the request. Coalesce concurrent checks and publish a notice only on a reason transition (R842).
+
 - OAuth grants refresh per L15 §5.8. Device-flow GitLab tokens refresh at 80 % of lifetime.
 - Token and secret-URL accounts are probed (identity call, or MCP `ping` + `tools/list` when the
   identity is `ask`) at most every 6 h while idle and on any 401/403.
@@ -684,6 +688,8 @@ for GitHub OAuth App tokens, PATs and keys Koda cannot revoke); rows and secrets
 the wipe itself.
 
 ### 5.8 Identity
+
+Fetch a forge avatar through the media allow-list after adoption. Remove query parameters and fragments and store at most 256 KiB as a raster image. A failed download leaves a usable account without a picture (R843).
 
 `native`: GitHub `GET /user` (+ `/user/emails` primary when `email` is null), GitLab `GET /user`.
 `tool`: the catalogue names an MCP tool (e.g. a "whoami" tool) and a field map; the call uses the new
