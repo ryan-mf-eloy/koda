@@ -70,7 +70,10 @@ import { buildRowMac } from './compose/row-mac';
 import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
 import { bootStorage, buildStorage } from './compose/storage';
-import { buildUsage } from './compose/usage';
+import { buildUsage, callCostOf, priceRulesOf } from './compose/usage';
+import { buildContent } from './compose/content';
+import { mediaPolicy } from './compose/media-policy';
+import { o200kCount } from '../context';
 import type { Core, CoreOverrides, CorePorts, Opened } from './compose/types';
 
 export {
@@ -330,6 +333,29 @@ function compose(
     },
   });
   agentsLate.set(agents);
+  const models = mediaPolicy({
+    db: k.db,
+    clock: k.clock,
+    directory: providers.directory,
+    activeModel: (id) => agentRefs.get(id)?.modelId,
+    policy: modelPolicy.policy,
+    cost: callCostOf(catalogue, providersLate, () => k.clock.now()),
+    rules: priceRulesOf(catalogue, providersLate),
+    budgets: m3.safety.budgets,
+    kill: m3.safety.killSwitch,
+    net: providerNet,
+    estimateTokens: o200kCount,
+  });
+  const content = buildContent(k, {
+    storage,
+    secrets,
+    settings,
+    agents,
+    m3,
+    models,
+    runs: engineRunsLate,
+    signing,
+  });
   const engine = buildConversations(k, { agents, storage, modelCheck: modelPolicy.modelCheck });
   engineLate.set(engine);
   // M3 step 8 (S): sessions, runs, log, scheduler, session streams.
@@ -416,7 +442,8 @@ function compose(
       secrets: f?.secrets ?? secrets.api,
       storage: f?.storage ?? storage.service,
       agents: f?.agents ?? agents.service,
-      settings: f?.settings ?? settings,
+      settings: f?.settings ?? { ...settings, clearAvatar: content.uploads.clearAvatar },
+      contextServices: { ...content.services, ...f?.contextServices },
       // Archiving kills the sessions' background jobs (L08 §5.6, adv-m3 tools #14).
       conversations: f?.conversations ?? killJobsOnArchive(k, engine.service, m3.tools.jobs),
       search: f?.search ?? { search, inbox },
@@ -480,7 +507,11 @@ function compose(
     info: identity.info,
     hello: identity.hello,
     hostMessage: (message) => m3.hostMessage(message),
-    hostCall: (method, params) => mediaHostCall(runner.media, method, params),
+    clientChanged: content.host.recordClient,
+    hostCall: (method, params) =>
+      method === 'media.fetchImage'
+        ? mediaHostCall(runner.media, method, params)
+        : content.host.call(method, params),
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     drainWork: (budgetMs) => recovery.drain(budgetMs),
     // Stops the scheduler, the catalogue timer, the M3 areas, provider-net's pooled sockets, then
@@ -493,6 +524,7 @@ function compose(
       // L06 row 32: in-flight calls are cut and `running` runs become `interrupted`.
       if (mode === 'close') void runner.quit();
       runner.close();
+      content.close();
       catalogue.stop();
       m3.close();
       providerNet.close();

@@ -244,6 +244,13 @@ L02 §4.1. This module only adds and removes refs as in §2.
 
 ### 5.1 Blob store
 
+The composed Core owns one upload intake and one artifact registry per profile. They share
+storage accounting, the path review policy and the file store. Register and revoke desktop
+window identities at the connection boundary. A disconnected window cannot issue new grants
+or resolve a frame. Shutdown clears the registry of windows and stops the profile's watches
+and media workers. The headless Core uses the same file and voice routes without OS dialogs
+(R354).
+
 Use the same verified handles as the local workspace for attachments and artifacts. An
 external read must pass the current machine denylist and instruction quarantine. Open a
 regular single-link file without following symlinks or waiting for a pipe. A directory handle
