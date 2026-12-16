@@ -1,0 +1,100 @@
+import { createServer } from 'node:http';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FakeClock } from '../../kernel';
+import { createConnectionTransport } from './index';
+
+const clock = new FakeClock();
+const resolver = vi.fn(async (_host: string) => ['93.184.216.34']);
+const net = createConnectionTransport({ clock, resolver });
+const policy = { kind: 'mcp-oauth', allowedOrigins: [] } as const;
+const blocked = { code: 'net.ssrf_blocked' };
+afterEach(() => {
+  resolver.mockClear();
+});
+
+describe('L03 AC 45 and L15 AC 36', () => {
+  it.each([
+    'https://169.254.169.254',
+    'https://[::ffff:a9fe:a9fe]',
+    'https://metadata.google.internal',
+    'http://10.0.0.5:8080',
+    'https://[fe80::1]',
+    'https://100.100.100.200',
+    'https://[::]',
+  ])('never exempts %s', async (origin) => {
+    await expect(
+      net.checkOAuth(origin, { ...policy, allowedOrigins: [origin], serverOrigin: origin }),
+    ).rejects.toMatchObject(blocked);
+    expect(resolver).not.toHaveBeenCalled();
+  });
+  it.each(['https://10.0.0.5:8443', 'https://public.test:8443', 'https://10.0.0.5'])(
+    'requires a fresh approval for %s',
+    async (origin) => {
+      await expect(net.checkOAuth(origin, policy)).rejects.toMatchObject({
+        ...blocked,
+        detail: 'private_origin',
+      });
+      await net.checkOAuth(origin, { ...policy, allowedOrigins: [origin] });
+      await expect(net.checkOAuth(origin, policy)).rejects.toMatchObject(blocked);
+    },
+  );
+  it('checks all DNS answers again after preflight', async () => {
+    const origin = 'https://bound.test';
+    await net.checkOAuth(origin, policy);
+    resolver.mockResolvedValueOnce(['93.184.216.34', '169.254.169.254']);
+    await expect(
+      net.send(new Request(origin), { ...policy, allowedOrigins: [origin] }),
+    ).rejects.toMatchObject(blocked);
+    expect(resolver).toHaveBeenCalledTimes(2);
+  });
+  it('keeps HTTP exclusive to configured loopback and refuses redirects and cookies', async () => {
+    const seen: string[] = [];
+    const server = createServer((req, res) => {
+      seen.push(req.url ?? '');
+      if (req.url === '/redirect') res.writeHead(302, { location: '/follow' });
+      res.end(req.headers.cookie ?? req.headers.referer ?? 'ok');
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error();
+      const origin = 'http://127.0.0.1:' + address.port;
+      await expect(
+        net.checkOAuth(origin, { ...policy, allowedOrigins: [origin] }),
+      ).rejects.toMatchObject(blocked);
+      const approved = { ...policy, serverOrigin: origin };
+      const response = await net.send(
+        new Request(origin, { headers: { cookie: 'no', referer: 'no' } }),
+        approved,
+      );
+      expect(await response.text()).toBe('ok');
+      await expect(net.send(new Request(origin + '/redirect'), approved)).rejects.toMatchObject(
+        blocked,
+      );
+      expect(seen).toEqual(['/', '/redirect']);
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
+  });
+  it('aborts stalled DNS on the connect deadline', async () => {
+    resolver.mockImplementationOnce(() => new Promise(() => {}));
+    const result = net.checkOAuth('https://stall.test', policy);
+    clock.advance(5000);
+    await expect(result).rejects.toMatchObject({ code: 'net.timeout' });
+  });
+});
+it('L15 AC 11 enforces each consumer destination and method before DNS', async () => {
+  const req = new Request('https://other.test', {
+    method: 'POST',
+    headers: { authorization: 'Bearer fixture' },
+  });
+  for (const p of [
+    { kind: 'mcp', origin: 'https://ok.test' },
+    { kind: 'integration', origins: ['https://ok.test'] },
+    { kind: 'runtime', origins: ['https://other.test'], maxBytes: 20 },
+    { kind: 'registry' },
+  ] as const)
+    await expect(net.send(req, p)).rejects.toMatchObject(blocked);
+  expect(resolver).not.toHaveBeenCalled();
+});

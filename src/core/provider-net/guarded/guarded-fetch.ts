@@ -89,7 +89,7 @@ function abortError(): Error {
 }
 
 /** Maps provider-net's transport and body failures onto L03's `net.*` codes. */
-function asNetError(error: unknown): unknown {
+export function asNetError(error: unknown): unknown {
   if (!isKodaError(error)) return error;
   const detail = error.detail ?? '';
   if (error.code === 'provider.timeout') return new KodaError('net.timeout', { detail });
@@ -106,8 +106,72 @@ function asNetError(error: unknown): unknown {
   return error;
 }
 
+/** One hop: connect timer until the socket is up, total deadline until headers. */
+export async function guardedHop(
+  { clock, transport }: Pick<GuardedFetchDeps, 'clock' | 'transport'>,
+  url: URL,
+  target: CheckedTarget,
+  headers: Record<string, string>,
+  policy: Pick<ConsumerPolicy, 'connectMs'>,
+  deadline: number,
+  signal: AbortSignal | undefined,
+  method = 'GET',
+  body?: Uint8Array,
+): Promise<IncomingMessage> {
+  const cut = new AbortController();
+  let req: ClientRequest | undefined;
+  const timers: CancelTimer[] = [];
+  let onAbort: (() => void) | undefined;
+  try {
+    return await new Promise<IncomingMessage>((resolve, reject) => {
+      const fail = (error: Error) => {
+        cut.abort();
+        req?.destroy(error);
+        reject(error);
+      };
+      if (signal?.aborted) return fail(abortError());
+      onAbort = () => fail(abortError());
+      signal?.addEventListener('abort', onAbort, { once: true });
+      const left = Math.max(0, deadline - clock.now());
+      const connect = clock.setTimer(Math.min(policy.connectMs, left), () =>
+        fail(new KodaError('net.timeout', { detail: 'connect' })),
+      );
+      timers.push(connect);
+      timers.push(
+        clock.setTimer(left, () => fail(new KodaError('net.timeout', { detail: 'total' }))),
+      );
+      const onRequest = (r: ClientRequest) => {
+        req = r;
+        r.once('socket', (socket) => {
+          if (!socket.connecting) connect();
+          else socket.once('connect', () => connect());
+        });
+      };
+      const raw = {
+        url,
+        method,
+        headers,
+        body,
+        // `discovery` keeps a loopback target off the proxy (transport.ts); everything else is
+        // tunnelled to the checked literal when `HTTPS_PROXY` is set.
+        pinned: {
+          host: target.host,
+          address: target.address,
+          trust: target.loopback ? ('discovery' as const) : ('compiled' as const),
+        },
+      };
+      transport.send(raw, onRequest, cut.signal).then(resolve, (error: unknown) => {
+        fail(error instanceof Error ? error : new Error('transport failed'));
+      });
+    });
+  } finally {
+    for (const cancel of timers) cancel();
+    if (onAbort) signal?.removeEventListener('abort', onAbort);
+  }
+}
+
 export function createGuardedFetch(deps: GuardedFetchDeps): GuardedFetch {
-  const { clock, transport } = deps;
+  const { clock } = deps;
 
   function headersFor(policy: ConsumerPolicy, options: GuardedFetchOptions) {
     const headers: Record<string, string> = {
@@ -119,67 +183,6 @@ export function createGuardedFetch(deps: GuardedFetchDeps): GuardedFetch {
     if (options.etag !== undefined) headers['if-none-match'] = options.etag;
     if (options.lastModified !== undefined) headers['if-modified-since'] = options.lastModified;
     return headers;
-  }
-
-  /** One hop: connect timer until the socket is up, total deadline until headers. */
-  async function hop(
-    url: URL,
-    target: CheckedTarget,
-    headers: Record<string, string>,
-    policy: ConsumerPolicy,
-    deadline: number,
-    signal: AbortSignal | undefined,
-  ): Promise<IncomingMessage> {
-    const cut = new AbortController();
-    let req: ClientRequest | undefined;
-    const timers: CancelTimer[] = [];
-    let onAbort: (() => void) | undefined;
-    try {
-      return await new Promise<IncomingMessage>((resolve, reject) => {
-        const fail = (error: Error) => {
-          cut.abort();
-          req?.destroy(error);
-          reject(error);
-        };
-        if (signal?.aborted) return fail(abortError());
-        onAbort = () => fail(abortError());
-        signal?.addEventListener('abort', onAbort, { once: true });
-        const left = Math.max(0, deadline - clock.now());
-        const connect = clock.setTimer(Math.min(policy.connectMs, left), () =>
-          fail(new KodaError('net.timeout', { detail: 'connect' })),
-        );
-        timers.push(connect);
-        timers.push(
-          clock.setTimer(left, () => fail(new KodaError('net.timeout', { detail: 'total' }))),
-        );
-        const onRequest = (r: ClientRequest) => {
-          req = r;
-          r.once('socket', (socket) => {
-            if (!socket.connecting) connect();
-            else socket.once('connect', () => connect());
-          });
-        };
-        const raw = {
-          url,
-          method: 'GET',
-          headers,
-          body: undefined,
-          // `discovery` keeps a loopback target off the proxy (transport.ts); everything else is
-          // tunnelled to the checked literal when `HTTPS_PROXY` is set.
-          pinned: {
-            host: target.host,
-            address: target.address,
-            trust: target.loopback ? ('discovery' as const) : ('compiled' as const),
-          },
-        };
-        transport.send(raw, onRequest, cut.signal).then(resolve, (error: unknown) => {
-          fail(error instanceof Error ? error : new Error('transport failed'));
-        });
-      });
-    } finally {
-      for (const cancel of timers) cancel();
-      if (onAbort) signal?.removeEventListener('abort', onAbort);
-    }
   }
 
   async function guardedFetch(
@@ -208,7 +211,7 @@ export function createGuardedFetch(deps: GuardedFetchDeps): GuardedFetch {
         }
         const target = await checkTarget(url, ctx, deps);
         if (options.signal?.aborted) throw abortError();
-        const res = await hop(url, target, headers, policy, deadline, options.signal);
+        const res = await guardedHop(deps, url, target, headers, policy, deadline, options.signal);
         const next = redirect(res, url, hops, policy.redirects);
         if (next) {
           url = next;

@@ -1,0 +1,146 @@
+import { KodaError, isKodaError, type Clock } from '../../kernel';
+import { toResponse } from '../body';
+import type { ConnectionPolicy, OAuthTransport } from '../connection-transport';
+import { systemResolver, type HostResolver } from '../egress';
+import { blocked } from '../guarded/address';
+import { guardedHop, asNetError } from '../guarded/guarded-fetch';
+import { createTransport, type ProxyConfig } from '../transport';
+import { headersFor, limits, pin } from './policy';
+
+export interface ConnectionTransportDeps {
+  clock: Clock;
+  resolver?: HostResolver | undefined;
+  proxy?: ProxyConfig | undefined;
+  testCa?: string | undefined;
+}
+function netError(error: unknown) {
+  const mapped = asNetError(error);
+  if (isKodaError(mapped) && mapped.code.startsWith('net.')) return mapped;
+  if (mapped instanceof DOMException && mapped.name === 'AbortError') return mapped;
+  return new KodaError('net.unreachable');
+}
+async function readBody(request: Request, maxBytes: number) {
+  if (!request.body) return undefined;
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) return Buffer.concat(chunks);
+      bytes += value.byteLength;
+      if (bytes > maxBytes) throw new KodaError('net.too_large');
+      chunks.push(value);
+    }
+  } finally {
+    void reader.cancel().catch(() => undefined);
+  }
+}
+
+export function createConnectionTransport(
+  deps: ConnectionTransportDeps,
+): OAuthTransport & { close(): void } {
+  const { clock, resolver = systemResolver } = deps;
+  const transport = createTransport(deps.proxy ?? {}, {
+    tunnelHttp: true,
+    ca: __KODA_TEST_HOOKS__ ? deps.testCa : undefined,
+  });
+  const closed = new AbortController();
+  async function prepare(
+    url: URL,
+    policy: ConnectionPolicy,
+    ms: number,
+    signal: AbortSignal,
+    request?: Request,
+    maxBytes = 0,
+  ) {
+    let abort: () => void = () => {};
+    let cancel = () => {};
+    try {
+      const stop = new Promise<never>((_, reject) => {
+        abort = () => reject(new DOMException('Aborted', 'AbortError'));
+        if (signal.aborted) return abort();
+        signal.addEventListener('abort', abort, { once: true });
+        cancel = clock.setTimer(ms, () => reject(new KodaError('net.timeout')));
+      });
+      return await Promise.race([
+        stop,
+        Promise.all([
+          pin(url, policy, resolver),
+          request ? readBody(request, maxBytes) : undefined,
+        ]),
+      ]);
+    } finally {
+      signal.removeEventListener('abort', abort);
+      cancel();
+    }
+  }
+  return {
+    async checkOAuth(raw, policy, signal) {
+      const url = URL.parse(raw);
+      if (!url || !['http:', 'https:'].includes(url.protocol)) throw blocked('scheme');
+      await prepare(
+        url,
+        policy,
+        limits(url, 'GET', policy).connectMs,
+        signal ? AbortSignal.any([closed.signal, signal]) : closed.signal,
+      );
+    },
+    async send(request, policy) {
+      const signal = AbortSignal.any([closed.signal, request.signal]);
+      const url = new URL(request.url);
+      const options = limits(url, request.method, policy);
+      const start = clock.now();
+      const deadline = start + options.totalMs;
+      const headers = headersFor(request, policy);
+      try {
+        const [target, body] = await prepare(
+          url,
+          policy,
+          options.connectMs,
+          signal,
+          request,
+          options.maxBytes,
+        );
+        const connectMs = Math.max(0, start + options.connectMs - clock.now());
+        const res = await guardedHop(
+          { clock, transport },
+          url,
+          target,
+          headers,
+          { connectMs },
+          deadline,
+          signal,
+          request.method,
+          body,
+        );
+        const status = res.statusCode ?? 0;
+        if (status >= 300 && status < 400 && status !== 304 && policy.kind !== 'runtime') {
+          res.destroy();
+          throw blocked('redirect');
+        }
+        const response = toResponse(
+          res,
+          { signal, deadline, maxBytes: options.maxBytes, idleMs: options.totalMs },
+          clock,
+          () => {},
+        );
+        response.headers.delete('set-cookie');
+        if (
+          !response.body ||
+          policy.kind === 'mcp' ||
+          policy.kind === 'runtime' ||
+          policy.kind === 'integration'
+        )
+          return response;
+        return new Response(await response.arrayBuffer(), { headers: response.headers, status });
+      } catch (error) {
+        throw netError(error);
+      }
+    },
+    close() {
+      closed.abort();
+      transport.close();
+    },
+  };
+}
