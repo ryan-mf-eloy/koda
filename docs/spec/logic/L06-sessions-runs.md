@@ -233,6 +233,11 @@ not exist), `mode`, `after_sha256` (sha256 of the path's content after the run's
 through a Koda file tool; null when the run deleted it; written by that same file tool in the
 transaction that records the write); PK `(checkpoint_id, path)`.
 
+An external delivery reserves `(thread_key, delivery_id)` in `engine_external_deliveries`
+with its conversation, run, message and instruction source. A replay resolves to the
+same ids until the conversation is physically deleted. The receipt stores no message
+content. Bridge context has separate retention under L18 §2.3 (R742, ADR 0091).
+
 ## 3. Contract
 
 ### 3.1 Queries

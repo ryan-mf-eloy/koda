@@ -122,6 +122,8 @@ const ROWS: Record<string, string> = {
   needs_you: `insert into needs_you (key, reason, run_id, title_key, href, pending_since) values ('run:run_1', 'approval', 'run_1', 'inbox.k', '/', 0)`,
   mcp_oauth_clients: `insert into mcp_oauth_clients(id,issuer,method,client_id,redirect_uris_json,created_at) values ('oac_1','https://as.test','cimd','https://client.test/app','[]',0)`,
   integration_accounts: `insert into integration_accounts(id,integration_id,external_id,name,handle,auth_method,connected_at) values('acc_1','github','one','User','test','token',0)`,
+  bridge_chat_buffer: `insert into bridge_chat_buffer values('acc_1','chat','event','user','Ada','Welcome',0)`,
+  engine_external_deliveries: `insert into engine_external_deliveries values('acc_1:chat:user','event','cnv_1','run_1','msg_1','external')`,
   integration_account_agents: `insert into integration_account_agents values('acc_1','agt_1')`,
   integration_grants: `insert into integration_grants(integration_id,agent_id,updated_at) values ('github','agt_1',0)`,
   integration_scope_policy: `insert into integration_scope_policy values ('github','read',0)`,

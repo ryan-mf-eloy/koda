@@ -47,7 +47,7 @@ const server = `
 describe('M4 to M5 account and MCP ownership', () => {
   it('preserves an existing session, replays without changes and backs up only once', () => {
     const { sessionId } = seedSession(t.db, t.ids);
-    expect(additions).toHaveLength(6);
+    expect(additions).toHaveLength(7);
     expect(upgrade()).toMatchObject({
       applied: additions.map((m) => m.id),
       backupPath: expect.any(String),
@@ -55,6 +55,17 @@ describe('M4 to M5 account and MCP ownership', () => {
     expect(upgrade()).toMatchObject({ applied: [], backupPath: null });
     expect(scalar('SELECT id FROM sessions')).toBe(sessionId);
     expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
+  });
+  it('keeps group messages unique within a chat and expires context with its account', () => {
+    upgrade();
+    exec(accounts);
+    const add = (chat: string) =>
+      exec(`INSERT INTO bridge_chat_buffer VALUES ('acc_a','${chat}','1','sender','A','Text',1)`);
+    add('one');
+    add('two');
+    expect(() => add('one')).toThrow();
+    exec("DELETE FROM integration_accounts WHERE id='acc_a'");
+    expect(scalar('SELECT count(*) FROM bridge_chat_buffer')).toBe(0);
   });
   it('uses each intermediate schema as a valid restart point', () => {
     for (const [index, m] of additions.entries()) {
