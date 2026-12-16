@@ -481,6 +481,11 @@ root; reads allowed to its package dir and the toolchain paths, denied for the L
 pre-installed). Roots (§5.9) are advisory to the server and are not a control; only the sandbox
 limits what a server can read.
 
+Test host isolation against a real read-only bind and the underlying host filesystem.
+Bubblewrap may accept a write to a hidden path in its private, temporary mount.
+That path must leave no host file and a pinned script must remain read-only.
+Seatbelt must also reject the out-of-scope creation itself (R748).
+
 The switch follows L09 §5.10's process sandbox for the OS. Where L09 has no mechanism it is
 disabled with `mcp.sandbox_unavailable` and a reason param — `no_os_sandbox` on Windows (L09
 §5.10's Windows row), `userns_restricted` on Linux when bubblewrap cannot create an unprivileged
