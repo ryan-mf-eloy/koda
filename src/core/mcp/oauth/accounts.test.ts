@@ -1,3 +1,4 @@
+import { checkTarget } from './authorize';
 import { it, expect, vi } from 'vitest';
 import {
   f,
@@ -174,4 +175,56 @@ it('Device responses remain staged until the originating client adopts its accou
   expect(() => f.auth.pendingHeaders(flowId, target.resource, other)).toThrow();
   await adopt(flowId, target.owner.accountId);
   expect((await f.auth.headers(target)).has('authorization')).toBe(true);
+});
+
+it('L16 AC 19: account wipe revocation reports failures and retains local rows for the wipe', async () => {
+  const issuer = 'https://issuer.test';
+  redirectFixture(issuer);
+  const target = accountTarget('https://dropbox.test/mcp', issuer);
+  const { flowId } = await f.auth.authorize(target, caller);
+  expect(await read(flowId)).toMatchObject({ state: 'completed' });
+  await adopt(flowId, target.owner.accountId);
+  const rows = () => f.t.db.conn.prepare('SELECT count(*) FROM secrets').pluck().get();
+  const before = rows();
+  expect(before).toBeGreaterThan(0);
+  expect(await f.auth.revokeAll()).toEqual([]);
+  expect(f.as.data.revokes).toBe(0);
+  f.as.data.rejectRevoke = true;
+  await expect(f.auth.revokeOnly(target.owner, new AbortController().signal)).resolves.toBe(false);
+  expect(f.as.data.revokes).toBe(2);
+  expect(f.as.data.deletes).toBe(0);
+  expect(rows()).toBe(before);
+  expect(count()).toBe(1);
+});
+it('L16 AC 3: BYO for a remote-only entry binds the exact MCP endpoint, including its path', () => {
+  const target = accountTarget('https://tools.test/mcp', 'https://issuer.test');
+  const method = { type: 'byo-oauth' as const, guideUrl: 'https://docs.test/setup' };
+  target.entry.auth = [method];
+  expect(() => checkTarget(target, method)).not.toThrow();
+  expect(() => checkTarget({ ...target, resource: 'https://tools.test/other' }, method)).toThrow(
+    expect.objectContaining({ code: 'mcp.oauth_resource_mismatch' }),
+  );
+});
+
+it('L16 AC 5: detaches a duplicate atomically without revoking a token family or a shared client', async () => {
+  const issuer = 'https://issuer.test';
+  redirectFixture(issuer);
+  const target = accountTarget('https://tools.test/mcp', issuer);
+  const { flowId } = await f.auth.authorize(target, caller);
+  await read(flowId);
+  const { accountId } = target.owner;
+  await adopt(flowId, accountId);
+  expect(() =>
+    f.t.db.write((tx) => {
+      f.auth.detach(tx, accountId);
+      throw new Error('rollback');
+    }),
+  ).toThrow('rollback');
+  expect(count()).toBe(1);
+  f.t.db.write((tx) => f.auth.detach(tx, accountId));
+  expect(count()).toBe(0);
+  expect(f.as.data.revokes).toBe(0);
+  expect(f.as.data.deletes).toBe(0);
+  expect(f.t.db.conn.prepare('SELECT count(*) FROM mcp_oauth_clients').pluck().get()).toBe(0);
+  expect(f.t.db.conn.pragma('foreign_key_check')).toEqual([]);
 });

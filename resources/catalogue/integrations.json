@@ -3236,7 +3236,7 @@
           "tools": ["search", "list_folder", "read_file"],
           "defaultEnabled": true,
           "riskClasses": ["read"],
-          "oauthScopes": ["files.metadata.read", "files.content.read"]
+          "oauthScopes": ["account_info.read", "files.metadata.read", "files.content.read"]
         },
         {
           "id": "write",
@@ -3289,7 +3289,7 @@
           "issuer": "https://www.dropbox.com",
           "authorizeUrl": "https://www.dropbox.com/oauth2/authorize",
           "tokenUrl": "https://api.dropboxapi.com/oauth2/token",
-          "scopes": ["files.metadata.read", "files.content.read"],
+          "scopes": ["account_info.read", "files.metadata.read", "files.content.read"],
           "extraParams": {
             "token_access_type": "offline"
           },
@@ -3302,7 +3302,7 @@
           "issuer": "https://www.dropbox.com",
           "authorizeUrl": "https://www.dropbox.com/oauth2/authorize",
           "tokenUrl": "https://api.dropboxapi.com/oauth2/token",
-          "scopes": ["files.metadata.read", "files.content.read"],
+          "scopes": ["account_info.read", "files.metadata.read", "files.content.read"],
           "extraParams": {
             "token_access_type": "offline"
           },

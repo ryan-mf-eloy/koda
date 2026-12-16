@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import type { WriteTx } from '../../db';
 import type { AuthOwner, McpAuthTarget } from '../ports';
 import type { WipeOutcome } from '../../storage';
 import { required } from './flow';
@@ -125,6 +126,44 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
     }
     return ok;
   }
+  function unlink(tx: WriteTx, owner: AuthOwner, row: { id: string }) {
+    if ('accountId' in owner)
+      tx.conn
+        .prepare(
+          'UPDATE integration_accounts SET grant_id=NULL,client_id=NULL WHERE id=? AND grant_id=?',
+        )
+        .run(owner.accountId, row.id);
+    tx.conn.prepare('DELETE FROM mcp_oauth_grants WHERE id=?').run(row.id);
+    store.erase(tx, row.id);
+    store.changed(tx, owner);
+
+    tx.afterCommit(() => {
+      retry.delete(row.id);
+    });
+  }
+  function detach(tx: WriteTx, accountId: string) {
+    const owner = { accountId };
+    const row = store.find(owner);
+    if (!row) return;
+    unlink(tx, owner, row);
+    // A duplicate may share a vendor token family with its replacement.
+    registry.forget(tx, row.client_id);
+  }
+  async function revokeOnly(owner: AuthOwner, signal: AbortSignal) {
+    try {
+      signal.throwIfAborted();
+      const row = store.find(owner);
+      if (!row) return false;
+      const pending = active.get(row.id);
+      if (pending) await pending;
+      signal.throwIfAborted();
+      const b = store.load(owner);
+      if (!b.revoke) return false;
+      return await revokeTokens(b, signal);
+    } catch {
+      return false;
+    }
+  }
   async function remove(owner: AuthOwner) {
     const row = store.find(owner);
     if (!row) return true;
@@ -140,18 +179,7 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
       } catch {
         ok = false;
       }
-      db.write((tx) => {
-        if ('accountId' in owner)
-          tx.conn
-            .prepare(
-              'UPDATE integration_accounts SET grant_id=NULL,client_id=NULL WHERE id=? AND grant_id=?',
-            )
-            .run(owner.accountId, row.id);
-        tx.conn.prepare('DELETE FROM mcp_oauth_grants WHERE id=?').run(row.id);
-        store.erase(tx, row.id);
-        store.changed(tx, owner);
-      });
-      retry.delete(row.id);
+      db.write((tx) => unlink(tx, owner, row));
       ok = (await registry.cleanup(row.client_id, ctl.signal)) && ok;
       if (!ok) deps.logger.warn('mcp.oauth.revoke_failed');
       return ok;
@@ -161,20 +189,12 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
   }
   async function all(revoke: (owner: AuthOwner) => Promise<boolean>): Promise<WipeOutcome> {
     const rows = db.conn
-      .prepare('SELECT id,server_id,integration_account_id FROM mcp_oauth_grants')
+      .prepare('SELECT id,server_id FROM mcp_oauth_grants WHERE server_id IS NOT NULL')
       .all();
     const results = [];
     for (const value of rows) {
-      const { id, server_id, integration_account_id } = z
-        .object({
-          id: z.string(),
-          server_id: z.string().nullable(),
-          integration_account_id: z.string().nullable(),
-        })
-        .parse(value);
-      const owner = server_id
-        ? { serverId: server_id }
-        : { accountId: integration_account_id ?? '' };
+      const { id, server_id } = z.object({ id: z.string(), server_id: z.string() }).parse(value);
+      const owner = { serverId: server_id };
       const ok = await revoke(owner).catch(() => false);
       results.push({
         step: 'mcp',
@@ -189,6 +209,8 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
     store,
     get,
     remove,
+    detach,
+    revokeOnly,
     all,
     revokeTokens,
     async close() {

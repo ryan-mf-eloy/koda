@@ -654,8 +654,9 @@ the same grant owner. Consumers obtain only the operations their flow needs (R58
   when advertised; RFC 7592 `DELETE registration_client_uri` when the last grant of a DCR client
   goes away. Retire the local registration before waiting for remote deletion so a new
   sign-in cannot reuse a retiring client (R645). Failures are logged, never block removal. The port `McpPort.revokeAll()` revokes every
-  grant this way (5 s per grant, failures returned as a list); L02/L26 call it first during "Delete
-  all data".
+  standalone server grant this way (5 s per grant, failures returned as a list). L16 owns
+  account grants during wipe. A remote-only BYO client binds the exact catalogue MCP URI,
+  including its path, under the same matching rules as discovery (R738).
 
 ### 5.9 Exposure to sessions
 

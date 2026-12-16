@@ -38,7 +38,7 @@ export function clients(deps: McpAuthorizationDeps) {
     leases.set(client.id, (leases.get(client.id) ?? 0) + 1);
     return client;
   }
-  const { cleanup, release } = registrationCleanup(deps, leases, find);
+  const { cleanup, release, forget } = registrationCleanup(deps, leases, find);
   function save(c: Client, redirects: readonly string[], formId?: string) {
     return db.write((tx) => {
       if (formId) {
@@ -228,6 +228,7 @@ export function clients(deps: McpAuthorizationDeps) {
     select,
     release,
     cleanup,
+    forget,
     preRegistered: (issuer: string, clientId: string) =>
       publicClient(issuer, 'preregistered', clientId),
   };

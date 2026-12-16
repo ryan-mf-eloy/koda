@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import type { WriteTx } from '../../db';
 import { endpoint } from './discovery';
 import type { Client } from './clients';
 import type { McpAuthorizationDeps } from './ports';
@@ -31,13 +32,14 @@ export function registrationCleanup(
         .get(id, id)
     );
   }
+  function forget(tx: WriteTx, id: string) {
+    if (busy(id)) return false;
+    const deleted = tx.conn.prepare('DELETE FROM mcp_oauth_clients WHERE id=?').run(id).changes;
+    if (deleted) secrets.store.deleteOwned(tx, 'mcp', id, 'system');
+    return !!deleted;
+  }
   function removeLocal(c: Client) {
-    if (busy(c.id)) return false;
-    return db.write((tx) => {
-      const deleted = tx.conn.prepare('DELETE FROM mcp_oauth_clients WHERE id=?').run(c.id).changes;
-      if (deleted) secrets.store.deleteOwned(tx, 'mcp', c.id, 'system');
-      return !!deleted;
-    });
+    return db.write((tx) => forget(tx, c.id));
   }
   function managementRequest(c: Client, signal: AbortSignal) {
     const ref = c.registration_access_token_ref;
@@ -88,5 +90,5 @@ export function registrationCleanup(
     if (ephemeral) await unregister(c, signal, true);
     await cleanup(c.id, signal);
   }
-  return { cleanup, release };
+  return { cleanup, release, forget };
 }

@@ -27,7 +27,10 @@ export function checkTarget(t: McpAuthTarget, m?: OAuthMethod | DeviceMethod) {
   }
   if (!entry || !m || !entry.auth.some((item) => item === m)) throw invalid();
   const resource = endpoint(t.resource);
-  if (m.type === 'oauth-mcp') {
+  if (
+    m.type === 'oauth-mcp' ||
+    (m.type === 'byo-oauth' && entry.kind === 'remote-mcp' && !entry.native)
+  ) {
     if (!matchesServer(entry, resource)) throw new KodaError('mcp.oauth_resource_mismatch');
   } else if (
     !entry.native?.apiHosts.includes(resource.host) &&

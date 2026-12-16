@@ -205,3 +205,15 @@ it('L16 AC 1 keeps local credentials isolated, method fields distinct and region
   );
   expect(rows.find((r) => r.id === 'postgres')?.scopes.every((s) => !s.granted)).toBe(true);
 });
+
+it('L16 AC 3 requests only the identity and read scopes by default for each Dropbox client', () => {
+  const row = createIntegrationCatalogue().get('dropbox');
+  const methods = row.auth.filter((m) => m.type === 'oauth-pkce' || m.type === 'byo-oauth');
+  expect(methods).toHaveLength(2);
+  for (const method of methods)
+    expect(method.scopes).toEqual([
+      'account_info.read',
+      'files.metadata.read',
+      'files.content.read',
+    ]);
+});

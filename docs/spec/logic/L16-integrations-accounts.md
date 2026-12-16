@@ -675,9 +675,17 @@ Per account, in order:
 "Delete all data" (L02, L26) calls `revokeAll()` first: the revocation step above for every
 account, best effort, failures returned to the wipe's result list (with the manual-revocation link
 for GitHub OAuth App tokens, PATs and keys Koda cannot revoke); rows and secrets are then deleted by
-the wipe itself.
+the wipe itself. For an OAuth account, visit each member of its token pair once, refresh
+token first. Leave local account, client, and grant rows in place. Exclude these grants from
+the standalone server pass. A failed revocation must be visible to the wipe. Switching a
+duplicate to another method detaches its old grant in the account transaction without
+vendor revocation. Keep shared registrations until the last reference disappears (R738).
 
 ### 5.8 Identity
+
+Both Dropbox OAuth client methods request `account_info.read` to verify the connected
+account before committing a grant. File read and write scopes do not imply access to
+that identity endpoint (R740).
 
 `native`: GitHub `GET /user` (+ `/user/emails` primary when `email` is null), GitLab `GET /user`.
 `tool`: the catalogue names an MCP tool (e.g. a "whoami" tool) and a field map; the call uses the new
