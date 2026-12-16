@@ -74,6 +74,7 @@ export function harness(
   );
   const permit = vi.fn(async () => true);
   const estimateTokens = offline?.estimateTokens ?? ((text: string) => Math.ceil(text.length / 4));
+  const passageTokens = vi.fn(estimateTokens);
   const settings = createSettingsRepository(t);
   const download = vi.fn<EmbeddingDeps['download']>();
   const embeddings = createEmbeddings({
@@ -85,6 +86,7 @@ export function harness(
     vectorEnabled: true,
     local: offline?.local ?? { embed: vi.fn(), ocr: vi.fn(), close: vi.fn() },
     provider: {
+      countPassage: () => passageTokens,
       profile: () => ({ revision: 'a', dimensions: 128, recallFloor: 0.35, vectorOnlyFloor: 0.5 }),
       estimateCost: () => 20,
       permit,
@@ -192,6 +194,7 @@ export function harness(
     t,
     query: { ...run, query: 'postal', limit: 8, mode: 'search' as const, external: false },
     model,
+    passageTokens,
     download,
     embed,
     permit,

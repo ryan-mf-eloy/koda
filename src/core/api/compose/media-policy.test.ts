@@ -201,7 +201,29 @@ it('resolves embedding slugs with colons and preserves the first use date until 
   await h.embeddings.embed(input);
   expect(h.embed).toHaveBeenCalledOnce();
   expect(h.overLimit).toHaveBeenCalledWith({ modelId: h.vector.id, projectedMicro: 3 });
+  h.overLimit.mockReturnValueOnce(false).mockReturnValueOnce(true);
+  expect(await h.embeddings.permit(PRV, h.vector.slug, 3)).toBe(true);
+  await expect(h.embeddings.embed({ ...input, mode: 'passage' })).rejects.toMatchObject({
+    code: 'knowledge.budget_paused',
+  });
+  expect(h.embed).toHaveBeenCalledOnce();
   h.vector.profile = { ...h.vector.profile, embedding: { ...embedding, queryPrefix: 'query: ' } };
   await expect(h.embeddings.embed(input)).rejects.toMatchObject({ code: 'embedding.unavailable' });
   expect(h.embed).toHaveBeenCalledOnce();
+});
+
+it('L13 AC 20: only an exceeded limit returns a resumable embedding denial', async ({
+  onTestFinished,
+}) => {
+  const t = migratedTestDb();
+  onTestFinished(() => t.close());
+  const h = fixture(t);
+  const allowed = () => h.embeddings.permit(PRV, h.vector.slug, 3);
+  h.overLimit.mockReturnValueOnce(true);
+  await expect(allowed()).resolves.toBe(false);
+  h.isEngaged.mockReturnValueOnce(true);
+  await expect(allowed()).rejects.toMatchObject({ code: 'guardrail.killed' });
+  h.isConnected.mockReturnValue(false);
+  await expect(allowed()).rejects.toMatchObject({ code: 'embedding.unavailable' });
+  expect(h.embed).not.toHaveBeenCalled();
 });

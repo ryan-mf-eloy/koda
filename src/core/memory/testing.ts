@@ -49,7 +49,13 @@ export function embeddingFixture(
     events: createEventStore(t),
     meta: createKernelMeta(t),
     local: { embed: vi.fn(), ocr: vi.fn(), close: vi.fn() },
-    provider: { embed, profile, permit, estimateCost: () => null },
+    provider: {
+      embed,
+      profile,
+      permit,
+      countPassage: () => deps.estimateTokens,
+      estimateCost: () => null,
+    },
     quota: {
       ensureMeasured: vi.fn(async () => {}),
       assertQuota: vi.fn(),

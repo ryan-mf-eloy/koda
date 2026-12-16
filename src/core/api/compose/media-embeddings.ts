@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { ModelIdSchema } from '@koda/contracts/entities/model';
 import { KodaError } from '../../kernel';
+import { embeddingText } from '../../provider-net';
 import type { EmbeddingProvider } from '../../memory';
 import type { ModelInfo } from '../../providers';
 import type { MediaPolicyDeps } from './media-policy';
@@ -9,7 +10,12 @@ type Call = { modelId: string; projectedMicro: number | null };
 interface Gateway {
   specialist(model: ModelInfo, kind: 'embedding'): boolean;
   permitted(call: Call): boolean;
-  send<T>(call: Call, signal: AbortSignal, run: (signal: AbortSignal) => Promise<T>): Promise<T>;
+  send<T>(
+    call: Call,
+    signal: AbortSignal,
+    run: (signal: AbortSignal) => Promise<T>,
+    budgetCode?: 'knowledge.budget_paused',
+  ): Promise<T>;
 }
 
 export function embeddingProvider(d: MediaPolicyDeps, gateway: Gateway): EmbeddingProvider {
@@ -36,8 +42,8 @@ export function embeddingProvider(d: MediaPolicyDeps, gateway: Gateway): Embeddi
     return {
       modelId: m.id,
       profile: { revision, dimensions, recallFloor, vectorOnlyFloor },
-      queryPrefix,
-      documentPrefix,
+      measure: (mode: 'query' | 'passage', text: string) =>
+        d.estimateTokens(embeddingText(settings, mode, text)),
     };
   }
 
@@ -48,23 +54,31 @@ export function embeddingProvider(d: MediaPolicyDeps, gateway: Gateway): Embeddi
 
   return {
     profile: (providerId, model) => lookup(providerId, model)?.profile,
+    countPassage(providerId, model) {
+      const route = lookup(providerId, model);
+      if (!route) throw new KodaError('embedding.unavailable');
+      return (text) => route.measure('passage', text);
+    },
     estimateCost(providerId, model, tokens) {
       const route = lookup(providerId, model);
       return route ? call(route.modelId, tokens).projectedMicro : null;
     },
     async permit(providerId, model, tokens) {
       const route = lookup(providerId, model);
-      return !!route && gateway.permitted(call(route.modelId, tokens));
+      if (!route) throw new KodaError('embedding.unavailable');
+      return gateway.permitted(call(route.modelId, tokens));
     },
     async embed({ providerId, model, revision, texts, mode, signal }) {
       const route = lookup(providerId, model);
       if (!route || route.profile.revision !== revision)
         throw new KodaError('embedding.unavailable');
-      const prefix = (mode === 'query' ? route.queryPrefix : route.documentPrefix) ?? '';
-      const tokens = texts.reduce((sum, text) => sum + d.estimateTokens(prefix + text), 0);
+      const tokens = texts.reduce((sum, text) => sum + route.measure(mode, text), 0);
       const { modelId } = route;
-      return gateway.send(call(modelId, tokens), signal, (s) =>
-        d.net.media.embed({ modelId, mode, texts, signal: s }),
+      return gateway.send(
+        call(modelId, tokens),
+        signal,
+        (s) => d.net.media.embed({ modelId, mode, texts, signal: s }),
+        mode === 'passage' ? 'knowledge.budget_paused' : undefined,
       );
     },
   };

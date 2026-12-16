@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { KodaError } from '../kernel';
 import { migratedTestDb, seedToolRun } from '../db/testing';
+import { batchSize } from './chunk-cache';
 import { indexBatch, pending } from './indexing';
 import { findSpace } from './spaces';
 import { embeddingFixture, respond, testChunk } from './testing';
@@ -150,4 +152,43 @@ it('L13 AC 6: background indexing reuses exact vectors after eviction only in th
   await h.set('another');
   await h.e.idle();
   expect(h.embed).toHaveBeenCalledTimes(2);
+});
+
+it('L13 AC 20: cancelling a large passage estimate before the next batch never admits a payment', async () => {
+  const h = await fixture();
+  const measured = vi.fn(() => 3);
+  h.deps.estimateTokens = measured;
+  const chunks = Array.from({ length: batchSize * 3 }, (_, n) => ({
+    hash: String(n),
+    text: 'chunk ' + n,
+    headingPath: 'section',
+    tokens: 1,
+  }));
+  const controller = new AbortController();
+  const prepared = h.e.prepareChunks(
+    chunks,
+    { revision: 'one', approved: () => false },
+    controller.signal,
+  );
+  controller.abort(new Error('cancelled'));
+  await expect(prepared).rejects.toThrow('cancelled');
+  expect(measured).toHaveBeenCalledTimes(batchSize);
+  expect(h.permit).not.toHaveBeenCalled();
+  expect(h.embed).not.toHaveBeenCalled();
+});
+
+it('L13 AC 20: a budget exhausted between admission and dispatch keeps the remaining passages resumable', async () => {
+  const h = await fixture();
+  const approved = { revision: 'one', approved: () => true };
+  const chunk = { tokens: 3, hash: 'news', headingPath: 'Daily weather', text: 'No rain.' };
+  h.embed.mockRejectedValueOnce(new KodaError('knowledge.budget_paused'));
+  const held = await h.e.prepareChunks([chunk], approved);
+  expect(held.paused).toMatchObject({ reason: 'budget', purpose: 'embedding' });
+  expect(h.conn.prepare('select count(*) from embedding_cache').pluck().get()).toBe(0);
+  expect((await h.e.prepareChunks([chunk], approved)).paused).toBeUndefined();
+  expect(h.embed).toHaveBeenCalledTimes(2);
+  h.embed.mockRejectedValueOnce(new KodaError('guardrail.killed'));
+  await expect(
+    h.e.prepareChunks([{ ...chunk, hash: 'other', text: 'Cloudy.' }], approved),
+  ).rejects.toMatchObject({ code: 'guardrail.killed' });
 });

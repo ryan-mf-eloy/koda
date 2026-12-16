@@ -15,6 +15,7 @@ export interface ProviderProfile {
 }
 export interface EmbeddingProvider {
   profile(providerId: string, model: string): ProviderProfile | undefined;
+  countPassage(providerId: string, model: string): (text: string) => number;
   estimateCost(providerId: string, model: string, tokens: number): number | null;
   permit(providerId: string, model: string, tokens: number): Promise<boolean>;
   /** The adapter enforces the provider boundary and records one ledger row per actual request. */

@@ -10,6 +10,15 @@ import { metered, oneShotTarget, runOneShot, type OneShotDeps } from './one-shot
 import type { ModelMedia, ModelTarget } from './ports';
 import { modelTransport, PLACEHOLDER_KEY, type TransportDeps } from './sdk';
 
+export function embeddingText(
+  profile: NonNullable<ModelTarget['profile']['embedding']>,
+  mode: Parameters<ModelMedia['embed']>[0]['mode'],
+  text: string,
+) {
+  const prefix = mode === 'query' ? profile.queryPrefix : profile.documentPrefix;
+  return (prefix ?? '') + text;
+}
+
 function unsupported(): never {
   throw new KodaError('model.unavailable');
 }
@@ -162,14 +171,14 @@ export function createModelMedia(deps: OneShotDeps, transport: TransportDeps): M
       const { embedding, kind } = target.profile;
       if (kind !== 'embedding' || !embedding) return unsupported();
       const model = embeddingModel(transport, target);
-      const prefix =
-        (input.mode === 'query' ? embedding.queryPrefix : embedding.documentPrefix) ?? '';
       const limit = (await model.maxEmbeddingsPerCall) ?? input.texts.length;
       if (!Number.isSafeInteger(limit) || limit < 1) return unsupported();
       const vectors = z.array(z.array(z.number().finite()).length(embedding.dimensions));
       const out: number[][] = [];
       for (let start = 0; start < input.texts.length; start += limit) {
-        const values = input.texts.slice(start, start + limit).map((text) => prefix + text);
+        const values = input.texts
+          .slice(start, start + limit)
+          .map((text) => embeddingText(embedding, input.mode, text));
         const { value } = await metered(
           deps,
           target,

@@ -5,7 +5,7 @@ import { KodaError } from '../kernel';
 import type { EmbeddingDeps } from './runtime-ports';
 import type { Embeddings } from './embedding-ports';
 import {
-  build,
+  planBuild,
   consent,
   describe,
   drop,
@@ -83,7 +83,7 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
         else retire(d, tx);
       }
       if (assets.allowed('e5') && !spaces(db.conn).some((s) => s.state !== 'retired'))
-        build(d, tx, { kind: 'local' }, 'automatic');
+        planBuild(d, { kind: 'local' }, 'automatic')(tx);
       changed(tx);
     });
   }
@@ -116,16 +116,17 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
     const desired = findSpace(db.conn, 'building') ?? findSpace(db.conn, 'active');
     if (desired?.providerId) {
       const { providerId, model } = desired;
-      db.write((tx) => build(d, tx, { kind: 'provider', providerId, model }, 'automatic'));
+      db.write(planBuild(d, { kind: 'provider', providerId, model }, 'automatic'));
     } else if (assets.allowed('e5')) {
-      db.write((tx) => build(d, tx, { kind: 'local' }, 'automatic'));
+      db.write(planBuild(d, { kind: 'local' }, 'automatic'));
     }
   }
-  function select(choice: Parameters<typeof build>[2], confirmed: boolean) {
+  function select(choice: Parameters<typeof planBuild>[1], confirmed: boolean) {
     if (!enabled) throw new KodaError('embedding.unavailable');
     if (choice.kind === 'local' && !assets.allowed('e5')) throw new KodaError('model.unavailable');
+    const apply = planBuild(d, choice, confirmed ? 'confirmed' : 'ask');
     return db.write((tx) => {
-      const s = build(d, tx, choice, confirmed ? 'confirmed' : 'ask');
+      const s = apply(tx);
       meta.set(tx, 'embedding.disabled', false);
       return { value: describe(s, download()), changeSeq: changed(tx, choice.kind === 'local') };
     });

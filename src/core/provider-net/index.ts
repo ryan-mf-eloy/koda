@@ -17,7 +17,7 @@ import { createProbe } from './probe';
 import { createRemote } from './remote';
 import type { ScriptedModels } from './scripted/registry';
 import { createModelMedia } from './model-media';
-export { supportsModelMedia } from './model-media';
+export { embeddingText, supportsModelMedia } from './model-media';
 import { createSdkFactory, type TestModelFactory } from './sdk';
 import { endpointOf } from './targets';
 import { createTransport, type ProxyConfig } from './transport';

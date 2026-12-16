@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
+import { KodaError } from '../kernel';
 import { caller, embeddingFixture, respond } from './testing';
 import { consent, day, spaces } from './spaces';
 import { table } from './vector-tables';
@@ -101,48 +102,67 @@ it('L11 AC 14: serves the old space through replacement, activates both indexes 
   expect(h.e.vectorBytes(h.agentId)).toEqual({ memory: 512, knowledge: 512 });
   expect(() => h.conn.prepare('select * from ' + table('memory', first.value!.id))).toThrow();
 });
-it('L11 AC 22: guards a 1.5M-token rebuild and resumes after a budget pause', async () => {
-  const h = harness();
-  h.chunk(1500000);
-  await h.e.start();
-  expect(() => h.set()).toThrow(
-    expect.objectContaining({
-      code: 'embedding.confirm_required',
-      messageRef: {
-        key: 'embedding.confirm_required',
-        params: { tokens: 1500000, costMicro: 'unknown' },
-      },
-    }),
-  );
-  expect(spaces(h.conn)).toEqual([]);
-  h.permit.mockResolvedValueOnce(false);
-  await h.set('one', true);
-  await h.e.idle();
-  expect((await h.status()).paused).toEqual({ reason: 'budget', tokens: 1500000, costMicro: null });
-  expect(h.embed).not.toHaveBeenCalled();
-  const build = (await h.status()).building;
-  if (!build) throw new Error('Expected a paused build');
-  expect(() =>
-    h.e.service.resumeEmbedding(
-      { confirmEstimate: true, expectedSpaceId: 'ems_01JF0000000000000000000000' },
+it.each(['admission', 'dispatch'])(
+  'L11 AC 22: guards a 1.5M-token rebuild and resumes after a budget pause at %s',
+  async (phase) => {
+    const h = harness();
+    let inWriter = 0;
+    h.deps.estimateTokens = () => {
+      if (h.conn.inTransaction) inWriter++;
+      return 1500000;
+    };
+    h.chunk(3);
+    await h.e.start();
+    expect(() => h.set()).toThrow(
+      expect.objectContaining({
+        code: 'embedding.confirm_required',
+        messageRef: {
+          key: 'embedding.confirm_required',
+          params: { tokens: 1500000, costMicro: 'unknown' },
+        },
+      }),
+    );
+    expect(spaces(h.conn)).toEqual([]);
+    if (phase === 'admission') h.permit.mockResolvedValueOnce(false);
+    else h.embed.mockRejectedValueOnce(new KodaError('knowledge.budget_paused'));
+    await h.set('one', true);
+    await h.e.idle();
+    expect((await h.status()).paused).toEqual({
+      reason: 'budget',
+      tokens: 1500000,
+      costMicro: null,
+    });
+    expect(h.permit).toHaveBeenCalledWith(h.providerId, 'one', 1500000);
+    expect(h.embed).toHaveBeenCalledTimes(phase === 'admission' ? 0 : 1);
+    const build = (await h.status()).building;
+    if (!build) throw new Error('Expected a paused build');
+    expect(() => h.set('other')).toThrow(
+      expect.objectContaining({ code: 'embedding.confirm_required' }),
+    );
+    expect((await h.status()).building).toEqual(build);
+    expect(inWriter).toBe(0);
+    expect(() =>
+      h.e.service.resumeEmbedding(
+        { confirmEstimate: true, expectedSpaceId: 'ems_01JF0000000000000000000000' },
+        caller,
+      ),
+    ).toThrow(expect.objectContaining({ code: 'embedding.nothing_paused' }));
+    expect((await h.status()).building?.paused).toEqual(build.paused);
+    await h.e.service.resumeEmbedding(
+      { confirmEstimate: true, expectedSpaceId: build.id as `ems_${string}` },
       caller,
-    ),
-  ).toThrow(expect.objectContaining({ code: 'embedding.nothing_paused' }));
-  expect((await h.status()).building?.paused).toEqual(build.paused);
-  await h.e.service.resumeEmbedding(
-    { confirmEstimate: true, expectedSpaceId: build.id as `ems_${string}` },
-    caller,
-  );
-  await h.e.idle();
-  expect((await h.status()).mode).toBe('hybrid');
-  h.profile.mockReturnValue({ ...h.profile(), revision: '2' });
-  await h.restart();
-  expect(await h.status()).toMatchObject({
-    mode: 'hybrid',
-    paused: { reason: 'confirm' },
-    active: { modelRevision: '1' },
-  });
-});
+    );
+    await h.e.idle();
+    expect((await h.status()).mode).toBe('hybrid');
+    h.profile.mockReturnValue({ ...h.profile(), revision: '2' });
+    await h.restart();
+    expect(await h.status()).toMatchObject({
+      mode: 'hybrid',
+      paused: { reason: 'confirm' },
+      active: { modelRevision: '1' },
+    });
+  },
+);
 it('L11 AC 35: none discards unfinished work immediately and retires the active index for 24h', async () => {
   const h = harness();
   h.memory();
@@ -213,7 +233,8 @@ it('checks chunk eligibility and cost before staging and consumes only exact cac
   await h.set();
   await h.e.idle();
   const consent = (accepted: boolean) => ({ revision: 'test', approved: () => accepted });
-  const chunk = { tokens: 1200000, hash: 'hash', headingPath: 'title', text: 'pessoal' };
+  h.deps.estimateTokens = () => 1200000;
+  const chunk = { tokens: 3, hash: 'hash', headingPath: 'title', text: 'pessoal' };
   expect((await h.e.prepareChunks([chunk], consent(false))).paused?.reason).toBe('confirm');
   h.permit.mockResolvedValueOnce(false);
   expect((await h.e.prepareChunks([chunk], consent(true))).paused?.reason).toBe('budget');

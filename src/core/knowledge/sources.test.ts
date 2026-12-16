@@ -146,6 +146,7 @@ it('L13 AC 20: confirms 1.2M new tokens before embedding and resumes budget paus
   await mkdir(path);
   await writeFile(join(path, 'one.txt'), 'input');
   h.paths.redeem.mockReturnValue({ path, kind: 'directory' });
+  h.passageTokens.mockReturnValue(800);
   const chunks = Array.from({ length: 1500 }, (_, ord) => ({
     text: 'postal ' + ord,
     hash: digest(String(ord)),
@@ -182,6 +183,7 @@ it('L13 AC 20: a budget retry cannot approve a new source with the same estimate
   const path = join(h.t.dir, 'picked');
   await mkdir(path);
   const file = join(path, 'note.txt');
+  h.passageTokens.mockReturnValue(1_200_000);
   await writeFile(file, 'original');
   h.paths.redeem.mockReturnValue({ path, kind: 'directory' });
   vi.spyOn(h.d.worker!, 'chunk').mockResolvedValue([
