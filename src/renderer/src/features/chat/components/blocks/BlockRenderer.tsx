@@ -1,4 +1,4 @@
-import { ComingSoon } from '@/design-system/primitives';
+import { McpAppBlock } from './mcp/McpAppBlock';
 import type { MessageBlock } from '@/domain';
 import { CodeBlock } from './code/CodeBlock';
 import { CardsBlock } from './data/CardsBlock';
@@ -112,7 +112,7 @@ export function BlockRenderer({ block, context, onChange }: BlockRendererProps) 
     case 'worker':
       return <WorkerBlock block={block} />;
     case 'mcp-app':
-      return <ComingSoon />;
+      return <McpAppBlock block={block} />;
     case 'plan':
       return <PlanBlock block={block} mascot={context.mascot} />;
     default:

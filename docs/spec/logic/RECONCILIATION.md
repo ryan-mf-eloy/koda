@@ -676,6 +676,7 @@ separately in the M3 exit gate.
 | R950 | MCP App gestures                     | Pin the first bootstrap challenge to the opaque window and require trusted input evidence for each app tool call.                                                                                                                                                                  | L03 §5.10, L15 §5.13          |
 | R951 | Elicitation lifetime                 | Keep prompts and answers out of the audit row. Use an expiring in-memory continuation with a single live run and server.                                                                                                                                                           | L15 §5.11                     |
 | R952 | App resources                        | Bind app grants to a producing step, blob and live server policy and check each use even after asynchronous work.                                                                                                                                                                  | L15 §5.13, L24 §5.12          |
+| R953 | MCP App bridge                       | Use a public routing token and private gesture evidence. Route elicitation replies through the sensitive MCP command. Expose the Labs opt-in in Integrations.                                                                                                                      | L15 §5.11, §5.13, L30 §5.12   |
 
 ## How to apply
 

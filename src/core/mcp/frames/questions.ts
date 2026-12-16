@@ -88,6 +88,14 @@ function validator(field: Spec): z.ZodType<Answer> {
   if (field.format === 'uri') return string.pipe(z.url());
   return string;
 }
+function refuseSensitive(name: string, field: Spec) {
+  if (
+    sensitive.test(name) ||
+    sensitive.test(field.title ?? '') ||
+    field.format?.toLowerCase() === 'password'
+  )
+    throw new KodaError('mcp.elicitation_sensitive');
+}
 export function question(id: string, deadline: number, request: unknown) {
   const common = { id, expiresAt: toIso(deadline), title: 'mcp.elicitation.title' };
   const link = z.object({ mode: z.literal('url'), url: z.string() }).safeParse(request);
@@ -120,12 +128,7 @@ export function question(id: string, deadline: number, request: unknown) {
   const fields: Field[] = [];
   const shape: Record<string, z.ZodType<Answer | undefined>> = Object.create(null);
   for (const [name, field] of Object.entries(properties)) {
-    if (
-      sensitive.test(name) ||
-      sensitive.test(field.title ?? '') ||
-      field.format?.toLowerCase() === 'password'
-    )
-      throw new KodaError('mcp.elicitation_sensitive');
+    refuseSensitive(name, field);
     if (Object.hasOwn(Object.prototype, name) || name === 'prototype') invalid();
     const list = options(field);
     const needed = required.includes(name);

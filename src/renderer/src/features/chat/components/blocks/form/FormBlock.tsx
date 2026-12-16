@@ -1,3 +1,4 @@
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { ClipboardList, Lock } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Button } from '@/design-system/primitives';
@@ -37,7 +38,7 @@ export interface FormBlockProps {
   onSubmit?: (values: Record<string, string | number | boolean | string[]>) => Promise<boolean>;
   /** True for a form whose answer may wait for the undo window: never one that carries a secret. */
   undoable?: boolean;
-  /** The Core takes no answer for this request yet (an MCP elicitation): the form is shown, not sendable. */
+  /** The Core takes no answer for this request yet: the form is shown, not sendable. */
   unavailable?: boolean;
   /** When the request expires (`ask_user`, L08): its undo window never outlives it (L06 §5.11.1). */
   expiresAt?: () => string | null | undefined;
@@ -46,11 +47,14 @@ export interface FormBlockProps {
 }
 
 /** The answers as the Core takes them: no empty entries. */
-function answersOf(values: FormValues) {
+function answersOf(values: FormValues, fields: FormBlockData['fields']) {
   const answers: Record<string, string | number | boolean | string[]> = {};
   for (const [id, value] of Object.entries(values)) {
     if (value === undefined || value === '') continue;
-    answers[id] = value;
+    const dateTime = fields.some(
+      (field) => field.id === id && field.kind === 'date' && field.dateTime,
+    );
+    answers[id] = dateTime && typeof value === 'string' ? new Date(value).toISOString() : value;
   }
   return answers;
 }
@@ -66,7 +70,15 @@ export function FormBlock({
   compact,
 }: FormBlockProps) {
   const { t } = useBlocksT();
-  const [block, update] = useControlledBlock(input, onChange, Boolean(onSubmit));
+  const [raw, update] = useControlledBlock(input, onChange, Boolean(onSubmit));
+  const elicitation = raw.id.startsWith('eli_');
+  const block = elicitation
+    ? {
+        ...raw,
+        title: translateMessage({ key: raw.title }),
+        submitLabel: translateMessage({ key: raw.submitLabel }),
+      }
+    : raw;
   const [values, setValues] = useState(() => initialValues(block.fields));
   const [errors, setErrors] = useState<FormErrors>({});
   const [sending, setSending] = useState(false);
@@ -107,17 +119,17 @@ export function FormBlock({
     }
     if (sending || unavailable || answer) return;
     if (deferred) {
-      holdAnswer(block.id, { values }, () => onSubmit(answersOf(values)), {
+      holdAnswer(block.id, { values }, () => onSubmit(answersOf(values, block.fields)), {
         expiresAt: expiresAt?.() ?? block.expiresAt,
       });
       return;
     }
     setSending(true);
-    void onSubmit(answersOf(values)).then((accepted) => {
+    void onSubmit(answersOf(values, block.fields)).then((accepted) => {
       setSending(false);
       if (!accepted) return;
       // A secret is typed once: it is gone from this form as soon as the Core has it.
-      setValues((current) => withoutSecrets(block.fields, current));
+      setValues((current) => (elicitation ? {} : withoutSecrets(block.fields, current)));
       setSent(true);
     });
   };
@@ -136,7 +148,7 @@ export function FormBlock({
     return (
       <FormSummary
         title={block.title}
-        fields={block.fields}
+        fields={elicitation ? [] : block.fields}
         values={answer ? { ...values, ...answer.value.values } : values}
         compact={compact}
         onEdit={onSubmit ? (held ? edit : undefined) : edit}

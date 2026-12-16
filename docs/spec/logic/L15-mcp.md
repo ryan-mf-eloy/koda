@@ -767,9 +767,14 @@ frame.
   and `ARTIFACT_CSP` in `frame-csp.ts` and prepended by the `koda-frame:` handler, and by L03 §5.8's renderer-session network rows. This
   document adds no bootstrap of its own. Main's permission handler denies media access to
   `koda-frame:` origins.
+- R953. The host sends a public per-render frameToken in a `koda/frame` notification
+  after the first bootstrap challenge. App requests echo this public token. The challenge,
+  RPC capability and one-use gesture stay private. The host validates the JSON envelope and
+  method parameters without importing Zod into the renderer (L30 §5.12). The Core validates
+  RPC inputs with Zod. The Apps handshake advertises version 2026-01-26.
 - Bridge schema (L03 asked for it): the frame talks to the host only through `postMessage`
   JSON-RPC 2.0 per the MCP Apps extension version pinned in M5. Accepted messages, each validated
-  with Zod and ≤ 256 KiB: the extension's initialisation handshake, size-change notifications, a
+  by the host and ≤ 256 KiB: the extension's initialisation handshake, size-change notifications, a
   request to open a link (shown through L03's link confirmation, never opened directly), and
   `tools/call`. Any other method gets JSON-RPC error `-32601`. Messages from a frame whose
   `frameToken` does not match its block are dropped.

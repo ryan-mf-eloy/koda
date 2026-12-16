@@ -59,7 +59,7 @@ export const settingsIndex: SettingEntry[] = [
   ...rows('notifications', 'events', ['needsYou', 'finished', 'failed', 'mentions']),
   ...rows('notifications', 'delivery', ['sounds', 'doNotDisturb', 'badge']),
   ...rows('providers', 'providers', ['providersList']),
-  ...rows('integrations', 'integrations', ['integrationsList']),
+  ...rows('integrations', 'integrations', ['integrationsList', 'mcpApps']),
   ...rows('memory', 'memorySearch', ['searchMode', 'localSearch', 'providerSearch']),
   ...rows('memory', 'reading', ['ocr', 'consolidate']),
   ...rows('git', 'profiles', ['gitProfiles']),

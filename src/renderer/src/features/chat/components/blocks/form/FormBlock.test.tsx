@@ -255,3 +255,33 @@ describe('FormBlock answer held for the undo window (L06 §5.11.1)', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });
+
+it('L15 AC 16: discards the answer after accepting a form without an undo window', async () => {
+  const onSubmit = vi.fn(async () => true);
+  render(<FormBlock block={{ ...block, id: 'eli_1' }} onSubmit={onSubmit} />);
+  fireEvent.change(screen.getByLabelText('Headline'), { target: { value: 'Private' } });
+  fireEvent.submit(screen.getByRole('form'));
+  await waitFor(() => expect(screen.queryByRole('form')).toBeNull());
+  expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ headline: 'Private' }));
+  expect(screen.queryByText('Private')).toBeNull();
+});
+
+it('L15 AC 16: collects a local time and sends an unambiguous timestamp', async () => {
+  const onSubmit = vi.fn(async () => true);
+  const at = '2030-04-12T08:15';
+  render(
+    <FormBlock
+      block={{
+        ...block,
+        id: 'eli_1',
+        fields: [{ id: 'when', label: 'When', kind: 'date', dateTime: true, required: true }],
+      }}
+      onSubmit={onSubmit}
+    />,
+  );
+  const input = screen.getByLabelText('When');
+  expect(input).toHaveAttribute('type', 'datetime-local');
+  fireEvent.change(input, { target: { value: at } });
+  fireEvent.submit(screen.getByRole('form'));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ when: new Date(at).toISOString() }));
+});

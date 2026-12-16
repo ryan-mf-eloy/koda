@@ -1,6 +1,8 @@
+import { SettingSwitch } from '../components/SettingSwitch';
+import { useSettingsStore } from '../lib/settings-store';
 import { useTranslation } from 'react-i18next';
 import { BrandIcon } from '@/design-system/brands';
-import { isUnavailable, services, useResource } from '@/services';
+import { useDataLayer, isUnavailable, services, useResource } from '@/services';
 import { useGitProfiles } from '@/shared/git-profiles';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
@@ -9,6 +11,8 @@ import { profilesUsingAccount } from '../lib/git-profile-view';
 
 export function IntegrationsSection() {
   const { t } = useTranslation('settings');
+  const layer = useDataLayer();
+  const { loaded, mcpApps, update } = useSettingsStore();
   const integrations = useResource(() => services.integrations.list(), []);
   const { profiles } = useGitProfiles();
   const items = integrations.data
@@ -44,6 +48,14 @@ export function IntegrationsSection() {
           />
         }
       />
+      <SettingRow id="mcpApps">
+        <SettingSwitch
+          rowId="mcpApps"
+          disabled={!loaded || layer.target === 'pwa'}
+          checked={mcpApps}
+          onCheckedChange={(value) => update('mcpApps', { mcpApps: value })}
+        />
+      </SettingRow>
     </SettingGroup>
   );
 }

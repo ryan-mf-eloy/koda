@@ -63,3 +63,18 @@ describe('localizeDecision (a decision block the Core projected carries message 
     }
   });
 });
+
+it('L15 AC 38: translates a URL decision without touching its origin', () => {
+  const block = {
+    ...projected,
+    id: 'eli_1',
+    description: 'https://site.test',
+    title: 'mcp.elicitation.title',
+    options: [{ id: 'accept', label: 'mcp.elicitation.open' }],
+  };
+  expect(localizeDecision(block, t, translate)).toMatchObject({
+    title: 'M(mcp.elicitation.title)',
+    description: block.description,
+    options: [{ label: 'M(mcp.elicitation.open)' }],
+  });
+});
