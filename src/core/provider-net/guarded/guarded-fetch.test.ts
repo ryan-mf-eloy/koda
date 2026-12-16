@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startConnectProxy, type ConnectProxy } from '../../../../test/fake-provider-http';
 import { FakeClock, KodaError } from '../../kernel';
 import { createTransport, type RawRequest, type Transport } from '../transport';
+import { modelDownloader } from './model-download';
 import { until } from '../testing';
 import type { GuardedConsumer } from './consumers';
 import { createGuardedFetch, type GuardedFetch } from './guarded-fetch';
@@ -38,6 +39,9 @@ afterEach(async () => {
 });
 
 const DNS: Record<string, string[]> = {
+  'huggingface.co': ['93.184.216.55'],
+  'us.aws.cdn.hf.co': ['93.184.216.56'],
+  'raw.githubusercontent.com': ['93.184.216.57'],
   'public.example': ['93.184.216.34'],
   'second.example': ['93.184.216.35'],
   'lan.example': ['10.0.0.5'],
@@ -360,5 +364,57 @@ describe('L03 AC 16: HTTPS_PROXY tunnels to the checked IP literal', () => {
     expect(proxy.connects).toEqual(['93.184.216.34:443']);
     expect(pinned).toEqual([{ host: 'public.example', address: '93.184.216.34' }]);
     inner.close();
+  });
+});
+
+describe('M4 local model transport', () => {
+  const start = 'https://huggingface.co/model';
+  const cdn = 'https://us.aws.cdn.hf.co/data';
+  const signal = new AbortController().signal;
+  it('pins public addresses and allows a signed CDN hop without forwarding request state', async () => {
+    const h = harness();
+    handler = (req, res) => {
+      if (req.url === '/model') res.writeHead(302, { location: cdn, 'set-cookie': 'x=1' }).end();
+      else res.end('ok');
+    };
+    const data = await modelDownloader(h.guard)(start, 2, signal);
+    expect([...data]).toEqual([111, 107]);
+    expect(h.lookups).toEqual(['huggingface.co', 'us.aws.cdn.hf.co']);
+    for (const request of seen) {
+      expect(request.headers.cookie).toBeUndefined();
+      expect(request.headers.referer).toBeUndefined();
+      expect(request.headers.authorization).toBeUndefined();
+    }
+  });
+  it.each([
+    'https://public.example',
+    'https://huggingface.co.public.example',
+    cdn,
+    'http://huggingface.co',
+  ])('refuses an invalid starting origin before DNS (%s)', async (url) => {
+    const h = harness();
+    expect((await failure(modelDownloader(h.guard)(url, 3, signal))).code).toBe(
+      'embedding.download_failed',
+    );
+    expect(h.lookups).toEqual([]);
+  });
+  it('rejects an unlisted redirect without disclosing the location', async () => {
+    const h = harness();
+    handler = (_, res) =>
+      res.writeHead(302, { location: 'https://public.example/data?private-marker' }).end();
+    const err = await failure(modelDownloader(h.guard)(start, 4, signal));
+    expect(err.code).toBe('embedding.download_failed');
+    expect(JSON.stringify(err)).not.toContain('private-marker');
+    expect(h.lookups).toEqual(['huggingface.co']);
+  });
+  it('requires the exact manifest length, a successful status and an uncancelled signal', async () => {
+    const get = modelDownloader(harness().guard);
+    const ocr = 'https://raw.githubusercontent.com/ocr';
+    for (const length of [1, 3, 0, Number.NaN, 130 * 1024 * 1024]) {
+      expect((await failure(get(ocr, length, signal))).code).toBe('embedding.integrity');
+    }
+    await expect(get(ocr, 2, AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' });
+    handler = (_, res) => res.writeHead(206).end('ok');
+    expect((await failure(get(ocr, 2, signal))).code).toBe('embedding.download_failed');
   });
 });

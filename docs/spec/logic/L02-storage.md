@@ -758,6 +758,9 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
   loaded from an absolute path inside `app.asar.unpacked` (desktop) or the package directory
   (headless), with extension loading enabled only for that call. The dylib/DLL is signed with the
   app when the signed track is on (L29).
+- Every writer and vector reader checks for the pinned `sqlite-vec` 0.1.9 extension through
+  the application package, then verifies the loaded version. The connection reports that capability.
+  Never accept an extension name or path from settings, a workspace or SQL.
 - If `sqlite-vec` fails to load, the Core starts with capability `vector=false`; KNN queries fail
   with `search.vector_unavailable` and callers fall back to FTS (L11, L13).
 - Budget: KNN over 100 000 vectors of 1 536 dims ≤ 150 ms p95 on a reader worker.

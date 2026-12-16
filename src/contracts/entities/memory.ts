@@ -53,7 +53,17 @@ const Space = z.strictObject({
   paused: PausedEstimateSchema.optional(),
 });
 export const EmbeddingSpaceInfoSchema = Space;
+const DownloadAsset = z
+  .strictObject({
+    bytes: z.int().positive(),
+    received: z.int().nonnegative(),
+    ready: z.boolean(),
+    downloading: z.boolean(),
+    error: z.enum(['embedding.download_failed', 'embedding.integrity']).optional(),
+  })
+  .refine((asset) => asset.received <= asset.bytes);
 export const EmbeddingStatusSchema = z.strictObject({
+  assets: z.strictObject({ e5: DownloadAsset, ocr: DownloadAsset }).optional(),
   active: Space.nullable(),
   building: Space.extend({ progress: z.number().min(0).max(1) }).nullable(),
   mode: z.enum(['hybrid', 'text-only']),

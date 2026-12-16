@@ -2,6 +2,8 @@ import { spawn } from 'node:child_process';
 import { statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import Database from 'better-sqlite3';
+import { openDb } from './sqlite';
 import { migratedTestDb } from './testing';
 
 let t: ReturnType<typeof migratedTestDb>;
@@ -11,6 +13,32 @@ beforeEach(() => {
 afterEach(() => t.close());
 
 describe('writer connection', () => {
+  it('L02 §5.5 loads only the pinned vector extension and keeps SQL extension loading disabled', () => {
+    expect(t.db.vector).toBe(true);
+    expect(t.db.conn.prepare('SELECT vec_version()').pluck().get()).toBe('v0.1.9');
+    expect(() => t.db.conn.prepare("SELECT load_extension('untrusted')").get()).toThrow();
+  });
+
+  it('L02 AC 18: an absent vector binary leaves a working FTS writer', () => {
+    const load = vi.spyOn(Database.prototype, 'loadExtension').mockImplementation(() => {
+      throw new Error('missing optional extension');
+    });
+    const db = openDb(':memory:', t);
+    try {
+      expect(load).toHaveBeenCalledOnce();
+      expect(db.vector).toBe(false);
+      db.conn.exec(
+        "CREATE VIRTUAL TABLE words USING fts5(word);INSERT INTO words VALUES('biblioteca')",
+      );
+      expect(
+        db.conn.prepare("SELECT word FROM words WHERE words MATCH 'biblioteca'").pluck().get(),
+      ).toBe('biblioteca');
+    } finally {
+      db.close();
+      load.mockRestore();
+    }
+  });
+
   it('applies the L02 §5.2 pragmas', () => {
     const p = (name: string) => t.db.conn.pragma(name, { simple: true });
     expect(p('journal_mode')).toBe('wal');

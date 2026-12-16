@@ -84,7 +84,13 @@ export const voiceContract = {
     }),
   ),
   transcribe: oc
-    .input(commandInput({ upload, language: z.string().min(1).max(64).optional() }))
+    .input(
+      commandInput({
+        upload,
+        agentId: idSchema('agt').optional(),
+        language: z.string().min(1).max(64).optional(),
+      }),
+    )
     .output(commandResult(z.strictObject({ text: z.string(), durationMs: count }))),
   speak: oc
     .input(

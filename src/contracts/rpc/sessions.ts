@@ -1,3 +1,4 @@
+import { ModelIdSchema as TranscriptionModel } from '../entities/model';
 import { eventIterator, oc } from '@orpc/contract';
 import * as z from 'zod';
 import { ConversationIdSchema } from '../entities/conversation';
@@ -103,10 +104,20 @@ export const SendInputSchema = commandInput({
   conversationId: ConversationIdSchema,
   text: z.string().max(SEND_LIMITS.textMax),
   uploadIds: z.array(idSchema('upl')).max(SEND_LIMITS.uploadsMax).default([]),
+  transcriptions: z
+    .array(z.strictObject({ uploadId: idSchema('upl'), modelId: TranscriptionModel }))
+    .max(SEND_LIMITS.uploadsMax)
+    .optional(),
   replyToId: MessageIdSchema.optional(),
   bringIn: z.array(idSchema('agt')).max(SEND_LIMITS.bringInMax).optional(),
   delivery: z.enum(['queue', 'steer']),
-});
+}).refine(
+  ({ uploadIds, transcriptions }) => {
+    const chosen = (transcriptions ?? []).map((t) => t.uploadId);
+    return chosen.length === new Set(chosen).size && chosen.every((id) => uploadIds.includes(id));
+  },
+  { path: ['transcriptions'], message: 'Each choice must refer to one attached upload.' },
+);
 export type SendInput = z.infer<typeof SendInputSchema>;
 
 export const send = oc.input(SendInputSchema).output(
