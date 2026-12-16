@@ -1,10 +1,9 @@
-import { join } from 'node:path';
-import { visible, type FileReview } from './review';
+import type { FileReview } from './review';
 import type { SandboxStatus } from '@koda/contracts/entities/guardrails';
 import { KodaError, type Clock } from '../../kernel';
 import type { ScopeGuard, SearchMatch, SearchOpts, StreamingSpawner, Workspace } from '../ports';
 import { mkdirVerified, readFileVerified, readOrNull, sha256Hex, writeAtomic } from './fs-ops';
-import { listDirVerified } from './list';
+import { listDirVerified, reviewedSearchFilter } from './list';
 import { allListeningPorts, listeningSockets } from './listening';
 import { spawnLocal } from './process';
 import { fallbackSearch, rgSearch } from './search';
@@ -75,20 +74,10 @@ export function createLocalWorkspace(deps: LocalWorkspaceDeps): Workspace {
           deps.rgPath,
           deps.helperEnv ?? {},
           { ...opts, root: root.real },
-          env.review ? (name) => visible(env, join(root.real, name)) : undefined,
+          env.review ? reviewedSearchFilter(env, root.real) : undefined,
         );
       } else {
-        yield* fallbackSearch(
-          root.ref,
-          opts,
-          env.review
-            ? {
-                visible: (name) => visible(env, join(root.real, name)),
-                read: async (name) =>
-                  Buffer.from((await readFileVerified(env, join(root.real, name))).bytes),
-              }
-            : undefined,
-        );
+        yield* fallbackSearch(env, root.ref, opts);
       }
     } finally {
       await root.fh.close();

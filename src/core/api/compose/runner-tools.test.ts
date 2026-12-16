@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, linkSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
@@ -333,6 +333,54 @@ describe.skipIf(!SANDBOXED)(
       const next = await h.send('read the reviewed version');
       await explained(h, next, expect.poll(() => h.status(next), POLL).toBe('completed'));
       expect(callRows(h, next, 'read_file')[0]?.status).toBe('done');
+    });
+
+    it('L09 AC 45: an ignore alias cannot filter listing or search before review', async (ctx) => {
+      const h = await open({
+        turns: [
+          turn([
+            call('shell', {
+              command: 'mkdir sub && echo notes.txt > sub/AGENTS.md && echo report > sub/notes.txt',
+            }),
+          ]),
+          turn([{ text: 'Finished.' }]),
+        ],
+      });
+      const { sandbox } = await h.client.guardrails.state({});
+      sandboxOrSkip(
+        sandbox.some((target) => target.status === 'active'),
+        ctx,
+      );
+      const runId = await h.send('write workspace files');
+      await answerFirst(h, runId, 'allow-once');
+      await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('completed'));
+      const [review] = await h.pending();
+      if (review?.kind !== 'instructions.write') throw new Error('missing instructions review');
+      const sub = join(h.outputDir, 'sub');
+      linkSync(join(sub, 'AGENTS.md'), join(sub, '.gitignore'));
+      const inspect = async () => {
+        const turns = [
+          turn([
+            call('list_dir', { path: 'sub' }),
+            call('search_files', { path: 'sub', pattern: 'report' }),
+          ]),
+          turn([{ text: 'Done.' }]),
+        ];
+        await h.client.test.fakeModel.load({ connectionId: h.model.providerId, script: { turns } });
+        const id = await h.send('find my report');
+        await explained(h, id, expect.poll(() => h.status(id), POLL).toBe('completed'));
+        return h.core.db.conn
+          .prepare(
+            "select result_preview from tool_calls where run_id = ? and status = 'done' and tool_name in ('list_dir', 'search_files') order by tool_name",
+          )
+          .pluck()
+          .all(id);
+      };
+      const matched = expect.stringContaining('notes.txt');
+      expect.soft(await inspect()).toEqual([matched, matched]);
+      await h.client.approvals.answer({ approvalId: review.id, answer: 'allow-once' });
+      const hidden = expect.not.stringContaining('notes.txt');
+      expect(await inspect()).toEqual([hidden, hidden]);
     });
 
     it('a `shell` call of a run runs under the real sandbox with the run scope', async (ctx) => {
