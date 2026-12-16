@@ -242,7 +242,7 @@ Preflight does not spend a form needed at confirmation or put it in a preview or
 | `mcp.confirmAuthIssuer`                  | `{ flowId }` (answers the `confirming-issuer` step, §4.4)                                                       | `{ ok }`                                                                                                                                                                             | local-only                                              | `mcp.oauth_flow_not_found`                                                                  |
 | `mcp.provideAuthClient`                  | `{ flowId, clientId, secretFormId? }` in `needs-client`                                                         | `{ ok }`                                                                                                                                                                             | local-only                                              | `mcp.oauth_flow_not_found`                                                                  |
 | `mcp.cancelAuth`                         | `{ flowId }`                                                                                                    | `{ ok }`                                                                                                                                                                             | local-only                                              |                                                                                             |
-| `mcp.readResource`                       | `{ serverId, uri, sessionId? }`                                                                                 | `{ blobId?, text?, mimeType }` (attaches to a session when given)                                                                                                                    | remote-allowed                                          | `mcp.resource_too_large`                                                                    |
+| `mcp.readResource`                       | `{ serverId, uri, sessionId? }`                                                                                 | `{ blobId?, text?, mimeType, upload? }` (attach using the L14 receipt for the requested session)                                                                                     | remote-allowed                                          | `mcp.resource_too_large`                                                                    |
 | `mcp.getPrompt`                          | `{ serverId, name, args }`                                                                                      | `{ messages }` inserted into the composer                                                                                                                                            | remote-allowed                                          |                                                                                             |
 | `mcp.applyImport`                        | `{ candidates: { id, include: boolean, importSecrets: boolean, pinVersion?: string }[] }`                       | `McpServer[]` (all disabled)                                                                                                                                                         | local-only                                              | `mcp.unpinned`                                                                              |
 | `mcp.respondElicitation`                 | `{ id, action: 'accept'\|'decline'\|'cancel', values? }`                                                        | `{ ok }`                                                                                                                                                                             | remote-allowed                                          | `mcp.elicitation_expired`                                                                   |
@@ -812,6 +812,19 @@ frame.
   stated on the Labs row: a browser cannot cancel a frame's navigation of itself the way main does
   on the desktop, so a frame could send what it holds — the tool result its own server produced
   and anything the user types into it — to another site; it holds no Koda data beyond that.
+
+### 5.13.1 Resource and prompt content
+
+Commands revalidate the live enabled peer and caller after the read. List
+resources in pages. Do not expose opaque vendor cursor values to another
+server. Requests use the SDK and bypass stale content caches. Never interpret
+an MCP resource URI as a local file or fetch it with an unrelated client.
+Read only the exact requested URI. Return text inline up to 256 KiB. Stage
+binary and longer responses through L14, and always return a pending upload
+for the composer when `sessionId` is supplied. The uploader must be the caller.
+The Core never sends a message by reading a resource. Prompt material also
+needs review before the owner sends it. Reject content that contains a known
+credential, including a credential in decoded binary data (R752).
 
 ### 5.14 Limits
 

@@ -129,6 +129,9 @@ or `?derivative=thumbnail` for display variants. Frame hostnames use 16 random b
 | `blobs.read`        | query   | `{ blobId, derivative?: 'display-image'\|'thumbnail', offset, length ≤ 262 144 }`      | `{ bytes, totalBytes, mime }`         | remote-allowed | `blob.not_found`, `blob.forbidden`, `blob.range_invalid`       |
 
 `UploadRef` = `{ uploadId, blobId, name, mime, sizeBytes, width?, height?, durationMs?, pageCount?, flags }`.
+An MCP resource chosen for a session uses the same principal-bound upload
+receipt, file inspection and expiry as a file placed in the composer (R752).
+
 An `UploadRef` is held by an `upload` ref for 24 h; sending the message, adding knowledge or
 saving a skill file converts it into the owner's ref.
 
