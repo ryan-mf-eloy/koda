@@ -56,6 +56,10 @@ export function nativeSearch(deps: PipelineDeps, receive: Receive): NativeSearch
   `,
     )
     .pluck();
+  const connectedOrigin = deps.db.conn.prepare(`
+    select 1 from tool_calls t join guardrail_decisions d on d.run_id=t.run_id and d.step_id=t.step_id
+    where t.step_id=? and t.tool_name='web_search' and d.tool_name<>'web_search'
+      and d.decision in ('allow','ask') limit 1`);
   const prior = deps.db.conn.prepare(`
     select c.step_id,c.status,c.args_digest,c.tool_name,
       (select m.id from steps m where m.run_id=t.run_id and m.kind='model' and m.ord<t.ord order by m.ord desc limit 1) model_step
@@ -67,13 +71,15 @@ export function nativeSearch(deps: PipelineDeps, receive: Receive): NativeSearch
     return typeof id === 'string' ? id : undefined;
   }
 
-  function allowed(r: SearchRequest) {
+  function allowed(r: SearchRequest, backend: 'native' | 'connected') {
     const spec = deps.registry.spec(toolName);
     if (!deps.ids || !spec || !deps.registry.enabled(toolName) || !active(r)) return false;
+    const available =
+      backend === 'native' ? (spec.connectedSearch?.native ?? spec.available) : spec.available;
     if (
       spec.origin !== 'native' ||
       typeof spec.classes === 'function' ||
-      !spec.available(availability(deps.db, r))
+      !available(availability(deps.db, r))
     )
       return false;
     // The provider has not generated a query yet. Never use a placeholder as a policy fact.
@@ -113,13 +119,19 @@ export function nativeSearch(deps: PipelineDeps, receive: Receive): NativeSearch
   }
 
   return {
+    connected(r) {
+      const port = deps.registry.spec(toolName)?.connectedSearch;
+      if (!port || !allowed(r, 'connected') || remainingCalls(deps.db, r.runId) < 1) return;
+      return port.offer(r);
+    },
     remaining: (r) => remainingCalls(deps.db, r.runId),
     enabled(r) {
       grants.delete(r.signal);
-      if (!allowed(r)) return false;
+      if (!allowed(r, 'native')) return false;
       grants.set(r.signal, r);
       return true;
     },
+    connectedOrigin: (stepId) => !!connectedOrigin.get(stepId),
     allowHistory(r, stepId) {
       const source = deps.results.searchOrigin(stepId);
       return (

@@ -195,6 +195,9 @@ it('L08 §5.10: only a verified, enveloped result returns as context, with neith
   expect(JSON.stringify(body.messages)).toContain('Result facts');
   expect(JSON.stringify(body.messages)).not.toContain('unredacted private query');
   expect(JSON.stringify(body.messages)).not.toContain(id);
+  const unsupported = setup({ supported: false });
+  const ordinary = await unsupported.call(reply([], null), { messages });
+  expect(JSON.stringify(ordinary.messages)).not.toContain('Result facts');
   t.search.allowHistory = () => false;
   const fallback = await t.call(reply([], null), { messages, idempotencyKey: 'other:1' });
   expect(JSON.stringify(fallback.messages)).not.toContain('Result facts');

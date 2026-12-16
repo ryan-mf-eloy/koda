@@ -21,10 +21,16 @@ export interface SearchReceipt extends SearchRequest {
   query: string;
   results: readonly { url: string; title?: string; pageAge?: string }[];
 }
+export interface ConnectedOffer {
+  schema: Record<string, unknown>;
+  bind(callId: string): void;
+}
 export interface NativeSearch {
+  connected?(input: SearchRequest): ConnectedOffer | undefined;
   remaining(input: SearchRequest): number;
   enabled(input: SearchRequest): boolean;
   completed(receipt: SearchReceipt): Promise<void>;
+  connectedOrigin?(stepId: string): boolean;
   allowHistory(input: SearchRequest, stepId: string): boolean;
 }
 
@@ -79,7 +85,7 @@ function reject(): never {
   throw new KodaError('provider.bad_response');
 }
 
-function publicUrl(value: string) {
+export function publicSearchUrl(value: string) {
   try {
     const url = new URL(value);
     checkShape(url, CONSUMERS['web-fetch']);
@@ -100,7 +106,7 @@ function parseResults(output: unknown) {
   // Only the documented public projection can leave the adapter. Encrypted provider handles
   // are scoped to wire-level continuation, which Koda deliberately does not request.
   return parsed.data.map(({ url, title, pageAge }) => ({
-    url: publicUrl(url),
+    url: publicSearchUrl(url),
     ...(title ? { title } : {}),
     ...(pageAge ? { pageAge } : {}),
   }));
@@ -110,13 +116,7 @@ function request(target: ModelTarget, input: StepStreamInput): SearchRequest | u
   const { runId, sessionId, agentId, stepId } = input.attribution ?? {};
   if (!runId || !sessionId || !agentId || !stepId) return;
   if (
-    target.connection.brand !== 'anthropic' ||
-    target.connection.kind !== 'catalog' ||
-    target.connection.baseUrl !== null
-  )
-    return;
-  if (
-    !target.profile.webSearch ||
+    input.purpose !== 'chat' ||
     !target.profile.tools ||
     target.profile.runtime !== 'native' ||
     target.profile.kind !== 'chat'
@@ -149,7 +149,7 @@ function declaration(site: Site | undefined, input: StepStreamInput) {
 
 // Generic tool-call history cannot be replayed as a provider-native action. Keep only
 // verified, already enveloped evidence for the same model and omit the private query.
-function project(messages: readonly ModelMessage[], site?: Site) {
+function project(messages: readonly ModelMessage[], native: boolean, site?: Site) {
   const out: ModelMessage[] = [];
   const searchSteps = new Set<string>();
   for (const m of messages) {
@@ -169,6 +169,7 @@ function project(messages: readonly ModelMessage[], site?: Site) {
           p.output.value.startsWith('<untrusted_content ') &&
           p.output.value.slice(0, 256).includes('source="web_search"') &&
           searchSteps.delete(p.toolCallId) &&
+          (native || site?.port.connectedOrigin?.(p.toolCallId)) &&
           site?.port.allowHistory(site.request, p.toolCallId)
         )
           text.push(p.output.value);
@@ -184,7 +185,16 @@ function project(messages: readonly ModelMessage[], site?: Site) {
 export function searchExchange(deps: StepStreamDeps, input: StepStreamInput, target: ModelTarget) {
   const ctx = request(target, input);
   const site = ctx && deps.search ? { request: ctx, port: deps.search() } : undefined;
-  const offered = declaration(site, input);
+  const native =
+    target.connection.brand === 'anthropic' &&
+    target.connection.kind === 'catalog' &&
+    target.connection.baseUrl === null &&
+    target.profile.webSearch;
+  const offered = declaration(native ? site : undefined, input);
+  const connected =
+    !offered && site && input.tools.some((t) => t.name === 'web_search')
+      ? site.port.connected?.(site.request)
+      : undefined;
   const pending = new Map<string, Pending>();
   const sources = new Map<string, number>();
   let requests: number | undefined;
@@ -219,7 +229,7 @@ export function searchExchange(deps: StepStreamDeps, input: StepStreamInput, tar
     observeFrame(value);
     const cited = citation.safeParse(value).data;
     if (!cited) return;
-    const url = publicUrl(cited.delta.citation.url);
+    const url = publicSearchUrl(cited.delta.citation.url);
     const n = sources.get(url);
     if (n && deps.redactor.redact(url).text === url) return '[' + n + '](<' + url + '>)';
     return;
@@ -230,7 +240,12 @@ export function searchExchange(deps: StepStreamDeps, input: StepStreamInput, tar
     providerExecuted?: boolean | undefined;
     input: unknown;
   }) {
-    if (!part.providerExecuted && part.toolName !== 'web_search') return false;
+    if (!part.providerExecuted) {
+      if (part.toolName !== 'web_search') return false;
+      if (!connected) return reject();
+      connected.bind(part.toolCallId);
+      return false;
+    }
     const state = pending.get(part.toolCallId);
     const query = call.safeParse(part.input).data?.query;
     if (!state || state.query || !part.providerExecuted || part.toolName !== 'web_search' || !query)
@@ -259,8 +274,9 @@ export function searchExchange(deps: StepStreamDeps, input: StepStreamInput, tar
     for (const item of pending.values()) if (item.delivered === undefined) reject();
   }
   return {
+    connected: connected?.schema,
     offered: offered?.tool,
-    messages: project(input.messages, site),
+    messages: project(input.messages, native, site),
     called,
     raw,
     complete,

@@ -1,3 +1,4 @@
+import type { ConnectedSearch } from '../web/connected';
 import type * as z from 'zod';
 import type { ToolCallKind } from '@koda/contracts/entities/message-blocks';
 import type { ToolClass, ToolGroup, ToolOrigin } from '@koda/contracts/entities/tool';
@@ -67,6 +68,7 @@ export interface AvailabilityCtx {
 }
 
 export interface ToolSpec<I = unknown, O = unknown> {
+  connectedSearch?: ConnectedSearch;
   name: string;
   group: ToolGroup;
   origin: ToolOrigin;

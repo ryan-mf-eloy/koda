@@ -893,11 +893,24 @@ not trigger the observer.
 | `web_fetch`  | `{ url, format?='markdown'\|'text', max_bytes? }`        | `{ url (final), status, content_type, title?, content }`    | read, network; taint | http/https only; SSRF guard row `web-fetch` of L03 §5.11 (redirects, size cap, user agent); HTML → Markdown (defuddle + turndown); PDF → text (unpdf); other binary → `tool.unsupported_content`; no cookies; 15-min per-session cache |
 | `web_search` | `{ query, max_results?=8 (1–20), site?, recency_days? }` | `{ results[{ title, url, site, snippet, published_at? }] }` | read, network; taint | Backend order: the model's provider-native search when its profile has it (L04; per-request fee to L21), else a connected search integration (L16), else not exposed                                                                   |
 
-At M4 the only supported backend is provider-native (R249, R280). The registry checks the
+Provider-native search has priority (R249, R280). The registry checks the
 profile, then the runtime checks the resolved target, policy and remaining allowance before
-sending the declaration. An absent capability or adapter, an ask or a denial omits the tool.
+sending the declaration. An ask or denial withholds the native declaration.
 On the provider wire use its own query schema. Additional filters in the common input apply
-only to backends that implement them. Connected search belongs to M5.
+only to backends that implement them.
+
+For a connected fallback (R1350, [ADR 0100](../../adr/0100-connected-search.md)),
+require an allowed alias and exactly one authorized, enabled, reviewed MCP
+tool named `web_search` or `search_web` with only read/network classes. Require
+a string query and compatible scalar filters. Never infer a web capability
+from a description or a generic account search. Only a verified delivery
+account can serve an external instruction and its reads still require approval.
+Use the actual tool name and outgoing arguments for the integration decision.
+Bind the destination to the model step and recheck it through execution.
+Reject unsupported filters and ambiguous or changed routes. Accept structured
+results with public URLs only, derive the site from the URL, and expose URL
+citations inside the untrusted envelope. A connected search never incurs a
+provider search fee by inference. No price is known without a pricing source.
 
 Use the local tool step to pair native search history internally. Only replay its
 enveloped evidence when that step and the preceding model step completed in the same
