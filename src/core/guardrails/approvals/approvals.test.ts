@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ApprovalKind } from '@koda/contracts/entities/approval';
-import { createEventStore } from '../../db';
+import { createEventStore, type WriteTx } from '../../db';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { isKodaError } from '../../kernel';
 import { MAX_PENDING_PER_RUN } from './raise';
@@ -38,9 +38,12 @@ let kill: ReturnType<typeof fakeKill>;
 let budgets: ReturnType<typeof fakeBudgetExtension>;
 let approvals: ApprovalsService;
 
-function build(): ApprovalsService {
+function build(
+  onResolved?: (tx: WriteTx, id: string) => 'memory.pin_limit' | void,
+): ApprovalsService {
   return createApprovals({
     db: t.db,
+    ...(onResolved ? { onResolved } : {}),
     feed: t.feed,
     events: createEventStore({ db: t.db, clock: t.clock, ids: t.ids }),
     clock: t.clock,
@@ -115,6 +118,54 @@ async function code(p: Promise<unknown> | (() => unknown)): Promise<string | und
 
 const events = (name: string) =>
   t.db.conn.prepare('select payload from events where name = ?').pluck().all(name) as string[];
+
+describe('approval side effects', () => {
+  it('persists a pin warning in the decision transaction and replays it without another write', async () => {
+    addRun(RUN1, []);
+    const seen: string[] = [];
+    approvals = build((tx, id) => {
+      expect(tx.conn.inTransaction).toBe(true);
+      expect(approvals.get(id).state).toBe('answered');
+      seen.push(id);
+      return 'memory.pin_limit';
+    });
+    const id = raise('memory.write', RUN1, null);
+    const request = { approvalId: id, answer: 'allow-once' } as const;
+    for (const service of [approvals, build()]) {
+      const out = await service.answer(request, 'local-desktop');
+      expect(out).toMatchObject({
+        warning: 'memory.pin_limit',
+        approval: { details: { warning: 'memory.pin_limit', rows: [] } },
+      });
+    }
+    expect(seen).toEqual([id]);
+  });
+  it('rolls back the decision when the owner rejects a stale proposal', async () => {
+    addRun(RUN1, []);
+    approvals = build(() => {
+      throw new Error('stale proposal');
+    });
+    const approvalId = raise('memory.delete', RUN1, null);
+    await expect(
+      approvals.answer({ approvalId, answer: 'allow-once' }, 'local-desktop'),
+    ).rejects.toThrow('stale proposal');
+    expect(approvals.get(approvalId).state).toBe('pending');
+    expect(events('approval.resolved')).toHaveLength(0);
+  });
+  it('resolves cancelled and expired proposals exactly once', () => {
+    addRun(RUN1, []);
+    const states: string[] = [];
+    approvals = build((_tx, id) => {
+      states.push(approvals.get(id).state);
+    });
+    approvals.start();
+    raise('memory.write', RUN1, null);
+    t.db.write((tx) => approvals.cancel({ all: true }, 'kill_switch', tx));
+    raise('skill.write', RUN1, null);
+    t.clock.advance(TEST_LIMITS.attendedMinutes * MIN);
+    expect(states).toEqual(['cancelled', 'expired']);
+  });
+});
 
 describe('raise', () => {
   it('stores the row, the session log line, the event and the expiry from settings', () => {

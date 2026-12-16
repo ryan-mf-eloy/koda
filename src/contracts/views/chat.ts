@@ -325,7 +325,13 @@ export type MessageBlock =
       type: 'sources';
       sources: Pick<LinkPreview, 'title' | 'url' | 'site' | 'brand' | 'favicon'>[];
     }
-  | { type: 'memory'; text: string }
+  | {
+      type: 'memory';
+      text: string;
+      memoryId?: string;
+      status?: 'saved' | 'updated' | 'pending' | 'rejected';
+      warning?: 'memory.pin_limit';
+    }
   | { type: 'error'; title: string; detail: string; retryable: boolean }
   | {
       /** Collapsed reasoning + tool calls between replies. */

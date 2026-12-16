@@ -6,6 +6,7 @@ import { principalKind, type Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { ApprovalsContext } from './context';
+import { resolveProposal } from './resolve';
 import { DEVICE_ANSWERS } from './kinds';
 import type { AnswerEffect, PreparedRule } from './ports';
 import { blockingRun, currentOptions, kindOf, toApproval, type ApprovalRow } from './rows';
@@ -23,6 +24,7 @@ export interface AnswerInput {
 export interface AnswerOutcome {
   approval: Approval;
   ruleCreated: boolean;
+  warning?: 'memory.pin_limit';
   changeSeq: number;
 }
 
@@ -40,8 +42,10 @@ function settled(
   now: number = ctx.clock.now(),
 ): AnswerOutcome {
   if (row.state === 'answered' && row.answer === answer) {
+    const approval = toApproval(ctx, row);
     return {
-      approval: toApproval(ctx, row),
+      approval,
+      ...(approval.details.warning ? { warning: approval.details.warning } : {}),
       ruleCreated: row.rule_id !== null,
       changeSeq: ctx.feed.head(),
     };
@@ -169,6 +173,7 @@ export async function answerApproval(
       tx.conn.prepare('update approvals set rule_id = ? where id = ?').run(ruleId, row.id);
     }
     if (ALLOWS.has(input.answer)) recordFirstUse(ctx, row, now, tx);
+    resolveProposal(ctx, row, tx);
     apply(ctx, row, input.answer, tx);
     if (row.session_id) {
       ctx.log.append(row.session_id, { type: 'approval.resolved', approvalId: row.id }, tx);
@@ -183,8 +188,10 @@ export async function answerApproval(
     return { ruleId, changeSeq: ctx.touch(tx, row.id) };
   });
   if (!committed) return settled(ctx, requireRow(ctx, row.id), input.answer);
+  const approval = toApproval(ctx, requireRow(ctx, row.id));
   return {
-    approval: toApproval(ctx, requireRow(ctx, row.id)),
+    approval,
+    ...(approval.details.warning ? { warning: approval.details.warning } : {}),
     ruleCreated: committed.ruleId !== null,
     changeSeq: committed.changeSeq,
   };

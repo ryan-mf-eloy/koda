@@ -360,6 +360,7 @@ separately in the M3 exit gate.
 | R284 | Vector availability              | Resolve the pinned native package from the application. Check its version per connection and report unavailable on failure. FTS remains usable and SQL cannot select an arbitrary extension.                                                                              | L02 §5.5, L11 §5.6                               |
 | R285 | Package size errors              | Fail the stream at the bounded destination so iterator cancellation cannot replace the byte limit error on Node 22. A caller cancellation still takes priority.                                                                                                           | L02 §5.10                                        |
 | R286 | Run matrix                       | Exercise all unsupported events against one fixture per state and assert zero SQL changes per pair. Avoid repeated session setup and synchronous writes on Windows.                                                                                                       | L06 §4.1, AC 5                                   |
+| R287 | Proposal resolution              | Resolve memory and skill proposals in the approval transaction. Keep pin-limit warnings on the stored decision and return them on idempotent replay. Preserve card status and use a retryable error for a missing home link.                                              | L06 §5.11, L09 §5.8, L11 §5.2                    |
 
 ## How to apply
 

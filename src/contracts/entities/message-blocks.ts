@@ -333,7 +333,13 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
       )
       .max(50),
   }),
-  z.object({ type: t('memory'), text: Long, memoryId: Id.optional() }),
+  z.object({
+    type: t('memory'),
+    text: Long,
+    memoryId: Id.optional(),
+    status: z.enum(['saved', 'updated', 'pending', 'rejected']).optional(),
+    warning: z.literal('memory.pin_limit').optional(),
+  }),
   z.object({ type: t('error'), title: Short, detail: Long, retryable: z.boolean() }),
   z.object({
     type: t('work'),

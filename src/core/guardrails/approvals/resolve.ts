@@ -2,7 +2,7 @@ import type { WriteTx } from '../../db';
 import type { CancelTimer } from '../../kernel';
 import type { ApprovalsContext } from './context';
 import type { CallDenial, CancelReason } from './ports';
-import { blockingRun, kindOf, type ApprovalRow } from './rows';
+import { FLAG_PIN_LIMIT, blockingRun, kindOf, type ApprovalRow } from './rows';
 
 /**
  * Resolutions other than an answer (L09 §4.1): expiry (fails closed: the call is denied and the
@@ -13,10 +13,24 @@ import { blockingRun, kindOf, type ApprovalRow } from './rows';
 /** Kinds whose waiting call is denied when the approval ends without an answer. */
 const CALL_KINDS = new Set(['tool', 'instructions.write', 'egress']);
 
+export function resolveProposal(ctx: ApprovalsContext, row: ApprovalRow, tx: WriteTx) {
+  if (row.kind !== 'memory.write' && row.kind !== 'memory.delete' && row.kind !== 'skill.write')
+    return;
+  const warning = ctx.onResolved?.(tx, row.id);
+  if (warning === 'memory.pin_limit' && row.kind === 'memory.write') {
+    tx.conn
+      .prepare(
+        `update approvals set details=json_insert(details,'$[#]',json_object('labelKey',?,'value','true')) where id=?`,
+      )
+      .run(FLAG_PIN_LIMIT, row.id);
+  }
+}
+
 function closeLine(ctx: ApprovalsContext, row: ApprovalRow, tx: WriteTx): void {
   if (row.session_id) {
     ctx.log.append(row.session_id, { type: 'approval.resolved', approvalId: row.id }, tx);
   }
+  resolveProposal(ctx, row, tx);
   ctx.touch(tx, row.id);
 }
 

@@ -50,9 +50,14 @@ export const AnswerInputSchema = commandInput({
 });
 export type AnswerInput = z.infer<typeof AnswerInputSchema>;
 
-export const answer = oc
-  .input(AnswerInputSchema)
-  .output(commandResult(ApprovalSchema.extend({ ruleCreated: z.boolean() })));
+export const answer = oc.input(AnswerInputSchema).output(
+  commandResult(
+    ApprovalSchema.extend({
+      ruleCreated: z.boolean(),
+      warning: z.literal('memory.pin_limit').optional(),
+    }),
+  ),
+);
 
 /** `approvals.retry` (expired, blocking kind) — errors: `approval.not_found`, `approval.not_expired`, `guardrail.killed`. */
 export const retry = oc

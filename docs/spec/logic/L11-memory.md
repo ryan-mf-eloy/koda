@@ -270,8 +270,9 @@ reported in `ContextUsage` as dropped (L07) and the Memory section shows a warni
 5. Insert with provenance (`run_id`, `session_id`, `conversation_id`, `message_id` of the assistant
    message being produced), `tainted` from the run, `author_agent_id`.
 6. Append a `memory` block to the assistant message (L06): `{ type: 'memory', text: title,
-memoryId, status: 'saved'|'updated'|'pending' }`. A pending write also shows the `decision`
-   block and inbox item from L09.
+memoryId, status: 'saved'|'updated'|'pending'|'rejected', warning?: 'memory.pin_limit' }`.
+   A pending write also shows the `decision` block and inbox item from L09. Update the card
+   on resolution. Old cards without a status remain readable.
 
 `forget_memory` on an agent-authored entry of the agent's own scope deletes it when the run is
 attended and neither tainted nor exposed, and asks (kind `memory.delete`) otherwise. On a

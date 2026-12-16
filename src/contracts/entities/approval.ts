@@ -61,6 +61,7 @@ export const ApprovalDetailSchema = z.object({
 /** Card flags: `external` (an external-runtime run, §5.6.1), `global` (rule for every agent). */
 export const ApprovalDetailsSchema = z.object({
   rows: z.array(ApprovalDetailSchema).max(20),
+  warning: z.literal('memory.pin_limit').optional(),
   external: z.boolean(),
   global: z.boolean(),
 });

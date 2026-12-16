@@ -287,5 +287,18 @@ describe('tool and approval view mappers (L08 §9, L09 §5.8)', () => {
     expect(card.reasons).toEqual(['guardrails.reason.mode_ask']);
     expect(card.details[0]?.value).toBe('notes.md');
     expect(card.pending).toBe(true);
+    const resolved = toApprovalCard(
+      {
+        ...approval,
+        kind: 'memory.write',
+        state: 'answered',
+        details: { ...approval.details, warning: 'memory.pin_limit' },
+      },
+      translate,
+    );
+    expect(resolved.details.at(-1)).toEqual({
+      label: 'approval.memory.result',
+      value: 'approval.memory.pinLimit',
+    });
   });
 });

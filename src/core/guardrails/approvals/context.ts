@@ -29,6 +29,7 @@ export interface ApprovalsDeps {
   vault: VaultGate;
   kill: KillState;
   budgets: BudgetExtension;
+  onResolved?(tx: WriteTx, approvalId: string): 'memory.pin_limit' | void;
   /** `guardrails.approvalExpiry.*` (§2.5), read at each raise. */
   limits(): GuardrailLimits;
 }
