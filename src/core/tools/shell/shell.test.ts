@@ -141,9 +141,11 @@ describe('shell (L08 §5.10)', () => {
     script = (c) => c.emit('working\n');
     const call = h.call('shell', { command: 'sleep 999', timeout_ms: 2_000 });
     const pending = h.pipeline.run(call, new AbortController().signal);
-    await vi.waitFor(() => expect(h.spawn.children).toHaveLength(1));
+    await h.spawn.firstOutput;
+    expect(h.spawn.children).toHaveLength(1);
     t.clock.advance(2_000);
-    await vi.waitFor(() => expect(lastChild()?.signals).toEqual(['SIGTERM']));
+    await h.spawn.firstSignal;
+    expect(lastChild()?.signals).toEqual(['SIGTERM']);
     // The call concludes once the process is gone (adv-m3 tools #10), here after its SIGKILL.
     t.clock.advance(3_000);
     expect(lastChild()?.signals).toEqual(['SIGTERM', 'SIGKILL']);
@@ -184,9 +186,11 @@ describe('shell (L08 §5.10)', () => {
       timeout_ms: 2_000,
     });
     const pending = h.pipeline.run(call, new AbortController().signal);
-    await vi.waitFor(() => expect(h.spawn.children).toHaveLength(1));
+    await h.spawn.firstOutput;
+    expect(h.spawn.children).toHaveLength(1);
     t.clock.advance(2_000);
-    await vi.waitFor(() => expect(lastChild()?.signals).toEqual(['SIGTERM']));
+    await h.spawn.firstSignal;
+    expect(lastChild()?.signals).toEqual(['SIGTERM']);
     t.clock.advance(5_000);
     const out = await pending;
     expect(out.status).toBe('cancelled');
@@ -201,9 +205,11 @@ describe('shell (L08 §5.10)', () => {
     script = (c) => c.emit('compiling\n');
     const call = h.call('shell', { command: 'make', timeout_ms: 2_000 });
     const pending = h.pipeline.run(call, new AbortController().signal);
-    await vi.waitFor(() => expect(h.spawn.children).toHaveLength(1));
+    await h.spawn.firstOutput;
+    expect(h.spawn.children).toHaveLength(1);
     t.clock.advance(2_000);
-    await vi.waitFor(() => expect(lastChild()?.signals).toEqual(['SIGTERM']));
+    await h.spawn.firstSignal;
+    expect(lastChild()?.signals).toEqual(['SIGTERM']);
     t.clock.advance(5_000);
     const out = await pending;
     expect(out.modelResult).not.toContain('untrusted_content');
@@ -217,9 +223,11 @@ describe('shell (L08 §5.10)', () => {
     const pending = h.pipeline.run(call, new AbortController().signal).finally(() => {
       settled = true;
     });
-    await vi.waitFor(() => expect(h.spawn.children).toHaveLength(1));
+    await h.spawn.firstOutput;
+    expect(h.spawn.children).toHaveLength(1);
     t.clock.advance(2_000);
-    await vi.waitFor(() => expect(lastChild()?.signals).toEqual(['SIGTERM']));
+    await h.spawn.firstSignal;
+    expect(lastChild()?.signals).toEqual(['SIGTERM']);
     await new Promise((r) => setImmediate(r));
     expect(settled).toBe(false); // the process has not stopped yet: no result to the model
     t.clock.advance(5_000);
@@ -231,12 +239,11 @@ describe('shell (L08 §5.10)', () => {
     script = (c) => c.emit('step 1\n');
     const ac = new AbortController();
     const pending = run({ command: 'make' }, ac.signal);
-    await vi
-      .waitFor(() => expect(h.session.outputs.length).toBeGreaterThan(0), { timeout: 2000 })
-      .catch(() => undefined);
-    await vi.waitFor(() => expect(h.spawn.children).toHaveLength(1));
+    await h.spawn.firstOutput;
+    expect(h.spawn.children).toHaveLength(1);
     ac.abort('stop');
-    await vi.waitFor(() => expect(lastChild()?.signals).toContain('SIGTERM'));
+    await h.spawn.firstSignal;
+    expect(lastChild()?.signals).toContain('SIGTERM');
     t.clock.advance(5_000); // the SIGKILL, then the end of the abort grace
     const out = await pending;
     expect(out).toMatchObject({ status: 'cancelled', errorCode: 'tool.terminated' });
