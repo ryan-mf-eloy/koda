@@ -1,7 +1,8 @@
 import { test, expect } from 'vitest';
 import { join } from 'node:path';
 import { tempDir } from '../kernel/testing';
-import { skipName, confined, relativePath } from './paths';
+import { realpathAll } from '../guardrails';
+import { sameOutput, skipName, confined, relativePath } from './paths';
 
 test('L14 AC 19: refuses hidden and dependency paths before disk access', () => {
   for (const part of [
@@ -40,4 +41,15 @@ test('L14 AC 28: rejects sibling traversal and nonportable path segments before 
   } finally {
     dir.cleanup();
   }
+});
+
+test('L08 §5.11: only native separators may differ between real output and policy paths', () => {
+  const native = 'C:\\Users\\Koda Example\\Store';
+  const policy = realpathAll([native], { flavour: 'win32', realpath: () => native })[0]!;
+  expect(policy).toBe('C:/Users/Koda Example/Store');
+  expect(sameOutput(native, policy, '\\')).toBe(true);
+  expect(sameOutput(native + '2', policy, '\\')).toBe(false);
+  expect(sameOutput(undefined, policy, '\\')).toBe(false);
+  expect(sameOutput('/var/store\\notes', '/var/store/notes', '/')).toBe(false);
+  expect(sameOutput('/var/Store', '/var/store', '/')).toBe(false);
 });

@@ -46,7 +46,7 @@ async function setup() {
 it('L08 §5.11: current artifact yields verified file metadata and a marked image owned by its message', async () => {
   const { t, art, render, path } = await setup();
   const file = await render({ type: 'file', source: art.id });
-  expect(file.call).toMatchObject({ status: 'done' });
+  expect(file.call).toMatchObject({ status: 'done', error_code: null });
   expect(file.blocks).toContainEqual(
     expect.objectContaining({
       type: 'file',
