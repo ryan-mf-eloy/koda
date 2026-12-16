@@ -44,7 +44,7 @@ export type TransportFactory = (state?: BackendState) => Promise<ContractBackend
 
 /** What the suites need from `services/mock-core` (declared here: its source is renderer code). */
 interface MockCoreModule {
-  createMockCore(options: { params: URLSearchParams }): { client: KodaClient };
+  createMockCore(options: { params: URLSearchParams }): { client: KodaClient; dispose(): void };
   MOCK_IMPLEMENTED: Record<string, string>;
   MOCK_SETTING_DEFAULTS: Record<string, { scope: string; default: unknown }>;
   MOCK_SETTINGS_ENV: Record<string, unknown>;
@@ -73,7 +73,10 @@ export const mockTransport: TransportFactory = async (state = 'fresh') => {
     client,
     calls,
     model: MOCK_MODEL,
-    close: () => Promise.resolve(),
+    close: () => {
+      core.dispose();
+      return Promise.resolve();
+    },
   };
 };
 

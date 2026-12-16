@@ -52,38 +52,40 @@ async function* agentsLive(
 }
 
 /**
- * The needs-you rows of the pending approvals, as the Core projects them (L25 §5.13, `core/inbox`):
+ * The needs-you rows of pending or expired approvals, as the Core projects them (L25 §5.13):
  * an approval that blocks a run shares that run's row (`run:<id>`), any other has its own
  * (`apr:<id>`); the title names the tool (`tool_name ?? target`); the link carries the message.
  */
 export function needsYou(ctx: MockContext): NeedsYouItem[] {
   const approvals: NeedsYouItem[] = ctx.sim.approvals
-    .list()
-    .filter((row) => row.state === 'pending')
-    .map((row) => ({
-      key: row.blocking && row.runId ? `run:${row.runId}` : `apr:${row.id}`,
-      reason: 'approval',
-      runId: row.runId,
-      approvalId: row.id,
-      agentId: row.agentId,
-      conversationId: row.conversationId,
-      taskId: null,
-      inboxItemId: null,
-      title: {
-        key: `inbox.decision.${row.kind}`,
-        params: {
-          agent: ctx.state.agents.find((agent) => agent.id === row.agentId)?.name ?? '',
-          title: row.toolName ?? row.target ?? '',
-        },
-      },
-      href: !row.conversationId
-        ? '/inbox'
-        : row.messageId
-          ? `/chat/${row.conversationId}?message=${row.messageId}`
-          : `/chat/${row.conversationId}`,
-      pendingSince: row.requestedAt,
-      expiresAt: row.expiresAt,
-    }));
+    .visible(ctx.sim.runs.active())
+    .map((row): NeedsYouItem => {
+      const expired = row.state === 'expired';
+      const agent = ctx.state.agents.find((item) => item.id === row.agentId)?.name ?? '';
+      return {
+        key: row.blocking && row.runId ? `run:${row.runId}` : `apr:${row.id}`,
+        reason: expired ? 'expired' : 'approval',
+        runId: row.runId,
+        approvalId: expired ? null : row.id,
+        agentId: row.agentId,
+        conversationId: row.conversationId,
+        taskId: null,
+        inboxItemId: expired ? `inb_${row.id.slice(4)}` : null,
+        title: expired
+          ? { key: 'inbox.approval_expired', params: { agent } }
+          : {
+              key: `inbox.decision.${row.kind}`,
+              params: { agent, title: row.toolName ?? row.target ?? '' },
+            },
+        href: !row.conversationId
+          ? '/inbox'
+          : row.messageId && !expired
+            ? `/chat/${row.conversationId}?message=${row.messageId}`
+            : `/chat/${row.conversationId}`,
+        pendingSince: row.requestedAt,
+        expiresAt: expired ? null : row.expiresAt,
+      };
+    });
   // The idle workers the web demo shows waiting come after the real requests.
   return [...approvals, ...ctx.sim.ambient.needsYou()].sort(
     (a, b) => Date.parse(a.pendingSince) - Date.parse(b.pendingSince) || (a.key < b.key ? -1 : 1),
@@ -91,15 +93,17 @@ export function needsYou(ctx: MockContext): NeedsYouItem[] {
 }
 
 /**
- * The inbox items the Core's producers write for the mock's approvals (L25 §5.2): one unread
- * `decision` per pending approval, keyed by it, newest first (`inbox.latest`, the bell's rows).
+ * One decision per pending approval, replaced on expiry by the run's failure item (L25 §5.2).
+ * The bell lists the most recent items first.
  */
 export function inboxItems(ctx: MockContext, projection = needsYou(ctx)): InboxItem[] {
   return projection
-    .filter((row) => row.approvalId !== null)
+    .filter((row) => row.approvalId !== null || row.reason === 'expired')
     .map((row): InboxItem => ({
-      id: `inb_${(row.approvalId ?? '').slice('apr_'.length)}`,
-      kind: 'decision',
+      id: row.inboxItemId ?? `inb_${(row.approvalId ?? '').slice('apr_'.length)}`,
+      ...(row.reason === 'expired'
+        ? { kind: 'failed' as const, variant: 'approval-expired' as const }
+        : { kind: 'decision' as const }),
       title: row.title,
       body: null,
       ...(row.agentId ? { agentId: row.agentId } : {}),
@@ -108,7 +112,9 @@ export function inboxItems(ctx: MockContext, projection = needsYou(ctx)): InboxI
       at: row.pendingSince,
       read: false,
     }))
-    .filter((row) => (ctx.state.snoozes.get(row.id) ?? 0) <= ctx.kernel.now())
+    .filter(
+      (row) => row.kind === 'failed' || (ctx.state.snoozes.get(row.id) ?? 0) <= ctx.kernel.now(),
+    )
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || (a.id < b.id ? 1 : -1));
 }
 

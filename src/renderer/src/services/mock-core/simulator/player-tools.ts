@@ -1,4 +1,5 @@
 import type { Approval } from '@koda/contracts/entities/approval';
+import type { DecisionExplain } from '@koda/contracts/entities/guardrails';
 import type { RunView, StepView } from '@koda/contracts/entities/session';
 import type { SessionEventType } from '@koda/contracts/entities/session-events';
 import type { KeyText } from '@koda/contracts/text';
@@ -20,12 +21,14 @@ interface Context {
   draft: MessageDraft;
   event(type: SessionEventType, payload: object): void;
   live(mood: 'waiting' | 'working', activity: KeyText): void;
+  replay(): Advance;
 }
 
 /** One tool step. Approval gates execution, an agent question waits for input after it starts. */
 export class ToolPlayback {
   private approval: Approval | undefined;
   private closed = false;
+  private queued: 'allow' | 'deny' | undefined;
 
   constructor(
     private readonly ctx: Context,
@@ -34,15 +37,18 @@ export class ToolPlayback {
   ) {}
 
   get waiting(): boolean {
-    return this.approval !== undefined;
+    return this.approval !== undefined || this.queued !== undefined;
   }
 
-  request(): Advance {
-    const { deps, runs, log, runId, draft, event, live } = this.ctx;
+  request(granted: boolean): Advance {
+    const { deps, runs, runId, event } = this.ctx;
     const { state } = deps;
     const { action, step } = this;
     const run = deps.sessions.run(runId).run;
-    const decision = explain(state, { ...action, agentId: run.agentId }, runs.killSwitch);
+    const check = explain(state, { ...action, agentId: run.agentId }, runs.killSwitch);
+    // A Retry grant only replaces an ask. A fresh denial always wins.
+    const decision: DecisionExplain =
+      granted && check.decision === 'ask' ? { ...check, decision: 'allow' } : check;
     const ids = { stepId: step.id, runId };
     const classes = state.tools.classes(action.name);
     event('tool.requested', { ...ids, toolName: action.name, classes });
@@ -51,31 +57,82 @@ export class ToolPlayback {
       event('tool.decided', { ...ids, decision: decision.decision, reasonCodes: decision.reasons });
       return decision.decision === 'deny' ? this.deny() : this.start();
     }
-    const approval = deps.approvals.create({
-      run,
-      decision,
-      classes,
-      messageId: draft.id ?? null,
-      stepId: step.id,
-      toolName: action.name,
-      target: toolTarget(action.args) ?? null,
-    });
-    recordDecision(state, run, step, action, decision, approval.id);
+    this.ask(run, decision);
+    return 'wait';
+  }
+
+  private ask(run: RunView, decision: DecisionExplain): Approval {
+    const { deps, runs, log, runId, draft, event, live } = this.ctx;
+    const { action, step } = this;
+    const classes = deps.state.tools.classes(action.name);
+    const approval = deps.approvals.create(
+      {
+        run,
+        decision: this.closed ? { ...decision, alwaysOffered: false } : decision,
+        classes,
+        messageId: draft.id ?? null,
+        stepId: step.id,
+        toolName: action.name,
+        target: toolTarget(action.args) ?? null,
+      },
+      (expired) => this.expire(expired),
+    );
     this.approval = approval;
-    event('tool.decided', {
-      ...ids,
-      decision: 'ask',
-      reasonCodes: approval.reasonCodes,
-      approvalId: approval.id,
-    });
+    if (!this.closed) {
+      recordDecision(deps.state, run, step, action, decision, approval.id);
+      event('tool.decided', {
+        stepId: step.id,
+        runId,
+        decision: 'ask',
+        reasonCodes: approval.reasonCodes,
+        approvalId: approval.id,
+      });
+      this.update('awaiting_approval');
+    }
     event('approval.requested', { approvalId: approval.id, runId });
-    this.update('awaiting_approval');
-    runs.transition(log, run, 'waiting_approval');
+    runs.transition(log, run, 'waiting_approval', { holdReason: null });
     live('waiting', {
       key: 'agent.activity.waiting',
       params: { title: approval.target ?? action.name },
     });
-    return 'wait';
+    return approval;
+  }
+
+  private expire(approval: Approval) {
+    const { deps, runs, log, runId, event } = this.ctx;
+    const { run } = deps.sessions.run(runId);
+    this.approval = approval;
+    event('approval.resolved', { approvalId: approval.id });
+    if (!this.closed) {
+      event('tool.denied', { stepId: this.step.id, runId, reasonCodes: ['approval_expired'] });
+      this.deny();
+    }
+    if (run.state === 'paused') {
+      deps.sessions.putRun(log, {
+        ...deps.sessions.run(runId).run,
+        resumeTo: 'held',
+        holdReason: 'approval-expired',
+      });
+      deps.sessions.touch(log);
+      return;
+    }
+    runs.transition(log, run, 'held', { holdReason: 'approval-expired' });
+  }
+
+  resolveExpiry(approval: Approval, action: 'retry' | 'continueWithout') {
+    if (this.step.id !== approval.stepId || this.approval?.state !== 'expired') return;
+    const { deps, runs, log, runId } = this.ctx;
+    const { run } = deps.sessions.run(runId);
+    const decision =
+      action === 'retry'
+        ? explain(deps.state, { ...this.action, agentId: run.agentId }, runs.killSwitch)
+        : undefined;
+    if (decision?.decision === 'ask') return this.ask(run, decision);
+    this.queued = decision?.decision === 'allow' ? 'allow' : 'deny';
+    this.approval = undefined;
+    runs.transition(log, run, 'queued', { holdReason: null });
+    runs.dispatch(log);
+    return { ok: true } as const;
   }
 
   answer(approval: Approval): boolean {
@@ -86,11 +143,15 @@ export class ToolPlayback {
 
   resume(): Advance {
     const { deps, runs, log, runId, event } = this.ctx;
+    const queued = this.queued;
+    this.queued = undefined;
+    if (queued) return queued === 'allow' ? this.ctx.replay() : 'skip-finish';
     const approval = this.approval;
     if (!approval?.answer) return 'wait';
     this.approval = undefined;
     event('approval.resolved', { approvalId: approval.id });
     runs.transition(log, deps.sessions.run(runId).run, 'running');
+    if (this.closed) return approval.answer === 'deny' ? 'skip-finish' : this.ctx.replay();
     if (approval.answer !== 'deny') return this.start();
     event('tool.denied', { stepId: this.step.id, runId, reasonCodes: ['mode_ask'] });
     return this.deny();

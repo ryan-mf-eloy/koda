@@ -279,9 +279,14 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   `services.agents.activityScript` are deleted from the app (M3, L06 §5.14, L10 §5.6).
   M3 choices of the mock (package R-a): the text `fixture:<name>` plays that run fixture of
   `test/fixtures/runs` (copied into `simulator/scripts.ts`; a unit test keeps the two equal), other
-  text plays the canned replies. `write_file` and `fixture_send` ask (reason `mode_ask`); the mock's
-  approvals never expire, so `approvals.retry` and `continueWithout` answer `approval.not_expired`,
-  and `always-allow` saves an offered path rule when the vault is unlocked. A refused rule write
+  text plays the canned replies. `write_file` and `fixture_send` ask (reason `mode_ask`).
+  A pending tool approval expires after the configured attended interval. The denied step and
+  its expired approval stay in history. The run waits in `held(approval-expired)`, or resumes
+  to that hold if paused. Retry checks the current policy, reuses a pending question and runs a
+  newly authorized call at most once on a fresh step (L06 §5.7). Continue without resumes with
+  the denial. Neither action is available under the kill switch. Stopping a run, answering
+  or disposing the simulated Core cancels its timers.
+  `always-allow` saves an offered path rule when the vault is unlocked. A refused rule write
   leaves the request pending so the user can still allow the call once. The rule list,
   per-agent budgets, limits, egress hosts and sandbox acknowledgements live in memory. Scripted
   decisions feed the guardrail audit. A `literal_path` preview identifies the exact file or
