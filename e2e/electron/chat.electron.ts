@@ -18,7 +18,7 @@ import {
   type FakeRoute,
 } from '../../test/fake-provider-http';
 import { keepInBackground, quitAfterResetHold } from './background-quit';
-import { chatTargets, verifyDeepLinks } from './deep-links';
+import { chatTargets, verifyDeepLinks, verifyRenderedLinks } from './deep-links';
 import { observeImages, prepareImage, seedTaintedSession } from './image-fixture';
 import { desktopHome, launch, mainWindow, rpc, supervisor } from './launch';
 
@@ -562,7 +562,13 @@ test('L01 §5.5: closing the last window retains a run with a usage reset, then 
 
 test('L03 §5.8: deep links reach one live chat from CLI startup, a second process and open-url', async () => {
   await openChat();
-  replies.push(text(['A saved reply.']));
+  replies.push(
+    text([
+      'A saved reply.\n\n',
+      `[Current conversation](koda://chat/${conversationId})\n\n`,
+      '[https://shown.test](https://actual.test/path)',
+    ]),
+  );
   const id = await sendRun('make this conversation linkable');
   const links = await chatTargets(app, conversationId, id);
   await app.close();
@@ -572,5 +578,5 @@ test('L03 §5.8: deep links reach one live chat from CLI startup, a second proce
   await launchChat(profile, ['koda:/' + links.message]);
   await rpc(app, 'vault.unlock', { passphrase: PASS });
   await verifyDeepLinks(app, page, dataDir, profile, links);
-  await expect(transcript().getByText('A saved reply.')).toBeVisible();
+  await verifyRenderedLinks(app, page, links);
 });
