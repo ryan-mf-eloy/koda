@@ -1,3 +1,4 @@
+import { ImportAgent } from '../imports/AgentTransfer';
 import { Bot, Plus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -29,6 +30,7 @@ export function AgentsPage() {
         icon={<Bot strokeWidth={1.75} />}
         actions={
           <>
+            <ImportAgent />
             <Button asChild variant="ghost" size="sm" icon={<SkillIcon strokeWidth={1.75} />}>
               <Link to="/agents/skills">{t('skills.title')}</Link>
             </Button>

@@ -2,10 +2,21 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MemoryEntry } from '@/domain';
-import { Button, EmptyState, SearchInput, Switch, Tabs } from '@/design-system/primitives';
+import { runCommand, useQuery } from '@/services';
+import { usePage } from '../common/use-page';
+import { Retry } from '../common/Retry';
+import {
+  Skeleton,
+  ConfirmDialog,
+  Button,
+  EmptyState,
+  SearchInput,
+  Switch,
+  Tabs,
+} from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
-import { knownMemoryCount } from '../lib/counts';
-import { countByKind, filterMemory, memoryKinds, type MemoryFilter } from '../lib/memory';
+
+import { memoryKinds, type MemoryFilter } from '../lib/memory';
 import { useDraft } from '../store/draft-context';
 import { MemoryDialog } from './MemoryDialog';
 import { MemoryRow } from './MemoryRow';
@@ -17,17 +28,22 @@ export function MemorySection() {
   const set = useDraft((state) => state.set);
   const [filter, setFilter] = useState<MemoryFilter>({ query: '', kind: 'all' });
   const [editing, setEditing] = useState<MemoryEntry | 'new' | null>(null);
-  const entries = filterMemory(draft.memory, filter);
-  const counts = countByKind(draft.memory);
-
-  const upsert = (entry: MemoryEntry) =>
-    set(
-      'memory',
-      draft.memory.some((item) => item.id === entry.id)
-        ? draft.memory.map((item) => (item.id === entry.id ? entry : item))
-        : [entry, ...draft.memory],
-    );
-
+  const agentId = draft.coreId;
+  const [scope, changeScope] = useState<'agent' | 'workspace' | 'pending'>('agent');
+  const [deleting, remove] = useState<MemoryEntry>();
+  const count = useQuery('memory.counts', { agentId });
+  const counts = count.data;
+  const page = usePage('memory.list', {
+    scope: scope === 'workspace' ? 'workspace' : 'agent',
+    ...(scope === 'workspace' ? {} : { agentId }),
+    status: scope === 'pending' ? 'pending' : 'active',
+    ...(filter.kind === 'all' ? {} : { kind: filter.kind }),
+    query: filter.query.trim().slice(0, 512),
+    limit: 50,
+  });
+  const entries = page.items;
+  const review = (id: string, action: 'accept' | 'reject') =>
+    void runCommand('memory.reviewImported', { ids: [id], action }).catch(() => undefined);
   return (
     <SectionFrame
       section="memory"
@@ -70,6 +86,25 @@ export function MemorySection() {
         />
       ) : (
         <div className="flex flex-col gap-3">
+          <Tabs
+            label={t('recall.scope')}
+            value={scope}
+            onValueChange={(v) => changeScope(v as typeof scope)}
+            items={[
+              { value: 'agent', label: draft.name, count: counts?.all },
+              { value: 'workspace', label: t('recall.workspace') },
+              { value: 'pending', label: t('recall.pending'), count: counts?.pending },
+            ]}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              void runCommand('memory.consolidateNow', { agentId }).catch(() => undefined)
+            }
+          >
+            {t('recall.merge')}
+          </Button>
           <div className="flex flex-wrap items-center gap-3">
             <SearchInput
               containerClassName="w-56"
@@ -88,11 +123,15 @@ export function MemorySection() {
               items={(['all', ...memoryKinds] as const).map((kind) => ({
                 value: kind,
                 label: t(`memory.kinds.${kind}`),
-                ...(knownMemoryCount(draft.memory) === null ? {} : { count: counts[kind] }),
+                ...(!counts || scope !== 'agent' ? {} : { count: counts[kind] }),
               }))}
             />
           </div>
-          {draft.memory.length === 0 ? (
+          {page.failed ? (
+            <Retry retry={page.refetch} />
+          ) : page.status === 'loading' ? (
+            <Skeleton lines={3} />
+          ) : !entries.length && !filter.query && filter.kind === 'all' ? (
             <EmptyState
               icon={<Mascot spec={draft.mascot} mood="idle" size="xl" />}
               title={t('memory.emptyTitle')}
@@ -111,29 +150,69 @@ export function MemorySection() {
             />
           ) : (
             <ul className="flex flex-col divide-y divide-line rounded-lg border border-line bg-surface">
-              {entries.map((entry) => (
-                <MemoryRow
-                  key={entry.id}
-                  entry={entry}
-                  onTogglePin={() => upsert({ ...entry, pinned: !entry.pinned })}
-                  onEdit={() => setEditing(entry)}
-                  onDelete={() =>
-                    set(
-                      'memory',
-                      draft.memory.filter((item) => item.id !== entry.id),
-                    )
-                  }
-                />
-              ))}
+              {entries.map((entry) =>
+                scope === 'pending' ? (
+                  <li key={entry.id} className="p-3">
+                    <strong>{entry.title}</strong>
+                    <p className="whitespace-pre-wrap">{entry.content}</p>
+                    <Button size="sm" onClick={() => review(entry.id, 'accept')}>
+                      {t('recall.accept')}
+                    </Button>
+                    <Button size="sm" onClick={() => review(entry.id, 'reject')}>
+                      {t('recall.reject')}
+                    </Button>
+                  </li>
+                ) : (
+                  <MemoryRow
+                    key={entry.id}
+                    entry={entry}
+                    onTogglePin={() =>
+                      void runCommand('memory.update', {
+                        id: entry.id,
+                        patch: { pinned: !entry.pinned },
+                      }).catch(() => undefined)
+                    }
+                    onEdit={() => setEditing(entry)}
+                    onDelete={() => remove(entry)}
+                  />
+                ),
+              )}
             </ul>
+          )}
+          {page.hasMore && (
+            <Button size="sm" disabled={page.refetching} onClick={() => void page.fetchNext()}>
+              {t('recall.more')}
+            </Button>
           )}
         </div>
       )}
+      <ConfirmDialog
+        open={!!deleting}
+        onOpenChange={(open) => {
+          if (!open) remove(undefined);
+        }}
+        title={t('common:actions.delete')}
+        description={deleting?.title}
+        confirmLabel={t('common:actions.delete')}
+        cancelLabel={t('common:actions.cancel')}
+        onConfirm={() => {
+          if (deleting)
+            void runCommand('memory.delete', { ids: [deleting.id] }).catch(() => undefined);
+        }}
+      />
       <MemoryDialog
         entry={editing === 'new' ? null : editing}
         open={editing !== null}
         onOpenChange={(open) => !open && setEditing(null)}
-        onSave={upsert}
+        onSave={({ scope: target, ...patch }) =>
+          editing && editing !== 'new'
+            ? runCommand('memory.update', { id: editing.id, patch })
+            : runCommand('memory.create', {
+                scope: target,
+                ...(target === 'agent' ? { agentId } : {}),
+                ...patch,
+              })
+        }
       />
     </SectionFrame>
   );

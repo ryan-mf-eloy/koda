@@ -17,6 +17,7 @@ import {
 import type { SkillPlacement } from '../lib/skills';
 import { useSkillsStore, type SkillEditorTarget } from '../store/skills-store';
 import { DeleteSkillDialog } from './DeleteSkillDialog';
+import { SkillHistory } from './SkillHistory';
 import { SkillFormFields } from './SkillFormFields';
 import { SkillMenu } from './SkillMenu';
 import { SkillReadView } from './SkillReadView';
@@ -197,6 +198,7 @@ function SkillEdit({
             )}
           </div>
         )}
+        {skill && <SkillHistory id={skill.id} dirty={state.dirty} />}
         {builtIn && skill ? (
           <SkillReadView skill={skill} />
         ) : (

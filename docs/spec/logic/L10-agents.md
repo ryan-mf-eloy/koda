@@ -889,6 +889,8 @@ snapshot they started with.
 
 ## 9. UI mapping
 
+The agent grid accepts files and folders via picker grants. The review dialog is shared with archive restores. Users choose the memories to activate and which active entries to pin. Exporting memory and knowledge files requires opting in (R360).
+
 | Screen / store                                           | Fed by                                                                                        | UI change required                                                                                                   |
 | -------------------------------------------------------- | --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | `agents-store` (`created`, `saved`, `removed`, `paused`) | `agents.list/get/create/update/delete/pause` with optimistic update and rollback (L30)        | store becomes a cache of Core results; `paused` derived from `state`                                                 |

@@ -1,3 +1,5 @@
+import { runCommand } from '@/services';
+import { toast } from '@/design-system/primitives';
 import { ArrowRightLeft, Copy, CopyPlus, Ellipsis, Globe, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Agent, Skill } from '@/domain';
@@ -44,6 +46,16 @@ export function SkillMenu({
         </IconButton>
       }
     >
+      <MenuItem
+        disabled={dirty}
+        onSelect={() => {
+          void runCommand('skills.export', { ids: [skill.id] })
+            .then(({ path }) => toast({ tone: 'success', title: t('transfer.exported', { path }) }))
+            .catch(() => undefined);
+        }}
+      >
+        {t('transfer.export')}
+      </MenuItem>
       {builtIn ? null : (
         <MenuItem icon={<CopyPlus {...icon} />} onSelect={onDuplicate} disabled={dirty}>
           {t('skills.menu.duplicate')}
@@ -62,6 +74,16 @@ export function SkillMenu({
           {t('skills.menu.moveGlobal')}
         </MenuItem>
       )}
+      <MenuItem
+        disabled={dirty}
+        onSelect={() => {
+          void runCommand('skills.export', { ids: [skill.id] })
+            .then(({ path }) => toast({ tone: 'success', title: t('transfer.exported', { path }) }))
+            .catch(() => undefined);
+        }}
+      >
+        {t('transfer.export')}
+      </MenuItem>
       {builtIn ? null : (
         <MenuSub
           label={t(skill.scope === 'global' ? 'skills.menu.makeSpecific' : 'skills.menu.moveTo')}
@@ -75,6 +97,16 @@ export function SkillMenu({
           ))}
         </MenuSub>
       )}
+      <MenuItem
+        disabled={dirty}
+        onSelect={() => {
+          void runCommand('skills.export', { ids: [skill.id] })
+            .then(({ path }) => toast({ tone: 'success', title: t('transfer.exported', { path }) }))
+            .catch(() => undefined);
+        }}
+      >
+        {t('transfer.export')}
+      </MenuItem>
       {builtIn ? null : (
         <>
           <MenuSeparator />

@@ -1,4 +1,46 @@
 {
+  "transfer": {
+    "script": "Script",
+    "sanitized": "Conteúdo sensível removido. Os scripts continuam desativados.",
+    "trust": "Revisei todos os arquivos e confio nos scripts",
+    "select": "Importar {{name}}",
+    "pin": "Fixar esta memória",
+    "active": "Ativar esta memória",
+    "memory": "Incluir memória",
+    "knowledge": "Incluir arquivos de conhecimento",
+    "export": "Exportar",
+    "exported": "Exportado para {{path}}",
+    "import": "Importar",
+    "agent": "Importar agente",
+    "name": "Nome",
+    "review": "Revise antes de importar",
+    "warning": "As permissões e o acesso a ferramentas serão redefinidos. As rotinas começam pausadas. Memórias não selecionadas ficam pendentes.",
+    "missing": "Este modelo está indisponível. Escolha outro após a importação.",
+    "disclosure": "Compartilhe apenas com pessoas de confiança. Verifique se as instruções e os anexos contêm informações privadas.",
+    "history": "Histórico",
+    "restore": "Restaurar",
+    "missingTools": "Requer {{tools}}",
+    "usage": "Agentes que usam esta habilidade: {{count}}",
+    "untrusted": "Scripts desativados",
+    "trustTitle": "Revise os arquivos antes de ativar os scripts",
+    "location": "Destino",
+    "source": "Origem",
+    "folder": "Importar pasta",
+    "progress": "Revisão expira em {{time}}",
+    "conversations": "Conversas arquivadas: {{count}}"
+  },
+  "recall": {
+    "scope": "Origem da memória",
+    "workspace": "Todos os agentes",
+    "pending": "Pendentes",
+    "merge": "Consolidar memórias",
+    "more": "Carregar mais",
+    "review": "Marcar como revisada",
+    "origin": "Abrir conversa de origem",
+    "accept": "Aceitar",
+    "reject": "Rejeitar",
+    "confirm": "Digite {{name}} para limpar a memória"
+  },
   "library": {
     "failed": "Não foi possível salvar a alteração.",
     "unavailable": "Não foi possível carregar este recurso.",
@@ -364,7 +406,8 @@
     },
     "source": {
       "user": "De você",
-      "agent": "Aprendida"
+      "agent": "Aprendida",
+      "import": "Importada"
     },
     "pinned": "Fixada",
     "pin": "Fixar",

@@ -1,3 +1,4 @@
+import { SkillImport } from './SkillImport';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -63,6 +64,7 @@ export function SkillsLibraryPage() {
               <h2 className="text-2xl font-semibold">{t('skills.hero.title')}</h2>
               <p className="text-sm text-fg-secondary">{t('skills.hero.description')}</p>
             </div>
+            <SkillImport agents={agents} />
             <Button
               variant="primary"
               icon={<Plus strokeWidth={1.75} />}

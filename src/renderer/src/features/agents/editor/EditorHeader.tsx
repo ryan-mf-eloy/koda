@@ -1,4 +1,5 @@
 import { BookmarkPlus, Copy, MessageSquare, Ellipsis, Pause, Play, Trash2 } from 'lucide-react';
+import { ExportAgent } from '../imports/AgentTransfer';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
@@ -40,6 +41,7 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
   const paused = original.state === 'paused';
   // What the agent is doing now (by its saved id), with the draft's record as the fallback.
   const live = useAgentLive({ ...draft, id: original.id });
+  const [exporting, setExporting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [savingTemplate, setSavingTemplate] = useState(false);
   const library = useSkillLibrary();
@@ -145,6 +147,7 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
           >
             {paused ? t('common:actions.resume') : t('common:actions.pause')}
           </MenuItem>
+          <MenuItem onSelect={() => setExporting(true)}>{t('transfer.export')}</MenuItem>
           <MenuSeparator />
           <MenuItem
             tone="danger"
@@ -155,6 +158,7 @@ export function EditorHeader({ onSelectSection }: EditorHeaderProps) {
           </MenuItem>
         </Menu>
       </div>
+      {exporting && <ExportAgent id={original.coreId} close={() => setExporting(false)} />}
       <DeleteAgentDialog open={deleting} onOpenChange={setDeleting} />
       <TemplateNameDialog
         open={savingTemplate}

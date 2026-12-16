@@ -1,4 +1,46 @@
 {
+  "transfer": {
+    "script": "Script",
+    "sanitized": "Sensitive content removed. Scripts remain disabled.",
+    "trust": "I reviewed all source files and trust their scripts",
+    "select": "Import {{name}}",
+    "pin": "Pin this memory",
+    "active": "Activate this memory",
+    "memory": "Include memory",
+    "knowledge": "Include knowledge files",
+    "export": "Export",
+    "exported": "Exported to {{path}}",
+    "import": "Import",
+    "agent": "Import agent",
+    "name": "Name",
+    "review": "Review before importing",
+    "warning": "Permissions and tool access will reset. Routines start paused. Unselected memories stay pending.",
+    "missing": "This model is unavailable. Select another after import.",
+    "disclosure": "Only share this archive with people you trust. Review instructions and attached files for private information.",
+    "history": "History",
+    "restore": "Restore",
+    "missingTools": "Needs {{tools}}",
+    "usage": "Agents using this skill: {{count}}",
+    "untrusted": "Scripts disabled",
+    "trustTitle": "Review files before enabling scripts",
+    "location": "Destination",
+    "source": "Source",
+    "folder": "Import folder",
+    "progress": "Review expires {{time}}",
+    "conversations": "Archived conversations: {{count}}"
+  },
+  "recall": {
+    "scope": "Memory source",
+    "workspace": "Every agent",
+    "pending": "Pending",
+    "merge": "Consolidate memories",
+    "more": "Load more",
+    "review": "Mark as reviewed",
+    "origin": "Open source conversation",
+    "accept": "Accept",
+    "reject": "Reject",
+    "confirm": "Type {{name}} to clear its memory"
+  },
   "library": {
     "failed": "This change could not be saved.",
     "unavailable": "Could not load this resource.",
@@ -364,7 +406,8 @@
     },
     "source": {
       "user": "From you",
-      "agent": "Learned"
+      "agent": "Learned",
+      "import": "Imported"
     },
     "pinned": "Pinned",
     "pin": "Pin",
