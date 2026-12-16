@@ -6,6 +6,7 @@ import type { Storage } from '../../storage';
 import {
   FIXTURE_TOOL_DATA,
   createToolsModule,
+  nativeDefinitionRow,
   specFromFixture,
   type ToolBlobs,
   type ToolCoveredWrites,
@@ -44,6 +45,17 @@ export function createTools(
       ? FIXTURE_TOOL_DATA.map((tool) => specFromFixture(tool, (code) => process.exit(code)))
       : [],
   });
+  // Keep a lost native restriction across restart. The next sync would otherwise see a new
+  // tool and enable it. Rebuild only code-owned definitions, never a dropped integration.
+  const entry = deps.secrets.coveredRows.get('tool_definitions');
+  if (entry) {
+    entry.restoresDeleted = (row) => row.enabled === 0 || row.classes_override !== null;
+    entry.restoreRow = (_conn, known) => {
+      const spec = tools.registry.spec(String(known.name));
+      if (!spec) return null;
+      return { ...nativeDefinitionRow(spec, k.clock.now()), ...known };
+    };
+  }
   // Boot runs its synchronous part now (definitions upserted, jobs of a previous Core marked lost)
   // so the first `tools.list` already answers; the trash purge finishes in the background.
   void tools.boot().catch((error: unknown) => k.logger.warn('tools boot failed', { error }));
@@ -90,6 +102,9 @@ export function toolCoveredWrites(
   );
   return {
     vaultUnlocked: () => signing.unlocked(),
+    checkMissing: () => {
+      signing.missing('tool_definitions');
+    },
     prepare: (change) =>
       signing.prepare([
         { table: change.table, key: change.key, op: 'update', values: change.values },

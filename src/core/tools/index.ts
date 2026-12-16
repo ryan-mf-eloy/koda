@@ -28,6 +28,7 @@ export {
   type UntrustedMark,
   type ViewKind,
 } from './registry/spec';
+export { nativeDefinitionRow } from './registry/sync';
 export { effectiveClasses } from './registry/effective';
 export { wrapUntrusted, envelopeId } from './envelope/envelope';
 export { stripAnsi } from './truncate/truncate';

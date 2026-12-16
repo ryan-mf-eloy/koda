@@ -37,6 +37,8 @@ async function open(options: { unlock?: boolean } = {}) {
   const first = data === undefined;
   data ??= tempDir('koda-covered-data-');
   t = openTestCore({}, data.path, {
+    // Keep generated event IDs distinct on the second boot of the same data directory.
+    clockStart: Date.UTC(2026, 0, first ? 1 : 2),
     ports: {
       hostBridge: fakeHostBridge({
         'os.confirm': () => ({ confirmed: true }),
@@ -289,10 +291,25 @@ describe('covered deletions after unlock over a composed Core', () => {
     const client = await open();
     await client.tools.setOverride({ name: 'read_file', enabled: false });
     foreign("delete from tool_definitions where name = 'read_file'");
+    expect((await client.tools.list({})).items.find((i) => i.name === 'read_file')).toBeUndefined();
+    // The tool listing itself notices the deletion, even without opening the integrity view.
+    await expect
+      .poll(() =>
+        db()
+          .conn.prepare("select enabled from tool_definitions where name = 'read_file'")
+          .pluck()
+          .get(),
+      )
+      .toBe(0);
     await deletionReported(client, 'tool_definitions', 'read_file');
     expect(
       (await client.tools.list({})).items.find((i) => i.name === 'read_file')?.enabled,
     ).not.toBe(true);
+    t?.close();
+    const reopened = await open();
+    expect((await reopened.tools.list({})).items.find((i) => i.name === 'read_file')?.enabled).toBe(
+      false,
+    );
   });
 
   it('model_defaults: losing defaults grants no crossing consent', async () => {
