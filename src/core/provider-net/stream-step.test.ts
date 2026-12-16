@@ -19,7 +19,7 @@ const TARGET: ModelTarget = {
   source: 'api',
 };
 
-function harness(script: FakeScriptInput) {
+function harness(script: FakeScriptInput, failedWrites = 0) {
   const clock = new FakeClock(1_000);
   const model = new FakeLanguageModel(script, 'fake-model', { clock });
   const recorded: UsageEventInput[] = [];
@@ -30,6 +30,7 @@ function harness(script: FakeScriptInput) {
     usage: {
       record(event) {
         recorded.push(event);
+        if (recorded.length <= failedWrites) throw new Error('ledger unavailable');
         return { usageEventId: `use_${recorded.length}`, recorded: true };
       },
     },
@@ -152,6 +153,34 @@ describe('streamStep (native runtime step)', () => {
     expect(h.recorded[0]).toMatchObject({ status: 'aborted', errorCode: 'rpc.cancelled' });
   });
 
+  it.each([1, 2])(
+    'adv-m3 r2 N13: preserve the provider failure when %i ledger writes fail',
+    async (failedWrites) => {
+      const h = harness(
+        { turns: [{ error: { kind: 'rate_limit', retryAfterS: 90 } }] },
+        failedWrites,
+      );
+      const parts: StepStreamPart[] = [];
+      await expect(
+        (async () => {
+          for await (const part of h.stream(input())) parts.push(part);
+        })(),
+      ).rejects.toMatchObject({ code: 'provider.rate_limited' });
+      expect(parts.at(-1)).toEqual({
+        type: 'failed',
+        usageEventId: failedWrites === 1 ? 'use_2' : null,
+        retryAfterMs: 90_000,
+      });
+      expect(h.recorded).toHaveLength(2);
+      expect(h.recorded[0]).toMatchObject({
+        status: 'error',
+        usage: {},
+        errorCode: 'provider.rate_limited',
+      });
+      expect(h.recorded[1]).toEqual(h.recorded[0]);
+    },
+  );
+
   it('adv-m3 engine #13, #5: a failed call yields its ledger row and the reset hint before the error', async () => {
     const h = harness({ turns: [{ error: { kind: 'rate_limit', retryAfterS: 90 } }] });
     const parts: StepStreamPart[] = [];
@@ -207,7 +236,7 @@ describe('streamStep (native runtime step)', () => {
     const h = harness({ turns: [{ error: { kind: 'auth' } }] });
     const failure = await collect(h.stream(input())).catch((e: unknown) => e);
     expect(failure).toBeInstanceOf(KodaError);
-    expect(h.recorded[0]).toMatchObject({ status: 'error' });
+    expect(h.recorded[0]).toMatchObject({ status: 'error', usage: {} });
   });
 });
 
@@ -218,7 +247,7 @@ describe('failed and aborted calls in the ledger (L21 §5.8; adv-m3 renderer #2)
     expect(h.recorded).toEqual([expect.objectContaining({ status: 'error', usage: {} })]);
   });
 
-  it('an error after the response began is estimated (usage null)', async () => {
+  it('a transport interruption after text aborts the stream and estimates missing usage', async () => {
     const h = harness({ turns: [{ stream: [{ text: 'half' }], usage: { input: 3, output: 1 } }] });
     const original = h.model.doStream.bind(h.model);
     h.model.doStream = async (call) => {
@@ -236,7 +265,7 @@ describe('failed and aborted calls in the ledger (L21 §5.8; adv-m3 renderer #2)
       };
     };
     await collect(h.stream(input())).catch(() => undefined);
-    expect(h.recorded).toEqual([expect.objectContaining({ status: 'error', usage: null })]);
+    expect(h.recorded).toEqual([expect.objectContaining({ status: 'aborted', usage: null })]);
   });
 
   it('a stream aborted after the first part, before the finish, is estimated (usage null)', async () => {

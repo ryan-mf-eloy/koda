@@ -67,6 +67,31 @@ describe('streaming persistence (L06 §5.1)', () => {
     );
   });
 
+  it('L04 AC 42: discards only this attempt, cancels its timer and reuses the boundary after replay', () => {
+    const { runId } = h.send(conversationId, 'q');
+    const messageId = h.core.writer.startAgentMessage(runId, agentId);
+    const writer = h.core.writer;
+    writer.appendBlock(messageId, { type: 'text', markdown: 'keep' });
+    writer.delta(messageId, 'text', 'p'.repeat(24_000));
+    writer.delta(messageId, 'text', 'trailing');
+    expect(events('message.block_snapshot')).toHaveLength(1);
+    h.db.write((tx) => writer.discardAttempt(tx, messageId, 1));
+    h.clock.advance(SNAPSHOT_MS);
+    expect(events('message.block_snapshot')).toEqual([]);
+    writer.delta(messageId, 'text', 'answer');
+    writer.complete(messageId, 'complete');
+    const before = projection();
+    const blocks = [
+      { type: 'text', markdown: 'keep' },
+      { type: 'text', markdown: 'answer' },
+    ];
+    expect(before).toContainEqual(
+      expect.objectContaining({ id: messageId, blocks: JSON.stringify(blocks) }),
+    );
+    service.rebuildProjection(undefined);
+    expect(projection()).toEqual(before);
+  });
+
   it('L06 AC 12: snapshots every 500 ms while streaming; one block_closed per block and no snapshot after completion', () => {
     const { runId } = h.send(conversationId, 'q');
     const messageId = h.core.writer.startAgentMessage(runId, agentId);
@@ -206,6 +231,30 @@ describe('projection (L06 §5.9)', () => {
     expect(() => service.messagesDelete(messageId, 'local-desktop')).toThrow(
       expect.objectContaining({ code: 'message.not_deletable' }),
     );
+  });
+
+  it('L06 AC 43: deleting a retried reply scrubs its discard marker and rebuilds the same tombstone', () => {
+    const { runId } = h.send(conversationId, 'question');
+    const messageId = h.core.writer.startAgentMessage(runId, agentId);
+    h.core.writer.delta(messageId, 'text', 'old output'.repeat(2_000));
+    h.db.write((tx) => h.core.writer.discardAttempt(tx, messageId, 0));
+    h.core.writer.delta(messageId, 'text', 'new output');
+    h.core.writer.complete(messageId, 'complete');
+    h.core.transitions.apply(runId, 'final', 'system');
+    service.messagesDelete(messageId, 'local-desktop');
+    expect(events('message.blocks_discarded').map((e) => JSON.parse(e.payload) as unknown)).toEqual(
+      [{ messageId, tombstone: true }],
+    );
+    expect(events('message.block_closed').map((e) => JSON.parse(e.payload) as unknown)).toEqual([
+      { messageId, tombstone: true, index: 0 },
+      { messageId, tombstone: true, index: 0 },
+    ]);
+    const before = projection();
+    expect(before).toContainEqual(
+      expect.objectContaining({ id: messageId, status: 'deleted', text: '', blocks: '[]' }),
+    );
+    service.rebuildProjection(undefined);
+    expect(projection()).toEqual(before);
   });
 
   it('deleting a user message whose run is queued cancels the run', () => {

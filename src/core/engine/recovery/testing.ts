@@ -115,7 +115,7 @@ export function recoveryHarness(
       },
     },
     calls,
-    requests: { cancelForRun: (runId) => void cancelled.push(runId) },
+    requests: { takeLostRetries: () => [], cancelForRun: (runId) => void cancelled.push(runId) },
     rehydration,
     settings: { autoResume: () => autoResume },
     killSwitch: { isEngaged: () => h.ctx.killSwitch.isEngaged() },

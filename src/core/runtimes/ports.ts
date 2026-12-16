@@ -18,6 +18,7 @@ import type { AssembledRequest, PromptMessage } from '../context';
 
 /** The model of one step: what the run snapshot fixed at dispatch (L06 §2.3). */
 export interface TurnModel {
+  credentialId?: string | undefined;
   /** `<prv_id>:<slug>`. */
   modelId: string;
   slug: string;
@@ -101,6 +102,7 @@ export interface ModelStepTool {
 }
 
 export interface ModelStepInput {
+  credentialId?: string | undefined;
   modelId: string;
   purpose: UsagePurpose;
   idempotencyKey: string;

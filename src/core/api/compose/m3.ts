@@ -137,7 +137,7 @@ export function buildM3(
   });
   // 5. tools (T) and U's agent inputs; S's session log is set on `toolInputs` at step 8.
   const tools = createTools(k, { secrets, storage: deps.storage, signing });
-  const toolInputs = buildToolInputs(k);
+  const toolInputs = buildToolInputs(k, secrets.agentForms);
   const toolClasses: ToolClassesSource = {
     lookup(name) {
       const spec = tools.registry.spec(name);
@@ -257,7 +257,15 @@ export function messageFitsOf(
     if (!agent.modelId) throw new KodaError('agent.no_model', { params: { id: agent.id } });
     const directory = providers.get().directory;
     const model = directory.model(agent.modelId);
-    if (!model || !model.available || !directory.isConnected(model.connectionId))
+    const connection = model && directory.connection(model.connectionId);
+    // L04 AC 40: the scheduler holds the chat until a default is selected. A pin can still run.
+    const choosingDefault =
+      connection?.defaultCredentialId === null && directory.credentials(connection.id).length > 0;
+    if (
+      !model?.available ||
+      !connection?.enabled ||
+      (connection.status !== 'connected' && !choosingDefault)
+    )
       throw new KodaError('agent.no_model', { params: { id: agent.id } });
     const brand = directory.connection(model.connectionId)?.brand;
     context.accounting.assertMessageFits(

@@ -369,6 +369,12 @@ rows keep the zone they were written in (tasks-usage #12). Reports never need ra
 
 ### 5.8 Estimates
 
+When transport fails after generated content starts (text, reasoning or tool input), the stream
+was interrupted. Record `aborted` with the original error code. A provider's explicit `error`
+finish remains `error`, even after content. For each attempt use its own reported counts when
+available. A retry starts a new row, reusing the input count and counting only its own output.
+L04 §5.10 links every row to its step through `usage.recorded`.
+
 | Situation                                                                                               | Behaviour                                                                                                                                                                                                                            |
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Stream aborted by user, kill or error, provider returned usage                                          | use it; `status = aborted`, `estimated = 0`                                                                                                                                                                                          |
@@ -378,6 +384,12 @@ rows keep the zone they were written in (tasks-usage #12). Reports never need ra
 | Call failed (`error`) after the response began, no usage                                                | the estimate of row 2; `estimate_reason = no-usage`                                                                                                                                                                                  |
 | CLI reported only totals (no cache split)                                                               | all as input/output; `estimated = 1`, `partial`                                                                                                                                                                                      |
 | Cumulative counter went backwards (§5.2)                                                                | current totals taken as the delta; `estimated = 1`, `partial`                                                                                                                                                                        |
+
+If the usage write for a failed request throws, retry the same ledger event once with its original
+idempotency key. If storage is still unavailable, log the missing write without vendor details.
+The caller still receives the original provider error and reset hint. The stream emits a failed
+part with a null row ID. A malformed successful HTTP response can be billable, so a one-shot
+without reported counts records unknown usage rather than zero.
 
 The streamed step and the one-shot apply the same rule (`provider-net/failure-usage.ts`): reported
 usage wins (a cut after `finish-step` keeps it); an aborted one-shot has no step to estimate from, so
@@ -536,7 +548,9 @@ Local day `today`, from `usage_hourly`: the `Usage` fields (`inputTokens`, `outp
 `cachedTokens`, `tokens`, `requests`, `cliTurns`, `billedMicro`, `equivalentMicro` with the same
 null rule, `unpricedRequests`, `estimatedRequests`) and `topModels: { modelId, label, tokens,
 billedMicro, equivalentMicro, share }[≤ 3]`, ordered and shared by `tokens` (the one measure every
-source has).
+source has). The Core invalidates `usage` once at the workspace day boundary, including when
+it first observes the change after sleep. Budgets (L09 §5.13) and status subscribers (L22 §5.7)
+share that invalidation even on the first day of a new month.
 
 #### 5.9.10 `AgentStats` ledger fields (agent overview)
 
@@ -734,7 +748,9 @@ equivalentUsd }; projected: { billedUsd, equivalentUsd } }`.
 7. A local row has `cost_micro = 0`; a model without a price has `cost_micro = null` and appears in
    `unpricedRequests`; an aggregate whose only API rows are unpriced has `billedUsd = null`.
 8. An aborted stream without usage writes `estimated = 1`, `estimate_reason = aborted`, and token
-   counts from the estimator fake.
+   counts from the estimator fake. Check `usage.today` across an accepted local request, a 401,
+   a successful retry of the held run after an explicit credential test (L04 AC 27), and a
+   stream cut with retries disabled. Only the interrupted call increases `estimatedRequests`.
 9. The claude `result` fixture with `modelUsage` for two models in one turn produces two rows with
    distinct idempotency keys, `calls = null`, and `requests = 2`, `cliTurns = 2` in the report;
    replaying the same `result` adds nothing.

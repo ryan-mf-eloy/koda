@@ -100,14 +100,16 @@ async function foreground(deps: ShellDeps, input: Input, ctx: ToolCtx) {
     ctx.emitOutput(text);
   }
   output += decoder.decode();
-  const { exitCode } = await proc.exited;
+  const resultCode = await proc.exited;
+  // A shell trap can return zero during group termination.
+  const exitCode = ctx.signal.aborted ? null : resultCode.exitCode;
   const clean = stripAnsi(output);
   const blocked = [...(proc.egress?.blockedHosts() ?? [])];
   const result: ShellOutput = {
     exit_code: exitCode,
     output: clean,
     duration_ms: ctx.clock.now() - started,
-    timed_out: false,
+    timed_out: ctx.signal.aborted && ctx.signal.reason === 'timeout',
     ...(blocked.length > 0 ? { blocked_hosts: blocked } : {}),
   };
   const blockedLine = blocked.length > 0 ? `\n[blocked hosts: ${blocked.join(', ')}]` : '';

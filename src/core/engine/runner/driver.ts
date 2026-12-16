@@ -2,7 +2,8 @@ import { EffortLevelSchema } from '@koda/contracts/entities/common';
 import { KodaError, isKodaError, type Logger } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
 import type { MessageWriter, RunTransitions } from '../runs/ports';
-import { modelStep, type RunFacts } from './model-step';
+import { createRoutedStep } from './model-routing';
+import type { RunFacts } from './model-step';
 import type { LimitVerdict, RunDriver, RunnerPorts } from './ports';
 import { toolSessionLog } from './step-rows';
 import { createFailures } from './failure';
@@ -52,6 +53,8 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
   messageOf(runId: string): string | null;
   openMessage(runId: string, agentId: string): string;
   catchUp(runId: string): void;
+  /** L08's pipeline gate (adv-m3 r2 N1): waits until the run is `running`, terminal or aborted. */
+  untilRunning(runId: string, signal: AbortSignal): Promise<'running' | 'ended' | 'aborted'>;
   close(): void;
 } {
   const { ctx, transitions, writer, ports } = deps;
@@ -97,7 +100,8 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
    */
   const supersedeRequests = (runId: string) => {
     const status = statusOf(runId);
-    if (status !== 'running' && status !== 'waiting_approval' && status !== 'waiting_input') return;
+    // Row 16 also accepts a steer when the former wait has to hold for a free slot.
+    if (!['running', 'waiting_approval', 'waiting_input', 'held'].includes(status)) return;
     ctx.db.write((tx) => {
       if (ports.approvals.supersede(runId, tx).steerWaits) return;
       ports.approvals.cancelInputs(runId, tx);
@@ -113,7 +117,15 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     supersedeRequests(runId);
   };
 
-  const waits = createWaits({ ctx, transitions, ports, watch, statusOf });
+  const waits = createWaits({
+    ctx,
+    transitions,
+    ports,
+    watch,
+    statusOf,
+    // A card of the run's own (a `limit` approval) is shown in the run's message (r2 N4).
+    messageFor: (st, run) => st.messageId ?? newMessage(st, run),
+  });
   const { askEgress, awaitAnswers, limitsAllow, park } = waits;
 
   /**
@@ -134,17 +146,31 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     st.messageId = null;
     if (!id || !ctx.db.conn.open) return;
     try {
-      writer.complete(id, status);
+      // A held drive can exit before its next step boundary consumes the steer.
+      writer.complete(id, st.steered && status === 'complete' ? 'steered' : status);
     } catch (error) {
       if (!isKodaError(error) || error.code !== 'message.not_found') throw error;
     }
   };
 
+  /** On resume, unresolved row 6a calls and blocked hosts still precede the next model step. */
+  async function settleCalls(st: Driving, run: RunFacts) {
+    if (st.ctl.signal.aborted) return false;
+    if ((await awaitAnswers(st, run)) && (await askEgress(st, run))) return true;
+    if (!st.ctl.signal.aborted) {
+      finishMessage(st, statusOf(run.runId) === 'cancelled' ? 'stopped' : 'complete');
+    }
+    return false;
+  }
+
   async function loop(st: Driving, run: RunFacts) {
-    newMessage(st, run);
+    const step = createRoutedStep({ ctx, writer, ports, transitions });
+    // The run's agent message opens with its first model step (or a card of the run's own), never
+    // for a drive that ends before one: a held run tried again writes no empty message (r2 N4).
     // Row 13: a Retry that allowed an expired call runs it now, then the model sees its result.
     const granted = ports.retries?.takeGrants(run.runId) ?? [];
     if (granted.length > 0) await ports.tools.runStep(granted, st.ctl.signal);
+    if (!(await settleCalls(st, run))) return;
     for (;;) {
       if (st.ctl.signal.aborted) return;
       if (statusOf(run.runId) !== 'running') {
@@ -158,8 +184,8 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       }
       if (st.steered) {
         st.steered = false;
+        // The next model step opens the run's next message.
         finishMessage(st, 'steered');
-        newMessage(st, run);
       }
       const allowed = await limitsAllow(st, run, ports.limits.step(run.runId));
       if (allowed === 'again') continue;
@@ -171,8 +197,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       const stepCtl = new AbortController();
       st.stepCtl = stepCtl;
       const messageId = st.messageId ?? newMessage(st, run);
-      st.messageId = messageId;
-      const outcome = await modelStep({ ctx, writer, ports }, run, messageId, {
+      const outcome = await step(run, messageId, {
         signal: AbortSignal.any([st.ctl.signal, stepCtl.signal]),
         gate: async (estimate) => {
           const verdict = ports.budgets.check({ ...run, ...estimate });
@@ -182,10 +207,14 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
             return false;
           }
           // Superseded by a steer = deny (row 16): no call now; the next step asks again.
-          return (await park(st, run, 'budget', 'budget_run')) === 'granted';
+          return (await park(st, run, 'budget')) === 'granted';
         },
       });
       st.stepCtl = null;
+      if (outcome.kind === 'switch') {
+        run = { ...run, modelId: outcome.modelId };
+        continue;
+      }
       if (outcome.kind === 'failed') {
         fail(st, run.runId, outcome.error, outcome.resetAt);
         return;
@@ -219,18 +248,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         }
         if (verdict.kind === 'approval') failuresVerdict = verdict;
       }
-      // Row 6a: a call became `unknown` (its `outcome_unknown` approval is pending). The run
-      // waits here; an answer resumes it (row 9) once a `run_again` has run.
-      if (!(await awaitAnswers(st, run))) {
-        if (st.ctl.signal.aborted) return;
-        finishMessage(st, statusOf(run.runId) === 'cancelled' ? 'stopped' : 'complete');
-        return;
-      }
-      if (!(await askEgress(st, run))) {
-        if (st.ctl.signal.aborted) return;
-        finishMessage(st, statusOf(run.runId) === 'cancelled' ? 'stopped' : 'complete');
-        return;
-      }
+      if (!(await settleCalls(st, run))) return;
       // L09 §5.12: consecutive failures ask a `limit` approval before the model goes on (row 7).
       if (failuresVerdict && statusOf(run.runId) === 'running') {
         const allowed = await limitsAllow(st, run, failuresVerdict);
@@ -259,9 +277,8 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
    * supersedes (rows 16, 16a).
    */
   function catchUp(runId: string, limits: boolean) {
-    if (limits && waits.unusedContinue(runId)) {
-      ports.limits.continued(runId, 'steps');
-    }
+    const cause = limits ? waits.unusedContinue(runId) : null;
+    if (cause) ports.limits.continued(runId, cause);
     const steer = watch.lastSteer(runId);
     if (steer > 0 && waits.openBeforeSteer(runId, steer)) supersedeRequests(runId);
   }
@@ -286,6 +303,9 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       ports.limits.enterRunning(runId);
       offSteer = watch.steers(runId, () => onSteer(runId));
       catchUp(runId, true);
+      // §6.2 (adv-m3 r2 N3): a `run_again` answered while nobody drove the run (paused, held,
+      // interrupted) may still execute; the model sees its result, never a placeholder.
+      await ports.retries?.settled?.(runId);
       await loop(st, run);
     } catch (error) {
       // A Core that closed under the run (quit, test teardown) has no database to record it in:
@@ -296,13 +316,17 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       ports.limits.leaveRunning(runId);
       if (ctx.db.conn.open) {
         const status = statusOf(runId);
-        if (['completed', 'failed', 'cancelled'].includes(status)) ports.limits.end(runId);
+        if (['completed', 'failed', 'cancelled'].includes(status)) {
+          ports.limits.end(runId);
+          ports.egress?.end(runId);
+        }
       }
     }
   }
 
   const driver = {
     toolLog,
+    untilRunning: (runId: string, signal: AbortSignal) => watch.untilRunning(runId, signal),
     messageOf: (runId: string) => runs.get(runId)?.messageId ?? opened.get(runId) ?? null,
     /** The run's open agent message, opened now when there is none (a rehydrated call's block). */
     openMessage(runId: string, agentId: string): string {
@@ -329,6 +353,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       return st.done;
     },
     abort(runId: string, reason: 'stop' | 'kill' | 'quit') {
+      if (reason === 'stop') ports.egress?.end(runId);
       ports.retries?.abort?.(runId, reason);
       const st = runs.get(runId);
       if (!st) return;

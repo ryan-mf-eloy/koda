@@ -1,42 +1,72 @@
+import type { Db } from '../../db';
 import type { RandomSource } from '../../kernel';
 import { envelopeId, wrapUntrusted } from '../envelope/envelope';
 import type { Registry } from '../registry/registry';
+import { DEFAULT_MAX_RESULT_TOKENS } from '../registry/spec';
 import type { ResultStore } from '../result-store/result-store';
 import { headTail, overBudget } from '../truncate/truncate';
-import type { CallRow } from './calls';
+import { readCall, type CallRow } from './calls';
 
-/** The most of a stored result read back to rebuild what the model sees (head/tail of it). */
-const REBUILD_BYTES = 4 * 1024 * 1024;
-/** A tool no longer registered: the default result budget (L08 §5.4). */
-const DEFAULT_MAX_TOKENS = 4_000;
+// Each edge covers the largest budget (32,000 × 3.5 characters) even at four bytes per
+// character. The omitted middle can be tens of MiB and never has to enter memory.
+const EDGE_BYTES = 512 * 1024;
 
-/**
- * What the model gets for a call that had already finished when its step is driven again (a
- * crash between the call's end and the engine storing the result; adv-m3 tools #15): rebuilt from
- * the stored result exactly as `finishCall` shaped it — head/tail within the tool's budget with the
- * marker naming the blob, and the untrusted envelope with the call's `source` and `origin` —
- * never the bare 2,000-character preview.
- */
+interface StoredText {
+  text: string;
+  totalBytes?: number;
+}
+
+interface StoredDeps {
+  registry: Registry;
+  results: ResultStore;
+}
+
+async function blobText(results: ResultStore, row: CallRow): Promise<StoredText | undefined> {
+  if (row.result_blob === null) return undefined;
+  try {
+    const head = await results.page(row.step_id, 0, EDGE_BYTES);
+    if (head.totalBytes === 0) return undefined;
+    if (head.nextOffset === null) return head;
+    const offset = Math.max(head.nextOffset, head.totalBytes - EDGE_BYTES);
+    const tail = await results.page(row.step_id, offset, head.totalBytes - offset);
+    if (tail.totalBytes !== head.totalBytes || tail.nextOffset !== null) return undefined;
+    return { text: head.text + tail.text, totalBytes: head.totalBytes };
+  } catch {
+    // A pruned or unreadable blob leaves only the preview.
+    return undefined;
+  }
+}
+
+/** Replay a finished call without entering its executor (adv-m3 tools #15). */
 export async function storedModelResult(
-  deps: { registry: Registry; results: ResultStore; random: RandomSource },
+  deps: StoredDeps & { random: RandomSource },
   row: CallRow,
 ): Promise<string> {
-  let text = row.result_preview ?? '';
-  if (row.result_blob !== null) {
-    try {
-      text = (await deps.results.page(row.step_id, 0, REBUILD_BYTES)).text;
-    } catch {
-      // The blob is gone: the preview is what is left; the marker still names the blob.
-    }
-  }
-  const maxTokens = deps.registry.spec(row.tool_name)?.maxResultTokens ?? DEFAULT_MAX_TOKENS;
-  let model = text;
-  if (overBudget(text, maxTokens) || (row.result_blob !== null && row.truncated === 1)) {
-    model = headTail(text, maxTokens, row.result_blob ?? 'none');
+  const stored = (await blobText(deps.results, row)) ?? { text: row.result_preview ?? '' };
+  return shapeStored(deps, row, stored, () => envelopeId(deps.random));
+}
+
+/** L07 §2. An absent blob uses history's explicit preview marker, never a silent prefix. */
+export async function recoverModelResult(
+  deps: StoredDeps & { db: Db },
+  stepId: string,
+  envelope: string,
+): Promise<string | undefined> {
+  const row = readCall(deps.db, stepId);
+  if (!row) return undefined;
+  const stored = await blobText(deps.results, row);
+  return stored === undefined ? undefined : shapeStored(deps, row, stored, () => envelope);
+}
+
+function shapeStored(deps: StoredDeps, row: CallRow, stored: StoredText, id: () => string): string {
+  const maxTokens = deps.registry.spec(row.tool_name)?.maxResultTokens ?? DEFAULT_MAX_RESULT_TOKENS;
+  let model = stored.text;
+  if (overBudget(stored.text, maxTokens)) {
+    model = headTail(stored.text, maxTokens, row.result_blob ?? 'none', stored.totalBytes);
   }
   if (row.untrusted === 1) {
     model = wrapUntrusted(model, {
-      id: envelopeId(deps.random),
+      id: id(),
       source: row.tool_name,
       origin: row.target,
     });

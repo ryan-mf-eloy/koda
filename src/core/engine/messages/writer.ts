@@ -237,6 +237,16 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter & {
           messageId,
           payload: { messageId, index, block },
         });
+        // A tool can add a card after its model step closed, before the next model call.
+        // Keep that card in the same span even after another model step has started.
+        tx.conn
+          .prepare(
+            `update steps set blocks_end = ? where blocks_end is not null and id = (
+             select id from steps where run_id = ? and message_id = ? and kind = 'model'
+             order by ord desc limit 1
+           )`,
+          )
+          .run(index + 1, state.live.runId, messageId);
         state.nextIndex = index + 1;
         return index;
       });
@@ -258,9 +268,39 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter & {
       });
     },
 
+    discardAttempt(tx, messageId, fromIndex) {
+      const state = must(messageId);
+      const { live } = state;
+      ctx.log.deleteSnapshots(tx, messageId);
+      tx.afterCommit(() => {
+        state.timer?.();
+        state.timer = undefined;
+        state.snapshotted = 0;
+        state.textOpen = false;
+        state.nextIndex = fromIndex;
+        state.offsets.clear();
+        live.blockIndex = fromIndex;
+        live.text = '';
+      });
+      ctx.log.append(tx, live.sessionId, {
+        type: 'message.blocks_discarded',
+        principal: 'system',
+        runId: live.runId,
+        messageId,
+        payload: { messageId, fromIndex, reason: 'retry' },
+      });
+    },
+
     endStep(tx, messageId) {
       const state = open.get(messageId);
-      if (!state) return null;
+      if (!state) {
+        // Stop, kill or quit may have closed the message before the provider unwinds.
+        const count = tx.conn
+          .prepare('select json_array_length(blocks) from messages where id = ?')
+          .pluck()
+          .get(messageId) as number | undefined;
+        return count ?? null;
+      }
       closeText(tx, state);
       return state.nextIndex;
     },

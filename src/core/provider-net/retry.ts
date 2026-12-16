@@ -1,3 +1,4 @@
+import { SETTINGS_REGISTRY } from '@koda/contracts/settings';
 import { isKodaError, type Clock, type KodaError, type RandomSource } from '../kernel';
 import type { ProviderFailure } from './error-map';
 
@@ -10,6 +11,8 @@ import type { ProviderFailure } from './error-map';
 export const RETRY_LIMITS = {
   /** Retries after the first attempt (setting `providers.maxRetries`, 0–8, default 4). */
   defaultRetries: 4,
+  /** L06 row 31 returns an offline run to the scheduler for probing after three attempts. */
+  offlineAttempts: 3,
   maxRetries: 8,
   baseMs: 1_000,
   capMs: 30_000,
@@ -53,6 +56,38 @@ export function decideRetry(input: {
     return { kind: 'fallback', resetAt: now + hint };
   if (retriesSoFar >= maxRetries) return { kind: 'give-up' };
   return { kind: 'retry', delayMs: hint ?? backoffDelay(retriesSoFar + 1, random) };
+}
+
+export type RunRetry = (
+  error: KodaError,
+  resetAt: number | null,
+  retriesSoFar: number,
+) => RetryDecision;
+
+/** The native runtime turns a hint into an instant, so time spent recording the attempt counts. */
+export function createRunRetry(deps: {
+  clock: Clock;
+  random: RandomSource;
+  maxRetries(): unknown;
+}): RunRetry {
+  return (error, resetAt, retriesSoFar) => {
+    const now = deps.clock.now();
+    const configured = SETTINGS_REGISTRY['providers.maxRetries'].schema.safeParse(
+      deps.maxRetries(),
+    );
+    const limit = configured.data ?? RETRY_LIMITS.defaultRetries;
+    const maxRetries =
+      error.code === 'provider.unreachable' || error.code === 'provider.local_unreachable'
+        ? Math.min(limit, RETRY_LIMITS.offlineAttempts - 1)
+        : limit;
+    return decideRetry({
+      failure: { error, retryAfterMs: resetAt === null ? undefined : Math.max(0, resetAt - now) },
+      retriesSoFar,
+      maxRetries,
+      random: deps.random,
+      now,
+    });
+  };
 }
 
 export type RetryOutcome<T> =

@@ -5,10 +5,16 @@ import type { CoveredTicket } from '../kill-switch/covered';
 import { copyAgentDay, extendRun, removeBudget, setBudget, type SetBudgetInput } from './commands';
 import { createBudgetsContext, type BudgetsDeps } from './context';
 import { evaluateCall, spentIn, type BudgetVerdict, type CallEstimate } from './evaluate';
-import { periodKey } from './periods';
+import { localDay, periodKey } from './periods';
 import { createRolloverTimer } from './rollover';
 import { levelOf, onUsageRecorded, storedLevel, type UsageRecorded } from './state';
 import type { BudgetRow } from './store';
+
+interface BudgetChange {
+  budgetId: string;
+  scope: Budget['scope'];
+  affectsHold(agentId: string): boolean;
+}
 
 /**
  * The budgets service of package A (L09 §2.3, §5.13): the `guardrails.budgets` view, the two
@@ -21,6 +27,13 @@ export interface BudgetsService {
   set(input: SetBudgetInput, p: Principal): Promise<{ value: Budget; changeSeq: number }>;
   remove(budgetId: string, p: Principal): Promise<{ value: { ok: true }; changeSeq: number }>;
   evaluate(call: CallEstimate): BudgetVerdict;
+  /**
+   * L06 row 29 (adv-m3 r2 N5): the spend of the run's agent-day or the workspace-month budget has
+   * reached its limit in the current period (a local model's run never is: it spends nothing).
+   */
+  overLimit(run: { agentId: string; rootRunId: string; modelId: string }): boolean;
+  /** The local day (`YYYY-MM-DD`, workspace zone) of `at`: the period a day budget counts in. */
+  dayOf(at: number): string;
   onUsageRecorded(event: UsageRecorded): void;
   copyAgentDay(
     fromAgentId: string,
@@ -30,19 +43,30 @@ export interface BudgetsService {
   ): string | null;
   extendRun(run: { rootRunId: string; agentId: string }, tx: WriteTx): void;
   /** Called after each committed `budget.changed`; returns the unsubscribe function. */
-  onChanged(listener: (change: { budgetId: string; scope: Budget['scope'] }) => void): () => void;
+  onChanged(listener: (change: BudgetChange) => void): () => void;
   /** Arms the period rollover timer (local midnight, §5.13). */
   start(): void;
+  /** Reconcile workspace periods and the next timer after sleep. */
+  resume(): void;
   stop(): void;
 }
 
 export function createBudgets(deps: BudgetsDeps): BudgetsService {
   const ctx = createBudgetsContext(deps);
-  const listeners = new Set<(change: { budgetId: string; scope: Budget['scope'] }) => void>();
+  const listeners = new Set<(change: BudgetChange) => void>();
   const notify = (row: BudgetRow) => {
     for (const listener of [...listeners]) {
       try {
-        listener({ budgetId: row.id, scope: row.scope });
+        listener({
+          budgetId: row.id,
+          scope: row.scope,
+          affectsHold(agentId) {
+            if (row.scope !== 'agent-day') return row.scope === 'workspace-month';
+            // Removal also affects the former owner, who now inherits the default.
+            if (row.agentId !== null) return row.agentId === agentId;
+            return ctx.store.own('agent-day', agentId) === undefined;
+          },
+        });
       } catch (error) {
         deps.logger.error('budget listener failed', { error });
       }
@@ -53,12 +77,14 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
     const rows = ctx.store
       .all()
       .filter((r) => r.scope === 'agent-day' || (monthChanged && r.scope === 'workspace-month'));
-    if (rows.length === 0) return;
     deps.db.write((tx) => {
       for (const row of rows) {
         ctx.emit(tx, 'budget.changed', 'system', { budgetId: row.id, scope: row.scope });
-        ctx.touch(tx, row.id);
       }
+      ctx.touch(
+        tx,
+        rows.map((row) => row.id),
+      );
     });
     rows.forEach(notify);
   });
@@ -134,6 +160,19 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
           ctx.totals(row, { rootRunId: call.rootRunId, agentId: call.agentId }) ?? zero,
       });
     },
+    overLimit(run) {
+      if (deps.cost.isLocal(run.modelId)) return false;
+      const rows = [
+        ctx.store.effective('agent-day', run.agentId),
+        ctx.store.own('workspace-month', null),
+      ];
+      return rows.some((row) => {
+        if (!row?.enabled) return false;
+        const totals = ctx.totals(row, { rootRunId: run.rootRunId, agentId: run.agentId });
+        return totals !== null && spentIn(row.basis, totals) >= row.limitMicroUsd;
+      });
+    },
+    dayOf: (at) => localDay(at, deps.zone.zone()),
     onUsageRecorded: (event) => onUsageRecorded(ctx, event),
     copyAgentDay: (from, to, tx, ticket) => copyAgentDay(ctx, from, to, tx, ticket ?? null),
     extendRun: (run, tx) => extendRun(ctx, run, tx),
@@ -142,6 +181,7 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
       return () => listeners.delete(listener);
     },
     start: rollover.start,
+    resume: rollover.resume,
     stop: rollover.stop,
   };
 }

@@ -240,6 +240,7 @@ export function createSecureForms(deps: StoreDeps) {
     bindUnbound: claims.bindUnbound,
     peek: claims.peek,
     sweep,
+    changed,
     /** Form changes after their commit (agent forms wait on them, `agent-forms.ts`). */
     onFormChanged(listener: (formId: string) => void): () => void {
       listeners.add(listener);

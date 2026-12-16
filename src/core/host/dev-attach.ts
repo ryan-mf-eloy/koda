@@ -150,10 +150,11 @@ export async function startDevAttach(deps: DevAttachDeps): Promise<DevAttachServ
   });
 
   writeToken(layout, token);
-  markLockInfo(layout, serve.listen);
   const address = wss.address();
   const port = address !== null && typeof address === 'object' ? address.port : serve.listen.port;
-  logger.info('devattach.listening', { host: serve.listen.host, port });
+  const listen = { host: serve.listen.host, port };
+  markLockInfo(layout, listen);
+  logger.info('devattach.listening', listen);
 
   return {
     port,

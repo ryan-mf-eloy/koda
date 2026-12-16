@@ -478,7 +478,10 @@ appears only when the runtime's feature flag is on (L05 §5.10).
   Removing the default while others remain promotes none: the connection is `error` (§4.2) with the
   action "Choose a default credential" until `providers.setDefaultCredential`; no run silently
   moves to another credential: a run of an agent without a pin is held `credentials` (L06 §4.2, "a
-  credential the run needs is missing") and released when a default is chosen.
+  credential the run needs is missing") and released when a default is chosen. The send check
+  accepts this case for an available model on an enabled connection. A run pinned to a remaining
+  usable credential can proceed. The scheduler and native chat use the same selection, including
+  live vault health, and the ledger records the credential used for each call.
 - Removing a credential that agents pin (`agents.credential_id`) fails `provider.in_use` listing
   them; with `force: true` the pins are cleared in the same transaction (those agents then follow
   the rule above) and the result lists them in `unpinnedAgents`. A pin never dangles.
@@ -778,6 +781,16 @@ model already tried in this run is skipped. The fallback model's effort is round
 switch appends a `model.fallback { from, to, reason }` session event that renders as a quiet chat
 notice (L06).
 
+Native chat evaluates the policy after the last attempt of each failed call
+([ADR 0013](../../adr/0013-native-fallback-routing.md)). A rotation keeps
+the model and excludes rejected credentials for this dispatch on that model. Model hops use the
+persisted `model.fallback` events to enforce the two-hop bound across pauses and recovery. A hop
+changes the active run's model and connection, then checks the destination's available slots and
+starts the next step with that profile's context, budget and effective effort. The next run uses
+the conversation and agent choices. When rounding changes a supported effort, only its first
+adjustment in the session adds an event and a notice. A model with no effort support receives no
+effort and records a null effective effort.
+
 **Crossing a billing or provider boundary.** A hop is _crossing_ when the target model's
 connection differs from the current one, or when the current call is on a `subscription` or `local`
 source (L21 `source`) and the target is on an `api-key` or `custom` credential (billed). A crossing
@@ -788,6 +801,10 @@ fallback picker (Defaults tab, agent Model section); default off. Without it the
 skipped exactly like a missing fallback. Credential rotation follows the same rule through
 `rotate_on_limit` (§5.2). Unattended runs (L09 §5.14) follow the same rule; there is no path by
 which an unattended run reaches a billed or different-provider model without that flag.
+Native chat reads each proposal's verified consent before the hop. The sender checks consent
+again for a crossing hop and for a rotated credential before each request, including after a
+hold or backoff. A blocked model hop records `model.fallback_blocked` and a translated notice.
+Revocation during backoff stops the next request before any provider or ledger call.
 
 **Reachable models** (R57). A model M is _reachable_ from a run whose current model is P when the
 hop P → M is not crossing, or M is the run's agent fallback model (or the workspace fallback, for a
@@ -825,9 +842,22 @@ passing and a model switch, the hold is released by `runs.resume` from the user 
 `usage-limit` row), so a null `hold_until` never leaves the run held for good; auth failure → `held` with reason `credentials`; any other trigger → the run
 fails with the original code (L06).
 
+For native chat the failing call identifies the affected credential. An authentication failure
+sets its status to `error` and records the catalogued code without changing its last test time.
+The scheduler checks this state before the next dispatch. A successful explicit test releases
+only usage holds whose latest chat attempt used that credential. A background probe or a test of
+another credential cannot release them. The kill switch still governs row 30a.
+
 **Returning:** the next run starts on the primary again, except when the primary failed with a
 usage limit or `retry-after` whose reset time is known: the primary is skipped until that time
-(cool-down, stored in memory and in `usage_windows.resets_at`).
+(cool-down, stored in memory and in `usage_windows.resets_at`). Native chat keys this hint by
+credential and full model id. The reserved `retry:<modelId>` window has `source = none` and null
+usage and peak. It is private to routing, excluded from the reported windows in §2.7, the usage
+view and history. Only future resets hold a call. A zero or expired hint with no other known
+reset leaves an unknown deadline, avoiding an immediate redispatch loop. A signed alternative
+credential can still serve the model. Row 30a permits the owner to retry a held chat before the
+reset without clearing the hint for other runs. For a run held before sending any request,
+`providers.test` must match the credential that the run would select.
 
 ### 5.10 Retry, backoff and `retry-after`
 
@@ -835,6 +865,14 @@ usage limit or `retry-after` whose reset time is known: the primary is skipped u
   network reset/refused/DNS-temporary, TLS handshake timeout, first-byte timeout.
 - Not retryable: 400, 401, 403, 404, 413, 422, content filter, context overflow, cancel.
 - Attempts: 1 + up to 4 retries (range 0–8, setting `providers.maxRetries`).
+  Native chat uses the same retry decision as other provider calls. The SDK itself makes exactly
+  one attempt and its default error printer is disabled, since vendor errors can contain the
+  request. The driver keeps the step id and increments the attempt in L21's idempotency key.
+  Every recorded attempt has one `usage.recorded` session event. The step links the final row.
+  A stop during backoff cancels the step and sends no new request.
+  L06 row 31 parks a native run after three attempts without reaching a provider, or sooner if
+  the user set fewer retries. The next attempt waits for a successful reachability probe. Other
+  retryable errors and non-chat callers retain the configured retry ceiling.
 - Delay before retry _n_ (1-based): `random(0, min(30 s, 1 s × 2^(n−1)))` (full jitter).
 - A server hint overrides the computed delay when present: `retry-after-ms`, `retry-after`
   (seconds or HTTP date), `anthropic-ratelimit-*-reset`, `x-ratelimit-reset-requests|tokens`
@@ -853,7 +891,16 @@ usage limit or `retry-after` whose reset time is known: the primary is skipped u
   that timed out or was aborted before it was written is never written later.
 - Mid-stream failure: the model call is retried from the start (tools run only after a call
   completes, L06, so there is no side effect to repeat); the partial output is discarded from the
-  live view with a notice, and the aborted call is written to the ledger with `estimated = 1` (L21).
+  live view with a notice. If the stream breaks after the first generated token, record the call
+  as `aborted` with the original error code. Keep any reported usage. Otherwise estimate just
+  that attempt and set `estimated = 1` and `estimate_reason = aborted` (L21 §5.8). An explicit
+  `error` finish is a terminal provider response with status `error`.
+  Before resending, check the budget again and apply any lower output cap. Publish
+  `message.blocks_discarded` and a `run.notice.model_retry` message in the same transaction as
+  the failed attempt's usage link. Keep the original input estimate and count streamed text and
+  reasoning anew. A credential rotation or fallback after a broken stream also discards the
+  interrupted attempt. It resets that step's block boundary to the last retained block count, so
+  the replacement text belongs only to the next step in history. A final stop reason of error, refusal or length follows L06 §6.3.
 - The concurrency limit per connection (`max_in_flight`, default 4 in-flight calls, range 1–32)
   queues calls; a 429 halves it for 60 s (AIMD; further 429s inside those 60 s do not cut again), then it grows by 1 per successful minute.
 - Separately, `max_concurrent_runs` (default 4, or 2 when the default credential is `cli`; range

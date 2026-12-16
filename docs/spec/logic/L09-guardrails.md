@@ -133,6 +133,7 @@ added to one root run by answering a `budget` approval with `extend`.
 
 | Table                       | Columns (type, null)                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Keys / indexes                                                                                                                                                                                                           | Purpose                                                                                                             |
 | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `approval_retry_waits`      | `run_id` TEXT PK, FK to `runs.id` ON DELETE CASCADE                                                                                                                                                                                                                                                                                                                                                                                                                         | primary key                                                                                                                                                                                                              | A restart must hold this run again. No permission can be recovered from this row.                                   |
 | `sandbox_commands`          | `id` TEXT PK, `run_id`, `step_id` TEXT null, `roots`, `git_before`, `instruction_before` TEXT (JSON arrays), `started_at` INTEGER, `finished_at` INTEGER null, `approval_id` TEXT null, `scan_complete` INTEGER (0 or 1)                                                                                                                                                                                                                                                    | partial index on incomplete scans                                                                                                                                                                                        | Track a confined command across exit or crash. The run and approval associations never cascade away the quarantine. |
 | `sandbox_instruction_files` | `command_id` TEXT FK, `path` TEXT, `identity` TEXT null, `fingerprint` TEXT                                                                                                                                                                                                                                                                                                                                                                                                 | PK (`command_id`, `path`), indexes on path and identity                                                                                                                                                                  | Hash the canonical path, optional file identity and reviewed bytes. No contents or command arguments.               |
 | `guardrail_decisions`       | `id` INTEGER PK AUTOINCREMENT; `at` INTEGER; `run_id` TEXT; `step_id` TEXT null; `agent_id` TEXT; `principal` TEXT; `tool_name` TEXT; `classes` TEXT; `effective_mode` TEXT; `taint_state` TEXT; `unattended` INTEGER; `decision` TEXT; `reason_codes` TEXT; `rule_id` TEXT null; `approval_id` TEXT null; `args_digest` TEXT                                                                                                                                               | idx `(at)`, `(run_id)`                                                                                                                                                                                                   | Audit (§5.17)                                                                                                       |
@@ -275,7 +276,7 @@ user message supersedes blocking approvals, L06 §3.4; residual 6), `usage.recor
 | `pending` | answer with an offered option (§5.8 table)                                                  | `answered`                                                                                                                                                                                                                                                                                                                                          | per `answerable_by`; `always-allow` from a device: §5.8 |
 | `pending` | now ≥ `expires_at`                                                                          | `expired`                                                                                                                                                                                                                                                                                                                                           | system                                                  |
 | `pending` | new user message in the conversation (steer, L06) — blocking kinds except `outcome_unknown` | `cancelled` (`superseded`); call denied. An `outcome_unknown` approval stays `pending` and the steer waits (L06 row 16a); a device steer that L06 row 16b queues supersedes nothing                                                                                                                                                                 | local-desktop, device                                   |
-| `pending` | run stopped / archived                                                                      | `cancelled` (`run_stopped`)                                                                                                                                                                                                                                                                                                                         | user, system                                            |
+| `pending` | run stopped / archived — every kind except `outcome_unknown` (L06 §6.2)                     | `cancelled` (`run_stopped`)                                                                                                                                                                                                                                                                                                                         | user, system                                            |
 | `pending` | agent deleted                                                                               | `cancelled` (`agent_deleted`)                                                                                                                                                                                                                                                                                                                       | system (L10)                                            |
 | `pending` | kill switch engaged — every kind except `outcome_unknown` (§5.16)                           | `cancelled` (`kill_switch`)                                                                                                                                                                                                                                                                                                                         | any engaging principal                                  |
 | `pending` | kill switch engaged — kind `outcome_unknown`                                                | `pending` (stays answerable; answering resolves the call, it does not resume the run)                                                                                                                                                                                                                                                               | —                                                       |
@@ -1003,6 +1004,12 @@ approval slot, changes a run's state or accepts Retry or Continue without.
      and the run stays where it is; resolving the last unknown call is L06 row 19b. No grant
      (core5#3).
 
+   For an external tool grant or a limit or budget re-raise, commit an
+   `approval_retry_waits` row with the queue transition. Publish the in-memory action only after
+   commit. Clear the row on consumption, lapse, successful re-raise or Stop. At boot, consume
+   remaining rows with the corresponding run transitions (L06 row 13b, ADR 0011). A lost marker
+   never grants a permission.
+
 #### 5.8.3 Who may answer
 
 - `answerable_by = 'any'`: `local-desktop`, or a device with scope `approve` (L24). Devices may
@@ -1299,7 +1306,10 @@ are refused (`guardrail.unsandboxed_ack_required`).
   (local-only) does. A native run raises its `egress` approvals (one per host per run) when the
   step's tool calls have ended, moves to `waiting_approval` and waits for the answers before the
   next model call; Allow once is the answered approval itself, which the proxy's policy reads for
-  that run and host (M3 N2).
+  that run and host (M3 N2). For several blocked hosts the driver asks one at a time.
+  The next host stays queued until the previous one is answered. The driver takes a request
+  only while running, after the card and state transition commit. A resumed drive handles any
+  remaining requests before its next model call (adv-m3 r2 N9).
 - **Local commands.** The proxy listens on one loopback port; each process group gets its own
   listener identity with a 128-bit random token, given only in that command's proxy variables
   (`HTTP_PROXY`, `HTTPS_PROXY` in both letter cases, `ALL_PROXY` as `socks5h://`, each with
@@ -1353,6 +1363,13 @@ are refused (`guardrail.unsandboxed_ack_required`).
 | Consecutive failed tool calls                           | `consecutiveFailures` = 10 (3–50)                                                                                            | `limit` approval                                      |
 
 Wall time counts only time in `running`; time in `waiting_*`, `held` and `paused` does not count.
+When a steer closes a pending input, the clock resumes if the run returned to `running`.
+A stop leaves the clock stopped (L06 rows 16 and 17, adv-m3 r2 N7).
+For a `limit` approval, the private `subject_ref` holds `steps`, `wall_time` or
+`consecutive_failures`. Retry copies this cause. A fresh drive applies an unused `continue`
+to that counter only, granting another step or time allowance or resetting the failure streak.
+A model step started after the request consumes the grant. Older rows without a cause retain
+the original steps fallback. An unrecognized cause grants nothing (adv-m3 r2 N8).
 A run whose counters were never begun (a resume that skipped the seeding) takes no step and no
 call. The adapter propagates a missing counter failure to the driver before admission,
 including parallel read groups (adv-m3 guardrails #16).
@@ -1372,6 +1389,12 @@ restarts.
 
 `limit_tokens` range: 100,000–100,000,000. A per-agent row (`agent_id` set) overrides the default
 row of its scope for that agent. Setting or removing a budget is `local-only`.
+
+The local period changes at the first instant of the next workspace day (L21 §5.6). On
+`power.resumed` the Core checks the current date, publishes one `budget.changed` for each
+applicable row if the date changed (month rows only when the month changed), and schedules
+the next midnight from the current clock. A wake before midnight also resets that timer.
+L06 §4.2 checks held runs independently on each pass, including at startup.
 
 **Basis.** `billable` counts money actually charged: `billedMicro` of L21 `spend` (the sum of
 `billed_micro`, L21 §2.1: API keys). `equivalent` counts `billedMicro + equivalentMicro` (the sum

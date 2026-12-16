@@ -1,5 +1,12 @@
 /** Kernel: time, ids, logging, events, errors, paths and config. Every module may import it. */
-export { FakeClock, realClock, toIso, type CancelTimer, type Clock } from './clock';
+export {
+  FakeClock,
+  nextDayBoundary,
+  realClock,
+  toIso,
+  type CancelTimer,
+  type Clock,
+} from './clock';
 export {
   createIdGenerator,
   createTestIdGenerator,

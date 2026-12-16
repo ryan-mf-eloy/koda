@@ -430,7 +430,11 @@ For each call the model emits in a step (`executor = koda`):
 7. Post-process in order: secret redaction (L03), truncation to blob (§5.4), untrusted envelope
    (§5.5), session taint update (L09 §5.15), view projection (§9), integration activity, per-request
    fees to the ledger (L21).
-8. Persist `tool.finished` / `tool.failed` and the result the model sees.
+8. Commit the terminal status, event and the result the model sees per call (L07 §2). If
+   storing the history copy fails, keep the completed call and its redacted output. A rollback
+   caused by that copy retries only the terminal writes, then tries the copy again after commit.
+   Recovery never invokes the executor to rebuild a result
+   ([ADR 0012](../../adr/0012-tool-result-history.md)).
 
 Ordering inside a step (core6#8): calls run in emission order. Only a maximal run of adjacent
 **parallel-eligible** calls (tool `parallel`, effective classes only `read`/`network`) is executed
@@ -463,6 +467,11 @@ digest differently, which only makes an approval or a loop-limit match less ofte
 | Max stored result           | 64 MB per call; beyond, the tail is dropped and `lost_bytes` is recorded                                                                                                                       |
 | Preview for the UI          | first 2,000 chars, ANSI escapes stripped                                                                                                                                                       |
 | Images in results           | up to 5 per result, downscaled per L14; models without vision get `[image omitted: the model cannot see images]`                                                                               |
+
+When history has to reconstruct a model result (L07 §2), use the registered tool's budget
+or the 8,000-token default if the tool is gone. Read both ends of a large blob and count
+omitted bytes against its full stored size. A result that fits the current budget is returned
+whole even if it used to be truncated.
 
 ### 5.5 Untrusted output
 
@@ -520,6 +529,13 @@ dev server) overrides the static `taints` (adv-m3 tools #16).
 | forge / integration / MCP                    | 60 s                             | 300 s                  |
 | browser action                               | 30 s                             | 120 s                  |
 | ask_user / request_decision / request_secret | no tool timeout; expiry per §5.9 | —                      |
+
+An aborted foreground shell has no successful tool exit code, even when a shell trap or
+a completed `wait` returns zero during termination. The process row keeps the OS exit code.
+The shell result uses a null exit code on abort and sets `timed_out` for timeout only.
+Output consumption drains each live pipe and treats an already drained or closed empty pipe
+as complete. Waiting for a second close would strand the executor and block a later command
+that addresses the same target.
 
 On timeout: SIGTERM to the process group (Windows: terminate the Job Object), then SIGKILL to every
 member still alive after 3 s (L06 AC 9's grace), also when the leader has already exited;

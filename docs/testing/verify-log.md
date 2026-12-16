@@ -14,14 +14,14 @@ corresponding live vendor behaviour open where stated. Each unavailable check na
 
 | Marker    | Location | Evidence                                                        | Result                                                                                                                    |
 | --------- | -------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| m3-verify | L03:1234 | [Anchor handoff](../plan/m3-integration-owed.md)                | Not verifiable here. The same-machine branch needs the macOS Keychain addon scheduled for M11.                            |
-| m3-verify | L08:1213 | [Platform tests](../../src/core/processes/platforms.test.ts)    | Not verifiable here. The Windows fallback can stop a running tree, but Job Objects require a native addon. See M3 item 7. |
-| m2-verify | L04:506  | [Catalogue snapshot](../../src/core/catalogue/snapshot.test.ts) | Verified against the models.dev snapshot in M2 item 1.                                                                    |
-| m2-verify | L04:584  | [Provider listing](../../src/core/provider-net/listing.test.ts) | Verified against the fake server. A live probe needs vendor accounts.                                                     |
-| m2-verify | L04:601  | [Provider options](../../src/core/provider-net/sdk.test.ts)     | Verified in pinned SDK payloads. A live request needs vendor accounts.                                                    |
-| m2-verify | L04:658  | [Local endpoints](../../src/core/provider-net/local.test.ts)    | Verified offline. Whether a live Ollama honours the think option needs a running model.                                   |
-| m2-verify | L04:841  | [Error mapping](../../src/core/provider-net/error-map.test.ts)  | Verified against fixtures. Live headers and error responses need vendor accounts.                                         |
-| m2-verify | L04:871  | [OpenRouter probe](../../src/core/provider-net/local.test.ts)   | Verified package cost parsing in M2 item 6. A live limits probe needs an OpenRouter account.                              |
+| m3-verify | L03:1237 | [Anchor handoff](../plan/m3-integration-owed.md)                | Not verifiable here. The same-machine branch needs the macOS Keychain addon scheduled for M11.                            |
+| m3-verify | L08:1229 | [Platform tests](../../src/core/processes/platforms.test.ts)    | Not verifiable here. The Windows fallback can stop a running tree, but Job Objects require a native addon. See M3 item 7. |
+| m2-verify | L04:509  | [Catalogue snapshot](../../src/core/catalogue/snapshot.test.ts) | Verified against the models.dev snapshot in M2 item 1.                                                                    |
+| m2-verify | L04:587  | [Provider listing](../../src/core/provider-net/listing.test.ts) | Verified against the fake server. A live probe needs vendor accounts.                                                     |
+| m2-verify | L04:604  | [Provider options](../../src/core/provider-net/sdk.test.ts)     | Verified in pinned SDK payloads. A live request needs vendor accounts.                                                    |
+| m2-verify | L04:661  | [Local endpoints](../../src/core/provider-net/local.test.ts)    | Verified offline. Whether a live Ollama honours the think option needs a running model.                                   |
+| m2-verify | L04:879  | [Error mapping](../../src/core/provider-net/error-map.test.ts)  | Verified against fixtures. Live headers and error responses need vendor accounts.                                         |
+| m2-verify | L04:918  | [OpenRouter probe](../../src/core/provider-net/local.test.ts)   | Verified package cost parsing in M2 item 6. A live limits probe needs an OpenRouter account.                              |
 | m2-verify | L21:263  | [TTL split](../../src/core/provider-net/one-shot.test.ts)       | Verified against the pinned Anthropic package in M2 item 8.                                                               |
 
 ## M3

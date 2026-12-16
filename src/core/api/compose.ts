@@ -309,6 +309,10 @@ function compose(
     settings,
     modelCheck: modelPolicy.modelCheck,
     killSwitch: m3.safety.killSwitch,
+    onCancelled(runId, tx) {
+      m3.safety.approvals.cancel({ runId }, 'run_stopped', tx);
+      m3.toolInputs.inputs.cancelForRun(runId, tx);
+    },
     taint: m3.guardrails.policy.taint,
     messageFits: messageFitsOf(k, context, providersLate),
     messageIndex: {
@@ -349,6 +353,12 @@ function compose(
     killSwitch: m3.safety.killSwitch,
     sandboxStatus: () => m3.procs.sandbox.status(),
     activity: runActivity,
+    onDayChanged: k.config.safeMode
+      ? () =>
+          k.db.write((tx) =>
+            k.feed.append(tx, [{ topic: 'usage', entityId: null, op: 'invalidate' }]),
+          )
+      : m3.safety.budgets.resume,
   });
   agentLiveLate.set(live.agentLive);
   live.start();
@@ -358,6 +368,8 @@ function compose(
   // scheduler now starts runs through the wrapper that finishes calls a dead Core left waiting. ---
   const recovery = buildRecovery(k, { engineRuns: engineRuns.runs, m3, runner });
   if (!overrides.recovery) recovery.recover(k.facts);
+  // Due approvals need the live call resolver and transitions. External waits close first.
+  if (!k.config.safeMode) m3.safety.approvals.start();
   // --- end step 11 ---
   bootStorage(k, storage);
   // Background work once every port is wired (L01 §5.3): no catalogue refresh timer and no

@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { EffortLevelSchema } from '@koda/contracts/entities/common';
 import type { Agents } from '../../agents';
+import type { WriteTx } from '../../db';
 import {
   createEngineRuns,
   localRewindFiles,
@@ -32,6 +33,7 @@ export function buildEngineRuns(
   k: Kernel,
   deps: {
     agents: Agents;
+    onCancelled(runId: string, tx: WriteTx): void;
     engine: ConversationsModule;
     settings: SettingsService;
     modelCheck: ModelCheck | undefined;
@@ -99,6 +101,7 @@ export function buildEngineRuns(
       },
     },
     killSwitch: deps.killSwitch,
+    onCancelled: deps.onCancelled,
     taint: deps.taint,
     messageFits: deps.messageFits,
     ...(deps.messageIndex ? { messageIndex: deps.messageIndex } : {}),

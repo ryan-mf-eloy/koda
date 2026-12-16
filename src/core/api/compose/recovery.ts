@@ -84,17 +84,15 @@ export function buildRecovery(
     transitions: engineRuns.transitions,
     waits: runner.waits,
     calls: {
-      async run(call, signal) {
-        const outcome = await runner.pipeline().run(call, signal);
-        runner.recordSent(call.stepId, outcome);
-        return outcome;
-      },
+      run: (call, signal) => runner.pipeline().run(call, signal),
     },
     driver: runner.driver,
     logger,
   });
   // The scheduler starts runs through the wrapper, so a run first finishes its parked calls.
   engineRuns.attachDriver(rehydration);
+  // Row 19 (adv-m3 r2 N2): the kill switch also cuts the calls the wrapper resumes.
+  m3.runner.abortAll.set(() => rehydration.abortAll('kill'));
   const boot = createBootRecovery({
     ctx: engineRuns.ctx,
     transitions: engineRuns.transitions,
@@ -107,6 +105,7 @@ export function buildRecovery(
     },
     calls: openCallsOf(k, runner),
     requests: {
+      takeLostRetries: (tx) => m3.safety.approvals.takeLostRetries(tx),
       cancelForRun(runId, tx) {
         m3.safety.approvals.cancel({ runId }, 'core_restart', tx);
         m3.toolInputs.inputs.cancelForRun(runId, tx);

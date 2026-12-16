@@ -457,6 +457,7 @@
   "run": {
     "notice": {
       "model_switched": "Switched from {{from}} to {{to}}",
+      "model_retry": "The response was interrupted. Trying again.",
       "model_fallback": "{{from}} was unavailable; continued with {{to}}",
       "model_effort_adjusted": "{{model}} does not support {{from}} effort; used {{to}}",
       "model_fallback_blocked": "Not switched to {{to}}: it is on another provider",

@@ -457,6 +457,7 @@
   "run": {
     "notice": {
       "model_switched": "Trocou de {{from}} para {{to}}",
+      "model_retry": "A resposta foi interrompida. Tentando novamente.",
       "model_fallback": "{{from}} estava indisponível; continuou com {{to}}",
       "model_effort_adjusted": "{{model}} não aceita esforço {{from}}; usou {{to}}",
       "model_fallback_blocked": "Não trocou para {{to}}: é de outro provedor",

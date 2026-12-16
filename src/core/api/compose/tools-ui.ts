@@ -8,6 +8,7 @@ import {
   type RunFacts,
   type SessionEventSink,
 } from '../../tools';
+import type { AgentForms } from '../../secrets';
 import type { ToolInputsFacade } from '../routes/tools';
 import { late, type Late } from './late';
 import type { Kernel } from './types';
@@ -35,7 +36,7 @@ export function runFactsOverDb(k: Pick<Kernel, 'db'>): RunFacts {
   };
 }
 
-export function buildToolInputs(k: Kernel): ToolInputsModule {
+export function buildToolInputs(k: Kernel, forms: AgentForms): ToolInputsModule {
   const sessionLog = late<SessionEventSink>('session-log');
   const inputs = createAgentInputs({
     db: k.db,
@@ -57,5 +58,14 @@ export function buildToolInputs(k: Kernel): ToolInputsModule {
         principal,
       ),
   };
-  return { inputs, facade, sessionLog };
+  return {
+    inputs: {
+      ...inputs,
+      cancelForRun(runId, tx) {
+        return inputs.cancelForRun(runId, tx) + forms.cancelForRun(runId, tx);
+      },
+    },
+    facade,
+    sessionLog,
+  };
 }

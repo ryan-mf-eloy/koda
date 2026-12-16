@@ -152,6 +152,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     ids,
     emit,
     onFormChanged: forms.onFormChanged,
+    changed: forms.changed,
   });
   const reveal = createSecretReveal({
     db,

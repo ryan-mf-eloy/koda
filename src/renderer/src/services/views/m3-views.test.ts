@@ -88,6 +88,49 @@ describe('chat view mapper (L06 §5.2, §9)', () => {
     expect(block).toEqual({ type: 'text', markdown: 'Hello' });
   });
 
+  it('L04 AC 42: a queued retry drops live and closed blocks after the earlier steps and restarts at offset zero', () => {
+    const original = event('message.block_closed', {
+      messageId: msg,
+      index: 0,
+      block: { type: 'text', markdown: 'earlier step' },
+    });
+    const closed = event('message.block_closed', {
+      messageId: msg,
+      index: 1,
+      block: { type: 'text', markdown: 'failed' },
+    });
+    const failed: SessionStreamItem = {
+      kind: 'delta',
+      messageId: msg,
+      blockIndex: 2,
+      channel: 'text',
+      offset: 0,
+      text: 'partial',
+      afterSeq: seq,
+    };
+    const discard = event('message.blocks_discarded', {
+      messageId: msg,
+      fromIndex: 1,
+      reason: 'retry',
+    });
+    const state = [...started, original, closed, failed, discard, discard].reduce(
+      applySessionItem,
+      emptyTranscript(cnv),
+    );
+    expect(state.streaming).toEqual([]);
+    expect(state.messages[0]?.blocks).toEqual([{ type: 'text', markdown: 'earlier step' }]);
+    const retry = applySessionItem(state, {
+      ...failed,
+      blockIndex: 1,
+      text: 'answer',
+      afterSeq: seq,
+    });
+    expect(retry.messages[0]?.blocks).toEqual(
+      ['earlier step', 'answer'].map((markdown) => ({ type: 'text', markdown })),
+    );
+    expect(retry.streaming).toEqual([msg + ':1']);
+  });
+
   it('starts from a live snapshot and follows a session switch', () => {
     let state = applySessionItem(emptyTranscript(cnv), {
       kind: 'live.snapshot',

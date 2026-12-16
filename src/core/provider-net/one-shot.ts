@@ -1,7 +1,7 @@
 import { generateText, type LanguageModel, type ProviderMetadata } from 'ai';
 import * as z from 'zod';
 import type { UsageEventInput, UsageStatus } from '@koda/contracts/entities/usage';
-import { KodaError, type Clock, type IdGenerator } from '../kernel';
+import { KodaError, type Clock, type IdGenerator, type Logger } from '../kernel';
 import type { SecretRedactor } from '../secrets';
 import type {
   EffortMapper,
@@ -12,8 +12,8 @@ import type {
   ProviderOptionsFragment,
   UsageRecorder,
 } from './ports';
-import { failureUsage } from './failure-usage';
-import { sdkFailure } from './sdk-errors';
+import { failureUsage, recordPreservingOutcome } from './failure-usage';
+import { receivedSuccessfulResponse, sdkFailure } from './sdk-errors';
 import { providerCostMicro, usageCounts } from './usage-map';
 
 /**
@@ -29,6 +29,7 @@ export interface OneShotDeps {
   targets: ModelTargets;
   effort: EffortMapper;
   usage: UsageRecorder;
+  logger?: Pick<Logger, 'error'> | undefined;
   clock: Clock;
   ids: IdGenerator;
   redactor: Pick<SecretRedactor, 'redact'>;
@@ -118,13 +119,11 @@ export async function runOneShot(
     const { error: mapped } = sdkFailure(error, deps.redactor, deps.clock.now(), input.signal);
     const status: Extract<UsageStatus, 'error' | 'aborted'> =
       mapped.code === 'rpc.cancelled' ? 'aborted' : 'error';
-    // L21 §5.8 with the streamed step's rule: a rejected call (no response) is billed nothing; an
-    // aborted one (a timeout, a cancel) is estimated, else unknown, never a computed 0.
-    finish({
-      status,
-      usage: failureUsage(status, { usage: null, responded: false }),
-      errorCode: mapped.code,
+    const usage = failureUsage(status, {
+      usage: null,
+      responded: receivedSuccessfulResponse(error),
     });
+    recordPreservingOutcome(() => finish({ status, usage, errorCode: mapped.code }), deps.logger);
     throw mapped;
   }
 

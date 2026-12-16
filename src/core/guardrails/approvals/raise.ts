@@ -61,6 +61,7 @@ export function raiseApproval(
     classes: JSON.stringify(input.classes ?? []),
     reasonCodes: JSON.stringify(input.reasonCodes),
     target: input.target ?? null,
+    subjectRef: input.subjectRef ?? null,
     details: detailsToJson(input.details),
     options: JSON.stringify(options),
     alwaysOffered,

@@ -212,7 +212,11 @@ export interface EffortMapper {
 /** Package B: resolves a model id to its call target (row, connection, selected credential). */
 export interface ModelTargets {
   /** Throws `provider.model_not_found` / `model.unavailable` like B's commands. */
-  target(modelId: string): ModelTarget | Promise<ModelTarget>;
+  target(
+    modelId: string,
+    credentialId?: string,
+    runId?: string,
+  ): ModelTarget | Promise<ModelTarget>;
 }
 
 /** Package B: hosts of user-configured base URLs as stored (the egress allow-list's user part). */

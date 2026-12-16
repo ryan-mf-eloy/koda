@@ -18,6 +18,7 @@ import type {
   CoreRestart,
   FaultPoint,
   ImportSanitizer,
+  PrepareSeal,
   JobRunner,
   Jobs,
   PathGrants,
@@ -57,6 +58,7 @@ export interface StorageDeps {
   settings: StorageSettings;
   participants?: WipeParticipants;
   sanitizers?: readonly ImportSanitizer[];
+  prepareSeal?: PrepareSeal;
   projections?: ProjectionRebuilders;
   restart: CoreRestart;
   /** OS temp dir; default `os.tmpdir()` (L02 §5.1 run temp root). */
@@ -136,6 +138,7 @@ export function createStorage(deps: StorageDeps): Storage {
     backups,
     blobs,
     sanitizers: () => deps.sanitizers ?? [],
+    ...opt('prepareSeal', deps.prepareSeal),
     instanceId,
     workspaceFolder,
     restart: deps.restart,

@@ -30,6 +30,7 @@ export interface ReplayRunDeps {
     scope: ToolScope,
     signal: AbortSignal,
     admitted?: () => void,
+    gated?: boolean,
   ): Promise<ToolCallOutcome>;
   denyAnswered(
     call: ToolCallRequest,
@@ -102,7 +103,8 @@ export function createReplayRuns(r: ReplayRunDeps) {
     const current = deps.guardrails.decide(decisionInput(again, prepared));
     if (current.decision === 'deny') throw new KodaError('guardrail.denied');
     resolveUnknown(deps, call.stepId, 'run_again');
-    return start(again, prepared, scope, signal);
+    // Row 19b permits the explicit replay while a run remains paused or interrupted.
+    return start(again, prepared, scope, signal, undefined, false);
   }
 
   async function runApproved(
@@ -131,6 +133,7 @@ export function createReplayRuns(r: ReplayRunDeps) {
         error_code: failed,
         result_preview: text,
       });
+      deps.log.recordResult?.(tx, call.stepId, text);
       event(deps.log, tx, call, 'tool.failed', {
         stepId: call.stepId,
         runId: call.runId,

@@ -237,6 +237,58 @@ describe('package L on a composed Core', () => {
     });
   });
 
+  it('r2 N5: wake after midnight releases yesterday’s budget hold and updates idle usage readers once', async () => {
+    const client = await open();
+    const [agent] = (await client.agents.list({})).items;
+    if (!agent || !t) throw new Error('no Core');
+    const { core, clock } = t;
+    const now = clock.now();
+    const bucket = new Date(now).toISOString().slice(0, 13);
+    db()
+      .conn.prepare(
+        `insert into usage_hourly (local_bucket, agent_id, model_id, source, purpose, local_weekday,
+         rows, requests, tokens_total, billed_micro)
+       values (?, ?, 'prv_1:m', 'api', 'chat', 0, 1, 1, 123, 750000)`,
+      )
+      .run(bucket, agent.id);
+    insertRun(agent.id, 'running', 1);
+    const id = insertRun(agent.id, 'held', 2);
+    db()
+      .conn.prepare("update runs set hold_reason = 'budget', held_since = ? where id = ?")
+      .run(now, id);
+    const status = () => db().conn.prepare('select status from runs where id = ?').pluck().get(id);
+    const changes = () =>
+      db()
+        .conn.prepare("select count(*) from events where name = 'budget.changed'")
+        .pluck()
+        .get() as number;
+    const before = changes();
+    const controller = new AbortController();
+    const frames = await client.status.watch(
+      { clientId: 'laptop', visible: true, focused: true },
+      { signal: controller.signal },
+    );
+    try {
+      const iterator = frames[Symbol.asyncIterator]();
+      expect((await iterator.next()).value).toMatchObject({ full: { todayTokens: 123 } });
+      expect(status()).toBe('held');
+      clock.set(now + 24 * 3_600_000);
+      const at = new Date(clock.now()).toISOString();
+      core.bus.emit('power.resumed', { at });
+      core.bus.emit('power.resumed', { at });
+      expect(status()).toBe('queued');
+      expect(changes()).toBe(before + 1);
+      const feed = core.feed.read(0);
+      expect(feed.type === 'items' && feed.items.filter((r) => r.topic === 'usage')).toHaveLength(
+        1,
+      );
+      expect((await iterator.next()).value).toMatchObject({ patch: { todayTokens: 0 } });
+      expect((await client.usage.today({})).tokens).toBe(0);
+    } finally {
+      controller.abort();
+    }
+  });
+
   it('L21 AC 11 / L09 §5.13: A reads the spend of the day for an agent`s budget', async () => {
     const client = await open();
     const [agent] = (await client.agents.list({})).items;

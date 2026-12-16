@@ -31,18 +31,19 @@ const RECHECKED: ReadonlySet<string> = new Set<HoldReason>([
   'agent-paused',
 ]);
 
-/** Session heads that may move: `queued`, or `held` for a reason this pass re-evaluates. */
+/** Session heads that may move, plus all budget holds (row 29 restores their queue position). */
 function heads(tx: Pick<WriteTx, 'conn'>): RunRow[] {
   return tx.conn
     .prepare(
       `select r.* from runs r
          join sessions s on s.id = r.session_id
          join conversations c on c.id = r.conversation_id
-        where r.queue_ord = (select min(x.queue_ord) from runs x
-                              where x.session_id = r.session_id and x.status in ${NON_TERMINAL_SQL})
-          and r.status in ('queued', 'held')
-          and (s.copy_state is null or s.copy_state <> 'copying')
-          and (r.status = 'held' or c.queue_state = 'open')`,
+        where r.status in ('queued', 'held')
+          and ((r.status = 'held' and r.hold_reason = 'budget')
+           or (r.queue_ord = (select min(x.queue_ord) from runs x
+                               where x.session_id = r.session_id and x.status in ${NON_TERMINAL_SQL})
+           and (s.copy_state is null or s.copy_state <> 'copying')
+           and (r.status = 'held' or c.queue_state = 'open')))`,
     )
     .all() as RunRow[];
 }
@@ -60,16 +61,17 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
   let again = false;
 
   const blocking = (row: RunRow, slots: Slots): HoldReason | null => {
-    const agent = ctx.agents.get(row.agent_id);
-    if (agent?.state === 'paused') return 'agent-paused';
-    const condition =
-      ctx.holds?.blocking({
-        id: row.id,
-        agentId: row.agent_id,
-        providerConnectionId: row.provider_connection_id,
-      }) ?? null;
-    if (condition) return condition;
-    return limitFull(ctx, slots, row);
+    const run = {
+      id: row.id,
+      agentId: row.agent_id,
+      providerConnectionId: row.provider_connection_id,
+    };
+    // Only row 29 can move a budget hold. Dispatch conditions apply on the next pass.
+    if (row.status === 'held' && row.hold_reason === 'budget') {
+      return ctx.holds?.blocking(run) === null ? null : 'budget';
+    }
+    if (ctx.agents.get(row.agent_id)?.state === 'paused') return 'agent-paused';
+    return ctx.holds?.blocking(run) ?? limitFull(ctx, slots, row);
   };
 
   /**
@@ -79,6 +81,8 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
    */
   const rechecked = (row: RunRow, now: number) =>
     RECHECKED.has(row.hold_reason ?? '') ||
+    // Row 29 (adv-m3 r2 N5): the probe says whether the budget still holds it (spend, local day).
+    row.hold_reason === 'budget' ||
     (row.hold_reason === 'usage-limit' && row.hold_until !== null && row.hold_until <= now);
 
   /** The moves one pass makes: `dispatch` a queued head, or `clear` a held one whose reason changed. */
@@ -91,7 +95,8 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
       const reason = blocking(row, slots);
       if (row.status === 'held' && reason === row.hold_reason) continue;
       moves.push({ row, reason });
-      if (reason === null) take(slots, row);
+      // A budget hold clears to `queued` (row 29); the next pass dispatches it.
+      if (reason === null && row.hold_reason !== 'budget') take(slots, row);
     }
     return moves;
   };
@@ -110,14 +115,17 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
     ctx.db.write((tx) => {
       for (const { row, reason } of plan(tx)) {
         const facts = reason ? { holdReason: reason } : {};
+        const budget = row.status === 'held' && row.hold_reason === 'budget' && reason === null;
         transitions.apply(
           row.id,
-          row.status === 'held' ? 'clear' : 'dispatch',
+          budget ? 'budget_clear' : row.status === 'held' ? 'clear' : 'dispatch',
           'system',
           facts,
           tx,
         );
-        if (reason === null) started.push(row.id);
+        if (reason === null && !budget) started.push(row.id);
+        // The run is `queued` again: this pass looks at the heads once more.
+        if (budget) again = true;
       }
       tx.afterCommit(() => {
         for (const id of started) ctx.driver()?.start(id);

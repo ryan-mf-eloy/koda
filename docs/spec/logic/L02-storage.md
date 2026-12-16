@@ -254,6 +254,7 @@ renames or drops a table updates this index in the same change (static test, §1
 | compactions, context_prunes, context_snapshots, context_sent_results, message_token_estimates, section_token_cache, token_calibration                                                                                                                              | L07                                                       | compaction records and token caches                                                                      | `id` `cmp_` / `session_id` / …                                                                                         |
 | tool_definitions, tool_definitions_fts, tool_calls, shell_jobs, session_tools, agent_inputs                                                                                                                                                                        | L08                                                       | tools, calls, background shell jobs                                                                      | `name` / FTS5 copy of `name`, `description` / `step_id` / `id` `shj_` / `session_id`+`tool_name`                       |
 | tool_call_sealed_args                                                                                                                                                                                                                                              | L08                                                       | sealed original arguments for exact replay of redacted calls                                             | `step_id` (FK to `tool_calls`, cascade on delete)                                                                      |
+| approval_retry_waits                                                                                                                                                                                                                                               | L09                                                       | one-turn retry waits lost on restart                                                                     | `run_id`                                                                                                               |
 | sandbox_commands, sandbox_instruction_files                                                                                                                                                                                                                        | L09                                                       | pending command scans and quarantined instruction versions                                               | `id` / `command_id` + `path`                                                                                           |
 | guardrail_rules, approvals, guardrail_decisions, session_taint, run_urls, tainted_files, guardrail_first_use, guardrail_recipients, egress_hosts, budgets, budget_state, run_budget_extensions, guardrail_state, unsandboxed_targets                               | L09 (R3: the only budget table)                           | rules, approvals, taint, egress, budgets, kill switch                                                    | `id` `rul_` / `id` `apr_`, `kind`, `run_id` (nullable), `answerable_by` / … / `id` `bud_`                              |
 | agents, agent_instruction_versions, agent_extra_dirs, agent_storage_usage, agent_activity, agent_templates, agent_template_skills, agent_drafts, agent_imports, agent_tombstones, onboarding_created_agents                                                        | L10 (`agent_storage_usage`, `agent_activity` projections) | agents                                                                                                   | `id` `agt_`, `storage_limit_bytes` / …                                                                                 |
@@ -511,6 +512,13 @@ or boot recovery would treat it as its own and repeat side effects the source ne
    for a same-machine backup is the same); `boot.*`, `backup.lastAt` and `recount.lastAt` are
    reset; `guardrail.anchor` is written by step 6 only, and on macOS step 6 writes the Keychain
    item named by the `instance.id` this step sets.
+
+For a live import or foreign restore with a Keychain bridge, the covered writer reserves the
+anchor before sealing (ADR 0014). The staged transaction computes the digest and closes before
+the bridge receives it. An unreadable anchor, a failed write or a timeout aborts the replacement
+before the marker. The import job fails without an automatic retry. Once the marker exists the
+old Core refuses covered writes with `data.replaced` until restart. Headless runs and bridges
+reporting `unsupported` seal the metadata anchor in the staged transaction.
 
 Step 3's non-portable kinds are those whose `jobs.portable = 0`; L18 and L22 write no `jobs` rows
 of their own. `koda.db.next` may be at any head this binary knows (a backup taken before the
@@ -977,8 +985,11 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   export step above empties (a crafted archive can carry `vault_keys`, `secrets`,
   `idempotency_keys`, `device_settings`, `vault.unlockAttempts`, …), and deletes **every** `jobs`
   row (M1 has no portable job kind; the first one brings an allow-list of kinds whose payloads are
-  re-validated). Each table is touched only where it exists. Each cleared trusted folder
-  (`kind = 'trusted_folder'`, key `storage.import.trust_cleared`), media host (`media_host`,
+  re-validated). The import removes these `kernel_meta` keys and the legacy seal marker before
+  the owners run their sanitizers. This preserves the new anchor written by step 6. An older
+  database without the covered tables carries neither the archive's anchor nor its seal marker
+  into the boot migration (R104). Each table is touched only where it exists. Each cleared
+  trusted folder (`kind = 'trusted_folder'`, key `storage.import.trust_cleared`), media host (`media_host`,
   `storage.import.media_removed`), job (`job`, `storage.import.job_removed`) and each emptied
   table that held rows (`table`, `storage.import.table_emptied`) is a row of the report (at most
   10 000; `storage.imported.disabledCount` carries the full count). Independently, a

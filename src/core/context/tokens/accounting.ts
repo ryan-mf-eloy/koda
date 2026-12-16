@@ -28,6 +28,8 @@ export interface TokenAccountingModule extends TokenAccounting {
   noteStreamed(stepId: string, text: string): void;
   /** The step closed: its noted input and text are dropped (adv-m3 renderer #32). */
   stepClosed(stepId: string): void;
+  /** Keep the assembled input; only the previous attempt's output was discarded. */
+  retryStep(stepId: string, inputTokens: number): void;
 }
 
 export function createTokenAccounting(deps: AccountingDeps): TokenAccountingModule {
@@ -44,6 +46,10 @@ export function createTokenAccounting(deps: AccountingDeps): TokenAccountingModu
     contextUsage: (sessionId) => readSnapshot(deps.db, sessionId),
     noteStreamed: (stepId, text) => deps.steps.noteOutput(stepId, text),
     stepClosed: (stepId) => deps.steps.forget(stepId),
+    retryStep(stepId, inputTokens) {
+      deps.steps.forget(stepId);
+      deps.steps.noteInput(stepId, inputTokens);
+    },
     recordReported(call: ReportedCall): ContextUsageEntity {
       const r = call.reported;
       const total =

@@ -1,3 +1,6 @@
+import { setImmediate as tick } from 'node:timers/promises';
+import { tableForm } from '../../../test/fixtures/agent-validation-table';
+import { createInProcessClient } from './client';
 import { Buffer } from 'node:buffer';
 import type { BridgeParams, BridgeResult, CoreToMainMethod } from '@koda/contracts/host-bridge';
 import { KodaError, type CoreConfig } from '../kernel';
@@ -9,7 +12,7 @@ import type { GitConfig, HostBridge, KeyWrapper, OsUser, OsUserInfo } from './po
 /** Test-only helpers (reached only from `*.test.ts`, eslint boundaries). */
 
 /** Module tests drive a test Core through the real interceptor (boundaries allow only this file). */
-export { createInProcessClient } from './client';
+export { createInProcessClient };
 
 export interface TestCoreOptions extends CoreOverrides {
   /** Replaces individual host ports (`hostBridge`, `keyWrapper`, `gitConfig`, `osUser`, …). */
@@ -157,4 +160,103 @@ export async function connectFakeOllama(
   const first = models[0];
   if (!first) throw new KodaError('core.internal', { detail: 'the fake server listed no model' });
   return { providerId: connection.id, modelId: first.id, modelIds: models.map((m) => m.id) };
+}
+
+/** Chat through the real scheduler, native runtime, SDK and ledger over a loopback fixture. */
+export async function openChatTest(
+  url: string,
+  turns: object[],
+  registerCleanup: (cleanup: () => void) => void,
+) {
+  const home = tempDir('koda-routing-home-');
+  const t = openTestCore({}, undefined, {
+    ports: {
+      hostBridge: fakeHostBridge({ 'vault.anchorRead': () => ({ unsupported: true }) }),
+      keyWrapper: testKeyWrapper(),
+      osUser: fakeOsUser({ homeDir: home.path }),
+      network: { testProviderBase: url },
+    },
+  });
+  registerCleanup(() => {
+    t.close();
+    home.cleanup();
+  });
+  const client = createInProcessClient(t.core);
+  await client.vault.setup({ method: 'passphrase', passphrase: 'routing integration fixture' });
+  const primary = await connectFakeOllama(client, url);
+  await client.test.fakeModel.load({ connectionId: primary.providerId, script: { turns } });
+  const form = tableForm(primary.providerId, { modelId: primary.modelId });
+  const agent = (await client.agents.create({ form })).value;
+  const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
+  const db = t.core.db.conn;
+  const clock = t.clock;
+  const ledger = (runId: string) =>
+    db
+      .prepare("select * from usage_events where run_id = ? and purpose = 'chat' order by rowid")
+      .all(runId);
+  const row = (runId: string) => db.prepare('select * from runs where id = ?').get(runId);
+  const send = async (unattended = false) => {
+    // The scheduler runs synchronously in send. Model an automation before it reads the row.
+    if (unattended) {
+      t.core.db.write((tx) =>
+        tx.conn.exec(`create temp trigger unattended_chat after insert on runs
+        begin update runs set unattended = 1, trigger = 'automation' where id = NEW.id; end`),
+      );
+    }
+    const sent = await client.sessions.send({
+      conversationId: dm.id,
+      text: 'hello',
+      uploadIds: [],
+      delivery: 'queue',
+    });
+    if (unattended) t.core.db.write((tx) => tx.conn.exec('drop trigger temp.unattended_chat'));
+    clock.advance(0);
+    await tick();
+    return sent.value.runId;
+  };
+  const primaryRow = (await client.providers.list({})).find((p) => p.id === primary.providerId);
+  const credential = primaryRow?.credentials.find((c) => c.isDefault);
+  if (!credential) throw new Error('Missing local credential');
+  const second = async () => {
+    const other = (
+      await client.providers.addCredential({
+        connectionId: primary.providerId,
+        kind: 'local',
+        label: 'Extra',
+      })
+    ).value;
+    if (!(await client.providers.test({ credentialId: other.id })).value.ok)
+      throw new Error('Credential not ready');
+    return other;
+  };
+  async function agentFallback(modelId: string, allowCrossing = true) {
+    await client.agents.update({
+      id: agent.id,
+      rev: agent.rev,
+      patch: { fallbackModelId: modelId, fallbackAllowCrossing: allowCrossing },
+    });
+  }
+
+  async function local(name: string, turns: object[]) {
+    const next = await connectFakeOllama(client, url, name);
+    await client.test.fakeModel.load({ connectionId: next.providerId, script: { turns } });
+    return next;
+  }
+
+  return {
+    client,
+    local,
+    agentFallback,
+    url,
+    agent,
+    primary,
+    db,
+    clock,
+    ledger,
+    row,
+    send,
+    credential,
+    second,
+    write: t.core.db.write,
+  };
 }

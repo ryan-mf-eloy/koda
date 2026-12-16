@@ -55,6 +55,8 @@ export interface PrepareOptions {
    * the plan stale (`db.conflict`; the load runs again later) instead of overwriting newer rows.
    */
   expectStateHash?: string;
+  /** Only a verified reset may survive step 1 while the first signature is still pending. */
+  priorReset?: string;
 }
 
 /** Opaque to owners: they pass it back to `rowMac` / `applyCovered`. */
@@ -80,6 +82,7 @@ interface TicketState {
 export function createProtocol(deps: ProtocolDeps) {
   const tickets = new WeakMap<CoveredTicket, TicketState>();
   let chain: Promise<void> = Promise.resolve();
+  let replaced = false;
 
   function acquire(): Promise<() => void> {
     let release!: () => void;
@@ -87,10 +90,16 @@ export function createProtocol(deps: ProtocolDeps) {
     const ready = chain.then(() => release);
     chain = chain.then(() => held);
     let released = false;
-    return ready.then(() => () => {
-      if (released) return;
-      released = true;
-      release();
+    return ready.then(() => {
+      if (replaced) {
+        release();
+        throw new KodaError('data.replaced');
+      }
+      return () => {
+        if (released) return;
+        released = true;
+        release();
+      };
     });
   }
 
@@ -130,6 +139,7 @@ export function createProtocol(deps: ProtocolDeps) {
           v: 1,
           epoch: state.epoch,
           stateHash: stateHash(state),
+          ...(options.fromLoad && options.priorReset ? { reset: options.priorReset } : {}),
           pending: { epoch: next.epoch, stateHash: nextHash },
         });
       }
@@ -267,6 +277,24 @@ export function createProtocol(deps: ProtocolDeps) {
     rowMac,
     apply: (tx: WriteTx, ticket: unknown) => void apply(tx, ticket),
     anchorUnavailable,
+    /** No old writer may overwrite the pending reset once the swap marker exists. */
+    async reserveReplacement() {
+      const release = await acquire();
+      return (committed: boolean) => {
+        replaced ||= committed;
+        release();
+      };
+    },
+    async finishPending(store: AnchorStore, state: StateRow) {
+      const release = await acquire();
+      try {
+        const hash = stateHash(state);
+        if (stateHash(readState(deps.db.conn)) !== hash) return;
+        await store.writeAsync({ v: 1, epoch: state.epoch, stateHash: hash });
+      } finally {
+        release();
+      }
+    },
   };
 }
 

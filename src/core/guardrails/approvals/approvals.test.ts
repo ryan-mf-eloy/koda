@@ -377,6 +377,19 @@ describe('retry and continue without it', () => {
     await expect(code(() => approvals.continueWithout(id))).resolves.toBe('guardrail.killed');
   });
 
+  it('r2 N8: retry preserves the private limit cause without displaying a target', () => {
+    addRun(RUN1, []);
+    approvals.start();
+    const id = raise('limit', RUN1, null, { subjectRef: 'wall_time' });
+    t.clock.advance(TEST_LIMITS.attendedMinutes * MIN);
+    const retry = approvals.retry(id, 'local-desktop').value;
+    if (!('kind' in retry)) throw new Error('missing retry');
+    expect(retry.target).toBeNull();
+    expect(retry).not.toHaveProperty('subjectRef');
+    const subject = t.db.conn.prepare('select subject_ref from approvals where id = ?').pluck();
+    expect(subject.get(retry.id)).toBe('wall_time');
+  });
+
   it('L09 AC 78 / L06 AC 68: continueWithout on an expired limit or budget approval is not_continuable', async () => {
     addRun(RUN1, []);
     addRun(RUN2, []);
@@ -396,6 +409,33 @@ describe('retry and continue without it', () => {
     expect(runs.get(RUN2)?.status).toBe('waiting_approval');
   });
 
+  const waits = () => t.db.conn.prepare('select * from approval_retry_waits').all();
+
+  it('L09 AC 47: a rolled-back Retry leaves no live grant', async () => {
+    const id = await expiredTool(RUN1, STP1, { runtime: 'external' });
+    const retried = runs.retried;
+    runs.retried = () => {
+      throw new Error('transaction failed');
+    };
+    expect(() => approvals.retry(id, 'local-desktop')).toThrow('transaction failed');
+    runs.retried = retried;
+    expect(
+      approvals.consumeRetryGrant(
+        RUN1,
+        { toolName: 'send_email', inputHash: 'a'.repeat(64) },
+        {
+          decision: 'ask',
+          reasonCodes: ['mode_ask'],
+          effectiveMode: 'ask',
+          taint: 'clean',
+          ruleId: null,
+          details: null,
+        },
+      ),
+    ).toBe(false);
+    expect(waits()).toEqual([]);
+  });
+
   it('L09 AC 47: an external tool retry queues the run with a one-turn grant for the identical repeat', async () => {
     const id = await expiredTool(RUN1, STP1, { runtime: 'external' });
     expect(approvals.retry(id, 'local-desktop').value).toEqual({ ok: true });
@@ -409,6 +449,7 @@ describe('retry and continue without it', () => {
       details: null,
     };
     const digest = 'a'.repeat(64);
+    expect(waits()).toEqual([{ run_id: RUN1 }]);
     // A changed input asks.
     expect(
       approvals.consumeRetryGrant(RUN1, { toolName: 'send_email', inputHash: 'b'.repeat(64) }, ask),
@@ -416,6 +457,7 @@ describe('retry and continue without it', () => {
     expect(
       approvals.consumeRetryGrant(RUN1, { toolName: 'send_email', inputHash: digest }, ask),
     ).toBe(true);
+    expect(waits()).toEqual([]);
     // Allowed once only.
     expect(
       approvals.consumeRetryGrant(RUN1, { toolName: 'send_email', inputHash: digest }, ask),
@@ -446,6 +488,7 @@ describe('retry and continue without it', () => {
     const id = await expiredTool(RUN1, STP1, { runtime: 'external' });
     approvals.retry(id, 'local-desktop');
     approvals.endTurn(RUN1);
+    expect(waits()).toEqual([]);
     const ask = {
       decision: 'ask' as const,
       reasonCodes: ['mode_ask' as const],
@@ -466,7 +509,16 @@ describe('retry and continue without it', () => {
     t.clock.advance(TEST_LIMITS.attendedMinutes * MIN);
     expect(approvals.retry(id, 'local-desktop').value).toEqual({ ok: true });
     expect(runs.get(RUN1)?.status).toBe('queued');
+    expect(waits()).toEqual([{ run_id: RUN1 }]);
+    expect(() =>
+      t.db.write((tx) => {
+        approvals.reraiseBeforeTurn(RUN1, tx);
+        throw new Error('turn rejected');
+      }),
+    ).toThrow('turn rejected');
+    expect(waits()).toEqual([{ run_id: RUN1 }]);
     const again = t.db.write((tx) => approvals.reraiseBeforeTurn(RUN1, tx));
+    expect(waits()).toEqual([]);
     expect(again && approvals.get(again)).toMatchObject({ kind: 'budget', state: 'pending' });
   });
 });

@@ -148,7 +148,7 @@ export function createAssembler(deps: AssemblerDeps): ContextAssembler {
         add('messages', deps.caches.section(doc.preamble));
       }
       const history = convertHistory({
-        entries: deps.messages.history(run.sessionId),
+        entries: await deps.messages.history(run.sessionId),
         currentRunId: run.runId,
         currentInputMessageId: run.inputMessageId,
         currentTurn: doc.turn,
