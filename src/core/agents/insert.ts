@@ -25,7 +25,7 @@ export interface NewAgent {
   instructions: string;
   author: VersionRow['author'];
   outputDir: string;
-  origin: 'created' | 'duplicated' | 'template' | 'starter';
+  origin: 'created' | 'duplicated' | 'template' | 'starter' | 'imported';
   originRef: string | null;
   permissions: {
     mode: PermissionMode;
