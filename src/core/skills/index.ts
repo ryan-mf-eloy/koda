@@ -48,3 +48,6 @@ export function createSkills(deps: SkillsDeps): SkillsModule {
     close: cli.close,
   };
 }
+
+export { renderSkill } from './format';
+export { sanitize as sanitizeImportFile } from './review';

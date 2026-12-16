@@ -706,6 +706,14 @@ skills/<name>/SKILL.md (+ files)     the agent's own skills, Agent Skills format
 knowledge/<file>                     only when include.knowledgeFiles
 ```
 
+`identity` contains the name, role and description. `brain` carries model and fallback slugs,
+effort, sampling temperature, output cap, compaction policy, memory use and knowledge injection.
+The slug excludes the connection prefix and can contain further colons. The review also lists
+any request to cross a connection boundary. No connection identifier, credential or runtime
+acknowledgement grants authority to an imported agent. Read the portable fields through an
+allowlist both when emitting the document and after decoding a package. Sanitize decoded
+strings so JSON escapes cannot hide a secret (R277).
+
 `location` is written only for links (the URL), remote `git` clone URLs and connectors (the tool's
 home URL); for origins `upload`, `local-folder` and a `git` item whose location is a local path it
 is omitted (name only), so no local path leaves the machine (criterion 20).

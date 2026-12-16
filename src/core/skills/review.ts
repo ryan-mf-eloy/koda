@@ -18,12 +18,12 @@ export class Unreviewable extends KodaError {
   }
 }
 
-function ensureClear(ctx: Context, value: string) {
+function ensureClear(ctx: Pick<Context, 'redact'>, value: string) {
   if (ctx.redact(value) !== value) throw new Unreviewable();
 }
 
 /** Only a losslessly decoded and fully redacted file may replace the original. */
-export function sanitize(ctx: Context, file: ArchiveFile) {
+export function sanitize(ctx: Pick<Context, 'redact'>, file: ArchiveFile) {
   ensureClear(ctx, file.name);
   const text = utf8(file.bytes);
   if (text === undefined) {
