@@ -236,6 +236,11 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   unsuccessful batch leaves no receipts. The browser reads through `blobs.read` and
   turns approved media into local object URLs. It never opens a host path or starts
   a native decoder. Its MIME checks cover common signatures and text fixtures.
+- **Notes and embedding consent.** Memory changes invalidate the agent or workspace
+  collection. The browser keeps twenty revisions for thirty days. Review validates the
+  whole batch before publishing any change. Accepting a local download simulates a
+  ready asset. No model is fetched, no vector is computed, consolidation returns zero
+  changes without a clustering model, and unknown provider costs remain unknown.
 - **Vault.** The browser starts unlocked unless onboarding selects another state. A submitted
   secret leaves metadata and at most a masked hint. A provider reveal reconstructs a fixture
   from its hint. The mock keeps only a transient verifier for comparing passphrases on re-key.

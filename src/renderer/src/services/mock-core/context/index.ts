@@ -3,10 +3,16 @@ import { rendererMeta } from '../../procedures';
 import { queryKey } from '../../data/keys';
 import { optionalKey } from '../kernel';
 import type { MockHandler, MockHandlers } from '../handlers/types';
+import { memoryHandlers } from './memory';
+import { embeddingHandlers } from './embeddings';
 import { uploadHandlers } from './uploads';
 import type { ContextHandlers } from './types';
 
-const handlers = { ...uploadHandlers } satisfies ContextHandlers;
+const handlers = {
+  ...memoryHandlers,
+  ...embeddingHandlers,
+  ...uploadHandlers,
+} satisfies ContextHandlers;
 type Served = keyof typeof handlers;
 const paths = Object.keys(handlers) as Served[];
 
