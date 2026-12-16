@@ -123,13 +123,26 @@ function requestedScopes(
   store: ReturnType<typeof grants>['store'],
   target: McpAuthTarget,
   previous: boolean,
+  attempt: Flow['attempt'],
   method?: OAuthMethod,
 ) {
-  const granted = previous && target.scopes ? store.load(target.owner).scope.split(' ') : [];
+  const stepUp = !!(target.scopes || attempt);
+  const prior = previous && stepUp ? store.load(target.owner) : undefined;
+  const granted = prior?.scope.split(' ') ?? [];
   const scopes = [
-    ...new Set([...granted, ...(target.scopes ?? method?.scopes ?? [])].filter(Boolean)),
+    ...new Set(
+      [...granted, ...(target.scopes ?? method?.scopes ?? []), ...(attempt?.scopes ?? [])].filter(
+        Boolean,
+      ),
+    ),
   ];
-  return scopes;
+  return { scopes, stepUp, issuer: prior?.issuer };
+}
+function verifyScopes(flow: Flow, scopes: string[], actual: string, issuer: string) {
+  if (!flow.attempt) return;
+  const granted = new Set(actual.split(' '));
+  if (scopes.some((scope) => !granted.has(scope))) throw required();
+  flow.attempt.check(issuer);
 }
 function selection(target: McpAuthTarget, issuer: string, method?: OAuthMethod) {
   return {
@@ -162,9 +175,14 @@ export async function authorize(
   const resource = endpoint(target.resource).href;
   const io = await channel(deps, target, flow);
   const previous = store.find(target.owner);
-  const scopes = requestedScopes(store, target, !!previous, method);
-  const d = await descriptor(io, resource, scopes, !!target.scopes, method);
+  const { attempt } = flow;
+  const { scopes, stepUp, issuer } = requestedScopes(store, target, !!previous, attempt, method);
+  const d = await descriptor(io, resource, scopes, stepUp, method);
   const m = d.metadata;
+  if (attempt) {
+    if (issuer && issuer !== m.issuer) throw new KodaError('mcp.oauth_issuer_mismatch');
+    attempt.check(m.issuer);
+  }
   await confirmIssuer(flow, target, resource, m.issuer);
   flow.signal.throwIfAborted();
   flow.notify({ state: 'registering' });
@@ -190,6 +208,7 @@ export async function authorize(
     const tokens = await exchange(deps, flow, io, store, d, client, callback, state, verifier);
     if (!tokens) return;
     flow.signal.throwIfAborted();
+    verifyScopes(flow, scopes, tokens.scope ?? d.scope, m.issuer);
     const grant = await store.prepare(
       target.owner,
       d,
@@ -208,6 +227,7 @@ export async function authorize(
             .pluck()
             .get(serverId);
           if (current !== io.configHash) throw required();
+          attempt?.commit(tx, grant.owner, grant.issuer);
         });
       } else {
         keep = true;

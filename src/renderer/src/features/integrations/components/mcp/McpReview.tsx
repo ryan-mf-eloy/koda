@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
 import { useCommand, useQuery, type OutputOf } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
+import { McpAuth } from './McpAuth';
 import { McpConsent } from './McpConsent';
 import { McpTools } from './McpTools';
 import { McpQueryState } from './McpQueryState';
@@ -82,11 +83,15 @@ export function McpReview({ id }: { id: string }) {
   const details = useQuery('mcp.getServer', { id });
   const server = details.data;
   if (!server?.config || details.status !== 'ready') return <McpQueryState query={details} />;
+  const managed = server.origin === 'integration' || !!server.accountId;
   return (
     <div className="flex flex-col gap-3 text-sm">
       <strong className="wrap-anywhere">{server.name}</strong>
-      {server.enabled && server.attention !== 'consent' ? (
-        <ActiveTools id={id} />
+      {managed || (server.enabled && server.attention !== 'consent') ? (
+        <>
+          {!managed && server.config.authKind === 'oauth' && <McpAuth id={id} />}
+          <ActiveTools id={id} />
+        </>
       ) : (
         <Enable key={server.configHash} server={server} refresh={details.refetch} />
       )}
