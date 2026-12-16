@@ -5,7 +5,7 @@ import { assetPath, cached } from './assets';
 import { recognizer } from './ocr';
 import { rank } from './ranking';
 import { vectorAvailable } from '../db';
-import { openRankReader } from './rank-reader';
+import { rankReader } from './rank-reader';
 import { Request, type Work } from './worker-protocol';
 
 const options = z
@@ -35,15 +35,14 @@ async function extractor() {
   });
 }
 
-async function search(work: Extract<Work, { op: 'rank' }>) {
-  if (!options.dbFile) throw new Error('missing database');
-  const db = await openRankReader(options.dbFile);
-  try {
+const reader = options.dbFile ? rankReader(options.dbFile) : undefined;
+parentPort?.once('close', () => reader?.close());
+function search(work: Extract<Work, { op: 'rank' }>) {
+  if (!reader) throw new Error('missing database');
+  return reader.read((db) => {
     if (work.input.vector && !vectorAvailable(db)) delete work.input.vector;
     return db.transaction(() => rank(db, work.input))();
-  } finally {
-    db.close();
-  }
+  });
 }
 let model: ReturnType<typeof extractor> | undefined;
 let ocr: ReturnType<typeof recognizer> | undefined;

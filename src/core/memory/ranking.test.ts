@@ -7,7 +7,7 @@ import { enableVectors } from '../db';
 import { migratedTestDb, seedToolRun } from '../db/testing';
 import { testChunk } from './testing';
 import { rank, type RankRequest } from './ranking';
-import { openRankReader } from './rank-reader';
+import { openRankReader, rankReader } from './rank-reader';
 import { createTables, normalize, table } from './vector-tables';
 
 const cleanups: (() => void)[] = [];
@@ -283,7 +283,7 @@ it('bounds the first E5 allocation and preserves legacy partitions, bytes and ti
   expect(allocation).toBeLessThanOrEqual(384 * 1024);
 });
 
-it('L11 AC 8: a warm worker releases the database between searches and observes its replacement', async () => {
+it('L11 AC 8: a warm worker permits database replacement and observes the new rows', async () => {
   const { t, conn, input, add } = fixture();
   const dbFile = join(t.dir, 'live.db');
   const copy = join(t.dir, 'copy.db');
@@ -305,3 +305,29 @@ it('L11 AC 8: a warm worker releases the database between searches and observes 
     await local.close();
   }
 });
+
+it.each(['win32', 'linux', 'darwin'] as const)(
+  'L02 §5.2: %s ranking respects file sharing and discards failed connections',
+  async (platform) => {
+    const { t, add, input } = fixture();
+    const reader = rankReader(t.file, platform);
+    cleanups.push(reader.close);
+    const first = await reader.read((db) => db);
+    expect(first.open).toBe(platform !== 'win32');
+    const seq = add(input.query, 1);
+    const second = await reader.read((db) => {
+      expect(rank(db, input)).toMatchObject([{ seq }]);
+      return db;
+    });
+    expect(first === second).toBe(platform !== 'win32');
+    await expect(
+      reader.read(() => {
+        throw new Error('invalid query');
+      }),
+    ).rejects.toThrow('invalid query');
+    expect(second.open).toBe(false);
+    const next = await reader.read((db) => db);
+    reader.close();
+    expect(next.open).toBe(false);
+  },
+);
