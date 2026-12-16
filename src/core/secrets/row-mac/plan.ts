@@ -3,7 +3,7 @@ import { keyOf, narrowerOf } from '../covered-rows';
 import type { Finding, Judgement } from './classify';
 import { resetRow } from './entries/helpers';
 import { REVOKED_COLUMN, applyOverlay, type OverlayRow } from './overlay';
-import { STATE_TABLE } from './state';
+import { MISSING_STATE, STATE_TABLE } from './state';
 import type { CoveredEntry, ResetRecord, Row, StateRow } from './types';
 
 /**
@@ -26,6 +26,8 @@ export interface Plan {
   state: Pick<StateRow, 'kill_engaged' | 'engaged_at' | 'engaged_by' | 'review_pending'>;
   /** Start `row_versions` from `{}` (reset case, full failure): found versions are not trusted. */
   replaceVersions: boolean;
+  /** Last trusted epoch when the state row cannot supply it. */
+  verifiedEpoch?: number;
 }
 
 function covered(entry: CoveredEntry, row: Row): Row {
@@ -132,7 +134,12 @@ export function buildPlan(input: {
     resets.push({
       table: STATE_TABLE,
       key: '1',
-      cause: input.state.mac === 'unsigned' ? 'unsigned' : 'anchor',
+      cause:
+        input.state.mac === MISSING_STATE
+          ? 'deleted'
+          : input.state.mac === 'unsigned'
+            ? 'unsigned'
+            : 'anchor',
       action: 'kept_narrower',
       found: covered(stateEntry, state as Row),
       caps: true,
@@ -175,6 +182,7 @@ export function buildPlan(input: {
 /** True when the plan changes nothing (a verified load with nothing to merge). */
 export function isEmptyPlan(plan: Plan, state: StateRow): boolean {
   return (
+    plan.resets.length === 0 &&
     plan.ops.length === 0 &&
     plan.overlayIds.length === 0 &&
     plan.state.kill_engaged === state.kill_engaged &&

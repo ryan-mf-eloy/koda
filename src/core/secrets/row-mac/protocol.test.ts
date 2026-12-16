@@ -210,6 +210,24 @@ describe('covered-write protocol (L03 §5.14)', { timeout: 30_000 }, () => {
     expect(ticket.epoch).toBe(first.epoch + 1);
   });
 
+  it('L03 AC 37: a state change at the same epoch invalidates a ticket and releases the next repair', async () => {
+    s = await boot(t);
+    await setUp(s);
+    const ticket = await s.vault.prepareCovered([
+      { table: 'guardrail_rules', key: 'rul_1', op: 'insert' },
+    ]);
+    t.db.conn.prepare("update guardrail_state set mac = 'unsigned'").run();
+    expect(() => t.db.write((tx) => s?.vault.applyCovered(tx, ticket))).toThrow(
+      expect.objectContaining({ code: 'db.conflict' }),
+    );
+    await tick();
+    expect(s.rowMac.integrity.view().resets).toContainEqual({
+      table: 'guardrail_state',
+      id: '1',
+      cause: 'unsigned',
+    });
+  });
+
   it('L03 AC 37: an unused ticket releases the mutex after 5 s and can no longer be used', async () => {
     s = await boot(t);
     await setUp(s);

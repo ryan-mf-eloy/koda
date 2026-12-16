@@ -237,6 +237,7 @@ export const modelDefaultsEntry: CoveredEntry = defaultEntry({
   key: ['id'],
   columns: ['fallback_allow_crossing'],
   defaults: { fallback_allow_crossing: 0 },
+  seeded: () => [{ id: 1, fallback_model_id: null, fallback_allow_crossing: 0 }],
   // A deleted row reads as consent withheld (N9).
   restoresDeleted: () => false,
   narrower: (_column, a, b) => lowerFlag(a, b),

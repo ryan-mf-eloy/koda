@@ -175,7 +175,10 @@ export function createCoveredSigning(deps: {
     verifyStored(table, key) {
       const entry = entryOf(registry, table);
       const row = readRow(deps.db.conn, entry, key);
-      if (!row) return false;
+      if (!row) {
+        vault.missingCovered(table);
+        return false;
+      }
       const mac = row[macColumn(entry)];
       if (typeof mac !== 'string' || mac === 'unsigned') return false;
       try {
@@ -189,7 +192,11 @@ export function createCoveredSigning(deps: {
     effective(table, key) {
       const entry = entryOf(registry, table);
       const row = readRow(deps.db.conn, entry, key);
-      return row === undefined ? undefined : vault.effectiveCovered(table, row);
+      if (row === undefined) {
+        vault.missingCovered(table);
+        return undefined;
+      }
+      return vault.effectiveCovered(table, row);
     },
     narrowLocked(tx, table, key, values, by) {
       const entry = entryOf(registry, table);

@@ -303,7 +303,9 @@ re-resolution must run in the connection's transaction).
 | `updated_at`              | INTEGER | no   | ms                                                                       |
 
 The migration inserts the row with every model id null; `chat` and `coding` are filled when a
-connection is first connected (§5.8).
+connection is first connected (§5.8). If this singleton is deleted outside the Core, reads use
+the initial values with no crossing consent. L03 §5.14 reports the deletion and signs a fresh
+singleton at those defaults. No model selection or consent is inferred from other rows.
 
 ## 3. Contract
 

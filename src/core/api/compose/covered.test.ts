@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { tempDir } from '../../kernel/testing';
 import {
@@ -163,5 +165,125 @@ describe('covered consumers verify at each read (adv-m3 tools #2)', () => {
     ).toBe('["~/a"]');
     // ...and every reader of the kernel's settings already applies it.
     expect(t?.core.settings.get('guardrails.denylistExtra')).toEqual(['~/a', '~/b']);
+  });
+});
+
+type Client = Awaited<ReturnType<typeof open>>;
+
+async function deletionReported(client: Client, table: string, id: string) {
+  const integrity = async () => (await client.guardrails.state({})).integrity;
+  expect((await integrity()).reviewPending).toBe(true);
+  await expect
+    .poll(async () => (await integrity()).resets)
+    .toContainEqual({ table, id, cause: 'deleted' });
+}
+
+describe('covered deletions after unlock over a composed Core', () => {
+  it('the first integrity read detects a deleted singleton and the repair leaves review pending', async () => {
+    const client = await open();
+    foreign('delete from guardrail_state');
+    await deletionReported(client, 'guardrail_state', '1');
+    expect(db().conn.prepare('select review_pending from guardrail_state').pluck().get()).toBe(1);
+  });
+
+  it('budgets: the lowered limit applies immediately and after repair', async () => {
+    const client = await open();
+    const id = (await client.guardrails.setBudget({ scope: 'run', limitMicroUsd: 1_000_000 })).value
+      .id;
+    foreign('delete from budgets where id = ?', id);
+    const budget = async () => (await client.guardrails.budgets({})).find((b) => b.id === id);
+    expect(await budget()).toMatchObject({ limitMicroUsd: 1_000_000 });
+    await deletionReported(client, 'budgets', id);
+    expect(await budget()).toMatchObject({ limitMicroUsd: 1_000_000 });
+  });
+
+  it('settings: the signed deny list is preserved while the row is missing and after repair', async () => {
+    const client = await open();
+    const key = 'guardrails.denylistExtra';
+    await client.settings.set({ key, value: ['~/protected'] });
+    foreign('delete from settings where key = ?', key);
+    expect(t?.core.settings.get(key)).toEqual(['~/protected']);
+    await deletionReported(client, 'settings', key);
+    expect(t?.core.settings.get(key)).toEqual(['~/protected']);
+  });
+
+  it('guardrail_rules: restores the verified scope of a deleted ask rule', async () => {
+    const client = await open();
+    const id = (
+      await client.guardrails.createRule({
+        rule: {
+          effect: 'ask',
+          matcher: { kind: 'host', host: 'api.example.org' },
+          toolName: null,
+          agentId: null,
+          appliesUnattended: false,
+        },
+      })
+    ).value.id;
+    foreign('delete from guardrail_rules where id = ?', id);
+    await deletionReported(client, 'guardrail_rules', id);
+    expect(
+      db()
+        .conn.prepare('select effect, enabled, matcher from guardrail_rules where id = ?')
+        .get(id),
+    ).toMatchObject({
+      effect: 'ask',
+      enabled: 1,
+      matcher: expect.stringContaining('api.example.org'),
+    });
+  });
+
+  it('unsandboxed_targets: a deleted acknowledgement stays cleared', async () => {
+    const client = await open();
+    await client.guardrails.setAllowUnsandboxed({ value: true, acknowledge: true });
+    foreign("delete from unsandboxed_targets where target_key='local'");
+    await deletionReported(client, 'unsandboxed_targets', 'local');
+    expect(
+      (await client.guardrails.state({})).sandbox.find((r) => r.target === 'local')?.acknowledged,
+    ).toBe(false);
+  });
+
+  it('trusted_folders: a missing signed grant stays absent', async () => {
+    const client = await open();
+    if (!home) throw new Error('no home');
+    const project = join(home.path, 'project');
+    mkdirSync(project);
+    const id = (await client.folders.trust({ path: project })).value.path;
+    foreign('delete from trusted_folders where path = ?', id);
+    await deletionReported(client, 'trusted_folders', id);
+    expect((await client.folders.list({})).items).toEqual([]);
+  });
+
+  it('egress_hosts: reports and removes the lost grant', async () => {
+    const client = await open();
+    await client.guardrails.addEgressHost({
+      host: 'example.org',
+      class: 'fetch-only',
+      scope: 'global',
+    });
+    const id = String(
+      db().conn.prepare("select id from egress_hosts where host='example.org'").pluck().get(),
+    );
+    foreign('delete from egress_hosts where id = ?', id);
+    await deletionReported(client, 'egress_hosts', id);
+    expect(db().conn.prepare('select id from egress_hosts where id = ?').get(id)).toBeUndefined();
+  });
+
+  it('tool_definitions: losing an override cannot expose the tool', async () => {
+    const client = await open();
+    await client.tools.setOverride({ name: 'read_file', enabled: false });
+    foreign("delete from tool_definitions where name = 'read_file'");
+    await deletionReported(client, 'tool_definitions', 'read_file');
+    expect(
+      (await client.tools.list({})).items.find((i) => i.name === 'read_file')?.enabled,
+    ).not.toBe(true);
+  });
+
+  it('model_defaults: losing defaults grants no crossing consent', async () => {
+    const client = await open();
+    foreign('delete from model_defaults where id = 1');
+    expect((await client.providers.defaults({})).fallback.allowCrossing).toBe(false);
+    await deletionReported(client, 'model_defaults', '1');
+    expect((await client.providers.defaults({})).fallback.allowCrossing).toBe(false);
   });
 });

@@ -113,6 +113,29 @@ async function reload(): Promise<Client> {
 }
 
 describe('M3 wave-1 wiring (composed Core)', () => {
+  it.each(['agents', 'provider_credentials'])(
+    '%s: a deleted row is reported on the first integrity read and no grant is recreated',
+    async (table) => {
+      let client = await open();
+      const model = await connectFakeOllama(client, server.url);
+      await client.agents.create({ form: form(model) });
+      client = await reload();
+      const db = t?.core.db;
+      if (!db) throw new Error('no core');
+      const mac = table === 'agents' ? 'perm_mac' : 'mac';
+      await expect
+        .poll(() => db.conn.prepare(`select ${mac} from ${table} limit 1`).pluck().get())
+        .toMatch(/^vk_/);
+      const id = String(db.conn.prepare(`select id from ${table} limit 1`).pluck().get());
+      db.conn.prepare(`delete from ${table} where id = ?`).run(id);
+      expect((await client.guardrails.state({})).integrity.reviewPending).toBe(true);
+      await expect
+        .poll(async () => (await client.guardrails.state({})).integrity.resets)
+        .toContainEqual({ table, id, cause: 'deleted' });
+      expect(db.conn.prepare(`select id from ${table} where id = ?`).get(id)).toBeUndefined();
+    },
+  );
+
   it('L03 AC 38: agents, settings, rules, egress hosts and consents written by their owners verify at load', async () => {
     let client = await open();
     const model = await connectFakeOllama(client, server.url);
