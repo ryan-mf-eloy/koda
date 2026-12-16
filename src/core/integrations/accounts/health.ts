@@ -88,7 +88,11 @@ export function health(
       if (!parent.aborted && !lifetime.blocked(row.id)) failed(load(d.db, row.id), error, actor);
       return;
     }
-    if (!parent.aborted && !lifetime.blocked(row.id)) success(load(d.db, row.id), actor, expiry);
+    if (parent.aborted || lifetime.blocked(row.id)) return;
+    const current = load(d.db, row.id);
+    if (!same(row, current)) return;
+    success(current, actor, expiry);
+    if (current.grant_id) lifetime.markValidated(current.id, current.grant_id);
   }
   function once(row: Account, actor: Principal, signal?: AbortSignal) {
     const current = running.get(row.id);
@@ -155,6 +159,16 @@ export function health(
       throw error;
     }
   }
+  async function verify(row: Account, signal: AbortSignal) {
+    if (lifetime.validatedGrant(row.id) === row.grant_id) return;
+    const { entry, method } = stored(d, row);
+    if (isMcp(entry, method)) return;
+    await once(row, 'system', signal);
+    signal.throwIfAborted();
+    if (connected(d, row.id).grant_id !== row.grant_id)
+      throw new KodaError('integrations.account_expired');
+    if (lifetime.validatedGrant(row.id) !== row.grant_id) throw new KodaError('net.unreachable');
+  }
   async function credential<T>(
     id: string,
     read: (row: Account, active: AbortSignal) => Promise<T>,
@@ -166,15 +180,7 @@ export function health(
       const data = await read(row, signal);
       signal.throwIfAborted();
       const fresh = connected(d, id);
-      if (row.grant_id !== fresh.grant_id && fresh.grant_id) {
-        const { entry, method } = stored(d, fresh);
-        if (!isMcp(entry, method)) {
-          await once(fresh, 'system', signal);
-          signal.throwIfAborted();
-          if (connected(d, id).grant_id !== fresh.grant_id)
-            throw new KodaError('integrations.account_expired');
-        }
-      }
+      if (fresh.grant_id && data !== null) await verify(fresh, signal);
       return data;
     } catch (error) {
       if (

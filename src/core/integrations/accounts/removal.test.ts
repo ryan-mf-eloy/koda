@@ -105,7 +105,16 @@ it('L16 AC 12: the API secret is deleted and only failed endpoint revocations st
   );
   const first = f.t.ids.next('ihg');
   const second = f.t.ids.next('ihg');
-  deps.revokeHost = async (grantId) => grantId === first;
+  const order: string[] = [];
+  deps.native.revoke = async () => {
+    await Promise.resolve();
+    order.push('account');
+    return 'revoked';
+  };
+  deps.revokeHost = async (grantId) => {
+    order.push('host');
+    return grantId === first;
+  };
   f.t.db.write(({ conn }) => {
     conn
       .prepare('UPDATE integration_accounts SET api_secret_ref=? WHERE id=?')
@@ -118,6 +127,7 @@ it('L16 AC 12: the API secret is deleted and only failed endpoint revocations st
         .run(grantId, accountId, f.t.ids.next('hst'));
   });
   await accounts.disconnectAll({ id }, caller);
+  expect(order).toEqual(['account', 'host', 'host']);
   expect(
     f.t.db.conn.prepare("SELECT count(*) FROM secrets WHERE owner_kind='account'").pluck().get(),
   ).toBe(0);

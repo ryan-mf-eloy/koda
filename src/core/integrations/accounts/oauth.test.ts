@@ -1,3 +1,4 @@
+import { KodaError } from '../../kernel';
 import { it, expect, vi } from 'vitest';
 import { caller, f, redirectFixture, count } from '../../../../test/fixtures/mcp-oauth/harness';
 import { fixture, run, readFlow, who, form } from './fixture';
@@ -161,4 +162,26 @@ it('L16 AC 4 and L16 AC 37: on-demand token rotation cannot expose a credential 
   });
   expect(f.as.data.refreshes).toBe(1);
   expect(accounts.account('github', result.accountId).status).toBe('expired');
+});
+it('L16 AC 37: transient identity failures after rotation block use until a successful retry', async () => {
+  const { accounts, deps, identity } = fixture();
+  configure(deps, {
+    type: 'oauth-pkce',
+    guideUrl: issuer,
+    issuer,
+    clientId: 'fixture',
+    authorizeUrl: issuer + '/authorize',
+    tokenUrl: issuer + '/token',
+  });
+  const result = await run(accounts, { id: 'github', method: 'oauth-pkce', mode: { kind: 'new' } });
+  expect(result?.state).toBe('completed');
+  if (result?.state !== 'completed') return;
+  f.t.clock.advance(3400000);
+  identity.mockRejectedValueOnce(new KodaError('net.unreachable'));
+  await expect(accounts.nativeContext(result.accountId)).rejects.toMatchObject({
+    code: 'net.unreachable',
+  });
+  expect((await accounts.nativeContext(result.accountId)).accountId).toEqual(result.accountId);
+  await accounts.nativeContext(result.accountId);
+  expect(identity).toHaveBeenCalledTimes(3);
 });

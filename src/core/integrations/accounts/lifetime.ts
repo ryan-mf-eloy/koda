@@ -4,6 +4,7 @@ import { KodaError } from '../../kernel';
 export class AccountLifetime {
   private readonly controllers = new Map<string, AbortController>();
   private readonly removing = new Set<string>();
+  private readonly validated = new Map<string, string>();
   private closed = false;
 
   blocked(id: string) {
@@ -16,7 +17,14 @@ export class AccountLifetime {
     this.controllers.set(id, ctl);
     return caller ? AbortSignal.any([ctl.signal, caller]) : ctl.signal;
   }
+  validatedGrant(id: string) {
+    return this.validated.get(id);
+  }
+  markValidated(id: string, grant: string) {
+    this.validated.set(id, grant);
+  }
   invalidate(id: string) {
+    this.validated.delete(id);
     const ctl = this.controllers.get(id);
     this.controllers.delete(id);
     ctl?.abort(new KodaError('integrations.not_connected'));

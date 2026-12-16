@@ -207,6 +207,8 @@ export async function connect(d: Deps, start: Start, flow: Connection, lifetime:
       tx.afterCommit(() => {
         committed = true;
         lifetime.invalidate(accountId);
+        const adopted = load(d.db, accountId);
+        if (adopted.grant_id) lifetime.markValidated(accountId, adopted.grant_id);
         flow.emit({
           state: 'completed',
           accountId,

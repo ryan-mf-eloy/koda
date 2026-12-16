@@ -72,20 +72,23 @@ async function own(d: Deps, row: Account, signal: AbortSignal, disconnect: boole
 }
 async function revoke(d: Deps, row: Account, disconnect: boolean) {
   const parent = new AbortController();
-  const [ok, revoked] = await Promise.all([
-    bounded(d.clock, parent.signal, 5000, (signal) => own(d, row, signal, disconnect)).catch(
-      () => false,
-    ),
-    bounded(d.clock, parent.signal, 5000, (signal) => attemptHosts(d, row.id, signal)).catch(
-      () => new Set<string>(),
-    ),
-  ]);
+  const ok = await bounded(d.clock, parent.signal, 5000, (signal) =>
+    own(d, row, signal, disconnect),
+  ).catch(() => false);
+  const revoked = await bounded(d.clock, parent.signal, 5000, (signal) =>
+    attemptHosts(d, row.id, signal),
+  ).catch(() => new Set<string>());
   return { ok, revoked };
 }
 function erase(d: Deps, tx: WriteTx, row: Account, actor: Principal, revoked: Set<string>) {
   const { integration_id: id, id: accountId } = row;
   const current = load(d.db, accountId, id);
-  if (current.secret_ref !== row.secret_ref || current.grant_id) throw new KodaError('db.conflict');
+  if (
+    current.secret_ref !== row.secret_ref ||
+    (current.grant_id && current.grant_id !== row.grant_id)
+  )
+    throw new KodaError('db.conflict');
+  if (current.grant_id) d.auth.detach(tx, accountId);
   for (const grant of hosts(d, accountId)) {
     tx.conn
       .prepare(

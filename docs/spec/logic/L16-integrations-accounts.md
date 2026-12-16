@@ -643,6 +643,8 @@ the configured deployment.
 
 ### 5.6 Refresh, expiry and health
 
+On first use of a native OAuth grant generation, including after restart, require a matching identity before returning credentials. A transient failure allows retry without exposing the unchecked credential (R844).
+
 Discard probe results if the connection or credential changed during the request. Coalesce concurrent checks and publish a notice only on a reason transition (R842).
 
 - OAuth grants refresh per L15 §5.8. Device-flow GitLab tokens refresh at 80 % of lifetime.
@@ -658,6 +660,8 @@ Discard probe results if the connection or credential changed during the request
   (L00 §5.1) until `vault.unlocked`.
 
 ### 5.7 Disconnect
+
+Finish the account revocation attempt before host calls. After a failed remote attempt, detach only the original grant in the local removal transaction (R845).
 
 Per account, in order:
 
