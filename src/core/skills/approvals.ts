@@ -1,9 +1,10 @@
 import * as z from 'zod';
 import { SkillIdSchema } from '@koda/contracts/entities/skills';
 import { idSchema } from '@koda/contracts/schemas/ids';
+import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../db';
 import { KodaError } from '../kernel';
-import { read, snapshot, type Context, type Row, type Draft } from './records';
+import { read, reviewable, snapshot, type Context, type Row, type Draft } from './records';
 import { append, publish, purge, refs } from './versions';
 import { type Request, askReasons } from './write-request';
 
@@ -21,6 +22,44 @@ const proposal = z.strictObject({
   draft: snapshot.nullable(),
 });
 type Proposal = z.infer<typeof proposal>;
+
+export function reviewRow(
+  ctx: Context,
+  id: string,
+  principal: Principal,
+  version?: number,
+  approvalId?: string,
+): Row {
+  if (!approvalId) return reviewable(ctx, id, principal, version);
+  if (principal !== 'local-desktop' || version !== undefined)
+    throw new KodaError('skill.not_found');
+  const card = ctx.db.conn
+    .prepare(
+      `select payload,agent_id,run_id,requested_at from approvals
+    where id=? and subject_ref=? and kind='skill.write' and state='pending'
+    and payload is not null and (expires_at is null or expires_at>?)`,
+    )
+    .get(approvalId, id, ctx.clock.now()) as
+    { payload: string; agent_id: string; run_id: string; requested_at: number } | undefined;
+  if (!card) throw new KodaError('skill.not_found');
+  const p = proposal.parse(JSON.parse(card.payload));
+  if (p.id !== id || card.agent_id !== p.agentId || card.run_id !== p.runId)
+    throw new KodaError('skill.not_found');
+  const base = reviewable(ctx, id, principal);
+  if (
+    p.version !== base.version ||
+    base.agentId !== (p.global ? null : p.agentId) ||
+    base.state !== (p.draft ? 'active' : 'pending')
+  )
+    throw new KodaError('skill.not_found');
+  return {
+    ...base,
+    ...p.draft,
+    version: p.draft ? base.version + 1 : base.version,
+    trusted: false,
+    updatedAt: card.requested_at,
+  };
+}
 
 function proposalReasons(p: Proposal) {
   const reasons = new Set<string>();

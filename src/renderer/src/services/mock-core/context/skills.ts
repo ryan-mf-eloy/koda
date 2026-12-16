@@ -117,7 +117,8 @@ function list(state: MockState, input: InputOf<'skills.list'>) {
 }
 export const skillHandlers = {
   'skills.list': (input, { state }) => list(state, input),
-  'skills.get': ({ id, version }, { state }) => {
+  'skills.get': ({ id, version, approvalId }, { state }) => {
+    if (approvalId) fail('skill.not_found');
     const { skill } = state.skills.get(id, version);
     const { versions, latest } = state.skills.record(id);
     return {
@@ -127,7 +128,8 @@ export const skillHandlers = {
       required: required(state, skill),
     };
   },
-  'skills.file': ({ id, path, version }, { state }) => {
+  'skills.file': ({ id, path, version, approvalId }, { state }) => {
+    if (approvalId) fail('skill.not_found');
     const file = state.skills.get(id, version).assets.find((f) => f.name === path);
     if (!file) fail('skill.file_not_found');
     const text = file.bytes.length <= 262144 ? textOf(file) : undefined;

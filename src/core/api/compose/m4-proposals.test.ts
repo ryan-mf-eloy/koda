@@ -201,3 +201,48 @@ describe(
     });
   },
 );
+
+it('L12 AC 18: review a pending revision after restart without publishing the draft or trusting its files', async () => {
+  const t = await desktop();
+  const { conversationId } = await t.chat();
+  const {
+    value: { id },
+  } = await t.client.skills.create({ form: { ...guide, scope: 'global', tools: [], files: [] } });
+  const path = 'references/list.txt';
+  const instructions = 'Require the new manifest for every sample.';
+  const text = 'Record both latitude and longitude.';
+  await ask(t, conversationId, [
+    turn([
+      call('revise_skill', {
+        name: guide.name,
+        instructions,
+        note: 'Require manifest',
+        files: [{ path, text }],
+      }),
+    ]),
+    { when: { toolResultFor: 'revise_skill' }, ...done },
+  ]);
+  const approval = (await t.client.approvals.list({ state: 'pending' })).items.find(
+    (a) => a.skillId === id,
+  );
+  if (!approval) throw new Error('missing skill revision approval');
+  const key = { id, approvalId: approval.id };
+  await t.restart();
+  expect((await t.client.skills.get({ id })).instructions).toBe(guide.instructions);
+  expect(await t.client.skills.get(key)).toMatchObject({
+    version: 2,
+    instructions,
+    files: [{ name: path }],
+    scriptsTrusted: false,
+  });
+  expect(await t.client.skills.file({ ...key, path })).toEqual({ text });
+  await expect(t.client.skills.file({ id, path })).rejects.toMatchObject({
+    code: 'skill.file_not_found',
+  });
+  await t.client.approvals.answer({ approvalId: approval.id, answer: 'deny' });
+  await expect(t.client.skills.get(key)).rejects.toMatchObject({ code: 'skill.not_found' });
+  await expect(t.client.skills.file({ ...key, path })).rejects.toMatchObject({
+    code: 'skill.not_found',
+  });
+  expect((await t.client.skills.get({ id })).instructions).toBe(guide.instructions);
+});

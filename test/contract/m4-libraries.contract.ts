@@ -165,6 +165,11 @@ for (const leg of LEGS) {
         value: { id, version },
       } = await s.create({ form: { ...form, files: [...form.files], tools: [] }, files: [ref] });
       expect((await s.list({ scope: 'global' })).items.map((x) => x.id)).toContain(id);
+      const approvalId = 'apr_01JM0CK0000000000000000099';
+      await expect(s.get({ id, approvalId })).rejects.toMatchObject({ code: 'skill.not_found' });
+      await expect(s.file({ id, path: ref.name, approvalId })).rejects.toMatchObject({
+        code: 'skill.not_found',
+      });
       const edit = {
         id,
         baseVersion: version,

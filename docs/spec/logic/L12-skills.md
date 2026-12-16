@@ -94,10 +94,18 @@ through L14 in bounded ranges before enabling trust. A truncated preview cannot 
 | Name               | Input                                                    | Output                                                                                                                  | Principal      | Errors                                    |
 | ------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------- | ----------------------------------------- |
 | `skills.list`      | `{ scope?, agentId?, query?, cursor?, limit≤500 = 500 }` | page of `Skill` (current version)                                                                                       | remote-allowed | —                                         |
-| `skills.get`       | `{ id, version? }`                                       | `Skill & { version, versions: { version, author, createdAt, note }[], scriptsTrusted, required: RequiredToolStatus[] }` | remote-allowed | `skill.not_found`                         |
-| `skills.file`      | `{ id, path, version? }`                                 | `{ text } \| { blobUrl }` (text ≤ 256 KB)                                                                               | remote-allowed | `skill.not_found`, `skill.file_not_found` |
+| `skills.get`       | `{ id, version?, approvalId? }`                          | `Skill & { version, versions: { version, author, createdAt, note }[], scriptsTrusted, required: RequiredToolStatus[] }` | remote-allowed | `skill.not_found`                         |
+| `skills.file`      | `{ id, path, version?, approvalId? }`                    | `{ text } \| { blobUrl }` (text ≤ 256 KB)                                                                               | remote-allowed | `skill.not_found`, `skill.file_not_found` |
 | `skills.effective` | `{ agentId }`                                            | `{ skill: Skill, available: boolean, missingTools: ID[] }[]`                                                            | remote-allowed | `agent.not_found`                         |
 | `skills.usage`     | `{ id }`                                                 | `{ agentIds: ID[] }` (agents that load it)                                                                              | remote-allowed | —                                         |
+
+For local desktop review, `approvalId` selects the exact pending proposal for this skill
+instead of a numbered version (R459). The two selectors are mutually exclusive. A pending
+revision projects the proposed next version, with its own instructions, files and tools,
+without script trust or publishing the draft to runtime discovery. Creation uses the same
+approval-bound lookup. After any asynchronous file read the proposal and file identity
+must still match. A withdrawn, stale or unrelated proposal returns `skill.not_found`.
+Review never exposes the private approval payload or changes the effective version.
 
 ### 3.2 Commands
 

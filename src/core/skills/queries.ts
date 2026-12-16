@@ -4,7 +4,8 @@ import { KodaError, toIso } from '../kernel';
 import { readVerified, utf8 } from './files';
 import { MAX_SOURCE, userInvocable } from './format';
 import type { SkillAudience, SkillsModule } from './ports';
-import { active, reviewable, read, requireAgent, type Context, type Row } from './records';
+import { reviewRow } from './approvals';
+import { active, read, requireAgent, type Context, type Row } from './records';
 
 type Queries = Pick<ContextService<'skills'>, 'list' | 'get' | 'file' | 'effective' | 'usage'>;
 type Tools = Pick<
@@ -70,12 +71,17 @@ function matches(ctx: Context, query: string) {
   );
 }
 
-async function bytes(ctx: Context, row: Row, path: string) {
+async function bytes(ctx: Context, row: Row, path: string, recheck?: () => Row) {
   const file = row.files.find((f) => f.path === path);
   if (!file) throw new KodaError('skill.file_not_found');
   const data = await readVerified(ctx.blobs, file);
-  const after = read(ctx, row.id, row.version, row.state === 'pending');
-  if (after.state !== row.state) throw new KodaError('db.conflict');
+  const after = recheck?.() ?? read(ctx, row.id, row.version, row.state === 'pending');
+  if (
+    after.state !== row.state ||
+    after.version !== row.version ||
+    !after.files.some((current) => current.path === path && current.blobId === file.blobId)
+  )
+    throw new KodaError('db.conflict');
   return { file, data };
 }
 
@@ -203,11 +209,12 @@ export function createQueries(ctx: Context) {
         nextCursor: offset + items.length < list.length ? (items.at(-1)?.id ?? null) : null,
       };
     },
-    get({ id, version }, { principal }) {
-      return detail(ctx, reviewable(ctx, id, principal, version));
+    get({ id, version, approvalId }, { principal }) {
+      return detail(ctx, reviewRow(ctx, id, principal, version, approvalId));
     },
-    async file({ id, version, path }, { principal }) {
-      const { file, data } = await bytes(ctx, reviewable(ctx, id, principal, version), path);
+    async file({ id, version, path, approvalId }, { principal }) {
+      const current = () => reviewRow(ctx, id, principal, version, approvalId);
+      const { file, data } = await bytes(ctx, current(), path, current);
       const text = data.length <= MAX_SOURCE ? utf8(data) : undefined;
       return text === undefined ? { blobUrl: 'koda-blob://' + file.blobId } : { text };
     },

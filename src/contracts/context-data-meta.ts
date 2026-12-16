@@ -31,6 +31,18 @@ const read = {
   since: '0.5',
   sensitive: false,
 } as const;
+function skillRead(...topics: string[]) {
+  type Selector = { approvalId?: string };
+  return {
+    ...read,
+    accessFor: defineAccessFor<Selector>(({ approvalId }) =>
+      approvalId ? 'local-only' : 'remote-allowed',
+    ),
+    topics: defineTopics<Selector>(({ approvalId }) =>
+      approvalId ? [...topics, 'guardrails'] : topics,
+    ),
+  };
+}
 const localQuery = { kind: 'query', access: 'local-only', since: '0.5', sensitive: false } as const;
 const manage = {
   kind: 'command',
@@ -73,8 +85,8 @@ export const contextDataMeta = {
   'memory.resumeEmbedding': { ...local, timeoutMs: 120_000 },
   'memory.reviewImported': local,
   'skills.list': { ...read, topics: () => ['skills'] },
-  'skills.get': { ...read, topics: () => ['skills', 'tools', 'agents'] },
-  'skills.file': { ...read, ...privateCall, topics: () => ['skills'] },
+  'skills.get': skillRead('skills', 'tools', 'agents'),
+  'skills.file': { ...skillRead('skills'), ...privateCall },
   'skills.effective': { ...read, topics: () => ['skills', 'tools', 'agents'] },
   'skills.usage': { ...read, topics: () => ['skills'] },
   'skills.create': manage,
