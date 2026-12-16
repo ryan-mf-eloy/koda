@@ -957,8 +957,14 @@ going) is `message.not_retryable` (adv-m3 engine #18). The `error`
 block's Retry and the inbox's Retry (L25, `{ runId }`) are the same command on the failed run's
 message.
 
-**Attachments before L14 (R111, M3 Q8).** Until L14 (M4) a non-empty `uploadIds` fails
-`upload.not_found`; there is no `message_attachments` table before L14 adds it with its FK.
+**Attached sends (R358).** Text may be empty if at least one upload is present. The Core
+checks ownership, total size and transcript choices and transfers receipts in the same transaction
+as the message and the queued runs or steer. Repeating a receipt fails with `upload.not_found`
+and rolls back the entire send. The log carries no upload id. Read metadata from the live
+attachment rows for lists, deep links and version history. A recording produces a replayable
+audio block after the text, in attachment order. A chip authorizes transcription only for the
+selected destination and first addressed run (the current head for a steer). Terminal commit
+clears that authorization. Use L14 policy on every context assembly.
 
 ### 5.8 Switching model or provider
 

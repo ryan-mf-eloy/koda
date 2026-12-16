@@ -224,11 +224,6 @@ export interface RunAgentDirectory {
   find(handle: string): RunAgent | undefined;
 }
 
-/** L13 uploads: the attachment blocks of uploads a send references (absent = none resolve). */
-export interface UploadBlocks {
-  blocks(uploadIds: readonly string[]): MessageBlockEntity[] | undefined;
-}
-
 /** A (L09 §5.16). Absent until A is composed: never engaged. */
 export interface KillSwitchRead {
   isEngaged(): boolean;

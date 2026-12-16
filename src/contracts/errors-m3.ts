@@ -27,7 +27,7 @@ export const M3_ERROR_CATALOGUE = {
   'handoff.failed': { retryable: false },
   'agent.audience_denied': { retryable: false },
   'agent.no_lead': { retryable: false },
-  /** M3 answers any non-empty `uploadIds` with it until L14 (M4); Q8, R111. */
+  /** A missing, expired or consumed receipt is unavailable (L14, R358). */
   'upload.not_found': { retryable: false },
   /** L02 §3.1: a run cancelled because the database was restored or imported (L06 §3.5). */
   'data.replaced': { retryable: false },

@@ -360,6 +360,7 @@ function compose(
   engineLate.set(engine);
   // M3 step 8 (S): sessions, runs, log, scheduler, session streams.
   const engineRuns = buildEngineRuns(k, {
+    attachments: content.uploads.attachments,
     agents,
     engine,
     settings,

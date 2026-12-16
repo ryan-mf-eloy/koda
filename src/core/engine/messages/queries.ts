@@ -76,7 +76,7 @@ export function listMessages(ctx: EngineCtx, input: ListInput): MessagesPage {
   const more = rows.length > input.limit;
   const page = rows.slice(0, input.limit).reverse();
   return {
-    items: toMessages(ctx.db, page),
+    items: toMessages(ctx, page),
     nextCursor: more && page[0] ? page[0].ord : null,
     asOf: cursor,
   };
@@ -104,7 +104,7 @@ export function aroundMessage(
   const more = earlier.length > input.before;
   const head = earlier.slice(0, input.before).reverse();
   return {
-    items: toMessages(ctx.db, [...head, target, ...later]),
+    items: toMessages(ctx, [...head, target, ...later]),
     nextCursor: more && head[0] ? head[0].ord : null,
     asOf: cursor,
   };
@@ -116,5 +116,5 @@ export function messageVersions(ctx: EngineCtx, messageId: string): MessageEntit
   const rows = ctx.db.conn
     .prepare('select * from messages where id = ? or version_of = ? order by ord limit 50')
     .all(root, root) as MessageRow[];
-  return toMessages(ctx.db, rows);
+  return toMessages(ctx, rows);
 }

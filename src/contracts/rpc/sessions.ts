@@ -95,7 +95,7 @@ export const listSessions = oc
 export const SendDispositionSchema = z.enum(['started', 'queued', 'steered', 'queued_no_steer']);
 
 /**
- * `sessions.send`. `uploadIds` is refused with `upload.not_found` until L14 (M4; Q8). Errors:
+ * `sessions.send`. Each receipt is claimed once by this message (L14). Errors:
  * `conversation.not_found`, `conversation.read_only`, `message.empty`, `upload.not_found`,
  * `queue.full`, `agent.archived`, `agent.audience_denied`, `agent.no_lead`, `agent.no_model`,
  * `guardrail.killed`.

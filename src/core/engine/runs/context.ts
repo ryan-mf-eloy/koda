@@ -3,6 +3,7 @@ import { parseEventPayload, type EventName } from '@koda/contracts/events';
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError, type Clock, type IdGenerator, type Logger } from '../../kernel';
 import type { ChangeEntry, ChangeFeed, Db, EventStore, JsonValue, WriteTx } from '../../db';
+import type { BlockEffects } from '../messages/blocks';
 import type { Attachments } from '../../uploads';
 import type { EngineEvents, ModelCheck } from '../ports';
 import type { EngineLog } from '../log/log';
@@ -19,7 +20,6 @@ import type {
   RunDriverPort,
   RunSettings,
   TaintSeed,
-  UploadBlocks,
 } from './ports';
 
 /** What the M3 engine (sessions, runs, messages, queue, streams) is built from (L06). */
@@ -48,9 +48,13 @@ export interface EngineRunsDeps {
   rewindFiles?: RewindFiles;
   /** L25's index for `messages.search` (S2); absent = the scan. */
   messageIndex?: MessageIndex;
-  uploads?: UploadBlocks;
   attachments?: Pick<Attachments, 'copy' | 'import'> &
-    Partial<Pick<Attachments, 'release' | 'renderImages' | 'discardImages'>>;
+    Partial<
+      Pick<
+        Attachments,
+        'release' | 'renderImages' | 'discardImages' | 'attach' | 'list' | 'audio' | 'endTurn'
+      >
+    >;
   /**
    * X (L07 §6, AC 26): `sessions.send` refuses a text estimated above half the window of an
    * addressed agent's model (`context.message_too_large`). Absent in unit tests.
@@ -77,6 +81,7 @@ export type EngineDomainEvent = Extract<
 >;
 
 export interface EngineCtx extends EngineRunsDeps {
+  appendIn: BlockEffects['appendIn'];
   compactionNotice(
     tx: WriteTx,
     sessionId: string,
@@ -117,7 +122,7 @@ export interface EngineCtx extends EngineRunsDeps {
 
 export function createEngineCtx(
   deps: EngineRunsDeps,
-  parts: Pick<EngineCtx, 'hub' | 'log' | 'driver' | 'poke'>,
+  parts: Pick<EngineCtx, 'hub' | 'log' | 'driver' | 'poke' | 'appendIn'>,
 ): EngineCtx {
   return {
     ...deps,
