@@ -178,3 +178,4 @@ export {
 export { REVEAL_MS, REVEAL_OFFERED, revealCredentialKey } from './secret-reveal';
 export { ON_MOCK_CORE } from './demo';
 export { storageJobSucceeded } from './storage';
+export { chatRoute } from '@koda/contracts/security/deep-link';

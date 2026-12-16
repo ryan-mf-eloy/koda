@@ -823,7 +823,10 @@ the expected origin for the build: `app://koda` when packaged, the dev-server or
 - **Links**: markdown rendering does not enable raw HTML. Clicking an `http(s)` link opens the system
   browser through main; `koda://` links follow the deep-link allow-list (§5.8); when the visible text
   is a URL whose host differs from the target host, the UI shows the real URL first (key
-  `chat.link_mismatch`).
+  `chat.link_mismatch`). When markdown displays a different host, the label opens a review
+  dialog. The only outbound link appears there with the actual address and an explicit cancel
+  action. Valid chat links in markdown and link cards stay in the current renderer, and invalid
+  `koda:` targets have no link action. Image URL handling remains separate.
 - **MCP Apps**: rendered in `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" allow="">`
   pointing at `koda-frame://<random 128-bit id>/`. No `allow-same-origin` (the frame origin is
   opaque), no `allow-top-navigation*`, `allow-popups`, `allow-forms`, `allow-modals`,
