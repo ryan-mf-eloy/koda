@@ -521,6 +521,10 @@ dev server) overrides the static `taints` (adv-m3 tools #16).
 | browser action                               | 30 s                             | 120 s                  |
 | ask_user / request_decision / request_secret | no tool timeout; expiry per §5.9 | —                      |
 
+An aborted foreground shell has no successful tool exit code, even when a shell trap or
+a completed `wait` returns zero during termination. The process row keeps the OS exit code.
+The shell result uses a null exit code on abort and sets `timed_out` for timeout only.
+
 On timeout: SIGTERM to the process group (Windows: terminate the Job Object), then SIGKILL to every
 member still alive after 3 s (L06 AC 9's grace), also when the leader has already exited;
 the call ends per §4.1 once its executor has observed the abort — the pipeline waits up to 5 s
