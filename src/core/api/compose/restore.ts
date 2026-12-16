@@ -1,3 +1,4 @@
+import { clearMcpReview } from '../../mcp';
 import { clearAgentReviews } from '../../agents';
 import { clearMediaCheckpoints } from '../../knowledge';
 import { clearSkillReviews } from '../../skills';
@@ -16,6 +17,7 @@ import { registerCoveredRows } from './row-mac';
 import type { CorePorts } from './types';
 
 export const transientContent = temporaryContentSanitizer({
+  clearMcpReview,
   clearAgentReviews,
   clearMediaCheckpoints,
   clearSkillReviews,

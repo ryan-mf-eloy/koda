@@ -1,8 +1,10 @@
+import { resetConnections } from './reset-connections';
 import type { WriteTx } from '../db';
 import type { ImportSanitizer } from './ports';
 
 type Conn = WriteTx['conn'];
 interface Owners {
+  clearMcpReview?(conn: Conn): string[];
   clearSkillReviews(conn: Conn): void;
   clearMediaCheckpoints(conn: Conn): void;
   clearAgentReviews(conn: Conn): void;
@@ -69,7 +71,7 @@ export function temporaryContentSanitizer(owners: Owners): ImportSanitizer {
         owners.sanitizeUploads(conn);
         derivatives(conn);
       }
-      return [];
+      return owners.clearMcpReview ? resetConnections(conn, owners.clearMcpReview) : [];
     },
   };
 }

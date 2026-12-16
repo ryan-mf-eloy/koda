@@ -118,6 +118,9 @@ A server can only be enabled while its consent matches the current hash.
 A missing secret is represented by an unset field at its original position,
 never an empty credential. The server's secret URL is stored by origin only.
 An imported URL awaiting a value cannot be enabled or have a secret reference yet.
+Detached copies drop credential bindings and origin approvals. Validate package
+selectors, lock ids and paths before rebuilding a disabled review. Re-consent
+is mandatory, even when the recomputed digest equals the old one (R1313).
 The lock file is an internal blob with owner `mcp_lock` and the exact server id.
 Review stages the bytes under the ordinary zero-reference grace period. Only the
 server write transaction binds them. Failure leaves no provisional owner, even when

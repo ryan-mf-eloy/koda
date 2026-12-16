@@ -26,7 +26,7 @@ export interface Locks {
 }
 import { pins, serverRecord, type Server } from './identity';
 export { serverRecord, type Server, type Pins } from './identity';
-function readConfig(r: z.infer<typeof rowSchema>) {
+export function readConfig(r: z.infer<typeof rowSchema>) {
   const kind = r.launch_kind;
   const pkg = { kind, name: r.package_name, version: r.package_version ?? undefined };
   const launch =

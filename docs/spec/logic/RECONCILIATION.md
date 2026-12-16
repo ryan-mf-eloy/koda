@@ -739,6 +739,7 @@ separately in the M3 exit gate.
 | R1310 | Private locks        | Stage reviewed locks under zero-reference grace. Retain the final reference in the server transaction and verify the digest on replay. | L15 §2, L02 §5.6            |
 | R1311 | Runtime portability  | Publish only sanitized database backups. Remove machine-specific runtime state again when staging older copies.                        | L02 §5.8                    |
 | R1312 | Profile cleanup      | Measure and wipe one canonical profile. Await client shutdown and reject redirected roots, including during interrupted wipe recovery. | L02 §5.11, L15 §2           |
+| R1313 | Detached connections | Rebuild the consent digest after removing authority, grants and private bindings. Require consent and account reconnection before use. | L02 §5.10, L15 §2, L16 §5.4 |
 
 ## How to apply
 

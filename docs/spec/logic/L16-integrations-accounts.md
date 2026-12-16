@@ -626,7 +626,9 @@ overlay when the vault is locked and reconcile on unlock (R589).
 
 R790. Removing an agent from its last account resets access to off. Subsequent
 membership starts at read with approval required and without a reply exception.
-An explicit off resets both switches. A device cannot restore a missing link.
+An import or foreign restore clears host grants and connection credentials.
+Accounts retain their identities for reconnect and start expired with reason
+`secrets_unreadable` (R1313). An explicit off resets both switches. A device cannot restore a missing link.
 Recheck membership, the grant and its version in the transaction that commits
 a change. Only the effective signed grant may authorize a call. While locked,
 a stored value can bound an overlay reduction but cannot authorize a call.

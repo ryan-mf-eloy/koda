@@ -1057,7 +1057,10 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
     again) and empty the user rows of the media allow-list (L03 §5.10);
   - set `acp_agents.trusted_at = NULL` (L05);
   - set `mcp_servers.enabled = 0` and clear `consented_hash` and every `mcp_tools.approved_hash`
-    (L15);
+    (L15). Foreign restore also requires new consent. Reset installation scripts,
+    automatic tool changes and confirmed OAuth origins. Drop private field bindings,
+    OAuth registrations, host grants and connection details. Keep the account label
+    for reconnection. A pending elicitation cannot survive replacement (R1313);
   - set `skills.scripts_trusted = 0` (L12);
   - pause every automation and routine (`enabled = 0`, `paused_reason = 'import'`, L18);
   - delete `agent_extra_dirs` rows outside the workspace folder (L10);

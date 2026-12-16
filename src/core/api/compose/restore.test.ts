@@ -82,6 +82,9 @@ async function source(bridge?: CorePorts['hostBridge']) {
     .poll(() => db.conn.prepare('select mac from guardrail_state').pluck().get())
     .toMatch(/^vk_/);
   db.conn.exec(`
+    insert into mcp_runtimes values('node','22','/foreign/runtime/node',printf('%064x',0),22,0,0,null);
+    insert into mcp_servers(id,name,transport,url,auth_kind,enabled,config_hash,consented_hash,created_at,updated_at)
+    values ('mcp_01KDY021J00000000000000000','fixture','http','https://example.test/mcp','oauth',1,printf('%064x',0),printf('%064x',0),0,0);
     insert into guardrail_rules (id, effect, matcher, tool_name, status, source, created_by, created_at)
     values ('rul_ask', 'ask', '{"kind":"tool"}', 'read_file', 'active', 'settings', 'local-desktop', 0),
            ('rul_allow', 'allow', '{"kind":"tool"}', 'read_file', 'active', 'settings', 'local-desktop', 0);
@@ -113,6 +116,11 @@ describe('restore from the failed-start dialog', { timeout: 30_000 }, () => {
       expect(restored.instance).toBe(instance);
       const { client, db } = restored;
       expect((await client.vault.status({})).state).toBe('locked');
+      expect(db.conn.prepare('select enabled,consented_hash from mcp_servers').get()).toEqual({
+        enabled: 0,
+        consented_hash: null,
+      });
+      expect(db.conn.prepare('select count(*) from mcp_runtimes').pluck().get()).toBe(0);
       expect(await client.storage.lastImportReport({})).toMatchObject({
         source: 'restore',
         disabled: expect.arrayContaining([
