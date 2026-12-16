@@ -692,7 +692,11 @@ the supervisor's existing pipes. It owns framing and version negotiation. The la
 owns signals and orphan cleanup. Malformed frames and disconnects produce a typed
 failure without forwarding remote diagnostics. Each HTTP request checks the configured
 endpoint before reading credentials, disables redirects and uses one guarded request
-per attempt. Only an explicit OAuth 401 permits a single refresh and retry. An
+per attempt. A failed OAuth refresh or a second HTTP 401 passes the exact
+server ID and configuration digest back to the triggering operation for
+user reauthorization. Preserve that binding on a 403 scope challenge.
+Never turn a static-header refusal or a transient transport error into
+an OAuth grant (R769). Only an explicit OAuth 401 permits a single refresh and retry. An
 insufficient-scope challenge signals the active call and never resends it (R734).
 
 - Effective servers of a session = enabled workspace servers ∪ the agent's servers ∪ the project's

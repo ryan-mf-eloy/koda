@@ -78,6 +78,7 @@ function validate(
   }
   if (response.status === 401) {
     discard(response);
+    if (oauth) deps.stepUp(target);
     throw new KodaError('mcp.auth_required');
   }
   if (
@@ -99,6 +100,23 @@ export function boundFetch(
   const url = asEndpoint(endpoint.url);
   const owner = policy.accountId ? { accountId: policy.accountId } : { serverId: policy.serverId };
   const target = { owner, resource: url.href };
+  const bound = { ...target, peer: { serverId: policy.serverId, configHash: policy.configHash } };
+  async function authorize(signal?: AbortSignal, rejected?: Headers) {
+    signal?.throwIfAborted();
+    try {
+      return await (rejected
+        ? deps.refresh(target, rejected, signal)
+        : deps.headers(target, signal));
+    } catch (error) {
+      if (
+        !signal?.aborted &&
+        isKodaError(error) &&
+        ['mcp.auth_required', 'integrations.account_expired'].includes(error.code)
+      )
+        deps.stepUp(bound);
+      throw error;
+    }
+  }
   return async (input, init = {}) => {
     if (asEndpoint(String(input)).href !== url.href) throw new KodaError('net.blocked_scheme');
     const signal = init.signal ?? undefined;
@@ -112,14 +130,18 @@ export function boundFetch(
       return deps.transport.send(request, { kind: 'mcp', origin: url.origin });
     };
     try {
-      const auth = endpoint.oauth ? await deps.headers(target, signal) : endpoint.headers;
+      const auth = endpoint.oauth ? await authorize(signal) : endpoint.headers;
       let response = await send(auth);
       if (endpoint.oauth && response.status === 401) {
         discard(response);
-        const fresh = await deps.refresh(target, auth, signal);
+        const fresh = await authorize(signal, auth);
         response = await send(fresh);
       }
-      return validate(deps, target, response, init.method ?? 'GET', endpoint.oauth);
+      if (signal?.aborted) {
+        discard(response);
+        throw new KodaError('rpc.cancelled');
+      }
+      return validate(deps, bound, response, init.method ?? 'GET', endpoint.oauth);
     } catch (error) {
       if (signal?.aborted) throw new KodaError('rpc.cancelled');
       throw isKodaError(error) ? new KodaError(error.code) : new KodaError('mcp.not_running');

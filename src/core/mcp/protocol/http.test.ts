@@ -55,10 +55,15 @@ describe('MCP physical requests', () => {
     expect(destination).toEqual({ kind: 'mcp', origin: 'https://fixture.test' });
   });
   it('binds the rejected header snapshot to one refresh and stops at a second 401', async () => {
-    const { send, fetcher, refresh, headers } = fixture(true);
+    const { send, fetcher, refresh, headers, stepUp } = fixture(true);
     send.mockImplementation(async () => new Response(null, { status: 401 }));
     await expect(fetcher(url, { method: 'POST', body: '{}' })).rejects.toMatchObject({
       code: 'mcp.auth_required',
+    });
+    expect(stepUp).toHaveBeenCalledExactlyOnceWith({
+      owner: { serverId: policy.serverId },
+      resource: url,
+      peer: { serverId: policy.serverId, configHash: policy.configHash },
     });
     expect(headers).toHaveBeenCalledTimes(1);
     expect(refresh).toHaveBeenCalledTimes(1);
@@ -89,9 +94,33 @@ describe('MCP physical requests', () => {
       owner: { serverId: policy.serverId },
       resource: url,
       scopes: ['edit', 'read'],
+      peer: { serverId: policy.serverId, configHash: policy.configHash },
     });
     expect(refresh).not.toHaveBeenCalled();
     expect(send).toHaveBeenCalledTimes(1);
+  });
+  it('L15 AC 43: only an OAuth rejection can start an interactive grant after refresh fails', async () => {
+    const delegated = fixture(true);
+    delegated.send.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    delegated.refresh.mockRejectedValueOnce(new KodaError('mcp.auth_required'));
+    await expect(delegated.fetcher(url, { method: 'POST' })).rejects.toMatchObject({
+      code: 'mcp.auth_required',
+    });
+    expect(delegated.stepUp).toHaveBeenCalledExactlyOnceWith({
+      owner: { serverId: policy.serverId },
+      peer: { serverId: policy.serverId, configHash: policy.configHash },
+      resource: url,
+    });
+    expect(delegated.send).toHaveBeenCalledOnce();
+    const basic = fixture();
+    basic.send.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    await expect(basic.fetcher(url)).rejects.toMatchObject({ code: 'mcp.auth_required' });
+    expect(basic.stepUp).not.toHaveBeenCalled();
+    const outage = fixture(true);
+    outage.send.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    outage.refresh.mockRejectedValueOnce(new KodaError('net.timeout'));
+    await expect(outage.fetcher(url)).rejects.toMatchObject({ code: 'net.timeout' });
+    expect(outage.stepUp).not.toHaveBeenCalled();
   });
   it('rejects legacy SSE, ambient cookies and private transport diagnostics', async () => {
     const { send, fetcher } = fixture();

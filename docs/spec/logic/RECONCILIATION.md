@@ -684,6 +684,7 @@ separately in the M3 exit gate.
 | R759 | Catalogue tool bootstrap               | Approve enabled definitions in the initial account transaction only. Preserve explicit controls and treat later lists as refreshes, including when the initial list was empty.                                                                                                     | L15 §4.3, L16 §4 and §5.5         |
 | R765 | Connection search projection           | Rebuild the per-owner search index without dialing. Revalidate the source after signing, preserve existing overrides, and authorize each lookup against active definitions and account grants.                                                                                     | L08 §5.2, L15 §4.3 and §5.9       |
 | R768 | Account identity on a provisional peer | List once, optionally call the selected identity tool with an empty argument object on that same peer and accept only a bounded object response. Do not infer permission for later model calls.                                                                                    | L15 §4.3, L16 §5.8                |
+| R769 | Bound reauthorization                  | Forward an OAuth grant rejection and insufficient-scope challenge to the active operation with the peer identity. Stop at the first failed refresh or repeated 401 and do not start sign-in for static headers.                                                                    | L15 §5.8 and AC 43                |
 
 ## How to apply
 
