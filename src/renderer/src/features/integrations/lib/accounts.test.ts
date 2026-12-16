@@ -40,6 +40,17 @@ const ids = (item: Integration) => item.accounts.map((a) => a.id);
 const defaultId = (item: Integration) => item.accounts.find((a) => a.isDefault)?.id;
 
 describe('summarize', () => {
+  it('promotes the oldest healthy account even when rows arrived newest first', () => {
+    const accounts = [
+      account('new'),
+      account('oldest', { connectedAt: '2026-09-01T10:00:00.000Z', status: 'expired' }),
+      account('healthy', { connectedAt: '2026-10-01T10:00:00.000Z' }),
+    ];
+    const item = integration(accounts);
+    expect(ids(item)).toEqual(['healthy', 'oldest', 'new']);
+    expect(item.connectedAt).toBe(accounts[1]?.connectedAt);
+    expect(accounts.every((a) => !a.isDefault)).toBe(true);
+  });
   it('is available with no accounts', () => {
     expect(integration()).toMatchObject({ status: 'available', account: undefined, agentIds: [] });
   });

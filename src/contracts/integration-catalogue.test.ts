@@ -16,6 +16,32 @@ const base = {
   delivery: 'm5',
 };
 describe('bundled integration authorities', () => {
+  it('restricts local system targets and carries header slots and companion preview flags', () => {
+    const system = (name: string) => ({
+      ...base,
+      kind: 'local-mcp',
+      multiAccount: false,
+      mcp: { launch: { kind: 'system', name, args: ['mcp', 'gateway', 'run'] } },
+    });
+    expect(IntegrationEntrySchema.safeParse(system('docker')).success).toBe(true);
+    expect(IntegrationEntrySchema.safeParse(system('other')).success).toBe(false);
+    const extra = (key: string) => ({
+      ...base,
+      auth: [
+        { type: 'token', header: 'X-Primary', prefix: '', extraHeaders: { [key]: 'secondary' } },
+      ],
+      toolPolicy: [
+        {
+          match: 'post',
+          suppressPreview: { arg: 'links', value: false, also: [{ arg: 'media', value: false }] },
+        },
+      ],
+    });
+    expect(IntegrationEntrySchema.safeParse(extra('X-App')).success).toBe(true);
+    expect(IntegrationEntrySchema.safeParse(extra('X-App: bad')).success).toBe(false);
+    expect(IntegrationEntrySchema.safeParse(extra('authorization')).success).toBe(false);
+    expect(IntegrationEntrySchema.safeParse(extra('X-PRIMARY')).success).toBe(false);
+  });
   it('validates one stable key per entry and refuses arbitrary configuration fields', () => {
     const doc = { version: 1, entries: [base] };
     expect(IntegrationCatalogueSchema.safeParse(doc).success).toBe(true);

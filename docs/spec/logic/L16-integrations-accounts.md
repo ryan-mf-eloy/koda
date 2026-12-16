@@ -47,7 +47,11 @@ public client id, making that method unavailable. URL templates must resolve to 
 destinations. Client fields identify form slots and contain no values. Duplicate keys,
 unknown scope references and a non-loopback HTTP endpoint are invalid. The catalogue is the
 authority for connector policy. A completed reconnect reports `integrations.account_exists` as
-a notice. Schema (abridged):
+a notice. A token method can declare extra header names mapped to field names, with no
+credentials in the release file. A preview suppression policy may set companion arguments.
+Docker's system launch identifies the installed Docker executable. It still requires local
+resolution, hashing and consent under L15. The release does not claim a universal digest
+for an owner-installed binary (R730). Schema (abridged):
 
 ```ts
 { version: number;                         // monotonically increasing, e.g. 3
@@ -558,7 +562,10 @@ the configured deployment.
   resource, DCR clients per server origin); tokens never are.
 - Exactly one default per integration while any account exists (partial unique index). The first
   account is the default; removing the default promotes the first `connected` account by
-  `connected_at`, else the oldest. Order: default first, then oldest (same as `lib/accounts.ts`).
+  `connected_at`, else the oldest. Order: default first, then oldest (R730). Core and renderer use the same summary:
+  keep an explicit default, otherwise choose the oldest healthy account even when
+  rows arrived out of order. Include every account in the attention state, the set
+  of agent ids and the earliest connection date.
 - An account is reachable by an agent only if the agent is in `integration_account_agents` for it
   **and** the agent's `integration_grants.access` is not `off`. `integration_account_agents` is not
   covered by the row MAC (the grant row is); a same-user process could add an agent to an account,

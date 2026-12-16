@@ -60,6 +60,7 @@ export const IntegrationAuthMethodSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('token'),
     header,
+    extraHeaders: z.record(header, secretField).optional(),
     prefix: z.string().max(64),
     guideUrl,
     scopes: scopeList,
@@ -113,14 +114,17 @@ const mcp = z.strictObject({
   url: z.union([publicUrl, localUrl]).optional(),
   servers: z.array(publicUrl).max(32).optional(),
   launch: z
-    .strictObject({
-      kind: z.enum(['npm', 'pypi', 'binary']),
-      name: label,
-      version: label,
-      integrity: label,
-      args: list,
-      envKey: secretField.optional(),
-    })
+    .union([
+      z.strictObject({ kind: z.literal('system'), name: z.literal('docker'), args: list }),
+      z.strictObject({
+        kind: z.enum(['npm', 'pypi', 'binary']),
+        name: label,
+        version: label,
+        integrity: label,
+        args: list,
+        envKey: secretField.optional(),
+      }),
+    ])
     .optional(),
   toolPrefix: list.optional(),
 });
@@ -149,6 +153,7 @@ const scope = z.strictObject({
   riskClasses: classes.optional(),
   defaultEnabled: z.boolean(),
 });
+const previewFlag = z.strictObject({ arg: label, value: z.json() });
 const policy = z.strictObject({
   match: label,
   classes: classes.optional(),
@@ -157,7 +162,7 @@ const policy = z.strictObject({
   recipientArgs: list.optional(),
   replyTool: z.boolean().optional(),
   createdIdPath: label.optional(),
-  suppressPreview: z.strictObject({ arg: label, value: z.json() }).optional(),
+  suppressPreview: previewFlag.extend({ also: z.array(previewFlag).max(8).optional() }).optional(),
 });
 const region = z.strictObject({
   id: label,
@@ -208,7 +213,29 @@ function validTarget(row: Entry): boolean {
 function unique(rows: readonly { id: string }[]) {
   return new Set(rows.map((item) => item.id)).size === rows.length;
 }
+function distinctHeaders(row: Entry) {
+  return row.auth.every((method) => {
+    if (method.type !== 'token' || !method.extraHeaders) return true;
+    const seen = new Set([
+      method.header.toLowerCase(),
+      'host',
+      'authorization',
+      'cookie',
+      'connection',
+      'content-length',
+      'transfer-encoding',
+      'proxy-authorization',
+    ]);
+    return Object.keys(method.extraHeaders).every((key) => {
+      const lower = key.toLowerCase();
+      if (seen.has(lower)) return false;
+      seen.add(lower);
+      return true;
+    });
+  });
+}
 export const IntegrationEntrySchema = entry
+  .refine(distinctHeaders, { message: 'Conflicting credential header' })
   .refine(validTarget, { message: 'Invalid connector target' })
   .refine((value) => unique(value.scopes) && unique(value.regions ?? []), {
     message: 'Duplicate scope or region',
