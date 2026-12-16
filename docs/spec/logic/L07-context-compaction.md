@@ -432,6 +432,12 @@ still exceeds the window the run fails `context.window_exceeded` (§6). A compac
 summarise nothing (no history between the effective boundary and the tail start) is not started, so
 the check before the next model call never loops.
 
+If fitting a summary would shorten its tail, rebuild the input from the previous effective
+summary and the full extended range before advancing the boundary. Recompute re-injections
+for that range. Try the fitted tail first and, if it shrinks again, retain the latest whole
+turn for the final fit. Only the accepted candidate can own a boundary or a blob. Charge each
+request with a distinct key and recheck the budget even within a single job (R527).
+
 **Summary size**: `clamp(⌊0.08 · summarised tokens⌋, 1,000, 8,000)` tokens (the panel's "keeps ~8 %").
 
 **Summariser model**: the session's own model (L04 §5.8), effort lowest supported, no tools,
@@ -444,11 +450,17 @@ govern titles and handoff summaries, L06 §5.8, §5.10). Two exceptions (core#44
 - **`window_change`**: the summary is written by the **previous** model before the switch commits
   (its window holds the history). If the previous model cannot be called (its credential failed,
   its usage window is exhausted), the new model summarises by map-reduce: the range is split into
-  chunks of at most `newLimit − bufferTokens − 8,000` tokens, each chunk is summarised, and the
+  chunks sized after the buffer, instructions, framing and reduction reserve. Each is summarised and the
   chunk summaries are merged in one final call. If both fail, the switch fails `handoff.failed` and
   the old model stays.
 - **Any range larger than the summariser's own window** minus its buffer is summarised by the same
   map-reduce.
+
+The usual reduction reserve is 8,000 tokens. When this leaves insufficient room for even
+the minimum summary, retry a fitting transcript directly. For oversized input on these small
+windows, allow the actual bounded output of one summary as a reserve, capped by the model's
+buffer and half the usable capacity. Cap generation by the available buffer. Keep the same
+heading checks, maximum of two attempts and decreasing reduction bound (R528).
 
 ### 5.6 Summary format
 
@@ -697,7 +709,7 @@ loop. Keep a ledger row for each actual call and never log the vendor error body
 
 | Failure                                         | Behaviour                                                                                                                                           | User sees                                            |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- |
-| Summariser error or invalid format              | retry once with the range split in two halves summarised separately, then merged                                                                    | nothing                                              |
+| Summariser error or invalid format              | retry once by splitting, summarising and merging, or directly for a fitting range on a small window (§5.5)                                          | nothing                                              |
 | Second failure                                  | layer 4 truncate; `context.compaction_failed`                                                                                                       | notice "Older messages were left out of the context" |
 | `window_change` summary fails with both models  | switch refused `handoff.failed`; old model kept; no truncation                                                                                      | error toast on the model picker                      |
 | Provider overflow despite estimate              | ratio × 1.25 for that model; compact with target 60 % of limit; retry the call once; a second overflow fails the run with `context.window_exceeded` | error block with "Compact now" and "Clear"           |
