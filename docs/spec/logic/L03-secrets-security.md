@@ -1274,8 +1274,11 @@ Where the sections above leave a choice open for M1, `core/secrets` does the nar
   (the keychain for a `safe-storage` wrap, the passphrase or recovery passphrase just entered
   for a scrypt wrap), then finish the batches of §5.2 and retire the key. A retired key that cannot
   be unwrapped is left as it is (its rows read `vault.unreadable` without being marked) and tried
-  again at the next unlock. `vault.rekey` and a method change from `unlocked` finish an
-  unfinished re-key first. Re-encryption never moves a readable row to a key it was not sealed
+  again at the next unlock. While a pending signer cannot be unwrapped, the active key can
+  open its own secrets. Permission reads follow the locked-vault rules and signing stays
+  locked. Defer verification and repair until the missing signer returns, so an unavailable
+  key cannot cause a false tamper reset. `vault.rekey` and a method change from `unlocked`
+  finish an unfinished re-key first. Re-encryption never moves a readable row to a key it was not sealed
   under. Crash injection: `rekey.afterBatch` (tests only).
 - **Delete of a held secret.** `secrets.delete` fails `secret.in_use` while the row's owner is a
   `provider`, `account`, `mcp`, `host`, `automation` or `remote`; those owners remove their secrets

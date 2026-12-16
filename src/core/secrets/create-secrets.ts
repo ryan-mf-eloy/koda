@@ -133,7 +133,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     events: deps.events,
     redactor,
     registry: coveredRows,
-    keys: vault,
+    keys: { ...vault, state: vault.signingState },
     bridge: deps.bridge,
     platform: deps.platform,
     random,

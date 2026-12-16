@@ -1,5 +1,6 @@
 import type { Buffer } from 'node:buffer';
 import type { WriteTx } from '../db';
+import { KodaError } from '../kernel';
 import { open, seal, secretAad } from './crypto';
 import type { RowMac } from './row-mac/engine';
 import type { RekeyRows, RekeyTarget } from './row-mac/rekey';
@@ -32,6 +33,7 @@ export interface RetiredUnwrap {
 
 export function createReencrypt(ctx: VaultContext, rowMac: () => Pick<RowMac, 'rekey'>) {
   const { deps, rows } = ctx;
+  let missingSigner = false;
 
   function moveSecrets(tx: WriteTx, batch: SecretCipherRow[], oldKey: Buffer, target: RekeyTarget) {
     const resealed = tx.conn.prepare(
@@ -120,6 +122,7 @@ export function createReencrypt(ctx: VaultContext, rowMac: () => Pick<RowMac, 'r
 
   /** A key awaiting retirement may still sign rows even when no secret references it (§6). */
   async function holdRetired(how: RetiredUnwrap): Promise<void> {
+    missingSigner = false;
     for (const row of rows.referencedRetired()) {
       if (ctx.keys.has(row.id)) continue;
       try {
@@ -129,8 +132,13 @@ export function createReencrypt(ctx: VaultContext, rowMac: () => Pick<RowMac, 'r
       } catch (error) {
         deps.logger.warn('vault: a retired key could not be unwrapped', { keyId: row.id, error });
       }
+      if (row.retiredAt === null && !ctx.keys.has(row.id)) missingSigner = true;
     }
   }
+
+  // The active key can still open its own secrets. Treating an unavailable signer as a bad
+  // signature would permanently replace valid permissions before verification was possible.
+  const signingState = () => (missingSigner ? ('locked' as const) : ctx.state);
 
   /**
    * Finishes an interrupted re-key (unlocked vault): re-encrypts what is still under a held
@@ -140,7 +148,8 @@ export function createReencrypt(ctx: VaultContext, rowMac: () => Pick<RowMac, 'r
   async function resume(required = false): Promise<void> {
     const active = rows.active();
     const key = active ? ctx.keys.get(active.id) : undefined;
-    if (!active || !key || ctx.keys.size < 2) return;
+    if (required && missingSigner) throw new KodaError('vault.locked');
+    if (missingSigner || !active || !key || ctx.keys.size < 2) return;
     try {
       const rewrapped = await rotate({ id: active.id, key });
       deps.logger.info('vault: interrupted rekey finished', { rewrapped });
@@ -150,7 +159,7 @@ export function createReencrypt(ctx: VaultContext, rowMac: () => Pick<RowMac, 'r
     }
   }
 
-  return { rotate, holdRetired, resume };
+  return { rotate, holdRetired, resume, signingState };
 }
 
 export type Reencrypt = ReturnType<typeof createReencrypt>;
