@@ -38,7 +38,8 @@ export async function measureStorage(
       env: {},
       resourceLimits: { maxOldGenerationSizeMb: 96 },
     });
-    const abort = () => void worker.terminate();
+    // Terminating a worker during native SQLite initialization can abort the parent.
+    const abort = () => worker.postMessage('stop');
     signal?.addEventListener('abort', abort, { once: true });
     try {
       // Wait for exit so no read connection survives a wipe, replacement or shutdown.
@@ -52,8 +53,8 @@ export async function measureStorage(
         });
         worker.once('exit', (code) => resolve(code === 0 ? value : undefined));
       });
-      const results = reply.length(agents.length).parse(response);
-      return results;
+      if (signal?.aborted) throw new KodaError('rpc.cancelled');
+      return reply.length(agents.length).parse(response);
     } finally {
       signal?.removeEventListener('abort', abort);
     }

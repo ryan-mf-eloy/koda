@@ -1016,6 +1016,12 @@ later request (L07). A clean delivery changes nothing.
 
 ### 5.11 Messages and the 26 block types
 
+A block produced by a durable side effect joins the owner's write transaction (R293).
+Close any open text before assigning the first index. Advance the live cursor and cancel
+its timer only after commit. A rollback leaves streaming text available for the next
+delta. Late blocks such as speech may extend a completed message. An update targets an
+existing block of the same type. A deleted message cannot acquire new content.
+
 One run produces one agent message per agent per segment (a steer starts a new segment). User
 messages hold one `text` block plus attachments. The table lists every `MessageBlock` type in
 `domain/chat.ts` (26; the plan's "22" predates `link`, `links`, `cards`, `list`, `stats`, `chart`).

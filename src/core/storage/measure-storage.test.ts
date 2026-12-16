@@ -1,6 +1,7 @@
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Worker } from 'node:worker_threads';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEventStore, type WriteTx } from '../db';
 import { migratedTestDb, seedSession, seedToolRun, type MigratedTestDb } from '../db/testing';
 import { createDomainBus } from '../kernel';
@@ -213,6 +214,23 @@ describe('read-only recount worker', () => {
       { agentId: owner.agentId, outputDir: out.path },
     ]);
     expect(results).toMatchObject([{ cache: 4 }, { cache: 0 }]);
+  });
+
+  it('drains the native worker even if shutdown races SQLite initialization', async () => {
+    const terminate = vi.spyOn(Worker.prototype, 'terminate');
+    try {
+      const controller = new AbortController();
+      const pending = measureStorage(
+        t.file,
+        [{ agentId: owner.agentId, outputDir: out.path }],
+        controller.signal,
+      );
+      controller.abort();
+      await expect(pending).rejects.toMatchObject({ code: 'rpc.cancelled' });
+      expect(terminate).not.toHaveBeenCalled();
+    } finally {
+      terminate.mockRestore();
+    }
   });
 
   it('checks the worker boundary before reading a single path', async () => {

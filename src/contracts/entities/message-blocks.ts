@@ -337,6 +337,7 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
     type: t('memory'),
     text: Long,
     memoryId: Id.optional(),
+    approvalId: Id.optional(),
     status: z.enum(['saved', 'updated', 'pending', 'rejected']).optional(),
     warning: z.literal('memory.pin_limit').optional(),
   }),

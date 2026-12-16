@@ -13,9 +13,12 @@ import { FLAG_PIN_LIMIT, blockingRun, kindOf, type ApprovalRow } from './rows';
 /** Kinds whose waiting call is denied when the approval ends without an answer. */
 const CALL_KINDS = new Set(['tool', 'instructions.write', 'egress']);
 
+function isProposal(row: ApprovalRow) {
+  return row.kind === 'memory.write' || row.kind === 'memory.delete' || row.kind === 'skill.write';
+}
+
 export function resolveProposal(ctx: ApprovalsContext, row: ApprovalRow, tx: WriteTx) {
-  if (row.kind !== 'memory.write' && row.kind !== 'memory.delete' && row.kind !== 'skill.write')
-    return;
+  if (!isProposal(row)) return;
   const warning = ctx.onResolved?.(tx, row.id);
   if (warning === 'memory.pin_limit' && row.kind === 'memory.write') {
     tx.conn
@@ -63,8 +66,7 @@ export function expireDue(ctx: ApprovalsContext): string[] {
 
 export function supersedeProposal(ctx: ApprovalsContext, tx: WriteTx, approvalId: string) {
   const row = ctx.store.get(approvalId);
-  if (!row || row.blocking || (row.kind !== 'memory.write' && row.kind !== 'memory.delete'))
-    return false;
+  if (!row || row.blocking || !isProposal(row)) return false;
   return cancelRow(ctx, row, 'superseded', tx);
 }
 

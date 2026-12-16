@@ -329,6 +329,7 @@ export type MessageBlock =
       type: 'memory';
       text: string;
       memoryId?: string;
+      approvalId?: string;
       status?: 'saved' | 'updated' | 'pending' | 'rejected';
       warning?: 'memory.pin_limit';
     }

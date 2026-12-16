@@ -1,3 +1,4 @@
+import { SkillIdSchema } from '@koda/contracts/entities/skills';
 import * as z from 'zod';
 import {
   ApprovalAnswerSchema,
@@ -110,7 +111,9 @@ export function currentOptions(ctx: ReplayContext, row: ApprovalRow) {
 
 /** The row as the contract's `ApprovalView`; a row the contract rejects is a Core bug. */
 export function toApproval(ctx: ReplayContext, row: ApprovalRow): Approval {
+  const skill = row.kind === 'skill.write' ? SkillIdSchema.safeParse(row.subject_ref) : undefined;
   return ApprovalSchema.parse({
+    ...(skill?.success ? { skillId: skill.data } : {}),
     id: row.id,
     kind: row.kind,
     state: row.state,

@@ -120,6 +120,23 @@ const events = (name: string) =>
   t.db.conn.prepare('select payload from events where name = ?').pluck().all(name) as string[];
 
 describe('approval side effects', () => {
+  it('replaces an edited skill decision and exposes only a validated skill id', async () => {
+    addRun(RUN1, []);
+    const skillId = t.ids.next('skl');
+    const raiseSkill = (subjectRef: string) => raise('skill.write', RUN1, null, { subjectRef });
+    const first = raiseSkill(skillId);
+    expect(approvals.get(first)).toMatchObject({ skillId });
+    expect(approvals.get(raiseSkill('not-an-id'))).not.toHaveProperty('skillId');
+    const memory = raise('memory.write', RUN1, null, { subjectRef: skillId });
+    expect(approvals.get(memory)).not.toHaveProperty('skillId');
+    expect(t.db.write((tx) => approvals.supersedeProposal(tx, first))).toBe(true);
+    const replacement = raiseSkill(skillId);
+    await expect(
+      approvals.answer({ approvalId: first, answer: 'allow-once' }, 'local-desktop'),
+    ).rejects.toMatchObject({ code: 'approval.already_resolved' });
+    expect(approvals.get(replacement)).toMatchObject({ state: 'pending', skillId });
+  });
+
   it('supersedes only the requested memory card and never authorizes its replacement', async () => {
     addRun(RUN1, [STP1]);
     const resolved: string[] = [];

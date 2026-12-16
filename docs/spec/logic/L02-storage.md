@@ -1165,6 +1165,8 @@ A link under those roots cannot redirect a managed cache or output walk. Exclude
 path held open in a live agent run from eviction. Recount vector rows from all retained
 spaces on the writer after validating the worker snapshot. Expose the recount job to
 management callers and publish the result only when its owner is still current (R299).
+On shutdown cancel cooperatively at directory, batch and agent boundaries. Discard results and
+wait for the read connection to close without interrupting native module initialization (R301).
 
 Per-agent quota: `agents.storage_limit_bytes` (default 5 GiB per R8, `NULL` = unlimited, range
 100 MiB – 1 TiB) is owned by L10. `agent_storage_usage` is updated in the same transaction as the

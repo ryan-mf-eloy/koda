@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { SkillIdSchema } from './skills';
 import { PrincipalSchema } from '../schemas/principal';
 import { idSchema } from '../schemas/ids';
 import { ReasonCodeSchema, RuleFieldsSchema, RuleIdSchema } from './guardrails';
@@ -79,6 +80,7 @@ export const ApprovalSchema = z.object({
   messageId: idSchema('msg').nullable(),
   stepId: idSchema('stp').nullable(),
   agentId: idSchema('agt').nullable(),
+  skillId: SkillIdSchema.optional(),
   toolName: z.string().max(128).nullable(),
   classes: z.array(ToolClassSchema).max(9),
   reasonCodes: z.array(ReasonCodeSchema).max(16),

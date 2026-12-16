@@ -357,6 +357,8 @@ durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call â
   append stale audio. Audio ownership and the conversation feed change commit alongside the new
   block. With no speech model connected, "Read aloud" stays in the menu, disabled,
   with the same connect link (`needs: 'speech-model'`).
+- Commit a speech block with its blob ownership. A transcription updates the existing audio
+  block at its assigned index only after checking the original blob id.
 - **Uploaded audio files** in messages render as `audio` blocks with the waveform computed in the
   renderer from decoded audio (Web Audio) and sent with the upload as `meta.waveform`; the transcript
   is filled lazily when transcription is available. The first successful transcription updates

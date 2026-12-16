@@ -1,7 +1,7 @@
 import { lstatSync, opendirSync, realpathSync, type Stats } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { setImmediate as yieldToLoop } from 'node:timers/promises';
-import { parentPort, workerData } from 'node:worker_threads';
+import { parentPort, receiveMessageOnPort, workerData } from 'node:worker_threads';
 import Database from 'better-sqlite3';
 import * as z from 'zod';
 
@@ -15,6 +15,12 @@ const request = z.strictObject({
   agents: z.array(agent).max(1000),
 });
 const BATCH = 500;
+
+let stopping = false;
+function checkRunning() {
+  if (parentPort && receiveMessageOnPort(parentPort)?.message === 'stop') stopping = true;
+  if (stopping) throw new Error('shutdown');
+}
 
 function exact(dir: string) {
   if (relative(dir, realpathSync.native(dir)) !== '') throw new Error('directory changed');
@@ -42,12 +48,16 @@ async function walk(root: string) {
     visited = 0;
   const pending = [root];
   for (let path = pending.pop(); path; path = pending.pop()) {
+    checkRunning();
     exact(path);
     const before = lstatSync(path);
     const directory = opendirSync(path);
     try {
       for (let item = directory.readSync(); item; item = directory.readSync()) {
-        if (++visited % BATCH === 0) await yieldToLoop();
+        if (++visited % BATCH === 0) {
+          await yieldToLoop();
+          checkRunning();
+        }
         const child = join(path, item.name);
         const stat = lstatSync(child, { throwIfNoEntry: false });
         if (stat?.isDirectory()) pending.push(child);
@@ -101,6 +111,7 @@ function rings(db: Database.Database, root: string, id: string) {
     .pluck()
     .iterate(id);
   for (const row of rows) {
+    checkRunning();
     if (typeof row !== 'string' || !/^shj_[0-9A-Za-z]{1,64}$/.test(row)) continue;
     const stat = lstatSync(join(dir, row + '.log'), { throwIfNoEntry: false });
     if (stat?.isFile()) sum += stat.size;
@@ -123,11 +134,13 @@ async function measure(
 async function run() {
   const { dbFile, agents } = request.parse(workerData);
   const root = realpathSync.native(dirname(dbFile));
+  checkRunning();
   const db = new Database(dbFile, { readonly: true, fileMustExist: true });
   try {
     db.pragma('trusted_schema = OFF');
     const results = [];
     for (const item of agents) {
+      checkRunning();
       try {
         results.push(await measure(db, root, item));
       } catch {
