@@ -47,7 +47,7 @@ const server = `
 describe('M4 to M5 account and MCP ownership', () => {
   it('preserves an existing session, replays without changes and backs up only once', () => {
     const { sessionId } = seedSession(t.db, t.ids);
-    expect(additions).toHaveLength(6);
+    expect(additions).toHaveLength(7);
     expect(upgrade()).toMatchObject({
       applied: additions.map((m) => m.id),
       backupPath: expect.any(String),
@@ -55,6 +55,28 @@ describe('M4 to M5 account and MCP ownership', () => {
     expect(upgrade()).toMatchObject({ applied: [], backupPath: null });
     expect(scalar('SELECT id FROM sessions')).toBe(sessionId);
     expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
+  });
+  it('keeps only reference mappings with an account across upgrades and deletion', () => {
+    upgrade();
+    exec(accounts);
+    const insert = t.db.conn.prepare(
+      "INSERT INTO integration_connection_details VALUES ('acc_a', ?, ?)",
+    );
+    expect(() => insert.run(-1, '{}')).toThrow();
+    for (const bad of [
+      '[]',
+      '{"token":false}',
+      '{"token":"inline"}',
+      '{"a":"secret://sec_1","a":"secret://sec_2"}',
+    ]) {
+      expect(() => insert.run(0, bad)).toThrow();
+    }
+    insert.run(1, '{"token":"secret://sec_ref"}');
+    const invalid = `UPDATE integration_connection_details SET fields_json='{"token":null}'`;
+    expect(() => exec(invalid)).toThrow();
+    expect(scalar('SELECT method_index FROM integration_connection_details')).toBe(1);
+    exec("DELETE FROM integration_accounts WHERE id='acc_a'");
+    expect(scalar('SELECT count(*) FROM integration_connection_details')).toBe(0);
   });
   it('uses each intermediate schema as a valid restart point', () => {
     for (const [index, m] of additions.entries()) {

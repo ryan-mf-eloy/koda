@@ -161,6 +161,12 @@ to an integration uses the account's grant. Standalone servers own their own.
 A host obligation can outlive its account only while revocation is owed.
 The host port checks identity until the hosts table exists in M10.
 
+`integration_connection_details(account_id TEXT PRIMARY KEY FK ON DELETE CASCADE,
+method_index INTEGER, fields_json TEXT)` stores the selected method position and a unique
+map of field names to vault references. Keep the mapping until disconnect, independent
+of form retention, and replace it on reconnect. Check method compatibility and ownership
+before resolving a reference (R737, ADR 0083).
+
 `integration_account_agents(account_id TEXT FK ON DELETE CASCADE, agent_id TEXT FK agents ON DELETE
 CASCADE, PRIMARY KEY(account_id, agent_id))` — agents allowed to act through one account. A
 `bridge` entry's account has exactly one agent (the agent the chat bridge talks to, L18 §5.14);

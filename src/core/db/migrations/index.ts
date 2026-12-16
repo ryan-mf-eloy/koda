@@ -37,6 +37,7 @@ import { contextCompactions } from './20261222000500_context_compactions';
 import { mcpClients } from './20261223000000_mcp_clients';
 import { integrationAccounts } from './20261223000100_integrations_accounts';
 import { mcpServers } from './20261223000200_mcp_servers';
+import { integrationConnectionDetails } from './20261223000600_integration_connection_details';
 import { mcpReviewFields } from './20261223000500_mcp_review_fields';
 import { integrationGrantKey } from './20261223000400_integration_grant_key';
 import { mcpGrants } from './20261223000300_mcp_grants';
@@ -88,6 +89,7 @@ export const MIGRATIONS: readonly Migration[] = [
   mcpGrants,
   integrationGrantKey,
   mcpReviewFields,
+  integrationConnectionDetails,
 ];
 
 /** The newest migration id: the `schema.head` of a database this binary has migrated. */
