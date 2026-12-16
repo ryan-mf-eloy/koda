@@ -260,6 +260,8 @@ export interface StorageSettings {
   backupAuto(): boolean;
   backupKeep(): number;
   workspaceFolder(): Promise<string>;
+  workspaceFolderSync?(): string | undefined;
+  workspaceLimitBytes?(): number | null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -287,6 +289,7 @@ export interface StorageService {
   wipe(args: { alsoWorkspaceFiles: boolean }): Promise<{ results: WipeStepResult[] }>;
   checkIntegrity(full: boolean): { jobId: string };
   rebuildProjections(which: readonly Projection[]): { jobId: string };
+  recount(agentId?: string): { jobId: string };
   clearCache(agentId: string | undefined): { freedBytes: number };
   watchJob(jobId: string, signal: AbortSignal | undefined): AsyncGenerator<StorageJobFrame>;
   /** The feed head, for commands that publish nothing (`CommandResult.changeSeq`). */

@@ -109,7 +109,8 @@ export function createBlobStore(deps: {
         db.write((tx) => {
           insertBlob.run(id, size, options.mime ?? 'application/octet-stream', clock.now());
           insertRef.run(id, owner.kind, owner.id, clock.now());
-          options.bind?.(tx, id, size);
+          // Let db.write reject a thenable before the owner and reference can commit.
+          return options.bind?.(tx, id, size);
         });
       });
       return { id, sizeBytes: size };

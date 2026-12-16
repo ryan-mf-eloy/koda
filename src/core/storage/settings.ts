@@ -1,17 +1,29 @@
 import { sep } from 'node:path';
-import { resolveDefault } from '@koda/contracts/settings';
+import { SETTINGS_REGISTRY, resolveDefault } from '@koda/contracts/settings';
 import type { SettingsRepository } from '../db';
 import type { StorageSettings } from './ports';
 
 /**
  * The L26 keys storage reads, from the workspace settings rows with their registry defaults:
- * `backup.auto` (true), `backup.keep` (7, 1–30) and `workspaceFolder` (`~/Koda`).
+ * `backup.auto` (true), `backup.keep` (1–30, default 7), `storage.workspaceLimitBytes` (unlimited)
+ * and `workspaceFolder` (`~/Koda`).
  */
 export function storageSettings(
   repo: Pick<SettingsRepository, 'get'>,
   homeDir: () => Promise<string>,
 ): StorageSettings {
+  let defaultFolder: string | undefined;
+  function workspaceFolderSync() {
+    const value = repo.get('workspaceFolder');
+    return typeof value === 'string' && value.length > 0 ? value : defaultFolder;
+  }
   return {
+    workspaceFolderSync,
+    workspaceLimitBytes() {
+      const key = 'storage.workspaceLimitBytes';
+      const value = SETTINGS_REGISTRY[key].schema.safeParse(repo.get(key));
+      return value.success ? value.data : null;
+    },
     backupAuto() {
       const value = repo.get('backup.auto');
       return typeof value === 'boolean' ? value : true;
@@ -23,9 +35,9 @@ export function storageSettings(
         : 7;
     },
     async workspaceFolder() {
-      const value = repo.get('workspaceFolder');
-      if (typeof value === 'string' && value.length > 0) return value;
-      return resolveDefault('workspaceFolder', {
+      const current = workspaceFolderSync();
+      if (current) return current;
+      defaultFolder = resolveDefault('workspaceFolder', {
         homeDir: await homeDir(),
         pathSeparator: sep === '\\' ? '\\' : '/',
         systemLanguages: [],
@@ -33,6 +45,7 @@ export function storageSettings(
         firstRunLocale: 'en',
         locale: 'en',
       });
+      return defaultFolder;
     },
   };
 }

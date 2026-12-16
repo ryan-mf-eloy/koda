@@ -19,6 +19,7 @@ export default defineConfig(({ mode }) => ({
           // The Core, forked by main as a utilityProcess (L01 §9) and run headless by Node.
           core: resolve(import.meta.dirname, 'src/core/host/electron-entry.ts'),
           'embedder-worker': resolve(import.meta.dirname, 'src/core/memory/embedder-worker.ts'),
+          'storage-recount': resolve(import.meta.dirname, 'src/core/storage/storage-recount.ts'),
           'core-cli': resolve(import.meta.dirname, 'src/core/host/node-entry.ts'),
         },
       },

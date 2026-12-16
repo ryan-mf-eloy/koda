@@ -585,7 +585,7 @@ it counts against (§5.12) and what "delete everything" does with it (core#37):
 | `<MCP root>/runtime/<kind>-<version>/`, `runtime/python/` (absolute)               | L15                | managed Node and `uv`/Python (R66, L15 §5.17): pinned, SHA-256-checked, after consent                                                         | until `mcp.removeRuntime` or a newer pin replaces it                                 | none (reported as `runtimeBytes`)  | root deleted                          |
 | `trash/<run_id>/`                                                                  | L08                | files deleted by tools, restorable                                                                                                            | 7 days                                                                               | agent of the run (`trash`)         | deleted                               |
 | `trash/artifacts/<art_id>/`                                                        | L14                | artifact files deleted on a headless Core, where there is no OS trash (L14 §5.10)                                                             | 30 days, then deleted by the daily retention job; restorable until then              | agent of the artifact (`trash`)    | deleted                               |
-| `shell-jobs/<shj_id>.log`                                                          | L08                | background shell job output ring files                                                                                                        | per L08 §2.3 (deleted with the job row)                                              | agent of the run (`cache`)         | deleted                               |
+| `jobs/<shj_id>.log`                                                                | L08                | background shell job output ring files                                                                                                        | per L08 §2.3 (deleted with the job row)                                              | agent of the run (`cache`)         | deleted                               |
 | `tmp/`                                                                             | L02                | Core scratch (exports in progress, import staging)                                                                                            | emptied at boot                                                                      | none                               | deleted                               |
 | `<run temp root>/runs/<run_id>/` (OS temp)                                         | L08                | run temp dir, the shell's `TMPDIR` (L03 §5.5)                                                                                                 | deleted 24 h after the run ends; stale ones at boot                                  | none                               | root deleted                          |
 | updater cache (outside the data dir)                                               | L29                | downloaded updates                                                                                                                            | per L29                                                                              | none                               | deleted                               |
@@ -774,8 +774,11 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
   the final path exists and the row is `ok`, delete the temp file; otherwise (no file, or a row in
   `corrupt`/`missing`) `rename` the temp file into `blobs/sha256/<h[0..2]>/<h[2..4]>/<h>` and set
   `status = 'ok'`; then insert the `blobs` row (or no-op) and the `blob_refs` row in one
-  transaction. M4 allows the upload owner to bind the verified blob in that same transaction.
+  transaction. M4 allows the upload owner to bind the verified blob synchronously in that
+  same transaction.
   Check the caller's byte limit while streaming and any expected blob ID before the rename.
+  Complete a short write using its unwritten suffix. If a nonempty write makes no progress,
+  stop before publishing the file, owner or byte count.
   If binding fails, roll back the reference and owner writes together. A rowless file left after
   the rename follows the reconciliation rule below. Max blob size 4 GiB (lower for L14 uploads).
 - Reference counting is derived, not stored: a blob is referenced while at least one `blob_refs`
@@ -837,7 +840,7 @@ the Delete action of each row of the Backups list). Settings → Privacy & data 
   M1 (P3): the backup runs on the Core thread (no read workers yet, §5.3); a recurring job checks
   every hour and writes the daily backup when the last one is older than 24 h, because the Core
   has no local time-zone source to find 03:00. Every recurring maintenance job (feed prune,
-  retention, blob GC and reconcile, daily backup) enqueues its next run when it succeeds and also
+  retention, blob GC and reconcile, daily backup and agent recount) enqueues its next run when it succeeds and also
   when it ends `failed` or `dead`; a retryable failure backs off on the same row.
 - A backup is the database only. Files are never in a backup or an export (§5.10): in particular
   `crash/outbox/` (R65) and the managed runtimes under `<MCP root>/runtime/` (R66, re-downloadable
@@ -1157,10 +1160,22 @@ warning and `storage.quota_exceeded { agentId, usedBytes, limitBytes }` are defi
 This document provides the port `storage.assertQuota(agentId, bytes)` that file tools (L08),
 artifact writes (L14) and ingestion (L13) call before writing.
 
+R270 reserves positive growth against measured usage and all outstanding reservations on
+the single writer. An exact fit succeeds. Reservations are in memory, never part of the displayed
+usage. Owners await the initial measurement, reserve before I/O, apply the signed category delta
+in their own transaction and release in `finally`, including on rollback. A missing measurement
+blocks growth with `db.busy` until refreshed. A folder change or a deletion larger than the
+projected bytes invalidates the measurement. L09 preflight can independently refuse a file tool
+with `guardrail.storage_full`. A quota refusal after preflight is a recoverable tool result.
+
 Workspace quota: L26 setting `storage.workspaceLimitBytes` (default unlimited, range 1 GiB –
 10 TiB) caps the "workspace" category of §5.1 plus agent workspace files, measured by
 `storage.stats`; past it, uploads fail `upload.quota` and artifact writes fail
-`storage.workspace_full` (L14 §5).
+`storage.workspace_full` (L14 §5). Count output folders outside `<workspace>/agents` using the
+same effective agent folders as the recount. Include overlapping trees once. Workspace reservations
+share one pool across uploads and artifacts. Staging files under `blobs/.tmp` carry their pending
+reservation and join workspace usage only when they reach `blobs/sha256`. Cache owned by an
+agent is charged to the agent under §5.1 and remains visible in `cacheBytes` (R270).
 
 ## 6. Failure and recovery
 
