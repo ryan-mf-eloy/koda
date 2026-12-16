@@ -114,6 +114,26 @@ describe('covered consumers verify at each read (adv-m3 tools #2)', () => {
     ]);
   });
 
+  it('R102: a foreign consent before setup and a replay on restart are withheld', async () => {
+    const client = await open({ setup: false });
+    foreign('update model_defaults set fallback_allow_crossing = 1 where id = 1');
+    expect((await client.providers.defaults({})).fallback.allowCrossing).toBe(false);
+    const fallback = { enabled: true, modelId: null };
+    expect((await client.providers.setFallback(fallback)).value.fallback.allowCrossing).toBe(false);
+    await client.providers.setFallback({ ...fallback, allowCrossing: true });
+    expect((await client.providers.defaults({})).fallback.allowCrossing).toBe(true);
+    t?.close();
+    const reopened = await open({ setup: false });
+    expect((await reopened.providers.defaults({})).fallback.allowCrossing).toBe(false);
+  });
+
+  it('R102: editing the fallback without granting consent cannot sign a foreign grant', async () => {
+    const client = await open();
+    foreign('update model_defaults set fallback_allow_crossing = 1 where id = 1');
+    await client.providers.setFallback({ enabled: true, modelId: null });
+    expect((await client.providers.defaults({})).fallback.allowCrossing).toBe(false);
+  });
+
   it('budgets: a raised limit is not honoured', async () => {
     const client = await open();
     const before = (await client.guardrails.budgets({})).find((b) => b.scope === 'run');

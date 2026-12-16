@@ -1196,7 +1196,10 @@ above:
   `settings.set` signs workspace `guardrails.*` rows; the two consents are signed right after
   their write. With a vault that is locked, a narrowing goes to the overlay and a widening fails
   `vault.locked`; with no vault at all (`uninitialized`, `unavailable`, `unreadable`) rows are
-  written unsigned as before M3 and treated at the first load (reset case).
+  never trusted from disk. A narrowing can only restrict the compiled default. Before setup a
+  local selection of a fallback can hold consent in memory for that exact model until restart
+  or vault activation. A consent writer signs only when the values in the transaction still
+  match the authorized change. The first load handles unsigned rows as a reset.
 - _Report causes._ `row_mac.invalid.cause` names the case: a row with no recorded version is
   `inserted`, a key of `row_versions` with no row is `deleted`, a lower or unknown version is
   `replayed`, a recorded row whose MAC is `unsigned` or does not verify is `unsigned` /

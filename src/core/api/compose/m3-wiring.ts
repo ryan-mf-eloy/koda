@@ -1,5 +1,6 @@
 import type { SwitchModelAccessRow } from '@koda/contracts/rpc/sessions-meta';
 import type { AgentCoveredWrites } from '../../agents';
+import { crossingFor } from '../../model-policy';
 import type { EgressPolicy } from '../../egress-proxy';
 import type { EngineRuns } from '../../engine';
 import type { GuardrailsPolicy } from '../../guardrails';
@@ -71,10 +72,15 @@ export async function signConsent(
   signing: CoveredSigning,
   table: 'provider_credentials' | 'model_defaults',
   key: string,
+  expected: Readonly<Record<string, string | number | null>>,
 ): Promise<void> {
   if (!signing.unlocked()) return;
   try {
     await signing.write([{ table, key, op: 'update' }], (tx, ticket) => {
+      const row = signing.stored(table, key);
+      if (!row || Object.entries(expected).some(([column, value]) => row[column] !== value)) {
+        throw new KodaError('db.conflict');
+      }
       signing.signStored(tx, table, key, ticket);
     });
   } catch (error) {
@@ -204,7 +210,9 @@ export function consentingProviders(
       refuseLockedGrant(signing, input.rotateOnLimit === true);
       const out = await facade.updateCredential(input, context);
       if (input.rotateOnLimit !== undefined) {
-        await signConsent(k, signing, 'provider_credentials', input.id);
+        await signConsent(k, signing, 'provider_credentials', input.id, {
+          rotate_on_limit: input.rotateOnLimit ? 1 : 0,
+        });
       }
       return out;
     },
@@ -221,8 +229,14 @@ export function consentingPolicy(
     ...facade,
     async setFallback(input, context) {
       refuseLockedGrant(signing, input.allowCrossing === true);
-      const out = await facade.setFallback(input, context);
-      await signConsent(k, signing, 'model_defaults', '1');
+      const previous = (await facade.defaults({}, context)).fallback;
+      const allowCrossing = crossingFor(previous, input);
+      const out = await facade.setFallback({ ...input, allowCrossing }, context);
+      signing.rememberFallback(allowCrossing ? input.modelId : undefined);
+      await signConsent(k, signing, 'model_defaults', '1', {
+        fallback_allow_crossing: allowCrossing ? 1 : 0,
+        fallback_model_id: input.modelId,
+      });
       // The answer is read again once the consent is signed: decisions read it verified
       // (adv-m3 tools #2), so the value written before signing would read as withheld.
       return { ...out, value: await facade.defaults({}, context) };

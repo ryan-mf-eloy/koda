@@ -27,6 +27,8 @@ export interface CoveredSigning {
    * the rows when a vault exists (L03 §5.14 "reset case").
    */
   locked(): boolean;
+  /** Before setup a fallback selection is authorized for this process only. */
+  rememberFallback(modelId: string | null | undefined): void;
   /** Step 1 of the protocol: the ticket `signStored` / `macOf` / `apply` take. */
   prepare(changes: readonly CoveredChange[]): Promise<unknown>;
   /** Commits a ticket that signs no row (deletes only) in the owner's transaction. */
@@ -77,14 +79,11 @@ const asValue = (value: unknown): string | number | null =>
  * adv-m3 tools #2): verified at this read, else its reset (consent withheld).
  */
 export function consentHolds(
-  signing: Pick<CoveredSigning, 'effective' | 'stored' | 'unlocked' | 'locked'>,
+  signing: Pick<CoveredSigning, 'effective'>,
   table: string,
   key: string,
   column: string,
 ): boolean {
-  // Without any vault nothing can be signed or verified: rows are written and read as before M3
-  // (L03 §5.14 M3 notes) and the first load treats them once a vault exists.
-  if (!signing.unlocked() && !signing.locked()) return signing.stored(table, key)?.[column] === 1;
   return signing.effective(table, key)?.[column] === 1;
 }
 
@@ -95,7 +94,7 @@ export function consentHolds(
  */
 export function verifiedModelRefs(
   refs: AgentModelRefs,
-  signing: Pick<CoveredSigning, 'effective' | 'stored' | 'unlocked' | 'locked'>,
+  signing: Pick<CoveredSigning, 'effective'>,
 ): AgentModelRefs {
   const checked = (ref: AgentModelRef): AgentModelRef =>
     ref.fallbackAllowCrossing
@@ -126,6 +125,11 @@ export function createCoveredSigning(deps: {
   vault: VaultInfo;
 }): CoveredSigning {
   const { registry, vault } = deps;
+  let sessionFallback: string | null | undefined;
+  const beforeSetup = () => vault.state() === 'uninitialized' || vault.state() === 'unavailable';
+  vault.onUnlocked(() => {
+    sessionFallback = undefined;
+  });
   const macColumn = (entry: CoveredEntry) => entry.macColumn ?? 'mac';
   const keyColumn = (entry: CoveredEntry) => entry.key[0] ?? 'id';
   // Derived covered values (`agents.extra_dirs`) are read with the row (adv-m3 tools #13).
@@ -145,6 +149,9 @@ export function createCoveredSigning(deps: {
     registry,
     unlocked: () => vault.state() === 'unlocked',
     locked: () => vault.state() === 'locked',
+    rememberFallback(modelId) {
+      sessionFallback = beforeSetup() ? modelId : undefined;
+    },
     prepare: (changes) => vault.prepareCovered(changes),
     apply: (tx, ticket) => vault.applyCovered(tx, ticket),
     async write(changes, fn) {
@@ -189,7 +196,18 @@ export function createCoveredSigning(deps: {
     effective(table, key) {
       const entry = entryOf(registry, table);
       const row = readRow(deps.db.conn, entry, key);
-      return row === undefined ? undefined : vault.effectiveCovered(table, row);
+      if (!row) return undefined;
+      const verified = vault.effectiveCovered(table, row);
+      if (
+        table === 'model_defaults' &&
+        verified &&
+        beforeSetup() &&
+        sessionFallback !== undefined &&
+        sessionFallback === row.fallback_model_id &&
+        row.fallback_allow_crossing === 1
+      )
+        return { ...verified, fallback_allow_crossing: 1 };
+      return verified;
     },
     narrowLocked(tx, table, key, values, by) {
       const entry = entryOf(registry, table);
