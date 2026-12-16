@@ -71,6 +71,18 @@ beforeEach(() => {
     inbox,
     signing: verifySigning(),
     policy: () => null,
+    nativeIndex: (integrationId: string) => {
+      const name = integrationId + '__api__find';
+      return new Map([
+        [
+          name,
+          {
+            timeout: 15000,
+            row: { name, tool, hash: 'e'.repeat(64), risk: ['read' as const], tokenEstimate: 40 },
+          },
+        ],
+      ]);
+    },
   };
   manager = createReviews(deps);
   inventory = createInventory(deps);
@@ -235,8 +247,11 @@ it('L16 AC 16: approves only the first covered list and batches later changes, i
     { name: 'unmatched', state: 'pending' },
   ]);
   await inventory.reindex({ origin: 'integration', ref: 'demo' });
-  expect(count('tool_definitions')).toBe(1);
+  expect(count('tool_definitions')).toBe(2);
   await manager.switchTool(id, 'find', false, 'local-desktop');
+  expect(t.db.conn.prepare('SELECT name FROM tool_definitions').pluck().all()).toEqual([
+    'demo__api__find',
+  ]);
   const next = prepare([replacement, other, { ...tool, name: 'added' }]);
   const refreshed = t.db.write((tx) => next.commit(tx, id, false));
   expect(refreshed).toMatchObject([
@@ -251,6 +266,9 @@ it('L16 AC 16: approves only the first covered list and batches later changes, i
     { ...tool, name: 'last' },
   ]);
   expect(last.tools.find((t) => t.name === 'last')?.state).toBe('pending');
+  expect(t.db.conn.prepare('SELECT name FROM tool_definitions').pluck().all()).toEqual([
+    'demo__api__find',
+  ]);
   expect(count('inbox_items')).toBe(1);
   expect(() => t.db.write((tx) => initial.commit(tx, id, true))).toThrow(KodaError);
 });

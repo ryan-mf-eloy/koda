@@ -531,7 +531,12 @@ because most servers need network; the consent dialog states "not sandboxed".
 Exposed tool name = `mcp__<server-slug>__<tool>`, built by L08's naming rule (L08 §5.1: lower-cased,
 characters outside `[a-z0-9_]` replaced by `_`, names over 64 characters keep the first 57 and
 append `_` + 6 hex of sha256; a collision rejects the later definition with `tool.name_conflict`,
-shown on the server row). Integration servers use `<integration-key>__<tool>` (L16). The
+shown on the server row). Integration servers use `<integration-key>__<tool>` (L16).
+When a connector also has native tools, index those under
+`<integration-key>__api__<tool>` to keep different schemas and permissions
+distinct. Every MCP review preserves the signed native entries for that
+integration, including when the last MCP tool is disabled (R775).
+The
 model sees the server's `title`/`description` wrapped in the untrusted-content delimiters of L07.
 Tool results are untrusted content and taint the run (L09).
 

@@ -686,6 +686,7 @@ separately in the M3 exit gate.
 | R768 | Account identity on a provisional peer | List once, optionally call the selected identity tool with an empty argument object on that same peer and accept only a bounded object response. Do not infer permission for later model calls.                                                                                    | L15 §4.3, L16 §5.8                |
 | R769 | Bound reauthorization                  | Forward an OAuth grant rejection and insufficient-scope challenge to the active operation with the peer identity. Stop at the first failed refresh or repeated 401 and do not start sign-in for static headers.                                                                    | L15 §5.8 and AC 43                |
 | R773 | Stale challenge isolation              | Require the OAuth owner to match a challenge against the exact header snapshot sent on the last request. Do not let a stale 401 or 403 interrupt a newer grant.                                                                                                                    | L15 §5.8, AC 43                   |
+| R775 | Mixed integration tool index           | Give native operations of dual-transport integrations a stable API namespace. Include them in signed updates and detect changes during review, without authorizing one credential path through another.                                                                            | L15 §5.5, L16 §5.5                |
 
 ## How to apply
 

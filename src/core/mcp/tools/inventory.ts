@@ -1,5 +1,5 @@
 import type { ReviewDeps } from './review';
-import { type ToolIndex, type IndexedTool, updateIndex } from './projection';
+import { includeNative, type IndexedTool, updateIndex } from './projection';
 import { type Observed, type ServerRow, entries, namespace, readServer } from './records';
 import { modelVisible } from './definition';
 import { stale } from './plan';
@@ -67,15 +67,15 @@ export function createInventory(d: ReviewDeps) {
     }
     return result;
   }
-  function snapshot(owner: Owner, extra: () => ToolIndex) {
-    const index = new Map<string, { row: IndexedTool; timeout: number }>();
+  function snapshot(owner: Owner) {
+    const rows = new Map<string, { row: IndexedTool; timeout: number }>();
     for (const { server, row } of approved({ owner })) {
-      if (!index.has(row.name)) index.set(row.name, { row, timeout: server.call_timeout_ms });
+      if (!rows.has(row.name)) rows.set(row.name, { row, timeout: server.call_timeout_ms });
     }
-    for (const [key, item] of extra()) {
-      if (index.has(key)) throw new KodaError('tool.name_conflict');
-      index.set(key, item);
-    }
+    const index = includeNative(
+      rows,
+      owner.origin === 'integration' ? d.nativeIndex?.(owner.ref) : undefined,
+    );
     const version = toolDigest(
       canonicalJson(
         [...index].map(([name, { row, timeout }]) => [name, row.hash, row.risk, timeout]),
@@ -83,14 +83,14 @@ export function createInventory(d: ReviewDeps) {
     );
     return { index, version };
   }
-  async function reindex(owner: Owner, extra: () => ToolIndex = () => new Map()) {
-    const { index, version } = snapshot(owner, extra);
+  async function reindex(owner: Owner) {
+    const { index, version } = snapshot(owner);
     const ref = {
       id: owner.ref,
       integration_id: owner.origin === 'integration' ? owner.ref : null,
     };
     await updateIndex(d.db, d.signing, ref, index, d.clock.now(), 'system', (tx) => {
-      if (snapshot(owner, extra).version !== version) stale();
+      if (snapshot(owner).version !== version) stale();
       d.feed.append(tx, [{ topic: 'tools', entityId: null, op: 'invalidate' }]);
     });
   }

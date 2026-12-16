@@ -38,6 +38,16 @@ export interface IndexedTool {
   };
 }
 export type ToolIndex = ReadonlyMap<string, { row: IndexedTool; timeout: number }>;
+export type NativeIndex = (integrationId: string) => ToolIndex;
+export function includeNative(rows: ToolIndex, native: ToolIndex | undefined): ToolIndex {
+  if (!native?.size) return rows;
+  const combined = new Map(rows);
+  for (const [name, item] of native) {
+    if (combined.has(name) || name !== item.row.name) throw new KodaError('tool.name_conflict');
+    combined.set(name, item);
+  }
+  return combined;
+}
 type Owner = Pick<ServerRow, 'id' | 'integration_id'>;
 interface Plan {
   entries: ToolIndex;
