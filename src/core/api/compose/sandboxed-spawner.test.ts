@@ -1,9 +1,11 @@
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
 import type { EgressListener } from '../../egress-proxy';
 import { KodaError } from '../../kernel';
 import type { ProcessSpawner } from '../../processes';
-import { testKernel } from '../../kernel/testing';
+import { tempDir, testKernel } from '../../kernel/testing';
 import type { StreamingProcess, StreamingSpawner } from '../../workspace';
 import { readExtraOf, sandboxedSpawnerOf, type SandboxScope } from './sandboxed-spawner';
 import { streamingSpawnerOf, TERM_GRACE_MS } from './streaming-spawner';
@@ -17,7 +19,15 @@ const RUN = 'run_01JM0CK0000000000000000001';
 const STEP = 'stp_01JM0CK0000000000000000001';
 type Request = Parameters<StreamingSpawner['spawn']>[0];
 
-function harness(options: { connect?: boolean; failSpawn?: boolean; failTaint?: boolean } = {}) {
+function harness(
+  options: {
+    connect?: boolean;
+    failSpawn?: boolean;
+    failTaint?: boolean;
+    roots?: Pick<SandboxScope, 'writeRoots' | 'runTempDir'>;
+    changedFiles?: (runId: string, changed: readonly string[]) => Promise<void>;
+  } = {},
+) {
   const requests: Request[] = [];
   const opened: { stepId?: string; runId: string; agentId: string }[] = [];
   const closed: string[] = [];
@@ -76,11 +86,12 @@ function harness(options: { connect?: boolean; failSpawn?: boolean; failTaint?: 
           tainted.push(runId);
         },
       },
+      ...(options.changedFiles ? { changedFiles: options.changedFiles } : {}),
       readExtra: () => ['/opt/extra'],
       gitDirs: (roots) => roots.map((r) => `${r}/.git`),
       logger: testKernel().logger,
     },
-    scope(),
+    { ...scope(), ...options.roots },
   );
   return { spawner, requests, opened, closed, tainted, exit: (code: number) => exit(code) };
 }
@@ -189,6 +200,55 @@ describe('sandboxedSpawnerOf (M3 P2)', () => {
     );
     expect(code).toBe('guardrail.denied');
     expect(h.closed).toEqual(['l1']);
+  });
+
+  it('L08 AC 24: outside confinement taints before observing scoped writes, including a failed job', async () => {
+    const fixture = tempDir();
+    try {
+      const root = realpathSync(fixture.path);
+      const work = join(root, 'output');
+      const temp = join(root, 'temp');
+      const elsewhere = join(root, 'elsewhere');
+      for (const dir of [work, temp, elsewhere]) mkdirSync(dir);
+      const changed = join(work, 'copy');
+      const added = join(temp, 'fresh');
+      writeFileSync(changed, 'before');
+      writeFileSync(join(work, 'unchanged'), 'same');
+      if (process.platform !== 'win32') symlinkSync(elsewhere, join(work, 'alias'));
+      const observed: string[] = [];
+      const h = harness({
+        roots: { writeRoots: [work], runTempDir: temp },
+        changedFiles: async (run, paths) => {
+          expect(run).toBe(RUN);
+          expect(h.tainted).toEqual([RUN]);
+          observed.push(...paths);
+        },
+      });
+      const proc = await h.spawner.spawn(request({ sandboxed: false, cwd: work }));
+      expect(h.tainted).toEqual([]);
+      writeFileSync(changed, 'after!');
+      writeFileSync(added, 'temporary');
+      writeFileSync(join(elsewhere, 'untouched'), 'other');
+      h.exit(1);
+      expect((await proc.exited).exitCode).toBe(1);
+      expect(h.tainted).toEqual([RUN]);
+      expect(observed.sort()).toEqual([added, changed].sort());
+      expect(h.opened).toEqual([]);
+    } finally {
+      fixture.cleanup();
+    }
+  });
+
+  it('L08 AC 24: helper processes without a tool step never taint or observe user files', async () => {
+    const h = harness({
+      changedFiles: async () => {
+        throw new Error('unexpected helper observation');
+      },
+    });
+    const child = await h.spawner.spawn(request({ sandboxed: false, runId: null, stepId: null }));
+    h.exit(0);
+    await child.exited;
+    expect(h.tainted).toEqual([]);
   });
 
   it('an unconfined request passes through without a listener; another run is refused', async () => {

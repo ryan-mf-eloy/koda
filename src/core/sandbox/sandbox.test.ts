@@ -1,9 +1,18 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, symlinkSync } from 'node:fs';
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  symlinkSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tempDir, testKernel } from '../kernel/testing';
 import { createSandbox, commandLine, proxyExports } from './sandbox';
 import { isRestrictingUbuntu, probeSandbox } from './status';
+import { observeWrites } from './scan';
 import { fakeBackend, fakeProbe } from './testing';
 
 const UBUNTU_2404 = 'NAME="Ubuntu"\nID=ubuntu\nVERSION_ID="24.04"\n';
@@ -305,4 +314,30 @@ describe('confine (L09 §5.10, R109 fail closed)', () => {
       `cd '/d' && exec 'a b' '$(x)' '\`y\`' ';z'`,
     );
   });
+});
+
+describe('L08 AC 24: unconfined file provenance', () => {
+  it.each([...new Set([process.platform, 'win32'] as const)])(
+    'observes regular files only on %s',
+    async (platform) => {
+      const dir = tempDir();
+      try {
+        const root = join(realpathSync(dir.path), 'root');
+        const nested = join(root, 'nested');
+        const outside = join(realpathSync(dir.path), 'outside');
+        mkdirSync(nested, { recursive: true });
+        mkdirSync(outside);
+        const retained = join(nested, 'unchanged');
+        writeFileSync(retained, 'same');
+        const changes = await observeWrites([root, nested], platform);
+        const fresh = join(nested, 'fresh');
+        writeFileSync(fresh, 'new');
+        writeFileSync(join(outside, 'other'), 'untouched');
+        if (process.platform !== 'win32') symlinkSync(outside, join(root, 'alias'));
+        expect(await changes()).toEqual([fresh]);
+      } finally {
+        dir.cleanup();
+      }
+    },
+  );
 });
