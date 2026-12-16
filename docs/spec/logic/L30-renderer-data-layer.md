@@ -553,6 +553,13 @@ carried over once so nobody who used a UI-phase build loses them.
   rules; main deletes nothing from the old leveldb. The web build (mock transport) and a
   development profile whose renderer still sees the keys keep the renderer path: the renderer
   sends what it finds, and deletes the keys after either answer.
+- **Read-only snapshot.** The worker follows CURRENT and the live manifest in Local Storage.
+  It checks fragment and block checksums, applies table and log sequence numbers, and honors
+  tombstones for both user keys and origin metadata. Select the eligible origin with the most
+  recent surviving preference write. Never combine data from different origins. A missing or
+  unstable file, unsupported encoding, invalid record, link or exceeded bound yields no import.
+  Read at most 64 MiB from 256 files, decode at most 128 MiB and 250,000 entries and stop after
+  two seconds. Never open Chromium's lock, create files or send other keys to the Core.
 - **Call.** `settings.importLegacy({ preferences?: unknown, settings?: unknown })` →
   `{ applied: { key, value }[], skipped: { key, reason: 'default' | 'invalid' | 'review' | 'unknown' }[],
 alreadyImported: boolean }`; command, local-only (L26 §3 owns the procedure; this section owns

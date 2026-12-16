@@ -22,6 +22,15 @@ CRC32C checks. The worker reads an isolated snapshot of approved legacy keys. Ig
 input instead of replaying a partially decoded record. The small parsers use existing ZIP and
 YAML support. Move YAML to runtime dependencies because skills parse their own frontmatter.
 
+The reader follows the LevelDB [journal](https://github.com/google/leveldb/blob/main/doc/log_format.md),
+[table format](https://github.com/google/leveldb/blob/main/doc/table_format.md) and
+[version edits](https://github.com/google/leveldb/blob/main/db/version_edit.cc).
+It supports Chromium's [version 1 key layout](https://chromium.googlesource.com/chromium/src/+/5980162e8b05f062c896d01bad07686a1813d976/components/services/storage/dom_storage/leveldb/local_storage_leveldb.h)
+and [string encodings](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/modules/storage/cached_storage_area.cc).
+Opening a standard writable database handle could create a lock, recover the log or compact
+the profile. The reader has no write path. If an update changes the format or the snapshot
+changes under it, skip the import and leave the profile intact for a later boot.
+
 ## Package evidence
 
 Registry metadata and tarball SHA-512 values were checked before installation. Compressed bytes

@@ -15,6 +15,7 @@ export default defineConfig(({ mode }) => ({
     build: {
       rollupOptions: {
         input: {
+          'legacy-settings': resolve(import.meta.dirname, 'src/main/legacy/worker.ts'),
           index: resolve(import.meta.dirname, 'src/main/index.ts'),
           // The Core, forked by main as a utilityProcess (L01 §9) and run headless by Node.
           core: resolve(import.meta.dirname, 'src/core/host/electron-entry.ts'),

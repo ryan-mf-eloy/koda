@@ -45,7 +45,7 @@ function fakeHost() {
   };
   const clock = new FakeMainClock();
   const call = createBridgeHandlers({ host, clock, strings: mainStrings('en') });
-  return { call, opened, clipboard, clock };
+  return { host, call, opened, clipboard, clock };
 }
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -114,7 +114,14 @@ describe('main bridge handlers', () => {
     expect(clipboard.value).toBe('something the user copied');
   });
 
-  it('answers os.environment, legacy.readUiSettings (none yet) and power.cancelAllWakes', async () => {
+  it('passes the isolated legacy reader result to the Core', async () => {
+    const { host, call } = fakeHost();
+    const data = { preferences: '{"state":{"theme":"light"}}', origin: 'file://' };
+    Object.assign(host, { readLegacySettings: async () => data });
+    expect(await call('legacy.readUiSettings', {})).toEqual(data);
+  });
+
+  it('answers os.environment, legacy.readUiSettings (absent) and power.cancelAllWakes', async () => {
     const { call } = fakeHost();
     expect(await call('os.environment', {})).toEqual({
       systemLanguages: ['pt-BR', 'en'],
