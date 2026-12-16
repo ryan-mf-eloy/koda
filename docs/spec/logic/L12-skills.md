@@ -62,7 +62,16 @@ Name uniqueness is enforced by the Core (§5.2) because it spans scopes; index
 **`skills_fts`** — FTS5 over the current version's `title`, `description`, `name` (for
 `skill_search` and the library search).
 
-**`skill_materializations`** — `root` (absolute working root), `skill_id`, `dir` (absolute
+**`skill_writes`** — primary key (`run_id`, `call_id`), `agent_id`, `input_hash` (SHA-256),
+`result` (JSON), `requested_at`. Index on agent and time. Receipts survive version pruning
+and run removal so a replay cannot create additional writes or reset a daily limit.
+
+**`skill_external_edits`** — primary key (`root`, `skill_id`, `dir`), `tree_hash` (SHA-256),
+`version`, `detected_at`. The skill foreign key cascades. The directory remains external,
+and the recorded hash is an observation rather than a grant. Clear these machine-local paths
+on foreign import. Revalidate current bytes before accepting.
+
+**`skill_materializations`** — `root` (absolute runtime-specific skills root), `skill_id`, `dir` (absolute
 materialised folder), `version`, `tree_hash`, `ref_count` INTEGER (live CLI processes using this
 root), `written_at`. PK (`root`, `skill_id`). One folder per root is shared by every session that
 works in that root (work#17); the reference count, not a session, decides its lifetime (§5.6).

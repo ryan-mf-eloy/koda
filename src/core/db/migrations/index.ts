@@ -29,6 +29,7 @@ import { uploadsArtifacts } from './20261222000100_uploads_artifacts';
 import { memoryInit } from './20261222000200_memory_init';
 import { skillsInit } from './20261222000300_skills_init';
 import { knowledgeSync } from './20261222000400_knowledge_sync';
+import { skillHistory } from './20261222000600_skill_history';
 import { contextCompactions } from './20261222000500_context_compactions';
 import type { Migration } from './types';
 
@@ -68,6 +69,7 @@ export const MIGRATIONS: readonly Migration[] = [
   skillsInit,
   knowledgeSync,
   contextCompactions,
+  skillHistory,
 ];
 
 /** The newest migration id: the `schema.head` of a database this binary has migrated. */

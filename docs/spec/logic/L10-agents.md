@@ -159,7 +159,9 @@ Index `(agent_id, at DESC)`. Retention: newest 500 per agent and 90 days.
 `tools` TEXT JSON (`AgentToolGrant[]`, default `'[]'`), `library_skills` TEXT JSON (names, default
 `'[]'`), `saved_at`, `deleted_at` NULL; every other column NOT NULL. **`agent_template_skills`** —
 `template_id` FK CASCADE, `name`, `title`, `description` (default `''`), `instructions`, `files`
-TEXT JSON (`{path, blobId, sizeBytes}`, default `'[]'`), `tools` JSON (default `'[]'`); PK
+TEXT JSON (`{path, blobId, sizeBytes}`, default `'[]'`), `tools` JSON (default `'[]'`),
+`provenance` JSON (nullable, stores author, taint, script trust and extra frontmatter). Missing
+provenance grants no trust. PK
 (`template_id`, `name`). Template skills hold a snapshot so "Use" works after the source agent is gone; their blobs
 hold a `template_skill` reference (L14 §2).
 
