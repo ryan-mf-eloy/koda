@@ -36,11 +36,15 @@ export function disabledSkills(ctx: Context, id: string) {
     .all(id) as string[];
 }
 
-export function setDisabled(ctx: Context, tx: WriteTx, id: string, names: readonly string[]) {
-  requireAgent(ctx, id);
-  const library = tx.conn
+export function librarySkills(ctx: Context) {
+  return ctx.db.conn
     .prepare(`select id,name from skills where state='active' and scope<>'agent'`)
     .all() as { id: string; name: string }[];
+}
+
+export function setDisabled(ctx: Context, tx: WriteTx, id: string, names: readonly string[]) {
+  requireAgent(ctx, id);
+  const library = librarySkills(ctx);
   const requested = new Set(names);
   const disabled = new Set(disabledSkills(ctx, id));
   for (const row of library) {

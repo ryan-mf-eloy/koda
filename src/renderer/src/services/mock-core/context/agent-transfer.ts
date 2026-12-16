@@ -13,7 +13,7 @@ import { makeItem, indexItem } from './library';
 import { prepareSkills } from './skill-import';
 import { storeSkill } from './skill-library';
 import { restoreHistory } from './archive-history';
-import { snapshot, prepare, publish, resolveModels, type Stage } from './agent-package';
+import { snapshot, prepare, publish, resolveModels, optOuts, type Stage } from './agent-package';
 import { measureAgent } from './accounting';
 import type { ContextHandlers } from './types';
 
@@ -93,6 +93,8 @@ function restricted(ctx: MockContext, stage: Stage, name: string) {
   checkName(ctx, id, name);
   if (JSON.stringify(resolveModels(ctx.state, stage.snapshot)) !== JSON.stringify(stage.models))
     fail('import.invalid');
+  if (JSON.stringify(optOuts(ctx.state, stage.snapshot)) !== JSON.stringify(stage.disabled))
+    fail('import.invalid');
   const base = newAgent(id, ctx.kernel.iso());
   const {
     permissions: _permissions,
@@ -103,6 +105,7 @@ function restricted(ctx: MockContext, stage: Stage, name: string) {
     ...base,
     ...fields,
     ...stage.models,
+    disabledSkills: stage.disabled.filter((row) => row.id).map(({ name }) => name),
     id,
     name: name.trim(),
     tools: fields.tools.map((tool) => ({ ...tool, access: 'off' as const })),

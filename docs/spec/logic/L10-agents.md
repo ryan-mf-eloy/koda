@@ -806,6 +806,14 @@ reopened. Recheck the connected model choice at commit. A name conflict or a fai
 participant rolls back every new owner and leaves the verified review available for retry.
 A new name needs a new explicit commit on that review.
 
+Resolve exported library opt-outs against the destination by exact skill name (R520).
+Warn about each missing name during review. Import the matching opt-outs without
+requiring the destination to install other libraries. Compare the reviewed mapping
+of names to active library IDs again in the commit transaction. If a requested
+name appears, disappears or changes identity, reject the stale selection with
+`import.invalid` before creating an agent. Unrelated library changes do not affect
+the review. Direct edits still reject unknown names (L12 §5.9).
+
 **From an archive** (`fromArchive`; L02 §5.10 "Add agents"). L02's `storage.importAgents` calls
 `importStage` inside the Core once per chosen agent, after `storage.inspectImport` has validated the
 archive. The Core opens the archive's database read-only from the staging copy and writes that

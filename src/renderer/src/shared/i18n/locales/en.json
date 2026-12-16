@@ -333,6 +333,7 @@
       "redacted": "Sensitive information was removed from the import.",
       "nameTaken": "An agent already uses this name. Choose another name.",
       "pausedRoutines": "Imported routines stay paused until you enable them.",
+      "missingDisabledSkill": "The disabled skill “{{name}}” is missing from this library. This setting will be skipped.",
       "pendingMemory": "Imported memories are waiting for your review."
     }
   },

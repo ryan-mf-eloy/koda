@@ -333,6 +333,7 @@
       "redacted": "Informações sensíveis foram removidas da importação.",
       "nameTaken": "Já existe um agente com esse nome. Escolha outro.",
       "pausedRoutines": "As rotinas importadas ficam pausadas até você ativá-las.",
+      "missingDisabledSkill": "A skill desativada “{{name}}” não existe nesta biblioteca. Esta configuração será ignorada.",
       "pendingMemory": "As memórias importadas aguardam sua revisão."
     }
   },

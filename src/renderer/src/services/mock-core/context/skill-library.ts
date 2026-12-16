@@ -69,6 +69,9 @@ export class MockSkills {
       .filter((x) => x.deleted === undefined)
       .map((x) => x.latest);
   }
+  library() {
+    return this.active().filter((g) => !g.skill.agentId);
+  }
   disabledNames(agentId: string) {
     return Array.from(this.rows.values())
       .filter((r) => r.deleted === undefined && r.disabledBy.has(agentId))
@@ -76,7 +79,7 @@ export class MockSkills {
       .sort();
   }
   setDisabled(agentId: string, names: readonly string[]) {
-    const library = this.active().filter((g) => !g.skill.agentId);
+    const library = this.library();
     const selected = new Set(names);
     if (names.some((name) => !library.some((g) => g.skill.name === name)))
       fail('skill.not_library');

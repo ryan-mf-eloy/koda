@@ -7,7 +7,7 @@ import { assertRoomForAgents, ensureOutputDir, otherAgentDirs, requireAgent } fr
 import { agentsRoot, pickOutputDir } from './folders';
 import { defaultPermissions, insertAgent } from './insert';
 import { invalid } from './package-format';
-import { models } from './package-review';
+import { models, optOuts } from './package-review';
 import type { AgentTransferService, TransferContext } from './transfer-ports';
 import type { Stage } from './transfer-stage';
 import type { Reviews } from './transfer-reviews';
@@ -41,6 +41,7 @@ function insert(t: TransferContext, tx: WriteTx, s: Stage, name: string, root: s
   const { agents: ctx } = t;
   const { identity, mascot, brain, instructions, limits } = s.agent;
   if (!isDeepStrictEqual(s.models, models(t, s.agent))) invalid();
+  if (!isDeepStrictEqual(s.disabled, optOuts(t, s.agent))) invalid();
   assertRoomForAgents(ctx);
   const outputDir = pickOutputDir(ctx.folders, root, name, otherAgentDirs(ctx));
   const id = insertAgent(
@@ -104,7 +105,7 @@ function bind(
     if (choice.skills.has(name))
       plan.commit(tx, { scope: 'agent', agentId: id }, choice.trust.has(name));
   }
-  ctx.skills.setDisabled(tx, id, s.agent.disabledSkills);
+  ctx.skills.setDisabled(tx, id, [...s.disabled.keys()]);
   if (s.shown.memory.length) {
     const result = ctx.memory?.importNotes(tx, id, s.shown.memory, choice.memory);
     if (!result || result.dropped || result.ids.length !== s.shown.memory.length) invalid();
