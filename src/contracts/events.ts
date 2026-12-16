@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { M4_EVENT_CATALOGUE } from './events-m4';
 import { M3_EVENT_CATALOGUE } from './events-m3';
 import { isRemotePrincipal, type Principal } from './principal';
 import { ErrorCodeSchema } from './schemas/error';
@@ -75,7 +76,7 @@ const FolderPath = z.string().min(1).max(4_096);
 interface EventSpec {
   /** The L-doc section that defines the payload. */
   producer: string;
-  stored: boolean;
+  stored: boolean | 'agent-author';
   /** `remote-principal`: audit only when the event's principal is remote (L01 §3.5). */
   audit: boolean | 'remote-principal';
   payload: z.ZodType;
@@ -555,6 +556,7 @@ export const EVENT_CATALOGUE = {
 
   // M3 producers: L03 row MAC, L06, L07, L08, L09, L25 (events-m3.ts)
   ...M3_EVENT_CATALOGUE,
+  ...M4_EVENT_CATALOGUE,
 } as const satisfies Record<string, EventSpec>;
 
 export type EventName = keyof typeof EVENT_CATALOGUE;
@@ -574,6 +576,12 @@ export function parseEventPayload<N extends EventName>(
   const schema: z.ZodType = EVENT_CATALOGUE[name].payload;
   // The catalogue entry for `name` is the schema whose output is `EventPayload<N>`.
   return schema.safeParse(payload) as z.ZodSafeParseResult<EventPayload<N>>;
+}
+
+/** L18 §2.6 footnote 2. Call after payload validation. */
+export function shouldStoreEvent<N extends EventName>(name: N, payload: EventPayload<N>): boolean {
+  const { stored } = EVENT_CATALOGUE[name];
+  return stored === 'agent-author' ? 'author' in payload && payload.author === 'agent' : stored;
 }
 
 /** Whether a row for `name` emitted by `principal` is written with `audit = 1`. */

@@ -13,5 +13,6 @@ export { MIGRATIONS, type Migration } from './migrations';
 export { createChangeFeed, type ChangeFeedOptions } from './change-feed';
 export { createSettingsRepository } from './settings';
 export { createKernelMeta } from './kernel-meta';
+export { publishEvent, type EventPublisher } from './publish-event';
 export { createEventStore } from './events';
 export type * from './ports';
