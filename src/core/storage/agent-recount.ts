@@ -129,13 +129,15 @@ export function createAgentRecount(deps: Deps) {
   }
 
   function list(stale: boolean) {
+    const due = clock.now() - DAY;
     return db.conn
-      .prepare(
-        `select a.id from agents a left join agent_storage_usage u on u.agent_id=a.id
-      where a.state<>'deleting' and (?=0 or u.recounted_at is null or u.recounted_at<=?) order by a.id`,
+      .prepare<[], { id: string; at: number | null }>(
+        `select a.id, u.recounted_at at from agents a left join agent_storage_usage u on u.agent_id=a.id
+      where a.state<>'deleting' order by a.id`,
       )
-      .pluck()
-      .all(Number(stale), clock.now() - DAY) as string[];
+      .all()
+      .filter(({ id, at }) => !stale || at === null || at <= due || !quota.measuredHere(id))
+      .map(({ id }) => id);
   }
 
   function refresh(id?: string, onlyIfNeeded = false) {

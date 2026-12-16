@@ -664,7 +664,11 @@ A concurrent reservation, folder change or committed delta requires a fresh meas
 An outstanding reservation or repeated changes leave the previous measurement intact and return
 `db.busy`. Keep the measured folder identity in memory. Confirm the folder on first use
 after restart and when changed by a permission overlay. Hide old-path totals until the new
-measurement is ready. The `agent-storage` projection rebuild uses this same path (R270).
+measurement is ready. Boot queues a check for every unconfirmed agent even when its
+persisted counters are recent. A positive reservation requires confirmation of the effective
+folder in this process. Knowledge backfill awaits that check before inference and verifies
+quota again in the writer. Zero growth and removals remain possible throughout (R462).
+The `agent-storage` projection rebuild uses this same path (R270).
 
 The read-only worker walks regular files without following links. The walk includes both
 tracked and untracked files, so it never adds a tracked file's cached size a second time.

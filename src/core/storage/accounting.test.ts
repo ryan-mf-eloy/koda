@@ -291,3 +291,23 @@ describe('storage accounting through createStorage', () => {
     );
   });
 });
+
+it('never reserves growth against an unconfirmed boot folder and permits growth after automatic confirmation', async () => {
+  writeFileSync(join(output, 'note'), 'old');
+  await app.accounting.ensureMeasured(id);
+  app.stop();
+  await app.runner.stop();
+  output = join(out.path, 'current');
+  mkdirSync(output);
+  writeFileSync(join(output, 'note'), 'current');
+  app = create();
+  app.boot({ uncleanShutdown: false });
+  expect(() => app.accounting.reserve(id, 1)).toThrowError(
+    expect.objectContaining({ code: 'db.busy' }),
+  );
+  expect(app.accounting.summary(id)).toEqual({ usedBytes: null, status: null });
+  app.accounting.reserve(id, 0).release();
+  await app.runner.drain();
+  expect(app.accounting.summary(id)).toEqual({ usedBytes: 7, status: 'ok' });
+  app.accounting.reserve(id, 1).release();
+});

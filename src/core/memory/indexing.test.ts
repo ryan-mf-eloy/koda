@@ -122,3 +122,18 @@ it('never publishes stale, hidden or already indexed chunks after a provider res
   expect(h.embed.mock.calls[0]?.[0].texts).toHaveLength(1);
   expect(h.applyDelta).toHaveBeenCalledTimes(1);
 });
+
+it('confirms the effective output folder once before charging retained knowledge after boot', async () => {
+  const h = await fixture();
+  h.chunk(3, 'first');
+  h.chunk(3, 'second');
+  h.memory('unmetered');
+  const measured = vi.mocked(h.deps.quota.ensureMeasured).mockImplementation(async () => {
+    expect(h.conn.inTransaction).toBe(false);
+  });
+  vi.mocked(h.deps.quota.assertQuota).mockImplementation(() => {
+    expect(measured).toHaveBeenCalledExactlyOnceWith(h.agentId);
+  });
+  expect(await h.write(h.batch())).toBe(true);
+  expect(h.e.vectorBytes(h.agentId).knowledge).toBe(2 * 512);
+});

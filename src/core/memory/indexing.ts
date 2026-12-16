@@ -169,9 +169,15 @@ export function activate(d: EmbeddingDeps, s: Space) {
     notify(d, tx);
   });
 }
+async function confirmOwners(d: EmbeddingDeps, batch: Row[]) {
+  const owners = new Set(batch.filter((row) => row.corpus === 'knowledge').map((row) => row.owner));
+  for (const owner of owners) await d.quota.ensureMeasured(owner);
+}
 export async function indexBatch(d: EmbeddingDeps, s: Space, batch: Row[], signal: AbortSignal) {
   const current = () =>
     !signal.aborted && s.state !== 'retired' && findSpace(d.db.conn, s.state)?.id === s.id;
+  await confirmOwners(d, batch);
+  if (!current()) return false;
   const { vectors, missing } = unique(d, s, batch);
   if (missing.length) {
     const tokens = missing.reduce(
