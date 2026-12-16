@@ -34,10 +34,11 @@ export interface AccountContext {
 export interface Preview {
   identity?: IntegrationIdentity | undefined;
   tools: McpToolView[];
-  commit(tx: WriteTx, accountId: string): void;
+  commit(tx: WriteTx, accountId: string): void | McpToolView[];
   close(): Promise<void>;
 }
 export interface IntegrationAccountDeps extends EventPublisher {
+  reindex?(id: string): Promise<void>;
   db: Db;
   feed: ChangeFeed;
   clock: Clock;
@@ -83,7 +84,11 @@ export interface IntegrationAccountDeps extends EventPublisher {
   cliToken(binary: 'gh' | 'glab', host: string, signal?: AbortSignal): Promise<string>;
   mcp: {
     stage(ctx: AccountContext, resource: string, caller: ConnectionCaller): Promise<Preview>;
-    test(accountId: string, signal: AbortSignal): Promise<void>;
+    test(
+      context: AccountContext,
+      resource: string,
+      signal: AbortSignal,
+    ): Promise<IntegrationIdentity | void>;
     stop(accountId: string): Promise<void>;
   };
   owedHostGrants?(): readonly (IntegrationHostGrant & {

@@ -16,12 +16,12 @@ import { bounded } from './adoption';
 const day = 86400000;
 const healthInterval = day / 4;
 async function probe(d: Deps, row: Account, signal: AbortSignal) {
-  const { entry, method } = stored(d, row);
-  if (isMcp(entry, method)) {
-    await d.mcp.test(row.id, signal);
-    return;
-  }
-  const identity = await d.native.identity(await context(d, row, signal));
+  const { entry, method, target } = stored(d, row);
+  const ctx = await context(d, row, signal);
+  const identity = isMcp(entry, method)
+    ? await d.mcp.test(ctx, target.resource, signal)
+    : await d.native.identity(ctx);
+  if (!identity) return;
   if (identity.externalId !== row.external_id) throw new KodaError('integrations.account_mismatch');
   if (!row.grant_id && 'expiresAt' in identity)
     return z.int().nonnegative().safeParse(identity.expiresAt).data;

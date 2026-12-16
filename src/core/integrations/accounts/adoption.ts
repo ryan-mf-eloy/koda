@@ -196,29 +196,36 @@ export async function connect(d: Deps, start: Start, flow: Connection, lifetime:
       preview = stage;
     });
     const accountId = choose(d, draft, identity);
-    const tools = McpToolViewSchema.array().parse(preview?.tools ?? []);
-    if (d.secrets.redactor.redact(JSON.stringify({ identity, tools })).hits) throw unavailable();
+    const review = (value: unknown) => {
+      const reviewed = McpToolViewSchema.array().parse(value);
+      if (d.secrets.redactor.redact(JSON.stringify({ identity, tools: reviewed })).hits)
+        throw unavailable();
+      return reviewed;
+    };
+    let tools = review(preview?.tools ?? []);
     const duplicate = draft.mode.kind !== 'reconnect' && accountId !== draft.ctx.accountId;
     const commit = (tx: WriteTx) => {
       flow.signal.throwIfAborted();
       if (lifetime.blocked(accountId)) throw unavailable();
       persist(d, tx, draft, identity, accountId, !!flowId);
-      preview?.commit(tx, accountId);
+      const final = preview?.commit(tx, accountId);
+      if (final) tools = review(final);
       tx.afterCommit(() => {
         committed = true;
         lifetime.invalidate(accountId);
         const adopted = load(d.db, accountId);
         if (adopted.grant_id) lifetime.markValidated(accountId, adopted.grant_id);
-        flow.emit({
-          state: 'completed',
-          accountId,
-          notice: duplicate ? { key: 'integrations.account_exists' } : undefined,
-          tools: preview ? tools : undefined,
-        });
       });
     };
     if (flowId) await d.auth.adopt(flowId, accountId, caller, commit);
     else d.db.write(commit);
+    await d.reindex?.(draft.entry.id);
+    flow.emit({
+      state: 'completed',
+      accountId,
+      notice: duplicate ? { key: 'integrations.account_exists' } : undefined,
+      tools: preview ? tools : undefined,
+    });
     if (identity.avatarUrl)
       await cacheAvatar(d, accountId, identity.avatarUrl, lifetime.signal(accountId)).catch(
         () => undefined,

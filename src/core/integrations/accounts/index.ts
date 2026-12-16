@@ -47,8 +47,9 @@ export function createIntegrationAccounts(d: IntegrationAccountDeps): AccountMan
     nameAccount: flows.nameAccount,
     connectFlow: flows.connectFlow,
     cancelClient: flows.cancelClient,
-    setDefaultAccount({ id, accountId }, caller) {
+    async setDefaultAccount({ id, accountId }, caller) {
       d.db.write((tx) => setDefault(d, tx, id, accountId, caller.principal));
+      await d.reindex?.(id);
       return result(view(id));
     },
     async disconnectAccount({ id, accountId }, caller) {

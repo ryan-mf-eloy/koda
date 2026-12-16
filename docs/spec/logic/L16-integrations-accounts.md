@@ -383,6 +383,12 @@ for a user when any one of its tokens is revoked (§11 Spikes). For
 `remote-mcp` and `local-mcp` entries, `probing-identity` also performs L15's tool preview (one start
 and `tools/list`); that first list, filtered by the enabled scopes, is approved as part of the
 connect and is shown on the success step (L15 §4.1 bootstrap).
+On reconnect or duplicate adoption the success view reflects the final
+review states of the surviving account. Validate both previews before
+publication. Refresh the signed tool index after account adoption, removal
+or default selection. A check opens a disposable peer with the stored
+method, destination and account context. A different verified identity
+cannot renew the connection (R770).
 
 ## 5. Rules and limits
 
