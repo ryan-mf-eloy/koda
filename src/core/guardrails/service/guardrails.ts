@@ -112,7 +112,12 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
       }
       const { ctx, call, evaluation: e } = run(facts, input, dynamic(input.toolName));
       return {
-        audit: { principal: facts.principal, unattended: facts.unattended, classes: e.classes },
+        audit: {
+          principal: facts.principal,
+          unattended: facts.unattended,
+          classes: e.classes,
+          ...(e.reasons.includes('preauthorised_send') ? { recipient: call.recipient } : {}),
+        },
         decision: e.decision,
         reasonCodes: e.reasons,
         effectiveMode: ctx.mode,
@@ -171,6 +176,11 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
         throw new KodaError('core.internal', { detail: 'missing audit context' });
       const at = deps.clock.now();
       if (decision.ruleId) deps.rules.recordMatch(tx, decision.ruleId, at);
+      if (decision.decision === 'allow' && decision.reasonCodes.includes('preauthorised_send')) {
+        const { agentId, toolName } = input;
+        deps.firstUse.recordFirstUse(tx, { agentId, toolName, classes: ['send'], approvalId, at });
+        if (audit.recipient) deps.firstUse.recordRecipient(tx, agentId, audit.recipient, at);
+      }
       return deps.audit.record(
         tx,
         {

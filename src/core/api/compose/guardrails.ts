@@ -70,6 +70,7 @@ function holds(signing: CoveredSigning, table: string, key: string): boolean {
 }
 
 interface FactsRow {
+  conversation_id: string;
   run_id: string | null;
   root_run_id: string | null;
   session_id: string;
@@ -124,6 +125,7 @@ export function runFactsOverDb(
     const flag = (column: keyof FactsRow) => valid && value(column) === 1;
     const agentMode = asMode(value('perm_mode'), 'ask');
     return {
+      conversationId: row.conversation_id,
       runId: row.run_id,
       rootRunId: row.root_run_id,
       sessionId: row.session_id,
@@ -172,7 +174,7 @@ export function runFactsOverDb(
     forRun(runId) {
       const row = k.db.conn
         .prepare(
-          `SELECT r.id AS run_id, r.root_run_id, r.session_id, r.unattended, r.initiating_principal,
+          `SELECT r.id AS run_id, r.conversation_id, r.root_run_id, r.session_id, r.unattended, r.initiating_principal,
              r.instruction_source, r.permission_mode AS run_mode, r.runtime, r.host_id,
              c.permission_mode AS conversation_mode, ${AGENT_COLUMNS}
            FROM runs r JOIN agents a ON a.id = r.agent_id JOIN conversations c ON c.id = r.conversation_id
@@ -184,7 +186,7 @@ export function runFactsOverDb(
     forSession(sessionId) {
       const row = k.db.conn
         .prepare(
-          `SELECT NULL AS run_id, NULL AS root_run_id, s.id AS session_id, 0 AS unattended,
+          `SELECT NULL AS run_id, s.conversation_id, NULL AS root_run_id, s.id AS session_id, 0 AS unattended,
              'local-desktop' AS initiating_principal, 'owner' AS instruction_source, NULL AS run_mode,
              (SELECT runtime FROM runs WHERE session_id = s.id ORDER BY rowid DESC LIMIT 1) AS runtime, s.host_id, c.permission_mode AS conversation_mode, ${AGENT_COLUMNS}
            FROM sessions s JOIN conversations c ON c.id = s.conversation_id

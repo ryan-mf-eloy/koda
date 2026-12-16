@@ -663,6 +663,9 @@ attachment provenance and both reply counters. See
 
 #### 5.6.4 Reply in place
 
+The policy reads the conversation ID from the run or session itself. External file scope
+uses this ID even for a tool that declares no files. A missing binding fails closed (R1650).
+
 External-instruction runs and webhook/event runs start tainted, so every `send` would ask (step 14).
 A **reply in place** is a pre-authorised send (§5.2 step 10a) when all hold:
 
@@ -678,6 +681,20 @@ A **reply in place** is a pre-authorised send (§5.2 step 10a) when all hold:
   owner pairing a normal approval, for an external sender an approval the owner answers (R80,
   work4#7);
 - at most 10 replies per run and 60 per agent per hour (fixed).
+
+R1652. For bridge replies the policy matches the single engine receipt to the exact run,
+current session, hidden conversation, input message, active agent and connected account.
+Use the original message alone for URL comparison. The chat buffer, search results, another
+turn and the account selector confer no authority. Only the reviewed reply argument shapes
+with one destination qualify. A second target, unknown field, ambiguous link or unverified
+attachment leaves the usual approvals in force. Identify an attachment by artifact ID or
+exact path. Require an in-scope current version by this run and its completed file tool call.
+The sender must revalidate identity and content before opening the bytes. Count committed
+pre-authorisations across tools and accounts, including in-flight sends, using the audit
+timestamp for the rolling hour. Automation deliveries without account provenance do not qualify.
+
+For an allowed pre-authorised send, record first use of the send class and the recipient hash
+in the same transaction as the decision. A dry evaluation, ask or denial establishes neither (R1651).
 
 Step 12 (`ask_first`) still applies unless the grant's `reply_in_place = 1` (§5.4; core4#4).
 Replies beyond that, to anyone else, or with other files ask as usual. Pre-authorised recipients
