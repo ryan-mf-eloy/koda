@@ -4,6 +4,7 @@ import type { InputOf, Transcript } from '@/services';
 export interface OutgoingMessage {
   text: string;
   uploadIds?: InputOf<'sessions.send'>['uploadIds'];
+  waveforms?: InputOf<'sessions.send'>['waveforms'];
   transcriptions?: InputOf<'sessions.send'>['transcriptions'];
   replyToId?: string;
   /** Agents mentioned from outside the conversation: each joins with a quiet system line. */

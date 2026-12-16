@@ -39,10 +39,23 @@ beforeEach(() => {
   resetChatStore();
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
   delete window.koda;
   setDataLayerForTests(undefined);
   vi.useRealTimers();
 });
+
+const offerAudio = async () => {
+  const box = await screen.findByRole('textbox', { name: /Message/ });
+  offerFile(harness, { name: 'memo.mp3', bytes: new Uint8Array([73, 68, 51, 1]) });
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Add files and more' }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(await screen.findByRole('menuitem', { name: /Upload file/ }));
+  await advance(600);
+  return box;
+};
 
 async function open(client?: HarnessOptions['client'], native = false) {
   harness = createHarness({ target: 'desktop', params: 'live=off', ...(client ? { client } : {}) });
@@ -97,6 +110,69 @@ describe('the chat on the desktop build (AGENTS.md rule 12)', () => {
       grants: [expect.stringMatching(/^[A-Za-z0-9_-]{22}$/)],
     });
     expect(harness.callsTo('uploads.begin')).toHaveLength(0);
+  });
+  it.each(['decoded', 'unsupported'] as const)(
+    'L14 §5.5: checks a desktop audio grant (%s) locally and only sends measured data',
+    async (support) => {
+      vi.stubGlobal(
+        'OfflineAudioContext',
+        class {
+          async decodeAudioData() {
+            if (support === 'unsupported') throw new Error('codec');
+            return {
+              duration: 2,
+              numberOfChannels: 1,
+              length: 64,
+              getChannelData: () => new Float32Array(64).fill(-0.5),
+            };
+          }
+        },
+      );
+      await open();
+      const box = await offerAudio();
+      expect(harness.callsTo('blobs.read')).toHaveLength(1);
+      expect(harness.callsTo('uploads.begin')).toHaveLength(0);
+      fireEvent.keyDown(box, { key: 'Enter' });
+      await advance(600);
+      const sent = harness.callsTo('sessions.send')[0]?.input;
+      expect(sent).toMatchObject({ uploadIds: [expect.stringMatching(/^upl_/)] });
+      if (support === 'decoded') {
+        const { uploadIds } = sent as { uploadIds: string[] };
+        expect(sent).toMatchObject({
+          waveforms: [{ uploadId: uploadIds[0], waveform: Array<number>(64).fill(0.5) }],
+        });
+      } else expect(sent).not.toHaveProperty('waveforms');
+      expect(harness.callsTo('voice.transcribe')).toHaveLength(0);
+    },
+  );
+
+  it('L14 §5.5: discards an audio grant while the blob read is still pending', async () => {
+    let unblock!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      unblock = resolve;
+    });
+    await open((core) =>
+      wrapClient(core.client, (path, call) =>
+        path !== 'blobs.read'
+          ? call
+          : async (input, opts) => {
+              const response = await call(input, opts);
+              await barrier;
+              return response;
+            },
+      ),
+    );
+    const box = await offerAudio();
+    expect(harness.callsTo('blobs.read')).toHaveLength(1);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove memo.mp3' }));
+    unblock();
+    await advance(400);
+    expect(harness.callsTo('uploads.cancel')).toHaveLength(1);
+    fireEvent.change(box, { target: { value: 'Only this' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await advance(400);
+    expect(harness.callsTo('sessions.send')[0]?.input).toMatchObject({ uploadIds: [] });
+    expect(harness.callsTo('sessions.send')[0]?.input).not.toHaveProperty('waveforms');
   });
   it('L14 §9: requests drop grants synchronously, releases a cancelled file and never falls back to bytes', async () => {
     await open();

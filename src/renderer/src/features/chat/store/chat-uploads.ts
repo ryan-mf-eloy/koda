@@ -5,10 +5,12 @@ import {
   errorCode,
   grantDroppedFiles,
   pickGrants,
+  readBlob,
   uploadGrants,
   type DataLayer,
   type PendingUpload,
 } from '@/services';
+import { AUDIO_LIMIT, audioBytes } from '../lib/voice';
 import { filesToAttachments } from '../lib/attachments';
 
 type Receipt = Awaited<ReturnType<PendingUpload['run']>>;
@@ -21,6 +23,8 @@ export type ChatUpload = {
 };
 interface Staged extends ChatUpload {
   source?: File;
+  peaks?: number[];
+  measuring?: AbortController;
   upload?: PendingUpload;
 }
 interface Uploads {
@@ -73,6 +77,7 @@ export function chatUploads(layer: DataLayer, onChange: (state: Uploads) => void
   const discard = ({ uploadId }: Receipt) =>
     void layer.runCommand('uploads.cancel', { uploadId }).catch(() => undefined);
   function release(entry: Staged) {
+    entry.measuring?.abort();
     if (entry.receipt) discard(entry.receipt);
     else void entry.upload?.cancel().catch(() => undefined);
   }
@@ -136,6 +141,40 @@ export function chatUploads(layer: DataLayer, onChange: (state: Uploads) => void
       for (const row of added) await transfer(row);
     })();
   }
+  async function measureGrant(row: Staged) {
+    const ref = row.receipt;
+    if (
+      !ref ||
+      !ref.mime.startsWith('audio/') ||
+      ref.sizeBytes > AUDIO_LIMIT ||
+      !staged.has(row.id)
+    )
+      return;
+    const controller = new AbortController();
+    row.measuring = controller;
+    const { signal } = controller;
+    try {
+      const blob = await readBlob(
+        layer,
+        { blobId: ref.blobId },
+        {
+          signal,
+          onProgress: (_offset, total) => {
+            if (total !== ref.sizeBytes) controller.abort();
+          },
+        },
+      );
+      signal.throwIfAborted();
+      const bytes = await audioBytes(blob, signal);
+      signal.throwIfAborted();
+      const wave = await audioWave(bytes);
+      if (!signal.aborted && wave) row.peaks = wave.waveform;
+    } catch {
+      // A preview failure must leave the authorized attachment usable.
+    } finally {
+      row.measuring = undefined;
+    }
+  }
   async function native(files?: readonly File[]) {
     if (picking || sending || closed) return;
     if (files && !check(filesToAttachments(files))) return;
@@ -156,10 +195,13 @@ export function chatUploads(layer: DataLayer, onChange: (state: Uploads) => void
         refs.forEach(discard);
         return;
       }
-      for (const ref of refs) {
-        const id = ++seq;
-        staged.set(id, { id, file: fileView(ref), receipt: ref, progress: 100 });
-      }
+      const batch = refs.map((ref) => {
+        const row = { id: ++seq, file: fileView(ref), receipt: ref, progress: 100 };
+        staged.set(row.id, row);
+        return row;
+      });
+      publish();
+      for (const row of batch) await measureGrant(row);
     } catch {
       error = 'grant';
     } finally {
@@ -186,7 +228,12 @@ export function chatUploads(layer: DataLayer, onChange: (state: Uploads) => void
       error = undefined;
       publish();
     },
-    async submit(run: (uploadIds: Receipt['uploadId'][]) => Promise<boolean>) {
+    async submit(
+      run: (
+        uploadIds: Receipt['uploadId'][],
+        waveforms: { uploadId: Receipt['uploadId']; waveform: number[] }[],
+      ) => Promise<boolean>,
+    ) {
       if (closed || sending || picking) return;
       const ids = Array.from(staged.values()).flatMap((r) =>
         r.receipt ? [r.receipt.uploadId] : [],
@@ -196,7 +243,10 @@ export function chatUploads(layer: DataLayer, onChange: (state: Uploads) => void
       publish();
       let accepted = false;
       try {
-        accepted = await run(ids);
+        const waveforms = Array.from(staged.values()).flatMap((r) =>
+          r.receipt && r.peaks ? [{ uploadId: r.receipt.uploadId, waveform: r.peaks }] : [],
+        );
+        accepted = await run(ids, waveforms);
       } finally {
         if (accepted || closed) clear(!accepted);
         sending = false;

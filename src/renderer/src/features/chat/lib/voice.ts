@@ -1,6 +1,6 @@
 const RECORDING_MIME = 'audio/webm;codecs=opus';
 const RECORDING_LIMIT_MS = 600_000;
-const AUDIO_LIMIT = 25_000_000;
+export const AUDIO_LIMIT = 25_000_000;
 const BARS = 48;
 
 export interface Recording {
@@ -18,7 +18,7 @@ export function canCapture() {
   );
 }
 
-function asBytes(blob: Blob, signal: AbortSignal) {
+export function audioBytes(blob: Blob, signal: AbortSignal) {
   return new Promise<Uint8Array>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
@@ -110,5 +110,5 @@ export async function recordVoice(
     await context?.close();
   }
   signal.throwIfAborted();
-  return asBytes(blob, signal);
+  return audioBytes(blob, signal);
 }

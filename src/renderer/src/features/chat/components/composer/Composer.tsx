@@ -82,12 +82,13 @@ export function Composer({ onFocusPending }: ComposerProps) {
     const bringIn = mentionedAgents(draft, agents)
       .filter((agent) => !memberIds.has(agent.id))
       .map((agent) => agent.id);
-    void uploads.queue.current?.submit(async (uploadIds) => {
+    void uploads.queue.current?.submit(async (uploadIds, waveforms) => {
       const result = await sendMessage(
         id,
         {
           text: commands.plan ? '/plan ' + draft : draft,
           uploadIds,
+          waveforms,
           transcriptions: uploads.transcriptions,
           replyToId,
           bringIn,

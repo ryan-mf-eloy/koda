@@ -398,7 +398,11 @@ durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call â
 - **Uploaded audio files** in messages render as `audio` blocks with the waveform computed in the
   renderer from decoded audio (Web Audio) and sent with the upload as `meta.waveform`. Each of
   64 equal time windows uses the largest absolute sample across channels, capped at one. An
-  undecodable track stays attached as a file with no invented duration or waveform. The transcript
+  undecodable track stays attached as a file with no invented duration or waveform. For desktop
+  grants of at most 25 MB the composer reads the pending audio as its original principal, checks
+  its size against the receipt, and supplies measured peaks by upload id in `sessions.send`.
+  Removing the file abandons that read. A failed preview never implies transcription consent.
+  The transcript
   is filled lazily when transcription is available. The first successful transcription updates
   the corresponding message and ordinal in the transaction that records its derivative.
   Cached reads do not append duplicate log entries. Recording blocks appear in attachment order

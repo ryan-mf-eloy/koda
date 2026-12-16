@@ -102,11 +102,19 @@ export function inspectAttachments(state: MockState, uploads: unknown[]) {
 function attachment({ uploadId: _id, ...ref }: UploadRef): Attachment {
   return { ...ref, url: 'koda-blob://' + ref.blobId };
 }
-export function sendBody(state: MockState, refs: UploadRef[], text: string, reply?: string) {
+export function sendBody(
+  state: MockState,
+  refs: UploadRef[],
+  text: string,
+  reply?: string,
+  waveforms?: { uploadId: string; waveform: number[] }[],
+) {
   const blocks: MessageEntity['blocks'] = text ? [{ type: 'text', markdown: text }] : [];
   for (const file of refs) {
     if (!file.mime.startsWith('audio/')) continue;
-    const waveform = state.files.transfer(file.uploadId).waveform;
+    const waveform =
+      state.files.transfer(file.uploadId).waveform ??
+      waveforms?.find((row) => row.uploadId === file.uploadId)?.waveform;
     if (waveform && file.durationMs)
       blocks.push(audio(file.name, file.blobId, file.durationMs, waveform));
   }

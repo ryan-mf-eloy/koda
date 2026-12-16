@@ -1,4 +1,5 @@
 import type { Agent } from '@koda/contracts/entities/agent';
+import type { InputOf } from '../../procedures';
 import type { SessionCursor } from '@koda/contracts/entities/message';
 import { inspectAttachments, sendBody } from '../context/voice';
 import { skillCommands } from '../context/skills';
@@ -38,6 +39,13 @@ function prepareSend(input: Record<string, unknown>, ctx: MockContext) {
   const text = str(input, 'text');
   const uploads = Array.isArray(input.uploadIds) ? input.uploadIds : [];
   const refs = inspectAttachments(ctx.state, uploads);
+  const waveforms = input.waveforms as InputOf<'sessions.send'>['waveforms'];
+  if (
+    waveforms?.some(
+      (w) => !refs.find((file) => file.uploadId === w.uploadId)?.mime.startsWith('audio/'),
+    )
+  )
+    fail('rpc.invalid_input');
   if (!refs.length && text.trim() === '') fail('message.empty');
   if (ctx.sim.runs.killSwitch) fail('guardrail.killed');
   const log = ctx.sim.sessions.log(conversation.id);
@@ -51,14 +59,14 @@ function prepareSend(input: Record<string, unknown>, ctx: MockContext) {
   if (log.runs.filter((run) => run.state === 'queued').length >= QUEUE_MAX) fail('queue.full');
   const replyToId = typeof input.replyToId === 'string' ? input.replyToId : undefined;
   if (replyToId) ctx.sim.sessions.find(replyToId);
-  return { log, text, refs, conversation, reply, replyToId };
+  return { log, text, refs, conversation, reply, replyToId, waveforms };
 }
 export function send(input: Record<string, unknown>, ctx: MockContext, rewindTo?: string) {
-  const { log, text, refs, conversation, reply, replyToId } = prepareSend(input, ctx);
+  const { log, text, refs, conversation, reply, replyToId, waveforms } = prepareSend(input, ctx);
   // An earlier retry must pass all send checks before changing the visible branch.
   if (rewindTo)
     rewind({ conversationId: conversation.id, toMessageId: rewindTo, files: 'keep' }, ctx);
-  const { blocks, extra } = sendBody(ctx.state, refs, text, replyToId);
+  const { blocks, extra } = sendBody(ctx.state, refs, text, replyToId, waveforms);
   const message = ctx.sim.sessions.addMessage(log, { kind: 'user' }, blocks, extra);
   for (const file of refs) ctx.state.files.claim(file.uploadId, message.id);
   // A new message also continues a queue paused after a failure (L06 §5.3 rule 4).

@@ -56,6 +56,7 @@ export function sendMessage(
       conversationId: conversation(id),
       text: outgoing.text.trim(),
       uploadIds: outgoing.uploadIds ?? [],
+      ...(outgoing.waveforms?.length ? { waveforms: outgoing.waveforms } : {}),
       ...(outgoing.transcriptions?.length ? { transcriptions: outgoing.transcriptions } : {}),
       delivery,
       ...(outgoing.replyToId ? { replyToId: outgoing.replyToId as MessageId } : {}),
