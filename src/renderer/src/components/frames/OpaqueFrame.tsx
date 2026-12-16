@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { type FrameBridge, receiveMessage } from './messages';
 
 export interface FrameProps {
@@ -17,7 +17,7 @@ export function OpaqueFrame({
   bridge,
 }: FrameProps & DocumentSource) {
   const ref = useRef<HTMLIFrameElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!bridge?.enabled) return;
     const listener = (event: MessageEvent<unknown>) => {
       const source = ref.current?.contentWindow;

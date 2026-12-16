@@ -1,1 +1,1 @@
-export type { IntegrationsService } from './ports';
+export type * from './ports';

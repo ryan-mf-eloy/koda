@@ -252,7 +252,7 @@ Preflight does not spend a form needed at confirmation or put it in a preview or
 
 Every command bumps the change feed on topic `mcp`. Persisted events (catalogued in L18 §2.6):
 `mcp.server_failed` (crash loop, `{ serverId, code }`, inbox), `mcp.tools_changed`
-(`{ serverId, added, changed, removed }`, inbox), `mcp.auth_required` (`{ serverId?,
+(`{ serverId, added, changed, removed }` with nonnegative counts, inbox), `mcp.auth_required` (`{ serverId?,
 integrationAccountId? }`, inbox and L16), `mcp.runtime_failed` (`{ kind, code }`, inbox; §5.17). Bus-only (not persisted): `mcp.server_added`,
 `mcp.server_started`, `mcp.server_stopped`, `mcp.consent_required`, `mcp.auth_completed`,
 `mcp.runtime_installed`,
@@ -367,6 +367,11 @@ answers the server with `cancel` and the tool call returns `mcp.elicitation_expi
 ## 5. Rules and limits
 
 ### 5.1 stdio launch: no shell, pinned code
+
+The managed process registry owns one process per attempt. Run the official MCP client
+over bounded supervised pipes without the SDK launcher or its inherited environment.
+All HTTP requests, including protocol probes, go through the guarded adapter. See
+[ADR 0056](../../adr/0056-mcp-ownership.md) and [S3](../../research/spikes/S3-mcp.md).
 
 1. `spawn(file, argv, { shell: false })`. The draft's command line is split by the UI into command
    and args; the Core never joins them into a string.
@@ -613,6 +618,12 @@ origin. "Default-derived" means exactly the transport default (`network` or `exe
 
 ### 5.9 Exposure to sessions
 
+The launcher owns the process and peer lifetime. The dialer negotiates one live peer over
+the supplied endpoint. Acquire a lease for preview or enabled use and release it in a
+finally block. Protocol code may not spawn a process. A stopped peer cannot retain a usable
+tool preview. Authorization attaches credentials only to the bound resource after review.
+The caller cannot supply transport policy over RPC.
+
 - Effective servers of a session = enabled workspace servers ∪ the agent's servers ∪ the project's
   servers (coding sessions in a worktree of that project) ∪ integration servers of accounts the
   agent may use (L16), minus tools the agent's grants turn off.
@@ -811,6 +822,11 @@ Koda never runs server code with Electron's binary: stdio servers run on the use
 binary (§5.1). Nothing depends on Electron's `RunAsNode` fuse.
 
 ### 5.17 Managed runtime (R66)
+
+Resolve the target OS, architecture, Linux libc and macOS product version at the execution
+site. Node 26 and 24 currently require macOS 13.5. For macOS 13.0–13.4 the signed build
+publishes a Node 22 compatibility pin. Do not assume the Darwin kernel version is a product
+version. Reconfirm before moving between majors. See [runtime metadata](../../research/integrations/runtime-pins.md).
 
 When an npm or PyPI server needs an interpreter the system lacks, Koda offers to download one into
 its own directory. Nothing is downloaded without consent and nothing is installed system-wide.

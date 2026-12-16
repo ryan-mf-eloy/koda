@@ -1,3 +1,4 @@
+import { producer } from './event-producer';
 import * as z from 'zod';
 import { AgentStorageSummarySchema } from './entities/agent-parts';
 import { ArtifactIdSchema, ArtifactVersionSchema } from './entities/artifacts';
@@ -12,10 +13,6 @@ import { SkillDetailSchema, SkillIdSchema } from './entities/skills';
 import { ErrorCodeSchema } from './schemas/error';
 import { idSchema } from './schemas/id-schema';
 
-function producer(section: string) {
-  return <S extends boolean | 'agent-author', P extends z.ZodType>(stored: S, payload: P) =>
-    ({ producer: section, stored, audit: false, payload }) as const;
-}
 const agent = producer('L10 §3.4');
 const memory = producer('L11 §3.5');
 const skill = producer('L12 §3.5');

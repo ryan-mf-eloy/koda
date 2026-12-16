@@ -563,6 +563,9 @@ not packaged in the installer; the app carries only their pins.
   (the desktop platforms plus every host platform of §5.6, musl included) the vendor URL, size and
   SHA-256. Updated by a pull request like any dependency (Dependabot-style job weekly); a major
   version change of `node` is called out in the release notes because users re-consent (L15).
+  The two additional macOS 13.0–13.4 records have `compatibility: 'macos-13.0-13.4'`.
+  They use the supported Node 22 line because both newer lines require 13.5. Include
+  these archives in release checks and review compatibility before the end of support.
 - **Verification in CI.** The `release.yml` step 2 downloads every pinned archive, checks Node's
   `SHASUMS256.txt` and its OpenPGP signature against the Node.js release keys committed in
   `resources/keys/nodejs/`, checks `uv`'s published `.sha256` files and its GitHub artifact

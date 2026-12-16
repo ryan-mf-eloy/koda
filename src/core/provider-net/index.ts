@@ -162,6 +162,7 @@ export {
   type ScriptedModels,
 } from './scripted/registry';
 export * from './guarded';
+export type * from './connection-transport';
 export type * from './ports';
 export type { NativeSearch, SearchReceipt, SearchRequest } from './native-search';
 export {

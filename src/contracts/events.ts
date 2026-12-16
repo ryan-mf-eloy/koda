@@ -1,3 +1,4 @@
+import { M5_EVENT_CATALOGUE } from './events-m5';
 import * as z from 'zod';
 import { M4_EVENT_CATALOGUE } from './events-m4';
 import { M3_EVENT_CATALOGUE } from './events-m3';
@@ -557,6 +558,7 @@ export const EVENT_CATALOGUE = {
   // M3 producers: L03 row MAC, L06, L07, L08, L09, L25 (events-m3.ts)
   ...M3_EVENT_CATALOGUE,
   ...M4_EVENT_CATALOGUE,
+  ...M5_EVENT_CATALOGUE,
 } as const satisfies Record<string, EventSpec>;
 
 export type EventName = keyof typeof EVENT_CATALOGUE;

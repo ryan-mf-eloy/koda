@@ -41,7 +41,13 @@ Settings → Git profile account picker (via L20), agent editor tool grants.
 
 `resources/catalogue/integrations.json`, validated by a Zod schema in `src/contracts` at build time
 and at boot. It changes only with app releases (signed updates, L29); there is no remote refresh,
-so no unsigned data can add endpoints. Schema (abridged):
+so no unsigned data can add endpoints. The build and Core use `IntegrationCatalogueSchema`. Keep release entries and
+runtime views distinct. The former use lowercase delivery names and may omit an unregistered
+public client id, making that method unavailable. URL templates must resolve to reviewed
+destinations. Client fields identify form slots and contain no values. Duplicate keys,
+unknown scope references and a non-loopback HTTP endpoint are invalid. The catalogue is the
+authority for connector policy. A completed reconnect reports `integrations.account_exists` as
+a notice. Schema (abridged):
 
 ```ts
 { version: number;                         // monotonically increasing, e.g. 3
@@ -297,6 +303,10 @@ batched review, §5.5), `agent.deleted` (cascade), and the session event `tool.f
 
 ### 3.5 Ports (Core-internal)
 
+Catalogue reads return the validated entry for one stable id. Account transitions, agent
+policy and host grants use distinct subsets of the typed service. Both membership and
+permission loaders use the current stored row and the permission overlay (R576).
+
 | Port                                                | Used by         | Behaviour                                                                                                                                                                                                                      |
 | --------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `getForgeClient(accountId)`                         | L20             | one octokit/gitbeaker instance per account (§5.4); throws `integrations.account_expired` when not `connected`                                                                                                                  |
@@ -518,7 +528,7 @@ the configured deployment.
 - `KODA_CIMD_URL` = `https://<project domain>/oauth/client.json`, a constant in `src/contracts`.
   The project domain is a custom domain owned by the project (not a personal account path), set as
   the GitHub Pages domain of a repository under a GitHub **organisation**; the domain name and the
-  organisation are chosen by the maintainers before enabling that client (§11). The file is published from
+  organisation are chosen by the maintainers before enabling that client (§11). Until that decision the URL is unset and no deployable document is present. The test build validates the pair and all three exact callbacks. The file is published from
   `site/oauth/client.json` by a Pages workflow (L29).
 - Change control: branch protection on the default branch with required review, and a CODEOWNERS
   entry for `site/oauth/` naming at least two maintainers. A CI test (L29) parses the file and fails
@@ -813,6 +823,9 @@ rest. Every native connector has the same shape:
   change the old cursor and its deletion list cannot describe the new scope
   ([L13 §5.1](L13-knowledge.md#51-sources-and-connectors), R548).
 
+- **Native transports.** Use one guarded requester per forge account and the extended
+  PostgreSQL protocol with a bounded cursor. Verify the packaged parser and network
+  adapters as described in [ADR 0057](../../adr/0057-native-clients.md).
 - **Postgres specifics (edge4#15).** The read-only guarantee does not rest on the transaction alone:
   - **One statement per call.** Both tools send the SQL with the extended query protocol (Parse /
     Bind / Execute), which accepts exactly one statement; text containing a second statement is a

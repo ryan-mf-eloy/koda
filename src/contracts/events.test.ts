@@ -134,3 +134,61 @@ describe('domain-event catalogue, M1 producers (L18 §2.6)', () => {
     expect(idSchema('usr').safeParse('usr_local').success).toBe(true);
   });
 });
+
+describe('M5 connections', () => {
+  const accountId = AGT.replace('agt_', 'acc_');
+  const integrationId = 'github';
+  const link = { integrationId, accountId };
+  it('L16 AC 21 requires the actor of each account event and stores only expiration and errors', () => {
+    const payloads = {
+      'integration.account_expired': { ...link, reason: 'mcp.auth_required' },
+      'integration.account_error': { ...link, reason: 'mcp.invalid_config' },
+      'integration.account_connected': link,
+      'integration.account_reconnected': link,
+      'integration.account_removed': link,
+      'integration.default_changed': link,
+      'integration.grant_changed': {
+        integrationId,
+        agentId: AGT,
+        access: 'read',
+        askFirst: true,
+        replyInPlace: false,
+      },
+      'integration.scopes_changed': link,
+      'integration.host_grant_changed': {
+        accountId,
+        hostId: AGT.replace('agt_', 'hst_'),
+        grantId: AGT.replace('agt_', 'ihg_'),
+        status: 'push_owed',
+      },
+    } as const;
+    const names = Object.keys(payloads) as (keyof typeof payloads)[];
+    const registered = EVENT_NAMES.filter(
+      (name) => name.startsWith('integration.') && EVENT_CATALOGUE[name].producer.startsWith('L16'),
+    );
+    expect(registered.sort()).toEqual([...names].sort());
+    for (const event of names) {
+      const data = payloads[event];
+      expect(parseEventPayload(event, data).success, event).toBe(false);
+      expect(parseEventPayload(event, { ...data, actor: DEV }).success, event).toBe(true);
+      expect(
+        parseEventPayload(event, { ...data, actor: 'system', token: 'unexpected' }).success,
+        event,
+      ).toBe(false);
+      expect(EVENT_CATALOGUE[event].stored, event).toBe(
+        ['integration.account_expired', 'integration.account_error'].includes(event),
+      );
+    }
+  });
+  it('requires an owner on authentication events and publishes counts without raw tools', () => {
+    expect(parseEventPayload('mcp.auth_required', {}).success).toBe(false);
+    expect(
+      parseEventPayload('mcp.auth_required', { integrationAccountId: accountId }).success,
+    ).toBe(true);
+    const counts = { serverId: AGT.replace('agt_', 'mcp_'), added: 1, changed: 0, removed: 2 };
+    expect(parseEventPayload('mcp.tools_changed', counts).success).toBe(true);
+    expect(parseEventPayload('mcp.tools_changed', { ...counts, added: ['tool'] }).success).toBe(
+      false,
+    );
+  });
+});

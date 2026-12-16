@@ -1,3 +1,4 @@
+import { M5_ERROR_CATALOGUE } from './errors-m5';
 /**
  * The error model (L00 §4.4). Every failure crossing the contract is a `KodaError`. Codes are
  * `<module>.<reason>` and defined once by the owning document (RECONCILIATION R17); this file is
@@ -152,6 +153,7 @@ export const ERROR_CATALOGUE = {
   // M3: L06, L07, L08, L09, L03 (net, row MAC), L22
   ...M3_ERROR_CATALOGUE,
   ...M4_ERROR_CATALOGUE,
+  ...M5_ERROR_CATALOGUE,
 } as const satisfies Record<string, { retryable: boolean }>;
 
 export type KodaErrorCode = keyof typeof ERROR_CATALOGUE;
