@@ -732,6 +732,12 @@ separately in the M3 exit gate.
 | R953 | MCP App bridge                       | Use a public routing token and private gesture evidence. Route elicitation replies through the sensitive MCP command. Expose the Labs opt-in in Integrations.                                                                                                                                                                                      | L15 §5.11, §5.13, L30 §5.12          |
 | R954 | Frame evidence                       | Separate the browser sandbox, native window and read-only device guard checks from the production composition gate.                                                                                                                                                                                                                                | L15 AC 17–18                         |
 
+### M5 profile storage
+
+| # | Topic | Decision | Documents |
+| --- | --- | --- | --- |
+| R1311 | Runtime portability | Publish only sanitized database backups. Remove machine-specific runtime state again when staging older copies. | L02 §5.8 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

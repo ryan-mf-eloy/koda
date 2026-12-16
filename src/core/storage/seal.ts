@@ -1,3 +1,4 @@
+import { clearRuntimeInstalls } from '../db';
 import { existsSync, rmSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import type { ImportReport } from '@koda/contracts/entities/storage';
@@ -89,6 +90,7 @@ export function sealNext(
       // On a pre-M3 schema, the missing marker lets the boot seal run after migrations (R104).
       meta.run('instance.id', JSON.stringify(options.instanceId), now);
       meta.run('data.epoch', JSON.stringify(deps.ids.ulid()), now);
+      clearRuntimeInstalls(conn);
       const found = [
         ...(options.reported ?? []),
         ...options.sanitizers.flatMap((s) => [...s.sanitize(conn)]),

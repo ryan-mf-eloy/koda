@@ -1,3 +1,4 @@
+import { backupCopy } from './backup-copy';
 import { createHash } from 'node:crypto';
 import { readdirSync, rmSync, statSync, statfsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -88,7 +89,7 @@ function backup(db: Db, options: MigrateOptions, head: string): string {
   const stamp = toIso(options.clock.now()).replace(/[-:.]/g, '');
   const version = options.appVersion.replace(/[^A-Za-z0-9.+-]/g, '_');
   const path = join(options.backupDir, `${stamp}_${head}_${version}.db`);
-  db.conn.prepare('VACUUM INTO ?').run(path);
+  backupCopy(db.conn, path);
   const old = readdirSync(options.backupDir)
     .filter((name) => name.endsWith('.db'))
     .sort()

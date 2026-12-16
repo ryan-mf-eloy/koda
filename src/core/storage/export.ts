@@ -1,3 +1,4 @@
+import { clearRuntimeInstalls } from '../db';
 import {
   existsSync,
   mkdirSync,
@@ -110,6 +111,7 @@ export function buildExportDb(
     conn.pragma('secure_delete = ON');
     const present = new Set(tablesOf(conn));
     conn.transaction(() => {
+      clearRuntimeInstalls(conn);
       temporary?.sanitize(conn);
       for (const table of new Set([...EXPORT_EMPTIED_TABLES, ...extraTables])) {
         if (present.has(table)) conn.prepare(`delete from "${table}"`).run();

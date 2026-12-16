@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { RESTORE_REQUEST_FILE, RestoreRequestSchema } from '@koda/contracts/restore-request';
+import { backupCopy } from '../db';
 import type { Clock, IdGenerator, Logger } from '../kernel';
 import { stampOf, scanBackups } from './backups';
 import { fsyncDir } from './blob-files';
@@ -73,11 +74,26 @@ export function sealLocalRestore(
   }
 }
 
-/** The current database's files, copied as they are (`-wal` beside it) into `backups/manual`. */
+/** Only an unreadable database requires a forensic copy including its WAL. */
 function keepCurrent(layout: StorageLayout, now: number): void {
   if (!existsSync(layout.db)) return;
   mkdirSync(layout.manual, { recursive: true, mode: 0o700 });
   const target = join(layout.manual, `pre-restore-${stampOf(now)}.db`);
+  const readable = readAvailable(
+    layout.db,
+    (conn) => conn.pragma('quick_check', { simple: true }) === 'ok',
+  );
+  if (readable) {
+    const conn = new Database(layout.db, { readonly: true, fileMustExist: true });
+    try {
+      conn.pragma('trusted_schema=OFF');
+      backupCopy(conn, target);
+    } finally {
+      conn.close();
+    }
+    fsyncDir(layout.manual);
+    return;
+  }
   copyFileSync(layout.db, target);
   if (existsSync(`${layout.db}-wal`)) copyFileSync(`${layout.db}-wal`, `${target}-wal`);
   fsyncDir(layout.manual);

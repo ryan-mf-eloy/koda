@@ -878,7 +878,11 @@ the Delete action of each row of the Backups list). Settings → Privacy & data 
 - A backup is the database only. Files are never in a backup or an export (§5.10): in particular
   `crash/outbox/` (R65) and the managed runtimes under `<MCP root>/runtime/` (R66, re-downloadable
   and re-verified against their pins, L15 §5.17) are excluded, as are `Crashpad/`, caches, logs and
-  the MCP root as a whole.
+  the MCP root as a whole. The detached copy also drops `mcp_runtimes` and
+  `mcp_runtime_failures` before publication. Restore and import repeat that reset on
+  staging so an older copy cannot reinstate an executable path or runtime consent.
+  A failed-start forensic copy of unreadable files is retained verbatim for recovery
+  and is never selected automatically (R1311).
 - Backups contain `secrets` ciphertext and `vault_keys`, so restoring on the same machine and OS
   account recovers secrets; on another machine secrets are unreadable unless a recovery passphrase
   was set (L03 §5.2).

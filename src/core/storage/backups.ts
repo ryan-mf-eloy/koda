@@ -1,3 +1,4 @@
+import { backupCopy } from '../db';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -140,7 +141,7 @@ export function createBackups(deps: {
       const path = join(dir, name);
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       rmSync(path, { force: true });
-      db.conn.prepare('VACUUM INTO ?').run(path);
+      backupCopy(db.conn, path);
       if (process.platform !== 'win32') chmodSync(path, 0o600);
       fsyncDir(dir);
       const bytes = statSync(path).size;
