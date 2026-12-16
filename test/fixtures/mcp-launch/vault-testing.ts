@@ -24,6 +24,7 @@ export async function launchVault() {
   );
   return {
     ...t,
+    vault,
     secrets: vault.store,
     forms: vault.api,
     redactor: vault.redactor,

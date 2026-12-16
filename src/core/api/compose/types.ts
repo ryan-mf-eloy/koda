@@ -28,7 +28,14 @@ import type {
   Migration,
   SettingsRepository,
 } from '../../db';
-import type { HostResolver, ProxyConfig, TestModelFactory } from '../../provider-net';
+import type { McpAuthorizationDeps } from '../../mcp';
+import type {
+  HostResolver,
+  ProxyConfig,
+  TestModelFactory,
+  OAuthTransport,
+  OAuthListener,
+} from '../../provider-net';
 import type { SecretRedactor } from '../../secrets';
 import type { StorageDeps } from '../../storage';
 import type { Lifecycle } from '../lifecycle';
@@ -131,6 +138,13 @@ export interface CoreNetwork {
  * ones, L06's boot recovery (M3), and storage ports of later milestones or crash injection.
  */
 export interface CoreOverrides {
+  /** In-process connection fixtures only. Never read from RPC, flags or the environment. */
+  connections?: {
+    transport?: OAuthTransport;
+    listen?: OAuthListener;
+    openExternal?: McpAuthorizationDeps['openExternal'];
+    testCimdUrl?: string;
+  };
   facades?: Partial<ModuleFacades>;
   guards?: Partial<RpcGuards>;
   recovery?: BootRecovery;
