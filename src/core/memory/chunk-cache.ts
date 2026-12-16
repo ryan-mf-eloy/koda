@@ -44,7 +44,12 @@ export function chunkWriter(tx: WriteTx, s: Space) {
 export function permit(d: EmbeddingDeps, s: Space, tokens: number) {
   return s.providerId ? d.provider.permit(s.providerId, s.model, tokens) : true;
 }
+export interface ChunkConsent {
+  revision: string;
+  approved(estimateId: string): boolean;
+}
 export interface Prepared {
+  remainder?: string | undefined;
   paused?: PausedEstimate;
   spaceId?: string;
 }
@@ -60,17 +65,38 @@ export async function prepareChunks(
   d: EmbeddingDeps,
   s: Space | undefined,
   chunks: readonly ChunkInput[],
-  confirm: boolean,
+  consent: ChunkConsent,
   signal: AbortSignal,
 ): Promise<Prepared> {
   signal.throwIfAborted();
   if (!s) return {};
   const rows = pendingChunks(d, s, chunks);
   const isCurrent = () => findSpace(d.db.conn, 'active')?.id === s.id;
-  const tokens = rows.reduce((sum, [, c]) => sum + c.tokens, 0);
-  const costMicro = s.providerId ? d.provider.estimateCost(s.providerId, s.model, tokens) : 0;
-  if (s.providerId && tokens > threshold && !confirm)
-    return { paused: { reason: 'confirm', tokens, costMicro } };
+  const estimate = (pending: typeof rows) => {
+    const tokens = pending.reduce((sum, [, c]) => sum + c.tokens, 0);
+    const costMicro = s.providerId ? d.provider.estimateCost(s.providerId, s.model, tokens) : 0;
+    const estimateId =
+      s.providerId && tokens > threshold
+        ? digest([
+            'embedding',
+            consent.revision,
+            s.id,
+            s.providerId,
+            s.model,
+            s.modelRevision,
+            tokens,
+            String(costMicro),
+            ...pending.map(([key]) => key),
+          ])
+        : undefined;
+    return { tokens, costMicro, estimateId };
+  };
+  const { tokens, costMicro, estimateId } = estimate(rows);
+  const modelId = s.model;
+  if (estimateId && !consent.approved(estimateId))
+    return {
+      paused: { reason: 'confirm', purpose: 'embedding', modelId, tokens, costMicro, estimateId },
+    };
   for (let i = 0; i < rows.length; i += batchSize) {
     await yieldTurn();
     signal.throwIfAborted();
@@ -82,8 +108,20 @@ export async function prepareChunks(
         s,
         batch.reduce((sum, [, c]) => sum + c.tokens, 0),
       ))
-    )
-      return { paused: { reason: 'budget', tokens, costMicro } };
+    ) {
+      const remaining = estimate(rows.slice(i));
+      return {
+        paused: {
+          reason: 'budget',
+          purpose: 'embedding',
+          modelId,
+          tokens: remaining.tokens,
+          costMicro: remaining.costMicro,
+        },
+        remainder:
+          estimateId && estimate(rows).estimateId === estimateId ? remaining.estimateId : undefined,
+      };
+    }
     if (!isCurrent()) return {};
     const vectors = await embed(
       d,

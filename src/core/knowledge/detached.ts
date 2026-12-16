@@ -23,5 +23,6 @@ export function clearMediaCheckpoints(conn: WriteTx['conn']) {
       )
       .run();
   }
+  conn.prepare("DELETE FROM kernel_meta WHERE key GLOB 'knowledge-consent:*'").run();
   conn.prepare("DELETE FROM kernel_meta WHERE key GLOB 'knowledge-media:*'").run();
 }

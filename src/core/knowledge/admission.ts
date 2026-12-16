@@ -5,7 +5,8 @@ import { publishEvent, type WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import { address } from './fetch';
 import { agent, local, invalidate, requireItem, type Item } from './records';
-import { enqueue, payload } from './states';
+import { copyCheckpoints, interrupted } from './media';
+import { enqueue, payload, fail } from './states';
 import { copyRows } from './write';
 import type { KnowledgeDeps } from './ports';
 
@@ -160,7 +161,8 @@ export function admission(d: KnowledgeDeps) {
             item.id,
           );
         copyRows(d, tx, i, item);
-      } else enqueue(d, tx, item);
+      } else if (copyCheckpoints(d, tx, i, item)) fail(d, tx, item, interrupted());
+      else enqueue(d, tx, item);
     }
     if (items.length) invalidate(d, tx, to);
   }

@@ -212,12 +212,13 @@ it('checks chunk eligibility and cost before staging and consumes only exact cac
   await h.e.start();
   await h.set();
   await h.e.idle();
+  const consent = (accepted: boolean) => ({ revision: 'test', approved: () => accepted });
   const chunk = { tokens: 1200000, hash: 'hash', headingPath: 'title', text: 'pessoal' };
-  expect((await h.e.prepareChunks([chunk], false)).paused?.reason).toBe('confirm');
+  expect((await h.e.prepareChunks([chunk], consent(false))).paused?.reason).toBe('confirm');
   h.permit.mockResolvedValueOnce(false);
-  expect((await h.e.prepareChunks([chunk], true)).paused?.reason).toBe('budget');
+  expect((await h.e.prepareChunks([chunk], consent(true))).paused?.reason).toBe('budget');
   expect(h.embed).not.toHaveBeenCalled();
-  await h.e.prepareChunks([chunk, chunk], true);
+  await h.e.prepareChunks([chunk, chunk], consent(true));
   expect(h.embed.mock.calls[0]?.[0].texts).toEqual(['title\npessoal']);
   const seq = h.chunk().seq;
   h.t.db.write((tx) => h.e.changed(tx, 'knowledge', [seq]));
@@ -225,7 +226,7 @@ it('checks chunk eligibility and cost before staging and consumes only exact cac
   await h.e.idle();
   expect(h.embed).toHaveBeenCalledTimes(1);
   expect(
-    (await h.e.prepareChunks([{ ...chunk, headingPath: 'other' }], false)).paused?.reason,
+    (await h.e.prepareChunks([{ ...chunk, headingPath: 'other' }], consent(false))).paused?.reason,
   ).toBe('confirm');
   h.t.db.write((tx) => {
     h.e.remove(tx, 'knowledge', [seq]);

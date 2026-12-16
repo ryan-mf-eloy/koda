@@ -6,6 +6,7 @@ import { createIngestWorker } from './worker';
 import { additions } from './create';
 import { reading } from './admission';
 import { queries, invalidate, local, view, requireItem, type Item, type Service } from './records';
+import { acceptQuote } from './consent';
 import { enqueue } from './states';
 import { releaseAttempt, interruptedMedia } from './media';
 import { jobs } from './jobs';
@@ -45,14 +46,15 @@ export function createKnowledge(deps: KnowledgeDeps) {
         enqueue(d, tx, i);
       });
     },
-    async resume({ id }, caller) {
+    async resume({ id, estimateId }, caller) {
       local(caller);
       return update(id, (tx, i) => {
         if (i.status !== 'paused') throw new KodaError('knowledge.not_paused');
+        acceptQuote(d, tx, id, estimateId);
         const retry = i.warning_codes === JSON.stringify([interruptedMedia]);
         // A retry of interrupted media must not approve a fresh scan or embedding estimate.
         if (retry) releaseAttempt(tx, id);
-        enqueue(d, tx, i, true, !retry);
+        enqueue(d, tx, i, 'resume');
       });
     },
     async syncNow({ id }) {
@@ -96,7 +98,7 @@ export function createKnowledge(deps: KnowledgeDeps) {
             'UPDATE knowledge_items SET read_images=?,ocr_model_id=?,transcribe_media=? WHERE id=?',
           )
           .run(o.mode, o.model, Number(o.transcribe), i.id);
-        enqueue(d, tx, i, true);
+        enqueue(d, tx, i, 'force');
       });
     },
     acceptOcrDownload: d.embeddings.acceptOcrDownload,

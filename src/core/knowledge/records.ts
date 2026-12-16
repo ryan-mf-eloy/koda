@@ -1,3 +1,4 @@
+import { quote } from './consent';
 import * as z from 'zod';
 import { toIso, KodaError } from '../kernel';
 import { keyText } from '@koda/contracts/text';
@@ -114,6 +115,7 @@ export function view(d: KnowledgeDeps, r: Item) {
     ...(r.paused_reason
       ? {
           paused: {
+            ...quote(d, r.id),
             reason: r.paused_reason,
             tokens: r.estimated_tokens ?? 0,
             costMicro: r.estimated_cost_micro,

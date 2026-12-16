@@ -163,7 +163,10 @@ it('L13 AC 20: confirms 1.2M new tokens before embedding and resumes budget paus
   });
   expect(h.embed).not.toHaveBeenCalled();
   h.permit.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
-  await h.s.resume({ id, confirmEstimate: true }, caller);
+  await h.s.resume(
+    { id, confirmEstimate: true, estimateId: (await h.s.get({ id }, caller)).paused?.estimateId },
+    caller,
+  );
   await h.drain();
   expect((await h.s.get({ id }, caller)).paused?.reason).toBe('budget');
   expect(h.embed).toHaveBeenCalledTimes(1);
@@ -172,6 +175,34 @@ it('L13 AC 20: confirms 1.2M new tokens before embedding and resumes budget paus
   expect((await h.s.get({ id }, caller)).status).toBe('indexed');
   expect(h.embed.mock.calls.flatMap(([x]) => x.texts)).toHaveLength(1500);
   expect(h.d.embeddings.vectorBytes(h.agentId).knowledge).toBe(1500 * 512);
+});
+it('L13 AC 20: a budget retry cannot approve a new source with the same estimate', async () => {
+  const h = setup();
+  await h.model();
+  const path = join(h.t.dir, 'picked');
+  await mkdir(path);
+  const file = join(path, 'note.txt');
+  await writeFile(file, 'original');
+  h.paths.redeem.mockReturnValue({ path, kind: 'directory' });
+  vi.spyOn(h.d.worker!, 'chunk').mockResolvedValue([
+    { text: 'same passage', hash: 'same', headingPath: 'title', tokens: 1_200_000 },
+  ]);
+  const id = itemId.parse(
+    (await h.s.addFolder({ agentId: h.agentId, grant: 'grant' }, caller)).value.id,
+  );
+  await h.drain();
+  const first = (await h.s.get({ id }, caller)).paused;
+  h.permit.mockResolvedValueOnce(false);
+  await h.s.resume({ id, confirmEstimate: true, estimateId: first?.estimateId }, caller);
+  await h.drain();
+  expect((await h.s.get({ id }, caller)).paused?.reason).toBe('budget');
+  await writeFile(file, 'changed');
+  await h.s.resume({ id, confirmEstimate: true }, caller);
+  await h.drain();
+  expect(h.embed).not.toHaveBeenCalled();
+  const current = (await h.s.get({ id }, caller)).paused;
+  expect(current?.reason).toBe('confirm');
+  expect(current?.estimateId).not.toBe(first?.estimateId);
 });
 it('L09 AC 74, L13 AC 26: Guardrails marks from an earlier write force send approval until locally cleared', async () => {
   const t = migratedTestDb(),

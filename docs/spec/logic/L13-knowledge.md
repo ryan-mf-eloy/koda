@@ -80,7 +80,7 @@ PK (`space_id`, `text_hash`). Reused when a chunk with the same hash appears aga
 duplicate agent, same file on two agents). Rows unused for 30 days are pruned weekly.
 
 **Jobs** use L02's `jobs` queue: kinds `knowledge.ingest`, `knowledge.sync`, `knowledge.delete`,
-payload `{ itemId, force, confirm }` for ingestion and sync, `dedup_key = 'knowledge:<itemId>'`.
+payload `{ itemId, force }` for ingestion and sync, `dedup_key = 'knowledge:<itemId>'`.
 Deletion uses `{ itemId, agentId, repo }` and `knowledge.delete:<itemId>` so cleanup can be queued
 atomically even while the prior lease is being cancelled. A duplicate schedules `knowledge.vectors`
 for each copied index. It measures the newly created agent outside its creation transaction before
@@ -394,6 +394,12 @@ provider space first checks the workspace-month budget (L09 §5.13); a batch tha
 pauses the item with reason `budget`. Local spaces cost nothing and skip both checks. Embedding
 calls are recorded with `purpose = 'embedding'` (L21).
 
+Only the pending quote for this item can be accepted. Match the operation, source bytes,
+model and estimate again before proceeding. For embeddings include the active space revision
+and ordered pending passage keys. Retain exact approvals across pauses of this ingest,
+including other scans and the approved remainder after committed batches. A legacy pause
+without a quote triggers reevaluation. Ignore legacy job confirmation flags (R478).
+
 ### 5.3 Incremental re-index
 
 - Item level: an upload whose blob hash equals an existing item's on the same agent returns
@@ -448,6 +454,15 @@ and queues the retry in the same transaction. Each new attempt checks policy and
 again. Prompts for a large scan or embedding estimate remain separate. Completed parts are
 reused only when their full checkpoint identity matches. Removing the item clears both the
 pending marker and the completed parts.
+
+During agent duplication, copy successful redacted parts of an unfinished first ingest
+under the new item id. Keep unresolved media blocked until an independent local retry.
+Do not copy a quote or a prior decision (R479).
+
+At boot after queue recovery, check busy items for a live ingest or sync job. If none
+exists, fail an initial ingest for manual retry. A sync keeps its previous index with
+a sync failure warning and normal next due time. Unresolved media takes precedence
+over either outcome, including on the last lease (R480).
 
 ### 5.4 Daily sync
 
@@ -570,7 +585,7 @@ Host runs search through home services while linked (§3.3). For automations ins
 | 401/403 on a connector or private repo               | item `failed` `integrations.account_expired`; sync paused for that account                                                                                                                                                         | row failed; inbox item to reconnect (L16)             |
 | Converter throws or times out (60 s per doc)         | doc `failed`; item continues                                                                                                                                                                                                       | item indexed with warning "N files skipped"           |
 | Embedding fails                                      | chunks saved without vectors; re-embed queue retries; FTS still serves                                                                                                                                                             | item `indexed`                                        |
-| Crash mid-ingest                                     | jobs `leased` at boot return to `queued` (L02, core#43); job resumes; written batches are kept and deduped by hash                                                                                                                 | progress continues                                    |
+| Crash mid-ingest                                     | jobs `leased` at boot return to `queued` until attempts run out (L02, R480); job resumes; written batches are kept and deduped by hash                                                                                             | progress continues                                    |
 | Ingest worker killed mid-item                        | the attempt fails and is retried with L02's backoff; written batches are deduped by hash                                                                                                                                           | progress pauses, then continues                       |
 | Host link down during a host run (R29)               | the knowledge copy is searched if the run has one; otherwise `knowledge_search` fails `host.home_unreachable` (retryable) and auto-injection is skipped                                                                            | the tool error in the run's work block                |
 | OCR or transcription fails for a page or file        | that document `failed` with the reason; the item continues                                                                                                                                                                         | "N files skipped" with the reason                     |

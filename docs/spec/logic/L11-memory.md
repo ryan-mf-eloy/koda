@@ -491,6 +491,10 @@ backfill each batch first checks the workspace-month budget (L09 §5.13); a batc
 it pauses the build with reason `budget` until the user raises the limit and resumes. Queries keep
 using the old space while paused.
 
+For L13 ingestion, check a separate quote against the active space, its revision and the
+ordered uncached inputs before the first provider batch. After a budget stop, only a
+matching approved remainder may continue without another large-work prompt (R478).
+
 Until the first space is `active` (download not accepted, pending, failed, or a paused provider
 build), retrieval runs in `text-only` mode and `memory.embeddingStatus.mode` says so.
 

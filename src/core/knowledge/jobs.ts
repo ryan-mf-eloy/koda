@@ -6,7 +6,8 @@ import { clearCheckpoints, Pause, type Runtime, interrupted, requireSettledMedia
 import { plan } from './plan';
 import { write, clean, removeBatch, copyVectors } from './write';
 import { enqueue, progress, payload, detach, success, fail } from './states';
-import { fetcher } from './fetch';
+import { approvedEmbedding, clearConsent } from './consent';
+import { fetcher, digest } from './fetch';
 
 export function jobs(d: Runtime) {
   const fetch = fetcher(d),
@@ -18,7 +19,7 @@ export function jobs(d: Runtime) {
     const controller = new AbortController(),
       signal = controller.signal;
     running.set(id, controller);
-    const task = { d, i, signal, warnings: new Set<string>(), confirmed: !!job.payload.confirm };
+    const task = { d, i, signal, warnings: new Set<string>() };
     const update = progress(d, i, ctx);
     try {
       update('fetching', 0);
@@ -44,12 +45,21 @@ export function jobs(d: Runtime) {
       update('embedding', 50);
       if (chunks.length) {
         const ready = await d.embeddings
-          .prepareChunks(chunks, task.confirmed, signal)
+          .prepareChunks(
+            chunks,
+            {
+              revision: digest(
+                JSON.stringify([i.id, changes.changed.map((doc) => [doc.externalId, doc.hash])]),
+              ),
+              approved: (estimateId) => approvedEmbedding(d, i.id, estimateId),
+            },
+            signal,
+          )
           .catch((error) => {
             if (error instanceof KodaError && error.code.startsWith('embedding.')) return undefined;
             throw error;
           });
-        if (ready?.paused) throw new Pause(ready.paused);
+        if (ready?.paused) throw new Pause(ready.paused, undefined, ready.remainder);
       }
       signal.throwIfAborted();
       await write(task, changes, (tx) => success(task, tx, source, changes));
@@ -81,6 +91,7 @@ export function jobs(d: Runtime) {
       d.quota.applyDelta(tx, i.agent_id, { knowledge: -(i.size_bytes ?? 0) });
     }
     clearCheckpoints(d, i.id);
+    clearConsent(tx.conn, i.id);
     tx.conn.prepare('DELETE FROM knowledge_items WHERE id=?').run(i.id);
     invalidate(d, tx, i.agent_id);
     publishEvent(d, tx, 'knowledge.removed', 'system', payload(i));
@@ -144,19 +155,23 @@ export function jobs(d: Runtime) {
       }),
     );
   }
-  function recoverMedia() {
+  function recoverJobs() {
     // The last permitted lease can become dead on boot. It must remain actionable too.
     const items = d.db.conn
       .prepare(
-        `SELECT i.* FROM knowledge_items i
-      JOIN kernel_meta m ON m.key='knowledge-media:'||i.id||':pending'
-      WHERE i.status IN ('queued','indexing','syncing')`,
+        `SELECT i.*,m.key IS NOT NULL AS unresolved FROM knowledge_items i
+      LEFT JOIN kernel_meta m ON m.key='knowledge-media:'||i.id||':pending'
+      WHERE i.status IN ('queued','indexing','syncing')
+      AND (m.key IS NOT NULL OR NOT EXISTS (
+        SELECT 1 FROM jobs j WHERE j.dedup_key='knowledge:'||i.id
+        AND j.status IN ('queued','leased')
+      ))`,
       )
-      .all() as Item[];
+      .all() as (Item & { unresolved: number })[];
     for (const i of items)
       d.db.write((tx) => {
         detach(d, tx, i);
-        fail(d, tx, i, interrupted());
+        fail(d, tx, i, i.unresolved ? interrupted() : new KodaError('knowledge.index_failed'));
       });
   }
   let stop: (() => void) | undefined;
@@ -217,7 +232,7 @@ export function jobs(d: Runtime) {
     },
     start() {
       if (stop) return;
-      recoverMedia();
+      recoverJobs();
       off = d.accountChange?.(account);
       stop = d.clock.setTimer(120000, tick);
     },
