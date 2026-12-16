@@ -609,8 +609,10 @@ built (`core/agents/live/activity.ts`): its cursor is the `events.seq` it last p
 `kernel_meta` (`consumer.activity.cursor`) and advanced in the transaction that inserts the rows;
 it runs at boot and after every change-feed append (a stored event and its feed row commit
 together). M3 writes the run rows (`run.completed` with an assistant message, `run.failed`, the
-send/publish/spend/delete tool rows of ended runs); the task, routine, memory and skill rows arrive
-with their producers.
+send/publish/spend/delete tool rows of ended runs). M4 adds active agent memory and agent-authored
+skills. An activity row stores the memory ID only. The title is resolved at read time and the
+entry disappears when the note is hidden or removed. A skill entry names the writing tool.
+Tasks and routines join with their producers.
 
 | Event                                                                                                                                                                                                             | `kind`    | key                                              |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------ |
