@@ -1,3 +1,4 @@
+import { connectionMeta } from '@koda/contracts/connection-meta';
 import { contextDataMeta } from '@koda/contracts/context-data-meta';
 import { KodaError } from '@koda/contracts/errors';
 import type { KodaClient, meta } from '@koda/contracts/rpc';
@@ -110,6 +111,7 @@ const settingCmd = {
 type TestPath = Extract<ProcedurePath, `test.${string}`>;
 type RuntimeTable = Omit<Table, TestPath> & Partial<Pick<Table, TestPath>>;
 export const PROCEDURES: RuntimeTable = {
+  ...connectionMeta,
   ...contextDataMeta,
   'system.ping': q,
   'system.info': q,
@@ -372,6 +374,11 @@ export function commandEntity(path: ProcedurePath, input: unknown): string {
   const entity = rendererMeta(path).entity;
   const data = asRecord(input);
   if (entity) return entity(data);
+  if (Object.hasOwn(connectionMeta, path)) {
+    const group = path.split('.')[0];
+    const key = data['serverId'] ?? data['id'] ?? data['flowId'] ?? data['kind'];
+    return group + '/' + (str(key) || 'collection');
+  }
   if (Object.hasOwn(contextDataMeta, path)) return contextEntity(path, data);
   return 'procedure/' + path;
 }

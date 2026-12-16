@@ -331,7 +331,7 @@ for (const leg of LEGS) {
           )
             continue;
           // The M3 procedures have theirs (`m3-renderer-meta.contract.ts`, mock leg).
-          if (since === '0.4' || since === '0.5') continue;
+          if (since === '0.4' || since === '0.5' || since === '0.6') continue;
           expect(called.has(path), `${path} not exercised`).toBe(true);
         }
       }

@@ -1,3 +1,4 @@
+import { connectionMeta } from '../connection-meta';
 import { contextDataMeta } from '../context-data-meta';
 import type { ProcedureMeta } from '../procedure-meta';
 import { agentsMeta, onboardingTeamMeta } from './agents';
@@ -111,6 +112,7 @@ const applicationMeta = {
   ...guardrailsMeta,
   ...liveMeta,
   ...mediaMeta,
+  ...connectionMeta,
   ...contextDataMeta,
 } as const satisfies Record<string, ProcedureMeta>;
 

@@ -77,7 +77,7 @@ describe('package L on a composed Core', () => {
   it('serves every L procedure and answers from real state', async () => {
     const client = await open();
     const hello = await client.system.hello({
-      contractVersion: '0.5.0',
+      contractVersion: '0.6.0',
       client: { kind: 'dev', version: '1' },
     });
     for (const path of [

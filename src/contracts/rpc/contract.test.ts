@@ -53,7 +53,7 @@ describe('contract', () => {
     }
   });
 
-  it('has the M1 through M4 procedure count per namespace', () => {
+  it('has the M1 through M5 procedure count per namespace', () => {
     expect(countBy(paths)).toEqual({
       system: 11,
       feed: 1,
@@ -101,8 +101,11 @@ describe('contract', () => {
       blobs: 2,
       uploads: 5,
       context: 5,
+      mcp: 34,
+      integrations: 20,
     });
-    expect(paths).toHaveLength(306);
+    expect(paths).toHaveLength(360);
+    expect(Object.values(all).filter((entry) => entry.since === '0.6')).toHaveLength(54);
     expect(Object.values(all).filter((entry) => entry.since === '0.5')).toHaveLength(90);
   });
 

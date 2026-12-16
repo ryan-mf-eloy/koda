@@ -178,6 +178,16 @@ schema_json, state TEXT, created_at, answered_at)` — `session_id` and `run_id`
 
 ## 3. Contract
 
+The 0.6.0 boundary uses the common L01 command envelope, paged queries and sequenced stream
+frames. Each new or replaced private argument, environment entry or header takes a Secure Form
+handle, as does a private URL. An omitted handle on an existing private slot keeps it bound to
+that slot. No view echoes the handle. The tool preview may expose redacted input and output
+schemas and the previous reviewed version. The import decision includes optional `secretArgs`
+indices so the user may mark additional positions before apply. Registry results carry `ageMs`.
+Management uses device scope `manage`. Resources, prompts, elicitation and app invocations require
+`chat`, while inventory, discovery and redacted logs require `read`. Local-only operations keep
+that restriction for every device scope. See R575–R576.
+
 Principal rules: anything that makes Koda execute a new command, change what a server can reach or
 reveal a credential is `local-only`. Starting an already-consented server is `remote-allowed`. A
 `device:` principal calling a `local-only` procedure gets `rpc.forbidden` with

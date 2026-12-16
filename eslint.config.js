@@ -260,6 +260,7 @@ const allow = (from, to) => ({
 const CONTRACT_VALUE_IMPORTS = [
   'ids',
   'meta',
+  'connection-meta',
   'context-data-meta',
   'errors',
   'topics',

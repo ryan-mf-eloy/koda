@@ -225,6 +225,14 @@ Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, 
 
 ## 3. Contract
 
+The 0.6.0 boundary uses the L01 command envelope and sequenced flow frames. Catalogue rows
+identify connector kind, delivery milestone, availability and verification independently.
+An optional needs-client step delegates client provision to the referenced MCP flow. A completed
+flow may include the reviewed tool previews. Inventory requires device scope `read`, mutations
+`manage` or a stricter tag listed below. A missing access row cannot prove a reduction. Recheck
+both membership and grant reductions inside the write transaction against current state.
+Host grants use the `ihg` id prefix. See R575–R576.
+
 ### 3.1 Queries
 
 | Name                          | Input                                              | Output                                                                                            | Principal      | Errors                   |

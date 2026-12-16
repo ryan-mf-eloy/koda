@@ -19,9 +19,9 @@ const CNV = 'cnv_01JM0CK0000000000000000002';
 const SES = 'ses_01JM0CK0000000000000000003';
 
 describe('M3 entities (m3-work-breakdown §2.1)', () => {
-  it('declares the 26 message block types of views/chat.ts', () => {
-    expect(MESSAGE_BLOCK_TYPES).toHaveLength(26);
-    expect(new Set(MESSAGE_BLOCK_TYPES).size).toBe(26);
+  it('declares the 27 message block types of views/chat.ts', () => {
+    expect(MESSAGE_BLOCK_TYPES).toHaveLength(27);
+    expect(new Set(MESSAGE_BLOCK_TYPES).size).toBe(27);
   });
 
   it('accepts data: and koda-blob:// image sources and refuses a remote URL', () => {

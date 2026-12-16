@@ -69,6 +69,10 @@ the supervisor state in main.
 
 ## 3. Contract
 
+Version 0.6.0 adds 54 procedures (34 in `mcp`, 20 in `integrations`). Of 360 paths, three are
+test hooks. Until the owning service is attached a path fails with `rpc.not_found` and is absent
+from capabilities. A 0.5 client must renegotiate with a matching Core. See R575–R576.
+
 M4 freezes version 0.5.0. The 90 additions in the [M4 inventory](../../plan/m4-work-breakdown.md#21-rpc-inventory)
 share a Zod-free metadata table with the renderer. Its query dependencies, scope and sensitivity
 are part of the contract. Only installed handlers contribute to the greeting. A registered path
