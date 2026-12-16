@@ -378,6 +378,7 @@ separately in the M3 exit gate.
 | R301 | Cooperative recount shutdown     | Stopping a run signals the read worker, drains its exit and rejects the result. Interrupting native SQLite initialization with Worker.terminate can abort the entire process.                                                                                             | L02 §5.12                                        |
 | R307 | Archive review fields            | Show archive history size and knowledge origin. Include the portable trigger of an inert routine, without an account binding, credential or authority to treat payloads as requests.                                                                                      | L10 §5.9, L18 §2.1                               |
 | R311 | Imported history provenance      | Carry a positive imported flag in message.created for archive replay and every subsequent copy. A fork keeps the source boundary even if its ancestor is removed. Ordinary copied messages do not acquire this flag.                                                      | L06 §3.2, L09 §4.3                               |
+| R326 | Transient data in copies         | Sanitize detached export, import and restore copies before use. Keep committed inert definitions. Remove temporary reviews, upload grants, transcription choices and unowned derivatives. A shared HTML digest cannot authorize another artifact version.                 | L02 §5.10, L10 §5.9, L12 §3.1, L14 §5.9          |
 
 ## How to apply
 

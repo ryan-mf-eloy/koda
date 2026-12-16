@@ -62,6 +62,8 @@ export interface StorageDeps extends AccountingPorts {
   settings: StorageSettings;
   participants?: WipeParticipants;
   sanitizers?: readonly ImportSanitizer[];
+  /** Temporary owners cleared on detached copies only, including exports. */
+  temporary?: ImportSanitizer;
   prepareSeal?: PrepareSeal;
   projections?: ProjectionRebuilders;
   restart: CoreRestart;
@@ -181,7 +183,7 @@ export function createStorage(deps: StorageDeps): Storage {
     disk,
     backups,
     blobs,
-    sanitizers: () => deps.sanitizers ?? [],
+    sanitizers: () => [...(deps.temporary ? [deps.temporary] : []), ...(deps.sanitizers ?? [])],
     ...opt('prepareSeal', deps.prepareSeal),
     instanceId,
     workspaceFolder,
@@ -208,6 +210,7 @@ export function createStorage(deps: StorageDeps): Storage {
     projections: { ...deps.projections, 'agent-storage': accounting.rebuild },
     exportGrants,
     exportDeps: {
+      ...opt('temporary', deps.temporary),
       db,
       clock,
       ids,

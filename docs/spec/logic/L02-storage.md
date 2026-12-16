@@ -925,7 +925,14 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   `secure_forms`, `device_settings`, `event_cursors`, and `jobs` except `queued` rows with
   `portable = 1`, and delete the `kernel_meta` keys `guardrail.anchor`, `vault.unlockAttempts` and
   `import.lastReport` (storage-secrets #14); then `VACUUM` the copy again so no freed page keeps old
-  content. `secret://` references stay in place and resolve to "missing" after import, so providers,
+  content. An export, import or restore copy also drops temporary agent and skill reviews,
+  their file holds, pending uploads and per-upload transcription choices. Only inactive
+  routine definitions survive in committed agent imports. Old schema heads skip missing
+  owners. The ZIP includes healthy blobs with a surviving reference, including internal
+  versions and future owner kinds. Derivatives without a live source are excluded. An
+  inline page requires the exact artifact version that owns the source, even when another
+  page shares the same HTML digest (R317, R326). None of this changes the live database.
+  `secret://` references stay in place and resolve to "missing" after import, so providers,
   accounts, MCP env and hosts show "needs reconnect".
 - Before writing, the UI states that transcripts, memory and tool outputs may contain secrets the
   user pasted (key `settings.privacy.export_warning`); the export is not encrypted.
