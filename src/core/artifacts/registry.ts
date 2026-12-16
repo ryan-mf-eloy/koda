@@ -4,18 +4,10 @@ import { isId } from '@koda/contracts/ids';
 import { KodaError } from '../kernel';
 import { fingerprintOf } from '../workspace';
 import type { Converters } from './derive';
+import { inspectFile } from './office';
 import { classify } from './file-types';
 import { stream } from './io';
-import {
-  fileKey,
-  forbidden,
-  proof,
-  readBytes,
-  recheck,
-  rootFor,
-  withFile,
-  type Root,
-} from './paths';
+import { fileKey, forbidden, proof, recheck, rootFor, withFile, type Root } from './paths';
 import type { ArtifactDeps, ArtifactFile, ArtifactWrite } from './ports';
 import { changed, type Catalog, type Row, type Version } from './rows';
 import { enforceCap, recordCopy, remember, RETENTION_MS } from './versions';
@@ -149,13 +141,13 @@ export function registry(deps: ArtifactDeps, db: Catalog, convert: Converters) {
     if (previous && previous.agent_id !== input.agentId) forbidden();
     return withFile(deps, root.path, input.path, async (file) => {
       const title = basename(input.path);
-      const sniff = await deps.media.probe(await readBytes(file, 8193), title);
+      const sniff = await inspectFile(deps, file, title);
       const type = classify(title, sniff.mime);
       if (!type) return null;
       const hash = await fingerprintOf(file.fh);
       const key = fileKey(file.stat);
       const old = previous ?? missingMatch(deps, input, key, hash);
-      const info = await convert.metadata(file, type, hash);
+      const info = await convert.metadata(file, type, hash, sniff.archive);
       const now = deps.clock.now();
       const plan = writePlan(old, hash, Boolean(reg.scan), now);
       const row: Row = {

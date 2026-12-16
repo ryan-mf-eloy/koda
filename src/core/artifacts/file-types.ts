@@ -80,5 +80,6 @@ export function openAction(name: string, mime: string, executable: boolean) {
   if (!file || executable || file.extension === 'svg') return 'reveal';
   if (file.source === 'google') return 'url';
   if (file.type === 'page') return 'confirm';
+  if (file.extension === 'xlsm') return 'workbook';
   return file.type === 'code' && !openCode.has(file.extension) ? 'reveal' : 'open';
 }

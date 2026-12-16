@@ -1,3 +1,4 @@
+import ExcelJS from 'exceljs';
 import { tempDir } from '../kernel/testing';
 import { Readable } from 'node:stream';
 import { fakeHostBridge } from '../api/testing';
@@ -21,7 +22,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createEventStore, createKernelMeta } from '../db';
 import { migratedTestDb, MIGRATIONS, seedSession } from '../db/testing';
 import { createDomainBus, KodaError, realClock, seededRandom } from '../kernel';
-import { createStorage, createKeyedMutex } from '../storage';
+import { createStorage, createKeyedMutex, writeZip } from '../storage';
 import { createSearch } from '../search';
 import { isWithin } from '../workspace';
 import type { ArtifactDeps, ArtifactFiles, ArtifactRootProof } from './ports';
@@ -109,6 +110,8 @@ async function fixture(override: Partial<ArtifactDeps> = {}) {
     mutex: createKeyedMutex(),
     taint: { tainted: () => false, markFile },
     media: {
+      officeType: () => undefined,
+      officeMime: () => undefined,
       probe: async (header, name) => {
         const mime = name.endsWith('.pdf')
           ? 'application/pdf'
@@ -679,6 +682,7 @@ function desktop() {
     open: vi.fn(async (_path: string) => {}),
     reveal: vi.fn(async (_path: string) => {}),
     confirmPage: vi.fn(async (_path: string) => true),
+    confirmWorkbook: vi.fn(async (_path: string): Promise<'open' | 'reveal' | 'cancel'> => 'open'),
     openUrl: vi.fn(async (_url: string) => {}),
     trash: vi.fn(async (path: string) => unlink(path)),
     save: vi.fn(async () => join(t.dir, 'saved.md')),
@@ -686,6 +690,97 @@ function desktop() {
   t.deps.bridge = bridge;
   return bridge;
 }
+const sheetMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const macroMime = 'application/vnd.ms-excel.sheet.macroEnabled.12';
+
+function officeProbes() {
+  vi.spyOn(t.deps.media, 'probe').mockResolvedValue({ mime: 'application/zip', flags: {} });
+  Object.assign(t.deps.media, {
+    officeType(extension: string) {
+      if (extension === 'xlsx') return sheetMime;
+      if (extension === 'xlsm') return macroMime;
+      return undefined;
+    },
+    officeMime(files: readonly { name: string; bytes: Buffer }[]) {
+      const entry = files.find((f) => f.name === '[Content_Types].xml');
+      const text = entry?.bytes.toString('utf8');
+      if (text?.includes('macroEnabled.main+xml')) return macroMime;
+      return text?.includes(sheetMime + '.main+xml') ? sheetMime : undefined;
+    },
+  });
+}
+
+it('L14 AC 19: rejects renamed ZIP archives before registration and before an atomic replacement', async () => {
+  officeProbes();
+  const disguised = join(t.root, 'disguised.xlsx');
+  await writeZip(disguised, [{ name: 'data.txt', bytes: Buffer.from('not a workbook') }]);
+  await expect(
+    t.service.track({ agentId: t.agentId, path: disguised }, local),
+  ).rejects.toMatchObject({ code: 'artifact.path_forbidden' });
+  const existing = join(t.root, 'target.xlsx');
+  await writeFile(existing, 'keep me');
+  await expect(t.create('target.xlsx', await readFile(disguised))).rejects.toMatchObject({
+    code: 'artifact.path_forbidden',
+  });
+  expect(await readFile(existing, 'utf8')).toBe('keep me');
+  expect(t.db.conn.prepare('select count(*) from artifacts').pluck().get()).toBe(0);
+});
+
+it('L14 AC 31: detects the Office package type before opening or changing its extension', async () => {
+  officeProbes();
+  const bridge = desktop();
+  const book = new ExcelJS.Workbook();
+  book.addWorksheet('Budget').addRow([1, 2, 3]);
+  const sheet = await t.create('data.xlsx', Buffer.from(await book.xlsx.writeBuffer()));
+  await t.service.open({ id: sheet.id }, local);
+  expect(bridge.open).toHaveBeenCalledWith(sheet.path);
+  await expect(t.service.rename({ id: sheet.id, title: 'data.docx' }, local)).rejects.toMatchObject(
+    { code: 'artifact.name_invalid' },
+  );
+  expect(await t.service.content({ id: sheet.id, purpose: 'viewer' }, local)).toMatchObject({
+    type: 'sheet',
+    sheets: [{ name: 'Budget', rows: [[1, 2, 3]] }],
+  });
+});
+
+it('L14 AC 31: requires explicit approval to open a macro workbook and verifies its identity again', async () => {
+  officeProbes();
+  const bridge = desktop();
+  const path = join(t.root, 'report.xlsm');
+  await writeZip(path, [
+    {
+      name: '[Content_Types].xml',
+      bytes: Buffer.from(
+        '<Types><Override ContentType="application/vnd.ms-excel.sheet.macroEnabled.main+xml"/></Types>',
+      ),
+    },
+    { name: 'xl/workbook.xml', bytes: Buffer.from('<workbook/>') },
+  ]);
+  const sheet = ArtifactSchema.parse(
+    (await t.service.track({ agentId: t.agentId, path }, local)).value,
+  );
+  bridge.confirmWorkbook.mockResolvedValueOnce('cancel');
+  await t.service.open({ id: sheet.id }, local);
+  expect(bridge.confirmWorkbook).toHaveBeenCalledWith(path);
+  expect(bridge.open).not.toHaveBeenCalled();
+  bridge.confirmWorkbook.mockResolvedValueOnce('reveal');
+  await t.service.open({ id: sheet.id }, local);
+  expect(bridge.reveal).toHaveBeenCalledWith(path);
+  expect(bridge.open).not.toHaveBeenCalled();
+  await t.service.open({ id: sheet.id }, local);
+  expect(bridge.open).toHaveBeenCalledWith(path);
+  bridge.open.mockClear();
+  bridge.confirmWorkbook.mockImplementationOnce(async () => {
+    await rename(path, path + '.saved');
+    await writeFile(path, await readFile(path + '.saved'));
+    return 'open';
+  });
+  await expect(t.service.open({ id: sheet.id }, local)).rejects.toMatchObject({
+    code: 'artifact.path_forbidden',
+  });
+  expect(bridge.open).not.toHaveBeenCalled();
+});
+
 it('L14 AC 18: a changed digest triggers reconciliation and no OS call', async () => {
   const bridge = desktop();
   const file = await t.create('plain.txt', 'first');

@@ -6,6 +6,7 @@ import { fingerprintOf } from '../workspace';
 import type { ArtifactDeps, ArtifactFile } from './ports';
 import { forbidden, isMissing, recheck, sameFile, withFile } from './paths';
 import type { Row } from './rows';
+import { checkStagedOffice } from './office';
 
 export interface Existing {
   stat: Stats;
@@ -76,6 +77,7 @@ export async function atomicWrite(
       await check();
       staged = await stageBytes(temp, source);
       if ('fh' in source) await recheck(deps, source);
+      await checkStagedOffice(deps, temp, path, staged);
       if (replace) {
         const current = await existing(deps, root, path);
         if (!current || current.hash !== replace.hash || !sameFile(replace.stat, current.stat))

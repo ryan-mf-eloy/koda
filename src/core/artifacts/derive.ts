@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { lstat } from 'node:fs/promises';
 import { basename } from 'node:path';
 import type { ArtifactContent } from '@koda/contracts/entities/artifacts';
-import { readValidatedZip } from '../storage';
+import { readOffice, type OfficePackage } from './office';
 import { VERSION_LIMIT, zipExtension, type FileType } from './file-types';
-import { forbidden, readBytes, sameFile } from './paths';
+import { forbidden, readBytes } from './paths';
 import type { ArtifactDeps, ArtifactFile } from './ports';
 import type { PreviewWorker } from './preview';
 import type { PreviewTask } from './preview-task';
@@ -50,8 +50,6 @@ function blockText(block: Block) {
   return block.items.join('\n');
 }
 
-const ZIP = { maxFiles: 2000, maxFileBytes: VERSION_LIMIT, maxTotalBytes: VERSION_LIMIT };
-
 export function converters(deps: ArtifactDeps, worker: PreviewWorker) {
   async function convert(
     file: FileType,
@@ -60,6 +58,7 @@ export function converters(deps: ArtifactDeps, worker: PreviewWorker) {
     bytes: Buffer,
     blobId: string,
     purpose: PreviewTask['purpose'],
+    archive?: OfficePackage,
   ) {
     const task: PreviewTask = {
       type: file.type,
@@ -71,14 +70,20 @@ export function converters(deps: ArtifactDeps, worker: PreviewWorker) {
     if (zipExtension(file.extension)) {
       const before = await lstat(path);
       if (before.size !== bytes.length) forbidden();
-      const files = await readValidatedZip(path, ZIP);
-      if (!sameFile(before, await lstat(path))) forbidden();
+      const validated = archive ?? (await readOffice(deps, path, title, before));
+      if (!validated) return null;
+      const { files } = validated;
       if (file.type === 'slides')
         task.slides = files.filter((entry) => entry.name.startsWith('ppt/slides/'));
     }
     return worker.run(task);
   }
-  async function metadata(file: ArtifactFile, type: FileType, hash: string) {
+  async function metadata(
+    file: ArtifactFile,
+    type: FileType,
+    hash: string,
+    archive?: OfficePackage,
+  ) {
     if (type.type === 'code' || type.type === 'markdown') {
       const data = await readBytes(file, INDEX_BYTES);
       return { search_text: utf8(data), transparent: null };
@@ -94,6 +99,7 @@ export function converters(deps: ArtifactDeps, worker: PreviewWorker) {
       bytes,
       'blb_' + hash,
       'viewer',
+      archive,
     ).catch(() => null);
     if (!preview) return none;
     const text = Buffer.from(extract(preview)).subarray(0, INDEX_BYTES);

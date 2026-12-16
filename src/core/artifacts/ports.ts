@@ -40,6 +40,7 @@ export interface ArtifactBridge {
   reveal(path: string): Promise<void>;
   open(path: string): Promise<void>;
   confirmPage(path: string): Promise<boolean>;
+  confirmWorkbook(path: string): Promise<'open' | 'reveal' | 'cancel'>;
   openUrl(url: string): Promise<void>;
   trash(path: string): Promise<void>;
   save(
@@ -131,6 +132,8 @@ export interface ArtifactDeps extends EventPublisher {
   };
   files: ArtifactFiles;
   media: {
+    officeType(extension: string): string | undefined;
+    officeMime(files: readonly { name: string; bytes: Buffer }[]): string | undefined;
     probe(
       header: Uint8Array,
       name: string,

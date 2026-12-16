@@ -466,6 +466,11 @@ have its registered file key.
 | `image`    | png, jpg, jpeg, gif, webp, avif, svg, heic                                                                                                                                     | plain     | `image`         | `{ width, height, transparent, hue, src }`: `src` = `display-image` URL; `hue` = dominant hue 0–360 of the rendition (tint while loading); svg rasterised by `sharp` with external references disabled                                                             |
 | `chart`    | `*.chart.json` (Koda chart spec written by `create_artifact` type `chart`)                                                                                                     | plain     | `image`         | validated `{ title?, labels (≤ 200), series (≤ 12, values numbers) }` → `{ labels, series }`                                                                                                                                                                       |
 
+For Office containers, validate the bounded ZIP and compare its internal document MIME with
+the extension. Before replacing a file, validate the staged bytes. Repeat package checks on
+registration, preview and Open. A generic ZIP header cannot authorize a workbook or document.
+Spreadsheet previews use stored values without running macros or evaluating formulas.
+
 Google shortcut files (`.gdoc`, `.gsheet`, `.gslides`) hold only a URL: their content is `null`
 and "Open" opens that URL in the browser.
 Converters run in the isolated artifact preview worker with a 10 s timeout and a 50 MB input cap.
@@ -536,7 +541,10 @@ the result is cached as a derivative (`page-inline`, §2).
   `code` artifact (`.js`, `.py`, `.rb`, `.php`, `.sh`, `.ps1` …, which the OS may run by file
   association, for example Windows Script Host for `.js`), and anything with a shebang or an
   executable MIME — is revealed in its folder instead (`os.showItemInFolder`); the viewer still
-  shows the code. The test reads the artifact row and the file's first bytes, not
+  shows the code. A macro-enabled workbook (`.xlsm`) also requires explicit native confirmation
+  before opening in an external application. The user can reveal the file instead or cancel.
+  Recheck its file identity, package and hash after confirmation.
+  The test reads the artifact row and the file's first bytes, not
   `message_attachments.flags`, which artifacts do not have. A **`page`** opens in the browser only
   after L03's link confirmation, with the line "This page runs outside Koda, with network access"
   (key `artifacts.open_page_outside`); inside Koda it stays in the frame of §5.9.

@@ -5,20 +5,16 @@ import { fingerprintOf } from '../workspace';
 import type { ArtifactCatalog } from './catalog';
 import { classify, openAction, safeName } from './file-types';
 import { existing, renameFile } from './io';
-import {
-  checkRegisteredFile,
-  fileKey,
-  forbidden,
-  readBytes,
-  recheck,
-  rootFor,
-  withFile,
-} from './paths';
-import type { ArtifactDeps } from './ports';
+import { checkRegisteredFile, fileKey, forbidden, recheck, rootFor, withFile } from './paths';
+import type { ArtifactBridge, ArtifactDeps } from './ports';
+import { inspectFile } from './office';
 import type { Row } from './rows';
 import { tree } from './tree';
 
-type Action = 'reveal' | 'open' | 'confirm' | 'url';
+async function ask(bridge: ArtifactBridge, path: string, action: 'confirm' | 'workbook') {
+  if (action === 'workbook') return bridge.confirmWorkbook(path);
+  return (await bridge.confirmPage(path)) ? 'open' : 'cancel';
+}
 function shortcut(data: Buffer) {
   const parsed = JSON.parse(data.toString('utf8')) as { url?: unknown };
   const value = parsed.url;
@@ -44,9 +40,8 @@ export function localFiles(deps: ArtifactDeps, app: ArtifactCatalog) {
       async (file) => {
         checkRegisteredFile(deps, row, root, file.stat);
         const hash = await fingerprintOf(file.fh);
-        const header = await readBytes(file, 8193);
         const name = renamed ?? basename(row.path);
-        const { mime, flags } = await deps.media.probe(header, name);
+        const { mime, flags, header } = await inspectFile(deps, file, name);
         await recheck(deps, file, hash);
         return { hash, stat: file.stat, header, name, mime, executable: Boolean(flags.executable) };
       },
@@ -73,6 +68,26 @@ export function localFiles(deps: ArtifactDeps, app: ArtifactCatalog) {
     });
     if (!updated) app.scans.missing(row);
   }
+  async function confirm(
+    row: Row,
+    action: 'confirm' | 'workbook',
+    bridge: ArtifactBridge,
+    info: Awaited<ReturnType<typeof locate>>,
+    check: () => void,
+  ) {
+    const choice = await ask(bridge, row.path, action);
+    if (choice === 'cancel') return;
+    const fresh = await locate(row, 'read');
+    if (
+      fresh.hash !== info.hash ||
+      fileKey(fresh.stat) !== fileKey(info.stat) ||
+      openAction(fresh.name, fresh.mime, fresh.executable) !== action
+    )
+      forbidden();
+    check();
+    if (choice === 'reveal') return bridge.reveal(row.path);
+    return bridge.open(row.path);
+  }
   async function show(row: Row, reveal: boolean, check: () => void) {
     const bridge = deps.bridge;
     if (!bridge) throw new KodaError('rpc.forbidden');
@@ -81,16 +96,12 @@ export function localFiles(deps: ArtifactDeps, app: ArtifactCatalog) {
       await reconcile(row, check);
       return;
     }
-    const action: Action = reveal ? 'reveal' : openAction(info.name, info.mime, info.executable);
+    const action = reveal ? 'reveal' : openAction(info.name, info.mime, info.executable);
     check();
     if (action === 'reveal') return bridge.reveal(row.path);
     if (action === 'url') return bridge.openUrl(shortcut(info.header));
-    if (action === 'confirm') {
-      if (!(await bridge.confirmPage(row.path))) return;
-      const fresh = await locate(row, 'read');
-      if (fresh.hash !== info.hash || fileKey(fresh.stat) !== fileKey(info.stat)) forbidden();
-      check();
-    }
+    if (action === 'confirm' || action === 'workbook')
+      return confirm(row, action, bridge, info, check);
     await bridge.open(row.path);
   }
 
