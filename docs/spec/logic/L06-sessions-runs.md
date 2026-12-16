@@ -340,6 +340,12 @@ All accept `idempotencyKey` (L00 §4.3); a repeated key within 24 h returns the 
   the corresponding uploaded recording owns an audio block in attachment order. A distinct
   speech block retains its own reference even if the bytes are identical. Upload tokens,
   transcription selections and bridge consent never travel with the copy.
+  Commit allocates the ids for the entire set before linking its conversations. A conversation
+  with no session gets an empty closed read cursor. Excluded branches, deleted content and
+  superseded messages stay out of the new transcript. A historical decision or form becomes
+  its title. Other controls with live references become inert code blocks. A malformed
+  block, repeated id or ordinal, or a reference to an unverified file aborts the import.
+  No existing local owner can vouch for an external blob reference.
 - The run recorder of L21 receives `run_id`, `root_run_id`, `parent_run_id`, `task_id` and
   `automation_run_id` from the run; title, handoff, compaction and token-count calls pass the run
   that triggered them (L21 §5.1, work#38).

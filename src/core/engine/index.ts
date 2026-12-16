@@ -32,3 +32,5 @@ export {
   type RecoveryReport,
   type Rehydration,
 } from './recovery';
+export { createHistoryImporter } from './history-import';
+export type * from './history-ports';
