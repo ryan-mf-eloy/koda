@@ -218,6 +218,21 @@ describe('pre-call evaluation', () => {
     expect(budgets.evaluate(call(PRICED)).kind).toBe('ok');
   });
 
+  it('L11 AC 22: a standalone embedding batch checks the month without borrowing an agent or run', async () => {
+    await budgets.set({ scope: 'workspace-month', limitMicroUsd: 60 * USD }, 'local-desktop');
+    const month = { scope: 'workspace-month' as const, month: today().slice(0, 7) };
+    spend.set(month, { billedMicro: 59 * USD });
+    spend.set({ scope: 'agent-day', agentId: AGENT, day: today() }, { billedMicro: 25 * USD });
+    const batch = { modelId: PRICED, projectedMicro: USD };
+    expect(budgets.overLimit(batch)).toBe(false);
+    expect(budgets.overLimit({ ...batch, agentId: AGENT })).toBe(true);
+    expect(budgets.overLimit({ ...batch, projectedMicro: USD + 1 })).toBe(true);
+    spend.set(month, { billedMicro: 60 * USD });
+    expect(budgets.overLimit({ ...batch, projectedMicro: null })).toBe(true);
+    cost.local.add('local:llama');
+    expect(budgets.overLimit({ ...batch, modelId: 'local:llama' })).toBe(false);
+  });
+
   it('row 29 compares spend directly, including at the exact limit, and uses current periods', async () => {
     const priced = call(PRICED, 0, 0);
     spend.set({ scope: 'agent-day', agentId: AGENT, day: today() }, { billedMicro: 25 * USD });

@@ -1422,6 +1422,11 @@ restarts.
 `limit_tokens` range: 100,000–100,000,000. A per-agent row (`agent_id` set) overrides the default
 row of its scope for that agent. Setting or removing a budget is `local-only`.
 
+An out-of-run batch checks the workspace month and, when attributed, the agent day. Do not
+assign a synthetic run. A known next-call cost must fit the remaining allowance. When no usable
+rate is available, preserve the unknown cost and check for a period already at its limit. Local
+operations stay exempt (R327).
+
 The local period changes at the first instant of the next workspace day (L21 §5.6). On
 `power.resumed` the Core checks the current date, publishes one `budget.changed` for each
 applicable row if the date changed (month rows only when the month changed), and schedules
