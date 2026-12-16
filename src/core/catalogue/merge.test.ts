@@ -28,6 +28,12 @@ function merge(layers: Partial<MergeLayers>) {
 }
 
 describe('mergeProfile (L04 §5.3 merge order)', () => {
+  it('L04 §2.6: a user may disable native search but cannot invent provider support', () => {
+    expect(merge({ user: { webSearch: true } }).profile.webSearch).toBe(false);
+    expect(
+      merge({ koda: [{ webSearch: true }], user: { webSearch: false } }).profile.webSearch,
+    ).toBe(false);
+  });
   it('L04 AC 16: a user override beats runtime-reported, which beats the catalogue, with sources', () => {
     const catalogueOnly = merge({ bundled: entry(sonnet) });
     expect(catalogueOnly.profile.contextWindow).toBe(200_000);

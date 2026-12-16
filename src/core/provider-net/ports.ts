@@ -68,6 +68,7 @@ export interface ListedModel {
   /** The listing states tool support (OpenRouter `supported_parameters`, Ollama `capabilities`). */
   tools?: boolean | undefined;
   vision?: boolean | undefined;
+  webSearch?: boolean | undefined;
   thinking?: boolean | undefined;
   /** Google `supportedGenerationMethods`, LM Studio `type`: non-chat models are not `chat`. */
   kind?: 'chat' | 'embedding' | undefined;
