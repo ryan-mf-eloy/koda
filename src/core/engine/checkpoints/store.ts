@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { KodaError } from '../../kernel';
 import type { WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';
@@ -49,6 +50,8 @@ export function createCheckpointStore(ctx: EngineCtx): CheckpointStore {
 }
 
 export interface RestorePlan {
+  checkpointId: string;
+  lastCheckpointId: string;
   path: string;
   blobId: string | null;
   mode: number | null;
@@ -59,7 +62,7 @@ export interface RestorePlan {
 export function planRestore(tx: Pick<WriteTx, 'conn'>, runIds: readonly string[]): RestorePlan[] {
   const rows = tx.conn
     .prepare(
-      `select p.path, p.blob_id, p.mode, p.after_sha256
+      `select p.checkpoint_id, p.path, p.blob_id, p.mode, p.after_sha256
          from file_preimages p
          join checkpoints c on c.id = p.checkpoint_id
          join json_each(?) j on j.value = c.run_id
@@ -67,6 +70,7 @@ export function planRestore(tx: Pick<WriteTx, 'conn'>, runIds: readonly string[]
         order by j.key`,
     )
     .all(JSON.stringify(runIds)) as {
+    checkpoint_id: string;
     path: string;
     blob_id: string | null;
     mode: number | null;
@@ -75,9 +79,13 @@ export function planRestore(tx: Pick<WriteTx, 'conn'>, runIds: readonly string[]
   const plan = new Map<string, RestorePlan>();
   for (const row of rows) {
     const known = plan.get(row.path);
-    if (known) known.expectedSha256 = row.after_sha256;
-    else {
+    if (known) {
+      known.expectedSha256 = row.after_sha256;
+      known.lastCheckpointId = row.checkpoint_id;
+    } else {
       plan.set(row.path, {
+        checkpointId: row.checkpoint_id,
+        lastCheckpointId: row.checkpoint_id,
         path: row.path,
         blobId: row.blob_id,
         mode: row.mode,
@@ -88,11 +96,46 @@ export function planRestore(tx: Pick<WriteTx, 'conn'>, runIds: readonly string[]
   return [...plan.values()];
 }
 
-/** Conflicting paths of a plan (current content differs from the last recorded write). */
-export async function conflictsOf(files: RewindFiles, plan: readonly RestorePlan[]) {
-  const out: string[] = [];
-  for (const item of plan) {
-    if ((await files.currentSha256(item.path)) !== item.expectedSha256) out.push(item.path);
+const PREVIEW_LIMIT = 20;
+const PARAM_LIMIT = 4096;
+
+/** Only whole paths fit in the display parameter. A line break in a file name cannot add a row. */
+function preview(paths: string[]) {
+  const lines: string[] = [];
+  let length = 0;
+  for (const path of paths.slice(0, PREVIEW_LIMIT)) {
+    const line = path.replaceAll('\n', '\\n').replaceAll('\r', '\\r');
+    length += line.length + (lines.length ? 1 : 0);
+    if (length > PARAM_LIMIT) break;
+    lines.push(line);
   }
-  return out;
+  return { count: paths.length, shown: lines.length, paths: lines.join('\n') };
+}
+
+/** Confirmations cover the full plan, including paths beyond the bounded preview and absent files. */
+export async function reviewRestore(
+  files: RewindFiles,
+  plan: readonly RestorePlan[],
+  input: {
+    toMessageId: string;
+    force?: boolean | undefined;
+    expectedConflictDigest?: string | undefined;
+  },
+) {
+  const hash = createHash('sha256').update(JSON.stringify(input.toMessageId));
+  const current = new Map<string, string | null>();
+  const conflicts: string[] = [];
+  for (const item of [...plan].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))) {
+    const sha = await files.currentSha256(item.path);
+    hash.update(JSON.stringify([item, sha]));
+    current.set(item.path, sha);
+    if (sha !== item.expectedSha256) conflicts.push(item.path);
+  }
+  const digest = hash.digest('hex');
+  const changed =
+    input.expectedConflictDigest !== undefined && input.expectedConflictDigest !== digest;
+  if (changed || (conflicts.length > 0 && !input.force)) {
+    throw new KodaError('rewind.conflict', { params: { ...preview(conflicts), digest } });
+  }
+  return current;
 }

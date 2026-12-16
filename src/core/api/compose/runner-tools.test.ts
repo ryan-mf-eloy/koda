@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { KodaClient } from '@koda/contracts/rpc';
+import { toKodaError } from '@koda/contracts/errors';
 import type { FakeScriptInput } from '../../../../test/fake-model';
 import {
   defaultRoutes,
@@ -1035,6 +1036,80 @@ describe(
         .pluck()
         .get() as number;
       expect(owners).toBeGreaterThan(0);
+    });
+
+    async function conflictReview(run: Promise<unknown>) {
+      const error = await run.then(() => undefined, toKodaError);
+      expect(error?.code).toBe('rewind.conflict');
+      const { digest, count, paths, shown } = error?.messageRef.params ?? {};
+      if (typeof digest !== 'string' || typeof paths !== 'string')
+        throw new Error('Missing checkpoint review');
+      expect(digest).toMatch(/^[a-f0-9]{64}$/);
+      return { digest, count, paths, shown };
+    }
+
+    it('L06 AC 22: changing even an unlisted conflict requires another confirmation', async () => {
+      const names = Array.from(
+        { length: 21 },
+        (_, index) => `notes-${String(index).padStart(2, '0')}.txt`,
+      );
+      const writes = names.map((name) => write(name, 'file tool'));
+      const h = await open(
+        {
+          turns: [
+            turn(writes.slice(0, 7)),
+            turn(writes.slice(7, 14), { toolResultFor: 'write_file' }),
+            turn(writes.slice(14), { toolResultFor: 'write_file' }),
+            turn([{ text: 'All done.' }], { toolResultFor: 'write_file' }),
+          ],
+        },
+        'auto-edit',
+      );
+      const { value } = await h.client.sessions.send({
+        conversationId: h.dm.id,
+        text: 'write the notes',
+        uploadIds: [],
+        delivery: 'queue',
+      });
+      await expect.poll(() => h.status(value.runId), POLL).toBe('completed');
+      const paths = names.map((name) => join(h.outputDir, name));
+      for (const path of paths) {
+        expect(readFileSync(path, 'utf8')).toBe('file tool');
+        writeFileSync(path, 'local change');
+      }
+      const input = {
+        conversationId: h.dm.id,
+        toMessageId: value.messageId,
+        files: 'restore' as const,
+      };
+      const review = await conflictReview(h.client.sessions.rewind(input));
+      expect(review.count).toBe(21);
+      expect(review.shown).toBe(20);
+      expect(review.paths.split('\n')).toEqual(paths.slice(0, 20));
+      const last = join(h.outputDir, 'notes-20.txt');
+      writeFileSync(last, 'changed during confirmation');
+      const current = await conflictReview(
+        h.client.sessions.rewind({
+          ...input,
+          force: true,
+          expectedConflictDigest: review.digest,
+        }),
+      );
+      expect(current.digest).not.toBe(review.digest);
+      expect(current.paths).toBe(review.paths);
+      expect(paths.every(existsSync)).toBe(true);
+      expect(readFileSync(last, 'utf8')).toBe('changed during confirmation');
+      await h.client.sessions.rewind({
+        ...input,
+        force: true,
+        expectedConflictDigest: current.digest,
+      });
+      expect(paths.some(existsSync)).toBe(false);
+      const page = await h.client.messages.list({ conversationId: h.dm.id, limit: 50 });
+      expect(page.items.find((row) => row.id === value.messageId)?.branch).toBe('rewound');
+      expect(
+        page.items.some((row) => row.author.kind === 'agent' && row.branch === 'rewound'),
+      ).toBe(true);
     });
 
     it('L06 AC 22 (preimage): a user edit after the last run is a conflict; `force` restores', async () => {

@@ -1135,6 +1135,14 @@ paths, force })`, which sets each affected path to its content in C, deleting it
    unlinked; a preimage blob whose bytes do not hash to its id fails `storage.blob_corrupt` and a
    missing one `storage.blob_missing`, and nothing more is written. A target run whose
    checkpoint row is `skipped` returns `rewind.no_checkpoint` (step 2) in the preimage case too.
+   The preimage review covers the target message id and, in full path order, each path, its
+   first and last checkpoint ids, preimage blob and mode, expected final hash and observed hash
+   (or absence). The conflict preview reports `count` and `shown` and fits up to 20 complete paths
+   in the 4,096-character parameter. A digest mismatch refuses the entire plan before the first
+   write, including when the user has since resolved every conflict. A directory in place of a
+   file is never a valid overwrite target. The workspace rechecks each file at the write or
+   trash step. A race detected then stops further writes, without rolling back earlier ones.
+   This is not a filesystem transaction or a lock against unrelated processes.
 5. **Pruning.** Checkpoints are pruned after 14 days or beyond 200 per session, oldest first, in step
    with L20's ref pruning.
 
