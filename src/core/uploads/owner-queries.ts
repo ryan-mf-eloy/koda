@@ -14,7 +14,19 @@ interface Resolver {
   query: string;
 }
 export const readTimestamp = `coalesce(json_extract(d.meta,'$.readAt'),r.created_at,b.created_at)`;
-const audio = `FROM messages m, json_each(m.blocks) b WHERE b.type='object' AND b.value->>'type'='audio'`;
+const audioBlock = (block: 'b' | 'prev') =>
+  `${block}.type='object' AND ${block}.value->>'type'='audio'`;
+const recording = (a: 'a' | 'earlier') =>
+  `${a}.mime GLOB 'audio/*' AND ${a}.duration_ms>0 AND json_array_length(${a}.flags,'$.waveform')=64`;
+// Only uploaded recordings have an attachment owner. They precede speech blocks in attachment
+// order. Two recordings may use the same bytes, so matching just the digest is insufficient.
+const matchRecording = `a.message_id=m.id AND a.blob_id=b.value->>'blobId' AND ${recording('a')}
+ AND (SELECT count(*) FROM message_attachments earlier WHERE earlier.message_id=m.id AND earlier.ord<a.ord AND ${recording('earlier')})
+   = (SELECT count(*) FROM json_each(m.blocks) prev WHERE prev.key<b.key AND ${audioBlock('prev')})`;
+export const recordingIndex = `SELECT b.key FROM messages m, json_each(m.blocks) b, message_attachments a
+ WHERE m.id=? AND a.ord=? AND a.blob_id=? AND ${audioBlock('b')} AND ${matchRecording}`;
+const audio = `FROM messages m, json_each(m.blocks) b WHERE ${audioBlock('b')}
+ AND NOT EXISTS (SELECT 1 FROM message_attachments a WHERE ${matchRecording})`;
 const files = `(f.value->>'path') AS owner_id,f.value->>'blobId' AS blob_id`;
 
 // Each resolver identifies a particular (owner,blob) pair. A live owner id alone cannot

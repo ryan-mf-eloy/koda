@@ -42,6 +42,7 @@ export type AppendTranscript = (
   ord: number,
   blobId: string,
   text: string,
+  blockIndex: number | undefined,
 ) => void;
 
 export interface AudioWriter {

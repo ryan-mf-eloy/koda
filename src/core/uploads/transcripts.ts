@@ -10,6 +10,7 @@ import type { Derivatives } from './derivatives';
 import { decodeFlags } from './receipts';
 import { MAX_AUDIO_BYTES, MAX_AUDIO_MS } from './media-schema';
 import { readBlob } from './source';
+import { recordingIndex } from './owner-queries';
 
 interface Choice {
   runId: string;
@@ -51,6 +52,7 @@ export function createTranscripts(
   provider: VoiceProvider,
   appendTranscript: AppendTranscript,
 ) {
+  const audioIndex = deps.db.conn.prepare(recordingIndex).pluck();
   const active = new Map<string, Choice>();
   function remember(
     tx: WriteTx,
@@ -115,7 +117,17 @@ export function createTranscripts(
         return z.string().max(65536).parse(value);
       },
       check,
-      (tx, text) => appendTranscript(tx, messageId, file.ord, file.blobId, text),
+      (tx, text) => {
+        const index = audioIndex.get(messageId, file.ord, file.blobId);
+        appendTranscript(
+          tx,
+          messageId,
+          file.ord,
+          file.blobId,
+          text,
+          typeof index === 'number' ? index : undefined,
+        );
+      },
     );
   }
   return {

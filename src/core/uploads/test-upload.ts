@@ -98,10 +98,18 @@ export function testUpload(t: {
       return api;
     },
     reserved: () => reserved,
-    async put(bytes: Uint8Array, name = 'file.txt', caller: ContextCaller = desktop) {
+    async put(
+      bytes: Uint8Array,
+      name = 'file.txt',
+      caller: ContextCaller = desktop,
+      meta?: { waveform: number[] },
+    ) {
       const {
         value: { uploadId },
-      } = await api.uploads.begin({ name, size: bytes.byteLength }, caller);
+      } = await api.uploads.begin(
+        { name, size: bytes.byteLength, ...(meta ? { meta } : {}) },
+        caller,
+      );
       for (let offset = 0; offset < bytes.byteLength; offset += CHUNK_BYTES)
         await api.uploads.append(
           {

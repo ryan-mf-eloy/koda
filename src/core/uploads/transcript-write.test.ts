@@ -14,12 +14,12 @@ it('L14 AC 36 projects a fresh transcript exactly once in the matching derivativ
   const messageId = addMessage(u, m);
   const committed: unknown[] = [];
   const appendTranscript = vi.fn(
-    (tx: WriteTx, id: string, ord: number, source: string, text: string) => {
+    (tx: WriteTx, id: string, ord: number, source: string, text: string, blockIndex?: number) => {
       const ref = tx.conn
         .prepare("SELECT 1 FROM blob_derivatives WHERE source_blob_id=? AND kind='transcript'")
         .get(source);
       expect(ref).toBeTruthy();
-      tx.afterCommit(() => committed.push({ id, ord, source, text }));
+      tx.afterCommit(() => committed.push({ id, ord, source, text, blockIndex }));
     },
   );
   const deps = {
@@ -40,8 +40,9 @@ it('L14 AC 36 projects a fresh transcript exactly once in the matching derivativ
   const core = createUploads(deps);
   try {
     await core.recover();
-    const first = await u.put(pcm(), 'first.wav');
-    const second = await u.put(pcm(), 'second.wav');
+    const meta = { waveform: Array<number>(64).fill(0.5) };
+    const first = await u.put(pcm(), 'first.wav', desktop, meta);
+    const second = await u.put(pcm(), 'second.wav', desktop, meta);
     const runId = t.ids.next('run');
     f.paths.transcription = f.remote;
     t.db.write((tx) =>
@@ -54,6 +55,16 @@ it('L14 AC 36 projects a fresh transcript exactly once in the matching derivativ
         runId,
       ),
     );
+    const audio = core.attachments.audio(messageId);
+    expect(audio).toHaveLength(2);
+    const blocks = [
+      { type: 'text', markdown: 'Note' },
+      ...audio,
+      { ...audio[0], title: 'Generated speech' },
+    ];
+    t.db.conn
+      .prepare('UPDATE messages SET blocks=? WHERE id=?')
+      .run(JSON.stringify(blocks), messageId);
     const get = () =>
       core.attachments.parts(messageId, { input: ['text'] }, undefined, {
         modelId: f.local,
@@ -61,11 +72,20 @@ it('L14 AC 36 projects a fresh transcript exactly once in the matching derivativ
       });
     await Promise.all([get(), get()]);
     expect(appendTranscript).toHaveBeenCalledTimes(1);
-    expect(committed).toEqual([
-      { id: messageId, ord: 1, source: second.blobId, text: 'Transcribed words' },
-    ]);
+    expect
+      .soft(committed)
+      .toEqual([
+        { id: messageId, ord: 1, source: second.blobId, text: 'Transcribed words', blockIndex: 2 },
+      ]);
     expect(f.calls).toHaveLength(1);
     await core.reconcile();
+    // The recording owns its attachment ref. Only generated speech needs an audio_block ref.
+    expect(
+      t.db.conn
+        .prepare("SELECT owner_id FROM blob_refs WHERE owner_kind='audio_block'")
+        .pluck()
+        .all(),
+    ).toEqual([messageId + ':3']);
     await get();
     expect(appendTranscript).toHaveBeenCalledTimes(1);
   } finally {

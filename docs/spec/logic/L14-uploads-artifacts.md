@@ -350,7 +350,10 @@ durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call â
   renderer from decoded audio (Web Audio) and sent with the upload as `meta.waveform`; the transcript
   is filled lazily when transcription is available. The first successful transcription updates
   the corresponding message and ordinal in the transaction that records its derivative.
-  Cached reads do not append duplicate log entries.
+  Cached reads do not append duplicate log entries. Recording blocks appear in attachment order
+  before generated speech. To distinguish identical audio on multiple chips, the Core matches
+  each block by this position and its blob id. Recordings retain their attachment reference.
+  Generated speech alone needs an additional `audio_block` owner.
 - Microphone permission is granted only for the app's own origin (L03 permission handler).
 
 ### 5.6 Artifact tracking
