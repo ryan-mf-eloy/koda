@@ -535,6 +535,13 @@ dev server) overrides the static `taints` (adv-m3 tools #16).
 | browser action                               | 30 s                             | 120 s                  |
 | ask_user / request_decision / request_secret | no tool timeout; expiry per §5.9 | —                      |
 
+`shell.timeout_ms` sets the foreground timeout or, for `background: true`, the lifetime
+of the job from its recorded start. The launch keeps the normal shell call timeout.
+Durations must be positive whole milliseconds within the matching limit. A job reaching
+its lifetime is `killed` (§4.2) and records `reason: 'timeout'` in `shell_job.exited`.
+An explicit stop records `reason: 'killed'`. If the job loses its output reader to a
+write failure, the Core stops the child before retiring the job.
+
 On timeout: SIGTERM to the process group (Windows: terminate the Job Object), then SIGKILL to every
 member still alive after 3 s (L06 AC 9's grace), also when the leader has already exited;
 the call ends per §4.1 once its executor has observed the abort — the pipeline waits up to 5 s

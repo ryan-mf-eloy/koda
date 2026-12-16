@@ -102,6 +102,13 @@ export class ToolPlayback {
     return 'skip-finish';
   }
 
+  private fail(errorCode: string): Advance {
+    this.update('failed', errorCode);
+    this.ctx.event('tool.failed', { stepId: this.step.id, runId: this.ctx.runId, errorCode });
+    this.ctx.draft.setRow('failed');
+    return 'skip-finish';
+  }
+
   private start(): Advance {
     const { deps, runs, log, runId, draft, event, live } = this.ctx;
     const { action, step } = this;
@@ -116,25 +123,27 @@ export class ToolPlayback {
     live('working', activity);
     const card = question(deps.kernel, action.name, action.args);
     if (card) {
-      if ('errorCode' in card) {
-        this.update('failed', card.errorCode);
-        event('tool.failed', { stepId: step.id, runId, errorCode: card.errorCode });
-        draft.setRow('failed');
-        return 'skip-finish';
-      }
+      if ('errorCode' in card) return this.fail(card.errorCode);
       draft.ask(card);
       runs.transition(log, deps.sessions.run(runId).run, 'waiting_input');
       live('waiting', { key: 'agent.activity.waiting', params: { title: card.title } });
     }
     const command = action.args.command;
     if (action.name === 'shell' && typeof command === 'string') {
+      const text = deps.state.tools.shell(
+        step.id,
+        command,
+        action.args.background === true,
+        action.args.timeout_ms,
+      );
+      if (text === undefined) return this.fail('tool.invalid_input');
       deps.sessions.publish(log, {
         kind: 'tool.output',
         sessionId: log.sessionId,
         runId,
         stepId: step.id,
         offset: 0,
-        text: deps.state.tools.shell(step.id, command, action.args.background === true),
+        text,
       });
     }
     return 'next';
