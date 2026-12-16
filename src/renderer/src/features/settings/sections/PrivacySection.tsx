@@ -164,11 +164,14 @@ export function PrivacySection() {
         <SettingRow
           id="exportData"
           below={
-            <Checkbox
-              checked={includeWorkspaceFiles}
-              onCheckedChange={(v) => setFiles(v === true)}
-              label={t('privacyData.includingFiles')}
-            />
+            <>
+              <p className="text-xs text-fg-secondary">{t('privacy.export_warning')}</p>
+              <Checkbox
+                checked={includeWorkspaceFiles}
+                onCheckedChange={(v) => setFiles(v === true)}
+                label={t('privacyData.includingFiles')}
+              />
+            </>
           }
         >
           <Button

@@ -69,7 +69,7 @@ export const settingsIndex: SettingEntry[] = [
   ...rows('privacy', 'telemetry', ['telemetry']),
   ...rows('privacy', 'storage', ['dataFolder', 'exportData', 'recountStorage', 'clearCache']),
   ...rows('privacy', 'imageHosts', ['remoteImages']),
-  ...rows('privacy', 'backups', ['automaticBackups', 'backupRetention', 'backupNow']),
+  ...rows('privacy', 'backups', ['automaticBackups', 'backupRetention', 'backupNow', 'addAgents']),
   ...rows('privacy', 'danger', ['clearMemory', 'deleteAll']),
   ...rows('about', 'updates', ['checkUpdates', 'changelog', 'licenses', 'github']),
 ];

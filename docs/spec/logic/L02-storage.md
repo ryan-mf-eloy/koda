@@ -936,6 +936,10 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   accounts, MCP env and hosts show "needs reconnect".
 - Before writing, the UI states that transcripts, memory and tool outputs may contain secrets the
   user pasted (key `settings.privacy.export_warning`); the export is not encrypted.
+- In Privacy and data, Add agents opens the archive picker. All agents and optional data
+  start unchecked. Wait for the staging job to finish and show one private review at a time.
+  After each decision read the remaining reviews afresh from the first page for that job.
+  Reopening Settings offers pending workspace reviews belonging to this window (R380).
 - Import has two modes. **Replace** (`storage.import`) swaps the whole workspace. **Add agents**
   (`storage.importAgents`) brings chosen agents of the archive into the current workspace without
   touching anything else: a raw merge of two databases cannot be done safely (counters such as

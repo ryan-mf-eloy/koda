@@ -1,4 +1,35 @@
 {
+  "archive": {
+    "title": "Choose agents to review",
+    "reviewInfo": "Nothing is added until you review each agent. These reviews are available only in this window for one hour.",
+    "stage": "Prepare reviews",
+    "summary": "{{date}} · Koda {{version}} · {{size}}",
+    "warning": "This archive has a compatibility warning. Review its contents before importing.",
+    "migrate": "Koda will update this older archive in a temporary copy.",
+    "empty": "There are no agents in this archive.",
+    "choose": "Agents to add",
+    "sessions_one": "{{count}} session",
+    "sessions_other": "{{count}} sessions",
+    "also": "Also include",
+    "memory": "Memories",
+    "knowledgeFiles": "Knowledge files",
+    "conversations": "Conversations",
+    "scope": "Conversations are copied as read-only history. Review scripts and memories before trusting them. This will not replace your workspace.",
+    "invalid": "Couldn’t open this archive. Choose a Koda workspace export.",
+    "expired": "This selection expired. Choose the archive again.",
+    "failed": "Couldn’t prepare the reviews. Check the archive and try again.",
+    "reviews": "Couldn’t load pending reviews. Try again.",
+    "notDiscarded": "This review is still pending. Reopen it to try again.",
+    "unavailable": "Agent import is unavailable in this window.",
+    "picking": "Inspecting archive…",
+    "staging": "Preparing private reviews…",
+    "loading": "Loading review…",
+    "pending": "Review pending agents",
+    "add": "Add agents"
+  },
+  "privacy": {
+    "export_warning": "This export is not encrypted. Conversations, memories and tool output can include private information or secrets you pasted."
+  },
   "clear": {
     "all": "All agents",
     "warning": "This permanently removes each selected agent’s memories, including pinned and pending entries. Conversations and workspace memories stay. Each agent is cleared separately.",
@@ -150,6 +181,10 @@
     "backups": "Backups"
   },
   "rows": {
+    "addAgents": {
+      "label": "Import from a workspace export",
+      "description": "Choose a Koda archive and review selected agents one at a time."
+    },
     "recountStorage": {
       "label": "Agent storage",
       "description": "Recalculate how much space each agent uses."
