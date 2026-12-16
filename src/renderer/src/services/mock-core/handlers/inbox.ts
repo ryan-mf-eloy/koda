@@ -1,6 +1,6 @@
 import { fail, optionalKey, result, str } from '../kernel';
 import { paginate } from './lists';
-import { inboxItems } from './live';
+import { inboxItems, needsYou } from './live';
 import type { MockContext, MockHandlers } from './types';
 
 const MINUTE = 60_000;
@@ -43,8 +43,9 @@ export const inboxHandlers: MockHandlers = {
       100,
     ),
   'inbox.counts': (_input, ctx) => {
-    const all = inboxItems(ctx).length;
-    return { all, needsYou: all, mentions: 0, finished: 0, failed: 0 };
+    const projection = needsYou(ctx);
+    const all = inboxItems(ctx, projection).length;
+    return { all, needsYou: projection.length, mentions: 0, finished: 0, failed: 0 };
   },
   'inbox.markRead': mark('inbox.markRead'),
   'inbox.markAllRead': mark('inbox.markAllRead'),

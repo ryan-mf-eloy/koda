@@ -15,6 +15,7 @@ export interface RunSnapshot {
   conversationId: string;
   /** `runs.status` (L06 §4.1). */
   status: string;
+  resumeTo: string | null;
   /** `runs.hold_reason` while `held`. */
   holdReason: string | null;
   /** `runs.hold_until` (UTC ms): a hold with a known end clears by itself. */

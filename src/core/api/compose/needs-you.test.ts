@@ -147,7 +147,7 @@ function insertApproval(id: string, runId: string, kind: string, blocking: numbe
 }
 
 describe('inboxSourcesOf over the real tables', () => {
-  it('a run waiting on a blocking approval is one run: row with the agent name and the card title', () => {
+  function requestTool() {
     seedRun(t.db, RUN, [STEP]);
     insertApproval(APR, RUN, 'tool', 1);
     set("update runs set status = 'waiting_approval' where id = ?", RUN);
@@ -157,6 +157,10 @@ describe('inboxSourcesOf over the real tables', () => {
       runId: RUN,
       answerableBy: 'any',
     });
+  }
+
+  it('a run waiting on a blocking approval is one run: row with the agent name and the card title', () => {
+    requestTool();
     expect(ny.list({}).items).toMatchObject([
       {
         key: `run:${RUN}`,
@@ -168,6 +172,39 @@ describe('inboxSourcesOf over the real tables', () => {
       },
     ]);
     expect(inbox.counts().needsYou).toBe(1);
+  });
+
+  it('L25 AC 13 and 14: a pause and projection rebuild preserve the original unread tool request and expiry', () => {
+    requestTool();
+    const before = ny.list({}).items;
+    const [row] = before;
+    if (!row?.inboxItemId || !row.expiresAt) throw new Error('missing pending item');
+    const id = row.inboxItemId;
+    t.clock.advance(1_000);
+    set(
+      "update runs set status='paused',resume_to='waiting_approval',updated_at=? where id=?",
+      t.clock.now(),
+      RUN,
+    );
+    record('run.paused', runPayload(RUN));
+    expect(ny.list({}).items).toEqual(before);
+    expect(inbox.list({ filter: 'needs-you', showRead: false }).items).toMatchObject([
+      { id, read: false },
+    ]);
+    const until = new Date(t.clock.now() + 7 * 86_400_000).toISOString();
+    expect(inbox.snooze(id, until).value.until).toBe(row.expiresAt);
+    set("delete from kernel_meta where key = 'consumer.needs-you'");
+    set('delete from needs_you');
+    ny.rebuild();
+    expect(ny.list({}).items).toEqual(before);
+    expect(inbox.counts()).toMatchObject({ all: 0, needsYou: 1 });
+    set("update runs set status='waiting_approval',resume_to=null where id=?", RUN);
+    record('run.waiting', runPayload(RUN, { wait: 'approval', waitSeq: 1 }));
+    inbox.unsnooze(id);
+    expect(inbox.list({ filter: 'needs-you', showRead: false }).items).toMatchObject([
+      { id, read: false },
+    ]);
+    expect(ny.list({}).items).toEqual(before);
   });
 
   it('a held run and a run with an unknown tool call are rows; a task-limit hold is not', () => {

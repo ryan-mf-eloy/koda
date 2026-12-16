@@ -3,6 +3,7 @@ import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
 import { RUN_FIXTURES } from '../fixtures/runs';
+import { checkApprovalSnooze } from './m3-inbox';
 import { LEGS, type ContractBackend } from './transport';
 
 /** L06 §5 and L05 §5.2. Each run crosses the same validating public client as the UI. */
@@ -112,7 +113,7 @@ for (const leg of LEGS) {
       expect((await client().messages.delete({ messageId })).value.ok).toBe(true);
     });
 
-    it('L09 AC 33 and M3 exit gate: a scripted write that needs approval waits; allow-once runs it and the run completes', async () => {
+    it('L09 AC 33, L25 AC 13 and 14: a snoozed decision still blocks the write until allow-once', async () => {
       const model = ready().model;
       if (!model) throw new Error('team backend requires a model');
       const loaded = await client().test.fakeModel.load({
@@ -162,6 +163,7 @@ for (const leg of LEGS) {
       if (!approval?.stepId || !approval.sessionId)
         throw new Error('expected an approval tied to a tool step');
       const { stepId, sessionId, id: approvalId } = approval;
+      await checkApprovalSnooze(client(), approval);
       expect(await client().approvals.get({ approvalId })).toEqual(approval);
       for (const action of ['retry', 'continueWithout'] as const) {
         await expect(client().approvals[action]({ approvalId })).rejects.toMatchObject({
