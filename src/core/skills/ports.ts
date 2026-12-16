@@ -140,7 +140,10 @@ export interface SkillsModule {
   inputs: typeof skillInputs;
   service: ContextService<'skills'>;
   agents: SkillAgents;
-  commands(agentId: string, audience?: SkillAudience): Pick<Skill, 'id' | 'name' | 'description'>[];
+  commands(
+    agentId: string,
+    audience?: SkillAudience,
+  ): Pick<Skill, 'id' | 'name' | 'description' | 'version'>[];
   index(agentId: string, audience?: SkillAudience): Skill[];
   discover(
     agentId: string,
@@ -154,6 +157,7 @@ export interface SkillsModule {
     limit?: number,
     audience?: SkillAudience,
   ): Pick<Skill, 'name' | 'title' | 'description' | 'available'>[];
+  loadInvoked(agentId: string, name: string, stepId: string, audience: SkillAudience): SkillDetail;
   load(agentId: string, name: string, version?: number, audience?: SkillAudience): SkillDetail;
   readFile(
     agentId: string,

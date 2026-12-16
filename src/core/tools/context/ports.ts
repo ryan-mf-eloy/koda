@@ -14,8 +14,8 @@ import type { Registry } from '../registry/registry';
 export interface ContextToolDeps {
   memory: Pick<MemoryModule, 'inputs' | 'tools' | 'remember' | 'forget' | 'search'>;
   skills: Pick<SkillsModule, 'inputs' | 'write' | 'search' | 'readText'> & {
-    load(
-      ...args: Parameters<SkillsModule['load']>
+    loadInvoked(
+      ...args: Parameters<SkillsModule['loadInvoked']>
     ): Pick<SkillDetail, 'instructions' | 'tools' | 'files'>;
   };
   knowledge: Pick<ReturnType<typeof createKnowledge>, 'available' | 'search'>;

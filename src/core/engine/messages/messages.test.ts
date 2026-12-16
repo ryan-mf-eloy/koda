@@ -39,8 +39,8 @@ const conversationRow = (id = conversationId) =>
     .get(id) as Record<string, unknown>;
 
 /** A scripted agent reply: one run, one streamed message of `tokens` tokens. */
-function reply(text: string, tokens = 1, stepMs = 0) {
-  const { runId } = h.send(conversationId, 'question');
+function reply(text: string, tokens = 1, stepMs = 0, question = 'question') {
+  const { runId } = h.send(conversationId, question);
   const messageId = h.core.writer.startAgentMessage(runId, agentId);
   const size = Math.ceil(text.length / tokens);
   for (let i = 0; i < text.length; i += size) {
@@ -382,6 +382,23 @@ describe('projection (L06 §5.9)', () => {
     service.messagesDelete(queued.messageId, 'local-desktop');
     expect(h.status(queued.runId)).toBe('cancelled');
   });
+
+  it.each([false, true])(
+    'L07 §5.10: retry (rewound=%s) cannot authorize another command',
+    async (rewind) => {
+      const first = reply('Saved', 1, 0, '/remember cite the source');
+      const command = h.db.conn
+        .prepare(
+          "select payload->>'$.directive.kind' from session_events where type='run.queued' and run_id=?",
+        )
+        .pluck();
+      expect(command.get(first.runId)).toBe('remember');
+      if (rewind) reply('Next');
+      const retried = await service.retry({ messageId: first.messageId }, 'local-desktop');
+      expect(retried.value.rewound).toBe(rewind);
+      expect(command.get(retried.value.runId)).toBeNull();
+    },
+  );
 
   it('retry on the last agent message supersedes it with a new version', () => {
     const first = reply('v1');

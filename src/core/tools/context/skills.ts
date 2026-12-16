@@ -57,7 +57,7 @@ export function skillTools(deps: ContextTools) {
       input: load,
       view: { ...used, target: ({ name }) => name },
       async execute({ name }, ctx) {
-        const skill = skills.load(ctx.agentId, name, undefined, audience(ctx));
+        const skill = skills.loadInvoked(ctx.agentId, name, ctx.stepId, audience(ctx));
         loadToolNames(deps, ctx, skill.tools);
         return {
           output: {

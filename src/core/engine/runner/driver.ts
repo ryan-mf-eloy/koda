@@ -2,6 +2,7 @@ import { EffortLevelSchema } from '@koda/contracts/entities/common';
 import { KodaError, isKodaError, type Logger } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
 import type { MessageWriter, RunTransitions } from '../runs/ports';
+import { checkDirective } from './directive';
 import { createRoutedStep } from './model-routing';
 import type { RunFacts } from './model-step';
 import type { LimitVerdict, RunDriver, RunnerPorts } from './ports';
@@ -249,6 +250,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         if (verdict.kind === 'approval') failuresVerdict = verdict;
       }
       if (!(await settleCalls(st, run))) return;
+      checkDirective(outcome.initial, outcomes);
       // L09 §5.12: consecutive failures ask a `limit` approval before the model goes on (row 7).
       if (failuresVerdict && statusOf(run.runId) === 'running') {
         const allowed = await limitsAllow(st, run, failuresVerdict);

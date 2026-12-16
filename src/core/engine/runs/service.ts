@@ -108,6 +108,7 @@ export function createSessionsService(core: EngineCore, readConversation: (id: s
               delivery: 'queue',
             },
             by,
+            'rewind',
           ),
         after: (result) => afterSend(ctx, () => core.scheduler.pass(), result),
       }),
