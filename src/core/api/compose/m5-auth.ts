@@ -16,6 +16,7 @@ interface AuthDeps {
   secrets: Secrets;
   launcher(): Pick<LaunchManager, 'oauthServer' | 'confirmOAuthOrigin'>;
   catalogue: IntegrationCataloguePort;
+  signIn?: McpAuthorizationDeps['signIn'];
   accountDraft: NonNullable<McpAuthorizationDeps['accountDraft']>;
 }
 
@@ -100,6 +101,7 @@ export function buildMcpAuth(k: AuthKernel, deps: AuthDeps) {
       if (!fixture?.openExternal) throw new KodaError('core.no_host');
       return fixture.openExternal(url, 'server');
     },
+    ...(deps.signIn ? { signIn: deps.signIn } : {}),
     ...authority(k, deps),
   });
   return {

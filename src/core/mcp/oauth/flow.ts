@@ -2,6 +2,7 @@ import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import type { McpAuthEvent } from '@koda/contracts/entities/connection-flows';
 import { STREAM_LIMITS } from '@koda/contracts/rpc/common';
 import { KodaError, Waker, isKodaError, toIso, type Clock } from '../../kernel';
+import type { McpSignInAttempt } from './ports';
 import type { AuthOwner } from '../ports';
 
 export const lifetime = 600000;
@@ -35,6 +36,7 @@ export class Flow {
     readonly owner: AuthOwner,
     caller: ConnectionCaller,
     private readonly onTerminal: () => void,
+    readonly attempt?: McpSignInAttempt,
   ) {
     this.clientId = caller.clientId;
     this.cancelTimer = clock.setTimer(lifetime, () => this.finish({ state: 'timed-out' }));
@@ -73,6 +75,7 @@ export class Flow {
     this.done = true;
     this.cancelTimer();
     this.abort.abort();
+    if (event.state !== 'completed') this.attempt?.cancel();
     this.onTerminal();
   }
   fail(error: unknown) {

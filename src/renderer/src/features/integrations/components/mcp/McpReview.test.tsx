@@ -27,7 +27,12 @@ const tool = {
   inputSchema: { type: 'number' },
 };
 const inventory = { toolsHash, tools: [tool] };
-function setup(enabled: boolean, attention?: string, agent = false) {
+function setup(
+  enabled: boolean,
+  attention?: string,
+  managed?: { origin: string } | { accountId: string },
+  agent = false,
+) {
   const run = vi.fn().mockResolvedValue(inventory);
 
   commands.mockImplementation((path) => ({
@@ -45,10 +50,11 @@ function setup(enabled: boolean, attention?: string, agent = false) {
         ? inventory
         : {
             id,
+            ...managed,
             enabled,
             attention,
             configHash,
-            config: { headers: [] },
+            config: { headers: [], authKind: 'oauth' },
             consentSummary: {
               endpoint: 'stdio',
               sandboxed: false,
@@ -65,6 +71,7 @@ function setup(enabled: boolean, attention?: string, agent = false) {
 }
 it('L15 AC 1, 22: consent precedes preview and enable requires the reviewed hash', async () => {
   const run = setup(false, 'consent');
+  expect(screen.queryByText(en.mcpManage.signIn)).toBeNull();
   expect(run).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText(en.mcpManage.allow));
   await waitFor(() => expect(run).toHaveBeenCalledWith('mcp.consent', { id, configHash }));
@@ -92,7 +99,7 @@ it('L15 AC 5: shows changed schemas and rejects a named tool at the displayed ha
 });
 
 it('L15 AC 22: agent editor opens review and never activates without a preview', async () => {
-  const run = setup(false, undefined, true);
+  const run = setup(false, undefined, undefined, true);
   fireEvent.click(screen.getByLabelText('Demo'));
   const button = await screen.findByText(en.mcpManage.preview);
   expect(run).not.toHaveBeenCalled();
@@ -104,3 +111,19 @@ it('L15 AC 22: agent editor opens review and never activates without a preview',
     ['mcp.setEnabled', { id, enabled: true, toolsHash }],
   ]);
 });
+it('L15 AC 43: a reviewed OAuth server exposes sign-in alongside tool review after consent', () => {
+  const run = setup(true);
+  expect(screen.getByText(en.mcpManage.signIn)).toBeVisible();
+  expect(screen.getByText('old')).toBeVisible();
+  expect(run).not.toHaveBeenCalled();
+});
+
+it.each([{ origin: 'integration' }, { accountId: 'acc_' + '0'.repeat(26) }])(
+  'L15 AC 43: managed server tools offer no raw consent or sign-in for %j',
+  (managed) => {
+    setup(true, 'consent', managed);
+    expect(screen.queryByText(en.mcpManage.allow)).toBeNull();
+    expect(screen.queryByText(en.mcpManage.signIn)).toBeNull();
+    expect(screen.getByText('old')).toBeVisible();
+  },
+);

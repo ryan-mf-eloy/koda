@@ -19,9 +19,10 @@ No public registration is enabled by this fixture.
 
 Use `auth.headers(target, signal)` immediately before sending to the reviewed
 resource. After a 401 pass the original Headers to
-`auth.refresh(target, rejected, signal)`. For a step-up provide the requested
-scope set to `auth.authorize(target, caller)`. The MCP stream belongs to that
-local client. On disconnect call `cancelClient(clientId)`. On resource removal
+`auth.refresh(target, rejected, signal)`. During a model call, forward the
+challenge to [the sign-in adapter](sign-in.md). The local client owns the
+MCP stream after it explicitly requests authorization. On disconnect
+call `cancelClient(clientId)`. On resource removal
 stop new leases, await `revoke(owner)`, then remove the server or account.
 Call `revokeAll()` for wipe and `close()` before database shutdown.
 

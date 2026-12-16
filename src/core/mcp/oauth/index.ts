@@ -7,10 +7,18 @@ import { grants } from './grants';
 import { Flow, local, missing, lifetime, sameOwner, required } from './flow';
 import { device } from './device';
 import { authorize } from './authorize';
-import type { McpAuthorizationDeps, OAuthManager, OAuthMethod, DeviceMethod } from './ports';
+import type {
+  McpAuthorizationDeps,
+  OAuthManager,
+  OAuthMethod,
+  DeviceMethod,
+  McpSignInAttempt,
+} from './ports';
 export type * from './ports';
 
-type Stage = NonNullable<Awaited<ReturnType<typeof authorize>>>;
+type Stage = NonNullable<Awaited<ReturnType<typeof authorize>>> & {
+  attempt?: McpSignInAttempt | undefined;
+};
 export function createMcpAuthorization(deps: McpAuthorizationDeps): OAuthManager {
   const registry = clients(deps);
   const access = grants(deps, registry);
@@ -36,6 +44,7 @@ export function createMcpAuthorization(deps: McpAuthorizationDeps): OAuthManager
     const item = pending.get(id);
     if (!item) return;
     pending.delete(id);
+    item.attempt?.cancel();
     const ctl = new AbortController();
     const cancel = deps.clock.setTimer(5000, () => ctl.abort());
     try {
@@ -63,34 +72,45 @@ export function createMcpAuthorization(deps: McpAuthorizationDeps): OAuthManager
     target: McpAuthTarget,
     caller: ConnectionCaller,
     method?: OAuthMethod,
-    challenge?: { method: DeviceMethod; response: Response },
+    source: 'standalone' | 'sign-in' | { method: DeviceMethod; response: Response } = 'standalone',
   ) {
     local(caller);
-    const replaced = cancelOwner(target.owner);
     if (closed) throw required();
+    const attempt = source === 'sign-in' ? deps.signIn?.(target, caller) : undefined;
+    const replaced = cancelOwner(target.owner);
+    const signal =
+      attempt && caller.signal
+        ? AbortSignal.any([attempt.signal, caller.signal])
+        : (attempt?.signal ?? caller.signal);
     const flowId = deps.ids.ulid();
-    const flow = new Flow(deps.clock, target.owner, caller, () => {
-      if (closed) return;
-      expiry.set(
-        flowId,
-        deps.clock.setTimer(lifetime, () => {
-          flows.delete(flowId);
-          expiry.delete(flowId);
-          void discard(flowId).catch(() => deps.logger.warn('mcp.oauth.cleanup_failed'));
-        }),
-      );
-    });
+    const flow = new Flow(
+      deps.clock,
+      target.owner,
+      { ...caller, signal },
+      () => {
+        if (closed) return;
+        expiry.set(
+          flowId,
+          deps.clock.setTimer(lifetime, () => {
+            flows.delete(flowId);
+            expiry.delete(flowId);
+            void discard(flowId).catch(() => deps.logger.warn('mcp.oauth.cleanup_failed'));
+          }),
+        );
+      },
+      attempt,
+    );
     flows.set(flowId, flow);
     const work = replaced.then(() => {
       flow.signal.throwIfAborted();
-      return challenge
-        ? device(deps, registry, store, flow, target, challenge.method, challenge.response)
+      return typeof source === 'object'
+        ? device(deps, registry, store, flow, target, source.method, source.response)
         : authorize(deps, registry, store, flow, target, method);
     });
     const job = work
       .then(async (result) => {
         if (result) {
-          pending.set(flowId, result);
+          pending.set(flowId, { ...result, attempt });
           if (flow.terminal) await discard(flowId);
         }
         flow.finish({ state: 'completed' });
@@ -113,7 +133,7 @@ export function createMcpAuthorization(deps: McpAuthorizationDeps): OAuthManager
         caller,
         target.entry?.auth.find((m) => m.type === 'oauth-mcp'),
       ),
-    authorizeAccount: (target, method, caller) => begin(target, caller, method),
+    authorizeAccount: (target, method, caller) => begin(target, caller, method, 'sign-in'),
     stageDevice: (target, method, response, caller) =>
       begin(target, caller, undefined, { method, response }),
     async startAuth(input, caller) {
@@ -130,6 +150,7 @@ export function createMcpAuthorization(deps: McpAuthorizationDeps): OAuthManager
         target,
         caller,
         target.entry?.auth.find((m) => m.type === 'oauth-mcp'),
+        'serverId' in input ? 'sign-in' : 'standalone',
       );
       return { value, changeSeq: deps.feed.head() };
     },
@@ -177,7 +198,10 @@ export function createMcpAuthorization(deps: McpAuthorizationDeps): OAuthManager
         ? stage.grant
         : await store.seal({ ...binding, owner });
       if (staged(id, caller) !== stage) throw missing();
-      const result = store.publish(grant, current?.id, commit);
+      const result = store.publish(grant, current?.id, (tx, adopted) => {
+        stage.attempt?.commit(tx, owner, grant.issuer);
+        return commit(tx, adopted);
+      });
       pending.delete(id);
       await registry.release(stage.client, stage.ephemeral);
       if (current && current.client_id !== stage.client.id)

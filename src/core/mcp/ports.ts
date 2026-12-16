@@ -38,6 +38,7 @@ export type McpToolService = Omit<
 
 export type AuthOwner = { serverId: string } | { accountId: string };
 export interface McpAuthTarget {
+  peer?: Pick<McpServerPolicy, 'serverId' | 'configHash'> | undefined;
   resource: string;
   owner: AuthOwner;
   entry?: IntegrationEntry | undefined;

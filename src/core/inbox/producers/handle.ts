@@ -88,6 +88,15 @@ export function createProducers(deps: Deps) {
         }
         case 'run.waiting': {
           if (event.payload.wait !== 'input') return;
+          // A sign-in already supplied its own decision and destination in the run transaction.
+          if (
+            tx.conn
+              .prepare(
+                "select 1 from inbox_items where needs_you_key=? and event_seq=? and kind='decision'",
+              )
+              .get('run:' + event.payload.runId, event.seq)
+          )
+            return;
           const run = sources.run(event.payload.runId);
           if (!run) return;
           inbox.add(

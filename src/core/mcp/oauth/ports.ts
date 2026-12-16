@@ -6,7 +6,15 @@ import type { OAuthListener, OAuthTransport } from '../../provider-net';
 import type { Secrets } from '../../secrets';
 import type { AuthOwner, McpAuthTarget, McpAuthorization } from '../ports';
 
+export interface McpSignInAttempt {
+  signal: AbortSignal;
+  scopes: readonly string[];
+  check(issuer: string): void;
+  commit(tx: WriteTx, owner: AuthOwner, issuer: string): void;
+  cancel(): void;
+}
 export interface McpAuthorizationDeps {
+  signIn?(target: McpAuthTarget, caller: ConnectionCaller): McpSignInAttempt | undefined;
   db: Db;
   feed: ChangeFeed;
   clock: Clock;

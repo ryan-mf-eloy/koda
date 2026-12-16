@@ -408,6 +408,24 @@ the call returns `mcp.elicitation_expired`. While an elicitation, a sign-in (`ne
 state `waiting_input` (L06; R5), not held. It never auto-answers, attended or unattended; expiry
 answers the server with `cancel` and the tool call returns `mcp.elicitation_expired`.
 
+**Sign-in during a model call (R1500).** After an unsuccessful OAuth refresh, a second
+401 or a 403 insufficient-scope challenge, record a system `sign_in` input and a single inbox
+decision linking to the affected server or account. Only an explicit local sign-in or reconnect
+can start authorization. Keep challenge scopes in memory. Request their union with the verified
+prior scopes and the reconnect scopes. Bind the attempt to the reviewed server configuration,
+account identity, resource, grant generation and issuer. Recheck at publication and require the
+requested scopes. For an account, the identity probe and adoption must commit before the wait
+can succeed. A refresh alone cannot answer the request. The server review exposes explicit
+sign-in after consent for an enabled OAuth server. A managed server links to its account for
+reconnection. Its tool review offers neither standalone consent nor standalone sign-in.
+A standalone account draft has no adoption step and cannot claim a reconnect wait (R1501).
+An explicit reconnect through the account service binds authorization to the identity probe.
+
+The original call deadline remains in force, with a ten-minute upper bound. Cancellation,
+expiry, a failed or replaced flow and process recovery grant nothing. Close the input with
+the run transition, respecting Stop and pause. The original tool attempt returns
+`mcp.auth_required` after sign-in. Never replay the failed operation automatically.
+
 ## 5. Rules and limits
 
 ### 5.1 stdio launch: no shell, pinned code
