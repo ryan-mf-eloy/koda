@@ -39,11 +39,21 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
     (s.modelRevision === localProfile.revision &&
       s.dimensions === localProfile.dimensions &&
       assets.ready('e5'));
-  const queue = backfill(d, usable);
+  const locked = (s: Space) => !!s.providerId && d.providerLock?.held(s.providerId) === true;
+  const queue = backfill(d, (s) => usable(s) && !locked(s));
   let off: (() => void) | undefined;
-  function active() {
+  let offVault: (() => void) | undefined;
+  function selected() {
     const s = enabled ? findSpace(db.conn, 'active') : undefined;
     return s && usable(s) ? s : undefined;
+  }
+  function active() {
+    const s = selected();
+    return s && !locked(s) ? s : undefined;
+  }
+  function chunksHeld() {
+    const s = selected();
+    return !!s && locked(s);
   }
   const download = (): EmbeddingStatus['download'] =>
     assets.allowed('e5')
@@ -87,7 +97,7 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
       changed(tx);
     });
   }
-  function restore() {
+  function restoreInvalidations() {
     for (const corpus of corpora) {
       const key = 'embedding.invalidated.' + corpus;
       const stale = meta.get(key);
@@ -101,22 +111,35 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
         meta.set(tx, key, []);
       });
     }
+  }
+  function revalidateProviders() {
+    for (const s of spaces(db.conn)) {
+      if (s.state === 'retired' || !s.providerId || locked(s)) continue;
+      if (!d.provider.profile(s.providerId, s.model)) disconnect(s.providerId);
+    }
+  }
+  function restoreSelection() {
     if (meta.get('embedding.disabled') === true) {
       const b = findSpace(db.conn, 'building');
       if (b) db.write((tx) => drop(d, tx, b));
       return;
     }
-    for (const s of spaces(db.conn)) {
-      if (s.state === 'retired' || !s.providerId) continue;
-      if (!d.provider.profile(s.providerId, s.model)) disconnect(s.providerId);
-    }
+    revalidateProviders();
     const desired = findSpace(db.conn, 'building') ?? findSpace(db.conn, 'active');
+    if (desired && locked(desired)) return;
     if (desired?.providerId) {
       const { providerId, model } = desired;
       db.write((tx) => build(d, tx, { kind: 'provider', providerId, model }, 'automatic'));
     } else if (assets.allowed('e5')) {
       db.write((tx) => build(d, tx, { kind: 'local' }, 'automatic'));
     }
+  }
+  function unlocked() {
+    if (stop.signal.aborted || !spaces(db.conn).some((s) => s.providerId && s.state !== 'retired'))
+      return;
+    restoreSelection();
+    db.write((tx) => notify(d, tx));
+    queue.wake();
   }
   function select(choice: Parameters<typeof build>[2], confirmed: boolean) {
     if (!enabled) throw new KodaError('embedding.unavailable');
@@ -166,10 +189,13 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
       },
       resumeEmbedding({ expectedSpaceId }, caller) {
         check(caller);
+        const building = findSpace(db.conn, 'building');
+        const held = building && locked(building);
         return db.write((tx) => {
           const b = findSpace(tx.conn, 'building');
           if (!b?.reason || !enabled || (expectedSpaceId !== undefined && expectedSpaceId !== b.id))
             throw new KodaError('embedding.nothing_paused');
+          if (held) throw new KodaError('vault.locked');
           tx.conn.prepare('UPDATE embedding_spaces SET paused_reason=NULL WHERE id=?').run(b.id);
           return { value: describe({ ...b, reason: null }, download()), changeSeq: changed(tx) };
         });
@@ -191,12 +217,16 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
     },
     retrieve: retrieval(d, active, stop.signal),
     vectorBytes: (agentId) => vectorBytes(db.conn, agentId, enabled),
-    prepareChunks: (chunks, confirm, signal) =>
-      prepareChunks(d, active(), chunks, confirm, combined(signal)),
+    chunksHeld,
+    async prepareChunks(chunks, confirm, signal) {
+      // Treating a temporarily locked selection as absent would bypass the estimate.
+      if (chunksHeld()) throw new KodaError('vault.locked');
+      return prepareChunks(d, active(), chunks, confirm, combined(signal));
+    },
     changed(tx, corpus, seqs) {
       remove(tx, corpus, seqs);
       if (!enabled || !seqs.length) return;
-      const a = active();
+      const a = selected();
       if (corpus === 'knowledge' && a) reuse(d, tx, a, seqs);
       tx.afterCommit(queue.wake);
     },
@@ -205,7 +235,9 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
       if (off || stop.signal.aborted) return;
       await Promise.all([assets.ocr.restore(), enabled ? assets.e5.restore() : undefined]);
       if (!enabled || stop.signal.aborted) return;
-      restore();
+      restoreInvalidations();
+      restoreSelection();
+      offVault = d.providerLock?.onUnlocked(() => db.whenIdle(unlocked));
       off = d.domainBus.on('provider.disconnected', (e) =>
         db.whenIdle(() => disconnect(e.providerId)),
       );
@@ -214,6 +246,7 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
     idle: queue.idle,
     async close() {
       off?.();
+      offVault?.();
       stop.abort();
       await Promise.all([queue.close(), assets.close(), d.local.close()]);
     },

@@ -61,9 +61,16 @@ export function rememberPause(
   if (estimate.purpose === 'embedding') d.meta.set(tx, embeddingGrant(id), remainder ?? null);
 }
 
-export function acceptQuote(d: KnowledgeDeps, tx: WriteTx, id: string, estimateId?: string) {
+export function acceptQuote(
+  d: KnowledgeDeps,
+  tx: WriteTx,
+  id: string,
+  estimateId: string | undefined,
+  held: boolean,
+) {
   if (!estimateId || decisionId(d, id) !== estimateId) throw new KodaError('knowledge.not_paused');
   const current = storedOffer(d, id);
+  if (held && current?.purpose === 'embedding') throw new KodaError('vault.locked');
   const fingerprint = current?.estimateId;
   if (fingerprint && current?.reason === 'confirm') {
     if (current.purpose === 'embedding') d.meta.set(tx, embeddingGrant(id), fingerprint);

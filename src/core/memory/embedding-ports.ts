@@ -35,6 +35,7 @@ export interface Match {
 
 export interface Embeddings {
   vectorBytes(agentId: string): { memory: number; knowledge: number };
+  chunksHeld(): boolean;
   prepareChunks(
     chunks: readonly ChunkInput[],
     consent: ChunkConsent,

@@ -188,5 +188,6 @@ export function mediaPolicy(d: MediaPolicyDeps) {
       })
     );
   }
-  return { voice, embeddings, knowledge, permit };
+  const usesVault = (id: string) => directory.connection(id)?.defaultCredentialKind === 'api-key';
+  return { voice, embeddings, knowledge, permit, usesVault };
 }

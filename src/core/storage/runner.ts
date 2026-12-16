@@ -11,6 +11,7 @@ export const RUNNER_POLL_MS = 60_000;
 export function createJobRunner(deps: { jobs: Jobs; clock: Clock; logger: Logger }): JobRunner {
   const { jobs, clock, logger } = deps;
   const handlers = new Map<string, JobHandler>();
+  const gates = new Map<string, () => boolean>();
   let running: Promise<number> | undefined;
   let timer: CancelTimer | undefined;
   let started = false;
@@ -21,7 +22,8 @@ export function createJobRunner(deps: { jobs: Jobs; clock: Clock; logger: Logger
     let count = 0;
     for (;;) {
       if (stopped) return count;
-      const job = jobs.leaseNext();
+      const held = [...gates].filter(([, ready]) => !ready()).map(([kind]) => kind);
+      const job = jobs.leaseNext(held);
       if (!job) return count;
       count++;
       const handler = handlers.get(job.kind);
@@ -70,7 +72,9 @@ export function createJobRunner(deps: { jobs: Jobs; clock: Clock; logger: Logger
   }
 
   return {
-    register(kind, handler) {
+    register(kind, handler, ready) {
+      if (ready) gates.set(kind, ready);
+      else gates.delete(kind);
       handlers.set(kind, handler);
     },
     drain,

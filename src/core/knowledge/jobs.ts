@@ -83,8 +83,9 @@ export function jobs(d: Runtime) {
     const item = lookup(d, String(job.payload.itemId));
     if (item && item.status !== 'deleting') await copyVectors(d, item);
   });
-  d.runner.register('knowledge.ingest', handle);
-  d.runner.register('knowledge.sync', handle);
+  const ready = () => !d.embeddings.chunksHeld();
+  d.runner.register('knowledge.ingest', handle, ready);
+  d.runner.register('knowledge.sync', handle, ready);
   function forget(tx: WriteTx, i: Item) {
     if (i.blob_id) {
       d.blobs.removeRef(tx, i.blob_id, { kind: 'knowledge_item', id: i.id });

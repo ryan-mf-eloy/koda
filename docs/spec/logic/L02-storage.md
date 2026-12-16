@@ -155,6 +155,12 @@ Core is the only process that runs jobs, and at boot every `leased` row returns 
 `attempts + 1` (core#43). Retry backoff: `min(2^attempts × 1 s, 1 h)` ± 20 % jitter; after
 `max_attempts` → `dead`.
 
+A handler can supply a synchronous readiness check for its job kind (R543).
+Evaluate readiness before opening the lease transaction. Select the highest-priority
+due job among ready kinds in the existing order. An ineligible row remains queued
+with its payload, schedule, attempt count and cancellation rights unchanged. On a
+normal boot an unlock wakes the runner. Safe mode retains manual dispatch.
+
 Named mutual exclusion inside the Core (per compaction, per account sync, per blob hash) uses
 in-memory mutexes from `kernel/mutex`; there is no `locks` table (core#43). The data-dir lock is a
 file (L01 §4.3).
