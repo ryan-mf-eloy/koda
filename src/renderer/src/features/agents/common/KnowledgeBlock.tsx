@@ -2,28 +2,28 @@ import { Link2, Plus } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { KnowledgeItem } from '@/domain';
-import { brandLabel } from '@/design-system/brands';
+import { runCommand, pickGrants, useDataLayer } from '@/services';
+import { useIndexing } from './use-indexing';
+import { KnowledgeDetails } from './KnowledgeDetails';
 import { Button, FileDrop, Input, toast } from '@/design-system/primitives';
 import {
   connectedSources,
-  fileItem,
   linkItem,
   normalizeUrl,
-  sourceItem,
   type KnowledgeSourceBrand,
 } from '../lib/knowledge';
 import { ConnectSourceDialog } from './ConnectSourceDialog';
 import { KnowledgeRow } from './KnowledgeRow';
-import { forgetIndexing } from './use-indexing';
+
 import { SourceTiles } from './SourceTiles';
 
 export interface KnowledgeBlockProps {
   items: KnowledgeItem[];
-  onChange: (items: KnowledgeItem[]) => void;
+  agentId?: string;
+  onChange?: (items: KnowledgeItem[]) => void;
   /** Shown instead of the list when there is nothing yet. */
   empty?: ReactNode;
-  /** Retry for failed items (the editor offers it; new agents have none). */
-  onRetry?: (item: KnowledgeItem) => void;
+
   size?: 'sm' | 'md';
   /** Offer a link to Integrations after the source tiles. */
   showMoreSources?: boolean;
@@ -35,9 +35,9 @@ export interface KnowledgeBlockProps {
  */
 export function KnowledgeBlock({
   items,
+  agentId,
   onChange,
   empty,
-  onRetry,
   size = 'md',
   showMoreSources = false,
 }: KnowledgeBlockProps) {
@@ -45,12 +45,38 @@ export function KnowledgeBlock({
   const headingId = useId();
   const [link, setLink] = useState('');
   const [connecting, setConnecting] = useState<KnowledgeSourceBrand | null>(null);
+  const layer = useDataLayer();
+  const [ref, setRef] = useState('');
+  const [change, setChange] = useState<string>();
   const now = () => new Date().toISOString();
-  const add = (next: KnowledgeItem[]) => onChange([...next, ...items]);
+  const add = (next: KnowledgeItem[]) => onChange?.([...next, ...items]);
+  const upload = useIndexing(agentId, add);
+  async function pick(repo: boolean) {
+    if (!agentId) return;
+    try {
+      const [grant] = await pickGrants(layer, { kind: 'directory' });
+      if (!grant) return;
+      if (repo)
+        await runCommand('knowledge.addRepo', {
+          agentId,
+          source: { grant },
+          ref: ref || undefined,
+        });
+      else await runCommand('knowledge.addFolder', { agentId, grant });
+    } catch {
+      toast({ tone: 'danger', title: t('indexing.warning') });
+    }
+  }
 
   const addLink = () => {
     const url = normalizeUrl(link);
     if (!url) return;
+    if (agentId) {
+      void runCommand('knowledge.addLink', { agentId, url })
+        .then(() => setLink(''))
+        .catch(() => undefined);
+      return;
+    }
     add([linkItem(url, now())]);
     setLink('');
   };
@@ -63,8 +89,18 @@ export function KnowledgeBlock({
           multiple
           title={t('knowledge.dropTitle')}
           hint={t('knowledge.dropHint')}
-          onFiles={(files) => add(files.map((file) => fileItem(file, now())))}
+          disabled={upload.progress !== undefined}
+          onFiles={upload.stage}
         />
+        {upload.progress !== undefined && (
+          <div role="status">
+            {t('indexing.upload', { percent: upload.progress })}
+            <Button size="sm" onClick={upload.cancel}>
+              {t('indexing.cancel')}
+            </Button>
+          </div>
+        )}
+        {!agentId && <p className="text-xs text-fg-muted">{t('indexing.stagedHint')}</p>}
         <div className="flex gap-2">
           <Input
             containerClassName="flex-1"
@@ -81,6 +117,40 @@ export function KnowledgeBlock({
         </div>
       </div>
 
+      {agentId && layer.target !== 'pwa' && (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => void pick(false)}>
+            {t('indexing.folder')}
+          </Button>
+          <Button size="sm" onClick={() => void pick(true)}>
+            {t('indexing.local')}
+          </Button>
+          <Input
+            size="sm"
+            aria-label={t('indexing.ref')}
+            value={ref}
+            onChange={(event) => setRef(event.target.value)}
+            placeholder={t('indexing.ref')}
+          />
+          <Button
+            size="sm"
+            disabled={!link.trim()}
+            onClick={() => {
+              const url = normalizeUrl(link);
+              if (url)
+                void runCommand('knowledge.addRepo', {
+                  agentId,
+                  source: { url },
+                  ref: ref || undefined,
+                })
+                  .then(() => setLink(''))
+                  .catch(() => undefined);
+            }}
+          >
+            {t('indexing.repo')}
+          </Button>
+        </div>
+      )}
       <section className="flex flex-col gap-2" aria-labelledby={headingId}>
         <div className="flex flex-col gap-0.5">
           <p id={headingId} className="text-sm font-medium">
@@ -90,7 +160,10 @@ export function KnowledgeBlock({
         </div>
         <SourceTiles
           connected={connectedSources(items)}
-          onConnect={setConnecting}
+          onConnect={(brand) => {
+            setChange(undefined);
+            setConnecting(brand);
+          }}
           showMore={showMoreSources}
         />
       </section>
@@ -106,36 +179,40 @@ export function KnowledgeBlock({
             <KnowledgeRow
               key={item.id}
               item={item}
+              staged={!agentId}
               onRemove={() => {
-                forgetIndexing(item.id);
-                onChange(items.filter((other) => other.id !== item.id));
+                if (agentId)
+                  void runCommand('knowledge.remove', { ids: [item.id] }).catch(() => undefined);
+                else onChange?.(items.filter((o) => o.id !== item.id));
               }}
-              onRetry={onRetry ? () => onRetry(item) : undefined}
-              onIndexed={() =>
-                onChange(
-                  items.map((other) =>
-                    other.id === item.id
-                      ? { ...other, status: 'indexed', progress: undefined }
-                      : other,
-                  ),
-                )
+              onRetry={
+                agentId
+                  ? () => void runCommand('knowledge.retry', { id: item.id }).catch(() => undefined)
+                  : undefined
               }
-            />
+            >
+              {agentId && (
+                <KnowledgeDetails
+                  item={item}
+                  change={(brand) => {
+                    setChange(item.id);
+                    setConnecting(brand);
+                  }}
+                />
+              )}
+            </KnowledgeRow>
           ))}
         </ul>
       )}
 
-      <ConnectSourceDialog
-        brand={connecting}
-        onOpenChange={(open) => !open && setConnecting(null)}
-        onConnect={(brand, picks) => {
-          add([sourceItem(brand, picks, now())]);
-          toast({
-            tone: 'success',
-            title: t('knowledge.connect.done', { name: brandLabel(brand) }),
-          });
-        }}
-      />
+      {connecting && (
+        <ConnectSourceDialog
+          brand={connecting}
+          close={() => setConnecting(null)}
+          agentId={agentId}
+          itemId={change}
+        />
+      )}
     </div>
   );
 }

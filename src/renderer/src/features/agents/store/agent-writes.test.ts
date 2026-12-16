@@ -66,12 +66,12 @@ describe('saving an agent (L30 §5.9 rows 4, 7)', () => {
     expect(harness.toasts).toEqual([]);
   });
 
-  it('keeps later-milestone collections in the extras, never in the patch', async () => {
+  it('never mirrors artifact rows into the draft extras', async () => {
     const next = { ...nova, artifacts: nova.artifacts.slice(1) };
     const saved = await applyAgentEdit(nova, next);
     expect(saved).toBeUndefined();
     expect(updates()).toHaveLength(0);
-    expect(agentExtras(nova.coreId).artifacts).toHaveLength(nova.artifacts.length - 1);
+    expect(agentExtras(nova.coreId)).not.toHaveProperty('artifacts');
   });
 
   it('does not send storage settings when only the usage changed', async () => {
@@ -79,7 +79,7 @@ describe('saving an agent (L30 §5.9 rows 4, 7)', () => {
     expect(viewChanges(nova, next)).toEqual(['storage']);
     await applyAgentEdit(nova, next);
     expect(updates()).toHaveLength(0);
-    expect(agentExtras(nova.coreId).usage?.usedBytes).toBe(1);
+    expect(agentExtras(nova.coreId)).not.toHaveProperty('usage');
   });
 
   it('chains quick edits so each one uses the rev the previous one got back', async () => {

@@ -1,4 +1,5 @@
 import { Plus } from 'lucide-react';
+import { useSearchParams } from 'react-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { MemoryEntry } from '@/domain';
@@ -27,10 +28,20 @@ export function MemorySection() {
   const draft = useDraft((state) => state.draft);
   const set = useDraft((state) => state.set);
   const [filter, setFilter] = useState<MemoryFilter>({ query: '', kind: 'all' });
-  const [editing, setEditing] = useState<MemoryEntry | 'new' | null>(null);
+  const [local, setEditing] = useState<MemoryEntry | 'new' | null>(null);
   const agentId = draft.coreId;
   const [scope, changeScope] = useState<'agent' | 'workspace' | 'pending'>('agent');
   const [deleting, remove] = useState<MemoryEntry>();
+  const [params, setParams] = useSearchParams();
+  const target = params.get('entry');
+  const detail = useQuery('memory.get', { id: target ?? '' }, { enabled: !!target });
+  const selected = detail.data;
+  const editing =
+    local ??
+    (selected?.status === 'active' &&
+    (selected.agentId === agentId || selected.scope === 'workspace')
+      ? selected
+      : null);
   const count = useQuery('memory.counts', { agentId });
   const counts = count.data;
   const page = usePage('memory.list', {
@@ -200,10 +211,20 @@ export function MemorySection() {
             void runCommand('memory.delete', { ids: [deleting.id] }).catch(() => undefined);
         }}
       />
+      {target && detail.error && <Retry retry={detail.refetch} />}
       <MemoryDialog
         entry={editing === 'new' ? null : editing}
         open={editing !== null}
-        onOpenChange={(open) => !open && setEditing(null)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setEditing(null);
+            if (target) {
+              const next = new URLSearchParams(params);
+              next.delete('entry');
+              setParams(next, { replace: true });
+            }
+          }
+        }}
         onSave={({ scope: target, ...patch }) =>
           editing && editing !== 'new'
             ? runCommand('memory.update', { id: editing.id, patch })

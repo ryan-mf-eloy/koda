@@ -1,64 +1,48 @@
 import { FolderOpen, FolderPlus, RotateCcw, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { AgentStorage, AllowedDirectory } from '@/domain';
-import {
-  Button,
-  IconButton,
-  Input,
-  Menu,
-  MenuItem,
-  MenuLabel,
-  SegmentedControl,
-  Switch,
-  toast,
-} from '@/design-system/primitives';
+import { Button, IconButton, Input, SegmentedControl, Switch } from '@/design-system/primitives';
+import { runCommand } from '@/services';
 import { defaultOutputDir } from '../lib/storage';
 import { SettingRow } from '../sections/SettingRow';
 
 export interface OutputFolderProps {
   storage: AgentStorage;
+  agentId: string;
   agentName: string;
   onChange: (next: AgentStorage) => void;
 }
 
-/** Simulated folder picker choices (mock phase: no real file dialog). */
-const candidates = [
-  '~/Documents/Koda',
-  '~/code/acme-web',
-  '~/Desktop/Exports',
-  '~/Documents/specs',
-];
-
 /** Where the agent writes outputs, whether it may write elsewhere, and extra allowed folders. */
-export function OutputFolder({ storage, agentName, onChange }: OutputFolderProps) {
+export function OutputFolder({ agentId, storage, agentName, onChange }: OutputFolderProps) {
   const { t } = useTranslation('agents');
   const fallback = defaultOutputDir(agentName);
   const patch = (next: Partial<AgentStorage>) => onChange({ ...storage, ...next });
   const setExtra = (dirs: AllowedDirectory[]) => patch({ extraDirs: dirs });
-  const free = candidates.filter(
-    (path) => path !== storage.outputDir && !storage.extraDirs.some((dir) => dir.path === path),
-  );
-
   const picker = (
     label: string,
     onPick: (path: string) => void,
     icon = <FolderOpen strokeWidth={1.75} />,
   ) => (
-    <Menu
-      align="end"
-      trigger={
-        <Button size="md" variant="secondary" icon={icon}>
-          {label}
-        </Button>
+    <Button
+      size="md"
+      variant="secondary"
+      icon={icon}
+      onClick={() =>
+        void runCommand('app.chooseFolder', { purpose: 'workspace' })
+          .then((choice) => {
+            if (
+              'path' in choice &&
+              choice.path !== storage.outputDir &&
+              !storage.extraDirs.some((dir) => dir.path === choice.path)
+            )
+              onPick(choice.path);
+          })
+          .catch(() => undefined)
       }
     >
-      <MenuLabel>{t('storage.recentFolders')}</MenuLabel>
-      {free.map((path) => (
-        <MenuItem key={path} onSelect={() => onPick(path)}>
-          <span className="font-mono text-xs">{path}</span>
-        </MenuItem>
-      ))}
-    </Menu>
+      {label}
+    </Button>
   );
 
   return (
@@ -80,7 +64,9 @@ export function OutputFolder({ storage, agentName, onChange }: OutputFolderProps
             label={t('storage.reveal')}
             variant="ghost"
             onClick={() =>
-              toast({ title: t('artifacts.revealed'), description: storage.outputDir })
+              void runCommand('app.revealPath', { which: 'agentOutput', agentId }).catch(
+                () => undefined,
+              )
             }
           >
             <FolderOpen strokeWidth={1.75} />
@@ -145,7 +131,7 @@ export function OutputFolder({ storage, agentName, onChange }: OutputFolderProps
           <span className="flex-1 text-xs text-fg-muted">
             {storage.extraDirs.length === 0 ? t('storage.noExtraDirs') : t('storage.extraDirsHint')}
           </span>
-          {free.length > 0
+          {storage.extraDirs.length < 20
             ? picker(
                 t('storage.addDir'),
                 (path) => setExtra([...storage.extraDirs, { path, access: 'read' }]),

@@ -1,6 +1,6 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { Agent } from '@/domain';
-import { loadAgentViews } from '@/services';
+import { sampleAgents as agents } from '@/services/views/agent-test-fixtures';
 import {
   columnName,
   formatArtifactDate,
@@ -14,12 +14,7 @@ import {
 } from './artifacts';
 import { storageStatus, totalOf } from './storage';
 
-let agents: Agent[] = [];
-let nova: Agent;
-beforeAll(async () => {
-  agents = await loadAgentViews();
-  nova = agents.find((agent) => agent.id === 'nova')!;
-});
+const nova: Agent = agents.find((agent) => agent.id === 'nova')!;
 
 describe('artifact queries', () => {
   it('filters by type without mutating the list', () => {

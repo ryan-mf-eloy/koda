@@ -1,35 +1,12 @@
 import { create } from 'zustand';
-import type {
-  AgentActivity,
-  AgentStats,
-  Artifact,
-  KnowledgeItem,
-  MemoryEntry,
-  Routine,
-  Skill,
-  StorageBreakdown,
-} from '@/domain';
+import type { AgentActivity, AgentStats, Routine } from '@/domain';
 import { agents as fixtureAgents } from '../../mocks/agents';
 import { legacyEntityId } from '../legacy/fixture-ids';
 import { KODA_TARGET } from '../target';
 
-/**
- * The parts of the screens' `Agent` view that later milestones own (L10 header): memory (L11, M4),
- * knowledge (L13, M4), own skills (L12, M4), routines (L18, M7), artifacts (L14, M4), storage
- * usage (L02, M4), stats (L21, M8) and the run-derived activity line (L06, M3).
- *
- * The desktop has no source for them yet: they are empty or unknown, and the screens show their
- * existing empty states (AGENTS.md rule 12). The web target keeps the fixtures of the legacy mock
- * for its demo, by fixture slug, plus this session's edits to them.
- */
+/** Web-only fixtures for routines and activity metrics that have no live owner yet. */
 export interface AgentExtras {
-  memory: MemoryEntry[];
-  knowledge: KnowledgeItem[];
-  skills: Skill[];
   routines: Routine[];
-  artifacts: Artifact[];
-  /** Storage usage; absent while unknown. */
-  usage?: { usedBytes: number; breakdown: StorageBreakdown; lastCleanedAt?: string };
   stats?: AgentStats;
   activity?: string;
   recentActivity: AgentActivity[];
@@ -38,11 +15,7 @@ export interface AgentExtras {
 }
 
 export const NO_EXTRAS: AgentExtras = {
-  memory: [],
-  knowledge: [],
-  skills: [],
   routines: [],
-  artifacts: [],
   recentActivity: [],
 };
 
@@ -55,16 +28,8 @@ function fixtureExtras(coreId: string): AgentExtras {
   const agent = fixtureAgents.find((row) => row.id === slug);
   if (!agent) return NO_EXTRAS;
   return {
-    memory: agent.memory,
-    knowledge: agent.knowledge,
-    skills: agent.skills,
     routines: agent.routines,
-    artifacts: agent.artifacts,
-    usage: {
-      usedBytes: agent.storage.usedBytes,
-      breakdown: agent.storage.breakdown,
-      ...(agent.storage.lastCleanedAt ? { lastCleanedAt: agent.storage.lastCleanedAt } : {}),
-    },
+
     ...(agent.stats ? { stats: agent.stats } : {}),
     ...(agent.activity ? { activity: agent.activity } : {}),
     recentActivity: agent.recentActivity,

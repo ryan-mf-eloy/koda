@@ -107,7 +107,12 @@ export function dirtySections(state: Pick<DraftState, 'original' | 'draft'>): Se
     EditorSection,
     (keyof AgentDraft)[],
   ][]) {
-    const all = section === 'model' ? [...fields, ...modelExtras] : fields;
+    const all =
+      section === 'knowledge'
+        ? [...fields, 'knowledgeAutoInject' as const]
+        : section === 'model'
+          ? [...fields, ...modelExtras]
+          : fields;
     if (all.some((field) => changed.has(field))) result.add(section);
   }
   return result;

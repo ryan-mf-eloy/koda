@@ -16,6 +16,7 @@ import type { AgentExtras } from './agent-extras';
  * (`legacyEntityId`); `coreId` is always the contract id.
  */
 export interface AgentView extends Agent {
+  knowledgeAutoInject?: boolean;
   coreId: CoreAgent['id'];
   rev: number;
   state: CoreAgent['state'];
@@ -52,6 +53,8 @@ export function toAgentView(
   const activity = row.activity ? translate(row.activity) : extras.activity;
   return {
     id: legacyEntityId(row.id),
+    counts: row.counts,
+    knowledgeAutoInject: row.knowledgeAutoInject,
     coreId: row.id,
     rev: row.rev,
     state: row.state,
@@ -66,23 +69,30 @@ export function toAgentView(
     effort: row.effort as Agent['effort'],
     instructions: detailed ? row.instructions : '',
     memoryEnabled: row.memoryEnabled,
-    memory: extras.memory,
-    knowledge: extras.knowledge,
+    memory: detailed ? (row.memory ?? []) : [],
+    knowledge: detailed ? (row.knowledge ?? []) : [],
     tools: row.tools,
-    skills: extras.skills,
+    skills: detailed
+      ? (row.skills ?? []).map((item) =>
+          item.agentId ? { ...item, agentId: legacyEntityId(item.agentId) } : item,
+        )
+      : [],
     disabledSkills: row.disabledSkills,
     routines: extras.routines,
-    artifacts: extras.artifacts,
+    artifacts: detailed
+      ? (row.artifacts ?? []).map((item) =>
+          item.agentId ? { ...item, agentId: legacyEntityId(item.agentId) } : item,
+        )
+      : [],
     storage: {
-      usedBytes: row.storage.usedBytes ?? extras.usage?.usedBytes ?? 0,
+      usedBytes: row.storage.usedBytes ?? 0,
       limitBytes: row.storage.limitBytes,
-      breakdown: extras.usage?.breakdown ?? ZERO_BREAKDOWN,
+      breakdown: ZERO_BREAKDOWN,
       outputDir: row.storage.outputDir,
       restrictToOutputDir: row.storage.restrictToOutputDir,
       extraDirs: row.storage.extraDirs,
-      ...(extras.usage?.lastCleanedAt ? { lastCleanedAt: extras.usage.lastCleanedAt } : {}),
     },
-    usageKnown: row.storage.usedBytes !== null || extras.usage !== undefined,
+    usageKnown: row.storage.usedBytes !== null,
     permissions: {
       mode: row.permissions.mode as Agent['permissions']['mode'],
       canSendMessages: row.permissions.canSendMessages,
@@ -142,7 +152,7 @@ export interface FormLike {
     title: string;
     description: string;
     instructions: string;
-    files: { name: string; sizeBytes: number }[];
+    files: { name: string; sizeBytes: number; uploadId?: string }[];
     tools: string[];
   }[];
   disabledSkills: string[];
@@ -167,7 +177,11 @@ export function toCoreForm(form: FormLike): CoreForm {
       title: skill.title,
       description: skill.description,
       instructions: skill.instructions,
-      files: skill.files.map((file) => ({ name: file.name, sizeBytes: file.sizeBytes })),
+      files: skill.files.map((file) => ({
+        name: file.name,
+        sizeBytes: file.sizeBytes,
+        ...(file.uploadId ? { uploadId: file.uploadId as `upl_${string}` } : {}),
+      })),
       tools: skill.tools,
     })),
     disabledSkills: form.disabledSkills,
@@ -175,6 +189,8 @@ export function toCoreForm(form: FormLike): CoreForm {
       kind: item.kind,
       name: item.name,
       location: item.location,
+      ...(item.uploadId ? { uploadId: item.uploadId as `upl_${string}` } : {}),
+      ...(item.grant ? { grant: item.grant } : {}),
       ...(item.sizeBytes === undefined ? {} : { sizeBytes: item.sizeBytes }),
       ...(item.source ? { source: { ...item.source } } : {}),
     })),
@@ -182,7 +198,7 @@ export function toCoreForm(form: FormLike): CoreForm {
 }
 
 /** Keys of the view that live in `AgentExtras`, not in the Core (later milestones). */
-const EXTRA_KEYS = ['memory', 'knowledge', 'skills', 'routines', 'artifacts'] as const;
+const EXTRA_KEYS = ['routines'] as const;
 
 /**
  * An `agents.update` patch (L10 §3.2) for the changed keys of an edited view, and the extras the
@@ -206,6 +222,8 @@ export function agentPatch(
     patch.modelId = coreModelId(draft.modelId);
   }
   if (has('tools')) patch.tools = draft.tools;
+  if (has('knowledgeAutoInject') && draft.knowledgeAutoInject !== undefined)
+    patch.knowledgeAutoInject = draft.knowledgeAutoInject;
   if (has('disabledSkills')) patch.disabledSkills = draft.disabledSkills;
   if (has('permissions')) patch.permissions = { ...draft.permissions };
   if (has('storage')) {

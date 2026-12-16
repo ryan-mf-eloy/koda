@@ -39,7 +39,10 @@ function useDraftAutosave(form: CreationForm, step: CreationStep, stopped: boole
       pending.current = runCommand('agents.saveDraft', {
         ...(id ? { id } : {}),
         step,
-        form: toCoreForm(form),
+        form: toCoreForm({
+          ...form,
+          knowledge: form.knowledge.filter((item) => !item.grant && !item.uploadId),
+        }),
       }).then(
         (saved) => {
           draftIdRef.current = saved.id;

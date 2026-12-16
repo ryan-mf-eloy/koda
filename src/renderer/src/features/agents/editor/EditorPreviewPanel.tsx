@@ -57,7 +57,7 @@ export function EditorPreviewPanel() {
           { label: t('model.effort'), value: <AgentEffortPill effort={draft.effort} /> },
           {
             label: t('sections.memory'),
-            value: countText(knownMemoryCount(draft.memory), (count) =>
+            value: countText(draft.counts?.memory ?? knownMemoryCount(draft.memory), (count) =>
               t('memory.count', { count }),
             ),
           },

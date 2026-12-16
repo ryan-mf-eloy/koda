@@ -1,7 +1,8 @@
 import { render, waitFor } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Artifact, ArtifactType } from '@/domain';
-import { loadAgentViews, services } from '@/services';
+import { sampleAgents } from '@/services/views/agent-test-fixtures';
+import { services } from '@/services';
 import { initI18n } from '@/shared/i18n';
 import { ArtifactThumbnail } from './ArtifactThumbnail';
 
@@ -12,7 +13,7 @@ const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
 
 beforeAll(async () => {
   rect.mockReturnValue({ width: 240, height: 180 } as DOMRect);
-  all = (await loadAgentViews()).flatMap((agent) => agent.artifacts);
+  all = sampleAgents.flatMap((agent) => agent.artifacts);
 });
 afterAll(() => rect.mockRestore());
 

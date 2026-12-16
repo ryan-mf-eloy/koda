@@ -889,6 +889,8 @@ snapshot they started with.
 
 ## 9. UI mapping
 
+The storage section uses the measured breakdown, supports recount and reports freed bytes from cache cleanup. Agent summaries use counts even when the corresponding collection is omitted. Reattach pending files when resuming a creation draft (R362).
+
 The agent grid accepts files and folders via picker grants. The review dialog is shared with archive restores. Users choose the memories to activate and which active entries to pin. Exporting memory and knowledge files requires opting in (R360).
 
 | Screen / store                                           | Fed by                                                                                        | UI change required                                                                                                   |

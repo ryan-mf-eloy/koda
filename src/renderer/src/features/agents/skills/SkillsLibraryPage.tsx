@@ -1,6 +1,7 @@
 import { SkillImport } from './SkillImport';
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { conceptIcons } from '@/design-system/icons';
 import { Mascot, MascotLoader } from '@/design-system/mascots';
@@ -38,6 +39,11 @@ export function SkillsLibraryPage() {
   const agents = agentList.data ?? [];
   const openNew = useSkillsStore((state) => state.openNew);
   const openSkill = useSkillsStore((state) => state.openSkill);
+  const [params] = useSearchParams();
+  const selected = params.get('skill');
+  useEffect(() => {
+    if (selected) openSkill(selected);
+  }, [selected, openSkill]);
   const meta = useSkillMeta(agents);
   const [filter, setFilter] = useState<LibraryFilter>('all');
   const [query, setQuery] = useState('');
