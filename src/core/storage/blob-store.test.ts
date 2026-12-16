@@ -108,6 +108,17 @@ describe('blob store (L02 §5.6)', () => {
     expect(rows()).toBe(0);
   });
 
+  it('rejects an asynchronous owner bind before committing the blob and reference', async () => {
+    const { blobs } = setup();
+    await expect(
+      blobs.put(bytes('test'), owner('upl_async'), {
+        bind: () => Promise.resolve(),
+      }),
+    ).rejects.toMatchObject({ code: 'core.internal' });
+    expect(rows()).toBe(0);
+    expect(t.db.conn.prepare('select count(*) from blob_refs').pluck().get()).toBe(0);
+  });
+
   it('binds a pending upload after the reference and rolls back both when binding fails', async () => {
     const { blobs } = setup();
     const source = bytes('hé');

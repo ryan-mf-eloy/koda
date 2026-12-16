@@ -771,7 +771,8 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
   the final path exists and the row is `ok`, delete the temp file; otherwise (no file, or a row in
   `corrupt`/`missing`) `rename` the temp file into `blobs/sha256/<h[0..2]>/<h[2..4]>/<h>` and set
   `status = 'ok'`; then insert the `blobs` row (or no-op) and the `blob_refs` row in one
-  transaction. M4 allows the upload owner to bind the verified blob in that same transaction.
+  transaction. M4 allows the upload owner to bind the verified blob synchronously in that
+  same transaction.
   Check the caller's byte limit while streaming and any expected blob ID before the rename.
   Complete a short write using its unwritten suffix. If a nonempty write makes no progress,
   stop before publishing the file, owner or byte count.
