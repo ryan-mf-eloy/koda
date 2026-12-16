@@ -301,6 +301,8 @@ approved in the same step. `setEnabled(true)` without a current preview fails wi
 
 ### 4.2 Runtime (per server, per execution target, per account for integration servers)
 
+Use one supervised process and dialer per connection attempt. Release the final session lease before starting its idle timer. Close on shutdown, failed handshake or configuration change. Authorize one draft only, without persisting consent. Delegate draft tool discovery to the protocol layer and stop immediately afterward. (R594).
+
 | State             | Event                                                                                 | Next                                             |
 | ----------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | `stopped`         | start (explicit or first use by a session)                                            | `installing` if package missing, else `starting` |
@@ -701,6 +703,8 @@ cache is shown with its age.
 - Limits: 1 pending elicitation per server per run; 10 min expiry; schema ≤ 20 fields.
 
 ### 5.12 Import
+
+Keep at most one ten-minute scan per client. Use opaque single-use ids and never expose raw sensitive candidate fields. Keep cached pages indexed by search text and cursor to replay their actual age offline. (R595).
 
 Sources read (never written): Claude Code `~/.claude.json` (`mcpServers`, `projects[*].mcpServers`),
 project `.mcp.json`, Claude Desktop `claude_desktop_config.json`; Codex `~/.codex/config.toml`
