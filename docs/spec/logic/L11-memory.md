@@ -510,6 +510,11 @@ Memory brought by an agent import (L10 §5.9, folder, zip or archive) is untrust
 
 ## 8. Performance
 
+Measure the built worker with pinned assets. Report model-only throughput separately from
+end-to-end corpus backfill. For the shared worker, record RSS changes for the entire process
+before and after model load as a proxy. A process delta includes native code and allocator
+effects and cannot establish a hard per-thread RSS bound. See the [measurement protocol](../../testing/verify-log.md#local-inference).
+
 | Operation                  | Budget (p95)                           | Technique                                                                                                 |
 | -------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | Recall at run start        | 40 ms with a warm model                | FTS + KNN on a read-only worker connection; query embedding in the embedder worker (≈ 10 ms for e5-small) |

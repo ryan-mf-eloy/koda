@@ -25,7 +25,12 @@ async function extractor() {
     device: 'cpu',
     dtype: 'q8',
     local_files_only: true,
-    session_options: { intraOpNumThreads: 2, interOpNumThreads: 1 },
+    session_options: {
+      intraOpNumThreads: 2,
+      interOpNumThreads: 1,
+      enableCpuMemArena: false,
+      enableMemPattern: false,
+    },
   });
 }
 

@@ -2,7 +2,7 @@ import { Worker } from 'node:worker_threads';
 import type { ZodType } from 'zod';
 import { KodaError, type Clock } from '../kernel';
 import type { LocalInference } from './runtime-ports';
-import { Results, type Work } from './worker-protocol';
+import { MAX_BATCH, Results, type Work } from './worker-protocol';
 
 export interface InferenceOptions {
   workerUrl: URL;
@@ -123,19 +123,50 @@ function channel(opts: InferenceOptions, reader: boolean) {
   };
 }
 
+// Limit both padding and the wait before an interactive query can take priority.
+const PASSAGE_SLICE = 8;
+const PADDED_SLICE_CHARS = 512;
+function nextSlice(texts: readonly string[], start: number) {
+  let end = start + 1;
+  let width = texts[start]?.length ?? 0;
+  while (end < texts.length && end - start < PASSAGE_SLICE) {
+    width = Math.max(width, texts[end]?.length ?? 0);
+    if ((end - start + 1) * width > PADDED_SLICE_CHARS) break;
+    end++;
+  }
+  return end;
+}
+
 export function createLocalInference(opts: InferenceOptions): LocalInference {
   const model = channel(opts, false);
   const query = channel(opts, true);
+  const recognition = channel(opts, false);
   return {
-    embed: (texts, mode, signal) =>
-      model.schedule({ op: 'embed', texts, mode }, Results.embed, signal),
+    async embed(texts, mode, signal) {
+      if (!texts.length || texts.length > MAX_BATCH) throw new KodaError('embedding.unavailable');
+      const inputs = texts.slice();
+      const vectors: Float32Array[] = [];
+      while (vectors.length < inputs.length) {
+        const start = vectors.length;
+        const end = mode === 'query' ? inputs.length : nextSlice(inputs, start);
+        const slice = inputs.slice(start, end);
+        const batch = await model.schedule(
+          { op: 'embed', texts: slice, mode },
+          Results.embed,
+          signal,
+        );
+        if (batch.length !== slice.length) throw new KodaError('embedding.unavailable');
+        vectors.push(...batch);
+      }
+      return vectors;
+    },
     ocr: (image, signal) =>
-      model.schedule({ op: 'ocr', image: Uint8Array.from(image) }, Results.ocr, signal),
+      recognition.schedule({ op: 'ocr', image: Uint8Array.from(image) }, Results.ocr, signal),
     ...(opts.dbFile
       ? { rank: (input, signal) => query.schedule({ op: 'rank', input }, Results.rank, signal) }
       : {}),
     async close() {
-      await Promise.all([model.close(), query.close()]);
+      await Promise.all([model.close(), query.close(), recognition.close()]);
     },
   };
 }

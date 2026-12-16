@@ -475,7 +475,9 @@ Host runs search through home services while linked (§3.3). For automations ins
   git operations; tokens stay in the vault (L03/L16) and never reach the ingest or embedder workers. MCP tool output is untrusted like any page.
 - **Parsing hostile files:** parsers and image decoding run in the ingest worker with a 60 s timeout
   and a 1 GB heap cap per worker; a crash kills only the worker, which restarts. Text recognition
-  receives only decoded bitmaps in the embedder worker, with its 60 s per page timeout (ADR 0005).
+  receives only decoded bitmaps in a separate instance of the embedder worker, with its 60 s
+  per page timeout (ADR 0005, ADR 0033). A timeout discards that channel alone. The local worker
+  yields between slices of a 64-passage request to run pending interactive queries first.
 - Remote principals cannot add local folders or local repos (`local-only`), and cannot clear the
   "Treat as untrusted" switch.
 - **Repositories (work#35):** clone URLs are `https://` only, `GIT_ALLOW_PROTOCOL=https`, no
@@ -485,6 +487,11 @@ Host runs search through home services while linked (§3.3). For automations ins
   workspace-month budget (§5.2).
 
 ## 8. Performance
+
+Measure the offline OCR worker on the same generated 150 dpi bilingual page with the
+pinned English and Portuguese data. Include interactive requests and batches of 64 texts
+in both the baseline and the concurrent OCR trial. See the
+[measurement protocol](../../testing/verify-log.md#local-inference).
 
 | Operation                                 | Budget                                         | Technique                                        |
 | ----------------------------------------- | ---------------------------------------------- | ------------------------------------------------ |
