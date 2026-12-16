@@ -18,6 +18,7 @@ import {
  */
 
 let t: ReturnType<typeof openTestCore> | undefined;
+let boots = 0;
 let home: ReturnType<typeof tempDir> | undefined;
 let data: ReturnType<typeof tempDir> | undefined;
 afterEach(() => {
@@ -25,6 +26,7 @@ afterEach(() => {
   home?.cleanup();
   data?.cleanup();
   t = undefined;
+  boots = 0;
   home = undefined;
   data = undefined;
 });
@@ -36,9 +38,10 @@ async function open(options: { unlock?: boolean; setup?: boolean } = {}) {
   home ??= tempDir('koda-covered-home-');
   const first = data === undefined;
   data ??= tempDir('koda-covered-data-');
+  boots += 1;
   t = openTestCore({}, data.path, {
-    // Keep generated event IDs distinct on the second boot of the same data directory.
-    clockStart: Date.UTC(2026, 0, first ? 1 : 2),
+    // Keep generated event IDs distinct across repeated boots of the same data directory.
+    clockStart: Date.UTC(2026, 0, boots),
     ports: {
       hostBridge: fakeHostBridge({
         'os.confirm': () => ({ confirmed: true }),
@@ -207,6 +210,55 @@ describe('covered consumers verify at each read (adv-m3 tools #2)', () => {
     const client = await open();
     foreign('update model_defaults set fallback_allow_crossing = 1 where id = 1');
     expect((await client.providers.defaults({})).fallback.allowCrossing).toBe(false);
+  });
+
+  it('L26 AC 24: locked settings reject a widening and store a narrowing only in the overlay', async () => {
+    await open();
+    t?.close();
+    const client = await open({ unlock: false });
+    const key = 'guardrails.auditRetentionDays';
+    const stored = () => db().conn.prepare('select value from settings where key=?').get(key);
+    const overlay = () =>
+      db()
+        .conn.prepare(
+          "select col, value from guardrail_narrowings where tbl='settings' and row_key=?",
+        )
+        .all(key);
+    await expect(client.settings.set({ key, value: 30 })).rejects.toMatchObject({
+      code: 'vault.locked',
+    });
+    expect(stored()).toBeUndefined();
+    expect(overlay()).toEqual([]);
+    await client.settings.set({ key, value: 120 });
+    expect(stored()).toBeUndefined();
+    expect(overlay()).toEqual([{ col: 'value', value: JSON.stringify('120') }]);
+    expect((await client.settings.all({})).workspace[key]).toBe(120);
+  });
+
+  it('L26 AC 25: only an unlocked vault may reset a deny list and the deletion survives a reboot', async () => {
+    let client = await open();
+    const key = 'guardrails.denylistExtra';
+    const stored = () => db().conn.prepare('select value, mac from settings where key=?').get(key);
+    await client.settings.set({ key, value: ['~/protected'] });
+    const signed = stored();
+    expect(signed).toMatchObject({ mac: expect.stringMatching(/^vk_/) });
+    t?.close();
+    client = await open({ unlock: false });
+    await expect(client.settings.reset({ keys: [key] })).rejects.toMatchObject({
+      code: 'vault.locked',
+    });
+    expect(stored()).toEqual(signed);
+    expect((await client.settings.all({})).workspace[key]).toEqual(['~/protected']);
+    await client.vault.unlock({ passphrase: PASS });
+    await client.settings.reset({ keys: [key] });
+    expect(stored()).toBeUndefined();
+    t?.close();
+    client = await open();
+    expect((await client.settings.all({})).workspace[key]).toEqual([]);
+    expect((await client.guardrails.state({})).integrity.resets).toEqual([]);
+    expect(
+      db().conn.prepare("select count(*) from events where name='row_mac.invalid'").pluck().get(),
+    ).toBe(0);
   });
 
   it('adv-m3 tools #11: a guardrails.* narrowing made while locked is decided on while locked', async () => {
