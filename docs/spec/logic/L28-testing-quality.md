@@ -497,6 +497,7 @@ document only provides the harness they need:
   procedure metadata and renderer table. The type surface and test projects retain the
   test procedures. Both builds use the same application contract. Build the router and
   the renderer table in both modes to detect inert stubs or metadata left behind.
+  The ordinary web mock builds its client from that table and has no test namespace.
 - Test hooks are compiled out of production builds; the packaged smoke test asserts `test.*`
   procedures are absent.
 - Recorded fixtures pass a scrubber (Authorization headers, tokens, emails replaced) before being

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isProcedurePath, PROCEDURE_PATHS } from '../procedures';
 import { KodaError } from '@koda/contracts/errors';
 import {
   KODA_MOCK_CORE_SENTINEL,
@@ -41,16 +42,17 @@ describe('mock Core (L30 §5.2)', () => {
     expect(hello.capabilities).toHaveLength(MOCK_PATHS.length);
   });
 
-  it('does not serve test hooks on the normal web target', async () => {
+  it('L28 AC 12: the normal web target omits the test namespace entirely', () => {
     expect(mockCapabilities().some((path) => path.startsWith('test.'))).toBe(false);
-    const { client } = core();
-    const connectionId = fixtureId('prv', 'test');
-    for (const call of [
-      client.test.crash({ process: 'driver' }),
-      client.test.fakeModel.load({ connectionId, script: { turns: [] } }),
-      client.test.fakeModel.calls({ connectionId }),
-    ])
-      expect((await failure(call)).code).toBe('rpc.not_found');
+    expect(PROCEDURE_PATHS.some((path) => path.startsWith('test.'))).toBe(false);
+    const mock = core();
+    try {
+      expect('test' in mock.client).toBe(false);
+      for (const path of ['test.crash', 'test.fakeModel.load', 'test.fakeModel.calls'])
+        expect(isProcedurePath(path)).toBe(false);
+    } finally {
+      mock.dispose();
+    }
   });
 
   it('honours idempotency keys: a repeat returns the stored result and applies nothing', async () => {
