@@ -3,11 +3,11 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { RESTORE_REQUEST_FILE, RestoreRequestSchema } from '@koda/contracts/restore-request';
 import type { Clock, IdGenerator, Logger } from '../kernel';
-import { stampOf, scanBackups, type BackupFile } from './backups';
+import { stampOf, scanBackups } from './backups';
 import { fsyncDir } from './blob-files';
 import type { StorageLayout } from './layout';
 import { stageNext, writeMarker } from './replace';
-import { sealNext } from './seal';
+import { sealNext, type SealOptions } from './seal';
 
 const UNDO_KINDS = new Set(['pre-restore', 'pre-import', 'rolled-back']);
 
@@ -16,14 +16,13 @@ const UNDO_KINDS = new Set(['pre-restore', 'pre-import', 'rolled-back']);
  * `applyPendingReplacement`, while no database is open: with a valid request file, the current
  * database files are kept as `backups/manual/pre-restore-<ts>.db` (a file copy: the database may
  * be the reason the Core failed), the newest backup (undo copies aside) whose head this binary knows is staged as
- * `koda.db.next`, sealed (L02 §4.4, foreign branch as M1's `storage.restore`) and committed with
- * the replace marker, which `applyPendingReplacement` then completes. The request is deleted in
- * every case, so a backup that fails too never loops. Returns the backup restored, if any.
+ * `koda.db.next`. The caller seals it and commits the marker before opening the database.
+ * Consuming the request first prevents a backup that fails too from starting a loop.
  */
-export function applyRestoreRequest(
+export function stageRestoreRequest(
   layout: StorageLayout,
   deps: { clock: Clock; ids: IdGenerator; logger: Logger; isKnownHead: (head: string) => boolean },
-): BackupFile | undefined {
+) {
   const file = join(layout.root, RESTORE_REQUEST_FILE);
   if (!existsSync(file)) return undefined;
   let valid: boolean;
@@ -34,6 +33,10 @@ export function applyRestoreRequest(
   }
   rmSync(file, { force: true });
   fsyncDir(layout.root);
+  if (existsSync(layout.replaceMarker)) {
+    deps.logger.warn('restore request ignored', { reason: 'committed replacement pending' });
+    return undefined;
+  }
   if (!valid) {
     deps.logger.warn('restore request ignored', { reason: 'invalid' });
     return undefined;
@@ -46,23 +49,28 @@ export function applyRestoreRequest(
     deps.logger.warn('restore request ignored', { reason: 'no usable backup' });
     return undefined;
   }
-  const instanceId = readInstanceId(layout.db);
+  const instanceId = readAvailable(layout.db, readInstanceId);
   keepCurrent(layout, deps.clock.now());
   stageNext(layout, backup.path);
-  try {
-    sealNext(layout, deps, {
-      source: 'restore',
-      instanceId: instanceId ?? readInstanceId(layout.next) ?? deps.ids.ulid(),
-      sanitizers: [],
-      devicesRevoked: 0,
-    });
-  } catch (error) {
-    rmSync(layout.next, { force: true });
-    throw error;
-  }
-  writeMarker(layout, { op: 'swap' });
   deps.logger.info('restore request staged', { kind: backup.kind, schemaHead: backup.schemaHead });
-  return backup;
+  return {
+    instanceId: instanceId ?? readAvailable(layout.next, readInstanceId) ?? deps.ids.ulid(),
+    readCurrent: <T>(fn: (conn: Database.Database) => T) => readAvailable(layout.db, fn),
+  };
+}
+
+/** No host bridge on a synchronous headless boot. The anchor and rows commit together. */
+export function sealLocalRestore(
+  layout: StorageLayout,
+  deps: { clock: Clock; ids: IdGenerator },
+  options: SealOptions,
+): void {
+  try {
+    sealNext(layout, deps, options);
+    writeMarker(layout, { op: 'swap' });
+  } finally {
+    if (!existsSync(layout.replaceMarker)) rmSync(layout.next, { force: true });
+  }
 }
 
 /** The current database's files, copied as they are (`-wal` beside it) into `backups/manual`. */
@@ -75,21 +83,23 @@ function keepCurrent(layout: StorageLayout, now: number): void {
   fsyncDir(layout.manual);
 }
 
-/** `instance.id` from a database's `kernel_meta`, or undefined when it cannot be read. */
-function readInstanceId(path: string): string | undefined {
+/** A failed-start restore can have an unreadable or older current database. */
+function readAvailable<T>(path: string, read: (conn: Database.Database) => T): T | undefined {
   if (!existsSync(path)) return undefined;
   let conn: Database.Database | undefined;
   try {
     conn = new Database(path, { readonly: true, fileMustExist: true });
-    const raw = conn
-      .prepare("select value from kernel_meta where key = 'instance.id'")
-      .pluck()
-      .get();
-    const value: unknown = typeof raw === 'string' ? JSON.parse(raw) : undefined;
-    return typeof value === 'string' && value.length > 0 ? value : undefined;
+    conn.pragma('trusted_schema = OFF');
+    return read(conn);
   } catch {
     return undefined;
   } finally {
     conn?.close();
   }
+}
+
+function readInstanceId(conn: Database.Database): string | undefined {
+  const raw = conn.prepare("select value from kernel_meta where key = 'instance.id'").pluck().get();
+  const value: unknown = typeof raw === 'string' ? JSON.parse(raw) : undefined;
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
 }

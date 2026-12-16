@@ -1,16 +1,18 @@
+import type { Buffer } from 'node:buffer';
 import type { Principal } from '@koda/contracts/principal';
 import type { KodaInputs } from '@koda/contracts/rpc';
 import type { WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import { distinctEntries, ownerTopic, vaultTopic } from './emit';
 import { checkStrength, invalidState } from './vault-commands';
+import type { WrapPurpose } from './crypto';
+import type { KeyRow } from './vault-keys';
 import type { Reencrypt } from './vault-reencrypt';
-import type { VaultContext } from './vault-state';
+import type { VaultContext, WrapChoice } from './vault-state';
 
 /**
- * Vault commands that replace the data key (L03 §5.2): `vault.rekey` (new key, secrets
- * re-encrypted in batches of 200 by `vault-reencrypt.ts`, old key retired once unreferenced) and `vault.reset` (new key,
- * every secret `orphaned`).
+ * Vault commands that replace the data key (L03 §5.2). Rotation verifies both wraps and
+ * migrates secrets and permissions. A reset orphans every secret and seals the permissions.
  */
 
 type RekeyInput = KodaInputs['vault']['rekey'];
@@ -18,11 +20,14 @@ type RekeyInput = KodaInputs['vault']['rekey'];
 export function createVaultLifecycle(ctx: VaultContext, re: Reencrypt) {
   const { deps, rows } = ctx;
 
-  async function rekey(input: RekeyInput, principal: Principal): Promise<number> {
-    re.resume(); // finish an earlier re-key first (L03 §6)
-    const row = rows.active();
-    const oldKey = row ? ctx.keys.get(row.id) : undefined;
-    if (ctx.state !== 'unlocked' || !row || !oldKey) throw new KodaError('vault.locked');
+  async function validateWrap(row: KeyRow, key: Buffer, purpose: WrapPurpose, passphrase: string) {
+    const check = await ctx.unwrapPassphrase(row, purpose, passphrase);
+    const same = check?.equals(key) ?? false;
+    check?.fill(0);
+    if (!same) throw new KodaError('vault.wrong_passphrase');
+  }
+
+  function wrapsFor(row: KeyRow, input: RekeyInput) {
     const passphraseMode = row.wrapMethod === 'passphrase-scrypt';
     const drop = 'dropRecovery' in input && input.dropRecovery === true;
     const recoveryPass = 'recoveryPassphrase' in input ? input.recoveryPassphrase : undefined;
@@ -32,35 +37,35 @@ export function createVaultLifecycle(ctx: VaultContext, re: Reencrypt) {
     if (row.recoveryWrappedKey && !drop && recoveryPass === undefined) {
       throw new KodaError('rpc.invalid_input', { detail: 'invalid: recoveryPassphrase' });
     }
-    if (passphraseMode && input.passphrase !== undefined) {
-      const check = await ctx.unwrapPassphrase(row, 'passphrase', input.passphrase);
-      const same = check?.equals(oldKey) ?? false;
-      check?.fill(0);
-      if (!same) throw new KodaError('vault.wrong_passphrase');
-    }
-    if (recoveryPass !== undefined) {
-      if (row.recoveryWrappedKey) {
-        const check = await ctx.unwrapPassphrase(row, 'recovery', recoveryPass);
-        const same = check?.equals(oldKey) ?? false;
-        check?.fill(0);
-        if (!same) throw new KodaError('vault.wrong_passphrase');
-      } else {
-        checkStrength(recoveryPass);
-      }
-    }
-
-    const choice =
+    const choice: WrapChoice =
       passphraseMode && input.passphrase !== undefined
         ? { passphrase: input.passphrase }
         : 'safe-storage';
-    const made = await ctx.prepareNewKey(choice, drop ? undefined : recoveryPass);
-    deps.db.write((tx) => {
-      rows.deactivate(tx, row.id);
-      ctx.newKey(tx, made);
-    });
-    ctx.keys.set(made.id, made.key);
-    const rewrapped = re.reencryptAll(made.id, made.key);
-    re.retire(made.id);
+    return { choice, recovery: drop ? undefined : recoveryPass };
+  }
+
+  async function rekey(input: RekeyInput, principal: Principal): Promise<number> {
+    await re.resume(true); // finish an earlier re-key first (L03 §6)
+    const row = rows.active();
+    const oldKey = row ? ctx.keys.get(row.id) : undefined;
+    if (ctx.state !== 'unlocked' || !row || !oldKey) throw new KodaError('vault.locked');
+    const { choice, recovery } = wrapsFor(row, input);
+    if (choice !== 'safe-storage') await validateWrap(row, oldKey, 'passphrase', choice.passphrase);
+    if (recovery !== undefined) {
+      if (row.recoveryWrappedKey) await validateWrap(row, oldKey, 'recovery', recovery);
+      else checkStrength(recovery);
+    }
+    const made = await ctx.prepareNewKey(choice, recovery);
+    let rewrapped: number;
+    try {
+      rewrapped = await re.rotate(made, (tx) => {
+        rows.deactivate(tx, row.id);
+        ctx.newKey(tx, made);
+      });
+    } finally {
+      // A failed preflight must not keep an unused data key. A committed rotation may resume.
+      if (!ctx.keys.has(made.id)) made.key.fill(0);
+    }
     deps.db.write((tx) => {
       deps.emit.emit(tx, 'vault.rekeyed', principal, { keyId: made.id, rewrapped });
       deps.feed.append(tx, [vaultTopic()]);

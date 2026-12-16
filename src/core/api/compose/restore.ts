@@ -1,0 +1,68 @@
+import { KodaError } from '../../kernel';
+import { providersImportSanitizer } from '../../providers';
+import { createCoveredSanitizer, createSecretsRegistry, prepareBootSeal } from '../../secrets';
+import {
+  sealLocalRestore,
+  sealReplacement,
+  stageRestoreRequest,
+  type StorageLayout,
+} from '../../storage';
+import { registerCoveredRows } from './row-mac';
+import type { CorePorts } from './types';
+
+/** Runs only on the supervisor's restore request, while the directory lock excludes old writers. */
+export function bootRestore(layout: StorageLayout, ports: CorePorts, known: ReadonlySet<string>) {
+  const request = stageRestoreRequest(layout, {
+    clock: ports.clock,
+    ids: ports.ids,
+    logger: ports.logger,
+    isKnownHead: (head) => known.has(head),
+  });
+  if (!request) return undefined;
+  const { instanceId, readCurrent } = request;
+  const { clock, hostBridge } = ports;
+  const registry = createSecretsRegistry();
+  registerCoveredRows(ports, registry);
+  const options = {
+    source: 'restore' as const,
+    instanceId,
+    sanitizers: [providersImportSanitizer],
+  };
+  function local() {
+    if (ports.runtime.platform === 'darwin' && hostBridge) {
+      throw new KodaError('core.invalid_config', {
+        detail: 'Keychain restore requires asynchronous boot',
+      });
+    }
+    sealLocalRestore(layout, ports, {
+      ...options,
+      sanitizers: [
+        ...options.sanitizers,
+        createCoveredSanitizer({ registry, now: () => clock.now() }),
+      ],
+    });
+  }
+  return {
+    local,
+    async desktop() {
+      if (!hostBridge || ports.runtime.platform !== 'darwin') return local();
+      await sealReplacement(
+        layout,
+        {
+          clock,
+          ids: ports.ids,
+          prepareSeal: () =>
+            prepareBootSeal({
+              registry,
+              clock,
+              instanceId,
+              readCurrent,
+              bridge: hostBridge,
+              platform: ports.runtime.platform,
+            }),
+        },
+        options,
+      );
+    },
+  };
+}

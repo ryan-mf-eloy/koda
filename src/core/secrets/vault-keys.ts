@@ -80,7 +80,7 @@ export function createKeyRows(db: Db) {
   const active = db.conn.prepare("select * from vault_keys where status = 'active'");
   const referencedRetired = db.conn.prepare(
     `select * from vault_keys where status = 'retired'
-       and exists (select 1 from secrets where secrets.key_id = vault_keys.id)
+       and (retired_at is null or exists (select 1 from secrets where secrets.key_id = vault_keys.id))
      order by created_at`,
   );
   return {
@@ -88,7 +88,7 @@ export function createKeyRows(db: Db) {
       const raw = active.get() as RawRow | undefined;
       return raw ? fromRaw(raw) : undefined;
     },
-    /** Retired keys a secret still references: an interrupted re-key (L03 §6). */
+    /** Keys pending the final retirement transaction, or still referenced by secrets (L03 §6). */
     referencedRetired(): KeyRow[] {
       return (referencedRetired.all() as RawRow[]).map(fromRaw);
     },
@@ -131,7 +131,7 @@ export function createKeyRows(db: Db) {
     deactivate(tx: WriteTx, id: string): void {
       tx.conn.prepare("update vault_keys set status = 'retired' where id = ?").run(id);
     },
-    /** Sets `retired_at` on every retired key no secret references any more. */
+    /** Called only after the last covered signature moved. Check the remaining secret references. */
     retireUnused(tx: WriteTx, at: number): void {
       tx.conn
         .prepare(

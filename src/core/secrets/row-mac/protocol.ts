@@ -7,7 +7,7 @@ import { anchorUnavailable, type AnchorStore } from './anchor';
 import { rowMacKey, signRow } from './mac';
 import { nextState, readState, signState, stateHash, stateMacValid, writeState } from './state';
 import type { Trusted } from './trusted';
-import type { CoveredChangeInput, CoveredValue, StateRow } from './types';
+import type { Anchor, CoveredChangeInput, CoveredValue, StateRow } from './types';
 
 /**
  * The covered-write protocol (L03 §5.14 "Write protocol", storage-secrets #3). `prepare` takes
@@ -79,6 +79,20 @@ interface TicketState {
   cancel: CancelTimer;
 }
 
+function pendingAnchor(
+  state: StateRow,
+  pending: NonNullable<Anchor['pending']>,
+  options: PrepareOptions,
+): Anchor {
+  return {
+    v: 1,
+    epoch: state.epoch,
+    stateHash: stateHash(state),
+    ...(options.fromLoad && options.priorReset ? { reset: options.priorReset } : {}),
+    pending,
+  };
+}
+
 export function createProtocol(deps: ProtocolDeps) {
   const tickets = new WeakMap<CoveredTicket, TicketState>();
   let chain: Promise<void> = Promise.resolve();
@@ -135,13 +149,9 @@ export function createProtocol(deps: ProtocolDeps) {
       );
       const nextHash = stateHash(next);
       if (store.kind === 'bridge') {
-        await store.writeAsync({
-          v: 1,
-          epoch: state.epoch,
-          stateHash: stateHash(state),
-          ...(options.fromLoad && options.priorReset ? { reset: options.priorReset } : {}),
-          pending: { epoch: next.epoch, stateHash: nextHash },
-        });
+        await store.writeAsync(
+          pendingAnchor(state, { epoch: next.epoch, stateHash: nextHash }, options),
+        );
       }
       deps.faults.hit('rowMac.afterStep1');
       const ticket: CoveredTicket = { epoch: state.epoch };
@@ -277,6 +287,8 @@ export function createProtocol(deps: ProtocolDeps) {
     rowMac,
     apply: (tx: WriteTx, ticket: unknown) => void apply(tx, ticket),
     anchorUnavailable,
+    /** Replacing a key must wait for the previous anchor write and all outstanding tickets. */
+    reserveRekey: acquire,
     /** No old writer may overwrite the pending reset once the swap marker exists. */
     async reserveReplacement() {
       const release = await acquire();

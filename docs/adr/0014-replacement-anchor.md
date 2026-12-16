@@ -22,6 +22,12 @@ the old writer rejects further covered writes with `data.replaced`. The first ve
 sealed state carries the reset through the pre-commit step of signing, so either side of a crash
 has a matching anchor. A successful commit consumes the reset.
 
+The failed-start dialog uses the same registry under the data directory lock. The desktop
+entry waits for the bridge while the lock is held and before running migrations or advertising
+readiness. The previous database is opened read-only for its installation identifier. A second
+read of its guardrail state is necessary only when a previous anchor commit is still pending.
+An unreadable database takes the backup identifier and never supplies grants.
+
 ## Consequences
 
 A failed read or write of the Keychain aborts the replacement and releases the reservation. The

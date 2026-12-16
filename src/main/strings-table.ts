@@ -29,7 +29,7 @@ export const MAIN_STRINGS_EN = {
   // Native confirmations the Core asks for through `os.confirm` (L02 §3, L03 §3)
   'storage.confirm.restore.title': 'Restore this backup?',
   'storage.confirm.restore.detail':
-    'Koda restarts and replaces your current data with the backup. Anything that changed since the backup was made is lost.',
+    'Koda restarts and replaces your current data with the backup. You lose changes made since the backup. You will need to grant permissions again for trusted folders, always-allow rules and security acknowledgements.',
   'storage.confirm.delete_backup.title': 'Delete this backup?',
   'storage.confirm.delete_backup.detail':
     "The backup file is removed from this computer. This can't be undone.",
@@ -89,7 +89,7 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   // Native confirmations the Core asks for through `os.confirm` (L02 §3, L03 §3)
   'storage.confirm.restore.title': 'Restaurar este backup?',
   'storage.confirm.restore.detail':
-    'O Koda reinicia e substitui seus dados atuais pelo backup. O que mudou desde que o backup foi feito será perdido.',
+    'O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Será preciso conceder as permissões novamente para pastas confiáveis, regras de permissão permanente e confirmações de segurança.',
   'storage.confirm.delete_backup.title': 'Excluir este backup?',
   'storage.confirm.delete_backup.detail':
     'O arquivo de backup é removido deste computador. Não é possível desfazer.',

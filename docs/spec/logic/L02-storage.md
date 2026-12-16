@@ -472,8 +472,13 @@ or boot recovery would treat it as its own and repeat side effects the source ne
 1. every non-terminal run (`queued`, `running`, `waiting_*`, `paused`, `held`, `interrupted`)
    becomes `cancelled` with `error_code = 'data.replaced'` (L06 §3.5), with a `run.state_changed`
    event appended to its session;
-2. every `pending` approval and agent input is `cancelled` (`resolution_reason = 'run_stopped'`,
-   L09 §2.2);
+2. every pending approval, agent input and secure form is cancelled at the sealing time
+   (approvals use `resolution_reason = 'run_stopped'`, L09 §2.2). The report lists each stopped
+   run and request. Imports already omit secure forms. Discard one-turn approval retries. Close
+   pending and approval-waiting tool calls and their steps as cancelled. An in-flight tool keeps
+   an unknown outcome with `data.replaced`, without opening a recovery approval on the destination.
+   End unfinished sandbox scans and clear their inventories locally in the staged database.
+   Retain instruction fingerprints in quarantine without carrying over approvals (L09 §5.10);
 3. every `jobs` row that is not portable (leased, running, or tied to a process, worktree or host
    of the source machine) is deleted;
 4. every trigger cursor is set to the sealing time, so nothing that fired before is caught up:
@@ -519,6 +524,13 @@ the bridge receives it. An unreadable anchor, a failed write or a timeout aborts
 before the marker. The import job fails without an automatic retry. Once the marker exists the
 old Core refuses covered writes with `data.replaced` until restart. Headless runs and bridges
 reporting `unsupported` seal the metadata anchor in the staged transaction.
+
+The failed-start dialog consumes its request once, under the data directory lock. It keeps a
+copy of the previous files and uses the foreign-restore sanitizers before opening the backup.
+An existing committed swap or wipe takes precedence. On desktop the lock spans any Keychain
+round trip and no client attaches until the new database opens. If the bridge fails, the old
+files stay in place and the next boot does not replay the request. The same-machine restore
+branch is scheduled for M11 (L03 AC 39).
 
 Step 3's non-portable kinds are those whose `jobs.portable = 0`; L18 and L22 write no `jobs` rows
 of their own. `koda.db.next` may be at any head this binary knows (a backup taken before the
@@ -842,7 +854,7 @@ the Delete action of each row of the Backups list). Settings → Privacy & data 
   opened: the registry reset actions of `import.sanitize` (§5.10) and L03's sealing step run, and
   every `runtime_installs` row is deleted (L05 §2.1; detection rebuilds it), in the sealing state (rows `unsigned`, `row_versions` sealed empty, the anchor written with the `reset`
   marker). Its native confirm says "Permissions you granted (trusted folders, Always-allow rules,
-  acknowledgements) will have to be granted again" (key `storage.restore.permissions_reset`); the
+  acknowledgements) will have to be granted again" (key `storage.confirm.restore.detail`); the
   reset rows are listed in `storage.lastImportReport` with `source = 'restore'`; narrower values
   (ask rules, lower budgets and modes, a longer denylist, disabled tools) are kept and nothing is
   reported as tampering. Either branch revokes the devices of §4.4 step 7 and states their count in
@@ -1409,6 +1421,6 @@ Open:
   `storage.inspectImport` (now a command returning `archiveId`), `archiveId` of `storage.import`
   and `storage.importAgents`; `source`, `endpoints`, `devicesRevoked` in
   `storage.lastImportReport`; `kernel_meta` keys `vault.unlockAttempts`, `import.lastReport`;
-  strings `storage.restore.permissions_reset` (`remote.restore_revokes` is L24's).
+  strings `storage.confirm.restore.detail` (`remote.restore_revokes` is L24's).
 - Settled at the M1 close: error code `storage.busy` (§3.1, not retryable) replaces the interim
   non-retryable `db.busy` the replacement guard threw (§4.4).
