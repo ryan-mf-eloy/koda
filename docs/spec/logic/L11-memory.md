@@ -367,7 +367,8 @@ agent that has ≥ 50 active unpinned agent-authored entries changed since its l
 4. Apply: the newest entry becomes the survivor (revision saved), the others are deleted with
    revisions kept 30 days so `restoreRevision` on the survivor can bring text back.
 5. Entries with `use_count = 0`, older than 180 days, are listed to the user as "stale" in the
-   Memory section; they are not deleted automatically.
+   Memory section. Return the computed optional `stale` flag on entries in both `memory.list`
+   and `memory.get`. These entries remain available until explicitly deleted.
 
 Consolidation is skipped when L04's `resolveRole('fast', { forModelId })` returns `null` (no model callable
 one-shot, e.g. a user with only CLI subscriptions; L04 §5.8, work#26), the agent's memory is

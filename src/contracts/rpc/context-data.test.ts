@@ -4,7 +4,7 @@ import { CHUNK_BYTES, UploadRefSchema } from '../entities/uploads';
 import { SkillIdSchema } from '../entities/skills';
 import { resolveMeta } from '../procedure-meta';
 import { SendInputSchema } from './sessions';
-import { EmbeddingStatusSchema } from '../entities/memory';
+import { EmbeddingStatusSchema, MemoryEntrySchema } from '../entities/memory';
 import { memoryContract } from './memory';
 import { uploadsContract } from './uploads';
 import { knowledgeContract } from './knowledge';
@@ -105,4 +105,23 @@ describe('L01 context data boundary', () => {
     expect(contextDataMeta['knowledge.list'].topics({ agentId })).toEqual(['knowledge:' + agentId]);
     expect(contextDataMeta['artifacts.list'].topics({ agentId })).toEqual(['artifacts:' + agentId]);
   });
+});
+
+it('keeps the optional stale flag on a memory without changing older entries', () => {
+  const entry = {
+    id: 'mem_' + ulid,
+    kind: 'fact',
+    title: 'Preference',
+    content: 'Concise answers',
+    source: 'user',
+    scope: 'workspace',
+    status: 'active',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    pinned: false,
+    tainted: false,
+    reviewedAt: null,
+  };
+  expect(MemoryEntrySchema.parse(entry)).toEqual(entry);
+  expect(MemoryEntrySchema.parse({ ...entry, stale: true }).stale).toBe(true);
+  expect(MemoryEntrySchema.safeParse({ ...entry, stale: 1 }).success).toBe(false);
 });

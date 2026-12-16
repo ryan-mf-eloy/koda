@@ -362,6 +362,7 @@ separately in the M3 exit gate.
 | R286 | Run matrix                       | Exercise all unsupported events against one fixture per state and assert zero SQL changes per pair. Avoid repeated session setup and synchronous writes on Windows.                                                                                                       | L06 §4.1, AC 5                                   |
 | R287 | Proposal resolution              | Resolve memory and skill proposals in the approval transaction. Keep pin-limit warnings on the stored decision and return them on idempotent replay. Preserve card status and use a retryable error for a missing home link.                                              | L06 §5.11, L09 §5.8, L11 §5.2                    |
 | R290 | Edited proposals                 | Replace the exact pending memory approval with a fresh review in one transaction. Leave unrelated calls alone. Keep skill review labels and materialization warnings localized.                                                                                           | L09 §5.8.2, L11 §4.1, L12 §5.6                   |
+| R291 | Stale memories                   | Expose staleness as a computed optional flag on memory entries. Listing a stale entry does not remove it.                                                                                                                                                                 | L11 §5.7                                         |
 
 ## How to apply
 
