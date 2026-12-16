@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
@@ -346,6 +346,27 @@ describe(
         access: 'delete',
         glob: expect.stringMatching(/\/docs\/\*\*$/),
       });
+      const { client, t } = await core();
+      const pending = await client.approvals.list({ state: 'pending' });
+      const card = pending.items.find((row) => row.runId === out.runId);
+      if (!card) throw new Error('pending delete approval missing');
+      const answer = await client.approvals.answer({ approvalId: card.id, answer: 'always-allow' });
+      expect(answer.value.ruleCreated).toBe(true);
+      await expect
+        .poll(
+          () =>
+            t.core.db.conn.prepare('select status from runs where id = ?').pluck().get(out.runId),
+          POLL,
+        )
+        .toBe('completed');
+      const page = await client.guardrails.rules({});
+      expect(page.items).toContainEqual(
+        expect.objectContaining({
+          status: 'active',
+          matcher: out.approval?.proposedRule?.matcher,
+        }),
+      );
+      expect(existsSync(join(out.outputDir, 'docs', 'old.md'))).toBe(false);
     });
 
     it('§5.7.1: "Always allow" on a file write proposes dir/**, never a tool rule', async () => {

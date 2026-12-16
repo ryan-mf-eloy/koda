@@ -438,6 +438,8 @@
       "preview": {
         "command": "Run {{program}} {{args}}",
         "path": "{{access}} {{glob}}",
+        "file": "{{access}} the file {{path}}",
+        "directory": "{{access}} in the directory {{path}}",
         "host": "Connect to {{host}}",
         "recipient": "Send to {{target}}",
         "tool": "Use {{toolName}}"

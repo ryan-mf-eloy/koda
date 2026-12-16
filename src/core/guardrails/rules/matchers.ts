@@ -49,10 +49,18 @@ function isAncestorOrSelf(base: string, of: string, caseInsensitive: boolean): b
   return a === b || b.startsWith(a.endsWith('/') ? a : `${a}/`);
 }
 
+export type PathRule = Extract<RuleMatcher, { kind: 'path' | 'literal_path' }>;
+
+export function isPathRule(m: RuleMatcher): m is PathRule {
+  return m.kind === 'path' || m.kind === 'literal_path';
+}
+
 /** A path glob that covers `/`, `~`, a drive root, or an ancestor of `~`. */
-export function pathTooBroad(glob: string, env: MatchEnv): boolean {
-  const expanded = toSlashes(expandHome(glob, env.home));
-  const base = globBase(expanded);
+export function pathTooBroad(m: PathRule, env: MatchEnv): boolean {
+  const base =
+    m.kind === 'path'
+      ? globBase(expandHome(m.glob, env.home))
+      : toSlashes(expandHome(m.path, env.home));
   if (base === '' || base === '/' || /^[A-Za-z]:\/?$/.test(base)) return true;
   return isAncestorOrSelf(base, toSlashes(env.home), env.caseInsensitive);
 }
@@ -90,7 +98,7 @@ export function validateRule(rule: RuleShape, env: MatchEnv, tools: ToolNameChec
     if (m.rest === 'any' && (tooBroadTail(posix, m.args) || tooBroadTail(win, m.args)))
       throw tooBroad('wrapper with rest any');
   }
-  if (m.kind === 'path' && pathTooBroad(m.glob, env)) throw tooBroad('path glob');
+  if (isPathRule(m) && pathTooBroad(m, env)) throw tooBroad('path glob');
   if (m.kind === 'host') {
     if (m.host === '*' || (m.host.startsWith('*') && !m.host.startsWith('*.')))
       throw tooBroad('host');
@@ -164,12 +172,18 @@ export function opaqueLineMentions(
 }
 
 export function pathMatches(
-  m: Extract<RuleMatcher, { kind: 'path' }>,
+  m: PathRule,
   abs: string,
-  access: Extract<RuleMatcher, { kind: 'path' }>['access'],
+  access: PathRule['access'],
   env: MatchEnv,
 ): boolean {
   if (m.access !== access) return false;
+  if (m.kind === 'literal_path') {
+    const base = toSlashes(expandHome(m.path, env.home));
+    const target = toSlashes(abs);
+    if (m.scope === 'directory') return isAncestorOrSelf(base, target, env.caseInsensitive);
+    return env.caseInsensitive ? base.toLowerCase() === target.toLowerCase() : base === target;
+  }
   return globMatches(expandHome(m.glob, env.home), abs, { caseInsensitive: env.caseInsensitive });
 }
 

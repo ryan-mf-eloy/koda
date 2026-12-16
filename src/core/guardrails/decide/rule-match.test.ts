@@ -82,6 +82,51 @@ describe('allow rules cover the whole call (adv-m3 guardrails #19)', () => {
     ).toBeNull();
   });
 
+  it.each(['docs?', 'docs*'])('N11: a delete under %s does not grant a matching sibling', (dir) => {
+    const call = (directory: string) =>
+      classCall(['write', 'delete'], {
+        fileTool: true,
+        paths: [{ path: `${OUT}/${directory}/old.md`, access: 'delete' }],
+      });
+    const proposed = evaluate(call(dir), policyContext(), opts).proposedRule;
+    const matcher = RuleMatcherSchema.parse(proposed?.matcher);
+    const ctx = policyContext({ rules: [allow('rul_literal', matcher)] });
+    expect(evaluate(call(dir), ctx, opts).reasons).toEqual(['rule_allow']);
+    expect(evaluate(call('docsA'), ctx, opts).reasons).not.toContain('rule_allow');
+    expect(evaluate(call(dir + '/drafts'), ctx, opts).reasons).toEqual(['rule_allow']);
+  });
+
+  it('a literal POSIX backslash in a name is not a directory separator', () => {
+    const call = (directory: string) =>
+      classCall(['write', 'delete'], {
+        fileTool: true,
+        paths: [{ path: `${OUT}/${directory}/old.md`, access: 'delete' }],
+      });
+    const proposed = evaluate(call('docs\\one'), policyContext(), opts).proposedRule;
+    const matcher = RuleMatcherSchema.parse(proposed?.matcher);
+    const ctx = policyContext({ rules: [allow('rul_literal', matcher)] });
+    expect(evaluate(call('docs\\one'), ctx, opts).reasons).toEqual(['rule_allow']);
+    expect(evaluate(call('docs/one'), ctx, opts).reasons).not.toContain('rule_allow');
+  });
+
+  it('a sensitive read of a literal wildcard name grants only that file', () => {
+    const call = (dir: string) =>
+      classCall(['read'], {
+        toolName: 'read_file',
+        fileTool: true,
+        paths: [{ path: `${OUT}/${dir}/.env`, access: 'read' }],
+      });
+    const proposed = evaluate(
+      call('docs*'),
+      policyContext({ mode: 'full-access' }),
+      opts,
+    ).proposedRule;
+    const matcher = RuleMatcherSchema.parse(proposed?.matcher);
+    const ctx = policyContext({ mode: 'full-access', rules: [allow('rul_literal', matcher)] });
+    expect(evaluate(call('docs*'), ctx, opts).decision).toBe('allow');
+    expect(evaluate(call('docsA'), ctx, opts).reasons).toContain('sensitive_file');
+  });
+
   it('step 5 denies a shell redirection outside the write roots; stream targets are not files', () => {
     const shell = (line: string) =>
       callFacts({

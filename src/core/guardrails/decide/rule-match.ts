@@ -3,6 +3,7 @@ import { inAny, insideGit, isDenylisted } from '../paths/scope';
 import {
   commandMatches,
   hostMatches,
+  isPathRule,
   opaqueLineMentions,
   pathMatches,
   recipientMatches,
@@ -36,6 +37,7 @@ function matchesAny(rule: CompiledRule, call: CallFacts, a: Analysis, ctx: Polic
       if (line.opaque && opaqueLineMentions(m.program, line.words, line.target)) return true;
       return expandedCommands(line).some((c) => commandMatches(m, c, line.target, rule.effect));
     }
+    case 'literal_path':
     case 'path':
       // Ask-on-write rules predate separate delete access and must keep their protection.
       return a.paths.some((p) =>
@@ -147,7 +149,7 @@ export function matchingAllowRule(
   }
   for (const p of a.paths) {
     const rule = rules.find(
-      (r) => r.matcher.kind === 'path' && pathMatches(r.matcher, p.path, p.access, ctx.matchEnv),
+      (r) => isPathRule(r.matcher) && pathMatches(r.matcher, p.path, p.access, ctx.matchEnv),
     );
     if (!rule) return null;
     first ??= rule;
@@ -161,7 +163,7 @@ export function readRuleFor(path: string, ctx: PolicyContext): CompiledRule | nu
     ctx.rules.find(
       (r) =>
         r.effect === 'allow' &&
-        r.matcher.kind === 'path' &&
+        isPathRule(r.matcher) &&
         pathMatches(r.matcher, path, 'read', ctx.matchEnv),
     ) ?? null
   );

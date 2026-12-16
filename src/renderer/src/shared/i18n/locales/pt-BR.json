@@ -438,6 +438,8 @@
       "preview": {
         "command": "Executar {{program}} {{args}}",
         "path": "{{access}} {{glob}}",
+        "file": "{{access}} o arquivo {{path}}",
+        "directory": "{{access}} no diretório {{path}}",
         "host": "Conectar a {{host}}",
         "recipient": "Enviar para {{target}}",
         "tool": "Usar {{toolName}}"

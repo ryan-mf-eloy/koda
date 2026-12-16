@@ -2,7 +2,7 @@ import type { ReasonCode, RuleFields } from '@koda/contracts/entities/guardrails
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { Id } from '@koda/contracts/ids';
 import { inAny, isDenylisted, isWithin } from '../paths/scope';
-import { pathTooBroad } from '../rules/matchers';
+import { isPathRule, pathTooBroad } from '../rules/matchers';
 import { proposeRule } from '../rules/propose';
 import { analyse, type Analysis } from './analyse';
 import { baseOutcome } from './base-table';
@@ -166,8 +166,7 @@ function offer(
     uncoveredSensitive(a, ctx),
   );
   if (!proposed) return none;
-  if (proposed.matcher.kind === 'path' && pathTooBroad(proposed.matcher.glob, ctx.matchEnv))
-    return none;
+  if (isPathRule(proposed.matcher) && pathTooBroad(proposed.matcher, ctx.matchEnv)) return none;
   return { alwaysOffered: true, proposedRule: proposed };
 }
 

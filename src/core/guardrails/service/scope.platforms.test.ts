@@ -128,7 +128,7 @@ describe.each([macos, windows, linux])('scope roots are realpathed: $name (L09 Â
     expect(env.home).toBe(p.realpath(home).replaceAll('\\', '/'));
     const rule = { kind: 'path' as const, glob: '~/Koda/agents/ada/**', access: 'write' as const };
     expect(pathMatches(rule, paths.join(scope.cwd, 'notes.md'), 'write', env)).toBe(true);
-    expect(pathTooBroad(paths.join(p.realpath(home), '**'), env)).toBe(true);
+    expect(pathTooBroad({ ...rule, glob: paths.join(p.realpath(home), '**') }, env)).toBe(true);
   });
 
   it('a plain write into the output folder is inside the scope and allowed in auto-edit', () => {
