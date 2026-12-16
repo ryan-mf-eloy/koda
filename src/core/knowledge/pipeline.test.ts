@@ -196,6 +196,30 @@ it('L13 AC 15: recovers a lease after restart and retries a worker crash without
   expect((await h.get(id)).status).toBe('indexed');
   expect(h.conn.prepare('SELECT count(*) FROM knowledge_chunks').pluck().get()).toBe(1);
 });
+it.each(['main.lock', 'topic/.name', 'refs//heads/main', 'main.'])(
+  'L13 AC 30: rejects invalid repository ref %s before enqueue',
+  async (ref) => {
+    const h = setup();
+    await expect(
+      h.s.addRepo(
+        { agentId: h.agentId, source: { url: 'https://example.test/repo' }, ref },
+        caller,
+      ),
+    ).rejects.toMatchObject({ code: 'git.invalid_ref' });
+    expect(h.d.jobs.leaseNext()).toBeUndefined();
+  },
+);
+it.each(['r?q=omitted', 'a/%2e%2e/r', 'a%2fr', 'r#branch'])(
+  'L13 AC 30: rejects raw repository components %s before normalization',
+  async (path) => {
+    const h = setup();
+    await expect(
+      h.s.addRepo({ agentId: h.agentId, source: { url: 'https://example.test/' + path } }, caller),
+    ).rejects.toMatchObject({ code: 'knowledge.repo_scheme' });
+    expect(h.d.jobs.leaseNext()).toBeUndefined();
+  },
+);
+
 it('L13 AC 19, L13 AC 30: local grants are bound to the picker and repo arguments cannot change protocols or inject options', async () => {
   const h = setup();
   const agentId = h.agentId;

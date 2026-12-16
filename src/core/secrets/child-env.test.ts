@@ -135,6 +135,22 @@ describe('child environment (L03 §5.5)', () => {
     ).toThrow(KodaError);
   });
 
+  it('admits Git source restrictions only from the Git consumer', () => {
+    const restricted = {
+      GIT_ALLOW_PROTOCOL: 'https',
+      GIT_CONFIG_GLOBAL: '/private/empty',
+      GIT_OPTIONAL_LOCKS: '0',
+      GIT_NO_LAZY_FETCH: '1',
+      GIT_CEILING_DIRECTORIES: '/private',
+    };
+    const base = { source: { GIT_ALLOW_PROTOCOL: 'ssh' }, platform: 'linux' };
+    expect(buildChildEnv({ ...base, consumer: 'git', set: restricted })).toEqual(restricted);
+    expect(buildChildEnv({ ...base, consumer: 'agent-shell' })).toEqual({});
+    expect(() => buildChildEnv({ ...base, consumer: 'agent-shell', set: restricted })).toThrow(
+      KodaError,
+    );
+  });
+
   it('L03 AC 53: git calls have GIT_ASKPASS, SSH_ASKPASS and GIT_PROXY_COMMAND present and empty', () => {
     const env = buildChildEnv({
       consumer: 'git',

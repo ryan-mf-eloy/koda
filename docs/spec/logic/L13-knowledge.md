@@ -260,6 +260,33 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      submodules are never fetched; every git call on a knowledge repo, local-path repos included,
      uses L20's neutralised configuration for untrusted reads and its `--end-of-options` rule, so a
      ref starting with `-` fails `git.invalid_ref`.
+     Validate the unnormalized HTTPS URL and the ref with the repository reader's own rules
+     before persisting an item and again before ingest. Never persist embedded credentials or
+     query strings in repository locations (R323).
+     Repository transfers require an L03-approved public address pinned to the requested HTTPS
+     host and port. Refuse redirects, URL userinfo, query strings, transport overrides and missing
+     pins. Restrict the authority to an IP literal or DNS labels and a nonzero port so the
+     name cannot supply wildcard or option syntax to the resolver. A private source needs the
+     selected `acc` ID's own short-lived credential helper. Without
+     that grant the sync fails with `integrations.account_expired`. The reader has no access to the
+     token. Git uses a private home and the restricted environment of L03 §5.5.
+     Read committed regular blobs in Git tree order, skipping symlinks, gitlinks, denied paths,
+     filtered blobs and files over 1,000,000 bytes. Verify each binary frame against its object
+     ID. Apply the 5,000-file limit to the entire selected revision, including during incremental
+     sync. A file that crosses this boundary enters or leaves the indexed set even if its contents
+     did not change. Return an explicit removal list for a delta, including an empty list for an
+     unchanged selection. Reconcile a full snapshot when the prior revision is unavailable.
+     For local repositories, resolve files or packed references inside the grant. Recheck each
+     path component before reading and the file identity before and after copying. Use only loose
+     objects and pack data with their indexes. Reject external Git directories, hardlinked source
+     files and substituted metadata paths. Ignore hooks, includes, alternate object stores, filters
+     and uncommitted content (ADR 0035).
+     For remote sync, check the effective URL with transports disabled before each transfer.
+     A fresh private bare directory receives the shallow clone or fetch. For a non-default initial
+     ref, fetch that exact ref after cloning. Clear generated promisor configuration before
+     inspecting the tree. Reuse cached objects only for offline comparison and publish the new
+     shallow snapshot after the consumer finishes. Cancelling or abandoning iteration releases the
+     staging space and leaves the previously published cache intact.
    - `connector` (via MCP): call the fetch tool for each picked page and each descendant it
      reports; Notion returns Markdown, Confluence returns storage-format HTML (converted below).
      Tool calls are rate-limited to 3 per second per account.
@@ -430,6 +457,16 @@ consulted, not a claim about correctness.
 Limits hit during ingestion stop the item at the limit with warning `knowledge.truncated` (indexed
 docs stay usable). Ingestion also stops with `storage.quota_exceeded` when the agent's storage is
 `full` (L10 §5.7).
+
+A Git sync reserves both agent and workspace capacity for its private staging directory. It
+checks disk state before creating the stage, reserves object copies before writing and measures
+transfer growth during and after Git, including when the server ignores the blob filter. On
+exhaustion, stop the process group and discard the stage. Keep the item cache and stage out of
+eviction while a reader holds them. Publish only after a complete read, charge the difference in
+cache bytes and release temporary reservations on every exit. Removing an active item cache
+returns `knowledge.busy`. Validate the owner IDs, canonical directories and file identities before
+deletion, refusing symlinks and substituted roots. A queued deletion can outlive its agent.
+Once the cache files are removed, an absent agent needs no further storage debit.
 
 ### 5.9 Remove and cascade
 

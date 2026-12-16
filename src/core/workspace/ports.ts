@@ -70,6 +70,8 @@ export interface ExecOpts {
   /** Abort kills the process group (SIGTERM, then SIGKILL after the 5 s grace). */
   signal: AbortSignal;
   stdin?: Uint8Array | 'pipe';
+  /** Binary protocols such as git cat-file require stdout without diagnostic bytes. */
+  stdoutOnly?: boolean;
   /** Runs confined (L09 §5.10); the spawner refuses when the sandbox is unavailable. */
   sandboxed?: boolean;
   owner?: SpawnRequest['owner'];
@@ -86,7 +88,7 @@ export interface SpawnOpts extends ExecOpts {
 export interface ProcessHandle {
   readonly pid: number;
   readonly pgid: number | null;
-  /** Merged stdout and stderr, raw bytes (callers redact before anything leaves the executor). */
+  /** Raw stdout, merged with stderr unless stdoutOnly. Redact before leaving the executor. */
   readonly output: AsyncIterable<Uint8Array>;
   write(data: Uint8Array): void;
   endInput(): void;

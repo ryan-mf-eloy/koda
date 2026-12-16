@@ -1,6 +1,7 @@
 import { isAbsolute, join, relative } from 'node:path';
 import { createHash } from 'node:crypto';
 import * as z from 'zod';
+import { httpsRepository, validateRef } from '../code';
 import { KodaError } from '../kernel';
 import { connectors, readConnector, throttle } from './connectors';
 import { walk, checkRoot, readLocal } from './folder';
@@ -30,28 +31,18 @@ export function digest(value: string | Uint8Array) {
   return createHash('sha256').update(value).digest('hex');
 }
 export function address(d: KnowledgeDeps, raw: string, repo = false) {
-  if (!URL.canParse(raw) || d.redactor.containsSecret(raw))
+  if (d.redactor.containsSecret(raw))
     throw new KodaError(repo ? 'knowledge.repo_scheme' : 'knowledge.invalid_url');
+  if (repo) return httpsRepository(raw).href;
+  if (!URL.canParse(raw)) throw new KodaError('knowledge.invalid_url');
   const url = new URL(raw);
-  if (
-    !url.hostname ||
-    url.username ||
-    url.password ||
-    !(repo ? url.protocol === 'https:' : ['http:', 'https:'].includes(url.protocol))
-  )
-    throw new KodaError(repo ? 'knowledge.repo_scheme' : 'knowledge.invalid_url');
+  if (!url.hostname || url.username || url.password || !['http:', 'https:'].includes(url.protocol))
+    throw new KodaError('knowledge.invalid_url');
   url.hash = '';
   return url.href;
 }
 export function refOf(input = 'HEAD') {
-  if (
-    !input ||
-    input.startsWith('-') ||
-    input.includes('..') ||
-    input.includes('@{') ||
-    /[^a-zA-Z0-9_./+-]/.test(input)
-  )
-    throw new KodaError('git.invalid_ref');
+  validateRef(input);
   return input;
 }
 function raw(
