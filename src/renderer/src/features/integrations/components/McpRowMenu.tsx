@@ -10,12 +10,13 @@ import {
   MenuSeparator,
   toast,
 } from '@/design-system/primitives';
+import { isManaged, useServerOwner } from '../lib/managed';
 import { useMcpActivation } from '../lib/mcp-activation';
 import { useCommand, type OutputOf } from '@/services';
 
 type Flags = Pick<
   OutputOf<'mcp.getServer'>,
-  'enabled' | 'origin' | 'attention' | 'scope' | 'sandboxed'
+  'enabled' | 'origin' | 'attention' | 'scope' | 'sandboxed' | 'accountId'
 >;
 export type ServerRow = McpServer &
   Partial<Flags> & { starting?: boolean; errorRef?: OutputOf<'mcp.getServer'>['error'] };
@@ -29,6 +30,7 @@ const icon = { strokeWidth: 1.75 } as const;
 export function McpRowMenu({ server, onViewLog, open }: McpRowMenuProps) {
   const { t } = useTranslation('integrations');
   const { id, name, enabled, attention } = server;
+  const managed = isManaged(server);
   const [confirming, setConfirming] = useState(false);
   const restart = useCommand('mcp.restart');
   const remove = useCommand('mcp.removeServer');
@@ -59,10 +61,16 @@ export function McpRowMenu({ server, onViewLog, open }: McpRowMenuProps) {
         }
       >
         <MenuItem onSelect={() => open('review')}>{t('mcpManage.review')}</MenuItem>
-        {server.transport === 'http' && (
-          <MenuItem onSelect={() => open('signIn')}>{t('mcpManage.signIn')}</MenuItem>
+        {managed ? (
+          <OwnerMenu accountId={server.accountId} />
+        ) : (
+          <>
+            {server.transport === 'http' && (
+              <MenuItem onSelect={() => open('signIn')}>{t('mcpManage.signIn')}</MenuItem>
+            )}
+            <MenuItem onSelect={() => open('edit')}>{t('mcpManage.edit')}</MenuItem>
+          </>
         )}
-        <MenuItem onSelect={() => open('edit')}>{t('mcpManage.edit')}</MenuItem>
         <MenuItem
           icon={stopped ? <CirclePlay {...icon} /> : <CirclePause {...icon} />}
           onSelect={() => void power()}
@@ -79,22 +87,32 @@ export function McpRowMenu({ server, onViewLog, open }: McpRowMenuProps) {
         >
           {t('mcp.restart')}
         </MenuItem>
-        <MenuItem onSelect={() => (enabled ? void activation.disable(id) : open('review'))}>
-          {t(enabled ? 'common:actions.disable' : 'common:actions.enable')}
-        </MenuItem>
+        {!managed && (
+          <MenuItem onSelect={() => (enabled ? void activation.disable(id) : open('review'))}>
+            {t(enabled ? 'common:actions.disable' : 'common:actions.enable')}
+          </MenuItem>
+        )}
         <MenuItem icon={<FileText {...icon} />} onSelect={() => onViewLog(server)}>
           {t('mcp.viewLog')}
         </MenuItem>
         <MenuItem icon={<Copy {...icon} />} onSelect={() => void copy()}>
           {t('mcp.copyEndpoint')}
         </MenuItem>
-        <MenuSeparator />
-        <MenuItem icon={<Trash2 {...icon} />} tone="danger" onSelect={() => setConfirming(true)}>
-          {t('common:actions.remove')}
-        </MenuItem>
+        {!managed && (
+          <>
+            <MenuSeparator />
+            <MenuItem
+              icon={<Trash2 {...icon} />}
+              tone="danger"
+              onSelect={() => setConfirming(true)}
+            >
+              {t('common:actions.remove')}
+            </MenuItem>
+          </>
+        )}
       </Menu>
       <ConfirmDialog
-        open={confirming}
+        open={!managed && confirming}
         onOpenChange={setConfirming}
         title={t('mcp.removeTitle', { name })}
         description={t('mcp.removeDescription')}
@@ -105,6 +123,21 @@ export function McpRowMenu({ server, onViewLog, open }: McpRowMenuProps) {
           if (await remove.run({ id })) toast({ title: t('toast.mcpRemoved', { name }) });
         }}
       />
+    </>
+  );
+}
+
+function OwnerMenu({ accountId }: { accountId?: string }) {
+  const { t } = useTranslation('integrations');
+  const { owner } = useServerOwner(accountId);
+  return (
+    <>
+      <MenuItem disabled={!owner} onSelect={owner?.manage}>
+        {t('mcpManage.manageAccount')}
+      </MenuItem>
+      <MenuItem disabled={!owner} onSelect={owner?.reconnect}>
+        {t(owner?.alternative ? 'noResults.addMcp' : 'attention.reconnect')}
+      </MenuItem>
     </>
   );
 }

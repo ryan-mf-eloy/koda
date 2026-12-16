@@ -59,6 +59,7 @@ function serverView(server: McpServerView) {
     attention,
     scope,
     origin,
+    accountId,
     sandboxed,
     status,
     error,
@@ -74,12 +75,15 @@ function serverView(server: McpServerView) {
     attention,
     scope,
     origin,
+    accountId,
     sandboxed,
     starting: status === 'starting',
     status: status === 'starting' ? ('stopped' as const) : status,
     errorRef: error,
   } satisfies McpServer &
-    Partial<Pick<McpServerView, 'enabled' | 'attention' | 'scope' | 'origin' | 'sandboxed'>> & {
+    Partial<
+      Pick<McpServerView, 'enabled' | 'attention' | 'scope' | 'origin' | 'accountId' | 'sandboxed'>
+    > & {
       starting: boolean;
       errorRef?: McpServerView['error'];
     };

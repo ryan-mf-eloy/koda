@@ -1177,6 +1177,13 @@ UI changes required:
 
 **MCP discovery and import (R1103).** Search the registry on explicit submission, page by cursor and show the reported cache age. Selecting an entry fills an editable draft without running it. Start a fresh, uncached import scan only on request and submit selected candidate ids with independent secret and version decisions. Show disabled results.
 
+**Account-owned servers (R1540).** Keep the account id on each inventory row.
+Route account access, disconnection and reconnect to the owning integration.
+Only standalone entries offer direct configuration, consent, sign-in and removal.
+Keep start, stop, restart, logs and tool decisions available. Account connection
+owns activation and preview for managed entries. Keep standalone preview before enabling.
+A server review link resolves the server by id even before inventory paging finishes.
+
 **Managed runtime controls (R1104).** Show the selected source and pin, require source URL, size and directory for install consent, and request confirmation before removal. Subscribe to the returned job and refresh the runtime list on completion. Read the managed-runtime preference from workspace settings.
 
 ## 10. Acceptance criteria

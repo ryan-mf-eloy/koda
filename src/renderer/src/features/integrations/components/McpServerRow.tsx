@@ -11,7 +11,8 @@ import { useIntegrations } from '../store';
 import { BrandTile } from './BrandTile';
 import { CatalogRow } from './CatalogRow';
 import { McpRowMenu, type Panel, type ServerRow } from './McpRowMenu';
-import { McpReview } from './mcp/McpReview';
+import { ServerReview } from './mcp/ServerReview';
+import { isManaged, useServerOwner } from '../lib/managed';
 import { McpEdit } from './mcp/McpEdit';
 
 export interface McpServerRowProps {
@@ -28,6 +29,8 @@ function RowAction({ server, open }: { server: ServerRow; open: (panel: Panel) =
         {t('mcpManage.runtime')}
       </Button>
     );
+  if (server.attention === 'auth' && isManaged(server))
+    return <AccountAction accountId={server.accountId} review={() => open('review')} />;
   if (server.attention === 'auth')
     return (
       <Button size="sm" className={pillAction} onClick={() => open('signIn')}>
@@ -37,7 +40,7 @@ function RowAction({ server, open }: { server: ServerRow; open: (panel: Panel) =
   if (server.attention || !server.enabled)
     return (
       <Button className={pillAction} size="sm" onClick={() => open('review')}>
-        {t(server.attention ? 'mcpManage.review' : 'common:actions.enable')}
+        {t(server.attention || isManaged(server) ? 'mcpManage.review' : 'common:actions.enable')}
       </Button>
     );
   if (server.starting)
@@ -108,15 +111,36 @@ export function McpServerRow({ server }: McpServerRowProps) {
         >
           {panel === 'runtime' ? (
             <McpRuntimes />
-          ) : panel === 'signIn' ? (
+          ) : panel === 'signIn' && !isManaged(server) ? (
             <McpAuth id={id} />
-          ) : panel === 'review' ? (
-            <McpReview id={id} />
+          ) : panel === 'review' || isManaged(server) ? (
+            <ServerReview
+              id={id}
+              managed={isManaged(server)}
+              accountId={server.accountId}
+              onManage={close}
+            />
           ) : (
             <McpEdit id={id} onClose={close} />
           )}
         </Dialog>
       )}
     </>
+  );
+}
+
+function AccountAction({ accountId, review }: { accountId?: string; review: () => void }) {
+  const { t } = useTranslation('integrations');
+  const { owner } = useServerOwner(accountId);
+  return (
+    <Button size="sm" className={pillAction} onClick={owner?.reconnect ?? review}>
+      {t(
+        !owner
+          ? 'mcpManage.review'
+          : owner.alternative
+            ? 'noResults.addMcp'
+            : 'attention.reconnect',
+      )}
+    </Button>
   );
 }
