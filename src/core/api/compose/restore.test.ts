@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { RESTORE_REQUEST_FILE } from '@koda/contracts/restore-request';
@@ -135,6 +135,18 @@ describe('restore from the failed-start dialog', { timeout: 30_000 }, () => {
       );
     },
   );
+
+  it('L01 §3.6: restoring the database preserves the desktop rollback marker and feed sequence', async () => {
+    const { bridge } = macHost();
+    await source(bridge);
+    const path = join(data.path, 'update-state.json');
+    const marker = JSON.stringify({ feedSeq: 42, rolledBackFrom: '1.3.0' });
+    writeFileSync(path, marker);
+
+    const { client } = await open(bridge);
+    expect(await client.storage.lastImportReport({})).toMatchObject({ source: 'restore' });
+    expect(readFileSync(path, 'utf8')).toBe(marker);
+  });
 
   it('L02 AC 36 / L03 AC 48: a dialog restore seals the Keychain before activating the backup', async () => {
     const mac = macHost();
