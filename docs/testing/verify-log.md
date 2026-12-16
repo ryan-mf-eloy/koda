@@ -210,12 +210,12 @@ CAP_SYS_ADMIN): Permission denied`. The library runs each command through its he
   guard.
 - **Result:** turndown alone at M3 (L08 §5.10 note); defuddle and unpdf are not installed.
 
-### Remaining `m3-verify` checks in [M3 §5.4](../plan/m3-work-breakdown.md#L1335-L1366)
+### Remaining `m3-verify` checks in [M3 §5.4](../plan/m3-work-breakdown.md#L1363-L1394)
 
 Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
 [installed provider versions](../../package.json#L40-L56), local models and loopback servers.
 
-- **[1. Streaming](../plan/m3-work-breakdown.md#L1340-L1344) — verified locally with `ai` 7.1.4.**
+- **[1. Streaming](../plan/m3-work-breakdown.md#L1368-L1372) — verified locally with `ai` 7.1.4.**
   [Tools without `execute`](../../src/core/provider-net/stream-step.test.ts#L106-L128) yield a
   `tool-call` and end the step with `tool-calls`. The [native runtime](../../src/core/runtimes/native/runtime.ts#L95-L145)
   maps `text-delta`, `reasoning-delta` and `tool-call` to `text.delta`, `reasoning.delta` and
@@ -234,7 +234,7 @@ Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
   [Anthropic metadata](../../src/core/provider-net/one-shot.test.ts#L105-L134) splits writes by
   TTL, with unknown TTL counted as 5m. These are package mappings. Live field availability is open.
 
-- **[2. Image URLs](../plan/m3-work-breakdown.md#L1345-L1346) — verified locally.**
+- **[2. Image URLs](../plan/m3-work-breakdown.md#L1373-L1374) — verified locally.**
   [Streaming](../../src/core/provider-net/stream-step.ts#L198-L213) and
   [one-shot calls](../../src/core/provider-net/one-shot.ts#L107-L119) share the
   [`experimental_download` hook](../../src/core/provider-net/sdk-errors.ts#L13-L32).
@@ -249,7 +249,7 @@ Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
   estimated title usage row. [Inline bytes](../../src/core/provider-net/one-shot.test.ts#L267-L278)
   remain usable. All replies were synthetic.
 
-- **[6. Opened paths](../plan/m3-work-breakdown.md#L1353-L1355) — macOS fallback verified.**
+- **[6. Opened paths](../plan/m3-work-breakdown.md#L1381-L1383) — macOS fallback verified.**
   [LocalWorkspace](../../src/core/workspace/local/verified.ts#L83-L151) uses `/proc/self/fd` on
   Linux. On this Mac, Node exposes no `F_GETPATH` on `fs`, its constants, promises or file handles.
   The fallback opens with `O_NOFOLLOW`, checks the real path in scope, compares handle and path
@@ -259,7 +259,7 @@ Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
   remain open for M11. The Windows branch checks the final link before opening and uses the same
   identity comparison. Windows and `GetFinalPathNameByHandleW` were unavailable here.
 
-- **[8. Packaged ripgrep](../plan/m3-work-breakdown.md#L1359) — partial.**
+- **[8. Packaged ripgrep](../plan/m3-work-breakdown.md#L1387) — partial.**
   The [resolver tests](../../src/core/api/compose/sandbox-without-rg.test.ts#L85-L103) passed.
   A temporary archive made with `@electron/asar` 3.4.1 and the
   [unpack glob](../../package.json#L165-L168) placed the `@vscode/ripgrep-darwin-arm64` 1.18.0
@@ -267,7 +267,7 @@ Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
   returned `ripgrep 15.0.0`. M11 still needs a packaged Electron launch and macOS signature
   verification. No signed release artifact was available.
 
-- **[10. Keychain anchor](../plan/m3-work-breakdown.md#L1362-L1364) — fallback verified.**
+- **[10. Keychain anchor](../plan/m3-work-breakdown.md#L1390-L1392) — fallback verified.**
   [Main](../../src/main/core-supervisor.ts#L58-L62) supplies no Keychain adapter at M3.
   The [bridge](../../src/main/bridge/vault-anchor.test.ts#L20-L50) reports unsupported and the
   [Core](../../src/core/secrets/row-mac/anchor.ts#L210-L234) selects `kernel_meta` on every
@@ -277,13 +277,52 @@ Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
   and [same-machine restore](../spec/logic/L03-secrets-security.md#L1309-L1312) remain M11 work.
   The Keychain cases used a fake host.
 
-- **[11. Live stream](../plan/m3-work-breakdown.md#L1365-L1366) — not verifiable here.**
+- **[11. Live stream](../plan/m3-work-breakdown.md#L1393-L1394) — not verifiable here.**
   No vendor account was used. The [opt-in smoke suite](../../test/smoke/providers.smoke.ts#L45-L97)
   checks a one-shot ledger entry and a separate `generateText` tool round trip. A
   [loopback HTTP test](../../src/core/provider-net/funnel.test.ts#L241-L261) observed `AbortError`
   on the pending body read. The outstanding [live check](../spec/logic/L28-testing-quality.md#L389-L407)
   requires one brand, streaming with a tool call, recorded usage and confirmation that Stop
   cancels an in-flight HTTP stream.
+
+### L06 AC 32 CPU diagnostic
+
+Six runs on `42aa80b6` on 2026-12-16. The Mac ran macOS 27.2.1 on ARM64 with
+14 logical CPUs, 48 GiB and Node 26.10.0. The separate Debian 12.15 ARM64 guest ran
+Node 24.24.0 with three virtual CPUs. Each run used a headless test build over
+the real WebSocket transport with an
+isolated workspace and four agents. A separate direct conversation and an event
+subscriber were opened for each. The scripted provider streamed 500 fixed-width
+chunks per conversation at 50 chunks per second. All four runs had to be executing
+at both ends of the steady interval and then finish with the expected text.
+
+The [process counters](../../src/core/api/system-facade.ts#L106-L116) provide cumulative
+CPU as a percentage of process uptime. At each sample, multiply uptime in milliseconds
+by the percentage divided by 100 to recover cumulative CPU milliseconds. Divide the
+change in CPU time by the change in uptime, then multiply by 100. One fully occupied
+logical CPU is 100%. The full interval starts before the four sends and ends when
+the active count returns to zero. The steady interval starts once all four are active.
+
+| Trial   | Full wall ms | Full CPU ms | Full CPU % | Steady wall ms | Steady CPU ms | Steady CPU % | Delta events |
+| ------- | -----------: | ----------: | ---------: | -------------: | ------------: | -----------: | -----------: |
+| macOS 1 |        10473 |    1383.802 |     13.213 |           8002 |       987.279 |       12.338 |         1997 |
+| macOS 2 |        10494 |    1433.962 |     13.665 |           8004 |      1032.599 |       12.901 |         1998 |
+| macOS 3 |        10486 |    1381.145 |     13.171 |           8003 |      1024.153 |       12.797 |         1999 |
+| Linux 1 |        10838 |    1584.368 |     14.619 |           8003 |       1062.57 |       13.277 |         1995 |
+| Linux 2 |        10756 |    1565.165 |     14.552 |           8007 |      1060.714 |       13.247 |         1997 |
+| Linux 3 |        10658 |    1678.783 |     15.751 |           8002 |      1178.048 |       14.722 |         1997 |
+
+On macOS the medians were 13.213% over the full interval and 12.797% in
+the steady interval. On Linux the respective medians were 14.619% and 13.277%.
+The third Linux trial used 15.751% over the full interval, above the 15% target.
+Different numbers of delta events reflect batching. All 12,000 scripted chunks
+were accounted for in the text. This diagnostic does not establish the result on
+the release reference machines. The latency check on the injected clock remains separate.
+
+The earlier closing notes did not contain measured B14 results. That workload requires
+three 100-token/s streams with tool calls, a report and ingestion of a 20 MB PDF together.
+The report and ingest workloads were absent at M3. M11 owns the full measurement and
+the reference-machine CPU check.
 
 ## M2
 

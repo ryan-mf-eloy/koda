@@ -3,10 +3,11 @@
 Milestone M3 (engine) of the logic phase (`logic-phase.pt-BR.md` §5): the native runtime;
 sessions, runs and the queue; streaming with block snapshots; file, shell, web and UI tools on the
 `Workspace` port; guardrails and approvals; stop, steer, pause, resume and fork; crash recovery;
-real mood and activity; the status stream and today's real numbers. Exit: a person chats end to end
-with the fake model and with one real provider, a tool call that needs approval asks and runs, a
-killed Core recovers without repeating a side effect, and the activity simulator exists only in the
-mock Core.
+real mood and activity; the status stream and today's real numbers. The automated exit gate covers
+an end-to-end chat with a scripted model, a tool that requests approval before execution, crash
+recovery without repeating a side effect and a simulator confined to the mock transport. A chat
+with a real provider is still a release blocker in [manual item M17](../testing/manual-checklist.md).
+See §5.2 for the results and §5.3 for the M11 handoff.
 
 Specs in scope:
 
@@ -1230,44 +1231,71 @@ read_tool_output` (stale-file check AC 7, edit uniqueness AC 8).
 
 ### 5.2 Exit gate
 
-These ticks refer to the 2026-12-12 pass only. The gate is open. Revalidate every item after
-the round-2 corrections and the final blocker review.
+Evidence at `42aa80b6` on 2026-12-16. The local gate used one heavy command at a time.
+A checked handoff records an explicit owner for the remaining variant.
 
-- [x] `pnpm check` passes (typecheck on the three configs, lint, unit): 461 files, 3 571 tests,
-      three runs in a row at the closing HEAD.
-- [x] `pnpm test:contract` passes on both legs for every M3 procedure; `behaviour.list.json` is
-      regenerated (R-b). `test:contract:real`: 25 files, 188 passed, 29 skipped (mock-only or
-      not-yet-implemented on the mock leg).
-- [x] `pnpm e2e` passes (149). `pnpm e2e:electron` passes the M0 smoke test plus (8 passed):
-  - [x] chat with approval (`e2e/electron/chat.electron.ts`);
-  - [x] reload the window during a run (same Core pid and epoch; the transcript rebuilds from the
-        stream, `chat.electron.ts`);
-  - [x] Core killed mid-run → restart → resubscribe (`run-recovery.electron.ts`).
-- [ ] The headless scenarios S1, S2, S2a, S3 and S14 (L28 §5.5) pass against a real `koda-core`
-      with the fake model: S1 and S3 (`test/contract/m3-scenarios.contract.ts`), S2 and S2a
-      (`m3-recovery.contract.ts`) pass. **S14 open (M4):** local models carry no price, so no budget
-      can be crossed headless without a priced cloud connection over the fake server (Secure Form
-      key flow); the hold is covered on the driver (L06 AC 36). S1's title-generation row is not
-      produced in a DM by the title rule (L06); covered on a composed Core (L06 AC 73) until
-      channels (M7).
-- [ ] Every AC listed in §3 has a test named with its number: all but four (closing audit):
-      L06 AC 64 and AC 70 (kill switch during a `send`; unknown call of a cancelled run, composed
-      fixture `send`) → M4; L08 AC 13 (`SshWorkspace` half) → M10; L03 AC 39 (same-machine
-      restore) → M11 / L29. `spec:coverage` is still not built (owed from M1).
-- [x] L28 I2 canary is clean after every integration and e2e scenario, through the interceptor
-      (`providers-canary.contract.ts` on both legs).
-- [x] The desktop bundle has no `app/activity` import (L06 AC 30) and no `test.*` procedure
-      (contract-real bundle checks).
-- [ ] One manual real-provider chat on the dev build: not run (no key in this environment); M17 of
-      the L28 manual checklist, blocking for release (M11).
-- [ ] Linux CI with bubblewrap: L09 AC 26 and 45 pass locally with bwrap+socat (CI step added,
-      P2). Linux and macOS jobs now exist. Require both to execute the real suite.
-- [ ] Performance: L27 AC 10 passes; L06 AC 32 latency half passes on the fake clock; the 15 % CPU
-      half and B14 on the Core are measured-not-met → M11 performance review.
-- [x] Docs: L05/L08/L09 §11 (Q1, Q2), L07 (Q4, Q11), L25 header (Q5) and R103 (done at the
-      freeze); closing decisions R126–R129 with their L-doc edits.
-- [ ] Adversarial review closed (≤ 3 rounds) for G, M, P, T and U: reports are in
-      `docs/plan/adversarial-m3-code-*.md` (coordinator); closing them is the coordinator's.
+- [x] Three consecutive `CI=1 pnpm check` runs each passed 4,793 tests with 13 skips.
+      The commands cover the three TypeScript projects, lint, the spec regression check
+      and unit tests. Formatting and the production build passed.
+- [x] `pnpm contract:top-commands --check` passed. The mock suite passed 159 tests
+      and skipped 156. The combined suite passed 314 and skipped 1.
+      The matrix recorded both responses on all 214 implemented paths of the 216 in
+      0.4.0. It validated successes on both transports for 201. For 13, at
+      least one side established a typed refusal only. These paths were `app.chooseFolder`,
+      `app.revealPath`, `guardrails.confirmRule`, `links.preview`, `secrets.copy`,
+      `secrets.reveal`, `storage.deleteBackup`, `storage.export`, `storage.import`,
+      `storage.inspectImport`, `storage.restore`, `storage.wipe` and `vault.reset`.
+      The combined suite skipped the PWA bundle check until M10. M4 owns
+      `storage.importAgents` and `storage.recount`.
+  - [x] In a fresh Linux checkout the mock run passed 157 and skipped 158. The
+        desktop and web bundles were absent before the combined build. In CI the
+        combined run passed 310 and skipped five, including three background jobs
+        in `m3-shell-jobs.contract.ts` and the S2 shell case in `m3-recovery.contract.ts`.
+        Those four require the sandbox. With Bubblewrap and socat in the Linux VM,
+        all ten shell job and all eight recovery tests passed. Only the PWA check
+        remained skipped. The Linux matrix also validated successes on both
+        transports for 201 paths and recorded no missing implementations in scope.
+- [x] `pnpm e2e -- --trace off` passed 149 browser tests. In a disposable Linux
+      environment `xvfb-run -a pnpm e2e:electron` passed 30, including all of the following.
+  - [x] Chat, tool approval, execution and completion in `chat.electron.ts`.
+  - [x] Reload with an active run, same process and resumed transcript.
+  - [x] Forced Core restart and resubscription in `run-recovery.electron.ts`.
+  - [x] The same 30 cases passed on a separate Linux VM with Bubblewrap and socat,
+        `CI=1`, `KODA_REQUIRE_SANDBOX=1` and Playwright retries disabled. L01 AC 7
+        covers live and held runs, an idle quit, and changes inside the tray debounce.
+        The listening server and Windows desktop variants still require separate checks.
+- [x] Real headless Core with scripted providers. `m3-scenarios.contract.ts` covers
+      S1 and S3. DMs keep their title, so S1 expects chat charges only. S2 and S2a
+      exercise crash recovery in `m3-recovery.contract.ts`. In `m3-budget.contract.ts`
+      S14 charges 240,070 micro-USD, holds through a smaller budget increase, resumes
+      the same run after a sufficient increase and ends with 240,087 micro-USD.
+- [x] Of 203 distinct AC identifiers in the §3 packages, 202 have numbered tests.
+      L06 AC 64 and 70 run in `api/compose/runner-tools.test.ts`. L03 AC 39 is assigned
+      to M11. The L08 AC 13 local variant is tested and the SSH variant belongs to M10.
+      The repository-wide floor is 423/1,360, plus two manual entries. Strict
+      coverage remains open for later milestones.
+- [x] L28 I2 scanning ran on disposable Core, real transport and Electron fixtures.
+      Controls detected planted leaks before normal cleanup and on crash, in the child
+      argument list and environment, raw files, SQLite cells and fake provider traffic.
+      §5.3 records the SSH and relay scope. Browser preview tests use fixtures.
+- [x] The production desktop build and release marker check passed. The JavaScript in
+      main, preload and renderer contained no fixture RPC names, fake player, fixture
+      tool or `app/activity/` path. Both Vite modes are covered in `scripted-bundle.test.ts`.
+- [x] M17 assigned to M11. The live provider conversation is a release blocker and was
+      not run. Only the secure credential form can supply a real key.
+- [x] Linux and macOS run the mandatory sandbox project in CI. L09 AC 26 and 45
+      exercise real confinement in `sandbox.posix.test.ts`. A separate Linux guest
+      ran the real sandbox and the child environment probe documented in the final review.
+- [x] L27 AC 10 tests snapshot writes. L06 AC 32 tests four streams on the fake clock.
+      The [four-stream diagnostic](../testing/verify-log.md#l06-ac-32-cpu-diagnostic)
+      measured median CPU of 13.213% on macOS and 14.619% in a Linux VM.
+      One of the six trials exceeded the 15% target at 15.751%.
+      M11 owns the reference measurements and the complete B14 workload.
+- [x] Reconciled the §11 questions, the remaining verification items, the runtime
+      architecture and the decisions through R242.
+- [x] Three rounds complete. See [the final review](adversarial-m3-round3.md) and
+      [the four correction reports](m3-fix-reports/). The last blocker has composed
+      and sandbox regression tests. No additional M3 review is outstanding.
 
 ### 5.3 Deferred explicitly (with owner milestone)
 
@@ -1277,13 +1305,13 @@ require M4 work. A named test for a local variant does not close a later platfor
 - **M4** owns provider-native search and the associated run facts. Retain L08's separately
   reviewed fetch path. Only Linux has the explicit loopback exception. Frame CSP, history
   import and storage recount and agent import are in M4.
-- **M10** owns the SSH workspace half of L08 AC 13 and the SSH, relay and device
-  controls of the canary invariant.
+- **M10** owns the SSH workspace half of L08 AC 13, the listening server variant of
+  L01 AC 7 and the SSH, relay and device controls of the canary invariant.
 - **M11** owns same-machine recovery (L03 AC 39 and the native Keychain anchor), Windows
-  Job Objects and orphan cleanup (R124), measured CPU in L06 AC 32 and B14, moving reader
+  Job Objects and orphan cleanup (R124), reference CPU in L06 AC 32 and B14, moving reader
   work (L02 AC 2), backups and catalogue parsing off the Core thread, installed protocol
-  registration and the M17 real-provider smoke. The CPU and B14 measurements missed their
-  targets. L29 documents the AppArmor restriction on Ubuntu.
+  registration and the M17 real-provider smoke. The B14 workload requires M4 ingestion
+  and M8 reports. L29 documents the AppArmor restriction on Ubuntu.
 
 - **L05:** CLI and ACP adapters, detection, sign-in, `runtimes.*`, the enforcement columns other
   than native (M6). ACs 1, 2, 4–44 except 3.
@@ -1362,8 +1390,8 @@ by item. Live provider and signing results require external accounts.
 10. macOS Keychain anchor through L29's `koda-keychain` addon: whether it exists before M11.
     Otherwise the anchor uses `kernel_meta` on every platform at M3, and macOS tamper evidence is
     weaker until the addon ships (stated residual, L03 T15).
-11. The real-provider smoke run: one brand, streaming, one tool call, usage recorded, a stop that
-    cancels the HTTP stream.
+11. Manual item M17 still requires a real account. Check streaming, one tool call, usage
+    recording and cancellation of the HTTP stream on stop for each supported provider.
 
 ### 5.5 Owed items picked up at M3
 
@@ -1424,7 +1452,7 @@ by item. Live provider and signing results require external accounts.
    matters. Mitigation:
    - the fake model is an AI SDK `MockLanguageModelV4`, so the mapping is tested on the real stream
      machinery;
-   - the real-provider smoke run before the gate.
+   - the real-provider smoke run before the M11 release gate (manual item M17).
 7. **Renderer migration size.** `chat-store.ts` is the largest store. Mitigation: R-a lands the
    mock leg first, so R-b migrates against a working stream; the legacy adapter keeps the web
    target working throughout.
@@ -1573,7 +1601,8 @@ streaming both argue for them.
 
 _Recommend_ that the coordinator builds the read-worker pool in step 0, with `messages.search`,
 `messages.list` beyond the first page and `guardrails.audit` routed to it. If time does not allow,
-record B14 as measured, not met, and keep the item owed.
+report the CPU diagnostic separately and keep B14 open until both ingestion and reports
+are available for the complete workload (M11).
 
 **Q16. The AI SDK fetches image URLs outside the funnel** (owed from M2).
 

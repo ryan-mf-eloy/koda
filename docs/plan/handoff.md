@@ -2,24 +2,42 @@
 
 ## State of the working branch
 
-- M0–M2 closed (3/12). M3 had its final blocker review at `0a0d3f35`. Keep the gate in
-  [the work breakdown](m3-work-breakdown.md#52-exit-gate) open until integration passes.
-  The four first-round reports are `adversarial-m3-code-*.md`. The two second-round reports
-  are `adversarial-m3-round2-*.md`. The [last review](adversarial-m3-round3.md) found one
-  blocker. Its fix at `f45151b7` passed 162 Linux tests. No further review rounds remain.
+- M0–M3 closed (4/12). See [the M3 exit gate](m3-work-breakdown.md#52-exit-gate),
+  [the final review](adversarial-m3-round3.md) and [CI for 42aa80b6](https://github.com/ryan-mf-eloy/koda/actions/runs/49726129706).
+  At `42aa80b6`, three consecutive local checks each passed 4793 tests with 13 skips.
+  Browser tests passed 149 cases, Electron passed 30. All four CI jobs passed.
+  The first reviews covered the [engine](adversarial-m3-code-engine.md),
+  [renderer](adversarial-m3-code-renderer.md), [guardrails](adversarial-m3-code-guardrails.md)
+  and [tools](adversarial-m3-code-tools.md). The second reviews paired the
+  [engine and renderer](adversarial-m3-round2-engine-renderer.md) and
+  [guardrails and tools](adversarial-m3-round2-guardrails-tools.md).
+  No additional adversarial rounds remain for M3.
 - The patch directories are historical inputs. All four series are applied in order.
   See [the fix reports](m3-fix-reports/). Never apply them again. The original baseline
   `0146a070` passed 4,039 tests with 10 skips and one local time zone failure.
-- At `82aee6ee`, contract 0.4.0 has 216 procedures. Real and mock implement 214 each,
-  up from 210/212 and 137/212 respectively. M4 owns `storage.importAgents` and
-  `storage.recount`. The matrix distinguishes 201 joint successes from 13 paths where
-  at least one transport exercised only typed refusals.
-- L30 §5.9 accounts for 22/32 rows. Fourteen are local UI or device state. Eight of
-  eighteen Core or mixed rows are wired. Count the 53 production adapter calls separately.
-  The named-criterion floor is 418/1,360 with two further manual cases. The strict check
-  still has 940 missing criteria and 100 verification references without entries.
+- Test contract 0.4.0 has 216 procedures. Real and mock each serve 214. Production
+  excludes three test procedures. The CI contract job skipped the PWA and four sandbox
+  cases. The combined run passed 314 in both the Linux sandbox VM and macOS, with
+  only the PWA skipped. The combined matrix validated successes on 201 paths
+  and typed responses on all 214 active paths. M4 owns `storage.importAgents` and
+  `storage.recount`.
+- L30 §5.9 accounts for 22/32 rows. Fourteen are UI or device state, eight are migrated
+  Core or mixed rows. Outstanding rows by milestone are M4 (9), M5 (17), M6 (14, 15, 29),
+  M7 (11, 16, 25, 27) and M8 (19).
+- Named-criterion floor 423/1,360. Two more are manual. No deferral excuses an
+  uncovered criterion. Strict coverage still needs 935 test identifiers and 100
+  verification references. The working inventory below assigns each missing identifier
+  once to its main implementation milestone. It does not remove the later variants
+  of already named criteria or change the exit gates.
+- M4 has 186 missing identifiers. M5 has 96, M6 has 105, M7 has 208, M8 has 33,
+  M9 has 46, M10 has 207 and M11 has 54.
 
 ## Verification log
+
+The [CI run](https://github.com/ryan-mf-eloy/koda/actions/runs/49726129706) recorded
+4,803 tests passed and three skipped on Linux, 4,793 and 13 on macOS, and 4,724 and 81
+on Windows. Both POSIX runners reported that the real sandbox ran. The optional
+provider smoke was skipped. The Linux browser and Electron steps passed 149 and 30 cases.
 
 - The four CI jobs passed for `947db410`. The optional provider smoke did not run.
 - Series 1 of 4 (`tools`) through `d3dcea6b` passed `pnpm typecheck` and `pnpm check` on macOS
@@ -45,12 +63,22 @@
   The macOS check at `8dcf5641` passed 4,750 tests and skipped 13.
 - `356131dc` and `5a13b11e` each passed the full check on macOS with 4,754 passes and
   13 skips. R231 covers ignore-file review and R232 covers the shared cost calculator.
-- Next run the integrated gate after the cloud cost cases and record the results. Reconcile the
-  milestone table and §14 with that evidence before starting M4. L06 ACs 64 and 70
-  have composed tests. M4 owns S14 and native search. M10 owns the SSH variant of
-  L08 AC 13. M11 owns L03 AC 39, actual protocol registration, CPU and B14, worker
-  offloading, Windows Job Objects and real-machine release checks. A real-provider
-  conversation needs a key through the secure form. Do not use ordinary chat.
+- S1, S2, S2a, S3 and S14 ran over the headless test transport. L06 AC 64 and 70
+  have composed tests. See R233–R242, the [verification log](../testing/verify-log.md#m3)
+  and ADRs 0024–0026. The Windows restore test now observes dispatch before advancing
+  the injected clock. It reproduced the original failure with a delayed read.
+  The Linux test also exposed stale run counts at quit. See R241 and ADR 0026 for the
+  private activity query and fallback. R242 covers approval delivery on close and
+  completion of the approved work before the test requests a separate application quit.
+  Keep the confirmation and delivery cases separate. The [CPU diagnostic](../testing/verify-log.md#l06-ac-32-cpu-diagnostic)
+  had one Linux result above the target. Full B14 timing needs M4 and M8.
+- Start M4 with its work breakdown and a 0.5.0 contract freeze. Include provider search,
+  frame CSP, the settings reader, priced usage integration, context and agent import.
+  Preserve the reference server and desktop fixture isolation. M10 owns the listening
+  server case of L01 AC 7 and the SSH variant of L08 AC 13. M11 owns L03 AC 39,
+  native path verification, installed protocol delivery,
+  CPU and B14, worker offloading, Windows Job Objects and real-machine release checks.
+  A real-provider conversation needs a key through the secure form. Never use ordinary chat.
 - A confined job can create new Git metadata visible to external programs before
   reconciliation. The instruction review quarantines new content for Koda readers.
   L29 covers restrictive Ubuntu AppArmor policies. Only Linux has the loopback

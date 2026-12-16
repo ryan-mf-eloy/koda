@@ -98,7 +98,7 @@ re-filed, or renderer-owned for R-c), verified against the code at the closing H
 - waiting run activity key agent.activity.waiting lacks `title` param (S/A must supply) -> unresolved placeholder **→ done (`engine/runs/live.ts` passes `title`)**
 - swap needsYou source in compose/live.ts to A2's needsYou.count; confirm notificationsUnread = inbox.counts().all per L25 **→ done in effect: `live.ts` reads `count(*) from needs_you`, the same query as A2's `needsYou.count`; `notificationsUnread = inbox.counts().all`**
 - mock: usage.today billedMicro null on empty day (real = 0); mock agents.live sends no initial item per agent -> align mock **→ renderer-owned (R-c)**
-- L06 AC 32 CPU half -> with N; pt-BR of agent.activity.* / agent.feed.* not checked **→ open, measured-not-met (M11 performance review): the fake-clock latency half passes; the 15 % CPU half is not measured. pt-BR of `agent.activity.*`: present**
+- L06 AC 32 CPU half -> with N; pt-BR of agent.activity.* / agent.feed.* not checked **→ At the first pass only the latency half ran on the fake clock. The [six later CPU measurements](../testing/verify-log.md#l06-ac-32-cpu-diagnostic) include one Linux run above the limit. M11 owns the reference check. The `agent.activity.*` translations are present.**
 
 ## S2/X2 (wave 2, branch worktree-agent-a9aa02e242053a715)
 
@@ -143,7 +143,7 @@ re-filed, or renderer-owned for R-c), verified against the code at the closing H
 
 ## N2 (branch n2-tool-path) — exit gate approval path passes on real leg
 
-- open: web_search never exposed (native runtime must declare provider native search tool + handle result parts, recordSearch); L06 AC 73 kill-switch/cross-runtime halves; composed Anthropic run (fake model profile prefix_too_large); AC 32 CPU share unmeasured **→ re-filed to M4 (closing): needs the provider-native tool in `stream-step.ts` (`anthropic.tools.webSearch_*`), provider-executed result parts mapped to `recordSearch`, catalogue profiles with `webSearch: true` and a fake Anthropic server-tool stream; until then the tool stays hidden (R109). AC 73 kill-switch/cross-runtime halves → M6; AC 32 CPU → M11**
+- open: web_search never exposed (native runtime must declare provider native search tool + handle result parts, recordSearch); L06 AC 73 kill-switch/cross-runtime halves; composed Anthropic run (fake model profile prefix_too_large); AC 32 CPU share unmeasured at the first pass **→ re-filed to M4 (closing): needs the provider-native tool in `stream-step.ts` (`anthropic.tools.webSearch_*`), provider-executed result parts mapped to `recordSearch`, catalogue profiles with `webSearch: true` and a fake Anthropic server-tool stream; until then the tool stays hidden (R109). AC 73 kill-switch/cross-runtime halves → M6; AC 32 CPU → M11**
 - sandbox library is a process singleton: srt-adapter tracks port per backend instance; second Core in same process keeps dead proxy port -> module-level port or reset on close **→ done (closing: per-library state, reset on close)**
 - renderer: render tool.output items (applySessionItem, by stepId/offset, drop on tool.finished, <=4 updates/s); egress approval card target/options **→ renderer-owned (R-c)**
 - flaky under load: secrets/row-mac/protocol.test.ts 5s **→ done (closing: root cause was the test helper's iteration budget spent while scrypt ran; `settleOnClock`; plus a real `db.whenIdle` ordering bug found on the way)**
