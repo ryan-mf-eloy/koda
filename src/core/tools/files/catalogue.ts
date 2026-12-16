@@ -13,7 +13,7 @@ export function fileTools(deps: FileToolDeps): AnyToolSpec[] {
     searchFilesTool(),
     writeFileTool(deps),
     editFileTool(deps),
-    movePathTool(),
+    movePathTool(deps),
     deletePathTool(),
     readToolOutputTool(deps),
   ];

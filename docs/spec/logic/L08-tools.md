@@ -646,6 +646,9 @@ the per-socket form is `listeningSockets`.
 When file provenance or approval depends on the bytes (L09 §5.10, §5.15), compute SHA-256
 on the verified regular-file handle with bounded reads at explicit offsets. A concurrent change
 invalidates the observation. A page of a file never stands in for its full fingerprint.
+After `move_path` succeeds, the Core verifies regular files at the destination and maps their
+digests to the source names for L09 §5.15. A moved directory includes hidden and ignored files.
+The walk skips links, devices and denylisted paths. Failed moves leave the marks unchanged.
 
 **Member semantics and the Windows mechanisms (R60, R75; core4#17).** This section owns what every
 member guarantees; L24b §5.30 alone owns how a Windows host provides it, in two tiers chosen by the

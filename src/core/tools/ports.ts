@@ -126,6 +126,8 @@ export interface ToolTaint {
    * and drops a stale mark otherwise (adv-m3 guardrails #13). Optional for test ports.
    */
   fileWritten?(input: { sessionId: string; runId: string; realPath: string; sha256: string }): void;
+  /** Completed local rename. The destination may be a directory of marked files. */
+  pathMoved?(input: { runId: string; from: string; to: string }): Promise<void>;
 }
 
 /** A: raising approvals (frozen `Approvals`) and waiting for the answer (requested of A). */

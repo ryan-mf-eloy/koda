@@ -1,11 +1,11 @@
 import { open } from 'node:fs/promises';
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { FakeClock } from '../kernel';
 import { tempDir } from '../kernel/testing';
 import { workspaceContract, type WorkspaceFixture } from './contract';
-import { fingerprintOf, sha256Hex } from './index';
+import { changedFileDigests, fingerprintOf, sha256Hex } from './index';
 import { rootsGuard } from './guard';
 import { createLocalWorkspace } from './local/local-workspace';
 import { parseGitignore } from './local/gitignore';
@@ -71,6 +71,35 @@ function localFixture(): WorkspaceFixture {
 }
 
 workspaceContract('LocalWorkspace', localFixture);
+
+describe('L09 AC 23: verified file marks', () => {
+  it('walks hidden and ignored descendants, skipping links and denied paths', async () => {
+    const dir = tempDir();
+    try {
+      const root = realpathSync(dir.path);
+      const moved = join(root, 'moved');
+      const denied = join(moved, 'private');
+      const distant = join(root, 'outside');
+      mkdirSync(denied, { recursive: true });
+      mkdirSync(distant);
+      writeFileSync(join(distant, 'other.md'), 'outside');
+      writeFileSync(join(denied, 'document.md'), 'private');
+      writeFileSync(join(moved, '.gitignore'), '*.md');
+      writeFileSync(join(moved, '.notes.md'), 'notes');
+      symlinkSync(distant, join(moved, 'alias'), process.platform === 'win32' ? 'junction' : 'dir');
+      const guard = rootsGuard({ readRoots: [], writeRoots: [moved], denylist: [denied] });
+      const files = [];
+      for await (const file of changedFileDigests([moved], guard, true)) files.push(file);
+      expect(files).toHaveLength(2);
+      expect(files).toContainEqual({
+        path: join(moved, '.notes.md'),
+        sha256: sha256Hex(new TextEncoder().encode('notes')),
+      });
+    } finally {
+      dir.cleanup();
+    }
+  });
+});
 
 describe('rootsGuard (L09 §5.9 step 3)', () => {
   it('compares components, folds case where asked and denies the Win32 spelling of a name', () => {

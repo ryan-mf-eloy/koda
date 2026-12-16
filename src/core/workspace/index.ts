@@ -5,6 +5,7 @@
 export type * from './ports';
 export { createLocalWorkspace, type LocalWorkspaceDeps } from './local/local-workspace';
 export { rootsGuard, isWithin, insideGitDir, scopeError, type RootsGuardOptions } from './guard';
+export { changedFileDigests } from './local/taint-files';
 export { purgeTrash } from './local/tree-ops';
 export { KILL_GRACE_MS } from './local/process';
 export { MAX_WHOLE_READ_BYTES, sha256Hex } from './local/fs-ops';

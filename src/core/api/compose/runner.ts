@@ -25,6 +25,7 @@ import { shellLineClasses } from './runner-classes';
 import { egressCollector } from './runner-egress';
 import { webTools } from './runner-web';
 import { wireRunHolds } from './runner-holds';
+import { trackFileChanges } from './taint-writes';
 import { userUrlsOf } from './runner-urls';
 import { sessionLogSink } from './m3-wiring';
 import type { ToolCallOutcome } from '../../tools';
@@ -338,6 +339,7 @@ export function buildRunner(
       recordUntrusted: (tx, input) =>
         policy.taint.raise(input.sessionId, 'tainted', input.source, tx),
       fileTainted: (realPath, sha256) => policy.taint.fileMarked(realPath, null, sha256),
+      pathMoved: (move) => trackFileChanges(k, m3.guardrails, move.runId, [move.to], move),
       // §5.15 effect 5: a tainted run's file-tool write is marked (adv-m3 guardrails #13).
       fileWritten: (input) =>
         k.db.write((tx) =>
