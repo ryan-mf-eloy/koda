@@ -1,4 +1,12 @@
 {
+  "legacy": {
+    "apply": "Aplicar",
+    "applyKey": "Aplicar {{label}}",
+    "dismiss": "Ignorar",
+    "dismissKey": "Ignorar {{label}}",
+    "failed": "Não foi possível atualizar este ajuste. Tente novamente.",
+    "unknown": "Ajuste incompatível"
+  },
   "query": {
     "loading": "Carregando…",
     "error": "Não foi possível carregar este ajuste.",
@@ -47,6 +55,7 @@
     "about": "Versão, atualizações e quem faz o Koda."
   },
   "groups": {
+    "earlier": "Configurações de uma versão anterior",
     "localProfile": "Dados pessoais",
     "startup": "Inicialização",
     "conversations": "Conversas",
@@ -73,6 +82,10 @@
     "backups": "Backups"
   },
   "rows": {
+    "previousSettings": {
+      "label": "Revisar configurações anteriores",
+      "description": "Esses ajustes podem ampliar o acesso dos agentes ou mudar onde eles gravam arquivos. Aplique apenas os valores que você reconhece."
+    },
     "displayName": {
       "label": "Nome de exibição",
       "description": "Usado quando o Koda mostra seu nome."

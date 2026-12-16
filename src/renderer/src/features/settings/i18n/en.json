@@ -1,4 +1,12 @@
 {
+  "legacy": {
+    "apply": "Apply",
+    "applyKey": "Apply {{label}}",
+    "dismiss": "Dismiss",
+    "dismissKey": "Dismiss {{label}}",
+    "failed": "Couldn’t update this setting. Try again.",
+    "unknown": "Unsupported setting"
+  },
   "query": {
     "loading": "Loading…",
     "error": "Couldn’t load this setting.",
@@ -47,6 +55,7 @@
     "about": "Version, updates and the people behind Koda."
   },
   "groups": {
+    "earlier": "Settings from an earlier version",
     "localProfile": "Personal details",
     "startup": "Startup",
     "conversations": "Conversations",
@@ -73,6 +82,10 @@
     "backups": "Backups"
   },
   "rows": {
+    "previousSettings": {
+      "label": "Review earlier settings",
+      "description": "These settings can grant agents more access or change where they write. Apply only the values you trust."
+    },
     "displayName": {
       "label": "Display name",
       "description": "Used when Koda shows your name."

@@ -94,6 +94,29 @@ describe('mock Core (L30 §5.2)', () => {
     ]);
   });
 
+  it('L26 AC 22 removes only reviewed settings successfully written or reset', async () => {
+    const mock = core();
+    const { settings } = mock.client;
+    await settings.importLegacy({
+      settings: {
+        permissionMode: 'full-access',
+        worktreePath: '/review/git',
+        workspaceFolder: '/review/workspace',
+      },
+    });
+    expect(await settings.legacyReview({})).toHaveLength(3);
+    await expect(settings.set({ key: 'workspaceFolder', value: false })).rejects.toMatchObject({
+      code: 'settings.invalid_value',
+    });
+    await settings.set({ key: 'permissionMode', value: 'full-access' });
+    expect(await settings.legacyReview({})).toHaveLength(2);
+    await settings.reset({ keys: ['git.worktreePath'] });
+    expect(await settings.legacyReview({})).toEqual([
+      { key: 'workspaceFolder', value: '/review/workspace' },
+    ]);
+    mock.dispose();
+  });
+
   it('?seed=empty starts with no agents or conversations, as a first run', async () => {
     const boot = await core('seed=empty').client.system.boot({});
     expect(boot.sidebar.agents.items).toEqual([]);

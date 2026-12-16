@@ -44,6 +44,7 @@ const rows = (section: SettingsSectionId, group: string, ids: string[]): Setting
 
 export const settingsIndex: SettingEntry[] = [
   ...rows('profile', 'localProfile', ['displayName', 'localEmail', 'profilePhoto']),
+  ...rows('general', 'earlier', ['previousSettings']),
   ...rows('general', 'startup', ['launchAtLogin', 'landingPage']),
   ...rows('general', 'conversations', ['sendWith', 'confirmClose', 'permissionMode']),
   ...rows('general', 'workspace', ['workspaceFolder']),
