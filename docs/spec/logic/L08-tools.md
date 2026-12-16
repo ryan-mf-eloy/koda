@@ -814,7 +814,13 @@ retained version. Rescan moved directories and removed paths to update the catal
 `create_artifact` uses L14's own transaction and quota errors.
 
 At M4 `read_file` uses L14's verified converters for supported binary formats (including images,
-PDF and Office files). Unrecognized binary formats fail with `tool.binary_file`. The reads `write_file`'s stale check consults are held in memory per session: a
+PDF and Office files). Unrecognized binary formats fail with `tool.binary_file`.
+ZIP-based conversion in `read_file` and L13 ingestion uses the shared storage reader on a
+snapshot of the authorized bytes. Each caller supplies its own archive limits. The reader
+validates an exclusive temporary file and removes it even on cancellation, so conversion
+cannot reopen a mutable workspace path.
+
+The reads `write_file`'s stale check consults are held in memory per session: a
 Core restart forgets them, so the first overwrite after a restart needs a fresh `read_file`.
 `edit_file` needs no prior read: its exact-match rule is its own staleness check.
 

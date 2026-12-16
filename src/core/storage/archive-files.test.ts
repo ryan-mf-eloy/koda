@@ -7,6 +7,7 @@ import {
   SKILL_ARCHIVE_LIMITS,
   readValidatedFolder,
   readValidatedZip,
+  readZipBytes,
   validateArchiveEntries,
 } from './index';
 import { writeZip, type ZipSource } from './zip-write';
@@ -24,6 +25,19 @@ async function zip(entries: ZipSource[]) {
 }
 
 describe('shared checks for agent, skill and document packages', () => {
+  it('validates a captured ZIP without reopening its source and preserves owner budgets and cancellation', async () => {
+    const path = await zip([entry]);
+    const snapshot = readFileSync(path);
+    writeFileSync(path, 'changed');
+    const signal = new AbortController().signal;
+    expect(await readZipBytes(snapshot, signal)).toMatchObject([entry]);
+    await expect(
+      readZipBytes(snapshot, signal, { ...limits, maxFileBytes: 3 }),
+    ).rejects.toMatchObject({ code: 'import.too_large' });
+    await expect(readZipBytes(snapshot, AbortSignal.abort())).rejects.toMatchObject({
+      code: 'rpc.cancelled',
+    });
+  });
   it('counts directory entries and rejects too many, oversized or overly compressed files', () => {
     const file = { name: 'a', size: 3, type: 'file' as const };
     const other = { ...file, name: 'b' };
