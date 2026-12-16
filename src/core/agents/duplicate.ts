@@ -11,6 +11,7 @@ import {
 import { agentsRoot, pickOutputDir } from './folders';
 import { refuseWiderWhileLocked, signNewAgents } from './covered';
 import { insertAgent } from './insert';
+import { copyRoutines } from './import-routines';
 import { freshSeed, uniqueName } from './names';
 import type { CallContext } from './ports';
 import { agentOf, mascotOf } from './view';
@@ -109,6 +110,7 @@ export async function duplicate(
       call.principal,
     );
     copyBudget(id, tx);
+    copyRoutines(ctx, tx, source.id, id);
     ctx.grants.copy(tx, source.id, id);
     ctx.skills.copy(tx, source.id, id, call.principal);
     ctx.knowledge?.copyItems(tx, source.id, id);

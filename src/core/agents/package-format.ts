@@ -131,7 +131,7 @@ const agent = z.object({
   limits: patch.limits.unwrap().strip().default({}),
   disabledSkills: AgentSchema.shape.disabledSkills.default([]),
   librarySkills: z.array(SkillSlugSchema).max(500).default([]),
-  routines: z.array(routineSchema).default([]),
+  routines: z.array(routineSchema).max(20).default([]),
   knowledge: z.array(knowledge).max(200).default([]),
   memory: z.array(memory).max(10_000).optional(),
 });

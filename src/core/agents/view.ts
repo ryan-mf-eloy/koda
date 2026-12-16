@@ -125,7 +125,6 @@ export function summaryOf(row: AgentRow, deps: ViewDeps): AgentSummary {
     counts: {
       ...deps.store.contentCounts(row.id),
       skills: deps.skills.count(row.id),
-      routines: 0,
     },
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),

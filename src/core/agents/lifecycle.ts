@@ -1,3 +1,4 @@
+import { removeRoutines } from './import-routines';
 import { dirname } from 'node:path';
 import type { WriteTx } from '../db';
 import { KodaError } from '../kernel';
@@ -139,6 +140,7 @@ export async function finishDelete(
          deleted_at = excluded.deleted_at`,
       )
       .run(id, current.name, JSON.stringify(mascotOf(current)), ctx.clock.now());
+    removeRoutines(tx, id);
     ctx.memory?.deleteForAgent(tx, id);
     ctx.knowledge?.deleteForAgent(tx, id);
     ctx.artifacts?.releaseAgent(tx, id);

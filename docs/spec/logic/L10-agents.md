@@ -179,6 +179,13 @@ deselected (§5.10).
 **`agent_imports`** — `id` `imp_<ulid>`, `client_id` TEXT, `job_id` TEXT NULL, `staging_dir` TEXT, `manifest` TEXT JSON, `review` TEXT JSON,
 `state` (`staged`\|`committed`\|`discarded`\|`expired`), `created_at`, `expires_at` (+1 h).
 
+The one-hour deadline applies to open reviews. Until M7 provides the routine tables, a
+committed row retains only `{agentId, routines}` in its manifest, with each routine
+`enabled: false` and `pausedReason: 'import'`. The client binding, job, path and review text
+are cleared. Only portable trigger fields survive. No scheduler reads these rows. Duplicating
+an agent copies these definitions disabled. Deletion removes them in the final transaction.
+M7 must adopt them into L18 with fresh ids and require local review before activation (R277).
+
 **`agent_tombstones`** — `id` (former `agt_`), `name`, `mascot` JSON, `deleted_at`. Kept forever so
 channel messages, ledger rows and events can still name a deleted agent.
 
