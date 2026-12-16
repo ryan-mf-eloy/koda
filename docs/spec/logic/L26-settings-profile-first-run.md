@@ -364,6 +364,9 @@ requires the same review as a direct package (R398).
   A name edit and a photo change can overlap. Queue profile writes for the same local user.
   Once a photo is saved or removed, a read started before that change cannot undo it on screen.
   A change in another window also supersedes any older read (R446).
+  The desktop proof checks a real decoded 512 × 512 photo before and after a reload.
+  On failure distinguish chooser, profile, derivative and display states without recording
+  file paths, identifiers, contents or URLs (R529).
 
 ### 5.4 Shortcuts
 
