@@ -1,3 +1,4 @@
+import type { AttachmentPart } from '../uploads';
 import type { ContextCategoryId, ContextUsageEntity } from '@koda/contracts/entities/context';
 import type { SlashCommandEntity, TurnContextRef } from '@koda/contracts/entities/context';
 import type {
@@ -253,6 +254,11 @@ export type HistoryEntry =
       messageId: string;
       /** The run this message triggered (its frozen turn context is replayed with it). */
       triggeredRunId: string | null;
+      attachments?: readonly {
+        name: string;
+        tokens: number;
+        part: AttachmentPart;
+      }[];
       text: string;
       /** `[Name]:` prefix for other agents' and people's posts in a channel (L19). */
       authorLabel: string | null;
