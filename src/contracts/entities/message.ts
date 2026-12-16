@@ -1,3 +1,5 @@
+import { UploadFlagsSchema } from './uploads';
+import { BlobIdSchema } from './storage';
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import { MessageBlockSchema } from './message-blocks';
@@ -6,7 +8,7 @@ import { MessageIdSchema, SessionIdSchema } from './session';
 /**
  * Stored messages (L06 §2.5, §3.1 `messages.*`) as they cross the contract. The view type is
  * `views/chat.ts` `Message` (the view mapper converts; `m3-entities.test.ts` covers the shape).
- * Attachments are L14's (M4): the field exists and is always absent at M3 (Q8).
+ * L14 attachments. Older transcripts need not have metadata from the M4 upload service.
  */
 
 const IsoTime = z.iso.datetime();
@@ -43,6 +45,7 @@ export const ConversationNoticeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('agent-joined'), agentId: idSchema('agt') }),
   z.object({
     kind: z.literal('run'),
+    compactionId: idSchema('cmp').optional(),
     key: z.string().min(1).max(200),
     params: z.record(z.string().max(64), z.union([z.string().max(512), z.number()])).optional(),
   }),
@@ -55,6 +58,10 @@ export const MessageAttachmentSchema = z.object({
   url: z.string().max(2_048).optional(),
   width: Count.optional(),
   height: Count.optional(),
+  blobId: BlobIdSchema.optional(),
+  durationMs: Count.optional(),
+  pageCount: Count.optional(),
+  flags: UploadFlagsSchema.optional(),
 });
 
 export const MessageSchema = z.object({

@@ -1,3 +1,4 @@
+import { contextDataMeta } from '../context-data-meta';
 import type { ProcedureMeta } from '../procedure-meta';
 import { agentsMeta, onboardingTeamMeta } from './agents';
 import { contextMeta } from './context';
@@ -110,6 +111,7 @@ const applicationMeta = {
   ...guardrailsMeta,
   ...liveMeta,
   ...mediaMeta,
+  ...contextDataMeta,
 } as const satisfies Record<string, ProcedureMeta>;
 
 function fullMetadata() {

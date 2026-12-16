@@ -1,3 +1,7 @@
+import { MemoryEntrySchema } from './memory';
+import { KnowledgeItemSchema } from './knowledge';
+import { SkillSchema } from './skills';
+import { ArtifactSchema } from './artifacts';
 import * as z from 'zod';
 import { KeyTextSchema } from '../text';
 import {
@@ -90,6 +94,10 @@ export type AgentSummary = z.infer<typeof AgentSummarySchema>;
 export const AgentSchema = AgentSummarySchema.extend({
   instructions: z.string().max(AGENT_LIMITS.instructionsMax),
   instructionsVersion: z.number().int().min(1),
+  memory: z.array(MemoryEntrySchema).optional(),
+  knowledge: z.array(KnowledgeItemSchema).optional(),
+  skills: z.array(SkillSchema).optional(),
+  artifacts: z.array(ArtifactSchema).optional(),
   recentActivity: z.array(AgentActivitySchema).max(AGENT_LIMITS.recentActivityMax),
 });
 export type Agent = z.infer<typeof AgentSchema>;

@@ -40,6 +40,36 @@ describe('stub routes', () => {
   });
 });
 
+describe('M4 path authority', () => {
+  it('rejects archive authority on the public port and distinguishes a malformed picker reply', async () => {
+    const local = client('local-desktop');
+    const hostile = { grant: '0'.repeat(22), fromArchive: { path: 'local', agentId: AGENT_ID } };
+    expect(await code(local.agents.importStage(hostile))).toBe('import.invalid');
+    expect(await code(local.agents.importStage({ grant: '/local/profile' }))).toBe(
+      'rpc.invalid_input',
+    );
+  });
+  it('rejects local sources on a management connection before calling the handler', async () => {
+    const remote = client(DEVICE, ['read', 'chat', 'manage']);
+    const id = 'kno_01JF0000000000000000000000';
+    expect(
+      await code(
+        remote.knowledge.addRepo({ agentId: AGENT_ID, source: { grant: '0'.repeat(22) } }),
+      ),
+    ).toBe('rpc.forbidden');
+    expect(await code(remote.knowledge.setUntrusted({ id, untrusted: false }))).toBe(
+      'rpc.forbidden',
+    );
+    expect(await code(remote.knowledge.setMediaReading({ id, readImages: 'model' }))).toBe(
+      'rpc.forbidden',
+    );
+    expect(await code(remote.knowledge.setMediaReading({ id, transcribeMedia: true }))).toBe(
+      'rpc.forbidden',
+    );
+    expect(await code(remote.app.pickGrants({ kind: 'file' }))).toBe('rpc.forbidden');
+  });
+});
+
 describe('principals (L01 §5.9)', () => {
   it('refuses a remote principal the static scope does not cover', async () => {
     const none = client(DEVICE);

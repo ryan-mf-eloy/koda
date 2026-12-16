@@ -339,6 +339,13 @@ separately in the M3 exit gate.
 | R258 | Previous UI preferences   | Inspect only the two legacy keys at the approved old origins in a bounded read-only worker. Check the import marker before opening storage. Preserve tombstones and reject corrupted input without resurrecting stale values. Test with synthetic Electron userData.                                                                | L26, L30 §5.10.1 and AC 32                    |
 | R259 | Cross-milestone tests     | Exercise the M4 side of host, runtime, connector, routine and bridge behavior against controlled producers now. Keep explicit integrated reruns at their owning milestones. Retain the existing S14 and L06 AC 64 and 70 regressions in the composed gate.                                                                          | L05–08, L11–14, L16, L18, L24b, L28           |
 
+### M4 contract and integration
+
+| #    | Topic                 | Decision                                                                                                                                                                                                                                                                  | Documents                |
+| ---- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| R260 | Context data metadata | Share a Zod-free access and invalidation table. Validate all procedures in both directions. Derive handler types from parsed contract inputs and advertise real services only. Extend sensitive handling to transient capabilities, staging, chunks and private previews. | L01 §3, L03 §3, L13 §3.2 |
+| R261 | File transport        | Encode bytes in padded base64 with decoded limits and wire caps. Use case-stable random frame hosts. Read large review text through bounded blob ranges before trust.                                                                                                     | L12 §3, L14 §3, L26 §3   |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

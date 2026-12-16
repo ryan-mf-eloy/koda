@@ -59,6 +59,8 @@ const SearchHitBase = {
   subtitle: TextSchema.optional(),
   /** Highlight ranges in `title`, from the shared fuzzy scorer (`contracts/lib/fuzzy.ts`). */
   ranges: z.array(MatchRangeSchema).max(SEARCH_TITLE_MAX),
+  snippet: z.string().max(512).optional(),
+  snippetRanges: z.array(MatchRangeSchema).max(512).optional(),
   /** The entity's `updated_at`. */
   at: z.iso.datetime().optional(),
   href: InAppRouteSchema,
@@ -66,16 +68,14 @@ const SearchHitBase = {
   score: z.number().finite(),
 };
 
-/**
- * `SearchHit` (L25 §3.1) for the M1 kinds. `snippet` (message hits folded into their conversation,
- * §5.1 rule 4) arrives with message indexing at M3 and is not part of the M1 shape.
- */
+/** L25 §3.1. Excerpt offsets are relative to the excerpt, independent of title offsets. */
 export const SearchHitSchema = z.discriminatedUnion('kind', [
+  z.object({ ...SearchHitBase, kind: z.literal('artifact'), entityId: idSchema('art') }),
   z.object({ ...SearchHitBase, kind: z.literal('agent'), entityId: idSchema('agt') }),
   z.object({ ...SearchHitBase, kind: z.literal('conversation'), entityId: idSchema('cnv') }),
 ]);
 
-export const SearchHitKindSchema = z.enum(['agent', 'conversation']);
+export const SearchHitKindSchema = z.enum(['agent', 'conversation', 'artifact']);
 
 /** One result group: `total` counts every match, `items` the returned ones (≤ `limit`). */
 export const SearchGroupSchema = z.object({

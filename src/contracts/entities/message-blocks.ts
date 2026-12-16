@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { BlobUrlSchema } from './uploads';
 
 /**
  * The 26 `MessageBlock` types (L06 §5.11, `views/chat.ts`) as Zod schemas, so `messages.*` and
@@ -211,18 +212,21 @@ const ToolCallRow = z.object({
 
 const t = <T extends string>(type: T) => z.literal(type);
 
+export const AudioBlockSchema = z.object({
+  type: t('audio'),
+  title: Short,
+  durationSeconds: Count,
+  waveform: z.array(z.number()).max(1_000),
+  transcript: Long.optional(),
+  src: BlobUrlSchema.optional(),
+});
+
 export const MessageBlockSchema = z.discriminatedUnion('type', [
   z.object({ type: t('text'), markdown: Long }),
   z.object({ type: t('code'), language: Label, code: Long, filename: Short.optional() }),
   z.object({ type: t('diff'), file: DiffFile }),
   z.object({ type: t('images'), images: z.array(MediaItem).max(50) }),
-  z.object({
-    type: t('audio'),
-    title: Short,
-    durationSeconds: Count,
-    waveform: z.array(z.number()).max(1_000),
-    transcript: Long.optional(),
-  }),
+  AudioBlockSchema,
   LinkPreviewSchema.extend({ type: t('link'), layout: z.enum(['large', 'compact']).optional() }),
   z.object({ type: t('links'), links: z.array(LinkPreviewSchema).max(20) }),
   z.object({
@@ -312,11 +316,22 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
     type: t('sources'),
     sources: z
       .array(
-        LinkPreviewSchema.pick({ title: true, url: true, site: true, brand: true, favicon: true }),
+        LinkPreviewSchema.pick({
+          title: true,
+          url: true,
+          site: true,
+          brand: true,
+          favicon: true,
+        }).extend({
+          ref: z
+            .string()
+            .regex(/^k[0-9]+$/)
+            .optional(),
+        }),
       )
       .max(50),
   }),
-  z.object({ type: t('memory'), text: Long }),
+  z.object({ type: t('memory'), text: Long, memoryId: Id.optional() }),
   z.object({ type: t('error'), title: Short, detail: Long, retryable: z.boolean() }),
   z.object({
     type: t('work'),

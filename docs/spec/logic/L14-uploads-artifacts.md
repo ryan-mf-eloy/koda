@@ -87,6 +87,14 @@ was over the 50 MB versioning cap, §5.6, so no copy exists), `size_bytes`, `con
 
 ### 3.1 Uploads and blobs
 
+The JSON representation of `bytes` is padded base64 on both transports. The 1 MiB upload and
+256 KiB read limits apply to decoded bytes. The append request permits 1,400,000 bytes on the
+wire to allow the encoded chunk plus metadata. The committed `uploadId` proves ownership
+independently of content deduplication. Validate it against the server receipt whenever an
+upload is claimed. A digest alone grants no access. Blob URLs use `?derivative=display-image`
+or `?derivative=thumbnail` for display variants. Frame hostnames use 16 random bytes encoded as
+32 lower-case hex digits so URL case folding cannot change them.
+
 | Name                | Kind    | Input                                                                                  | Output                                | Principal      | Errors                                                         |
 | ------------------- | ------- | -------------------------------------------------------------------------------------- | ------------------------------------- | -------------- | -------------------------------------------------------------- |
 | `uploads.fromPaths` | command | `{ grants: PathGrant[] }` (tokens issued by main for files the user picked or dropped) | `UploadRef[]`                         | local-only     | `upload.grant_invalid`, `upload.too_large`, `upload.not_found` |
@@ -97,7 +105,7 @@ was over the 50 MB versioning cap, §5.6, so no copy exists), `size_bytes`, `con
 | `blobs.url`         | query   | `{ blobId, derivative?: 'display-image'\|'thumbnail' }`                                | `{ url }`                             | remote-allowed | `blob.not_found`, `blob.forbidden`                             |
 | `blobs.read`        | query   | `{ blobId, derivative?: 'display-image'\|'thumbnail', offset, length ≤ 262 144 }`      | `{ bytes, totalBytes, mime }`         | remote-allowed | `blob.not_found`, `blob.forbidden`, `blob.range_invalid`       |
 
-`UploadRef` = `{ blobId, name, mime, sizeBytes, width?, height?, durationMs?, pageCount?, flags }`.
+`UploadRef` = `{ uploadId, blobId, name, mime, sizeBytes, width?, height?, durationMs?, pageCount?, flags }`.
 An `UploadRef` is held by an `upload` ref for 24 h; sending the message, adding knowledge or
 saving a skill file converts it into the owner's ref.
 

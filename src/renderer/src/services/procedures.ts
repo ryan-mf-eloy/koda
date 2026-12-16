@@ -1,3 +1,4 @@
+import { contextDataMeta } from '@koda/contracts/context-data-meta';
 import { KodaError } from '@koda/contracts/errors';
 import type { KodaClient, meta } from '@koda/contracts/rpc';
 
@@ -108,6 +109,7 @@ const settingCmd = {
 type TestPath = Extract<ProcedurePath, `test.${string}`>;
 type RuntimeTable = Omit<Table, TestPath> & Partial<Pick<Table, TestPath>>;
 export const PROCEDURES: RuntimeTable = {
+  ...contextDataMeta,
   'system.ping': q,
   'system.info': q,
   'system.hello': q,

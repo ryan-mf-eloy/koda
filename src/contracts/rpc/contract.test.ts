@@ -53,7 +53,7 @@ describe('contract', () => {
     }
   });
 
-  it('has the M1, M2 and M3 procedure count per namespace (m1/m2/m3-work-breakdown §2.2)', () => {
+  it('has the M1 through M4 procedure count per namespace', () => {
     expect(countBy(paths)).toEqual({
       system: 11,
       feed: 1,
@@ -62,12 +62,12 @@ describe('contract', () => {
       secrets: 8,
       folders: 3,
       audit: 1,
-      agents: 24,
+      agents: 30,
       onboarding: 4,
       conversations: 13,
       settings: 8,
-      profile: 3,
-      app: 4,
+      profile: 4,
+      app: 5,
       search: 2,
       inbox: 7,
       storage: 15,
@@ -92,8 +92,18 @@ describe('contract', () => {
       media: 5,
       links: 1,
       test: 3,
+      memory: 14,
+      knowledge: 20,
+      skills: 19,
+      artifacts: 13,
+      frames: 1,
+      voice: 3,
+      blobs: 2,
+      uploads: 5,
+      context: 5,
     });
-    expect(paths).toHaveLength(216);
+    expect(paths).toHaveLength(306);
+    expect(Object.values(all).filter((entry) => entry.since === '0.5')).toHaveLength(90);
   });
 
   it('has 81 procedures `since: 0.4` (the M3 freeze plus media and links), none of them sensitive', () => {

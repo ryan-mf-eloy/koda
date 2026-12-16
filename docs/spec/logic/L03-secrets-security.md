@@ -156,8 +156,14 @@ core-runtimes-tools #16). A procedure is `sensitive` (L01 §3.2) when its input 
 carries a secret value or a passphrase: in this document `vault.setup`, `vault.unlock`,
 `vault.setRecoveryPassphrase`, `vault.rekey`, `secrets.set`, `secrets.reveal`, `secrets.copy`
 and `secrets.submitRequested`; in other documents any procedure whose input or output carries a
-secret value (the owner marks it, and a static test, below, checks the mark). For a `sensitive`
-procedure the Core writes **no** `idempotency_keys` row — no `result`, no `input_hash`, no row at
+secret value (the owner marks it, and a static test, below, checks the mark). M4 extends the same protection to temporary
+grants, uploads, stage reviews and private file or frame data. The additional calls are
+`app.pickGrants`, `agents.importStage`, `agents.importReviews`, `skills.importStage`, `skills.file`,
+`knowledge.addFolder`, `knowledge.addRepo`, `uploads.fromPaths`, `uploads.append`, `blobs.read`,
+`artifacts.content`, `artifacts.frameUrl` and `frames.register`. Repeating a picker requires fresh
+interaction. A grant can be consumed once, upload chunks must match the next offset and a review
+is bound to its client and lifetime. Signed frame addresses must be minted again on demand.
+For a `sensitive` procedure the Core writes **no** `idempotency_keys` row — no `result`, no `input_hash`, no row at
 all — and accepts and ignores an `idempotencyKey` sent with it (the input schema allows the field,
 so a client that sends one is not refused); the renderer sends none and never retries one
 automatically (L01 §5.10, L30 §5.4). Retry safety comes instead from:

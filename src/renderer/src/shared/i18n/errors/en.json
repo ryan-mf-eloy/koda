@@ -56,7 +56,9 @@
     "secret_name": "This name is reserved for secrets."
   },
   "export": {
-    "invalid_archive": "This is not a valid Koda export."
+    "invalid_archive": "This is not a valid Koda export.",
+    "cancelled": "Export canceled.",
+    "write_failed": "Could not save the export. Check the destination folder."
   },
   "folder": {
     "forbidden": "Koda is not allowed to use this folder.",
@@ -70,7 +72,12 @@
   },
   "import": {
     "newer_than_app": "This export comes from a newer version of Koda. Update Koda to import it.",
-    "schema_mismatch": "This export does not match this version of Koda."
+    "schema_mismatch": "This export does not match this version of Koda.",
+    "expired": "This review has expired. Select the package again.",
+    "invalid": "Choose a valid package to import.",
+    "too_large": "The package exceeds the import limits.",
+    "unsafe_path": "The package contains an unsafe file path.",
+    "version_unsupported": "This package version is not supported."
   },
   "inbox": {
     "snooze_range": "Choose a time between 15 minutes and 7 days from now."
@@ -90,7 +97,8 @@
   },
   "profile": {
     "invalid_email": "Enter a valid email address.",
-    "invalid_name": "Enter a name."
+    "invalid_name": "Enter a name.",
+    "avatar_invalid": "Choose a valid image for your profile."
   },
   "provider": {
     "rate_limited": "{{provider}} is limiting requests right now. Koda will try again.",
@@ -164,7 +172,9 @@
     "disk_full": "The disk is full. Free some space and try again.",
     "invalid_destination": "Koda cannot save to that folder.",
     "invalid_dir": "That folder cannot be used.",
-    "workspace_full": "The workspace storage limit was reached."
+    "workspace_full": "The workspace storage limit was reached.",
+    "dir_unavailable": "The output folder is unavailable. Check the location and permissions.",
+    "quota_exceeded": "This write would exceed the agent’s storage limit."
   },
   "template": {
     "limit_reached": "You have reached the maximum number of templates.",
@@ -212,12 +222,26 @@
     "failed": "The conversation could not move to the new model."
   },
   "upload": {
-    "not_found": "Attachments are not available yet."
+    "not_found": "Attachments are not available yet.",
+    "expired": "This upload has expired. Select the file again.",
+    "grant_invalid": "Select the file again to grant access.",
+    "hash_mismatch": "The file changed during upload. Send it again.",
+    "image_too_large": "Choose an image of 50 megapixels or less.",
+    "offset_mismatch": "The next part does not match the upload position.",
+    "quota": "Free space in the workspace before uploading another file.",
+    "too_large": "Choose a smaller file or send fewer files at once."
   },
   "context": {
     "message_too_large": "This message is too long for the model.",
     "prefix_too_large": "The agent's instructions and tools do not fit in the model's context.",
-    "window_exceeded": "The conversation is too long for the model. Clear it to continue."
+    "window_exceeded": "The conversation is too long for the model. Clear it to continue.",
+    "cancelled": "Compaction was canceled. The previous context is intact.",
+    "compaction_failed": "Koda could not compact this conversation.",
+    "compaction_running": "This conversation is already being compacted.",
+    "invalid_threshold": "Choose automatic compaction, turn it off or set a threshold from 50% to 95%.",
+    "no_summary": "This compaction has no summary.",
+    "nothing_to_compact": "There is no older history to compact yet.",
+    "unsupported_by_runtime": "This runtime manages its own context."
   },
   "tool": {
     "invalid_input": "The tool received invalid input.",
@@ -252,7 +276,8 @@
     "invalid_path": "This path is not valid.",
     "scope_race": "The path changed while it was being checked.",
     "repeated_call": "The agent repeated the same action too many times.",
-    "unsandboxed_ack_required": "Confirm that you understand the risk of running without a sandbox."
+    "unsandboxed_ack_required": "Confirm that you understand the risk of running without a sandbox.",
+    "storage_full": "The agent has reached its storage limit. Free space before writing more files."
   },
   "approval": {
     "not_found": "This request no longer exists.",
@@ -292,5 +317,83 @@
   },
   "data": {
     "replaced": "This run was cancelled because Koda's data was restored or imported."
+  },
+  "artifact": {
+    "missing": "This file is missing from its folder.",
+    "name_invalid": "Choose a valid file name.",
+    "name_taken": "A file already uses this name.",
+    "no_version_copy": "Koda has no copy of this version. Check your computer’s trash.",
+    "not_found": "This artifact could not be found.",
+    "not_page": "Only web pages can open in this viewer.",
+    "path_forbidden": "Choose a file inside the agent’s output folder.",
+    "restore_conflict": "A file now occupies the original location. Move it before restoring.",
+    "preview_failed": "The preview could not be created."
+  },
+  "blob": {
+    "forbidden": "You do not have access to this file.",
+    "not_found": "The stored file could not be found.",
+    "range_invalid": "The requested part is outside this file."
+  },
+  "embedding": {
+    "confirm_required": "Review the estimate before starting the index.",
+    "model_unsupported": "This model cannot create embeddings for this index.",
+    "nothing_paused": "No paused index needs confirmation.",
+    "download_failed": "The model download failed. Text search is still available.",
+    "integrity": "The downloaded model failed verification. Download it again.",
+    "unavailable": "Vector search is unavailable. Use text search for now."
+  },
+  "git": {
+    "invalid_ref": "Choose a valid branch, tag or commit."
+  },
+  "integrations": {
+    "account_expired": "Reconnect the account to continue.",
+    "not_connected": "Connect an account to continue."
+  },
+  "knowledge": {
+    "budget_paused": "Review the estimate to resume indexing.",
+    "busy": "This source is already syncing.",
+    "duplicate": "This agent already has this source.",
+    "empty": "No readable text was found in this source.",
+    "index_failed": "Could not index this source.",
+    "invalid_url": "Enter a valid link that Koda can read.",
+    "limit_reached": "Remove a source before adding another one.",
+    "location_missing": "The source is no longer at this location.",
+    "needs_reading": "Enable image reading or transcription to index this source.",
+    "no_text_layer": "Some pages have no text. Enable image reading to include them.",
+    "not_failed": "This source has no failed job to retry.",
+    "not_found": "This source could not be found.",
+    "not_paused": "Indexing for this source is not paused.",
+    "ocr_model_invalid": "Choose a model that can read images.",
+    "repo_invalid": "Choose a valid repository.",
+    "repo_scheme": "Use an HTTPS repository address.",
+    "source_unavailable": "This source needs additional setup.",
+    "sync_failed": "Sync failed. The previous index is still available.",
+    "too_large": "This source exceeds the indexing limits.",
+    "truncated": "The indexing limit was reached. Some content was left out.",
+    "unsupported_type": "This file type cannot be indexed."
+  },
+  "memory": {
+    "busy": "Memory consolidation is already running.",
+    "contains_secret": "Remove sensitive information before saving this memory.",
+    "duplicate": "This memory already exists.",
+    "invalid": "Check the memory’s scope, type, title and content.",
+    "limit_reached": "The memory limit has been reached. Forget an entry to make space.",
+    "not_found": "This memory could not be found.",
+    "pin_limit": "Unpin a memory before pinning another."
+  },
+  "skill": {
+    "built_in_read_only": "Duplicate this built-in skill to edit it.",
+    "file_binary": "This file has no text preview.",
+    "file_not_found": "This skill file could not be found.",
+    "invalid": "Check the skill name, description, instructions and files.",
+    "limit_reached": "The skill limit has been reached.",
+    "name_taken": "Another skill already uses this name.",
+    "not_available": "Connect the required tools to use this skill.",
+    "not_found": "This skill or version could not be found.",
+    "not_library": "Choose a library skill to change its availability."
+  },
+  "voice": {
+    "too_long": "Choose a shorter recording or message.",
+    "unavailable": "Connect a compatible voice model to continue."
   }
 }

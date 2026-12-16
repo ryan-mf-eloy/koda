@@ -69,6 +69,12 @@ the supervisor state in main.
 
 ## 3. Contract
 
+M4 freezes version 0.5.0. The 90 additions in the [M4 inventory](../../plan/m4-work-breakdown.md#21-rpc-inventory)
+share a Zod-free metadata table with the renderer. Its query dependencies, scope and sensitivity
+are part of the contract. Only installed handlers contribute to the greeting. A registered path
+with no service still returns `rpc.not_found` and has no capability. An absent namespace in a
+test composition has the same behavior. Production excludes the three test hooks.
+
 ### 3.1 Channels
 
 | Channel        | Ends                                          | Transport                              | Carries                    | Principal                                         |

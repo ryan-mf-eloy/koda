@@ -20,6 +20,19 @@ const L03_SENSITIVE = [
   'secrets.reveal',
   'secrets.copy',
   'secrets.submitRequested',
+  'agents.importReviews',
+  'agents.importStage',
+  'app.pickGrants',
+  'artifacts.content',
+  'artifacts.frameUrl',
+  'blobs.read',
+  'frames.register',
+  'knowledge.addFolder',
+  'knowledge.addRepo',
+  'skills.file',
+  'skills.importStage',
+  'uploads.append',
+  'uploads.fromPaths',
 ];
 
 function procedures(router: object, prefix = ''): [string, AnyContractProcedure][] {

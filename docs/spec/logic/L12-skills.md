@@ -77,6 +77,11 @@ and folders exist only as materialised copies (§5.6).
 
 ### 3.1 Queries
 
+The built-in ID is `skl_builtin_<slug>`. Its library view has global scope and source `built-in`.
+A review file has a size, SHA-256 and script indicator. To stay within the channel budget a large
+text entry may carry `textBlobId` instead of inline `text`. The local review reads that source
+through L14 in bounded ranges before enabling trust. A truncated preview cannot authorize a script.
+
 | Name               | Input                                                    | Output                                                                                                                  | Principal      | Errors                                    |
 | ------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------- | ----------------------------------------- |
 | `skills.list`      | `{ scope?, agentId?, query?, cursor?, limit≤500 = 500 }` | page of `Skill` (current version)                                                                                       | remote-allowed | —                                         |
