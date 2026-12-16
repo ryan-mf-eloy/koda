@@ -124,6 +124,7 @@ export function createAttachments(
     parts,
     read,
     copy: store.copy,
+    import: store.import,
     list: store.list,
     audio: store.audio,
     endTurn: transcripts.endTurn,

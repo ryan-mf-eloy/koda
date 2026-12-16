@@ -320,15 +320,32 @@ All accept `idempotencyKey` (L00 §4.3); a repeated key within 24 h returns the 
   `forked_from_message_id`, `parent_conversation_id` and each session's parent are remapped
   through the id map of the same import (a reference outside the copied set becomes null). The
   log stays the source: per session the port appends `session.opened { reason: 'import' }`, one
-  `message.created` per message (`copiedFromId` = the archive's id, blocks with blob refs already
+  `message.created` per message (`imported: true`, `copiedFromId` = the archive's id, blocks with blob refs already
   remapped by L10), then `session.closed { reason: 'import' }`, and the projector builds the
   messages. The conversation gets `origin = 'import'`, `status = 'archived'`, `queue_state =
 'open'`; no `runs`, `steps`, approvals or agent inputs are written. It stays read-only:
-  `sessions.send`, `sessions.rewind`, `runs.retry` and reopen on it fail `conversation.read_only`;
+  `sessions.send`, `sessions.rewind`, `runs.retry`, clear, reaction changes, message removal and
+  reopen on it fail `conversation.read_only`. A reader takes its cursor from the latest closed
+  session. Listing messages and opening the event stream never create a live session.
+  A whole copied reply is complete when projected. Rebuilding preserves the attachment metadata
+  belonging to messages in the log. A missing owner rolls back the rebuild.
   `conversations.fork` works and gives a normal conversation that starts from the copied text,
-  seeded as untrusted (L09 §4.3). Membership is written
+  seeded as untrusted (L09 §4.3). The Core sets `imported: true` on every message copied
+  from imported history, including through later forks. Ordinary copies retain their existing
+  semantics. Never read this flag from the archive or infer it solely from `copiedFromId`.
+  It is part of the creation event so deleting an ancestor cannot change it (R311).
+  Membership is written
   through L19's port. Fails `rpc.invalid_input` when a message references a blob the import did not
-  copy.
+  copy. Each imported attachment holds a new owner reference for its verified digest. Only
+  the corresponding uploaded recording owns an audio block in attachment order. A distinct
+  speech block retains its own reference even if the bytes are identical. Upload tokens,
+  transcription selections and bridge consent never travel with the copy.
+  Commit allocates the ids for the entire set before linking its conversations. A conversation
+  with no session gets an empty closed read cursor. Excluded branches, deleted content and
+  superseded messages stay out of the new transcript. A historical decision or form becomes
+  its title. Other controls with live references become inert code blocks. A malformed
+  block, repeated id or ordinal, or a reference to an unverified file aborts the import.
+  No existing local owner can vouch for an external blob reference.
 - The run recorder of L21 receives `run_id`, `root_run_id`, `parent_run_id`, `task_id` and
   `automation_run_id` from the run; title, handoff, compaction and token-count calls pass the run
   that triggered them (L21 §5.1, work#38).

@@ -172,3 +172,12 @@ it('preserves pending and resolved memory cards and rejects unknown states', () 
     text: 'Title',
   });
 });
+
+it('L06 AC 61: the event decoder preserves archive provenance without changing existing copies', () => {
+  const schema = SESSION_EVENT_PAYLOADS['message.created'];
+  const prior = { messageId: MSG, ord: 1, author: { kind: 'user' }, blocks: [], copiedFromId: MSG };
+  expect(schema.parse(prior)).toEqual(prior);
+  const archived = { ...prior, imported: true };
+  expect(schema.parse(archived)).toEqual(archived);
+  expect(schema.safeParse({ ...prior, imported: false }).success).toBe(false);
+});

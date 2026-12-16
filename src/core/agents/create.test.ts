@@ -3,6 +3,9 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { TAKEN_NAME, validationCases } from '../../../test/fixtures/agent-validation-table';
 import { KodaError } from '../kernel';
+import type { WriteTx } from '../db';
+import type { AgentKnowledge } from './ports';
+import { createAgents } from './agents';
 import {
   DEVICE,
   LOCAL,
@@ -88,14 +91,63 @@ describe('agents.create (L10 §5.2)', () => {
     ).toBe('agent.invalid');
   });
 
-  it('ignores the knowledge list at M1 and removes the draft (§5.2)', async () => {
+  it('binds knowledge in the creation transaction, retaining the draft on rollback (§5.2)', async () => {
     h = agentsHarness();
     const form = validForm({
       knowledge: [{ kind: 'link', name: 'Docs', location: 'https://x.y' }],
     });
     const draft = await h.service.saveDraft({ step: 'review', form }, LOCAL);
-    await h.service.create({ form, draftId: draft.value.id }, LOCAL);
-    expect(await h.service.draft(LOCAL)).toBeNull();
+    const changes: string[] = [];
+    let fail = true;
+    const deps = {
+      ...h.deps,
+      knowledge: {
+        prepare: async (items, caller) => {
+          expect(items).toEqual(form.knowledge);
+          expect(caller).toEqual(LOCAL);
+          return {
+            bind(tx: WriteTx, id: string) {
+              expect(tx.conn.prepare('select id from agents where id=?').pluck().get(id)).toBe(id);
+              tx.afterCommit(() => changes.push('created ' + id));
+              if (fail) throw new KodaError('knowledge.duplicate');
+            },
+            async dispose() {
+              changes.push('disposed');
+            },
+          };
+        },
+        copyItems(tx: WriteTx, from: string, to: string) {
+          tx.afterCommit(() => changes.push('copied ' + from + ' ' + to));
+        },
+        deleteForAgent(tx: WriteTx, id: string) {
+          tx.afterCommit(() => changes.push('cleared ' + id));
+        },
+        importFile() {
+          throw new KodaError('core.internal');
+        },
+        importLink() {
+          throw new KodaError('core.internal');
+        },
+      } satisfies AgentKnowledge,
+    };
+    const agents = createAgents(deps).service;
+    const create = () => agents.create({ form, draftId: draft.value.id }, LOCAL);
+    await expect(create()).rejects.toMatchObject({ code: 'knowledge.duplicate' });
+    expect(count(h)).toBe(0);
+    expect((await agents.draft(LOCAL))?.id).toBe(draft.value.id);
+    expect(changes).toEqual(['disposed']);
+    fail = false;
+    const { value } = await create();
+    expect(await agents.draft(LOCAL)).toBeNull();
+    const copy = (await agents.duplicate({ id: value.id }, LOCAL)).value;
+    await agents.delete({ id: copy.id, confirmName: copy.name }, LOCAL);
+    expect(changes).toEqual([
+      'disposed',
+      'created ' + value.id,
+      'disposed',
+      'copied ' + value.id + ' ' + copy.id,
+      'cleared ' + copy.id,
+    ]);
   });
 
   it('L10 AC 23 (create part): a device create stores the default permissions and every grant off', async () => {

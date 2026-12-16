@@ -50,7 +50,7 @@ function created(tx: WriteTx, event: StoredEvent, conversationId: string): void 
   const blocks = event.tombstone ? [] : (p['blocks'] as MessageBlockEntity[]);
   const status = event.tombstone
     ? 'deleted'
-    : author.data.kind === 'agent'
+    : author.data.kind === 'agent' && !p['copiedFromId']
       ? 'streaming'
       : 'complete';
   tx.conn

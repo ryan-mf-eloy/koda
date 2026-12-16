@@ -3,6 +3,7 @@ import type { Principal } from '@koda/contracts/principal';
 import { principalKind } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
+import { requireConversation } from '../sessions/maintenance';
 import { reactionsOf, requireMessage } from './rows';
 
 /**
@@ -24,6 +25,8 @@ export function react(
 ) {
   return ctx.db.write((tx) => {
     const row = requireMessage(tx, input.messageId);
+    if (requireConversation(tx, row.conversation_id).origin === 'import')
+      throw new KodaError('conversation.read_only');
     if (row.status === 'deleted') {
       throw new KodaError('message.not_found', { params: { id: input.messageId } });
     }
@@ -70,6 +73,8 @@ export function deleteMessage(
 ) {
   return ctx.db.write((tx) => {
     const row = requireMessage(tx, messageId);
+    if (requireConversation(tx, row.conversation_id).origin === 'import')
+      throw new KodaError('conversation.read_only');
     if (row.status === 'streaming' || row.author_kind === 'system' || row.status === 'deleted') {
       throw new KodaError('message.not_deletable', { params: { id: messageId } });
     }

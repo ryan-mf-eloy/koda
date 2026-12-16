@@ -34,7 +34,7 @@ function duplicateSource(ctx: AgentsContext, id: string) {
  * permissions, limits, `disabledSkills`, storage settings with a new default output folder (extra
  * folders are not copied: two agents never share a folder, §5.5).
  * The agent's own daily limit is copied in this transaction. Memory, artifacts, activity,
- * conversations and tasks are not copied. Knowledge and routines join at L13 and L18.
+ * conversations and tasks are not copied. Knowledge rows are copied in this write.
  */
 export async function duplicate(
   ctx: AgentsContext,
@@ -110,7 +110,8 @@ export async function duplicate(
     );
     copyBudget(id, tx);
     ctx.grants.copy(tx, source.id, id);
-    ctx.skills.copy(tx, source.id, id);
+    ctx.skills.copy(tx, source.id, id, call.principal);
+    ctx.knowledge?.copyItems(tx, source.id, id);
     ctx.skills.setDisabled(tx, id, ctx.skills.disabledSkills(source.id));
     return { id, outputDir, changeSeq: ctx.feed.head() };
   });

@@ -199,7 +199,13 @@ export function createAgentStore(db: Db, covered?: AgentCoveredWrites) {
     'insert into agent_extra_dirs (agent_id, path, access, added_at) values (?, ?, ?, ?)',
   );
 
+  const counts = c.prepare(`select
+    (select count(*) from memories where agent_id=@id and status='active') memory,
+    (select count(*) from knowledge_items where agent_id=@id and status<>'deleting') knowledge,
+    (select count(*) from artifacts where agent_id=@id and state='present') artifacts`);
   return {
+    contentCounts: (id: string) =>
+      counts.get({ id }) as { memory: number; knowledge: number; artifacts: number },
     get: (id: string) => byId.get(id) as AgentRow | undefined,
     getAny: (id: string) => anyById.get(id) as AgentRow | undefined,
     insert(row: AgentInsert): void {

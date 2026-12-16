@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { activityPage } from '../queries';
 import { createEventStore, createKernelMeta } from '../../db';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import {
@@ -188,4 +189,59 @@ describe('activity consumer', () => {
     expect(count).toBe(ACTIVITY_KEEP_ROWS);
     expect(rows().some((r) => r.id === 'ancient')).toBe(false);
   });
+});
+
+it('keeps agent memory and skill activity once, without copying private titles into retained activity', () => {
+  const mem = tid('mem', 1),
+    skill = tid('skl', 1);
+  const events = createEventStore(t);
+  t.db.write((tx) => {
+    tx.conn
+      .prepare(
+        `insert into memories(id,scope,agent_id,kind,title,content,source,content_hash,created_at,updated_at)
+   values (?,'agent',?,'fact','Private title','Private content','agent',?,0,0)`,
+      )
+      .run(mem, AGENT, 'f'.repeat(64));
+    events.append(tx, {
+      name: 'memory.written',
+      principal: 'system',
+      payload: { agentId: AGENT, memoryId: mem, scope: 'agent', status: 'active', source: 'agent' },
+    });
+    events.append(tx, {
+      name: 'memory.written',
+      principal: 'system',
+      payload: {
+        agentId: AGENT,
+        memoryId: tid('mem', 2),
+        scope: 'agent',
+        status: 'pending',
+        source: 'import',
+      },
+    });
+    for (const [name, author] of [
+      ['skill.created', 'agent'],
+      ['skill.revised', 'agent'],
+      ['skill.revised', 'user'],
+    ] as const) {
+      events.append(tx, {
+        name,
+        principal: 'system',
+        payload: { author, skillId: skill, version: 1, agentId: AGENT },
+      });
+    }
+  });
+  const reader = build();
+  expect(reader.run()).toBe(3);
+  expect(reader.run()).toBe(0);
+  expect(rows().map((r) => [r.kind, r.ref_type, r.ref_id, JSON.parse(r.params)])).toEqual([
+    ['memory', 'memory', mem, {}],
+    ['tool', 'skill', skill, { tool: 'create_skill' }],
+    ['tool', 'skill', skill, { tool: 'revise_skill' }],
+  ]);
+  const page = () => activityPage(t, AGENT, 4).items;
+  expect(page().find((item) => item.kind === 'memory')?.summary.params).toEqual({
+    title: 'Private title',
+  });
+  t.db.write((tx) => tx.conn.prepare('delete from memories where id=?').run(mem));
+  expect(page().map((r) => r.kind)).toEqual(['tool', 'tool']);
 });

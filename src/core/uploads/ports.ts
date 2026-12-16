@@ -47,6 +47,8 @@ export interface Attachments {
   endTurn(runId: string): void;
   release(tx: WriteTx, messageId: string): void;
   copy(tx: WriteTx, sourceId: string, messageId: string): void;
+  /** Internal history replay only. The caller verifies membership of every digest in the archive. */
+  import(tx: WriteTx, messageId: string, files: NonNullable<MessageEntity['attachments']>): void;
   list(messageId: string): NonNullable<MessageEntity['attachments']>;
   audio(messageId: string): AudioBlock[];
   parts(

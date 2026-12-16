@@ -112,11 +112,10 @@ export async function remove(
 }
 
 /**
- * The cascade of §5.4 for a `deleting` row, M1 part: runs (none until M3), DMs (L06 port), own
+ * The cascade of §5.4 for a `deleting` row: runs, DMs, memory, knowledge, artifacts and own
  * skills (L12 port, M4), then the row (its versions, extra folders, activity and onboarding rows
  * cascade), the tombstone and `agent.deleted`. Every step is idempotent. Steps whose owners land
- * later (routines, automations, tasks, memory, knowledge, artifacts, trash of the output folder)
- * join at their milestone; the output folder is left in place until main offers a trash call.
+ * later (routines, automations and tasks) join at their milestone.
  */
 export async function finishDelete(
   ctx: AgentsContext,
@@ -128,6 +127,8 @@ export async function finishDelete(
   ctx.runs.cancelRuns(id);
   await ctx.conversations.deleteDms(id);
   await ctx.skills.deleteForAgent(id);
+  await ctx.artifacts?.trashAgent(id);
+  await ctx.cleanupFolders?.(id);
   const finish = (tx: WriteTx) => {
     const current = ctx.store.getAny(id);
     if (!current || current.state !== 'deleting') return ctx.feed.head();
@@ -138,6 +139,9 @@ export async function finishDelete(
          deleted_at = excluded.deleted_at`,
       )
       .run(id, current.name, JSON.stringify(mascotOf(current)), ctx.clock.now());
+    ctx.memory?.deleteForAgent(tx, id);
+    ctx.knowledge?.deleteForAgent(tx, id);
+    ctx.artifacts?.releaseAgent(tx, id);
     ctx.store.remove(id);
     emit(ctx, tx, 'agent.deleted', principal, { agentId: id });
     return ctx.feed.append(tx, [agentChange(id, 'delete')]);

@@ -3,6 +3,7 @@ import type {
   AgentSummary,
   AgentToolGrantSchema,
   FormSkillSchema,
+  FormKnowledgeItemSchema,
   MascotSpec,
   ModelStatusSchema,
 } from '@koda/contracts/entities/agent';
@@ -21,6 +22,8 @@ import type {
   ValidateInputSchema,
 } from '@koda/contracts/rpc/agents';
 import type { WriteTx } from '../db';
+import type { MemoryModule } from '../memory';
+import type { AgentAccounting } from '../storage';
 
 /**
  * Ports of the agents module (L10). Offered: the RPC facade (`AgentsService`), `AgentDirectory`
@@ -249,10 +252,49 @@ export interface FolderTrust {
 
 export type FormSkill = z.infer<typeof FormSkillSchema>;
 
-/** L12 skills (M4). M1: stores nothing. */
+export interface PreparedKnowledge {
+  bind(tx: WriteTx, agentId: string): void;
+  dispose(): Promise<void>;
+}
+export interface AgentKnowledge {
+  prepare(
+    items: readonly z.infer<typeof FormKnowledgeItemSchema>[],
+    caller: CallContext,
+  ): Promise<PreparedKnowledge>;
+  copyItems(tx: WriteTx, from: string, to: string): void;
+  deleteForAgent(tx: WriteTx, agentId: string): void;
+  importFile(tx: WriteTx, agentId: string, blobId: string, name: string): string;
+  importLink(tx: WriteTx, agentId: string, url: string): string;
+}
+
+/** Transactional participants and recoverable file cleanup (L10 §§5.2–5.4). */
+export interface AgentContent {
+  knowledge?: AgentKnowledge;
+  memory?: Pick<MemoryModule, 'importNotes' | 'deleteForAgent'>;
+  accounting?: Pick<AgentAccounting, 'summary' | 'invalidate' | 'onLimitChanged'>;
+  artifacts?: {
+    trashAgent(agentId: string): Promise<void>;
+    releaseAgent(tx: WriteTx, agentId: string): void;
+  };
+  cleanupFolders?(agentId: string): Promise<void>;
+}
+
+/** L12 skills and ownership of immutable template files. */
 export interface SkillsPort {
-  createMany(tx: WriteTx, agentId: string, skills: readonly FormSkill[]): void;
-  copy(tx: WriteTx, fromAgentId: string, toAgentId: string): void;
+  createMany(
+    tx: WriteTx,
+    agentId: string,
+    skills: readonly FormSkill[],
+    options?: { principal: Principal; templateId?: string | null },
+  ): void;
+  copy(tx: WriteTx, fromAgentId: string, toAgentId: string, principal?: Principal): void;
+  captureTemplate(
+    tx: WriteTx,
+    templateId: string,
+    sourceAgentId: string,
+    principal: Principal,
+  ): void;
+  releaseTemplate(tx: WriteTx, templateId: string): void;
   disabledSkills(agentId: string): string[];
   setDisabled(tx: WriteTx, agentId: string, names: readonly string[]): void;
   count(agentId: string): number;

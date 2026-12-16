@@ -9,7 +9,7 @@ import { READ_PAGE, toEventItem } from '../log/log';
 import type { EngineCtx } from '../runs/context';
 import { liveFactsOf } from '../runs/live';
 import { NON_TERMINAL_SQL, type RunRow } from '../runs/rows';
-import { activeSession, ensureActive, readSession } from '../sessions/sessions';
+import { transcriptHead, ensureActive, readSession } from '../sessions/sessions';
 import { createCursorPositions } from './cursor-positions';
 import type { LiveItem } from './hub';
 import { Waker } from '../../kernel';
@@ -111,7 +111,7 @@ export async function* sessionEvents(
 
   try {
     const active =
-      activeSession(ctx.db, conversationId) ??
+      transcriptHead(ctx.db, conversationId) ??
       ctx.db.write((tx) => ensureActive(ctx, tx, conversationId, 'system'));
     const after = options.after;
     const from = after ? readSession(ctx.db, after.sessionId) : undefined;
@@ -150,7 +150,7 @@ export async function* sessionEvents(
           break;
         }
       }
-      const now = activeSession(ctx.db, conversationId);
+      const now = transcriptHead(ctx.db, conversationId);
       if (!now || now.id === at.sessionId) break;
       const switched = emit(
         {

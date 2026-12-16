@@ -403,11 +403,9 @@ a folder owned by another agent (its `output_dir` or an extra folder of it; name
 slugs are not: "Data Bot" and "Data-Bot"), or exists and is non-empty, `-2`, `-3`… is appended until neither holds (picked inside the write transaction, with the name, so concurrent creates, duplicates and `createTeam` calls never share a name or folder). The draft is removed. An `idempotencyKey` replay
 returns the first result.
 
-**Knowledge items at M1.** Until L13 lands (M4) there is nothing that can ingest a knowledge item,
-so the desktop build does not offer the knowledge step of the creation flow (it shows the "available
-with the knowledge base" empty state, AGENTS.md rule 12) and `agents.create` ignores a form's
-`knowledge` list: no row is written and the draft is removed as usual. The step and the ingestion
-arrive together at M4; nothing the user entered is dropped silently, because nothing can be entered.
+Knowledge items are validated before the write. The owner binds the prepared items, consumes
+uploads and queues ingestion in the creation transaction. A failed bind leaves the draft and
+uploads available. The Core releases preparation resources after either outcome.
 
 Defaults for fields the form does not carry: mode from the Settings `permissionMode` (L26, default
 `ask`), every `can*` flag false and audience `only-me` (L09 §5.5); `browserProfile` `own`; limits as
@@ -611,8 +609,10 @@ built (`core/agents/live/activity.ts`): its cursor is the `events.seq` it last p
 `kernel_meta` (`consumer.activity.cursor`) and advanced in the transaction that inserts the rows;
 it runs at boot and after every change-feed append (a stored event and its feed row commit
 together). M3 writes the run rows (`run.completed` with an assistant message, `run.failed`, the
-send/publish/spend/delete tool rows of ended runs); the task, routine, memory and skill rows arrive
-with their producers.
+send/publish/spend/delete tool rows of ended runs). M4 adds active agent memory and agent-authored
+skills. An activity row stores the memory ID only. The title is resolved at read time and the
+entry disappears when the note is hidden or removed. A skill entry names the writing tool.
+Tasks and routines join with their producers.
 
 | Event                                                                                                                                                                                                             | `kind`    | key                                              |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------ |
@@ -626,6 +626,11 @@ with their producers.
 | `skill.created`, `skill.revised` with `author = agent`                                                                                                                                                            | `tool`    | `agent.feed.tool` `{ tool }`                     |
 
 ### 5.7 Storage accounting
+
+Agent summaries use the accounting projection. The byte total and status remain unknown until
+measured. A folder change invalidates that measurement in the same write. A limit change
+recomputes the status. Counts include active agent memory, knowledge items outside deletion and
+artifacts present on disk.
 
 | Category    | What is counted                                                                                                                                                                                                                            |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -681,7 +686,10 @@ It returns `freedBytes`. The UI then refetches `agents.storage`.
 Max 200 templates; names 1–48, unique case-insensitive; a taken name on save gets ` 2`, ` 3`…
 (as `uniqueTemplateName`). `saveTemplate` from an agent stores identity, brain, instructions, tool
 grants, the names of enabled library skills that are not built-in and a snapshot of the agent's own
-skills. Applying a template is client-side (`applyTemplate`) and the resulting form goes through
+skills. Saving a template alongside creation captures that new agent's resolved files and
+provenance in the same transaction. A non-desktop principal cannot confer script trust by
+duplicating, saving or applying a template. Restoring a template reuses the same file references.
+They are released in the transaction that purges the template. Applying a template is client-side (`applyTemplate`) and the resulting form goes through
 `agents.create` with `origin = 'template'`. Delete sets `deleted_at`; `restoreTemplate` clears it
 within 24 h (`template.limit_reached` when 200 live templates already exist); a daily job purges older tombstones and releases blob refs.
 
@@ -744,7 +752,10 @@ its sessions and messages with blob refs, no `session_events`, no approvals, no 
 package then goes through every check of a folder import (paths, counts, Zod schemas, L12 §5.7);
 only the 200 MB total and 50 MB per-file caps are replaced by the archive's own caps (L02 §5.10),
 because the bytes come from an archive already within them. `ImportReview` adds the conversation
-count and their total size. The package stays untrusted input: the clamps below apply unchanged.
+count and their total size (`conversationBytes`, zero for empty archive history). A knowledge
+entry may identify its `origin`. A routine may show the portable fields of its `trigger`,
+without credentials, account binding or `payloadIsRequest`. None of those fields enables a
+routine (R307). The package stays untrusted input: the clamps below apply unchanged.
 On `importCommit`, in the commit transaction, each conversation is inserted through L06's
 `Conversations.importHistory` (L06 §3.2): new `cnv_`/`ses_`/`msg_` IDs, remapped references,
 `origin = 'import'`, archived, **read-only history** (no run, approval or agent input is created or

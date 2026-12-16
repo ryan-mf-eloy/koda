@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { KodaError } from '../kernel';
-import { LOCAL, PROVIDER, agentsHarness, validForm, type AgentsHarness } from './testing';
+import type { WriteTx } from '../db';
+import { createAgents } from './agents';
+import { DEVICE, LOCAL, PROVIDER, agentsHarness, validForm, type AgentsHarness } from './testing';
 
 let h: AgentsHarness;
 afterEach(() => h.close());
@@ -113,4 +115,71 @@ describe('templates (L10 §5.8)', () => {
       'template.limit_reached',
     );
   });
+});
+
+it('captures template skills in the same write, carries caller trust and releases references before purge', async () => {
+  h = agentsHarness();
+  const changes: string[] = [];
+  const skills = {
+    ...h.deps.skills,
+    captureTemplate(tx: WriteTx, templateId: string, id: string, principal: string) {
+      tx.conn
+        .prepare(
+          `insert into agent_template_skills(template_id,name,title,description,instructions,files,tools)
+        values (?, 'guide','Guide','Help','Read','[]','[]')`,
+        )
+        .run(templateId);
+      tx.afterCommit(() => changes.push('capture ' + principal + ' ' + id));
+    },
+    releaseTemplate(tx: WriteTx, templateId: string) {
+      expect(
+        tx.conn
+          .prepare('select name from agent_template_skills where template_id=?')
+          .pluck()
+          .get(templateId),
+      ).toBe('guide');
+      tx.afterCommit(() => changes.push('release ' + templateId));
+    },
+    createMany(
+      tx: WriteTx,
+      _id: string,
+      _forms: unknown,
+      options?: { principal: string; templateId?: string | null },
+    ) {
+      if (options?.templateId)
+        tx.afterCommit(() => changes.push('from ' + options.principal + ' ' + options.templateId));
+    },
+    copy(tx: WriteTx, _from: string, _to: string, principal?: string) {
+      tx.afterCommit(() => changes.push('copy ' + principal));
+    },
+  };
+  const service = createAgents({ ...h.deps, skills }).service;
+  const source = await service.create(
+    { form: validForm(), saveAsTemplate: { name: 'Saved with agent' } },
+    LOCAL,
+  );
+  const [auto] = await service.templates();
+  expect(auto?.skillSnapshots[0]?.name).toBe('guide');
+  const { value: saved } = await service.saveTemplate(
+    { source: { agentId: source.value.id }, name: 'Copy' },
+    DEVICE,
+  );
+  expect(saved.skillSnapshots.map((s) => s.name)).toEqual(['guide']);
+  const form = validForm({
+    templateId: saved.id,
+    name: 'From template',
+    skills: saved.skillSnapshots,
+  });
+  await service.create({ form }, LOCAL);
+  await service.duplicate({ id: source.value.id }, DEVICE);
+  await service.deleteTemplate({ id: saved.id }, LOCAL);
+  h.clock.advance(DAY + 1);
+  await service.templates();
+  expect(changes).toEqual([
+    'capture ' + LOCAL.principal + ' ' + source.value.id,
+    'capture ' + DEVICE.principal + ' ' + source.value.id,
+    'from ' + LOCAL.principal + ' ' + saved.id,
+    'copy ' + DEVICE.principal,
+    'release ' + saved.id,
+  ]);
 });
