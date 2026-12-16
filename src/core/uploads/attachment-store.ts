@@ -210,6 +210,11 @@ export function attachmentStore(
     for (const ref of audioRefs(id))
       blobs.removeRef(tx, ref.blob_id, { kind: 'audio_block', id: ref.owner_id });
     images.release(tx, id);
+    tx.conn
+      .prepare(
+        'delete from tool_result_images where step_id in (select id from steps where message_id=?)',
+      )
+      .run(id);
     tx.conn.prepare('DELETE FROM message_attachments WHERE message_id=?').run(id);
   }
   function copy(tx: WriteTx, sourceId: string, id: string) {

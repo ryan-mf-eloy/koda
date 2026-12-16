@@ -127,7 +127,7 @@ export function renderBlockTool(
     // applies the path rules and the sensitive-name check like `read_file`.
     classes: (input) => [
       ...(remoteUrls(input.block).length > 0 ? (['network'] as const) : []),
-      ...(localSources(input.block).length > 0 ? (['read'] as const) : []),
+      ...(localSources(input.block, (id) => id).length > 0 ? (['read'] as const) : []),
     ],
     taints: false,
     timeout: { defaultMs: 30_000, maxMs: 60_000 },
@@ -138,9 +138,23 @@ export function renderBlockTool(
     available: () => true,
     async execute(input, ctx) {
       checkBlock(input.block, deps.agentExists);
-      const block = await resolveBlock(input.block, deps, ctx);
+      let untrusted: { source: string; origin: string } | null = null;
+      const checks: Array<() => void> = [];
+      const request: ToolCtx = {
+        ...ctx,
+        markSource(path, check) {
+          if (check) checks.push(check);
+          if (path) {
+            request.taint = 'tainted';
+            untrusted = { source: 'render_block', origin: path };
+          }
+        },
+      };
+      const block = await resolveBlock(input.block, deps, request);
+      ctx.signal.throwIfAborted();
+      for (const check of checks) check();
       const handle = ctx.showBlock(block);
-      return { output: { ok: true, block_index: handle.index }, untrusted: null };
+      return { output: { ok: true, block_index: handle.index }, untrusted };
     },
   };
 }

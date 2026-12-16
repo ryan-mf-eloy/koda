@@ -1,3 +1,4 @@
+import type { blockReader } from './block';
 import type { Stats } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
@@ -205,6 +206,7 @@ export interface ArtifactsModule {
   register(input: ArtifactWrite): Promise<Artifact | null>;
   create(input: ArtifactCreate): Promise<Artifact>;
   scan(agentId: string, run?: ArtifactRun): Promise<ArtifactScan>;
+  blockSource: ReturnType<typeof blockReader>;
   forRun(agentId: string, run: ArtifactRun): Artifact[];
   mirror(input: ArtifactMirror): void;
   refresh(agentId: string): Promise<void>;

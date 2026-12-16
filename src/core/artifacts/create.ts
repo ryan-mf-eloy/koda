@@ -1,3 +1,4 @@
+import { blockReader } from './block';
 import { temporaryDownload } from './download';
 import { KodaError } from '../kernel';
 import { previewCache } from './cache';
@@ -161,6 +162,7 @@ export function createArtifacts(deps: ArtifactDeps): ArtifactsModule {
     create: app.create,
     scan: watches.scan,
     forRun: app.forRun,
+    blockSource: blockReader(deps, app, files),
     mirror: mirror.mirror,
     start: watches.start,
     refresh: watches.refresh,

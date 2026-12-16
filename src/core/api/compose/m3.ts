@@ -1,3 +1,4 @@
+import { blockTarget } from '../../artifacts';
 import type { MainToCoreMessage } from '@koda/contracts/host-bridge';
 import { shortcutSpec } from '@koda/contracts/shortcuts';
 import type { ContextModule } from '../../context';
@@ -140,7 +141,7 @@ export function buildM3(
   const tools = createTools(k, { secrets, storage: deps.storage, signing });
   const toolInputs = buildToolInputs(k, secrets.agentForms);
   const toolClasses: ToolClassesSource = {
-    lookup(name) {
+    lookup(name, owner) {
       const spec = tools.registry.spec(name);
       if (!spec) return null;
       const dynamic = typeof spec.classes === 'function';
@@ -150,7 +151,14 @@ export function buildM3(
         // For calls decided without T's prepared facts (an approval retry; adv-m3 #4).
         persistence: spec.persistence ?? null,
         fileTool: spec.group === 'files',
-        ...(spec.name === 'render_block' ? { readTargets: renderTargets } : {}),
+        ...(spec.name === 'render_block'
+          ? {
+              readTargets: (input: unknown) =>
+                renderTargets(input, (id) =>
+                  owner ? blockTarget(k.db, owner, id)?.path : undefined,
+                ),
+            }
+          : {}),
       };
     },
   };
@@ -175,7 +183,7 @@ export function buildM3(
         };
       },
       integrityCapped: () => secrets.rowMac.reader.capAtAsk(),
-      storageFull: storageQuotaOf(k),
+      storageFull: storageQuotaOf(k, deps.storage.accounting),
     },
   });
   policyLate.set(guardrails.policy);

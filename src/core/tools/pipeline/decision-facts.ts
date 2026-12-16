@@ -117,7 +117,7 @@ export async function decisionFactsFor(
     facts.shell = { line: text(args.command) ?? '', ...(cwd !== null ? { cwd } : {}), env };
   }
   if (spec.name === 'render_block') {
-    const { paths, urls } = renderTargets(input);
+    const { paths, urls } = renderTargets(input, scope.renderArtifact?.select);
     facts.urls = urls;
     facts.paths = await Promise.all(
       paths.map(async (raw) => ({

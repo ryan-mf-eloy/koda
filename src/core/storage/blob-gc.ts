@@ -57,7 +57,11 @@ export function createBlobMaintenance(deps: {
   const { db, clock, layout, mutex, backups } = deps;
   const fault = deps.fault;
   const c = db.conn;
-  const refs = c.prepare('select count(*) from blob_refs where blob_id = ?').pluck();
+  const refs = c
+    .prepare(
+      'select exists(select 1 from blob_refs where blob_id = @id) or exists(select 1 from tool_result_images where blob_id=@id)',
+    )
+    .pluck();
   const row = c.prepare('select zero_ref_since from blobs where id = ?');
 
   /** Protected by a kept daily backup: zero-ref only since that backup, within 8 days. */
@@ -104,7 +108,7 @@ export function createBlobMaintenance(deps: {
         await mutex.run(hex, async () => {
           // Re-check in the same tick: a writer may have added a ref meanwhile.
           const current = row.get(id) as { zero_ref_since: number | null } | undefined;
-          if (!current || current.zero_ref_since === null || refs.get(id) !== 0) return;
+          if (!current || current.zero_ref_since === null || refs.get({ id }) !== 0) return;
           rmSync(blobPath(layout, hex), { force: true });
           // No yield here in production: only an injected fault awaits (review M1 #16).
           if (fault) await fault('gc.afterUnlink');

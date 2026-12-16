@@ -64,11 +64,19 @@ export function remoteUrls(block: RenderableBlock): string[] {
 }
 
 /** Every local file the block reads: image and file paths (not blobs or remote URLs). */
-export function localSources(block: RenderableBlock): string[] {
+export function localSources(
+  block: RenderableBlock,
+  artifact?: (id: string) => string | undefined,
+): string[] {
   const local = (s: string | undefined) => {
     if (s === undefined) return [];
     try {
-      return sourceKind(s) === 'path' ? [s] : [];
+      const kind = sourceKind(s);
+      if (kind === 'artifact') {
+        const value = artifact?.(s);
+        return value ? [value] : [];
+      }
+      return kind === 'path' ? [s] : [];
     } catch {
       return [];
     }
@@ -86,11 +94,11 @@ export function localSources(block: RenderableBlock): string[] {
 }
 
 /** Sources opened by this block. Retry and explain receive untyped input. */
-export function renderTargets(input: unknown) {
+export function renderTargets(input: unknown, artifact?: (id: string) => string | undefined) {
   const parsed = RenderBlockInputSchema.safeParse(input);
   if (!parsed.success) return { paths: [], urls: [] };
   const { block } = parsed.data;
-  return { paths: localSources(block), urls: remoteUrls(block) };
+  return { paths: localSources(block, artifact), urls: remoteUrls(block) };
 }
 
 function checkSource(source: string, path: string): void {

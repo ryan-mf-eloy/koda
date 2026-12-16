@@ -266,6 +266,7 @@ renames or drops a table updates this index in the same change (static test, §1
 | memories, memory_revisions, memories_fts, embedding_spaces, vec_memory_&lt;ems&gt;, vec_chunks_&lt;ems&gt;                                                                                                                                                         | L11 (R9: embedding spaces)                                | memory; embedding spaces and their vector tables                                                         | `seq` INTEGER PK, `id` `mem_` / … / `id` `ems_` / `rowid` = `memories.seq` / `rowid` = chunk id                        |
 | skills, skill_versions, agent_disabled_skills, skill_materializations, skill_writes, skill_external_edits, skills_fts                                                                                                                                              | L12                                                       | skills                                                                                                   | `id` `skl_` / `skill_id`+`version` / …                                                                                 |
 | knowledge_items, knowledge_docs, knowledge_chunks, knowledge_chunks_fts, embedding_cache                                                                                                                                                                           | L13                                                       | knowledge sources, documents, chunks                                                                     | `id` `kno_`, `source_brand`, `source_account_id` / … / chunk `id` INTEGER PK                                           |
+| tool_result_images                                                                                                                                                                                                                                                 | L08                                                       | Ordered image derivatives of tool results                                                                | `step_id` + `ord`                                                                                                      |
 | artifact_untracked                                                                                                                                                                                                                                                 | L14                                                       | fingerprints of files evicted from tracking                                                              | `agent_id` + `path_hash`                                                                                               |
 | blob_derivatives, uploads_pending, message_attachments, artifacts, artifact_versions                                                                                                                                                                               | L14                                                       | derivatives, uploads, attachments, artifacts                                                             | `source_blob_id`+`kind`+`params` / `id` `upl_` / `message_id`+`ord` / `id` `art_` / …                                  |
 | mcp_servers, mcp_tools, mcp_oauth_clients, mcp_oauth_grants, mcp_registry_cache, mcp_elicitations                                                                                                                                                                  | L15                                                       | MCP servers, tools, OAuth, registry, elicitations                                                        | `id` `mcp_` / `server_id`+`name` / `id` `oac_` / `id` `ogr_` / … / `id` `eli_`                                         |
@@ -742,8 +743,8 @@ message tables of L06 arrive with their milestones' features (M7, M3), not under
 Storage recount includes local artifact versions only. A blob cached for a mirrored version
 belongs to the host for per-agent accounting. Local disk usage still includes the file (R295).
 
-The nine M4 migrations start at `20261222000000_storage_agents` and end at
-`20261222000800_artifact_untracked`. They add 24 ordinary STRICT tables plus three FTS5
+The ten M4 migrations start at `20261222000000_storage_agents` and end at
+`20261222000900_tool_result_images`. They add 25 ordinary STRICT tables plus three FTS5
 indexes. Earlier checksums are unchanged. Existing and new agents receive a storage row with
 null `recounted_at` until measured. Never display its unmeasured zero counters. A composite
 foreign key binds each chunk to the document, knowledge item and agent that owns it. Pruned
@@ -755,6 +756,12 @@ deletes. Each entry stores the agent id, SHA-256 of the canonical path and a SHA
 of file identity, size and modification time. Both digests are lower-case hex. Removing the
 agent cascades to its markers. They never confer file access (R306,
 [ADR 0037](../../adr/0037-artifact-eviction.md)).
+
+`tool_result_images(step_id, ord, blob_id)` identifies up to five derivatives per call.
+Delete the association when its call is deleted. The last occurrence releases its
+`tool_result` reference unless the call still uses that blob for arguments or a result.
+A missing row means no image. Do not infer a binding during upgrade or recount
+(R428, [ADR 0041](../../adr/0041-tool-images.md)).
 
 ### 5.5 Full-text and vector tables
 
@@ -1213,7 +1220,10 @@ usage. Owners await the initial measurement, reserve before I/O, apply the signe
 in their own transaction and release in `finally`, including on rollback. A missing measurement
 blocks growth with `db.busy` until refreshed. A folder change or a deletion larger than the
 projected bytes invalidates the measurement. L09 preflight can independently refuse a file tool
-with `guardrail.storage_full`. A quota refusal after preflight is a recoverable tool result.
+with `guardrail.storage_full`. The tool scope awaits the initial measurement. An unknown
+measurement for a limited agent blocks output growth while reads remain available. Preflight
+checks one byte against all four live categories and pending reservations, and treats the
+current output walk as a lower bound for the artifacts category (R418). A quota refusal after preflight is a recoverable tool result.
 
 Workspace quota: L26 setting `storage.workspaceLimitBytes` (default unlimited, range 1 GiB –
 10 TiB) caps the "workspace" category of §5.1 plus agent workspace files, measured by

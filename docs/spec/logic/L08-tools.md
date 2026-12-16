@@ -827,7 +827,9 @@ cannot reopen a mutable workspace path.
 Conversion uses the L14 file limit and worker. For PDF and Office, paginate the converted
 lines using the regular `read_file` offsets and budget. For images, the text result carries
 the source MIME type and digest, with zero text lines. Store the metadata-stripped model
-derivative as a `tool_result` blob owned by that step (R322). L07 requests it only for a
+derivative as a `tool_result` blob owned by that step (R322). Commit a
+`tool_result_images` row and its reference together (R428). Require both for the same
+step and blob. The image ordinal is zero-based. L07 requests it only for a
 visible, successful `read_file` and a model accepting images. Before and after a bounded,
 hash-verified read, check the exact blob reference, current run, agent, session, step name,
 completion and resolution. An absent or revoked image supplies no part. In all cases the
@@ -1162,6 +1164,13 @@ A file source, image source or card image that names a local path is a read. Eve
 resolved against the working root for the L09 decision, including its denylist and sensitive-file
 rules. Retry and `guardrails.explain` use the same source selection. A blob or artifact identifier
 is not a path. Captions and descriptions do not initiate a fetch.
+
+For an `art_` image, card or file, resolve only the calling agent's current local artifact
+inside its effective output folder (R419). An external run also requires the same conversation
+and its restricted subfolder. Apply the read policy to the resolved path, including on approval
+retry. Before publishing, require the same current version, content digest, path and byte count.
+Use the verified file's MIME and name. Apply the image limit before reading a raster, and check
+the file taint by path and digest as for `read_file`. Never substitute a mirror or an old version.
 
 Rules for remote resources (link previews, `og:image`, images, favicons), aligned with L03 §5.10:
 

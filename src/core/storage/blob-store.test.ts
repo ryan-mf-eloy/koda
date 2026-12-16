@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WriteTx } from '../db';
 import { KodaError } from '../kernel';
+import { seedImageRead } from '../../../test/fixtures/tool-image';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { createBlobMaintenance, GC_GRACE_MS, type BackupTimes } from './blob-gc';
 import { createBlobStore } from './blob-store';
@@ -409,3 +410,33 @@ describe('blob reconcile (L02 §5.6)', () => {
     expect(existsSync(file)).toBe(false);
   });
 });
+
+it.each(['steps', 'agents', 'conversations'] as const)(
+  'L02 §5.6: a bound image survives GC before repair and releases on cascade from %s',
+  async (table) => {
+    const { blobs, maint } = setup();
+    const { agentId, step: id, runId } = seedImageRead(t, 'done');
+    const { conn } = t.db;
+    const tool = { kind: 'tool_result' as const, id };
+    const image = await blobs.put(bytes('rendition'), tool);
+    conn.prepare('insert into tool_result_images values(?,0,?)').run(id, image.id);
+    t.db.write((tx) => blobs.removeRef(tx, image.id, tool));
+    t.clock.advance(GC_GRACE_MS + 1);
+    expect(await maint.gc()).toBe(0);
+    expect(existsSync(blobs.pathOf(image.id))).toBe(true);
+    t.db.write((tx) => blobs.addRef(tx, image.id, tool));
+    if (table === 'agents') conn.prepare('delete from agents where id=?').run(agentId);
+    else if (table === 'conversations')
+      conn
+        .prepare('delete from conversations where id=(select conversation_id from runs where id=?)')
+        .run(runId);
+    else conn.prepare('delete from steps where id=?').run(id);
+    expect(blobs.info(image.id)?.refs).toBe(0);
+    // The deletion trigger timestamps the last reference with SQLite's wall clock.
+    const released = blobs.info(image.id)?.zeroRefSince;
+    expect(released).toBeTypeOf('number');
+    t.clock.advance(Math.max(0, Number(released) - t.clock.now()));
+    t.clock.advance(GC_GRACE_MS + 1);
+    expect(await maint.gc()).toBe(1);
+  },
+);

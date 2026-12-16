@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { migratedTestDb, seedSession, type MigratedTestDb } from '../testing';
+import { migratedTestDb, seedSession, seedToolRun, type MigratedTestDb } from '../testing';
 import { runMigrations } from '../migrate';
 import { MIGRATIONS, type Migration } from '.';
 
@@ -35,7 +35,7 @@ describe('M3 to M4 context data', () => {
   it('backs up, upgrades existing agents and sessions exactly once and marks unknown usage for recount', () => {
     const { agentId, sessionId } = seedSession(t.db, t.ids);
     const result = upgrade();
-    expect(additions).toHaveLength(9);
+    expect(additions).toHaveLength(10);
     expect(result.applied).toEqual(additions.map((m) => m.id));
     expect(result.backupPath).toBeTruthy();
     expect(upgrade()).toMatchObject({ applied: [], backupPath: null });
@@ -53,6 +53,7 @@ describe('M3 to M4 context data', () => {
       'artifacts',
       'artifact_versions',
       'artifact_untracked',
+      'tool_result_images',
       'embedding_spaces',
       'memories',
       'memory_revisions',
@@ -78,9 +79,11 @@ describe('M3 to M4 context data', () => {
   });
   it('creates an empty per-agent eviction set on existing installations without recording a path', () => {
     const { agentId } = seedSession(t.db, t.ids);
-    upgrade([...older, ...additions.slice(0, -1)]);
+    upgrade([...older, ...additions.filter((m) => m.id < '20261222000800')]);
     t.clock.advance(1000);
-    expect(upgrade().applied).toEqual(['20261222000800_artifact_untracked']);
+    expect(
+      upgrade([...older, ...additions.filter((m) => m.id < '20261222000900')]).applied,
+    ).toEqual(['20261222000800_artifact_untracked']);
     expect(scalar('select count(*) from artifact_untracked')).toBe(0);
     const insert = t.db.conn.prepare(
       'insert into artifact_untracked(agent_id,path_hash,fingerprint) values(?,?,?)',
@@ -93,6 +96,44 @@ describe('M3 to M4 context data', () => {
       insert.run(agentId, digest, digest);
       expect(() => insert.run(agentId, digest, 'b'.repeat(64))).toThrow();
     });
+    expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
+  });
+  it('binds result images to their calls and retains shared references until final release', () => {
+    const { runId, sessionId, agentId } = seedToolRun(t);
+    upgrade([...older, ...additions.filter((m) => m.id < '20261222000900')]);
+    t.db.write(({ conn }) => {
+      conn
+        .prepare(
+          "insert into steps(id,run_id,session_id,kind,status,ord,created_at) values('s',?,?,'tool','done',1,0)",
+        )
+        .run(runId, sessionId);
+      conn.exec(`insert into blobs(id,size_bytes,mime,created_at) values ('b',8,'image/jpeg',0),('c',8,'image/jpeg',0);
+        insert into blob_refs values ('b','tool_result','s',0),('b','tool_result','other',0),('c','tool_result','s',0)`);
+      conn
+        .prepare(
+          `insert into tool_calls(step_id,run_id,session_id,agent_id,tool_name,args_json,args_digest,classes,status,view_kind,requested_at,result_blob)
+       values ('s',?,?,?,'read_file','{}',printf('%064x',0),'[]','done','file',0,'c')`,
+        )
+        .run(runId, sessionId, agentId);
+    });
+    t.clock.advance(1000);
+    expect(upgrade().applied).toEqual(['20261222000900_tool_result_images']);
+    expect(scalar('select count(*) from tool_result_images')).toBe(0);
+    const add = t.db.conn.prepare('insert into tool_result_images values (?,?,?)');
+    t.db.write(() => {
+      for (const ord of [-1, 5, 1.25]) expect(() => add.run('s', ord, 'b')).toThrow();
+      expect(() => add.run('orphan', 0, 'b')).toThrow();
+      expect(() => add.run('s', 0, 'missing')).toThrow();
+      for (const ord of [0, 4]) add.run('s', ord, 'b');
+      expect(() => add.run('s', 4, 'c')).toThrow();
+      add.run('s', 2, 'c');
+    });
+    exec('delete from tool_result_images where ord <> 4');
+    expect(scalar('select count(*) from blob_refs')).toBe(3);
+    exec("delete from steps where id='s'");
+    expect(scalar('select count(*) from tool_result_images')).toBe(0);
+    expect(scalar("select count(*) from blob_refs where blob_id='b' and owner_id='s'")).toBe(0);
+    expect(scalar("select count(*) from blob_refs where owner_id='other'")).toBe(1);
     expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
   });
   it('preserves pre-existing versions without granting access to a former root or host', () => {

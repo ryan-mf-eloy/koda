@@ -331,11 +331,26 @@ it('L08 §5.10: image results use one stripped, session-owned model derivative a
   expect(result.modelResult).toContain('image/jpeg');
   expect(result.modelResult).not.toContain('blb_');
   expect(result.modelResult.length).toBeLessThan(512);
+  const message = t.ids.next('msg');
+  t.db.conn
+    .prepare(
+      "insert into messages(id,conversation_id,session_id,ord,author_kind,author_agent_id,status,blocks,first_seq,last_seq,created_at,updated_at,run_id) values(?,?,?,1,'agent',?,'complete','[]',1,1,0,0,?)",
+    )
+    .run(message, h.conversationId, h.sessionId, h.agentId, h.runId);
   const lookup = { ...req, modelId: 'vision' };
+  expect(await imageForStep(media, lookup)).toBeUndefined();
+  t.db.conn.prepare('update steps set message_id=? where id=?').run(message, req.stepId);
+  const change = t.db.conn.prepare('update messages set status=?,branch=? where id=?');
+  change.run('complete', 'rewound', message);
+  expect(await imageForStep(media, lookup)).toBeUndefined();
+  change.run('superseded', 'current', message);
+  expect(await imageForStep(media, lookup)).toBeUndefined();
+  change.run('complete', 'current', message);
   const picture = await imageForStep(media, lookup);
   expect(picture).toMatchObject({ width: 2048, height: 1024, mediaType: 'image/jpeg' });
   expect((await sharp(picture!.image).metadata()).exif).toBeUndefined();
   const priorRead = media.readBlob;
+  expect(await imageForStep({ ...media, readBlob: async () => bytes }, lookup)).toBeUndefined();
   const read = vi.spyOn(media, 'readBlob');
   for (const bad of [
     { sessionId: t.ids.next('ses') },

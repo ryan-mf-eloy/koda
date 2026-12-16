@@ -123,6 +123,17 @@ export function createBlobAccess(deps: UploadResources, visibility: BlobVisibili
     streams: createStreams(deps),
     download: downloads.download,
     async expire() {
+      // Calls can fail after storing a derivative but before publishing their result.
+      deps.db.write(({ conn }) =>
+        conn
+          .prepare(
+            `delete from tool_result_images where step_id in (
+              select i.step_id from tool_result_images i join tool_calls c on c.step_id=i.step_id
+              join steps s on s.id=i.step_id left join messages m on m.id=s.message_id
+              where c.status in ('cancelled','failed','skipped','denied') or m.status='deleted')`,
+          )
+          .run(),
+      );
       await downloads.expire();
       await derivatives.expire();
     },
