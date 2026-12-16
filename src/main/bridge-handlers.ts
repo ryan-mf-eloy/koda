@@ -8,6 +8,7 @@ import type { MainStrings } from './strings';
 
 /** What main's side of the bridge needs from Electron (`electron-host.ts` in production). */
 export interface HostApi {
+  readLegacySettings?(): Promise<BridgeResult<'legacy.readUiSettings'>>;
   openExternal(url: string): Promise<void>;
   showItemInFolder(path: string): void;
   vault: {
@@ -76,8 +77,7 @@ export function createBridgeHandlers(deps: {
         throw new KodaError('vault.unreadable', { detail: 'unwrap failed' });
       }
     },
-    // The leveldb reader of L30 §5.10.1 is not implemented yet: nothing to import.
-    'legacy.readUiSettings': () => Promise.resolve(null),
+    'legacy.readUiSettings': () => host.readLegacySettings?.() ?? Promise.resolve(null),
     async 'os.pickFolder'(params) {
       const options = { title: title(params.titleKey), defaultPath: params.defaultPath };
       return { path: await host.pickFolder(dropUndefined(options)) };

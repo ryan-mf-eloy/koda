@@ -10,6 +10,8 @@ import {
   type OpenDialogOptions,
   type SaveDialogOptions,
 } from 'electron';
+import { realMainClock } from './crash-history';
+import { readLegacySettings } from './legacy/client';
 import type { HostApi } from './bridge-handlers';
 
 const LOGIN_ITEM_PLATFORMS = new Set<NodeJS.Platform>(['darwin', 'win32']);
@@ -29,6 +31,7 @@ async function openDialog(options: OpenDialogOptions): Promise<string[]> {
 /** `HostApi` over Electron (the production side of every M1 Core → main call). */
 export function electronHost(): HostApi {
   return {
+    readLegacySettings: () => readLegacySettings(app.getPath('userData'), realMainClock),
     openExternal: (url) => shell.openExternal(url),
     showItemInFolder: (path) => shell.showItemInFolder(path),
     vault: {

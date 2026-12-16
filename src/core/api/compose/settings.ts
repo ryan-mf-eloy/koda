@@ -1,6 +1,7 @@
 import type { Agents } from '../../agents';
 import type { ConversationsModule } from '../../engine';
 import {
+  LEGACY_IMPORTED_META,
   NO_ACTIVE_RUNS,
   createGitConfig,
   createSettings,
@@ -61,7 +62,8 @@ export function buildSettings(
   if (ports.hostBridge) {
     // L30 §5.10.1: the UI-phase settings are read from main and imported once (not in safe mode,
     // L01 §5.3); then L26 §5.7: the login item as the OS reports it.
-    const imported = k.config.safeMode ? Promise.resolve() : settings.importLegacyFromHost();
+    const needsImport = !k.config.safeMode && k.meta.get(LEGACY_IMPORTED_META) === undefined;
+    const imported = needsImport ? settings.importLegacyFromHost() : Promise.resolve();
     void imported
       .then(() => settings.syncLoginItem())
       .catch((error: unknown) => k.logger.warn('boot settings sync failed', { error }));

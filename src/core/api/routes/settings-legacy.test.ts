@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { toKodaError, type KodaError } from '@koda/contracts/errors';
+import { tempDir } from '../../kernel/testing';
 import { createInProcessClient } from '../client';
 import { fakeHostBridge, openTestCore, type TestCoreOptions } from '../testing';
 
@@ -176,6 +177,31 @@ describe('settings.importLegacy (L30 §5.10.1)', () => {
     await expect.poll(async () => (await local.settings.all({})).device.density).toBe('compact');
     const repeat = await local.settings.importLegacy({ preferences: { density: 'comfortable' } });
     expect(repeat.value.alreadyImported).toBe(true);
+  });
+
+  it('does not call the legacy reader again after a successful import and restart', async () => {
+    const directory = tempDir();
+    const host = fakeHostBridge({
+      'legacy.readUiSettings': () => ({
+        preferences: JSON.stringify({ state: { theme: 'light' }, version: 0 }),
+        origin: 'file://',
+      }),
+    });
+    const boot = () => openTestCore({}, directory.path, { ports: { hostBridge: host } });
+    try {
+      for (let i = 0; i < 2; i++) {
+        const instance = boot();
+        try {
+          const local = createInProcessClient(instance.core);
+          await expect.poll(async () => (await local.settings.all({})).device.theme).toBe('light');
+        } finally {
+          instance.close();
+        }
+      }
+      expect(host.calls.filter((c) => c.method === 'legacy.readUiSettings')).toHaveLength(1);
+    } finally {
+      directory.cleanup();
+    }
   });
 
   it('L01 §5.3: in safe mode the UI-phase import does not run; the login item is still read', async () => {

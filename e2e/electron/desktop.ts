@@ -39,6 +39,7 @@ interface Options {
   provider?: FakeProviderServer;
   renderer?: string;
   args?: string[];
+  beforeNavigation?: boolean;
   observeInitial?: (page: Page) => void;
 }
 
@@ -60,7 +61,7 @@ export class DesktopScenario {
   private readonly cache = directory(this.homeDir, '.cache');
   private readonly roaming = directory(this.homeDir, 'AppData/Roaming');
   private readonly local = directory(this.homeDir, 'AppData/Local');
-  private readonly profile = directory(this.root, 'profile');
+  readonly profile = directory(this.root, 'profile');
   private readonly temporary = directory(this.root, 'tmp');
   private readonly parent = makeCanary();
   readonly passphrase = makeCanary();
@@ -115,7 +116,7 @@ export class DesktopScenario {
     return env;
   }
 
-  async launch({ provider, renderer, args, observeInitial }: Options = {}) {
+  async launch({ provider, renderer, args, observeInitial, beforeNavigation }: Options = {}) {
     const env = this.environment();
     if (provider) env['KODA_TEST_PROVIDER_BASE'] = provider.url;
     if (renderer) env['ELECTRON_RENDERER_URL'] = renderer;
@@ -133,6 +134,7 @@ export class DesktopScenario {
     if (profiles.some((path) => !path || realpathSync(path) !== this.profile)) {
       throw new Error('Electron did not keep the locked disposable profile');
     }
+    if (beforeNavigation) return app;
     const initial = await startObservedWindow(app);
     observeInitial?.(initial);
     return app;
