@@ -16,7 +16,7 @@ import type {
 } from '@koda/contracts/entities/usage';
 import { KodaError, type Clock, type Logger } from '../kernel';
 import type { SecretRedactor } from '../secrets';
-import { failureUsage } from './failure-usage';
+import { failureUsage, recordPreservingOutcome } from './failure-usage';
 import { providerOptionsFor } from './one-shot';
 import type { EffortMapper, ModelTarget, ModelTargets, UsageRecorder } from './ports';
 import { sdkFailure } from './sdk-errors';
@@ -184,30 +184,19 @@ export function createStepStream(deps: StepStreamDeps) {
       usage: null,
       responded: false,
     };
-    const recordOnce = (row: Parameters<typeof record>[0]) => {
-      recorded = true;
-      return record(row);
-    };
-    /**
-     * The row of a call that succeeded (adv-m3 renderer #16): a ledger failure never loses the
-     * reply. One retry without the reported usage (the ledger estimates it), else no row id.
-     */
     const recordSuccess = (row: Parameters<typeof record>[0]): string | null => {
       recorded = true;
-      try {
-        return record(row);
-      } catch (error) {
-        deps.logger?.error('usage row not written; retrying without usage', { error });
-        try {
-          return record({ ...row, usage: null, estimateReason: 'no-usage' });
-        } catch (again) {
-          deps.logger?.error('usage row not written', { error: again });
-          return null;
-        }
-      }
+      return recordPreservingOutcome(
+        () => record(row),
+        deps.logger,
+        () => record({ ...row, usage: null, estimateReason: 'no-usage' }),
+      );
     };
-    const recordFailure = (status: 'error' | 'aborted', errorCode: string) =>
-      recordOnce({ status, usage: failureUsage(status, seen), errorCode });
+    const recordFailure = (status: 'error' | 'aborted', errorCode: string) => {
+      recorded = true;
+      const row = { status, usage: failureUsage(status, seen), errorCode };
+      return recordPreservingOutcome(() => record(row), deps.logger);
+    };
     try {
       const result = streamText({
         model: deps.languageModel(target),

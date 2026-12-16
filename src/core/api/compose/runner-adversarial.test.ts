@@ -535,6 +535,35 @@ describe(
     timeout: 30_000,
   },
   () => {
+    it('adv-m3 r2 N13: an unavailable ledger cannot turn a network failure into a terminal run', async () => {
+      const h = await open(
+        { turns: Array.from({ length: 3 }, () => ({ error: { kind: 'network' as const } })) },
+        'ask',
+      );
+      const db = h.core.db.conn;
+      db.exec(`create temp trigger ledger_unavailable before insert on usage_events
+        when new.purpose = 'chat' begin select raise(abort, 'ledger unavailable'); end`);
+      try {
+        const runId = await h.send('offline');
+        await expect
+          .poll(() => {
+            h.clock.advance(1_000);
+            return ['held', 'failed'].includes(h.status(runId) ?? '');
+          }, POLL)
+          .toBe(true);
+        expect(db.prepare('select status,hold_reason from runs where id=?').get(runId)).toEqual({
+          status: 'held',
+          hold_reason: 'offline',
+        });
+        expect(
+          db.prepare('select count(*) from usage_events where run_id=?').pluck().get(runId),
+        ).toBe(0);
+        await h.client.runs.stop({ runId });
+      } finally {
+        db.exec('drop trigger ledger_unavailable');
+      }
+    });
+
     it('row 31 → held(offline); the pass after 60 s runs it again', async () => {
       const h = await open(
         {

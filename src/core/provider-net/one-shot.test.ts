@@ -132,6 +132,33 @@ describe('oneShot (L21 §5.1, §5.2)', () => {
     });
   });
 
+  it('adv-m3 r2 #2: a malformed HTTP 200 response has unknown usage', async () => {
+    const { net, recorded } = netFor(targetOf(connection('openai')));
+    server.script('POST', '/v1/responses', { status: 200, json: { output: 'invalid' } });
+    await expect(net.oneShot(ASK)).rejects.toMatchObject({ code: 'provider.bad_response' });
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]).toMatchObject({ status: 'error', usage: null });
+  });
+
+  it('adv-m3 r2 N13: a ledger failure preserves the one-shot provider error', async () => {
+    let writes = 0;
+    const { net } = testNet(server.url, {
+      targets: { target: () => targetOf(connection('openai')) },
+      usage: {
+        record() {
+          writes += 1;
+          throw new Error('ledger unavailable');
+        },
+      },
+    });
+    server.script('POST', '/v1/responses', {
+      status: 401,
+      json: { error: { message: 'unauthorized' } },
+    });
+    await expect(net.oneShot(ASK)).rejects.toMatchObject({ code: 'provider.auth_failed' });
+    expect(writes).toBe(2);
+  });
+
   it('records one error row and throws the mapped, redacted error (canary)', async () => {
     const target = targetOf(connection('openai'));
     const { net, recorded } = netFor(target);

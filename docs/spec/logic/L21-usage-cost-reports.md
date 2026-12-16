@@ -379,6 +379,12 @@ rows keep the zone they were written in (tasks-usage #12). Reports never need ra
 | CLI reported only totals (no cache split)                                                               | all as input/output; `estimated = 1`, `partial`                                                                                                                                                                                      |
 | Cumulative counter went backwards (§5.2)                                                                | current totals taken as the delta; `estimated = 1`, `partial`                                                                                                                                                                        |
 
+If the usage write for a failed request throws, retry the same ledger event once with its original
+idempotency key. If storage is still unavailable, log the missing write without vendor details.
+The caller still receives the original provider error and reset hint. The stream emits a failed
+part with a null row ID. A malformed successful HTTP response can be billable, so a one-shot
+without reported counts records unknown usage rather than zero.
+
 The streamed step and the one-shot apply the same rule (`provider-net/failure-usage.ts`): reported
 usage wins (a cut after `finish-step` keeps it); an aborted one-shot has no step to estimate from, so
 it is written unknown, never a computed 0. Estimated rows have cost computed normally. Reports count
