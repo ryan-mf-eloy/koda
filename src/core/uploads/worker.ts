@@ -40,7 +40,7 @@ async function run(input: MediaTask) {
     case 'pdf':
       return pdfText(input.bytes, input.pages);
     case 'markdown':
-      return markdown(input.bytes, input.html);
+      return markdown(input.bytes, input.format);
   }
 }
 

@@ -85,7 +85,7 @@ it('extracts selected pages from a real PDF and converts passive HTML to Markdow
   expect(await media.inspect(bytes, 'a.pdf')).toMatchObject({ pageCount: 4 });
   expect(await media.pdf(bytes, [3])).toBe('Example page 3');
   expect(
-    await media.markdown(Buffer.from('<h1>Heading</h1><script>forbidden()</script>'), true),
+    await media.markdown(Buffer.from('<h1>Heading</h1><script>forbidden()</script>'), 'html'),
   ).toBe('# Heading');
 });
 
@@ -95,4 +95,13 @@ it('distinguishes a WebM microphone recording from a video with an audio track',
     durationMs: 1000,
   });
   expect(await media.inspect(webm(true), 'clip.webm')).toMatchObject({ mime: 'video/webm' });
+});
+
+it('retains the article and excludes menus and scripts from HTML attachments', async () => {
+  const page =
+    '<html><body><nav>Menu</nav><main><article><p>Example prose that should appear in the prompt.</p></article></main><script>action()</script></body></html>';
+  const result = await media.markdown(Buffer.from(page), 'html');
+  expect(result).toContain('Example prose');
+  expect(result).not.toContain('Menu');
+  expect(result).not.toContain('action()');
 });

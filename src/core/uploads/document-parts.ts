@@ -2,8 +2,9 @@ import { KodaError } from '../kernel';
 import type { FileRow } from './attachment-store';
 import type { Derivatives } from './derivatives';
 import type { UploadResources } from './resources';
-import { MAX_PDF_BYTES } from './media-schema';
+import { FILE_BYTES, MAX_PDF_BYTES } from './media-schema';
 import { isOffice, readBlob } from './source';
+import { officeType } from './sniff';
 import type { AttachmentModel, AttachmentPart } from './ports';
 
 const MAX_INLINE = 100_000;
@@ -13,6 +14,13 @@ export type TokenClipper = (
   text: string,
   maxTokens: number,
 ) => { text: string; truncated: boolean };
+
+function formatOf(mime: string) {
+  if (mime === 'text/html') return 'html';
+  if (mime === officeType('docx')) return 'docx';
+  if (isOffice(mime)) return 'office';
+  return undefined;
+}
 
 function pages(range: string, pageCount: number) {
   const selected = new Set<number>();
@@ -78,10 +86,16 @@ export function createDocumentParts(
       );
       return inline ? clipped(value) : value;
     }
-    if (isOffice(mime) || mime === 'text/html') {
-      const bytes = await readBlob(deps, source);
+    const format = formatOf(mime);
+    if (format) {
+      const bytes = await readBlob(
+        deps,
+        source,
+        FILE_BYTES,
+        format === 'html' ? undefined : { mime, signal },
+      );
       check();
-      const value = await deps.media.markdown(bytes, mime === 'text/html', signal);
+      const value = await deps.media.markdown(bytes, format, signal);
       return inline ? clipped(value) : value;
     }
     return plain(file, check, inline);

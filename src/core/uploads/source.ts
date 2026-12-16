@@ -82,6 +82,7 @@ export async function readBlob(
   deps: UploadResources,
   id: string,
   limit = FILE_BYTES,
+  office?: { mime: string; signal?: AbortSignal | undefined },
 ): Promise<Buffer> {
   const info = deps.blobs.info(id);
   if (
@@ -94,6 +95,8 @@ export async function readBlob(
   const file = await checkedFile(deps, deps.blobs.pathOf(id));
   try {
     if (file.stat.size !== info.sizeBytes) throw new KodaError('blob.not_found');
+    if (office && (await inspectOffice(deps, file, office.signal)) !== office.mime)
+      throw new KodaError('blob.forbidden');
     const bytes = await readRange(file.fh, 0, file.stat.size);
     await recheck(file);
     if ('blb_' + createHash('sha256').update(bytes).digest('hex') !== id)
@@ -125,6 +128,20 @@ function officeMime(files: readonly { name: string; bytes: Buffer }[]) {
   return undefined;
 }
 
+async function inspectOffice(deps: UploadResources, file: Opened, signal?: AbortSignal) {
+  const files = await deps
+    .readZip(
+      file.path,
+      { maxFiles: 2000, maxFileBytes: FILE_BYTES, maxTotalBytes: FILE_BYTES },
+      signal,
+    )
+    .catch(() => {
+      if (signal?.aborted) throw new KodaError('rpc.cancelled');
+      return [];
+    });
+  return officeMime(files);
+}
+
 export async function inspectFile(
   deps: UploadResources,
   file: Opened,
@@ -133,10 +150,7 @@ export async function inspectFile(
   const bytes = await readRange(file.fh, 0, Math.min(8193, file.stat.size));
   const probe = await deps.media.probe(bytes, name);
   if (probe.mime === 'application/zip') {
-    const files = await deps
-      .readZip(file.path, { maxFiles: 2000, maxFileBytes: FILE_BYTES, maxTotalBytes: FILE_BYTES })
-      .catch(() => []);
-    const mime = officeMime(files);
+    const mime = await inspectOffice(deps, file);
     if (mime) return { mime, flags: mismatch(name, mime) ? { extension_mismatch: true } : {} };
   }
   if (!/^(?:image\/|audio\/|video\/webm|application\/pdf)/.test(probe.mime)) return probe;

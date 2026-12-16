@@ -300,7 +300,14 @@ Derivatives are computed once per `(blob, kind, params)` in a worker and cached 
 stops on timeout or cancellation, and starts afresh on demand. The image decoder checks dimensions
 and decodes before admission. An undecodable image returns `upload.image_too_large` as for the
 pixel limit. File size caps stated in MB use decimal bytes. The original blob is always kept; the display rendition
-(`display-image`, long edge ≤ 4 096 px) is what the UI shows.
+(`display-image`, long edge ≤ 4 096 px) is what the UI shows. Message projections always
+request this raster derivative for images, including SVG. The download action can still
+request the original by blob id.
+
+The Core checks the Office package signature and archive limits again when opening a stored
+attachment. This also covers restored rows. DOCX conversion uses Mammoth with external file
+access disabled. HTML extraction runs offline with Defuddle and LinkeDOM. Turndown converts
+the resulting HTML into Markdown, omitting active elements and embedded images.
 
 A transcription choice supplied with a send is specific to its caller, run, message, ordinal,
 verified blob and complete destination model id. The Core retains this permission in memory

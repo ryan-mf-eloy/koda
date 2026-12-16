@@ -152,7 +152,7 @@ export function attachmentStore(
     files(id).map((file) =>
       MessageAttachmentSchema.parse({
         ...file,
-        url: blobUrl(file.blobId),
+        url: blobUrl(file.blobId, file.mime.startsWith('image/') ? 'display-image' : undefined),
         width: file.width ?? undefined,
         height: file.height ?? undefined,
         pageCount: file.pageCount ?? undefined,

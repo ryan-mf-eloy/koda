@@ -1,4 +1,4 @@
-import { FILE_BYTES, MAX_DOC_CHARS } from './media-schema.ts';
+import { FILE_BYTES, MAX_DOC_CHARS, type DocumentFormat } from './media-schema.ts';
 
 export async function pdfDocument(bytes: Uint8Array) {
   const { getDocumentProxy } = await import('unpdf');
@@ -16,12 +16,50 @@ export async function pdfText(bytes: Uint8Array, pages?: number[]) {
   }
 }
 
-export async function markdown(bytes: Uint8Array, html: boolean) {
-  if (html) {
-    const { default: Turndown } = await import('turndown');
-    const converter = new Turndown({ headingStyle: 'atx' });
-    converter.remove(['script', 'style', 'iframe', 'object', 'embed', 'template', 'noscript']);
-    return converter.turndown(new TextDecoder().decode(bytes)).slice(0, MAX_DOC_CHARS);
+async function asMarkdown(html: string) {
+  const { default: Turndown } = await import('turndown');
+  const converter = new Turndown({ headingStyle: 'atx' });
+  converter.remove([
+    'script',
+    'style',
+    'iframe',
+    'object',
+    'embed',
+    'template',
+    'noscript',
+    'img',
+    'nav',
+  ]);
+  return converter.turndown(html).slice(0, MAX_DOC_CHARS);
+}
+
+async function mainContent(bytes: Uint8Array) {
+  const { Defuddle } = await import('defuddle/node');
+  const html = new TextDecoder().decode(bytes);
+  const article = await Defuddle(html, undefined, {
+    removeImages: true,
+    useAsync: false,
+    fetch: async () => {
+      throw new Error();
+    },
+  });
+  // Standalone fragments such as a single heading may have no identifiable article.
+  return (await asMarkdown(article.content)) || asMarkdown(html);
+}
+
+export async function markdown(bytes: Uint8Array, format: DocumentFormat) {
+  if (format === 'html') return mainContent(bytes);
+  if (format === 'docx') {
+    const { default: mammoth } = await import('mammoth');
+    const result = await mammoth.convertToHtml(
+      { buffer: Buffer.from(bytes) },
+      {
+        externalFileAccess: false,
+        includeEmbeddedStyleMap: false,
+        convertImage: mammoth.images.imgElement(async () => ({ src: '' })),
+      },
+    );
+    return asMarkdown(result.value);
   }
   const { parseOffice } = await import('officeparser');
   const ast = await parseOffice(Buffer.from(bytes), {

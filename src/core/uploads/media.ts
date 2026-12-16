@@ -3,6 +3,7 @@ import type * as z from 'zod';
 import { KodaError, type Clock } from '../kernel';
 import {
   DocumentText,
+  type DocumentFormat,
   Inspection,
   Raster,
   Result,
@@ -17,7 +18,7 @@ export interface MediaWorker {
   image(bytes: Uint8Array, kind: Rendition, signal?: AbortSignal): Promise<Raster>;
   wave(bytes: Uint8Array, signal?: AbortSignal): Promise<Wave>;
   pdf(bytes: Uint8Array, pages?: number[], signal?: AbortSignal): Promise<string>;
-  markdown(bytes: Uint8Array, html: boolean, signal?: AbortSignal): Promise<string>;
+  markdown(bytes: Uint8Array, format: DocumentFormat, signal?: AbortSignal): Promise<string>;
   close(): Promise<void>;
 }
 
@@ -120,7 +121,8 @@ export function createMediaWorker({
     image: (bytes, kind, signal) => run({ task: 'image', bytes, kind }, Raster, signal),
     wave: (bytes, signal) => run({ task: 'wave', bytes }, Wave, signal),
     pdf: (bytes, pages, signal) => run({ task: 'pdf', bytes, pages }, DocumentText, signal),
-    markdown: (bytes, html, signal) => run({ task: 'markdown', bytes, html }, DocumentText, signal),
+    markdown: (bytes, format, signal) =>
+      run({ task: 'markdown', bytes, format }, DocumentText, signal),
     close,
   };
 }
