@@ -1,9 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it, onTestFinished } from 'vitest';
-import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
+import {
+  defaultRoutes,
+  startFakeProviderServer,
+  type FakeRoute,
+} from '../../../../test/fake-provider-http';
 import { anthropicSearchReply, searchFrames } from '../../../../test/fixtures/anthropic-search';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { tempDir } from '../../kernel/testing';
+import { o200kCount } from '../../context';
+import { prefixCache } from '../../../../test/fixtures/anthropic-prefix';
 import {
   createInProcessClient,
   fakeHostBridge,
@@ -20,7 +26,7 @@ interface RequestBody {
   tools?: { name: string }[];
   messages?: unknown[];
 }
-async function open(supported = true) {
+async function open(supported = true, route?: FakeRoute) {
   const server = await startFakeProviderServer([
     (r) =>
       r.method === 'GET' && r.path.split('?')[0] === '/v1/models'
@@ -35,6 +41,7 @@ async function open(supported = true) {
             },
           }
         : undefined,
+    ...(route ? [route] : []),
     ...defaultRoutes,
   ]);
   const home = tempDir('search-home-');
@@ -83,7 +90,8 @@ async function open(supported = true) {
   const db = t.core.db.conn;
   async function send(search = false) {
     const before = server.requests.length;
-    server.script('POST', '/v1/messages', search ? anthropicSearchReply() : reply([], 0));
+    if (!route)
+      server.script('POST', '/v1/messages', search ? anthropicSearchReply() : reply([], 0));
     const { runId } = (
       await client.sessions.send({
         conversationId: dm.id,
@@ -214,3 +222,21 @@ it.each(['ask', 'disabled'])(
     expect(db.prepare('select count(*) from tool_calls').pluck().get()).toBe(0);
   },
 );
+
+it('L07 AC 25: actual cache prefixes supply at least 70% of each later input and match the ledger', async () => {
+  const { calls, route } = prefixCache(o200kCount);
+  const { db, send } = await open(true, route);
+  const { runId } = await send();
+  expect(calls).toHaveLength(3);
+  expect(calls[0]?.read).toBe(0);
+  const ledger = db
+    .prepare(
+      `select cache_read_tokens as read,
+    input_tokens + cache_read_tokens + cache_write_5m_tokens + cache_write_1h_tokens as total
+    from usage_events where run_id=? and purpose='chat' order by rowid`,
+    )
+    .all(runId);
+  expect(ledger).toEqual(calls);
+  for (const call of calls.slice(1)) expect(call.read / call.total).toBeGreaterThanOrEqual(0.7);
+  if (process.env['KODA_CONTEXT_PERF'] === '1') console.warn('L07 prefix reuse', calls);
+});
