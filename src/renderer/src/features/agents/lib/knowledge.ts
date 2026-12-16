@@ -23,6 +23,8 @@ export const sourceUnit: Record<KnowledgeSourceBrand, 'folders' | 'pages' | 'rep
   notion: 'pages',
   confluence: 'pages',
   github: 'repos',
+  gitlab: 'repos',
+  bitbucket: 'repos',
 };
 
 /** The mock folders/pages each source offers (names live in i18n under `knowledge.connect.picks`). */
@@ -97,6 +99,8 @@ const sourceHome: Record<KnowledgeSourceBrand, string> = {
   notion: 'https://www.notion.so',
   confluence: 'https://atlassian.net/wiki',
   github: 'https://github.com',
+  gitlab: 'https://gitlab.com',
+  bitbucket: 'https://bitbucket.org',
 };
 
 /** A connected tool as one knowledge item, named after what was picked in it. */

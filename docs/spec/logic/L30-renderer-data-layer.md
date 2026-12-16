@@ -367,6 +367,11 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
 
 ### 5.3 `KodaServices` growth and view mappers
 
+The agent view preserves the five counts, import provenance, file flags, trust, revision
+and missing state returned by the Core (R346). Optional upload and grant handles belong
+only in an unsubmitted editor draft in memory. Omit them from preferences, telemetry,
+exports and loaded agent projections.
+
 - `services` becomes `{ client, ...legacy }`. `client` is the typed contract client of the active
   transport. The 39 existing read methods stay as adapters over `client` until their feature
   migrates (§5.9), then are deleted; `KodaServices` is removed when the last adapter goes (M8).
