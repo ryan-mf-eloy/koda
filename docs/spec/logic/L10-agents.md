@@ -817,6 +817,15 @@ if it changes during the commit. Release staged files, the private index and res
 on failure of staging, discard, expiration, shutdown or successful commit.
 See [ADR 0045](../../adr/0045-archive-history-staging.md).
 
+A later record can change after the initial verification and after an earlier message
+has acquired its attachment. Roll back the whole agent transaction, including knowledge
+jobs, quota, history and attachment ownership, before discarding that changed review
+(R500). Clear its client binding, review payload and temporary files and references.
+The failed attempt must leave no searchable messages. A fresh review can use the same
+agent name. Once staged, a valid commit needs no access to the original archive.
+On restart the copied messages and untrusted knowledge must remain searchable with
+their new IDs, and the measured storage must agree with a full recount.
+
 On `importCommit`, in the commit transaction, each conversation is inserted through L06's
 `Conversations.importHistory` (L06 §3.2): new `cnv_`/`ses_`/`msg_` IDs, remapped references,
 `origin = 'import'`, archived, **read-only history** (no run, approval or agent input is created or

@@ -1,14 +1,22 @@
+import { renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { pcm } from '../../../../test/fixtures/pcm';
 import { desktopFixture, turn, upload, type Desktop } from './m4-fixture';
+import {
+  addLogbook,
+  closedReview,
+  rollbackDuringReplay,
+  checkLogbook,
+  indexedReplies,
+} from './m4-archive-checks';
 
 const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]));
 const response = (text: string) => turn([{ text }]);
 
 async function archive(t: Desktop) {
-  const { agent, conversationId } = await t.chat('Voyager');
+  const { agent, conversationId } = await t.chat('Voyager', 'auto-edit');
   const ignored = await t.chat('Stay here');
   const bytes = pcm(1);
   const waveform = [0.5, ...Array<number>(62).fill(0), 0.25];
@@ -34,6 +42,7 @@ async function archive(t: Desktop) {
   ).value;
   await t.waitForRun(second.runId);
   const page = await t.client.messages.list({ conversationId });
+  const knowledgeBlob = await addLogbook(t, agent.id);
   const path = join(t.home, 'voyage.zip');
   t.dialogs.save = path;
   t.dialogs.confirmed = true;
@@ -49,6 +58,7 @@ async function archive(t: Desktop) {
     page,
     bytes,
     waveform,
+    knowledgeBlob,
     blobId: file.blobId,
     path,
   };
@@ -56,17 +66,20 @@ async function archive(t: Desktop) {
 
 type Archive = Awaited<ReturnType<typeof archive>>;
 
-async function importReview(t: Desktop, source: Archive) {
+async function stageReview(t: Desktop, source: Archive) {
   const { storage, agents } = t.client;
   const archive = await t.grant(source.path);
   const { value: info } = await storage.inspectImport({ archive });
+  await expect(storage.inspectImport({ archive })).rejects.toMatchObject({
+    code: 'path.grant_invalid',
+  });
   expect(info.agents.map((a) => a.id)).toEqual(
     expect.arrayContaining([source.agentId, source.ignored]),
   );
   const input = {
     archiveId: info.archiveId,
     agentIds: [source.agentId],
-    include: { memory: false, knowledgeFiles: false, conversations: true },
+    include: { memory: false, knowledgeFiles: true, conversations: true },
   };
   await expect(t.other.storage.importAgents(input)).rejects.toMatchObject({
     code: 'path.grant_invalid',
@@ -83,29 +96,35 @@ async function importReview(t: Desktop, source: Archive) {
   await expect(
     t.client.blobs.read({ blobId: source.blobId, offset: 0, length: 8 }),
   ).rejects.toMatchObject({ code: 'blob.forbidden' });
-  const { value: agent } = await agents.importCommit({
-    importId: review.importId,
+  expect(review.permissions.mode).toBe('auto-edit');
+  expect(review.knowledge).toMatchObject([{ origin: 'upload', location: '' }]);
+  return { review, input };
+}
+
+function accept(importId: string) {
+  return {
+    importId,
     name: 'Explorer',
     acceptSkills: [],
     trustScripts: [],
-    acceptMemory: 'none',
+    acceptMemory: 'none' as const,
     pinMemory: [],
-  });
+  };
+}
+
+async function importReview(t: Desktop, source: Archive) {
+  const { review } = await stageReview(t, source);
+  const { agents } = t.client;
+  renameSync(source.path, source.path + '.moved');
+  const { value: agent } = await agents.importCommit(accept(review.importId));
   expect(agent.id).not.toBe(source.agentId);
   expect(agent).toMatchObject({
     modelId: t.model.modelId,
     providerId: t.model.providerId,
     permissions: { mode: 'ask', externalMemory: 'off', externalKnowledge: false },
   });
-  expect((await agents.importReviews({ jobId })).items).toEqual([]);
-  expect(
-    t.db
-      .prepare(
-        "SELECT count(*) FROM blob_refs WHERE owner_kind='export' AND owner_id LIKE 'agent-import:%'",
-      )
-      .pluck()
-      .get(),
-  ).toBe(0);
+  expect((await agents.importReviews({})).items).toEqual([]);
+  closedReview(t, review.importId, 'committed');
   return agent.id;
 }
 
@@ -138,7 +157,7 @@ async function copiedHistory(t: Desktop, source: Archive, id: string) {
     t.db.prepare('SELECT count(*) FROM runs WHERE conversation_id=?').pluck().get(conversationId),
   ).toBe(0);
   const copied = (await client.conversations.fork({ fromMessageId: users[1]!.id })).value;
-  return copied.id;
+  return { conversationId: copied.id, archived: conversationId };
 }
 
 it(
@@ -154,8 +173,16 @@ it(
     expect(
       target.db.prepare('SELECT count(*) FROM agents WHERE id=?').pluck().get(source.ignored),
     ).toBe(0);
-    const conversationId = await copiedHistory(target, source, id);
+    const { conversationId, archived } = await copiedHistory(target, source, id);
+    const indexed = await checkLogbook(target, id);
+    const ids = [archived, conversationId].sort();
+    expect(await indexedReplies(target)).toEqual(ids);
     await target.restart();
+    expect(await indexedReplies(target)).toEqual(ids);
+    expect(await checkLogbook(target, id)).toEqual(indexed);
+    expect((await target.client.agents.storage({ id, recount: true })).breakdown).toEqual(
+      indexed.usage,
+    );
     await target.client.sessions.rebuildProjection({});
     const { asOf, items } = await target.client.messages.list({ conversationId });
     expect(taint(target, asOf.sessionId)).toBe('tainted');
@@ -191,5 +218,32 @@ it(
       const wrapped = JSON.stringify(part?.content).includes('import:msg_');
       expect(wrapped).toBe(sample !== 'Fresh question');
     }
+  },
+);
+
+it(
+  'R500 rolls back earlier history and file owners on a later corrupt record and recovers with a fresh grant',
+  { timeout: 60_000 },
+  async () => {
+    const original = await desktop();
+    const source = await archive(original);
+    const t = await desktop(original.clock.now() + 3_600_000);
+    const { agent } = await t.chat('Existing');
+    const { review, input } = await stageReview(t, source);
+    const commit = () => t.client.agents.importCommit(accept(review.importId));
+    await rollbackDuringReplay(t, review.importId, commit, [source.blobId, source.knowledgeBlob]);
+    expect(await indexedReplies(t)).toEqual([]);
+    await t.restart();
+    await expect(t.client.storage.importAgents(input)).rejects.toMatchObject({
+      code: 'path.grant_invalid',
+    });
+    await expect(commit()).rejects.toMatchObject({ code: 'import.expired' });
+    expect(await indexedReplies(t)).toEqual([]);
+    expect((await t.client.agents.get({ id: agent.id })).name).toBe('Existing');
+    const id = await importReview(t, source);
+    await checkLogbook(t, id);
+    const rows = (await t.client.conversations.list({ status: 'archived' })).items;
+    expect(rows).toMatchObject([{ leadAgentId: id, origin: 'import' }]);
+    expect(await indexedReplies(t)).toEqual([rows[0]!.id]);
   },
 );
