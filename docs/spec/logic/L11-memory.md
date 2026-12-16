@@ -463,6 +463,12 @@ the old space is `retired` and its tables are dropped 24 h later. If a provider 
 disconnected, the system switches to the local default and starts a rebuild; text-only mode
 applies meanwhile. Vectors are never compared across spaces.
 
+After inference, recheck the batch within the writer transaction. Read eligible missing
+rows once per corpus using one JSON array of sequence numbers. Compare the owner, hash,
+text and heading to the input snapshot. Keep the original order and reuse prepared
+statements for vector and cache writes. A quota failure rolls back the entire batch.
+A stale row remains eligible for a later pass if it still needs a vector (R400).
+
 ### 5.10 Memory snapshot for automations installed on a host (R62)
 
 An automation installed on a host (L18 §5.13.2) carries a snapshot of its agent's memory so its

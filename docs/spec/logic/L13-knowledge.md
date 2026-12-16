@@ -634,6 +634,19 @@ The p95 times for lexical ranking, vector ranking and the isolated partition sca
 development measurements. Windows and concurrent streaming and report queries in B14
 remain separate release checks.
 
+The first repeat used the same setup after the scoped candidate check (R399) and
+transaction-local statement reuse (R400).
+
+| Platform |  PDF | Max write | First search | Warm p95 | Worker rank p95 | Re-sync |
+| -------- | ---: | --------: | -----------: | -------: | --------------: | ------: |
+| Darwin   | 7598 |      9.22 |       118.37 |    50.25 |           45.41 |     171 |
+| Linux    | 9817 |     10.85 |       114.64 |    60.14 |           54.35 |     398 |
+
+All 33 searches on both hosts had lexical and vector matches. The worker's vector-only
+p95 fell to 43.30 ms and 56.37 ms respectively. The Linux search still exceeded 60 ms.
+Both platforms exceeded the 8 ms ingestion bound on a vector write. The separate
+5,000-file initial import also had one 9.36 ms maximum on Linux.
+
 ## 9. UI mapping
 
 | Screen / type                       | Fed by                                               | UI change required                                                                                                                                                                                                                                                            |

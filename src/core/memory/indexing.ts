@@ -9,7 +9,7 @@ import {
   chunkKey,
   passage,
   permit,
-  saveChunk,
+  chunkWriter,
   type ChunkInput,
 } from './chunk-cache';
 import { findSpace, notify, pause, retire, type Space } from './spaces';
@@ -55,32 +55,39 @@ export function progress(conn: Connection, id: string) {
   );
   return Math.min(1, done / Math.max(total, 1));
 }
-function rows(conn: Connection, corpus: Corpus, seqs: readonly number[]) {
-  const sql = corpus === 'memory' ? memories + ' AND seq' : knowledge + ' AND c.id';
+function rows(conn: Connection, corpus: Corpus, seqs: readonly number[], missing?: Space) {
+  const id = corpus === 'memory' ? 'memories.seq' : 'c.id';
+  const source = corpus === 'memory' ? memories : knowledge;
+  const absent = missing
+    ? ` AND NOT EXISTS (SELECT 1 FROM ${table(corpus, missing.id)} v WHERE v.rowid=${id})`
+    : '';
   return conn
-    .prepare(sql + ' IN (SELECT value FROM json_each(?))')
+    .prepare(`${source} AND ${id} IN (SELECT value FROM json_each(?))${absent}`)
     .all(JSON.stringify(seqs)) as Row[];
 }
 function key(s: Space, r: Row) {
   return r.corpus === 'knowledge' ? chunkKey(s, r) : 'mem-' + r.seq;
 }
-function insert(d: EmbeddingDeps, tx: WriteTx, s: Space, r: Row, vector: Float32Array) {
-  const { owner, corpus, seq } = r;
+function vectorWriter(d: EmbeddingDeps, tx: WriteTx, s: Space, corpus: Corpus) {
   const name = table(corpus, s.id);
-  const bytes = vector.byteLength;
-  if (owner !== 'ws' && corpus === 'knowledge') d.quota.assertQuota(owner, bytes);
-  tx.conn
-    .prepare(
-      `INSERT INTO ${name}(rowid,${partition(corpus)},embedding) VALUES(CAST(? AS INTEGER),?,?)`,
-    )
-    .run(seq, owner, vector);
-  if (owner !== 'ws') d.quota.applyDelta(tx, owner, { [corpus]: bytes });
-  if (corpus === 'knowledge') saveChunk(tx, s, key(s, r), vector, d.clock.now());
+  const put = tx.conn.prepare(
+    `INSERT INTO ${name}(rowid,${partition(corpus)},embedding) VALUES(CAST(? AS INTEGER),?,?)`,
+  );
+  const cache = corpus === 'knowledge' ? chunkWriter(tx, s) : undefined;
+  return (r: Row, hash: string, vector: Float32Array) => {
+    const bytes = vector.byteLength;
+    if (r.owner !== 'ws' && corpus === 'knowledge') d.quota.assertQuota(r.owner, bytes);
+    put.run(r.seq, r.owner, vector);
+    if (r.owner !== 'ws') d.quota.applyDelta(tx, r.owner, { [corpus]: bytes });
+    cache?.(hash, vector, d.clock.now());
+  };
 }
 export function reuse(d: EmbeddingDeps, tx: WriteTx, s: Space, seqs: readonly number[]) {
+  const put = vectorWriter(d, tx, s, 'knowledge');
   for (const r of rows(tx.conn, 'knowledge', seqs)) {
-    const vector = cachedChunk(tx.conn, s, key(s, r));
-    if (vector) insert(d, tx, s, r, vector);
+    const hash = key(s, r);
+    const vector = cachedChunk(tx.conn, s, hash);
+    if (vector) put(r, hash, vector);
   }
 }
 function unique(d: EmbeddingDeps, s: Space, batch: Row[]) {
@@ -95,21 +102,35 @@ function unique(d: EmbeddingDeps, s: Space, batch: Row[]) {
   }
   return { vectors, missing: [...needed.values()] };
 }
+function currentRows(d: EmbeddingDeps, tx: WriteTx, s: Space, batch: Row[], corpus: Corpus) {
+  const seqs = batch.filter((r) => r.corpus === corpus).map((r) => r.seq);
+  if (!seqs.length) return;
+  const current = new Map(rows(tx.conn, corpus, seqs, s).map((r) => [r.seq, r]));
+  return { current, put: vectorWriter(d, tx, s, corpus) };
+}
+function sameContent(now: Row | undefined, r: Row) {
+  return (
+    now &&
+    now.hash === r.hash &&
+    now.text === r.text &&
+    now.headingPath === r.headingPath &&
+    now.owner === r.owner
+  );
+}
 function saveCurrent(d: EmbeddingDeps, s: Space, batch: Row[], vectors: Map<string, Float32Array>) {
+  const keys = batch.map((r) => key(s, r));
   d.db.write((tx) => {
-    for (const r of batch) {
-      const [now] = rows(tx.conn, r.corpus, [r.seq]);
-      if (
-        !now ||
-        now.hash !== r.hash ||
-        now.text !== r.text ||
-        now.headingPath !== r.headingPath ||
-        now.owner !== r.owner
-      )
-        continue;
-      if (tx.conn.prepare(`SELECT 1 FROM ${table(r.corpus, s.id)} WHERE rowid=?`).get(r.seq))
-        continue;
-      insert(d, tx, s, r, vectors.get(key(s, r))!);
+    // After inference, validate one snapshot of both corpora. Keep each charge,
+    // vector and cache entry in the same transaction and in the original order.
+    const targets = {
+      memory: currentRows(d, tx, s, batch, 'memory'),
+      knowledge: currentRows(d, tx, s, batch, 'knowledge'),
+    };
+    for (const [i, r] of batch.entries()) {
+      const target = targets[r.corpus];
+      if (!target || !sameContent(target.current.get(r.seq), r)) continue;
+      const hash = keys[i]!;
+      target.put(r, hash, vectors.get(hash)!);
     }
     notify(d, tx);
   });

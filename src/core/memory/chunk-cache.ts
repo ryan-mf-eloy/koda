@@ -34,13 +34,12 @@ export function cachedChunk(conn: Connection, s: Space, key: string) {
     return;
   }
 }
-export function saveChunk(tx: WriteTx, s: Space, key: string, vector: Float32Array, now: number) {
-  tx.conn
-    .prepare(
-      `INSERT INTO embedding_cache(space_id,text_hash,vector,last_used_at) VALUES(?,?,?,?)
+export function chunkWriter(tx: WriteTx, s: Space) {
+  const statement = tx.conn.prepare(
+    `INSERT INTO embedding_cache(space_id,text_hash,vector,last_used_at) VALUES(?,?,?,?)
  ON CONFLICT(space_id,text_hash) DO UPDATE SET last_used_at=excluded.last_used_at,vector=excluded.vector`,
-    )
-    .run(s.id, key, vector, now);
+  );
+  return (key: string, vector: Float32Array, now: number) => statement.run(s.id, key, vector, now);
 }
 export function permit(d: EmbeddingDeps, s: Space, tokens: number) {
   return s.providerId ? d.provider.permit(s.providerId, s.model, tokens) : true;
@@ -48,6 +47,14 @@ export function permit(d: EmbeddingDeps, s: Space, tokens: number) {
 export interface Prepared {
   paused?: PausedEstimate;
   spaceId?: string;
+}
+function pendingChunks(d: EmbeddingDeps, s: Space, chunks: readonly ChunkInput[]) {
+  const pending = new Map<string, ChunkInput>();
+  for (const chunk of chunks) {
+    const key = chunkKey(s, chunk);
+    if (!pending.has(key) && !cachedChunk(d.db.conn, s, key)) pending.set(key, chunk);
+  }
+  return [...pending];
 }
 export async function prepareChunks(
   d: EmbeddingDeps,
@@ -58,12 +65,8 @@ export async function prepareChunks(
 ): Promise<Prepared> {
   signal.throwIfAborted();
   if (!s) return {};
-  const pending = new Map<string, ChunkInput>();
-  for (const chunk of chunks) {
-    const key = chunkKey(s, chunk);
-    if (!pending.has(key) && !cachedChunk(d.db.conn, s, key)) pending.set(key, chunk);
-  }
-  const rows = [...pending];
+  const rows = pendingChunks(d, s, chunks);
+  const isCurrent = () => findSpace(d.db.conn, 'active')?.id === s.id;
   const tokens = rows.reduce((sum, [, c]) => sum + c.tokens, 0);
   const costMicro = s.providerId ? d.provider.estimateCost(s.providerId, s.model, tokens) : 0;
   if (s.providerId && tokens > threshold && !confirm)
@@ -71,7 +74,7 @@ export async function prepareChunks(
   for (let i = 0; i < rows.length; i += batchSize) {
     await yieldTurn();
     signal.throwIfAborted();
-    if (findSpace(d.db.conn, 'active')?.id !== s.id) return {};
+    if (!isCurrent()) return {};
     const batch = rows.slice(i, i + batchSize);
     if (
       !(await permit(
@@ -81,7 +84,7 @@ export async function prepareChunks(
       ))
     )
       return { paused: { reason: 'budget', tokens, costMicro } };
-    if (findSpace(d.db.conn, 'active')?.id !== s.id) return {};
+    if (!isCurrent()) return {};
     const vectors = await embed(
       d,
       s,
@@ -89,10 +92,11 @@ export async function prepareChunks(
       'passage',
       signal,
     );
-    if (findSpace(d.db.conn, 'active')?.id !== s.id) return {};
-    d.db.write((tx) =>
-      batch.forEach(([key], index) => saveChunk(tx, s, key, vectors[index]!, d.clock.now())),
-    );
+    if (!isCurrent()) return {};
+    d.db.write((tx) => {
+      const save = chunkWriter(tx, s);
+      batch.forEach(([key], index) => save(key, vectors[index]!, d.clock.now()));
+    });
   }
   return { spaceId: s.id };
 }
