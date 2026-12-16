@@ -226,7 +226,11 @@ skill at the desktop does not make it "created by the user": nobody trusted file
 Koda's fields ride in `metadata` with the `koda-` prefix so other tools ignore them. Unknown
 frontmatter keys and metadata are preserved verbatim on export (`frontmatter_extra`). `title`
 defaults to `titleFromName(name)` when `koda-title` is absent. `allowed-tools` is read and kept but
-not enforced (permissions are L09's).
+not enforced (permissions are L09's). The bounded YAML reader rejects duplicate keys, tags,
+aliases and deep nesting. Save the validated raw header and line endings in `frontmatter_extra`
+for byte-preserving export. When editing, update only Koda's own fields and retain unknown
+fields. Validate all manifest paths together, then pin and verify each blob against its length
+and SHA-256 before use (R274).
 
 ### 5.2 Names and scopes
 
