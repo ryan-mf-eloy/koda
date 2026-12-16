@@ -66,7 +66,8 @@ async function* merged(streams: readonly (Readable | null)[]): AsyncGenerator<Ui
     w?.();
   };
   for (const stream of streams) {
-    if (!stream) continue;
+    // The iterator starts lazily. A stopped child may have closed a pipe before the first read.
+    if (!stream || stream.readableEnded || (stream.closed && !stream.readableLength)) continue;
     open += 1;
     stream.on('data', (chunk: Buffer | string) => {
       queue.push(

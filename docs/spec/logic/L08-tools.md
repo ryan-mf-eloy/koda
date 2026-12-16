@@ -524,6 +524,9 @@ dev server) overrides the static `taints` (adv-m3 tools #16).
 An aborted foreground shell has no successful tool exit code, even when a shell trap or
 a completed `wait` returns zero during termination. The process row keeps the OS exit code.
 The shell result uses a null exit code on abort and sets `timed_out` for timeout only.
+Output consumption drains each live pipe and treats an already drained or closed empty pipe
+as complete. Waiting for a second close would strand the executor and block a later command
+that addresses the same target.
 
 On timeout: SIGTERM to the process group (Windows: terminate the Job Object), then SIGKILL to every
 member still alive after 3 s (L06 AC 9's grace), also when the leader has already exited;
