@@ -7,7 +7,7 @@ import type { MockAgentLive } from './live';
 import { SETTLE_MS, compile, toolActivity, toolTarget, type PlaybackAction } from './playback';
 import type { SimReply } from './replies';
 import type { MockRuns, RunSimDeps } from './runs';
-import { explain, recordDecision, toolClasses } from '../decisions';
+import { explain, recordDecision } from '../decisions';
 import type { ConversationLog } from './sessions';
 
 type ToolAction = Extract<PlaybackAction, { kind: 'tool' }>;
@@ -150,10 +150,10 @@ export class RunPlayer {
     this.event('tool.requested', {
       ...ids,
       toolName: action.name,
-      classes: toolClasses(action.name),
+      classes: state.tools.classes(action.name),
     });
     if (decision.decision !== 'ask') {
-      recordDecision(state, run, this.toolStep, action.name, decision, null);
+      recordDecision(state, run, this.toolStep, action, decision, null);
       this.event('tool.decided', {
         ...ids,
         decision: decision.decision,
@@ -171,12 +171,13 @@ export class RunPlayer {
     const approval = this.deps.approvals.create({
       run,
       decision,
+      classes: state.tools.classes(action.name),
       messageId: this.draft.id ?? null,
       stepId: this.toolStep.id,
       toolName: action.name,
       target: toolTarget(action.args) ?? null,
     });
-    recordDecision(state, run, this.toolStep, action.name, decision, approval.id);
+    recordDecision(state, run, this.toolStep, action, decision, approval.id);
     this.waiting = approval;
     this.decision = null;
     this.event('tool.decided', {
@@ -242,20 +243,24 @@ export class RunPlayer {
         runId: this.runId as RunView['id'],
         stepId: this.toolStep.id as `stp_${string}`,
         offset: 0,
-        text: `$ ${command}\n`,
+        text: this.deps.state.tools.shell(
+          this.toolStep.id,
+          command,
+          action.args.background === true,
+        ),
       });
     }
   }
 
   private finishTool(): void {
     if (!this.toolStep) return;
+    this.closeStep(this.toolStep, 'done');
     this.event('tool.finished', {
       stepId: this.toolStep.id,
       runId: this.runId,
-      resultBytes: 0,
+      resultBytes: this.deps.state.tools.call(this.toolStep.id).resultBytes ?? 0,
       truncated: false,
     });
-    this.closeStep(this.toolStep, 'done');
     this.toolStep = undefined;
     this.draft.setRow('done');
   }
@@ -316,6 +321,7 @@ export class RunPlayer {
 
   private putStep(step: StepView): void {
     if (step.id === this.toolStep?.id) this.toolStep = step;
+    if (step.kind === 'tool') this.deps.state.tools.update(step);
     this.runs.putStep(this.log, this.runId, step);
   }
 

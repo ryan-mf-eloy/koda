@@ -10,6 +10,7 @@ import type { Backup, JobSnapshot } from '@koda/contracts/entities/storage';
 import type { User } from '@koda/contracts/entities/profile';
 import { fail, type MockKernel } from './kernel';
 import { modelStatusOf } from './providers-ops';
+import { MockTools } from './tool-calls';
 import { MockPolicy } from './policy';
 import { MockProviders } from './providers-state';
 import type { MockSeed } from './seed';
@@ -23,6 +24,7 @@ export class MockState {
   /** Sidebar order is the array order (`agents.reorder`). */
   agents: Agent[];
   readonly conversations = new Map<string, Conversation>();
+  readonly tools: MockTools;
   readonly policy = new MockPolicy();
   readonly storageJobs = new Map<string, JobSnapshot>();
   readonly backups: Backup[] = [];
@@ -58,6 +60,7 @@ export class MockState {
     readonly kernel: MockKernel,
     seed: MockSeed,
   ) {
+    this.tools = new MockTools(kernel);
     this.agents = seed.agents;
     this.templates = seed.templates.map((template) => ({ ...template, deletedAt: null }));
     for (const conversation of seed.conversations)

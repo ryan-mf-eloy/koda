@@ -235,6 +235,11 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   same topics as the real Core (checked by the contract test on the implemented subset), honour
   `idempotencyKey` and `expectedRev` (`db.conflict`), and return `CommandResult`; like the Core, it
   stores no key for a `sensitive` procedure (L01 §5.10).
+- **Tools.** A snapshot of the native tools' public details supplies the browser catalogue.
+  The contract suite compares every definition with the headless Core. Fixture tools appear in
+  that catalogue only in test builds. Overrides affect the workspace and its scripted decisions.
+  Tool calls expose the displayed target, lifecycle, and paged fixture output. A simulated
+  background shell job streams the echoed command until cancellation. No process is launched.
 - **Storage.** The browser measures the serialized workspace rows. A manual backup records
   its size and identity for the lifetime of the page. Maintenance runs on in-memory projections
   and `jobs.watch` yields a terminal snapshot and an end frame. Without a native host there is

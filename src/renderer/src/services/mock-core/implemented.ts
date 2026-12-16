@@ -206,6 +206,15 @@ export const MOCK_IMPLEMENTED = {
   'storage.stats': '0.2',
   'storage.wipe': '0.2',
   'jobs.watch': '0.2',
+  'tools.forSession': '0.4',
+  'tools.get': '0.4',
+  'tools.list': '0.4',
+  'tools.setOverride': '0.4',
+  'toolCalls.get': '0.4',
+  'toolCalls.output': '0.4',
+  'shellJobs.kill': '0.4',
+  'shellJobs.list': '0.4',
+  'shellJobs.output': '0.4',
 } as const satisfies Partial<Record<ProcedurePath, string>>;
 
 export type MockPath = keyof typeof MOCK_IMPLEMENTED;

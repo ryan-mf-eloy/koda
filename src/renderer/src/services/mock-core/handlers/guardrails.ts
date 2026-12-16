@@ -1,6 +1,6 @@
 import type { GuardrailLimits, GuardrailsState } from '@koda/contracts/entities/guardrails';
 import type { EnforcementRowKey } from '@koda/contracts/entities/runtime';
-import { explain, requireTool } from '../decisions';
+import { explain } from '../decisions';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import { paginate } from './lists';
 import type { MockContext, MockHandlers } from './types';
@@ -106,7 +106,7 @@ export const guardrailHandlers: MockHandlers = {
   'guardrails.explain': (input, ctx) => {
     const log = ctx.sim.sessions.all().find((item) => item.sessionId === input.sessionId);
     if (!log) fail('session.not_found');
-    const tool = requireTool(str(input, 'toolName'));
+    const tool = ctx.state.tools.definition(str(input, 'toolName'));
     const agentId = ctx.state.conversation(log.conversationId).agentIds[0] ?? '';
     return explain(
       ctx.state,

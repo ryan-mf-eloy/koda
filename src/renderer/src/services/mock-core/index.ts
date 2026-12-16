@@ -44,6 +44,7 @@ import { messageHandlers } from './handlers/messages';
 import { runHandlers } from './handlers/runs';
 import { sessionHandlers } from './handlers/sessions';
 import { statusHandlers } from './handlers/status';
+import { catalogueHandlers } from './handlers/catalogue';
 import { toolHandlers } from './handlers/tools';
 import { usageHandlers } from './handlers/usage';
 import type { MockHandlers } from './handlers/types';
@@ -144,6 +145,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...branchHandlers,
     ...runHandlers,
     ...toolHandlers,
+    ...catalogueHandlers,
     ...approvalHandlers,
     ...mediaHandlers,
     ...guardrailHandlers,

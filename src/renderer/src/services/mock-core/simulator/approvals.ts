@@ -1,7 +1,6 @@
 import type { Approval, ApprovalAnswer } from '@koda/contracts/entities/approval';
 import type { RunView } from '@koda/contracts/entities/session';
 import type { DecisionExplain } from '@koda/contracts/entities/guardrails';
-import { toolClasses } from '../decisions';
 import type { MockPolicy } from '../policy';
 import { fail, type MockKernel } from '../kernel';
 
@@ -9,6 +8,7 @@ import { fail, type MockKernel } from '../kernel';
 export interface ApprovalRequest {
   run: RunView;
   decision: DecisionExplain;
+  classes: Approval['classes'];
   messageId: Approval['messageId'];
   stepId: NonNullable<Approval['stepId']>;
   toolName: string;
@@ -50,7 +50,7 @@ export class MockApprovals {
 
   create(request: ApprovalRequest): Approval {
     const { run } = request;
-    const classes = toolClasses(request.toolName);
+    const { classes } = request;
     const always = request.decision.alwaysOffered && !classes.includes('spend');
     const approval: Approval = {
       id: this.kernel.newId('apr'),

@@ -3,10 +3,7 @@ import type {
   GuardrailRule,
   RuleMatcher,
 } from '@koda/contracts/entities/guardrails';
-import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { RunView, StepView } from '@koda/contracts/entities/session';
-import { catalogue } from './catalogue';
-import { fail } from './kernel';
 import type { MockState } from './state';
 import { ASKING_TOOLS } from './simulator/scripts';
 
@@ -65,6 +62,8 @@ function selected(rule: GuardrailRule, call: Request) {
 
 /** No command or network access takes place. The web demo replays only scripted effects. */
 export function explain(state: MockState, call: Request, killed: boolean): DecisionExplain {
+  if (state.tools.definitions.get(call.name)?.enabled === false)
+    return { decision: 'deny', reasons: ['not_exposed'], alwaysOffered: false };
   if (killed) return { decision: 'deny', reasons: ['killed'], alwaysOffered: false };
   const rows = [...state.policy.rules.values()].filter((row) => selected(row, call));
   const rule = rows.find((row) => row.effect === 'ask') ?? rows[0];
@@ -94,27 +93,15 @@ export function explain(state: MockState, call: Request, killed: boolean): Decis
   return { decision: 'allow', reasons: [], alwaysOffered: false };
 }
 
-export function toolClasses(name: string): ToolClass[] {
-  const tool = catalogue.find((row) => row.name === name);
-  if (tool) return tool.effectiveClasses;
-  if (name === 'fixture_send') return ['send'];
-  return [];
-}
-
-export function requireTool(name: string) {
-  const tool = catalogue.find((row) => row.name === name);
-  if (!tool) fail('tool.not_found', name);
-  return tool;
-}
-
 export function recordDecision(
   state: MockState,
   run: RunView,
   step: StepView,
-  toolName: string,
+  call: Pick<Request, 'name' | 'args'>,
   decision: DecisionExplain,
   approvalId: `apr_${string}` | null,
 ) {
+  const toolName = call.name;
   const { audit, rules } = state.policy;
   const at = state.kernel.iso();
   const matched = decision.ruleId ? rules.get(decision.ruleId) : undefined;
@@ -129,7 +116,7 @@ export function recordDecision(
     agentId: run.agentId,
     principal: 'local-desktop',
     toolName,
-    classes: toolClasses(toolName),
+    classes: state.tools.classes(toolName),
     effectiveMode: run.permissionMode,
     taintState: 'clean',
     unattended: run.unattended,
@@ -138,5 +125,7 @@ export function recordDecision(
     ruleId: decision.ruleId ?? null,
     approvalId,
   });
+  const latest = audit[0];
+  if (latest) state.tools.requested(latest, run.sessionId, call.args);
   state.kernel.change('guardrails', step.id);
 }

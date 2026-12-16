@@ -278,6 +278,27 @@ describe('mock Core simulator: approvals and the kill switch (L09)', () => {
     expect((await mock.client.guardrails.rules({})).items[0]?.matchCount).toBe(1);
   });
 
+  it('L08 §3: a background fixture streams from a byte offset until the job is killed', async () => {
+    const mock = core();
+    const log = mock.sim.sessions.log(dm);
+    const toolCall = { name: 'shell', args: { command: 'echo hi', background: true } };
+    mock.sim.runs.enqueue(
+      log,
+      { agentId: fixtureId('agt', 'nova'), script: { turns: [{ stream: [{ toolCall }] }] } },
+      { inputMessageId: null },
+    );
+    await vi.advanceTimersByTimeAsync(5_000);
+    const [job] = (await mock.client.shellJobs.list({ sessionId: log.sessionId })).items;
+    if (!job) throw new Error('the shell script opens a job');
+    const stream = await mock.client.shellJobs.output({ jobId: job.id, after: 2 });
+    expect((await stream.next()).value).toEqual({ kind: 'chunk', offset: 2, text: 'echo hi\n' });
+    const end = stream.next();
+    await mock.client.shellJobs.kill({ jobId: job.id });
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await end).value).toMatchObject({ kind: 'exited', status: 'killed' });
+    expect((await stream.next()).done).toBe(true);
+  });
+
   it('a shell call streams an ephemeral tool.output item (L08 §3.4)', async () => {
     const mock = core();
     const items = await collect<SessionStreamItem>(
