@@ -12,6 +12,8 @@ export interface WriteTx {
 }
 
 export interface Db {
+  /** Availability on this connection. Restores and read workers must probe separately. */
+  readonly vector: boolean;
   /** The writer connection; use for point reads. Writes go through `write`. */
   readonly conn: Database.Database;
   /** Runs `fn` synchronously inside `BEGIN IMMEDIATE … COMMIT`. `fn` must not be async. */

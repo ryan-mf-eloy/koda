@@ -1,4 +1,5 @@
 import { chmodSync } from 'node:fs';
+import { enableVectors } from './vectors';
 import Database from 'better-sqlite3';
 import { KodaError, type Clock, type Logger } from '../kernel';
 import type { Db, WriteBatchesOptions, WriteTx } from './ports';
@@ -132,6 +133,7 @@ export function openDb(file: string, { clock, logger }: OpenDbOptions): Db {
 
   return {
     conn,
+    vector: enableVectors(conn),
     write,
     setBeforeCommit(hook) {
       beforeCommit = hook;

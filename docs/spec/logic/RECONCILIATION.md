@@ -354,6 +354,7 @@ separately in the M3 exit gate.
 | R268 | Worker entry points              | Allow explicit TypeScript extensions in no-emit checks to exercise source workers with Node. Build named JavaScript entries for the desktop and headless runtime. Verify both paths.                                                                                      | L00 §3, ADR 0029                                 |
 | R282 | Asset progress and transcription | Show the measured bytes for embeddings and OCR independently. Keep consent to cross a transcription boundary on a single attachment and match both the selected connection and model.                                                                                     | L06 §3.2, L11 §3.1, L14 §5.4                     |
 | R283 | Model network limits             | Give the two approved manifests their own size and host limits in guarded fetch. Revalidate every hop, pin each address, accept only complete files and remove transport diagnostics before reporting failures.                                                           | L03 §5.11, L11 §5.9, L13 §5.2.1                  |
+| R284 | Vector availability              | Resolve the pinned native package from the application. Check its version per connection and report unavailable on failure. FTS remains usable and SQL cannot select an arbitrary extension.                                                                              | L02 §5.5, L11 §5.6                               |
 
 ## How to apply
 
