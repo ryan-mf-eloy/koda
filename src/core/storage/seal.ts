@@ -1,3 +1,4 @@
+import { existsSync, rmSync } from 'node:fs';
 import Database from 'better-sqlite3';
 import type { ImportReport } from '@koda/contracts/entities/storage';
 import { parseEventPayload, type EventName } from '@koda/contracts/events';
@@ -6,7 +7,8 @@ import { EXPORT_REMOVED_META_KEYS } from './export';
 import { clearImported } from './import-clear';
 import { sealLiveWork } from './seal-work';
 import type { StorageLayout } from './layout';
-import type { ImportSanitizer } from './ports';
+import type { FaultPoint, ImportSanitizer, PrepareSeal, PreparedSeal } from './ports';
+import { writeMarker } from './replace';
 
 /**
  * The `sanitizing` (import) and `sealing` steps of a database replacement (L02 §4.4, §5.10), in
@@ -56,8 +58,8 @@ function insertEvent(
 /**
  * The `sanitizing` (import) and `sealing` steps (L02 §4.4, §5.10) in one transaction of
  * `koda.db.next`. Steps 1, 2 and 5 (runs, approvals, agent inputs, processes) are
- * `seal-work.ts` (M3); steps 4, 6 and 7 name tables of later milestones (automations, guardrail
- * rows, devices) and join with them.
+ * `seal-work.ts` (M3). The covered-row sanitizer owns step 6. Automations and devices
+ * join with their owners.
  */
 export function sealNext(
   layout: StorageLayout,
@@ -92,6 +94,14 @@ export function sealNext(
         ...options.sanitizers.flatMap((s) => [...s.sanitize(conn)]),
       ];
       if (options.source === 'import') found.push(...clearImported(conn, has));
+      // Record each cancellation with the permission resets in the same report.
+      sealLiveWork(conn, has, now, (kind, id) => {
+        found.push({
+          kind,
+          id: (id || '-').slice(0, 256),
+          labelKey: 'storage.import.work_cancelled',
+        });
+      });
       const disabled = found.slice(0, REPORT_MAX_ITEMS);
       const report: ImportReport = {
         source: options.source,
@@ -103,8 +113,6 @@ export function sealNext(
         devicesRevoked: options.devicesRevoked ?? 0,
       };
       meta.run('import.lastReport', JSON.stringify(report), now);
-      // Steps 1, 2 and 5 (M3): no live work survives into the replacement (L06 §6.3).
-      sealLiveWork(conn, has, now);
       // Step 3: jobs that belong to the source machine's process (an import kept none).
       if (has('jobs')) {
         conn.prepare("delete from jobs where portable = 0 or status = 'leased'").run();
@@ -128,5 +136,29 @@ export function sealNext(
     return report;
   } finally {
     conn.close();
+  }
+}
+
+/** The reservation spans the sealed copy, external anchor and marker, never a SQLite await. */
+export async function sealReplacement(
+  layout: StorageLayout,
+  deps: { clock: Clock; ids: IdGenerator; prepareSeal?: PrepareSeal; fault?: FaultPoint },
+  options: SealOptions,
+): Promise<void> {
+  let seal: PreparedSeal | undefined;
+  try {
+    seal = await deps.prepareSeal?.(options.instanceId);
+    sealNext(layout, deps, {
+      ...options,
+      sanitizers: seal ? [...options.sanitizers, seal] : options.sanitizers,
+    });
+    await seal?.stageAnchor();
+    await deps.fault?.('replace.afterSealing');
+    writeMarker(layout, { op: 'swap' });
+  } finally {
+    // A directory fsync can throw after the marker's rename. Never discard a committed copy.
+    const committed = existsSync(layout.replaceMarker);
+    seal?.finish(committed);
+    if (!committed) rmSync(layout.next, { force: true });
   }
 }

@@ -1,6 +1,7 @@
 /** The Core's API: composition root, router and the transports' servers. */
 export {
   openCore,
+  openCoreWithRestore,
   runVaultCli,
   type Core,
   type CoreOverrides,

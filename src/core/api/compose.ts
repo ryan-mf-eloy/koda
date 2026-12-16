@@ -8,8 +8,8 @@ import {
 } from '../kernel';
 import type { CoreConfig } from '../kernel';
 import { MIGRATIONS, acquireDataDirLock, openDb, runMigrations } from '../db';
-import type { DataDirLock, Db } from '../db';
-import { applyPendingReplacement, applyRestoreRequest, storageLayout } from '../storage';
+import type { Db } from '../db';
+import { applyPendingReplacement, storageLayout } from '../storage';
 import {
   contextShareOf,
   modelRefsOverDb,
@@ -65,6 +65,7 @@ import {
 import { buildIdentity, buildKernel } from './compose/kernel';
 import { buildProviderNet } from './compose/provider-net';
 import { buildProviders } from './compose/providers';
+import { bootRestore } from './compose/restore';
 import { buildRowMac } from './compose/row-mac';
 import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
@@ -115,32 +116,48 @@ export function openCore(
   ports: CorePorts,
   overrides: CoreOverrides = {},
 ): Core {
+  const boot = prepareCore(config, ports, overrides);
+  try {
+    boot.restore()?.local();
+    return boot.open();
+  } catch (error) {
+    return boot.abort(error);
+  }
+}
+
+/** Desktop can require a Keychain round trip before the staged database becomes active. */
+export async function openCoreWithRestore(
+  config: CoreConfig,
+  ports: CorePorts,
+  overrides: CoreOverrides = {},
+): Promise<Core> {
+  const boot = prepareCore(config, ports, overrides);
+  try {
+    await boot.restore()?.desktop();
+    return boot.open();
+  } catch (error) {
+    return boot.abort(error);
+  }
+}
+
+function prepareCore(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides) {
   const { clock, logger } = ports;
   const startedAt = clock.now();
   const appVersion = config.appVersion ?? CORE_VERSION;
   const layout = dataDirLayout(config.dataDir);
   ensureDataDir(layout);
-
-  let lock: DataDirLock | undefined;
+  const storage = storageLayout(layout.root);
+  const migrations = ports.migrations ?? MIGRATIONS;
+  const known = new Set(migrations.map((m) => m.id));
+  const lock = acquireDataDirLock(layout, {
+    pid: process.pid,
+    startedAt: toIso(clock.now()),
+    kind: config.flavour,
+    coreVersion: appVersion,
+    devAttach: false,
+  });
   let db: Db | undefined;
-  try {
-    lock = acquireDataDirLock(layout, {
-      pid: process.pid,
-      startedAt: toIso(clock.now()),
-      kind: config.flavour,
-      coreVersion: appVersion,
-      devAttach: false,
-    });
-    const migrations = ports.migrations ?? MIGRATIONS;
-    const storage = storageLayout(layout.root);
-    // L01 §4.1, §6: "Restore backup" from main's failed-start dialog, staged as a replacement.
-    const known = new Set(migrations.map((m) => m.id));
-    applyRestoreRequest(storage, {
-      clock,
-      ids: ports.ids,
-      logger,
-      isKnownHead: (h) => known.has(h),
-    });
+  function open() {
     // L02 §4.4, §5.11: finish a committed replacement or wipe before the database opens.
     const wiped = applyPendingReplacement(storage);
     db = openDb(layout.db, { clock, logger });
@@ -158,11 +175,16 @@ export function openCore(
     });
     const opened = { appVersion, layout, lock, db, schemaHead: migrated.head, startedAt, wiped };
     return compose(config, ports, overrides, opened);
-  } catch (error) {
-    db?.close();
-    lock?.release();
-    throw asKodaError(error);
   }
+  return {
+    restore: () => bootRestore(storage, ports, known),
+    open,
+    abort(error: unknown): never {
+      db?.close();
+      lock.release();
+      throw asKodaError(error);
+    },
+  };
 }
 
 /** Wires the modules in the M1 and M2 breakdown §2.5 order, then the API and the `Core` object. */

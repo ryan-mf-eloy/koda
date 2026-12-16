@@ -7,7 +7,7 @@ import { anchorUnavailable, type AnchorStore } from './anchor';
 import { rowMacKey, signRow } from './mac';
 import { nextState, readState, signState, stateHash, stateMacValid, writeState } from './state';
 import type { Trusted } from './trusted';
-import type { CoveredChangeInput, CoveredValue, StateRow } from './types';
+import type { Anchor, CoveredChangeInput, CoveredValue, StateRow } from './types';
 
 /**
  * The covered-write protocol (L03 §5.14 "Write protocol", storage-secrets #3). `prepare` takes
@@ -55,6 +55,8 @@ export interface PrepareOptions {
    * the plan stale (`db.conflict`; the load runs again later) instead of overwriting newer rows.
    */
   expectStateHash?: string;
+  /** Only a verified reset may survive step 1 while the first signature is still pending. */
+  priorReset?: string;
 }
 
 /** Opaque to owners: they pass it back to `rowMac` / `applyCovered`. */
@@ -77,9 +79,24 @@ interface TicketState {
   cancel: CancelTimer;
 }
 
+function pendingAnchor(
+  state: StateRow,
+  pending: NonNullable<Anchor['pending']>,
+  options: PrepareOptions,
+): Anchor {
+  return {
+    v: 1,
+    epoch: state.epoch,
+    stateHash: stateHash(state),
+    ...(options.fromLoad && options.priorReset ? { reset: options.priorReset } : {}),
+    pending,
+  };
+}
+
 export function createProtocol(deps: ProtocolDeps) {
   const tickets = new WeakMap<CoveredTicket, TicketState>();
   let chain: Promise<void> = Promise.resolve();
+  let replaced = false;
 
   function acquire(): Promise<() => void> {
     let release!: () => void;
@@ -87,10 +104,16 @@ export function createProtocol(deps: ProtocolDeps) {
     const ready = chain.then(() => release);
     chain = chain.then(() => held);
     let released = false;
-    return ready.then(() => () => {
-      if (released) return;
-      released = true;
-      release();
+    return ready.then(() => {
+      if (replaced) {
+        release();
+        throw new KodaError('data.replaced');
+      }
+      return () => {
+        if (released) return;
+        released = true;
+        release();
+      };
     });
   }
 
@@ -126,12 +149,9 @@ export function createProtocol(deps: ProtocolDeps) {
       );
       const nextHash = stateHash(next);
       if (store.kind === 'bridge') {
-        await store.writeAsync({
-          v: 1,
-          epoch: state.epoch,
-          stateHash: stateHash(state),
-          pending: { epoch: next.epoch, stateHash: nextHash },
-        });
+        await store.writeAsync(
+          pendingAnchor(state, { epoch: next.epoch, stateHash: nextHash }, options),
+        );
       }
       deps.faults.hit('rowMac.afterStep1');
       const ticket: CoveredTicket = { epoch: state.epoch };
@@ -267,6 +287,26 @@ export function createProtocol(deps: ProtocolDeps) {
     rowMac,
     apply: (tx: WriteTx, ticket: unknown) => void apply(tx, ticket),
     anchorUnavailable,
+    /** Replacing a key must wait for the previous anchor write and all outstanding tickets. */
+    reserveRekey: acquire,
+    /** No old writer may overwrite the pending reset once the swap marker exists. */
+    async reserveReplacement() {
+      const release = await acquire();
+      return (committed: boolean) => {
+        replaced ||= committed;
+        release();
+      };
+    },
+    async finishPending(store: AnchorStore, state: StateRow) {
+      const release = await acquire();
+      try {
+        const hash = stateHash(state);
+        if (stateHash(readState(deps.db.conn)) !== hash) return;
+        await store.writeAsync({ v: 1, epoch: state.epoch, stateHash: hash });
+      } finally {
+        release();
+      }
+    },
   };
 }
 

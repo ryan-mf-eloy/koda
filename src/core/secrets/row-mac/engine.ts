@@ -8,11 +8,20 @@ import { noFaults, type FaultPoints } from '../../kernel/faults';
 import type { RandomBytes } from '../crypto';
 import { canonicalRow, keyOf, type CoveredRows } from '../covered-rows';
 import type { SecretRedactor, SecretsHostBridge } from '../ports';
-import { instanceIdOf, metaAnchor, resolveAnchorStore, type AnchorStore } from './anchor';
+import {
+  anchorUnavailable,
+  bridgeAnchor,
+  instanceIdOf,
+  metaAnchor,
+  resolveAnchorStore,
+  type AnchorStore,
+} from './anchor';
 import { createIntegrity, type ReviewInput } from './integrity';
 import { createOverlay } from './overlay';
 import { createProtocol, type CoveredTicket, type PrepareOptions } from './protocol';
 import { createCoveredReader } from './reader';
+import { rotateCovered, type RekeyRows, type RekeyTarget } from './rekey';
+import { replacementSeal } from './replacement';
 import { createReporter } from './report';
 import { createCoveredSanitizer } from './sanitizer';
 import { dataEpochOf, sealCovered } from './seal';
@@ -172,7 +181,33 @@ export function createRowMac(deps: RowMacDeps) {
       suspect: () => suspect,
     }),
     sanitizer: createCoveredSanitizer({ registry, now: () => clock.now() }),
+    async prepareReplacement(instanceId: string) {
+      await ready;
+      const store = await anchor();
+      const external = store.kind === 'bridge';
+      return replacementSeal({
+        registry,
+        now: () => clock.now(),
+        readCurrent: (fn) => fn(db.conn),
+        // Bind both bridge calls to the id written to the new database.
+        store: external
+          ? bridgeAnchor({ bridge: deps.bridge, clock, instanceId: () => instanceId })
+          : store,
+        finish: external ? await protocol.reserveReplacement() : () => undefined,
+      });
+    },
     load: loadNow,
+    async rekey(target: RekeyTarget, work: (rows: RekeyRows) => number) {
+      // Repair tampering under the previous key using the ordinary reset and review policy.
+      const status = await loadNow();
+      if (status === 'pending' || status === 'anchor_unconfirmed') throw anchorUnavailable();
+      try {
+        return await rotateCovered(loadDeps, target, work);
+      } catch (error) {
+        if (error instanceof KodaError && error.code === 'db.conflict') reverify();
+        throw error;
+      }
+    },
 
     /** Waits for the boot seal, then write-protocol step 1 (L03 §3.1). */
     prepareCovered: (changes: readonly CoveredChangeInput[], options?: PrepareOptions) =>

@@ -1206,6 +1206,10 @@ After a command with changes, one transaction records the changed files and requ
 nonblocking `instructions.write` review (§5.8). The card shows the file count. It includes no
 command text, contents or paths. The Core clears the temporary inventory after reconciliation.
 
+An import or foreign restore closes the source machine's unfinished scans without visiting
+their paths (L02 §4.4). It retains recorded instruction fingerprints in quarantine and clears
+their approval links. A subsequent local command can submit the files for review.
+
 Workspace file reads, copies, listings, glob, search and project or skill loaders use this same
 gate. A path or file-identity match selects the most recently published record, regardless of
 when earlier reviews were answered. Allow once permits the exact recorded SHA-256, including

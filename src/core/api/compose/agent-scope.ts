@@ -27,7 +27,7 @@ function coveredDirs(
   }
 }
 
-export function recoveryDir(k: Kernel, id: string) {
+export function recoveryDir(k: Pick<Kernel, 'ports'>, id: string) {
   const root = k.ports?.osUser.homeDir ?? homedir();
   return join(root, 'Koda', 'agents', 'recovered-' + createHash('sha256').update(id).digest('hex'));
 }

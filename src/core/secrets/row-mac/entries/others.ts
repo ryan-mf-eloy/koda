@@ -205,7 +205,10 @@ export const toolDefinitionsEntry: CoveredEntry = {
     const declared = classList(found.classes ?? null) ?? [];
     const keepsOverride =
       override !== null &&
-      (found.origin === 'native' || declared.every((c) => override.includes(c)));
+      // An empty native override adds no class. The declaration in code remains in force.
+      (found.origin === 'native'
+        ? override.length > 0
+        : declared.every((c) => override.includes(c)));
     const enabled = lowerFlag(found.enabled ?? 1, 1);
     const row: Row = {
       ...found,

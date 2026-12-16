@@ -13,6 +13,7 @@ import {
   signedWrite,
   type FakeAnchorLike,
 } from './test-harness';
+import { readState, stateMacValid } from './state';
 import type { Row } from './types';
 
 /**
@@ -201,6 +202,78 @@ function expectNarrow(c: Case, seen: Row | null) {
   }
   expect(seen).toEqual(pick(c.narrow, Object.keys(c.wide)));
 }
+
+describe('L03 AC 5: rekey with verified permissions', () => {
+  it('keeps every registered row at its signed version under the new key', async () => {
+    const passphrase = t.ids.next('vk');
+    await s.vault.setup({ method: 'passphrase', passphrase }, 'local-desktop');
+    t.db.conn
+      .prepare(
+        "insert into trusted_folders (path, granted_at, granted_by) values ('/test', 0, 'local-desktop')",
+      )
+      .run();
+    t.db.conn
+      .prepare(
+        `
+      insert into tool_definitions (name, origin, group_key, description, input_schema, classes,
+        timeout_ms, timeout_max_ms, enabled, definition_hash, token_estimate, updated_at)
+      values ('read_file', 'native', 'files', 'd', '{}', '["read"]', 1000, 1000, 0, ?, 1, 0)
+    `,
+      )
+      .run('a'.repeat(64));
+    const cases = [
+      ...CASES,
+      { table: 'trusted_folders', key: '/test', wide: { granted_at: 1 } },
+      { table: 'tool_definitions', key: 'read_file', wide: { enabled: 0 } },
+    ];
+    expect(cases.map((c) => c.table).sort()).toEqual(
+      s.coveredRows
+        .rowEntries()
+        .map((e) => e.table)
+        .sort(),
+    );
+    for (const c of cases) {
+      if ('create' in c) c.create?.();
+      await ownerWrite(c.table, c.key, c.wide);
+      expect(verified(c.table, c.key)).toBe(true);
+    }
+    const before = readState(t.db.conn);
+    const old = s.vault.activeKey().id;
+    expect(await s.vault.rekey({ passphrase }, 'local-desktop')).toBe(0);
+    expect(s.vault.keyFor(old) === undefined).toBe(true);
+    const current = readState(t.db.conn);
+    expect(current.epoch).toBe(before.epoch);
+    expect(current.row_versions).toEqual(before.row_versions);
+    expect(stateMacValid(current, s.vault.keyFor)).toBe(true);
+    s.close();
+    s = await boot(t);
+    await s.vault.unlock({ passphrase }, 'local-desktop');
+    expect(await s.rowMac.load()).toBe('verified');
+    for (const c of cases) {
+      expect(verified(c.table, c.key), c.table).toBe(true);
+      expect(decided(c.table, c.key)).toMatchObject(c.wide);
+    }
+    expect(s.rowMac.integrity.view().resets).toEqual([]);
+  });
+
+  it('rejects replay even when the old key could sign the value again', async () => {
+    const passphrase = t.ids.next('vk');
+    await s.vault.setup({ method: 'passphrase', passphrase }, 'local-desktop');
+    const c = CASES.find((row) => row.table === 'budgets');
+    if (!c) throw new Error('budgets');
+    const old = await ownerWrite(c.table, c.key, c.wide);
+    await ownerWrite(c.table, c.key, c.narrow);
+    foreign(t.db.conn, c.table, c.key, c.wide, old);
+    await s.vault.rekey({ passphrase }, 'local-desktop');
+    expect(s.rowMac.integrity.view().resets).toContainEqual({
+      table: c.table,
+      id: c.key,
+      cause: 'replayed',
+    });
+    expect(verified(c.table, c.key)).toBe(true);
+    expect(decided(c.table, c.key)).toMatchObject(c.narrow);
+  });
+});
 
 describe('covered rows are verified at each read (adv-m3 tools #2)', () => {
   it.each(CASES)('$table: an older signed copy written back is not honoured', async (c) => {
