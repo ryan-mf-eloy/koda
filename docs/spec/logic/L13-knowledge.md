@@ -410,6 +410,15 @@ Limits hit during ingestion stop the item at the limit with warning `knowledge.t
 docs stay usable). Ingestion also stops with `storage.quota_exceeded` when the agent's storage is
 `full` (L10 §5.7).
 
+A Git sync reserves both agent and workspace capacity for its private staging directory. It
+checks disk state before creating the stage, reserves object copies before writing and measures
+transfer growth during and after Git, including when the server ignores the blob filter. On
+exhaustion, stop the process group and discard the stage. Keep the item cache and stage out of
+eviction while a reader holds them. Publish only after a complete read, charge the difference in
+cache bytes and release temporary reservations on every exit. Removing an active item cache
+returns `knowledge.busy`. Validate the owner IDs, canonical directories and file identities before
+deletion, refusing symlinks and substituted roots.
+
 ### 5.9 Remove and cascade
 
 `knowledge.remove` sets `deleting`, cancels the item's job, then deletes chunks, FTS rows, vectors

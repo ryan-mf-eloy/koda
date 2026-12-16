@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { migratedTestDb } from '../db/testing';
 import { gitFixture, commit, putBlob } from './testing';
-import { FakeClock } from '../kernel';
+import { FakeClock, KodaError } from '../kernel';
 import { tempDir } from '../kernel/testing';
 import { Git } from './commands';
 import type { KnowledgeGitDeps } from './ports';
@@ -93,3 +93,51 @@ it.each(['sha1', 'sha256'] as const)(
     }
   },
 );
+
+it('L13 AC 19: kills and reaps a transfer as soon as staging exceeds quota', async () => {
+  const clock = new FakeClock();
+  const dir = tempDir();
+  let exit!: () => void;
+  const ended = new Promise<void>((done) => {
+    exit = done;
+  });
+  let killed = '';
+  let reaped = false;
+  const exec: KnowledgeGitDeps['workspace']['exec'] = async () => ({
+    pid: 12,
+    pgid: 12,
+    output: (async function* () {
+      clock.advance(55);
+      await ended;
+      yield new Uint8Array();
+    })(),
+    exited: ended.then(() => {
+      reaped = true;
+      return { exitCode: null, signal: 'SIGKILL' };
+    }),
+    write() {},
+    endInput() {},
+    kill(signal) {
+      killed = signal ?? '';
+      exit();
+    },
+  });
+  const git = new Git(
+    { workspace: { exec, platform: 'linux', target: { kind: 'local' } }, env: {}, clock },
+    dir.path,
+    new AbortController().signal,
+  );
+  try {
+    await expect(
+      git.run(['fetch'], 0, {
+        measure: async () => {
+          throw new KodaError('storage.quota_exceeded');
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'storage.quota_exceeded' });
+    expect(killed).toBe('SIGKILL');
+    expect(reaped).toBe(true);
+  } finally {
+    dir.cleanup();
+  }
+});
