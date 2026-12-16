@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { commandEntity } from '../procedures';
-import { createHarness, fixtureId, wrapClient } from './test-harness';
+import { createHarness, delayReplies, fixtureId, wrapClient } from './test-harness';
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 const agentId = fixtureId('agt', 'nova'),
@@ -58,6 +58,9 @@ it('serializes writes to one record while allowing independent uploads to progre
   expect(commandEntity('memory.update', query)).toBe(
     commandEntity('memory.restoreRevision', query),
   );
+  const profile = commandEntity('profile.update', {});
+  expect(commandEntity('profile.setAvatar', { uploadId: 'a' })).toBe(profile);
+  expect(commandEntity('profile.clearAvatar', {})).toBe(profile);
   expect(commandEntity('uploads.append', { uploadId: 'a' })).not.toBe(
     commandEntity('uploads.append', { uploadId: 'b' }),
   );
@@ -82,6 +85,22 @@ it('L30 AC 6: a stale in-flight context response cannot swallow a newer invalida
   h.core.kernel.change('conversations', conversationId);
   await vi.advanceTimersByTimeAsync(800);
   expect(h.callsTo('context.usage')).toHaveLength(2);
+  h.layer.dispose();
+  h.core.dispose();
+});
+
+it('L26 §5.3: a late profile reply cannot erase a newer change from another window', async () => {
+  const h = createHarness({ client: ({ client }) => delayReplies(client, ['profile.get'], 175) });
+  const remote = h.core.connect();
+  await vi.advanceTimersByTimeAsync(0);
+  const { cache } = h.layer;
+  cache.subscribe('profile.get', {}, () => {});
+  await remote.profile.update({ name: 'Initial edit' });
+  await vi.advanceTimersByTimeAsync(100);
+  expect(h.callsTo('profile.get')).toHaveLength(1);
+  await remote.profile.update({ name: 'Final edit' });
+  await vi.advanceTimersByTimeAsync(500);
+  expect(cache.entry('profile.get', {}).data).toMatchObject({ name: 'Final edit' });
   h.layer.dispose();
   h.core.dispose();
 });

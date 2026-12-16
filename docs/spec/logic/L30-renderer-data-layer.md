@@ -511,6 +511,10 @@ and disappears on `ready`. Budget: Core crash → window ready with fresh data �
   for 500 ms per key. An invalidation during a request supersedes the older response.
   Summary rows returned by a save cannot replace the richer detail responses of memory,
   skills, knowledge or artifacts. Commands targeting the same record share a queue.
+- Profile edits, photo changes and photo removal share the `profile/usr_local` queue.
+  The upload receipt identifies the file. The local user owns the change. A command result
+  or a matching feed item supersedes an older in-flight `profile.get`. Keep the latest
+  confirmed profile visible while the usual 50 ms debounce coalesces new reads (R446).
 - Paged queries keep loaded pages; on invalidation, if ≤ 10 pages are loaded, all are refetched in
   order; otherwise the entry resets to page 1 and keeps the scroll anchor's id (L27).
 - High-frequency data (token deltas, terminal bytes, live mood, status samples) never goes through

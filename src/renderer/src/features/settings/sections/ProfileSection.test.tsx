@@ -1,5 +1,6 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { wrapClient } from '@/services/data/test-harness';
 import { sectionViews } from '../components/section-views';
 import { setupSection } from './settings-test';
 
@@ -39,6 +40,42 @@ describe('Local profile (L26 §5.3)', () => {
       expect(screen.queryByRole('button', { name: 'Remove photo' })).not.toBeInTheDocument(),
     );
     expect(h.callsTo('profile.clearAvatar')).toHaveLength(1);
+  });
+  it('L26 AC 26: a profile read started before the photo change cannot hide the saved photo', async () => {
+    let release: (() => void) | undefined;
+    let hold = false;
+    const h = await setupSection({
+      target: 'desktop',
+      client: ({ client }) =>
+        wrapClient(client, (path, call) => async (input, options) => {
+          const value = await call(input, options);
+          if (hold && path === 'profile.get') {
+            hold = false;
+            await new Promise<void>((resolve) => {
+              release = resolve;
+            });
+          }
+          return value;
+        }),
+    });
+    h.core.state.files.offer({ name: 'photo.png', bytes: png });
+    h.show(<Profile />);
+    const choose = await screen.findByRole('button', { name: 'Choose photo' });
+    hold = true;
+    const entry = h.layer.cache.entry('profile.get', {});
+    let read: Promise<void> | undefined;
+    act(() => {
+      read = h.layer.cache.refetch(entry.key);
+    });
+    await waitFor(() => expect(release).toBeDefined());
+    fireEvent.click(choose);
+    await screen.findByRole('button', { name: 'Remove photo' });
+    await act(async () => {
+      release?.();
+      await read;
+    });
+    expect((await h.core.client.profile.get({})).avatarUrl).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Remove photo' })).toBeInTheDocument();
   });
   it('releases a rejected browser receipt and keeps the chooser usable in Portuguese', async () => {
     const h = await setupSection({}, 'pt-BR');
