@@ -1,11 +1,13 @@
-import { afterAll, onTestFinished, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, onTestFinished, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setImmediate as tick } from 'node:timers/promises';
 import {
   defaultRoutes,
   startFakeProviderServer,
   type FakeProviderServer,
 } from '../../../../test/fake-provider-http';
+import { FakeLanguageModel } from '../../../../test/fake-model';
 import { openChatTest } from '../testing';
+import * as network from './provider-net';
 
 let server: FakeProviderServer;
 beforeAll(async () => {
@@ -112,4 +114,51 @@ describe('native chat recovery after a broken stream', () => {
     );
     expect(h.row(run)).toMatchObject({ status: 'held', hold_reason: 'offline' });
   });
+});
+
+it('L04 §7: a generated title URL never reaches fetch and the completed run keeps its fallback title', async () => {
+  const build = vi.spyOn(network, 'buildProviderNet');
+  onTestFinished(() => build.mockRestore());
+  const h = await open([response]);
+  const scripted = build.mock.results[0]?.value?.scripted;
+  if (!scripted) throw new Error('Missing scripted model registry');
+  // The RPC script language accepts text and tool calls only. Supply a file at the model boundary.
+  const fake = new FakeLanguageModel({ turns: [response, response] });
+  const generate = fake.doGenerate;
+  fake.doGenerate = async (call) => {
+    const result = await generate(call);
+    const url = new URL('https://example.invalid/title.png');
+    result.content.push({ type: 'file', mediaType: 'image/png', data: { type: 'url', url } });
+    return result;
+  };
+  const model = vi.spyOn(scripted, 'model').mockReturnValue(fake);
+  onTestFinished(() => model.mockRestore());
+  // Only channels get an automatic title. This fixture owns a single conversation.
+  h.write((tx) =>
+    tx.conn
+      .prepare(
+        "update conversations set kind = 'channel', title_source = 'derived' where kind = 'dm'",
+      )
+      .run(),
+  );
+  const download = vi
+    .spyOn(globalThis, 'fetch')
+    .mockRejectedValue(new Error('unexpected download'));
+  onTestFinished(() => download.mockRestore());
+  const run = await h.send();
+  const title = h.db
+    .prepare(
+      "select title from conversations where id = (select conversation_id from runs where id = ?) and title_source = 'auto'",
+    )
+    .pluck();
+  await expect.poll(() => title.get(run)).toBe('hello');
+  expect(download).not.toHaveBeenCalled();
+  expect(h.row(run)).toMatchObject({ status: 'completed' });
+  expect(
+    h.db
+      .prepare(
+        "select status, error_code, estimated from usage_events where purpose = 'title' and run_id = ?",
+      )
+      .all(run),
+  ).toEqual([{ status: 'error', error_code: 'provider.invalid_url', estimated: 1 }]);
 });

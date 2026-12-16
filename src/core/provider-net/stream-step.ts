@@ -19,7 +19,7 @@ import type { SecretRedactor } from '../secrets';
 import { failureUsage, recordPreservingOutcome } from './failure-usage';
 import { providerOptionsFor } from './one-shot';
 import type { EffortMapper, ModelTarget, ModelTargets, UsageRecorder } from './ports';
-import { sdkFailure } from './sdk-errors';
+import { refuseModelDownloads, sdkFailure } from './sdk-errors';
 import { providerCostMicro, usageCounts } from './usage-map';
 
 /**
@@ -109,14 +109,6 @@ const FINISH = new Set<StepFinishReason>([
   'error',
   'other',
 ]);
-
-/** R115: the SDK never fetches a URL of the prompt or of a generated file. */
-const refuseDownloads = (requests: readonly unknown[]) =>
-  requests.length === 0
-    ? Promise.resolve([])
-    : Promise.reject(
-        new KodaError('provider.invalid_url', { detail: 'model URL download refused' }),
-      );
 
 function toolSet(tools: readonly StepTool[]): ToolSet {
   const out: ToolSet = {};
@@ -217,7 +209,7 @@ export function createStepStream(deps: StepStreamDeps) {
         onError: () => undefined,
         maxRetries: 0,
         abortSignal: input.signal,
-        experimental_download: refuseDownloads,
+        ...refuseModelDownloads(seen),
       });
       let metadata: ProviderMetadata | undefined;
       let reason: StepFinishReason = 'other';

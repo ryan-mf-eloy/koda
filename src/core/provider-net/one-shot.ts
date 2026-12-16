@@ -13,7 +13,7 @@ import type {
   UsageRecorder,
 } from './ports';
 import { failureUsage, recordPreservingOutcome } from './failure-usage';
-import { receivedSuccessfulResponse, sdkFailure } from './sdk-errors';
+import { receivedSuccessfulResponse, refuseModelDownloads, sdkFailure } from './sdk-errors';
 import { providerCostMicro, usageCounts } from './usage-map';
 
 /**
@@ -104,6 +104,7 @@ export async function runOneShot(
     return Math.max(1, at - startedAt);
   };
 
+  const seen = { responded: false };
   let result: Awaited<ReturnType<typeof generateText>>;
   try {
     result = await generateText({
@@ -112,6 +113,7 @@ export async function runOneShot(
       ...(input.system !== undefined ? { instructions: input.system } : {}),
       maxOutputTokens: input.maxOutputTokens,
       maxRetries: 0,
+      ...refuseModelDownloads(seen),
       ...(providerOptions ? { providerOptions } : {}),
       ...(input.signal ? { abortSignal: input.signal } : {}),
     });
@@ -121,7 +123,7 @@ export async function runOneShot(
       mapped.code === 'rpc.cancelled' ? 'aborted' : 'error';
     const usage = failureUsage(status, {
       usage: null,
-      responded: receivedSuccessfulResponse(error),
+      responded: seen.responded || receivedSuccessfulResponse(error),
     });
     recordPreservingOutcome(() => finish({ status, usage, errorCode: mapped.code }), deps.logger);
     throw mapped;

@@ -1046,6 +1046,11 @@ with `active = 0` and flipped in one transaction after validation.
   addresses only (a vendor name answering with a LAN or loopback address is refused), discovery
   targets to loopback only. A refused host, a blocked address and a bad base URL all fail
   `provider.invalid_url` (the catalogue has no separate egress code; M2).
+- The AI SDK can download files outside the provider transport. Streaming and one-shot calls
+  (including titles and connection tests) refuse every SDK download request with
+  `provider.invalid_url` before fetching the URL (R115). Inline bytes remain valid. A refused
+  prompt URL costs no model call. A URL in a generated file or reasoning file proves the model
+  answered, so missing usage is estimated under L21 §5.8 even before the first streamed token.
 - Corporate proxies (R100): `HTTPS_PROXY` and `NO_PROXY` are honoured with L03 §5.11's method (the
   target is resolved and checked first, then reached by a `CONNECT` tunnel to the checked IP
   literal). TLS runs inside that tunnel, end to end with the vendor, and its certificate is checked

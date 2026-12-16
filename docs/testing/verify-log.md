@@ -190,9 +190,13 @@ CAP_SYS_ADMIN): Permission denied`. The library runs each command through its he
   (`tools.webSearch_20250305`, `webSearch_20260209`, `webSearch_20260318`), `@ai-sdk/openai`
   4.0.133 (`tools.webSearch`, `webSearchPreview`), `@ai-sdk/google` 4.0.138 (`tools.googleSearch`),
   `@ai-sdk/xai` 5.0.61 (`tools.webSearch`), `@ai-sdk/mistral` 4.0.98 (`tools.webSearch`,
-  `webSearchPremium`) and `@ai-sdk/deepseek` 3.0.97 (`tools.webSearch`). `@openrouter/ai-sdk-provider`
-  exposes search as a request plugin, not a tool; `@ai-sdk/openai-compatible` and Ollama have none.
-  The per-request fee has no source in the catalogue: models.dev `cost` carries token prices only.
+  `webSearchPremium`) and `@ai-sdk/deepseek` 3.0.97 (`tools.webSearch`).
+  `@ai-sdk/openai-compatible` and Ollama expose no search tool. The catalogue has no per-request fee.
+- **OpenRouter recheck on 2026-12-16.** In [version 3.1.0](../../package.json#L51),
+  `dist/index.d.ts` lines 1000–1009 declare `tools.webSearch` and `dist/index.js` lines 5974–5977
+  and 6309–6311 register the factory. An offline call to `provider.tools.webSearch({})`
+  returned a tool of type `provider` with ID `openrouter.web_search` and made zero fetches.
+  The [model profile](../../src/core/catalogue/merge.ts#L76) still defaults to `webSearch: false`.
 - **Result:** brands with a tool are as listed; which models of a brand accept it stays a profile
   flag (`webSearch`, L04) and is open for the smoke run. `web_search` is exposed only where the
   profile has it (`web-tools.test.ts`); the fee is unknown (L00 §1.6) until a price source exists,
@@ -205,6 +209,81 @@ CAP_SYS_ADMIN): Permission denied`. The library runs each command through its he
   `web-tools.test.ts` converts a page with a script, a style and a link offline under the egress
   guard.
 - **Result:** turndown alone at M3 (L08 §5.10 note); defuddle and unpdf are not installed.
+
+### Remaining `m3-verify` checks in [M3 §5.4](../plan/m3-work-breakdown.md#L1321-L1349)
+
+Checked 2026-12-16 on macOS arm64 with Node 26.10.0, using the
+[installed provider versions](../../package.json#L40-L56), local models and loopback servers.
+
+- **[1. Streaming](../plan/m3-work-breakdown.md#L1323-L1327) — verified locally with `ai` 7.1.4.**
+  [Tools without `execute`](../../src/core/provider-net/stream-step.test.ts#L106-L128) yield a
+  `tool-call` and end the step with `tool-calls`. The [native runtime](../../src/core/runtimes/native/runtime.ts#L95-L145)
+  maps `text-delta`, `reasoning-delta` and `tool-call` to `text.delta`, `reasoning.delta` and
+  `tool.requested`. [The provider adapter](../../src/core/provider-net/stream-step.ts#L215-L265)
+  takes usage and finish reason from `finish-step`. A normal finish emits `usage.reported` and
+  `turn.completed`. [Aborting after a delta](../../src/core/provider-net/stream-step.test.ts#L130-L145)
+  produces `rpc.cancelled` and one aborted row. The [composed Stop test](../../src/core/api/compose/runner-tools.test.ts#L1378-L1434)
+  checks that missing usage is estimated from the partial output.
+
+  In the [selected SDK adapters](../../src/core/provider-net/sdk.ts#L99-L132), the installed usage
+  converters expose cache reads and reasoning counts when reported. Anthropic, OpenAI Responses,
+  OpenRouter and OpenAI-compatible chat (Ollama and custom) also map cache writes. The xAI
+  Responses, Google, Mistral and DeepSeek chat converters leave writes undefined.
+  [Koda](../../src/core/provider-net/usage-map.ts#L27-L57) reads `inputTokenDetails.cacheReadTokens`,
+  `cacheWriteTokens` and `outputTokenDetails.reasoningTokens`. Missing details default to zero.
+  [Anthropic metadata](../../src/core/provider-net/one-shot.test.ts#L105-L134) splits writes by
+  TTL, with unknown TTL counted as 5m. These are package mappings. Live field availability is open.
+
+- **[2. Image URLs](../plan/m3-work-breakdown.md#L1328-L1329) — verified locally.**
+  [Streaming](../../src/core/provider-net/stream-step.ts#L198-L213) and
+  [one-shot calls](../../src/core/provider-net/one-shot.ts#L107-L119) share the
+  [`experimental_download` hook](../../src/core/provider-net/sdk-errors.ts#L13-L32).
+  In `ai` 7.1.4, `src/prompt/convert-to-language-model-prompt.ts` lines 435–506 pass every planned
+  URL to the hook, including URLs supported by the model. The [image regression](../../src/core/provider-net/stream-step.test.ts#L323-L336)
+  fails before model dispatch. With a rejecting hook and a counting stub for global `fetch`,
+  six SDK probes observed zero fetches for supported and unsupported images, a multi-file prompt,
+  a tool result, a generated file and a generated reasoning file. The separate `generateText`
+  control reached the stub once per generated URL with the default downloader and zero times
+  with the rejecting hook. The [composed title test](../../src/core/api/compose/routing-stream.test.ts#L119-L164)
+  checks that a refused URL leaves the completed conversation with its fallback title and one
+  estimated title usage row. [Inline bytes](../../src/core/provider-net/one-shot.test.ts#L267-L278)
+  remain usable. All replies were synthetic.
+
+- **[6. Opened paths](../plan/m3-work-breakdown.md#L1336-L1338) — macOS fallback verified.**
+  [LocalWorkspace](../../src/core/workspace/local/verified.ts#L83-L151) uses `/proc/self/fd` on
+  Linux. On this Mac, Node exposes no `F_GETPATH` on `fs`, its constants, promises or file handles.
+  The fallback opens with `O_NOFOLLOW`, checks the real path in scope, compares handle and path
+  `dev`/`ino` and rechecks the parent path before rename. [Parent swap, hard link and final symlink
+  tests](../../src/core/guardrails/paths/paths.test.ts#L136-L175) passed. A path recheck cannot
+  identify every move of the open handle. The [native handle checks in L09](../spec/logic/L09-guardrails.md#L1125-L1135)
+  remain open for M11. The Windows branch checks the final link before opening and uses the same
+  identity comparison. Windows and `GetFinalPathNameByHandleW` were unavailable here.
+
+- **[8. Packaged ripgrep](../plan/m3-work-breakdown.md#L1342) — partial.**
+  The [resolver tests](../../src/core/api/compose/sandbox-without-rg.test.ts#L85-L103) passed.
+  A temporary archive made with `@electron/asar` 3.4.1 and the
+  [unpack glob](../../package.json#L165-L168) placed the `@vscode/ripgrep-darwin-arm64` 1.18.0
+  executable in `app.asar.unpacked`. Running it through the [path mapper](../../src/core/api/compose/ripgrep.ts#L19-L22)
+  returned `ripgrep 15.0.0`. M11 still needs a packaged Electron launch and macOS signature
+  verification. No signed release artifact was available.
+
+- **[10. Keychain anchor](../plan/m3-work-breakdown.md#L1345-L1347) — fallback verified.**
+  [Main](../../src/main/core-supervisor.ts#L58-L62) supplies no Keychain adapter at M3.
+  The [bridge](../../src/main/bridge/vault-anchor.test.ts#L20-L50) reports unsupported and the
+  [Core](../../src/core/secrets/row-mac/anchor.ts#L210-L234) selects `kernel_meta` on every
+  shipping platform. A failed Keychain read on a supported bridge stays unreadable. An anchor in
+  the database cannot independently detect rollback of the whole database
+  ([L03 T15](../spec/logic/L03-secrets-security.md#L1406)). The [addon](../spec/logic/L29-packaging-release.md#L187)
+  and [same-machine restore](../spec/logic/L03-secrets-security.md#L1309-L1312) remain M11 work.
+  The Keychain cases used a fake host.
+
+- **[11. Live stream](../plan/m3-work-breakdown.md#L1348-L1349) — not verifiable here.**
+  No vendor account was used. The [opt-in smoke suite](../../test/smoke/providers.smoke.ts#L45-L97)
+  checks a one-shot ledger entry and a separate `generateText` tool round trip. A
+  [loopback HTTP test](../../src/core/provider-net/funnel.test.ts#L241-L261) observed `AbortError`
+  on the pending body read. The outstanding [live check](../spec/logic/L28-testing-quality.md#L389-L407)
+  requires one brand, streaming with a tool call, recorded usage and confirmation that Stop
+  cancels an in-flight HTTP stream.
 
 ## M2
 

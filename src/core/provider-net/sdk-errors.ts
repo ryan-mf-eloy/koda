@@ -10,6 +10,27 @@ import { mapHttpFailure, type ProviderFailure } from './error-map';
  * (timeouts, refused egress, body caps) are already `KodaError`s and pass unchanged.
  */
 
+/**
+ * The SDK downloads remote files outside the provider's fetch. Its hook runs both before
+ * dispatch for prompt URLs and after dispatch for generated files. Only the latter proves
+ * the provider replied, even if the SDK fails before emitting the first part (L21 §5.8).
+ */
+export function refuseModelDownloads(seen: { responded: boolean }) {
+  let dispatched = false;
+  return {
+    onLanguageModelCallStart() {
+      dispatched = true;
+    },
+    experimental_download(requests: readonly unknown[]) {
+      if (requests.length === 0) return Promise.resolve([]);
+      if (dispatched) seen.responded = true;
+      return Promise.reject(
+        new KodaError('provider.invalid_url', { detail: 'model URL download refused' }),
+      );
+    },
+  };
+}
+
 function causes(error: unknown): unknown[] {
   const out: unknown[] = [];
   let current: unknown = error;
