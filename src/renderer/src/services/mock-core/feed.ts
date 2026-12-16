@@ -1,10 +1,14 @@
 import { parseTopic, topicMatches, type ParsedTopic } from '@koda/contracts/topics';
-import type { MockChange, MockKernel } from './kernel';
+import type { SessionStreamItem } from '@koda/contracts/entities/session-events';
+import { fail, type MockChange, type MockKernel } from './kernel';
+import { SessionCredit } from './simulator/session-credit';
 
 /** L01 §5.7/§5.8 numbers the mock feed honours (mirrors `STREAM_LIMITS`, which pulls Zod). */
 export const MOCK_FEED_LIMITS = {
   maxItemsPerFrame: 500,
   bufferItems: 2_000,
+  bufferBytes: 1_048_576,
+  maxStreamsPerClient: 256,
   heartbeatMs: 15_000,
   coalesceMs: 50,
 } as const;
@@ -41,34 +45,80 @@ function coalesce(items: MockChange[]): MockChange[] {
  */
 export class MockFeed {
   private readonly subscriptions = new Map<string, Subscription>();
+  private readonly sessions = new Map<string, { credit: SessionCredit; close(): void }>();
   private anonymous = 0;
 
   constructor(private readonly kernel: MockKernel) {}
 
   get activeStreams(): number {
-    return this.subscriptions.size;
+    return this.subscriptions.size + this.sessions.size;
   }
 
   ack(streamId: string, cursor: unknown): void {
+    const session = this.sessions.get(streamId);
+    if (session) return session.credit.ack(cursor);
     const sub = this.subscriptions.get(streamId);
-    if (!sub || typeof cursor !== 'number') return;
+    if (!sub) fail('rpc.not_found', 'stream');
+    if (typeof cursor !== 'number' || !Number.isSafeInteger(cursor) || cursor < 0)
+      fail('rpc.invalid_input', 'cursor');
     sub.acked = Math.max(sub.acked, cursor);
     sub.unacked = sub.unacked.filter((seq) => seq > sub.acked);
     sub.wake?.();
   }
 
   cancel(streamId: string): void {
+    this.sessions.get(streamId)?.close();
     const sub = this.subscriptions.get(streamId);
     if (!sub) return;
+    this.subscriptions.delete(streamId);
     sub.cancelled = true;
     sub.wake?.();
+  }
+
+  private idFor(streamId: unknown): string {
+    if (this.activeStreams >= MOCK_FEED_LIMITS.maxStreamsPerClient) fail('rpc.rate_limited');
+    const id = typeof streamId === 'string' ? streamId : 'anonymous:' + ++this.anonymous;
+    if (this.sessions.has(id) || this.subscriptions.has(id)) fail('rpc.invalid_input', 'streamId');
+    return id;
+  }
+
+  async *session(
+    streamId: unknown,
+    signal: AbortSignal | undefined,
+    open: (signal: AbortSignal) => AsyncIterable<SessionStreamItem>,
+  ): AsyncGenerator<SessionStreamItem, void, undefined> {
+    if (signal?.aborted) return;
+    const id = this.idFor(streamId);
+    const controller = new AbortController();
+    const credit = new SessionCredit(MOCK_FEED_LIMITS);
+    const close = () => {
+      if (controller.signal.aborted) return;
+      this.sessions.delete(id);
+      controller.abort();
+    };
+    this.sessions.set(id, { credit, close });
+    signal?.addEventListener('abort', close, { once: true });
+    try {
+      for await (const frame of open(controller.signal)) {
+        if (controller.signal.aborted) return;
+        const resumeAfter = credit.record(frame);
+        if (resumeAfter) {
+          yield { kind: 'lagged', resumeAfter };
+          return;
+        }
+        yield frame;
+      }
+    } finally {
+      signal?.removeEventListener('abort', close);
+      close();
+    }
   }
 
   async *changes(
     input: { after: number; topics?: readonly string[]; streamId?: string },
     signal?: AbortSignal,
   ): AsyncGenerator<MockFeedFrame, void, undefined> {
-    const id = input.streamId ?? `anonymous-${(this.anonymous += 1)}`;
+    const id = this.idFor(input.streamId);
     const sub: Subscription = { acked: input.after, unacked: [], cancelled: false };
     this.subscriptions.set(id, sub);
     const filters = (input.topics ?? [])
@@ -121,7 +171,7 @@ export class MockFeed {
         if (woke === 'heartbeat') yield { type: 'heartbeat', at: this.kernel.iso() };
       }
     } finally {
-      this.subscriptions.delete(id);
+      if (this.subscriptions.get(id) === sub) this.subscriptions.delete(id);
     }
   }
 

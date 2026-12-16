@@ -714,6 +714,8 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
     position of the last item that brought the stream to that session at or below that seq.
     Deltas move no cursor, so they are freed only by a later acknowledged cursor; a well-formed
     cursor the stream never reached frees nothing, any other cursor is `rpc.invalid_input`.
+    Both transports release the stream on cancellation. Later acknowledgements for that id
+    return `rpc.not_found` until it is used for a new subscription.
 
 ### 5.3 Queue
 

@@ -117,13 +117,15 @@ export const sessionHandlers: MockHandlers = {
     // Fails `conversation.not_found` before the stream opens.
     ctx.sim.sessions.log(conversationId);
     const after = input.after === undefined ? undefined : (record(input.after) as SessionCursor);
-    return sessionEvents(
-      ctx.sim.sessions,
-      ctx.sim.approvals,
-      ctx.kernel.timers,
-      conversationId,
-      after,
-      ctx.signal,
+    return ctx.feed.session(input.streamId, ctx.signal, (signal) =>
+      sessionEvents(
+        ctx.sim.sessions,
+        ctx.sim.approvals,
+        ctx.kernel.timers,
+        conversationId,
+        after,
+        signal,
+      ),
     );
   },
   'chat.slashCommands': (input, ctx) => {

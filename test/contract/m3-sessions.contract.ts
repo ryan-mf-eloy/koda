@@ -134,11 +134,13 @@ for (const leg of LEGS) {
         const { asOf } = await client().messages.list({ conversationId });
         expect((await client().streams.ack({ streamId, cursor: asOf })).value.ok).toBe(true);
         expect(first.value).toMatchObject({ kind: 'live.snapshot', asOf });
-        if (leg.name === 'real') {
-          expect(await codeOf(client().streams.ack({ streamId, cursor: 7 }))).toBe(
-            'rpc.invalid_input',
-          );
-        }
+        expect(await codeOf(client().streams.ack({ streamId, cursor: 7 }))).toBe(
+          'rpc.invalid_input',
+        );
+        await client().streams.cancel({ streamId });
+        expect(await codeOf(client().streams.ack({ streamId, cursor: asOf }))).toBe(
+          'rpc.not_found',
+        );
       } finally {
         await events.return(undefined);
       }
