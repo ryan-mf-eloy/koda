@@ -37,20 +37,22 @@ export function inputRunsOf(
     },
     async wait(id, signal) {
       const outcome = await service.wait(id, signal);
+      if (!k.db.conn.open) return outcome;
       const runId = runOf.get(id) as string | undefined;
       const event = outcome.answered
         ? 'answered'
         : outcome.reason === 'expired'
           ? 'input_expired'
           : null;
-      if (runId === undefined || event === null || !k.db.conn.open) return outcome;
+      if (runId === undefined) return outcome;
       try {
-        k.db.write((tx) => {
-          const now = status.get(runId) as string | undefined;
-          if (now !== undefined && FROM[event].has(now)) {
-            deps.runs.get().transitions.apply(runId, event, 'system', {}, tx);
-          }
-        });
+        if (event !== null)
+          k.db.write((tx) => {
+            const now = status.get(runId) as string | undefined;
+            if (now !== undefined && FROM[event].has(now)) {
+              deps.runs.get().transitions.apply(runId, event, 'system', {}, tx);
+            }
+          });
       } catch (error) {
         // The call still returns its outcome; the run stays where it is (logged, not thrown).
         if (!isKodaError(error)) throw error;

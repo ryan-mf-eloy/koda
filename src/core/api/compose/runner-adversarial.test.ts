@@ -514,6 +514,52 @@ describe('adv-m3 engine #4: waiting_input (L06 rows 8, 9, 12b; §5.4)', { timeou
     expect(states).toEqual(['running', 'waiting_input', 'running', 'completed']);
   });
 
+  it('r2 N7: a steer closing an input restarts the running clock and enforces the remaining time', async () => {
+    const h = await open({
+      turns: [
+        ...askScript('ignored').turns.slice(0, 1),
+        turn([call('fixture_slow', { note: 'after steer' })]),
+        turn([{ text: 'Done after continue.' }]),
+      ],
+    });
+    h.core.db.conn.prepare('update agents set max_run_minutes = 1 where id = ?').run(h.agent.id);
+    const runId = await h.send('pick a colour');
+    const { loop } = await core();
+    try {
+      await expect.poll(() => h.status(runId), POLL).toBe('waiting_input');
+      h.clock.advance(120_000);
+      expect(loop.runningMs(runId)).toBe(0);
+      expect(await h.send('wait a minute', 'steer')).toBe(runId);
+      await expect.poll(() => startedOrder(h, runId), POLL).toContain('fixture_slow');
+      h.clock.advance(15_000);
+      expect(loop.runningMs(runId)).toBe(15_000);
+      h.clock.advance(45_001);
+      await expect.poll(() => h.status(runId), POLL).toBe('waiting_approval');
+      const limit = await firstPending(h, 'limit');
+      expect(limit.runId).toBe(runId);
+      await h.client.approvals.answer({ approvalId: limit.id, answer: 'continue' });
+      await expect.poll(() => tick(h, runId), POLL).toBe('completed');
+    } finally {
+      if (h.status(runId) !== 'completed') await h.client.runs.stop({ runId });
+    }
+  });
+
+  it('r2 N7: stop cancels the pending input without restarting the clock', async () => {
+    const h = await open(askScript('unreachable'));
+    const runId = await h.send('pick a colour');
+    await expect.poll(() => h.status(runId), POLL).toBe('waiting_input');
+    const enter = vi.spyOn((await core()).loop, 'enterRunning');
+    try {
+      await h.client.runs.stop({ runId });
+      await settle();
+      expect(h.status(runId)).toBe('cancelled');
+      expect(pendingInput(h, runId)).toBeUndefined();
+      expect(enter).not.toHaveBeenCalledWith(runId);
+    } finally {
+      enter.mockRestore();
+    }
+  });
+
   it('row 12b: an expired input returns the run to running with `answered: false`', async () => {
     const h = await open(askScript('No answer, moving on.'), 'ask');
     const runId = await h.send('pick a colour');
