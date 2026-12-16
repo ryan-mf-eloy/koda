@@ -376,6 +376,7 @@ separately in the M3 exit gate.
 | R298 | Process group witness            | Keep the noncooperative leader waiting on stdin after reaping its child to observe SIGKILL reliably. Preserve the real timeout and check for survivors.                                                                                                                   | L06 §5, AC 9                                     |
 | R299 | Storage accounting in Core       | Resolve only the trusted home and data folder aliases for measurement. Read signed agent folders, live registry holds and actual vector usage. Serve storage recount as a durable job.                                                                                    | L02 §5.12, L10 §5.7, L30 §5                      |
 | R301 | Cooperative recount shutdown     | Stopping a run signals the read worker, drains its exit and rejects the result. Interrupting native SQLite initialization with Worker.terminate can abort the entire process.                                                                                             | L02 §5.12                                        |
+| R307 | Archive review fields            | Show archive history size and knowledge origin. Include the portable trigger of an inert routine, without an account binding, credential or authority to treat payloads as requests.                                                                                      | L10 §5.9, L18 §2.1                               |
 
 ## How to apply
 

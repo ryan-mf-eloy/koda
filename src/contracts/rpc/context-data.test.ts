@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ImportReviewSchema, ReviewTriggerSchema } from '../entities/agent-import';
 import { contextDataMeta } from '../context-data-meta';
 import { CHUNK_BYTES, UploadRefSchema } from '../entities/uploads';
 import { SkillIdSchema } from '../entities/skills';
@@ -124,4 +125,28 @@ it('keeps the optional stale flag on a memory without changing older entries', (
   expect(MemoryEntrySchema.parse(entry)).toEqual(entry);
   expect(MemoryEntrySchema.parse({ ...entry, stale: true }).stale).toBe(true);
   expect(MemoryEntrySchema.safeParse({ ...entry, stale: 1 }).success).toBe(false);
+});
+
+it('permits portable archive review fields without account or webhook authority', () => {
+  const fields = ImportReviewSchema.pick({
+    conversationBytes: true,
+    knowledge: true,
+    routines: true,
+  });
+  const review = {
+    conversationBytes: 0,
+    knowledge: [{ name: 'Index', kind: 'file', origin: 'upload', location: '' }],
+    routines: [
+      {
+        name: 'Summary',
+        instruction: 'Summarize',
+        trigger: { kind: 'event', source: 'koda', event: 'task.created' },
+      },
+    ],
+  };
+  expect(fields.parse(review)).toEqual(review);
+  expect(fields.safeParse({ ...review, conversationBytes: -1 }).success).toBe(false);
+  for (const key of ['accountId', 'payloadIsRequest', 'secretRef', 'webhookToken']) {
+    expect(ReviewTriggerSchema.safeParse({ kind: 'webhook', [key]: 'x' }).success).toBe(false);
+  }
 });

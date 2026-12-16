@@ -744,7 +744,10 @@ its sessions and messages with blob refs, no `session_events`, no approvals, no 
 package then goes through every check of a folder import (paths, counts, Zod schemas, L12 §5.7);
 only the 200 MB total and 50 MB per-file caps are replaced by the archive's own caps (L02 §5.10),
 because the bytes come from an archive already within them. `ImportReview` adds the conversation
-count and their total size. The package stays untrusted input: the clamps below apply unchanged.
+count and their total size (`conversationBytes`, zero for empty archive history). A knowledge
+entry may identify its `origin`. A routine may show the portable fields of its `trigger`,
+without credentials, account binding or `payloadIsRequest`. None of those fields enables a
+routine (R307). The package stays untrusted input: the clamps below apply unchanged.
 On `importCommit`, in the commit transaction, each conversation is inserted through L06's
 `Conversations.importHistory` (L06 §3.2): new `cnv_`/`ses_`/`msg_` IDs, remapped references,
 `origin = 'import'`, archived, **read-only history** (no run, approval or agent input is created or
