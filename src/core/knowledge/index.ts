@@ -1,1 +1,110 @@
+import { KodaError } from '../kernel';
+import type { WriteTx } from '../db';
+import { reader } from './reader';
+import { copyForHost } from './copy';
+import { createIngestWorker } from './worker';
+import { additions, reading } from './create';
+import { queries, invalidate, local, view, requireItem, type Item, type Service } from './records';
+import { enqueue } from './states';
+import { jobs } from './jobs';
+import type { KnowledgeDeps, KnowledgeModule } from './ports';
 export type * from './ports';
+export type { KnowledgeCopy, LocalSearch } from './copy';
+export { createIngestWorker } from './worker';
+
+export function createKnowledge(deps: KnowledgeDeps) {
+  const d = { ...deps, worker: deps.worker ?? createIngestWorker(deps.clock) };
+  const lifecycle = jobs(d),
+    { commands, prepare, importFile, copyItems } = additions(d);
+  function update(id: string, apply: (tx: WriteTx, i: Item) => void) {
+    return d.db.write((tx) => {
+      const i = requireItem(d, id);
+      apply(tx, i);
+      return { value: view(d, requireItem(d, id)), changeSeq: invalidate(d, tx, i.agent_id) };
+    });
+  }
+  const service: Service = {
+    ...queries(d),
+    ...commands,
+    async updateSelection({ id, selection }) {
+      return update(id, (tx, i) => {
+        if (i.origin !== 'connector' || !i.source_account_id)
+          throw new KodaError('integrations.not_connected');
+        tx.conn
+          .prepare('UPDATE knowledge_items SET source_selection=?,sync_cursor=null WHERE id=?')
+          .run(JSON.stringify(selection), id);
+        enqueue(d, tx, i);
+      });
+    },
+    async retry({ id }) {
+      return update(id, (tx, i) => {
+        if (i.status !== 'failed') throw new KodaError('knowledge.not_failed');
+        enqueue(d, tx, i);
+      });
+    },
+    async resume({ id }, caller) {
+      local(caller);
+      return update(id, (tx, i) => {
+        if (i.status !== 'paused') throw new KodaError('knowledge.not_paused');
+        enqueue(d, tx, i, true, true);
+      });
+    },
+    async syncNow({ id }) {
+      return update(id, (tx, i) => {
+        if (i.status !== 'indexed') throw new KodaError('knowledge.busy');
+        if (i.source_brand && !i.source_account_id)
+          throw new KodaError('integrations.not_connected');
+        enqueue(d, tx, i);
+      });
+    },
+    async remove({ ids }) {
+      return d.db.write((tx) => {
+        const rows = [...new Set(ids)].map((id) => requireItem(d, id));
+        for (const i of rows) lifecycle.remove(tx, i);
+        return { value: { ok: true as const }, changeSeq: invalidate(d, tx, rows[0]!.agent_id) };
+      });
+    },
+    async setHostCopy({ id, enabled }, caller) {
+      local(caller);
+      return update(id, (tx, i) => {
+        tx.conn
+          .prepare('UPDATE knowledge_items SET host_copy=?,updated_at=? WHERE id=?')
+          .run(Number(enabled), d.clock.now(), id);
+        d.hostChanged?.(tx, i.agent_id, !enabled);
+      });
+    },
+    async setUntrusted({ id, untrusted }, caller) {
+      if (!untrusted) local(caller);
+      return update(id, (tx, i) => {
+        tx.conn
+          .prepare('UPDATE knowledge_items SET force_taint=?,updated_at=? WHERE id=?')
+          .run(Number(untrusted), d.clock.now(), id);
+        if (i.host_copy) d.hostChanged?.(tx, i.agent_id, false);
+      });
+    },
+    async setMediaReading(input, caller) {
+      return update(input.id, (tx, i) => {
+        const o = reading(d, i.agent_id, input, caller, i);
+        tx.conn
+          .prepare(
+            'UPDATE knowledge_items SET read_images=?,ocr_model_id=?,transcribe_media=? WHERE id=?',
+          )
+          .run(o.mode, o.model, Number(o.transcribe), i.id);
+        enqueue(d, tx, i, true);
+      });
+    },
+    acceptOcrDownload: d.embeddings.acceptOcrDownload,
+  };
+  const module = {
+    service,
+    prepare,
+    importFile,
+    copyItems,
+    deleteForAgent: lifecycle.deleteForAgent,
+    start: lifecycle.start,
+    close: lifecycle.close,
+    snapshot: (agentId: string) => copyForHost(d.db, agentId),
+    ...reader(d, lifecycle.fresh),
+  };
+  return module satisfies KnowledgeModule;
+}

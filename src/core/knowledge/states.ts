@@ -55,6 +55,13 @@ export function enqueue(d: KnowledgeDeps, tx: WriteTx, i: Item, force = false, c
     tx,
   );
   if (result.deduped) throw new KodaError('knowledge.busy');
+  const id = key(i.id);
+  tx.conn
+    .prepare(
+      "INSERT INTO sync_jobs(id,kind,target_id,state,next_due_at) VALUES(?,'knowledge',?,'idle',?) ON CONFLICT(id) DO UPDATE SET state='idle',next_due_at=excluded.next_due_at",
+    )
+    .run(id, i.id, d.clock.now());
+  publishEvent(d, tx, 'sync_job.changed', 'system', { id });
   tx.afterCommit(() => d.runner.poke());
 }
 export function progress(d: KnowledgeDeps, i: Item, ctx: JobContext) {
