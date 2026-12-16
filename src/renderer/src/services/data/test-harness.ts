@@ -159,3 +159,15 @@ export async function addVoiceFixture(
     waveform: Array<number>(64).fill(0.5),
   });
 }
+
+/** A synthetic file under the requested agent's output root, indexed by the public command. */
+export async function trackExample(
+  h: Harness,
+  agentId: `agt_${string}`,
+  name: string,
+  body: string,
+) {
+  const path = h.core.state.agent(agentId).storage.outputDir + '/' + name;
+  h.core.state.files.output(agentId, path, new TextEncoder().encode(body));
+  return (await h.client.artifacts.track({ agentId, path })).value;
+}

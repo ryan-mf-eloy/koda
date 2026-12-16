@@ -58,7 +58,8 @@
   },
   "sources": {
     "count_one": "{{count}} fonte",
-    "count_other": "{{count}} fontes"
+    "count_other": "{{count}} fontes",
+    "unavailable": "Fonte indisponível"
   },
   "memory": {
     "saved": "Salvo na memória",

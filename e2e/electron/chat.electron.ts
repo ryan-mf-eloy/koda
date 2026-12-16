@@ -1,3 +1,4 @@
+import { createNativeChat, navigateToChat } from './native-chat';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import Database from 'better-sqlite3';
@@ -106,65 +107,7 @@ test.beforeEach(async ({ desktop }) => {
   dataDir = desktop.dataDir;
   homeDir = desktop.homeDir;
   await launchChat(desktop);
-  await rpc(app, 'vault.setup', { method: 'passphrase', passphrase: desktop.passphrase });
-  // A reload re-reads the onboarding state: mark it done so the window stays on the chat.
-  await rpc(app, 'onboarding.complete', {
-    skipped: true,
-    idempotencyKey: '01JM0CK00000000000000E2E01',
-  });
-  const connection = await rpc<{ value: { id: string } }>(app, 'providers.addConnection', {
-    kind: 'local',
-    brand: 'ollama',
-    name: 'Fake Ollama',
-    baseUrl: server.url,
-  });
-  const credential = await rpc<{ value: { id: string } }>(app, 'providers.addCredential', {
-    connectionId: connection.value.id,
-    kind: 'local',
-    label: 'Local',
-  });
-  await rpc(app, 'providers.test', { credentialId: credential.value.id });
-  await rpc(app, 'providers.syncModels', { connectionId: connection.value.id });
-  const models = await rpc<{ id: string; enabled: boolean }[]>(app, 'providers.models', {
-    connectionId: connection.value.id,
-  });
-  const model = models.find((m) => m.enabled);
-  if (!model) throw new Error('the fake server listed no enabled model');
-  const agent = await rpc<{ value: { id: string; storage: { outputDir: string } } }>(
-    app,
-    'agents.create',
-    {
-      form: {
-        templateId: null,
-        name: 'Rhea',
-        role: 'Helper',
-        description: '',
-        mascot: { seed: 'rhea', shape: 'circle', hue: 'moss', accessory: 'none' },
-        providerId: connection.value.id,
-        modelId: model.id,
-        effort: 'medium',
-        instructions: 'Do what the user asks with the tools you have, then say done.',
-        tools: [],
-        skills: [],
-        disabledSkills: [],
-        knowledge: [],
-        permissions: {
-          mode: 'ask',
-          canSendMessages: false,
-          canSpendMoney: false,
-          canDeleteFiles: false,
-          canPublish: false,
-          audience: 'only-me',
-        },
-      },
-    },
-  );
-  const dm = await rpc<{ value: { id: string } }>(app, 'conversations.create', {
-    kind: 'dm',
-    agentIds: [agent.value.id],
-  });
-  conversationId = dm.value.id;
-  outputDir = agent.value.storage.outputDir;
+  ({ conversationId, outputDir } = await createNativeChat(app, desktop, server));
 });
 
 /** The debounced tray count can lag the live quit check by 250 ms. */
@@ -180,10 +123,7 @@ const composer = () => page.getByPlaceholder(/^Message Rhea/);
 const transcript = () => page.getByRole('main');
 
 async function openChat(): Promise<void> {
-  await page.evaluate((id) => {
-    window.location.hash = `#/chat/${id}`;
-  }, conversationId);
-  await expect(composer()).toBeVisible({ timeout: 20_000 });
+  await navigateToChat(page, conversationId);
 }
 
 test('chat with approval: the reply streams, write_file asks, Allow once runs it and the run completes', async () => {

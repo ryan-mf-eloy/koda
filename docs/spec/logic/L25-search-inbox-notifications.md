@@ -607,6 +607,11 @@ generation limited to the returned rows, message indexing from final snapshots (
 
 ## 9. UI mapping
 
+The palette displays each snippet as plain text with its own UTF-16 offsets, independent of
+the title. Message hits preserve the message anchor. Artifact hits open the owning agent's
+Artifacts section with the exact artifact selected. The artifacts feed also invalidates
+search results. An indexed query failure offers Retry while local commands remain available.
+
 | UI                                                              | Fed by                                                          | Change required                                                                                                                                                                                                   |
 | --------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `features/search` (`use-search-data`, `build-index`, `results`) | `search.query`, `search.home`; commands/settings ranked locally | stop loading every list; call `search.query`; add the Artifacts group; conversation rows can show a message snippet and link with `?message=`                                                                     |

@@ -18,7 +18,8 @@
     "automations": "Automations",
     "projects": "Projects",
     "commands": "Commands",
-    "settings": "Settings"
+    "settings": "Settings",
+    "artifacts": "Artifacts"
   },
   "groups": {
     "agents": "Agents",
@@ -30,7 +31,8 @@
     "settings": "Settings",
     "needsYou": "Needs you",
     "recent": "Recent",
-    "suggested": "Suggested actions"
+    "suggested": "Suggested actions",
+    "artifacts": "Artifacts"
   },
   "footer": {
     "navigate": "navigate",
@@ -85,5 +87,6 @@
     "connected": "Model provider · Connected",
     "disconnected": "Model provider · Not connected",
     "error": "Model provider · Needs attention"
-  }
+  },
+  "unavailable": "Could not search the workspace."
 }

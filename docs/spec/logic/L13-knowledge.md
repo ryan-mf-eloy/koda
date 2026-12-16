@@ -599,6 +599,11 @@ the user's instructions (R385).
 | `ContextUsage.knowledge`            | L07 from §5.6 and tool results                       | —                                                                                                                                                                                                                                                                             |
 | Storage meter                       | L10 §5.7                                             | —                                                                                                                                                                                                                                                                             |
 
+Chat keeps the source marker alongside the title. A local citation opens the referenced
+`knowledge.chunk` on demand. Document ids and chunk numbers belong to different sequences.
+A missing, malformed or ambiguous chunk reference stays visible as an unavailable source.
+Only HTTP(S) links without embedded credentials can leave the app from this list.
+
 `KnowledgeItem` gains `warnings?: MessageRef[]`, `skippedCount?`, `lastSyncedAt?`, `syncing?`,
 `untrusted: boolean`, `paused?: { reason, tokens, costMicro | null }`, `readImages`,
 `transcribeMedia`, `hostCopy`, `taintedFiles: number` (documents with a `tainted_files` mark, §7),

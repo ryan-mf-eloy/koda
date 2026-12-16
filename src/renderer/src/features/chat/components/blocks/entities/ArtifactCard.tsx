@@ -1,7 +1,6 @@
-import type { Artifact } from '@/domain';
 import { Button } from '@/design-system/primitives';
-import { ArtifactThumbnail, openArtifact } from '@/features/agents';
-import { loadAgentView, useResource } from '@/services';
+import { ArtifactThumbnail, openArtifactById } from '@/features/agents';
+import { coreEntityId, isId, useQuery } from '@/services';
 import { formatBytes, formatRelative } from '@/shared/lib/format';
 import { BlockCard } from '../BlockCard';
 import { useBlocksT } from '../use-blocks-t';
@@ -15,20 +14,24 @@ export interface ArtifactCardProps {
 
 /** Something the agent made: a miniature of its content, title, summary, Open (shared viewer). */
 export function ArtifactCard({ artifactId, agentId }: ArtifactCardProps) {
-  const { t, i18n } = useBlocksT();
-  const resource = useResource(async () => {
-    const agent = await loadAgentView(agentId);
-    const artifact = agent?.artifacts.find((item) => item.id === artifactId);
-    return agent && artifact ? { agent, artifact } : undefined;
-  }, [agentId, artifactId]);
-
-  if (resource.status === 'loading') return <EntitySkeleton label={t('entity.loading')} />;
-  if (!resource.data)
+  const { t } = useBlocksT();
+  if (!isId('art', artifactId))
     return <EntityUnavailable text={t('entity.artifactUnavailable', { id: artifactId })} />;
-  const { agent, artifact } = resource.data;
-  const open = (item: Artifact) =>
-    openArtifact(item, agent.artifacts, { mascot: agent.mascot, agentName: agent.name });
+  return <LiveArtifact artifactId={artifactId} agentId={agentId} />;
+}
 
+function LiveArtifact({ artifactId, agentId }: { artifactId: `art_${string}`; agentId: string }) {
+  const { t, i18n } = useBlocksT();
+  const { data: artifact, status } = useQuery('artifacts.get', { id: artifactId });
+  if (status === 'loading') return <EntitySkeleton label={t('entity.loading')} />;
+  if (
+    status !== 'ready' ||
+    !artifact ||
+    artifact.state !== 'present' ||
+    artifact.agentId !== coreEntityId('agt', agentId) ||
+    artifact.id !== artifactId
+  )
+    return <EntityUnavailable text={t('entity.artifactUnavailable', { id: artifactId })} />;
   return (
     <BlockCard narrow className="flex items-center gap-3 p-3 pr-3.5">
       <ArtifactThumbnail artifact={artifact} size="row" className="h-12 w-16 shrink-0 rounded-md" />
@@ -41,7 +44,7 @@ export function ArtifactCard({ artifactId, agentId }: ArtifactCardProps) {
           {artifact.sizeBytes ? ` · ${formatBytes(artifact.sizeBytes)}` : ''}
         </p>
       </div>
-      <Button size="sm" variant="secondary" onClick={() => open(artifact)}>
+      <Button size="sm" variant="secondary" onClick={() => openArtifactById(artifact.id)}>
         {t('common:actions.open')}
       </Button>
     </BlockCard>

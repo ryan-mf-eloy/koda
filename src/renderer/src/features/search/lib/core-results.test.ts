@@ -85,3 +85,57 @@ describe('search store reads search.query (L30 §5.9 row 20)', () => {
     expect(scopeUsesCore('settings')).toBe(false);
   });
 });
+
+it('L25 §3.1: maps artifact hits, preserves the viewer route and keeps title and snippet offsets separate', () => {
+  const id = 'art_01JM0CK0000000000000000NVA';
+  const data: SearchGroup = {
+    id: 'artifacts',
+    total: 1,
+    items: [
+      {
+        id: 'artifact:' + id,
+        kind: 'artifact',
+        entityId: id,
+        title: 'Overview',
+        ranges: [[1, 4]],
+        snippet: '📎 useful text',
+        snippetRanges: [[3, 9]],
+        score: 3,
+        href: '/agents/' + AGT + '?artifact=' + id,
+      },
+    ],
+  };
+  const groups = coreResultGroups([data], context);
+  expect(groups[0]?.items[0]).toMatchObject({
+    item: {
+      group: 'artifacts',
+      id: 'artifact:' + id,
+      href: '/agents/nova?section=artifacts&artifact=' + id,
+      subtitle: '📎 useful text',
+      subtitleRanges: [[3, 9]],
+    },
+    ranges: [[1, 4]],
+  });
+  expect(GROUPS).toContain('artifacts');
+});
+it('L25 §3.1: prefers the message excerpt over a local subtitle and preserves the message anchor', () => {
+  const msg = 'msg_01JM0CK0000000000000000NVA';
+  const group = core[1]!;
+  const data: SearchGroup = {
+    ...group,
+    items: [
+      {
+        ...group.items[0]!,
+        snippet: '<tag>launch</tag>',
+        snippetRanges: [[5, 11]],
+        href: '/chat/' + CNV + '?message=' + msg,
+      },
+    ],
+  };
+  const groups = coreResultGroups([data], context);
+  expect(groups[0]?.items[0]?.item).toMatchObject({
+    href: '/chat/launch?message=' + msg,
+    subtitle: '<tag>launch</tag>',
+    subtitleRanges: [[5, 11]],
+  });
+});

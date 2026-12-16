@@ -31,7 +31,7 @@ export function SearchPalette({ onDone }: SearchPaletteProps) {
   const [input, setInput] = useState('');
   const [scope, setScope] = useState<Scope | null>(() => useSearchStore.getState().initialScope);
   const [active, setActive] = useState('');
-  const sections = usePaletteSections(data.data, input, scope);
+  const { sections, loading, failed, retry } = usePaletteSections(data.data, input, scope);
   const results = useResultsCrossfade<HTMLDivElement>(input.trim(), scope);
 
   const { rows, sectionOf, first } = useMemo(() => {
@@ -113,9 +113,17 @@ export function SearchPalette({ onDone }: SearchPaletteProps) {
         className="h-(--cmdk-list-height) max-h-[420px] overflow-y-auto overscroll-contain transition-[height] duration-180 ease-out motion-reduce:transition-none"
       >
         <div ref={results} className="py-1">
-          {data.status !== 'ready' ? (
+          {failed ? (
+            <p role="alert" className="flex gap-2 px-3 py-1 text-xs text-fg-muted">
+              {t('unavailable')}
+              <button type="button" className="underline" onClick={() => void retry()}>
+                {t('common:actions.retry')}
+              </button>
+            </p>
+          ) : null}
+          {data.status !== 'ready' || (loading && empty) ? (
             <LoadingRows />
-          ) : empty ? (
+          ) : empty && failed ? null : empty ? (
             <NoResults
               query={input.trim() || t(`scopes.${scope ?? 'commands'}`)}
               nova={data.data.agents.find((agent) => agent.id === 'nova')}

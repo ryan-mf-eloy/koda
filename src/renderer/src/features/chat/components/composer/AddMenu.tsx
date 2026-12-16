@@ -2,7 +2,7 @@ import { BookOpen, FileUp, ImagePlus, Link2, Plus } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconButton, Menu, MenuItem, MenuSub } from '@/design-system/primitives';
-import { coreEntityId, KODA_TARGET, useQuery } from '@/services';
+import { coreEntityId, isId, KODA_TARGET, useQuery } from '@/services';
 import { useChat } from '../chat-context';
 
 export interface AddMenuProps {
@@ -26,10 +26,7 @@ export function AddMenu({ disabled, onAttach, onAddLink, onPick, onReference }: 
   );
   const knowledge =
     data?.filter(
-      (item) =>
-        item.status === 'indexed' &&
-        item.agentId === agentId &&
-        /^kno_[0-9A-HJKMNP-TV-Z]{26}$/.test(item.id),
+      (item) => item.status === 'indexed' && item.agentId === agentId && isId('kno', item.id),
     ) ?? [];
   const onFiles = (files: FileList | null) => {
     if (files?.length) onAttach(Array.from(files));

@@ -4,6 +4,7 @@ export const GROUPS = [
   'conversations',
   'tasks',
   'automations',
+  'artifacts',
   'projects',
   'commands',
   'settings',
