@@ -13,7 +13,15 @@ import { testHooksDefine } from '../../vite.shared';
  */
 
 const ROOT = resolve(import.meta.dirname, '../..');
+const TEST_PATHS = [
+  'test.fakeModel.load',
+  'test.fakeModel.calls',
+  'test.crash',
+  'abortAfterChunks',
+];
 const ENTRIES = {
+  router: resolve(ROOT, 'src/core/api/router.ts'),
+  renderer: resolve(ROOT, 'src/renderer/src/services/procedures.ts'),
   net: resolve(ROOT, 'src/core/api/compose/provider-net.ts'),
   tools: resolve(ROOT, 'src/core/api/compose/tools.ts'),
 };
@@ -46,14 +54,16 @@ async function bundle(testHooks: boolean): Promise<string> {
 }
 
 describe('test-only Core code is not in a release build (L28 AC 12, R125)', () => {
-  it('a release build has neither the scripted player nor the fixture tools', async () => {
+  it('a release build omits test procedures, the scripted player and fixture tools', async () => {
     const code = await bundle(false);
+    for (const path of TEST_PATHS) expect(code.includes(path), path).toBe(false);
     expect(code).not.toContain(SCRIPTED_MODEL_SENTINEL);
     expect(code).not.toContain('fixture_send');
   }, 120_000);
 
   it('a test build has both (the check would see them)', async () => {
     const code = await bundle(true);
+    for (const path of TEST_PATHS) expect(code.includes(path), path).toBe(true);
     expect(code).toContain(SCRIPTED_MODEL_SENTINEL);
     expect(code).toContain('fixture_send');
   }, 120_000);

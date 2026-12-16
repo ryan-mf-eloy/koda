@@ -1,5 +1,10 @@
 import { implement, isProcedure, type AnyRouter } from '@orpc/server';
-import { contract, meta, procedureMeta, type ProcedurePath } from '@koda/contracts/rpc';
+import {
+  applicationContract,
+  contractWithTestHooks,
+  procedureMeta,
+  type ProcedurePath,
+} from '@koda/contracts/rpc';
 import { KodaError } from '../../kernel';
 import type { RpcContext } from '../context';
 
@@ -8,7 +13,11 @@ import type { RpcContext } from '../context';
  * `routes/<module>.ts` returns its namespaces' handlers; `router.ts` only assembles them.
  */
 export function createImplementer() {
-  return implement(contract).$context<RpcContext>();
+  return implement(applicationContract).$context<RpcContext>();
+}
+
+export function createTestImplementer() {
+  return implement(contractWithTestHooks()).$context<RpcContext>();
 }
 
 export type Implementer = ReturnType<typeof createImplementer>;
@@ -55,5 +64,8 @@ export function servedProcedures(router: AnyRouter): ProcedurePath[] {
 
 /** `capabilities` of `system.hello` (L01 §3.3): `<path>@<since>` of every served procedure. */
 export function capabilitiesOf(served: readonly ProcedurePath[]): string[] {
-  return served.map((path) => `${path}@${meta[path].since}`);
+  return served.flatMap((path) => {
+    const entry = procedureMeta(path);
+    return entry ? [`${path}@${entry.since}`] : [];
+  });
 }

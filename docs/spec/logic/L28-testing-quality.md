@@ -493,6 +493,10 @@ document only provides the harness they need:
 
 ### 7.1 Test hygiene
 
+- Production builds omit the test namespace from the wire contract, router, capabilities,
+  procedure metadata and renderer table. The type surface and test projects retain the
+  test procedures. Both builds use the same application contract. Build the router and
+  the renderer table in both modes to detect inert stubs or metadata left behind.
 - Test hooks are compiled out of production builds; the packaged smoke test asserts `test.*`
   procedures are absent.
 - Recorded fixtures pass a scrubber (Authorization headers, tokens, emails replaced) before being

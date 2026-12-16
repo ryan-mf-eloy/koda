@@ -1,5 +1,5 @@
 import { KodaError, toKodaError, type MessageRef } from '@koda/contracts/errors';
-import { PROCEDURES, commandEntity, type CommandPath } from '../procedures';
+import { rendererMeta, commandEntity, type CommandPath } from '../procedures';
 import type { KodaTarget } from '../target';
 import type { PendingPatch } from './entry';
 import { DATA_LAYER_KEYS, type CommandFeedback } from './feedback';
@@ -73,7 +73,7 @@ export class CommandRunner {
   constructor(private readonly host: CommandHost) {}
 
   run<I>(path: CommandPath, input: I, options: RunCommandOptions<I> = {}): Promise<unknown> {
-    const sensitive = PROCEDURES[path].sensitive;
+    const sensitive = rendererMeta(path).sensitive;
     if (this.host.target === 'pwa' && !this.host.connection.isReady()) {
       return Promise.reject(new KodaError('core.unavailable', { detail: 'unreachable' }));
     }

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KodaError } from '@koda/contracts/errors';
 import { createMockCore, fixtureId, type MockCore } from '../mock-core';
-import { PROCEDURES, type ProcedurePath } from '../procedures';
+import { rendererMeta, type ProcedurePath } from '../procedures';
 import { CONNECT_TIMEOUT_MS } from './data-layer';
 import { createHarness, delayReplies, wrapClient, type Harness } from './test-harness';
 
@@ -54,7 +54,7 @@ describe('reconnect and resync (L30 §5.5)', () => {
   /** Counts concurrent calls of query paths and delays their replies by 100 ms. */
   function concurrency(core: MockCore, stats: { now: number; max: number }) {
     return wrapClient(core.client, (path, call) =>
-      PROCEDURES[path].kind === 'query'
+      rendererMeta(path).kind === 'query'
         ? async (input, options) => {
             stats.now += 1;
             stats.max = Math.max(stats.max, stats.now);
@@ -82,7 +82,7 @@ describe('reconnect and resync (L30 §5.5)', () => {
     await vi.advanceTimersByTimeAsync(500);
     const queries = h.calls
       .slice(before)
-      .filter((call) => PROCEDURES[call.path as ProcedurePath].kind === 'query')
+      .filter((call) => rendererMeta(call.path as ProcedurePath).kind === 'query')
       .filter((call) => call.path !== 'system.hello')
       .map((call) => `${call.path} ${JSON.stringify(call.input)}`);
     expect(queries.sort()).toEqual(['agents.list {}', `agents.get {"id":"${nova}"}`].sort());
@@ -105,7 +105,7 @@ describe('reconnect and resync (L30 §5.5)', () => {
       h.calls
         .slice(before)
         .filter((call) => call.path !== 'system.hello' && call.path !== 'feed.changes')
-        .filter((call) => PROCEDURES[call.path as ProcedurePath].kind === 'query')
+        .filter((call) => rendererMeta(call.path as ProcedurePath).kind === 'query')
         .map((call) => `${call.path} ${JSON.stringify(call.input)}`),
     );
     expect(refetched.size).toBe(agentIds.length + 4);

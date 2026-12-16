@@ -14,12 +14,12 @@ import { mediaRoutes, type MediaFacade } from './routes/media';
 import { liveRoutes, needsYouRoutes, type LiveFacade, type NeedsYouFacade } from './routes/live';
 import { modelPolicyRoutes, type ModelPolicyFacade } from './routes/model-policy';
 import { providersRoutes, type ProvidersFacade } from './routes/providers';
-import { recoveryRoutes, type FakeModelFacade, type RecoveryFacade } from './routes/recovery';
+import { testRoutes, v1Routes, type FakeModelFacade, type RecoveryFacade } from './routes/recovery';
 import { searchRoutes, type SearchFacade } from './routes/search';
 import { secretsRoutes, type SecretsFacade } from './routes/secrets';
 import { sessionsRoutes, type SessionsFacade } from './routes/sessions';
 import { settingsRoutes, type SettingsFacade } from './routes/settings';
-import { createImplementer } from './routes/shared';
+import { createImplementer, createTestImplementer } from './routes/shared';
 import { storageRoutes, type StorageFacade } from './routes/storage';
 import { systemRoutes, type SystemFacade } from './routes/system';
 import { toolsRoutes, type ToolInputsFacade, type ToolsFacade } from './routes/tools';
@@ -94,10 +94,10 @@ export function createRouter(deps: RouterDeps) {
   };
   const sessions = sessionsRoutes(os, deps.sessions);
   const live = liveRoutes(os, deps.live);
-  const recovery = recoveryRoutes(os, deps.fakeModel, deps.recovery);
-  return os.router({
+  const recovery = v1Routes(os, deps.recovery);
+  const handlers = {
     ...system,
-    system: { ...system.system, v1: { ...system.system.v1, ...recovery.v1 } },
+    system: { ...system.system, v1: { ...system.system.v1, ...recovery } },
     ...secrets,
     agents: { ...agents.agents, ...live.agents },
     onboarding: { ...settings.onboarding, ...agents.onboarding },
@@ -121,8 +121,14 @@ export function createRouter(deps: RouterDeps) {
     needsYou: needsYouRoutes(os, deps.needsYou),
     ...linksRoutes(os, deps.links),
     ...mediaRoutes(os, deps.media),
-    test: recovery.test,
-  });
+  };
+  // oRPC transports discover routes through the implementer's hidden contract, not by
+  // iterating the handler object. The test contract and its handlers must agree.
+  if (__KODA_TEST_HOOKS__) {
+    const test = createTestImplementer();
+    return test.router({ ...handlers, ...testRoutes(test, deps.fakeModel, deps.recovery) });
+  }
+  return os.router(handlers);
 }
 
 export type KodaRouter = ReturnType<typeof createRouter>;
