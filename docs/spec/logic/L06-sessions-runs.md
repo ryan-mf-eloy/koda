@@ -856,7 +856,8 @@ run can move, so an idle Core does no write every 5 s.
   session of the chain that holds affected messages). The rewound message's text returns as
   `composerText`. The new session copies `session_taint` (R56, L09 §4.3), as does every `inherit`
   session. With `files: 'restore'`, the working tree is restored per §5.13; with `keep`, files
-  stay.
+  stay. The mock and real transports both retain the folded messages with `branch: 'rewound'`
+  in `messages.list`, so the client can show the count and expand them.
 - **Clear** (`/clear`, "Clear conversation"): closes the active session and opens one with
   `seed = 'empty'`. The transcript shows only the active session's messages, preceded by a
   "Previous session · N messages" divider that loads the predecessor on demand. Nothing is deleted.

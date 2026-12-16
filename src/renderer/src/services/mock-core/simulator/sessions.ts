@@ -1,6 +1,6 @@
 import type { MessageEntity } from '@koda/contracts/entities/message';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
-import type { RunView } from '@koda/contracts/entities/session';
+import type { RunView, SessionView } from '@koda/contracts/entities/session';
 import type {
   SessionEventItem,
   SessionEventType,
@@ -13,6 +13,8 @@ import type { MockState } from '../state';
 
 /** One stored message and its position in the conversation (L06 §2.5 `ord`). */
 export interface StoredMessage {
+  sessionId: SessionView['id'];
+  createdSeq: number;
   ord: number;
   message: MessageEntity;
 }
@@ -24,7 +26,7 @@ export interface StreamingBlock {
   text: string;
 }
 
-/** Everything the mock keeps per conversation: its one session, messages, events and runs. */
+/** The event stream follows the active session. The transcript keeps closed sessions too. */
 export interface ConversationLog {
   conversationId: string;
   sessionId: `ses_${string}`;
@@ -36,8 +38,9 @@ export interface ConversationLog {
   streaming: Map<string, StreamingBlock>;
   listeners: Set<(item: SessionStreamItem) => void>;
   nextOrd: number;
-  /** Sessions closed by `/clear`, oldest first (`sessions.list` lists them after the active one). */
-  closed?: { id: `ses_${string}`; createdAt: string; closedAt: string; messageCount: number }[];
+  reason: SessionView['reason'];
+  parents: Map<string, SessionView['id']>;
+  closed: SessionView[];
 }
 
 type Author = MessageEntity['author'];
@@ -78,6 +81,9 @@ export class MockSessions {
       streaming: new Map(),
       listeners: new Set(),
       nextOrd: 1,
+      reason: 'new',
+      parents: new Map(),
+      closed: [],
     };
     this.logs.set(conversationId, log);
     this.append(log, 'session.opened', { reason: 'new', seed: 'empty' }, null);
@@ -138,7 +144,12 @@ export class MockSessions {
     };
     const ord = log.nextOrd;
     log.nextOrd += 1;
-    log.messages.push({ ord, message });
+    log.messages.push({
+      sessionId: log.sessionId,
+      createdSeq: log.events.length + 1,
+      ord,
+      message,
+    });
     this.append(
       log,
       'message.created',
@@ -234,7 +245,7 @@ export class MockSessions {
     }
     for (const legacy of messagesByConversation[slug] ?? []) {
       const message = fromFixture(legacy, log.conversationId, ids, slug);
-      log.messages.push({ ord: log.nextOrd, message });
+      log.messages.push({ sessionId: log.sessionId, createdSeq: 0, ord: log.nextOrd, message });
       log.nextOrd += 1;
     }
   }
