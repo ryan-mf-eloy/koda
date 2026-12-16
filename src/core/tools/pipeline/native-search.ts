@@ -65,7 +65,7 @@ export function nativeSearch(deps: PipelineDeps, receive: Receive): NativeSearch
     select 1 from tool_calls c join steps t on c.step_id=t.id
       join steps model on model.id=(select s.id from steps s where s.run_id=t.run_id and s.kind='model' and s.ord<t.ord order by s.ord desc limit 1)
       join usage_events u on u.id=model.usage_event_id
-      where c.session_id=? and c.agent_id=? and c.provider_call_id=? and c.tool_name='web_search'
+      where c.session_id=? and c.agent_id=? and c.step_id=? and c.run_id=t.run_id and c.session_id=t.session_id and c.tool_name='web_search'
         and c.status='done' and model.status='done' and u.model_id=? limit 1`);
 
   function active(r: SearchRequest) {
@@ -127,8 +127,8 @@ export function nativeSearch(deps: PipelineDeps, receive: Receive): NativeSearch
       grants.set(r.signal, r);
       return true;
     },
-    allowHistory(r, id) {
-      return !!active(r) && !!historical.get(r.sessionId, r.agentId, id, r.modelId);
+    allowHistory(r, stepId) {
+      return !!active(r) && !!historical.get(r.sessionId, r.agentId, stepId, r.modelId);
     },
     async completed(r) {
       const grant = grants.get(r.signal);

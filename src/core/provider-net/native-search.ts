@@ -25,7 +25,7 @@ export interface NativeSearch {
   remaining(input: SearchRequest): number;
   enabled(input: SearchRequest): boolean;
   completed(receipt: SearchReceipt): Promise<void>;
-  allowHistory(input: SearchRequest, callId: string): boolean;
+  allowHistory(input: SearchRequest, stepId: string): boolean;
 }
 
 const usage = z.object({
@@ -151,12 +151,12 @@ function declaration(site: Site | undefined, input: StepStreamInput) {
 // verified, already enveloped evidence for the same model and omit the private query.
 function project(messages: readonly ModelMessage[], site?: Site) {
   const out: ModelMessage[] = [];
-  const native = new Set<string>();
+  const searchSteps = new Set<string>();
   for (const m of messages) {
     if (m.role === 'assistant' && Array.isArray(m.content)) {
       const content = m.content.filter((p) => {
         if (p.type !== 'tool-call' || p.toolName !== 'web_search') return true;
-        native.add(p.toolCallId);
+        searchSteps.add(p.toolCallId);
         return false;
       });
       if (content.length) out.push({ ...m, content });
@@ -168,7 +168,7 @@ function project(messages: readonly ModelMessage[], site?: Site) {
           p.output.type === 'text' &&
           p.output.value.startsWith('<untrusted_content ') &&
           p.output.value.slice(0, 256).includes('source="web_search"') &&
-          native.delete(p.toolCallId) &&
+          searchSteps.delete(p.toolCallId) &&
           site?.port.allowHistory(site.request, p.toolCallId)
         )
           text.push(p.output.value);

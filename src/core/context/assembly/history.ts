@@ -18,6 +18,10 @@ import type {
  * its triggering message (§5.1.1 item 3); a missing blob leaves a one-line marker (§6).
  */
 
+function replayId(call: HistoryToolCall) {
+  return call.toolName === 'web_search' ? call.stepId : (call.providerCallId ?? call.stepId);
+}
+
 export type TurnOf = (runId: string) => string | 'missing' | null;
 
 export interface HistoryInput {
@@ -134,7 +138,7 @@ export function convertHistory(input: HistoryInput): HistoryOutput {
     }
     const results: ToolResultPart[] = [];
     for (const call of entry.toolCalls) {
-      const id = call.providerCallId ?? call.stepId;
+      const id = replayId(call);
       const argsText = JSON.stringify(call.args ?? {});
       content.push({
         type: 'tool-call',
