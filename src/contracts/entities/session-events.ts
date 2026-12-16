@@ -65,6 +65,7 @@ export const SESSION_EVENT_PAYLOADS = {
     notice: ConversationNoticeSchema.optional(),
     runId: RunIdSchema.optional(),
     copiedFromId: MessageIdSchema.optional(),
+    imported: z.literal(true).optional(),
     deliveredBy: z
       .object({ runId: RunIdSchema, taint: z.enum(['clean', 'exposed', 'tainted']) })
       .optional(),

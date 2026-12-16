@@ -320,13 +320,17 @@ All accept `idempotencyKey` (L00 §4.3); a repeated key within 24 h returns the 
   `forked_from_message_id`, `parent_conversation_id` and each session's parent are remapped
   through the id map of the same import (a reference outside the copied set becomes null). The
   log stays the source: per session the port appends `session.opened { reason: 'import' }`, one
-  `message.created` per message (`copiedFromId` = the archive's id, blocks with blob refs already
+  `message.created` per message (`imported: true`, `copiedFromId` = the archive's id, blocks with blob refs already
   remapped by L10), then `session.closed { reason: 'import' }`, and the projector builds the
   messages. The conversation gets `origin = 'import'`, `status = 'archived'`, `queue_state =
 'open'`; no `runs`, `steps`, approvals or agent inputs are written. It stays read-only:
   `sessions.send`, `sessions.rewind`, `runs.retry` and reopen on it fail `conversation.read_only`;
   `conversations.fork` works and gives a normal conversation that starts from the copied text,
-  seeded as untrusted (L09 §4.3). Membership is written
+  seeded as untrusted (L09 §4.3). The Core sets `imported: true` on every message copied
+  from imported history, including through later forks. Ordinary copies retain their existing
+  semantics. Never read this flag from the archive or infer it solely from `copiedFromId`.
+  It is part of the creation event so deleting an ancestor cannot change it (R311).
+  Membership is written
   through L19's port. Fails `rpc.invalid_input` when a message references a blob the import did not
   copy.
 - The run recorder of L21 receives `run_id`, `root_run_id`, `parent_run_id`, `task_id` and
