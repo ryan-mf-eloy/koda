@@ -4,7 +4,15 @@ import type { Clock } from '../kernel';
 import { VERSION_LIMIT } from './file-types';
 import type { PreviewTask } from './preview-task';
 
-const name = import.meta.url.endsWith('.ts') ? 'preview-worker.ts' : 'artifact-preview.js';
+// The Core and CLI can share a chunk, but the preview worker is always a main entry.
+export function previewEntry(module: string) {
+  const base = new URL('.', module);
+  if (new URL(module).pathname.endsWith('.ts')) return new URL('preview-worker.ts', base);
+  return new URL(
+    base.pathname.endsWith('/chunks/') ? '../artifact-preview.js' : 'artifact-preview.js',
+    base,
+  );
+}
 const TIMEOUT = 10_000;
 export type PreviewWorker = ReturnType<typeof createPreviewWorker>;
 
@@ -19,7 +27,7 @@ export function createPreviewWorker({
   let closed = false;
   let tail: Promise<void> | undefined;
   function spawn() {
-    const active = new Worker(workerPath ?? new URL('./' + name, import.meta.url), {
+    const active = new Worker(workerPath ?? previewEntry(import.meta.url), {
       env: {},
       execArgv: [],
       stdout: true,

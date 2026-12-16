@@ -1,7 +1,7 @@
 import { watch } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { ArtifactCatalog } from './catalog';
-import { rootFor, skipName } from './paths';
+import { watchedRoot, skipName } from './paths';
 import type { ArtifactDeps, ArtifactRun, ArtifactWatch } from './ports';
 import { tree } from './tree';
 
@@ -44,14 +44,16 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
     );
   }
   async function scan(id: string, run?: ArtifactRun) {
-    const result = await app.scan(id, run);
+    const { mounted, result } = await app.scan(id, run);
+    const item = active.get(id);
+    if (!mounted && item?.close) degraded(id, item);
     recent.set(id, deps.clock.now());
     pending(id);
     return result;
   }
-  function background(id: string) {
+  function background(id: string, restart = false) {
     if (stopped) return;
-    const work = scan(id)
+    const work = (restart ? refresh(id) : scan(id))
       .then(
         () => {},
         () => {
@@ -66,8 +68,8 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
     const delay = item.close ? PERIODIC : DEGRADED;
     item.cancel = deps.clock.setTimer(delay, () => {
       if (active.get(id) !== item) return;
-      if (deps.agents.output(id) !== item.path) {
-        void refresh(id).catch(() => {});
+      if (!item.close || deps.agents.output(id) !== item.path) {
+        background(id, true);
         return;
       }
       background(id);
@@ -120,17 +122,19 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
   }
   async function refresh(id: string) {
     forget(id);
-    if (stopped || !deps.agents.output(id)) return;
-    const root = await rootFor(deps, id);
-    if (stopped || active.has(id) || deps.agents.output(id) !== root.path) return;
-    const item: Entry = { path: root.path, debounce: new Map() };
+    const path = deps.agents.output(id);
+    if (stopped || !path) return;
+    const root = await watchedRoot(deps, path);
+    if (stopped || active.has(id) || deps.agents.output(id) !== path) return;
+    const item: Entry = { path, debounce: new Map() };
     active.set(id, item);
     try {
-      item.close = (deps.watch ?? native)(
-        root.path,
-        (path) => void changed(id, item, path).catch(() => degraded(id, item)),
-        () => degraded(id, item),
-      );
+      if (root)
+        item.close = (deps.watch ?? native)(
+          root.path,
+          (path) => void changed(id, item, path).catch(() => degraded(id, item)),
+          () => degraded(id, item),
+        );
     } catch {
       degraded(id, item);
     }

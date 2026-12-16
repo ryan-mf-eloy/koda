@@ -59,19 +59,34 @@ function previousRoot(deps: ArtifactDeps, path: string, previous?: Row) {
   if (!previous || !key || !tag || !deps.authority.accepts(proof(previous, { path, key }), tag))
     forbidden();
 }
+async function inspectRoot(deps: ArtifactDeps, path: string) {
+  return deps.files.withDirectory(path, path, 'read', async (v, check) => {
+    if (v.real !== path || !v.stat.isDirectory()) forbidden();
+    await check();
+    return { path, key: fileKey(v.stat) ?? '' };
+  });
+}
+
+export function watchedRoot(deps: ArtifactDeps, path: string) {
+  if (!isAbsolute(path)) forbidden();
+  return inspectRoot(deps, path).catch((error) => {
+    if (isMissing(error)) return undefined;
+    return forbidden();
+  });
+}
+
+export function checkRegisteredFile(deps: ArtifactDeps, row: Row, root: Root, stat: Stats) {
+  if (root.path === deps.agents.output(row.agent_id)) return;
+  if (!row.file_key || fileKey(stat) !== row.file_key) forbidden();
+}
+
 export async function rootFor(deps: ArtifactDeps, id: string, previous?: Row): Promise<Root> {
   const current = deps.agents.output(id);
   const path = previous?.registered_root ?? current;
   if (!path || !isAbsolute(path) || previous?.host_id) forbidden();
   const old = path !== current;
   if (old) previousRoot(deps, path, previous);
-  const root = await deps.files
-    .withDirectory(path, path, 'read', async (v, check) => {
-      if (v.real !== path || !v.stat.isDirectory()) forbidden();
-      await check();
-      return { path, key: fileKey(v.stat) ?? '' };
-    })
-    .catch(forbidden);
+  const root = await inspectRoot(deps, path).catch(forbidden);
   if (old && root.key !== previous?.registered_root_key) forbidden();
   return root;
 }

@@ -377,6 +377,10 @@ one skipped file explicitly (rules 1 and 2 still apply). Files in extra folders 
 least recently updated artifact: its row and version blob refs are deleted, the file stays on disk
 as untracked bytes, and `artifact.deleted { reason: 'untracked' }` is emitted. `artifacts.track` follows the same rule.
 
+For native writes the writer reserves and accounts for the live bytes, then releases the
+reservation before registration. Registration of a new file first refreshes the measurement
+from disk. Registration only adds the retained versions to the measured live file.
+
 Registration (`create_artifact`, write tools, CLI-runtime scan after each run, watcher, rescan):
 
 1. Stat, sniff type (§5.8), apply the rules above, hash.
@@ -407,8 +411,10 @@ Readers and writers use the same portable basename checks. A normal path must be
 the effective run output and each opened file must be a regular single-link leaf. Recheck its
 identity, the physical path and instruction review before accepting the read. The former folder
 exception also requires a matching registration proof, the original directory identity and the
-registered file identity. On filesystems without a stable file key a move must match the file
-hash. Without a stable directory identity, the former folder grants no access.
+registered file identity. The identity check also applies to temporary downloads, deletion and replacing a file
+on restore. On filesystems without a stable file key a move must match the file hash.
+A former folder requires a stable directory identity and any existing file must still
+have its registered file key.
 
 ### 5.7 Reconciliation outside Koda
 
@@ -429,6 +435,8 @@ hash. Without a stable directory identity, the former folder grants no access.
   window without adding a version. Manual scans also close overdue windows after restart.
 - **Scans:** full scan at boot, every 6 h, on `artifacts.rescan`, and when the Artifacts section opens
   if the last scan is older than 10 min. Scans compare `size + mtime` first and hash only on change.
+  An unavailable mount hides only the current folder's rows. Retry the watch and scan every
+  10 min until the folder returns. Permission failures cannot establish that a file is missing.
 - **Moves:** a disappearance followed within 5 s by an appearance with the same `file_key` (or same
   hash when the filesystem has no stable id) is a move; inside the folder the row keeps its id and
   versions. A move out of the folder becomes `missing`.
@@ -456,6 +464,7 @@ hash. Without a stable directory identity, the former folder grants no access.
 Google shortcut files (`.gdoc`, `.gsheet`, `.gslides`) hold only a URL: their content is `null`
 and "Open" opens that URL in the browser.
 Converters run in the isolated artifact preview worker with a 10 s timeout and a 50 MB input cap.
+The packaged Core and CLI resolve the same worker entry from the main output directory.
 It has a 256 MiB old-generation budget, no inherited environment and no forwarded document logs.
 The Core validates every preview against the content schema. With either limit exceeded,
 the result is `null` and the viewer shows its "can't preview" state with Download.

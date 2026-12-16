@@ -5,7 +5,15 @@ import { fingerprintOf } from '../workspace';
 import type { ArtifactCatalog } from './catalog';
 import { classify, openAction, safeName } from './file-types';
 import { existing, renameFile } from './io';
-import { fileKey, forbidden, readBytes, recheck, rootFor, withFile } from './paths';
+import {
+  checkRegisteredFile,
+  fileKey,
+  forbidden,
+  readBytes,
+  recheck,
+  rootFor,
+  withFile,
+} from './paths';
 import type { ArtifactDeps } from './ports';
 import type { Row } from './rows';
 import { tree } from './tree';
@@ -34,8 +42,7 @@ export function localFiles(deps: ArtifactDeps, app: ArtifactCatalog) {
       root.path,
       row.path,
       async (file) => {
-        if (root.path !== deps.agents.output(row.agent_id) && fileKey(file.stat) !== row.file_key)
-          forbidden();
+        checkRegisteredFile(deps, row, root, file.stat);
         const hash = await fingerprintOf(file.fh);
         const header = await readBytes(file, 8193);
         const name = renamed ?? basename(row.path);

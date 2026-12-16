@@ -6,7 +6,16 @@ import { ArtifactContentSchema, type ArtifactType } from '@koda/contracts/entiti
 import { realClock } from '../kernel';
 import { tempDir, testKernel } from '../kernel/testing';
 import { writeZip } from '../storage';
-import { createPreviewWorker } from './preview';
+import { createPreviewWorker, previewEntry } from './preview';
+
+it('finds the worker both from a shared main chunk and a standalone entry', () => {
+  for (const module of ['file:///out/main/core.js', 'file:///out/main/chunks/core.js']) {
+    expect(previewEntry(module).href).toBe('file:///out/main/artifact-preview.js');
+  }
+  expect(previewEntry('file:///src/core/artifacts/preview.ts').href).toBe(
+    'file:///src/core/artifacts/preview-worker.ts',
+  );
+});
 
 const temp = tempDir();
 const worker = createPreviewWorker({ clock: realClock });

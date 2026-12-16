@@ -7,7 +7,7 @@ import type { ArtifactDeps } from './ports';
 import type { ArtifactCatalog } from './catalog';
 import { changed, type Row } from './rows';
 import { atomicWrite, existing, removeFile, type Existing } from './io';
-import { directories, forbidden, rootFor, withFile } from './paths';
+import { checkRegisteredFile, directories, forbidden, rootFor, withFile } from './paths';
 import { purge, reserve, RETENTION_MS } from './versions';
 import { tree } from './tree';
 
@@ -63,6 +63,7 @@ export function trash(deps: ArtifactDeps, app: ArtifactCatalog) {
       const current = await existing(deps, root.path, row.path);
       if (!current || current.hash !== row.content_hash)
         throw new KodaError('artifact.restore_conflict');
+      checkRegisteredFile(deps, row, root, current.stat);
       await put(row, root.path, current, check);
       freed = current.stat.size;
     }
@@ -109,6 +110,7 @@ export function trash(deps: ArtifactDeps, app: ArtifactCatalog) {
     if (current && current.hash !== row.content_hash)
       throw new KodaError('artifact.restore_conflict');
     await deps.accounting.ensureMeasured(row.agent_id);
+    if (current) checkRegisteredFile(deps, row, root, current.stat);
     const growth = version.size_bytes - (current?.stat.size ?? 0);
     const lease = reserve(deps, row.agent_id, Math.max(0, growth));
     try {
@@ -124,7 +126,7 @@ export function trash(deps: ArtifactDeps, app: ArtifactCatalog) {
         root,
         input: { agentId: row.agent_id, path: row.path, author: 'user' },
         previous: row,
-        liveDelta: growth,
+        liveDelta: root.path === deps.agents.output(row.agent_id) ? growth : 0,
         restore: true,
         check,
       });

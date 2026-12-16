@@ -1,6 +1,6 @@
 import type { Stats } from 'node:fs';
 import { isWithin } from '../workspace';
-import { fileKey, forbidden, rootFor, runRoot, type Root } from './paths';
+import { fileKey, forbidden, watchedRoot, runRoot, type Root } from './paths';
 import type { ArtifactDeps, ArtifactRun, ArtifactScan, ArtifactWrite } from './ports';
 import type { Registry } from './registry';
 import { changed, type Catalog, type Row } from './rows';
@@ -78,10 +78,26 @@ export function scanner(deps: ArtifactDeps, db: Catalog, registry: Registry) {
       ? { ...run, path, agentId, author: 'agent' }
       : { path, agentId, author: 'external' };
   }
-  async function scan(agentId: string, run: ArtifactRun = {}): Promise<ArtifactScan> {
-    const root = await rootFor(deps, agentId);
+  async function scan(agentId: string, run: ArtifactRun = {}) {
+    const directory = deps.agents.output(agentId);
+    if (!directory) forbidden();
+    const root = await watchedRoot(deps, directory);
+    if (deps.agents.output(agentId) !== directory) forbidden();
+    const known = rows.all(agentId, directory) as Row[];
+    if (!root) {
+      for (const row of known) missing(row);
+      if (known.length) deps.db.write((tx) => deps.accounting.invalidate(tx, agentId));
+      return { mounted: false, result: { added: 0, changed: 0, missing: known.length } };
+    }
+    return { mounted: true, result: await reconcileRoot(agentId, root, known, run) };
+  }
+  async function reconcileRoot(
+    agentId: string,
+    root: Root,
+    known: Row[],
+    run: ArtifactRun,
+  ): Promise<ArtifactScan> {
     const scope = runRoot(root.path, run);
-    const known = rows.all(agentId, root.path) as Row[];
     const prior = new Map(known.map((row) => [row.path, row]));
     const current = await tree(deps, root.path).observed([...prior.keys()]);
     if (deps.agents.output(agentId) !== root.path) forbidden();
