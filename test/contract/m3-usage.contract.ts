@@ -59,7 +59,7 @@ for (const leg of LEGS) {
         ).value;
         const dm = (await client().conversations.create({ kind: 'dm', agentIds: [agent.id] }))
           .value;
-        /** Sends `text` with `script` loaded and waits until the run settles (a hold is stopped). */
+        /** Sends `text` with `script` loaded and waits until the run settles or enters a hold. */
         const run = async (script: unknown, text: string) => {
           await client().test.fakeModel.load({ connectionId: model.providerId, script });
           const sent = await client().sessions.send({
@@ -72,34 +72,52 @@ for (const leg of LEGS) {
           await expect
             .poll(async () => (await client().runs.get({ id: runId })).state, { timeout: 15_000 })
             .toMatch(/^(completed|failed|cancelled|held)$/);
-          if ((await client().runs.get({ id: runId })).state === 'held') {
-            await client().runs.stop({ runId });
-          }
+          return client().runs.get({ id: runId });
         };
+        const answer = { stream: [{ text: 'Fine.' }], usage: { input: 40, output: 5 } };
         const before = await client().usage.today({});
-        await run(
-          { turns: [{ stream: [{ text: 'Fine.' }], usage: { input: 40, output: 5 } }] },
-          'one',
-        );
+        await run({ turns: [answer] }, 'one');
         const ok = await client().usage.today({});
         expect(ok.requests - before.requests).toBe(1);
         expect(ok.tokens - before.tokens).toBe(45);
         expect(ok.estimatedRequests).toBe(before.estimatedRequests);
         // An `auth` failure is rejected before any response: billed nothing, never estimated.
-        await run({ turns: [{ error: { kind: 'auth' } }] }, 'two');
+        const auth = await run({ turns: [{ error: { kind: 'auth' } }, answer] }, 'two');
         const rejected = await client().usage.today({});
         expect(rejected.requests - ok.requests).toBe(1);
         expect(rejected.tokens).toBe(ok.tokens);
         expect(rejected.estimatedRequests).toBe(ok.estimatedRequests);
+        // L04 AC 27. Retest the affected credential while the original request waits.
+        if (leg.name === 'real') {
+          expect(auth).toMatchObject({ state: 'held', holdReason: 'credentials' });
+          const row = (await client().providers.list({})).find((p) => p.id === model.providerId);
+          const credential = row?.credentials.find((c) => c.isDefault);
+          if (!credential) throw new Error('the test provider has no default credential');
+          expect(credential).toMatchObject({ status: 'error', lastError: 'provider.auth_failed' });
+          expect((await client().providers.test({ credentialId: credential.id })).value.ok).toBe(
+            true,
+          );
+          await expect
+            .poll(async () => (await client().runs.get({ id: auth.id })).state, { timeout: 15_000 })
+            .toBe('completed');
+        }
+        const resumed = await client().usage.today({});
+        if (leg.name === 'real') {
+          expect(resumed.requests - rejected.requests).toBe(1);
+          expect(resumed.tokens - rejected.tokens).toBe(45);
+          expect(resumed.estimatedRequests).toBe(rejected.estimatedRequests);
+        }
         // A stream dropped after its first part: the vendor answered, so the row is estimated.
-        await run(
+        await client().settings.set({ key: 'providers.maxRetries', value: 0 });
+        const partial = await run(
           { turns: [{ stream: [{ text: 'Partial answer' }, { abortAfterChunks: 1 }] }] },
           'three',
         );
+        if (partial.state === 'held') await client().runs.stop({ runId: partial.id });
         const cut = await client().usage.today({});
-        expect(cut.requests - rejected.requests).toBeGreaterThanOrEqual(1);
-        expect(cut.estimatedRequests - rejected.estimatedRequests).toBeGreaterThanOrEqual(1);
-        expect(cut.tokens).toBeGreaterThan(rejected.tokens);
+        expect(cut.requests - resumed.requests).toBe(1);
+        expect(cut.estimatedRequests - resumed.estimatedRequests).toBe(1);
+        expect(cut.tokens).toBeGreaterThan(resumed.tokens);
       },
     );
   });
