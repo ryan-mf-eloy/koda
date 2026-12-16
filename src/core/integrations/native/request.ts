@@ -96,7 +96,11 @@ export async function client(deps: NativeDeps, ctx: NativeContext, signal: Abort
   async function json(path: string, call?: Call) {
     const { bytes, headers, status } = await send(path, call);
     try {
-      return { data: JSON.parse(bytes.toString('utf8')) as unknown, headers, status };
+      return {
+        data: bytes.length === 0 ? {} : (JSON.parse(bytes.toString('utf8')) as unknown),
+        headers,
+        status,
+      };
     } catch {
       return invalid();
     }

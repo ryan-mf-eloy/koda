@@ -1,6 +1,6 @@
 import { Octokit } from 'octokit';
 import { Users } from '@gitbeaker/rest';
-import type { Client } from './request';
+import { post, type Client } from './request';
 import { unavailable } from './auth';
 
 export function github(c: Client) {
@@ -23,20 +23,42 @@ export function github(c: Client) {
     });
   };
 }
-export function gitlabUser(c: Client) {
-  const users = new Users({
+type GitlabConfig = ConstructorParameters<typeof Users>[0];
+type Requester = NonNullable<GitlabConfig['requesterFn']>;
+type Options = Parameters<ReturnType<Requester>['get']>[1];
+
+function snake(key: string) {
+  return key.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());
+}
+export function gitlab(c: Client): GitlabConfig {
+  return {
     host: c.origin,
     queryTimeout: 0,
-    requesterFn: () => ({
-      async get<T>(endpoint: string) {
-        const response = await c.json('/api/v4/' + endpoint);
-        return { status: response.status, body: response.data as T, headers: {} };
-      },
-      post: unavailable,
-      put: unavailable,
-      patch: unavailable,
-      delete: unavailable,
-    }),
-  });
-  return users.showCurrentUser();
+    requesterFn: ({ url }) => {
+      function method(verb: string) {
+        return async <T>(endpoint: string, options?: Options) => {
+          const target = new URL(url.replace(/\/$/, '') + '/' + endpoint);
+          for (const [name, value] of Object.entries(options?.searchParams ?? {})) {
+            if (value !== undefined) target.searchParams.set(snake(name), String(value));
+          }
+          const body = Object.fromEntries(
+            Object.entries(options?.body ?? {}).map(([k, v]) => [snake(k), v]),
+          );
+          const response = await c.json(target.href, verb === 'GET' ? {} : post(body, verb));
+          // Gitbeaker expects a generic response. Each handler parses its body as unknown.
+          return { status: response.status, body: response.data as T, headers: {} };
+        };
+      }
+      return {
+        get: method('GET'),
+        post: method('POST'),
+        put: method('PUT'),
+        patch: unavailable,
+        delete: unavailable,
+      };
+    },
+  };
+}
+export function gitlabUser(c: Client) {
+  return new Users(gitlab(c)).showCurrentUser();
 }

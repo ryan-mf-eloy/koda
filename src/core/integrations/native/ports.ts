@@ -1,3 +1,5 @@
+import type { ToolClass } from '@koda/contracts/entities/tool';
+import type * as z from 'zod';
 import type { Clock } from '../../kernel';
 import type { ConnectionTransport } from '../../provider-net';
 import type { IntegrationCataloguePort, IntegrationIdentity } from '../ports';
@@ -18,7 +20,19 @@ export interface NativeContext {
   configuredOrigin?: string | undefined;
   signal?: AbortSignal | undefined;
 }
+export interface NativeDefinition {
+  name: string;
+  scope: string;
+  classes: ToolClass[];
+  input: z.ZodType;
+}
+export interface NativeResult {
+  data: unknown;
+  vendorItemId?: string;
+}
 export interface NativeConnectors {
+  definitions(integrationId: string): NativeDefinition[];
+  execute(ctx: NativeContext, name: string, args: unknown): Promise<NativeResult>;
   identity(ctx: NativeContext): Promise<IntegrationIdentity>;
   probeApi(ctx: NativeContext): Promise<IntegrationIdentity>;
   test(ctx: NativeContext): Promise<void>;

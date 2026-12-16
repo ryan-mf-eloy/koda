@@ -811,6 +811,7 @@ rest. Every native connector has the same shape:
   REST fallbacks on mixed entries use separate credentials from MCP. Never
   infer permissions from the requested scopes. Return only validated identity
   fields and reject responses echoing credential values. See ADR 0073.
+- **Native tool dispatch (R891).** Intersect implemented handlers with the account catalogue. Preserve per-tool classes, validate strict arguments before resolving credentials and trim results before returning them to the tool pipeline.
 - **Hosts.** The client calls only the hosts in the entry's `native.apiHosts` (plus the account's
   `base_url`/region host); any other URL, including a redirect to another host, fails with
   `integrations.host_not_allowed`. Calls use the Core's HTTP client with the proxy settings of L03
