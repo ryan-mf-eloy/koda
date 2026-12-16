@@ -1085,6 +1085,12 @@ and trigger an immediate send. It never restarts the timer. The inbox offers Und
 that approval answer is held and restores an unread request on refusal or cancellation of
 the current choice.
 
+On closing the last window, delivering an approval can immediately resume its run.
+The Core stays alive while that work runs (L01 §5.5). The undo limit applies to delivery
+of the answer. The approved operation can take longer. The desktop test holds
+the provider response, checks timely delivery and the running state with the window closed,
+then checks completion and the approved write before asking the app to quit (R242).
+
 On Electron, main waits for the renderer to finish sending before closing, reloading
 or draining the Core (L01 §5.5). This includes commands already in flight and choices
 made while waiting. A failed send leaves the notice visible in the original window.

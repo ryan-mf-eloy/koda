@@ -123,6 +123,14 @@ the earlier pricing gap without consuming another review round.
   [ADR 0026](../adr/0026-quit-activity.md). The earlier `f75e240c` navigation timeout
   was not reproduced in eight paired runs. It is distinct from the observed prompt.
 
+- In the Linux desktop run at `55cc3a77`, 29 cases passed and one timed out during
+  cleanup. The approval was recorded and the run completed. Holding the provider reply
+  reproduced a last-window decision to stay alive followed by a quit confirmation
+  in three of three diagnostic runs. The test had requested a separate quit while
+  the work it approved was still running. R242 keeps the five-second delivery
+  assertion and verifies the completed run and the file it wrote before cleanup.
+  The corrected case passed three consecutive times on one CPU with retries disabled.
+
 The review did not exercise an actual vendor account, an OS keychain or a signed installer.
 The automated checks use simulated providers, temporary data and simulated operating-system
 bridges where noted. The machine-dependent release work remains in the manual checklist.

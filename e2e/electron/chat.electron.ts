@@ -9,7 +9,7 @@ import {
   type FakeReply,
   type FakeRoute,
 } from '../../test/fake-provider-http';
-import { keepInBackground, quitAfterResetHold } from './background-quit';
+import { closeWindow, keepInBackground, quitAfterResetHold } from './background-quit';
 import { chatTargets, verifyDeepLinks, verifyRenderedLinks } from './deep-links';
 import { observeImages, prepareImage, seedTaintedSession } from './image-fixture';
 import { mainWindow, rpc, supervisor } from './launch';
@@ -167,7 +167,7 @@ test.beforeEach(async ({ desktop }) => {
   outputDir = agent.value.storage.outputDir;
 });
 
-/** What main's quit gate knows of the Core's runs (pushed by the Core, debounced 250 ms). */
+/** The debounced tray count can lag the live quit check by 250 ms. */
 function runningRuns(): Promise<number | undefined> {
   return app.evaluate(
     () =>
@@ -347,11 +347,11 @@ function recordedChoice(id?: string): { choice: string | null; answeredAt: numbe
   }
 }
 
-async function holdChoice(): Promise<{ id: string; started: number }> {
+async function holdChoice(until?: Promise<void>) {
   await openChat();
   replies.push(
     toolCall('write_file', { path: 'choice.md', content: 'Saved' }),
-    text(['Choice recorded.']),
+    text(['Choice recorded.'], until ? { chunks: 1, until } : undefined),
   );
   await composer().fill('write the choice');
   await page.keyboard.press('Enter');
@@ -359,11 +359,16 @@ async function holdChoice(): Promise<{ id: string; started: number }> {
   await expect(card).toBeVisible({ timeout: 30_000 });
   await card.getByRole('button', { name: 'Answer' }).click();
   await expect.poll(runningRuns).toBe(0);
-  const pending = await rpc<{ items: { id: string }[] }>(app, 'approvals.list', {
-    state: 'pending',
-  });
-  const id = pending.items[0]?.id;
-  if (!id) throw new Error('missing approval');
+  const pending = await rpc<{ items: { id: string; runId: string | null }[] }>(
+    app,
+    'approvals.list',
+    {
+      state: 'pending',
+    },
+  );
+  const approval = pending.items[0];
+  if (!approval?.runId) throw new Error('missing run approval');
+  const { id, runId } = approval;
   const allow = page.getByRole('button', { name: /Allow once/ }).first();
   await allow.click();
   const undo = page.getByRole('button', { name: 'Undo' }).first();
@@ -373,7 +378,7 @@ async function holdChoice(): Promise<{ id: string; started: number }> {
   await allow.click();
   await expect(undo).toBeVisible();
   expect(recordedChoice(id).choice).toBeNull();
-  return { id, started };
+  return { id, started, runId };
 }
 
 async function reloadPending() {
@@ -385,17 +390,35 @@ async function reloadPending() {
   await loaded;
 }
 
-for (const trigger of ['pagehide', 'reload', 'close', 'quit'] as const) {
+async function expectDelivery(id: string, started: number) {
+  await expect.poll(() => recordedChoice(id).choice, { timeout: 3_000 }).toBe('allow-once');
+  expect(recordedChoice(id).answeredAt).toBeLessThan(started + 5_000);
+}
+
+test('L06 §5.11.1: close delivers a held answer to the Core before the undo timer', async () => {
+  let release!: () => void;
+  const until = new Promise<void>((resolve) => (release = resolve));
+  const { id, started, runId } = await holdChoice(until);
+  const run = () => rpc(app, 'runs.get', { id: runId });
+  try {
+    await closeWindow(app, page);
+    await expectDelivery(id, started);
+    await expect.poll(run).toMatchObject({ state: 'running' });
+  } finally {
+    release();
+  }
+  // Quitting while the approved work is running would correctly prompt for confirmation.
+  await expect.poll(run).toMatchObject({ state: 'completed' });
+  expect(readFileSync(join(outputDir, 'choice.md'), 'utf8')).toBe('Saved');
+});
+
+for (const trigger of ['pagehide', 'reload', 'quit'] as const) {
   test(`L06 §5.11.1: ${trigger} delivers a held answer to the Core before the undo timer`, async () => {
     const { id, started } = await holdChoice();
     if (trigger === 'pagehide') {
       await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
     } else if (trigger === 'reload') {
       await reloadPending();
-    } else if (trigger === 'close') {
-      const closed = page.waitForEvent('close');
-      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
-      await closed;
     } else {
       const closed = app.waitForEvent('close');
       await app.evaluate(({ app }) => {
@@ -403,8 +426,7 @@ for (const trigger of ['pagehide', 'reload', 'close', 'quit'] as const) {
       });
       await closed;
     }
-    await expect.poll(() => recordedChoice(id).choice, { timeout: 3_000 }).toBe('allow-once');
-    expect(recordedChoice(id).answeredAt).toBeLessThan(started + 5_000);
+    await expectDelivery(id, started);
     if (trigger === 'pagehide' || trigger === 'reload') {
       await expect(transcript().getByText('Choice recorded.')).toBeVisible({ timeout: 15_000 });
       await expect.poll(runningRuns).toBe(0);
