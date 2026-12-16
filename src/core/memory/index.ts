@@ -16,4 +16,6 @@ export { createMemory } from './memory';
 export { hostMemory } from './host';
 export type { Snapshot, LocalQuery } from './snapshot';
 export type { Call as MemoryWriteCall } from './run';
-export { vectorBytes } from './spaces';
+export { rank, type RankRequest } from './ranking';
+export { table, createTables, normalize } from './vector-tables';
+export { vectorBytes, findSpace, localProfile } from './spaces';

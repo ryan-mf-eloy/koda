@@ -1523,7 +1523,9 @@ present in the automation's own instruction text, attachments only files this ru
 - **knowledge chunks of marked files** (work5#3): a chunk of a file whose path and sha256 match a
   `tainted_files` mark, whatever the item's origin or `force_taint` (L13 stores the file
   `tainted = 1` at ingest and re-index, re-evaluated each time and cleared with the mark;
-  `guardrails.clearFileTaint` is the way to clear it);
+  `guardrails.clearFileTaint` is the way to clear it). On the next sync, even a stat or git
+  cache hit rechecks the indexed digest against the current mark. Clearing a mark never
+  downgrades a session that already received a tainted snippet (L13 §5.3, R276);
 - knowledge snippets from items whose origin is `url`, `git` (remote or local-path repositories) or
   `connector`, and any item with `force_taint` on (L13; R11);
 - posts in a channel by a tainted session; results of tainted child sessions; MCP prompts and

@@ -24,6 +24,7 @@ export default defineConfig(({ mode }) => ({
           'upload-worker': resolve(import.meta.dirname, 'src/core/uploads/worker.ts'),
           'upload-reconcile': resolve(import.meta.dirname, 'src/core/uploads/reconcile-worker.ts'),
           'audio-demux': resolve(import.meta.dirname, 'src/core/uploads/audio-demux.ts'),
+          'ingest-worker': resolve(import.meta.dirname, 'src/core/knowledge/ingest-worker.ts'),
           'core-cli': resolve(import.meta.dirname, 'src/core/host/node-entry.ts'),
         },
       },
