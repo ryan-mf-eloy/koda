@@ -127,6 +127,7 @@ const M1_TABLES: Record<string, readonly string[]> = {
     'embedding_cache',
   ],
   '20261222000500_context_compactions': ['compactions', 'context_prunes'],
+  '20261222000600_skill_history': ['skill_writes', 'skill_external_edits'],
 };
 
 const M3_FIRST = '20261221000000_engine_sessions';
@@ -162,8 +163,8 @@ describe('M1 schema', () => {
   it('registers the migrations through M4 and applies them in id order', () => {
     const ids = MIGRATIONS.map((m) => m.id).sort();
     expect(ids).toEqual(Object.keys(M1_TABLES).sort());
-    expect(ids).toHaveLength(32);
-    expect(SCHEMA_HEAD).toBe('20261222000500_context_compactions');
+    expect(ids).toHaveLength(33);
+    expect(SCHEMA_HEAD).toBe('20261222000600_skill_history');
     expect(t.db.conn.prepare('select id from schema_migrations order by id').pluck().all()).toEqual(
       ids,
     );
