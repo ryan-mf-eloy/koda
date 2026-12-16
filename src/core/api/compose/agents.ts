@@ -6,6 +6,7 @@ import {
   nodeAgentFs,
   settingsOverDb,
   unknownModels,
+  type AgentBudgets,
   type AgentCoveredWrites,
   type AgentLiveFactsPort,
   type Agents,
@@ -32,6 +33,7 @@ export function buildAgents(
     /** M2 step 6: model-policy's catalogue; absent until providers is composed. */
     catalog: ModelCatalog | undefined;
     /** M3: S's run control (late) and M's covered writes of `perm_mac`. */
+    budgets: AgentBudgets;
     runs?: RunControl;
     covered?: AgentCoveredWrites;
     /** M3 step 10 (L): the agent's live facts for the views (late: built after agents). */
@@ -72,6 +74,7 @@ export function buildAgents(
       },
     },
     runs: deps.runs ?? noRuns,
+    budgets: deps.budgets,
     catalog: deps.catalog ?? unknownModels,
     trust: deps.secrets.folders,
     skills: noSkills, // M4

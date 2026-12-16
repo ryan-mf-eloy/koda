@@ -179,10 +179,10 @@ export interface LiveFacts {
   forAgent(agentId: string): RunLiveFacts[];
 }
 
-/** L10's `RunControl` (`agents.runs`): active runs and cancelling them on archive or pause. */
+/** L10 §4.1: archive and deletion include queued, held and resumable runs. */
 export interface EngineRunControl {
   activeRuns(agentId: string): number;
-  cancelRuns(agentId: string): void;
+  cancelRuns(agentId: string, tx?: WriteTx): void;
 }
 
 /** L06 §3.1 `RunRegistry`: paths the agent's non-terminal runs hold open. */

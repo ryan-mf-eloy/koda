@@ -175,6 +175,7 @@ export function agentsHarness(options: HarnessOptions = {}) {
     catalog: options.catalog ?? unknownModels,
     trust: { isTrusted: (path: string) => trusted.has(path) },
     skills: noSkills,
+    budgets: { copyAgentDay: () => Promise.resolve(() => null) },
     grants: options.grants ?? noGrants,
   };
   const agents = createAgents(deps);

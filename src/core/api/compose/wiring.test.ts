@@ -185,17 +185,40 @@ describe('agents.create idempotency (L01 §5.10)', () => {
     ).toBe('idempotency.conflict');
   });
 
-  it('onboarding.createTeam keeps its own run semantics: a changed selection is not a conflict', async () => {
+  it('L10 AC 21: a starter without a model has a DM but cannot run and a new selection archives it without duplicates', async () => {
     const { client } = open();
     const first = await client.onboarding.createTeam({
       starters: [starter('lead', 'Nova'), starter('builder', 'Bob')],
       idempotencyKey: RUN,
     });
+    expect(first.value.map((a) => [a.name, a.modelStatus])).toEqual([
+      ['Nova', 'missing'],
+      ['Bob', 'missing'],
+    ]);
+    const ids = first.value.map((a) => a.id);
+    const dms = async () => (await client.conversations.list({ limit: 50 })).items;
+    const initial = await dms();
+    expect(initial.map((c) => c.leadAgentId).sort()).toEqual([...ids].sort());
+    const bob = initial.find((c) => c.kind === 'dm' && c.leadAgentId === ids[1]);
+    if (!bob) throw new Error('missing builder DM');
+    await expect(
+      client.sessions.send({
+        conversationId: bob.id,
+        text: 'Hi',
+        uploadIds: [],
+        delivery: 'queue',
+      }),
+    ).rejects.toMatchObject({ code: 'agent.no_model' });
     const again = await client.onboarding.createTeam({
       starters: [starter('lead', 'Nova')],
       idempotencyKey: RUN,
     });
-    expect(again.value.map((a) => a.id)).toEqual([first.value[0]?.id]);
+    expect(again.value.map((a) => a.id)).toEqual([ids[0]]);
+    expect((await client.agents.list({})).items.map((a) => a.id)).toEqual([ids[0]]);
+    expect((await client.agents.list({ state: 'archived' })).items.map((a) => a.id)).toEqual([
+      ids[1],
+    ]);
+    expect((await dms()).map((c) => c.id).sort()).toEqual(initial.map((c) => c.id).sort());
   });
 });
 

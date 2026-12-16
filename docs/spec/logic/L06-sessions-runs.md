@@ -678,7 +678,9 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
    (L27 criterion 12).
 3. When a message completes, its `block_snapshot` rows are deleted in the same transaction as
    `message.completed`, retaining closed blocks and any discard boundaries. This and message deletion (§5.16) are
-   the only mutations the log allows outside conversation purge.
+   the only mutations the log allows outside conversation purge. The writer releases the live
+   block and its snapshot timer only after completion commits. A rollback during cancellation
+   lets the same stream continue from its existing text and offsets.
 4. A reload during a run therefore loses at most 500 ms of text from the log, and none in practice:
    the live snapshot (§5.2) comes from memory.
 5. When a stream fails and is retried from the start (L04 §5.10), append

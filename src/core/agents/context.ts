@@ -4,6 +4,7 @@ import type { ChangeEntry, ChangeFeed, Db, EventStore, JsonValue, WriteTx } from
 import { KodaError, type Clock, type IdGenerator, type Logger } from '../kernel';
 import type { FolderDeps } from './folders';
 import type {
+  AgentBudgets,
   AgentConversations,
   AgentCoveredWrites,
   AgentFs,
@@ -30,6 +31,7 @@ export interface AgentsContext {
   folders: FolderDeps;
   conversations: AgentConversations;
   runs: RunControl;
+  budgets: AgentBudgets;
   catalog: ModelCatalog;
   trust: FolderTrust;
   skills: SkillsPort;
@@ -94,6 +96,11 @@ export function isUniqueViolation(error: unknown): boolean {
 export function assertRoomForAgents(ctx: AgentsContext, adding = 1): void {
   const { live, total } = ctx.store.counts();
   if (live + adding > 200 || total + adding > 1_000) throw new KodaError('agent.limit_reached');
+}
+
+/** Held and queued work can start on the very next scheduler pass after a state change. */
+export function assertIdleForArchive(ctx: AgentsContext, id: string): void {
+  if (ctx.runs.activeRuns(id) > 0) throw new KodaError('agent.busy');
 }
 
 /** §5.11: the lead when it names a non-archived agent. */

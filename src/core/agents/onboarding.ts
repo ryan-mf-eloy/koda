@@ -4,6 +4,7 @@ import type { WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import {
   agentChange,
+  assertIdleForArchive,
   assertRoomForAgents,
   currentLead,
   emit,
@@ -66,6 +67,7 @@ function setState(
 ): void {
   const row = requireAgent(ctx, id);
   if (archive === (row.state === 'archived')) return;
+  if (archive) assertIdleForArchive(ctx, id);
   ctx.store.update(id, {
     state: archive ? 'archived' : (row.state_before_archive ?? 'active'),
     state_before_archive: archive ? (row.state as 'active' | 'paused') : null,

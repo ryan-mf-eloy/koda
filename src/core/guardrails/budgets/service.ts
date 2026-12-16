@@ -1,7 +1,6 @@
 import { BudgetSchema, type Budget, type BudgetState } from '@koda/contracts/entities/guardrails';
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
-import type { CoveredTicket } from '../kill-switch/covered';
 import { copyAgentDay, extendRun, removeBudget, setBudget, type SetBudgetInput } from './commands';
 import { createBudgetsContext, type BudgetsDeps } from './context';
 import { evaluateCall, spentIn, type BudgetVerdict, type CallEstimate } from './evaluate';
@@ -35,12 +34,8 @@ export interface BudgetsService {
   /** The local day (`YYYY-MM-DD`, workspace zone) of `at`: the period a day budget counts in. */
   dayOf(at: number): string;
   onUsageRecorded(event: UsageRecorded): void;
-  copyAgentDay(
-    fromAgentId: string,
-    toAgentId: string,
-    tx: WriteTx,
-    ticket?: CoveredTicket,
-  ): string | null;
+  /** Prepare the daily limit before opening the agent insertion transaction. */
+  copyAgentDay(fromAgentId: string): ReturnType<typeof copyAgentDay>;
   extendRun(run: { rootRunId: string; agentId: string }, tx: WriteTx): void;
   /** Called after each committed `budget.changed`; returns the unsubscribe function. */
   onChanged(listener: (change: BudgetChange) => void): () => void;
@@ -174,7 +169,7 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
     },
     dayOf: (at) => localDay(at, deps.zone.zone()),
     onUsageRecorded: (event) => onUsageRecorded(ctx, event),
-    copyAgentDay: (from, to, tx, ticket) => copyAgentDay(ctx, from, to, tx, ticket ?? null),
+    copyAgentDay: (from) => copyAgentDay(ctx, from),
     extendRun: (run, tx) => extendRun(ctx, run, tx),
     onChanged(listener) {
       listeners.add(listener);

@@ -72,19 +72,16 @@ export function createEngineCore(deps: EngineRunsDeps) {
   const runControl: EngineRunControl = {
     activeRuns(agentId) {
       return ctx.db.conn
-        .prepare(
-          `select count(*) from runs where agent_id = ?
-             and status in ('running', 'waiting_approval', 'waiting_input')`,
-        )
+        .prepare(`select count(*) from runs where agent_id = ? and status in ${NON_TERMINAL_SQL}`)
         .pluck()
         .get(agentId) as number;
     },
-    cancelRuns(agentId) {
+    cancelRuns(agentId, tx) {
       const ids = ctx.db.conn
         .prepare(`select id from runs where agent_id = ? and status in ${NON_TERMINAL_SQL}`)
         .pluck()
         .all(agentId) as string[];
-      for (const id of ids) commands.stop({ runId: id }, 'system');
+      for (const id of ids) commands.stop({ runId: id }, 'system', tx);
     },
   };
 

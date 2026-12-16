@@ -64,10 +64,7 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter & {
     state.snapshotted = state.live.text.length;
   };
 
-  const closeText = (tx: WriteTx, state: Streaming) => {
-    state.timer?.();
-    state.timer = undefined;
-    if (!state.textOpen) return;
+  const appendClosedText = (tx: WriteTx, state: Streaming) => {
     ctx.log.append(tx, state.live.sessionId, {
       type: 'message.block_closed',
       principal: 'system',
@@ -79,6 +76,13 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter & {
         block: { type: 'text', markdown: state.live.text },
       },
     });
+  };
+
+  const closeText = (tx: WriteTx, state: Streaming) => {
+    state.timer?.();
+    state.timer = undefined;
+    if (!state.textOpen) return;
+    appendClosedText(tx, state);
     state.textOpen = false;
     state.nextIndex = state.live.blockIndex + 1;
     state.snapshotted = 0;
@@ -88,7 +92,7 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter & {
   const finish = (tx: WriteTx, messageId: string, status: string) => {
     const state = open.get(messageId);
     if (!state) return;
-    closeText(tx, state);
+    if (state.textOpen) appendClosedText(tx, state);
     ctx.log.deleteSnapshots(tx, messageId);
     ctx.log.append(tx, state.live.sessionId, {
       type: 'message.completed',
@@ -97,14 +101,18 @@ export function createMessageWriter(ctx: EngineCtx): MessageWriter & {
       messageId,
       payload: { messageId, status },
     });
-    open.delete(messageId);
     // The conversation's preview changed, and search re-reads its messages (L25, S2).
     const conversation = tx.conn
       .prepare('select conversation_id from messages where id = ?')
       .pluck()
       .get(messageId) as string | undefined;
     if (conversation) ctx.touch(tx, conversation);
-    tx.afterCommit(() => ctx.hub.close(messageId));
+    // A stop may belong to a larger write. On rollback the existing stream must still be usable.
+    tx.afterCommit(() => {
+      state.timer?.();
+      open.delete(messageId);
+      ctx.hub.close(messageId);
+    });
   };
 
   return {

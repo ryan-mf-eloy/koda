@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as secrets from './secrets';
 import type { CreationForm } from '@koda/contracts/entities/agent';
@@ -8,6 +8,7 @@ import {
   startFakeProviderServer,
   type FakeProviderServer,
 } from '../../../../test/fake-provider-http';
+import { RUN_FIXTURES } from '../../../../test/fixtures/runs';
 import { tempDir } from '../../kernel/testing';
 import {
   connectFakeOllama,
@@ -330,6 +331,304 @@ function signed(table: string, id: string): boolean {
       .get(`$.${table}`, id) !== undefined
   );
 }
+
+it('L10 AC 24: the Limits budget command updates the agent-day row and never the agent', async () => {
+  const client = await open();
+  const model = await connectFakeOllama(client, server.url);
+  const { id, rev } = (await client.agents.create({ form: form(model) })).value;
+  if (!t) throw new Error('missing Core');
+  const { conn } = t.core.db;
+  const agent = conn.prepare('select * from agents where id = ?');
+  const before = agent.get(id);
+  const budgets = conn.prepare('select id, scope, limit_micro_usd from budgets where agent_id = ?');
+
+  // Neither a top-level field nor a nested limit may smuggle a budget into an edit.
+  for (const patch of [
+    { name: 'Other', budget: 12 },
+    { limits: { taskLimit: 4, dailyBudget: 12 } },
+  ]) {
+    await expect(client.agents.update({ id, rev, patch })).rejects.toMatchObject({
+      code: 'rpc.invalid_input',
+    });
+  }
+  expect(budgets.all(id)).toEqual([]);
+  const set = (limitMicroUsd: number) =>
+    client.guardrails.setBudget({ scope: 'agent-day', agentId: id, limitMicroUsd });
+  const budget = (await set(12_000_000)).value;
+  expect(budget).toMatchObject({ scope: 'agent-day', agentId: id, limitMicroUsd: 12_000_000 });
+  expect((await set(9_000_000)).value.id).toBe(budget.id);
+  expect(budgets.all(id)).toEqual([
+    { id: budget.id, scope: 'agent-day', limit_micro_usd: 9_000_000 },
+  ]);
+  expect(signed('budgets', budget.id)).toBe(true);
+  expect(agent.get(id)).toEqual(before);
+  expect(await client.guardrails.budgets({ agentId: id })).toContainEqual(
+    expect.objectContaining({ id: budget.id, limitMicroUsd: 9_000_000 }),
+  );
+});
+
+describe('L10 §5.3: duplicate with an agent-day budget', () => {
+  const own = async (client: Client, agentId: string) =>
+    (await client.guardrails.budgets({ agentId })).filter((row) => row.agentId === agentId);
+
+  async function create(client: Client) {
+    const model = await connectFakeOllama(client, server.url);
+    const source = form(model);
+    delete source.permissions;
+    return (await client.agents.create({ form: source })).value;
+  }
+
+  it('L09 AC 43: the copy gets a fresh, independently signed daily limit and no run override', async () => {
+    const client = await open();
+    const { id } = await create(client);
+    const defaultCopy = (await client.agents.duplicate({ id })).value;
+    expect(await own(client, defaultCopy.id)).toEqual([]);
+    const policy = {
+      scope: 'agent-day' as const,
+      limitMicroUsd: 11_000_000,
+      warnRatio: 0.66,
+      basis: 'equivalent' as const,
+    };
+    const source = (await client.guardrails.setBudget({ agentId: id, ...policy })).value;
+    if (!t) throw new Error('missing Core');
+    const { conn } = t.core.db;
+    conn.prepare("insert into budget_state values (?, '2026-01-01', 'exceeded', 1)").run(source.id);
+    await client.guardrails.setBudget({ scope: 'run', agentId: id, limitMicroUsd: 1_000_000 });
+    const copy = (await client.agents.duplicate({ id })).value;
+    const rows = await own(client, copy.id);
+    expect(rows).toMatchObject([{ ...policy, enabled: true }]);
+    const budget = rows[0];
+    if (!budget) throw new Error('missing copied daily limit');
+    expect(budget.id).not.toBe(source.id);
+    expect(signed('budgets', budget.id)).toBe(true);
+    expect(
+      conn.prepare('select 1 from budget_state where budget_id=?').get(budget.id),
+    ).toBeUndefined();
+    await client.guardrails.removeBudget({ budgetId: source.id });
+    const reopened = await reload();
+    expect(await own(reopened, copy.id)).toMatchObject([{ ...policy, id: budget.id }]);
+  });
+
+  it('L09 AC 43: a failed daily limit insert rolls back the whole duplicate', async () => {
+    const client = await open();
+    const { id } = await create(client);
+    await client.guardrails.setBudget({
+      scope: 'agent-day',
+      agentId: id,
+      limitMicroUsd: 1_000_000,
+    });
+    if (!t) throw new Error('missing Core');
+    const { conn } = t.core.db;
+    const agents = conn.prepare('select id from agents').pluck();
+    conn.exec(`create temp trigger fail_copy before insert on budgets begin
+      select raise(abort, 'simulated budget write failure'); end;`);
+    await expect(client.agents.duplicate({ id })).rejects.toThrow();
+    expect(agents.all()).toEqual([id]);
+    expect(await own(client, id)).toMatchObject([{ limitMicroUsd: 1_000_000 }]);
+    conn.exec('drop trigger fail_copy');
+    const copy = (await client.agents.duplicate({ id })).value;
+    expect(await own(client, copy.id)).toMatchObject([{ limitMicroUsd: 1_000_000 }]);
+  });
+
+  it.each([
+    { limitMicroUsd: 3_000_000, enabled: true, expected: 3_000_000 },
+    { limitMicroUsd: 40_000_000, enabled: false, expected: 25_000_000 },
+  ])(
+    'L10 AC 30: a locked ask duplicate keeps the safe $expected daily limit until unlock signs it',
+    async ({ limitMicroUsd, enabled, expected }) => {
+      let client = await open();
+      const { id } = await create(client);
+      await client.guardrails.setBudget({
+        scope: 'agent-day',
+        agentId: id,
+        limitMicroUsd,
+        enabled,
+      });
+      t?.close();
+      client = await open(false);
+      const copy = (await client.agents.duplicate({ id })).value;
+      expect(copy.permissions.mode).toBe('ask');
+      const [row] = await own(client, copy.id);
+      expect(row).toMatchObject({ scope: 'agent-day', limitMicroUsd: expected, enabled: true });
+      if (!row) throw new Error('missing locked daily limit');
+      expect(signed('budgets', row.id)).toBe(false);
+      await client.vault.unlock({ passphrase: PASS });
+      await expect.poll(() => signed('budgets', row.id)).toBe(true);
+      expect(await own(client, copy.id)).toMatchObject([
+        { id: row.id, limitMicroUsd: expected, enabled: true },
+      ]);
+      expect((await client.guardrails.state({})).integrity.reviewPending).toBe(false);
+    },
+  );
+});
+
+describe('L10 §4.1: lifecycle with real DM runs', () => {
+  async function chat() {
+    const client = await open();
+    if (!t) throw new Error('missing Core');
+    const { core, clock } = t;
+    const model = await connectFakeOllama(client, server.url);
+    const source = form(model);
+    delete source.permissions;
+    const agent = (await client.agents.create({ form: source })).value;
+    const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
+    const byAgent = { id: agent.id };
+    const load = (script: typeof RUN_FIXTURES.writeNeedsApproval | typeof RUN_FIXTURES.textReply) =>
+      client.test.fakeModel.load({ connectionId: model.providerId, script });
+    const send = async () =>
+      (
+        await client.sessions.send({
+          conversationId: dm.id,
+          text: 'Hi',
+          uploadIds: [],
+          delivery: 'queue',
+        })
+      ).value.runId;
+    const run = (id: string) =>
+      core.db.conn.prepare('select status, hold_reason from runs where id = ?').get(id);
+    const calls = async () =>
+      (await client.test.fakeModel.calls({ connectionId: model.providerId })).calls;
+    return { client, core, clock, agent, dm, byAgent, model, load, send, run, calls };
+  }
+
+  it('holds a new DM while paused and dispatches the same run once on resume', async () => {
+    const h = await chat();
+    await h.load(RUN_FIXTURES.textReply);
+    await h.client.agents.pause(h.byAgent);
+    const id = await h.send();
+    h.clock.advance(5_000);
+    expect(h.run(id)).toEqual({ status: 'held', hold_reason: 'agent-paused' });
+    expect(await h.calls()).toHaveLength(0);
+    await h.client.agents.resume(h.byAgent);
+    h.clock.advance(5_000);
+    await expect.poll(() => h.run(id)).toEqual({ status: 'completed', hold_reason: null });
+    expect(await h.calls()).toHaveLength(1);
+  });
+
+  async function awaitingWrite() {
+    const h = await chat();
+    await h.load(RUN_FIXTURES.writeNeedsApproval);
+    const id = await h.send();
+    await expect.poll(() => h.run(id)).toMatchObject({ status: 'waiting_approval' });
+    const [approval] = (await h.client.approvals.list({ state: 'pending' })).items;
+    if (!approval) throw new Error('missing write approval');
+    expect(approval.runId).toBe(id);
+    return { h, id, approval };
+  }
+
+  it('refuses a busy archive, cancels the pending write on request and denies DM sends until unarchive', async () => {
+    const { h, id } = await awaitingWrite();
+    const queued = await h.send();
+    expect(h.run(queued)).toMatchObject({ status: 'queued' });
+    await expect(h.client.agents.archive(h.byAgent)).rejects.toMatchObject({ code: 'agent.busy' });
+    expect(h.run(id)).toMatchObject({ status: 'waiting_approval' });
+    expect((await h.client.approvals.list({ state: 'pending' })).items).toHaveLength(1);
+    await h.client.agents.archive({ ...h.byAgent, cancelRuns: true });
+    expect(h.run(id)).toMatchObject({ status: 'cancelled' });
+    expect(h.run(queued)).toMatchObject({ status: 'cancelled' });
+    expect(h.core.db.conn.prepare('select error_code from runs').pluck().all()).toEqual([
+      null,
+      null,
+    ]);
+    expect((await h.client.approvals.list({ state: 'pending' })).items).toHaveLength(0);
+    await expect(h.send()).rejects.toMatchObject({ code: 'agent.archived' });
+    expect(h.core.db.conn.prepare('select count(*) from runs').pluck().get()).toBe(2);
+    await h.client.agents.unarchive(h.byAgent);
+    await h.load(RUN_FIXTURES.textReply);
+    const next = await h.send();
+    await expect.poll(() => h.run(next)).toMatchObject({ status: 'completed' });
+    expect(existsSync(join(h.agent.storage.outputDir, 'notes.md'))).toBe(false);
+  });
+
+  it('leaves the lead’s approval and run pending if archive is refused', async () => {
+    const { h, id, approval } = await awaitingWrite();
+    await h.client.agents.create({ form: { ...form(h.model), name: 'Other' } });
+    await expect(h.client.agents.archive(h.byAgent)).rejects.toMatchObject({ code: 'agent.busy' });
+    await expect(h.client.agents.archive({ ...h.byAgent, cancelRuns: true })).rejects.toMatchObject(
+      { code: 'agent.is_lead' },
+    );
+    expect(h.run(id)).toMatchObject({ status: 'waiting_approval' });
+    expect((await h.client.approvals.list({ state: 'pending' })).items).toEqual([approval]);
+  });
+
+  it('rolls back cancellation and keeps the pending tool usable if the archive write fails', async () => {
+    const { h, id, approval } = await awaitingWrite();
+    h.core.db.conn.exec(`create temp trigger fail_archive before update of state on agents
+      when new.state = 'archived' begin select raise(abort, 'archive failed'); end`);
+    await expect(h.client.agents.archive({ ...h.byAgent, cancelRuns: true })).rejects.toThrow();
+    expect((await h.client.agents.get(h.byAgent)).state).toBe('active');
+    expect((await h.client.settings.all({})).workspace['workspace.leadAgentId']).toBe(h.agent.id);
+    expect(h.run(id)).toMatchObject({ status: 'waiting_approval' });
+    expect((await h.client.approvals.list({ state: 'pending' })).items).toEqual([approval]);
+    await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+    await expect.poll(() => h.run(id)).toMatchObject({ status: 'completed' });
+    expect(existsSync(join(h.agent.storage.outputDir, 'notes.md'))).toBe(true);
+  });
+
+  it('L10 §5.4: reboot resumes the delete cascade after DM removal and preserves ledger identity', async () => {
+    const h = await chat();
+    await h.load(RUN_FIXTURES.textReply);
+    const id = await h.send();
+    await expect.poll(() => h.run(id)).toMatchObject({ status: 'completed' });
+    const ledger = () =>
+      t?.core.db.conn
+        .prepare(
+          'select id, agent_id, run_id, purpose, status, input_tokens, output_tokens from usage_events where run_id = ?',
+        )
+        .all(id);
+    const before = ledger();
+    expect(before).toMatchObject([
+      { agent_id: h.agent.id, run_id: id, purpose: 'chat', status: 'ok' },
+    ]);
+    const { conn } = h.core.db;
+    conn.exec(`create temp trigger fail_tombstone before insert on agent_tombstones
+      begin select raise(abort, 'interrupted delete'); end`);
+    await expect(
+      h.client.agents.delete({ id: h.agent.id, confirmName: h.agent.name }),
+    ).rejects.toThrow();
+    expect(conn.prepare('select state from agents where id = ?').pluck().get(h.agent.id)).toBe(
+      'deleting',
+    );
+    expect(
+      conn.prepare('select deleted_at from conversations where id = ?').pluck().get(h.dm.id),
+    ).toEqual(expect.any(Number));
+    expect(conn.prepare('select id from agent_tombstones').get()).toBeUndefined();
+    const tombstone = () =>
+      t?.core.db.conn
+        .prepare('select name, mascot from agent_tombstones where id = ?')
+        .get(h.agent.id);
+    for (let boot = 0; boot < 2; boot++) {
+      const reopened = await reload();
+      await expect
+        .poll(tombstone)
+        .toMatchObject({ name: h.agent.name, mascot: JSON.stringify(h.agent.mascot) });
+      expect(t?.core.db.conn.prepare('select id from agents').get()).toBeUndefined();
+      expect((await reopened.conversations.list({ limit: 10 })).items).toEqual([]);
+      expect(ledger()).toEqual(before);
+      expect(
+        t?.core.db.conn
+          .prepare("select count(*) from events where name = 'agent.deleted'")
+          .pluck()
+          .get(),
+      ).toBe(1);
+    }
+  });
+
+  it('never dispatches held work when a paused agent is archived', async () => {
+    const h = await chat();
+    await h.load(RUN_FIXTURES.textReply);
+    await h.client.agents.pause(h.byAgent);
+    const id = await h.send();
+    h.clock.advance(5_000);
+    expect(h.run(id)).toEqual({ status: 'held', hold_reason: 'agent-paused' });
+    await expect(h.client.agents.archive(h.byAgent)).rejects.toMatchObject({ code: 'agent.busy' });
+    await h.client.agents.archive({ ...h.byAgent, cancelRuns: true });
+    h.clock.advance(5_000);
+    expect(h.run(id)).toMatchObject({ status: 'cancelled' });
+    expect(await h.calls()).toHaveLength(0);
+    expect((await h.client.agents.unarchive(h.byAgent)).value.state).toBe('paused');
+  });
+});
 
 describe('covered owner deletions', () => {
   it.each([false, true])(
