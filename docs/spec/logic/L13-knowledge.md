@@ -251,6 +251,11 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      submodules are never fetched; every git call on a knowledge repo, local-path repos included,
      uses L20's neutralised configuration for untrusted reads and its `--end-of-options` rule, so a
      ref starting with `-` fails `git.invalid_ref`.
+     Repository transfers require an L03-approved public address pinned to the requested HTTPS
+     host and port. Refuse redirects, URL userinfo, query strings, transport overrides and missing
+     pins. A private source needs the selected account's own short-lived credential helper. Without
+     that grant the sync fails with `integrations.account_expired`. The reader has no access to the
+     token. Git uses a private home and the restricted environment of L03 §5.5.
    - `connector` (via MCP): call the fetch tool for each picked page and each descendant it
      reports; Notion returns Markdown, Confluence returns storage-format HTML (converted below).
      Tool calls are rate-limited to 3 per second per account.
