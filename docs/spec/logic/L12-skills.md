@@ -270,6 +270,11 @@ skills stay listed in the UI with "Needs <tool>" and are left out of the prompt 
 
 ### 5.3 Progressive disclosure
 
+The mock chat menu and command dispatch share the same discovery rules. An explicit command
+binds the selected skill id and version in the queue. Recheck availability, the user-invocable
+flag and the version when the run starts and after a decision. If a skill changes during the
+wait, fail with `skill.not_available` before a scripted reply can consume the result.
+
 1. **Index** (always in context, placement and budget by L07 §5.8): one line per available
    effective skill, `- <name>: <description>`, ordered own skills first, then global, then
    built-in, each by name. For an external-instruction run the effective skills are the agent's

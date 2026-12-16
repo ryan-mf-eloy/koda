@@ -1,15 +1,36 @@
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { MessageEntity } from '@koda/contracts/entities/message';
+import type { Skill } from '@koda/contracts/entities/skills';
 import type { RunView } from '@koda/contracts/entities/session';
 import type { DecisionExplain, ReasonCode } from '@koda/contracts/entities/guardrails';
 import type { MockState } from '../state';
+import { skillCommands } from '../context/skills';
+import { conversationModel } from '../context/usage';
 import { explain } from '../decisions';
 import { fail } from '../kernel';
 import { remember } from './remember';
 import type { RunSimDeps } from './runs';
 import type { ConversationLog } from './sessions';
 
-export type Directive = { kind: 'remember' };
+export type Directive = { kind: 'remember' } | ({ kind: 'skill' } & Pick<Skill, 'id' | 'version'>);
+const COMMANDS = ['clear', 'compact', 'remember', 'model', 'fork', 'plan', 'export', 'help'];
+const reserved = new Set([...COMMANDS, 'review', 'task'].map((name) => '/' + name));
+
+function available(state: MockState, conversationId: string, agentId: RunView['agentId']) {
+  const { native, c } = conversationModel(state, conversationId);
+  if (!native || c.origin === 'import') return [];
+  return skillCommands(state, agentId).filter((command) => !reserved.has(command.name));
+}
+
+export function slashCommands(state: MockState, conversationId: string) {
+  const { native, agent } = conversationModel(state, conversationId);
+  const commands = COMMANDS.filter((id) => native || id !== 'compact').map((id) => ({
+    id,
+    name: '/' + id,
+    description: 'chat.slash.' + id,
+  }));
+  return agent ? [...commands, ...available(state, conversationId, agent.id)] : commands;
+}
 
 function command(text: string) {
   const match = /^\/([\w-]+)(?:\s+([\s\S]*))?$/.exec(text.trim());
@@ -17,11 +38,23 @@ function command(text: string) {
   return { name: match[1], argument: match[2]?.trim() };
 }
 
-export function directiveFor(text: string): Directive | undefined {
+export function directiveFor(
+  state: MockState,
+  conversationId: string,
+  agentId: RunView['agentId'],
+  text: string,
+): Directive | undefined {
   const cmd = command(text);
-  if (cmd?.name !== 'remember') return;
-  if (!cmd.argument || cmd.argument.length > 4000) fail('memory.invalid');
-  return { kind: 'remember' };
+  if (!cmd) return;
+  if (cmd.name === 'remember') {
+    if (!cmd.argument || cmd.argument.length > 4000) fail('memory.invalid');
+    return { kind: 'remember' };
+  }
+  const skill = available(state, conversationId, agentId).find(
+    (row) => row.name === '/' + cmd.name,
+  );
+  if (skill)
+    return { kind: 'skill', id: skill.id, version: state.skills.get(skill.id).skill.version };
 }
 
 type Mode = RunView['permissionMode'];
@@ -54,6 +87,39 @@ export function memoryDecision(
   return reasons.length ? { ...check, decision: 'ask', reasons, alwaysOffered: false } : check;
 }
 
+function triggeringText(log: ConversationLog, run: RunView) {
+  const input = log.messages.find(
+    (row) => row.sessionId === run.sessionId && row.message.id === run.inputMessageId,
+  )?.message;
+  if (
+    !input ||
+    input.author.kind !== 'user' ||
+    input.branch === 'rewound' ||
+    (input.status !== undefined && input.status !== 'complete')
+  )
+    fail('guardrail.denied');
+  const first = input.blocks[0];
+  if (first?.type !== 'text') fail('guardrail.denied');
+  return first.markdown;
+}
+
+/** Recheck both when the command reaches the front of the queue and after any approval. */
+export function checkSkill(
+  state: MockState,
+  log: ConversationLog,
+  run: RunView,
+  directive: Directive,
+) {
+  if (directive.kind !== 'skill') return;
+  const current = directiveFor(state, run.conversationId, run.agentId, triggeringText(log, run));
+  if (
+    current?.kind !== 'skill' ||
+    current.id !== directive.id ||
+    current.version !== directive.version
+  )
+    fail('skill.not_available');
+}
+
 /** Re-read the initiating message. The queue never owns a copy of a memory or a skill body. */
 export function applyDirective(
   deps: RunSimDeps,
@@ -64,20 +130,13 @@ export function applyDirective(
   previous: ReasonCode[] = [],
 ): MessageBlockEntity | undefined {
   const { state } = deps;
-  const input = log.messages.find(
-    (row) => row.sessionId === run.sessionId && row.message.id === run.inputMessageId,
-  )?.message;
-  if (
-    !input ||
-    input.author.kind !== 'user' ||
-    input.branch === 'rewound' ||
-    (input.status !== undefined && input.status !== 'complete') ||
-    !messageId
-  )
-    fail('guardrail.denied');
-  const first = input.blocks[0];
-  const cmd = first?.type === 'text' ? command(first.markdown) : undefined;
-  if (directive.kind === 'remember' && cmd?.name === 'remember' && cmd.argument) {
+  if (!messageId) fail('guardrail.denied');
+  if (directive.kind === 'skill') {
+    checkSkill(state, log, run, directive);
+    return;
+  }
+  const cmd = command(triggeringText(log, run));
+  if (cmd?.name === 'remember' && cmd.argument) {
     const current = memoryDecision(
       state,
       run,

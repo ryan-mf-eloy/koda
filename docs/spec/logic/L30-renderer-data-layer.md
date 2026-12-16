@@ -222,7 +222,10 @@ The simulator reads the argument of a fresh `/remember` from the triggering user
 execution. The queue stores only the directive kind. A retry or rewind does not issue a second
 write. The simulator applies the stricter permission mode and the memory limits in L11 §5.2.
 A proposal uses a nonblocking `memory.write` decision, and the chat card reflects the actual
-entry and decision. No scripted claim of success or model usage is needed for this tool.
+entry and decision. A valid skill command runs the same availability checks as the menu and
+pins the id and version across queueing and approval. The simulator stores no skill body in a
+chat event. A loaded test script can match the name of the completed directive tool in its next
+turn. Only a scripted model turn records model usage.
 
 - **Shape.** It implements the contract's client type directly (`KodaClient`, type-only import of
   `ContractRouterClient<typeof contract>`), in-process, with structured-clone of inputs and outputs

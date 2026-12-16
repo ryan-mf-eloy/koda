@@ -2,11 +2,9 @@ import type { Agent } from '@koda/contracts/entities/agent';
 import type { InputOf } from '../../procedures';
 import type { SessionCursor } from '@koda/contracts/entities/message';
 import { inspectAttachments, sendBody } from '../context/voice';
-import { skillCommands } from '../context/skills';
-import { conversationModel } from '../context/usage';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import { sessionEvents } from '../simulator/events-stream';
-import { directiveFor } from '../simulator/directives';
+import { directiveFor, slashCommands } from '../simulator/directives';
 import { replyFor } from '../simulator/replies';
 import { isTerminal, QUEUE_MAX } from '../simulator/runs';
 import type { ConversationLog } from '../simulator/sessions';
@@ -14,8 +12,6 @@ import { rewind } from './branches';
 import { sessionView, switchSession } from './history';
 import type { MockContext, MockHandlers } from './types';
 
-const COMMANDS = ['clear', 'compact', 'remember', 'model', 'fork', 'plan', 'export', 'help'];
-const reserved = new Set([...COMMANDS, 'review', 'task'].map((name) => '/' + name));
 /** Agents named in `bringIn` join the conversation with a notice line (L06 §3.2). */
 function bringIn(ctx: MockContext, log: ConversationLog, ids: unknown): void {
   if (!Array.isArray(ids)) return;
@@ -66,7 +62,7 @@ export function send(input: Record<string, unknown>, ctx: MockContext, rewindTo?
   const { log, text, refs, conversation, reply, replyToId, waveforms } = prepareSend(input, ctx);
   // An earlier retry must pass all send checks before changing the visible branch.
   if (!rewindTo) {
-    const directive = directiveFor(text);
+    const directive = directiveFor(ctx.state, conversation.id, reply.agentId, text);
     if (directive) reply.directive = directive;
   }
   if (rewindTo)
@@ -132,17 +128,5 @@ export const sessionHandlers: MockHandlers = {
       ),
     );
   },
-  'chat.slashCommands': (input, ctx) => {
-    const { native, c, agent } = conversationModel(ctx.state, str(input, 'conversationId'));
-    const builtins = COMMANDS.filter((id) => native || id !== 'compact').map((id) => ({
-      id,
-      name: '/' + id,
-      description: 'chat.slash.' + id,
-    }));
-    if (!native || !agent || c.origin === 'import') return builtins;
-    const skills = skillCommands(ctx.state, agent.id).filter(
-      (command) => !reserved.has(command.name),
-    );
-    return [...builtins, ...skills];
-  },
+  'chat.slashCommands': (input, ctx) => slashCommands(ctx.state, str(input, 'conversationId')),
 };

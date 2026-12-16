@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { seededConnectionId } from '../providers-seed';
+import { MockScripts } from '../simulator/scripted-model';
 import { createMockCore, fixtureId, type MockCore } from '..';
 
 let core: MockCore;
@@ -238,4 +240,155 @@ it('L11: charges at most 200 writes per agent per local day, including duplicate
   vi.spyOn(core.state.kernel, 'now').mockReturnValue(tomorrow);
   expect((await play()).state).toBe('completed');
   expect(await entries()).toHaveLength(1);
+});
+
+const lesson = {
+  name: 'read-notes',
+  title: 'Read notes',
+  description: 'Review notes',
+  instructions: 'Synthetic private instructions for one revision.',
+  scope: 'global' as const,
+  tools: [],
+  files: [],
+};
+const skillText = '/read-notes Keep item three.';
+
+it('L12: the queue binds the available skill id and revision and never copies private instructions', async () => {
+  const { value: skill } = await core.client.skills.create({ form: lesson });
+  const run = await play(skillText);
+  expect(run.steps).toMatchObject([{ kind: 'tool', toolName: 'load_skill', status: 'done' }]);
+  const log = core.sim.sessions.log(conversationId);
+  const queued = log.events.find((row) => row.runId === run.id && row.type === 'run.queued');
+  expect(queued?.payload).toMatchObject({
+    directive: { kind: 'skill', id: skill.id, version: skill.version },
+  });
+  expect(JSON.stringify(queued)).not.toContain('Keep item three');
+  expect(JSON.stringify(log.events)).not.toContain(lesson.instructions);
+  expect(JSON.stringify(await core.client.messages.list({ conversationId }))).not.toContain(
+    lesson.instructions,
+  );
+});
+
+it.each(['edited', 'disabled', 'opted-out'] as const)(
+  'L12: a skill that is %s cannot execute after the command was queued',
+  async (change) => {
+    const {
+      value: { id, version },
+    } = await core.client.skills.create({ form: lesson });
+    await send('first answer');
+    const {
+      value: { runId },
+    } = await send(skillText);
+    expect((await core.client.runs.get({ id: runId })).state).toBe('queued');
+    if (change === 'edited')
+      await core.client.skills.update({
+        id,
+        baseVersion: version,
+        form: { ...lesson, instructions: 'A different instruction' },
+      });
+    if (change === 'disabled')
+      await core.client.skills.setEnabled({ agentId, skillId: id, enabled: false });
+    if (change === 'opted-out') core.state.skills.get(id).userInvocable = false;
+    await vi.advanceTimersByTimeAsync(20_000);
+    const result = await core.client.runs.get({ id: runId });
+    expect(result).toMatchObject({ state: 'failed', error: { code: 'skill.not_available' } });
+    expect(
+      result.steps.some((step) => step.toolName === 'load_skill' && step.status === 'done'),
+    ).toBe(false);
+  },
+);
+
+it('L12: disabled skills and reserved commands do not run as skills', async () => {
+  const {
+    value: { id },
+  } = await core.client.skills.create({ form: lesson });
+  await core.client.skills.setEnabled({ agentId, skillId: id, enabled: false });
+  await core.client.skills.create({ form: { ...lesson, name: 'task' } });
+  for (const text of [skillText, '/task']) {
+    const run = await play(text);
+    expect(run.steps.some((step) => step.toolName === 'load_skill')).toBe(false);
+  }
+});
+
+it.each(['deny', 'edited', 'unchanged'] as const)(
+  'L09 §5.7: applies the decision to the approved version only (%s)',
+  async (action) => {
+    const {
+      value: { id, version },
+    } = await core.client.skills.create({ form: lesson });
+    await core.client.guardrails.createRule({
+      rule: { agentId, toolName: 'load_skill', matcher: { kind: 'tool' }, effect: 'ask' },
+    });
+    const run = await play(skillText);
+    expect(run.state).toBe('waiting_approval');
+    const [approval] = (await core.client.approvals.list({ state: 'pending', kind: 'tool' })).items;
+    if (action === 'edited')
+      await core.client.skills.update({
+        id,
+        baseVersion: version,
+        form: { ...lesson, instructions: 'Replacement revision.' },
+      });
+    await core.client.approvals.answer({
+      approvalId: approval!.id,
+      answer: action === 'deny' ? 'deny' : 'allow-once',
+    });
+    await vi.advanceTimersByTimeAsync(20_000);
+    const result = await core.client.runs.get({ id: run.id });
+    if (action === 'unchanged') expect(result.state).toBe('completed');
+    else {
+      expect(result.state).toBe('failed');
+      expect(result.error?.code).toBe(
+        action === 'edited' ? 'skill.not_available' : 'guardrail.denied',
+      );
+    }
+  },
+);
+
+it.each(['remember', 'load_skill'] as const)(
+  'L07: the local script sees a completed %s result once and no private text',
+  async (toolName) => {
+    const providerId = seededConnectionId('ollama');
+    const scripts = new MockScripts();
+    Object.assign(core.state, { scripts });
+    core.state.conversation(conversationId).providerConnectionId = providerId;
+    await core.client.skills.create({ form: lesson });
+    scripts.load(providerId, {
+      strict: true,
+      turns: [
+        {
+          when: { toolResultFor: toolName },
+          stream: [{ text: 'After the tool.' }],
+          usage: { input: 5, output: 3 },
+        },
+      ],
+    });
+    const run = await play(toolName === 'remember' ? '/remember ' + content : skillText);
+    expect(run.state).toBe('completed');
+    expect(scripts.calls(providerId)).toMatchObject([{ prompt: [{ role: 'tool', toolName }] }]);
+    expect(run.steps).toMatchObject([
+      { kind: 'tool', toolName, status: 'done' },
+      { kind: 'model', status: 'done' },
+    ]);
+    const rows = (await core.client.messages.list({ conversationId })).items;
+    expect(rows.flatMap((row) => row.blocks)).toContainEqual({
+      type: 'text',
+      markdown: 'After the tool.',
+    });
+    const calls = JSON.stringify(scripts.calls(providerId));
+    expect(calls).not.toContain(lesson.instructions);
+    expect(calls).not.toContain('Only use');
+  },
+);
+
+it('L12: accepts the selected built-in identifier without interpreting it as a generated skill id', async () => {
+  const builtin = (await core.client.chat.slashCommands({ conversationId })).find((row) =>
+    row.id.startsWith('skl_builtin_'),
+  );
+  expect(builtin).toBeDefined();
+  const run = await play(builtin!.name);
+  expect(run.steps).toMatchObject([{ kind: 'tool', toolName: 'load_skill', status: 'done' }]);
+  const event = core.sim.sessions
+    .log(conversationId)
+    .events.find((e) => e.runId === run.id && e.type === 'run.queued');
+  expect(event?.payload.directive).toMatchObject({ kind: 'skill', id: builtin!.id });
 });

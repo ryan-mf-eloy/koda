@@ -107,12 +107,11 @@ function toolActions(call: ScriptToolCall['toolCall'], delayMs = 0): PlaybackAct
   ];
 }
 
-export function compileDirective(name: string): PlaybackAction[] {
-  return [
-    { kind: 'think', ms: THINK_MS },
-    ...toolActions({ name, args: {} }),
-    { kind: 'finish', ms: 0 },
-  ];
+export function compileDirective(
+  name: string,
+  followup: PlaybackAction[] = [{ kind: 'finish', ms: 0 }],
+): PlaybackAction[] {
+  return [{ kind: 'think', ms: THINK_MS }, ...toolActions({ name, args: {} }), ...followup];
 }
 
 export function compileTurn(

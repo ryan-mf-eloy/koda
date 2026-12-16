@@ -2,7 +2,7 @@ import type { Approval } from '@koda/contracts/entities/approval';
 import { KodaError } from '@koda/contracts/errors';
 import type { RunView, StepView } from '@koda/contracts/entities/session';
 import type { KeyText } from '@koda/contracts/text';
-import { applyDirective } from './directives';
+import { applyDirective, checkSkill, type Directive } from './directives';
 import { MessageDraft } from './draft';
 import type { MockAgentLive } from './live';
 import { SETTLE_MS, compile, compileDirective, type PlaybackAction } from './playback';
@@ -28,6 +28,7 @@ export class RunPlayer {
   private modelStep: StepView | undefined;
   private tool: ToolPlayback | undefined;
   private readonly title: string;
+  private directive: Directive | undefined;
 
   constructor(
     private readonly deps: RunSimDeps,
@@ -36,10 +37,15 @@ export class RunPlayer {
     readonly runId: RunView['id'],
     private readonly reply: SimReply,
   ) {
-    this.actions = reply.directive
-      ? compileDirective('remember')
-      : (deps.state.scripts?.actions(deps.state, log, deps.sessions.run(runId).run) ??
-        compile(reply.script));
+    this.directive = reply.directive;
+    const first = reply.directive?.kind === 'skill' ? 'load_skill' : reply.directive?.kind;
+    const scripted = deps.state.scripts?.actions(
+      deps.state,
+      log,
+      deps.sessions.run(runId).run,
+      first,
+    );
+    this.actions = first ? compileDirective(first, scripted) : (scripted ?? compile(reply.script));
     this.title = deps.state.conversation(log.conversationId).title || 'chat';
     this.draft = new MessageDraft(deps.sessions, log, (type, payload) => this.event(type, payload));
   }
@@ -98,7 +104,7 @@ export class RunPlayer {
 
   private advance(next: Advance): void {
     if (next === 'wait') return;
-    if (next === 'skip-finish' && this.reply.directive) {
+    if (next === 'skip-finish' && this.directive) {
       this.play({ kind: 'failure', code: 'guardrail.denied', ms: 0 });
       return;
     }
@@ -143,8 +149,7 @@ export class RunPlayer {
         this.live('idle', null, 0);
         return 'wait';
       case 'think':
-        this.draft.open(this.deps.sessions.run(this.runId).run);
-        return 'next';
+        return this.open();
       case 'turn':
         this.closeModel('done');
         this.modelStep = this.openStep('model', null);
@@ -161,7 +166,7 @@ export class RunPlayer {
             log: this.log,
             runId: this.runId,
             draft: this.draft,
-            memoryDirective: this.reply.directive?.kind === 'remember',
+            memoryDirective: this.directive?.kind === 'remember',
             event: (type, payload) => this.event(type, payload),
             live: (mood, activity) => this.live(mood, activity),
             replay: () => this.play(action, true),
@@ -191,8 +196,20 @@ export class RunPlayer {
     }
   }
 
+  private open(): Advance {
+    const run = this.deps.sessions.run(this.runId).run;
+    this.draft.open(run);
+    try {
+      if (this.directive) checkSkill(this.deps.state, this.log, run, this.directive);
+    } catch (error) {
+      if (!(error instanceof KodaError)) throw error;
+      return this.play({ kind: 'failure', code: error.code, ms: 0 });
+    }
+    return 'next';
+  }
+
   private finishTool(): Advance {
-    if (this.reply.directive) {
+    if (this.directive) {
       const run = this.deps.sessions.run(this.runId).run;
       try {
         const block = applyDirective(
@@ -200,9 +217,10 @@ export class RunPlayer {
           this.log,
           run,
           this.draft.id,
-          this.reply.directive,
+          this.directive,
           this.tool?.memoryReasons,
         );
+        this.directive = undefined;
         if (block) this.draft.addBlock(block);
       } catch (error) {
         if (!(error instanceof KodaError)) throw error;
