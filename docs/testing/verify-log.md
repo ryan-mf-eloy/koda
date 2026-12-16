@@ -16,12 +16,12 @@ corresponding live vendor behaviour open where stated. Each unavailable check na
 | --------- | -------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | m3-verify | L03:1325 | [Anchor handoff](../plan/m3-integration-owed.md)                | Not verifiable here. The same-machine branch needs the macOS Keychain addon scheduled for M11.                            |
 | m3-verify | L08:1278 | [Platform tests](../../src/core/processes/platforms.test.ts)    | Not verifiable here. The Windows fallback can stop a running tree, but Job Objects require a native addon. See M3 item 7. |
-| m2-verify | L04:516  | [Catalogue snapshot](../../src/core/catalogue/snapshot.test.ts) | Verified against the models.dev snapshot in M2 item 1.                                                                    |
-| m2-verify | L04:594  | [Provider listing](../../src/core/provider-net/listing.test.ts) | Verified against the fake server. A live probe needs vendor accounts.                                                     |
-| m2-verify | L04:611  | [Provider options](../../src/core/provider-net/sdk.test.ts)     | Verified in pinned SDK payloads. A live request needs vendor accounts.                                                    |
-| m2-verify | L04:668  | [Local endpoints](../../src/core/provider-net/local.test.ts)    | Verified offline. Whether a live Ollama honours the think option needs a running model.                                   |
-| m2-verify | L04:888  | [Error mapping](../../src/core/provider-net/error-map.test.ts)  | Verified against fixtures. Live headers and error responses need vendor accounts.                                         |
-| m2-verify | L04:938  | [OpenRouter probe](../../src/core/provider-net/local.test.ts)   | Verified package cost parsing in M2 item 6. A live limits probe needs an OpenRouter account.                              |
+| m2-verify | L04:520  | [Catalogue snapshot](../../src/core/catalogue/snapshot.test.ts) | Verified against the models.dev snapshot in M2 item 1.                                                                    |
+| m2-verify | L04:598  | [Provider listing](../../src/core/provider-net/listing.test.ts) | Verified against the fake server. A live probe needs vendor accounts.                                                     |
+| m2-verify | L04:615  | [Provider options](../../src/core/provider-net/sdk.test.ts)     | Verified in pinned SDK payloads. A live request needs vendor accounts.                                                    |
+| m2-verify | L04:672  | [Local endpoints](../../src/core/provider-net/local.test.ts)    | Verified offline. Whether a live Ollama honours the think option needs a running model.                                   |
+| m2-verify | L04:892  | [Error mapping](../../src/core/provider-net/error-map.test.ts)  | Verified against fixtures. Live headers and error responses need vendor accounts.                                         |
+| m2-verify | L04:942  | [OpenRouter probe](../../src/core/provider-net/local.test.ts)   | Verified package cost parsing in M2 item 6. A live limits probe needs an OpenRouter account.                              |
 | m2-verify | L21:263  | [TTL split](../../src/core/provider-net/one-shot.test.ts)       | Verified against the pinned Anthropic package in M2 item 8.                                                               |
 
 ## M4

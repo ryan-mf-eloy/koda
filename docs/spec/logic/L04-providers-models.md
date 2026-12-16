@@ -497,6 +497,10 @@ appears only when the runtime's feature flag is on (L05 §5.10).
   credential is eligible only if it has `rotate_on_limit = 1`, which the UI labels "Use this key
   when the subscription is at its limit (billed)".
 
+Resolve the agent's verified pin on the destination connection for every attributed one-shot
+or media request. A provider target must reject an unavailable explicit credential before sending.
+Workspace calls and destinations outside the pinned connection use normal selection.
+
 ### 5.3 Catalogue
 
 For embedding models use the default vector width verified for the API model id. Never

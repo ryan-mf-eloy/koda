@@ -6,7 +6,7 @@ import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import * as z from 'zod';
 import type { UsageCounts } from '@koda/contracts/entities/usage';
 import { KodaError } from '../kernel';
-import { metered, runOneShot, type OneShotDeps } from './one-shot';
+import { metered, oneShotTarget, runOneShot, type OneShotDeps } from './one-shot';
 import type { ModelMedia, ModelTarget } from './ports';
 import { modelTransport, PLACEHOLDER_KEY, type TransportDeps } from './sdk';
 
@@ -90,7 +90,7 @@ function languageHint(language?: string) {
 export function createModelMedia(deps: OneShotDeps, transport: TransportDeps): ModelMedia {
   return {
     async transcribe(input) {
-      const target = await deps.targets.target(input.modelId);
+      const target = await oneShotTarget(deps, input);
       const language = languageHint(input.language);
       const purpose = 'transcription';
       if (target.profile.kind === 'chat' && target.profile.input.includes('audio')) {
@@ -128,7 +128,7 @@ export function createModelMedia(deps: OneShotDeps, transport: TransportDeps): M
       return value;
     },
     async speak(input) {
-      const target = await deps.targets.target(input.modelId);
+      const target = await oneShotTarget(deps, input);
       if (target.profile.kind !== 'speech') return unsupported();
       const model = audioProvider(transport, target).speech(target.slug);
       const { value } = await metered(
@@ -150,7 +150,7 @@ export function createModelMedia(deps: OneShotDeps, transport: TransportDeps): M
     },
     async embed(input) {
       if (!input.texts.length) return [];
-      const target = await deps.targets.target(input.modelId);
+      const target = await oneShotTarget(deps, input);
       const { embedding, kind } = target.profile;
       if (kind !== 'embedding' || !embedding) return unsupported();
       const model = embeddingModel(transport, target);

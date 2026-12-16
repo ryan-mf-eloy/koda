@@ -256,6 +256,7 @@ function compose(
   });
   // 4. provider-net: vault, redactor, ledger, effort, model targets and user hosts (providers).
   const providerNet = buildProviderNet(k, {
+    pin: (agentId, modelId) => policyLate.get().pin(agentId, modelId),
     secrets,
     redactor,
     usage,
