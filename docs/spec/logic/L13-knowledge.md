@@ -235,6 +235,10 @@ Connector access is read-only; a knowledge item never writes to the source.
 
 ### 5.2 Pipeline
 
+When committing an agent import, run the same address and duplicate checks as for a newly
+added link. Apply `force_taint` to both imported links and uploads. Insert items and their
+initial jobs in the agent transaction so a failed commit schedules no network fetch (R309).
+
 Runs in the **ingest worker** (parsing) and the **embedder worker** (vectors) (L02); the Core thread
 only schedules jobs and writes batches. At most 2 items ingest concurrently; embedding batches of
 64 chunks.

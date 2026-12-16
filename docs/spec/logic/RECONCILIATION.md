@@ -380,6 +380,7 @@ separately in the M3 exit gate.
 | R299 | Storage accounting in Core       | Resolve only the trusted home and data folder aliases for measurement. Read signed agent folders, live registry holds and actual vector usage. Serve storage recount as a durable job.                                                                                    | L02 §5.12, L10 §5.7, L30 §5                      |
 | R300 | Audio extraction                 | Demultiplex one audio track in a disposable worker using a byte-only source. Rebase each bounded segment to zero and preserve its content type. Never pass video, container metadata or a local file name to the transcription provider.                                  | L13 §5.2.1, ADR 0034                             |
 | R301 | Cooperative recount shutdown     | Stopping a run signals the read worker, drains its exit and rejects the result. Interrupting native SQLite initialization with Worker.terminate can abort the entire process.                                                                                             | L02 §5.12                                        |
+| R309 | Imported link admission          | Apply normal link validation and duplicate checks when staging knowledge for a new agent. Bind and enqueue links as explicitly untrusted in the same transaction as the agent.                                                                                            | L10 §5.9, L13 §5.2                               |
 
 ## How to apply
 

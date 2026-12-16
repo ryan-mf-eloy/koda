@@ -3,7 +3,8 @@ import type { WriteTx } from '../db';
 import { reader } from './reader';
 import { copyForHost } from './copy';
 import { createIngestWorker } from './worker';
-import { additions, reading } from './create';
+import { additions } from './create';
+import { reading } from './admission';
 import { queries, invalidate, local, view, requireItem, type Item, type Service } from './records';
 import { enqueue } from './states';
 import { jobs } from './jobs';
@@ -15,7 +16,7 @@ export { createIngestWorker } from './worker';
 export function createKnowledge(deps: KnowledgeDeps) {
   const d = { ...deps, worker: deps.worker ?? createIngestWorker(deps.clock) };
   const lifecycle = jobs(d),
-    { commands, prepare, importFile, copyItems } = additions(d);
+    { commands, prepare, importFile, importLink, copyItems } = additions(d);
   function update(id: string, apply: (tx: WriteTx, i: Item) => void) {
     return d.db.write((tx) => {
       const i = requireItem(d, id);
@@ -99,6 +100,7 @@ export function createKnowledge(deps: KnowledgeDeps) {
     service,
     prepare,
     importFile,
+    importLink,
     copyItems,
     deleteForAgent: lifecycle.deleteForAgent,
     start: lifecycle.start,
