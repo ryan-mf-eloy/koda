@@ -637,7 +637,23 @@ attachments (L14 §5.11 "counted on the bound agent's quota"); the full recount 
 transaction that changes the underlying data (L02 §5.12). A full recount (`storage.recount`, L02)
 runs in a worker daily, at boot when the last recount is older than 24 h, and on `agents.storage { recount:
 true }` (the Storage section passes it when `recounted_at` is older than 10 min). Recount corrects
-drift and writes `recounted_at`.
+drift and writes `recounted_at`. The worker reads a batch of agents. Before publishing an
+agent’s result on the single writer, compare the effective folder and its usage revision again.
+A concurrent reservation, folder change or committed delta requires a fresh measurement.
+An outstanding reservation or repeated changes leave the previous measurement intact and return
+`db.busy`. Keep the measured folder identity in memory. Confirm the folder on first use
+after restart and when changed by a permission overlay. Hide old-path totals until the new
+measurement is ready. The `agent-storage` projection rebuild uses this same path (R270).
+
+The read-only worker walks regular files without following links. The walk includes both
+tracked and untracked files, so it never adds a tracked file's cached size a second time.
+Charge each retained version with a blob and each inbound attachment ordinal on a bridge
+user message to its conversation's lead agent. Use the blob's byte count. A knowledge upload
+counts once per distinct blob per agent. Text costs the UTF-8 length of the chunk text or
+the memory title and content, including revisions. Workspace memories are excluded.
+An agent's local shell ring files under `jobs/` also count as cache. Resolve the path only
+from the job ID, never from an imported path or the cumulative bytes written by the shell.
+L08 owns ring retention. A failed scan keeps the previous measurement (R270).
 
 **Enforcement when `full`:** file tools (L08), artifact writes (L14) and ingestion (L13) call L02's
 port `storage.assertQuota(agentId, bytes)` before writing. Writes that add bytes to the output
@@ -645,12 +661,18 @@ folder (`create_artifact`, file write tools targeting it, CLI-runtime writes det
 fail with tool error
 `storage.quota_exceeded` (L02 §5.12), which the model sees; the run continues. Adding knowledge
 fails with the same code. Memory writes are not blocked (bounded by L11 limits). The cache evicts
-least-recently-used files down to 80 % of its share instead of failing. Lowering the limit below
-usage is allowed and sets `full`.
+least-recently-used files down to 80 % of its share instead of failing. The share is the
+non-negative remainder after artifacts, knowledge and memory. Evict by oldest access time,
+skipping held paths and files linked elsewhere. Ring retention stays with L08. An unlimited
+agent has no eviction target. Lowering the limit below
+usage is allowed and sets `full`. A limit edit recomputes status in the same transaction.
+The two agent feed topics, updated counters and any threshold event commit or roll back with
+the owner. An unmeasured row exposes null usage and status until its first recount (R270).
 
 **Clear cache** is L02's `storage.clearCache { agentId }`; for an agent it deletes everything in
 the agent's cache dir except files held open by an active run (L06 `RunRegistry.pathsHeldOpen`), sets
-`cache_cleared_at`, recounts, and returns `freedBytes`; the UI then refetches `agents.storage`.
+`cache_cleared_at`, deducts the actual bytes removed and enqueues a reconciliation.
+It returns `freedBytes`. The UI then refetches `agents.storage`.
 
 ### 5.8 Templates
 

@@ -311,7 +311,8 @@ output folder), so materialisations belong to the root, not to a session (work#1
   every row is reset to 0 and its folder removed (no CLI process survives a Core restart, L05).
 - When a different skill already holds `koda-<name>` in that root (two agents with same-named own
   skills working in one root), the later one is not written for that process, the holder's folder
-  is left unchanged, and the chat shows the `skills.materialize_failed` notice.
+  is left unchanged, and the chat shows the `skills.materialize_failed` notice. Review cards
+  use `approval.skill.name` and `approval.skill.reason` for the affected skill and reason.
 - The `koda-` prefix avoids clobbering the user's own skills; a folder that exists without a
   `skill_materializations` row is never touched.
 - In a git worktree, `.claude/skills/koda-*` and `.agents/skills/koda-*` are appended to

@@ -1,6 +1,6 @@
 import { afterEach, expect, it } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
-import { caller, note, memoryFixture } from './memory-fixture';
+import { caller, note, memoryFixture } from './testing';
 import { createLibrary } from './library';
 import { memoryReader } from './recall';
 

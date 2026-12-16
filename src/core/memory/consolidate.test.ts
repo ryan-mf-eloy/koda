@@ -2,7 +2,7 @@ import { it, afterEach, expect, vi } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
 import { createModelPolicy, type DirectoryConnection, type DirectoryModel } from '../model-policy';
 import { createUsageLedger } from '../usage';
-import { memoryFixture, caller } from './memory-fixture';
+import { memoryFixture, caller } from './testing';
 import { consolidation } from './consolidate';
 import { createLibrary } from './library';
 import { insert } from './mutations';

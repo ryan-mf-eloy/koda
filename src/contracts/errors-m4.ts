@@ -57,6 +57,7 @@ export const M4_ERROR_CATALOGUE = {
   'knowledge.too_large': { retryable: false },
   'knowledge.truncated': { retryable: false },
   'knowledge.unsupported_type': { retryable: false },
+  'host.home_unreachable': { retryable: true },
   'memory.busy': { retryable: true },
   'memory.contains_secret': { retryable: false },
   'memory.duplicate': { retryable: false },

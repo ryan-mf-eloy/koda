@@ -46,9 +46,7 @@ export interface MemoryDeps extends EventPublisher {
   estimateTokens(text: string): number;
   dayOf(at: number): string;
   quota: Pick<AgentQuota, 'applyDelta'>;
-  approvals: Pick<ApprovalsService, 'raise'> & {
-    supersedeProposal(tx: WriteTx, approvalId: string): boolean;
-  };
+  approvals: Pick<ApprovalsService, 'raise' | 'supersedeProposal'>;
   taint: Pick<TaintStore, 'raise' | 'state'>;
   redactor: Pick<SecretRedactor, 'containsSecret'>;
   appendBlock(tx: WriteTx, block: MemoryBlock): void;

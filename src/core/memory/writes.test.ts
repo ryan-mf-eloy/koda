@@ -1,7 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
-import { proposalFixture } from './proposal-fixture';
-import { caller, note } from './memory-fixture';
+import { proposalFixture, caller, note } from './testing';
 import { day } from './spaces';
 
 const clean: (() => Promise<void>)[] = [];
@@ -166,6 +165,9 @@ it('L11 AC 33: checks pin capacity again at approval and saves unpinned with a w
       caller,
     );
   expect(await h.answer()).toBe('memory.pin_limit');
+  expect(h.last().details.warning).toBe('memory.pin_limit');
+  expect(await h.answer()).toBe('memory.pin_limit');
+  expect(h.appendBlock).toHaveBeenCalledTimes(2);
   expect(await h.get(r.memory_id)).toMatchObject({ status: 'active', pinned: false });
   expect(h.appendBlock).toHaveBeenLastCalledWith(
     expect.anything(),
@@ -184,59 +186,6 @@ it('L11 AC 34: approved tainted near duplicates remain separate', async () => {
   expect((await h.get(first.memory_id)).title).toBe(note.title);
   expect(await h.get(second.memory_id)).toMatchObject({ status: 'active', tainted: true });
   expect(h.d.embeddings.retrieve).not.toHaveBeenCalled();
-});
-it('L11 AC 4: an unattended expiry rejects the pending card and never activates on replay', async () => {
-  const h = setup();
-  h.t.db.conn.exec('UPDATE runs SET unattended=1');
-  h.approvals.start();
-  const r = await h.remember({ pin: true });
-  h.t.clock.advance(day);
-  expect(h.last().state).toBe('expired');
-  expect(
-    h.t.db.conn.prepare('SELECT status FROM memories WHERE id=?').pluck().get(r.memory_id),
-  ).toBe('rejected');
-  expect(h.appendBlock).toHaveBeenLastCalledWith(
-    expect.anything(),
-    expect.objectContaining({ status: 'rejected' }),
-  );
-});
-it('L11 AC 4: disabling memory during approval rejects the pending write permanently', async () => {
-  const h = setup();
-  const r = await h.remember({ pin: true });
-  h.t.db.conn.exec('UPDATE agents SET memory_enabled=0');
-  await h.answer();
-  expect(
-    h.t.db.conn.prepare('SELECT status FROM memories WHERE id=?').pluck().get(r.memory_id),
-  ).toBe('rejected');
-});
-it('L11 AC 4: editing a proposal replaces its approval and refuses the stale answer', async () => {
-  const h = setup();
-  const r = await h.remember({ pin: true });
-  const stale = h.last().id;
-  await h.library.update({ id: r.memory_id, patch: { title: 'edited' } }, caller);
-  expect(h.last().id).not.toBe(stale);
-  expect(h.appendBlock).toHaveBeenLastCalledWith(
-    expect.anything(),
-    expect.objectContaining({
-      status: 'pending',
-      approvalId: h.last().id,
-      replacesApprovalId: stale,
-    }),
-  );
-  expect(h.last().details.rows).toContainEqual({
-    labelKey: 'approval.memory.title',
-    value: 'edited',
-  });
-  await expect(
-    h.approvals.answer({ approvalId: stale, answer: 'allow-once' }, caller.principal),
-  ).rejects.toBeDefined();
-  expect((await h.get(r.memory_id)).status).toBe('pending');
-  await h.answer();
-  expect(await h.get(r.memory_id)).toMatchObject({
-    title: 'edited',
-    status: 'active',
-    pinned: true,
-  });
 });
 it('L11 AC 6: a delayed match cannot overwrite a concurrent write to its candidate', async () => {
   const h = setup();

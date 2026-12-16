@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import type { WipeStepResult } from '@koda/contracts/entities/storage';
 import type { ChangeFeed, Db, EventStore, KernelMeta, Migration } from '../db';
 import { KodaError, type Clock, type IdGenerator, type Logger, type RandomSource } from '../kernel';
+import { createAccounting, type AccountingPorts } from './accounting';
+import { workspaceUsage } from './stats';
 import { createBlobMaintenance } from './blob-gc';
 import { createBlobStore } from './blob-store';
 import { createBackups } from './backups';
@@ -14,6 +16,7 @@ import { createJobs } from './jobs';
 import { createKeyedMutex } from './keyed-mutex';
 import { storageLayout } from './layout';
 import type {
+  AgentAccounting,
   Blobs,
   CoreRestart,
   FaultPoint,
@@ -37,7 +40,7 @@ import { createKnownSchemas } from './schema-hash';
 import { createStorageService } from './service';
 import { truncateResults } from './wipe';
 
-export interface StorageDeps {
+export interface StorageDeps extends AccountingPorts {
   db: Db;
   feed: ChangeFeed;
   meta: KernelMeta;
@@ -68,6 +71,7 @@ export interface StorageDeps {
 
 export interface Storage {
   service: StorageService;
+  accounting: AgentAccounting;
   jobs: Jobs;
   runner: JobRunner;
   blobs: Blobs;
@@ -130,6 +134,44 @@ export function createStorage(deps: StorageDeps): Storage {
   };
   const workspaceFolder = () => deps.settings.workspaceFolder();
   let workspaceAgents = '';
+  const loadWorkspace = () =>
+    void workspaceFolder().then(
+      (folder) => (workspaceAgents = join(folder, 'agents')),
+      () => undefined,
+    );
+  function workspaceAgentsDirSync() {
+    if (!deps.settings.workspaceFolderSync) return workspaceAgents;
+    const folder = deps.settings.workspaceFolderSync();
+    if (folder) return join(folder, 'agents');
+    loadWorkspace();
+    return '';
+  }
+  function outputDirs() {
+    const { agentFolders } = deps;
+    if (!agentFolders) return [];
+    const owners = db.conn
+      .prepare("select id from agents where state<>'deleting'")
+      .pluck()
+      .all() as string[];
+    return owners.map((id) => agentFolders(id).outputDir);
+  }
+  const usage = createAccounting({
+    ...deps,
+    layout,
+    disk,
+    jobs,
+    runner,
+    workspaceLimit: () => deps.settings.workspaceLimitBytes?.() ?? null,
+    workspaceBytes() {
+      const root = workspaceAgentsDirSync();
+      if (!root) throw new KodaError('db.busy');
+      return workspaceUsage(layout, [root, ...outputDirs()]).workspaceBytes;
+    },
+  });
+  const { accounting } = usage;
+  const stopStorage = async () => {
+    await Promise.all([runner.stop(), usage.stop()]);
+  };
   const importDeps: ImportDeps = {
     clock,
     ids,
@@ -161,7 +203,7 @@ export function createStorage(deps: StorageDeps): Storage {
     registry,
     importDeps,
     settings: deps.settings,
-    projections: deps.projections ?? {},
+    projections: { ...deps.projections, 'agent-storage': accounting.rebuild },
     exportGrants,
     exportDeps: {
       db,
@@ -200,17 +242,20 @@ export function createStorage(deps: StorageDeps): Storage {
       vault: deps.secrets,
       workspaceFolder,
       runTempRoot,
-      stopStorage: () => runner.stop(),
+      stopStorage,
       guard,
       ...opt('fault', deps.fault),
       restart: deps.restart,
     },
     exportGrants,
-    workspaceAgentsDirSync: () => workspaceAgents,
+    workspaceAgentsDirSync,
+    outputDirs,
+    accounting,
   });
 
   return {
     service,
+    accounting,
     jobs,
     runner,
     blobs,
@@ -235,6 +280,7 @@ export function createStorage(deps: StorageDeps): Storage {
       });
       jobs.recoverLeased();
       if (!safeMode) scheduleRecurring(jobs, clock);
+      usage.boot(safeMode);
       if (uncleanShutdown) {
         jobs.enqueue({
           kind: 'storage.checkIntegrity',
@@ -242,13 +288,10 @@ export function createStorage(deps: StorageDeps): Storage {
           dedupKey: 'quick_check',
         });
       }
-      void workspaceFolder().then(
-        (folder) => (workspaceAgents = join(folder, 'agents')),
-        () => undefined,
-      );
+      loadWorkspace();
     },
     start: (options = {}) => runner.start({ poll: !(options.safeMode ?? false) }),
-    stop: () => void runner.stop(),
+    stop: () => void stopStorage(),
   };
 }
 

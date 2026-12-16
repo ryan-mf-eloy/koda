@@ -5,20 +5,20 @@ import { KodaError } from '../kernel';
 import { inspectArchive } from './archive-inspect';
 import type { BackupFile, Backups } from './backups';
 import type { ArchiveRegistry, ImportDeps } from './imports';
-import { sizeOf } from './stats';
 import { appStorageStats, storageStats } from './stats';
 import type { StorageLayout } from './layout';
 import type { PathGrants, StorageBridge, StorageService } from './ports';
-import type { Jobs, DiskMonitor } from './ports';
+import type { Jobs, DiskMonitor, AgentAccounting } from './ports';
 import { runRestore } from './restore';
 import type { KnownSchemas } from './schema-hash';
 import { watchJob } from './watch';
 import { runWipe, type WipeDeps } from './wipe';
-import { rmSync } from 'node:fs';
 import { checkDestination } from './export';
 
 export interface ServiceDeps {
   layout: StorageLayout;
+  accounting: Pick<AgentAccounting, 'recount' | 'clearCache'>;
+  outputDirs: () => string[];
   db: Parameters<typeof storageStats>[0]['db'];
   feed: ChangeFeed;
   meta: KernelMeta;
@@ -82,6 +82,7 @@ export function createStorageService(deps: ServiceDeps): StorageService {
       layout,
       disk,
       workspaceAgentsDir: deps.workspaceAgentsDirSync(),
+      outputDirs: deps.outputDirs(),
     });
 
   return {
@@ -167,12 +168,8 @@ export function createStorageService(deps: ServiceDeps): StorageService {
     checkIntegrity: (full) => enqueue('storage.checkIntegrity', { full }),
     rebuildProjections: (which) =>
       enqueue('storage.rebuildProjections', { which: which.join(',') }),
-    clearCache(agentId) {
-      const dir = agentId ? join(layout.agentCache, agentId) : layout.agentCache;
-      const freedBytes = sizeOf(dir);
-      rmSync(dir, { recursive: true, force: true });
-      return { freedBytes };
-    },
+    clearCache: deps.accounting.clearCache,
+    recount: deps.accounting.recount,
     watchJob: (jobId, signal) => watchJob(jobs, jobId, signal),
     changeSeq: () => deps.feed.head(),
   };

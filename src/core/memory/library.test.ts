@@ -1,7 +1,7 @@
 import { MemoryIdSchema } from '@koda/contracts/entities/memory';
 import { afterEach, expect, it } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
-import { memoryFixture, caller, note } from './memory-fixture';
+import { memoryFixture, caller, note } from './testing';
 import { createLibrary } from './library';
 
 const clean: (() => Promise<void>)[] = [];

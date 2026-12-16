@@ -54,6 +54,7 @@ export function registerHandlers(deps: HandlerDeps): void {
     return koda;
   };
 
+  recurring('storage.dailyRecount', () => deps.projections['agent-storage']?.());
   recurring('feed.prune', () => pruneFeed(deps.feed));
   recurring('storage.retention', () => {
     pruneKernelTables(db, clock.now());

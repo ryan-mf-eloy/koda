@@ -184,6 +184,10 @@ reaches this module as the `memory.clear` port call of L10 §5.4, not as an even
 | `active`                                        | —                                                                                                              | —             | —                         | `active` (+ revision)                      | removed       | `active` (survivor, + revision) or removed (merged source) |
 | `rejected`                                      | —                                                                                                              | —             | —                         | —                                          | removed       | —                                                          |
 
+When editing a pending proposal with a live decision, replace that decision in the same
+transaction. Mark the original as superseded and show the updated text in a fresh decision.
+An answer to the old card cannot approve the edited content.
+
 `rejected` rows are purged after 7 days; they exist so the same proposal is not asked again
 (the step-2 lookup of §5.2 finds them and the tool returns `duplicate`). They are outside
 `ux_mem_hash`, so a person may still save the same text themselves. Pending entries are never
@@ -270,8 +274,9 @@ reported in `ContextUsage` as dropped (L07) and the Memory section shows a warni
 5. Insert with provenance (`run_id`, `session_id`, `conversation_id`, `message_id` of the assistant
    message being produced), `tainted` from the run, `author_agent_id`.
 6. Append a `memory` block to the assistant message (L06): `{ type: 'memory', text: title,
-memoryId, status: 'saved'|'updated'|'pending' }`. A pending write also shows the `decision`
-   block and inbox item from L09.
+memoryId, status: 'saved'|'updated'|'pending'|'rejected', warning?: 'memory.pin_limit' }`.
+   A pending write also shows the `decision` block and inbox item from L09. Update the card
+   on resolution. Old cards without a status remain readable.
 
 `forget_memory` on an agent-authored entry of the agent's own scope deletes it when the run is
 attended and neither tainted nor exposed, and asks (kind `memory.delete`) otherwise. On a
@@ -280,10 +285,8 @@ user-authored or workspace entry it always asks. In unattended runs it always as
 rule wins over this table (work#33).
 
 **Approval identity and replay (R273).** An approval identifies one action and the version of
-the text displayed to the person. Editing a pending agent proposal creates a replacement card and
-supersedes its predecessor in the edit transaction. A stale answer cannot pin or delete a changed
-entry, restore a deleted entry or activate an edited proposal. A pin approved at capacity commits
-the save and returns the warning `memory.pin_limit` on the answer, decision and memory block.
+the text displayed to the person (§4.1). A stale answer cannot pin or delete a changed entry,
+restore a deleted entry or activate an edited proposal.
 
 The home Core keeps a receipt for the run and call id in the write transaction. A repeated
 delivery returns the recorded result without another change, approval, card or quota charge.
@@ -376,8 +379,8 @@ agent that has ≥ 50 active unpinned agent-authored entries changed since its l
 4. Apply: the newest entry becomes the survivor (revision saved), the others are deleted with
    revisions kept 30 days so `restoreRevision` on the survivor can bring text back.
 5. Entries with `use_count = 0`, older than 180 days, are listed to the user as "stale" in the
-   Memory section. The `memory.list` and `memory.get` responses expose this as `stale: true`.
-   A maintenance pass never deletes an active entry solely because of age.
+   Memory section. Return the computed optional `stale` flag on entries in both `memory.list`
+   and `memory.get`. A maintenance pass never deletes an active entry solely because of age.
 
 Consolidation is skipped when L04's `resolveRole('fast', { forModelId })` returns `null` (no model callable
 one-shot, e.g. a user with only CLI subscriptions; L04 §5.8, work#26), the agent's memory is

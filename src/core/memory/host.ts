@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { KodaError, type KodaErrorCode } from '../kernel';
+import { KodaError } from '../kernel';
 import { Recorded, WriteCall, type Call } from './run';
 import { validate } from './rows';
 import { Remember, Forget, type agentWrites } from './writes';
@@ -47,8 +47,7 @@ export function hostMemory(d: Host) {
     defer,
     replay,
     async search(input: unknown, copy?: Snapshot) {
-      if (!copy || copy.agentId !== d.agentId)
-        throw new KodaError('host.home_unreachable' as KodaErrorCode, { retryable: true });
+      if (!copy || copy.agentId !== d.agentId) throw new KodaError('host.home_unreachable');
       const { query, limit, scope, kind } = Search.parse(input);
       const items =
         scope === 'workspace'

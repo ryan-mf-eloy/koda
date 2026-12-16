@@ -370,6 +370,20 @@
       "usage-limit": "{{agent}} is on hold: the provider's usage limit was reached"
     }
   },
+  "skills": {
+    "materialize_failed": "The session started without this skill. Its files could not be prepared."
+  },
+  "approval": {
+    "skill": { "name": "Skill", "reason": "Reason" },
+    "memory": {
+      "title": "Title",
+      "content": "Content",
+      "source": "Source",
+      "pin": "Pin this memory",
+      "result": "Result",
+      "pinLimit": "Saved without a pin. All 20 pins are in use."
+    }
+  },
   "approvals": {
     "rule_not_saved_vault_locked": "Rule not saved: the vault is locked. This time only.",
     "detail": {

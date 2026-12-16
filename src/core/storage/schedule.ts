@@ -11,6 +11,7 @@ const DAY = 24 * HOUR;
  */
 export const RECURRING = {
   'feed.prune': { everyMs: 10 * MINUTE, firstDelayMs: 10 * MINUTE },
+  'storage.dailyRecount': { everyMs: DAY, firstDelayMs: DAY },
   'storage.retention': { everyMs: DAY, firstDelayMs: 15 * MINUTE },
   'blobs.gc': { everyMs: 6 * HOUR, firstDelayMs: 10 * MINUTE },
   'blobs.reconcile': { everyMs: 7 * DAY, firstDelayMs: DAY },
