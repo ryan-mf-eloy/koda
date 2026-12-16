@@ -341,3 +341,19 @@ describe('HTTP funnel: corporate proxy (L03 §5.11 "Proxy", R100)', () => {
     expect(connects).toEqual([]);
   });
 });
+
+it('preserves the exact multipart boundary used to encode transcription bytes', async () => {
+  const data = new FormData();
+  data.append('model', 'test-transcriber');
+  data.append('file', new Blob(['test-recording'], { type: 'audio/webm' }), 'recording.webm');
+  const send = testFunnel().funnel.fetchFor(policy({}));
+  const result = await send(a.url + '/v1/audio/transcriptions', { method: 'POST', body: data });
+  await result.arrayBuffer();
+  const sent = a.requests[0];
+  const type = sent?.headers['content-type'];
+  expect(type).toMatch(/^multipart\/form-data; boundary=.+/);
+  const boundary = String(type).split('boundary=')[1];
+  expect(sent?.body).toContain('--' + boundary + '\r\n');
+  expect(sent?.body).toContain('test-recording');
+  expect(sent?.body).toContain('--' + boundary + '--');
+});

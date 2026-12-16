@@ -887,6 +887,17 @@ reset without clearing the hint for other runs. For a run held before sending an
   rate-limit windows and come on every response, so they count only for a 429 or 529, and only
   the window that is exhausted (its `…-remaining` header is 0); with none named, the soonest
   reset, never the longest of unrelated windows.
+- Apply the same model target, credential scope, limits, cancellation and usage accounting to
+  text, image, transcription, speech and embedding calls. One-shot prompts can attach in-memory
+  audio and images. They never instruct the SDK to retrieve a URL (R312).
+- Resolve the selected model again before sending audio or text for embedding. Reject a wrong
+  model kind before dispatch. An audio-input chat model can also transcribe a file. Use the
+  provider SDK's dedicated audio and embedding operations through the same restricted transport.
+  Supply in-memory bytes to transcription, request WAV for speech and use the profile's query or
+  document prefix once per embedding. Validate every vector and dimension before caching. Meter
+  each dispatched batch separately and leave missing token counts unknown (R314).
+- Multipart requests (R308): the provider transport encodes the parts once and takes the
+  boundary from the same encoding. Keep the per-connection limiter and key-origin checks.
 - Timeouts: time to first byte 90 s (reasoning models can be slow to start); idle between stream
   chunks 120 s; both count as retryable timeouts. The first-byte time (and a caller's abort) runs
   from the start of each request, so it covers the DNS lookup and the proxy tunnel too; a request

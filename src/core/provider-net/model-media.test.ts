@@ -1,0 +1,174 @@
+import { afterEach, beforeEach, expect, it } from 'vitest';
+import { startFakeProviderServer, type FakeProviderServer } from '../../../test/fake-provider-http';
+import type { ModelTarget } from './ports';
+import { KEYED, PROFILE, connection, testNet } from './testing';
+
+let server: FakeProviderServer;
+beforeEach(async () => {
+  server = await startFakeProviderServer();
+});
+afterEach(async () => {
+  await server.close();
+});
+
+function fixture(kind: ModelTarget['profile']['kind']) {
+  const slug = kind === 'transcription' ? 'whisper-1' : 'fake-' + kind;
+  const conn = connection('openai');
+  const modelId = conn.id + ':' + slug;
+  const target: ModelTarget = {
+    modelId,
+    slug,
+    connection: conn,
+    credential: KEYED,
+    source: 'api',
+    profile: {
+      ...PROFILE,
+      slug,
+      kind,
+      ...(kind === 'embedding'
+        ? {
+            embedding: {
+              dimensions: 2,
+              recallFloor: 0.3,
+              vectorOnlyFloor: 0.68,
+              queryPrefix: 'q: ',
+              documentPrefix: 'doc: ',
+            },
+          }
+        : {}),
+    },
+  };
+  const { net, recorded } = testNet(server.url, { targets: { target: () => target } });
+  return { modelId, media: net.media, recorded };
+}
+
+it('L14 AC 8: transcribes only audio bytes over the metered multipart transport', async () => {
+  const { modelId, media, recorded } = fixture('transcription');
+  server.script('POST', '/v1/audio/transcriptions', {
+    status: 200,
+    json: { text: 'ola', language: 'portuguese', duration: 1 },
+  });
+  const audio = new TextEncoder().encode('test-audio-bytes');
+  await expect(
+    media.transcribe({ modelId, audio, mime: 'audio/wav', language: 'pt' }),
+  ).resolves.toBe('ola');
+  expect(server.requests).toHaveLength(1);
+  const [request] = server.requests;
+  expect(request?.body).toContain('test-audio-bytes');
+  expect(request?.body).toMatch(/name="language"\r\n\r\npt/);
+  expect(recorded).toMatchObject([
+    { modelId, purpose: 'transcription', status: 'ok', usage: null, estimateReason: 'no-usage' },
+  ]);
+});
+
+it('L14 AC 9: requests and returns waveform audio without inventing speech tokens', async () => {
+  const { modelId, media, recorded } = fixture('speech');
+  const bytes = new Uint8Array([82, 73, 70, 70, 0, 255, 127]);
+  server.script('POST', '/v1/audio/speech', { status: 200, body: bytes });
+  const result = await media.speak({ modelId, text: 'hello', voice: 'alloy' });
+  expect([...result]).toEqual([...bytes]);
+  expect(JSON.parse(server.requests[0]?.body ?? '{}')).toMatchObject({
+    input: 'hello',
+    voice: 'alloy',
+    response_format: 'wav',
+  });
+  expect(recorded).toMatchObject([{ purpose: 'speech', status: 'ok', usage: null }]);
+});
+
+it('L11 AC 14: separates queries from documents and meters each physical batch', async () => {
+  const { modelId, media, recorded } = fixture('embedding');
+  const batch = (count: number) => ({
+    status: 200,
+    json: {
+      data: Array.from({ length: count }, (_, index) => ({ embedding: [0.25, 0.75], index })),
+      usage: { prompt_tokens: count * 2, total_tokens: count * 2 },
+    },
+  });
+  server.script('POST', '/v1/embeddings', batch(2048), batch(1), batch(1));
+  const docs = await media.embed({
+    modelId,
+    texts: Array.from({ length: 2049 }, () => 'item'),
+    mode: 'passage',
+  });
+  expect(docs).toHaveLength(2049);
+  const query = await media.embed({ modelId, texts: ['topic'], mode: 'query' });
+  expect(query).toEqual([[0.25, 0.75]]);
+  expect(server.requests.map((r) => JSON.parse(r.body) as unknown).slice(1)).toMatchObject([
+    { input: ['doc: item'] },
+    { input: ['q: topic'] },
+  ]);
+  expect(recorded.map((event) => event.usage?.inputTokens)).toEqual([4096, 2, 2]);
+  expect(recorded.every((event) => event.purpose === 'embedding')).toBe(true);
+  expect(new Set(recorded.map((row) => row.idempotencyKey)).size).toBe(3);
+});
+
+it.each(
+  [[{ embedding: [1] }], [], [{ embedding: [1, 2] }, { embedding: [2, 3] }]].map((data) => ({
+    data,
+  })),
+)('fails closed for wrong vector shapes ($data)', async ({ data }) => {
+  const { modelId, media, recorded } = fixture('embedding');
+  server.script('POST', '/v1/embeddings', { status: 200, json: { data } });
+  await expect(media.embed({ modelId, texts: ['test'], mode: 'query' })).rejects.toMatchObject({
+    code: 'provider.bad_response',
+  });
+  expect(recorded).toMatchObject([{ purpose: 'embedding', status: 'error', usage: null }]);
+});
+
+it('refuses unsupported model kinds before egress or billing', async () => {
+  const { modelId, media, recorded } = fixture('chat');
+  await expect(media.speak({ modelId, text: 'private' })).rejects.toMatchObject({
+    code: 'model.unavailable',
+  });
+  await expect(
+    media.transcribe({ modelId, audio: new Uint8Array(), mime: 'audio/webm' }),
+  ).rejects.toMatchObject({ code: 'model.unavailable' });
+  await expect(media.embed({ modelId, texts: ['private'], mode: 'passage' })).rejects.toMatchObject(
+    { code: 'model.unavailable' },
+  );
+  expect(server.requests).toHaveLength(0);
+  expect(recorded).toHaveLength(0);
+});
+
+it('does not retry a server error behind the ledger', async () => {
+  const { modelId, media, recorded } = fixture('speech');
+  server.script('POST', '/v1/audio/speech', {
+    status: 503,
+    json: { error: { message: 'unavailable' } },
+  });
+  await expect(media.speak({ modelId, text: 'hello' })).rejects.toMatchObject({
+    code: expect.stringMatching(/^provider\./),
+  });
+  expect(server.requests).toHaveLength(1);
+  expect(recorded).toMatchObject([{ purpose: 'speech', status: 'error' }]);
+});
+
+it('keeps reported transcription usage and the initiating agent on one ledger row', async () => {
+  const { modelId, media, recorded } = fixture('transcription');
+  server.script('POST', '/v1/audio/transcriptions', {
+    status: 200,
+    json: { text: 'hola', usage: { type: 'tokens', input_tokens: 7, output_tokens: 3 } },
+  });
+  await media.transcribe({
+    modelId,
+    audio: new Uint8Array([1, 2, 3]),
+    mime: 'audio/ogg',
+    language: 'es-MX',
+    attribution: { agentId: 'agt_1' },
+  });
+  expect(recorded).toMatchObject([
+    {
+      purpose: 'transcription',
+      attribution: { agentId: 'agt_1' },
+      usage: { inputTokens: 7, outputTokens: 3 },
+    },
+  ]);
+  expect(server.requests[0]?.body).toMatch(/name="language"\r\n\r\nes\r\n/);
+});
+
+it('does not send empty embedding inputs or bill an extra batch', async () => {
+  const { modelId, media, recorded } = fixture('embedding');
+  expect(await media.embed({ modelId, texts: [], mode: 'passage' })).toEqual([]);
+  expect(server.requests).toHaveLength(0);
+  expect(recorded).toHaveLength(0);
+});
