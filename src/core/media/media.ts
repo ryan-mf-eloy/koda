@@ -1,7 +1,8 @@
 import type { MediaHost } from '@koda/contracts/rpc/media';
-import { normaliseHost, withinPrefix } from '@koda/contracts/security/media-host';
+import { normaliseHost } from '@koda/contracts/security/media-host';
 import type { WriteTx } from '../db';
 import { KodaError, isKodaError } from '../kernel';
+import { createMediaAllowlist } from '../provider-net';
 import { createBlockedRedirects } from './blocked-redirects';
 import { createImageCache } from './image-cache';
 import type { FetchedImage, MediaDeps } from './ports';
@@ -25,18 +26,7 @@ export function createMedia(deps: MediaDeps) {
   const tokens = createAllowOnceTokens(deps);
   const redirects = createBlockedRedirects(deps.clock);
   const cache = createImageCache({ dir: deps.cacheDir, clock: deps.clock });
-  const rowOf = deps.db.conn.prepare(
-    'select source, path_prefix from media_allowlist where host = ?',
-  );
-
-  /** The allow-list row matching `url` (an `https` URL only, L03 §5.10). */
-  function matched(url: URL): { source: string } | null {
-    if (url.protocol !== 'https:') return null;
-    const row = rowOf.get(url.hostname.toLowerCase()) as
-      { source: string; path_prefix: string | null } | undefined;
-    if (!row) return null;
-    return row.path_prefix === null || withinPrefix(url.pathname, row.path_prefix) ? row : null;
-  }
+  const allowlist = createMediaAllowlist(deps.db);
 
   async function fetchImage(input: {
     url: string;
@@ -50,13 +40,13 @@ export function createMedia(deps: MediaDeps) {
     }
     const remember = redirects.begin(input.url);
     const grant = tokens.check(input.token, input.url);
-    const row = matched(url);
-    if (!row && grant === null) return { status: 'blocked', host: url.hostname };
+    const source = allowlist.source(url);
+    if (!source && grant === null) return { status: 'blocked', host: url.hostname };
     const target = new URL(url);
-    if (row?.source === 'default' && grant === null) target.search = '';
+    if (source === 'default' && grant === null) target.search = '';
     const cached = cache.get(target.href);
     if (cached) return { status: 'ok', ...cached };
-    if (!row && grant === 'cached') return { status: 'blocked', host: url.hostname };
+    if (!source && grant === 'cached') return { status: 'blocked', host: url.hostname };
     if (grant === 'fresh' && input.token !== undefined) tokens.use(input.token);
     return fetchRemote(target, grant === 'fresh', remember);
   }

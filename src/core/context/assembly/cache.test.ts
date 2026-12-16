@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { migratedTestDb, seedSession, type MigratedTestDb } from '../../db/testing';
 import { createContext } from '../index';
 import type { AssembledTurn, ContextRun, PromptMessage } from '../ports';
-import { fakeRun, fakeWorld, seedSession, testProfile, type FakeWorld } from '../testing';
+import { fakeRun, fakeWorld, testProfile, type FakeWorld } from '../testing';
 import { MAX_BREAKPOINTS, cacheFamilyOf, placeCache } from './cache';
 
 /**

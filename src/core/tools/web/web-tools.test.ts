@@ -156,7 +156,7 @@ describe('L08 AC 26: web_fetch of http://localhost:<port>', () => {
           ),
       },
       kodaPorts: { list: () => [] },
-      mediaAllowlist: { allows: () => false },
+      mediaAllowlist: { source: () => null },
     });
     const tool = webFetchTool({ guarded, clock: new FakeClock() });
     try {

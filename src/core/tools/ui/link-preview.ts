@@ -75,8 +75,9 @@ export function createLinkPreviews(deps: {
   guarded: GuardedFetch;
   allowlist: MediaAllowlist;
   media: BlockMedia;
+  canLoadImages?: (messageId: string) => boolean;
 }) {
-  async function resolve(url: string, ctx: ImageRequest): Promise<Preview> {
+  async function resolve(url: string, ctx: ImageRequest, messageId?: string): Promise<Preview> {
     const response = await deps.guarded.fetch(
       'previewId' in ctx ? 'link-preview' : 'block-resolve',
       url,
@@ -94,24 +95,44 @@ export function createLinkPreviews(deps: {
       title: (title ?? bare.title).slice(0, SHORT),
     };
     if (description) out.description = description.slice(0, SHORT);
-    const image = resource(meta(html, 'og:image'), response.url);
-    const icon = resource(iconOf(html), response.url);
-    if (image) {
+    return withImages(out, html, response.url, ctx, messageId);
+  }
+
+  async function withImages(
+    out: Preview,
+    html: string,
+    base: string,
+    ctx: ImageRequest,
+    messageId?: string,
+  ) {
+    const image = resource(meta(html, 'og:image'), base);
+    const icon = resource(iconOf(html), base);
+    const permitted = () => messageId === undefined || deps.canLoadImages?.(messageId) === true;
+    if (image && permitted()) {
       const stored = await deps.media.remoteImage(image.url, ctx);
       if (stored) out.image = `koda-blob://${stored.blobId}`;
       else out.remoteImage = image;
     }
-    if (icon?.url === image?.url) {
-      if (out.image) out.favicon = out.image;
-    } else if (icon) {
-      const stored = await deps.media.remoteImage(icon.url, ctx);
-      if (stored) out.favicon = `koda-blob://${stored.blobId}`;
+    if (icon && permitted()) {
+      const favicon = icon.url === image?.url ? out.image : await loadIcon(icon.url, ctx);
+      if (favicon) out.favicon = favicon;
+    }
+    if (!permitted()) {
+      delete out.image;
+      delete out.favicon;
+      if (image) out.remoteImage = image;
     }
     return out;
   }
 
+  async function loadIcon(url: string, ctx: ImageRequest) {
+    const stored = await deps.media.remoteImage(url, ctx);
+    return stored ? `koda-blob://${stored.blobId}` : undefined;
+  }
+
   async function preview(url: string, ctx: ToolCtx): Promise<Preview> {
-    if (ctx.taint === 'tainted' || !deps.allowlist.allows(new URL(url))) return bareUrlPreview(url);
+    if (ctx.taint === 'tainted' || deps.allowlist.source(new URL(url)) === null)
+      return bareUrlPreview(url);
     try {
       return await resolve(url, ctx);
     } catch (error) {
@@ -124,7 +145,7 @@ export function createLinkPreviews(deps: {
     const previewId = createHash('sha256')
       .update(JSON.stringify([input.messageId, input.url]))
       .digest('hex');
-    return resolve(input.url, { previewId, signal });
+    return resolve(input.url, { previewId, signal }, input.messageId);
   }
   return { preview, requested };
 }

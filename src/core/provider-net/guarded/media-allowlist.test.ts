@@ -11,7 +11,7 @@ afterEach(() => t.close());
 describe('media allow-list (L03 §5.10)', () => {
   it('matches the host exactly, https only, and the path prefix of default rows', () => {
     const list = createMediaAllowlist(t.db);
-    const allows = (url: string) => list.allows(new URL(url));
+    const allows = (url: string) => list.source(new URL(url)) !== null;
     expect(allows('https://avatars.githubusercontent.com/u/1?v=4')).toBe(true);
     expect(allows('https://avatars.githubusercontent.com/other/1')).toBe(false);
     expect(allows('http://avatars.githubusercontent.com/u/1')).toBe(false);

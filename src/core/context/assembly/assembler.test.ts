@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { migratedTestDb, seedSession, type MigratedTestDb } from '../../db/testing';
 import { isKodaError } from '../../kernel';
 import { createContext } from '../index';
 import type { AssembledTurn, ContextRun, HistoryEntry, PromptMessage } from '../ports';
 import * as T from '../prompts/templates';
-import { fakeRun, fakeTool, fakeWorld, missingRef, seedSession, type FakeWorld } from '../testing';
+import { fakeRun, fakeTool, fakeWorld, missingRef, type FakeWorld } from '../testing';
 
 interface Fixture {
   t: MigratedTestDb;

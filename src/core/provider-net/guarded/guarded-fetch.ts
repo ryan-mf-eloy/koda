@@ -1,6 +1,7 @@
 import type { ClientRequest, IncomingMessage } from 'node:http';
 import { KodaError, isKodaError, type CancelTimer, type Clock } from '../../kernel';
-import { toResponse } from '../body';
+import { readGuardedResponse, type GuardedResponse } from './guarded-response';
+export { contentClass, type GuardedResponse } from './guarded-response';
 import type { HostResolver } from '../egress';
 import type { Transport } from '../transport';
 import {
@@ -11,6 +12,7 @@ import {
   type MediaAllowlist,
   type SessionPorts,
 } from './address';
+import { applyMediaPolicy } from './media-allowlist';
 import { CONSUMERS, type ConsumerPolicy, type GuardedConsumer } from './consumers';
 
 /**
@@ -43,19 +45,6 @@ export interface GuardedFetchOptions {
   signal?: AbortSignal | undefined;
 }
 
-export interface GuardedResponse {
-  /** The final URL after redirects. */
-  url: string;
-  status: number;
-  headers: Headers;
-  /** Media type without parameters, lower case; `null` when absent. */
-  contentType: string | null;
-  body: Uint8Array;
-  notModified: boolean;
-  /** Reached through the `web-fetch` loopback exception (does not taint, L08 §5.5). */
-  loopback: boolean;
-}
-
 /** The `GuardedFetch` port (R109): what tools see instead of the provider funnel. */
 export interface GuardedFetch {
   fetch(
@@ -78,6 +67,22 @@ export interface GuardedFetchDeps {
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]);
 
+function remoteUrl(rawUrl: string) {
+  const url = URL.parse(rawUrl);
+  if (!url) throw new KodaError('net.blocked_scheme', { detail: 'unparsable url' });
+  return url;
+}
+
+function redirect(res: IncomingMessage, url: URL, hops: number, limit: number) {
+  const location = res.headers.location;
+  if (!REDIRECTS.has(res.statusCode ?? 0) || typeof location !== 'string') return null;
+  res.resume();
+  if (hops >= limit) throw new KodaError('net.ssrf_blocked', { detail: 'too many redirects' });
+  const next = URL.parse(location, url);
+  if (!next) throw new KodaError('net.blocked_scheme', { detail: 'bad redirect location' });
+  return next;
+}
+
 function abortError(): Error {
   return new DOMException('The operation was aborted.', 'AbortError');
 }
@@ -98,35 +103,6 @@ function asNetError(error: unknown): unknown {
   // consumer of the guard; `provider.unreachable` stays the model providers' own code.
   if (error.code === 'provider.unreachable') return new KodaError('net.unreachable', { detail });
   return error;
-}
-
-/**
- * A fixed class for a media type that is put in an error (adv-m3 tools #6): the remote
- * `Content-Type` is attacker-chosen text, so it never reaches an error detail or param — only
- * one of these words does.
- */
-export function contentClass(type: string | null): string {
-  if (type === null || type === '') return 'unknown';
-  const top = /^([a-z]+)\/[a-z0-9.+-]+$/.exec(type)?.[1];
-  switch (top) {
-    case 'image':
-    case 'audio':
-    case 'video':
-    case 'font':
-    case 'text':
-      return top;
-    case 'application':
-      if (type === 'application/pdf') return 'pdf';
-      return /zip|tar|gzip|compress|7z|rar/.test(type) ? 'archive' : 'binary';
-    default:
-      return 'unknown';
-  }
-}
-
-function mediaType(headers: Headers): string | null {
-  const raw = headers.get('content-type');
-  if (raw === null) return null;
-  return raw.split(';')[0]?.trim().toLowerCase() || null;
 }
 
 export function createGuardedFetch(deps: GuardedFetchDeps): GuardedFetch {
@@ -214,12 +190,7 @@ export function createGuardedFetch(deps: GuardedFetchDeps): GuardedFetch {
     const deadline = clock.now() + policy.totalMs;
     const maxBytes = Math.min(options.maxBytes ?? policy.maxBytes, policy.maxBytes);
     const headers = headersFor(policy, options);
-    let url: URL;
-    try {
-      url = new URL(rawUrl);
-    } catch {
-      throw new KodaError('net.blocked_scheme', { detail: 'unparsable url' });
-    }
+    let url = remoteUrl(rawUrl);
     const ctx = {
       consumer,
       policy,
@@ -230,58 +201,28 @@ export function createGuardedFetch(deps: GuardedFetchDeps): GuardedFetch {
     try {
       for (let hops = 0; ; hops += 1) {
         checkShape(url, policy);
-        if (policy.mediaAllowlist && !options.allowedOnce && !deps.mediaAllowlist.allows(url)) {
-          options.onBlockedMediaHost?.(url.hostname);
-          throw new KodaError('net.ssrf_blocked', { detail: 'not on the media allow-list' });
+        if (policy.mediaAllowlist && !options.allowedOnce) {
+          applyMediaPolicy(deps.mediaAllowlist, url, options.onBlockedMediaHost);
         }
         const target = await checkTarget(url, ctx, deps);
         if (options.signal?.aborted) throw abortError();
         const res = await hop(url, target, headers, policy, deadline, options.signal);
-        const status = res.statusCode ?? 0;
-        const location = res.headers.location;
-        if (REDIRECTS.has(status) && typeof location === 'string') {
-          res.resume();
-          if (hops >= policy.redirects) {
-            throw new KodaError('net.ssrf_blocked', { detail: 'too many redirects' });
-          }
-          try {
-            url = new URL(location, url);
-          } catch {
-            throw new KodaError('net.blocked_scheme', { detail: 'bad redirect location' });
-          }
+        const next = redirect(res, url, hops, policy.redirects);
+        if (next) {
+          url = next;
           // Once a hop was not a loopback target, no later hop may use the loopback exception.
           if (!target.loopback) ctx.afterRemoteHop = true;
           continue;
         }
-        const response = toResponse(
-          res,
-          {
-            maxBytes,
-            idleMs: Math.max(0, deadline - clock.now()),
-            deadline,
-            signal: options.signal,
-          },
-          clock,
-          () => undefined,
-        );
-        const type = mediaType(response.headers);
-        // Every 2xx with a body is checked, not only 200 (adv-m3 tools #20).
-        if (policy.contentTypes !== null && status >= 200 && status < 300 && status !== 204) {
-          if (type === null || !policy.contentTypes.includes(type)) {
-            await response.body?.cancel();
-            throw new KodaError('tool.unsupported_content', { detail: contentClass(type) });
-          }
-        }
-        const body = new Uint8Array(await response.arrayBuffer());
-        return {
-          url: url.href,
-          status,
-          headers: response.headers,
-          contentType: type,
-          body,
-          notModified: status === 304,
+        return await readGuardedResponse(res, {
+          url,
           loopback: target.loopback,
-        };
+          policy,
+          deadline,
+          maxBytes,
+          clock,
+          signal: options.signal,
+        });
       }
     } catch (error) {
       throw asNetError(error);

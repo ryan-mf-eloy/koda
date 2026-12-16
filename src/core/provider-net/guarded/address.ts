@@ -35,7 +35,7 @@ export interface KodaPorts {
 
 /** `media_allowlist` (L03 §5.10): host plus optional path prefix. */
 export interface MediaAllowlist {
-  allows(url: URL): boolean;
+  source(url: URL): 'default' | 'user' | null;
 }
 
 export interface TargetContext {

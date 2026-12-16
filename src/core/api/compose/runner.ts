@@ -392,6 +392,7 @@ export function buildRunner(
   const workspaces = new Map<string, ToolScope>();
   const runs = { set: () => undefined, get: () => engineRuns, isSet: () => true };
   const web = webTools(k, {
+    taint: policy.taint,
     secrets: {
       agentForms: agentFormRunsOf(k, deps.secrets.agentForms, {
         runs,

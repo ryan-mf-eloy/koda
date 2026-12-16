@@ -102,7 +102,7 @@ function harness(
         ),
     },
     kodaPorts: { list: () => [] },
-    mediaAllowlist: { allows: options.media ?? (() => false) },
+    mediaAllowlist: { source: (url) => (options.media?.(url) ? 'user' : null) },
   });
   return { guard, clock, pinned, lookups };
 }

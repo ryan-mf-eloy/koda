@@ -62,7 +62,9 @@ to their owning milestone (R98)". Tables defined here:
 Defaults, each limited to a path prefix (storage-secrets #8): `avatars.githubusercontent.com`
 (`/u/`), `secure.gravatar.com` (`/avatar/`), `gitlab.com` (`/uploads/-/system/user/avatar/`). For a
 URL matched by a `default` row the query string is dropped before the fetch, so a parameter such as
-a default-image URL never reaches the host. User rows are host-wide, and the "Always load from this
+a default-image URL never reaches the host. Apply this to each automatic image and block request,
+including each redirect destination, before sending it. Explicit one-time grants cover the original
+URL and its redirects. User rows are host-wide, and the "Always load from this
 host" dialog says so (key `media.always_load_host_wide`). The user can remove defaults.
 
 `media.listHosts` returns `{ items: [{ host, source, pathPrefix }] }` in ASCII host order.
@@ -808,7 +810,10 @@ the expected origin for the build: `app://koda` when packaged, the dev-server or
   `image`/`favicon` are `koda-blob://` URLs. The `links.preview` command uses chat scope and
   fetches one page on request through the `link-preview` consumer. It grants no ongoing access.
   An image outside the allow-list remains a placeholder even when its page is requested.
-  The optional message id scopes the image cache entry. A requested preview keeps a 24-hour
+  The optional message id scopes the image cache entry and identifies the session. Look up
+  the message again before loading each image and before serving the result. A missing message
+  or tainted session suppresses automatic images and icons, even on an allowed host. A click on
+  the page authorizes the page alone. A requested preview keeps a 24-hour
   blob reference (L02 §2.3). A tool preview stays attached to its tool result. Single links and
   lists offer the action separately from the link itself. A reply applies only to the message
   and URL that requested it. The title still opens the original URL. A `remoteImage` in the

@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import type { ModelProfile } from '@koda/contracts/entities/model';
 import type { TurnContextRef } from '@koda/contracts/entities/context';
 import type { ToolClass } from '@koda/contracts/entities/tool';
-import type { Db } from '../db';
 import type { IdGenerator } from '../kernel';
 import type { AssemblerPorts } from './index';
 import type {
@@ -49,35 +48,6 @@ export function testProfile(overrides: Partial<ModelProfile> = {}): ModelProfile
     openWeights: false,
     ...overrides,
   };
-}
-
-/** A minimal agent, conversation and session row (the snapshot's FK needs the session). */
-export function seedSession(db: Db, ids: IdGenerator) {
-  const agentId = ids.next('agt');
-  const conversationId = ids.next('cnv');
-  const sessionId = ids.next('ses');
-  db.write((tx) => {
-    tx.conn
-      .prepare(
-        `insert into agents (id, name, name_key, role, mascot_seed, mascot_shape, mascot_hue,
-           output_dir, sort_key, created_at, updated_at)
-         values (?, 'Ada', 'ada', 'Writer', 's', 'bean', 'fog', '/out', 1, 0, 0)`,
-      )
-      .run(agentId);
-    tx.conn
-      .prepare(
-        `insert into conversations (id, kind, title, lead_agent_id, created_at, updated_at)
-         values (?, 'dm', 'Ada', ?, 0, 0)`,
-      )
-      .run(conversationId, agentId);
-    tx.conn
-      .prepare(
-        `insert into sessions (id, conversation_id, opened_reason, seed, created_at)
-         values (?, ?, 'new', 'empty', 0)`,
-      )
-      .run(sessionId, conversationId);
-  });
-  return { agentId, conversationId, sessionId };
 }
 
 export interface FakeWorld {
