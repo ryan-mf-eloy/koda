@@ -105,7 +105,12 @@ async function git(d: KnowledgeDeps, i: Item, signal: AbortSignal): Promise<Fetc
       yield raw(file.name, file.name, file.bytes, resolved ? { path: resolved } : {});
     }
   }
-  return { files: files(), cursor: result.revision, removed: result.removed };
+  return {
+    files: files(),
+    cursor: result.revision,
+    removed: result.removed,
+    ...(result.truncated ? { truncated: true } : {}),
+  };
 }
 export function fetcher(d: KnowledgeDeps) {
   const wait = throttle(d.clock);

@@ -8,7 +8,8 @@ import type { Document, Plan } from './plan';
 import type { Task } from './media';
 
 const batch = 500;
-const hidden = 'substr(external_id,1,1)=char(1)';
+const hidden = "(substr(external_id,1,1)=char(1) OR skip_reason IS 'staging')";
+const reuseBatch = 8;
 function charge(d: KnowledgeDeps, tx: WriteTx, agentId: string, knowledge: number) {
   if (knowledge > 0) d.quota.assertQuota(agentId, knowledge);
   if (knowledge) d.quota.applyDelta(tx, agentId, { knowledge });
@@ -37,16 +38,17 @@ export function removeBatch(d: KnowledgeDeps, tx: WriteTx, i: Item, all: boolean
 export async function clean(d: KnowledgeDeps, i: Item, all = false) {
   while (d.db.write((tx) => removeBatch(d, tx, i, all))) await yieldTurn();
 }
-function stage(d: KnowledgeDeps, tx: WriteTx, i: Item, doc: Document) {
+function stage(tx: WriteTx, i: Item, doc: Document) {
+  const fresh = !doc.prior && !doc.failure;
   const id = Number(
     tx.conn
       .prepare(
         `INSERT INTO knowledge_docs(item_id,external_id,title,url,mime,size_bytes,mtime,content_hash,markdown_hash,status,skip_reason,tainted)
- VALUES(?,char(1)||?,?,?,?,?,?,?,?,'skipped',?,?)`,
+ VALUES(?,?,?,?,?,?,?,?,?,'skipped',?,?)`,
       )
       .run(
         i.id,
-        doc.externalId,
+        fresh ? doc.externalId : '\x01' + doc.externalId,
         doc.title,
         doc.url,
         doc.mime,
@@ -54,7 +56,7 @@ function stage(d: KnowledgeDeps, tx: WriteTx, i: Item, doc: Document) {
         doc.mtime,
         doc.hash,
         digest(doc.chunks.map((c) => c.hash).join('')),
-        doc.failure,
+        fresh ? 'staging' : doc.failure,
         Number(doc.tainted),
       ).lastInsertRowid,
   );
@@ -100,7 +102,7 @@ function append(d: KnowledgeDeps, tx: WriteTx, i: Item, s: Stage, offset: number
 }
 // Hidden documents survive a crash without displacing the last complete index.
 // Reuse the previous row ids so unchanged chunks retain both their vectors and citations.
-function publish(tx: WriteTx, plan: Plan, staged: Stage[]) {
+function publish(tx: WriteTx, plan: Plan, staged: Stage[], itemId: string) {
   const retire = tx.conn.prepare(
     "UPDATE knowledge_docs SET status='skipped',external_id=char(1)||'old:'||id WHERE id=?",
   );
@@ -110,10 +112,17 @@ function publish(tx: WriteTx, plan: Plan, staged: Stage[]) {
   const move = tx.conn.prepare('UPDATE knowledge_chunks SET doc_id=?,ord=? WHERE id=?');
   const show = tx.conn.prepare('UPDATE knowledge_docs SET external_id=?,status=? WHERE id=?');
   for (const { id, doc, moves } of staged) {
+    if (!doc.prior && !doc.failure) continue;
     if (doc.prior) retire.run(doc.prior);
     for (const [seq, ord] of moves) move.run(id, ord, seq);
     show.run(doc.externalId, doc.failure ? 'skipped' : 'indexed', id);
   }
+  if (plan.added)
+    tx.conn
+      .prepare(
+        "UPDATE knowledge_docs SET skip_reason=NULL,status='indexed' WHERE item_id=? AND skip_reason='staging'",
+      )
+      .run(itemId);
 }
 export async function write(task: Task, plan: Plan, done: (tx: WriteTx) => void) {
   const { d, i, signal } = task,
@@ -121,7 +130,7 @@ export async function write(task: Task, plan: Plan, done: (tx: WriteTx) => void)
     ids: number[] = [];
   for (const doc of plan.changed) {
     signal.throwIfAborted();
-    const s = d.db.write((tx) => stage(d, tx, i, doc));
+    const s = d.db.write((tx) => stage(tx, i, doc));
     staged.push(s);
     for (let offset = 0; offset < s.inserts.length; offset += batch) {
       signal.throwIfAborted();
@@ -132,9 +141,10 @@ export async function write(task: Task, plan: Plan, done: (tx: WriteTx) => void)
   }
   signal.throwIfAborted();
   d.db.write((tx) => {
-    publish(tx, plan, staged);
+    publish(tx, plan, staged, i.id);
     done(tx);
-    if (ids.length) d.embeddings.changed(tx, 'knowledge', ids.slice(0, batch));
+    // The embedding queue scans remaining missing rows after commit and on boot.
+    if (ids.length) d.embeddings.changed(tx, 'knowledge', ids.slice(0, reuseBatch));
   });
   await clean(d, i);
 }
@@ -148,20 +158,47 @@ export function copyRows(d: KnowledgeDeps, tx: WriteTx, from: Item, to: Item) {
  SELECT ?,external_id,title,url,mime,size_bytes,mtime,content_hash,markdown_hash,status,skip_reason,tainted FROM knowledge_docs WHERE id=?`);
   const chunks = tx.conn
     .prepare(`INSERT INTO knowledge_chunks(doc_id,item_id,agent_id,ord,heading_path,text,tokens,chunk_hash)
- SELECT ?,?,?,ord,heading_path,text,tokens,chunk_hash FROM knowledge_chunks WHERE doc_id=? RETURNING id,length(CAST(text AS blob)) bytes`);
-  const ids: number[] = [];
+ SELECT ?,?,?,ord,heading_path,text,tokens,chunk_hash FROM knowledge_chunks WHERE doc_id=? RETURNING length(CAST(text AS blob)) bytes`);
   let bytes = 0;
   for (const row of rows) {
     const id = Number(insert.run(to.id, row).lastInsertRowid);
-    const result = chunks.all(id, to.id, to.agent_id, row) as { id: number; bytes: number }[];
+    const result = chunks.all(id, to.id, to.agent_id, row) as { bytes: number }[];
     for (const r of result) {
-      ids.push(r.id);
       bytes += r.bytes;
     }
   }
   if (Number(tx.conn.prepare('SELECT count(*) FROM knowledge_chunks').pluck().get()) > 500000)
     throw new KodaError('knowledge.limit_reached');
-  charge(d, tx, to.agent_id, bytes);
-  for (let start = 0; start < ids.length; start += batch)
-    d.embeddings.changed(tx, 'knowledge', ids.slice(start, start + batch));
+  // Duplication binds the new agent before its output directory has a measured baseline.
+  // Recount outside this transaction and reuse the cached embeddings after the owner commits.
+  d.quota.applyDelta(tx, to.agent_id, { knowledge: bytes });
+  if (bytes) {
+    d.jobs.enqueue(
+      {
+        kind: 'knowledge.vectors',
+        payload: { itemId: to.id },
+        dedupKey: 'knowledge.vectors:' + to.id,
+        maxAttempts: 5,
+      },
+      tx,
+    );
+    tx.afterCommit(() => d.runner.poke());
+  }
+}
+export async function copyVectors(d: KnowledgeDeps, i: Item) {
+  await d.quota.ensureMeasured(i.agent_id);
+  const get = d.db.conn
+    .prepare(
+      "SELECT c.id FROM knowledge_chunks c JOIN knowledge_docs doc ON c.doc_id=doc.id JOIN knowledge_items k ON k.id=c.item_id WHERE c.item_id=? AND k.status!='deleting' AND doc.status='indexed' AND c.id>? ORDER BY c.id LIMIT ?",
+    )
+    .pluck();
+  let cursor = 0;
+  for (;;) {
+    const rows = get.all(i.id, cursor, reuseBatch) as number[];
+    if (!rows.length) return;
+    d.db.write((tx) => d.embeddings.changed(tx, 'knowledge', rows));
+    if (rows.length < reuseBatch) return;
+    cursor = rows[rows.length - 1]!;
+    await yieldTurn();
+  }
 }

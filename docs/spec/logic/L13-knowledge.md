@@ -80,7 +80,11 @@ PK (`space_id`, `text_hash`). Reused when a chunk with the same hash appears aga
 duplicate agent, same file on two agents). Rows unused for 30 days are pruned weekly.
 
 **Jobs** use L02's `jobs` queue: kinds `knowledge.ingest`, `knowledge.sync`, `knowledge.delete`,
-payload `{ itemId }`, `dedup_key = 'knowledge:<itemId>'` (one open job per item), `max_attempts`
+payload `{ itemId, force, confirm }` for ingestion and sync, `dedup_key = 'knowledge:<itemId>'`.
+Deletion uses `{ itemId, agentId, repo }` and `knowledge.delete:<itemId>` so cleanup can be queued
+atomically even while the prior lease is being cancelled. A duplicate schedules `knowledge.vectors`
+for each copied index. It measures the newly created agent outside its creation transaction before
+reusing cached vectors. All four kinds use `max_attempts`
 5, progress `{ done, total, phase }` mirrored into the item's `stage`/`progress`. Each ingest or
 sync job also registers the L22 `sync_jobs` row `knowledge:<itemId>` and updates it on start,
 progress, success and failure, emitting `sync_job.changed` (work#42).
@@ -343,6 +347,24 @@ calls are recorded with `purpose = 'embedding'` (L21).
 - Duplicating an agent (L10 §5.3) copies items and chunk rows and takes vectors from
   `embedding_cache`, so no embedding call is made.
 
+#### 5.3.1 Publishing a replacement (R276)
+
+**Context.** The previous index stays searchable during a sync. A worker can stop after writing
+one batch, and paid OCR or transcription can pause before the next page or segment.
+
+**Decision.** Stage new chunks in groups of at most 500 under hidden documents with status
+`skipped` and a reserved `staging` skip reason for new documents or a U+0001 external ID prefix for replacements. Exclude them from document pages, retrieval
+and host snapshots. Publish all document identities and reuse unchanged chunk IDs in one
+transaction, then reclaim displaced rows in bounded batches. Reclaim abandoned staging on retry.
+Cache redacted paid media results in `kernel_meta` under `knowledge-media:<itemId>:` plus a digest
+of purpose, model, input bytes and page or segment position. Clear checkpoints on success or
+removal. The provider adapter owns authorization, budget rechecks and ledger entries.
+
+**Consequences and alternatives.** Staging can temporarily consume extra quota. In-place deletion
+before conversion would instead lose a usable index on failure. Holding a writer transaction
+through provider calls would block unrelated commands. A failed source scan keeps the old index,
+while a completed scan reporting no remaining files retires them.
+
 ### 5.4 Daily sync
 
 `link`, `folder`, `repo` and `connector` items sync once per 24 h: `next_sync_at = last_synced_at +
@@ -492,6 +514,11 @@ Host runs search through home services while linked (§3.3). For automations ins
 | `knowledge_search`                        | ≤ 60 ms p95 at 100 000 chunks per agent        | worker read connection; FTS + partitioned `vec0` |
 | Core thread stall from ingestion          | ≤ 8 ms per write transaction                   | ≤ 500-row batches, yield between batches         |
 | Re-sync of an unchanged 5 000-file folder | ≤ 3 s                                          | stat-only comparison                             |
+
+Run `KODA_KNOWLEDGE_BENCH=1 pnpm exec vitest run --project node --silent=false src/core/knowledge/workload.test.ts`
+for the full local workload. It uses temporary SQLite, FTS5, sqlite-vec, real parsing workers
+and deterministic provider vectors. The 100-page PDF is synthetic. This fixture measures
+pipeline costs separately from the pinned local model and the four-core release benchmark.
 
 ## 9. UI mapping
 

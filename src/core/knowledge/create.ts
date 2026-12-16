@@ -7,7 +7,16 @@ import { publishEvent, type WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import { address, refOf } from './fetch';
 import { checkRoot } from './folder';
-import { agent, local, invalidate, requireItem, view, type Item, type Service } from './records';
+import {
+  agent,
+  local,
+  invalidate,
+  requireItem,
+  view,
+  selection as picks,
+  type Item,
+  type Service,
+} from './records';
 import { enqueue, payload } from './states';
 import { needsReading } from './media';
 import { supported } from './convert';
@@ -262,6 +271,29 @@ export function additions(d: KnowledgeDeps) {
     },
     async connect({ agentId, brand, accountId, selection }) {
       accounts.require(brand, accountId);
+      const identity = (items: readonly { externalId: string }[]) =>
+        JSON.stringify(items.map((item) => item.externalId).sort());
+      const key = identity(selection);
+      const detached = conn
+        .prepare(
+          "SELECT * FROM knowledge_items WHERE agent_id=? AND origin='connector' AND source_brand=? AND source_account_id IS NULL AND status!='deleting' ORDER BY added_at,id",
+        )
+        .all(agentId, brand) as Item[];
+      const restore = detached.find((i) => identity(picks(i)) === key);
+      if (restore)
+        return d.db.write((tx) => {
+          // Change tokens and cursors belong to the revoked account.
+          tx.conn
+            .prepare(
+              'UPDATE knowledge_items SET source_account_id=?,source_selection=?,sync_cursor=null WHERE id=?',
+            )
+            .run(accountId, JSON.stringify(selection), restore.id);
+          enqueue(d, tx, restore);
+          return {
+            value: view(d, requireItem(d, restore.id)),
+            changeSeq: invalidate(d, tx, agentId),
+          };
+        });
       return add(agentId, {
         kind: 'folder',
         origin: 'connector',

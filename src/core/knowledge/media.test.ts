@@ -104,3 +104,70 @@ it('L13 AC 3: off rejects an image, enabled reading indexes it and audio transcr
   );
   expect(h.d.transcribeSegment).toHaveBeenCalledTimes(2);
 });
+it('L13 AC 2: a paid OCR budget pause reuses the first page after resume', async () => {
+  const t = migratedTestDb(),
+    run = seedToolRun(t),
+    h = harness(t, run, clean);
+  const permit = vi
+    .fn(async () => true)
+    .mockResolvedValueOnce(true)
+    .mockResolvedValueOnce(false);
+  const k = createKnowledge({ ...h.d, permit });
+  clean.push(k.close);
+  const uploads = [await h.upload('scan.pdf', 'application/pdf', pdf(2, 2))];
+  const options = { readImages: 'model' as const, ocrModelId: 'vision' };
+  const result = await k.service.addFiles({ agentId: run.agentId, uploads, ...options }, caller);
+  const id = KnowledgeIdSchema.parse(result.value.items[0]?.id);
+  await h.drain();
+  expect((await k.service.get({ id }, caller)).paused?.reason).toBe('budget');
+  expect(h.d.recognise).toHaveBeenCalledTimes(1);
+  await k.service.resume({ id, confirmEstimate: true }, caller);
+  await h.drain();
+  expect((await k.service.get({ id }, caller)).status).toBe('indexed');
+  expect(h.d.recognise).toHaveBeenCalledTimes(2);
+  expect(
+    t.db.conn
+      .prepare("SELECT count(*) FROM kernel_meta WHERE key GLOB 'knowledge-media:*'")
+      .pluck()
+      .get(),
+  ).toBe(0);
+});
+it('L13 AC 3: forwards codec metadata and closes a demux iterator on a budget pause', async () => {
+  const t = migratedTestDb(),
+    run = seedToolRun(t),
+    h = harness(t, run, clean);
+  const close = vi.fn();
+  const signal = new AbortController().signal;
+  const { transcript, Pause } = await import('./media');
+  const { requireItem } = await import('./records');
+  const permit = vi.fn(async () => false).mockResolvedValueOnce(true);
+  async function* demux() {
+    try {
+      for (let n = 0; n < 3; n++)
+        yield {
+          startMs: n * 1000,
+          endMs: (n + 1) * 1000,
+          audio: Buffer.from([n]),
+          mime: 'audio/opus',
+        };
+    } finally {
+      close();
+    }
+  }
+  const d = { ...h.d, worker: h.d.worker!, demux, permit };
+  const k = createKnowledge(d);
+  clean.push(k.close);
+  const item = await k.service.addLink(
+    { agentId: run.agentId, url: 'https://example.test/audio' },
+    caller,
+  );
+  const i = requireItem(d, item.value.id);
+  const task = { d, i, signal, warnings: new Set<string>(), confirmed: false };
+  await expect(transcript(task, Buffer.from('fixture'), 'video/webm')).rejects.toBeInstanceOf(
+    Pause,
+  );
+  expect(h.d.transcribeSegment).toHaveBeenCalledWith(
+    expect.objectContaining({ mime: 'audio/opus', agentId: run.agentId, signal }),
+  );
+  expect(close).toHaveBeenCalledTimes(1);
+});

@@ -1,3 +1,4 @@
+import { isAbsolute, join } from 'node:path';
 import { KodaError } from '../kernel';
 import type { ChunkInput } from '../memory';
 import { convert } from './convert';
@@ -50,6 +51,9 @@ export async function plan(task: Task, source: Fetch, force: boolean) {
     seen = 0,
     truncated = !!source.truncated;
   const limit = i.origin === 'connector' ? 2000 : 5000;
+  const removed = source.removed ? new Set(source.removed) : null;
+  // A delta's limit includes unchanged documents retained from the prior snapshot.
+  let retained = removed ? rows.filter((r) => !removed.has(r.external_id)).length : 0;
   const max = i.origin === 'git' ? 1000000 : i.origin === 'local-folder' ? 20000000 : 100000000;
   async function visit(file: InputFile, depth = 0, mark = false): Promise<void> {
     signal.throwIfAborted();
@@ -57,6 +61,10 @@ export async function plan(task: Task, source: Fetch, force: boolean) {
     if (!externalId || externalId.length > 4096 || externalId.startsWith('\x01'))
       throw new KodaError('knowledge.unsupported_type');
     const prior = old.get(externalId);
+    if (removed && (!prior || removed.has(externalId)) && ++retained > limit) {
+      truncated = true;
+      return;
+    }
     old.delete(externalId);
     const tainted = (hash: string) => mark || !!(path && d.taint.fileMarked(path, null, hash));
     function keep(row: Previous) {
@@ -148,10 +156,34 @@ export async function plan(task: Task, source: Fetch, force: boolean) {
     await visit(file);
   }
   if (truncated) warnings.add('knowledge.truncated');
-  const removed = source.removed ? new Set(source.removed) : null;
+  if (removed && i.origin === 'git' && isAbsolute(i.location)) {
+    for (const row of old.values()) {
+      if (removed.has(row.external_id)) continue;
+      const path = join(i.location, row.external_id);
+      const value = d.taint.fileMarked(path, null, row.content_hash);
+      if (!!row.tainted !== value) marks.set(row.id, value);
+    }
+  }
   const expired = [...old.values()]
     .filter((row) => (removed ? removed.has(row.external_id) : !truncated))
     .map((r) => r.id);
-  return { changed, marks, expired, added: changed.filter((c) => !c.prior).length };
+  const replaced = new Set([...expired, ...changed.map((row) => row.prior)]);
+  const kept = rows.filter((row) => !replaced.has(row.id));
+  const docs = kept.length + changed.length;
+  const skipped =
+    kept.filter((row) => row.status !== 'indexed').length +
+    changed.filter((row) => row.failure).length;
+  const chunks =
+    kept.reduce((n, row) => n + row.count, 0) +
+    changed.reduce((n, row) => n + row.chunks.length, 0);
+  return {
+    docs,
+    skipped,
+    chunks,
+    changed,
+    marks,
+    expired,
+    added: changed.filter((c) => !c.prior).length,
+  };
 }
 export type Plan = Awaited<ReturnType<typeof plan>>;

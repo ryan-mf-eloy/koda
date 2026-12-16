@@ -41,6 +41,7 @@ export interface GitRead {
 export interface KnowledgeGit {
   read(input: GitRead): Promise<{
     revision: string;
+    truncated?: boolean;
     files: AsyncIterable<{ name: string; bytes: Uint8Array }>;
     removed?: string[];
   }>;

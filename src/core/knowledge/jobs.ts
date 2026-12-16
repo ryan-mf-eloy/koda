@@ -4,7 +4,7 @@ import type { JobHandler } from '../storage';
 import { lookup, invalidate, type Item } from './records';
 import { clearCheckpoints, Pause, type Runtime } from './media';
 import { plan } from './plan';
-import { write, clean, removeBatch } from './write';
+import { write, clean, removeBatch, copyVectors } from './write';
 import { enqueue, progress, payload, detach, success, fail } from './states';
 import { fetcher } from './fetch';
 
@@ -67,6 +67,10 @@ export function jobs(d: Runtime) {
       running.delete(id);
     }
   };
+  d.runner.register('knowledge.vectors', async (job) => {
+    const item = lookup(d, String(job.payload.itemId));
+    if (item && item.status !== 'deleting') await copyVectors(d, item);
+  });
   d.runner.register('knowledge.ingest', handle);
   d.runner.register('knowledge.sync', handle);
   function forget(tx: WriteTx, i: Item) {

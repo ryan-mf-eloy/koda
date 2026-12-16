@@ -86,13 +86,13 @@ export function success(task: Task, tx: WriteTx, source: Fetch, plan?: Plan) {
   const { d, i, warnings } = task;
   const due = next(d, i),
     now = d.clock.now();
-  const { docs, skipped, chunks } = tx.conn
-    .prepare(
-      `SELECT count(*) docs,count(*) FILTER(WHERE status!='indexed') skipped,
- coalesce(sum((SELECT count(*) FROM knowledge_chunks c WHERE c.doc_id=knowledge_docs.id)),0) chunks FROM knowledge_docs WHERE item_id=? AND substr(external_id,1,1)!=char(1)`,
-    )
-    .get(i.id) as { docs: number; skipped: number; chunks: number };
-  if (!source.unchanged && !chunks) throw new KodaError('knowledge.empty');
+  const { docs, skipped, chunks } = plan ?? {
+    docs: i.doc_count,
+    skipped: i.skipped_count,
+    chunks: 0,
+  };
+  if (!source.unchanged && !chunks && (i.last_synced_at === null || docs > 0))
+    throw new KodaError('knowledge.empty');
   tx.conn
     .prepare(
       `UPDATE knowledge_items SET status='indexed',stage=NULL,progress=1,error_code=NULL,doc_count=?,skipped_count=?,warning_codes=?,etag=?,last_modified=?,

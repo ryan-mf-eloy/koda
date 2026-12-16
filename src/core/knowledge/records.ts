@@ -135,7 +135,7 @@ export function queries(d: KnowledgeDeps): Pick<Service, 'list' | 'get' | 'docs'
     const rows = conn
       .prepare(
         `SELECT title,external_id externalId,status,skip_reason skipReason,size_bytes sizeBytes,tainted FROM knowledge_docs
- WHERE item_id=? AND substr(external_id,1,1)!=char(1) ORDER BY id LIMIT ? OFFSET ?`,
+ WHERE item_id=? AND substr(external_id,1,1)!=char(1) AND skip_reason IS NOT 'staging' ORDER BY id LIMIT ? OFFSET ?`,
       )
       .all(id, limit + 1, Number(cursor)) as { tainted: number }[];
     return {

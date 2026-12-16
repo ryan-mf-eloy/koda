@@ -106,6 +106,13 @@ it('L13 AC 6, L13 AC 12: duplicate from cache, then remove FTS, vectors, docs an
   expect(h.d.embeddings.vectorBytes(h.agentId).knowledge).toBe(512);
   const other = seedToolRun(h.t).agentId;
   h.embed.mockClear();
+  let measured = false;
+  vi.mocked(h.d.quota.ensureMeasured).mockImplementation(async () => {
+    measured = true;
+  });
+  vi.mocked(h.d.quota.assertQuota).mockImplementation((id) => {
+    if (other === id && !measured) throw new KodaError('db.busy');
+  });
   h.t.db.write((tx) => h.k.copyItems(tx, h.agentId, other));
   await h.drain();
   expect(h.embed).not.toHaveBeenCalled();
@@ -247,4 +254,163 @@ it('L13 AC 28: duplicate uploads do not suppress the rest of the batch', async (
     items: [{ name: 'other.txt' }],
     skipped: [{ existingId, code: 'knowledge.duplicate' }],
   });
+});
+it('L13 AC 5: a successful empty folder sync retires the last document while a failed scan retains its index', async () => {
+  const h = setup();
+  const root = join(h.t.dir, 'emptied');
+  await mkdir(root);
+  const path = join(root, 'sample.txt');
+  await writeFile(path, 'postal');
+  h.paths.redeem.mockReturnValue({ kind: 'directory', path: root });
+  const id = KnowledgeIdSchema.parse(
+    (await h.s.addFolder({ agentId: h.agentId, grant: 'grant' }, caller)).value.id,
+  );
+  await h.drain();
+  expect(await h.k.retrieve(h.query)).toHaveLength(1);
+  const { rename, unlink } = await import('node:fs/promises');
+  await rename(root, root + '-gone');
+  await h.s.syncNow({ id }, caller);
+  await h.drain();
+  expect(await h.k.retrieve(h.query)).toHaveLength(1);
+  await rename(root + '-gone', root);
+  await unlink(path);
+  await h.s.syncNow({ id }, caller);
+  await h.drain();
+  expect(await h.k.retrieve(h.query)).toEqual([]);
+});
+it('L13 AC 26: an empty git diff still refreshes the file mark of an unchanged local repository file', async () => {
+  const h = setup();
+  const path = join(h.t.dir, 'repo');
+  await mkdir(path);
+  h.paths.redeem.mockReturnValue({ kind: 'directory', path });
+  const read = vi.mocked(h.d.git.read);
+  read.mockResolvedValueOnce({
+    revision: 'one',
+    files: (async function* () {
+      yield { name: 'notes.md', bytes: Buffer.from('postal') };
+    })(),
+  });
+  const id = KnowledgeIdSchema.parse(
+    (await h.s.addRepo({ agentId: h.agentId, source: { grant: 'grant' } }, caller)).value.id,
+  );
+  await h.drain();
+  h.d.taint.fileMarked = (file) => file === join(path, 'notes.md');
+  read.mockResolvedValueOnce({ revision: 'two', files: (async function* () {})(), removed: [] });
+  await h.s.syncNow({ id }, caller);
+  await h.drain();
+  expect((await h.get(id)).taintedFiles).toBe(1);
+});
+it('L13 AC 15: agent creation and upload claim roll back together before binding a durable lease', async () => {
+  const h = setup();
+  const ref = await h.upload('one.txt', 'text/plain', 'postal delivery');
+  const prepared = await h.k.prepare(
+    [{ kind: 'file', name: 'one.txt', location: 'one.txt', uploadId: ref.uploadId }],
+    caller,
+  );
+  expect(() =>
+    h.t.db.write((tx) => {
+      prepared.bind(tx, h.agentId);
+      throw new KodaError('db.busy');
+    }),
+  ).toThrow('db.busy');
+  expect(h.d.jobs.leaseNext()).toBeUndefined();
+  expect(await h.s.list({ agentId: h.agentId }, caller)).toEqual([]);
+  h.t.db.write((tx) => prepared.bind(tx, h.agentId));
+  await prepared.dispose();
+  await h.drain();
+  expect((await h.k.retrieve(h.query))[0]?.text).toContain('delivery');
+});
+it('L13 AC 12: cancels a pending source read before a late completion can resurrect its documents', async () => {
+  const h = setup();
+  let started!: () => void, resume!: () => void;
+  const begun = new Promise<void>((resolve) => {
+      started = resolve;
+    }),
+    waiting = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+  h.link.mockImplementationOnce(async ({ signal, url }) => {
+    started();
+    await waiting;
+    expect(signal.aborted).toBe(true);
+    return { status: 200, mime: 'text/plain', url, bytes: Buffer.from('postal') };
+  });
+  const id = await h.linkId();
+  const done = h.drain();
+  await begun;
+  await h.s.remove({ ids: [id] }, caller);
+  resume();
+  await done;
+  expect(h.conn.prepare('SELECT count(*) FROM knowledge_docs').pluck().get()).toBe(0);
+  expect(h.conn.prepare('SELECT count(*) FROM knowledge_items').pluck().get()).toBe(0);
+});
+it('L13 AC 21: a quota failure during staging rolls back hidden rows and keeps the old index available', async () => {
+  const h = setup();
+  const id = await h.linkId();
+  await h.drain();
+  h.link.mockImplementationOnce(async ({ url }) => ({
+    status: 200,
+    mime: 'text/plain',
+    url,
+    bytes: Buffer.from('postal replacement'),
+  }));
+  vi.mocked(h.d.quota.assertQuota)
+    .mockImplementationOnce(() => {})
+    .mockImplementationOnce(() => {
+      throw new KodaError('storage.quota_exceeded');
+    });
+  await h.s.syncNow({ id }, caller);
+  await h.drain();
+  expect(h.conn.prepare('SELECT count(*) FROM knowledge_docs').pluck().get()).toBe(1);
+  expect((await h.k.retrieve(h.query))[0]?.text).toContain('vocabulary');
+  expect((await h.get(id)).warnings).toContainEqual({ key: 'knowledge.sync_failed' });
+});
+it('L13 AC 19: honours the 5000-file cap across git deltas and reports adapter truncation', async () => {
+  const h = setup(),
+    read = vi.mocked(h.d.git.read);
+  read.mockResolvedValueOnce({
+    revision: 'a',
+    files: (async function* () {
+      yield { name: 'one.md', bytes: Buffer.from('postal') };
+    })(),
+  });
+  const id = KnowledgeIdSchema.parse(
+    (
+      await h.s.addRepo(
+        { agentId: h.agentId, source: { url: 'https://example.test/tree' } },
+        caller,
+      )
+    ).value.id,
+  );
+  await h.drain();
+  h.conn
+    .prepare(
+      "WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<4999) INSERT INTO knowledge_docs(item_id,external_id,title,mime,size_bytes,content_hash,markdown_hash,status) SELECT ?, 'existing'||x,'x','text/plain',1,'h','m','indexed' FROM n",
+    )
+    .run(id);
+  read.mockResolvedValueOnce({
+    revision: 'b',
+    removed: [],
+    files: (async function* () {
+      yield { name: 'overflow.md', bytes: Buffer.from('postal') };
+    })(),
+  });
+  await h.s.syncNow({ id }, caller);
+  await h.drain();
+  expect(
+    h.conn.prepare('SELECT count(*) FROM knowledge_docs WHERE item_id=?').pluck().get(id),
+  ).toBe(5000);
+  expect((await h.get(id)).warnings).toContainEqual({ key: 'knowledge.truncated' });
+  read.mockResolvedValueOnce({
+    revision: 'c',
+    removed: ['existing1'],
+    truncated: true,
+    files: (async function* () {})(),
+  });
+  await h.s.syncNow({ id }, caller);
+  await h.drain();
+  expect((await h.get(id)).warnings).toContainEqual({ key: 'knowledge.truncated' });
+  expect(
+    h.conn.prepare('SELECT count(*) FROM knowledge_docs WHERE item_id=?').pluck().get(id),
+  ).toBe(4999);
 });
