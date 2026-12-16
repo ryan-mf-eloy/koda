@@ -99,3 +99,32 @@ it('rechecks visibility for a guessed name and removes it from suggestions', asy
   expect(typo.modelResult).not.toContain('secret_read');
   expect(s.spy.calls).toEqual([]);
 });
+
+it('L08 AC 27, L10 AC 15: a full output keeps the specific quota refusal on both persisted and returned results', async () => {
+  const s = testSpecs();
+  const h = toolHarness(t, {
+    specs: [
+      defineTool({ ...s.write, name: 'write_file', group: 'files' }),
+      defineTool({ ...s.write, name: 'create_artifact', group: 'artifacts' }),
+    ],
+    decide: () => ({ decision: 'deny', reasonCodes: ['storage_full'] }),
+  });
+  for (const [tool, code] of [
+    ['write_file', 'guardrail.storage_full'],
+    ['create_artifact', 'storage.quota_exceeded'],
+  ] as const) {
+    const call = h.call(tool, { id: 'x' });
+    const result = await h.pipeline.run(call, new AbortController().signal);
+    expect(result).toMatchObject({
+      status: 'denied',
+      errorCode: code,
+      modelResult: expect.stringContaining(code),
+    });
+    expect(h.row(call.stepId)).toMatchObject({
+      decision: 'deny',
+      decision_reason: 'storage_full',
+      error_code: code,
+    });
+  }
+  expect(s.spy.calls).toEqual([]);
+});

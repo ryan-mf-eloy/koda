@@ -61,7 +61,11 @@ export function proposalCall(call: PreparedCall, decision: Decision): PreparedCa
 export interface RejectedCall {
   kind: 'rejected';
   errorCode:
-    'tool.not_found' | 'tool.invalid_input' | 'tool.secret_ref_not_accepted' | 'tool.unavailable';
+    | 'artifact.path_forbidden'
+    | 'tool.not_found'
+    | 'tool.invalid_input'
+    | 'tool.secret_ref_not_accepted'
+    | 'tool.unavailable';
   modelText: string;
   argsJson: string;
   argsDigest: string;
@@ -184,6 +188,18 @@ export async function prepareCall(
   const timeoutMs = Math.min(requested ?? spec.timeout.defaultMs, spec.timeout.maxMs);
   const targetRaw = spec.view.target?.(parsed.data) ?? null;
   const facts = await decisionFactsFor(spec, parsed.data, classes, ctx, deps.db);
+  if (spec.fileTargets) {
+    const paths = spec.fileTargets(parsed.data, ctx);
+    if (!paths)
+      return {
+        kind: 'rejected',
+        errorCode: 'artifact.path_forbidden',
+        modelText: 'Error artifact.path_forbidden: choose a path inside the output folder.',
+        ...cols,
+      };
+    facts.fileTool = true;
+    facts.paths = paths;
+  }
   const canonical = JSON.parse(canonicalJson(deps.redactor.redactValue(parsed.data))) as unknown;
   return {
     kind: 'ok',

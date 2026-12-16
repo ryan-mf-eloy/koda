@@ -25,7 +25,7 @@ import { conclude, markUnknown, type ConcludeDeps } from './conclude';
 import { createInFlight, executeCall, touchKeys } from './execute';
 import { asKodaError } from '../../kernel';
 import { decisionInput, prepareCall, proposalCall, type PreparedCall } from './prepare';
-import { denialText, recordDecision, recordDenied, recordFailed } from './record';
+import { denial, recordDecision, recordDenied, recordFailed } from './record';
 import { createReplayStore } from './replay';
 import { assertReplayIdentity, createReplayRuns } from './replay-runs';
 import { touchLoaded } from '../meta/tool-search';
@@ -94,12 +94,6 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
   const cd: ConcludeDeps = { ...deps, replayable: (stepId) => replay.available(stepId) };
   // Executors that outlived their abort (adv-m3 tools #10): `run_again` waits for them.
   const inFlight = createInFlight();
-  const reject = (status: 'denied' | 'cancelled', code: string, text: string): ToolCallOutcome => ({
-    status,
-    modelResult: text,
-    errorCode: code,
-  });
-
   const ctxFor = (call: ToolCallRequest, scope: ToolScope, signal: AbortSignal) => ({
     runId: call.runId,
     stepId: call.stepId,
@@ -169,7 +163,11 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
         reason,
       });
     });
-    return reject('cancelled', reason === 'killed' ? 'guardrail.killed' : 'run.user_stopped', text);
+    return {
+      status: 'cancelled',
+      errorCode: reason === 'killed' ? 'guardrail.killed' : 'run.user_stopped',
+      modelResult: text,
+    };
   }
 
   async function settledWithin(busy: Promise<void>, ms: number): Promise<boolean> {
@@ -245,7 +243,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     if (answer === 'cancelled') return cancelBeforeStart(call, 'stop');
     const reasonCodes = reasons ?? [answer === 'expired' ? 'approval_expired' : 'user_denied'];
     deps.db.write((tx) => recordDenied(deps.log, tx, call, reasonCodes, deps.clock.now()));
-    return reject('denied', 'guardrail.denied', denialText(reasonCodes));
+    return denial(call.toolName, reasonCodes);
   }
 
   async function resume(
@@ -312,7 +310,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     });
     if (decision.decision === 'deny') {
       admitted?.();
-      return reject('denied', 'guardrail.denied', denialText(decision.reasonCodes));
+      return denial(call.toolName, decision.reasonCodes);
     }
     if (approvalId !== null) return afterApproval(call, approvalId, signal, admitted);
     return start(call, dispatch, scope, signal, admitted);

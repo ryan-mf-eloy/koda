@@ -8,8 +8,18 @@ import type { PreparedCall } from './prepare';
 
 /** The rows and events written before a call can start (L08 §5.3 steps 1–5, §3.4). */
 
-export function denialText(reasons: readonly string[]): string {
-  return `Error guardrail.denied: ${reasons.join(', ') || 'denied'}`;
+export function denialCode(tool: string, reasons: readonly string[]) {
+  if (!reasons.includes('storage_full')) return 'guardrail.denied';
+  return tool === 'create_artifact' ? 'storage.quota_exceeded' : 'guardrail.storage_full';
+}
+
+export function denial(tool: string, reasons: readonly string[]) {
+  const errorCode = denialCode(tool, reasons);
+  return {
+    status: 'denied' as const,
+    errorCode,
+    modelResult: `Error ${errorCode}: ${reasons.join(', ') || 'denied'}`,
+  };
 }
 
 export function recordDenied(
@@ -19,8 +29,9 @@ export function recordDenied(
   reasonCodes: readonly string[],
   now: number,
 ) {
-  setStatus(log, tx, call.stepId, 'denied', now, { error_code: 'guardrail.denied' });
-  log.recordResult?.(tx, call.stepId, denialText(reasonCodes));
+  const result = denial(call.toolName, reasonCodes);
+  setStatus(log, tx, call.stepId, 'denied', now, { error_code: result.errorCode });
+  log.recordResult?.(tx, call.stepId, result.modelResult);
   event(log, tx, call, 'tool.denied', { stepId: call.stepId, runId: call.runId, reasonCodes });
 }
 

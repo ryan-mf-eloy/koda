@@ -1,6 +1,7 @@
 import type * as z from 'zod';
 import type { ToolCallKind } from '@koda/contracts/entities/message-blocks';
 import type { ToolClass, ToolGroup, ToolOrigin } from '@koda/contracts/entities/tool';
+import type { DecisionFacts } from '../../guardrails';
 import type { Clock } from '../../kernel';
 import type { ToolScope } from '../ports';
 
@@ -17,6 +18,8 @@ export interface ToolCtx {
   /** Fired by timeout, run stop, quit drain or kill switch; never by a steer (L08 §4.1). */
   signal: AbortSignal;
   scope: ToolScope;
+  /** Exact file targets passed to policy for this attempt. */
+  approvedPaths?: DecisionFacts['paths'];
   clock: Clock;
   /** Live output (the pipeline redacts and coalesces it into `tool.output` deltas). */
   emitOutput(text: string): void;
@@ -30,6 +33,8 @@ export interface ToolCtx {
 }
 
 export interface UntrustedMark {
+  /** Knowledge and upload readers apply the actual level before returning content (L09 §5.15). */
+  ownerRecorded?: boolean;
   /** `source` attribute of the envelope (the tool, or the source call's tool). */
   source: string;
   origin: string | null;
@@ -75,6 +80,8 @@ export interface ToolSpec<I = unknown, O = unknown> {
    * exposure (a tool is hidden only when all of these are denied for the run).
    */
   listedClasses?: readonly ToolClass[];
+  /** Paths under an owner-specific root rather than the run's working directory. */
+  fileTargets?: (input: I, ctx: ToolCtx) => NonNullable<DecisionFacts['paths']> | null;
   taints: boolean | ((input: I, result: ToolResult<O>, ctx: ToolCtx) => boolean);
   persistence?: 'memory' | 'skill' | 'routine' | 'instructions';
   acceptsSecretRefs?: {

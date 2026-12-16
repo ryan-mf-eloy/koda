@@ -172,7 +172,14 @@ export function readToolOutputTool(deps: FileToolDeps) {
         text: `${page.text}${footer}`,
         selfLimited: true,
         ...(source.untrusted
-          ? { untrusted: { source: source.toolName, origin: source.target } }
+          ? {
+              untrusted: {
+                source: source.toolName,
+                origin: source.target,
+                ownerRecorded:
+                  source.toolName === 'read_attachment' || source.toolName === 'knowledge_search',
+              },
+            }
           : {}),
       };
     },

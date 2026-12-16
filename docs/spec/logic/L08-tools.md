@@ -803,6 +803,10 @@ PDF and Office files). Unrecognized binary formats fail with `tool.binary_file`.
 Core restart forgets them, so the first overwrite after a restart needs a fresh `read_file`.
 `edit_file` needs no prior read: its exact-match rule is its own staleness check.
 
+For `create_artifact`, resolve both the destination and the optional copy source under L14's
+effective output root. Check those targets with L09 and reject a changed or revoked root before
+creating the file. Emit the artifact block only after the artifacts owner returns a version.
+
 File reads are bounded (adv-m3 tools #8): the Workspace opens a file for reading non-blocking and
 refuses anything but a regular file (`tool.invalid_input`, a FIFO or device would block an I/O
 thread forever); a whole-file read loads at most 64 MiB (`tool.invalid_input`, `reason:
@@ -915,6 +919,18 @@ L11)
 | `read_skill_file`  | `{ name, file }`                                                                                                                                             | `{ content }`                                                                                             | read                                  |
 | `create_skill`     | `{ name, title, description, instructions, files?[{ path, text }], tools?, scope?: 'agent'\|'global' = 'agent' }` (L12 §3.3; `global` always asks, L09 §5.2) | `{ skill_id, status: 'created'\|'pending_approval'\|'deferred' }`                                         | write; persistence `skill`            |
 | `revise_skill`     | `{ name, note, title?, description?, instructions?, tools?, files? }` (`note` required)                                                                      | `{ skill_id, version, status: 'created'\|'pending_approval'\|'deferred' }`                                | write; persistence `skill`            |
+
+Use current run visibility for explicit calls as well as the model's tool list. The model
+cannot supply the call identity, session, external audience, taint, grant or approval reasons.
+Store the tool step ID as the call ID on memory and skill mutations. The memory owner emits
+the memory block once. The skill library checks audience and availability again when reading
+an attachment. Load only enabled tools for the skill's declared integrations. The registry
+continues to apply class and visibility checks after deferred loading.
+
+The attachment reader verifies conversation ownership. The knowledge reader classifies each
+snippet by source. Wrap the complete model result after redaction and truncation, including its
+metadata. Re-reading a result page in the same session keeps that envelope and its original
+exposure level. A page cannot promote a local attachment to a remote source.
 
 Only the person editing a routine can authorize payload instructions. The shared model input
 schema rejects any `payloadIsRequest` field, including `false`, on both event and webhook

@@ -8,6 +8,7 @@ import { skillInputs } from './write-request';
 import { createWrites } from './writes';
 
 export type * from './ports';
+export { skillInputs };
 export { clearSkillReviews } from './reviews';
 
 export function createSkills(deps: SkillsDeps): SkillsModule {

@@ -7,6 +7,7 @@ import type { InFlight } from './execute';
 import type { PipelineDeps } from './pipeline';
 import { decisionInput, prepareCall, proposalCall, type PreparedCall } from './prepare';
 import type { ReplayStore } from './replay';
+import { denialCode } from './record';
 import { resolveUnknown } from './resolve';
 import type { ToolCtx } from '../registry/spec';
 
@@ -96,7 +97,8 @@ export function createReplayRuns(r: ReplayRunDeps) {
       }
     }
     const current = deps.guardrails.decide(decisionInput(again, prepared));
-    if (current.decision === 'deny') throw new KodaError('guardrail.denied');
+    if (current.decision === 'deny')
+      throw new KodaError(denialCode(again.toolName, current.reasonCodes));
     resolveUnknown(deps, call.stepId, 'run_again');
     // Row 19b permits the explicit replay while a run remains paused or interrupted.
     return start(again, proposalCall(prepared, current), scope, signal, undefined, false);
