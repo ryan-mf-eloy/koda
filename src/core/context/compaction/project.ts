@@ -93,28 +93,37 @@ export function projection(
   const previous = row?.summary_blob ? readBytes(d, row.summary_blob).toString('utf8') : '';
   const tainted =
     !!row?.tainted || (!!row && row.session_id !== id && d.taint.state(id) === 'tainted');
-  let preamble: string | null = null;
-  if (row && info) {
-    const text = [previous, ...info.items]
-      .filter(Boolean)
-      .join('\n\n')
-      .replace(/<(\s*\/?\s*conversation_summary)/gi, '&lt;$1');
-    const body = tainted
-      ? wrapUntrusted(text, {
-          id: sha256Hex(row.id).slice(0, 16),
-          source: 'session:' + id,
-          origin: null,
-        })
-      : text;
-    if (body)
-      preamble =
-        '<conversation_summary from="' +
-        info.from +
-        '" to="' +
-        info.through +
-        '">\n' +
-        body +
-        '\n</conversation_summary>';
-  }
+  const preamble = row && info ? summaryPreamble(id, row.id, tainted, previous, info) : null;
   return { entries, previous, preamble, providerOptions, tainted, info };
+}
+
+export function summaryPreamble(
+  id: string,
+  jobId: string,
+  tainted: boolean,
+  previous: string,
+  info: { from: string; through: string; items: string[] },
+) {
+  let preamble: string | null = null;
+  const text = [previous, ...info.items]
+    .filter(Boolean)
+    .join('\n\n')
+    .replace(/<(\s*\/?\s*conversation_summary)/gi, '&lt;$1');
+  const body = tainted
+    ? wrapUntrusted(text, {
+        id: sha256Hex(jobId).slice(0, 16),
+        source: 'session:' + id,
+        origin: null,
+      })
+    : text;
+  if (body)
+    preamble =
+      '<conversation_summary from="' +
+      info.from +
+      '" to="' +
+      info.through +
+      '">\n' +
+      body +
+      '\n</conversation_summary>';
+  return preamble;
 }

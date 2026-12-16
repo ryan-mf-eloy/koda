@@ -5,6 +5,7 @@ import type { Blobs } from '../../storage';
 import type { TaintStore } from '../../guardrails';
 import type { ProviderNet } from '../../provider-net';
 import type {
+  CompactionInput,
   ModelProfiles,
   TextRedactor,
   MessagesRead,
@@ -25,6 +26,7 @@ export interface CompactionDeps extends EventPublisher {
   accounting: TokenAccounting;
   profiles: ModelProfiles;
   redactor: TextRedactor;
+  prepare?(sessionId: string, modelId: string, signal?: AbortSignal): Promise<CompactionInput>;
   killed(): boolean;
   linkedTask?(conversationId: string): { title: string; description: string } | undefined;
   native?: {

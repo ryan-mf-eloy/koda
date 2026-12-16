@@ -151,11 +151,15 @@ export function buildRunner(
     net: deps.net,
     profiles: assembly.profiles,
     messages: assembly.messages,
+    prepare: (...args) => assembler.prepare(...args),
     redactor: assembly.redactor,
     accounting: deps.context.accounting,
     killed: () => m3.safety.killSwitch.isEngaged(),
   });
-  const assembler = deps.context.assembler({ ...assembly, compactions });
+  const assembler: ReturnType<typeof deps.context.assembler> = deps.context.assembler({
+    ...assembly,
+    compactions,
+  });
   const ctx = engineRuns.ctx;
   const pipelineRef: { current?: ReturnType<M3Area['tools']['pipeline']> } = {};
   const pipeline = () => {

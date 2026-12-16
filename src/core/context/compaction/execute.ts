@@ -3,15 +3,14 @@ import { KodaError } from '../../kernel';
 import type { CompactionDeps } from './deps';
 import { check, apply, type Job, type Result } from './persist';
 import { prunable, replacePruned, turns, splitTail, fit } from './layout';
-import { projection, visible } from './project';
+import { projection, visible, summaryPreamble } from './project';
 import { restore } from './restore';
 import { windowOf } from './session';
 import { summarise } from './summary';
-import type { HistoryEntry } from '../ports';
+import type { CompactionInput, HistoryEntry } from '../ports';
 import { o200kCount } from '../tokens/tokenizer';
 
-export interface Request {
-  entries?: readonly HistoryEntry[];
+export interface Request extends Partial<CompactionInput> {
   prefix?: number;
   nextId?: string;
   target?: number;
@@ -24,25 +23,17 @@ export async function execute(d: CompactionDeps, j: Job, r: Request) {
     const after = await d.runtime.compact(s.id, j.stop.signal, j.focus);
     return apply(d, j, { strategy: 'runtime', prunes: [], tainted: false, after });
   }
-  const model = windowOf(d, s),
-    next = r.nextId ? windowOf(d, s, r.nextId) : undefined;
-  const { limit, threshold } = next ?? model;
-  const target = r.target ?? Math.max(0, threshold - Math.floor(limit * 0.1));
-  const all = visible(r.entries ?? (await d.messages.history(s.id)));
+  const { entries, measure } = r.entries
+    ? r
+    : ((await d.prepare?.(s.id, r.nextId ?? s.model_id, j.stop.signal)) ?? r);
+  const all = visible(entries ?? (await d.messages.history(s.id)));
   check(d, j);
-  const native = model.native && !next && j.trigger !== 'overflow';
-  const base = projection(d, s.id, all, model.id, !native);
-  const prunes = native ? [] : prunable(base.entries);
-  const prefix = r.prefix ?? 0;
-  const list = turns(replacePruned(base.entries, prunes));
-  const after = prefix + list.reduce((n, t) => n + t.tokens, 0) + o200kCount(base.preamble ?? '');
-  j.before = Math.max(j.before, after + prunes.reduce((n, p) => n + p.tokens, 0));
-  const tainted = base.tainted || d.taint.state(s.id) === 'tainted';
-  if (prunes.length && after <= target && j.trigger === 'auto')
-    return apply(d, j, { strategy: 'prune', after, prunes, tainted });
+  const plan = historyPlan(d, j, r, { entries: all, measure });
+  const { next, threshold, target, base, prunes, list, after, prune, tainted } = plan;
+  if (prunes.length && after <= target && j.trigger === 'auto') return prune();
   const { range, tail } = splitTail(list, threshold);
   if (!range.length) {
-    if (prunes.length && !next) return apply(d, j, { strategy: 'prune', after, prunes, tainted });
+    if (prunes.length && !next) return prune();
     throw new KodaError(next ? 'handoff.failed' : 'context.nothing_to_compact');
   }
   const covered = range.flatMap((t) => t.entries);
@@ -56,6 +47,114 @@ export async function execute(d: CompactionDeps, j: Job, r: Request) {
     from: base.info?.from ?? covered[0]!.messageId,
     ...(base.info ? { start: base.info.start } : {}),
   };
+  await compactRange(d, j, plan, result, text);
+  return finish(d, j, plan, result, covered, tail);
+}
+
+function historyPlan(
+  d: CompactionDeps,
+  j: Job,
+  r: Request,
+  { entries: all, measure }: CompactionInput,
+) {
+  const s = j.session;
+  const model = windowOf(d, s),
+    next = r.nextId ? windowOf(d, s, r.nextId) : undefined;
+  const { limit, threshold } = next ?? model;
+  const target = r.target ?? Math.max(0, threshold - Math.floor(limit * 0.1));
+  const native = model.native && !next && j.trigger !== 'overflow';
+  const base = projection(d, s.id, all, model.id, !native);
+  const prunes = native ? [] : prunable(base.entries);
+  const prefix = measure?.estimate([], null).estimateTokens ?? r.prefix ?? 0;
+  const list = turns(replacePruned(base.entries, prunes), measure);
+  const after =
+    measure?.estimate(
+      list.flatMap((t) => t.entries),
+      base.preamble,
+    ).estimateTokens ??
+    prefix + list.reduce((n, t) => n + t.tokens, 0) + o200kCount(base.preamble ?? '');
+  j.before = Math.max(
+    j.before,
+    measure?.estimate(base.entries, base.preamble).estimateTokens ??
+      after + prunes.reduce((n, p) => n + p.tokens, 0),
+  );
+  const tainted = base.tainted || d.taint.state(s.id) === 'tainted';
+  const prune = () => apply(d, j, { strategy: 'prune', after, prunes, tainted });
+
+  return {
+    model,
+    next,
+    threshold,
+    target,
+    native,
+    base,
+    prunes,
+    list,
+    after,
+    prune,
+    tainted,
+    all,
+    measure,
+    prefix,
+    limit,
+  };
+}
+
+function finish(
+  d: CompactionDeps,
+  j: Job,
+  plan: ReturnType<typeof historyPlan>,
+  result: Result,
+  covered: HistoryEntry[],
+  tail: ReturnType<typeof turns>,
+) {
+  const s = j.session;
+  const { threshold, target, native, tainted, all, measure, prefix, limit } = plan;
+  const failed = result.strategy === 'truncate';
+  const items = native ? [] : restore(d, s, all, covered, failed);
+  const preambleFor = (texts: string[]) =>
+    summaryPreamble(s.id, j.id, tainted, result.summary ?? '', {
+      from: result.from!,
+      through: result.through!,
+      items: texts,
+    });
+  const layout = fit({
+    prefix,
+    ...(measure
+      ? {
+          overhead: (kept: typeof items) =>
+            measure.estimate([], preambleFor(kept.map((i) => i.text))).estimateTokens,
+        }
+      : {}),
+    limit,
+    threshold: failed || j.trigger === 'overflow' ? target : threshold,
+    summary: o200kCount(result.summary ?? ''),
+    tail,
+    items,
+  });
+  result.tail = layout.tail[0]!.entries[0]!.messageId;
+  if (layout.tail.length < tail.length)
+    result.through = tail[tail.length - layout.tail.length - 1]!.entries.at(-1)!.messageId;
+  result.items = layout.items.map((i) => i.text);
+  const preamble = preambleFor(result.items);
+  result.after =
+    measure?.estimate(
+      layout.tail.flatMap((t) => t.entries),
+      preamble,
+    ).estimateTokens ?? layout.total;
+  if (result.after > limit) throw new KodaError('context.window_exceeded');
+  return apply(d, j, result);
+}
+
+async function compactRange(
+  d: CompactionDeps,
+  j: Job,
+  plan: ReturnType<typeof historyPlan>,
+  result: Result,
+  text: string,
+) {
+  const s = j.session;
+  const { native, model, next, threshold, base } = plan;
   if (native && d.native) {
     result.strategy = 'native';
     result.native = await d.native.compact({
@@ -97,20 +196,4 @@ export async function execute(d: CompactionDeps, j: Job, r: Request) {
       result.strategy = 'truncate';
     }
   }
-  const failed = result.strategy === 'truncate';
-  const items = native ? [] : restore(d, s, all, covered, failed);
-  const layout = fit({
-    prefix,
-    limit,
-    threshold: failed || j.trigger === 'overflow' ? target : threshold,
-    summary: o200kCount(result.summary ?? ''),
-    tail,
-    items,
-  });
-  result.tail = layout.tail[0]!.entries[0]!.messageId;
-  if (layout.tail.length < tail.length)
-    result.through = tail[tail.length - layout.tail.length - 1]!.entries.at(-1)!.messageId;
-  result.items = layout.items.map((i) => i.text);
-  result.after = layout.total;
-  return apply(d, j, result);
 }

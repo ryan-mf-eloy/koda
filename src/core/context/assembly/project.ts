@@ -17,8 +17,9 @@ export function project(
   turnOf: TurnOf,
   all: readonly HistoryEntry[],
   ratio: number,
+  local = deps.compactions?.project(run.sessionId, all, run.modelId),
+  inspect = !!deps.compactions,
 ) {
-  const local = deps.compactions?.project(run.sessionId, all, run.modelId);
   const sections: ContextSection[] = [];
   const raw: Partial<Record<ContextCategoryId, number>> = {};
   function add(id: ContextCategoryId, n: number) {
@@ -32,7 +33,7 @@ export function project(
     n = deps.caches.section(text),
   ) {
     add(category, n);
-    if (deps.compactions)
+    if (inspect)
       sections.push({
         section,
         category,
@@ -65,19 +66,9 @@ export function project(
   current.messages -= current.memory;
   current.knowledge = Math.min(current.messages, doc.knowledgeTokens ?? 0);
   current.messages -= current.knowledge;
-  const history = convertHistory({
-    entries,
-    currentRunId: run.runId,
-    currentInputMessageId: run.inputMessageId,
-    currentTurn: doc.turn,
-    turnOf,
-    providerBrand: run.providerBrand,
-    envelope: deps.envelope,
-    count: (text, id) =>
-      id === undefined ? deps.caches.section(text) : deps.caches.message(id, text),
-  });
+  const history = historyOf(deps, run, turnOf, entries, doc.turn);
   history.categories.messages = Math.max(0, (history.categories.messages ?? 0) - sumOf(current));
-  const digest = deps.compactions
+  const digest = inspect
     ? sha256Hex(
         JSON.stringify(history.messages, (_key, v: unknown) =>
           v instanceof Uint8Array ? sha256Hex(v) : v,
@@ -110,4 +101,24 @@ export function project(
     turnBreakdown,
     native: local?.providerOptions,
   };
+}
+
+export function historyOf(
+  deps: AssemblerDeps,
+  run: ContextRun,
+  turnOf: TurnOf,
+  entries: readonly HistoryEntry[],
+  currentTurn: string,
+) {
+  return convertHistory({
+    entries,
+    currentRunId: run.runId,
+    currentInputMessageId: run.inputMessageId,
+    currentTurn,
+    turnOf,
+    providerBrand: run.providerBrand,
+    envelope: deps.envelope,
+    count: (text, id) =>
+      id === undefined ? deps.caches.section(text) : deps.caches.message(id, text),
+  });
 }

@@ -375,6 +375,8 @@ attempt separately. An overflow with automatic compacting disabled or a second o
 ends the turn with `context.window_exceeded`. Recover interrupted compactions before
 dispatch. Kill aborts active jobs and settles scheduled jobs. Normal drain waits for them.
 
+Size manual, scheduled and pre-switch jobs with the same visible attachment parts, tool images and calibrated history as assembly. Between calls reuse the last frozen prefix and turn. Check the destination projection as well as the last reported usage before skipping a smaller window (R448).
+
 Compaction stays: every provider has a finite window, long agent sessions exceed it, and a
 server-side transcript cannot be assumed. Layers 2–4 always run with the local estimate; layer 1
 runs per model profile (core#43). Layers run in order until the projected input is at or below

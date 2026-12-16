@@ -1,0 +1,162 @@
+import { expect, it } from 'vitest';
+import {
+  chatCompletionStream,
+  defaultRoutes,
+  startFakeProviderServer,
+} from '../../../../test/fake-provider-http';
+import { connectFakeOllama } from '../testing';
+import { desktopFixture, upload, POLL } from './m4-fixture';
+import { o200kCount } from '../../context';
+
+const summary = [
+  'Goal',
+  'Decisions and constraints',
+  'Work done',
+  'Current state',
+  'Open items',
+  'Identifiers',
+]
+  .map((h) => '## ' + h + '\nok')
+  .join('\n');
+async function setup(valid = true, limit = 32000) {
+  const server = await startFakeProviderServer([
+    (r) => {
+      if (
+        !valid ||
+        !r.path.endsWith('/chat/completions') ||
+        !r.body.includes('Summarize the conversation')
+      )
+        return;
+      return {
+        status: 200,
+        json: {
+          id: 'summary',
+          object: 'chat.completion',
+          created: 0,
+          model: 'fake-model:latest',
+          choices: [
+            { index: 0, message: { role: 'assistant', content: summary }, finish_reason: 'stop' },
+          ],
+          usage: { prompt_tokens: 5, completion_tokens: 1, total_tokens: 6 },
+        },
+      };
+    },
+    ...defaultRoutes,
+  ]);
+  const t = await desktopFixture(async () => server)();
+  const { agent, conversationId } = await t.chat();
+  const key = { conversationId };
+  const { db, client } = t;
+  const window = (id: string, size: number) =>
+    db
+      .prepare("update models set profile_json=json_set(profile_json,'$.maxInput',?) where id=?")
+      .run(size, id);
+  window(t.model.modelId, limit);
+  async function send(text: string, uploadIds: string[] = []) {
+    const { value } = await client.sessions.send({ ...key, text, uploadIds, delivery: 'queue' });
+    await t.waitForRun(value.runId);
+    return value.messageId;
+  }
+  const usage = () => client.context.usage(key);
+  const compact = async () => {
+    db.exec('update token_calibration set ratio=1');
+    await client.context.compact(key);
+    await expect.poll(async () => (await usage()).compacting, POLL).toBe(false);
+    return (await client.context.compactions(key)).items[0];
+  };
+  async function smaller(size: number) {
+    const m = await connectFakeOllama(client, server.url, 'Small ' + size);
+    window(m.modelId, size);
+    db.exec('update token_calibration set ratio=1');
+    await client.conversations.switchModel({
+      id: conversationId,
+      modelId: m.modelId,
+      providerConnectionId: m.providerId,
+    });
+  }
+  const last = () =>
+    server.requests
+      .filter((r) => r.path.endsWith('/chat/completions') && r.body.includes('"stream":true'))
+      .at(-1)?.body ?? '';
+  return { server, t, agent, key, send, usage, compact, smaller, last };
+}
+
+it('L07 §5.5: manual compaction counts the authorized recent file and fixed prompt before fitting the tail', async () => {
+  const { t, agent, send, compact, last } = await setup();
+  await t.client.agents.update({
+    id: agent.id,
+    rev: agent.rev,
+    patch: { instructions: 'Careful'.repeat(1500) },
+  });
+  const file = await upload(
+    t.client,
+    'notes.txt',
+    Buffer.from('Recent attachment.' + ' sea'.repeat(6000)),
+  );
+  await send('first');
+  await send('read this', [file.uploadId]);
+  expect(last()).toContain('Recent attachment.');
+  const result = await compact();
+  expect(result?.strategy).toBe('summary');
+  expect(result?.tokensAfter).toBeGreaterThan(9000);
+  await send('continue');
+  expect(last()).toContain('Recent attachment.');
+  expect(o200kCount(last())).toBeLessThan(32000);
+});
+
+it('L07 AC 19: scheduled compaction projects attachments after the owning run completes', async () => {
+  const { server, t, key, send } = await setup();
+  await send('first');
+  const file = await upload(
+    t.client,
+    'notes.txt',
+    Buffer.from('Recent attachment.' + ' sea'.repeat(9000)),
+  );
+  const path = server.requests.find((r) => r.path.endsWith('/chat/completions'))!.path;
+  let release!: () => void;
+  const after = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  server.script('POST', path, { ...chatCompletionStream('fake-model:latest'), after });
+  const pending = send('read this', [file.uploadId]);
+  try {
+    await expect
+      .poll(() => server.requests.some((r) => r.body.includes('Recent attachment.')), POLL)
+      .toBe(true);
+    expect((await t.client.context.compact(key)).value.status).toBe('scheduled');
+  } finally {
+    release();
+    await pending;
+  }
+  await expect
+    .poll(async () => (await t.client.context.compactions(key)).items[0]?.status, POLL)
+    .toBe('applied');
+  const [job] = (await t.client.context.compactions(key)).items;
+  expect(job?.tokensAfter).toBeGreaterThan(8000);
+});
+
+it('L07 §5.5: a smaller window checks estimated file and prefix costs even after a tiny provider report', async () => {
+  const { t, send, smaller, key, last } = await setup();
+  const file = await upload(
+    t.client,
+    'notes.txt',
+    Buffer.from('Recent attachment.' + ' sea'.repeat(5000)),
+  );
+  await send('first' + ' land'.repeat(7500));
+  await send('read this', [file.uploadId]);
+  await expect(smaller(10000)).rejects.toMatchObject({ code: 'context.window_exceeded' });
+  expect((await t.client.context.usage(key)).limitTokens).toBe(32000);
+  await smaller(20000);
+  expect((await t.client.context.compactions(key)).items[0]).toMatchObject({
+    strategy: 'summary',
+    trigger: 'window_change',
+    status: 'applied',
+  });
+  await send('continue');
+  expect(last().includes('Recent attachment.')).toBe(true);
+  expect((await t.client.context.compactions(key)).items.map((c) => c.status)).toEqual([
+    'applied',
+    'failed',
+  ]);
+  expect(o200kCount(last())).toBeLessThan(20000);
+});

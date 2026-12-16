@@ -1,5 +1,5 @@
 import { KodaError } from '../../kernel';
-import type { HistoryEntry, HistoryToolCall } from '../ports';
+import type { HistoryEntry, HistoryToolCall, CompactionMeasure } from '../ports';
 import { resultTextOf } from '../assembly/history';
 import { o200kCount as count } from '../tokens/tokenizer';
 
@@ -100,7 +100,7 @@ function render(e: HistoryEntry) {
     ),
   ].join('\n');
 }
-export function turns(entries: readonly HistoryEntry[]) {
+export function turns(entries: readonly HistoryEntry[], measure?: CompactionMeasure) {
   const groups: Turn[] = [];
   for (const e of entries) {
     if (e.kind === 'user' || !groups.length) groups.push({ entries: [], text: '', tokens: 0 });
@@ -108,10 +108,12 @@ export function turns(entries: readonly HistoryEntry[]) {
     group.entries.push(e);
     const text = render(e);
     group.text += (group.text ? '\n' : '') + text;
+    if (measure) continue;
     group.tokens += count(text);
     if (e.kind === 'assistant') for (const c of e.toolCalls) group.tokens += c.image?.tokens ?? 0;
     else for (const a of e.attachments ?? []) if (a.part.type !== 'text') group.tokens += a.tokens;
   }
+  if (measure) for (const group of groups) group.tokens = measure.turn(group.entries);
   return groups;
 }
 export function splitTail(list: Turn[], threshold: number) {
@@ -134,6 +136,7 @@ export function fit(input: {
   limit: number;
   threshold: number;
   summary: number;
+  overhead?: (items: Restore[]) => number;
   items: Restore[];
   tail: Turn[];
 }) {
@@ -146,8 +149,14 @@ export function fit(input: {
     extra += n;
     items.push(item);
   }
-  let total = input.prefix + input.summary + extra + tail.reduce((n, t) => n + t.tokens, 0);
-  while (total > input.threshold && items.length) total -= count(items.pop()!.text);
+  const size = () =>
+    (input.overhead?.(items) ?? input.prefix + input.summary + extra) +
+    tail.reduce((n, t) => n + t.tokens, 0);
+  let total = size();
+  while (total > input.threshold && items.length) {
+    extra -= count(items.pop()!.text);
+    total = size();
+  }
   while (total > input.threshold && tail.length > 1) total -= tail.shift()!.tokens;
   if (total > input.limit) throw new KodaError('context.window_exceeded');
   return { tail, items, total };

@@ -219,6 +219,7 @@ export interface VisibleClasses {
 
 /** The model profile of a model id (catalogue / providers directory, L04). */
 export interface ModelProfiles {
+  identity?(id: string): Pick<ContextRun, 'modelSlug' | 'providerBrand'> | undefined;
   profileOf(modelId: string): ModelProfile | undefined;
 }
 

@@ -4,7 +4,7 @@ import { idSchema } from '@koda/contracts/schemas/ids';
 import type { ContextService } from '@koda/contracts/rpc/context-service';
 import { inspection } from './usage';
 import { KodaError, isKodaError } from '../../kernel';
-import type { CompactionBoundary, HistoryEntry } from '../ports';
+import type { CompactionBoundary, CompactionInput, HistoryEntry } from '../ports';
 import type { CompactionDeps } from './deps';
 import { begin, fail, type Job } from './persist';
 import { active, hasTools, running, session, windowOf, type Session } from './session';
@@ -68,11 +68,14 @@ export function createCompactions(d: CompactionDeps) {
     tasks.add(task);
     return task;
   }
-  function useful(s: Session, entries: readonly HistoryEntry[], local = false) {
+  async function prepare(s: Session, modelId = s.model_id): Promise<CompactionInput> {
+    return d.prepare ? d.prepare(s.id, modelId) : { entries: await d.messages.history(s.id) };
+  }
+  function useful(s: Session, { entries, measure }: CompactionInput, local = false) {
     const current = projection(d, s.id, entries, s.model_id, local);
     return (
       prunable(current.entries).length > 0 ||
-      splitTail(turns(current.entries), windowOf(d, s).threshold).range.length > 0
+      splitTail(turns(current.entries, measure), windowOf(d, s).threshold).range.length > 0
     );
   }
   async function manual(conversationId: string, focus?: string) {
@@ -87,11 +90,9 @@ export function createCompactions(d: CompactionDeps) {
       throw new KodaError('context.unsupported_by_runtime');
     if (s.runtime === 'native' && (s.setting === 'off' || !hasRange(s)))
       throw new KodaError('context.nothing_to_compact');
-    const entries =
-      s.runtime === 'native' && !runId && !hasTools(d, id)
-        ? await d.messages.history(id)
-        : undefined;
-    if (entries && !useful(s, entries)) throw new KodaError('context.nothing_to_compact');
+    const input =
+      s.runtime === 'native' && !runId && !hasTools(d, id) ? await prepare(s) : undefined;
+    if (input && !useful(s, input)) throw new KodaError('context.nothing_to_compact');
     if (active(d, conversationId) !== id || runId !== running(d, id))
       throw new KodaError('context.cancelled');
     const { j, changeSeq } = reserve(
@@ -102,7 +103,7 @@ export function createCompactions(d: CompactionDeps) {
     );
     const status = runId || hasTools(d, id) ? ('scheduled' as const) : ('running' as const);
     if (status === 'scheduled') scheduled.add(j.id);
-    else void launch(j, entries ? { entries } : {}).catch(() => {});
+    else void launch(j, input).catch(() => {});
     return { value: { compactionId: idSchema('cmp').parse(j.id), status }, changeSeq };
   }
   function hasRange(s: Session) {
@@ -135,12 +136,19 @@ export function createCompactions(d: CompactionDeps) {
     if (manual && scheduled.has(manual.id))
       return launch(
         manual,
-        { ...(b.entries ? { entries: b.entries } : {}), prefix: b.prefixTokens ?? 0 },
+        {
+          ...(b.entries ? { entries: b.entries, measure: b.measure } : {}),
+          prefix: b.prefixTokens ?? 0,
+        },
         b.signal,
       );
     const s = session(d, id, b.runId);
     if (s.setting === 'off' || s.runtime !== 'native' || !hasRange(s)) return;
-    if (b.entries && !useful(s, b.entries, b.trigger === 'overflow')) return;
+    if (
+      b.entries &&
+      !useful(s, { entries: b.entries, measure: b.measure }, b.trigger === 'overflow')
+    )
+      return;
     const trigger =
       b.trigger === 'auto' && s.seed === 'inherit' && !effective(d, id) ? 'inherited' : b.trigger;
     const { j } = reserve(s, trigger, b.runId, undefined, b.projected);
@@ -149,7 +157,7 @@ export function createCompactions(d: CompactionDeps) {
       {
         target: b.targetTokens,
         prefix: b.prefixTokens ?? 0,
-        ...(b.entries ? { entries: b.entries } : {}),
+        ...(b.entries ? { entries: b.entries, measure: b.measure } : {}),
       },
       b.signal,
     );
@@ -163,16 +171,19 @@ export function createCompactions(d: CompactionDeps) {
     if (!s.model_id || nextId === s.model_id || s.runtime !== 'native') return;
     const next = windowOf(d, s, nextId),
       prev = windowOf(d, s);
-    if (
-      !effective(d, id)?.native_item_blob &&
-      (next.limit >= prev.limit || (s.used_tokens ?? 0) < next.threshold)
-    )
-      return;
+    const native = !!effective(d, id)?.native_item_blob;
+    if (!native && next.limit >= prev.limit) return;
+    const input = await prepare(s, nextId);
+    const current = projection(d, id, input.entries, nextId, true);
+    const estimate = input.measure?.estimate(current.entries, current.preamble).estimateTokens ?? 0;
+    if (!native && Math.max(s.used_tokens ?? 0, estimate) < next.threshold) return;
+    if (active(d, conversationId) !== id || session(d, id).model_id !== s.model_id)
+      throw new KodaError('context.cancelled');
     available(id);
     if (s.setting === 'off' || hasTools(d, id) || running(d, id))
       throw new KodaError('handoff.failed');
     const { j } = reserve(s, 'window_change');
-    await launch(j, { nextId });
+    await launch(j, { ...input, nextId });
   }
   function kill() {
     for (const j of jobs.values()) {
