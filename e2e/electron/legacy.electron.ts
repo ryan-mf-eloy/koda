@@ -48,3 +48,25 @@ test('L30 AC 32: import legacy preferences once from a read-only file origin bef
   await second.close();
   check();
 });
+
+test('L30 §5.10.1 uses only post-clear settings after the origin is recreated', async ({
+  desktop,
+}) => {
+  const meta = Buffer.from('META:file://');
+  seedLocalStorage(
+    desktop.profile,
+    [
+      [meta],
+      [meta, Buffer.of(1)],
+      put('koda.settings', JSON.stringify({ state: { branchPrefix: 'review/' }, version: 0 })),
+    ],
+    [put('koda.preferences', JSON.stringify({ state: { density: 'compact' }, version: 0 }))],
+  );
+  const app = await desktop.launch({ beforeNavigation: true });
+  await expect.poll(async () => (await supervisor(app)).state).toBe('running');
+  const read = () =>
+    rpc<{ device: { density: string }; workspace: Record<string, string> }>(app, 'settings.all');
+  await expect.poll(async () => (await read()).workspace['git.branchPrefix']).toBe('review/');
+  expect((await read()).device.density).toBe('comfortable');
+  await app.close();
+});
