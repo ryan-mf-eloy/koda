@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, LocateFixed } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SkillApprovalReview } from '@/features/agents';
 import { AgentAvatar } from '@/design-system/mascots';
 import { fadeUp, useVariants } from '@/design-system/motion';
 import { Button, IconButton } from '@/design-system/primitives';
@@ -178,6 +179,9 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
       />
       {expanded ? (
         <div key={current.key} className="max-h-[40vh] overflow-y-auto px-1.5 pb-1.5">
+          {current.approval?.skillId && (
+            <SkillApprovalReview id={current.approval.skillId} approvalId={current.approval.id} />
+          )}
           {current.block.type === 'decision' ? (
             <DecisionBlock
               block={current.block}

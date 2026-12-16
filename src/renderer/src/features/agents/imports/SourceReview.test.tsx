@@ -1,10 +1,21 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import { it, expect, vi } from 'vitest';
+import type * as Services from '@/services';
+import { installCrypto } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
-import { SourceReview } from './SourceReview';
+import { SkillApprovalReview, SourceReview } from './SourceReview';
 
+const proposals = vi.hoisted(() => ({ read: vi.fn(), query: vi.fn(), layer: vi.fn() }));
+vi.mock('@/services', async (importOriginal) => ({
+  ...(await importOriginal<typeof Services>()),
+  readQuery: proposals.read,
+  useQuery: proposals.query,
+  useDataLayer: proposals.layer,
+}));
+
+installCrypto();
 initI18n({ agents: { en, 'pt-BR': ptBR } }, 'en');
 const skill = {
   name: 'run',
@@ -40,4 +51,32 @@ it('keeps a sanitized source untrusted', async () => {
   );
   await screen.findByText('<b>not HTML</b>');
   expect(screen.getByRole('checkbox')).toBeDisabled();
+});
+
+it('L12 AC 18: a decision displays the exact proposed source and never enables script trust', async () => {
+  const id = 'skl_01JM0CK0000000000000000001',
+    approvalId = 'apr_01JM0CK0000000000000000001';
+  const text = '<b>revise</b>';
+  proposals.layer.mockReturnValue({ target: 'desktop' });
+  proposals.query.mockReturnValue({
+    status: 'ready',
+    data: {
+      ...skill,
+      id,
+      version: 2,
+      files: [{ name: 'helper.txt', script: true, sizeBytes: text.length }],
+    },
+  });
+  proposals.read.mockResolvedValue({ text });
+  const { container } = render(<SkillApprovalReview id={id} approvalId={approvalId} />);
+  expect(await screen.findByText(text)).toBeVisible();
+  expect(container.querySelector('b')).toBeNull();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(proposals.query).toHaveBeenCalledWith('skills.get', { id, approvalId }, { enabled: true });
+  expect(proposals.read).toHaveBeenCalledWith('skills.file', {
+    id,
+    approvalId,
+    path: 'helper.txt',
+  });
+  expect(screen.getByText(/13 B · SHA-256 [a-f0-9]{64}/)).toBeVisible();
 });

@@ -5,6 +5,7 @@ import type { Translate } from './agents';
 export interface ApprovalCardView {
   id: Approval['id'];
   kind: Approval['kind'];
+  skillId?: Approval['skillId'];
   toolName: string | null;
   target: string | null;
   /** Why it asks, one line per reason code (`guardrails.reason.*`). */
@@ -27,6 +28,9 @@ export function toApprovalCard(approval: Approval, translate: Translate): Approv
   return {
     id: approval.id,
     kind: approval.kind,
+    ...(approval.kind === 'skill.write' && approval.state === 'pending' && approval.skillId
+      ? { skillId: approval.skillId }
+      : {}),
     toolName: approval.toolName,
     target: approval.target,
     reasons: approval.reasonCodes

@@ -67,5 +67,6 @@ export const agentsFeature: FeatureManifest = {
     },
   ],
 };
+export { SkillApprovalReview } from './imports/SourceReview';
 export { AgentImportReview } from './imports/AgentImportReview';
 export { KnowledgeCitation } from './common/KnowledgeCitation';

@@ -287,6 +287,15 @@ describe('tool and approval view mappers (L08 §9, L09 §5.8)', () => {
     expect(card.reasons).toEqual(['guardrails.reason.mode_ask']);
     expect(card.details[0]?.value).toBe('notes.md');
     expect(card.pending).toBe(true);
+    const proposed = {
+      ...approval,
+      kind: 'skill.write' as const,
+      skillId: 'skl_01JM0CK0000000000000000001',
+    };
+    expect(toApprovalCard(proposed, translate)).toMatchObject({ skillId: proposed.skillId });
+    expect(toApprovalCard({ ...proposed, state: 'cancelled' }, translate)).not.toHaveProperty(
+      'skillId',
+    );
     const resolved = toApprovalCard(
       {
         ...approval,

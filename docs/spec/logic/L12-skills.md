@@ -106,6 +106,9 @@ without script trust or publishing the draft to runtime discovery. Creation uses
 approval-bound lookup. After any asynchronous file read the proposal and file identity
 must still match. A withdrawn, stale or unrelated proposal returns `skill.not_found`.
 Review never exposes the private approval payload or changes the effective version.
+The expanded local approval card shows the proposed instructions, tools and source
+files as plain text, with sizes and SHA-256 for binary and text assets. Review cannot
+enable script trust. Both lookups use the card ID and follow approval changes (R465).
 
 ### 3.2 Commands
 
