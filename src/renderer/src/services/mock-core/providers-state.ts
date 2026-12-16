@@ -69,6 +69,11 @@ export interface MockModel {
 
 export interface MockSecureForm {
   id: `sfm_${string}`;
+  clientId: string;
+  kind: string;
+  targetId?: string;
+  purpose: string;
+  secretFields: string[];
   fieldNames: string[];
   state: 'pending' | 'submitted' | 'cancelled';
   expiresAt: number;

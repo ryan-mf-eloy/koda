@@ -1,3 +1,4 @@
+import { connectionVersions } from './connections';
 import { contextVersions } from './context';
 import type { ProcedurePath } from '../procedures';
 
@@ -10,6 +11,7 @@ import type { ProcedurePath } from '../procedures';
  */
 export const MOCK_IMPLEMENTED = {
   ...contextVersions,
+  ...connectionVersions,
   'system.ping': '0.1',
   'system.hello': '0.2',
   'system.boot': '0.1',

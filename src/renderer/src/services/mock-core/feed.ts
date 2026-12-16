@@ -20,6 +20,7 @@ export type MockFeedFrame =
   | { type: 'end'; reason: 'completed' | 'shutdown' };
 
 interface Subscription {
+  owner?: string;
   acked: number;
   /** `seq` of every item sent and not yet acknowledged. */
   unacked: number[];
@@ -54,11 +55,11 @@ export class MockFeed {
     return this.subscriptions.size + this.sessions.size;
   }
 
-  ack(streamId: string, cursor: unknown): void {
+  ack(streamId: string, cursor: unknown, clientId?: string): void {
     const session = this.sessions.get(streamId);
     if (session) return session.credit.ack(cursor);
     const sub = this.subscriptions.get(streamId);
-    if (!sub) fail('rpc.not_found', 'stream');
+    if (!sub || (sub.owner && sub.owner !== clientId)) fail('rpc.not_found', 'stream');
     if (typeof cursor !== 'number' || !Number.isSafeInteger(cursor) || cursor < 0)
       fail('rpc.invalid_input', 'cursor');
     sub.acked = Math.max(sub.acked, cursor);
@@ -66,10 +67,10 @@ export class MockFeed {
     sub.wake?.();
   }
 
-  cancel(streamId: string): void {
+  cancel(streamId: string, clientId?: string): void {
     this.sessions.get(streamId)?.close();
     const sub = this.subscriptions.get(streamId);
-    if (!sub) return;
+    if (!sub || (clientId && sub.owner && sub.owner !== clientId)) return;
     this.subscriptions.delete(streamId);
     sub.cancelled = true;
     sub.wake?.();
@@ -80,6 +81,27 @@ export class MockFeed {
     const id = typeof streamId === 'string' ? streamId : 'anonymous:' + ++this.anonymous;
     if (this.sessions.has(id) || this.subscriptions.has(id)) fail('rpc.invalid_input', 'streamId');
     return id;
+  }
+
+  openJournal(owner: string, streamId: unknown, signal?: AbortSignal) {
+    const id = this.idFor(streamId);
+    const controller = new AbortController();
+    const close = () => {
+      signal?.removeEventListener('abort', close);
+      if (this.subscriptions.get(id) === sub) this.subscriptions.delete(id);
+      controller.abort();
+    };
+    const sub: Subscription = { owner, acked: 0, unacked: [], cancelled: false };
+    sub.wake = () => {
+      if (sub.cancelled) close();
+    };
+    this.subscriptions.set(id, sub);
+    signal?.addEventListener('abort', close, { once: true });
+    if (signal?.aborted) close();
+    return { signal: controller.signal, close };
+  }
+  dispose() {
+    for (const id of [...this.subscriptions.keys(), ...this.sessions.keys()]) this.cancel(id);
   }
 
   async *session(

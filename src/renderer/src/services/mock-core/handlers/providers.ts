@@ -146,7 +146,14 @@ function drop<T>(rows: T[], match: (row: T) => boolean): void {
 /** Claims a submitted Secure Form (L03 §5.4): only its hint and scripted outcome are kept. */
 function claimForm(ctx: MockContext, formId: unknown) {
   const form = typeof formId === 'string' ? ctx.state.providers.forms.get(formId) : undefined;
-  if (!form || form.state !== 'submitted' || form.claimed || form.outcome === null)
+  if (
+    !form ||
+    form.clientId !== ctx.clientId ||
+    form.kind !== 'provider-credential' ||
+    form.state !== 'submitted' ||
+    form.claimed ||
+    form.outcome === null
+  )
     fail('secret.not_found', String(formId));
   form.claimed = true;
   return { hint: form.hint, outcome: form.outcome };

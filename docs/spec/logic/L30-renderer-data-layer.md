@@ -217,6 +217,8 @@ Rules:
 
 ### 5.2 Mock Core
 
+M5 adds the 34 MCP and 20 integration procedures through one complete typed handler map (R1070). The empty seed contains catalogue metadata but no accounts or configured servers. The demo seed maps fixture slugs to stable ids. No mock launches a process, dials a service or sends a credential.
+
 Location `src/renderer/src/services/mock-core/` (layer `services`, may import `mocks`).
 
 The simulator reads the argument of a fresh `/remember` from the triggering user message at tool

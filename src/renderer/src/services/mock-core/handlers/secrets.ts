@@ -17,9 +17,14 @@ export function classifyKey(value: string): ScriptedOutcome {
   return 'ok';
 }
 
-function form(forms: Map<string, MockSecureForm>, id: string, now: number): MockSecureForm {
+function form(
+  forms: Map<string, MockSecureForm>,
+  id: string,
+  now: number,
+  clientId: string,
+): MockSecureForm {
   const found = forms.get(id);
-  if (!found) fail('secure_form.not_found', id);
+  if (!found || found.clientId !== clientId) fail('secure_form.not_found', id);
   if (found.state === 'pending' && now >= found.expiresAt) fail('secure_form.expired', id);
   if (found.state !== 'pending') fail('secure_form.answered', id);
   return found;
@@ -38,6 +43,14 @@ export const secretHandlers: MockHandlers = {
       const id = ctx.kernel.newId('sfm');
       ctx.state.providers.forms.set(id, {
         id,
+        clientId: ctx.clientId,
+        kind: str(record(input.target), 'kind'),
+        targetId:
+          typeof record(input.target).id === 'string' ? str(record(input.target), 'id') : undefined,
+        purpose: str(input, 'purposeKey'),
+        secretFields: fields
+          .filter((field) => record(field).kind === 'secret')
+          .map((field) => str(record(field), 'name')),
         fieldNames: fields.map((field) => String(record(field).name)),
         state: 'pending',
         expiresAt: ctx.kernel.now() + FORM_TTL_MS,
@@ -48,7 +61,12 @@ export const secretHandlers: MockHandlers = {
       return result({ requestId: id }, ctx.kernel.change('vault', null));
     }),
   'secrets.submitRequested': (input, ctx) => {
-    const target = form(ctx.state.providers.forms, str(input, 'requestId'), ctx.kernel.now());
+    const target = form(
+      ctx.state.providers.forms,
+      str(input, 'requestId'),
+      ctx.kernel.now(),
+      ctx.clientId,
+    );
     const values: Record<string, unknown> =
       typeof input.value === 'string'
         ? { [target.fieldNames[0] ?? 'value']: input.value }
@@ -59,7 +77,7 @@ export const secretHandlers: MockHandlers = {
     const first = values[target.fieldNames[0] ?? ''];
     if (typeof first !== 'string' || first.length === 0)
       fail('rpc.invalid_input', 'a required field is missing');
-    target.hint = maskKey(first);
+    target.hint = target.kind === 'provider-credential' ? maskKey(first) : null;
     target.outcome = classifyKey(first);
     target.state = 'submitted';
     const refs = Object.fromEntries(
@@ -68,7 +86,12 @@ export const secretHandlers: MockHandlers = {
     return result({ ok: true, refs }, ctx.kernel.change('vault', null));
   },
   'secrets.cancelRequested': (input, ctx) => {
-    const target = form(ctx.state.providers.forms, str(input, 'requestId'), ctx.kernel.now());
+    const target = form(
+      ctx.state.providers.forms,
+      str(input, 'requestId'),
+      ctx.kernel.now(),
+      ctx.clientId,
+    );
     target.state = 'cancelled';
     return result({ ok: true }, ctx.kernel.change('vault', null));
   },
