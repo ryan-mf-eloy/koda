@@ -83,7 +83,6 @@ export function buildRunner(
   const directory = () => deps.providers.get().directory;
   const providers = deps.providers.get();
   const routing = nativeRoutingOf(k, providers, deps.modelPolicy, deps.catalogue);
-  const offTest = resumeOnTest(k, providers, engineRuns, routing.activeCredential);
   const stepStream = createStepStream({
     languageModel: (target) => deps.net.languageModel(target),
     targets: routing,
@@ -156,7 +155,7 @@ export function buildRunner(
   // L06 §4.2 hold conditions, row 29 and row 27's reset (adv-m3 engine #5).
   const modelOfRun = k.db.conn.prepare('select model_id from runs where id = ?').pluck();
   const holds = wireRunHolds(k, {
-    credentialReady: routing.credentialReady,
+    activeCredential: routing.activeCredential,
     m3,
     engineRuns,
     storage: deps.storage,
@@ -175,6 +174,13 @@ export function buildRunner(
       }
     },
   });
+  const offTest = resumeOnTest(
+    k,
+    providers,
+    engineRuns,
+    routing.activeCredential,
+    holds.credentialTested,
+  );
   const ports: RunnerPorts = {
     routing,
     usageReset: holds.usageReset,

@@ -112,6 +112,21 @@ describe('native credential selection and recovery', () => {
     await expect.poll(() => h.row(run)).toMatchObject({ status: 'completed' });
   });
 
+  it('L04 AC 27: a credential tested before the first scheduler probe resumes its own chat', async () => {
+    const h = await open([{ error: { kind: 'auth' } }, response]);
+    const other = await h.second();
+    const run = await h.send();
+    await expect
+      .poll(() => h.row(run))
+      .toMatchObject({ status: 'held', hold_reason: 'credentials' });
+    await h.client.providers.test({ credentialId: other.id });
+    expect(h.row(run)).toMatchObject({ status: 'held' });
+    expect((await h.client.providers.test({ credentialId: h.credential.id })).value.ok).toBe(true);
+    h.clock.advance(0);
+    await expect.poll(() => h.row(run)).toMatchObject({ status: 'completed' });
+    expect(h.ledger(run)).toMatchObject([{ status: 'error' }, { status: 'ok' }]);
+  });
+
   it('L04 AC 39, L06 AC 69: an unknown reset waits for Retry or a successful test of the billed credential only', async () => {
     const h = await open([billing, response, billing, response]);
     const other = await h.second();

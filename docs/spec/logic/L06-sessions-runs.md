@@ -598,7 +598,9 @@ states, and the event that clears it (core#21):
 dispatch and on every pass (§5.4): L02's disk state `critical` → `storage`; a missing, rejected or locked
 credential with no authorised replacement → `credentials`. The probe uses the same agent pin,
 default and rotation consent as the run. A condition the probe observed clears on the first
-pass that sees it resolved. An offline probe uses the run's current authorised credential.
+pass that sees it resolved. A successful user test of the active credential clears its matching
+credential dwell and requests an immediate pass, even before the first probe. The scheduler still
+checks the live condition and available slots. An offline probe uses the run's current authorised credential.
 A condition hold (`offline`, `storage`, `credentials`) whose condition that probe cannot see (a
 mid-run `storage.disk_full` before the disk guard reads `critical`, a `vault.locked` of another
 credential, an unreachable provider) keeps its run held for a minimum dwell (`offline` 60 s,

@@ -62,7 +62,7 @@ function setup(reachable = () => Promise.resolve(true)) {
       transitions: { apply: (runId: string, event: string) => cleared.push(`${runId}:${event}`) },
       scheduler: { poke },
     } as unknown as EngineRuns,
-    credentialReady: () => condition.ready,
+    activeCredential: () => (condition.ready ? 'active' : null),
     storage: { diskGuard: { state: () => (condition.critical ? 'critical' : 'ok') } },
     providers: late<Providers>('providers'),
     reachable,

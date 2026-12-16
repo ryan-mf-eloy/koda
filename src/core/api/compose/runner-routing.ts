@@ -14,7 +14,6 @@ export function nativeRoutingOf(
   catalogue: CatalogueModule,
 ): Routing & {
   activeCredential(runId: string): string | null;
-  credentialReady(runId: string): boolean;
   target: Providers['targets']['target'];
 } {
   const find = k.db.conn.prepare('select agent_id, model_id from runs where id = ?');
@@ -96,7 +95,6 @@ export function nativeRoutingOf(
       }
     },
     activeCredential,
-    credentialReady: (runId: string) => activeCredential(runId) !== null,
     target(modelId: string, credentialId?: string, runId?: string) {
       if (!runId) return providers.targets.target(modelId, credentialId);
       const run = read(runId);
@@ -122,14 +120,21 @@ export function resumeOnTest(
   providers: Providers,
   engine: EngineRuns,
   activeCredential: (runId: string) => string | null,
+  credentialTested: (runId: string, heldSince: number) => void,
 ) {
   const matching = k.db.conn.prepare(
     `select r.id, (select credential_id from usage_events u where u.run_id = r.id and u.purpose = 'chat'
             order by u.rowid desc limit 1) as billed
        from runs r where status = 'held' and hold_reason = 'usage-limit'`,
   );
+  const rejected = k.db.conn.prepare(
+    "select id, held_since from runs where status='held' and hold_reason='credentials' and held_since is not null",
+  );
   return providers.onUserTestPassed((id) => {
     if (!k.db.conn.open || engine.ctx.killSwitch.isEngaged()) return;
+    for (const row of rejected.all() as { id: string; held_since: number }[]) {
+      if (activeCredential(row.id) === id) credentialTested(row.id, row.held_since);
+    }
     const rows = matching.all() as { id: string; billed: string | null }[];
     const ready = rows.filter((row) => (row.billed ?? activeCredential(row.id)) === id);
     if (ready.length === 0) return;

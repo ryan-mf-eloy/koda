@@ -22,7 +22,7 @@ import type { Kernel } from './types';
  *   rollover), each `held(budget)` run whose agent-day and workspace-month budgets no longer hold
  *   it returns to `queued` in place;
  * - row 27's `hold_until` when the provider sent no reset hint: L04 `limitResetAt` of the run's
- *   last chat credential, or its connection's default before the first call.
+ *   last chat credential, or its active credential before the first call.
  */
 
 /** §4.2: the first dwell of a condition hold, by reason; each repeat doubles it. */
@@ -54,6 +54,7 @@ const MAX_TRACKED = 1_024;
 
 export interface RunHolds {
   usageReset: { resetAt(runId: string): number | null };
+  credentialTested(runId: string, heldSince: number): void;
   close(): void;
 }
 
@@ -66,7 +67,7 @@ export function wireRunHolds(
     providers: Late<Providers>;
     /** The run's provider answers (reachable); never dispatches the run, writes nothing. */
     reachable(runId: string): Promise<boolean>;
-    credentialReady(runId: string): boolean;
+    activeCredential(runId: string): string | null;
   },
 ): RunHolds {
   const held = k.db.conn.prepare('select status, hold_reason, held_since from runs where id = ?');
@@ -75,13 +76,6 @@ export function wireRunHolds(
       "select credential_id from usage_events where run_id = ? and purpose = 'chat' order by rowid desc limit 1",
     )
     .pluck();
-  const connectionOf = k.db.conn
-    .prepare('select provider_connection_id from runs where id = ?')
-    .pluck();
-  const credentialOf = (connectionId: string): string | null => {
-    if (!deps.providers.isSet()) return null;
-    return deps.providers.get().directory.connection(connectionId)?.defaultCredentialId ?? null;
-  };
 
   /** A run's condition-hold backoff: the attempt number and the next probe or attempt time. */
   interface Backoff {
@@ -145,7 +139,7 @@ export function wireRunHolds(
 
   function visibleCondition(runId: string): HoldReason | null {
     if (deps.storage.diskGuard.state() === 'critical') return 'storage';
-    return deps.credentialReady(runId) ? null : 'credentials';
+    return deps.activeCredential(runId) === null ? 'credentials' : null;
   }
 
   deps.engineRuns.attachHolds({
@@ -216,13 +210,15 @@ export function wireRunHolds(
   return {
     usageReset: {
       resetAt(runId) {
-        const connectionId = connectionOf.get(runId) as string | undefined;
         const billed = charged.get(runId) as string | null | undefined;
-        const credential =
-          billed ?? (connectionId === undefined ? null : credentialOf(connectionId));
+        const credential = billed ?? deps.activeCredential(runId);
         if (credential === null || !deps.providers.isSet()) return null;
         return deps.providers.get().selection.limitResetAt(credential);
       },
+    },
+    credentialTested(runId, heldSince) {
+      track(runId, 'credentials', heldSince).nextAt = k.clock.now();
+      deps.engineRuns.scheduler.poke();
     },
     close() {
       backoff.clear();
