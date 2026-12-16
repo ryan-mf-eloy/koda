@@ -137,6 +137,22 @@ function build(
   }
 }
 
+export type TransportDeps = Pick<SdkDeps, 'funnel' | 'limiter' | 'testBase'>;
+export function modelTransport(deps: TransportDeps, { connection, credential }: ModelTarget) {
+  const endpoint = endpointOf(connection, credential, deps.testBase);
+  const policy = policyFor(endpoint, credential, {
+    maxBytes: LIMITS.modelBytes,
+    local: connection.kind === 'local',
+  });
+  const fetch = limited(
+    deps.funnel.fetchFor(policy),
+    deps.limiter,
+    connection.id ?? `draft:${endpoint.origin}`,
+    connection.maxInFlight ?? 4,
+  );
+  return { endpoint, fetch };
+}
+
 export function createSdkFactory(deps: SdkDeps) {
   return function languageModel(target: ModelTarget): LanguageModel {
     const { connection, credential, slug } = target;
@@ -149,17 +165,7 @@ export function createSdkFactory(deps: SdkDeps) {
       if (__KODA_TEST_HOOKS__ && deps.testModels) return deps.testModels(slug);
       throw new KodaError('provider.no_model', { detail: 'fake brand outside a test build' });
     }
-    const endpoint = endpointOf(connection, credential, deps.testBase);
-    const policy = policyFor(endpoint, credential, {
-      maxBytes: LIMITS.modelBytes,
-      local: connection.kind === 'local',
-    });
-    const fetch = limited(
-      deps.funnel.fetchFor(policy),
-      deps.limiter,
-      connection.id ?? `draft:${endpoint.origin}`,
-      connection.maxInFlight ?? 4,
-    );
+    const { endpoint, fetch } = modelTransport(deps, target);
     return build(connection.brand, endpoint, fetch, slug, credential?.kind === 'api-key');
   };
 }

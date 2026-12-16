@@ -154,7 +154,16 @@ export interface OneShotResult {
   latencyMs: number;
 }
 
+type MediaInput = Pick<OneShotInput, 'modelId' | 'signal' | 'attribution'>;
+export interface ModelMedia {
+  transcribe(
+    input: MediaInput & { audio: Uint8Array; mime: string; language?: string | undefined },
+  ): Promise<string>;
+  speak(input: MediaInput & { text: string; voice?: string | undefined }): Promise<Uint8Array>;
+  embed(input: MediaInput & { texts: string[]; mode: 'query' | 'passage' }): Promise<number[][]>;
+}
 export interface ProviderNet extends CatalogueFetch {
+  media: ModelMedia;
   /** L04 §5.5 connection test. Never throws: failures come back as `{ ok: false, error }`. */
   probe(input: ProbeInput): Promise<ProbeResult>;
   /** L04 §5.4 step 1 listing (15 s, ≤ 2,000 models). Throws `KodaError` (`provider.*`). */
