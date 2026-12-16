@@ -1,7 +1,7 @@
 import { constants, fstatSync, lstatSync, realpathSync, type Stats } from 'node:fs';
 import { open, opendir } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
-import { Readable } from 'node:stream';
+import { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { crc32, createInflateRaw } from 'node:zlib';
 import { KodaError } from '../kernel';
@@ -95,13 +95,15 @@ async function unpack(data: Buffer, entry: ListedEntry, signal?: AbortSignal) {
   await pipeline(
     Readable.from([data]),
     inflate,
-    async (source: AsyncIterable<Buffer>) => {
-      for await (const buf of source) {
+    // Node 22 can mask a throw from a for-await sink with AbortError during iterator cleanup.
+    new Writable({
+      write(buf: Buffer, _encoding, done) {
         count += buf.length;
-        if (count > entry.size) throw new KodaError('import.too_large');
+        if (count > entry.size) return done(new KodaError('import.too_large'));
         chunks.push(buf);
-      }
-    },
+        done();
+      },
+    }),
     { signal },
   );
   // A valid stream followed by padding would bypass a ratio check based on the listing.
