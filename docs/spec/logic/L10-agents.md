@@ -336,6 +336,13 @@ archived, updatedAt }`, or `null` once the agent is deleted.
 
 ### 4.2 Creation draft
 
+The creation page re-reads its private draft on entry after any earlier draft writes from
+that window settle. A cached null, a previously saved version or a consumed draft cannot
+answer the request. Draft writes publish no shared feed entry. The UI saves a changed form
+after one second of inactivity and only identifies that revision as saved once acknowledged.
+An untouched page never replaces the draft. Creation includes the latest acknowledged draft id,
+even if a save was in flight at the time the user submitted.
+
 | From \ Event | `saveDraft` | `create` ok | `discardDraft` | 7 days idle (system) |
 | ------------ | ----------- | ----------- | -------------- | -------------------- |
 | none         | `open`      | —           | —              | —                    |

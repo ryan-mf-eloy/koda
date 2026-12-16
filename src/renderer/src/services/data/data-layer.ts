@@ -274,9 +274,13 @@ export class DataLayer {
   }
 
   /**
-   * A query through the cache: waits for `ready`, then issues nothing for a procedure the Core
-   * does not serve (the cache turns that into `unavailable`, §5.3).
+   * Private drafts have no feed topic, so a cached value can survive a save or deletion.
    */
+  async readAfterWrites(path: QueryPath, input: unknown, write: CommandPath) {
+    await this.commands.pending(write, input);
+    return this.query(path, input);
+  }
+
   private async query(path: ProcedurePath, input: unknown): Promise<unknown> {
     await this.connection.whenReady();
     if (!this.connection.serves(path)) {
