@@ -52,13 +52,17 @@ it('L16 AC 11: obtains CLI credentials per call for the exact instance', async (
 it('L16 AC 27: binds GitLab PAT and OAuth separately to the selected host', async () => {
   const gitlab = { ...github, integrationId: 'gitlab' };
   const data = { id: 3, username: 'bee' };
-  const { native, requests } = fixture([Response.json(data), Response.json(data)]);
+  const { native, requests } = fixture([
+    Response.json(data),
+    Response.json({ user_id: 3, active: true, revoked: false }),
+    Response.json(data),
+  ]);
   expect((await native.identity({ ...gitlab, methodIndex: 2 })).externalId).toBe('3');
   await native.identity({ ...gitlab, configuredOrigin: 'https://forge.example' });
   expect(requests[0]?.url).toBe('https://gitlab.com/api/v4/user');
   expect(requests[0]?.headers.get('private-token')).toBe(github.token);
-  expect(requests[1]?.url).toBe('https://forge.example/api/v4/user');
-  expect(requests[1]?.headers.get('authorization')).toBe('Bearer synthetic-token');
+  expect(requests[2]?.url).toBe('https://forge.example/api/v4/user');
+  expect(requests[2]?.headers.get('authorization')).toBe('Bearer synthetic-token');
 });
 it('L16 AC 27: refuses cross-origin redirects, malformed and reflected values, and raw transport errors', async () => {
   const { native, requests } = fixture([

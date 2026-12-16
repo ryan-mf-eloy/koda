@@ -8,8 +8,8 @@ import { KodaError } from '../../kernel';
 import { githubTools } from './github';
 import { gitlabTools } from './gitlab';
 import type { Handlers } from './operation';
-import { binding } from './auth';
-import { identity } from './identity';
+import { binding, unavailable } from './auth';
+import { identity, probe } from './identity';
 import type { NativeConnectors, NativeContext, NativeDeps } from './ports';
 import { guarded } from './request';
 export type * from './ports';
@@ -30,7 +30,11 @@ const implementations = new Map<string, Handlers>([
 ]);
 export function createNativeConnectors(deps: NativeDeps): NativeConnectors {
   const closed = new AbortController();
-  const identify = (ctx: NativeContext) => guarded(deps, ctx, closed.signal, identity);
+  const identify = (ctx: NativeContext) =>
+    guarded(deps, ctx, closed.signal, (c) => {
+      if (c.id === 'gitlab' && binding(deps, ctx).method.type === 'token') return probe(c);
+      return identity(c);
+    });
   return {
     definitions(id) {
       const handlers = implementations.get(id);
@@ -63,7 +67,10 @@ export function createNativeConnectors(deps: NativeDeps): NativeConnectors {
       );
     },
     identity: identify,
-    probeApi: identify,
+    async probeApi(ctx) {
+      if (binding(deps, ctx).method.type !== 'token') return unavailable();
+      return guarded(deps, ctx, closed.signal, probe);
+    },
     async test(ctx) {
       await identify(ctx);
     },

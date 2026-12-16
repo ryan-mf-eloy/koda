@@ -59,6 +59,10 @@ function basic(email: string | undefined, token: string) {
   if (!email || /[:\s]/.test(email)) return invalid();
   return Buffer.from(email + ':' + token).toString('base64');
 }
+function trello(key: string | undefined, token: string) {
+  if (!key || !/^[-\w]+$/.test(key) || !/^[-\w]+$/.test(token)) return invalid();
+  return { Authorization: 'OAuth oauth_consumer_key="' + key + '", oauth_token="' + token + '"' };
+}
 function tokenHeaders(method: IntegrationAuthMethod, ctx: NativeContext, token: string) {
   if (method.type === 'token' && 'transport' in method) {
     if (!/^\d+:[a-zA-Z0-9_-]+$/.test(token)) return invalid();
@@ -69,9 +73,9 @@ function tokenHeaders(method: IntegrationAuthMethod, ctx: NativeContext, token: 
     return { [method.header]: method.prefix + token };
   }
   if (method.type === 'authorize-token') {
-    const key = method.clientId ?? ctx.fields?.apiKey;
-    if (!key || !/^[-\w]+$/.test(key) || !/^[-\w]+$/.test(token)) return invalid();
-    return { Authorization: 'OAuth oauth_consumer_key="' + key + '", oauth_token="' + token + '"' };
+    const key =
+      method.keyOwner === 'koda' ? (method.clientId ?? unavailable()) : ctx.fields?.apiKey;
+    return trello(key, token);
   }
   return { Authorization: 'Bearer ' + token };
 }

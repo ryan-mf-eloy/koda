@@ -1,8 +1,8 @@
 import * as z from 'zod';
 import { invalid, unavailable, HealthError } from './auth';
-import { github, gitlabUser } from './forge';
+import { github, gitlabUser, gitlabToken } from './forge';
 import type { Client } from './request';
-import type { IntegrationIdentity } from '../ports';
+import type { NativeIdentity } from './ports';
 import { KodaError } from '../../kernel';
 
 export const label = z
@@ -16,6 +16,41 @@ export function parse<T>(schema: z.ZodType<T>, data: unknown): T {
   return result.success ? result.data : invalid();
 }
 const name = label.nullish();
+function githubExpiry(headers: Headers) {
+  const value = headers.get('github-authentication-token-expiration');
+  if (!value) return {};
+  const utc = value.replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) UTC$/, '$1T$2Z');
+  const date = z.iso.datetime().safeParse(utc);
+  return date.success ? { expiresAt: Date.parse(date.data) } : {};
+}
+
+export const intercomHeaders = { 'Intercom-Version': '2.17' };
+export async function probe(c: Client): Promise<NativeIdentity> {
+  const account = await identity(c);
+  if (c.id !== 'gitlab') return account;
+  const metadata = await gitlabToken(c).catch((error: unknown) => {
+    if (error instanceof KodaError && error.code === 'integrations.scope_missing') return undefined;
+    throw error;
+  });
+  if (metadata === undefined) return { ...account, scopes: [] };
+  const token = parse(
+    z.object({
+      user_id: identifier,
+      active: z.literal(true),
+      revoked: z.literal(false),
+      expires_at: z.iso.date().catch(''),
+      scopes: z.array(label).max(256).optional(),
+    }),
+    metadata,
+  );
+  if (token.user_id !== account.externalId) return invalid();
+  return {
+    ...account,
+    scopes: token.scopes ?? [],
+    ...(token.expires_at ? { expiresAt: Date.parse(token.expires_at + 'T00:00:00Z') } : {}),
+  };
+}
+
 async function githubIdentity(c: Client) {
   const call = github(c);
   const { data, headers } = await call('GET /user');
@@ -43,6 +78,7 @@ async function githubIdentity(c: Client) {
     name: user.name ?? primary ?? user.login,
     handle: user.login,
     scopes: parse(z.array(label).max(256), scopes),
+    ...githubExpiry(headers),
   };
 }
 async function gitlabIdentity(c: Client) {
@@ -70,7 +106,7 @@ async function driveIdentity(c: Client) {
     handle: user.emailAddress ?? user.permissionId,
   };
 }
-export async function identity(c: Client): Promise<IntegrationIdentity> {
+export async function identity(c: Client): Promise<NativeIdentity> {
   switch (c.id) {
     case 'github':
       return githubIdentity(c);
@@ -86,7 +122,7 @@ export async function identity(c: Client): Promise<IntegrationIdentity> {
     case 'intercom': {
       const user = parse(
         z.object({ id: identifier, name: label, email: label.optional() }),
-        (await c.json('/me', { headers: { 'Intercom-Version': '2.17' } })).data,
+        (await c.json('/me', { headers: intercomHeaders })).data,
       );
       return { externalId: user.id, name: user.name, handle: user.email ?? user.id };
     }

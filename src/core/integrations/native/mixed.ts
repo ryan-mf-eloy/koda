@@ -1,13 +1,13 @@
 import * as z from 'zod';
-import { identifier, label } from './identity';
+import { identifier, label, identity, intercomHeaders } from './identity';
 import { created, message, operation, positive, slug } from './operation';
 import { post } from './request';
 
-export const intercomHeaders = { 'Intercom-Version': '2.17' };
-const reply = z.strictObject({ conversation: slug, admin: slug, body: message });
+const reply = z.strictObject({ conversation: slug, body: message });
 function respond(message_type: 'comment' | 'note') {
   return operation(reply, created, async (c, a) => {
-    const payload = { message_type, type: 'admin', admin_id: a.admin, body: a.body };
+    const admin = c.clean(await identity(c));
+    const payload = { message_type, type: 'admin', admin_id: admin.externalId, body: a.body };
     return (
       await c.json('/conversations/' + a.conversation + '/reply', {
         ...post(payload),

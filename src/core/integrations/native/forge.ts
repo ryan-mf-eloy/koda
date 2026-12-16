@@ -1,5 +1,5 @@
 import { Octokit } from 'octokit';
-import { Users } from '@gitbeaker/rest';
+import { Users, PersonalAccessTokens } from '@gitbeaker/rest';
 import { post, type Client } from './request';
 import { unavailable } from './auth';
 
@@ -61,4 +61,7 @@ export function gitlab(c: Client): GitlabConfig {
 }
 export function gitlabUser(c: Client) {
   return new Users(gitlab(c)).showCurrentUser();
+}
+export function gitlabToken(c: Client) {
+  return new PersonalAccessTokens(gitlab(c)).show();
 }

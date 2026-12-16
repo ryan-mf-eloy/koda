@@ -21,6 +21,9 @@ export interface NativeContext {
   configuredOrigin?: string | undefined;
   signal?: AbortSignal | undefined;
 }
+export interface NativeIdentity extends IntegrationIdentity {
+  expiresAt?: number | undefined;
+}
 export interface NativeDefinition {
   name: string;
   scope: string;
@@ -40,8 +43,8 @@ export interface NativeConnectors {
   readFile(ctx: NativeContext, ...args: Parameters<Read>): ReturnType<Read>;
   definitions(integrationId: string): NativeDefinition[];
   execute(ctx: NativeContext, name: string, args: unknown): Promise<NativeResult>;
-  identity(ctx: NativeContext): Promise<IntegrationIdentity>;
-  probeApi(ctx: NativeContext): Promise<IntegrationIdentity>;
+  identity(ctx: NativeContext): Promise<NativeIdentity>;
+  probeApi(ctx: NativeContext): Promise<NativeIdentity>;
   test(ctx: NativeContext): Promise<void>;
   revoke(ctx: NativeContext): Promise<'revoked' | 'manual' | 'cli'>;
   close(): void;

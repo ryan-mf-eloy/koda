@@ -7,6 +7,7 @@ it.each(['eu', 'au'])(
     const { native, requests, policies } = fixture([
       Response.json({ id: '1', name: 'A', email: 'a@b.example' }),
       Response.json({ conversations: [{ id: '3', state: 'open', extra: github.token }] }),
+      Response.json({ id: '1', name: 'A' }),
       Response.json({ id: '3', conversation_parts: { conversation_parts: [{ id: '4' }] } }),
     ]);
     expect((await native.identity(ctx)).externalId).toBe('1');
@@ -15,7 +16,6 @@ it.each(['eu', 'au'])(
     });
     const result = await native.execute(ctx, 'reply', {
       conversation: '3',
-      admin: '1',
       body: 'Hello',
     });
     expect(result.data).toEqual({ id: '3' });
@@ -23,10 +23,11 @@ it.each(['eu', 'au'])(
     expect(requests.map((r) => [r.method, r.url])).toEqual([
       ['GET', root + '/me'],
       ['POST', root + '/conversations/search'],
+      ['GET', root + '/me'],
       ['POST', root + '/conversations/3/reply'],
     ]);
     for (const p of policies) expect(p).toEqual({ kind: 'integration', origins: [root] });
-    expect(await requests[2]?.json()).toEqual({
+    expect(await requests[3]?.json()).toEqual({
       message_type: 'comment',
       type: 'admin',
       admin_id: '1',

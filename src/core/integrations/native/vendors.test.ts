@@ -1,3 +1,4 @@
+import { createIntegrationCatalogue } from '../catalogue';
 import { it, expect } from 'vitest';
 import { fixture, github } from './fixture';
 
@@ -34,13 +35,26 @@ for (const { id, path, profile, revoke, verb } of vendorCases) {
         ...github,
         integrationId: id,
         methodIndex,
-        fields: id === 'trello' ? { apiKey: 'fixture-key' } : undefined,
+        fields: id === 'trello' && methodIndex === 1 ? { apiKey: 'fixture-key' } : undefined,
       };
-      const { native, requests, policies } = fixture([
-        Response.json(profile),
-        Response.redirect('https://example.invalid'),
-        new Response(null, { status: 200 }),
-      ]);
+      const bundled = createIntegrationCatalogue();
+      const catalogue = {
+        get(id: string) {
+          const row = bundled.get(id);
+          const first = row.auth[0];
+          if (first?.type === 'authorize-token' || first?.type === 'oauth-pkce')
+            first.clientId = 'fixture-key';
+          return row;
+        },
+      };
+      const { native, requests, policies } = fixture(
+        [
+          Response.json(profile),
+          Response.redirect('https://example.invalid'),
+          new Response(null, { status: 200 }),
+        ],
+        { catalogue },
+      );
       expect(await native.identity(ctx)).toMatchObject({ externalId: 'uid', name: 'Member' });
       expect(requests[0]).toMatchObject({ url: path, method: id === 'dropbox' ? 'POST' : 'GET' });
       expect(requests[0]?.headers.get('authorization')).toBe(
