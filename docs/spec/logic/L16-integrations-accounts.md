@@ -731,6 +731,12 @@ On first use of a native OAuth grant generation, including after restart, requir
 
 Discard probe results if the connection or credential changed during the request. Coalesce concurrent checks and publish a notice only on a reason transition (R842).
 
+Start background checks only outside safe mode and while the vault is unlocked (R1900).
+Use the most recent connection, check or successful use as the idle baseline. Dispatch
+simultaneous idle probes in account ID order at least one second apart. A due GitLab
+rotation takes priority over the next idle probe. Recheck the account at dispatch,
+cancel pending work on shutdown and resume overdue work on unlock.
+
 - OAuth grants refresh per L15 §5.8. Device-flow GitLab tokens refresh at 80 % of lifetime.
 - Token and secret-URL accounts are probed (identity call, or MCP `ping` + `tools/list` when the
   identity is `ask`) at most every 6 h while idle and on any 401/403.

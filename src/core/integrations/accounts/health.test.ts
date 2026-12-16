@@ -191,3 +191,24 @@ it('L16 AC 13: a wire error marks the activity failed without expiring the accou
   expect((await accounts.listActivity(input, caller)).items[0]?.result).toBe('failure');
   expect(accounts.account(id, accountId).status).toBe('connected');
 });
+
+it('L16 AC 37: unchecked accounts wait six hours from the latest connection or use', async () => {
+  const { accounts, identity } = fixture();
+  const accountId = await add(accounts);
+  f.t.db.write(({ conn }) =>
+    conn.prepare('UPDATE integration_accounts SET checked_at=NULL WHERE id=?').run(accountId),
+  );
+  await accounts.checkIdle();
+  expect(identity).toHaveBeenCalledOnce();
+  const interval = 6 * 3600000;
+  f.t.clock.advance(interval - 1);
+  await accounts.withActivity(
+    { accountId, integrationId: 'github', tool: 'get' },
+    async () => true,
+  );
+  await accounts.checkIdle();
+  expect(identity).toHaveBeenCalledOnce();
+  f.t.clock.advance(interval);
+  await accounts.checkIdle();
+  expect(identity).toHaveBeenCalledTimes(2);
+});

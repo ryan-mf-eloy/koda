@@ -1,6 +1,6 @@
 import { it, expect, vi } from 'vitest';
 import { f, caller } from '../../../../test/fixtures/mcp-oauth/harness';
-import { fixture, readFlow, run } from './fixture';
+import { fixture, readFlow, run, add } from './fixture';
 import { createIntegrationCatalogue } from '../catalogue';
 import source from '../../../../resources/catalogue/integrations.json';
 function setup(uri: string) {
@@ -123,7 +123,7 @@ it('L16 AC 10: an explicitly supplied public client binds device endpoints and i
     }),
   ).toBe('fixture-private');
 });
-it('L16 AC 10 and L16 AC 37: GitLab rotates once at 80 percent and rejects identity drift before reuse', async () => {
+async function gitlab() {
   const { accounts, deps, identity } = fixture();
   const send = vi
     .fn()
@@ -160,7 +160,11 @@ it('L16 AC 10 and L16 AC 37: GitLab rotates once at 80 percent and rejects ident
   f.t.clock.advance(5000);
   const result = await readFlow(accounts, flowId);
   expect(result?.state).toBe('completed');
-  if (result?.state !== 'completed') return;
+  if (result?.state !== 'completed') throw new Error('fixture adoption failed');
+  return { accounts, deps, refresh, identity, result };
+}
+it('L16 AC 10 and L16 AC 37: GitLab rotates once at 80 percent and rejects identity drift before reuse', async () => {
+  const { accounts, identity, refresh, result } = await gitlab();
   f.t.clock.advance(5760000 - 1);
   await accounts.checkIdle();
   expect(refresh).not.toHaveBeenCalled();
@@ -181,4 +185,58 @@ it('L16 AC 36: an HTTPS verification link cannot reflect the private device code
   const result = await run(accounts, input);
   expect(result).toMatchObject({ state: 'failed' });
   expect(JSON.stringify(result)).not.toContain('fixture-only');
+});
+
+it('L16 AC 10 and L16 AC 37: schedule GitLab rotation exactly at 80 percent across two grants', async () => {
+  const { accounts, refresh, identity } = await gitlab();
+  accounts.startHealth({ safeMode: false, vault: f.deps.secrets.vault });
+  f.t.clock.advance(5760000 - 1);
+  expect(refresh).not.toHaveBeenCalled();
+  f.t.clock.advance(1);
+  await Promise.all([accounts.checkIdle(), accounts.checkIdle()]);
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(identity).toHaveBeenCalledTimes(2);
+  f.t.clock.advance(5760000);
+  await vi.waitFor(() => expect(identity).toHaveBeenCalledTimes(3));
+  expect(refresh).toHaveBeenCalledTimes(2);
+  await accounts.close();
+});
+
+it('L16 AC 10 and L16 AC 37: closing during header resolution prevents a late refresh', async () => {
+  const { accounts, deps, refresh, identity } = await gitlab();
+  let release: (headers: Headers) => void = () => {};
+  const headers = vi.spyOn(deps.auth, 'headers').mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+  );
+  accounts.startHealth({ safeMode: false, vault: f.deps.secrets.vault });
+  f.t.clock.advance(5760000);
+  expect(headers).toHaveBeenCalledOnce();
+  await accounts.close();
+  release(new Headers());
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(refresh).not.toHaveBeenCalled();
+  expect(identity).toHaveBeenCalledOnce();
+});
+
+it('L16 AC 10 and L16 AC 37: an overdue rotation precedes overdue idle work and retries without a tight loop', async () => {
+  const { accounts, deps, identity, refresh } = await gitlab();
+  await add(accounts);
+  f.t.clock.advance(6 * 3600000);
+  const headers = vi.spyOn(deps.auth, 'headers').mockRejectedValueOnce(new Error('unavailable'));
+  accounts.startHealth({ safeMode: false, vault: f.deps.secrets.vault });
+  f.t.clock.advance(0);
+  expect(headers).toHaveBeenCalledOnce();
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(identity).toHaveBeenCalledTimes(2);
+  f.t.clock.advance(0);
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(identity).toHaveBeenCalledTimes(3);
+  f.t.clock.advance(59999);
+  expect(headers).toHaveBeenCalledOnce();
+  f.t.clock.advance(1);
+  await vi.waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+  await accounts.close();
 });
