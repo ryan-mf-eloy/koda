@@ -20,7 +20,9 @@ function route(state: MockState, kind: 'transcription' | 'speech') {
       m.enabled &&
       m.available &&
       m.profile.kind === kind &&
-      state.providers.connections.some((c) => c.enabled && c.id === m.connectionId),
+      state.providers.connections.some(
+        (c) => c.enabled && c.id === m.connectionId && state.providers.status(c) === 'connected',
+      ),
   );
 }
 function capabilities(state: MockState, agentId?: string) {
@@ -75,9 +77,11 @@ async function speak({ state, sim }: MockContext, messageId: string, index?: num
   } = sim.sessions.find(messageId);
   const text = speakText(message, index);
   const input = state.voice.readings.get(text);
-  if (!input || !route(state, 'speech')) fail('voice.unavailable');
+  const model = route(state, 'speech');
+  if (!input || !model) fail('voice.unavailable');
   const { bytes, durationMs, waveform } = input;
   const blobId = 'blb_' + (await sha256(bytes));
+  if (route(state, 'speech')?.id !== model.id) fail('voice.unavailable');
   if (!state.conversations.has(log.conversationId) || text !== speakText(message, index))
     fail('db.conflict');
   const block = audio(text, blobId, durationMs, waveform);

@@ -70,6 +70,43 @@ export function sniff(bytes: Uint8Array, name: string) {
   };
 }
 
+// Canonical PCM fixtures expose their duration directly. Compressed media
+// stays unavailable without the Core's media worker.
+function waveDuration(bytes: Uint8Array) {
+  if (bytes.length <= 44) return undefined;
+  const tag = (offset: number) => new TextDecoder().decode(bytes.subarray(offset, offset + 4));
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const u32 = (offset: number) => view.getUint32(offset, true);
+  const u16 = (offset: number) => view.getUint16(offset, true);
+  if (
+    u32(4) !== bytes.length - 8 ||
+    tag(12) !== 'fmt ' ||
+    u32(16) !== 16 ||
+    u16(20) !== 1 ||
+    tag(36) !== 'data' ||
+    u32(40) !== bytes.length - 44
+  )
+    return undefined;
+  return pcmDuration(view);
+}
+function pcmDuration(view: DataView) {
+  const u32 = (offset: number) => view.getUint32(offset, true);
+  const u16 = (offset: number) => view.getUint16(offset, true);
+  const channels = u16(22),
+    rate = u32(24),
+    stride = u16(32);
+  if (
+    !channels ||
+    !rate ||
+    !stride ||
+    stride * 8 !== channels * u16(34) ||
+    u32(28) !== rate * stride ||
+    u32(40) % stride
+  )
+    return undefined;
+  return Math.round((u32(40) * 1000) / u32(28));
+}
+
 async function finish(files: MockFiles, id: string, expected?: string) {
   const row = files.transfer(id);
   if (row.ref) fail('upload.expired');
@@ -94,6 +131,7 @@ async function finish(files: MockFiles, id: string, expected?: string) {
     sizeBytes: bytes.length,
     ...sniff(bytes, name),
   };
+  if (ref.mime === 'audio/wav') ref.durationMs = waveDuration(bytes);
   pngSize(files, id, ref, bytes);
   return files.complete(id, ref, bytes);
 }

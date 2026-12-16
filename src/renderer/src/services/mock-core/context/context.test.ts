@@ -5,6 +5,65 @@ installCrypto();
 const agentId = fixtureId('agt', 'nova'),
   conversationId = fixtureId('cnv', 'dm-nova');
 const fixture = () => createMockCore({ params: new URLSearchParams('live=off') });
+function secondOfSilence() {
+  const bytes = new Uint8Array(8044);
+  const view = new DataView(bytes.buffer);
+  const tag = (offset: number, text: string) => bytes.set(new TextEncoder().encode(text), offset);
+  tag(0, 'RIFF');
+  view.setUint32(4, 8036, true);
+  tag(8, 'WAVEfmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 8000, true);
+  view.setUint32(28, 8000, true);
+  view.setUint16(32, 1, true);
+  view.setUint16(34, 8, true);
+  tag(36, 'data');
+  view.setUint32(40, 8000, true);
+  bytes.fill(128, 44);
+  return bytes;
+}
+it('L14 AC 8: dictation consumes a real PCM receipt only on success and speech retains its bytes', async () => {
+  const core = fixture(),
+    { voice, blobs } = core.client;
+  const providers = core.state.providers;
+  const connection = providers.connections.find(
+    (c) => c.enabled && providers.status(c) === 'connected',
+  );
+  const base = providers.models.find((m) => m.connectionId === connection?.id);
+  if (!base || !connection) throw new Error('Connected fixture missing');
+  for (const kind of ['transcription', 'speech'] as const)
+    providers.models.push({
+      ...base,
+      id: `${connection.id}:sample-${kind}` as typeof base.id,
+      enabled: true,
+      available: true,
+      profile: { ...base.profile, kind, slug: 'sample-' + kind },
+    });
+  const bytes = secondOfSilence();
+  const upload = await fileUpload(core, 'input.wav', bytes);
+  core.state.voice.transcripts.set(upload.blobId, 'Hello');
+  expect(await voice.capabilities({})).toMatchObject({ dictation: true, speech: true });
+  expect(upload.durationMs).toBe(1000);
+  expect((await voice.transcribe({ upload })).value).toEqual({ text: 'Hello', durationMs: 1000 });
+  await expect(voice.transcribe({ upload })).rejects.toMatchObject({ code: 'upload.not_found' });
+  const log = core.sim.sessions.log(conversationId);
+  const message = core.sim.sessions.addMessage(log, { kind: 'agent', agentId }, [
+    { type: 'text', markdown: 'Hello' },
+  ]);
+  core.state.voice.readings.set('Hello', { bytes, durationMs: 1000, waveform: [0, 0] });
+  const {
+    value: { audioBlock },
+  } = await voice.speak({ messageId: message.id });
+  expect(audioBlock).toMatchObject({ type: 'audio', blobId: upload.blobId, durationSeconds: 1 });
+  expect((await blobs.read({ blobId: upload.blobId, offset: 0, length: 4 })).bytes).toBe(
+    'UklGRg==',
+  );
+  connection.enabled = false;
+  expect(await voice.capabilities({})).toMatchObject({ dictation: false, speech: false });
+  core.dispose();
+});
 it('L07 AC 19: compacts only active turns, preserving messages and reporting estimated sections', async () => {
   const core = fixture(),
     c = core.client.context,

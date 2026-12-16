@@ -265,7 +265,8 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
 - **Chat attachments and voice.** A send validates all receipts before claiming their
   bytes. Message ownership lasts until conversation deletion. Spoken output and transcripts
   require a selected simulated route and a corresponding local sample. Missing routes yield
-  the typed, disabled state. No audio is sent to a provider.
+  the typed, disabled state. Dictation measures canonical PCM WAV bytes from the file header.
+  Compressed audio requires the Core media worker. No audio is sent to a provider.
 - **Artifacts.** Scanning reads only the virtual agent output tree. Versions own their
   blobs. Renames and restores check current file identity and refuse conflicting writes.
   Opening or revealing validates a virtual file. Frame references are inert in a browser.
