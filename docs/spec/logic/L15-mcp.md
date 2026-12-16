@@ -301,6 +301,8 @@ approved in the same step. `setEnabled(true)` without a current preview fails wi
 
 ### 4.2 Runtime (per server, per execution target, per account for integration servers)
 
+Use one supervised process and dialer per connection attempt. Release the final session lease before starting its idle timer. Close on shutdown, failed handshake or configuration change. Authorize one draft only, without persisting consent. Delegate draft tool discovery to the protocol layer and stop immediately afterward. (R594).
+
 | State             | Event                                                                                 | Next                                             |
 | ----------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | `stopped`         | start (explicit or first use by a session)                                            | `installing` if package missing, else `starting` |
@@ -377,6 +379,10 @@ answers the server with `cancel` and the tool call returns `mcp.elicitation_expi
 
 ### 5.1 stdio launch: no shell, pinned code
 
+Use separate private install directories per review, compare npm registry integrity to the lock, and verify the original lock before replay. Run script-enabled installs only after consent. Keep installer credentials separate from the server environment. Execute OCI images by digest, with a read-only filesystem and a writable data mount. (R592).
+
+Normalize npx and uvx exactly once before reviewing. Pin absolute binary and script paths as well as their contents. Resolve the reviewed Windows shim before execution and pass batch values only by delayed variable expansion. Reject ambiguous package selectors. (R590).
+
 The managed process registry owns one process per attempt. Run the official MCP client
 over bounded supervised pipes without the SDK launcher or its inherited environment.
 All HTTP requests, including protocol probes, go through the guarded adapter. See
@@ -434,6 +440,10 @@ install then executes package code, so the consent summary for it is shown **bef
 install, and the flag is part of the consent hash.
 
 ### 5.2 Consent
+
+Strip sensitive arguments before remote review. Cache a reviewed installation only when the lock and installation tree still match. Prevent reacquisition during revocation and stop outstanding drafts during shutdown. Apply the same private-field detection to previews, candidate scans and persistence. Match duplicates by launch identity rather than name. Store only known registry entry fields. (R596).
+
+Compute consent from the normalized private record on each use, replacing secret values with their positions and keeping the reviewed origin. Mark absent imports explicitly. Secure Forms are claimed in the server transaction. Changes invalidate all live previews. Keep immutable scopes and authentication kinds in consent. (R593).
 
 Consent shows: launch kind, package and exact version with the number of locked dependencies (or
 absolute binary path + hash and the hashed argv files), args (a secret arg as `•••`), cwd, env
@@ -530,6 +540,9 @@ Use the same absolute ten-minute deadline for discovery, user decisions and exch
 Core composition supplies the authorization manager, guarded connection transport
 and bundled catalogue as separate dependencies. Account adoption and refresh share
 the same grant owner. Consumers obtain only the operations their flow needs (R587).
+The MCP module also exposes the supervised launcher factory. Endpoint resolution,
+private lock content and process handles stay inside Core. Keep test launchers,
+simulated peers and sentinel environment values in the fixture tree (R588).
 
 - Transport: Streamable HTTP only; servers that answer the initial POST with 404/405 and expect
   the 2024-11-05 HTTP+SSE transport fail with `mcp.transport_unsupported`. Protocol versions
@@ -726,6 +739,8 @@ cache is shown with its age.
 
 ### 5.12 Import
 
+Keep at most one ten-minute scan per client. Use opaque single-use ids and never expose raw sensitive candidate fields. Keep cached pages indexed by search text and cursor to replay their actual age offline. (R595).
+
 Sources read (never written): Claude Code `~/.claude.json` (`mcpServers`, `projects[*].mcpServers`),
 project `.mcp.json`, Claude Desktop `claude_desktop_config.json`; Codex `~/.codex/config.toml`
 (`[mcp_servers.*]`); Cursor `~/.cursor/mcp.json` and project `.cursor/mcp.json`. Each candidate is
@@ -863,6 +878,8 @@ Koda never runs server code with Electron's binary: stdio servers run on the use
 binary (§5.1). Nothing depends on Electron's `RunAsNode` fuse.
 
 ### 5.17 Managed runtime (R66)
+
+Stage authenticated archive bytes in a private directory. Validate the complete listing before writing payloads, skip internal npm shims and invoke npm-cli directly. Hold an installation lease for every consumer until exit. Retry interrupted transfers but retain failed digests across restarts. (R591).
 
 Resolve the target OS, architecture, Linux libc and macOS product version at the execution
 site. Node 26 and 24 currently require macOS 13.5. For macOS 13.0–13.4 the signed build

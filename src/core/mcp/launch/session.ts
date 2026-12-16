@@ -1,0 +1,102 @@
+import { KodaError, type CancelTimer } from '../../kernel';
+import type { McpPeer, McpServerPolicy } from '../ports';
+import { readServer, type Server } from './records';
+import type { Deps, Preview } from './prepare';
+import { createLogs, type ServerLogs } from './logs';
+import { launchPolicy, openEndpoint } from './endpoint';
+type Reason = 'preview' | 'use';
+type Opened = Awaited<ReturnType<typeof openEndpoint>>;
+export interface Session {
+  row: Server;
+  peer: McpPeer;
+  policy: McpServerPolicy;
+  open: Opened;
+  active: number;
+  idle?: CancelTimer;
+  ping?: CancelTimer;
+}
+export async function openSession(
+  d: Deps,
+  row: Server,
+  logs: ServerLogs,
+  controller: AbortController,
+  reason: Reason,
+  preview?: Preview,
+  draft = false,
+): Promise<Session> {
+  const policy = launchPolicy(row);
+  const { signal } = controller;
+  const open = await openEndpoint(d, row, logs, signal, preview);
+  const timeout = d.clock.setTimer(row.pins.lockHash ? 60000 : 30000, () =>
+    controller.abort(new KodaError('mcp.initialize_timeout')),
+  );
+  let peer: McpPeer | undefined;
+  try {
+    if (signal.aborted) throw new KodaError('rpc.cancelled');
+    peer = await d.dialer.connect(policy, open.endpoint, signal);
+    if (reason === 'use') await d.onReady(peer, policy);
+    if (signal.aborted) throw signal.reason;
+    if (!draft && readServer(d, row.id).hash !== row.hash) throw new KodaError('mcp.hash_stale');
+    const s = { row, policy, peer, open, active: 0 };
+
+    return s;
+  } catch (error) {
+    await peer?.close().catch(() => {});
+    await open.close();
+    if (signal.reason instanceof KodaError) throw signal.reason;
+    throw error;
+  } finally {
+    timeout();
+  }
+}
+
+export async function end(s: Session) {
+  s.idle?.();
+  s.ping?.();
+  try {
+    await s.peer.close().catch(() => {});
+  } finally {
+    await s.open.close();
+  }
+}
+export function createDrafts(d: Deps) {
+  const pending = new Map<AbortController, Promise<unknown>>();
+  async function run(row: Server, controller: AbortController, preview?: Preview) {
+    const logs = createLogs(d, row.id);
+    try {
+      const s = await openSession(d, row, logs, controller, 'preview', preview, true);
+      const timeout = d.clock.setTimer(15000, () => controller.abort());
+      try {
+        return {
+          protocolVersion: s.peer.protocolVersion,
+          tools: await d.listDraftTools(s.peer, controller.signal),
+        };
+      } finally {
+        timeout();
+        await end(s);
+      }
+    } finally {
+      logs.close();
+    }
+  }
+  return {
+    async start(row: Server, signal: AbortSignal, preview?: Preview) {
+      if (signal.aborted) throw new KodaError('rpc.cancelled');
+      const controller = new AbortController();
+      const abort = () => controller.abort();
+      signal.addEventListener('abort', abort, { once: true });
+      const result = run(row, controller, preview);
+      pending.set(controller, result);
+      try {
+        return await result;
+      } finally {
+        pending.delete(controller);
+        signal.removeEventListener('abort', abort);
+      }
+    },
+    async stopAll() {
+      for (const c of pending.keys()) c.abort();
+      await Promise.allSettled(pending.values());
+    },
+  };
+}
