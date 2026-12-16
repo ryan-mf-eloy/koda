@@ -40,8 +40,8 @@ use the environment of their individual consumer. See
 | `catalogue/`, `providers/`, `provider-net/`, `model-policy/`    | Model inventory, connections, request routing and guarded network access                                                       |
 | `agents/`, `engine/`, `runtimes/`, `context/`                   | Agent configuration, session history, run scheduler, native runtime and prompt assembly                                        |
 | `guardrails/`, `tools/`, `workspace/`, `sandbox/`, `processes/` | Decisions on validated arguments, approvals, file access, confinement and process lifetime                                     |
-| `memory/`, `knowledge/`, `skills/`                              | Local retrieval, document ingestion and versioned agent instructions (M4 ports)                                                |
-| `uploads/`, `artifacts/`                                        | Pending upload ownership, attachment conversion, agent output and frame snapshots (M4 ports)                                   |
+| `memory/`, `knowledge/`, `skills/`                              | Local retrieval, document ingestion and versioned agent instructions                                                           |
+| `uploads/`, `artifacts/`                                        | Pending upload ownership, attachment conversion, agent output and frame snapshots                                              |
 | `usage/`, `status/`, `inbox/`                                   | Call ledger, live projections and pending decisions                                                                            |
 | `host/`                                                         | entries: `electron-entry.ts` (utilityProcess, `parentPort`) and `node-entry.ts` (headless)                                     |
 
@@ -68,6 +68,34 @@ can import contract types and an explicit list of small runtime modules without 
 4. Durable session events let a new client resume the transcript. Temporary output frames
    belong to the active stream. Pending user answers have a separate close handshake
    ([ADR 0018](adr/0018-deferred-answer-delivery.md)).
+
+## Context and local data
+
+The Core assembles each turn from the current agent's authorized instructions, memory,
+knowledge and visible history. A retained turn keeps a stable prefix. Each new model
+request checks the applicable budget, including retries during
+[compaction](adr/0038-session-compaction.md). Provider-specific search evidence can
+replay only on a matching model. Summaries retain the reply and its provenance
+([ADR 0040](adr/0040-provider-search.md)).
+
+The Core publishes a searchable revision only after its data is ready. Text search can
+operate without the optional vector extension. The [inference workers](adr/0033-inference-scheduling.md)
+coordinate foreground queries, backfill and local OCR. Paid document reading and
+embedding have distinct confirmation scopes. An interrupted request that may have
+reached a provider requires a new decision before retry
+([ADR 0043](adr/0043-interrupted-media.md)).
+
+Pending uploads belong to the initiating principal. When a message receives a file,
+its owner determines who may retrieve the bytes and their derivatives. Artifact versions
+retain their own history. Live discovery follows the signed output directory after
+provisioning and unlock ([ADR 0046](adr/0046-output-watch-lifetime.md)). HTML previews
+use [scoped frame grants](adr/0039-frame-capabilities.md). The desktop protocol handlers
+ask the Core to resolve a grant for the requesting client.
+
+Agent imports use a [private review stage](adr/0045-archive-history-staging.md).
+The Core rechecks the reviewed material and binds the new agent, history, access
+restrictions, file references and usage in a single transaction. Unaccepted content
+cannot start a knowledge job. A restart invalidates outstanding review handles.
 
 ## Renderer layers
 

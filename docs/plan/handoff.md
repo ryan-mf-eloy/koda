@@ -2,6 +2,45 @@
 
 ## State of the working branch
 
+M4 is open. Continue from the integration branch. The [scope](m4-work-breakdown.md)
+and [brief](m4-team-brief.md) describe the 0.5.0 freeze. All seven [initial reviews](adversarial-m4-round1.md)
+have reports. The second review and its regression tests are in progress. The third review
+is reserved for blockers after the second round is integrated. No milestone beyond M3 has
+passed its exit gate.
+
+The 90 added procedures bring the test inventory to 306. Three test-only procedures are
+excluded from production. The two storage procedures left by M3 have composed handlers.
+Check both legs, success counts and the complete candidate gate in §5.2 before closing.
+L30 now classifies 23 of 32 stores, including 14 UI or device rows. M4 accounts for one
+additional mixed store. Follow the measurements in the [verification log](../testing/verify-log.md#m4).
+The E5 worker alone exceeds the memory allowance. M11 owns profiling and a further measurement.
+
+### Latest integration evidence
+
+- The integration branch at `dedaba7e` passed a local check with 5,919 tests and 16
+  skipped. This is a single integration result. The coverage report names 610 of 1,360
+  identifiers, including all 186 from M4 and the fake PWA transport case in L30 AC 27.
+  Two are manual and 748 are missing. Remaining counts by primary owner are 96 for M5,
+  105 for M6, 208 for M7, 33 for M8, 46 for M9, 206 for M10 and 54 for M11. Of the
+  remaining 99 verification references, 71 belong to M5, nine to M6, four to M8 and
+  15 to M10. An owner assignment does not satisfy a criterion.
+- [CI on 03c03200](https://github.com/ryan-mf-eloy/koda/actions/runs/49820923646)
+  failed the manual compaction setup, the Ubuntu profile photo scenario and the Windows
+  drive move while watched. R523 changes the simulated input accounting. R529 separates
+  photo persistence from the decoded preview. R530 disconnects a drive only after the
+  old native watcher closes. The [contract rerun](https://github.com/ryan-mf-eloy/koda/actions/runs/49829680067)
+  passed. The next push cancelled outstanding jobs. Check the same cases again
+  on all candidate jobs.
+- [CI on dedaba7e](https://github.com/ryan-mf-eloy/koda/actions/runs/49833221384)
+  stopped on Ubuntu during the formatting check for both portable import suites.
+  No sandbox report existed on that runner. The full local format check and the
+  two suites passed again after whitespace normalization. Verify the sandbox in CI.
+- Continue with the [M4 gate](m4-work-breakdown.md#52-exit-gate). Keep the headless
+  transport, preview protocol checks and desktop isolation. Recheck every outcome on
+  the candidate before recording a close.
+
+## M3 baseline
+
 - M0–M3 closed (4/12). See [the M3 exit gate](m3-work-breakdown.md#52-exit-gate),
   [the final review](adversarial-m3-round3.md) and [CI for 42aa80b6](https://github.com/ryan-mf-eloy/koda/actions/runs/49726129706).
   At `42aa80b6`, three consecutive local checks each passed 4793 tests with 13 skips.
@@ -32,7 +71,7 @@
 - M4 has 186 missing identifiers. M5 has 96, M6 has 105, M7 has 208, M8 has 33,
   M9 has 46, M10 has 207 and M11 has 54.
 
-## Verification log
+## M3 verification log
 
 The [CI run](https://github.com/ryan-mf-eloy/koda/actions/runs/49726129706) recorded
 4,803 tests passed and three skipped on Linux, 4,793 and 13 on macOS, and 4,724 and 81
@@ -72,9 +111,7 @@ provider smoke was skipped. The Linux browser and Electron steps passed 149 and 
   completion of the approved work before the test requests a separate application quit.
   Keep the confirmation and delivery cases separate. The [CPU diagnostic](../testing/verify-log.md#l06-ac-32-cpu-diagnostic)
   had one Linux result above the target. Full B14 timing needs M4 and M8.
-- Start M4 with its work breakdown and a 0.5.0 contract freeze. Include provider search,
-  frame CSP, the settings reader, priced usage integration, context and agent import.
-  Preserve the reference server and desktop fixture isolation. M10 owns the listening
+- M10 owns the listening
   server case of L01 AC 7 and the SSH variant of L08 AC 13. M11 owns L03 AC 39,
   native path verification, installed protocol delivery,
   CPU and B14, worker offloading, Windows Job Objects and real-machine release checks.
