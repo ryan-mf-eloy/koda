@@ -1,3 +1,4 @@
+import { useBlobUrl } from '@/services/use-blob-url';
 import type { ReviewComment } from '@/domain';
 import { Avatar } from '@/design-system/primitives';
 import { AgentAvatar } from '@/design-system/mascots';
@@ -20,6 +21,8 @@ export function AuthorAvatar({ author, size = 'sm', className }: AuthorAvatarPro
   const agent =
     (author.agentId ? byId.get(author.agentId) : undefined) ??
     byName.get(author.name.toLowerCase());
+  const face = faces.get(author.name.toLowerCase());
+  const avatar = useBlobUrl(agent ? undefined : face?.avatarUrl);
   if (agent) {
     return (
       <AgentAvatar
@@ -33,11 +36,10 @@ export function AuthorAvatar({ author, size = 'sm', className }: AuthorAvatarPro
   }
   // A login of one of the user's Git profiles (a pull request opened from Changes) shows that
   // account's picture, with the person's initials rather than the login's.
-  const face = faces.get(author.name.toLowerCase());
   return (
     <Avatar
       name={face?.name ?? author.name}
-      src={face?.avatarUrl}
+      src={avatar.url}
       size={humanSize[size]}
       className={className}
     />

@@ -228,6 +228,10 @@ terminal state and keep the suite's existing test deadline as the hang guard (R4
 
 ### 5.4 Contract tests: mock Core versus real Core
 
+Open two distinct secure forms and cancel each independently. Keep the
+folder-picker and conversation scenarios in the matrix after the
+connection UI changes command frequency (R766).
+
 Count the secure forms opened by the MCP editor and connection flows
 when refreshing the ten busiest commands. Keep the memory and knowledge
 regressions on both legs even when their rank changes (R764).

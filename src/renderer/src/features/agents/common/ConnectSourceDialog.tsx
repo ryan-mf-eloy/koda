@@ -1,3 +1,6 @@
+import { Link } from 'react-router';
+import { useIntegrationViews } from '@/services/integrations';
+import { integrationHref } from '@/features/integrations';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { brandLabel } from '@/design-system/brands';
@@ -10,6 +13,14 @@ type Props = { brand: KnowledgeSourceBrand; agentId?: string; itemId?: string; c
 export function ConnectSourceDialog(props: Props) {
   const { t } = useTranslation('agents');
   const sources = useQuery('knowledge.sources', {});
+  const catalogue = useIntegrationViews();
+  const id =
+    (
+      { 'google-drive': 'google', onedrive: 'microsoft', sharepoint: 'microsoft' } as Partial<
+        Record<KnowledgeSourceBrand, string>
+      >
+    )[props.brand] ?? props.brand;
+  const integration = catalogue.data?.find((row) => row.id === id);
   const source = sources.data?.find((row) => row.brand === props.brand);
   return (
     <Dialog
@@ -27,12 +38,26 @@ export function ConnectSourceDialog(props: Props) {
       ) : !sources.data ? (
         <Retry retry={sources.refetch} />
       ) : !source?.connected || !source.accountIds.length ? (
-        <p>
-          {t('indexing.soon')} {source?.needs}
-        </p>
+        catalogue.status === 'loading' ? (
+          <Skeleton lines={2} />
+        ) : integration?.available && source ? (
+          <Button asChild>
+            <Link onClick={props.close} to={integrationHref(integration.id)}>
+              {t('common:actions.connect')}
+            </Link>
+          </Button>
+        ) : (
+          <p>{t('indexing.soon')}</p>
+        )
       ) : (
         source.accountIds.map((accountId) => (
-          <Browse key={accountId} {...props} agentId={props.agentId!} accountId={accountId} />
+          <Browse
+            label={integration?.accounts.find((row) => row.id === accountId)?.name}
+            key={accountId}
+            {...props}
+            agentId={props.agentId!}
+            accountId={accountId}
+          />
         ))
       )}
     </Dialog>
@@ -43,8 +68,9 @@ function Browse({
   agentId,
   itemId,
   accountId,
+  label,
   close,
-}: Props & { agentId: string; accountId: string }) {
+}: Props & { agentId: string; accountId: string; label?: string }) {
   const { t } = useTranslation('agents');
   const [trail, setTrail] = useState<string[]>([]);
   const [selection, set] = useState<{ externalId: string; name: string }[]>([]);
@@ -65,7 +91,7 @@ function Browse({
   return (
     <div className="flex flex-col gap-2">
       <p>
-        {accountId} · {t('knowledge.connect.syncHint')}
+        {label ?? accountId} · {t('knowledge.connect.syncHint')}
       </p>
       {trail.length > 0 && (
         <Button size="sm" onClick={() => setTrail(trail.slice(0, -1))}>

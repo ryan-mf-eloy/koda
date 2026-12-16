@@ -1,3 +1,10 @@
+import { useState, useEffect } from 'react';
+import type { IntegrationActivityView } from '@/services/integrations';
+import { useQuery } from '@/services/data/hooks';
+import { useIntegrationViews, useMcpServers } from '@/services/integrations';
+import { useAgentViews } from '@/services/agents';
+import { legacyEntityId } from '@/services/legacy/fixture-ids';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { useTranslation } from 'react-i18next';
 import { BrandIcon } from '@/design-system/brands';
 import { Button, Stat, StatusDot, Timestamp } from '@/design-system/primitives';
@@ -7,9 +14,10 @@ import { ResultGlyph } from './ResultGlyph';
 /** Right panel: how much is connected, what needs fixing and the latest tool calls. */
 export function IntegrationsSidePanel() {
   const { t } = useTranslation('integrations');
-  const integrations = useIntegrations((state) => state.integrations);
-  const servers = useIntegrations((state) => state.mcpServers);
-  const agents = useIntegrations((state) => state.agents);
+  const integrations = useIntegrationViews().data ?? [];
+  const mcp = useMcpServers();
+  const servers = mcp.data;
+  const agents = useAgentViews().data ?? [];
   const openConnect = useIntegrations((state) => state.openConnect);
   const connected = integrations.filter((item) => item.status !== 'available').length;
   const attention = integrations.flatMap((integration) =>
@@ -18,26 +26,36 @@ export function IntegrationsSidePanel() {
       .map((account) => ({ integration, account })),
   );
   const brokenServers = servers.filter((server) => server.status === 'error');
+  const [recent, setRecent] = useState<Record<string, IntegrationActivityView[]>>({});
   const activity = integrations
     .flatMap((integration) =>
-      (integration.activity ?? []).map((item) => ({ ...item, integration })),
+      (recent[integration.id] ?? []).map((item) => ({ ...item, integration })),
     )
     .sort((a, b) => b.at.localeCompare(a.at))
     .slice(0, 8);
 
   return (
     <div className="flex flex-col gap-6 p-4 text-sm">
+      {integrations
+        .filter((row) => row.accounts.length)
+        .map((row) => (
+          <Recent key={row.id} id={row.id} update={setRecent} />
+        ))}
       <div className="grid grid-cols-2 gap-3">
         <Stat
           label={t('panel.connected')}
           value={connected}
           hint={t('panel.ofTotal', { total: integrations.length })}
         />
-        <Stat
-          label={t('panel.mcpServers')}
-          value={servers.length}
-          hint={t('panel.running', { count: servers.filter((s) => s.status === 'running').length })}
-        />
+        {mcp.status === 'ready' && !mcp.hasMore ? (
+          <Stat
+            label={t('panel.mcpServers')}
+            value={servers.length}
+            hint={t('panel.running', {
+              count: servers.filter((s) => s.status === 'running').length,
+            })}
+          />
+        ) : null}
       </div>
 
       {attention.length + brokenServers.length > 0 ? (
@@ -48,16 +66,22 @@ export function IntegrationsSidePanel() {
               <StatusDot tone="warning" pulse />
               <BrandIcon brand={integration.brand} size={14} className="text-fg-muted" />
               <span className="min-w-0 flex-1 truncate" title={account.handle}>
-                {t('panel.tokenExpired', { name: integration.name, account: account.handle })}
+                {t('core.attention', { name: integration.name, account: account.handle })}
               </span>
               <Button
                 size="sm"
                 variant="ghost"
                 onClick={() =>
-                  openConnect(integration.id, { kind: 'reconnect', accountId: account.id })
+                  account.statusReason?.key === 'integrations.vendor_auth_changed'
+                    ? useIntegrations.getState().setMcpDialogOpen(true, integration.id)
+                    : openConnect(integration.id, { kind: 'reconnect', accountId: account.id })
                 }
               >
-                {t('attention.reconnect')}
+                {t(
+                  account.statusReason?.key === 'integrations.vendor_auth_changed'
+                    ? 'noResults.addMcp'
+                    : 'attention.reconnect',
+                )}
               </Button>
             </div>
           ))}
@@ -75,7 +99,9 @@ export function IntegrationsSidePanel() {
       <section className="flex flex-col gap-1">
         <h2 className="pb-1 text-2xs font-medium text-fg-muted">{t('panel.activity')}</h2>
         {activity.map((item) => {
-          const agent = agents.find((candidate) => candidate.id === item.agentId);
+          const agent = agents.find(
+            (candidate) => candidate.id === legacyEntityId(item.agentId ?? ''),
+          );
           return (
             <div key={item.id} className="flex items-start gap-2 py-1">
               <BrandIcon
@@ -85,7 +111,8 @@ export function IntegrationsSidePanel() {
               />
               <div className="flex min-w-0 flex-1 flex-col">
                 <span className="line-clamp-2 text-sm text-fg-secondary">
-                  <span className="font-medium text-fg">{agent?.name}</span> {item.action}
+                  <span className="font-medium text-fg">{agent?.name}</span>{' '}
+                  {translateMessage(item.action)}
                 </span>
                 <Timestamp date={item.at} className="text-xs" />
               </div>
@@ -96,4 +123,24 @@ export function IntegrationsSidePanel() {
       </section>
     </div>
   );
+}
+
+function Recent({
+  id,
+  update,
+}: {
+  id: string;
+  update: React.Dispatch<React.SetStateAction<Record<string, IntegrationActivityView[]>>>;
+}) {
+  const { data } = useQuery('integrations.listActivity', { integrationId: id, limit: 8 });
+  useEffect(() => {
+    if (data) update((current) => ({ ...current, [id]: data.items }));
+    return () =>
+      update((current) => {
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+  }, [id, data, update]);
+  return null;
 }

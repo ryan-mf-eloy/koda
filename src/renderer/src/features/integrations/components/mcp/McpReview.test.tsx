@@ -6,6 +6,7 @@ import en from '../../i18n/en.json';
 import pt from '../../i18n/pt-BR.json';
 const { commands, query } = vi.hoisted(() => ({ commands: vi.fn(), query: vi.fn() }));
 initI18n({ integrations: { en, 'pt-BR': pt } }, 'en');
+import { McpAgentSwitch } from './McpAgentSwitch';
 import { McpReview } from './McpReview';
 
 vi.mock('@/services', async (importOriginal) => ({
@@ -26,7 +27,7 @@ const tool = {
   inputSchema: { type: 'number' },
 };
 const inventory = { toolsHash, tools: [tool] };
-function setup(enabled: boolean, attention?: string) {
+function setup(enabled: boolean, attention?: string, agent = false) {
   const run = vi.fn().mockResolvedValue(inventory);
 
   commands.mockImplementation((path) => ({
@@ -59,7 +60,7 @@ function setup(enabled: boolean, attention?: string) {
             },
           },
   }));
-  render(<McpReview id={id} />);
+  render(agent ? <McpAgentSwitch id={id} name="Demo" enabled={enabled} /> : <McpReview id={id} />);
   return run;
 }
 it('L15 AC 1, 22: consent precedes preview and enable requires the reviewed hash', async () => {
@@ -88,4 +89,18 @@ it('L15 AC 5: shows changed schemas and rejects a named tool at the displayed ha
     approve: [],
     reject: ['read'],
   });
+});
+
+it('L15 AC 22: agent editor opens review and never activates without a preview', async () => {
+  const run = setup(false, undefined, true);
+  fireEvent.click(screen.getByLabelText('Demo'));
+  const button = await screen.findByText(en.mcpManage.preview);
+  expect(run).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await screen.findByText('new');
+  fireEvent.click(screen.getByText('Enable'));
+  expect(run.mock.calls).toEqual([
+    ['mcp.previewTools', { id }],
+    ['mcp.setEnabled', { id, enabled: true, toolsHash }],
+  ]);
 });

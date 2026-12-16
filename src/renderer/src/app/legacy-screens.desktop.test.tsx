@@ -4,7 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/design-system/primitives';
 import { DataLayerProvider } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
-import { createHarness, fixtureId, type Harness } from '@/services/data/test-harness';
+import {
+  createHarness,
+  fixtureId,
+  type Harness,
+  withoutCapabilities,
+} from '@/services/data/test-harness';
 import type * as TargetModule from '@/services/target';
 import { initI18n } from '@/shared/i18n';
 import { RightPanelProvider } from '@/shared/layout';
@@ -57,8 +62,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function open(path: string) {
-  harness = createHarness({ target: 'desktop', params: 'live=off' });
+async function open(path: string, connections = false) {
+  harness = createHarness({
+    target: 'desktop',
+    params: 'live=off',
+    ...(!connections
+      ? { client: withoutCapabilities('integrations.list', 'mcp.listServers', 'mcp.listRuntimes') }
+      : {}),
+  });
   setDataLayerForTests(harness.layer);
   const router = createMemoryRouter(shellRoutes, { initialEntries: [path] });
   render(
@@ -83,6 +94,22 @@ describe('legacy screens on the desktop build', () => {
     expect(screen.queryByRole('status')).toBeNull();
     for (const text of FIXTURE_TEXT) expect(screen.queryByText(text)).toBeNull();
   });
+
+  it.each([
+    ['/integrations', 'mcp.listServers'],
+    [`/agents/${fixtureId('agt', 'nova')}?section=tools`, 'mcp.listServers'],
+    ['/settings/integrations', 'mcp.listRuntimes'],
+  ])(
+    'L30 AC 15: %s uses the advertised Core account and MCP capabilities',
+    async (path, procedure) => {
+      await open(path, true);
+      await waitFor(() => expect(harness.callsTo(procedure).length).toBeGreaterThan(0));
+      expect(harness.callsTo('integrations.list').length).toBeGreaterThan(0);
+      expect(screen.queryByText('Coming soon')).toBeNull();
+      expect(screen.queryByRole('status')).toBeNull();
+      for (const text of FIXTURE_TEXT) expect(screen.queryByText(text)).toBeNull();
+    },
+  );
 
   it.each(SCREENS)('%s shows "Coming soon" and no loader or fixture', async (_name, path) => {
     await open(path);

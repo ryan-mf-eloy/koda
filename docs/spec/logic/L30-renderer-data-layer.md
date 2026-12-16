@@ -542,9 +542,9 @@ and disappears on `ready`. Budget: Core crash → window ready with fresh data �
 - `useResource` stays as a deprecated wrapper for adapters during migration. The ratchet counts
   literal occurrences of `useResource(` in production sources. The initial M1 freeze found 95
   in 66 files. M3 left 53 in 42 files. The M4 agent integration left 51 in 40 files (R389)
-  and the chat integration left 50 in 39 files (R442). At this snapshot, one occurrence
-  is a documentation example in `services/use-resource.ts`. There are 49 actual calls in
-  38 files. Keep the recorded limit equal to the observed literal count after a migration.
+  and the chat integration left 50 in 39 files (R442). M5 moved six integration reads to query hooks, leaving
+  44 occurrences in 35 files (R1140). One occurrence is a documentation example in
+  `services/use-resource.ts`. There are 43 actual calls in 34 files. Keep the recorded limit equal to the observed literal count after a migration.
   The glob excludes test files and must find source files even when the count reaches zero.
 
 ### 5.7 Streams in the renderer
@@ -642,6 +642,11 @@ milestone. The call-site count in §5.6 tracks a separate obligation.
 The M4 agent integration delivers row 9 through the Core and keeps the artifact
 viewer in row 3 UI-only. This accounts for 23 of 32 rows without double counting
 device and UI stores (R389).
+
+M5 row 17 reads catalogue, server inventory, grants, activity and account details through
+queries. The store holds only drawer, account focus, connection mode, log and dialog state.
+This accounts for 24 of 32 rows (R1141). Command failures leave the last confirmed grant
+in place. Sign-in completion refreshes the account list before offering an agent picker.
 
 Until a row's milestone, its store keeps reading through the legacy adapter: on the web target it
 gets mock data as today; on the desktop it gets `unavailable` and the screen shows "Coming soon".
@@ -929,6 +934,16 @@ derivative?, offset, length }` (R43) in chunks of at most 256 KiB, at most 2 blo
 | Mock Core reply (latency 0)        | ≤ 5 ms p95 for list queries over the default seed   | in-memory tables, structured clone                           |
 
 ## 9. UI mapping
+
+The desktop integrations page, agent tools editor and settings summary
+read the capabilities of the active connection. Test both an older Core
+without those procedures and a current Core that serves the lists. Neither
+path may consult the legacy fixtures or leave a pending loader (R767).
+
+Connection UI state holds only navigation and in-progress flow references.
+MCP review, transitions and logs use their own data-layer calls. Client
+registration uses the authorization flow ID,
+which can differ from the outer account connection flow (R762).
 
 | UI                                                     | Source / change                                                                                                                                                                                                                                                                                                                                                                     |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

@@ -3,7 +3,8 @@ import { SettingSwitch } from '../components/SettingSwitch';
 import { useSettingsStore } from '../lib/settings-store';
 import { useTranslation } from 'react-i18next';
 import { BrandIcon } from '@/design-system/brands';
-import { useDataLayer, isUnavailable, services, useResource } from '@/services';
+import { useDataLayer } from '@/services';
+import { useGitIntegrations } from '@/services/integrations';
 import { useGitProfiles } from '@/shared/git-profiles';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
@@ -14,7 +15,7 @@ export function IntegrationsSection() {
   const { t } = useTranslation('settings');
   const layer = useDataLayer();
   const { loaded, mcpApps, update } = useSettingsStore();
-  const integrations = useResource(() => services.integrations.list(), []);
+  const integrations = useGitIntegrations();
   const { profiles } = useGitProfiles();
   const items = integrations.data
     ?.filter((i) => i.status !== 'available')
@@ -43,7 +44,7 @@ export function IntegrationsSection() {
         below={
           <SummaryList
             items={items}
-            unavailable={isUnavailable(integrations)}
+            unavailable={integrations.status === 'unavailable' || integrations.status === 'error'}
             linkTo="/integrations"
             linkLabel={t('summary.manageIntegrations')}
           />

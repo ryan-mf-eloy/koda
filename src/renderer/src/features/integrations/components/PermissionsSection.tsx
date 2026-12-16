@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { Integration } from '@/domain';
+import { changeIntegration } from '../lib/commands';
 import { Badge, Switch } from '@/design-system/primitives';
 import { useCatalogText } from '../lib/use-catalog-text';
 import { useIntegrations } from '../store';
@@ -13,7 +14,16 @@ export interface PermissionsSectionProps {
 export function PermissionsSection({ integration }: PermissionsSectionProps) {
   const { t } = useTranslation('integrations');
   const text = useCatalogText();
-  const toggleScope = useIntegrations((state) => state.toggleScope);
+  const openConnect = useIntegrations((state) => state.openConnect);
+  const toggleScope = async (scopeId: string, enabled: boolean) => {
+    const result = await changeIntegration('integrations.setScopeEnabled', {
+      id: integration.id,
+      scopeId,
+      enabled,
+    });
+    const accountId = result?.reconsent?.[0];
+    if (accountId) openConnect(integration.id, { kind: 'reconnect', accountId });
+  };
   const granted = integration.scopes.filter((scope) => scope.granted).length;
 
   return (
@@ -44,7 +54,7 @@ export function PermissionsSection({ integration }: PermissionsSectionProps) {
                 size="sm"
                 className="mt-0.5"
                 checked={scope.granted}
-                onCheckedChange={() => toggleScope(integration.id, scope.id)}
+                onCheckedChange={(enabled) => toggleScope(scope.id, enabled)}
               />
             </li>
           );

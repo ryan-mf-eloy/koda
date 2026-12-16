@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import type { GitProfile, ID } from '@/domain';
 import { MascotLoader } from '@/design-system/mascots';
 import { Button, ComingSoon, toast } from '@/design-system/primitives';
-import { isUnavailable, services, useQuery, useResource } from '@/services';
+import { services, useQuery, useResource } from '@/services';
+import { useGitIntegrations } from '@/services/integrations';
 import {
   assignedProfileId,
   assignments,
@@ -56,7 +57,7 @@ export function ProfilesGroup() {
   const { profiles, status } = useGitProfiles();
   const byRepo = useGitProfilesStore((state) => state.byRepo);
   const store = useGitProfilesStore.getState;
-  const integrations = useResource(() => services.integrations.list(), []);
+  const integrations = useGitIntegrations();
   const repos = useResource(() => services.code.repos(), []);
   const user = useQuery('profile.get', {});
 
@@ -185,7 +186,12 @@ export function ProfilesGroup() {
           editingId={editing.id}
           initial={editing.input}
           profiles={profiles}
-          integrations={integrations.data ?? (isUnavailable(integrations) ? [] : undefined)}
+          integrations={
+            integrations.data ??
+            (integrations.status === 'unavailable' || integrations.status === 'error'
+              ? []
+              : undefined)
+          }
           user={user.data}
           onSubmit={submit}
         />

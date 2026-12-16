@@ -1,32 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fixtureId, type MockCore } from '../mock-core';
+import { fixtureId } from '../mock-core';
 import { CACHE_LIMITS } from './query-cache';
-import { createHarness } from './test-harness';
+import { createHarness, withoutCapabilities } from './test-harness';
 
 const nova = fixtureId('agt', 'nova');
 const rune = fixtureId('agt', 'rune');
 const noop = () => {};
 
-function withoutAudit({ client }: MockCore) {
-  const { system } = client;
-  const omitAudit = (capabilities: string[]) =>
-    capabilities.filter((name) => !name.startsWith('audit.list@'));
-  return {
-    ...client,
-    system: {
-      ...system,
-      hello: async (...args: Parameters<typeof system.hello>) => {
-        const hello = await system.hello(...args);
-        return { ...hello, capabilities: omitAudit(hello.capabilities) };
-      },
-      boot: async (...args: Parameters<typeof system.boot>) => {
-        const boot = await system.boot(...args);
-        const hello = { ...boot.hello, capabilities: omitAudit(boot.hello.capabilities) };
-        return { ...boot, hello };
-      },
-    },
-  };
-}
+const withoutAudit = withoutCapabilities('audit.list');
 
 beforeEach(() => {
   vi.useFakeTimers();

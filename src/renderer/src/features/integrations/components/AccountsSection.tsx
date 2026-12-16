@@ -1,7 +1,15 @@
+import type {
+  CatalogueItem as Integration,
+  AccountView as IntegrationAccount,
+} from '@/services/integrations';
+import { changeIntegration, setMembers } from '../lib/commands';
+import { GithubNotice } from './GithubNotice';
+import { AccountDetails } from './AccountDetails';
+import { Fragment } from 'react';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Agent, ID, Integration, IntegrationAccount } from '@/domain';
+import type { Agent, ID } from '@/domain';
 import { Button, ConfirmDialog, toast } from '@/design-system/primitives';
 import { useIntegrations } from '../store';
 import { AccountAgentsDialog } from './AccountAgentsDialog';
@@ -19,17 +27,20 @@ export interface AccountsSectionProps {
 export function AccountsSection({ integration, agents, highlightedId }: AccountsSectionProps) {
   const { t } = useTranslation('integrations');
   const openConnect = useIntegrations((state) => state.openConnect);
-  const setDefaultAccount = useIntegrations((state) => state.setDefaultAccount);
-  const disconnectAccount = useIntegrations((state) => state.disconnectAccount);
-  const grantAgents = useIntegrations((state) => state.grantAgents);
-  const openDrawer = useIntegrations((state) => state.openDrawer);
+
   const [agentsFor, setAgentsFor] = useState<IntegrationAccount | null>(null);
   const [removing, setRemoving] = useState<IntegrationAccount | null>(null);
 
-  const disconnect = (account: IntegrationAccount) => {
+  const disconnect = async (account: IntegrationAccount) => {
     const last = integration.accounts.length === 1;
-    disconnectAccount(integration.id, account.id);
-    if (last) openDrawer(null);
+    if (
+      !(await changeIntegration('integrations.disconnectAccount', {
+        id: integration.id,
+        accountId: account.id,
+      }))
+    )
+      return;
+
     toast({
       title: last
         ? t('toast.disconnected', { name: integration.name })
@@ -41,51 +52,69 @@ export function AccountsSection({ integration, agents, highlightedId }: Accounts
     <DrawerSection title={t('accounts.title')}>
       <ul className="flex flex-col divide-y divide-line">
         {integration.accounts.map((account) => (
-          <AccountRow
-            key={account.id}
-            integration={integration}
-            account={account}
-            agents={agents}
-            highlighted={account.id === highlightedId}
-            onReconnect={() =>
-              openConnect(integration.id, { kind: 'reconnect', accountId: account.id })
-            }
-            onSetDefault={() => {
-              setDefaultAccount(integration.id, account.id);
-              toast({ title: t('toast.defaultSet', { account: account.handle }) });
-            }}
-            onChooseAgents={() => setAgentsFor(account)}
-            onDisconnect={() => setRemoving(account)}
-          />
+          <Fragment key={account.id}>
+            <AccountRow
+              integration={integration}
+              account={account}
+              agents={agents}
+              highlighted={account.id === highlightedId}
+              onReconnect={() =>
+                openConnect(integration.id, { kind: 'reconnect', accountId: account.id })
+              }
+              onSetDefault={async () => {
+                if (
+                  !(await changeIntegration('integrations.setDefaultAccount', {
+                    id: integration.id,
+                    accountId: account.id,
+                  }))
+                )
+                  return;
+                toast({ title: t('toast.defaultSet', { account: account.handle }) });
+              }}
+              onChooseAgents={() => setAgentsFor(account)}
+              onDisconnect={() => setRemoving(account)}
+            />
+            <li>
+              <AccountDetails integration={integration} account={account} />
+            </li>
+          </Fragment>
         ))}
       </ul>
-      <Button
-        size="sm"
-        variant="ghost"
-        icon={<Plus strokeWidth={1.75} />}
-        className="self-start"
-        onClick={() => openConnect(integration.id, { kind: 'add' })}
-      >
-        {t('accounts.add')}
-      </Button>
+      {integration.multiAccount && integration.available && integration.accounts.length < 10 ? (
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<Plus strokeWidth={1.75} />}
+          className="self-start"
+          onClick={() => openConnect(integration.id, { kind: 'add' })}
+        >
+          {t('accounts.add')}
+        </Button>
+      ) : null}
       <AccountAgentsDialog
         account={agentsFor}
         agents={agents}
         onClose={() => setAgentsFor(null)}
-        onSave={(agentIds: ID[]) => {
-          if (agentsFor) grantAgents(integration.id, agentIds, agentsFor.id);
+        onSave={async (agentIds: ID[]) => {
+          if (agentsFor && (await setMembers(integration.id, agentsFor.id, agentIds)))
+            setAgentsFor(null);
         }}
       />
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => !open && setRemoving(null)}
         title={t('accounts.disconnectTitle', { account: removing?.handle ?? '' })}
-        description={t('accounts.disconnectDescription')}
+        description={
+          <>
+            {t('accounts.disconnectDescription')}{' '}
+            {integration.id === 'github' ? <GithubNotice /> : null}
+          </>
+        }
         confirmLabel={t('common:actions.disconnect')}
         cancelLabel={t('common:actions.cancel')}
         tone="danger"
         onConfirm={() => {
-          if (removing) disconnect(removing);
+          if (removing) return disconnect(removing);
         }}
       />
     </DrawerSection>

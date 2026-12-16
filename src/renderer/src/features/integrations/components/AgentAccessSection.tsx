@@ -2,22 +2,32 @@ import { useTranslation } from 'react-i18next';
 import type { Agent, Integration } from '@/domain';
 import { AgentAvatar } from '@/design-system/mascots';
 import { SegmentedControl, Switch } from '@/design-system/primitives';
-import { useIntegrations, type AgentAccessLevel } from '../store';
+import type { IntegrationGrantView } from '@/services/integrations';
+import { accessFor, changeIntegration } from '../lib/commands';
+import { KODA_TARGET } from '@/services/target';
 import { DrawerSection } from './DrawerSection';
 import { roleLabel } from '@/shared/lib/role-label';
 
 export interface AgentAccessSectionProps {
   integration: Integration;
   agents: Agent[];
+  grants: IntegrationGrantView[];
 }
 
 /** Per-agent access level (Off / Read / Read & write) and "Ask before acting". */
-export function AgentAccessSection({ integration, agents }: AgentAccessSectionProps) {
+export function AgentAccessSection({ integration, agents, grants }: AgentAccessSectionProps) {
   const { t } = useTranslation('integrations');
-  const row = useIntegrations((state) => state.access[integration.id]);
-  const setAgentAccess = useIntegrations((state) => state.setAgentAccess);
-  const setAskFirst = useIntegrations((state) => state.setAskFirst);
-  const options: { value: AgentAccessLevel; label: string }[] = [
+  const save = (grant: IntegrationGrantView, patch: Partial<IntegrationGrantView>) => {
+    const { agentId, access, askFirst } = grant;
+    void changeIntegration('integrations.setAgentAccess', {
+      id: integration.id,
+      agentId,
+      access,
+      askFirst,
+      ...patch,
+    });
+  };
+  const options: { value: IntegrationGrantView['access']; label: string }[] = [
     { value: 'off', label: t('access.off') },
     { value: 'read', label: t('access.read') },
     { value: 'write', label: t('access.write') },
@@ -27,7 +37,7 @@ export function AgentAccessSection({ integration, agents }: AgentAccessSectionPr
     <DrawerSection title={t('drawer.agents')}>
       <ul className="flex flex-col divide-y divide-line">
         {agents.map((agent) => {
-          const access = row?.[agent.id] ?? { access: 'off', askFirst: true };
+          const access = accessFor(grants, agent.id);
           const off = access.access === 'off';
           const askId = `ask-${integration.id}-${agent.id}`;
           return (
@@ -47,7 +57,7 @@ export function AgentAccessSection({ integration, agents }: AgentAccessSectionPr
                 <SegmentedControl
                   size="sm"
                   value={access.access}
-                  onValueChange={(value) => setAgentAccess(integration.id, agent.id, value)}
+                  onValueChange={(value) => save(access, { access: value })}
                   options={options}
                   aria-label={t('drawer.accessFor', { name: agent.name })}
                 />
@@ -61,9 +71,19 @@ export function AgentAccessSection({ integration, agents }: AgentAccessSectionPr
                     id={askId}
                     size="sm"
                     checked={access.askFirst}
-                    onCheckedChange={(checked) => setAskFirst(integration.id, agent.id, checked)}
+                    onCheckedChange={(checked) => save(access, { askFirst: checked })}
                   />
                 </div>
+              ) : null}
+              {!off && access.askFirst && KODA_TARGET !== 'pwa' ? (
+                <label className="flex items-center justify-between gap-2 pl-11.5 text-xs text-fg-muted">
+                  {t('common:guardrails.reply_in_place_risk', { agent: agent.name })}
+                  <Switch
+                    size="sm"
+                    checked={access.replyInPlace}
+                    onCheckedChange={(replyInPlace) => save(access, { replyInPlace })}
+                  />
+                </label>
               ) : null}
             </li>
           );

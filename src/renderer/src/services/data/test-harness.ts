@@ -171,3 +171,26 @@ export async function trackExample(
   h.core.state.files.output(agentId, path, new TextEncoder().encode(body));
   return (await h.client.artifacts.track({ agentId, path })).value;
 }
+
+export function withoutCapabilities(...paths: string[]) {
+  return ({ client }: MockCore) => {
+    const { system } = client;
+    const omit = (capabilities: string[]) =>
+      capabilities.filter((name) => !paths.some((path) => name.startsWith(path + '@')));
+    return {
+      ...client,
+      system: {
+        ...system,
+        hello: async (...args: Parameters<typeof system.hello>) => {
+          const hello = await system.hello(...args);
+          return { ...hello, capabilities: omit(hello.capabilities) };
+        },
+        boot: async (...args: Parameters<typeof system.boot>) => {
+          const boot = await system.boot(...args);
+          const hello = { ...boot.hello, capabilities: omit(boot.hello.capabilities) };
+          return { ...boot, hello };
+        },
+      },
+    };
+  };
+}

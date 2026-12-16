@@ -10,6 +10,7 @@ import {
   MenuSeparator,
   toast,
 } from '@/design-system/primitives';
+import { useMcpActivation } from '../lib/mcp-activation';
 import { useCommand, type OutputOf } from '@/services';
 
 type Flags = Pick<
@@ -31,7 +32,7 @@ export function McpRowMenu({ server, onViewLog, open }: McpRowMenuProps) {
   const [confirming, setConfirming] = useState(false);
   const restart = useCommand('mcp.restart');
   const remove = useCommand('mcp.removeServer');
-  const disable = useCommand('mcp.setEnabled');
+  const activation = useMcpActivation();
   const start = useCommand('mcp.start');
   const stop = useCommand('mcp.stop');
   const stopped = server.status === 'stopped';
@@ -78,9 +79,7 @@ export function McpRowMenu({ server, onViewLog, open }: McpRowMenuProps) {
         >
           {t('mcp.restart')}
         </MenuItem>
-        <MenuItem
-          onSelect={() => (enabled ? void disable.run({ id, enabled: false }) : open('review'))}
-        >
+        <MenuItem onSelect={() => (enabled ? void activation.disable(id) : open('review'))}>
           {t(enabled ? 'common:actions.disable' : 'common:actions.enable')}
         </MenuItem>
         <MenuItem icon={<FileText {...icon} />} onSelect={() => onViewLog(server)}>

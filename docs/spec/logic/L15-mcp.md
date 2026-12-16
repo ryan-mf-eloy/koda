@@ -1051,6 +1051,12 @@ request reached the server (sent bytes) so L08 can classify an aborted call.
 
 ## 9. UI mapping
 
+The agent editor uses the same review as Integrations before enabling a
+server. Disabling an ordinary server is immediate. Managed accounts offer
+their tool review here and keep connection ownership in Integrations.
+Display command errors at the control and invalidate the MCP collection
+on success (R766).
+
 Onboarding offers the same explicit, opt-in import review as the MCP
 editor. Settings shows the runtime inventory in Integrations beside the
 MCP Apps preference. Mounting either surface cannot authorize a scan,

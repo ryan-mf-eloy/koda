@@ -2,7 +2,6 @@ import type { Integration, IntegrationAccount } from '@/domain';
 import {
   addAccount,
   grantAgent,
-  nextAccount,
   reconnectAccount,
   removeAccount,
   revokeAgent,
@@ -176,15 +175,5 @@ describe('rowAction', () => {
       kind: 'connected',
       accounts: 2,
     });
-  });
-});
-
-describe('nextAccount', () => {
-  it('returns a sample not already connected', () => {
-    const first = nextAccount(integration(), 'now');
-    expect(first).toMatchObject({ name: 'Acme', isDefault: true, status: 'connected' });
-    const second = nextAccount(addAccount(integration(), first), 'later');
-    expect(second.handle).not.toBe(first.handle);
-    expect(second.isDefault).toBe(false);
   });
 });

@@ -122,6 +122,23 @@ const SCENARIOS: Record<
     expect((await client.settings.all({})).device['density']).toEqual(initial);
     expect(await feedSince(client, before)).toEqual([['settings', 'density']]);
   },
+  'secrets.createForm': async (client) => {
+    const open = () =>
+      client.secrets.createForm({
+        purposeKey: 'integrations.mcpManage.secret',
+        target: { kind: 'mcp' },
+        fields: [
+          { name: 'value', label: 'MCP', kind: 'secret', secretKind: 'generic', required: true },
+        ],
+      });
+    const first = await open();
+    const second = await open();
+    expect(first.value.requestId).not.toEqual(second.value.requestId);
+    for (const {
+      value: { requestId },
+    } of [second, first])
+      expect((await client.secrets.cancelRequested({ requestId })).value.ok).toBe(true);
+  },
   'secrets.cancelRequested': async (client) => {
     // pending → cancelled is final (L03 §4.2): a second cancel is refused. A late submit is not
     // scripted: submitRequested needs the local-desktop principal, which dev attach is not.
@@ -327,6 +344,8 @@ for (const leg of LEGS) {
     });
 
     const regressions = [
+      'app.chooseFolder',
+      'conversations.create',
       'memory.create',
       'memory.clear',
       'knowledge.addRepo',

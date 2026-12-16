@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
 import { useCommand, useQuery, type OutputOf } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
+import { useMcpActivation } from '../../lib/mcp-activation';
 import { McpConsent } from './McpConsent';
 import { McpTools } from './McpTools';
 import { McpQueryState } from './McpQueryState';
@@ -18,7 +19,7 @@ function Enable({
   const { t } = useTranslation('integrations');
   const consent = useCommand('mcp.consent');
   const preview = useCommand('mcp.previewTools');
-  const enable = useCommand('mcp.setEnabled');
+  const enable = useMcpActivation();
   const [review, setReview] = useState<OutputOf<'mcp.listTools'>>();
   const error = consent.error ?? preview.error ?? enable.error;
   if (attention === 'consent')
@@ -54,7 +55,7 @@ function Enable({
             variant="primary"
             loading={enable.state === 'pending'}
             onClick={async () => {
-              await enable.run({ id, enabled: true, toolsHash: review.toolsHash });
+              await enable.enable(id, review.toolsHash);
               setReview(undefined);
               await refresh();
             }}

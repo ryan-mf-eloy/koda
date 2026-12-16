@@ -1,0 +1,151 @@
+import type {
+  ConnectMethod,
+  ConnectMode,
+  ConnectionOptions,
+  IntegrationAccountView,
+} from '@/services/integrations';
+import { KodaError } from '@/services/integrations';
+import { runCommand } from '@/services/data/hooks';
+import type { SecretFormId } from '@/services/secure-form';
+
+export function httpsLink(value?: string) {
+  if (!value || !URL.canParse(value)) return;
+  const url = new URL(value);
+  if (url.protocol === 'https:' && !url.username && !url.password) return url;
+}
+
+type Purpose = 'integrations.connect' | 'integrations.client' | 'integrations.apiCredential';
+type Field = NonNullable<ConnectMethod['fields']>[number];
+
+const eventToken: Field = {
+  name: 'token',
+  required: true,
+  secret: true,
+  label: { key: 'integrations.connect.apiKey' },
+};
+
+function readField(form: HTMLFormElement, name: string) {
+  const control = form.elements.namedItem(name);
+  if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement)) return '';
+  const value = control.value;
+  if (control instanceof HTMLInputElement && control.type === 'password') control.value = '';
+  return value;
+}
+
+function requireOpen(signal?: AbortSignal) {
+  if (signal?.aborted) throw new KodaError('rpc.cancelled');
+}
+async function submitSecrets(
+  id: string,
+  purposeKey: Purpose,
+  fields: Field[],
+  form: HTMLFormElement,
+  signal?: AbortSignal,
+) {
+  const values: Record<string, string> = Object.create(null);
+  for (const field of fields) {
+    const value = readField(form, field.name);
+    if (value) values[field.name] = value;
+  }
+  if (fields.some((field) => field.required && !values[field.name]))
+    throw new KodaError('rpc.invalid_input');
+  if (!Object.keys(values).length) return;
+  const { requestId } = await runCommand('secrets.createForm', {
+    purposeKey,
+    target: { kind: 'integration-connect', id },
+    fields: fields.map(({ name, required, label }) => ({
+      name,
+      required,
+      label: name,
+      labelKey: label.key,
+      kind: 'secret',
+      secretKind: 'api-key',
+    })),
+  });
+  try {
+    requireOpen(signal);
+    await runCommand('secrets.submitRequested', { requestId, values });
+    requireOpen(signal);
+    return requestId as SecretFormId;
+  } catch (error) {
+    await cancel(requestId);
+    throw error;
+  }
+}
+
+async function cancel(requestId: string) {
+  await runCommand('secrets.cancelRequested', { requestId: requestId as SecretFormId }).catch(
+    () => {},
+  );
+}
+
+const publicFields = [
+  'clientId',
+  'baseUrl',
+  'region',
+  'tenant',
+  'project',
+  'email',
+  'account',
+] as const;
+export function supported(method: ConnectMethod) {
+  return (
+    method.available &&
+    method.fields?.every(
+      (field) => field.secret || publicFields.some((name) => field.name === name),
+    ) !== false
+  );
+}
+
+export async function openConnection(
+  id: string,
+  mode: ConnectMode,
+  method: ConnectMethod,
+  form: HTMLFormElement,
+  signal?: AbortSignal,
+) {
+  if (!supported(method)) throw new KodaError('rpc.invalid_input');
+  const privateFields = method.fields?.filter((field) => field.secret) ?? [];
+  const input = publicOptions(form, privateFields);
+  const purpose = method.type === 'byo-oauth' ? 'integrations.client' : 'integrations.connect';
+  const secretFormId = await submitSecrets(id, purpose, privateFields, form, signal);
+  if (secretFormId) input.secretFormId = secretFormId;
+  try {
+    requireOpen(signal);
+    return await runCommand('integrations.startConnect', { id, mode, method: method.type, input });
+  } catch (error) {
+    if (secretFormId) await cancel(secretFormId);
+    throw error;
+  }
+}
+
+export async function saveEventKey(
+  id: string,
+  accountId: IntegrationAccountView['id'],
+  form: HTMLFormElement | null,
+) {
+  const secretFormId = form
+    ? await submitSecrets(accountId, 'integrations.apiCredential', [eventToken], form)
+    : null;
+  if (secretFormId === undefined) throw new KodaError('rpc.invalid_input');
+  try {
+    return await runCommand('integrations.setApiCredential', { id, accountId, secretFormId });
+  } catch (error) {
+    if (secretFormId) await cancel(secretFormId);
+    throw error;
+  }
+}
+
+function publicOptions(form: HTMLFormElement, privateFields: Field[]) {
+  const input: ConnectionOptions = {};
+  for (const key of publicFields) {
+    if (privateFields.some((field) => field.name === key)) continue;
+    const value = readField(form, key).trim();
+    if (key === 'baseUrl' && value) {
+      const url = httpsLink(value);
+      if (!url || url.search || url.hash) throw new KodaError('rpc.invalid_input');
+    }
+    if (value) input[key] = value;
+  }
+  return input;
+}

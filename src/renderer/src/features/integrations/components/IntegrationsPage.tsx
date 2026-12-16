@@ -1,3 +1,4 @@
+import { useIntegrationViews, useMcpServers } from '@/services/integrations';
 import { Blocks } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -20,29 +21,24 @@ export function IntegrationsPage() {
   const { t } = useTranslation('integrations');
   usePageTab({ title: t('title'), icon: <Blocks strokeWidth={1.75} /> });
 
-  const status = useIntegrations((state) => state.status);
-  const load = useIntegrations((state) => state.load);
-  const logServer = useIntegrations((state) =>
-    state.mcpServers.find((server) => server.id === state.logId),
-  );
+  const { status, data: integrations, refetch, error } = useIntegrationViews();
+  const servers = useMcpServers();
+  const logId = useIntegrations((state) => state.logId);
+  const logServer = servers.data.find((server) => server.id === logId);
   const openLog = useIntegrations((state) => state.openLog);
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState<CatalogFilter>('all');
   const [query, setQuery] = useState('');
 
-  useEffect(() => {
-    void load();
-  }, [load]);
-
   const ready = status === 'ready';
 
   // `?integration=…&account=…` (from Settings → Git) opens that integration with the account
   // focused, once; the parameters are dropped so closing the drawer stays closed.
-  const linkedIntegration = params.get(DEEP_LINK_PARAMS.integration);
+  const linkedIntegration = params.get(DEEP_LINK_PARAMS.integration) ?? params.get('review');
   const linkedAccount = params.get(DEEP_LINK_PARAMS.account);
   useEffect(() => {
-    if (!ready || !linkedIntegration) return;
-    const { integrations, openDrawer, openConnect } = useIntegrations.getState();
+    if (!ready || !linkedIntegration || !integrations) return;
+    const { openDrawer, openConnect } = useIntegrations.getState();
     const target = deepLinkTarget(integrations, linkedIntegration, linkedAccount);
     if (target?.kind === 'drawer') openDrawer(target.integrationId, target.accountId);
     else if (target?.kind === 'connect') openConnect(target.integrationId);
@@ -50,12 +46,13 @@ export function IntegrationsPage() {
       (current) => {
         const next = new URLSearchParams(current);
         next.delete(DEEP_LINK_PARAMS.integration);
+        next.delete('review');
         next.delete(DEEP_LINK_PARAMS.account);
         return next;
       },
       { replace: true },
     );
-  }, [ready, linkedIntegration, linkedAccount, setParams]);
+  }, [ready, integrations, linkedIntegration, linkedAccount, setParams]);
 
   return (
     <Page>
@@ -74,14 +71,7 @@ export function IntegrationsPage() {
       ) : status === 'unavailable' ? (
         <ComingSoon fill />
       ) : status === 'error' ? (
-        <ComingSoon
-          fill
-          errorKey="core.internal"
-          onRetry={() => {
-            useIntegrations.setState({ status: 'idle' });
-            void load();
-          }}
-        />
+        <ComingSoon fill errorKey={error?.code ?? 'core.internal'} onRetry={refetch} />
       ) : (
         <div className="flex flex-1 items-center justify-center">
           <MascotLoader variant="page" label={t('loading')} />
