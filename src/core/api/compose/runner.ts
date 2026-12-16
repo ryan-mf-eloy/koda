@@ -6,6 +6,7 @@ import { familyOfBrand, resolveAutoCompact } from '../../context';
 import type { CatalogueModule } from '../../catalogue';
 import type { EngineRuns } from '../../engine';
 import { createCallApprovals, createRunDriver, type RunnerPorts } from '../../engine';
+import { isKodaError } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
 import { createStepStream, type ProviderNet } from '../../provider-net';
 import type { Providers } from '../../providers';
