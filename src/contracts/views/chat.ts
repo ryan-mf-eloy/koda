@@ -1,3 +1,5 @@
+import type { Id } from '../ids';
+import type { UploadFlags } from '../entities/uploads';
 import type { ID, ISODate, Tone } from './common';
 import type { PermissionMode, ReasoningEffort } from './agent';
 
@@ -391,6 +393,10 @@ export interface Message {
 
 /** A file or image attached to a message. */
 export interface MessageAttachment {
+  blobId?: ID;
+  durationMs?: number;
+  pageCount?: number;
+  flags?: UploadFlags;
   name: string;
   sizeBytes: number;
   mime: string;
@@ -405,7 +411,12 @@ export interface MessageAttachment {
 export type ConversationNotice =
   | { kind: 'agent-joined'; agentId: ID }
   /** M3: a run notice of L06 §3.4 (handoff, cleared, budget hold…), translated from `key`. */
-  | { kind: 'run'; key: string; params?: Record<string, string | number> };
+  | {
+      kind: 'run';
+      key: string;
+      compactionId?: Id<'cmp'>;
+      params?: Record<string, string | number>;
+    };
 
 export interface SlashCommand {
   id: ID;
