@@ -384,7 +384,11 @@ transcription permission. For direct dictation a selected agent can be passed to
 `voice.transcribe` for model choice and accounting.
 
 Derivatives are computed once per `(blob, kind, params)` in a worker and cached as blobs. Images use
-`sharp` (prebuilt libvips). The media worker runs one conversion at a time with a
+`sharp` with the matching WebAssembly build in Linux Electron workers. The system GLib
+loaded by Electron can conflict with the native binding and crash the entire Core. Upload
+conversion and artifact previews share this choice. Standalone Node and the other desktops use
+the native build ([ADR 0053](../../adr/0053-linux-image-workers.md), R550).
+The media worker runs one conversion at a time with a
 256 MiB old generation limit and a ten-second deadline per request. It discards parser diagnostics,
 stops on timeout or cancellation, and starts afresh on demand. The image decoder checks dimensions
 and decodes before admission. An undecodable image returns `upload.image_too_large` as for the

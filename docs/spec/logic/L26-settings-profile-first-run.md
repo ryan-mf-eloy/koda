@@ -366,7 +366,9 @@ requires the same review as a direct package (R398).
   A change in another window also supersedes any older read (R446).
   The desktop proof checks a real decoded 512 × 512 photo before and after a reload.
   On failure distinguish chooser, profile, derivative and display states without recording
-  file paths, identifiers, contents or URLs (R529).
+  file paths, identifiers, contents or URLs (R529). Include counts for retained PNGs and
+  cancellations and check that the Core did not restart. Pass an oriented JPEG through the desktop Core, read the resulting PNG
+  and its display image, and check the dimensions and the absence of EXIF data (R549).
 
 ### 5.4 Shortcuts
 

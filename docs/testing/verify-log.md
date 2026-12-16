@@ -45,6 +45,27 @@ supply published large-file digests. The two
 [OCR files](https://github.com/tesseract-ocr/tessdata_fast/tree/87416418657359cb625c412a48b6e1d6d41c29bd)
 were hashed directly and checked against their Git blob IDs. No user profile was opened.
 
+### Linux desktop images, 2026-12-16
+
+The [Ubuntu job](https://github.com/ryan-mf-eloy/koda/actions/runs/49845883784)
+on x64 picked a profile photo but saved no avatar. On Ubuntu 26.04.1 arm64
+(GLib 2.88.0), the Core restarted on the same flow. An oriented JPEG upload
+and a PNG artifact lost the desktop RPC connection too. An isolated Sharp
+0.35.6 worker with a generated 40 × 60 image completed in Node and exited
+with status 139 in Electron 45.7.0. On Debian 12 arm64 (GLib 2.74.6)
+the latter emitted GObject assertions and completed. See [ADR 0053](../adr/0053-linux-image-workers.md)
+for the library conflict and choice of backend.
+
+A fresh offline Linux install resolved the locked Wasm binding. In an
+isolated worker with that binding, the generated image tests completed
+without mapping native libvips on Linux arm64 and on a translated x64
+Debian runtime. On Ubuntu arm64 the Electron suite exercised the native
+picker and persistence, oriented JPEG to PNG avatar and JPEG display copy
+without EXIF, a TIFF upload, and PNG, JPEG, WebP, GIF, AVIF and transparent
+SVG artifacts. It read back raster bytes and checked Core continuity.
+These checks cover the unpackaged app. HEVC decoding, a signed installation
+and memory use with a large photo library were not verified here.
+
 ### Embedding dimensions
 
 Checked the supplier documentation on 2026-12-16. The packaged catalogue snapshot contains

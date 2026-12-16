@@ -1,11 +1,10 @@
-import sharp from 'sharp';
+import { imageCodec } from '../kernel/image-codec.ts';
 import { MAX_PIXELS, MB, MODEL_IMAGE_BYTES, type Raster, type Rendition } from './media-schema.ts';
 
-sharp.cache(false);
-sharp.concurrency(1);
 const edge = { 'model-image': 2048, 'display-image': 4096, thumbnail: 320, avatar: 512 };
 
 function source(bytes: Uint8Array) {
+  const sharp = imageCodec();
   return sharp(bytes, { limitInputPixels: MAX_PIXELS, failOn: 'error', sequentialRead: true });
 }
 
