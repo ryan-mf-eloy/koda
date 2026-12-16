@@ -812,6 +812,10 @@ rest. Every native connector has the same shape:
   infer permissions from the requested scopes. Return only validated identity
   fields and reject responses echoing credential values. See ADR 0073.
 - **Native tool dispatch (R891).** Intersect implemented handlers with the account catalogue. Preserve per-tool classes, validate strict arguments before resolving credentials and trim results before returning them to the tool pipeline.
+- **Mixed connectors (R892).** Resolve Intercom strictly in its approved region and use separate REST methods on Bitbucket and Vercel. Return only confirmed item IDs, never identifiers inferred from a prior search.
+- **Native file snapshots (R893).** Bind cursors to the account and selection. On changes that may affect membership, re-enumerate the selection before replacing the snapshot. Reject incomplete listings. Unpack the single HTML document from Drive ZIP exports.
+- **Native vendor fixtures (R894).** Exercise both catalogue method slots with injected registrations. Revoke Trello, Dropbox and Google tokens through only their documented endpoints. Keep sibling-grant warnings and delivery gates in the account flow.
+- **Read-only producer probes (R895).** Keep documented future producer reads independently testable without changing delivery gates. Validate Telegram bot IDs through a path-bound token and keep API-key reads separate from user authorization.
 - **Hosts.** The client calls only the hosts in the entry's `native.apiHosts` (plus the account's
   `base_url`/region host); any other URL, including a redirect to another host, fails with
   `integrations.host_not_allowed`. Calls use the Core's HTTP client with the proxy settings of L03

@@ -1,3 +1,4 @@
+import type { ConnectorAccount } from '../../knowledge';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type * as z from 'zod';
 import type { Clock } from '../../kernel';
@@ -30,7 +31,13 @@ export interface NativeResult {
   data: unknown;
   vendorItemId?: string;
 }
+type Read = ConnectorAccount['fetchFile'];
+type Changes = NonNullable<ConnectorAccount['changes']>;
+type Browse = ConnectorAccount['browse'];
 export interface NativeConnectors {
+  browse(ctx: NativeContext, ...args: Parameters<Browse>): ReturnType<Browse>;
+  changes(ctx: NativeContext, ...args: Parameters<Changes>): ReturnType<Changes>;
+  readFile(ctx: NativeContext, ...args: Parameters<Read>): ReturnType<Read>;
   definitions(integrationId: string): NativeDefinition[];
   execute(ctx: NativeContext, name: string, args: unknown): Promise<NativeResult>;
   identity(ctx: NativeContext): Promise<IntegrationIdentity>;

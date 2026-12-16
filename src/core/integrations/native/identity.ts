@@ -53,6 +53,73 @@ export async function identity(c: Client): Promise<IntegrationIdentity> {
       const user = parse(z.object({ id: identifier, username: label, name }), await gitlabUser(c));
       return { externalId: user.id, name: user.name ?? user.username, handle: user.username };
     }
+    case 'vercel': {
+      const { user } = parse(
+        z.object({ user: z.object({ id: label, username: label, name }) }),
+        (await c.json('/v2/user')).data,
+      );
+      return { externalId: user.id, name: user.name ?? user.username, handle: user.username };
+    }
+    case 'intercom': {
+      const user = parse(
+        z.object({ id: identifier, name: label, email: label.optional() }),
+        (await c.json('/me', { headers: { 'Intercom-Version': '2.17' } })).data,
+      );
+      return { externalId: user.id, name: user.name, handle: user.email ?? user.id };
+    }
+    case 'trello': {
+      const user = parse(
+        z.object({ id: identifier, fullName: label, username: label }),
+        (await c.json('/1/members/me')).data,
+      );
+      return { externalId: user.id, name: user.fullName, handle: user.username };
+    }
+    case 'google-drive': {
+      const { user } = parse(
+        z.object({
+          user: z.object({
+            permissionId: label,
+            displayName: label,
+            emailAddress: label.optional(),
+          }),
+        }),
+        (await c.json('/drive/v3/about?fields=user(permissionId,displayName,emailAddress)')).data,
+      );
+      return {
+        externalId: user.permissionId,
+        name: user.displayName,
+        handle: user.emailAddress ?? user.permissionId,
+      };
+    }
+    case 'dropbox': {
+      const user = parse(
+        z.object({ account_id: label, name: z.object({ display_name: label }), email: label }),
+        (await c.json('/2/users/get_current_account', { method: 'POST' })).data,
+      );
+      return { externalId: user.account_id, name: user.name.display_name, handle: user.email };
+    }
+    case 'gmail': {
+      const { emailAddress } = parse(
+        z.object({ emailAddress: label }),
+        (await c.json('/gmail/v1/users/me/profile')).data,
+      );
+      return { externalId: emailAddress, name: emailAddress, handle: emailAddress };
+    }
+    case 'telegram': {
+      const { result } = parse(
+        z.object({
+          ok: z.literal(true),
+          result: z.object({
+            id: identifier,
+            first_name: label,
+            username: label,
+            is_bot: z.literal(true),
+          }),
+        }),
+        (await c.json('/getMe')).data,
+      );
+      return { externalId: result.id, name: result.first_name, handle: result.username };
+    }
     case 'bitbucket': {
       const user = parse(
         z.object({ uuid: label, display_name: label, nickname: label.optional() }),

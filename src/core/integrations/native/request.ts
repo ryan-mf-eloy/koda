@@ -61,10 +61,14 @@ interface Call {
 }
 export async function client(deps: NativeDeps, ctx: NativeContext, signal: AbortSignal) {
   const { row, origin, headers, clean } = await authorize(deps, ctx, signal);
-  async function send(path: string, call: Call = {}, limit = jsonLimit) {
-    const target = call.host ? 'https://' + call.host : origin;
+  async function exchange(path: string, call: Call = {}, limit = jsonLimit, revoke = false) {
+    const target = revoke
+      ? 'https://oauth2.googleapis.com'
+      : call.host
+        ? 'https://' + call.host
+        : origin;
     if (call.host && !row.native?.apiHosts.includes(call.host)) return denied();
-    const url = new URL(path, target);
+    const url = new URL(row.id === 'telegram' ? '/bot' + ctx.token + path : path, target);
     if (url.origin !== target || url.username || url.password || url.hash) return denied();
     const policy = {
       kind: 'integration' as const,
@@ -75,7 +79,7 @@ export async function client(deps: NativeDeps, ctx: NativeContext, signal: Abort
       signal.throwIfAborted();
       const request = new Request(url, {
         method: call.method ?? 'GET',
-        headers: { ...call.headers, ...headers },
+        headers: { ...call.headers, ...(revoke ? {} : headers) },
         body: call.body ?? null,
         signal,
         redirect: 'manual',
@@ -93,6 +97,22 @@ export async function client(deps: NativeDeps, ctx: NativeContext, signal: Abort
     }
     throw new KodaError('rpc.rate_limited');
   }
+  async function revokeGoogle() {
+    if (row.connector !== 'google' || !ctx.token) return denied();
+    await exchange(
+      '/revoke',
+      {
+        method: 'POST',
+        body: new URLSearchParams({ token: ctx.token }).toString(),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      },
+      jsonLimit,
+      true,
+    );
+  }
+  function send(path: string, call?: Call, limit?: number) {
+    return exchange(path, call, limit);
+  }
   async function json(path: string, call?: Call) {
     const { bytes, headers, status } = await send(path, call);
     try {
@@ -105,7 +125,7 @@ export async function client(deps: NativeDeps, ctx: NativeContext, signal: Abort
       return invalid();
     }
   }
-  return { origin, send, json, clean, id: row.id, signal };
+  return { origin, send, json, revokeGoogle, clean, id: row.id, signal };
 }
 export type Client = Awaited<ReturnType<typeof client>>;
 export function post(data: unknown, method = 'POST') {

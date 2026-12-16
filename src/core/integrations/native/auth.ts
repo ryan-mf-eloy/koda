@@ -42,6 +42,10 @@ function selectOrigin(row: IntegrationEntry, ctx: NativeContext) {
 }
 
 function tokenHeaders(method: IntegrationAuthMethod, ctx: NativeContext, token: string) {
+  if (method.type === 'token' && 'transport' in method) {
+    if (!/^\d+:[a-zA-Z0-9_-]+$/.test(token)) return invalid();
+    return {} as Record<string, string>;
+  }
   if (method.type === 'token' && 'header' in method) {
     if (ctx.integrationId === 'bitbucket') {
       const email = ctx.fields?.email;
@@ -72,9 +76,15 @@ export async function authorize(deps: NativeDeps, ctx: NativeContext, signal: Ab
       .map(([, value]) => value),
   ];
   function clean<T>(output: T): T {
-    const data = JSON.stringify(output);
-    if (data && sensitive.some((s) => s && data.includes(JSON.stringify(s).slice(1, -1))))
-      return invalid();
+    function reflects(value: unknown): boolean {
+      if (typeof value === 'string' || value instanceof Uint8Array) {
+        const bytes = Buffer.from(value);
+        return sensitive.some((s) => s && bytes.includes(s));
+      }
+      if (!value || typeof value !== 'object') return false;
+      return Object.values(value).some(reflects);
+    }
+    if (reflects(output)) return invalid();
     return output;
   }
   return { origin, row, headers, clean };

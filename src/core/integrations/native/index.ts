@@ -1,3 +1,8 @@
+import { calendarTools, youtubeTools, discordTools, zoomTools } from './producer';
+import { revoke } from './revoke';
+import { dropboxTools, driveTools, trelloTools } from './vendor-tools';
+import { browse, snapshot, readFile } from './snapshot';
+import { bitbucketTools, vercelTools, intercomTools } from './mixed';
 import { KodaError } from '../../kernel';
 import { githubTools } from './github';
 import { gitlabTools } from './gitlab';
@@ -8,6 +13,16 @@ import type { NativeConnectors, NativeContext, NativeDeps } from './ports';
 import { guarded } from './request';
 export type * from './ports';
 const implementations = new Map<string, Handlers>([
+  ['bitbucket', bitbucketTools],
+  ['intercom', intercomTools],
+  ['vercel', vercelTools],
+  ['dropbox', dropboxTools],
+  ['google-drive', driveTools],
+  ['trello', trelloTools],
+  ['google-calendar', calendarTools],
+  ['youtube', youtubeTools],
+  ['discord', discordTools],
+  ['zoom', zoomTools],
   ['github', githubTools],
   ['gitlab', gitlabTools],
 ]);
@@ -32,6 +47,19 @@ export function createNativeConnectors(deps: NativeDeps): NativeConnectors {
         throw new KodaError('tool.not_found');
       return guarded(deps, ctx, closed.signal, tool.prepare(args));
     },
+    browse(ctx, input) {
+      return guarded(deps, ctx, closed.signal, (c) => browse(c, ctx, input));
+    },
+    changes(ctx, selected, cursor, signal) {
+      return guarded(deps, ctx, AbortSignal.any([signal, closed.signal]), (c) =>
+        snapshot(c, ctx, selected, cursor),
+      );
+    },
+    readFile(ctx, id, mime, signal) {
+      return guarded(deps, ctx, AbortSignal.any([signal, closed.signal]), (c) =>
+        readFile(c, id, mime),
+      );
+    },
     identity: identify,
     probeApi: identify,
     async test(ctx) {
@@ -39,6 +67,13 @@ export function createNativeConnectors(deps: NativeDeps): NativeConnectors {
     },
     async revoke(ctx) {
       const { method } = binding(deps, ctx);
+      if (
+        ['google-drive', 'trello', 'dropbox', 'gmail', 'google-calendar', 'youtube'].includes(
+          ctx.integrationId,
+        ) &&
+        !(ctx.integrationId === 'youtube' && method.type === 'token')
+      )
+        return guarded(deps, ctx, closed.signal, (c) => revoke(c, ctx));
       return method.type === 'cli' ? 'cli' : 'manual';
     },
     close() {

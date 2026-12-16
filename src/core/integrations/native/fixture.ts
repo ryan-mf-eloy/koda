@@ -23,6 +23,6 @@ export function fixture(replies: Response[], options: Partial<NativeDeps> = {}) 
 export const github = {
   integrationId: 'github',
   methodIndex: 1,
-  accountId: 'account',
+  accountId: 'acc_account',
   token: 'synthetic-token',
 };
