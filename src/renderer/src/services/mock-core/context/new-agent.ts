@@ -16,7 +16,7 @@ function prepareKnowledge(
     const file = state.files.receipt(item.uploadId);
     if (used.has(item.uploadId)) fail('upload.not_found');
     used.add(item.uploadId);
-    const media = mediaReading(state, item);
+    const media = mediaReading(state, id, item);
     checkMedia(file.mime, media);
     const row = makeItem(
       state,

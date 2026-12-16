@@ -3,6 +3,7 @@ import type { MessageEntity } from '@koda/contracts/entities/message';
 import type { UploadRef } from '@koda/contracts/entities/uploads';
 import { sha256 } from '../../binary';
 import { fail, result } from '../kernel';
+import type { MockModel } from '../providers-state';
 import type { MockState } from '../state';
 import type { ContextHandlers } from './types';
 import type { MockContext } from '../handlers/types';
@@ -15,20 +16,35 @@ export class MockVoice {
   readonly readings = new Map<string, Spoken>();
 }
 
-function route(state: MockState, kind: 'transcription' | 'speech') {
-  return state.providers.models.find(
-    (m) =>
-      m.enabled &&
-      m.available &&
-      m.profile.kind === kind &&
-      state.providers.connections.some(
-        (c) => c.enabled && c.id === m.connectionId && state.providers.status(c) === 'connected',
-      ),
+function ready(state: MockState, model: MockModel) {
+  return (
+    model.enabled &&
+    model.available &&
+    model.profile.runtime === 'native' &&
+    state.providers.connections.some(
+      (c) => c.enabled && c.id === model.connectionId && state.providers.status(c) === 'connected',
+    )
   );
 }
+function route(state: MockState, kind: 'transcription' | 'speech') {
+  return state.providers.models.find((m) => m.profile.kind === kind && ready(state, m));
+}
+
+export function transcriptionRoute(state: MockState, agentId?: string) {
+  const id = agentId && state.agent(agentId).modelId;
+  const active = id && state.providers.models.find((m) => m.id === id);
+  if (
+    active &&
+    active.profile.kind === 'chat' &&
+    active.profile.input.includes('audio') &&
+    ready(state, active)
+  )
+    return active;
+  return route(state, 'transcription');
+}
+
 function capabilities(state: MockState, agentId?: string) {
-  if (agentId) state.agent(agentId);
-  const model = route(state, 'transcription'),
+  const model = transcriptionRoute(state, agentId),
     speech = !!route(state, 'speech');
   const needs: ('speech-model' | 'transcription-model')[] = [];
   if (!model) needs.push('transcription-model');

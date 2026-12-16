@@ -425,6 +425,10 @@ Prefer the active agent's connected native chat model when it accepts audio inpu
 select the first connected, enabled and available specialist with an installed adapter in
 directory order. Apply the same filters to speech. Recheck selection at dispatch, including
 the kill switch and applicable period budgets, and cancel in-flight calls on engagement.
+The simulator uses the active agent's model for both dictation and knowledge intake,
+including files claimed during agent creation. Synthetic specialist profiles stand in
+for installed adapters. Recheck connection status and model availability on each use.
+Audio input alone cannot enable speech (R501).
 
 - **Dictation** (composer mic): available when `voice.capabilities.dictation` is true, i.e. a
   connected provider offers a transcription model (L04 profile kind `transcription`: e.g.

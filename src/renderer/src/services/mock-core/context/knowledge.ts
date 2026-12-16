@@ -18,7 +18,7 @@ import type { ContextHandlers } from './types';
 function addFiles(state: MockState, { agentId, uploads, ...input }: InputOf<'knowledge.addFiles'>) {
   state.agent(agentId);
   const owned = state.knowledge.owned(agentId);
-  const media = mediaReading(state, input);
+  const media = mediaReading(state, agentId, input);
   const staged = new Map<string, KnowledgeRow>();
   const skipped: OutputOf<'knowledge.addFiles'>['value']['skipped'] = [];
   for (const ref of uploads) {
@@ -206,7 +206,7 @@ export const knowledgeHandlers = {
   'knowledge.syncNow': ({ id }, { state }) => refresh(state, id, 'sync'),
   'knowledge.setMediaReading': (input, { state }) => {
     const row = state.knowledge.get(input.id);
-    Object.assign(row.item, mediaReading(state, input, row.item));
+    Object.assign(row.item, mediaReading(state, row.item.agentId, input, row.item));
     return indexItem(state, row);
   },
   'knowledge.setUntrusted': ({ id, untrusted }, { state }) => {

@@ -225,3 +225,36 @@ it('L13: shows the OCR warning and exact byte count in Brazilian Portuguese', as
   expect(h.callsTo('knowledge.acceptOcrDownload')).toHaveLength(0);
   expect(h.callsTo('uploads.begin')).toHaveLength(0);
 });
+
+it('R501: the wizard can stage a recording for its native audio chat without a specialist', async () => {
+  const { h, drop, user, modelId, agent, onChange } = await files(true);
+  const providers = h.core.state.providers;
+  const chat = providers.models.find((m) => m.id === modelId);
+  if (!chat) throw new Error('Missing chat');
+  chat.profile.input = ['text', 'audio'];
+  for (const model of providers.models)
+    if (model.profile.kind === 'transcription') model.enabled = false;
+  expect((await h.client.voice.capabilities({})).dictation).toBe(false);
+  drop(voice());
+  await user.click(await screen.findByRole('checkbox', { name: en.indexing.transcribe }));
+  expect(await screen.findByText(/fixture-vision/)).toBeVisible();
+  await waitFor(() => expect(add()).toBeEnabled());
+  await user.click(add());
+  await waitFor(() => expect(onChange).toHaveBeenCalledOnce());
+  const form = toCoreForm({
+    ...emptyForm(agent.mascot),
+    modelId,
+    providerId: chat.connectionId,
+    name: 'Audio reviewer',
+    role: 'Reviewer',
+    instructions: 'Transcribe the supplied interviews.',
+    tools: [],
+    knowledge: onChange.mock.calls[0]![0],
+  });
+  const { id: agentId } = await runCommand('agents.create', { form });
+  expect(await h.client.knowledge.list({ agentId })).toMatchObject([
+    { name: 'interview.mp3', transcribeMedia: true },
+  ]);
+  expect((await h.client.voice.capabilities({ agentId })).via?.model).toBe(chat.profile.slug);
+  expect(h.callsTo('voice.transcribe')).toHaveLength(0);
+});

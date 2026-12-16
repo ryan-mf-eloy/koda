@@ -39,7 +39,7 @@ it('L14 AC 8: dictation consumes a real PCM receipt only on success and speech r
       id: `${connection.id}:sample-${kind}` as typeof base.id,
       enabled: true,
       available: true,
-      profile: { ...base.profile, kind, slug: 'sample-' + kind },
+      profile: { ...base.profile, runtime: 'native', kind, slug: 'sample-' + kind },
     });
   const bytes = secondOfSilence();
   const upload = await fileUpload(core, 'input.wav', bytes);
@@ -136,5 +136,69 @@ it('reports missing voice routes and rejects unknown messages before rendering s
   await expect(v.speak({ messageId: fixtureId('msg', 'absent') })).rejects.toMatchObject({
     code: 'blob.forbidden',
   });
+  core.dispose();
+});
+
+function audioChat() {
+  const core = fixture();
+  const { providers } = core.state;
+  const connection = providers.connections.find(
+    (c) => c.enabled && providers.status(c) === 'connected',
+  );
+  const chat = providers.models.find(
+    (m) => m.connectionId === connection?.id && m.profile.kind === 'chat',
+  );
+  if (!connection || !chat) throw new Error('Connected chat fixture missing');
+  chat.enabled = true;
+  chat.available = true;
+  chat.profile = { ...chat.profile, runtime: 'native', input: ['text', 'audio'] };
+  Object.assign(core.state.agent(agentId), { providerId: connection.id, modelId: chat.id });
+  return { core, connection, chat };
+}
+
+it('R501: the active audio chat handles dictation before specialists, never speech', async () => {
+  const { core, chat, connection } = audioChat();
+  const { providers } = core.state;
+  const { voice } = core.client;
+  expect(await voice.capabilities({})).toMatchObject({ dictation: false });
+  const route = {
+    dictation: true,
+    speech: false,
+    via: { providerId: connection.id, model: chat.profile.slug },
+  };
+  expect(await voice.capabilities({ agentId })).toMatchObject(route);
+  const clip = await fileUpload(core, 'sample.wav', secondOfSilence());
+  core.state.voice.transcripts.set(clip.blobId, 'One second');
+  expect((await voice.transcribe({ agentId, upload: clip })).value.text).toBe('One second');
+  const fallback: typeof chat = {
+    ...chat,
+    id: `${connection.id}:fallback-audio` as typeof chat.id,
+    profile: { ...chat.profile, kind: 'transcription', slug: 'fallback-audio' },
+  };
+  providers.models.push(fallback);
+  expect(await voice.capabilities({ agentId })).toMatchObject(route);
+  chat.profile.runtime = 'claude-cli';
+  expect((await voice.capabilities({ agentId })).via?.model).toBe('fallback-audio');
+  fallback.profile.runtime = 'claude-cli';
+  expect((await voice.capabilities({ agentId })).dictation).toBe(false);
+  fallback.profile.runtime = 'native';
+  connection.enabled = false;
+  expect(await voice.capabilities({ agentId })).toMatchObject({ dictation: false, speech: false });
+  core.dispose();
+});
+
+it('R501: media ingestion follows the same agent route and rechecks its availability', async () => {
+  const { core, chat } = audioChat();
+  const { knowledge } = core.client;
+  const clip = await fileUpload(core, 'sample.wav', secondOfSilence());
+  const { value } = await knowledge.addFiles({ agentId, uploads: [clip], transcribeMedia: true });
+  const id = value.items[0]!.id;
+  expect((await knowledge.get({ id })).transcribeMedia).toBe(true);
+  chat.available = false;
+  await expect(knowledge.setMediaReading({ id, transcribeMedia: true })).rejects.toMatchObject({
+    code: 'voice.unavailable',
+  });
+  await knowledge.setMediaReading({ id, transcribeMedia: false });
+  expect((await knowledge.get({ id })).transcribeMedia).toBe(false);
   core.dispose();
 });
