@@ -233,6 +233,30 @@ describe('projection (L06 §5.9)', () => {
     );
   });
 
+  it('L06 AC 43: deleting a retried reply scrubs its discard marker and rebuilds the same tombstone', () => {
+    const { runId } = h.send(conversationId, 'question');
+    const messageId = h.core.writer.startAgentMessage(runId, agentId);
+    h.core.writer.delta(messageId, 'text', 'old output'.repeat(2_000));
+    h.db.write((tx) => h.core.writer.discardAttempt(tx, messageId, 0));
+    h.core.writer.delta(messageId, 'text', 'new output');
+    h.core.writer.complete(messageId, 'complete');
+    h.core.transitions.apply(runId, 'final', 'system');
+    service.messagesDelete(messageId, 'local-desktop');
+    expect(events('message.blocks_discarded').map((e) => JSON.parse(e.payload) as unknown)).toEqual(
+      [{ messageId, tombstone: true }],
+    );
+    expect(events('message.block_closed').map((e) => JSON.parse(e.payload) as unknown)).toEqual([
+      { messageId, tombstone: true, index: 0 },
+      { messageId, tombstone: true, index: 0 },
+    ]);
+    const before = projection();
+    expect(before).toContainEqual(
+      expect.objectContaining({ id: messageId, status: 'deleted', text: '', blocks: '[]' }),
+    );
+    service.rebuildProjection(undefined);
+    expect(projection()).toEqual(before);
+  });
+
   it('deleting a user message whose run is queued cancels the run', () => {
     h.send(conversationId, 'head');
     const queued = h.send(conversationId, 'later');

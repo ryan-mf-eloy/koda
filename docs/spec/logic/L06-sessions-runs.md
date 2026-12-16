@@ -1117,10 +1117,11 @@ Until L25 indexes `message` documents, a case-insensitive scan of the text block
 
 `messages.delete` applies to user and agent messages not `streaming`; deleting a user message whose
 run is `queued` cancels it. In one transaction (core#35): the payloads of every event carrying that
-`message_id` (`message.created`, `block_*`, `message.blocks_discarded`, `message.block_updated`) are rewritten to
-`{ messageId, tombstone: true }` (structural fields stay so the projection can still be rebuilt:
-`ord`, `author`, `runId`, `replyToId`, `copiedFromId` and a block's `index`); the message's blob references (attachments through L14, large
-payloads) are released; the FTS row is removed (L25); `message.deleted` is appended. This is the
+`message_id` (`message.created`, `block_*`, `message.blocks_discarded`, `message.block_updated`)
+are rewritten to `{ messageId, tombstone: true }`. Structural fields stay for a rebuild
+(`ord`, `author`, `runId`, `replyToId`, `copiedFromId` and a block's `index`). A discard marker
+retains only the message id and tombstone flag because it has no block of its own.
+The message's blob references (attachments through L14, large payloads) are released; the FTS row is removed (L25); `message.deleted` is appended. This is the
 second permitted log mutation (§5.1). Deleted messages are excluded from future context (L07). Frozen
 turn contexts (L07 §5.1.1) that quoted the message are not rewritten. The confirm dialog states that
 backups and exports made earlier keep the content until they rotate (L02).

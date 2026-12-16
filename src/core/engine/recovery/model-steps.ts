@@ -63,8 +63,9 @@ function openBlocks(tx: WriteTx, messageId: string): z.infer<typeof SnapshotSche
   for (const row of rows) {
     const payload: unknown = JSON.parse(row.payload);
     if (row.type === 'message.blocks_discarded') {
-      const discard = DiscardSchema.parse(payload);
-      for (const index of open.keys()) if (index >= discard.fromIndex) open.delete(index);
+      const discard = DiscardSchema.safeParse(payload);
+      if (!discard.success) continue;
+      for (const index of open.keys()) if (index >= discard.data.fromIndex) open.delete(index);
       continue;
     }
     const parsed = SnapshotSchema.safeParse(payload);
