@@ -679,6 +679,9 @@ A **reply in place** is a pre-authorised send (§5.2 step 10a) when all hold:
   work4#7);
 - at most 10 replies per run and 60 per agent per hour (fixed).
 
+For an allowed pre-authorised send, record first use of the send class and the recipient hash
+in the same transaction as the decision. A dry evaluation, ask or denial establishes neither (R1651).
+
 Step 12 (`ask_first`) still applies unless the grant's `reply_in_place = 1` (§5.4; core4#4).
 Replies beyond that, to anyone else, or with other files ask as usual. Pre-authorised recipients
 for other sends are automation recipient rules (§5.14), with the tainted-content condition of §5.2

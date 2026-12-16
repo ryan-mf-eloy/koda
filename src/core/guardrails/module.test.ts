@@ -121,6 +121,34 @@ describe('guardrails policy over the database (L09)', () => {
         alwaysOffered: false,
       });
   });
+  it('L09 AC 25: only committed pre-authorised sends establish first use and a known recipient', () => {
+    const recipient = { integrationId: 'telegram', accountId: 'acc_1', target: 'group' };
+    const call = input('bridge__call');
+    const grant = { access: 'write' as const, askFirst: true, replyInPlace: true };
+    integration = { grant, classes: ['send'], replyInPlace: true, recipient };
+    const decision = g.guardrails.decide(call);
+    expect(decision.reasonCodes).toEqual(['preauthorised_send']);
+    const recorded = () => [
+      g.firstUse.recorded(call.agentId, call.toolName, 'send'),
+      g.firstUse.recipientKnown(call.agentId, recipient),
+    ];
+    expect(recorded()).toEqual([false, false]);
+    expect(() =>
+      t.db.write((tx) => {
+        g.guardrails.recordDecision(tx, call, decision, null);
+        throw new Error('rollback');
+      }),
+    ).toThrow('rollback');
+    expect(recorded()).toEqual([false, false]);
+    integration = { ...integration, replyInPlace: false };
+    const ask = g.guardrails.decide(call);
+    expect(ask.decision).toBe('ask');
+    t.db.write((tx) => g.guardrails.recordDecision(tx, call, ask, null));
+    expect(recorded()).toEqual([false, false]);
+    t.db.write((tx) => g.guardrails.recordDecision(tx, call, decision, null));
+    expect(recorded()).toEqual([true, true]);
+    expect(g.firstUse.recipientKnown(call.agentId, { ...recipient, target: 'other' })).toBe(false);
+  });
   it('L09 AC 57 forces external record approval and distinguishes a global skill from an allow rule', () => {
     runs.add(
       runFacts({ instructionSource: 'external', conversationId: 'cnv_01JF0000000000000000000000' }),
