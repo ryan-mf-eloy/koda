@@ -256,6 +256,12 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      pins. A private source needs the selected account's own short-lived credential helper. Without
      that grant the sync fails with `integrations.account_expired`. The reader has no access to the
      token. Git uses a private home and the restricted environment of L03 §5.5.
+     Read committed regular blobs in Git tree order, skipping symlinks, gitlinks, denied paths,
+     filtered blobs and files over 1,000,000 bytes. Verify each binary frame against its object
+     ID. Apply the 5,000-file limit to the entire selected revision, including during incremental
+     sync. A file that crosses this boundary enters or leaves the indexed set even if its contents
+     did not change. Return an explicit removal list for a delta, including an empty list for an
+     unchanged selection. Reconcile a full snapshot when the prior revision is unavailable.
    - `connector` (via MCP): call the fetch tool for each picked page and each descendant it
      reports; Notion returns Markdown, Confluence returns storage-format HTML (converted below).
      Tool calls are rate-limited to 3 per second per account.

@@ -125,3 +125,9 @@ export async function commit(git: Git, entries: readonly string[], parent?: stri
   await plumbing(git, ['update-ref', 'HEAD', sha]);
   return sha;
 }
+
+export async function collect<T>(source: AsyncIterable<T>) {
+  const result: T[] = [];
+  for await (const entry of source) result.push(entry);
+  return result;
+}
